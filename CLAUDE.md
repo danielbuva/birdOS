@@ -34,6 +34,7 @@ only what the task needs:
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Peacock, one level at a time in very large cards of art: how a press never waits, its cost | [peacock](apps/peacock/README.md) |
+| Pipit, the menu as a little game store walked in first person: buttons, its cost | [pipit](apps/pipit/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |

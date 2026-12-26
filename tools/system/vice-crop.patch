@@ -1,0 +1,16 @@
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8716,7 +8716,12 @@
+    }
+ 
+    /* Video output */
+-   video_cb(retro_bmp + retro_bmp_offset, retrow_crop, retroh_crop, retrow << (pix_bytes >> 1));
++   /* birdOS: on the frame a canvas shrinks (the C128's first), the crop is
++    * still the old, larger one.  Never hand out more than the canvas holds. */
++   video_cb(retro_bmp + retro_bmp_offset,
++         retrow_crop < retrow ? retrow_crop : retrow,
++         retroh_crop < retroh ? retroh_crop : retroh,
++         retrow << (pix_bytes >> 1));
+ 
+    /* Audio output */
+    upload_output_audio_buffer();

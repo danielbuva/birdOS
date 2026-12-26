@@ -100,7 +100,10 @@ fi
 if [[ $selected = true ]]; then
     # compose.sh fingerprints Buildroot; cores.sh consumes the other three.
     # The SDK volume and its separately verified Buildroot cache are still required.
-    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz; do
+    extra=
+    # ONScripter's libraries are one archive of its own.
+    [[ " ${*:2} " != *" onscripter "* ]] || extra=onscripter-deps.tar.xz
+    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz $extra; do
         row=$(awk -v file="$needed" '$2 == file {print; n++} END {if (n != 1) exit 1}' "$here/sources")
         read -r hash file url <<< "$row"
         archive "$hash" "$file" "$url"

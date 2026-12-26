@@ -1,0 +1,77 @@
+1500 .
+100 p 01-entrance
+100 u
+150 u
+150 u
+150 u
+600 p 02-walked
+100 l
+150 l
+150 l
+150 l
+500 p 03-turned
+300 R
+900 p 04-next
+300 R
+900 p 05-door
+300 R
+900 p 06-play
+300 a
+900 p 07-play-page
+300 a
+900 p 08-systems
+300 r
+300 d
+300 a
+900 p 09-games
+300 d
+1500 p 10-art
+300 y
+900 p 11-add-to
+300 b
+600 b
+600 b
+600 b
+900 p 12-home-again
+300 R
+300 R
+300 R
+300 R
+300 R
+900 p 13-manage
+600 a
+900 p 14-manage-page
+300 a
+900 p 15-content
+300 d
+600 d
+600 p 16-value
+300 r
+600 p 17-changed
+300 l
+600 b
+600 b
+600 p 18-home
+600 m
+900 p 19-panel
+600 m
+300 L
+300 L
+300 L
+300 L
+300 L
+900 p 20-play
+600 a
+900 a
+900 p 21-systems
+300 y
+600 b
+300 m
+900 a
+900 p 22-search
+300 a
+300 r
+300 a
+900 p 23-typed
+600 b
+1000 .

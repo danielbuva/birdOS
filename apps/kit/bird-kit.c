@@ -813,6 +813,34 @@ void kit_grab(void)
     try_grab();
 }
 
+static bool in_standby(void)
+{
+    char path[256];
+    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
+    return !access(path, F_OK);
+}
+
+int kit_ungrab(int *codes, int most)
+{
+    unsigned char keys[KEY_CNT / 8] = {0};
+    int n = 0;
+    if (!grabbed) {
+        grab_wanted = false;
+        return 0;
+    }
+    bool bag = in_standby();
+    /* Nothing between these two: what goes down there would be told to nobody. */
+    bool known = ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) >= 0;
+    ioctl(pad, EVIOCGRAB, 0);
+    grabbed = false;
+    for (int code = 0; known && !bag && code < KEY_CNT && n < most; code++) {
+        int button = keys[code / 8] >> code % 8 & 1 ? kit_button_of(code) : KIT_NO_BUTTON;
+        if (button != KIT_NO_BUTTON && (!held[button] || button == KIT_SELECT || button == KIT_START))
+            codes[n++] = code;
+    }
+    return n;
+}
+
 static void pad_event(const struct input_event *e)
 {
     if (e->type == EV_SYN && grab_wanted)
@@ -836,13 +864,6 @@ static void pad_event(const struct input_event *e)
         if (axis >= 0)
             stick(axis, e->value);
     }
-}
-
-static bool in_standby(void)
-{
-    char path[256];
-    snprintf(path, sizeof(path), "%s/standby.state", KIT_RUN);
-    return !access(path, F_OK);
 }
 
 /* Reads one device's next events. False: it is gone. */

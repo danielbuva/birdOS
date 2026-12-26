@@ -323,28 +323,53 @@ static void host_ready(void *unused)
     }
 }
 
+/* Says that buttons came up and went down, to everybody who listens. The kernel
+ * passes on changes only: one that is down already has to come up first or nobody
+ * hears that it was pressed. */
+struct key { int code, value; };
+static void say_keys(const struct key *keys, size_t count)
+{
+    const char *test = getenv("MENU_KEYS");
+    struct input_event e[2 * 2 * KIT_BUTTONS] = {0};
+    if (!count || count > sizeof(e) / sizeof(*e) / 2)
+        return;
+    for (size_t i = 0; i < count; i++) {
+        e[2 * i] = (struct input_event){ .type = EV_KEY, .code = (uint16_t)keys[i].code, .value = keys[i].value };
+        e[2 * i + 1] = (struct input_event){ .type = EV_SYN, .code = SYN_REPORT };
+    }
+    int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    if (write(fd, e, 2 * count * sizeof(*e)) < 0) {}   /* one call: a finger may not come in between */
+    close(fd);
+}
+
 /* Select+Start, which ends any game (docs/RETURN_PATH.md). The buttons are said to be
- * pressed once more, so there is one way out of a game and one owner of its saves.
- * The kernel passes on changes only: buttons that are down already, because the person
- * pressed them here, have to come up first or nobody hears that they were pressed. */
+ * pressed once more, so there is one way out of a game and one owner of its saves. */
 static void quit_game(void)
 {
-    static const struct { int code, value; } keys[] = {
+    static const struct key chord[] = {
         { BTN_SELECT, 0 }, { BTN_START, 0 },
         { BTN_SELECT, 1 }, { BTN_START, 1 }, { BTN_START, 0 }, { BTN_SELECT, 0 },
     };
-    const char *test = getenv("MENU_KEYS");
-    int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
-    for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
-        struct input_event e[2] = {
-            { .type = EV_KEY, .code = (uint16_t)keys[i].code, .value = keys[i].value },
-            { .type = EV_SYN, .code = SYN_REPORT },
-        };
-        if (fd < 0 || write(fd, e, sizeof(e)) != sizeof(e))
-            break;
+    say_keys(chord, sizeof(chord) / sizeof(*chord));
+}
+
+/* What was pressed while this was on its way out belongs to the game. */
+static void press_again(const int *codes, int count)
+{
+    struct key keys[2 * KIT_BUTTONS];
+    for (int i = 0; i < count; i++) {
+        keys[i] = (struct key){ codes[i], 0 };
+        keys[count + i] = (struct key){ codes[i], 1 };
     }
-    if (fd >= 0)
-        close(fd);
+    say_keys(keys, 2 * (size_t)count);
+}
+
+static void give_back(void)
+{
+    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
+    press_again(codes, count);
 }
 
 static bool save_clip(void)
@@ -376,9 +401,12 @@ static int guide(const char *path)
 }
 #endif
 
+#include "switcher.h"
+
 int main(void)
 {
-    bool quit = false;
+    bool quit = false, twice;
+    const char *to = NULL;
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -386,6 +414,9 @@ int main(void)
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
     close(MENU_PANEL_FD);
+    /* Only now: a tap from here on waits in the pad's queue for this program. */
+    twice = told_twice();
+    int64_t opened = kit_now();
     name_game();
     kit_grab();
     kit_on_show(shown);
@@ -395,6 +426,10 @@ int main(void)
     if (straight && *game && visit(guide))
         goto out;
 #endif
+    if (twice && !straight && read_others()) {
+        to = switcher(&quit);
+        goto out;
+    }
     draw();
     while (!gone) {
         const struct row *r = rows + selected;
@@ -420,6 +455,9 @@ int main(void)
                 draw();
             else
                 break;
+        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
+            to = switcher(&quit);
+            break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
         else if (first && e.code == KIT_A && !has(r, MENU_NOTHING)) {
@@ -465,12 +503,20 @@ int main(void)
             break;
         }
     }
-#if HAS_GUIDE
 out:
-#endif
+    told_twice(); /* a word for this menu is not for the next one */
+    int codes[KIT_BUTTONS], held_down = 0;
+    if (to)
+        held_down = kit_ungrab(codes, KIT_BUTTONS);
+    else if (quit)
+        say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
+    else
+        give_back();
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
+    else if (to && !switch_to(to))
+        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }
