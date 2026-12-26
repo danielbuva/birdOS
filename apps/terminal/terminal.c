@@ -77,10 +77,9 @@ static int find(const uint16_t *codes, int count, uint32_t letter)
     return '?' - 32;
 }
 
-static void draw_cell(int row, int column, struct cell c, bool turned)
+static void draw_cell(uint32_t *out, struct cell c, bool turned)
 {
-    int x = column * cell_w, y = row * cell_h;
-    uint32_t ink = c.ink & 0xffffff, paper = c.paper, *out = kit_canvas() + y * KIT_W + x;
+    uint32_t ink = c.ink & 0xffffff, paper = c.paper;
     if (turned) {
         paper = KIT_ACTIVE;
         ink = KIT_ACTIVE_TEXT;
@@ -125,6 +124,7 @@ static void draw_rows(void)
         dirty[row] = false;
         int line = past_count - back + row;
         const struct line *old = back && line < past_count ? &past[(past_first + line) % PAST] : NULL;
+        uint32_t *out = kit_rows(row * cell_h, cell_h);
         for (int column = 0; column < columns; column++) {
             struct cell c = { 0, KIT_TEXT, KIT_BACK };
             VTermPos at = { row - back, column };
@@ -132,7 +132,7 @@ static void draw_rows(void)
                 c = old->cell[column];
             else if (!old)
                 c = cell_at(at);
-            draw_cell(row, column, c, !back && cursor_shown && at.row == cursor.row && at.col == cursor.col);
+            draw_cell(out + column * cell_w, c, !back && cursor_shown && at.row == cursor.row && at.col == cursor.col);
         }
         kit_changed(0, row * cell_h, columns * cell_w, cell_h);
     }
@@ -165,10 +165,12 @@ static void arrange(void)
 {
     int w = small ? 8 : 12, h = small ? 16 : 24;
     int across = KIT_W / w, down = ((typing ? KEYS_Y : KIT_H) - HELP_H) / h;
+    bool first = !cell_w;
     cell_w = w;
     cell_h = h;
     back = 0;
-    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    if (!first)
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     if (across != columns || down != rows) {
         columns = across;
         rows = down;
@@ -176,8 +178,14 @@ static void arrange(void)
         struct winsize size = { .ws_row = (unsigned short)rows, .ws_col = (unsigned short)columns };
         ioctl(pty.fd, TIOCSWINSZ, &size);
     }
-    all_dirty();
     vterm_screen_flush_damage(screen);
+    /* Before the first read, only the cursor differs from the kit's blank screen. */
+    if (first) {
+        memset(dirty, 0, sizeof(dirty));
+        if (cursor_shown && cursor.row >= 0 && cursor.row < rows)
+            dirty[cursor.row] = true;
+    } else
+        all_dirty();
     draw_rows();
     draw_help();
     if (typing)
