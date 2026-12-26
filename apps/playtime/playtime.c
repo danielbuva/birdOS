@@ -173,6 +173,14 @@ static struct day *day_of(int date)
     return &totals.days.at[totals.days.n - 1];
 }
 
+static char *title_path(const char *path)
+{
+    char *copy = strdup(path);
+    if (!copy)
+        cannot_count();
+    return copy;
+}
+
 static struct title *title_of(const char *path)
 {
 #ifdef PLAYTIME_SCREEN
@@ -188,7 +196,7 @@ static struct title *title_of(const char *path)
             if (!strcmp(totals.titles.at[i].path, path))
                 return &totals.titles.at[i];
     }
-    PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0, 0 }));
+    PUSH(totals.titles, ((struct title){ title_path(path), 0, 0, 0, 0 }));
     return &totals.titles.at[totals.titles.n - 1];
 }
 
@@ -201,7 +209,7 @@ static void add_title_day(int date, const char *path, long seconds)
             return;
         }
     }
-    PUSH(totals.title_days, ((struct title_day){ date, seconds, strdup(path) }));
+    PUSH(totals.title_days, ((struct title_day){ date, seconds, title_path(path) }));
 }
 
 static bool folded(const char *boot)
@@ -241,7 +249,7 @@ static void load_totals(void)
             t->sessions = b;
             t->last = last;
         } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at]) {
-            PUSH(totals.title_days, ((struct title_day){ date, a, strdup(line + at) }));
+            PUSH(totals.title_days, ((struct title_day){ date, a, title_path(line + at) }));
         } else if (sscanf(line, "f %lld %n", &last, &at) == 1 && at && line[at])
             title_of(line + at)->first = last;
     }

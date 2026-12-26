@@ -76,7 +76,16 @@ with tempfile.TemporaryDirectory() as folder:
     if subprocess.run([CC, *san, "-x", "c", "-", "-o", "/dev/null"], input=b"int main(void){return 0;}",
                       capture_output=True).returncode:
         san = []
+    wrap = folder / "title.c"
+    wrap.write_text("""#include <stdlib.h>
+char *__real_strdup(const char *);
+char *__wrap_strdup(const char *s)
+{
+    return getenv("FAIL_TITLE") ? NULL : __real_strdup(s);
+}
+""")
     subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", *san, "-I", ROOT / "apps/kit",
+                    wrap, "-Wl,--wrap=strdup",
                     "-o", folder / "playtime", ROOT / "apps/playtime/screen.c", ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c"], check=True)
     sys.path.insert(0, str(ROOT / "apps/kit"))
@@ -121,6 +130,14 @@ with tempfile.TemporaryDirectory() as folder:
             assert totals.read_bytes() == b"unknown format\n"
     totals.unlink()
     totals.write_bytes(good)
+
+    app = try_app.App(command, env=dict(env, FAIL_TITLE="1"))
+    atexit.register(app.process.kill)
+    shown(0xFFD24A, "the memory error")
+    assert struct.pack("<I", 0x1B2530) * 10 in app.pixels()
+    app.press("b")
+    assert app.end(1) == 0
+    assert totals.read_bytes() == good and (state / "play-log").read_bytes() == original
 
     for path, page in (("player", "time"), ("play-limit", "limits")):
         os.mkfifo(state / path)
