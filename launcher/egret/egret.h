@@ -9,7 +9,7 @@
 #define INK_SOFT 0x5c5a55U
 #define INK_BACK 0xfbfaf6U
 #define INK_HUE 0xd8432cU
-#define LK_MS 0U
+#define LK_MS 140U
 #define LK_RADIUS 0
 #include "../flock/kit.h"
 #include "assets.generated.h"
@@ -135,11 +135,51 @@ static void eg_list(const struct fk *s) {
     }
 }
 
+#define EG_GRAIN 3          /* pixels */
+#define EG_PAPER_GREY 0xcbc8bcU
+
+/* The screen changes as soft grain: cell by cell, in a scattered order, the old
+ * picture turns paper grey and then into the new one. Only cells that differ are
+ * touched, so nothing flashes; and while presses follow each other closely, as
+ * with a button held, it cuts straight to the new picture. */
+static void eg_grain(const struct fk *s) {
+    static u64 last;
+    static int held;
+    u64 key = fk_at.started ? fk_at.started : fk_at.entered;
+    if (key && key != last) {
+        held = key - last < 300U;
+        last = key;
+    }
+    int p = s->t < s->enter ? s->t : s->enter;
+    if (!key || held || p >= 256 || !fk_at.shown) return;
+    const u32 *old = fk_back[fk_at.flip];
+    u32 edge = (u32)p * (256U + 96U) / 256U;
+    for (int y = 0; y + EG_GRAIN <= FH; y += EG_GRAIN)
+        for (int x = 0; x < FW; x += EG_GRAIN) {
+            u32 differs = 0U, at = (u32)(y * FW + x);
+            for (int row = 0; row < EG_GRAIN; row++)
+                for (int column = 0; column < EG_GRAIN; column++)
+                    differs |= old[at + (u32)(row * FW + column)] ^ ink_to[at + (u32)(row * FW + column)];
+            if (!differs) continue;
+            u32 order = (u32)x * 73856093U ^ (u32)y * 19349663U;
+            order = (order ^ order >> 13) * 0x5bd1e995U >> 24;
+            if (order + 96U < edge) continue; /* arrived */
+            for (int row = 0; row < EG_GRAIN; row++)
+                for (int column = 0; column < EG_GRAIN; column++) {
+                    u32 pixel = at + (u32)(row * FW + column);
+                    /* The old ink pales toward the grey while it waits. */
+                    ink_to[pixel] = order < edge ? EG_PAPER_GREY
+                                                 : ink_mix(old[pixel], EG_PAPER_GREY, 96U + (u32)p / 2U);
+                }
+        }
+}
+
 static void lk_draw(const struct fk *s) {
     ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
     eg_head(s);
     if (s->home) eg_home(s);
     else eg_list(s);
+    eg_grain(s);
 }
 
 static void lk_start(void) {

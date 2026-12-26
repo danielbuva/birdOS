@@ -588,14 +588,33 @@ static void gos_list(int dx, int reach) {
     if (selection + 2U < count) gos_peek(selection + 2U, 40 + dx, 330, 34, GOS_S);
 }
 
+/* What is known of the game, on a plate whose right edge is `right`. */
+static void gos_told(const struct look_lines *told, int right, int y) {
+    const char *word[2] = {told->who, told->what};
+    for (int i = 0; i < 2 && word[i][0]; i++) {
+        const char *kept = gos_keep(word[i], (u32)string_length(word[i]));
+        int wide = gos_length(GOS_S, kept), most = right - GOS_PLATE + 14;
+        if (wide > most) wide = most;
+        gos_box(right - wide - 12, y + i * 24 - 2, wide + 16, 24, GOS_INK);
+        (void)gos_line(GOS_S, right - wide - 4, y + i * 24 + 2, kept, wide, GOS_PAPER);
+    }
+}
+
 /* The picture of the chosen game, in a frame of light over the machine. */
 static void gos_picture(int dx) {
+    struct look_lines told;
+    int lines = view != VIEW_ADD && look_lines(&told, 0) ? told.what[0] ? 2 : 1 : 0;
+    int room = lines * 24;
     if (!view_takes_pictures() || view == VIEW_ADD || !picture_width ||
-        picture_item != selected_game())
+        picture_item != selected_game()) {
+        if (lines) gos_told(&told, 704 + dx, 408 - room);
         return;
+    }
     int width = (int)picture_width, height = (int)picture_height;
     if (height > 250) height = 250;
-    int x = 704 - width + dx, y = 408 - height;
+    if (height > 250 - room) height = 250 - room;
+    int x = 704 - width + dx, y = 408 - height - (room ? room + 10 : 0);
+    if (lines) gos_told(&told, 704 + dx, 408 - room);
     if (x < GOS_PLATE + 22) x = GOS_PLATE + 22;
     if (x + width > GOS_W - 6) return;
     gos_box(x - 5, y - 5, width + 10, height + 10, GOS_INK);
