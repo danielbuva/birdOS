@@ -34,6 +34,7 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
+#include "bird-layout.h"
 #include "menu.generated.h"
 #ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
 #include BIRD_CATALOG_HEADER
@@ -5545,14 +5546,45 @@ static void draw_content(const struct launcher_palette *palette) {
     draw_content_rows(palette, 0U, MENU_PAGE_ROWS);
 }
 
+static u32 button_layout; /* a row of bird_layouts (docs/BUTTONS.md) */
+
+/* The button that does the job of this letter, as the person's layout has it. */
 static void draw_face_button(int x, int y, char button,
                              const struct launcher_palette *palette) {
-    rectangle(x + 4, y, 6, 2, palette->primary);
-    rectangle(x + 2, y + 2, 10, 2, palette->primary);
-    rectangle(x, y + 4, 14, 6, palette->primary);
-    rectangle(x + 2, y + 10, 10, 2, palette->primary);
-    rectangle(x + 4, y + 12, 6, 2, palette->primary);
-    draw_character(x + 5, y + 3, button, 1, palette->ink);
+    u32 job = button == 'A' ? DOES_A : button == 'B' ? DOES_B
+              : button == 'X' ? DOES_X : DOES_Y;
+    u32 at = (u32)layout_at(button_layout, (int)job);
+    char mark = bird_layouts[button_layout].mark[at];
+    u32 colour = bird_layouts[button_layout].colour[at];
+    u32 fill = colour ? colour : palette->primary;
+    u32 ink = palette->ink;
+    /* White on a dark colour, dark on a light one. */
+    if (colour)
+        ink = 2U * (colour >> 16 & 255U) + 5U * (colour >> 8 & 255U) +
+                      (colour & 255U) < 1000U ? 0xffffffU : 0x101010U;
+    if (!mark) { /* colours only: four dots, the one meant in its colour */
+        static const u8 dot[AT_COUNT][2] = {{10, 5}, {5, 10}, {5, 0}, {0, 5}};
+        for (u32 i = 0U; i < AT_COUNT; i++)
+            rectangle(x + dot[i][0], y + dot[i][1], 4, 4,
+                      i == at ? fill : palette->muted);
+        return;
+    }
+    rectangle(x + 4, y, 6, 2, fill);
+    rectangle(x + 2, y + 2, 10, 2, fill);
+    rectangle(x, y + 4, 14, 6, fill);
+    rectangle(x + 2, y + 10, 10, 2, fill);
+    rectangle(x + 4, y + 12, 6, 2, fill);
+    if (mark <= SHAPE_TRIANGLE) {
+        /* Cross, circle, square, triangle: six rows of six dots. */
+        static const u8 shape[4][6] = {{33, 18, 12, 12, 18, 33}, {30, 33, 33, 33, 33, 30},
+                                       {63, 33, 33, 33, 33, 63}, {12, 12, 18, 18, 33, 63}};
+        for (u32 row = 0U; row < 6U; row++)
+            for (u32 column = 0U; column < 6U; column++)
+                if (shape[mark - SHAPE_CROSS][row] >> column & 1U)
+                    rectangle(x + 4 + (int)column, y + 4 + (int)row, 1, 1, ink);
+        return;
+    }
+    draw_character(x + 5, y + 3, mark, 1, ink);
 }
 
 static void draw_shoulder_button(int x, int y, char side,
@@ -6576,7 +6608,20 @@ static __attribute__((noinline, minsize)) u32 next_tile_root(u32 tile, int direc
     return root;
 }
 
+/* The two button settings, once the card is there and after a change. */
+static __attribute__((noinline, minsize)) void use_layout(void) {
+    button_layout = layout_row(read_setting(SETTING_BUTTON_LAYOUT),
+                               read_setting(SETTING_BUTTON_STYLE));
+}
+
 static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 value, int direction) {
+    if (index == SETTING_BUTTON_STYLE) {
+        /* Only the styles this controller comes in. */
+        u32 pad = read_setting(SETTING_BUTTON_LAYOUT);
+        do value = step_value(value, menu_setting[index].count, direction);
+        while (!layout_offers(pad, value));
+        return value;
+    }
     if (index == SETTING_CHARGE_LIMIT)
         return 50U + 5U * step_value((value - 50U) / 5U, 11U, direction);
     if (index == SETTING_PASSTHROUGH) return !value;
@@ -6737,6 +6782,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_BUTTON_LAYOUT ||
+               index == SETTING_BUTTON_STYLE) {
+        /* A controller picked anew comes in its usual style. */
+        if (index == SETTING_BUTTON_LAYOUT)
+            setting_failed = write_setting(SETTING_BUTTON_STYLE,
+                                           layout_usual_style(value));
+        use_layout();
+        (void)read_page_settings();
+        show_view();
     } else if (index == SETTING_READ_AHEAD) {
         set_read_ahead(value == 1U);
     } else if (index == SETTING_GAME_CLIPS) {
@@ -6989,12 +7043,14 @@ static __attribute__((noinline, minsize)) void turn_home_page(u32 code, int step
 }
 #endif
 
-/* The choice of menu sounds, read once, when the card is there. */
+/* The choices of menu sounds and buttons, read once, when the card is there. */
 static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     static u8 done;
     u32 value;
     if (done) return;
     done = 1;
+    use_layout();
+    if (button_layout) show_view(); /* the hints are drawn its way */
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
     value = read_setting(SETTING_HAPTICS);
@@ -10117,6 +10173,8 @@ service_events:
         for (;;) {
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
+                if (button_layout && event.type == EV_KEY)
+                    event.code = (u16)layout_code(button_layout, event.code);
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)

@@ -161,6 +161,7 @@ only what the task needs:
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
+| Button layouts: which controller and style, the two files, who goes by them | [BUTTONS](docs/BUTTONS.md) |
 | Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Carrying an in-game save to another emulator after a switch: which pairs can, when it asks, safety | [SAVE_CARRY](docs/SAVE_CARRY.md) |
 | Players: several people and a guest, each with their own saves and lists | [PLAYERS](docs/PLAYERS.md) |

@@ -71,7 +71,9 @@ manage.hardware	HARDWARE	page
 manage.hardware.display	DISPLAY	page
 manage.hardware.display.dimming	MENU DIMMING	setting	menu-dim
 manage.hardware.audio	AUDIO	later
-manage.hardware.controls	CONTROLS	later
+manage.hardware.controls	BUTTON LAYOUT	page
+manage.hardware.controls.pad	TYPE	setting	button-layout
+manage.hardware.controls.style	STYLE	setting	button-style
 manage.hardware.tester	INPUT TESTER	open	input-tester		recent
 manage.hardware.battery	BATTERY	page
 manage.hardware.battery.left	TIME LEFT	info	time-left
@@ -186,6 +188,16 @@ ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
 game-clips	word	OFF		ONLY THE PICTURE
 game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
+button-layout	word	NINTENDO		RIGHT BUTTON IS YES
+button-layout	word	XBOX	xbox	BOTTOM BUTTON IS YES
+button-layout	word	PLAYSTATION	playstation	BOTTOM BUTTON IS YES
+button-layout	word	DREAMCAST	dreamcast	BOTTOM BUTTON IS YES
+button-layout	word	GAMECUBE	gamecube	BOTTOM IS YES, LEFT IS BACK
+button-layout	word	NEO GEO	neogeo	BOTTOM BUTTON IS YES
+button-style	word	PLAIN		BUTTON HINTS WITHOUT COLOR
+button-style	word	COLOR	colour	BUTTON HINTS IN COLOR
+button-style	word	PURPLE	purple	TWO PURPLES
+button-style	word	NO LETTERS	no-letters	COLORS WITHOUT LETTERS
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
