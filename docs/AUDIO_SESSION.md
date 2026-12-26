@@ -57,7 +57,8 @@ Costs to accept: a crash in the Pulse server now restarts all audio, not only
 Pulse clients. The Pulse code also runs in the daemon, so its security fixes
 matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
-keep `pipewire-pulse` running, and the WirePlumber saving stays.
+keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
+one that is asked to end stays off, because the supervisor only brings back what crashed.
 
 ## Guest results
 

@@ -31,16 +31,19 @@ struct haptic_effect { /* struct ff_effect with its rumble member */
     u16 strong, weak, rest[14];
 };
 _Static_assert(sizeof(struct haptic_effect) == 48U, "the kernel's ff_effect");
+#define HAPTIC_STEPS 10U
 static u16 haptic_id;
 
 static __attribute__((noinline, minsize)) void haptic_set(u32 strength) {
-    /* Light, medium, strong: milliseconds and power. Not yet felt on a unit. */
-    static const u16 length[3] = {16U, 22U, 40U};
-    static const u16 power[3] = {0xa000U, 0xffffU, 0xffffU};
+    /* Steps 1 to 10: milliseconds and power. 1, 4 and 10 are what was Light,
+     * Medium and Strong; past 4 the motor has full power and only runs longer. */
+    static const u8 length[HAPTIC_STEPS] = {16, 18, 20, 22, 25, 28, 31, 34, 37, 40};
+    static const u16 power[HAPTIC_STEPS] = {0xa000, 0xc000, 0xe000, 0xffff, 0xffff,
+                                            0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
     struct haptic_effect effect = {0};
     if (haptic_fd >= 0) sys_close(haptic_fd);
     haptic_fd = -1;
-    if (!strength || strength > 3U) return;
+    if (!strength || strength > HAPTIC_STEPS) return;
     haptic_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, 1 /* O_WRONLY */ | O_NONBLOCK | O_CLOEXEC);
     if (haptic_fd < 0) return;
     effect.type = 0x50U; /* FF_RUMBLE */
