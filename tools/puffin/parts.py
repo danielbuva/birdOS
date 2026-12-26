@@ -9,7 +9,7 @@ import math
 import pathlib
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "launcher/puffin/parts.generated.h"
@@ -246,7 +246,21 @@ def draw(make, size):
     drop = Model(size)
     drop.flat(5, 1, 0, 24, (40, 20, 60, 90), False)
     drop = drop.image.filter(ImageFilter.GaussianBlur(3 * m.s))
-    return Image.alpha_composite(drop, m.image).resize((size, size), Image.LANCZOS)
+    # A closer, darker touch of shade right under it.
+    touch = Model(size)
+    touch.flat(3, 1, 0, 17, (40, 20, 60, 80), False)
+    drop = Image.alpha_composite(drop, touch.image.filter(ImageFilter.GaussianBlur(1.2 * m.s)))
+    # Lamp light from the upper left over the thing itself, falling off to the lower right.
+    edge = size * K
+    shade = Image.linear_gradient("L").rotate(45, expand=True).resize((edge, edge))
+    glow = Image.new("RGBA", (edge, edge), (255, 248, 232, 0))
+    glow.putalpha(ImageChops.multiply(m.image.getchannel("A"), shade.point(lambda v: max(0, 128 - v) * 3 // 4)))
+    dusk = Image.new("RGBA", (edge, edge), (50, 24, 70, 0))
+    dusk.putalpha(ImageChops.multiply(m.image.getchannel("A"), shade.point(lambda v: max(0, v - 128) // 2)))
+    thing = Image.alpha_composite(Image.alpha_composite(m.image, glow), dusk)
+    done = Image.alpha_composite(drop, thing).resize((size, size), Image.LANCZOS)
+    # Soft light makes every pixel its own; in steps of 8 it packs far smaller.
+    return done.point(lambda v: min(255, (v + 4) & ~7))
 
 
 def text():
