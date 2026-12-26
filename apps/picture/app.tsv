@@ -7,4 +7,4 @@ about	Change scaling, filters and borders
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/picture
-row	manage.hardware.display	GAME PICTURE
+row	manage.screen	GAME PICTURE

@@ -1,0 +1,23 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 310 es
+precision highp float;
+uniform vec4 at, size; out vec2 uv; flat out ivec4 line;
+void main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)); uv = p * at.zw + at.xy; line = ivec4(size); gl_Position = vec4(p * 2.0 - 1.0, 0.5, 1.0); }
+[fragment shader]
+#version 310 es
+precision highp float; precision highp int; precision highp usampler2D;
+in vec2 uv; flat in ivec4 line; uniform usampler2D vram; uniform sampler2D colors; uniform int mode; uniform uint mask; layout(std140) uniform Lines { ivec4 scroll[64]; vec4 tint; }; out vec4 o;
+uint read16(int a) { uint v = texelFetch(vram, ivec2((a >> 2) & 511, a >> 11), 0).r; return (a & 2) != 0 ? v >> 16 : v & 0xffffu; }
+void main() {
+  ivec2 p = ivec2(uv) + scroll[int(uv.y) & 63].xy; int a = line.x + p.y * line.y; vec4 c;
+  switch (mode) {
+    case 0: { uint v = read16(a + p.x / 4 * 2); uint i = (v >> (12 - (p.x & 3) * 4)) & 15u; if (i == 0u) discard; c = texelFetch(colors, ivec2(i, line.z), 0); break; }
+    case 1: { uint v = read16(a + (p.x & ~1)); uint i = (p.x & 1) != 0 ? v & 255u : v >> 8; if ((i & mask) == 0u) discard; c = texelFetch(colors, ivec2(i, line.w), 0); break; }
+    case 2: { uint v = read16(a + p.x * 2); c = vec4(float(v & 31u), float((v >> 5) & 31u), float((v >> 10) & 31u), float(v >> 15) * 31.0) / 31.0; break; }
+    default: c = unpackUnorm4x8(read16(a + p.x * 4) | read16(a + p.x * 4 + 2) << 16);
+  }
+  o = clamp(c + tint - 0.5, 0.0, 1.0);
+}

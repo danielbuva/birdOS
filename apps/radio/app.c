@@ -77,7 +77,7 @@ static void status(void)
     else if (player.state == RADIO_STOPPED)
         snprintf(line, sizeof(line), "%s",
                  net == NET_JOINING ? "Joining Wi-Fi..." :
-                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
                  net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
@@ -429,7 +429,7 @@ static void left_list(void)
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
     if (net == NET_OFF)
@@ -639,7 +639,7 @@ static const char *home_value(void *data, int row)
     return row == R_LAST ? "LAST" : NULL;
 }
 
-/* Manage > Content > KEEP PLAYING, off: the radio is as it was without it. */
+/* Settings > Screen & sound > KEEP PLAYING, off: the radio is as it was without it. */
 /* LID AUDIO off: the station pauses with the lid like anything else. */
 static bool lid_off(void)
 {

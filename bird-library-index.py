@@ -359,7 +359,7 @@ class SecondCard:
                             "compared": self.twins or self.compared}
 
     def sum_up(self) -> None:
-        """What the row in Manage > Storage says."""
+        """What the row in Settings > System > Storage says."""
         if self.unlisted and self.unlisted[0].startswith("everything"):
             self.said = "full"
         elif self.listed or self.unlisted:

@@ -329,7 +329,7 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
-# Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
+# Settings > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
@@ -358,7 +358,7 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
-# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -481,7 +481,7 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
-# The notices of what this image carries, one file a part, for Manage > System >
+# The notices of what this image carries, one file a part, for Settings > System >
 # Information > Licenses. Read by nothing else.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

@@ -1988,7 +1988,7 @@
    },
    {
     "id": "manage",
-    "name": "Manage"
+    "name": "Settings"
    },
    {
     "id": "quit",
@@ -2050,58 +2050,40 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-content",
-    "name": "Content",
+    "id": "menu-manage-screen",
+    "name": "Screen & sound",
     "root": "manage",
     "depth": 0
    },
    {
-    "id": "menu-manage-content-recent",
-    "name": "Recent list",
+    "id": "menu-manage-screen-sound",
+    "name": "Menu sound",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-content-ahead",
-    "name": "Read ahead",
+    "id": "menu-manage-screen-haptics",
+    "name": "Vibration",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-content-ds3d",
-    "name": "Ds 3d",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-content-listen",
+    "id": "menu-manage-screen-keepplaying",
     "name": "Keep playing",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-content-lid",
+    "id": "menu-manage-screen-lid",
     "name": "Lid audio",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-storage",
-    "name": "Storage",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-storage-cards",
-    "name": "Card 2",
+    "id": "menu-manage-screen-dimming",
+    "name": "Dim the menu",
     "root": "manage",
     "depth": 1
-   },
-   {
-    "id": "menu-manage-software-emulators",
-    "name": "Add or delete",
-    "root": "manage",
-    "depth": 0
    },
    {
     "id": "menu-manage-appearance",
@@ -2117,19 +2099,7 @@
    },
    {
     "id": "menu-manage-appearance-picture",
-    "name": "Start picture",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-appearance-sound",
-    "name": "Menu sound",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-appearance-haptics",
-    "name": "Haptics",
+    "name": "Menu background",
     "root": "manage",
     "depth": 1
    },
@@ -2140,122 +2110,134 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware",
-    "name": "Hardware",
+    "id": "menu-manage-controls",
+    "name": "Controls",
     "root": "manage",
     "depth": 0
    },
    {
-    "id": "menu-manage-hardware-display",
-    "name": "Display",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-hardware-display-dimming",
-    "name": "Menu dimming",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-controls",
-    "name": "Button layout",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-hardware-controls-pad",
+    "id": "menu-manage-controls-pad",
     "name": "Type",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-controls-style",
+    "id": "menu-manage-controls-style",
     "name": "Style",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-tester",
-    "name": "Input tester",
+    "id": "menu-manage-controls-tester",
+    "name": "Test buttons",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-battery",
-    "name": "Battery",
+    "id": "menu-manage-battery",
+    "name": "Power & sleep",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-hardware-battery-left",
+    "id": "menu-manage-battery-left",
     "name": "Time left",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-battery-limit",
+    "id": "menu-manage-battery-limit",
     "name": "Charge limit",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-passthrough",
-    "name": "Passthrough",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-plugin",
-    "name": "Plug-in start",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-power",
-    "name": "Power",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-light",
-    "name": "Red light at",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-sleep",
-    "name": "Sleep",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-auto",
-    "name": "Auto sleep",
+    "id": "menu-manage-battery-passthrough",
+    "name": "Bypass charge",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-off",
+    "id": "menu-manage-battery-plugin",
+    "name": "Plug turns on",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-light",
+    "name": "Red light at",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-auto",
+    "name": "Idle sleep",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-off",
     "name": "Off after",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-resume",
+    "id": "menu-manage-battery-resume",
     "name": "Resume game",
     "root": "manage",
-    "depth": 2
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games",
+    "name": "Games",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-games-power",
+    "name": "Power",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-recent",
+    "name": "Recent list",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-ahead",
+    "name": "Load early",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-ds3d",
+    "name": "Ds 3d",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-language",
+    "name": "Game language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-applications",
+    "name": "Applications",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-applications-emulators",
+    "name": "Emulators",
+    "root": "manage",
+    "depth": 1
    },
    {
     "id": "menu-manage-players",
-    "name": "Players",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system",
-    "name": "System",
+    "name": "Profiles",
     "root": "manage",
     "depth": 0
    },
@@ -2263,55 +2245,61 @@
     "id": "menu-manage-system-language",
     "name": "Language",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-system-gamelanguage",
-    "name": "Use in games",
+    "id": "menu-manage-system-storage",
+    "name": "Storage",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-storage-cards",
+    "name": "Card 2",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-lock",
+    "id": "menu-manage-system-menulock",
+    "name": "Menu lock",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-menulock-mode",
     "name": "Lock mode",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-code",
+    "id": "menu-manage-system-menulock-code",
     "name": "Unlock code",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-information",
-    "name": "Information",
+    "id": "menu-manage-system-about",
+    "name": "About",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-system-information-reserve",
+    "id": "menu-manage-system-about-reserve",
     "name": "RAM reserve",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-system-information-licenses",
+    "id": "menu-manage-system-about-licenses",
     "name": "Licenses",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-system-diagnostics",
-    "name": "Diagnostics",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-diagnostics-report",
-    "name": "Problem report",
+    "id": "menu-manage-system-report",
+    "name": "Report a problem",
     "root": "manage",
-    "depth": 2
+    "depth": 0
    },
    {
     "id": "menu-quit-sleep",
@@ -4072,7 +4060,7 @@
    "id": "bluetooth",
    "group": "hardware",
    "name": "Bluetooth",
-   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Manage > Network > Bluetooth.",
+   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Settings > Network > Bluetooth.",
    "packs": [
     "bluetooth"
    ],
@@ -4270,7 +4258,7 @@
    "id": "save-import",
    "group": "tools",
    "name": "Import saves",
-   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Manage > Content > Saves. It never replaces a save, and save states stay on the old card.",
+   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Settings > Games > Saves. It never replaces a save, and save states stay on the old card.",
    "packs": [
     "save-import"
    ],

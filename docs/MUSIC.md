@@ -7,7 +7,7 @@ a handheld.
 
 ## What the person sees
 
-- **Setting:** Manage > Content > KEEP PLAYING, on unless turned off. It covers
+- **Setting:** Settings > Screen & sound > KEEP PLAYING, on unless turned off. It covers
   anything under Listen.
 - **Radio:** B on its first page leaves and the station plays on. X stops it.
 - **A file from Listen:** B in the player leaves and it plays on, followed by
@@ -21,7 +21,7 @@ a handheld.
 - **A game** has sound of its own, so both sound at once: the music at 35% of
   its volume (QUIETER), as it was (AS LOUD), or paused until the game is left
   (PAUSE). The game's sound is not turned down.
-- **A closed lid** turns the screen off and Listen plays on (Manage > Content >
+- **A closed lid** turns the screen off and Listen plays on (Settings > Screen & sound >
   LID AUDIO, on unless turned off). An open game or film is stopped where it
   is, after the save the lid always does, and only the sound goes on. Opening the
   lid brings it back. Quit > Sleep and a press of Power do the same.

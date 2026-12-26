@@ -2,7 +2,7 @@
 
 Apps are optional programs that a person adds to their handheld, such as a clock or a web browser. This page says
 how one is packaged, added, started and stored. None is preinstalled. A person adds an app in the configurator, in the app store on
-the handheld (**Manage > Software > Applications**) or by copying one file to the card
+the handheld (**Settings > Applications**) or by copying one file to the card
 (2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
@@ -231,7 +231,7 @@ end	4
 - `end` counts the lines between the first and itself. Without a right `end` the file is half written: the
   menu shows no app rows, and opening the store writes it again from the packages.
 - **An address** is the id, or the id, a slash and the row's word. Recent and Favorites keep `app:clock/timer`. If the
-  app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
+  app is removed, that line waits, as for a missing game. Apps under Settings are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
 - At most 8 KB, 64 rows and 64 apps. Themes count too, one row each. A package too many stays out; what is already listed stays in.

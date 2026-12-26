@@ -61,7 +61,7 @@
 #ifndef BIRD_MUSIC_POSITIONS
 #define BIRD_MUSIC_POSITIONS "--bird-positions" /* our mpv keeps a book's or a show's place */
 #endif
-/* KEEP PLAYING (Manage > Content): the menu writes "off" or removes it. */
+/* KEEP PLAYING (Settings > Screen & sound): the menu writes "off" or removes it. */
 #ifndef BIRD_MUSIC_SETTING
 #define BIRD_MUSIC_SETTING "/storage/bird-data/Bird/state/keep-playing"
 #endif
@@ -71,7 +71,7 @@
 #ifndef BIRD_MUSIC_SCREEN /* the Listen player's socket */
 #define BIRD_MUSIC_SCREEN "/tmp/mpvsocket"
 #endif
-/* LID AUDIO (Manage > Content): the menu writes "off" or removes it. */
+/* LID AUDIO (Settings > Screen & sound): the menu writes "off" or removes it. */
 #ifndef BIRD_MUSIC_LID_SETTING
 #define BIRD_MUSIC_LID_SETTING "/storage/bird-data/Bird/state/lid-sound"
 #endif
