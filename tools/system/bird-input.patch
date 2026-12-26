@@ -1,7 +1,8 @@
 Ask only about the pads, keys and mice that are there, and about hotkeys only
 while their modifier is down. docs/FRAME_LATENCY.md, "What RetroArch itself
 costs per frame". check-input.py proves that nothing reads differently.
-Commands are also read while the hotkey button is held.
+Commands are also read while the hotkey button is held. A hotkey's button that was
+down before the modifier stays the game's (docs/GAME_MENU.md#buttons-in-a-game).
 
 --- a/input/drivers/udev_input.c
 +++ b/input/drivers/udev_input.c
@@ -116,7 +117,7 @@ Commands are also read while the hotkey button is held.
  
  #ifdef ANDROID
  #include "../frontend/drivers/platform_unix.h"
-@@ -163,6 +164,15 @@ const unsigned input_config_bind_order[24] = {
+@@ -163,6 +164,15 @@
  retro_keybind_set input_config_binds[MAX_USERS];
  retro_keybind_set input_autoconf_binds[MAX_USERS];
  uint64_t lifecycle_state                                        = 0;
@@ -132,7 +133,7 @@ Commands are also read while the hotkey button is held.
  
  static void *input_null_init(const char *joypad_driver) { return (void*)-1; }
  static void input_null_poll(void *data) { }
-@@ -2268,7 +2278,7 @@ static int16_t input_state_internal(
+@@ -2268,7 +2278,7 @@
     float input_analog_deadzone             = settings->floats.input_analog_deadzone;
     float input_analog_sensitivity          = settings->floats.input_analog_sensitivity;
     unsigned *input_remap_port_map          = settings->uints.input_remap_port_map[port];
@@ -141,7 +142,7 @@ Commands are also read while the hotkey button is held.
     const input_device_driver_t *joypad     = input_st->primary_joypad;
  #ifdef HAVE_MFI
     const input_device_driver_t *sec_joypad = input_st->secondary_joypad;
-@@ -6538,6 +6548,51 @@ static bool input_keys_pressed_other_sources(
+@@ -6538,6 +6548,74 @@
     } \
  
  
@@ -190,10 +191,33 @@ Commands are also read while the hotkey button is held.
 +   return true;
 +}
 +
++/* birdOS: hotkeys that were down before their modifier. A button that somebody
++ * holds in play stays the game's when they tap the modifier, or a tap on Menu with L1
++ * held would load a state over what was just played. Let go and pressed again, it counts. */
++static struct
++{
++   input_bits_t before;                /* the pad's own buttons, in the last frame that looked no further */
++   bool held[RARCH_BIND_LIST_END - RARCH_FIRST_META_KEY];
++   bool idle;                          /* that frame was the one before this */
++} bird_order;
++
++/* Whether a hotkey that is down now was down in that frame. No key was, or it would have
++ * looked further. A trigger or a D-pad that isn't made of buttons wasn't watched and counts as held. */
++static bool bird_was_down(const input_device_driver_t *joypad, unsigned joy_idx,
++      const struct retro_keybind *bind, const struct retro_keybind *paired)
++{
++   uint16_t joykey = bind->joykey != NO_BTN ? bind->joykey : paired->joykey;
++   if (bind->joyaxis != AXIS_NONE || paired->joyaxis != AXIS_NONE)
++      return true;
++   if (joykey >= 64)
++      return joykey != NO_BTN;
++   return BIT256_GET(bird_order.before, joykey) && joypad->button(joy_idx, joykey);
++}
++
  /**
   * input_keys_pressed:
   *
-@@ -6631,6 +6686,15 @@ static void input_keys_pressed(
+@@ -6631,6 +6709,17 @@
              port, RETRO_DEVICE_JOYPAD, 0,
              RETRO_DEVICE_ID_JOYPAD_MASK);
  
@@ -203,13 +227,53 @@ Commands are also read while the hotkey button is held.
 +   {
 +      p_new_state->data[0]                |= (uint16_t)ret;
 +      input_st->input_hotkey_block_counter = 0;
++      if ((bird_order.idle = joypad && joypad->get_buttons))
++         joypad->get_buttons(joy_idx, &bird_order.before);
 +      return;
 +   }
 +
     for (i = 0; i < RARCH_FIRST_CUSTOM_BIND; i++)
     {
        if (     (ret & (UINT64_C(1) << i))
-@@ -6970,6 +7034,20 @@ void input_driver_poll(void)
+@@ -6873,6 +6962,19 @@
+                   port, RETRO_DEVICE_JOYPAD, 0,
+                   i);
+ 
++      bool *bird_held    = bird_order.held + (i - RARCH_FIRST_META_KEY);
++
++      if (!bit_pressed)
++         *bird_held = false;
++      else if (i != RARCH_ENABLE_HOTKEY && i != RARCH_GAME_FOCUS_TOGGLE
++            && (libretro_hotkey_set || keyboard_hotkey_set))
++      {
++         if (block_hotkey[i])
++            *bird_held = true;
++         else if (bird_order.idle && enable_hotkey_pressed)
++            *bird_held = bird_was_down(joypad, joy_idx, &binds[port][i], &input_autoconf_binds[joy_idx][i]);
++      }
++
+       if (     bit_pressed
+             || other_pressed
+             || BIT64_GET(lifecycle_state, i))
+@@ -6884,7 +6986,7 @@
+          if (libretro_hotkey_set || keyboard_hotkey_set)
+          {
+             /* Do not block "other source" (input overlay) presses */
+-            if (block_hotkey[i] && !other_pressed)
++            if ((block_hotkey[i] || (*bird_held && enable_hotkey_pressed)) && !other_pressed)
+                continue;
+          }
+ 
+@@ -6933,6 +7035,8 @@
+       }
+    }
+ 
++   bird_order.idle = false;
++
+    if ((input_st->flags & INP_FLAG_WAIT_INPUT_RELEASE) && !any_pressed)
+       input_st->flags &= ~INP_FLAG_WAIT_INPUT_RELEASE;
+ 
+@@ -6970,6 +7074,20 @@
     if (input && input->poll)
        input->poll(input_st->current_data);
  
@@ -230,7 +294,7 @@ Commands are also read while the hotkey button is held.
     /* Invalidate joypad state bitmask cache for the new frame */
     memset(input_st->joypad_state_cache_valid, 0,
           sizeof(input_st->joypad_state_cache_valid));
-@@ -7086,6 +7164,22 @@ void input_driver_poll(void)
+@@ -7086,6 +7204,22 @@
  
     input_st->turbo_btns.count++;
  
@@ -253,7 +317,7 @@ Commands are also read while the hotkey button is held.
     if (input_st->flags & INP_FLAG_BLOCK_LIBRETRO_INPUT)
     {
        for (i = 0; i < max_users; i++)
-@@ -7481,20 +7575,6 @@ void input_driver_poll(void)
+@@ -7481,20 +7615,6 @@
        } /* for (i = 0; i < max_users; i++) */
     }
  
@@ -274,7 +338,7 @@ Commands are also read while the hotkey button is held.
  #ifdef HAVE_NETWORKGAMEPAD
     /* Poll remote */
     if (input_st->remote)
-@@ -7847,7 +7927,7 @@ void input_driver_collect_system_input(input_driver_state_t *input_st,
+@@ -7847,7 +7967,7 @@
        *sec_joypad                      = NULL;
  #endif
     unsigned block_delay                = settings->uints.input_hotkey_block_delay;

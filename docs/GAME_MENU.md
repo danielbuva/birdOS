@@ -32,9 +32,12 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
   the library beside it presses them. Buttons picked in DraStic stay, and are what gets pressed then.
 - **Ports** have none of the three. RetroArch's and the small player's can be [changed](../apps/shortcuts/README.md), these can't.
 
-**Menu comes first.** A button that is already held when Menu is pressed belongs to the game, so neither of the two saves, loads or speeds up.
-Without that rule, tapping Menu with L1 held in play would load the old state over what was just played. PPSSPP had it so while
-these buttons were written, found before any build had them.
+**Menu comes first.** A button that is already held when Menu is pressed belongs to the game: it saves, loads, speeds up, pauses or ends
+nothing until it is let go and pressed again with Menu held. The same for a hotkey button that somebody moved elsewhere, for a second pad, and for a keyboard's.
+RetroArch and PPSSPP both take the two in any order. On C with build 23, a tap of Menu with L1 held in play loaded the old state over what
+had just been played, 3 of 3 times, and with R1 held it saved over the state, 3 of 3. That was so in every build up to 23. In both
+emulators from build 24 ([bird-input.patch](../tools/system/bird-input.patch), [psp-menu.patch](../tools/system/psp-menu.patch)).
+Two buttons pressed within one frame count as pressed together.
 
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
@@ -157,6 +160,7 @@ itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.
 | Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide, RetroArch's side of each way out), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
 | PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings, fast forward and Menu with R2, R1 and L1 against a loop that takes every event first, as DraStic does |
+| The real RetroArch on a PC with pretended pads, a mouse and a keyboard | [`check-input.py --order`](../tools/system/check-input.py): each hotkey's button held before Menu, pressed again with it, and pressed together with it |
 | The real PPSSPP on a PC with a pretended pad | [`check-psp-buttons.py`](../tools/cloud/check-psp-buttons.py): Menu + R2 speeds a game up and back, Menu + R1 and L1 save and load, R2 alone does nothing, a player's own buttons stay |
 | C | The rest of this page |
 
