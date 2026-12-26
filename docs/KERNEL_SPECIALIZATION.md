@@ -587,6 +587,15 @@ device tree:
 programs look for `/dev/tty0`.
 **Owed:** A, and `tools/cloud/check-tv.py` once `tv_out` and this are on together.
 
+**Sound as modules: weighed on 2026-12-26, not built.** The sound core and the codec's driver are the largest part left that no menu needs: 123,183 packed bytes and 3.1 million
+instructions, about 6 to 9 ms to the menu (E, an Image built and counted in the emulator). Applications would gain almost nothing, because the same bytes are read a little later.
+What speaks against it: the headphone jack takes the second input number, so without the codec the volume keys, the lid and the gamepad all move down by one, and `event4` stands
+for the gamepad in our programs and in people's emulator settings. Menu sounds would have to wait for SYSTEM, and a missing file would mean a silent handheld. It would need a
+patch that keeps the jack's number free. Worth another look only after `on_demand` has shown on units that parts as modules are always there in time.
+
+**The checksum in the card's kernel file stays.** Reading the file, not unpacking it, sets the pace in the loader, and the checksum is what notices a bad read. zstd's highest
+levels and longer windows save under 600 bytes.
+
 **Checked in the emulator (2026-12-26):** every device keeps its number in three starts each at three bus speeds. Complete starts to applications ready, each kernel with its own
 modules, against today's kernel with its 9,287 names in `/sys` and `/dev`: the same numbers, the same 72 voltages and charger values, no new error line, no new name.
 
