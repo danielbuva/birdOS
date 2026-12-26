@@ -383,10 +383,17 @@ static void vt_path(void) {
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
-        u32 n = 0U;
+        u32 n = 0U, start = at;
         while (at < length && !(path[at] == ' ' && path[at + 1] == '/' && path[at + 2] == ' ')) {
             if (n + 1U < sizeof(name)) name[n++] = path[at];
             at++;
+        }
+        if (at - start > n) {
+            n -= 2U;
+            if (menu_glyphs && (u8)name[n - 1U] > menu_glyphs[0] &&
+                (u8)name[n - 1U] < 0x20U) n--;
+            name[n++] = '.';
+            name[n++] = '.';
         }
         int last = at >= length;
         at += 3U;

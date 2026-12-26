@@ -3,7 +3,7 @@ id	lyrebird
 number	1
 version	0.1
 name	Lyrebird
-about	Your picture, your color, favorites up front
+about	Your choice of picture and color, with a favorites row
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

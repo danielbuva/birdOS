@@ -408,7 +408,7 @@ static void wifi_list_status(const struct wifi_screen *screen) {
     wifi_draw_state(screen);
     wifi_draw_switch(screen->selected == WIFI_SWITCH_ROW);
     if (screen->selected == WIFI_SWITCH_ROW) {
-        screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+        screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
         return;
     }
     network = &wifi_networks[screen->selected];
@@ -696,7 +696,7 @@ static int wifi_connect(struct wifi_screen *screen, const struct wifi_network *n
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  network->security == WIFI_OPEN ? "THE NETWORK REJECTED THE CONNECTION"
-                                                : "IF ITS PASSWORD CHANGED, TYPE THE NEW ONE",
+                                                : "IF THE PASSWORD CHANGED, ENTER THE NEW ONE",
                  network->security == WIFI_OPEN ? "B BACK" : "A TYPE PASSWORD   B BACK",
                  COLOR_DANGER);
     return 0;
@@ -710,7 +710,7 @@ static void wifi_draw_off(struct wifi_screen *screen) {
     screen->message_looking = 0;
     screen_clear();
     wifi_draw_switch(1);
-    screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+    screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
     wifi_hint("A TURN ON   B BACK");
 }
 

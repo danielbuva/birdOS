@@ -10,6 +10,7 @@ import platform
 import shutil
 import socket
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -109,7 +110,7 @@ def check_second_card(binary, env, root, log):
             (root / "run/lid-closed.flag").unlink()
     finally:
         watcher.kill()
-        watcher.wait()
+        process_wait(watcher, "killed device watcher exit")
 
 
 def main():
@@ -252,7 +253,7 @@ def main():
                 while time.monotonic() < end:
                     if test():
                         return
-                    assert watcher.poll() is None, watcher.stderr.read()
+                    assert watcher.poll() is None, process_read(watcher, watcher.stderr.read, "device watcher stderr EOF", 5)
                     time.sleep(0.05)
                 raise AssertionError(f"timed out waiting for {what}: {calls()}")
 
@@ -270,7 +271,7 @@ def main():
             wait("its end", lambda: not (root / "udevd-active").exists())
         finally:
             watcher.kill()
-            watcher.wait()
+            process_wait(watcher, "killed device watcher exit")
 
         # A card in the second slot, as the kernel reports it.
         if os.geteuid():

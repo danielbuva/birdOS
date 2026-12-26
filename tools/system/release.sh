@@ -261,7 +261,7 @@ PY
         rm -f "$out/newest"
         python3 -B kernel/rocknix/provision/handheld.py announce "$file" \
             "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
-        # What Manage > System > Language downloads (docs/LANGUAGES.md).
+        # What Settings > System > Language downloads (docs/LANGUAGES.md).
         rm -f "$out"/*.birdlang "$out/languages"
         cp "$out"/along/languages/*.birdlang "$out"
         python3 -B tools/apps/app.py languages "$out" \

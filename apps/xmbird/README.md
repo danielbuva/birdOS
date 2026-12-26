@@ -62,7 +62,7 @@ BIRDJUMP_KO=... python3 -B tools/look/trial.py BOOT PAYLOAD OUT xmbird      # wi
 sh apps/xmbird/build.sh build/xmbird
 python3 -B tools/apps/app.py pack build/xmbird APPS_KEY xmbird-1.birdapp BUILD_KEY
 # copy the package to the unit, then on it:
-bird-store add PATH/xmbird-1.birdapp                                        # then Manage > Appearance > Themes
+bird-store add PATH/xmbird-1.birdapp                                        # then Settings > Appearance > Themes
 ```
 
 Battery: the wave draws for a minute after the last press. Its cost needs an unplugged run by hand.

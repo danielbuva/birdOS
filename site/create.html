@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'">
-<title>Make your own theme - birdOS</title>
+<title>Make a theme - birdOS</title>
 <meta name="description" content="Make a theme for the handheld: start from one of ours or from an empty screen, and press the buttons as you go.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -18,7 +18,7 @@
 </div>
 <header class="top">
   <a href="./" class="logo"><img src="logo.svg" alt="birdOS" width="904" height="232"></a>
-  <h1>Make your own theme</h1>
+  <h1>Make a theme</h1>
   <div class="mk-bar">
     <label>Start from a template <select id="start"></select></label>
     <label>Name <input type="text" id="name" maxlength="60" size="12"></label>
@@ -95,7 +95,7 @@
       <p><label class="btn quiet">Add a font<input type="file" id="fonts" accept=".ttf,.otf" multiple hidden></label></p>
       <ul id="font-list" class="mk-files"></ul>
       <h2>Button sounds</h2>
-      <p class="note">Add your own short sounds. You’ll hear them here when you press buttons. On the handheld, they play only when menu sounds are on.</p>
+      <p class="note">Add short sounds. You’ll hear them here when you press buttons. On the handheld, they play only when menu sounds are on.</p>
       <ul id="sound-list" class="mk-files"></ul>
     </div>
 
@@ -108,11 +108,11 @@
 
 <dialog id="card-help">
   <h2>Put it on the card</h2>
-  <p><strong>The handheld can’t show custom themes yet.</strong> Keep the file you just downloaded.</p>
+  <p><strong>The handheld can’t show custom themes yet.</strong> Keep the downloaded file.</p>
   <p>When it can, you’ll do this:</p>
   <ol>
     <li>Unzip the file onto your SD card’s BIRD-DATA drive. The files go into <code>Bird/app-files/wren</code>.</li>
-    <li>On the handheld, open Manage &gt; Appearance &gt; Themes and choose MY THEME.</li>
+    <li>On the handheld, open Settings &gt; Appearance &gt; Themes and choose MY THEME.</li>
   </ol>
   <form method="dialog"><button class="btn">Done</button></form>
 </dialog>

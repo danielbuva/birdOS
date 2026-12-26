@@ -618,7 +618,7 @@ static void draw(void)
     trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
-    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B LEAVE");
+    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B EXIT");
 }
 
 static void work_line(char *line)

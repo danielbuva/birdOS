@@ -1,6 +1,6 @@
 # Button layouts
 
-Manage > Hardware > Button layout has two settings. **Type** is the controller whose
+Settings > Hardware > Button layout has two settings. **Type** is the controller whose
 layout the person knows. **Style** is how that controller's buttons are drawn.
 A controller picked anew comes in its usual style.
 

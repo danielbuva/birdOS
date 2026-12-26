@@ -544,7 +544,7 @@ static void bw_window(const char *title, u32 depth) {
     /* The close box, which B stands for. */
     bw_box(BW_WIN_X + 12, BW_WIN_Y + 6, 18, 18, BW_FACE, 0);
     bw_frame_rect(BW_WIN_X + 11, BW_WIN_Y + 5, 20, 20, 1, BW_INK);
-    bw_text_middle(BW_WIN_X, BW_WIN_W, BW_WIN_Y + 8, title, BW_INK, 1);
+    (void)bw_text(BW_WIN_X + (BW_WIN_W - width) / 2, BW_WIN_Y + 8, title, 2, BW_INK, width, 1);
     bw_fill(BW_WIN_X + 2, BW_WIN_Y + BW_TITLE_H, BW_WIN_W - 4, 2, BW_GREY);
 }
 

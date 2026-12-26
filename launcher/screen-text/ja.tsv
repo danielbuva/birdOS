@@ -100,8 +100,8 @@ HOME	ホーム
 UNDER 30 MIN	30分未満
 %s TO %s	%s〜%s
 ABOUT %s	約%s
-This card has no Wi-Fi part. Add it in Manage > Software.	このカードにWI-FIがありません。管理、ソフトで追加してください。
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	WI-FIが未登録です。管理、ネットワーク、WI-FIで接続してください。
+This card has no Wi-Fi part. Add it in Settings > Applications.	このカードにWI-FIがありません。設定、アプリで追加してください。
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	WI-FIが未登録です。設定、ネットワーク、WI-FIで接続してください。
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	登録したWI-FIが応答しません。近くにあり電源は入っていますか？
 Wi-Fi stopped working. Exit the browser and open it again.	WI-FIが止まりました。ブラウザを閉じて開き直してください。
 JOINING WI-FI...	WI-FIに接続中...
@@ -330,7 +330,7 @@ GOODBYE	さようなら
 Couldn't start Wi-Fi	WI-FIを開始できません
 FREE GAMES	無料ゲーム
 Joining Wi-Fi...	WI-FIに接続中...
-Set up Wi-Fi in Manage > Network > Wi-Fi	管理 > ネットワーク > WI-FI で設定
+Set up Wi-Fi in Settings > Network > Wi-Fi	設定 > ネットワーク > WI-FI で設定
 This card has no Wi-Fi	このカードにWI-FIはありません
 Couldn't join Wi-Fi	WI-FIに接続できません
 Downloading...	ダウンロード中...
@@ -474,9 +474,9 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 見る   L1 R1 ページ   STAR
   OPENING	  開いています
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
-START PICTURE	起動画像
+MENU BACKGROUND	起動画像
 SHOW THIS WHEN THE HANDHELD STARTS?	起動時にこれを表示？
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	管理 > 外観 > 起動画像 で選んでください
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	設定 > 外観 > メニューの背景 で選んでください
 COULDN'T SAVE IT	保存できませんでした
 COULDN'T SAVE	保存できませんでした
 PHOTOS	写真
@@ -754,10 +754,10 @@ IT WASN'T ADDED TO THIS CARD	このカードには含まれていません
 ADD IT WITH AN UPDATE	更新で追加してください
 A NEXT PAGE   B BACK	A 次のページ   B 戻る
 CHARGE LIMIT	充電上限
-USB PASSTHROUGH	USBパススルー
+BYPASS CHARGE	USBパススルー
 A OR LEFT/RIGHT TO CHANGE   B BACK	Aか左右で変更   B 戻る
 TOOLS / BATTERY	ツール / バッテリー
-LIMIT APPLIES WHEN PASSTHROUGH IS OFF	パススルー切で上限が有効
+LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	パススルー切で上限が有効
 BATTERY SERVICE UNAVAILABLE	バッテリー機能を使えません
 RUN ON USB POWER WITHOUT CHARGING	USB給電で充電は停止
 ADJUST IN 5% STEPS	5%刻みで調整
@@ -982,7 +982,7 @@ APP STORE	アプリストア
 LOOKING FOR NEW APPS	新しいアプリを検索中
 LOOKING FOR APPS	アプリを検索中
 NO APPS YET	アプリはまだありません
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	管理 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	設定 > ネットワーク > WI-FI で設定。WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	WI-FIがなければPCから.BIRDAPPファイルをカードに入れて開き直してください。
 A SHOW   B BACK	A 表示   B 戻る
 A SHOW   Y REFRESH   B BACK	A 表示   Y 再検索   B 戻る
@@ -1019,7 +1019,7 @@ In the game, open the ad hoc multiplayer menu.	ゲーム内でAD HOC通信を開
 A START THE GAME   B CANCEL	A ゲーム開始   B やめる
 The other handheld is connected.	相手の本体とつながりました。
 Connecting to your Wi-Fi...	WI-FIに接続中...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	WI-FIなし。管理 > ネットワーク > WI-FI で設定。
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FIなし。設定 > ネットワーク > WI-FI で設定。
 Turning Bluetooth on...	BLUETOOTHを起動中...
 Bluetooth did not start.	BLUETOOTHを起動できません。
 Connecting...	回線を開いています...
@@ -1083,7 +1083,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	DRASTICメニュー：ステート
 NEXT 	次： 
 STAY 	継続 
 NOT CHECKED BY A NATIVE SPEAKER YET	まだ読者の確認がありません
-ADD IT IN MANAGE > SOFTWARE	管理のソフトで追加してください
+ADD IT IN SETTINGS > APPLICATIONS	設定のアプリで追加してください
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fiがオンの時、新しいゲームの画像を取得しようか？
 PICTURES FOR YOUR GAMES	ゲームの画像
 Get pictures for new	新しいゲームの画像を
@@ -1099,7 +1099,7 @@ NOT CONNECTED	未接続
 SIGNAL: STRONG	信号: 強い
 SIGNAL: FAIR	信号: 中
 SIGNAL: WEAK	信号: 弱い
-IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	パスワードが変わった場合は入力してください
+IF THE PASSWORD CHANGED, ENTER THE NEW ONE	パスワードが変わった場合は入力してください
 A TYPE PASSWORD   B BACK	A パスワード入力   B 戻る
 TURNING WI-FI OFF	WI-FIをオフにしています
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	オフにするまでWI-FIはオンのままです
@@ -1139,9 +1139,9 @@ A MOVE   Y ON/OFF   B BACK	A 移動   Y オン/オフ   B 戻る
 SCRAPER SETTINGS	スクレイパー設定
 A CHANGE   B BACK	A 変更   B 戻る
 WI-FI: ON	WI-FI: オン
-YOUR SAVED NETWORKS ARE KEPT	保存したネットワークは残ります
+SAVED NETWORKS ARE KEPT	保存したネットワークは残ります
 A TURN ON   B BACK	A オンにする   B もどる
 Wi-Fi is off	Wi-Fiはオフです
 WI-FI: OFF	WI-FI: オフ
 THIS CAN TAKE OVER A MINUTE	1分以上かかることがあります
-MENU + X IN THE GAME DOES THE SAME	ゲーム中の MENU + X でも同じ
+GAME SHORTCUT: MENU + X	ゲーム中の MENU + X でも同じ

@@ -52,29 +52,23 @@ struct bird_layout {
 #define L_CUBE {DOES_Y, DOES_A, DOES_X, DOES_B}
 #define L_SHAPES {SHAPE_CIRCLE, SHAPE_CROSS, SHAPE_TRIANGLE, SHAPE_SQUARE}
 #define L_PLAIN {0, 0, 0, 0}
-/* The letters, one by one: a four-character string would have no room for its
- * end, which a newer clang refuses. */
-#define L_ABXY {'A', 'B', 'X', 'Y'}
-#define L_BAYX {'B', 'A', 'Y', 'X'}
-#define L_XAYB {'X', 'A', 'Y', 'B'}
-#define L_BADC {'B', 'A', 'D', 'C'}
 #define L_FOUR {L_RED, L_YELLOW, L_BLUE, L_GREEN}
 
 static const struct bird_layout bird_layouts[] = {
-    {PAD_NINTENDO, STYLE_PLAIN, L_EAST_YES, L_ABXY, L_PLAIN, "M"},
-    {PAD_NINTENDO, STYLE_COLOUR, L_EAST_YES, L_ABXY, L_FOUR, "M"},
-    {PAD_NINTENDO, STYLE_PURPLE, L_EAST_YES, L_ABXY, {0x6046a0, 0x6046a0, 0xb2a5dc, 0xb2a5dc}, "M"},
+    {PAD_NINTENDO, STYLE_PLAIN, L_EAST_YES, {'A', 'B', 'X', 'Y'}, L_PLAIN, "M"},
+    {PAD_NINTENDO, STYLE_COLOUR, L_EAST_YES, {'A', 'B', 'X', 'Y'}, L_FOUR, "M"},
+    {PAD_NINTENDO, STYLE_PURPLE, L_EAST_YES, {'A', 'B', 'X', 'Y'}, {0x6046a0, 0x6046a0, 0xb2a5dc, 0xb2a5dc}, "M"},
     {PAD_NINTENDO, STYLE_NO_LETTERS, L_EAST_YES, {0, 0, 0, 0}, L_FOUR, "M"},
-    {PAD_XBOX, STYLE_PLAIN, L_SOUTH_YES, L_BAYX, L_PLAIN, "M"},
-    {PAD_XBOX, STYLE_COLOUR, L_SOUTH_YES, L_BAYX, {L_RED, L_GREEN, L_YELLOW, L_BLUE}, "M"},
+    {PAD_XBOX, STYLE_PLAIN, L_SOUTH_YES, {'B', 'A', 'Y', 'X'}, L_PLAIN, "M"},
+    {PAD_XBOX, STYLE_COLOUR, L_SOUTH_YES, {'B', 'A', 'Y', 'X'}, {L_RED, L_GREEN, L_YELLOW, L_BLUE}, "M"},
     {PAD_PLAYSTATION, STYLE_PLAIN, L_SOUTH_YES, L_SHAPES, L_PLAIN, "PS"},
     {PAD_PLAYSTATION, STYLE_COLOUR, L_SOUTH_YES, L_SHAPES, {L_RED, L_BLUE, L_GREEN, L_PINK}, "PS"},
-    {PAD_DREAMCAST, STYLE_PLAIN, L_SOUTH_YES, L_BAYX, L_PLAIN, "M"},
-    {PAD_DREAMCAST, STYLE_COLOUR, L_SOUTH_YES, L_BAYX, {L_BLUE, L_RED, L_GREEN, L_YELLOW}, "M"},
-    {PAD_GAMECUBE, STYLE_PLAIN, L_CUBE, L_XAYB, L_PLAIN, "M"},
-    {PAD_GAMECUBE, STYLE_COLOUR, L_CUBE, L_XAYB, {L_GREY, L_GREEN, L_GREY, L_RED}, "M"},
-    {PAD_NEOGEO, STYLE_PLAIN, L_SOUTH_YES, L_BADC, L_PLAIN, "M"},
-    {PAD_NEOGEO, STYLE_COLOUR, L_SOUTH_YES, L_BADC, {L_YELLOW, L_RED, L_BLUE, L_GREEN}, "M"},
+    {PAD_DREAMCAST, STYLE_PLAIN, L_SOUTH_YES, {'B', 'A', 'Y', 'X'}, L_PLAIN, "M"},
+    {PAD_DREAMCAST, STYLE_COLOUR, L_SOUTH_YES, {'B', 'A', 'Y', 'X'}, {L_BLUE, L_RED, L_GREEN, L_YELLOW}, "M"},
+    {PAD_GAMECUBE, STYLE_PLAIN, L_CUBE, {'X', 'A', 'Y', 'B'}, L_PLAIN, "M"},
+    {PAD_GAMECUBE, STYLE_COLOUR, L_CUBE, {'X', 'A', 'Y', 'B'}, {L_GREY, L_GREEN, L_GREY, L_RED}, "M"},
+    {PAD_NEOGEO, STYLE_PLAIN, L_SOUTH_YES, {'B', 'A', 'D', 'C'}, L_PLAIN, "M"},
+    {PAD_NEOGEO, STYLE_COLOUR, L_SOUTH_YES, {'B', 'A', 'D', 'C'}, {L_YELLOW, L_RED, L_BLUE, L_GREEN}, "M"},
 };
 #define LAYOUT_COUNT (sizeof(bird_layouts) / sizeof(*bird_layouts))
 

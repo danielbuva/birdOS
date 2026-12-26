@@ -100,8 +100,8 @@ HOME	ГЛАВНАЯ
 UNDER 30 MIN	МЕНЬШЕ 30 МИН
 %s TO %s	ОТ %s ДО %s
 ABOUT %s	ОКОЛО %s
-This card has no Wi-Fi part. Add it in Manage > Software.	НА КАРТЕ НЕТ WI-FI. ДОБАВЬТЕ ЕГО: УПРАВЛЕНИЕ, ПРОГРАММЫ.
-No Wi-Fi network is saved yet. Connect in Manage > Network > Wi-Fi.	НЕТ СОХРАНЕННОЙ СЕТИ WI-FI. ПОДКЛЮЧИТЕСЬ: УПРАВЛЕНИЕ, СЕТЬ, WI-FI.
+This card has no Wi-Fi part. Add it in Settings > Applications.	НА КАРТЕ НЕТ WI-FI. ДОБАВЬТЕ ЕГО: НАСТРОЙКИ, ПРИЛОЖЕНИЯ.
+No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.	НЕТ СОХРАНЕННОЙ СЕТИ WI-FI. ПОДКЛЮЧИТЕСЬ: НАСТРОЙКИ, СЕТЬ, WI-FI.
 Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.	СОХРАНЕННАЯ СЕТЬ НЕ ОТВЕТИЛА. ОНА РЯДОМ И ВКЛЮЧЕНА?
 Wi-Fi stopped working. Exit the browser and open it again.	WI-FI ПЕРЕСТАЛ РАБОТАТЬ. ЗАКРОЙТЕ БРАУЗЕР И ОТКРОЙТЕ СНОВА.
 JOINING WI-FI...	ПОДКЛЮЧЕНИЕ WI-FI...
@@ -330,7 +330,7 @@ GOODBYE	ДО СВИДАНИЯ
 Couldn't start Wi-Fi	WI-FI НЕ ЗАПУСТИЛСЯ
 FREE GAMES	БЕСПЛАТНЫЕ ИГРЫ
 Joining Wi-Fi...	ПОДКЛЮЧЕНИЕ WI-FI...
-Set up Wi-Fi in Manage > Network > Wi-Fi	НАСТРОЙТЕ WI-FI: УПРАВЛЕНИЕ > СЕТЬ > WI-FI
+Set up Wi-Fi in Settings > Network > Wi-Fi	НАСТРОЙТЕ WI-FI: НАСТРОЙКИ > СЕТЬ > WI-FI
 This card has no Wi-Fi	НА КАРТЕ НЕТ WI-FI
 Couldn't join Wi-Fi	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬ WI-FI
 Downloading...	ЗАГРУЗКА...
@@ -474,9 +474,9 @@ A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A СМОТРЕТЬ  L1 R1 СТР.
   OPENING	  ОТКРЫВАЕМ
 A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B ЦЕЛИКОМ
 A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A БЛИЖЕ  СТРЕЛКИ  Y ПОВОРОТ  X СКРЫТЬ  B НАЗАД
-START PICTURE	ФОТО ПРИ ПУСКЕ
+MENU BACKGROUND	ФОТО ПРИ ПУСКЕ
 SHOW THIS WHEN THE HANDHELD STARTS?	ПОКАЗЫВАТЬ ПРИ ВКЛЮЧЕНИИ?
-NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	ВЫБЕРИТЕ: УПРАВЛЕНИЕ > ВНЕШНИЙ ВИД > ФОТО ПРИ ПУСКЕ
+NOW CHOOSE IT AT SETTINGS > APPEARANCE > MENU BACKGROUND	ВЫБЕРИТЕ: НАСТРОЙКИ > ВНЕШНИЙ ВИД > ФОН МЕНЮ
 COULDN'T SAVE IT	НЕ УДАЛОСЬ СОХРАНИТЬ
 COULDN'T SAVE	НЕ УДАЛОСЬ СОХРАНИТЬ
 PHOTOS	ФОТО
@@ -754,10 +754,10 @@ IT WASN'T ADDED TO THIS CARD	КАРТА СОБРАНА БЕЗ ЭТОГО
 ADD IT WITH AN UPDATE	ДОБАВЬТЕ ОБНОВЛЕНИЕМ
 A NEXT PAGE   B BACK	A ДАЛЬШЕ   B НАЗАД
 CHARGE LIMIT	ПРЕДЕЛ ЗАРЯДА
-USB PASSTHROUGH	ПИТАНИЕ ОТ USB НАПРЯМУЮ
+BYPASS CHARGE	ПИТАНИЕ ОТ USB НАПРЯМУЮ
 A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ   B НАЗАД
 TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
-LIMIT APPLIES WHEN PASSTHROUGH IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
+LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
 BATTERY SERVICE UNAVAILABLE	СЛУЖБА БАТАРЕИ НЕДОСТУПНА
 RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
 ADJUST IN 5% STEPS	ШАГ 5%
@@ -982,7 +982,7 @@ APP STORE	МАГАЗИН
 LOOKING FOR NEW APPS	ИЩЕМ НОВЫЕ ПРОГРАММЫ
 LOOKING FOR APPS	ИЩЕМ ПРОГРАММЫ
 NO APPS YET	ПРОГРАММ ПОКА НЕТ
-Set up Wi-Fi in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	НАСТРОЙТЕ: УПРАВЛЕНИЕ > СЕТЬ > WI-FI. БЕЗ WI-FI СКОПИРУЙТЕ ФАЙЛ .BIRDAPP С ПК НА КАРТУ И ОТКРОЙТЕ СНОВА.
+Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	НАСТРОЙТЕ: НАСТРОЙКИ > СЕТЬ > WI-FI. БЕЗ WI-FI СКОПИРУЙТЕ ФАЙЛ .BIRDAPP С ПК НА КАРТУ И ОТКРОЙТЕ СНОВА.
 Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.	БЕЗ WI-FI СКОПИРУЙТЕ ФАЙЛ .BIRDAPP С ПК НА КАРТУ И ОТКРОЙТЕ СНОВА.
 A SHOW   B BACK	A ПОКАЗАТЬ   B НАЗАД
 A SHOW   Y REFRESH   B BACK	A ПОКАЗАТЬ   Y ИСКАТЬ СНОВА   B НАЗАД
@@ -1019,7 +1019,7 @@ In the game, open the ad hoc multiplayer menu.	В ИГРЕ ОТКРОЙТЕ СЕ
 A START THE GAME   B CANCEL	A НАЧАТЬ ИГРУ   B ОТМЕНА
 The other handheld is connected.	ВТОРАЯ КОНСОЛЬ ПОДКЛЮЧЕНА.
 Connecting to your Wi-Fi...	ПОДКЛЮЧАЕМСЯ К ВАШЕМУ WI-FI...
-No Wi-Fi. Set it up in Manage > Network > Wi-Fi first.	НЕТ WI-FI. СНАЧАЛА: УПРАВЛЕНИЕ > СЕТЬ > WI-FI.
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	НЕТ WI-FI. СНАЧАЛА: НАСТРОЙКИ > СЕТЬ > WI-FI.
 Turning Bluetooth on...	ВКЛЮЧАЕМ BLUETOOTH...
 Bluetooth did not start.	BLUETOOTH НЕ ЗАПУСТИЛСЯ.
 Connecting...	ОТКРЫВАЕМ СВЯЗЬ...
@@ -1083,7 +1083,7 @@ DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	МЕНЮ DRASTIC: СОСТОЯНИ
 NEXT 	ДАЛЕЕ: 
 STAY 	ОСТАТЬСЯ 
 NOT CHECKED BY A NATIVE SPEAKER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
-ADD IT IN MANAGE > SOFTWARE	ДОБАВЬТЕ: УПРАВЛЕНИЕ, ПРОГРАММЫ
+ADD IT IN SETTINGS > APPLICATIONS	ДОБАВЬТЕ: НАСТРОЙКИ, ПРИЛОЖЕНИЯ
 Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
 PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
 Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
@@ -1099,7 +1099,7 @@ NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
 SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
 SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
 SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
-IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
+IF THE PASSWORD CHANGED, ENTER THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
 A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
 TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
@@ -1139,9 +1139,9 @@ A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
 SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
 A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
 WI-FI: ON	WI-FI: ВКЛ.
-YOUR SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
+SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
 A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
 Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
 WI-FI: OFF	WI-FI: ВЫКЛ.
 THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
-MENU + X IN THE GAME DOES THE SAME	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ

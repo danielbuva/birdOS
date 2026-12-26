@@ -120,6 +120,6 @@ int main(int argc, char **argv)
         for (int c; in && out && (c = getc(in)) != EOF;) putc(c, out);
         if (out) fclose(out);
     }
-    fflush(stdout);
-    _Exit(0);
+
+    return 0;
 }

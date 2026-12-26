@@ -3,7 +3,7 @@ id	amber
 number	1
 version	0.1
 name	Amber
-about	Tiles over a turning disk of dust, amber lists
+about	Amber lists and tiles over a turning disk of dust
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

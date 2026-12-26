@@ -342,10 +342,10 @@ static u32 lk_node_scene(u32 node) {
         {"menu-play-ports", LS_GAME2}, {"menu-play-together", LS_SONG},
         {"menu-play", LS_PLAY}, {"menu-listen", LS_LISTEN}, {"menu-read", LS_READ},
         {"menu-watch", LS_WATCH}, {"menu-create", LS_CREATE}, {"menu-tools", LS_TOOLS},
-        {"menu-recent", LS_RECENT}, {"menu-manage-system-information", LS_INFO},
-        {"menu-manage-content", LS_FOLDER}, {"menu-manage-storage", LS_FOLDER},
+        {"menu-recent", LS_RECENT}, {"menu-manage-system-about", LS_INFO},
+        {"menu-manage-games", LS_FOLDER}, {"menu-manage-system-storage", LS_FOLDER},
         {"menu-manage-players", LS_SONG}, {"menu-manage-network", LS_GAME3},
-        {"menu-manage-hardware", LS_TOOLS}, {"menu-manage", LS_MANAGE},
+        {"menu-manage-controls", LS_TOOLS}, {"menu-manage", LS_MANAGE},
         {"menu-quit", LS_QUIT}, {"menu-favorites", LS_STAR}, {"menu-collections", LS_STAR},
     };
     const char *key = menu_node[node].key;
