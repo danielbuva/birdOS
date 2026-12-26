@@ -408,7 +408,7 @@ clock runs, where today it follows it. Mainline's driver has the same order.
 The self-test read shows whether the panel's supply came up.
 
 - **A loader's wake.** If the panel's node carries `bird,awake-ms`, the first
-  probe keeps the panel as it is, without a reset, and counts that time towards
+  probe keeps the panel as it is, without a reset, and counts that time toward
   the wait ([loader side](../kernel/uboot-fast/panel/README.md)).
   `early_wake=0` ignores it.
 
@@ -520,7 +520,7 @@ file system below can do. `/storage` is ext4 in an image file on the card, so th
 and keeps a work directory that is already empty. One with something left in it is cleaned as before.
 In the guest a mount wrote 152 sectors and now writes none.
 [check-overlay-upper.py](../tools/cloud/check-overlay-upper.py) repeats it in about ten seconds. It also uses
-the mounted overlay, leaves its work directory dirty and checks the file system afterwards.
+the mounted overlay, leaves its work directory dirty and checks the file system afterward.
 
 ## Random numbers before PID 1
 

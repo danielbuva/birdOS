@@ -95,7 +95,7 @@ What a computer can't answer, in this order:
 
 | Engine | On this handheld |
 | --- | --- |
-| **WPE WebKit 2.54.5** | Made for devices without a desktop. Draws straight to our kiosk with the graphics chip. Fixes come between its two yearly releases, the last ones [on 18 December](https://www.openwall.com/lists/oss-security/2026/12/18/3). Taken |
+| **WPE WebKit 2.54.5** | Made for devices without a desktop. Draws straight to our kiosk with the graphics chip. Fixes come between its two yearly releases, the last ones [on December 18](https://www.openwall.com/lists/oss-security/2026/12/18/3). Taken |
 | Chromium, Qt WebEngine | The most compatible. Qt's is 187 MB before Qt itself, [Avnet measured](https://embedded.avnet.com/simple/latest/sources/simplecore-distro/docs/simplecore-distro/appnotes/browser-comparison.html) 272 MB for Chromium against 75 MB for WPE with its Cog window, and it wants 1 GB of memory for itself |
 | WebKitGTK | The same engine with a desktop toolkit around it: 97 MB and GTK besides. The [browser for muOS](https://github.com/jaysonragasa/muos-rg35xxh-apps) on this same chip uses it, with an X server and a window manager in a second system. It draws without the graphics chip and runs as root |
 | Firefox | No version without a desktop window |

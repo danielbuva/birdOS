@@ -4,7 +4,7 @@ State: **Wi-Fi in the menu is installed since build 12, but builds 12 and 13 ans
 "No networks found" to the first scan.** The script read the list before the scan had ended.
 They also refused correct passwords. Both are fixed in source, not installed yet.
 With the fixed script on C from RAM (2026-12-23), the owner joined a WPA2 network
-at the first try in 6 s. Afterwards `bird-network.sh start`, as PortMaster runs
+at the first try in 6 s. Afterward `bird-network.sh start`, as PortMaster runs
 it, connected with the saved network by itself in 5.0 s, with an address, name
 lookup and HTTPS working (n=1 each). With the growing list and the new join steps, also from RAM
 on C, the owner joined at the first try in 7 s (n=1). A real join picked within
@@ -19,7 +19,7 @@ Wi-Fi stays in the configurator's `hidden` list
    or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
    are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
    network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
-   WEP and OWE networks are greyed out with "This one needs a sign-in birdOS can't do yet".
+   WEP and OWE networks are grayed out with "This one needs a sign-in birdOS can't do yet".
 2. A on the connected one says how strong the signal is. A on a saved one connects with no password; if that fails, A
    asks for the new password. An open one connects at once. Otherwise an on-screen keyboard asks for the password: three
    pages (lower case, upper case, symbols) that together hold every printable ASCII character, plus SPACE, DELETE and
@@ -44,7 +44,7 @@ stays on:
 - After a restart PID 1 runs `wifi-start` once the menu and applications are up, and NetworkManager joins the saved
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
-- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterwards.
+- Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterward.
 - One lock (`/run/bird/network.lock`) is held while a script brings the radio up, takes it down or power cycles the
   chip, so none of them runs through another. What comes back by itself (`wifi-start kept`) does nothing once Wi-Fi
   is off.

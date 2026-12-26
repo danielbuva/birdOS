@@ -167,7 +167,7 @@ Deadlines are ms after Linux starts with the menu at 130, and move with it. Time
 | A new random seed | `/storage` | The next start | Power off | 10 s | small | One write | - | 10 s later, right |
 | Save adoption, library check, card check | Folders | A card changed on a computer | The next menu. A result survives a restart | 8 s | seconds | **Much** | Python | After 8 s, steps aside for a game, right |
 
-Being cancelled matters in two rows only: the last one, which already stops for a game, and the files of the first game.
+Being canceled matters in two rows only: the last one, which already stops for a game, and the files of the first game.
 [Stopping that read](FIRST_GAME_PREFETCH.md) for a chosen game was tried in a guest and gained nothing, because it already runs at idle priority.
 
 ### What follows

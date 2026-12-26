@@ -70,14 +70,14 @@ THE LAST DAY	ПОСЛЕДНИЙ ДЕНЬ
 A FULL CHARGE LASTS	ПОЛНОГО ЗАРЯДА ХВАТАЕТ
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	ИГРА ПОЯВИТСЯ, КОГДА ПОТРАТИТ 5% БАТАРЕИ
 L1 R1 PAGES   B BACK	L1 R1 СТРАНИЦЫ   B НАЗАД
-SCREEN COLOURS	ЦВЕТА ЭКРАНА
-THIS SCREEN CAN'T CHANGE ITS COLOURS	ЭТОТ ЭКРАН НЕ МЕНЯЕТ ЦВЕТА
+SCREEN COLORS	ЦВЕТА ЭКРАНА
+THIS SCREEN CAN'T CHANGE ITS COLORS	ЭТОТ ЭКРАН НЕ МЕНЯЕТ ЦВЕТА
 A CHANGE   Y RESET   B BACK	A ИЗМЕНИТЬ   Y ОБЫЧНЫЕ   B НАЗАД
 SETTING NOT SAVED	НЕ СОХРАНЕНО
 NIGHT LIGHT	НОЧНОЙ СВЕТ
 NIGHT HOURS	НОЧНЫЕ ЧАСЫ
-COLOURS	ЦВЕТА
-COLOUR BLIND	ДАЛЬТОНИЗМ
+COLORS	ЦВЕТА
+COLOR BLIND	ДАЛЬТОНИЗМ
 EXTRA DIM	ОЧЕНЬ ТЕМНО
 OFF	ВЫКЛ
 LOW	СЛАБО
@@ -88,7 +88,7 @@ ALWAYS	ВСЕГДА
 NORMAL	ОБЫЧНО
 VIVID	ЯРКО
 SOFT	МЯГКО
-GREY	СЕРЫЙ
+GRAY	СЕРЫЙ
 AMBER	ЯНТАРЬ
 GREEN	ЗЕЛЕНЫЙ
 RED WEAK	СЛАБЫЙ КРАСНЫЙ
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	БРАУЗЕР ЗАБУДЕТ
 FORGET	ЗАБЫТЬ
 KEEP THEM	ОСТАВИТЬ
 STAY SIGNED IN?	НЕ ВЫХОДИТЬ ИЗ САЙТОВ?
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	САЙТЫ БУДУТ ВАС УЗНАВАТЬ, И ВЛАДЕЛЕЦ КОНСОЛИ ТОЖЕ ВОЙДЕТ. БРАУЗЕР ПЕРЕЗАПУСТИТСЯ.
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	САЙТЫ БУДУТ ВАС УЗНАВАТЬ, И ВЛАДЕЛЕЦ КОНСОЛИ ТОЖЕ ВОЙДЕТ. БРАУЗЕР ПЕРЕЗАПУСТИТСЯ.
 YES	ДА
 NO	НЕТ
 BACK TO %s	НАЗАД К %s
@@ -491,9 +491,9 @@ EFFECT	ЭФФЕКТ
 ONE GAME	ОДНА ИГРА
 BLACK AROUND THE PICTURE	ЧЕРНОЕ ВОКРУГ КАРТИНКИ
 SLATE	СЛАНЕЦ
-A DARK GREY FRAME	ТЕМНО-СЕРАЯ РАМКА
+A DARK GRAY FRAME	ТЕМНО-СЕРАЯ РАМКА
 SHELL	КОРПУС
-A FRAME IN THE MACHINE'S COLOUR	РАМКА ЦВЕТА ПРИСТАВКИ
+A FRAME IN THE MACHINE'S COLOR	РАМКА ЦВЕТА ПРИСТАВКИ
 GLOW	СВЕЧЕНИЕ
 A SOFT LIGHT AROUND THE PICTURE	МЯГКИЙ СВЕТ ВОКРУГ КАРТИНКИ
 THE PICTURE AS IT IS	КАРТИНКА КАК ЕСТЬ
@@ -829,7 +829,7 @@ BLUETOOTH DIDN'T RESPOND	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
 SWITCHING OFF	ВЫКЛЮЧЕНИЕ
 COULDN'T TURN IT OFF	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
 SEARCHING. B CANCELS	ПОИСК. B ОТМЕНЯЕТ
-PAIRING CANCELLED	СОПРЯЖЕНИЕ ОТМЕНЕНО
+PAIRING CANCELED	СОПРЯЖЕНИЕ ОТМЕНЕНО
 PAIRED. IT RECONNECTS BY ITSELF	СОПРЯЖЕН. ПОДКЛЮЧАЕТСЯ САМ
 FORGOTTEN	ЗАБЫТ
 COULDN'T FORGET IT	НЕ УДАЛОСЬ ЗАБЫТЬ
@@ -837,7 +837,7 @@ DISCONNECTING	ОТКЛЮЧЕНИЕ
 COULDN'T DISCONNECT	НЕ УДАЛОСЬ ОТКЛЮЧИТЬ
 CONNECTING. B CANCELS	ПОДКЛЮЧЕНИЕ. B ОТМЕНЯЕТ
 NOT CONNECTED. IS IT SWITCHED ON?	НЕ ПОДКЛЮЧЕН. ОН ВКЛЮЧЕН?
-CANCELLED	ОТМЕНЕНО
+CANCELED	ОТМЕНЕНО
 NETWORK / BLUETOOTH	СЕТЬ / BLUETOOTH
 A CHOOSE   X FORGET   B BACK	A ВЫБРАТЬ   X ЗАБЫТЬ   B НАЗАД
 DS NEEDS DRASTIC	ДЛЯ DS НУЖЕН DRASTIC

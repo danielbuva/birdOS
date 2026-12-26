@@ -66,7 +66,7 @@ def load_generator():
             sys.modules[spec.name] = module
             spec.loader.exec_module(module)
             return module
-    raise SystemExit("birdOS catalogue generator not found beside the indexer")
+    raise SystemExit("birdOS catalog generator not found beside the indexer")
 
 
 CATALOG = load_generator()
@@ -1345,7 +1345,7 @@ def main(argv: list[str] | None = None) -> int:
         default=DEVICE_DATA,
         help="the card's data volume (holds ROMS/, MEDIA/ and Bird/)",
     )
-    parser.add_argument("--catalog", type=pathlib.Path, help="catalogue file to write")
+    parser.add_argument("--catalog", type=pathlib.Path, help="catalog file to write")
     parser.add_argument(
         "--no-normalize",
         dest="normalize",

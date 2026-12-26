@@ -101,7 +101,7 @@ menu stays GPL. Letters: [Spleen](https://github.com/fcambus/spleen), BSD-2-Clau
 | G1 | Menu + Y in an SNES, a PlayStation, a PSP and a DS game with a text guide; flip back and forth twenty times | Over 150 ms to either picture, a lost place, a button reaching the game |
 | G2 | Read small and large letters at arm's length | 8x16 too small to follow an 80-column map |
 | G3 | Hold Down through a long guide; search a word near its end | Stutter, or a press without an answer |
-| G4 | Download a guide over Wi-Fi: time, and the radio afterwards | Wi-Fi stays on, or a game that does not resume |
+| G4 | Download a guide over Wi-Fi: time, and the radio afterward | Wi-Fi stays on, or a game that does not resume |
 | G5 | A 20 MB PDF: first page, next page, zoom, and the free memory beside a PlayStation game | Over 1 s a page, or the game is killed |
 | G6 | Hold Power while reading; switch on | The place or the game's save is lost |
 | G7 | Idle power with a guide open | More than the menu's |

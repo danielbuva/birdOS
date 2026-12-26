@@ -70,14 +70,14 @@ THE LAST DAY	최근 하루
 A FULL CHARGE LASTS	완충 시 사용 시간
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	배터리를 5% 쓴 게임부터 표시됩니다
 L1 R1 PAGES   B BACK	L1 R1 페이지   B 뒤로
-SCREEN COLOURS	화면 색상
-THIS SCREEN CAN'T CHANGE ITS COLOURS	이 화면은 색상 설정을 지원하지 않음
+SCREEN COLORS	화면 색상
+THIS SCREEN CAN'T CHANGE ITS COLORS	이 화면은 색상 설정을 지원하지 않음
 A CHANGE   Y RESET   B BACK	A 변경   Y 기본   B 뒤로
 SETTING NOT SAVED	저장되지 않음
 NIGHT LIGHT	야간 조명
 NIGHT HOURS	야간 시간
-COLOURS	색상
-COLOUR BLIND	색각 보정
+COLORS	색상
+COLOR BLIND	색각 보정
 EXTRA DIM	더 어둡게
 OFF	끔
 LOW	약
@@ -88,7 +88,7 @@ ALWAYS	항상
 NORMAL	보통
 VIVID	선명
 SOFT	부드럽게
-GREY	회색
+GRAY	회색
 AMBER	호박색
 GREEN	녹색
 RED WEAK	적색약
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	모든 로그인을 잊고 �
 FORGET	잊기
 KEEP THEM	유지
 STAY SIGNED IN?	로그인을 유지할까요?
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	사이트가 당신을 기억하고, 이 기기를 가진 사람도 로그인됩니다. 브라우저가 다시 시작합니다.
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	사이트가 당신을 기억하고, 이 기기를 가진 사람도 로그인됩니다. 브라우저가 다시 시작합니다.
 YES	예
 NO	아니요
 BACK TO %s	%s(으)로 돌아가기
@@ -491,9 +491,9 @@ EFFECT	효과
 ONE GAME	게임 하나
 BLACK AROUND THE PICTURE	화면 주위를 검게
 SLATE	슬레이트
-A DARK GREY FRAME	짙은 회색 테두리
+A DARK GRAY FRAME	짙은 회색 테두리
 SHELL	케이스
-A FRAME IN THE MACHINE'S COLOUR	기기 색 테두리
+A FRAME IN THE MACHINE'S COLOR	기기 색 테두리
 GLOW	발광
 A SOFT LIGHT AROUND THE PICTURE	화면 주위의 부드러운 빛
 THE PICTURE AS IT IS	있는 그대로
@@ -829,7 +829,7 @@ BLUETOOTH DIDN'T RESPOND	BLUETOOTH 어댑터 응답 없음
 SWITCHING OFF	끄는 중
 COULDN'T TURN IT OFF	끄기 실패
 SEARCHING. B CANCELS	검색 중. B 취소
-PAIRING CANCELLED	페어링 취소됨
+PAIRING CANCELED	페어링 취소됨
 PAIRED. IT RECONNECTS BY ITSELF	페어링됨. 다음부터 자동 연결
 FORGOTTEN	잊었습니다
 COULDN'T FORGET IT	잊기 실패
@@ -837,7 +837,7 @@ DISCONNECTING	연결 해제 중
 COULDN'T DISCONNECT	연결 해제 실패
 CONNECTING. B CANCELS	연결 중. B 취소
 NOT CONNECTED. IS IT SWITCHED ON?	연결 안 됨. 켜져 있나요?
-CANCELLED	취소됨
+CANCELED	취소됨
 NETWORK / BLUETOOTH	네트워크 / BLUETOOTH
 A CHOOSE   X FORGET   B BACK	A 선택   X 잊기   B 뒤로
 DS NEEDS DRASTIC	DS에는 DRASTIC이 필요

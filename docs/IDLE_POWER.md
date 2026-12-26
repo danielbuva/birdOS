@@ -43,7 +43,7 @@ Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source,
   controller's own link can sleep between reports, which the controller asks for.
   Nothing to switch. Off is the saving, and [off is real](BLUETOOTH.md#design).
 - **In standby** Bluetooth stays as it was: muOS stops it when it sleeps, but a
-  controller would have to reconnect afterwards. Wi-Fi that is
+  controller would have to reconnect afterward. Wi-Fi that is
   [switched on](WIFI.md#on-until-switched-off) is blocked while asleep and comes back on wake.
 
 ## What still runs at the menu

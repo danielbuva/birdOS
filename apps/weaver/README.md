@@ -54,7 +54,7 @@ Checked 2026-12-24 on the emulated handheld: `tools/frontend/check.py ... adaaa=
 **Owed on a handheld:** time to a usable menu and to ready games in both builds, tearing during the
 circle, the thin lines and small letters on the real screen, and the sounds.
 
-**Not there:** game clips and the in-game menu's colours (a `look` file).
+**Not there:** game clips and the in-game menu's colors (a `look` file).
 
 ## Files
 
