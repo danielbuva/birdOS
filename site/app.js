@@ -280,6 +280,9 @@
     const roots = new Set(mine.flatMap(id => B.pkgs[id].roots)), root = id => B.catalog.menu.roots.find(r => r.id === id).name;
     $("home-screen").hidden = !B.offer.parts.menu;
     $("tiles-reset").hidden = B.usual();
+    // Games first or systems first has its own Home, so the tiles are only for Everything.
+    $("own-home").hidden = !!S.home;
+    redraw($("homes"), [""].concat(B.catalog.menu.homes).map(id => h("button", { type: "button", class: "choice", "data-k": "h-" + (id || "all"), "aria-pressed": String(S.home === id), onclick: () => { S.home = id; B.changed(); } }, h("b", null, HOMES[id][0]), h("span", null, HOMES[id][1]))));
     // Every place there is. The first ones are on the home screen, the rest are not.
     const must = B.catalog.menu.fixed;
     const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
@@ -309,6 +312,7 @@
     gamecube: { name: "GameCube", open: "bottom", back: "left", letters: ["Y", "X", "A", "B"], colors: [GREY, GREY, GREEN, RED] },
     neogeo: { name: "Neo Geo", open: "bottom", back: "right", letters: ["D", "B", "A", "C"], colors: [BLUE, YELLOW, RED, GREEN] }
   };
+  const HOMES = { "": ["Everything", "A tile for each section of the menu"], games: ["Games", "Recent and favorite games first"], systems: ["Systems", "A tile for each system with games"] };
   const STYLES = { plain: "Plain", colour: "Color", purple: "Purple", "no-letters": "No letters" };
   function pad(id, style) {
     const p = PADS[id], purple = ["#b3a5da", "#6046a1", "#6046a1", "#b3a5da"];
@@ -514,7 +518,7 @@
       row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
       row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
-      row("Home screen", (B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
+      row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
       row("Size", (B.image ? "" : "About ") + size(B.total().file) + ". Needs a card of " + smallest() + " GB or more"),
       trying.length && [h("dt", null, "Experimental"), h("dd", null, words(trying) + " not fully tested yet. "), h("dd", { class: "edit" }, h("a", { href: "#q-experimental" }, "What does this mean?"))]
