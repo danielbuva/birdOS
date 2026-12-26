@@ -1572,7 +1572,7 @@
     "license": "MIT (libretro-common file headers)",
     "patches": [],
     "restriction": "none-recorded",
-    "sha256": "03a367c668237f13c37aedf3f4b0a5afd7ac6707bfefe354a5ab6ea9e4b91021"
+    "sha256": "2bcc6fa094c1f382a97fd8932e9f1ca9e8cfdcc7cb1a6b9111a895aca62edb3e"
   },
   "onscripter-deps.tar.xz": {
     "evidence": [
