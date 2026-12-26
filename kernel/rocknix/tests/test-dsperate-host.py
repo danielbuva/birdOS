@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -102,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     said = (b"Volume 40\n", b"garbage\n", b"Brightness 250\n", b"Volume -3\n", b"Gamma 4\n", b"NEXT TETRIS DS\n", b"x" * 63,
             b"MENU\n", b"GUIDE\n")
     child = subprocess.Popen([top / "host", "6"], stdout=subprocess.PIPE, text=True)
-    assert child.stdout.readline() == "listens 1 second 0\n"
+    assert process_read(child, child.stdout.readline, "DSperate service listening line") == "listens 1 second 0\n"
     service = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     for word in said:
         service.sendto(word, "\0" + name)       # exactly the service's address, with nothing after the name
@@ -130,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS SLOT IS EMPTY", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
                      "row\treset\tRESTART GAME\t\t!\tUNSAVED PROGRESS WILL BE LOST",
                      "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS"], first
-    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE CURRENT SAVE 2 MIN AGO",
+    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE SAVE FROM 2 MIN AGO",
                           "row\tload\tLOAD STATE\t0\tk<\tSAVED 2 MIN AGO"], second
     print("ok - the menu's rows, another place, and what was picked")
 
