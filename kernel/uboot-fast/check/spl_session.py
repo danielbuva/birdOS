@@ -374,9 +374,9 @@ def replays(Boot, pkg, sd):
 
 
 def gives_up(Boot, pkg, sd):
-    """panic(), as a failed memory set-up ends: a restart after half a second, but none after three starts in a row."""
+    """panic(), as a failed memory set-up ends: a restart after half a second, but none if nobody can count them."""
     import unicorn
-    for name, restarts in (("as-the-rom-leaves-it", True), ("ended-there-three-times", False)):
+    for name, restarts in (("as-the-rom-leaves-it", True), ("ended-there-three-times-and-the-word-stays", False)):
         b = Boot(pkg, sd.BOTH, session=name)
         before = {at: b.regs.get(at, 0) for at in WATCHDOG}
         where = []
@@ -388,4 +388,4 @@ def gives_up(Boot, pkg, sd):
         assert restarts or after == before, (name, after)
     boot = Boot(pkg, sd.BOTH, fel=True)
     assert not boot.regs.get(STAGE_WORD) and not any(boot.regs.get(at) for at in WATCHDOG), "a start over USB is not watched"
-    print("PASS a first stage that gives up: a restart, but a stop after three in a row. A start over USB is not watched.")
+    print("PASS a first stage that gives up: a restart, but a stop if nobody can count. A start over USB is not watched.")

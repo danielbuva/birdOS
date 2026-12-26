@@ -10,7 +10,8 @@ built with panel_early=1 and late_archive=1. The card is laid out like a unit's:
 long paths, 1 KiB clusters, U-Boot in the loader area. A small program stands
 in for the first stage and leaves the card selected; BL31 is not in it.
 Checks who started Linux, how often the watchdog had to help, and that the
-panel arrives awake. No time printed here is a speed.
+panel arrives awake, and that this Linux clears the loader's count the way bird-ready
+does: **run it with every release's kernel and tree**. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
@@ -152,6 +153,7 @@ def trial(work, image, files, lab, form='lab', spare=None):
         (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
             data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
     trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
+    trials['image'].__globals__['stays_on'] = lambda archive: archive    # our small one has no such script
     start = files.get('START')
     if start and form == 'stress':
         start = (work / form / 'START').read_bytes()
@@ -350,7 +352,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    printf("trial=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);\n    property("args", T "chosen/bootargs");\n    int n = klog')
+        source = f'#include <sys/mman.h>\n#include "{BOOT.parents[1] / "tools/system/bird-unfinished.h"}"\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    printf("trial=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);\n    property("args", T "chosen/bootargs");\n    clear_unfinished("");\n    printf("cleared=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -534,7 +536,7 @@ def main():
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                               options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -570,6 +572,9 @@ def main():
             counted = 0x42534601 + found['safe'][3] if b'bird.unfinished=1' in found['args'] else 0
             if who and int.from_bytes(found['count'], 'big') != options.get('count', ran if TWO and who == ours else counted):
                 bad.append('count of unfinished starts')
+            # As bird-ready does it, with this kernel and this tree: a count that stays would lead to the spare build.
+            if who and found['cleared'] != bytes(4):
+                bad.append('Linux did not clear the count')
             waited = re.search(r'bird-archive: complete, waited (\d+) us', text)
             if 'late' in options and bool(waited) != options['late']:
                 bad.append('who waited for the archive')

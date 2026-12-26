@@ -16,7 +16,7 @@ time until this stage gives up. It runs only when a read fails, or after a start
  
  /* fixed-places: where BL31 and the program behind it lie, written into the
   * finished file by bird-boot/package.py. The program has its tree at its end.
-@@ -30,16 +33,43 @@ static const volatile struct bird_places {
+@@ -30,6 +33,31 @@ static const volatile struct bird_places {
  	} image[2];
  } bird_places __aligned(8) = { .magic = 0x434c5042 };	/* BPLC */
  
@@ -27,12 +27,13 @@ time until this stage gives up. It runs only when a read fails, or after a start
 + * start that did not come to an end: wrong bytes behind a read without an error
 + * may have been why. An ordinary start doesn't pay for that.
 + */
-+static bool bird_whole(const volatile struct bird_place *p, u8 *to)
++static noinline bool bird_whole(const volatile struct bird_place *p, u8 *to)
 +{
-+	u32 crc = ~0U, i;
++	u32 crc = ~0U, left = p->bytes;
 +
-+	for (i = 0; i < p->bytes; i++)
-+		asm(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r" (crc) : "r" (readb(to + i)));
++	do
++		asm(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r" (crc) : "r" (*to++));
++	while (--left);
 +	return ~crc == p->crc;
 +}
 +
@@ -47,16 +48,13 @@ time until this stage gives up. It runs only when a read fails, or after a start
  static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *spl_image)
  {
  	static const u32 to[2] = { 0x40000000, CONFIG_TEXT_BASE };
-+	bool look = !bird_first || readl((void *)0x07000118) & 0xff;
- 	int i;
- 
- 	for (i = 0; i < 2; i++) {
+@@ -39,7 +67,9 @@ static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *sp
  		const volatile struct bird_place *p = &bird_places.image[i];
  		ulong count = DIV_ROUND_UP(p->bytes, 512);
  
 -		if (!count || blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count)
 +		if (!count || ((blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count ||
-+				(look && !bird_whole(p, (void *)(ulong)to[i]))) &&
++				(!bird_first && !bird_whole(p, (void *)(ulong)to[i]))) &&
 +			       !bird_other(bd, first, p, (void *)(ulong)to[i])))
  			break;
  		bird_spl_mark(BIRD_SPL_READ);

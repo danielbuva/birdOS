@@ -320,7 +320,7 @@ class BirdBoot(unittest.TestCase):
         self.assertEqual((sums, flushes), (1, 1))
         with tempfile.TemporaryDirectory() as work:
             work = Path(work)
-            (work / 'lock.c').write_text(lock)
+            (work / 'lock.c').write_text('#define writel(v, a) (moment(), (writel)(v, a))\n#define watchdog(m) (arm(), (watchdog)(m))\n' + lock)
             (work / 'uboot.h').write_text('#define UBOOT_SECTOR 1024\n#define UBOOT_BYTES 4\n#define UBOOT_CRC 0x2144df1cu\n')
             # The one file that the two patches make in U-Boot.
             place = 'board/sunxi/bird-safe.c'
@@ -334,7 +334,7 @@ class BirdBoot(unittest.TestCase):
                 ''')
             run(os.environ.get('CC', 'cc'), '-std=gnu11', '-w', '-O1', '-I', work, '-I', BOOT, '-I', ROOT / 'tools/loader-model',
                 f'-DLOCK_C="{work}/lock.c"', BOOT / 'check/chain.c', work / 'safe.c', BOOT / 'step.c', BOOT / 'choice.c', '-o', work / 'chain')
-            for times in '123':
+            for times in '1234':
                 done = subprocess.run([work / 'chain', times], stdout=subprocess.PIPE, text=True)
                 self.assertEqual(done.returncode, 0, done.stdout)
 

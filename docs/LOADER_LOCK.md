@@ -92,7 +92,8 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
     So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
-  - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
+  - Not in a new build's try, and not if the clock chip keeps no count. A `START` that is bad beside a selector that a person changed doesn't lead to it either. **After three failed starts it comes whatever the selector says:** that
+    selector isn't read then, because reading it may be what fails.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
 - **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the watchdog goes off before the next risky step, so nothing can loop. An exception while the watchdog is off stops too, dark and without blinking.
 - **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
@@ -120,7 +121,15 @@ the count to a build that says `bird.unfinished=1`.
 - **All of these starts are watched,** U-Boot's last one too. Without a working clock chip there is no count, and then there is no watchdog either.
 - **Checked by playing whole chains** with the real `lock.c`, `step.c` and U-Boot's own counting ([chain.c](../kernel/bird-boot/check/chain.c)): 1.8 million, each with a fault once, twice or always. All end in a
   system that runs or at the light, after at most 13 starts. With the U-Boot of `da698e313fec` tens of thousands don't.
+- **Played with people too:** somebody who switches off at any moment of a start, up to eight starts in a row, comes to a system that runs with the next press, or with the one after the light.
+- **A Linux that runs but can't clear the count** would be punished: every fourth start would be the spare build and every sixth the light. So Linux looks for the clock chip by its fixed path and by its class
+  ([bird-unfinished.h](../tools/system/bird-unfinished.h)), and [check-bird-boot.py](../tools/cloud/check-bird-boot.py) fails if the word isn't 0 after that. **Run it with every release's kernel and tree.**
+- **A slow card has time enough.** The 16 s begin again when U-Boot does and end with Linux's watchdog driver. A safe start took 1.1 s of them on B (M, 2026-12-19: 10.8 MB in 46 reads, 0.46 s, and 0.65 s that no card
+  changes). A card at the lowest speed class, 2 MB/s, that takes the longest time the SD rules allow before each read, 0.1 s, would need 10.7 s (E). So 5 s are left in the worst case, and B's card could be 33 times
+  slower. Such a card also gets here only after a start that failed: `START` reads less, and faster. No slow card was timed on a handheld.
 - **It costs an ordinary start nothing:** the count is written once, as before.
+- **The first stage has a light of its own,** after three starts in a row that ended in it or in BL31. That one blinks until somebody switches off or the battery is empty: no BL31 runs yet that could cut the
+  power, and an own way to the power chip would make every start read one sector more, 0.09 ms (R). Holding the power button ends it, the next press tries everything again.
 
 ## Not in the loader any more: each can come with an ordinary update
 
