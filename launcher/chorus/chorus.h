@@ -789,6 +789,8 @@ static void chorus_heading(u32 root, u32 level) {
 }
 
 /* The name of the set, the date, the hour and the battery. */
+static void chorus_mark_fill(int x, int y, int w, int h, u32 colour) { ch_blend(x, y, w, h, colour, 256U); }
+
 static void chorus_status(void) {
     char text[24];
     struct timespec ts = {0, 0};
@@ -804,15 +806,22 @@ static void chorus_status(void) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= ch_width(&ch_small, text);
-        (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
-        x -= 36;
-        ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
-        ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
-        ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
-        ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
-        x -= 22;
+        if (bar_battery_percent()) {
+            x -= ch_width(&ch_small, text);
+            (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 28;
+            ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
+            ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
+            ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
+            ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
+            x -= 8;
+        }
     }
+    x = draw_bar_marks(chorus_mark_fill, x, y - 9, CCREAM) - 14;
+    if (!bar_clock()) return;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);

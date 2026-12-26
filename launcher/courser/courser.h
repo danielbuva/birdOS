@@ -1311,6 +1311,8 @@ static const char *cr_place(u32 root, char *out, u32 size) {
     return cr_title(menu_node[node].label, out, size);
 }
 
+static void cr_mark_fill(int x, int y, int w, int h, u32 colour) { cr_fill(x, y, x + w, y + h, colour); }
+
 static void cr_draw_bar(u32 root, u32 level) {
     int x = 12, status;
     char text[24], words[96], crumb[32];
@@ -1329,23 +1331,34 @@ static void cr_draw_bar(u32 root, u32 level) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    status = CW - 14 - cr_width(&cr_small, text);
-    (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+    status = CW - 14;
+    if (bar_clock()) {
+        status -= cr_width(&cr_small, text);
+        (void)cr_text(&cr_small, status, 22, text, CWHITE, 120);
+        status -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : CWHITE;
-        status -= 44;
-        cr_fill(status, 15, status + 24, 17, tone);
-        cr_fill(status, 27, status + 24, 29, tone);
-        cr_fill(status, 15, status + 2, 29, tone);
-        cr_fill(status + 22, 15, status + 24, 29, tone);
-        cr_fill(status + 24, 19, status + 27, 25, tone);
-        cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        status -= cr_width(&cr_small, text) + 8;
-        (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+        if (bar_battery_icon()) {
+            status -= 30;
+            cr_fill(status, 15, status + 24, 17, tone);
+            cr_fill(status, 27, status + 24, 29, tone);
+            cr_fill(status, 15, status + 2, 29, tone);
+            cr_fill(status + 22, 15, status + 24, 29, tone);
+            cr_fill(status + 24, 19, status + 27, 25, tone);
+            cr_fill(status + 4, 19, status + 4 + battery_percent * 16 / 100, 25, tone);
+            status -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            status -= cr_width(&cr_small, text);
+            (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
+            status -= 8;
+        }
     }
+    status = draw_bar_marks(cr_mark_fill, status - 2, 13, CWHITE);
     if (cr_at_home()) {
 #ifdef BIRD_GOODBYE
         (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
@@ -1699,8 +1712,8 @@ static void cr_compose(void) {
     /* The sign and the hints. */
     {
         struct cr_date d = cr_now();
-        u32 facts[7] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
-                        level, (u32)cr_clock.twelve, where};
+        u32 facts[8] = {(u32)battery_percent, (u32)charging_state, d.hour * 60U + d.minute, root,
+                        level, (u32)cr_clock.twelve, where, menu_marks};
         key = cr_hash(CR_SEED, facts, sizeof(facts)) | 1U;
     }
     if (!cr_at.whole || key != cr_at.bar) {

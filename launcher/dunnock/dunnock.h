@@ -621,7 +621,7 @@ static void dk_header(void) {
     char text[24];
     u32 length, count = current_count();
     int end = 696;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
@@ -632,6 +632,7 @@ static void dk_header(void) {
                      DK_BLACK);
         end -= 24;
     }
+    end = draw_bar_marks(dk_box, end + 8, 27, DK_QUIET) - 16;
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
         int x = dk_word(DK_S, DK_X0, 24,
                         menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM

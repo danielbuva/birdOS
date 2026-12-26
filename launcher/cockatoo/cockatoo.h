@@ -589,7 +589,8 @@ static void ckt_title(u32 node, char *out, u32 room) {
 
 static void ckt_battery(void) {
     int x = 648, y = 18;
-    if (battery_percent < 0 || battery_percent > 100) return;
+    (void)draw_bar_marks(ckt_box, x - 12, y + 3, CKT_INK);
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
     ckt_panel(x - 4, y - 6, 66, 36, 18, 3, CKT_PAPER, CKT_INK);
     ckt_panel(x + 6, y + 3, 40, 18, 4, 3, 0xffffffU, CKT_INK);
     ckt_box(x + 46, y + 8, 4, 8, CKT_INK);

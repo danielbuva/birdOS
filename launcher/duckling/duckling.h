@@ -489,8 +489,11 @@ static void duck_text(int y, const char *text, int scale) {
     fb = screen;
 }
 
+static void duck_mark_fill(int x, int y, int w, int h, u32 colour) { duck_box(x, y, w, h, 0, colour, 256U); }
+
 static void duck_battery(void) {
-    if (battery_percent < 0 || battery_percent > 100) return;
+    (void)draw_bar_marks(duck_mark_fill, 646, 16, 0x5d7286U);
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
     u32 tone = charging_state == 1 ? 0x4f9a5cU : battery_percent <= 15 ? 0xd9624fU : 0x5d7286U;
     duck_box(654, 14, 44, 22, 5, tone, 256U);
     duck_box(698, 20, 4, 10, 2, tone, 256U);

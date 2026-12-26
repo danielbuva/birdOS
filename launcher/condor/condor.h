@@ -680,7 +680,7 @@ static void condor_header(u32 colour) {
                           708 - x - 18, CONDOR_BLACK, CONDOR_YELLOW);
         return;
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
@@ -691,6 +691,7 @@ static void condor_header(u32 colour) {
                          CONDOR_BLACK);
         end -= 28;
     }
+    end = draw_bar_marks(condor_box, end + 12, 16, CONDOR_WHITE) - 16;
     count = current_count();
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {

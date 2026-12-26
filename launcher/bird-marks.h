@@ -40,6 +40,8 @@ static __attribute__((unused)) int bar_battery_icon(void) {
 static __attribute__((unused)) int bar_battery_percent(void) {
     return !(menu_marks & MARK_NO_PERCENT) || bar_battery_low();
 }
+/* For a look whose battery is one thing only: hidden or not. */
+static __attribute__((unused)) int bar_battery(void) { return bar_battery_icon() || bar_battery_percent(); }
 static __attribute__((unused)) int bar_clock(void) { return !(menu_marks & MARK_NO_CLOCK); }
 
 static __attribute__((noinline, minsize)) int wifi_joined(void) {

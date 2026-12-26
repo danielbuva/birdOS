@@ -439,18 +439,29 @@ static void bw_menu_bar(const char *where) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    bw_text_right(708, 7, text, BW_INK, 100);
-    if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = 708 - bw_width(text, 2) - 20 - 34;
-        bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
-        bw_fill(x + 30, 11, 3, 7, BW_INK);
-        bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
-                charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        bw_text_right(x - 8, 7, text, BW_INK, 80);
+    int x = 708;
+    if (bar_clock()) {
+        bw_text_right(x, 7, text, BW_INK, 100);
+        x -= bw_width(text, 2) + 20;
     }
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 34;
+            bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
+            bw_fill(x + 30, 11, 3, 7, BW_INK);
+            bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
+                    charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            bw_text_right(x, 7, text, BW_INK, 80);
+            x -= bw_width(text, 2) + 10;
+        }
+    }
+    (void)draw_bar_marks(bw_fill, x, 6, BW_INK);
 }
 
 /* A button's letter and what it does, in the bar at the bottom. */
