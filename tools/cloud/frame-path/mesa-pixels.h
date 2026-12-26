@@ -15,7 +15,7 @@
     X(ClearStencil) X(ColorMask) X(CompileShader) X(CreateProgram) X(CreateShader) X(DeleteTextures) X(DepthFunc) \
     X(DepthMask) X(Disable) X(DrawArrays) X(DrawArraysInstanced) X(DrawElementsInstanced) X(Enable) \
     X(EnableVertexAttribArray) X(EndTransformFeedback) X(Finish) X(FramebufferRenderbuffer) X(FramebufferTexture2D) X(GenBuffers) \
-    X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GenVertexArrays) X(GetError) X(GetProgramiv) \
+    X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GenVertexArrays) X(GetError) X(GetIntegerv) X(GetProgramiv) \
     X(GetShaderInfoLog) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(LinkProgram) X(MapBufferRange) X(ReadPixels) \
     X(RenderbufferStorage) X(Scissor) X(ShaderSource) X(StencilFunc) X(StencilOp) X(TexParameteri) X(TexStorage2D) \
     X(TexSubImage2D) X(TransformFeedbackVaryings) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UnmapBuffer) X(UseProgram) X(VertexAttribDivisor) \
@@ -100,7 +100,7 @@ static GLuint framebuffer(int w, int h, GLenum depth)
 }
 
 /* Wrong pixels of the bound framebuffer against what want() prescribes, 0xRRGGBB, each part within `off`. */
-static int look(int w, int h, unsigned (*want)(int x, int y), int off)
+static __attribute__((unused)) int look(int w, int h, unsigned (*want)(int x, int y), int off)
 {
     GLubyte *got = malloc(w * h * 4);
     int bad = 0;

@@ -37,7 +37,7 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, jobs=None):
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False, jobs=None):
     """What the menu did: where it ended, its frames by number, and the noted ones."""
     at = tmp/name
     make_card(at/"storage")
@@ -49,6 +49,8 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True,
     (at/"run/bird").mkdir(parents=True)
     if ready:
         (at/"run/bird/application-contract-ready").touch()
+    if asleep:
+        (at/"run/bird/standby.state").touch()
     if jobs:                                             # what the job runner last said
         (at/"run/bird/jobs").write_text(jobs)
     file = at/"run/bird/content-runner-closing.state"
@@ -99,7 +101,7 @@ def check(tmp, look):
     # A game picked meanwhile waits, says so, and starts when the other has gone.
     held = go("held", LIST + "300 a\n1500 p held\n1000 p still\n100 G\n2000 .\n")
     assert held["action"] == none["action"] and held["request"] == none["request"]
-    assert held["at"]("still") != alone["at"]("again"), "nothing says what opens next"
+    assert held["at"]("still") != alone["at"]("again"), "nothing says what is opening"
     assert 0 <= held["end"] - held["marks"]["still"] - 3 <= 3, "the game didn't start when the other had gone"
 
     # B takes it back, and so does moving on. Another pick takes its place.
@@ -170,6 +172,12 @@ def check(tmp, look):
     told = go("told", said + "100 N notice 3000 box-art-finished\n1000 p twice\n100 N notice 3000 no-such-word\n1000 p unknown\n",
               closing=None)
     assert told["at"]("first") != told["at"]("over") == told["at"]("twice") == told["at"]("unknown")
+    # A save that isn't on the card is said each time, and behind a closed lid it waits for the lid.
+    failed = "100 N warning 1000 save-not-on-card\n700 p {0}\n1200 p {0}-over\n"
+    save = go("save", "600 .\n400 .\n" + failed.format("one") + failed.format("two"), closing=None)
+    assert save["at"]("one") == save["at"]("two") != save["at"]("one-over") == save["at"]("two-over") == told["at"]("over")
+    shut = go("shut", "600 .\n400 .\n100 N warning 1000 save-not-on-card\n1500 p dark\n100 W\n700 p light\n", closing=None, asleep=True)
+    assert shut["at"]("dark") == save["at"]("one-over") and shut["at"]("light") == save["at"]("one")
     # A notice doesn't push a warning out, it comes after it. The other way round it does.
     first = go("first", "600 .\n400 N warning 3000 wifi-disconnected\n700 p warning\n100 N notice 3000 update-available\n"
                "700 p still\n3500 p next\n4000 p over\n", closing=None)

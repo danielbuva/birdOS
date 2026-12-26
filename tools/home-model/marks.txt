@@ -7,7 +7,7 @@ d29155eb9fb6971d  launcher/bird-home.h:add_item_on_row
 68a82ac50b0f46c5  launcher/bird-home.h:add_home_rows
 390cbccbc001fd83  launcher/bird-home.h:change_home
 2ba984172ec2b5ab  launcher/bird-home-style.h:home_style_add
-fdf94d525a563efe  launcher/bird-home-style.h:menu_home_style
+62af8a036dc0f1a5  launcher/bird-home-style.h:menu_home_style
 45c380b04ecea327  launcher/bird-move.h:move_index
 b10ef80226d379f0  launcher/bird-move.h:move_count
 55f922729abd1f20  launcher/bird-move.h:move_shift

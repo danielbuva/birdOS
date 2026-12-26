@@ -105,8 +105,12 @@ dynamic energy it costs at 1.10 V (estimate, square of voltage). Leakage,
 memory and the display are not included.
 
 **GPU.** All steps from 420 to 600 MHz use 0.90 V (source). Scaling between
-them may cost ramp time for little saving. Holding 600 MHz during GPU games is
-a candidate; the GPU still powers down when idle.
+them may cost ramp time for little saving. **Holding 600 MHz brings a start nothing**
+(measured on B, 2026-12-26, three PSP games, two starts each way, press to first picture):
+904 and 912 ms free against 910 and 910 held, 743 and 709 against 777 and 715, 988 and 988
+against 958 and 988. Closed for starts. In play it is still a candidate, but Dreamcast and
+Nintendo 64 games already stand at 600 MHz for 80 to 93% of the time (table below).
+The GPU still powers down when idle.
 
 **Display.** The 60 Hz mode is 26 MHz over 813 by 533. One of the two panel
 descriptions we carry also lists 52 MHz, which is 120 Hz. The other does not.

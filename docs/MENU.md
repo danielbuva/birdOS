@@ -129,16 +129,31 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## After a game
+
+The menu comes back to the row it was left on: the same page, list or search, from the first picture. It keeps that
+place as numbers, and those only fit the list of games they were made with. When games are added, removed, renamed or
+moved, the library index writes a new list, sometimes while a game is open. Then the menu finds the row again by the
+file it stands for (`launcher/bird-return-row.h`):
+
+- The game, song or app is still there: its row, wherever that is now.
+- It is gone: the row that now stands in its place, or the last one. If its console has no game left, the consoles. If
+  its collection is empty, the collections. If a song's folder is gone, Home.
+
+Up to build 23 the menu went Home in all of these cases. Tested on a computer (`test-return-row.py`), on no handheld yet.
+It costs two small writes to memory when a game is opened, and one search through the list on the way back, only when the list changed.
+
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with test ports: today the menu comes back when the game is gone. When a port closes
+**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports: today the menu comes back when the game is gone. When a port or a PSP game closes
 [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
   closes in less is never spoken of.
-- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
-  Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
+- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says after 0.3 s
+  what is wanted, "Opening Alter Ego", "Restarting" or "Shutting down", and stays. It starts within 20 ms of the other
+  game's end. Sleep never waits.
 - **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
 - **The exit buttons pressed twice:** for the first two seconds Select and Start do nothing in the menu. Without that a
   second Select + Start opens the game's page (seen on C, 2026-12-26).
@@ -154,10 +169,15 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected` and `box-art-finished`; a new one is a word in [menu.tsv](../launcher/menu.tsv) and a line in
-  `toast_receive`. Each is said once until the handheld is switched off. **No program sends one yet.**
-- **When:** never during a game, never before applications are ready: the message waits in its file. Not while a game
-  still closes, and not in the kids' menu.
+  `wifi-disconnected`, `box-art-finished` and `save-not-on-card`; a new one is a word in
+  [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
+  save each time.
+- **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
+  full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
+  every save has reached the card is taken back. The save stays in memory. After the next game, or at a
+  power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+- **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
+  in its file. Not while a game still closes, and not in the kids' menu.
 - **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
   place at once; a message that could not be read yet comes back.
 - **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never

@@ -228,6 +228,11 @@ retroarch_netplay() {
 			own=$own/players/$player
 			mark=$own/link-resume
 		fi
+		# An earlier resume point that could not go back yet is the only one.
+		if [ -e "$mark" ]; then
+			printf 'bird together an earlier resume point is still aside\n'
+			return 1
+		fi
 		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
 		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
 			cp -a "$RAD_SAVE/." "$copy/" || return 1
@@ -236,9 +241,9 @@ retroarch_netplay() {
 		mkdir -p "${mark%/*}" &&
 			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
 		for file in "$RAD_STATE"/*.state.auto*; do
-			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
+			[ ! -e "$file" ] || cp -p "$file" "$copy.resume/" || return 1
 		done
-		sync || return 1
+		sync && rm -f "$RAD_STATE"/*.state.auto* && sync || return 1
 	fi
 }
 

@@ -11,6 +11,8 @@ Host-tested, on no unit (M9).
 - **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512; Y, **Move** changes it ([Moving things](MENU.md#moving-things)).
   B from a game started there comes back to it.
 - **Y on a collection's name** renames or deletes it. Deleting removes the list, never a game.
+  A new name has to be free when the collection takes it. A second list with that name stays put,
+  even if the card can't read it.
 - **Taking out the last row** removes the collection.
 - **X is a random game:** any game from Play > Systems, one from the row lit (a system, a collection, Favorites, Recent,
   a folder of songs), or one from the list on the screen. Not on Home. In Kids mode only from the list on the screen.

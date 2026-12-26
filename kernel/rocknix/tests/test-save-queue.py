@@ -82,11 +82,21 @@ with tempfile.TemporaryDirectory() as tmp:
     for number, job, tries in ((4, "crash", 2), (6, "hang", 2), (7, "full", 1)):
         path = claim(number, job)
         claim(8, "ok")
+        (run / "menu-notice").write_text("warning 8000 save-not-on-card\n")
         save(74)
-        assert calls() == [number] * tries + [8]
+        assert (run / "menu-notice").exists() and calls() == [number] * tries + [8]
         assert (path / "failed").exists() and (path / "0.data").read_text() == "state"
         assert not (path / "job").exists()
+        # The menu's message waits as long as it is true. Another message is not touched.
+        claim(8, "ok"), save()
+        assert (run / "menu-notice").exists() and calls() == [8]
         shutil.rmtree(path)
+        claim(8, "ok"), save()
+        assert not (run / "menu-notice").exists() and calls() == [8]
+        (run / "menu-notice").write_text("notice 3000 update-available\n")
+        claim(8, "ok"), save()
+        assert (run / "menu-notice").exists() and calls() == [8]
+        (run / "menu-notice").unlink()
 
     # Asked for again, once there is room: what the card refused, oldest first. One
     # that a later save has replaced stays as it is. An ordinary run tries none.
