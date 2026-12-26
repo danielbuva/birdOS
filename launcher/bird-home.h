@@ -125,8 +125,11 @@ static __attribute__((noinline, minsize)) int change_home(u32 what, u32 row_on_h
     u32 count = home_count, at = add_tile, select = HOME_MAX, place;
     for (u32 i = 0U; i < count; i++) tile[i] = home_tile[i];
     if (what != HOME_ROW_ON) {
+        u8 all[MENU_ROWS_MAX];
+        u32 muted;
+        (void)menu_page_rows(0U, all, &muted);
         /* The neighbour on screen: a hidden tile is passed over. */
-        u32 other = menu_row[what == HOME_ROW_EARLIER ? row_on_home - 1U : row_on_home + 1U];
+        u32 other = all[what == HOME_ROW_EARLIER ? row_on_home - 1U : row_on_home + 1U];
         for (place = 0U; place < count && tile[place] != other; place++) {}
         if (at >= count || place >= count) return -1;
         tile[place] = tile[at];

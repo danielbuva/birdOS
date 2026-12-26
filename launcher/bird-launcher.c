@@ -3518,6 +3518,39 @@ static __attribute__((noinline, minsize)) void remember_home_tiles(void) {
 }
 #endif
 
+#if LOOK_HOME_CAP
+/* A look whose Home holds LOOK_HOME_CAP tiles shows the others a page at a
+ * time: menu_row is then the page on screen, home_skip rows into Home. */
+static u32 home_skip, home_total;
+
+static __attribute__((noinline, minsize)) void home_window(u32 at) {
+    u32 skip = at - at % LOOK_HOME_CAP, count = menu_row_count - skip;
+    if (count > LOOK_HOME_CAP) count = LOOK_HOME_CAP;
+    for (u32 i = 0U; i < count; i++) menu_row[i] = menu_row[i + skip];
+    home_total = menu_row_count;
+    home_skip = skip;
+    menu_row_muted >>= skip;
+    menu_row_count = count;
+    selection = at - skip;
+}
+#else
+#define home_skip 0U
+#endif
+
+/* The Home tiles on screen, or last on screen, for a look that draws or walks
+ * Home itself: every tile, or the page of them selection counts in. */
+static __attribute__((unused)) u32 home_page_rows(u8 *row, u32 *muted) {
+    u32 count = menu_page_rows(0U, row, muted);
+#if LOOK_HOME_CAP
+    u32 skip = home_skip < count ? home_skip : 0U;
+    count -= skip;
+    if (count > LOOK_HOME_CAP) count = LOOK_HOME_CAP;
+    for (u32 i = 0U; i < count; i++) row[i] = row[i + skip];
+    *muted >>= skip;
+#endif
+    return count;
+}
+
 /* Puts the page on, or the nearest one above that has rows, with the given
  * node selected, or the one before it. True if a setting's text changed. */
 static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node) {
@@ -3530,6 +3563,9 @@ static __attribute__((noinline, minsize)) int go_to_menu_page(u32 page, u32 node
     menu_row_count = menu_page_rows(page, menu_row, &menu_row_muted);
     selection = menu_row_for(page, menu_row, menu_row_count, node);
     if (!page) favorite_exit = 0U;
+#if LOOK_HOME_CAP
+    if (!page) home_window(selection);
+#endif
     tile_base_ready = 0;
     return storage_ready && read_page_settings();
 }
@@ -6896,6 +6932,35 @@ static const char *goodbye_word; /* bird-goodbye.h */
 #include LOOK_CODE
 #endif
 
+#if LOOK_HOME_CAP
+/* A press that went round the end of Home's page goes to the next one: left
+ * and right when the highlight went the other way, up and down when it left
+ * the last or first tile. Which way, or 0. */
+static __attribute__((noinline, minsize)) int home_page_step(u32 code, u32 was) {
+    u32 to = selection, last = menu_row_count - 1U;
+    if (view != VIEW_MENU || menu_page || home_total <= LOOK_HOME_CAP) return 0;
+    if (code == BTN_DPAD_RIGHT && to < was) return 1;
+    if (code == BTN_DPAD_LEFT && to > was) return -1;
+    if (code == BTN_DPAD_DOWN && was == last && !to) return 1;
+    if (code == BTN_DPAD_UP && !was && to == last) return -1;
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) void turn_home_page(u32 code, int step) {
+    u32 to = selection, skip = home_skip;
+    if (step > 0) skip = skip + LOOK_HOME_CAP < home_total ? skip + LOOK_HOME_CAP : 0U;
+    else skip = skip ? skip - LOOK_HOME_CAP
+                     : (home_total - 1U) / LOOK_HOME_CAP * LOOK_HOME_CAP;
+    if (code == BTN_DPAD_DOWN) to = 0U;
+    else if (code == BTN_DPAD_UP) to = LOOK_HOME_CAP - 1U;
+    menu_row_count = menu_page_rows(0U, menu_row, &menu_row_muted);
+    if (skip + to >= menu_row_count) to = menu_row_count - 1U - skip;
+    home_window(skip + to);
+    reset_selected_text_scroll();
+    tile_base_ready = 0;
+}
+#endif
+
 /* The choice of menu sounds, read once, when the card is there. */
 static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     static u8 done;
@@ -7264,7 +7329,11 @@ static __attribute__((noinline, minsize)) void open_add(void) {
         draw_status_with("WAITING FOR FAVORITES STORAGE");
         return;
     }
-    add_home_rows(item, tile, selection, menu_row_count);
+    {
+        u8 all[MENU_ROWS_MAX]; /* every Home row, not only the page's */
+        u32 muted, rows = menu_page_rows(0U, all, &muted);
+        add_home_rows(item, tile, selection + home_skip, rows);
+    }
     length = add_listable ? item_line(item, line) : 0U;
     if (add_listable && !length) {
         draw_status_with("UNSUPPORTED FAVORITE PATH");
@@ -7296,17 +7365,17 @@ static __attribute__((noinline, minsize)) void choose_home(u32 what) {
     view = add_view;
     selection = add_selection;
     selected_status = "DIRECT EVDEV INPUT READY";
-    place = change_home(what, row);
+    place = change_home(what, row + home_skip);
     if (place >= 0 && under == VIEW_MENU) {
         u32 node = menu_page ? menu_row[row] : 0U;
-        (void)go_to_menu_page(menu_page, node);
         if (!menu_page) {
-            count = menu_row_count;
             /* A moved tile stays lit; else the row keeps its place. */
-            selection = row < count ? row : count - 1U;
-            for (u32 i = 0U; place < (int)HOME_MAX && i < count; i++)
-                if (menu_row[i] == home_tile[place]) selection = i;
+            u8 all[MENU_ROWS_MAX];
+            u32 muted, rows = menu_page_rows(0U, all, &muted);
+            u32 at = row + home_skip;
+            node = place < (int)HOME_MAX ? home_tile[place] : all[at < rows ? at : rows - 1U];
         }
+        (void)go_to_menu_page(menu_page, node);
     }
     log_text(place < 0 ? "home_tiles result=failed\n" : "home_tiles result=saved\n");
     show_view();
@@ -7906,7 +7975,18 @@ static int handle_event(const struct input_event *event) {
     if (navigation == NAVIGATION_EVENT_MOVEMENT) {
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             dismiss_pending_replacement();
+#if LOOK_HOME_CAP
+        u32 was = selection;
         move_selection(direction, steps);
+        int step = home_page_step(event->code, was);
+        if (step) {
+            turn_home_page(event->code, step);
+            show_view();
+            preserve_early_handoff_state();
+        }
+#else
+        move_selection(direction, steps);
+#endif
         return 0;
     }
 
@@ -7922,7 +8002,14 @@ static int handle_event(const struct input_event *event) {
             return 0;
 #ifdef BIRD_LOOK
         {
+#if LOOK_HOME_CAP
+            u32 was = selection;
+#endif
             int redraw, done = look_press(event->code, &redraw);
+#if LOOK_HOME_CAP
+            int step = done == 1 ? home_page_step(event->code, was) : 0;
+            if (step) turn_home_page(event->code, step), redraw = 1;
+#endif
             if (done == 2) return handle_back();
             /* The look left an app request: the menu makes way for it. */
             if (done == ACTION_OPEN_APP) return done;
@@ -8063,7 +8150,23 @@ static int handle_batched_input_event(struct navigation_batch *batch,
                 bird_profile_begin_event_from_start(&input_start);
 #endif
         }
+#if LOOK_HOME_CAP
+        u32 was = selection;
         stage_selection_move(batch, direction, steps);
+        int step = home_page_step(event->code, was);
+        if (step) {
+            /* The whole page is drawn, so the move itself is not. */
+            batch->active = 0;
+            turn_home_page(event->code, step);
+            show_view();
+            chime(CHIME_MOVE);
+            preserve_early_handoff_state();
+            BIRD_PROFILE_FINISH_EVENT();
+            return ACTION_NONE;
+        }
+#else
+        stage_selection_move(batch, direction, steps);
+#endif
         if (!batch->active) {
             BIRD_PROFILE_FINISH_EVENT();
         } else {

@@ -69,4 +69,9 @@ static int look_stick(const struct input_event *event);
 #define LOOK_DRAWS 1
 #endif
 
+/* How many Home tiles the look draws at once; 0: all of them. */
+#ifndef LOOK_HOME_CAP
+#define LOOK_HOME_CAP 0
+#endif
+
 #endif

@@ -549,7 +549,7 @@ static struct hb_root hb_root_of(u32 node) {
 
 #define HB_TILES 9U
 
-static u32 hb_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 hb_tiles(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Which root this is and how far down. Returns the root's tile. */
 static u32 hb_where(u32 *root, u32 *level) {

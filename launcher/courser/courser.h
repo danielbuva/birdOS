@@ -770,7 +770,7 @@ static void cr_draw_map(const u8 *row, u32 count, u32 muted, u32 lit) {
 /* The network drawn small, for the corner of a line's page. */
 static void cr_locator(u32 root, u32 level) {
     u8 row[MENU_ROWS_MAX], slot[MENU_ROWS_MAX];
-    u32 muted, count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    u32 muted, count = home_page_rows(row, &muted);
     int ox = 58, oy = 10; /* a quarter of the map, in a panel 304 by 112 */
     cr_box(ox - 14, 4, ox + 194, CLOC - 4, 10, CWHITE);
     cr_places(row, count, slot);
@@ -832,7 +832,7 @@ static void cr_change_line(int by) {
     u8 row[MENU_ROWS_MAX];
     u32 muted, count, root, level, at = 0U;
     cr_where(&root, &level);
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     if (!count) return;
     while (at < count && row[at] != root) at++;
     if (at == count) at = 0U;
@@ -880,7 +880,7 @@ static int look_move(u32 code, int *direction, u32 *steps) {
     if (code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && code != BTN_DPAD_UP &&
         code != BTN_DPAD_DOWN)
         return 0;
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     if (!count || selection >= count) return 0;
     cr_places(row, count, slot);
     from = slot[selection];
@@ -1346,7 +1346,7 @@ static u32 cr_neighbor(u32 root, int by) {
     if (cr_at_home() || view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD ||
         (view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING))
         return 0U;
-    count = menu_page_rows(MENU_NODE_HOME, row, &muted);
+    count = home_page_rows(row, &muted);
     while (at < count && row[at] != root) at++;
     if (at == count) return 0U;
     for (u32 tries = 1U; tries < count; tries++) {
@@ -1596,7 +1596,7 @@ static void cr_compose(void) {
     for (u32 i = 0U; i < CBANDS; i++) cr_band[cr_at.page ^ 1][i].used = 0U;
     if (home) {
         u32 lit = selection;
-        u32 n = menu_page_rows(MENU_NODE_HOME, row, &muted);
+        u32 n = home_page_rows(row, &muted);
         u64 h = cr_hash(cr_hash(CR_SEED, row, n), &lit, sizeof(lit));
         h = cr_hash(h, &muted, sizeof(muted));
         if (cr_begin(0U, h, 0, 0, CW, CBODY)) cr_draw_map(row, n, muted, lit);
