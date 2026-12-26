@@ -162,11 +162,6 @@ cores_prepare_source() {
             recipe_patch "$recipe/pce-fast-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
-        # Lists of sprites for the lines that need them, when a game writes to its sprites
-        # while the picture is drawn. States from before August 2026 open.
-        neocd)
-            recipe_patch "$recipe/neocd-lines.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/neocd-old-states.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             recipe_patch "$recipe/snes9x-load.patch" -p1 --fuzz=0

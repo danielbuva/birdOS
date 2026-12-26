@@ -624,7 +624,10 @@
     "covers": [
      "sys-neocd"
     ],
-    "bios": [],
+    "bios": [
+     "neocd/000-lo.lo",
+     "neocd/neocd_z.rom"
+    ],
     "untested": true
    },
    {
@@ -3293,13 +3296,16 @@
    "id": "sys-neocd",
    "group": "consoles",
    "name": "Neo Geo CD",
-   "desc": "NeoCD. A Neo Geo CD BIOS in bios/neocd/ is optional. Some games need it.",
+   "desc": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
    "packs": [
     "core-neocd"
    ],
    "folder": "NEOCD",
    "core": "neocd",
-   "bios": [],
+   "bios": [
+    "neocd/000-lo.lo",
+    "neocd/neocd_z.rom"
+   ],
    "status": "untested",
    "types": [
     ".chd",
