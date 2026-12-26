@@ -37,6 +37,7 @@ only what the task needs:
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| The theme maker page, the small program a made theme is, and the machine that runs it (off on handhelds) | [THEME_EDITOR](docs/THEME_EDITOR.md) |
 | Skylark, one row under a wide sky that follows the clock: its sky, cost, credit | [skylark](apps/skylark/README.md) |
 | Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
