@@ -2770,7 +2770,7 @@ from pathlib import Path
 import sys
 
 source = Path(sys.argv[1]).read_text()
-start = source.index("run_selected() {")
+start = source.index("find_port_libraries() {")
 end = source.index("\n}\n\npublish_runner_state() {", start) + 2
 prep = source.index("prepare_port_launch() {")
 prep_end = source.index("\n}\n", prep) + 2
@@ -3071,6 +3071,7 @@ cat >"$TMP/run-selected-koreader-harness.sh" <<'EOF'
 #!/bin/bash
 set -eu
 . "$1"
+RUN_CONTENT_SOURCE=$1
 CASE_DIR=$2
 SESSION_MODE=content
 KIND=7
@@ -3122,6 +3123,32 @@ BIRD_TEST_EVENTS=$CASE_DIR/events run_selected
 [ "$(sed -n '2p' "$CASE_DIR/events")" = wrapper-prepare ]
 [ "$(sed -n '3p' "$CASE_DIR/events")" = managed ]
 [ "$(sed -n '4p' "$CASE_DIR/events")" = wrapper-remove ]
+
+# Every port that this script starts gets what the Vulkan add-on lends.
+SCOPE_CLIENT=$CASE_DIR/scope-client
+printf '%s\n' '#!/bin/sh' '[ "$*" = port-libraries ] && printf "%s\n" "LD_LIBRARY_PATH=/a b/lib" VK_DRIVER_FILES=/v.json' >"$SCOPE_CLIENT"
+chmod 0755 "$SCOPE_CLIENT"
+BIRD_TEST_EVENTS=$CASE_DIR/events run_selected
+grep -qx 'LD_LIBRARY_PATH=/a b/lib' "$CASE_DIR/args"
+grep -qx VK_DRIVER_FILES=/v.json "$CASE_DIR/args"
+KIND=3
+PORTS_PREPARED=1
+CONTENT="$CASE_DIR/Test Port.sh"
+for SCOPE_CLIENT in "$SCOPE_CLIENT" "$CASE_DIR/absent"; do
+	run_selected
+	[ "$(sed -n '1p' "$CASE_DIR/args")" = env ]
+	if [ -x "$SCOPE_CLIENT" ]; then
+		[ "$(sed -n '2p' "$CASE_DIR/args")" = 'LD_LIBRARY_PATH=/a b/lib' ]
+		[ "$(sed -n '3p' "$CASE_DIR/args")" = VK_DRIVER_FILES=/v.json ]
+		sed -i.old '2,3d' "$CASE_DIR/args"
+	fi
+	[ "$(sed -n '2p' "$CASE_DIR/args")" = /usr/bin/runemu.sh ]
+	[ "$(sed -n '3p' "$CASE_DIR/args")" = "$CASE_DIR/ports/Test Port.sh" ]
+done
+# A new way to start a port has to do the same.
+[ "$(grep -c -- '-Pports' "$RUN_CONTENT_SOURCE")" -eq "$(grep -c 'find_port_libraries$' "$RUN_CONTENT_SOURCE")" ]
+KIND=7
+CONTENT="$CASE_DIR/Book's exact title.epub"
 
 : >"$CASE_DIR/events"
 if BIRD_TEST_EVENTS=$CASE_DIR/events BIRD_TEST_RUN_STATUS=7 run_selected; then
