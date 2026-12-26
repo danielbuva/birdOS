@@ -138,6 +138,7 @@ struct control_state {
     int start_held;
     int exit_chord_latched;
     int discard_until_syn_report;
+    int music; /* MPV says there is nothing to look at */
     enum pending_button_action select_pending;
     enum pending_button_action start_pending;
 };
@@ -152,6 +153,7 @@ struct light {
     enum light_state state;
     int unwatched; /* music, or no picture at all */
     int paused;
+    int awake; /* 1 + the lock's descriptor while the lid may be shut on it */
     u64 quiet_since;
     char reply[REPLY_BYTES]; /* the line MPV is sending */
     u32 reply_length;
@@ -166,6 +168,11 @@ static const char command_pause[] =
     "{\"command\":[\"cycle\",\"pause\"]}\n";
 static const char command_frame_step[] =
     "{\"command\":[\"frame-step\"]}\n";
+/* B on music: back to the menu, and the song goes on (tools/music). bird-music
+ * quits this player once it has the song. */
+static const char command_back[] =
+    "{\"command\":[\"expand-properties\",\"run\",\"/usr/bin/bird-music\",\"back\","
+    "\"${=time-pos}\",\"${pause}\",\"${path}\"]}\n";
 static const char command_progress[] =
     "{\"command\":[\"show-progress\"]}\n";
 static const char command_seek_forward_short[] =
@@ -498,11 +505,11 @@ static void handle_picture_dpad(u16 code, struct command_queue *queue) {
         (void)queue_command(queue, command_saturation_up);
 }
 
-static void handle_regular(u16 code, struct command_queue *queue) {
+static void handle_regular(u16 code, struct command_queue *queue, int music) {
     if (code == BIRD_BUTTON_A)
         (void)queue_command(queue, command_pause);
-    else if (code == BIRD_BUTTON_B)
-        (void)queue_command(queue, command_frame_step);
+    else if (code == BIRD_BUTTON_B) /* music has no frames to step */
+        (void)queue_command(queue, music ? command_back : command_frame_step);
     else if (code == BIRD_BUTTON_X)
         (void)queue_command(queue, command_audio);
     else if (code == BIRD_BUTTON_Y)
@@ -630,7 +637,7 @@ static int handle_gamepad(const struct input_event *event,
         use_held_shoulders(state);
         handle_flipped(event->code, queue);
     } else {
-        handle_regular(event->code, queue);
+        handle_regular(event->code, queue, state->music);
     }
     return 0;
 }
@@ -778,6 +785,31 @@ static int reply_has(const struct light *light, const char *text) {
     return 0;
 }
 
+/* Sound from Listen goes on behind a closed lid (docs/MUSIC.md), unless LID AUDIO
+ * is off. The lock is the one of docs/APPS.md, "Stay awake". */
+static void keep_awake(struct light *light) {
+    int want = light->unwatched && !light->paused;
+    char text[4] = {0, 0, 0, 0};
+    int fd;
+    if (want && (fd = (int)sys_open("/storage/bird-data/Bird/state/lid-sound", O_RDONLY | O_CLOEXEC)) >= 0) {
+        if (sys_read(fd, text, 3U) == 3 && text[0] == 'o' && text[1] == 'f' && text[2] == 'f') want = 0;
+        sys_close(fd);
+    }
+    if (!want && light->awake) {
+        sys_close(light->awake - 1);
+        light->awake = 0;
+    } else if (want && !light->awake) {
+        fd = (int)sys_open("/run/bird/stay-awake", O_WRONLY | O_CREAT | O_CLOEXEC);
+        /* bird-standby looks by taking it for a moment: try again. */
+        for (int i = 0; fd >= 0 && i < 20; i++) {
+            struct timespec pause = {0, 1000000};
+            if (!syscall6(32, fd, 2 | 4, 0, 0, 0, 0)) { light->awake = fd + 1; break; } /* flock */
+            (void)syscall6(101, (long)&pause, 0, 0, 0, 0, 0); /* nanosleep */
+        }
+        if (fd >= 0 && !light->awake) sys_close(fd);
+    }
+}
+
 static void handle_reply(struct light *light) {
     int rested = light->unwatched || light->paused;
     if (!reply_has(light, "\"property-change\"")) return;
@@ -786,6 +818,7 @@ static void handle_reply(struct light *light) {
     else if (reply_has(light, "\"name\":\"pause\""))
         light->paused = reply_has(light, "\"data\":true");
     else return;
+    keep_awake(light);
     /* The minute starts when watching ends, and a film starts lit. */
     if (rested != (light->unwatched || light->paused)) light_panel(light);
 }
@@ -915,6 +948,7 @@ static void application(void) {
         }
         if (ipc_fd >= 0 && (polls[2].revents & POLLIN) && !drain_ipc(ipc_fd, &light))
             disconnect_ipc(&ipc_fd, &queue);
+        state.music = light.unwatched;
         if (ipc_fd >= 0 && queue.count &&
             !flush_commands(ipc_fd, &queue))
             disconnect_ipc(&ipc_fd, &queue);

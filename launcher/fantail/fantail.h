@@ -624,7 +624,7 @@ static void look_service(void) {
 /* Paint swatches pinned by one rivet: each thing is a strip with a white end,
  * and the chosen one is pulled out further in its full colour. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU};
+    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU, 0x4f6d7aU};
     char text[64], digit[2];
     int h = 110 + v->count * 50, x0 = 150, x1 = 570, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);

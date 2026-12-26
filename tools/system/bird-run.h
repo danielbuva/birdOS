@@ -993,6 +993,22 @@ static bool folders(char *path)
     }
 }
 
+#include "bird-music.h"
+
+/* What the card shows now, for music that plays on its own (docs/MUSIC.md).
+ * Nothing playing: one datagram nobody takes. */
+static void music_off(void)
+{
+    bird_music_tell("content off");
+}
+
+static void music_content(const char *what)
+{
+    static bool told;
+    if (bird_music_tell(what) && !told)
+        told = !atexit(music_off);
+}
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #define BIRD_SAVE_RAW
@@ -1584,6 +1600,9 @@ static int session(struct game *g, struct scope *s, const char *request)
             puts("Bird CPU governor unavailable");
         close(fd);
     }
+    music_content(g->app == PLAYER_APP ? !strncmp(g->path, MEDIA "LISTEN/", sizeof(MEDIA "LISTEN/") - 1) ?
+                        "content listen" : "content watch" :
+                    g->app == READER ? "content off" : "content game");
     if (kiosk(g)) {
         stage("kiosk-start");
         if (!kiosk_start(g))
@@ -1778,6 +1797,11 @@ static int package_session(struct game *g, struct scope *s)
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0)
         close(fd);
+    if (p->sound) {
+        char word[64];
+        snprintf(word, sizeof(word), "content app %s", p->id);
+        music_content(word);
+    }
     stage("app-start");
     result = play(g, s);
     stage("app-returned");
@@ -1799,7 +1823,7 @@ static int run_package(const char *id, const char *word, const char *path)
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s ISN'T ON THIS CARD" : why == PACKAGE_PART ?
                     "%s NEEDS AN ADD-ON" : "%s IS DAMAGED", why == PACKAGE_PART ?
-                    "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN FROM THE APP STORE.");
+                    "ADD IT IN SOFTWARE UPDATE." : "ADD IT AGAIN FROM THE APP STORE.");
         return 1;
     }
     /* Opening a theme's row means choosing it: the supervisor asks. */
@@ -1828,6 +1852,9 @@ static int run_package(const char *id, const char *word, const char *path)
     }
     printf("app=%s word=%s mount=%s kind=%s\n", p.id, p.word, p.dir, p.window ? "window" : "screen");
     hook_quiet(p.id);
+    /* It wants the air for itself, or it is the app whose job runs: never two. */
+    if (p.wifi || job_of(p.id))
+        hook_stop("jobs");
     unlink(APP_CHANGED);
     store(APP_OPEN, p.id);
     int result = package_session(&g, &s);

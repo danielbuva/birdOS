@@ -432,7 +432,7 @@ grep -Eq '^		10\|.*\|27\|28\|29\) return 0 ;;' "$SUPERVISOR"
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
 (
-	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
 	mkdir -p "$TMP/link/state"
 	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
 	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
@@ -825,14 +825,18 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 # A new build's one try is settled once, as soon as a menu has drawn
 # (docs/LOADER_SAFETY.md): not after that menu or its game ends.
 (
-	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^update_note() {/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
 	EXTLINUX=$TMP/extlinux RELEASE_ID=v2 FIRST_FRAME=$TMP/drawn HANDOFF_ACTION=$TMP/try-action
 	mkdir -p "$EXTLINUX"
 	echo old >"$EXTLINUX/extlinux.conf"
 	echo new >"$EXTLINUX/trial.conf"
 	python3() { echo "settle ${*: -1}" >>"$CALLS"; }
+	NOT_STARTED=$TMP/not-started NOTE_DUE=1
+	request_reboot() { echo reboot >>"$CALLS"; }
+	consume_handoff_action() { rm -f "$HANDOFF_ACTION"; }
 	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
 	early_launcher_adoptable() { :; }
+	jobs_start() { :; }
 	settle_logs() { :; }
 	archive_early_launcher() { :; }
 	uptime_now() { echo 1.00; }
@@ -869,8 +873,35 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	# Alike on every other start: nothing runs.
 	cp "$EXTLINUX/extlinux.conf" "$EXTLINUX/trial.conf"
 	TRIAL_DUE=1
+	echo 'APPEND bird_release=v2 quiet' | tee "$EXTLINUX/trial.conf" >"$EXTLINUX/extlinux.conf"
 	settle_selectors
 	said ''
+	# Alike about another build than the one that runs: the loader's spare.
+	TRIAL_DUE=1
+	echo 'APPEND bird_release=v3 quiet' | tee "$EXTLINUX/trial.conf" >"$EXTLINUX/extlinux.conf"
+	settle_selectors
+	said 'settle trial;'
+	# What it left to say is said once, before what was chosen, not before power off.
+	update_note 10
+	said ''
+	# Looked for once: a note that turns up later waits for Updates or the next start.
+	: >"$NOT_STARTED"
+	update_note 10
+	said ''
+	NOTE_DUE=1
+	update_note 11
+	update_note 14
+	said ''
+	update_note 10
+	update_note 10
+	said 'settle note;'
+	# The answer asks for a restart: what was chosen does not run.
+	python3() { echo "settle ${*: -1}" >>"$CALLS"; return 10; }
+	NOTE_DUE=1 TRIAL_DUE=1
+	: >"$FIRST_FRAME"
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'settle trial;settle note;reboot;'
 )
 # The menus after it: only after one has drawn, before its action is waited for.
 [ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -n -e 'mark_healthy' -e '^	settle_selectors$' -e 'reap_launcher "$LAUNCHER_PID"$' |
@@ -892,7 +923,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -A1 -x '	wait_content_cleanup' | tail -n 1)" = '	dpad_reset' ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
 LIBRARY_CHANGED=$TMP/changed
@@ -945,6 +976,31 @@ mkdir "$ART_GROUP"
 art_stop
 [ "$(cat "$ART_GROUP/cgroup.kill")" = 1 ] && [ ! -s "$CALLS" ]
 rm -r "$ART_GROUP"
+# The long jobs go the same way, and start again only if the folder has one
+# (docs/BACKGROUND_JOBS.md).
+(
+	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_MAY=$TMP/jobs-may JOBS_DELAY=5 RELEASE_ID=r
+	printf '#!/bin/sh\necho "scope $*" >>"%s"\n' "$CALLS" >"$TMP/scope"
+	chmod +x "$TMP/scope"
+	CONTENT_CLIENT=$TMP/scope
+	: >"$CALLS"
+	jobs_start; mkdir "$JOBS_DIR"; jobs_start; wait
+	[ ! -s "$CALLS" ]
+	: >"$JOBS_DIR/update"
+	jobs_start; wait
+	[ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ]
+	# A game that comes before the runner has its group: the file says it.
+	[ -s "$JOBS_MAY" ]
+	jobs_stop
+	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ]
+	mkdir "$JOBS_GROUP"
+	art_stop
+	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]
+	rm "$JOBS_GROUP/cgroup.kill"
+	jobs_stop
+	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]
+)
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -n -e '^	art_stop$' -e '"$CONTENT_CLIENT" run "$REQUEST"' | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'art_stop;"$CONTENT_CLIENT" run "$REQUEST";' ]
 # Moonlight is refused once the screen time is up. A tool is not asked about.
 read_apps() { :; }
