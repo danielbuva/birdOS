@@ -19,7 +19,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/look"))
-import demo  # noqa: E402  the made-up library
+import demo  # noqa: E402  the demo card
 
 # wasm32 has a 32-bit long and the launcher counts on 64, so every long becomes
 # a long long, and 1UL a 1ULL. Not in strings, characters and comments.
@@ -130,7 +130,7 @@ def pack(at):
 
 
 def copy_sources(work):
-    """launcher/ and the headers it takes from apps/, with 64-bit longs and a made-up list of games."""
+    """launcher/ and the headers it takes from apps/, with 64-bit longs and the demo card's list of games."""
     for folder in ("launcher", "apps"):
         for file in (ROOT / folder).rglob("*.[ch]"):
             if folder == "apps" and file.suffix == ".c" or file.name == "catalog.generated.h":

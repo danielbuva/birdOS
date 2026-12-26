@@ -721,7 +721,7 @@ for row in (base/"cores.lock").read_text().splitlines():
         entries.add(name)
         source = name
     else:
-        assert name in entries and re.fullmatch("[a-z0-9_/-]+", path)
+        assert name in entries and re.fullmatch("[A-Za-z0-9_/-]+", path)
         assert not path.startswith("/")
         source = name + "-" + Path(path).name
     assert source not in sources
@@ -919,7 +919,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 109 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 137 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:

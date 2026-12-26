@@ -24,16 +24,16 @@ that differ. While it moves the buildings are sampled roughly; the frame at rest
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 9.0 million |
-| Painting the sky and the planet, once, at the first screen | 11 million |
+| A frame composed, on average over the look's frames | 6.4 million |
+| Painting the sky and the planet, once, at the first screen | 14 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 | Size | |
 | --- | --- |
-| The early program | 841 KB, 340 KB compressed |
-| Kept memory | 1.8 MB more than the programs' usual |
+| The early program | 803 KB, 311 KB compressed |
+| Kept memory | about 3 MB more than the first drawing of this look |
 
-This is the heaviest of these looks to draw, and the largest. **Never measured on a handheld.**
+This is the largest of these looks. **Never measured on a handheld.**
 
 ## Files
 
