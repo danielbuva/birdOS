@@ -107,9 +107,12 @@ fn begins(m: Start, s: S, who: u8, early: bool) -> S {
 }
 
 /// driver_deferred_probe_trigger(): all on the list are about to be tried again.
-fn trigger(s: S) -> S {
+fn trigger(m: Start, s: S) -> S {
     let t = s
     if !s.on { return t }
+    // Every trigger counts (deferred_trigger_count), also that of a failed try.
+    if m.from_pins { t.fresh = true }
+    for i: u8 in 0..COUNT { if s.at[i.to_u64()] == 3u8 { t.news = t.news | bit(i) } }
     let to = 0u64
     for i: u64 in 0..20u64 { if s.next[i] != 0u8 { to = i + 1u64 } }
     for i: u64 in 0..20u64 {
@@ -134,12 +137,10 @@ fn finish(m: Start, s: S, who: u8) -> S {
         for i: u64 in 0..20u64 { if s.list[i] != 0u8 { to = i + 1u64 } }
         t.list[to] = who + 1u8
         t.news = s.news & ~bit(who)
-        if m.counts && (s.news & bit(who)) != 0u32 { t = trigger(t) }
+        if m.counts && (s.news & bit(who)) != 0u32 { t = trigger(m, t) }
         return t
     }
     t.at[w] = 6u8
-    t.fresh = m.from_pins
-    for i: u8 in 0..COUNT { if s.at[i.to_u64()] == 3u8 { t.news = t.news | bit(i) } }
     // Numbers, in the order of the promise: buttons and switches, serial ports.
     for i: u8 in 0..5u8 {
         if INPUTS[i.to_u64()] == who { if s.inputs != i { t.wrong = 1u8 }; t.inputs = s.inputs + 1u8 }
@@ -149,7 +150,7 @@ fn finish(m: Start, s: S, who: u8) -> S {
         t.ports = s.ports + 1u8
     }
     if who == PINS && m.from_pins { t.on = true }
-    trigger(t)
+    trigger(m, t)
 }
 
 fn quiet(s: S, m: Start) -> bool {
@@ -242,10 +243,10 @@ impl verify.Model<S, A> for Start {
                         if s.waits == 0u8 && s.works { t.waits = if s.asked { 2u8 } else { 1u8 } }
                         else { t.waits = 0u8; t.line = s.line + 1u8 }
                     },
-                    Line.Again => { t.on = true; t = trigger(t); t.line = s.line + 1u8 },
+                    Line.Again => { t.on = true; t = trigger(m, t); t.line = s.line + 1u8 },
                     Line.AgainUnless { past } => {
                         if s.on && (s.at[CODEC.to_u64()] == 6u8 || (m.without & bit(CODEC)) != 0u32) { t.line = past }
-                        else { t.on = true; t = trigger(t); t.line = s.line + 1u8 }
+                        else { t.on = true; t = trigger(m, t); t.line = s.line + 1u8 }
                     },
                     Line.Repeat { line } => {
                         t.line = if s.fresh { line } else { s.line + 1u8 }

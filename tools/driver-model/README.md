@@ -16,8 +16,8 @@ one needs. [Blood](https://github.com/anomalyco/blood) then walks every order, a
 
 | Start | Result |
 | --- | --- |
-| Build 23, serial ports, sound, buttons and USB | Right in every order (115,569 states) |
-| Build 23, the screen | Right in every order (10,573,297 states) |
+| Build 23, serial ports, sound, buttons and USB | Right in every order (131,815 states) |
+| Build 23, the screen | Right in every order (13,438,683 states) |
 | Without [uart-number.patch](../system/uart-number.patch) | **The two serial ports swap** after 22 steps: the pins come up between them. The same fault was found by reading |
 | The buttons started before the wait | **They get other numbers** |
 | [boot-order.patch](../system/boot-order.patch) with one wait instead of its two | USB is still right. **`/init` can run before the screen's controller is there** |
@@ -41,6 +41,9 @@ Emulated starts, 2026-12-26: twelve ordinary ones and 40 with random delays (1,3
 one in eight is put off once. It is for a test kernel only.
 
 It also lists what the logs never showed as the only reason. Those needs come from the device tree and the driver's source.
+
+Read beside Linux 7.0.11's `dd.c`, `async.c` and `workqueue.c` by a second reader on 2026-12-26: the two waits (`flush_work`, `async_synchronize_full`)
+are right. When a new request falls on a run of the list that hasn't begun, the model has one empty run more than Linux, which loses no order.
 
 ## Left out
 
