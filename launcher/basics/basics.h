@@ -95,15 +95,23 @@ static void bs_short(const char *name, char *out) {
 /* The short name twice as large: the letters drawn aside, then scaled. */
 static void bs_large_text(int cx, int cy, const char *text, u32 tone) {
     static u32 aside[96 * 36];
-    static u8 mask[96 * 36];
-    u32 *to = ink_to;
-    int w = ink_w, h = ink_h, top = ink_top, end = ink_end;
-    ink_to = aside, ink_w = 96, ink_h = 36, ink_top = 0, ink_end = 36;
-    ink_fill(0, 0, 96, 36, BT(0x000000U), 256U);
-    (void)fk_text_c(&ink_big, 48, 18, text, BT(0xffffffU), 94);
-    ink_to = to, ink_w = w, ink_h = h, ink_top = top, ink_end = end;
-    for (int i = 0; i < 96 * 36; i++) mask[i] = (u8)(aside[i] & 255U);
-    ink_mask(cx - 96, cy - 36, mask, 96, 36, 192, 72, tone, 256U);
+    static u8 mask[96 * 36], big[192 * 72] __attribute__((aligned(8)));
+    static char made[16]; /* the letters now in `big`: drawn five times over */
+    u32 same = 0U;
+    while (same < sizeof(made) - 1U && text[same] && text[same] == made[same]) same++;
+    if (!same || text[same] || made[same]) {
+        u32 *to = ink_to;
+        int w = ink_w, h = ink_h, top = ink_top, end = ink_end;
+        ink_to = aside, ink_w = 96, ink_h = 36, ink_top = 0, ink_end = 36;
+        ink_fill(0, 0, 96, 36, BT(0x000000U), 256U);
+        (void)fk_text_c(&ink_big, 48, 18, text, BT(0xffffffU), 94);
+        ink_to = to, ink_w = w, ink_h = h, ink_top = top, ink_end = end;
+        for (int i = 0; i < 96 * 36; i++) mask[i] = (u8)(aside[i] & 255U);
+        pl_grow(big, mask, 96, 36, 192, 72);
+        for (same = 0U; same < sizeof(made) - 1U && text[same]; same++) made[same] = text[same];
+        made[same] = 0;
+    }
+    ink_mask(cx - 96, cy - 36, big, 192, 72, 192, 72, tone, 256U);
 }
 
 static void bs_system_tile(u32 system, int x, int y, int size, int r) {
@@ -182,6 +190,41 @@ static void bs_name(u32 row, char *out, u32 size) {
     out[n] = 0;
 }
 
+#if BASICS == 3
+/* The great circle of light: what two discs laid one on the other would give
+ * (ink_disc, `tone` then `inside` `thick` smaller), each pixel written once. */
+static void bs_ring(int cx, int cy, int r, int thick, u32 tone, u32 inside) {
+    float a = (float)r, b = (float)(r - thick);
+    float a_in = (a - .5f) * (a - .5f), a_out = (a + .5f) * (a + .5f);
+    float b_in = (b - .5f) * (b - .5f), b_out = (b + .5f) * (b + .5f);
+    for (int y = cy - r - 1; y < cy + r + 2; y++) {
+        if (y < 0 || y >= FH) continue;
+        u32 *row = ink_to + y * ink_w;
+        float py = (float)y + .5f - (float)cy;
+        int from = 0, to = 0; /* surely inside the inner disc */
+        if (py * py < b_in) {
+            float half = ink_sqrt(b_in - py * py) - 1.f;
+            if (half > 1.f) from = cx - (int)half, to = cx + (int)half;
+        }
+        for (int x = cx - r - 1 < 0 ? 0 : cx - r - 1; x < cx + r + 2 && x < FW; x++) {
+            if (from < to && x >= (from < 0 ? 0 : from) && x < to) {
+                while (x < to && x < FW) row[x++] = inside;
+                if (x >= FW || x >= cx + r + 2) break;
+            }
+            float px = (float)x + .5f - (float)cx, d = px * px + py * py;
+            if (d >= a_out) continue;
+            if (d <= b_in) {
+                row[x] = inside;
+                continue;
+            }
+            u32 under = d <= a_in ? tone : ink_mix(row[x], tone, (u32)((a + .5f - ink_sqrt(d)) * 256.f));
+            if (d >= b_out) row[x] = under;
+            else row[x] = ink_mix(under, inside, (u32)((b + .5f - ink_sqrt(d)) * 256.f));
+        }
+    }
+}
+#endif
+
 static void bs_back(void) {
 #if BASICS == 1
     fk_gradient(0, 0, FW, FH, BT(0x0d0f16U), BT(0x1a2236U));
@@ -192,22 +235,41 @@ static void bs_back(void) {
     static const struct { int y, a, b, p, q; } fold[4] = {
         {176, 40, 14, 62, 9000},   {252, 34, 20, 47, 31000},
         {322, 26, 18, 83, 52000},  {388, 22, 10, 58, 12000}};
-    for (int k = 0; k < 4; k++)
+    /* What a fold does to a pixel depends only on how far below its crest the
+     * pixel is, so it is listed once and the picture filled line by line. */
+    enum { ABOVE = 24, BELOW = 100 };
+    u32 tone[ABOVE + BELOW], share[ABOVE + BELOW];
+    for (int d = -ABOVE; d < BELOW; d++) {
+        int at = d + ABOVE;
+        if (d < 0) tone[at] = BT(0x0e1038U), share[at] = (u32)(54 - ((-d - 1) / 3 + 1) * 6);
+        else if (d < 2) tone[at] = BT(0xdfe4ffU), share[at] = 120U;
+        else if (d < 66) {
+            int i = (d - 2) / 4;
+            tone[at] = BT(0xc4caffU), share[at] = (u32)((16 - i) * (16 - i)) * 60U / 256U;
+        } else tone[at] = BT(0x1a1e4cU), share[at] = 34U;
+    }
+    for (int k = 0; k < 4; k++) {
+        static short crest[FW];
+        int high = FH, low = 0;
         for (int x = 0; x < FW; x++) {
             int top = fold[k].y + (fk_sin(x * fold[k].p + fold[k].q) * fold[k].a >> 15) +
                       (fk_sin(x * fold[k].p * 5 / 2 + fold[k].q * 3) * fold[k].b >> 15);
-            for (int i = 1; i <= 8; i++)
-                ink_fill(x, top - i * 3, x + 1, top - i * 3 + 3, BT(0x0e1038U), (u32)(54 - i * 6));
-            ink_fill(x, top, x + 1, top + 2, BT(0xdfe4ffU), 120U);
-            for (int i = 0; i < 16; i++)
-                ink_fill(x, top + 2 + i * 4, x + 1, top + 6 + i * 4, BT(0xc4caffU),
-                         (u32)((16 - i) * (16 - i)) * 60U / 256U);
-            ink_fill(x, top + 66, x + 1, top + 100, BT(0x1a1e4cU), 34U);
+            crest[x] = (short)top;
+            if (top < high) high = top;
+            if (top > low) low = top;
         }
+        for (int y = high - ABOVE; y < low + BELOW && y < FH; y++) {
+            if (y < 0) continue;
+            u32 *out = ink_to + y * ink_w;
+            for (int x = 0; x < FW; x++) {
+                int d = y - crest[x] + ABOVE;
+                if ((u32)d < ABOVE + BELOW) out[x] = ink_mix(out[x], tone[d], share[d]);
+            }
+        }
+    }
 #else
     fk_gradient(0, 0, FW, FH, BT(0x2389acU), BT(0x0a2740U));
-    for (int k = 1; k < 5; k++) fk_ring(470, 190, 60 + k * 66, 3, BT(0x3a9ec0U),
-                                        ink_to[190 * FW + 470]);
+    bs_ring(470, 190, 324, 3, BT(0x3a9ec0U), ink_to[190 * FW + 470]);
     /* A floor running off into the distance, and lines of light over it. */
     for (int k = 0, y = 300; y < FH; k++, y += 6 + k * 5) ink_fill(0, y, FW, y + 1, BT(0x8fe3ffU), 46U);
     for (int k = -8; k <= 8; k++)
