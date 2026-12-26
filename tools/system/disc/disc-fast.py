@@ -34,13 +34,15 @@ void ecc_generate(uint8_t *sector)
 
 
 def crc(path, text):
-    head = re.search(r"^(?:static )?uint16_t crc16\(const void \*data, uint32_t length\)\n\{\n", text, re.M)
+    # Newer copies can go on from an earlier sum. The folding starts from the usual one only.
+    head = re.search(r"^(?:static )?uint16_t crc16(?:_update)?\((uint16_t crc, )?const void \*data, uint32_t length\)\n\{\n",
+                     text, re.M)
     loop = re.search(r"^\s+while \(length-- != 0\)\n\s+crc = \(crc << 8\) \^ s_table\[\(crc >> 8\) \^ \*src\+\+\];\n",
                      text, re.M)
     if not head or not loop or loop.start() < head.start():
         raise SystemExit(f"disc-fast: {path}: crc16 looks different")
-    return (text[:head.start()] + f'#include "{HERE}/cd-neon.h"\n' + text[head.start():loop.start()] + """\
-	if (length >= 16)
+    return (text[:head.start()] + f'#include "{HERE}/cd-neon.h"\n' + text[head.start():loop.start()] +
+            ("\tif (length >= 16 && crc == 0xffff)" if head[1] else "\tif (length >= 16)") + """
 	{
 		uint8_t left[16];
 		uint32_t done = cd_fold(src, length, left);
@@ -83,6 +85,13 @@ def main():
         data = path.read_bytes().decode("latin-1").replace("\r\n", "\n")
         if name == "LzmaDec.c" and "LzmaDec_DecodeReal_3" in data:
             kind, assembly = "lzma", path.parent / "lzma-a53.s"
+            own = path.parents[2] / "Asm/arm64/LzmaDecOpt.S"
+            build = tree / "Makefile"
+            if own.exists() and build.exists() and "Asm/arm64/LzmaDecOpt" in build.read_text(errors="replace"):
+                # This one builds 7-Zip's assembly by itself: ours takes its place.
+                own.write_text((HERE / "lzma-a53.S").read_text())
+                found[kind] += 1
+                continue
             # Assembler text without the C preprocessor's part, for .include
             subprocess.run([*os.environ.get("CC", "cc").split(), "-E", "-P", "-x", "assembler-with-cpp",
                             HERE / "lzma-a53.S", "-o", assembly], check=True)

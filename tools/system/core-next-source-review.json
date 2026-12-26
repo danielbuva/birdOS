@@ -533,23 +533,25 @@
     "evidence": [
       "tools/system/cores.sh",
       "core/pcsx_rearmed.tgz:COPYING, sha256:0efb4db8000c609bd2f06e61fcbc59af05519d122f5b3597b7c493224946c61d",
-      "core/pcsx_rearmed.tgz:readme.txt, sha256:3d4ffdb9d3f9a4bd0102447eafc8351769eda0da5c9581ac0b6c99ce5160e2c0",
-      "core/pcsx_rearmed.tgz:frontend/libretro.c, sha256:1c76e940947c5a7d61c141ace34f05ba98ee20986c5e4b7454c8eff876a35011",
+      "core/pcsx_rearmed.tgz:README.md, sha256:8e6708b7d4a2a1a25384185f2494ec15c386a2f9d42cf22db31287fab83b5f7b",
+      "core/pcsx_rearmed.tgz:frontend/libretro.c, sha256:7ac5cb53054df177b9f09b53316bd0c69e92c043ed6601ad68df537da568ebbe",
       "core/pcsx_rearmed.tgz:deps/libchdr/LICENSE.txt, sha256:e3989a7aee74a91b8cdbdfe204a6b8d03288863ec7533a21c51f1a987ba73539",
-      "core/pcsx_rearmed.tgz:deps/lightrec/COPYING, sha256:d7bf9d064ac3e5840f9dd02422b7eeec4f1fd03f37fadbd043602be5e882304f",
+      "core/pcsx_rearmed.tgz:deps/lightrec/COPYING, sha256:20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
       "core/pcsx_rearmed.tgz:deps/lightning/COPYING, sha256:fc82ca8b6fdb18d4e3e85cfd8ab58d1bcd3f1b29abe782895abd91d64763f8e7",
       "core/pcsx_rearmed.tgz:deps/lightning/COPYING.LESSER, sha256:a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
-      "core/pcsx_rearmed.tgz:deps/libchdr/deps/lzma-24.05/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
-      "core/pcsx_rearmed.tgz:deps/libchdr/deps/zstd-1.5.6/LICENSE, sha256:7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
-      "core/pcsx_rearmed.tgz:deps/libchdr/deps/zlib-1.3.1/LICENSE, sha256:845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/lzma-26.02/LICENSE, sha256:06721414a6decad6d6677feb470f01f47126e154d895d85bc1e17628697715e5",
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/zstd-1.5.7/zstd.h, sha256:9b4bc8245565c98ccfc61c07749928b57e7c0f6fddb0530c4f6aa1971893d88b",
+      "core/pcsx_rearmed.tgz:deps/libchdr/deps/miniz-3.1.2/miniz.c, sha256:e2c1aeb66eef9191d8c3feb164db2def2335a61d039bf04ed849f6b042433b30"
     ],
     "license": "GPL-2.0-or-later for PCSX-ReARMed; bundled libchdr, lightrec, lightning and compression code terms",
     "patches": [
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-add_platform.patch (matching ABI)",
-      "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/pcsx_rearmed-lr/patches/{aarch64,arm}/pcsx_rearmed-patch-enable-threaded-rendering.patch (recipe option-block substitution, matching ABI)"
+      "tools/system/pcsx-options.patch",
+      "tools/system/pcsx-still.patch",
+      "tools/system/pcsx-bios.patch"
     ],
     "restriction": "none-recorded",
-    "sha256": "0530dc5772466c31900a5bb8b412b67f82a01d8cbf771e07fe25d5799c161f0a"
+    "sha256": "cab06e724c17d0b5122dcfa735d548f92fc5debc17a3a726ab792b8572024aff"
   },
   "core/picodrive-dr_libs.tgz": {
     "evidence": [

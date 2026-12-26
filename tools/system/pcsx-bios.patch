@@ -1,0 +1,43 @@
+Don't read whole BIOS files of regions the game isn't from (birdOS).
+
+A start picks one BIOS file for each region. It read each of them in full, 512 KB from the card, only
+to learn the region, which the look at the file's version line before had already told. Only a file
+with an "A" or no letter still needs its checksum: a few Japanese ones say so nowhere else.
+With one file for each region on the card a start reads 1 MB less.
+
+diff --git a/frontend/libretro.c b/frontend/libretro.c
+index b5e9f536..9f74f1f2 100644
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -3631,7 +3631,7 @@ static int64_t bios_file_size(const char *path)
+ #endif
+ }
+ 
+-static void try_use_bios(char *path, size_t path_size)
++static void try_use_bios(char *path, size_t path_size, int known_region)
+ {
+    const char *guessed_region_name = "US";
+    u8 *data = NULL, guessed_region = PSX_REGION_US;
+@@ -3654,6 +3654,13 @@ static void try_use_bios(char *path, size_t path_size)
+    if (size != 512 * 1024)
+       return;
+ 
++   // bios_probe() has seen the region letter. Only an "A" or no letter needs the checksum below.
++   if (known_region == PSX_REGION_EU || known_region == PSX_REGION_JP) {
++      bios_auto_by_region[known_region] = strdup(name);
++      SysPrintf("auto BIOS file for region %d: %s\n", known_region, path);
++      return;
++   }
++
+    fp = fopen(path, "rb");
+    if (fp == NULL) {
+       LogErr("fopen '%s' failed: %d\n", path, errno);
+@@ -4109,7 +4116,7 @@ static void loadPSXBios(void)
+              bios_auto_by_region[bios_list.e[i].guessed_region])
+             continue;
+          snprintf(path, sizeof(path), "%s%c%s", dir, SLASH, bios_list.e[i].name);
+-         try_use_bios(path, sizeof(path));
++         try_use_bios(path, sizeof(path), bios_list.e[i].guessed_region);
+       }
+    }
+ 

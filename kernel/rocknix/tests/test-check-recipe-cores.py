@@ -90,7 +90,11 @@ with tempfile.TemporaryDirectory() as tmp:
     pcsx = ('   {\n      "pcsx_rearmed_gpu_thread_rendering",\n'
             '      "disabled",\n   },\n   {\n      "unrelated",\n      "disabled",\n   },\n')
     core_archive("pcsx_rearmed", "pcsx_rearmed-lr", ".",
-                 {"frontend/libretro_core_options.h": pcsx}, revision)
+                 {"frontend/libretro_core_options.h": pcsx, "libpcsxcore/misc.c": "stage=raw\n"}, revision)
+    threaded = pcsx.replace('"disabled"', '"enabled"', 1)
+    (recipe / "pcsx-options.patch").write_text(diff("frontend/libretro_core_options.h", pcsx, threaded))
+    (recipe / "pcsx-still.patch").write_text(diff("libpcsxcore/misc.c", "stage=raw\n", "stage=still\n"))
+    (recipe / "pcsx-bios.patch").write_text(diff("libpcsxcore/misc.c", "stage=still\n", "stage=bios\n"))
 
     # Two dependent local patches after normalization.
     before = "begin\nstage=raw\nend\n"
@@ -218,7 +222,7 @@ with tempfile.TemporaryDirectory() as tmp:
         prefix + "picodrive-lr/patches/0001-test.patch": diff("notes.txt", base, generic).replace("H700", "@DEVICE@"),
         prefix + "picodrive-lr/patches/aarch64/0001-test.patch": diff("notes.txt", generic, arm),
         prefix + "pcsx_rearmed-lr/patches/pcsx_rearmed-patch-enable-threaded-rendering.patch":
-            "This fixture selects the recipe's existing option transformation.\n",
+            "The recipe leaves this one out: the core has another drawing thread now.\n",
     })
     stage_vendor(inputs, vendor, recipe)
 
@@ -243,7 +247,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     work = fresh("pcsx")
     stage_core(inputs, work, vendor, "pcsx_rearmed", recipe)
-    assert (work / "frontend/libretro_core_options.h").read_text() == pcsx.replace('"disabled"', '"sync"', 1)
+    assert (work / "frontend/libretro_core_options.h").read_text() == threaded
+    assert (work / "libpcsxcore/misc.c").read_text() == "stage=bios\n"
 
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
