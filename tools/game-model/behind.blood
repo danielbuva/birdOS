@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// The menu comes back at once while the game closes behind it, and one action that would harm its save waits.
-/// `one_file` is what was built (bird-behind.h, off), for ports, PSP games and RetroArch: one game closes at a time, and whatever
+/// `one_file` is what was built (bird-behind.h), on for PSP games, off for ports and RetroArch: one game closes at a time, and whatever
 /// would leave the menu waits for its file. Then the writer may still have its position: games start, all else waits.
 /// Without it, it is the wider design.
 ///
