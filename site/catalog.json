@@ -77,7 +77,7 @@
     "part": "ds",
     "bytes": 131072,
     "name": "Nintendo DS",
-    "desc": "Add your own DraStic. It is not included.",
+    "desc": "Requires a copy of DraStic, which isn\u2019t included.",
     "covers": [
      "nds"
     ]
@@ -4126,7 +4126,7 @@
    "id": "nds",
    "group": "standalone",
    "name": "Nintendo DS (DraStic)",
-   "desc": "Plays DS games once you add your own DraStic. It is not included.",
+   "desc": "Requires a copy of DraStic, which isn\u2019t included.",
    "packs": [
     "ds"
    ],
@@ -4302,7 +4302,7 @@
    "id": "homebrew",
    "group": "preload",
    "name": "Free homebrew starter games",
-   "desc": "A handful of freely licensed homebrew games to try right away.",
+   "desc": "A few freely licensed homebrew games.",
    "packs": [],
    "status": "planned",
    "requires": [],
