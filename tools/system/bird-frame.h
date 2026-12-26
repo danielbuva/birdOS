@@ -16,10 +16,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#ifndef BIRD_FRAME_DRAWS_ONLY /* apps/player draws a frame into its own picture */
 #include <drm_fourcc.h>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 #include "bird-plane-find.h"
+#endif
 
 /* Written by the picture app. One choice a line, "<frame> <effect> <scope>":
  * the scope is "*" (every game), a folder of ROMS, or folder/file of one game.
@@ -269,6 +271,7 @@ static struct bird_box bird_frame_box(const struct bird_view *v, int frame, int 
 }
 
 /* ---- The plane ---- */
+#ifndef BIRD_FRAME_DRAWS_ONLY
 
 static struct bird_frame
 {
@@ -460,4 +463,5 @@ static void bird_frame_close(void)
    bird_frame_hide();
    bird_frame_free();
 }
+#endif
 #endif

@@ -262,6 +262,11 @@ check. The old glibc archive also used that fallback because it omitted the
 gconv modules. Keep the pinned fortify-headers 3.0.2 (0BSD) for the checker.
 Review all four sources and their notices together on upgrades.
 
+RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
+what it last saw covers one save folder, and each system has its own here, so
+it would delete the other systems' saves from the server. Own cloud, Backup and
+RomM are our own programs and do not use it.
+
 The archive shares a single loader and libc between the 88-applet BusyBox
 and `fsck.fat`. The export map comes from both programs' actual imports,
 including weak symbols, and the name lookups in musl's `ldso/dynlink.c`.
@@ -489,6 +494,14 @@ installed kernel. Confirm onset and pops by ear before relying on it.
 crackle in every game: [what happened](../../docs/AUDIO_SESSION.md#the-crackle-in-every-game).
 [check-dma.c](check-dma.c) asks the patched function for its position at every
 moment of three trips round a buffer.
+
+### The brightness lock
+
+[h700-pwm-lock.patch](h700-pwm-lock.patch) takes a needless spinlock out of the
+backlight's PWM driver. Asking for a clock's rate can wait, and waiting inside a
+spinlock leaves the processor's counters wrong until the program's next sleep:
+[what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
+provokes it on a handheld.
 
 ### H700 gamepad
 
