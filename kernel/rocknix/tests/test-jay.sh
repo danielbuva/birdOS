@@ -13,6 +13,8 @@ sh "$ROOT/apps/jay/build.sh" "$TMP/theme"
 grep -q jay "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" jay "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 python3 -c "import PIL" 2>/dev/null && python3 -B "$ROOT/tools/jay/generate-assets.py" --check
+clang -O2 -std=gnu11 -w -I"$ROOT/launcher" "$ROOT/kernel/rocknix/tests/jay-note-host.c" -o "$TMP/note"
+"$TMP/note"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" jay "$TMP/out" >"$TMP/log" 2>&1
 BIRD_LOOK_FLAGS=-DJAY_ALWAYS_WHOLE python3 -B "$ROOT/tools/look/demo.py" jay "$TMP/whole" >"$TMP/log2" 2>&1

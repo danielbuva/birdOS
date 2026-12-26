@@ -85,6 +85,26 @@ static int jy_draw_text(const struct ink_font *font, int x, int y, const char *t
     return pen;
 }
 
+/* The note beneath the index has one line, 18 of the menu's coded cells.
+ * Keep a complete wide letter and make truncation visible. Already fitting
+ * notes and the ordinary proportional-font ellipsis keep their old path. */
+static void jy_footer_note(const char *text) {
+    enum { CELLS = 224 / (6 * 2) };
+    char clipped[CELLS + 1];
+    if (ink_coded(text) && string_length(text) > CELLS) {
+        u32 count = CELLS - 3U;
+        u8 last = (u8)text[count - 1U];
+        if (last > menu_glyphs[0] && last < 0x20U) count--;
+        for (u32 i = 0U; i < count; i++) clipped[i] = text[i];
+        clipped[count++] = '.';
+        clipped[count++] = '.';
+        clipped[count++] = '.';
+        clipped[count] = 0;
+        text = clipped;
+    }
+    (void)jy_draw_text(&jy_note, 130, 424, text, JRED, 224);
+}
+
 static void jy_rule(int x0, int x1, int y, int thick) {
     ink_fill(x0, y, x1, y + thick, JRULE, 256U);
 }
@@ -405,7 +425,7 @@ static void jy_compose(u32 *to) {
     {
         const char *told = selected_note();
         if (told)
-            (void)jy_draw_text(&jy_note, 130, 424, ink_note(told, words, sizeof(words)), JRED, 224);
+            jy_footer_note(ink_note(told, words, sizeof(words)));
     }
 }
 
