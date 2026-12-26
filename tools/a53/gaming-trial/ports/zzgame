@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+"""A stand-in for a port's game. It talks all the time, as games do, and saves when it is asked to end: ten
+pieces in a second, a line of talk after each. A reader of its talk that is gone ends it, as it does a C program."""
+import os, signal, sys, time
+
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+asked = []
+signal.signal(signal.SIGTERM, lambda *_: asked.append(time.monotonic()))
+number = sys.argv[1]
+
+
+def note(text):  # past the port's own talk
+    with open("notes.txt", "a") as f:
+        f.write(f"{time.monotonic():.3f} {number} {text}\n")
+
+
+note(f"runs {os.getpid()}")
+while not asked:
+    print("a line of talk", flush=True)
+    time.sleep(.05)
+note("asked")
+with open("save.new", "wb") as f:
+    for i in range(10):
+        f.write(f"{number} piece {i}\n".encode() * 2000)
+        f.flush()
+        os.fsync(f.fileno())
+        print("saving", i, flush=True)
+        time.sleep(.1)
+os.rename("save.new", "save.bin")
+print("saved", number, flush=True)
+note(f"saved, asked {len(asked)} times")

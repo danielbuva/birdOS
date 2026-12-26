@@ -14,7 +14,7 @@ assert re.findall(r"^mesa_repairs=(.*)$", compose, re.M) == ["0"]
 assert compose.count("if [[ $mesa_repairs = 1 ]]; then") == 2  # the fingerprint and the copy
 
 patches = sorted((SYSTEM / "mesa-repairs").iterdir())
-assert [p.name[:2] for p in patches] == [f"{i}-" for i in range(1, 9)]
+assert [p.name[:2] for p in patches] == [f"{i}-" for i in range(1, 10)]
 for p in patches:
     head, _, body = p.read_text().partition("\n---\n")
     assert head and re.match(r"--- a/src/\S+\n\+\+\+ b/src/", body), p.name
@@ -36,4 +36,4 @@ for switch, names in (("0", []), ("1", [f"011{p.name}" for p in patches])):
         package.mkdir(parents=True)
         subprocess.run(["bash", "-euc", f"mesa_repairs={switch}\n" + part.replace("/recipe/", f"{SYSTEM}/")], cwd=d, check=True)
         assert sorted(f.name for f in package.iterdir()) == names
-print("PASS: eight repairs of the graphics driver, off, and whole when they are switched on")
+print("PASS: nine repairs of the graphics driver, off, and whole when they are switched on")

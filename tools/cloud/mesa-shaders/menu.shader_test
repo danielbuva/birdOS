@@ -1,0 +1,9 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 100
+attribute vec2 a; attribute vec4 c; attribute vec2 t; uniform mat4 m; varying vec4 vc; varying vec2 vt; void main() { gl_Position = m * vec4(a, 0.0, 1.0); vc = c; vt = t; }
+[fragment shader]
+#version 100
+precision mediump float; uniform sampler2D s; uniform vec4 bg; varying vec4 vc; varying vec2 vt; void main() { gl_FragColor = vc * texture2D(s, vt); gl_FragColor.rgb = mix(bg.rgb, gl_FragColor.rgb, gl_FragColor.a); }

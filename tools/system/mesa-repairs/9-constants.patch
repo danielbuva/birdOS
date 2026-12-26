@@ -1,0 +1,307 @@
+From birdOS: constants from a buffer, copied together and only when they are there.
+
+For every draw the driver copies the constants that a shader reads, word by
+word, and looks the buffer up again for each word: is it mapped, does a job
+that isn't sent yet write it, does the chip still work on it. Each load from a
+program's own buffer is a trip to memory that the processor doesn't cache. Now
+the runs of a shader are found once, each buffer is looked up once a draw, and
+16 bytes are read at a time.
+
+Two faults ended a program there. A uniform block without a buffer was read at
+address 0. It reads zeros now, by the processor and by the chip. And when a
+job of the same picture writes the buffer (transform feedback), or the draw's
+indices, that picture's work was sent in the middle of describing the draw,
+which then went on with what was gone. It is sent before the draw begins now.
+
+A program with fewer buffers than the one before it could also get a leftover
+one in place of the driver's own values.
+
+Mesa 24.0.9. Newer Mesa reads no program's buffer here any more, the chip loads
+those itself. License: MIT, like Mesa.
+
+---
+--- a/src/gallium/drivers/panfrost/pan_cmdstream.c
++++ b/src/gallium/drivers/panfrost/pan_cmdstream.c
+@@ -1253,14 +1253,17 @@
+    }
+ }
+ 
++/* What the processor may read of a constant buffer: nothing if none is bound. */
+ static const void *
+ panfrost_map_constant_buffer_cpu(struct panfrost_context *ctx,
+                                  struct panfrost_constant_buffer *buf,
+-                                 unsigned index)
++                                 unsigned index, size_t *size)
+ {
+    struct pipe_constant_buffer *cb = &buf->cb[index];
+    struct panfrost_resource *rsrc = pan_resource(cb->buffer);
+ 
++   *size = cb->buffer_size;
++
+    if (rsrc) {
+       panfrost_bo_mmap(rsrc->image.data.bo);
+       panfrost_flush_writer(ctx, rsrc, "CPU constant buffer mapping");
+@@ -1269,8 +1272,33 @@
+       return rsrc->image.data.bo->ptr.cpu + cb->buffer_offset;
+    } else if (cb->user_buffer) {
+       return cb->user_buffer + cb->buffer_offset;
+-   } else
+-      unreachable("No constant buffer");
++   } else {
++      *size = 0;
++      return NULL;
++   }
++}
++
++/* Neither side may be cached, so each load and each store is a trip to memory:
++ * take 16 bytes at a time. What lies behind the end of the buffer reads as 0.
++ */
++static void
++panfrost_copy_constants(uint32_t *dst, const uint8_t *src, size_t size,
++                        size_t offset, unsigned words)
++{
++   unsigned have = offset < size ? MIN2((size - offset) / 4, words) : 0;
++   unsigned i = 0;
++
++   if (have)
++      src += offset;
++
++   for (; i + 4 <= have; i += 4)
++      memcpy(dst + i, src + i * 4, 16);
++
++   for (; i < have; ++i)
++      memcpy(dst + i, src + i * 4, 4);
++
++   for (; i < words; ++i)
++      dst[i] = 0;
+ }
+ 
+ /* Emit a single UBO record. On Valhall, UBOs are dumb buffers and are
+@@ -1347,12 +1375,29 @@
+ 
+    /* The rest are honest-to-goodness UBOs */
+ 
+-   u_foreach_bit(ubo, ss->info.ubo_mask & buf->enabled_mask) {
+-      size_t usz = buf->cb[ubo].buffer_size;
+-      mali_ptr address = 0;
++   /* Another program may have left buffers behind the last one of this program,
++    * where the sysvals are. */
++   mali_ptr zeros = 0;
++
++   u_foreach_bit(ubo, ss->info.ubo_mask & BITFIELD_MASK(ubo_count)) {
++      size_t usz =
++         (buf->enabled_mask & BITFIELD_BIT(ubo)) ? buf->cb[ubo].buffer_size : 0;
++      mali_ptr address;
+ 
+       if (usz > 0) {
+          address = panfrost_map_constant_buffer_gpu(batch, stage, buf, ubo);
++      } else {
++         /* A program may draw before it has set the buffer. It reads zeros. */
++         if (!zeros) {
++            struct panfrost_ptr t =
++               pan_pool_alloc_aligned(&batch->pool.base, 16, 16);
++
++            memset(t.cpu, 0, 16);
++            zeros = t.gpu;
++         }
++
++         address = zeros;
++         usz = 16;
+       }
+ 
+       panfrost_emit_ubo(ubos.cpu, ubo, address, usz);
+@@ -1371,30 +1416,47 @@
+    uint32_t *push_cpu = (uint32_t *)push_transfer.cpu;
+    *push_constants = push_transfer.gpu;
+ 
+-   for (unsigned i = 0; i < ss->info.push.count; ++i) {
+-      struct panfrost_ubo_word src = ss->info.push.words[i];
++   const struct panfrost_ubo_word *words = ss->info.push.words;
++   const uint8_t *mapped_ubo = NULL;
++   size_t mapped_size = 0;
++   unsigned mapped = ~0;
++
++   for (unsigned i = 0, n; i < ss->info.push.count; i += n) {
++      struct panfrost_ubo_word src = words[i];
++
++      n = ss->push_run[i];
++
++      if (src.ubo == sysval_ubo && stage == PIPE_SHADER_COMPUTE) {
++         for (unsigned w = 0; w < n; ++w) {
++            unsigned offset = src.offset + 4 * w;
++            unsigned sysval_idx = offset / 16;
++            unsigned sysval_comp = (offset % 16) / 4;
++            unsigned sysval_type =
++               PAN_SYSVAL_TYPE(ss->sysvals.sysvals[sysval_idx]);
++
++            if (sysval_type == PAN_SYSVAL_NUM_WORK_GROUPS &&
++                sysval_comp < ARRAY_SIZE(batch->num_wg_sysval)) {
++               batch->num_wg_sysval[sysval_comp] =
++                  push_transfer.gpu + (4 * (i + w));
++            }
++         }
++      }
+ 
+-      if (src.ubo == sysval_ubo) {
+-         unsigned sysval_idx = src.offset / 16;
+-         unsigned sysval_comp = (src.offset % 16) / 4;
+-         unsigned sysval_type =
+-            PAN_SYSVAL_TYPE(ss->sysvals.sysvals[sysval_idx]);
+-         mali_ptr ptr = push_transfer.gpu + (4 * i);
+-
+-         if (sysval_type == PAN_SYSVAL_NUM_WORK_GROUPS &&
+-             sysval_comp < ARRAY_SIZE(batch->num_wg_sysval))
+-            batch->num_wg_sysval[sysval_comp] = ptr;
++      /* Map a buffer once, that may have to wait for the graphics chip. */
++      if (src.ubo != mapped) {
++         mapped = src.ubo;
++
++         if (mapped == sysval_ubo) {
++            mapped_ubo = sysvals;
++            mapped_size = sys_size;
++         } else {
++            mapped_ubo =
++               panfrost_map_constant_buffer_cpu(ctx, buf, mapped, &mapped_size);
++         }
+       }
+-      /* Map the UBO, this should be cheap. For some buffers this may
+-       * read from write-combine memory which is slow, though :-(
+-       */
+-      const void *mapped_ubo =
+-         (src.ubo == sysval_ubo)
+-            ? sysvals
+-            : panfrost_map_constant_buffer_cpu(ctx, buf, src.ubo);
+ 
+-      /* TODO: Is there any benefit to combining ranges */
+-      memcpy(push_cpu + i, (uint8_t *)mapped_ubo + src.offset, 4);
++      panfrost_copy_constants(push_cpu + i, mapped_ubo, mapped_size, src.offset,
++                              n);
+    }
+ 
+    return ubos.gpu;
+@@ -2837,6 +2899,46 @@
+    return vertex_count;
+ }
+ 
++/* The processor reads constants and indices while it describes a draw. If a job
++ * of the same batch writes them, the batch has to be sent before that starts:
++ * later it would be sent, and gone, in the middle of the draw. */
++static bool
++panfrost_reads_own_writes(struct panfrost_batch *batch,
++                          const struct pipe_draw_info *info)
++{
++   struct panfrost_context *ctx = batch->ctx;
++
++   if (likely(!batch->writes_buffers))
++      return false;
++
++   struct hash_entry *entry = NULL;
++
++   if (info->index_size && !info->has_user_indices)
++      entry = _mesa_hash_table_search(ctx->writers, info->index.resource);
++
++   if (entry && entry->data == batch)
++      return true;
++
++   static const enum pipe_shader_type stages[] = {PIPE_SHADER_VERTEX,
++                                                  PIPE_SHADER_FRAGMENT};
++
++   for (unsigned i = 0; i < ARRAY_SIZE(stages); ++i) {
++      struct panfrost_constant_buffer *buf = &ctx->constant_buffer[stages[i]];
++
++      u_foreach_bit(ubo, buf->enabled_mask) {
++         if (!buf->cb[ubo].buffer)
++            continue;
++
++         entry = _mesa_hash_table_search(ctx->writers, buf->cb[ubo].buffer);
++
++         if (entry && entry->data == batch)
++            return true;
++      }
++   }
++
++   return false;
++}
++
+ static void
+ panfrost_direct_draw(struct panfrost_batch *batch,
+                      const struct pipe_draw_info *info, unsigned drawid_offset,
+@@ -2951,6 +3053,8 @@
+     * idea. */
+    if (unlikely(batch->draw_count > 10000))
+       batch = panfrost_get_fresh_batch_for_fbo(ctx, "Too many draws");
++   else if (unlikely(panfrost_reads_own_writes(batch, info)))
++      batch = panfrost_get_fresh_batch_for_fbo(ctx, "Reads its own writes");
+ 
+    bool points = (info->mode == MESA_PRIM_POINTS);
+ 
+--- a/src/gallium/drivers/panfrost/pan_context.h
++++ b/src/gallium/drivers/panfrost/pan_context.h
+@@ -359,6 +359,10 @@
+ 
+    /* Mask of state that dirties the sysvals */
+    unsigned dirty_3d, dirty_shader;
++
++   /* How many of info.push.words, from each one on, follow each other in the
++    * same buffer */
++   uint8_t push_run[PAN_MAX_PUSH];
+ };
+ 
+ /* Shader CSO */
+--- a/src/gallium/drivers/panfrost/pan_job.c
++++ b/src/gallium/drivers/panfrost/pan_job.c
+@@ -386,6 +386,9 @@
+       panfrost_batch_add_bo_old(batch, rsrc->separate_stencil->image.data.bo,
+                                 access);
+ 
++   if (rsrc->base.target == PIPE_BUFFER)
++      batch->writes_buffers = true;
++
+    panfrost_batch_update_access(batch, rsrc, true);
+ }
+ 
+--- a/src/gallium/drivers/panfrost/pan_job.h
++++ b/src/gallium/drivers/panfrost/pan_job.h
+@@ -212,6 +212,9 @@
+    /* Number of compute jobs in the batch. */
+    uint32_t compute_count;
+ 
++   /* Whether a job of the batch writes a buffer, not only pictures */
++   bool writes_buffers;
++
+    /* Job frontend specific fields. */
+    union {
+       struct panfrost_jm_batch jm;
+--- a/src/gallium/drivers/panfrost/pan_shader.c
++++ b/src/gallium/drivers/panfrost/pan_shader.c
+@@ -146,6 +146,22 @@
+    ralloc_free(s);
+ }
+ 
++/* The constants of a draw are copied by whole runs. The compiler sorts them. */
++static void
++panfrost_find_push_runs(struct panfrost_compiled_shader *ss)
++{
++   const struct panfrost_ubo_word *w = ss->info.push.words;
++
++   STATIC_ASSERT(PAN_MAX_PUSH <= UINT8_MAX);
++
++   for (unsigned i = ss->info.push.count; i-- > 0;) {
++      bool follows = i + 1 < ss->info.push.count && w[i + 1].ubo == w[i].ubo &&
++                     w[i + 1].offset == w[i].offset + 4;
++
++      ss->push_run[i] = follows ? ss->push_run[i + 1] + 1 : 1;
++   }
++}
++
+ static void
+ panfrost_shader_get(struct pipe_screen *pscreen,
+                     struct panfrost_pool *shader_pool,
+@@ -194,6 +210,7 @@
+    screen->vtbl.prepare_shader(state, desc_pool, upload);
+ 
+    panfrost_analyze_sysvals(state);
++   panfrost_find_push_runs(state);
+ }
+ 
+ static void

@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -194,6 +195,36 @@ def main():
         assert c.history("day") == [(20261222, 100, {GBA: 100})]
         (c.state / "player").write_text("1\n")
         assert list(c.report()[0]) == [PSX]
+
+        # Many short starts, more than the totals used to remember: read again
+        # and again, each still counts once. Also after the journal is cut.
+        c = card("many")
+        for i in range(200):
+            boot, then = "%08x" % (i + 1), NOON - (200 - i) * 7200
+            c.log(line("g", boot, 20, then, GBA), line("e", boot, 80, then + 60, "0"), line("q", boot, 90, then + 70))
+        for _ in range(3):
+            games, _days = c.report()
+            assert (games[GBA]["total"], games[GBA]["sessions"]) == (200 * 60, 200), games
+        for i in range(200, 400):
+            boot, then = "%08x" % (i + 1), NOON + i * 60
+            c.log(line("g", boot, 20, then, GBA), line("e", boot, 80, then + 60, "0"), line("q", boot, 90, then + 70))
+        for _ in range(3):
+            games, _days = c.report(epoch=NOON + 90000)
+            assert games[GBA]["sessions"] == 400, games
+        assert (c.state / "play-log").stat().st_size < 200
+
+        # A game that starts while the journal is being cut is not forgotten.
+        c = card("late")
+        start = line("g", "ffffffff", 1, NOON, GBA)
+        for wait in range(30):
+            (c.state / "play-log").write_text("".join(line("q", "%06x%02x" % (i, wait), 3000, NOON, "0" * 60) for i in range(400)))
+            reader = subprocess.Popen([binary, "report"], stdout=subprocess.DEVNULL, env=dict(
+                os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state), BIRD_PLAYTIME_BOOT="ffffffff",
+                BIRD_PLAYTIME_UPTIME="9", BIRD_PLAYTIME_EPOCH=str(NOON)))
+            time.sleep(wait / 3000)
+            c.log(start)
+            assert reader.wait() == 0
+            assert (c.state / "play-log").read_text().count(start.strip()) == 1, wait
 
         # Limits.
         c = card("limits")

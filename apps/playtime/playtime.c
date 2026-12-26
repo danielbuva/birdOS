@@ -374,6 +374,16 @@ static bool store(const char *name, const char *text, size_t size)
     return false;
 }
 
+/* The last boots, and any that the journal still has: forgotten, it would be
+ * counted again. */
+static bool still_needed(size_t i)
+{
+    bool needed = totals.folded.n - i <= KEEP_BOOTS;
+    for (size_t k = 0; !needed && k < events.n; k++)
+        needed = !strcmp(events.at[k].boot, totals.folded.at[i].id);
+    return needed;
+}
+
 static bool save_totals(void)
 {
     char *text = NULL;
@@ -382,9 +392,9 @@ static bool save_totals(void)
     if (!f)
         return false;
     fputs("bird-playtime 1\n", f);
-    size_t first = totals.folded.n > KEEP_BOOTS ? totals.folded.n - KEEP_BOOTS : 0;
-    for (size_t i = first; i < totals.folded.n; i++)
-        fprintf(f, "b %s\n", totals.folded.at[i].id);
+    for (size_t i = 0; i < totals.folded.n; i++)
+        if (still_needed(i))
+            fprintf(f, "b %s\n", totals.folded.at[i].id);
     for (size_t i = 0; i < totals.days.n; i++) {
         struct day *d = &totals.days.at[i];
         fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
@@ -439,10 +449,20 @@ static void fold(const char *journal, size_t size)
         if (sscanf(line, "%c %8s", &type, boot) == 2 && !strcmp(boot, current_boot))
             fprintf(f, "%.*s", (int)(end - line + 1), line);
     }
-    /* A line appended during these few calls is lost. Games cannot start
-     * while this program is on screen, so it is at most a battery mark. */
-    if (!fclose(f))
-        store("play-log", text, length);
+    /* After a game this runs behind the menu, and a line may come meanwhile:
+     * the next game's start, or a sleep. It went to the old file. */
+    int old = open(file_path("play-log"), O_RDONLY | O_CLOEXEC);
+    if (!fclose(f) && old >= 0 && store("play-log", text, length)) {
+        char late[4096];
+        ssize_t n = pread(old, late, sizeof(late), size);
+        int now = n > 0 ? open(file_path("play-log"), O_WRONLY | O_APPEND | O_CLOEXEC) : -1;
+        if (now >= 0 && write(now, late, n) != n)
+            perror("bird-playtime: play-log");
+        if (now >= 0)
+            close(now);
+    }
+    if (old >= 0)
+        close(old);
     free(text);
 }
 

@@ -1,0 +1,9 @@
+[require]
+GLSL ES >= 3.00
+
+[vertex shader]
+#version 100
+attribute vec4 p; void main() { gl_Position = p; }
+[fragment shader]
+#version 100
+precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }

@@ -11,8 +11,8 @@ SYSTEM = ROOT / "tools/system"
 compose = (SYSTEM / "compose.sh").read_text()
 assert re.findall(r"^mesa_few=(.*)$", compose, re.M) == ["0"]
 assert compose.count("if [[ $mesa_few = 1 ]]; then") == 2  # the fingerprint and the copy
-assert "/recipe/mesa-few-{builtins,configs}.patch" in compose
-for name in ("builtins", "configs"):
+assert "/recipe/mesa-few-{builtins,configs,steps}.patch" in compose
+for name in ("builtins", "configs", "steps"):
     text = (SYSTEM / f"mesa-few-{name}.patch").read_text()
     head, _, body = text.partition("\n---\n")
     assert head and re.match(r"--- a/src/\S+\n\+\+\+ b/src/", body), name
@@ -28,7 +28,7 @@ removed = [line for line in builtins.splitlines() if line.startswith("-") and "s
 assert len(added) == 2 and len(removed) == 18, (len(added), len(removed))
 
 part = compose[compose.index("    if [[ $mesa_few = 1 ]]; then\n        cp"):compose.index("    cp /recipe/sdl2-wayland.patch")]
-for switch, names in (("0", []), ("1", ["0120-bird-few-builtins.patch", "0121-bird-few-configs.patch"])):
+for switch, names in (("0", []), ("1", ["0120-bird-few-builtins.patch", "0121-bird-few-configs.patch", "0122-bird-few-steps.patch"])):
     with tempfile.TemporaryDirectory() as d:
         package = Path(d) / "fresh/package/mesa3d"
         package.mkdir(parents=True)

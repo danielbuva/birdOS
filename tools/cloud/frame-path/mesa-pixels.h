@@ -5,19 +5,20 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define GL_CALLS(X) X(ActiveTexture) X(AttachShader) X(BindBuffer) X(BindFramebuffer) X(BindRenderbuffer) \
-    X(BindTexture) X(BindVertexArray) X(BufferData) X(CheckFramebufferStatus) X(Clear) X(ClearColor) X(ClearDepthf) \
+#define GL_CALLS(X) X(ActiveTexture) X(AttachShader) X(BeginTransformFeedback) X(BindBuffer) X(BindBufferBase) X(BindBufferRange) \
+    X(BindFramebuffer) X(BindRenderbuffer) X(BindTexture) X(BindVertexArray) X(BufferData) X(BufferSubData) X(CheckFramebufferStatus) X(Clear) X(ClearColor) X(ClearDepthf) \
     X(ClearStencil) X(ColorMask) X(CompileShader) X(CreateProgram) X(CreateShader) X(DeleteTextures) X(DepthFunc) \
     X(DepthMask) X(Disable) X(DrawArrays) X(DrawArraysInstanced) X(DrawElementsInstanced) X(Enable) \
-    X(EnableVertexAttribArray) X(Finish) X(FramebufferRenderbuffer) X(FramebufferTexture2D) X(GenBuffers) \
+    X(EnableVertexAttribArray) X(EndTransformFeedback) X(Finish) X(FramebufferRenderbuffer) X(FramebufferTexture2D) X(GenBuffers) \
     X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GenVertexArrays) X(GetError) X(GetProgramiv) \
     X(GetShaderInfoLog) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(LinkProgram) X(ReadPixels) \
     X(RenderbufferStorage) X(Scissor) X(ShaderSource) X(StencilFunc) X(StencilOp) X(TexParameteri) X(TexStorage2D) \
-    X(TexSubImage2D) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UseProgram) X(VertexAttribDivisor) \
+    X(TexSubImage2D) X(TransformFeedbackVaryings) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(UseProgram) X(VertexAttribDivisor) \
     X(VertexAttribPointer) X(Viewport)
 #define DECLARE(n) static __typeof__(gl##n) *g##n __attribute__((unused));
 GL_CALLS(DECLARE)
