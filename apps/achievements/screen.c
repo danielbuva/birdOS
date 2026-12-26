@@ -13,12 +13,15 @@ int screen(const char *home);
 #define TITLE "PLAY / ACHIEVEMENTS"
 #define NOTICE 101000001u
 
-struct played { char *path, hash[33]; unsigned id, count; int done; };
+/* name and hash are offsets into words, which is at most 16 MiB. */
+struct played { unsigned name, hash, id, count; int done; };
 struct mark { unsigned id; };
 
 static struct { char user[64], score[16]; bool account, on; size_t waiting; } me;
 static struct played *games;
+static char *words;
 static int game_count;
+static bool sorted;
 
 static char *home_file(const char *name, size_t max)
 {
@@ -40,9 +43,30 @@ static struct bc_queue load_queue(void)
 
 static int by_name(const void *a, const void *b)
 {
-    const char *x = strrchr(((const struct played *)a)->path, '/');
-    const char *y = strrchr(((const struct played *)b)->path, '/');
-    return strcasecmp(x ? x : "", y ? y : "");
+    const char *x = words + ((const struct played *)a)->name;
+    const char *y = words + ((const struct played *)b)->name;
+    return strcasecmp(*x == '/' ? x : "", *y == '/' ? y : "");
+}
+
+/* Keep just two columns in the space the line occupied. Each already had a
+ * separator, so the packed text can never reach the next line. */
+static unsigned keep(char *text, unsigned *used, const char *word, size_t n)
+{
+    unsigned at = *used;
+    memmove(text + at, word, n);
+    text[at + n] = 0;
+    *used += (unsigned)n + 1;
+    return at;
+}
+
+static void drop_games(void)
+{
+    free(games);
+    free(words);
+    games = NULL;
+    words = NULL;
+    game_count = 0;
+    sorted = false;
 }
 
 static void load(void)
@@ -58,18 +82,19 @@ static void load(void)
     }
     free(text);
     me.account = !access(bc_path(path, sizeof(path), "account"), R_OK);
+    drop_games();
+    if (!me.on && !me.account)
+        return;
     struct bc_queue q = load_queue();
     for (size_t i = 0; i < q.count; i++)
         me.waiting += !strcasecmp(q.items[i].user, me.user);
     free(q.items);
+    if (!me.on)
+        return;
 
-    for (int i = 0; i < game_count; i++)
-        free(games[i].path);
-    game_count = 0;
     int room = 0;
+    unsigned used = 0;
     text = home_file("games", 16u << 20);
-    free(games);
-    games = NULL;
     for (char *next = line = text; line && *line; line = next) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
@@ -77,23 +102,36 @@ static void load(void)
         const char *name = bc_column(&line);
         bc_column(&line);
         bc_column(&line);
-        snprintf(g.hash, sizeof(g.hash), "%s", bc_column(&line));
+        const char *hash = bc_column(&line);
         g.id = strtoul(bc_column(&line), NULL, 10);
         g.count = strtoul(bc_column(&line), NULL, 10);
         if (!g.id || !g.count)
             continue;
         if (game_count == room) {
             struct played *more = realloc(games, (room = room * 2 + 32) * sizeof(*games));
-            if (!more)
-                break;
+            if (!more) {
+                free(text);
+                drop_games();
+                kit_message("MY GAMES", "Couldn't open it.");
+                return;
+            }
             games = more;
         }
-        if ((g.path = strdup(name)))
-            games[game_count++] = g;
+        const char *slash = strrchr(name, '/');
+        if (slash)
+            name = slash;
+        g.name = keep(text, &used, name, strlen(name));
+        g.hash = keep(text, &used, hash, strnlen(hash, 32));
+        games[game_count++] = g;
     }
-    free(text);
-    if (game_count)
-        qsort(games, game_count, sizeof(*games), by_name);
+    if (!used)
+        free(text);
+    else {
+        words = text;
+        char *smaller = realloc(text, used);
+        if (smaller)
+            words = smaller;
+    }
 }
 
 /* The numbers unlocked in a game: what the site has, and what waits here. */
@@ -352,11 +390,11 @@ static const char *cheevo_value(void *data, int row)
     return text;
 }
 
-static const char *title_of(const char *path)
+static const char *title_of(const struct played *g)
 {
     static char name[128];
-    const char *slash = strrchr(path, '/');
-    snprintf(name, sizeof(name), "%s", slash ? slash + 1 : path);
+    const char *file = words + g->name;
+    snprintf(name, sizeof(name), "%s", *file == '/' ? file + 1 : file);
     char *dot = strrchr(name, '.');
     if (dot && dot != name)
         *dot = 0;
@@ -371,14 +409,16 @@ static void show_game(struct played *g)
     struct kit_list list = { .label = cheevo_label, .value = cheevo_value, .scale = 2 };
     rc_api_server_response_t answer = {0};
     char path[512];
-    snprintf(name, sizeof(name), "sets/%s.json", g->hash);
+    snprintf(name, sizeof(name), "sets/%s.json", words + g->hash);
     char *json = bc_read(bc_path(path, sizeof(path), name), 32u << 20, &size);
     answer.body = json ? json : "";
     answer.body_length = size;
     answer.http_status_code = 200;
     memset(&one, 0, sizeof(one));
     if (!json || rc_api_process_fetch_game_sets_server_response(&one.sets, &answer) != RC_OK) {
-        kit_message(title_of(g->path), "This list is damaged. Update your games to download it again.");
+        kit_message(title_of(g), "This list is damaged. Update your games to download it again.");
+        if (json)
+            rc_api_destroy_fetch_game_sets_response(&one.sets);
         free(json);
         return;
     }
@@ -397,7 +437,7 @@ static void show_game(struct played *g)
     bool draw = true;
     for (;;) {
         if (draw) {
-            kit_page(title_of(g->path));
+            kit_page(title_of(g));
             kit_list_draw(&list);
             snprintf(text, sizeof(text), "%d of %d", one.count < rows ? one.count : rows, rows);
             kit_status(text);
@@ -424,7 +464,7 @@ static void show_game(struct played *g)
 static const char *game_label(void *data, int row)
 {
     (void)data;
-    return title_of(games[row].path);
+    return title_of(&games[row]);
 }
 
 static const char *game_value(void *data, int row)
@@ -444,6 +484,10 @@ static void show_games(void)
     if (!game_count) {
         kit_message("MY GAMES", "No achievement lists yet. Play a game and then update, or download the lists for all your games now.");
         return;
+    }
+    if (!sorted) {
+        qsort(games, game_count, sizeof(*games), by_name);
+        sorted = true;
     }
     for (bool draw = true;;) {
         if (draw) {
@@ -574,6 +618,7 @@ int screen(const char *home)
         }
     }
     online_end(&wifi);
+    drop_games();
     kit_close();
     return 0;
 }

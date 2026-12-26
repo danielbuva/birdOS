@@ -743,6 +743,34 @@ def test_screens():
     assert card.queue() == kept
     assert len(set(seen.values())) == len(seen), "two screens look the same"
 
+    # The order on disk may change. Keep the same titles, sort order and
+    # achievement lists when there are enough games to grow the table.
+    card = Card("local")
+    (card.home / "on").write_text("Local\t0\t4\n")
+    (card.home / "sets").mkdir()
+    (card.home / "sets" / f"{0:032x}.json").write_text(json.dumps(site.sets(7)))
+    (card.home / "sets" / f"{1:032x}.json").write_text("{")
+    lines = [f"{card.roms}/GB/Sample {n:02}.gb\t1\t0\t{n:032x}\t{7 + n}\t4\t0\n" for n in range(40)]
+    for order in ("in-order", "reversed"):
+        (card.home / "games").write_text("".join(lines) + "ignored\t0\t0\tx\t0\t0\t0\n")
+        app = App([str(work / "achievements")], env=card.env)
+        shot(order + "-home")
+        app.press("down")
+        app.press("a")
+        shot(order + "-list")
+        app.press("a")
+        shot(order + "-first")
+        app.press("b")
+        app.press("down")
+        app.press("a")
+        shot(order + "-damaged")
+        for key in "bbb":
+            app.press(key)
+        assert app.end(5) == 0
+        lines.reverse()
+    for page in ("home", "list", "first", "damaged"):
+        assert seen["in-order-" + page] == seen["reversed-" + page], page
+
 
 BORN = 1797984000
 try:
