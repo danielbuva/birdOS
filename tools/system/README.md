@@ -523,6 +523,12 @@ spinlock leaves the processor's counters wrong until the program's next sleep:
 [what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
 provokes it on a handheld.
 
+### A restart that comes back
+
+[restart-sure.patch](restart-sure.patch): Linux starts the watchdog's count again and restarts the
+chip itself. The loader's way could leave the handheld dark
+([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
+
 ### The idle graphics clock
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
