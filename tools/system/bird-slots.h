@@ -22,8 +22,7 @@ enum { BIRD_MAX_KEEP = 999 }; /* the menu's upper bound */
 struct bird_slots
 {
    int last;       /* the newest state's place. -1: the folder couldn't be read yet */
-   int given;      /* the place of the state on its way */
-   unsigned keep;  /* the limit both were found with */
+   unsigned keep;  /* the limit it was found with */
 };
 
 /* No other number fits the menu, and none is ever asked for. */
@@ -125,8 +124,14 @@ static inline int bird_slots_scan(const char *path, unsigned keep, bool *full)
    *full = true;
    for (slot = 0; slot <= keep; slot++)
    {
-      if (bird_slot_look(path, slot, &st) < 0)
+      int there = bird_slot_look(path, slot, &st);
+      if (there < 0)
          return -1;
+      if (!there)
+      {
+         *full = false;   /* it went just now, so there is a gap after all */
+         return slot ? (int)slot - 1 : (int)keep;
+      }
       if (st.st_mtim.tv_sec > latest.tv_sec ||
             (st.st_mtim.tv_sec == latest.tv_sec && st.st_mtim.tv_nsec >= latest.tv_nsec))
       {
@@ -142,15 +147,15 @@ static inline int bird_slots_scan(const char *path, unsigned keep, bool *full)
 static inline int bird_slots_start(struct bird_slots *slots, const char *path, unsigned keep)
 {
    bool full;
-   keep         = bird_slots_limit(keep);
-   slots->keep  = keep;
-   slots->given = -1;
-   slots->last  = bird_slots_scan(path, keep, &full);
+   keep        = bird_slots_limit(keep);
+   slots->keep = keep;
+   slots->last = bird_slots_scan(path, keep, &full);
    return slots->last;
 }
 
 /* The place for a new state, or -1: none is known to be free, and nothing may
- * be written. One lookup, as long as nobody else put a state there. */
+ * be written. The state before it has to be done first, or both get one place.
+ * One lookup, as long as nobody else put a state there. */
 static inline int bird_slots_next(struct bird_slots *slots, const char *path, unsigned keep)
 {
    struct stat st;
@@ -159,22 +164,16 @@ static inline int bird_slots_next(struct bird_slots *slots, const char *path, un
    if ((slots->last < 0 || slots->keep != keep) && bird_slots_start(slots, path, keep) < 0)
       return -1;
    first = bird_slot_after(slots->last, keep);
-   for (slot = first, tries = 0; slot >= 0 && tries <= BIRD_MAX_KEEP + 1; tries++)
+   for (slot = first, tries = 0; slot >= 0 && tries <= BIRD_MAX_KEEP; tries++)
    {
       int there = bird_slot_look(path, slot, &st);
       if (there < 0)
          return -1;
       if (!there)
-         return slots->given = slot;
-      /* The state before this one is written, and nobody said so yet. */
-      if (!tries && slot == slots->given)
-      {
-         first = slot = bird_slot_after(slot, keep);
-         continue;
-      }
+         return slot;
       slot = bird_slot_after(slot, keep);
       if (keep && slot == first)   /* the ring is full, and this is its oldest state */
-         return slots->given = slot;
+         return slot;
    }
    return -1;
 }
@@ -184,13 +183,11 @@ static inline int bird_slots_next(struct bird_slots *slots, const char *path, un
 static inline int bird_slots_saved(struct bird_slots *slots, const char *path, unsigned keep, int slot)
 {
    bool full;
-   int oldest;
    keep        = bird_slots_limit(keep);
-   oldest      = bird_slot_after(slot, keep);
    slots->last = slot;
    slots->keep = keep;
    if (!keep || (unsigned)slot > keep || bird_slots_scan(path, keep, &full) < 0 || !full)
       return -1;
-   return oldest == slots->given ? -1 : oldest;   /* the next state is on its way there */
+   return bird_slot_after(slot, keep);
 }
 #endif

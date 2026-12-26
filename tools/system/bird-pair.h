@@ -110,6 +110,7 @@ static struct bird_held_part *bird_held;
 static size_t bird_held_count;
 static struct bird_record *bird_undo_ram;
 static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
+static bool bird_interval_copy;  /* the claim holds a state saved at an interval */
 static uint32_t bird_inside[2]; /* where the resumed state had each type */
 
 static void bird_held_clear(void)
@@ -847,16 +848,23 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
    }
    /* An older state that the card would not take still waits in RAM. A kill
     * between publishing this one and marking that one would let it win, so
-    * this one waits there too, newer, until both are done. */
-   if (record->closing && *bird_pending && bird_state_held(path))
+    * this one waits there too, newer, until both are done. One saved at an
+    * interval makes room for the next. A closing one never does. */
+   if (*bird_pending && bird_state_held(path))
    {
+      bool there;
       snprintf(copy, sizeof(copy), "%s/0.path", bird_pending);
-      if (!access(copy, F_OK))
+      there = !access(copy, F_OK);
+      if (there && !bird_interval_copy)
          *copy = 0;
-      else if (!bird_rescue_write(0, path, state, size,
+      else if (bird_rescue_write(0, path, state, size,
                record->block, record->length, compress))
+         bird_interval_copy = !record->closing;
+      else
       {
-         unlink(copy);
+         /* The one before it in this session is still whole. */
+         if (!there)
+            unlink(copy);
          *copy = 0;
       }
    }
@@ -870,6 +878,7 @@ bool bird_record_commit(const char *path, const void *state, size_t size,
          unlink(copy);
          snprintf(copy, sizeof(copy), "%s/0.data", bird_pending);
          unlink(copy);
+         bird_interval_copy = false;
       }
       return true;
    }
@@ -1390,6 +1399,7 @@ static void bird_pair_reset(void)
    bird_undo_ram = NULL;
    memset(bird_inside, 0, sizeof(bird_inside));
    bird_flushed = bird_blocked = bird_keep_auto = bird_off = false;
+   bird_interval_copy = false;   /* one left by the last game has to stay */
 }
 
 bool bird_ram_blocked(void)

@@ -119,13 +119,12 @@
           goto not_found;
  #else
        if (!(state->file = intfstream_open_file(state->path,
-@@ -1153,6 +1163,10 @@
+@@ -1153,6 +1163,9 @@
  
     if (bird_resume != BIRD_RESUME_IDLE)
        return false;
-+   /* The last session's state isn't on the card yet, and a start would take
-+    * that one before this. Try next time. */
-+   if (!closing && bird_state_held(path))
++   /* The last session's state is still being written. Try next time. */
++   if (!closing && bird_state_pending(path))
 +      return false;
  
     if (!core_info_current_supports_savestate())

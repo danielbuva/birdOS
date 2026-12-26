@@ -23,10 +23,18 @@ HOST = r"""
 #include <dirent.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <stdlib.h>
+#include <unistd.h>
 int fail_open = -1, fail_read = -1, fail_look = -1, looks;     /* the call that fails, counted down */
+char *gone;     /* leaves once the folder was read */
 static int failing(int *which) { if (*which < 0 || (*which)--) return 0; errno = EIO; return 1; }
 static DIR *open_folder(const char *p) { return failing(&fail_open) ? 0 : opendir(p); }
-static struct dirent *read_folder(DIR *d) { return failing(&fail_read) ? 0 : readdir(d); }
+static struct dirent *read_folder(DIR *d)
+{
+    struct dirent *e = failing(&fail_read) ? 0 : readdir(d);
+    if (!e && gone) { unlink(gone); gone = 0; errno = 0; }
+    return e;
+}
 static int look(const char *p, struct stat *st) { looks++; return failing(&fail_look) ? -1 : lstat(p, st); }
 #define opendir open_folder
 #define readdir read_folder
@@ -70,6 +78,10 @@ class Slots(unittest.TestCase):
 
     def upset(self, what, call=0):
         ctypes.c_int.in_dll(self.so, "fail_" + what).value = call
+
+    def vanish(self, slot):
+        self.name = os.fsencode(self.file(slot))      # C reads these bytes later
+        ctypes.c_char_p.in_dll(self.so, "gone").value = self.name
 
     def path(self):
         return os.fsencode(self.base)
@@ -140,16 +152,12 @@ class Slots(unittest.TestCase):
         self.put(2)
         self.assertEqual(self.saved(3, 2), 3)
 
-    def test_two_saves_at_once(self):
-        """The second is asked for between the first one's writing and its end."""
-        self.put(0, 1, 2)
-        self.start(3)
-        self.assertEqual(self.next(3), 3)
-        self.put(3)
-        self.assertEqual(self.next(3), 0)       # the oldest
-        self.assertEqual(self.saved(3, 3), -1)  # which is no longer this one's to remove
-        self.put(0)
-        self.assertEqual(self.saved(3, 0), 1)
+    def test_a_file_that_goes_while_the_folder_is_read(self):
+        """The ring was full a moment ago. The gap is the place then."""
+        self.put(0, 1, 2, 3)
+        self.vanish(2)
+        self.assertEqual(self.start(3), 1)
+        self.assertEqual(self.next(3), 2)
 
     def test_another_limit(self):
         self.put(0, 1, 2, 3, 4)

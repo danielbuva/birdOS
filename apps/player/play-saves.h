@@ -474,7 +474,7 @@ static bool png_write(const char *state, const struct screenshot_task_state *s)
 
 /* With automatic numbers each state gets a place of its own (bird-slots.h). The slot in
  * the settings is the one somebody looks at. */
-static struct bird_slots play_slots = { -1, -1, 0 };
+static struct bird_slots play_slots = { -1, 0 };
 static bool slots_known;
 static void slots_find(void)
 {
