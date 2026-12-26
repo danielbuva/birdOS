@@ -95,7 +95,7 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
 .screen .btn { position: absolute; inset: 0; margin: auto; width: 10rem; height: 3.25rem; }
 .base { position: relative; container-type: inline-size; aspect-ratio: 1.85; background: var(--shell); border-radius: .375rem .375rem 1.75rem 1.75rem; }
 .base::before { content: ""; position: absolute; inset: 0 14% auto; height: .55rem; background: var(--shell-low); border-radius: 0 0 .4rem .4rem; }
-.base button { position: absolute; padding: 0; border: 0; background: var(--key); color: var(--on-key); font: 6.5cqw/1 Launcher, monospace; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+.base button { position: absolute; padding: 0; border: 0; background: var(--key); color: var(--on-key); font: 6.5cqw/1 Launcher, monospace; touch-action: pan-y; }
 .dpad { position: absolute; left: 7cqw; top: 50%; width: 38cqw; height: 38cqw; translate: 0 -46%; }
 .dpad button { width: 34%; height: 34%; }
 /* Each arm takes presses a little beside it as well. */
@@ -127,6 +127,11 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
 .console:is([data-mode="live"], [data-mode="wait"]) .faces [data-key="x"] { left: 13cqw; top: 0; }
 .console:is([data-mode="live"], [data-mode="wait"]) .faces [data-key="y"] { left: 0; top: 12cqw; }
 
+/* The handheld is played, not read: a finger or a mouse on it never selects, calls up iOS's menu or
+   magnifier, flashes or zooms. Text everywhere else is still selected as usual. */
+.console, .base, .stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.bezel, .base { touch-action: manipulation; }
+.screen img { -webkit-user-drag: none; }
 .says { max-width: 30rem; min-height: 9rem; margin: 1rem auto 0; text-align: center; }
 #says-text b { display: block; font-size: 1.1875rem; }
 #says-text span { display: block; }
@@ -419,3 +424,14 @@ a.choice { text-decoration: none; }
   #read > .back a { justify-content: flex-end; padding-inline: 1rem 0; }
 }
 #tongues { grid-template-columns: 1fr 1fr; gap: .5rem; }
+.pads { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .5rem; margin-bottom: .5rem; }
+.pads .choice { align-items: center; gap: .5rem; padding: .75rem .25rem; text-align: center; }
+.pads b { font-size: .9375rem; }
+/* The four face buttons in their diamond. */
+.pad { position: relative; width: 4rem; height: 4rem; }
+.pad i { position: absolute; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #3f4653; color: #fff; font: normal 700 .8125rem/1 system-ui, sans-serif; }
+.pad i:nth-child(1) { left: 1.25rem; top: 0; }
+.pad i:nth-child(2) { right: 0; top: 1.25rem; }
+.pad i:nth-child(3) { left: 1.25rem; bottom: 0; }
+.pad i:nth-child(4) { left: 0; top: 1.25rem; }
+#button-styles { margin-top: 1.25rem; }

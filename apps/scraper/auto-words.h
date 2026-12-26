@@ -16,17 +16,6 @@
 #define ASK_NOTE_2 "Never while you play."
 #define ASK_BUTTONS "A YES   B NO"
 
-/* The setting, on the Scraper's screen: each help line whole, because a line is
- * translated as one text (tools/words.py). */
-#define HELP_ON "Y AUTO PICTURES: ON   B BACK"
-#define HELP_OFF "Y AUTO PICTURES: OFF   B BACK"
-#define HELP_SHOW_ON "X SHOW THEM   Y AUTO PICTURES: ON   B BACK"
-#define HELP_SHOW_OFF "X SHOW THEM   Y AUTO PICTURES: OFF   B BACK"
-#define HELP_STOP_ON "Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT"
-#define HELP_STOP_OFF "Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT"
+/* The setting itself is a row of the settings page (settings-screen.h). */
 #define AUTO_NEW_GAMES "New games get theirs while Wi-Fi is on."
-
-/* A second picture for each game, on its page (Select on the game). */
-#define SHOTS_ON "SELECT SCREENSHOTS: ON"
-#define SHOTS_OFF "SELECT SCREENSHOTS: OFF"
 #endif

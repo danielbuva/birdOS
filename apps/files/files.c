@@ -427,7 +427,7 @@ static int job(int argc, char **argv)
     } else
         return 2;
     if (files_settle(files.root) && !problems)
-        trouble("", "The card didn't take it");
+        trouble("", "Couldn't write to the card");
     if (problems > 1)
         printf("end\t%.180s, and %d more\n", problem, problems - 1);
     else
@@ -556,8 +556,8 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START puts %d item here, SELECT forgets it")
-                                                      : kit_word("START puts %d items here, SELECT forgets them"), held_count);
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: put %d item here   SELECT: cancel")
+                                                      : kit_word("START: put %d items here   SELECT: cancel"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
@@ -935,7 +935,7 @@ static void more(void)
         break;
     }
     case AGAIN:
-        if (kit_confirm("USE THIS SAVE AGAIN?", "The one in place now stays as another old save.", "USE IT", "LEAVE IT"))
+        if (kit_confirm("USE THIS SAVE AGAIN?", "Your current save is kept as an older save.", "USE IT", "CANCEL"))
             run_on("SAVE", "again", NULL, paths, 1);
         reread();
         break;

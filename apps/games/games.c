@@ -250,7 +250,7 @@ static const char *fetch(struct game *g)
                 (unsigned long long)room.f_bavail * room.f_frsize < strtoull(g->size, NULL, 10))
                 return "The card is full.";
             return status < 0 ? "Cancelled" : status ? "The download didn't work" :
-                   "The file isn't the one listed";
+                   "The download doesn't match. Try again";
         }
     }
     if (packed && unpack(archive, g->member, part)) {
@@ -325,9 +325,9 @@ static void shelf_screen(struct shelf *shelf)
         if (event.type != KIT_PRESS)
             continue;
         if (event.code == KIT_A) {
-            note = g->here ? "It is on your card" : fetch(g);
+            note = g->here ? "Already on your card" : fetch(g);
             if (!note)
-                note = "Saved. It is in Play";
+                note = "Saved. Find it in Play";
         } else if (event.code == KIT_X &&
                    kit_confirm("GET ALL", "Download every game of this system?", "GET", "NO")) {
             int got = 0;
@@ -359,7 +359,7 @@ int main(void)
     for (;;) {
         kit_page("FREE GAMES");
         kit_list_draw(&list);
-        kit_status("Homebrew its authors let anyone share");
+        kit_status("Free games their makers let anyone share");
         kit_help("A OPEN   B EXIT");
         struct kit_event event = kit_wait_press(-1);
         if (kit_list_event(&list, event))

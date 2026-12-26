@@ -62,7 +62,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
     if (!open_screen())
         return BACK;
     dates[0][0] = dates[1][0] = 0;
-    kit_page(q == BOTH || q == EITHER ? "WHICH SAVE DO YOU WANT?" : q == CANNOT || q == UNSURE ? "THE SAVE STAYS BEHIND" : q == FIRST_THERE ? "ONE STEP FIRST" : q == POSITIONS ? "SAVED POSITIONS STAY BEHIND" : "BRING YOUR SAVE ALONG?");
+    kit_page(q == BOTH || q == EITHER ? "WHICH SAVE DO YOU WANT?" : q == CANNOT || q == UNSURE ? "YOUR SAVE WON'T COME ALONG" : q == FIRST_THERE ? "ONE STEP FIRST" : q == POSITIONS ? "SAVED POSITIONS STAY BEHIND" : "BRING YOUR SAVE ALONG?");
     if (q == BOTH || q == EITHER) {
         snprintf(text, sizeof(text), q == EITHER ? kit_word("This game now runs with %s. %s has another save of it. "
                  "The one you don't pick is kept.") : kit_word("This game now runs with %s. It ran with %s last, and both have a save. "

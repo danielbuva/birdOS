@@ -2877,9 +2877,10 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), or one that
-			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ||
+			# A second card's game (docs/SECOND_CARD.md), one that met a
+			# namesake, or one in a folder that keeps its own name
+			# (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ||
 				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
 				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return

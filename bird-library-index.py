@@ -81,7 +81,7 @@ RACY_MTIME_NS = 2_000_000_000
 # ("arcade", "atari", "pc") and tool folders ("PortMaster", "bios") are
 # deliberately absent: they stay exactly where they are.
 ROM_ALIASES: dict[str, tuple[str, ...]] = {
-    "32X": ("sega32x", "sega 32x", "32x"),
+    "32X": ("sega32x", "sega 32x", "32x", "sega32xjp", "sega32xna"),
     "A2600": ("atari2600", "atari 2600", "2600"),
     "A5200": ("atari5200", "atari 5200", "5200"),
     "A7800": ("atari7800", "atari 7800", "7800"),
@@ -129,34 +129,34 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "INTV": ("intellivision",),
     "LYNX": ("atarilynx", "atari lynx"),
     "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
-    "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd"),
+    "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd", "megadrivejp"),
     "MEGADUCK": ("mega duck", "duck"),
-    "MS": ("sms", "mastersystem", "master system", "sega master system"),
+    "MS": ("sms", "mastersystem", "master system", "sega master system", "mark3"),
     "MSX": ("msx1", "msx2", "msx2+", "msxturbor"),
     "N64": ("nintendo 64", "nintendo64"),
     "NAOMI": (),
     "NDS": ("ds", "nintendo ds"),
-    "NEOCD": ("neogeocd", "neo geo cd", "neo-geo cd"),
+    "NEOCD": ("neogeocd", "neo geo cd", "neo-geo cd", "neogeocdjp"),
     "NEOGEO": ("neo geo", "neo-geo"),
     "NGP": ("ngpc", "neo geo pocket", "neogeo pocket", "neo geo pocket color"),
     "ODYSSEY2": ("odyssey", "o2em", "videopac", "magnavox odyssey 2"),
     "OPENBOR": (),
     "PCE": ("pcengine", "pc engine", "tg16", "tg-16", "turbografx16", "turbografx-16", "turbografx"),
     "PCECD": ("pcenginecd", "pc engine cd", "tg16cd", "turbografx-cd", "turbografx cd",
-              "turbografxcd", "tgcd"),
+              "turbografxcd", "tgcd", "tg-cd"),
     "PICO": ("pico8", "pico-8"),
     "POKEMINI": ("pokemon mini", "pokémon mini", "poke", "pkm"),
     "PS": ("psx", "ps1", "playstation", "sony playstation"),
     "PSP": ("playstation portable",),
     "Ports": (),
     "QUAKE": ("tyrquake",),
-    "SATURN": ("sega saturn",),
-    "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd", "mdcd"),
+    "SATURN": ("sega saturn", "saturnjp"),
+    "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd", "mdcd", "megacdjp"),
     "SEGAPICO": ("sega pico",),
     "SG1000": ("sg-1000", "sega sg-1000"),
     "SGB": ("super game boy", "supergameboy"),
     "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo",
-             "satellaview", "snes-msu1"),
+             "satellaview", "snes-msu1", "snesna"),
     "SUPERGRAFX": ("super grafx", "sgfx", "sgx"),
     "SUPERVISION": ("supa", "watara", "watara supervision"),
     "TIC80": ("tic-80",),
@@ -215,6 +215,7 @@ MEDIA_ROUTES = unique_extension_routes(
 
 # ---- a card made for another system, or by hand (docs/SECOND_CARD.md) ----
 DEVICE_DATA = pathlib.Path("/storage/bird-data")
+DEVICE_ROMS = pathlib.Path("/storage/roms")    # the games' own mount, which every address names
 SECOND_CARD = pathlib.Path("/run/bird/second-card.json")
 GAME_ROOTS = ("roms", "games", "retropie/roms", "batocera/roms")
 MAKERS = re.compile(r"^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)"
@@ -783,6 +784,66 @@ def folder_hooks(paths: Paths, scanner: Scanner) -> int:
     return made
 
 
+# Under keep-layout a folder keeps its own name (ES-DE's "megadrive", say), so
+# that it can be synced with other devices. Its games are listed in place as
+# SNES/.as/<folder>/..., and bird-scope or the run below mounts the folder
+# there, so that every launch rule and save name sees an ordinary system
+# folder (docs/LIBRARY_INDEX.md). Case differences need none of this.
+AS_MARK = ".as"
+# Computers whose games save onto their own disk, which a shown folder can't take.
+DISK_SAVERS = ("AMIGA", "ATARI800", "ATARIST", "C64", "CPC", "MSX", "X68000")
+
+
+def as_folders(paths: Paths) -> list[tuple[str, str]]:
+    """(birdOS folder, the folder's own name), for each folder to show as it is."""
+    canonical = {system.directory.casefold() for system in CATALOG.SYSTEMS} | {"bios", "ports"}
+    found = []
+    for entry in sorted(list_dir(paths.roms), key=lambda e: e.name):
+        folded = entry.name.casefold()
+        if hidden(entry.name) or folded in canonical or not entry.is_dir(follow_symlinks=False):
+            continue
+        directory = "FBNEO" if folded == "arcade" else ROM_NAMES.get(folded)
+        if directory not in (None, "Ports"):
+            found.append((directory, entry.name))
+    return found
+
+
+def scan_as(paths: Paths, scanner: Scanner, folders: list[tuple[str, str]]) -> dict:
+    extensions = {system.directory: system.extensions for system in CATALOG.SYSTEMS}
+    return {(directory, name): scanner.walk(paths.roms / name, f"ROMS/{directory}/{AS_MARK}/{name}",
+                                            extensions[directory], True)
+            for directory, name in folders}
+
+
+def show_as(paths: Paths, listed: dict, kernel=None, roms: pathlib.Path = DEVICE_ROMS) -> None:
+    """Mount each folder with listed games where the list says they are, for
+    whoever reads them before a game has started (a launch mounts its own,
+    bird-owner.h). Read-only, and under the games' own mount only: deleting a
+    system's folder by file sharing, the terminal or SFTP must never reach into
+    the folder shown there."""
+    for (directory, name), games in listed.items():
+        if not games:
+            continue
+        source, target = paths.roms / name, roms / directory / AS_MARK / name
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            if kernel is None:
+                import ctypes
+                kernel = ctypes.CDLL(None, use_errno=True)
+            if not os.path.samefile(source, target):
+                if kernel.mount(os.fsencode(source), os.fsencode(target), None, 4096, None):    # MS_BIND
+                    print(f"library index: cannot show {name} as {directory}")
+                    continue
+            elif os.statvfs(target).f_flag & os.ST_RDONLY:
+                continue
+            # MS_RDONLY | MS_NOSUID | MS_NODEV | MS_REMOUNT | MS_NOATIME | MS_BIND
+            if kernel.mount(b"none", os.fsencode(target), None, 1 | 2 | 4 | 32 | 1024 | 4096, None):
+                kernel.umount2(os.fsencode(target), 2)                                        # MNT_DETACH
+                print(f"library index: cannot show {name} as {directory} read-only")
+        except OSError as error:
+            print(f"library index: cannot show {name} as {directory}: {error}")
+
+
 def scan_folders(paths: Paths, scanner: Scanner):
     games, media = {}, {}
     for system in CATALOG.SYSTEMS:
@@ -839,7 +900,8 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
             CATALOG.write_atomic(folder / name, places)
 
 
-def build_model(paths: Paths, game_files, media_files, second: SecondCard):
+def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_files=None,
+                twice_named: list | None = None):
     systems = []
     for system in CATALOG.SYSTEMS:
         root = paths.roms / system.directory
@@ -863,6 +925,26 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard):
                 f"/storage/roms/{catalog_relative}", f"game entry {relative!r}"
             )
             entries.append((CATALOG.display_name(path), catalog_path, relative))
+        # A game under both folder names is listed once, from birdOS's own:
+        # the two would share their saves.
+        names = {rest.casefold(): system.directory for rest in taken}
+        for (directory, name), files in (as_files or {}).items():
+            if directory != system.directory:
+                continue
+            top = paths.roms / name
+            for path in files:
+                rest = path.relative_to(top).as_posix()
+                if rest.casefold() in names:
+                    if twice_named is not None:
+                        twice_named.append(f"ROMS/{name}/{rest} (also in ROMS/{names[rest.casefold()]})")
+                    continue
+                names[rest.casefold()] = name
+                taken[rest] = path
+                relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
+                entries.append((CATALOG.display_name(path),
+                                CATALOG.checked_catalog_path(f"/storage/roms/{relative}",
+                                                             f"game entry {relative!r}"),
+                                relative))
         for path, inside, twice in second.files("ROMS", system.directory, taken, system.directory in BY_NAME):
             relative = f"{system.directory}/{inside}"
             entries.append((CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
@@ -969,6 +1051,8 @@ def address_file(paths: Paths, address: str) -> pathlib.Path | None:
                 parts[0] = "Ports"
             if any(part in ("", ".", "..") for part in parts):
                 return None
+            if root == "roms" and len(parts) > 3 and parts[1] == AS_MARK:
+                parts = parts[2:]
             return getattr(paths, root).joinpath(*parts)
     return None
 
@@ -988,6 +1072,14 @@ def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
     return digest.hexdigest()
 
 
+def shown_as(folder: str) -> str | None:
+    """The system a folder of another name is listed under, or None."""
+    folded = folder.casefold()
+    if any(folded == system.directory.casefold() for system in CATALOG.SYSTEMS):
+        return None
+    return "FBNEO" if folded == "arcade" else ROM_NAMES.get(folded)
+
+
 def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate) -> str | None:
     """The address of the one file that is what `address` was. None if no
     file is, or more than one: a guess could open another game's save."""
@@ -1004,6 +1096,8 @@ def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate)
             except OSError:
                 continue
             parts = list(path.relative_to(top).parts)
+            if root == "roms" and (directory := shown_as(parts[0])):
+                parts = [directory, AS_MARK, *parts]
             if parts[0] == "Ports" and root == "roms":
                 parts[0] = "ports"
             found.append(prefix + CATALOG.composed("/".join(parts)))
@@ -1094,8 +1188,16 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
 
 
 def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
-                 changed: bool, unlisted: list[str] = ()) -> None:
+                 changed: bool, unlisted: list[str] = (), twice_named: list[str] = (),
+                 shown: dict | None = None) -> None:
     lines = [summary]
+    if twice_named:
+        lines += ["", "Not listed, a file of the same name is listed:", *(f"  {line}" for line in twice_named)]
+    protected = [f"  ROMS/{name} -> ROMS/{directory}" for (directory, name), games in (shown or {}).items()
+                 if games and directory in DISK_SAVERS]
+    if protected:
+        lines += ["", "Saving onto the game's own disk does not work from these folders (save states do).",
+                  "To save that way, move the games:", *protected]
     if unlisted:
         lines += ["", "On the second card but not in the menu:", *(f"  {line}" for line in unlisted)]
     if normalizer is not None:
@@ -1166,7 +1268,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     gate = ContentGate(args.pause_while)
 
     normalizer = None
-    if args.normalize and not paths.keep_layout.exists():
+    keep = args.normalize and paths.keep_layout.exists()
+    if args.normalize and not keep:
         normalizer = Normalizer(paths, args.dry_run)
         normalizer.run()
         if not args.dry_run:
@@ -1179,18 +1282,22 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if not args.dry_run and args.patches and not (paths.library / "keep-patches").exists():
         patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
+    as_shown = as_folders(paths) if keep else []
+    as_sources = scan_as(paths, scanner, as_shown)
     if patcher:
         patcher.save()
     # A card that keeps its own layout is left as it is.
     if normalizer and not args.dry_run and folder_hooks(paths, scanner):
         scanner = Scanner(scanner.old, gate, time.time_ns())
         sources = scan_folders(paths, scanner)
+        as_sources = scan_as(paths, scanner, as_shown)
     second_file = args.second
     if second_file is None and args.data_root == DEVICE_DATA:
         second_file = SECOND_CARD
     second = SecondCard(second_file, state, gate, started_ns)
     previous = read_catalog_summary(paths.catalog)
     files = None
+    twice_named: list[str] = []
     # Comparing the complete folder set also catches deleted roots. The
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
@@ -1203,10 +1310,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     else:
         # Twice only when both cards together are more than a list can hold.
         first = [{name: list(found) for name, found in part.items()} for part in sources]
-        files = first
+        as_files = {key: list(found) for key, found in as_sources.items()}
+        # Renamed files are looked for under every name a folder has.
+        files = [{**first[0], **as_files}, first[1]]
         second.unlisted, second.listed = [], 0
         try:
-            systems, categories = build_model(paths, *first, second)
+            systems, categories = build_model(paths, *first, second, as_files, twice_named)
             gate.wait()
             binary = CATALOG.render_binary(systems, categories)
         except SystemExit as error:
@@ -1214,7 +1323,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 raise
             second.found = []
             second.unlisted = [f"everything: both cards together are too much ({error})"]
-            systems, categories = build_model(paths, *first, second)
+            twice_named.clear()
+            systems, categories = build_model(paths, *first, second, as_files, twice_named)
             binary = CATALOG.render_binary(systems, categories)
         second.sum_up()
         new_id = CATALOG.catalog_binary_id(binary)
@@ -1243,7 +1353,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         return 0
 
     if files:
-        same_names(paths, files[0]["NDS"], gate)
+        one_each = {path.relative_to(paths.roms / name).as_posix().casefold(): path
+                    for (directory, name), found in reversed(as_files.items()) if directory == "NDS" for path in found}
+        one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
+        same_names(paths, list(one_each.values()), gate)
     gate.wait()
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
@@ -1270,7 +1383,9 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 ensure_ascii=False,
             ).encode("utf-8"),
         )
-    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted)
+    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named, as_sources)
+    if args.data_root == DEVICE_DATA:
+        show_as(paths, as_sources)
     second.tell()
     if args.header_output:
         args.header_output.write_text(

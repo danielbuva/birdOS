@@ -107,7 +107,8 @@ C programs use [bird-online.h](../tools/phone/bird-online.h).
 
 `form` is for a program that already owns the panel, such as [game notes](../apps/notes/README.md) over a paused game. It prints
 `page HOST CODE open|locked` for each new code, `phone` when a phone has opened the form, and `answers` followed by a line for each
-field. Closing its input ends it.
+field. Closing its input ends it. A form with an `again` line stays on the same code and takes one answer after
+another, and the page offers the next.
 
 A form is one line for each field, tabs between:
 

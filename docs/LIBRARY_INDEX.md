@@ -28,7 +28,8 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
 - `Bird/library/same-name/NDS/`: a file for each save name that several different DS games would share, with a line for where each of them lies ([SECOND_CARD](SECOND_CARD.md#saves)).
-- `Bird/library/keep-layout`: create it to stop the indexer moving anything.
+- `Bird/library/keep-layout`: create it to stop the indexer moving anything. Folders of other names are then
+  [shown where they lie](#folders-that-keep-their-own-names).
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
 
 A patch dropped beside a game is made into a game of its own in the same run ([PATCHES](PATCHES.md)).
@@ -51,6 +52,38 @@ already works as `ROMS/SNES`.
 
 A card in the second slot is listed as it is. Nothing on it is renamed or
 moved ([SECOND_CARD](SECOND_CARD.md)).
+
+## Folders that keep their own names
+
+For a card whose `ROMS` is synced with other devices, ES-DE's names included (`megadrive`, `nes`, `psx`). With
+`Bird/library/keep-layout` nothing is renamed, and every folder whose name we know is listed under its system
+(`arcade` under FinalBurn Neo), its games at `ROMS/<SYSTEM>/.as/<folder>/...`. Without the file, the indexer
+renames as above. Names that differ only in capitals (`snes`) need neither.
+
+- The folder is mounted at that address **read-only**, and under `/storage/roms` only: by `bird-scope` just before
+  a game starts, a few system calls once a start, and by the indexer after each run (folders with listed games
+  only) for whoever reads games before that. Nothing runs before the menu, and a card without the file is not
+  touched. Power off unmounts them with the second card's folders.
+- Deleting a system's folder (`MD`) by file sharing, SFTP or the terminal takes nothing out of `megadrive`: file
+  sharing works beside the mount, where the folder is empty and refuses removal while shown, and a shell meets the
+  read-only mount. A game is deleted in the folder it lies in.
+- Because the mount is read-only, **a game that saves onto its own disk image can't do so from a shown folder**
+  (Amiga, Atari, Amstrad CPC, C64, MSX, X68000 names such as `amiga1200`, `msx2` or `x68k`). Save states work.
+  To save that way, put the games in birdOS's own folder (`AMIGA`, `MSX`, ...); `amiga`, `c64`, `msx` and
+  `x68000` differ from those in capitals only and stay writable. `report.txt` says it for each such folder.
+- Saves and states go by the system's name (`MD/Sonic.md`), as after a rename or a conversion, so they stay when
+  the card's layout changes. They are not in the synced folder.
+- With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed
+  once, from birdOS's own folder (else the first folder by name), and `report.txt` names the other: the two would
+  share their saves. Deleting the listed one lists the other next time, with the same saves.
+- RetroArch's settings by folder go by the folder's own name. Pictures a person put in
+  `ROMS/<folder>/images` are not found. ES-DE keeps its own media outside `ROMS`.
+- Save import looks in these folders too and files a save under the system's name. Sync and backup were not
+  checked with such a card.
+
+State: host-tested, and `tools/cloud/check-second-card-guest.py` on an emulated ARM64 machine (delete, start,
+index, power off, card clean); on no unit. To check there: start one game from `ROMS/megadrive`, leave it,
+start it again after a power off, and see that both cards are clean.
 
 ## Incremental updates
 

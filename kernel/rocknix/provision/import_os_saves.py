@@ -197,9 +197,13 @@ class Report:
 
 def plain_title(path):
     """What a game's saves go by. SNES/.sd2/sfc/Game.sfc lies on the second
-    card and is SNES/Game.sfc (docs/SECOND_CARD.md)."""
-    top, second, rest = path.partition("/.sd2/")
-    return f"{top}/{rest.partition('/')[2]}" if second else path
+    card and is SNES/Game.sfc (docs/SECOND_CARD.md), and so is
+    SNES/.as/snesna/Game.sfc (docs/LIBRARY_INDEX.md)."""
+    for mark in ("/.sd2/", "/.as/"):
+        top, found, rest = path.partition(mark)
+        if found:
+            return f"{top}/{rest.partition('/')[2]}"
+    return path
 
 
 class Library:
@@ -227,6 +231,17 @@ class Library:
                 for path in walk(top):
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
+                        table.setdefault(nfc(path.stem), []).append(rel)
+            # A card that keeps its layout: folders of other names, whose games
+            # go by the system's folder (docs/LIBRARY_INDEX.md).
+            paths = self.index.Paths(self.data, None)
+            for directory, name in self.index.as_folders(paths) if paths.keep_layout.exists() else []:
+                if directory != folder:
+                    continue
+                other = self.data/"ROMS"/name
+                for path in walk(other):
+                    rel = f"{folder}/{path.relative_to(other).as_posix()}"
+                    if path.suffix.lower() in exts and rel not in table.get(nfc(path.stem), ()):
                         table.setdefault(nfc(path.stem), []).append(rel)
             try:
                 roots = json.loads(self.second.read_text())["roots"]
