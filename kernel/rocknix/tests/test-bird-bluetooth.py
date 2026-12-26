@@ -8,6 +8,7 @@ import platform
 import re
 import struct
 import subprocess
+from host_wait import process_read, process_wait
 import tempfile
 import time
 
@@ -59,12 +60,12 @@ def screen_test(tmp, dbus_flags):
         press(544)                              # D-pad up wraps over two rows
         assert settle(paper, 90, 123), "up did not move"
         press(304)                              # B, the printed B
-        assert child.wait(timeout=5) == 0, child.stderr.read()
+        assert child.wait(timeout=5) == 0, process_read(child, child.stderr.read, "Bluetooth probe stderr EOF", 5)
     finally:
         os.close(writer)
         if child.poll() is None:
             child.kill()
-            child.wait()
+            process_wait(child, "killed Bluetooth probe exit")
 
 
 with tempfile.TemporaryDirectory() as tmp:

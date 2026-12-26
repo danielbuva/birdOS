@@ -11,6 +11,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import threading
@@ -341,7 +342,7 @@ class Start(unittest.TestCase):
         p = self.start("clock/stay")
         self.assertTrue(until(lambda: OUT.exists() and OUT.read_text()))
         p.kill()
-        p.wait()
+        process_wait(p, "killed app fixture exit")
         subprocess.run([SCOPE, "recover"], check=True, stdout=subprocess.DEVNULL)
 
     def test_changed(self):

@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from host_wait import WaitExpired, process_read, process_wait, read_with_deadline, socket_read_until, wait_until
+from host_wait import WaitExpired, process_communicate, process_read, process_wait, read_with_deadline, socket_read_until, wait_until
 
 
 class Deadlines(unittest.TestCase):
@@ -53,6 +53,17 @@ class Deadlines(unittest.TestCase):
     def test_never_exits(self):
         child = self.child("import time; time.sleep(60)")
         self.promptly_fails("child exit", lambda: process_wait(child, "child exit", .1))
+        self.assertIsNotNone(child.poll())
+
+    def test_communicate_keeps_output_and_status(self):
+        child = self.child("import sys; print('output'); sys.exit(42)", text=True)
+        self.assertEqual(process_communicate(child, "child output")[0], "output\n")
+        self.assertEqual(child.returncode, 42)
+
+    def test_communicate_never_eof(self):
+        child = self.child("import time; print('partial'); time.sleep(60)", text=True)
+        self.promptly_fails("child output EOF", lambda: process_communicate(
+            child, "child output EOF", .1))
         self.assertIsNotNone(child.poll())
 
     def test_file_ready_and_never_ready(self):

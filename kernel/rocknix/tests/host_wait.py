@@ -74,6 +74,14 @@ def process_wait(process, what, seconds=20, *, group=False):
         raise expired(what, seconds) from None
 
 
+def process_communicate(process, what, seconds=60, *, group=False):
+    try:
+        return process.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        stop_process(process, group=group)
+        raise expired(what, seconds) from None
+
+
 def wait_until(predicate, what, seconds=20, *, interval=0.02):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
