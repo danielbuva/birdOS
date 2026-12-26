@@ -5,6 +5,7 @@ import os
 import select
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -17,7 +18,7 @@ def command(test):
     return shell, test
 
 
-def stop(child, name, log, seconds, canceled):
+def terminate(child, name, log, seconds, canceled):
     if canceled:
         print(f"Canceled test process {name}", file=log, flush=True)
     else:
@@ -27,11 +28,21 @@ def stop(child, name, log, seconds, canceled):
         os.killpg(child.pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
-    time.sleep(1)  # Allow the test's own cleanup handlers to run.
+    except PermissionError:
+        # macOS can return EPERM for a group with only a zombie. Keep
+        # the PID reserved and check the leader after the final signal.
+        if sys.platform != "darwin":
+            raise
+
+
+def kill(child, name, log):
     try:
         os.killpg(child.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
+    except PermissionError:
+        if sys.platform != "darwin" or child.poll() is None:
+            raise
     try:
         child.wait(timeout=5)
     except subprocess.TimeoutExpired:
@@ -49,6 +60,7 @@ def run(groups, seconds, logs, env, finished):
 
     # A signal just before select() also leaves the pipe readable.
     active = {}
+    stopping = {}
     with ExitStack() as cleanup:
         read, write = os.pipe()
         cleanup.callback(os.close, read)
@@ -79,23 +91,36 @@ def run(groups, seconds, logs, env, finished):
                         return canceled
                     if not active:
                         break
-                    due = min(start for _, start, _, _ in active.values()) + seconds
+                    due = min(stopping.get(child, started + seconds)
+                              for child, (_, started, _, _) in active.items())
                     if select.select([read], [], [], max(0, due - time.monotonic()))[0]:
                         os.read(read, 4096)
                     for child, (test, started, log, files) in list(active.items()):
                         if canceled:
                             return canceled
-                        status = child.poll()
-                        if status is None:
-                            if time.monotonic() < started + seconds:
+                        if child in stopping:
+                            if time.monotonic() < stopping[child]:
                                 continue
-                            stop(child, str(test), log, seconds, False)
+                            kill(child, str(test), log)
+                            del stopping[child]
                             status = 124
+                        else:
+                            status = child.poll()
+                            if status is None:
+                                if time.monotonic() >= started + seconds:
+                                    terminate(child, str(test), log, seconds, False)
+                                    # Give cleanup a second without extending other tests' deadlines.
+                                    stopping[child] = time.monotonic() + 1
+                                continue
                         del active[child]
                         files.close()
                         finished(test, status if status >= 0 else 128 - status, time.monotonic() - started)
         finally:
+            for child, (test, _, log, _) in active.items():
+                terminate(child, str(test), log, seconds, True)
+            if active:
+                time.sleep(1)  # All groups are stopping. Allow their cleanup handlers to run.
             for child, (test, _, log, files) in active.items():
-                stop(child, str(test), log, seconds, True)
+                kill(child, str(test), log)
                 files.close()
     return canceled

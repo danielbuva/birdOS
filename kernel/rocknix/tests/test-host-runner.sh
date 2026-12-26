@@ -193,21 +193,30 @@ else:
             os.open(ready, os.O_WRONLY | os.O_NONBLOCK)
             sys.exit(f"The runner left its {name} child alive.")
 PY
-cat >kernel/rocknix/tests/test-a-never-ready.sh <<'SH'
+cat >kernel/rocknix/tests/test-albatross.sh <<'SH'
 #!/bin/sh
 echo 'began waiting'
 python3 child.py hold deadline &
 wait "$!"
 SH
+# This would finish during the other test's one-second cleanup period.
+cat >kernel/rocknix/tests/test-cart-theme.py <<'PY'
+import time
+time.sleep(1.5)
+PY
 echo 'echo next' >kernel/rocknix/tests/test-b-after.sh
-if BIRD_TEST_DEADLINE_SECONDS=1 BIRD_TEST_LOGS="$PWD/deadline-logs" bash run-host-tests.sh >deadline-result; then
+if BIRD_TEST_JOBS=2 BIRD_TEST_DEADLINE_SECONDS=1 BIRD_TEST_LOGS="$PWD/deadline-logs" bash run-host-tests.sh >deadline-result; then
     echo 'runner did not fail a never-ready test' >&2
     exit 1
 fi
-grep -q '^1 passed, 1 failed, 0 skipped ' deadline-result
-grep -q '^FAIL .* test-a-never-ready.sh (exit 124)' deadline-result
-grep -qx 'began waiting' deadline-logs/test-a-never-ready.sh.log
-grep -q 'timed out waiting for test process .*test-a-never-ready.sh after 1s' deadline-logs/test-a-never-ready.sh.log
+grep -q '^FAIL .* test-cart-theme.py (exit 124)' deadline-result || {
+    echo "The runner gave a second test extra time during cleanup." >&2
+    exit 1
+}
+grep -q '^1 passed, 2 failed, 0 skipped ' deadline-result
+grep -q '^FAIL .* test-albatross.sh (exit 124)' deadline-result
+grep -qx 'began waiting' deadline-logs/test-albatross.sh.log
+grep -q 'timed out waiting for test process .*test-albatross.sh after 1s' deadline-logs/test-albatross.sh.log
 grep -qx next deadline-logs/test-b-after.sh.log
 python3 child.py check deadline
 if BIRD_TEST_DEADLINE_SECONDS=0 bash run-host-tests.sh >/dev/null 2>&1; then
