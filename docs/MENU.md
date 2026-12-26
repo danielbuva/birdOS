@@ -503,10 +503,10 @@ Builds up to 15 have the old places.
 
 ## What it costs
 
-Any number of home tiles, against main on 2026-12-26: the early menu program is 4.4 KB larger, 2.4 KB compressed.
-From its start to the first picture it runs 860 more instructions with no tile file, 2,400 more with one
-(17,800 more in xmbird), counted under QEMU on a computer. No file is added. These are counts, not times on
-a handheld.
+Any number of home tiles, against main on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
+compressed, about 0.1 ms of a start by the same rate (estimate). It reaches the first picture in fewer
+instructions than before in all 79 looks, because the same change stops searching pages for a root without
+a tile where none can be (counted on a computer, not timed on a handheld). No file is added.
 
 Host figures against the menu before, dc14c0e. The menu program is 3.1 KB larger compressed.
 One step in a list writes the same pixels with the same two system calls. Opening Home
