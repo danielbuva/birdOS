@@ -103,6 +103,7 @@ typedef signed long s64;
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
 #define OSD_TARGET "/run/bird/osd-target"
 #define KIOSK_SOCKET "bird-kiosk-osd"
+#define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
@@ -663,6 +664,7 @@ static char *append(char *to, const char *text) {
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
 #define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
+_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1, "the address holds both");
 struct player {
     char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
@@ -709,21 +711,32 @@ static void tell_player(const struct player *player, const char *text,
     sys_close((int)fd);
 }
 
+/* The bar for a new level, over whatever is on the screen: the game's host draws
+ * it, else the menu if that is what is up. 1: a game's host was told. */
 static int show_level(const char *label, u64 level) {
     struct player player;
     char text[40];
     char *end = text;
+    int found = find_player(&player);
 
-    if (!find_player(&player)) return 0;
-    if (player.family == AF_INET) end = append(end, "SHOW_MSG ");
+    if (!found) {
+        u64 index;
+        for (index = 0; index < sizeof(player.address); index++)
+            player.address[index] = 0;
+        player.family = AF_UNIX;
+        player.address[0] = AF_UNIX;
+        append(player.address + 3, MENU_SOCKET); /* abstract, as the kiosk's */
+        player.address_size = 2 + 1 + sizeof(MENU_SOCKET) - 1;
+    }
+    if (player.family == AF_INET) end = append(end, "BIRD_LEVEL ");
     end = append(end, label);
-    end = append(end, player.family == AF_INET ? ": " : " ");
+    *end++ = ' ';
     if (level >= 100U) *end++ = '1';
     if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
     *end++ = (char)('0' + level % 10U);
-    end = append(end, player.family == AF_INET ? "%" : "\n");
+    if (player.family != AF_INET) *end++ = '\n';
     tell_player(&player, text, end);
-    return 1;
+    return found;
 }
 
 /* The program that shows the game pauses it and starts the menu. */
@@ -740,7 +753,7 @@ static void open_menu(int guide) {
     tell_player(&player, text, end);
 }
 
-/* The menu shows its own levels. Only a Sway session needs the helper. */
+/* We draw our own levels. Only a Sway session needs the helper. */
 static int needs_osd_program(const char *label, u64 level) {
     return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
 }
@@ -807,8 +820,10 @@ static int dispatch_action(const char *path, const char *first,
                     do {
                         result = sys_wait4(worker, &status, 0);
                     } while (result == -EINTR);
+                    /* The bar was shown with the press (run_volume). */
+                    struct player player;
                     if (result == worker && status != 127 << 8 &&
-                        needs_osd_program("Volume", saved_volume()))
+                        !find_player(&player) && sys_faccessat(SWAY_SOCKET) == 0)
                         sys_execve(OSD_PROGRAM, osd);
                     sys_exit(0);
                 }
@@ -849,7 +864,25 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
+/* The bar comes with the press, before the slow worker has saved anything. While
+ * presses follow each other it steps from the level last shown, as the workers,
+ * one after another, step the saved one. */
+#define LEVEL_FOLLOWS_NS 2000000000UL
+static u64 volume_shown, volume_shown_until_ns;
+
+static void show_volume(int direction) {
+    u64 now = now_ns();
+    u64 level = now < volume_shown_until_ns ? volume_shown : saved_volume();
+
+    if (direction > 0) level = level > 95U ? 100U : level + 5U;
+    else level = level < 5U ? 0U : level - 5U;
+    volume_shown = level;
+    volume_shown_until_ns = now + LEVEL_FOLLOWS_NS;
+    (void)show_level("Volume", level);
+}
+
 static void run_volume(int direction) {
+    show_volume(direction);
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
                                  0, THEN_SHOW_VOLUME);
 

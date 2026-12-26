@@ -117,7 +117,6 @@ screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It look
 ## The level bar
 
 Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.
-The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls the bar there.
 
 | Where | Who draws it |
 | --- | --- |
