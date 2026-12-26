@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Compare two native host core builds with exact pinned public author diagnostics."""
 import argparse
+import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -67,6 +69,51 @@ def table(report):
     return "\n".join(rows) + "\n"
 
 
+def identity_errors(cases, runs, out):
+    """Check all four observations against the first one for each selected case."""
+    from PIL import Image
+
+    names = {spec["id"] for spec in cases}
+    if not names or len(names) != len(cases) or len(runs) != 2 or any(set(r) != names for r in runs):
+        return ["Expected two runs of every selected case."]
+    fields = {"status", "detail", "options", "runs", "picture_size", "picture_sha256"}
+    errors = []
+    for spec in cases:
+        name = spec["id"]
+        first = None
+        for repeat, report in enumerate(runs, 1):
+            label = f"run-{repeat} {name}"
+            if set(report[name]) != {"before", "after"}:
+                errors.append(f"{label} needs both results.")
+                continue
+            for side, row in report[name].items():
+                where = f"{label} {side}"
+                if (not isinstance(row, dict) or set(row) != fields
+                        or row["status"] not in ("PASS", "FAIL")
+                        or not isinstance(row["detail"], str) or not row["detail"].strip()
+                        or row["options"] != spec.get("options", {})
+                        or type(row["runs"]) is not int or not 1 <= row["runs"] <= spec["frames"]):
+                    errors.append(f"{where} has no complete result with the requested settings.")
+                    continue
+                key = name.replace("/", "-") + "-" + side
+                try:
+                    png = (out / f"run-{repeat}" / key / "picture.png").read_bytes()
+                    with Image.open(io.BytesIO(png)) as image:
+                        if (image.format != "PNG" or image.mode != "RGB"
+                                or list(image.size) != row["picture_size"]
+                                or hashlib.sha256(image.tobytes()).hexdigest() != row["picture_sha256"]):
+                            errors.append(f"{where} has a picture that disagrees with its result.")
+                            continue
+                except (OSError, ValueError):
+                    errors.append(f"{where} has a missing or unreadable picture.")
+                    continue
+                if first is None:
+                    first = row, png
+                elif first != (row, png):
+                    errors.append(f"{where} differs from the first result or picture.")
+    return errors
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("out", type=Path, help="new scratch output directory outside source tree")
@@ -78,6 +125,8 @@ def main():
     p.add_argument("--after-dir", type=Path, help="optional separately built host core directory")
     p.add_argument("--case", action="append", choices=[x["id"] for x in CASES + WIDE_CASES])
     p.add_argument("--wide", action="store_true", help="also run optional wider author diagnostics")
+    p.add_argument("--identical", action="store_true",
+                   help="require matching results and pictures across both builds and runs")
     p.add_argument("--jobs", type=int, default=5)
     a = p.parse_args()
     if not 1 <= a.jobs <= 8:
@@ -135,10 +184,12 @@ def main():
                   (value["after"]["status"], value["after"]["detail"])}
     result = dict(identical_tables=identical, all_terminal=known,
                   table_sha256=digest(out / "run-1" / "table.tsv"), changed=changes)
+    if a.identical:
+        result["identity_errors"] = identity_errors(cases, runs, out)
     output_json(out / "summary.json", result)
     print(table(runs[0]), end="")
     print(json.dumps(result, sort_keys=True))
-    return 0 if identical and known else 2
+    return 0 if identical and known and not result.get("identity_errors") else 2
 
 
 if __name__ == "__main__":
