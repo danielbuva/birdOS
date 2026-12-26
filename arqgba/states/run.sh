@@ -4,6 +4,8 @@
 # Writes only into OUT and /tmp. Never opens or writes a save. About 3 minutes a game.
 #   sh run.sh OUT MGBA_CORE.so GAME.gba ...        (unzipped games; BIOSDIR=dir for a gba_bios.bin)
 here=$(cd "$(dirname "$0")" && pwd)
+# Loudness of a .pcm (16-bit), so that silence or noise after a load shows without the sound.
+loud() { od -An -v -td2 "$1" 2>/dev/null | awk '{for(i=1;i<=NF;i++){s+=$i*$i;n++}} END{printf "%d", n?sqrt(s/n):-1}'; }
 out=$1 mgba=$2
 shift 2
 mkdir -p "$out" /tmp/arq-states-empty
@@ -29,7 +31,9 @@ for rom in "$@"; do
         else
             differ=$(awk 'NR==FNR{m[FNR]=$0;next} m[FNR]!=$0{n++} END{print n+0}' "$work/$at.m" "$work/$at.a")
             pictures=$(sort -u "$work/$at.a" | wc -l)
-            echo "$at differ=$differ/120 pictures=$pictures" >>"$out/$name/states.txt"
+            saved=
+            grep -q "SAVE CHANGED" "$work/$at.log" && saved=" SAVE-CHANGED"
+            echo "$at differ=$differ/120 pictures=$pictures loud=$(loud "$work/$at.m.pcm")/$(loud "$work/$at.a.pcm")$saved" >>"$out/$name/states.txt"
             [ "$differ" -gt 0 ] && cp "$work/$at.m.ppm" "$work/$at.a.ppm" "$out/$name/"
         fi
         rm -f "$work/$at.m.ppm" "$work/$at.a.ppm"
