@@ -916,6 +916,7 @@ static void ll_rows(void) {
     }
 }
 
+static void ll_dot(int x, int y, int w, int h, u32 tone) { ll_fill(x, y, w, h, tone, 256U); }
 static int ll_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ll_case(word, title, sizeof(title), 1);
@@ -924,7 +925,8 @@ static int ll_hint(int x, const char *button, const char *word) {
     (void)ll_text(&ll_note, x, 458, name, LL_FADED, width + 4);
     width = ll_width(&ll_body, button);
     x -= width + 5;
-    (void)ll_text(&ll_body, x, 458, button, LL_RUST, width + 4);
+    (void)ll_text(&ll_body, x, 458, bird_key_mark(button), LL_RUST, width + 4);
+    bird_key_over(button, x + width / 2, 458, 14, LL_RUST, ll_dot);
     return x - 14;
 }
 

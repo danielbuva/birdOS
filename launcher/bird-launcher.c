@@ -1942,9 +1942,12 @@ static __attribute__((noinline, minsize)) u32 read_menu_dim_record(void) {
     return level;
 }
 
+static u64 menu_sleep_ms; /* 0: not planned */
+
 static void notice_menu_light(void) {
     if (!menu_dim_level || read_menu_dim_record()) return;
     menu_dim_level = 0U;
+    menu_sleep_ms = 0U; /* someone is here */
     menu_dim_deadline_ms = 0U;
 }
 
@@ -1988,7 +1991,6 @@ static u32 read_setting(u32 index);
 /* Hardware > Sleep > Auto sleep. A menu nobody touches sleeps, as with
  * Quit > Sleep. The setting is read once, when the menu goes dim, and one
  * deadline follows: an idle menu wakes no more often than before. */
-static u64 menu_sleep_ms; /* 0: not planned */
 static u8 menu_slept;     /* a deadline passed while the handheld slept */
 
 static __attribute__((noinline, minsize)) void plan_menu_sleep(void) {
@@ -2084,10 +2086,9 @@ static int service_menu_dim(long poll_result) {
         menu_dim_deadline_ms == MENU_DIM_WAIT_FOR_INPUT ||
         boot_ms() < menu_dim_deadline_ms)
         return 0;
-    /* The sleep counts from the first idle minute, screensaver or not. */
-    int saving = saver;
     dim_menu();
-    if (!saving) {
+    /* The sleep counts from the first idle minute, whatever is on the screen. */
+    if (!menu_sleep_ms) {
         menu_slept = 0;
         plan_menu_sleep();
     }

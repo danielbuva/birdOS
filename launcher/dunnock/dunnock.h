@@ -579,8 +579,10 @@ static void dk_typing(void) {
 static int dk_hint(int x, const char *button, const char *word) {
     int wide = dk_width(DK_S, button, (u32)string_length(button)) + 12;
     if (wide < 26) wide = 26;
-    dk_box(x, DK_HINT_Y, wide, 27, DK_WHITE);
-    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, button, DK_BLACK, DK_WHITE);
+    dk_box(x, DK_HINT_Y, wide, 27, bird_key_fill(button, DK_WHITE));
+    (void)dk_word(DK_S, x + 6, DK_HINT_Y + 5, bird_key_mark(button), bird_key_ink(button, DK_BLACK),
+                  bird_key_fill(button, DK_WHITE));
+    bird_key_over(button, x + wide / 2, DK_HINT_Y + 13, 24, bird_key_ink(button, DK_BLACK), dk_box);
     x += wide + 7;
     x = dk_word(DK_S, x, DK_HINT_Y + 5, word, DK_TEXT, DK_BLACK);
     return x + 18;

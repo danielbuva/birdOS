@@ -23,6 +23,16 @@ The program itself is not on `main` yet. [replay.py](replay.py) tells the real o
 `bird-music.c` and `bird-music.h`) random words, also those that `bird-standby` says at the lid, with a player that only
 pretends to play, and compares it with the model after each. On 2026-12-26, 240 of 240 runs agree.
 
-Not described: how loud the music is, two songs in a queue, sound mixing.
+## The menu's own music
 
-Run the model in a copy of this folder: `blood test --show-output`.
+`menu.blood` is `bird-chime`: clicks, the person's files or the built-in tune, and who makes them silent. `menu-replay.py` runs its
+real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 900 of 900 random runs of up to 30
+events agree.
+
+Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
+once. Repaired before kept music is on `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent
+and only its clicks stay. The program before that disagrees in 169 of 300 runs.
+
+Not described: how loud the music is, two songs in a queue, sound mixing, the clicks of a look, and `bird-click` before the sound process is there.
+
+Run the models in a copy of this folder: `blood test --show-output`.

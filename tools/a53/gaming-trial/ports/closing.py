@@ -7,7 +7,8 @@ import os, shutil, sys
 
 PORTS = '/storage/roms/Ports/'
 HOME = PORTS + 'zztest/'
-KINDS = {'tee': '', 'gptokeyb': '$GPTOKEYB "zzgame" -c "$GAMEDIR/keys.gptk" &', 'gptokeyb2': '$GPTOKEYB2 "zzgame" -c "$GAMEDIR/keys.gptk" > /dev/null 2>&1 &'}
+# map1 and map2 start gptokeyb and gptokeyb2, but are not called so: PortMaster's own ending kills everything with gptokeyb in its command line, this test too.
+KINDS = {'tee': '', 'map1': '$GPTOKEYB "zzgame" -c "$GAMEDIR/keys.gptk" &', 'map2': '$GPTOKEYB2 "zzgame" -c "$GAMEDIR/keys.gptk" > /dev/null 2>&1 &'}
 SCRIPT = '''#!/bin/bash
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then controlfolder="/opt/system/Tools/PortMaster"
