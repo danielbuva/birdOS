@@ -698,7 +698,7 @@ static int headphones(void)
  * clock speeds. For music that plays on its own the open game or film is
  * stopped and the clocks go to their lowest. The volume keys keep working.
  * Ends on a wake, or a while after the last lock is let go. */
-static void play_on(void)
+static void play_on(bool for_music)
 {
     /* A dying app says nothing, so also listen for its file closing. */
     if (events >= 0)
@@ -712,7 +712,8 @@ static void play_on(void)
     int64_t silent = 0;
     while (!waking()) {
         bool app = stay_awake(), music = music_awake();
-        if (!app && music && !stopped) {
+        /* for_music: its lock may be let go before the first look, between two songs. */
+        if (!app && (music || for_music) && !stopped) {
             stopped = true;
             bird_music_tell("alone");
             if (*saved.cpu)
@@ -1218,7 +1219,8 @@ static bool standby(enum policy policy, struct settings s)
     /* An app's work after a game doesn't run while asleep. */
     if (exists("/sys/fs/cgroup/system.slice/bird-hook-after-game.scope"))
         run(2500, false, SCOPE, "hook", "stop", "after-game");
-    bool awake = !off && (stay_awake() || music_awake());
+    bool app = !off && stay_awake();
+    bool awake = app || (!off && music_awake());
     watch(!awake);
     if (saved.sway)
         run(1000, true, SWAY, "-s", SWAY_SOCKET, "output * power off");
@@ -1230,7 +1232,7 @@ static bool standby(enum policy policy, struct settings s)
             close(slept);
     }
     if (awake) {
-        play_on();
+        play_on(!app);
         /* Woken, or the button is now held, before the app let go. */
         if (waking() || empty) {
             off = held();
