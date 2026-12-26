@@ -38,7 +38,9 @@ that moment. That is how the backlight fault repaired by
 [h700-pwm-lock.patch](../../system/h700-pwm-lock.patch) got through the runs below. `build.sh` adds one
 line that reports it every time. To see it work, take that patch out of the prepared source with
 `patch -R -p1 < tools/system/h700-pwm-lock.patch`: `STEP light` must then bring a report.
-**Not run yet** (2026-12-26).
+Run once each on `577ad4d2`'s source with `locks`, 2026-12-26: 12 reports from `sun20i_pwm_apply` without the
+patch, the first when the driver starts, and none with it (40 brightness steps). The power-off report below came
+in both, so `run.sh` still ends with 1.
 
 **What a run does:** mounts FAT, exFAT, ext4, a squashfs image and an overlay; creates, renames to a
 shorter name and deletes files; sets up the sound card; blanks the screen; steps the brightness; presses buttons with

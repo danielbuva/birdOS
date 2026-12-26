@@ -45,6 +45,9 @@
 #ifndef PROVIDERS
 #define PROVIDERS "/usr/lib/libretro/"
 #endif
+#ifndef DSPERATE
+#define DSPERATE "/usr/bin/dsperate"
+#endif
 #define EXEC_LOG "/var/log/exec.log"
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
@@ -344,63 +347,73 @@ static bool reader_available(void)
 #include "bird-pack.h"
 #endif
 
+/* A path of SYSTEM that a part holds is a link that leads nowhere until the part
+ * is mounted, so then the part's file says whether it is on the card. target is
+ * where the link leads. */
+enum { NOT_A_PART, PART_HERE, PART_NOT_HERE };
+static int leads_to_part(const char *path, char target[256])
+{
+    char pack[256], release[64];
+    struct stat file;
+    ssize_t n = readlink(path, target, 255);
+    if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
+        return NOT_A_PART;
+    target[n] = 0;
+    const char *name = target + sizeof(PART_MOUNTS), *end = strchr(name, '/');
+    if (!end || end - name >= 64 || !part_release(release, sizeof(release)))
+        return PART_NOT_HERE;
+    snprintf(pack, sizeof(pack), PART_DATA "/Bird/runtime/%s/packs/%.*s.birdpack", release, (int)(end - name), name);
+    return !lstat(pack, &file) && S_ISREG(file.st_mode) && file.st_size > 0 ? PART_HERE : PART_NOT_HERE;
+}
+
+static bool on_card(const char *path)
+{
+    char target[256];
+    int part = leads_to_part(path, target);
+    return part == NOT_A_PART ? filled(path) : part == PART_HERE;
+}
+
 #ifndef BIRD_SPLIT
-/* Is this core on the card? One that is a part is a link that leads nowhere
- * until it is mounted, so then the part's file says so. */
 static bool core_there(const char *core)
 {
-    char path[256], target[256], release[64], name[64];
+    char path[256];
     snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
-    ssize_t n = readlink(path, target, sizeof(target));
-    if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
-        return filled(path);
-    struct stat file;
-    if (!part_release(release, sizeof(release)))
-        return false;
-    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release,
-             core_part(core, name, sizeof(name)));
-    return !lstat(path, &file) && S_ISREG(file.st_mode) && file.st_size > 0;
+    return on_card(path);
 }
 #endif
 
-/* The menu offers an emulator whose library it can open. So each core of a part
- * that is on the card gets an empty file where its link leads, which the mount
- * later covers. Nothing takes it for the core: core_there() and part_header()
- * look elsewhere. */
+/* The menu offers an emulator whose library or program it can open. So each of a
+ * part that is on the card gets an empty file where its link leads, which the
+ * mount later covers. Nothing takes it for the emulator: on_card() and
+ * part_header() look elsewhere. */
+static void show_part(const char *path)
+{
+    char target[256];
+    if (leads_to_part(path, target) != PART_HERE)
+        return;
+    mkdir(PART_MOUNTS, 0755);
+    for (char *slash = strchr(target + sizeof(PART_MOUNTS), '/'); slash; slash = strchr(slash + 1, '/')) {
+        *slash = 0;
+        mkdir(target, 0755);
+        *slash = '/';
+    }
+    int fd = open(target, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+    if (fd >= 0)
+        close(fd);
+}
+
 static void show_parts(void)
 {
     DIR *d = opendir(PROVIDERS);
     struct dirent *entry;
     while (d && (entry = readdir(d))) {
-        char path[512], target[256];
+        char path[512];
         snprintf(path, sizeof(path), PROVIDERS "%s", entry->d_name);
-        ssize_t n = readlink(path, target, sizeof(target) - 1);
-        if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
-            continue;
-        target[n] = 0;
-        char *name = target + sizeof(PART_MOUNTS), *end = strchr(name, '/');
-        if (!end || end - name >= 64)
-            continue;
-        char pack[256], release[64];
-        struct stat file;
-        if (!part_release(release, sizeof(release)))
-            break;
-        snprintf(pack, sizeof(pack), PART_DATA "/Bird/runtime/%s/packs/%.*s.birdpack", release,
-                 (int)(end - name), name);
-        if (lstat(pack, &file) || !S_ISREG(file.st_mode) || !file.st_size)
-            continue;
-        mkdir(PART_MOUNTS, 0755);
-        for (char *slash = end; slash; slash = strchr(slash + 1, '/')) {
-            *slash = 0;
-            mkdir(target, 0755);
-            *slash = '/';
-        }
-        int fd = open(target, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
-        if (fd >= 0)
-            close(fd);
+        show_part(path);
     }
     if (d)
         closedir(d);
+    show_part(DSPERATE);
 }
 
 /* The part a folder's game needs beside RetroArch, or NULL. */
@@ -409,7 +422,7 @@ static const char *tuple_part(const struct tuple *t, char *core, size_t size)
     const char *program = t->program;
     return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
            !strcmp(program, "luajit") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
-           !strcmp(program, "drastic") || !strcmp(program, "dsperate") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+           !strcmp(program, "drastic") ? "ds" : !strcmp(program, "dsperate") ? "dsperate" : !strcmp(program, "mpv") ? "mpv" : NULL;
 }
 
 /* The parts one request needs, by where it starts from and what runs it. It
@@ -448,6 +461,12 @@ static bool request_parts(const struct game *g)
 #include "bird-player.h"
 #include "bird-dsperate.h"
 
+/* As far as apply_choice() asks: these have more than one emulator. */
+static int choice_app(const struct tuple *t)
+{
+    return !strcmp(t->program, "retroarch") ? RETROARCH : !strcmp(t->program, "drastic") ? DS : PORT;
+}
+
 static void attach_last(void)
 {
     static char recent[8193];   /* newest last, the menu's own limit */
@@ -468,7 +487,7 @@ static void attach_last(void)
         if (!strncmp(line, ROMS, sizeof(ROMS) - 1) && strlen(line) < sizeof(g.path) &&
             (g.tuple = folder_tuple(line + sizeof(ROMS) - 1))) {
             strcpy(g.path, line);
-            g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+            g.app = choice_app(g.tuple);
             apply_choice(&g); /* the core chosen for this game */
             char core[64];
             const char *name = tuple_part(g.tuple, core, sizeof(core));
@@ -511,7 +530,7 @@ static int get_ahead(void)
     if ((word = strchr(g.path, '\n')))    /* "game": its file is wanted too */
         *word++ = 0;
     const struct tuple *usual = g.tuple;
-    g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+    g.app = choice_app(g.tuple);
     apply_choice(&g);
     const char *name = tuple_part(g.tuple, core, sizeof(core));
     int result = name && present(BIRD_RUN "/ahead") ? part_ready(name) : PART_READY;
@@ -519,7 +538,9 @@ static int get_ahead(void)
         printf("Bird part not attached name=%s reason=%s\n", name, result == PART_ABSENT ? "absent" : "damaged");
         return 0;
     }
-    if (g.tuple != usual)
+    if (g.tuple == &dsperate_tuple)
+        snprintf(library, sizeof(library), "%s", DSPERATE);
+    else if (g.tuple != usual)
         snprintf(library, sizeof(library), PROVIDERS "%s_libretro.so", g.tuple->core);
     fflush(stdout);
     if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))

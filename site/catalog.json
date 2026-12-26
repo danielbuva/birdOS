@@ -825,6 +825,20 @@
     "easy": true,
     "about": "The biggest letters the screen can carry, black on yellow"
    },
+   "cormorant": {
+    "picture": "looks/cormorant.jpg",
+    "clip": "looks/cormorant.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful",
+     "old"
+    ],
+    "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+   },
    "courser": {
     "picture": "looks/courser.jpg",
     "clip": "looks/courser.mp4",
@@ -1197,6 +1211,19 @@
     "moves": false,
     "ages": "8 to 10",
     "about": "An island map to explore, with twelve small things to find"
+   },
+   "merlin": {
+    "picture": "looks/merlin.jpg",
+    "clip": "looks/merlin.mp4",
+    "kind": "tech",
+    "tags": [
+     "light"
+    ],
+    "words": "synth modular patch cable socket knob sequencer lcd audio",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A patch panel: an orange cable goes to the socket you choose"
    },
    "nightingale": {
     "picture": "looks/nightingale.jpg",

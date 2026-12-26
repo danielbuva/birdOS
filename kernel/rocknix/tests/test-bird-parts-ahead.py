@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as temporary:
         folder.mkdir(parents=True)
     (tmp/"cmdline").write_text("quiet bird_release=v0.1.0-alpha.1-i1234567\n")
     scope = tmp/"bird-scope"
-    defines = dict(BIRD_RUN=run, DATA=data, PART_DATA=data, PROVIDERS=f"{system}/usr/lib/libretro/", ROMS=f"{roms}/", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
+    defines = dict(BIRD_RUN=run, DATA=data, PART_DATA=data, PROVIDERS=f"{system}/usr/lib/libretro/", ROMS=f"{roms}/", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline", DSPERATE=system/"usr/bin/dsperate",
                    BIRD_READY=tmp/"bird-ready")
     for name, others in (("content-tuples.h", []), ("content-others.h", ["others"])):
         table = subprocess.run(["bash", ROOT/"tools/system/content-tuples.sh",
@@ -38,6 +38,7 @@ with tempfile.TemporaryDirectory() as temporary:
     for core in ("gambatte", "snes9x", "nestopia", "mgba", "stella", "prosystem"):
         link(f"core-{core}", f"usr/lib/libretro/{core}_libretro.so")
     link("ds", "usr/bin/drastic-part")
+    link("dsperate", "usr/bin/dsperate")
 
     def attached(recent, player=None):
         (run/"player").unlink(missing_ok=True)
@@ -113,6 +114,25 @@ with tempfile.TemporaryDirectory() as temporary:
     # Without the part's file the choice is not taken.
     (packs/"core-mgba.birdpack").unlink()
     assert attached(["GB/a.gb"]) == ["core-gambatte"]
+    # DSperate is a part people add. Without it a DS game is DraStic's; with it and no
+    # DraStic of one's own it is DSperate's; with both, DraStic's unless chosen.
+    def ds():
+        out = subprocess.run([scope, "parts"], capture_output=True, text=True, timeout=20)
+        said = re.findall(r"Bird part not attached name=(\S+)", out.stdout)
+        return said, (system/"usr/bin/dsperate").exists()
+
+    (data/"Bird/state/recent.txt").write_text(f"{roms}/NDS/a.nds\n")
+    (data/"Bird/state/play-choices").write_text("system:NDS\tdsperate\t-\n")
+    assert ds() == ([], False), ds()    # "ds" is no part in this tree
+    (packs/"dsperate.birdpack").write_text("x")
+    (data/"DraStic").mkdir()
+    assert ds() == (["dsperate"], True), ds()
+    (data/"Bird/state/play-choices").write_text("")
+    assert "dsperate" not in ds()[0], ds()
+    (data/"DraStic").rmdir()
+    assert ds() == (["dsperate"], True), ds()
+    (packs/"dsperate.birdpack").unlink()
+    (run/"packs/dsperate").rename(tmp/"gone")
     # A console somebody rests on in the menu (launcher/bird-ahead.h): its part, then
     # bird-ready reads its files. A part that is not there, or a wish that is gone, ends it.
     (tmp/"bird-ready").write_text('#!/bin/sh\necho "read $*"\n')

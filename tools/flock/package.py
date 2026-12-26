@@ -33,6 +33,14 @@ LOOKS = {
                "Loud colour blocks with hard black shadows; the chosen one lifts",
                "tiles", ["light", "colourful"], "brutalist blocks grid bold colour shadow poster loud", "",
                False, ("archivo-black", "space-grotesk")),
+    "merlin": ("The menu as a patch panel: a cable to the chosen socket",
+               "A patch panel: an orange cable goes to the socket you choose",
+               "tech", ["light"], "synth modular patch cable socket knob sequencer lcd audio", "",
+               False, ("ibm-plex-mono", "silkscreen")),
+    "cormorant": ("The menu as a see-through pocket player with a jog wheel",
+                  "A clear blue pocket player: dot letters on a green screen and a jog wheel",
+                  "tech", ["colourful", "old"], "y2k player lcd clear blue jog wheel minidisc mp3 2001", "",
+                  False, ("silkscreen",)),
 }
 
 
