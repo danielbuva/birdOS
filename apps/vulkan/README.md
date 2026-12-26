@@ -7,7 +7,7 @@ port opens.
 
 **State.** On a handheld (build 20, kernel 7.0.11) the driver passed all five checks of
 [check.c](check.c), the page ran in a window at 60 pictures a second, and RT64's shaders compiled:
-the first time 13.9 s for the general one and 0.6 s for the common ones, afterwards 15 and 7 ms,
+the first time 5.3 s for the general one and 0.5 s for the common ones, afterwards 15 and 7 ms,
 because they are kept. The start screen of Zelda 64: Recompiled 1.2.2 stood there for two minutes
 (215 MB while its shaders were compiled, 53 MB with kept ones). The hook for ports has run on a
 computer only: build 20 starts every port through run-content.sh, which didn't know it.
@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [25 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [29 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -38,10 +38,14 @@ the pin here with it.
   draw that uses textures or uniform buffers. On the handheld, 4,000 draws with texture lists went
   from 23 to 30 ms to 13 to 18 ms, and plain ones from 100.6 to 92.7 ms (three runs each).
   `PANVK_DEBUG=copy_desc_jobs` brings the jobs back for comparison.
-- **Compiling big shaders (22 to 24).** RT64's general shader has 16,000 values and needed over
+- **Compiling big shaders (22 to 24, 26 to 29).** RT64's general shader has 16,000 values and needed over
   three minutes on a computer, because each value that found no register started the work again.
-  Now about four seconds, with 532 values put aside as before. Shaders that never ran out of
-  registers come out the same: 114,500 lines compared.
+  With 22 to 24 it took 13.9 s on a handheld at 1416 MHz, with 26 to 29 it takes 5.3 s, and the
+  common shaders 484 ms instead of 644 (four rounds each, driver tried by itself). Compiling
+  needs 100 MB at most, not 176. Only a shader that runs out of registers comes out differently,
+  because values that are equally far from their next use are now taken in a fixed order: the
+  general one has 42 more reads from memory among 4,743, and as many writes. All of RT64's other
+  shaders are the same text.
 - **Groups of four (14 and 17).** The G31 runs four threads together, not the eight that Mesa
   assumed for v7. Group operations stopped the chip.
 

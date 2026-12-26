@@ -1,0 +1,190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 03:44:33 +0000
+Subject: [PATCH 28/29] pan/bi: one table for all blocks when SSA is repaired
+
+It was a hash table per block with an allocation for every value.
+No shader changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bi_repair_ssa.c | 103 ++++++++++++------
+ 1 file changed, 72 insertions(+), 31 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_repair_ssa.c b/src/panfrost/compiler/bifrost/bi_repair_ssa.c
+index 619ecd6..2fb3641 100644
+--- a/src/panfrost/compiler/bifrost/bi_repair_ssa.c
++++ b/src/panfrost/compiler/bifrost/bi_repair_ssa.c
+@@ -11,7 +11,6 @@
+  * https://link.springer.com/content/pdf/10.1007/978-3-642-37051-9_6.pdf
+  */
+ 
+-#include "util/hash_table.h"
+ #include "util/ralloc.h"
+ #include "util/u_dynarray.h"
+ #include "bi_builder.h"
+@@ -21,12 +20,14 @@
+ struct repair_block {
+    /* For a loop header, whether phis operands have been added */
+    bool sealed;
++};
+ 
+-   /* Sparse map: variable name -> bi_index.
+-    *
+-    * Definition of a variable at the end of the block.
+-    */
+-   struct hash_table_u64 *defs;
++/* Definition of a variable at the end of a block */
++struct repair_def {
++   unsigned block, node;
++
++   /* Null if this place in the table is free */
++   bi_index val;
+ };
+ 
+ struct repair_ctx {
+@@ -37,6 +38,13 @@ struct repair_ctx {
+ 
+    /* Information on blocks indexed in source order */
+    struct repair_block *blocks;
++
++   /* Sparse map: (block, variable name) -> bi_index. This is one hash table for
++    * all blocks with the values inside, searched linearly from the place the
++    * hash gives. Nothing is ever removed.
++    */
++   struct repair_def *defs;
++   unsigned nr_defs, log2_size;
+ };
+ 
+ static inline struct repair_block *
+@@ -45,6 +53,38 @@ repair_block(struct repair_ctx *ctx, bi_block *block)
+    return &ctx->blocks[block->index];
+ }
+ 
++/* The definition of a variable at the end of a block, or where to put it */
++static struct repair_def *
++find_def(const struct repair_ctx *ctx, unsigned block, unsigned node)
++{
++   const uint64_t key = ((uint64_t)block << 32) | node;
++   const unsigned mask = BITFIELD_MASK(ctx->log2_size);
++   unsigned at = (key * 0x9e3779b97f4a7c15ull) >> (64 - ctx->log2_size);
++
++   while (!bi_is_null(ctx->defs[at].val) &&
++          (ctx->defs[at].node != node || ctx->defs[at].block != block))
++      at = (at + 1) & mask;
++
++   return &ctx->defs[at];
++}
++
++static void
++grow_defs(struct repair_ctx *ctx)
++{
++   struct repair_def *old = ctx->defs;
++   const unsigned old_size = BITFIELD_BIT(ctx->log2_size);
++
++   ctx->defs = calloc(old_size * 2, sizeof(*ctx->defs));
++   ctx->log2_size++;
++
++   for (unsigned i = 0; i < old_size; ++i) {
++      if (!bi_is_null(old[i].val))
++         *find_def(ctx, old[i].block, old[i].node) = old[i];
++   }
++
++   free(old);
++}
++
+ static void
+ record_write(struct repair_ctx *ctx, bi_block *block, unsigned node,
+              bi_index val)
+@@ -58,9 +98,19 @@ record_write(struct repair_ctx *ctx, bi_block *block, unsigned node,
+    val.neg = false;
+    val.abs = false;
+ 
+-   struct hash_table_u64 *defs = repair_block(ctx, block)->defs;
+-   _mesa_hash_table_u64_insert(defs, node,
+-                               ralloc_memdup(defs, &val, sizeof(val)));
++   assert(!bi_is_null(val));
++   struct repair_def *def = find_def(ctx, block->index, node);
++   bool is_new = bi_is_null(def->val);
++
++   *def = (struct repair_def){
++      .block = block->index,
++      .node = node,
++      .val = val,
++   };
++
++   /* Keep half of the table free */
++   if (is_new && ++ctx->nr_defs > BITFIELD_BIT(ctx->log2_size) / 2)
++      grow_defs(ctx);
+ }
+ 
+ static void add_phi_operands(struct repair_ctx *ctx, bi_block *block,
+@@ -73,12 +123,10 @@ resolve_read(struct repair_ctx *ctx, bi_block *block, bi_index node)
+ 
+    /* Local value numbering */
+    assert(node.type == BI_INDEX_NORMAL);
+-   bi_index *local = _mesa_hash_table_u64_search(rb->defs, node.value);
++   bi_index local = find_def(ctx, block->index, node.value)->val;
+ 
+-   if (local) {
+-      assert(!bi_is_null(*local));
+-      return *local;
+-   }
++   if (!bi_is_null(local))
++      return local;
+ 
+    /* Global value numbering. readValueRecursive in the paper */
+    unsigned nr_preds = bi_num_predecessors(block);
+@@ -245,20 +293,18 @@ bi_repair_ssa(bi_context *ctx)
+    struct repair_block *blocks =
+       rzalloc_array(NULL, struct repair_block, ctx->num_blocks);
+ 
+-   bi_foreach_block(ctx, block) {
+-      struct repair_block *rb = &blocks[block->index];
+-      rb->defs = _mesa_hash_table_u64_create(blocks);
+-   }
+-
+    unsigned n = ctx->ssa_alloc;
+ 
+-   bi_foreach_block(ctx, block) {
+-      struct repair_ctx rctx = {
+-         .shader = ctx,
+-         .n = n,
+-         .blocks = blocks,
+-      };
++   struct repair_ctx rctx = {
++      .shader = ctx,
++      .n = n,
++      .blocks = blocks,
++      .log2_size = util_logbase2_ceil(n) + 1,
++   };
+ 
++   rctx.defs = calloc(BITFIELD_BIT(rctx.log2_size), sizeof(*rctx.defs));
++
++   bi_foreach_block(ctx, block) {
+       bi_foreach_instr_in_block(block, I) {
+          /* Repair SSA for the instruction */
+          if (I->op != BI_OPCODE_PHI) {
+@@ -317,18 +363,13 @@ bi_repair_ssa(bi_context *ctx)
+ 
+             assert(phi->src[s].value < n);
+ 
+-            struct repair_ctx rctx = {
+-               .shader = ctx,
+-               .n = n,
+-               .blocks = blocks,
+-            };
+-
+             bi_replace_src(phi, s,
+                            resolve_read(&rctx, read_block, phi->src[s]));
+          }
+       }
+    }
+ 
++   free(rctx.defs);
+    ralloc_free(blocks);
+ 
+    bi_opt_trivial_phi(ctx);
+-- 
+2.43.0
+

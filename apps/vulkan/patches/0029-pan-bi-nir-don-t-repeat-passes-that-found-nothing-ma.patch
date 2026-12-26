@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 03:44:33 +0000
+Subject: [PATCH 29/29] pan/bi, nir: don't repeat passes that found nothing,
+ match scalars directly
+
+The last round of the optimisation loop runs all passes again to find that
+nothing is left. A pass is now left out if it found nothing and no other has
+changed the shader since. Matching of algebraic rules copies and compares one
+component without loops and library calls, as nearly all code is scalar.
+No shader changes.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/compiler/nir/nir_search.c               | 35 +++++++----
+ src/panfrost/compiler/bifrost/bifrost_nir.c | 66 ++++++++++++---------
+ 2 files changed, 62 insertions(+), 39 deletions(-)
+
+diff --git a/src/compiler/nir/nir_search.c b/src/compiler/nir/nir_search.c
+index b4443cd..01e1564 100644
+--- a/src/compiler/nir/nir_search.c
++++ b/src/compiler/nir/nir_search.c
+@@ -201,7 +201,13 @@ match_value(const nir_algebraic_table *table,
+             unsigned num_components, const uint8_t *swizzle,
+             struct match_state *state)
+ {
+-   uint8_t new_swizzle[NIR_MAX_VEC_COMPONENTS];
++   /* Components that aren't used stay zero */
++   uint8_t new_swizzle[NIR_MAX_VEC_COMPONENTS] = {0};
++
++   /* If the value has a specific bit size and it doesn't match, bail */
++   if (value->bit_size > 0 &&
++       nir_src_bit_size(instr->src[src].src) != value->bit_size)
++      return false;
+ 
+    /* If the source is an explicitly sized source, then we need to reset
+     * both the number of components and the swizzle.
+@@ -211,13 +217,14 @@ match_value(const nir_algebraic_table *table,
+       swizzle = identity_swizzle;
+    }
+ 
+-   for (unsigned i = 0; i < num_components; ++i)
+-      new_swizzle[i] = instr->src[src].swizzle[swizzle[i]];
+-
+-   /* If the value has a specific bit size and it doesn't match, bail */
+-   if (value->bit_size > 0 &&
+-       nir_src_bit_size(instr->src[src].src) != value->bit_size)
+-      return false;
++   /* Most of what is matched is scalar, in the case of a backend that has no
++    * vectors all of it. Keep loops and calls with a variable size out of that.
++    */
++   new_swizzle[0] = instr->src[src].swizzle[swizzle[0]];
++   if (unlikely(num_components > 1)) {
++      for (unsigned i = 1; i < num_components; ++i)
++         new_swizzle[i] = instr->src[src].swizzle[swizzle[i]];
++   }
+ 
+    switch (value->type) {
+    case nir_search_value_expression:
+@@ -244,14 +251,16 @@ match_value(const nir_algebraic_table *table,
+          if (state->variables[var->variable].src.ssa != instr->src[src].src.ssa)
+             return false;
+ 
+-         return !memcmp(state->variables[var->variable].swizzle, new_swizzle, num_components);
++         const uint8_t *seen = state->variables[var->variable].swizzle;
++         return seen[0] == new_swizzle[0] &&
++                (num_components == 1 ||
++                 !memcmp(seen, new_swizzle, num_components));
+       } else {
+          state->variables_seen |= (1 << var->variable);
+          nir_alu_src *dst = &state->variables[var->variable];
+          dst->src = instr->src[src].src;
+ 
+-         memcpy(dst->swizzle, new_swizzle, num_components);
+-         memset(dst->swizzle + num_components, 0, NIR_MAX_VEC_COMPONENTS - num_components);
++         memcpy(dst->swizzle, new_swizzle, sizeof(new_swizzle));
+ 
+          return true;
+       }
+@@ -350,7 +359,9 @@ match_expression(const nir_algebraic_table *table, const nir_search_expression *
+          return false;
+    } else {
+       if (nir_op_infos[instr->op].output_size != 0) {
+-         if (memcmp(swizzle, identity_swizzle, num_components))
++         if (swizzle[0] != 0 ||
++             (num_components > 1 &&
++              memcmp(swizzle, identity_swizzle, num_components)))
+             return false;
+       }
+    }
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index a9ecc99..0571cbc 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -7,6 +7,7 @@
+ 
+ #include "compiler/glsl_types.h"
+ #include "compiler/nir/nir_builder.h"
++#include "util/set.h"
+ #include "panfrost/compiler/pan_compiler.h"
+ #include "panfrost/compiler/pan_nir.h"
+ #include "nir_range_analysis.h"
+@@ -266,53 +267,62 @@ mem_vectorize_cb(unsigned align_mul, unsigned align_offset, unsigned bit_size,
+    return bytes <= combined_align;
+ }
+ 
++/* Runs a pass unless it found nothing to do before and no pass has changed the
++ * shader since. The last round of a loop is only there to find that out. */
++#define LOOP_PASS(progress, nir, pass, ...)                                    \
++   NIR_LOOP_PASS_NOT_IDEMPOTENT(progress, &skip, nir, pass, ##__VA_ARGS__)
++
+ static void
+ bi_optimize_loop(nir_shader *nir, unsigned arch, bool allow_copies)
+ {
+    bool progress;
+ 
++   /* Passes that found nothing to do since the shader last changed */
++   struct set skip;
++   _mesa_pointer_set_init(&skip, NULL);
++
+    do {
+       progress = false;
+ 
+-      NIR_PASS(progress, nir, nir_split_array_vars, nir_var_function_temp);
+-      NIR_PASS(progress, nir, nir_shrink_vec_array_vars, nir_var_function_temp);
+-      NIR_PASS(progress, nir, nir_opt_deref);
++      LOOP_PASS(progress, nir, nir_split_array_vars, nir_var_function_temp);
++      LOOP_PASS(progress, nir, nir_shrink_vec_array_vars, nir_var_function_temp);
++      LOOP_PASS(progress, nir, nir_opt_deref);
+ 
+-      NIR_PASS(progress, nir, nir_lower_vars_to_ssa);
+-      NIR_PASS(progress, nir, nir_lower_wrmasks);
++      LOOP_PASS(progress, nir, nir_lower_vars_to_ssa);
++      LOOP_PASS(progress, nir, nir_lower_wrmasks);
+ 
+       if (allow_copies) {
+          /* Only run this pass in the first call to bi_optimize_loop. Later
+           * calls assume that we've lowered away any copy_deref instructions
+           * and we don't want to introduce any more.
+           */
+-         NIR_PASS(progress, nir, nir_opt_find_array_copies);
++         LOOP_PASS(progress, nir, nir_opt_find_array_copies);
+       }
+ 
+-      NIR_PASS(progress, nir, nir_opt_copy_prop_vars);
+-      NIR_PASS(progress, nir, nir_opt_dead_write_vars);
+-      NIR_PASS(progress, nir, nir_opt_combine_stores, nir_var_all);
++      LOOP_PASS(progress, nir, nir_opt_copy_prop_vars);
++      LOOP_PASS(progress, nir, nir_opt_dead_write_vars);
++      LOOP_PASS(progress, nir, nir_opt_combine_stores, nir_var_all);
+ 
+-      NIR_PASS(progress, nir, nir_lower_alu_width, bi_vectorize_filter, &arch);
+-      NIR_PASS(progress, nir, nir_opt_vectorize, bi_vectorize_filter, &arch);
+-      NIR_PASS(progress, nir, nir_opt_copy_prop);
+-      NIR_PASS(progress, nir, nir_opt_dce);
+-      NIR_PASS(progress, nir, nir_opt_cse);
++      LOOP_PASS(progress, nir, nir_lower_alu_width, bi_vectorize_filter, &arch);
++      LOOP_PASS(progress, nir, nir_opt_vectorize, bi_vectorize_filter, &arch);
++      LOOP_PASS(progress, nir, nir_opt_copy_prop);
++      LOOP_PASS(progress, nir, nir_opt_dce);
++      LOOP_PASS(progress, nir, nir_opt_cse);
+ 
+       nir_opt_peephole_select_options peephole_select_options = {
+          .limit = 64,
+          .expensive_alu_ok = true,
+       };
+-      NIR_PASS(progress, nir, nir_opt_peephole_select,
++      LOOP_PASS(progress, nir, nir_opt_peephole_select,
+                &peephole_select_options);
+-      NIR_PASS(progress, nir, nir_opt_idiv_const, 8);
+-      NIR_PASS(progress, nir, nir_opt_algebraic);
+-      NIR_PASS(progress, nir, nir_opt_constant_folding);
++      LOOP_PASS(progress, nir, nir_opt_idiv_const, 8);
++      LOOP_PASS(progress, nir, nir_opt_algebraic);
++      LOOP_PASS(progress, nir, nir_opt_constant_folding);
+ 
+-      NIR_PASS(progress, nir, nir_opt_dead_cf);
++      LOOP_PASS(progress, nir, nir_opt_dead_cf);
+ 
+       bool loop_progress = false;
+-      NIR_PASS(loop_progress, nir, nir_opt_loop);
++      LOOP_PASS(loop_progress, nir, nir_opt_loop);
+       progress |= loop_progress;
+ 
+       if (loop_progress) {
+@@ -320,24 +330,26 @@ bi_optimize_loop(nir_shader *nir, unsigned arch, bool allow_copies)
+           * if we want any hope of nir_opt_if or nir_opt_loop_unroll to make
+           * progress.
+           */
+-         NIR_PASS(progress, nir, nir_opt_copy_prop);
+-         NIR_PASS(progress, nir, nir_opt_dce);
++         LOOP_PASS(progress, nir, nir_opt_copy_prop);
++         LOOP_PASS(progress, nir, nir_opt_dce);
+       }
+ 
+       /* XXX: On Bifrost (G52), this cause a failure on
+        * "dEQP-VK.graphicsfuzz.spv-composite-phi" and is related to an unknown
+        * scheduling issue */
+       if (arch >= 9)
+-         NIR_PASS(
++         LOOP_PASS(
+             progress, nir, nir_opt_if,
+             nir_opt_if_optimize_phi_true_false | nir_opt_if_avoid_64bit_phis);
+ 
+-      NIR_PASS(progress, nir, nir_opt_phi_to_bool);
+-      NIR_PASS(progress, nir, nir_opt_loop_unroll);
+-      NIR_PASS(progress, nir, nir_opt_remove_phis);
+-      NIR_PASS(progress, nir, nir_opt_undef);
++      LOOP_PASS(progress, nir, nir_opt_phi_to_bool);
++      LOOP_PASS(progress, nir, nir_opt_loop_unroll);
++      LOOP_PASS(progress, nir, nir_opt_remove_phis);
++      LOOP_PASS(progress, nir, nir_opt_undef);
+    } while (progress);
+ 
++   _mesa_set_fini(&skip, NULL);
++
+    NIR_PASS(_, nir, nir_lower_undef_to_zero, NULL);
+ 
+    NIR_PASS(_, nir, nir_remove_dead_variables, nir_var_function_temp, NULL);
+-- 
+2.43.0
+
