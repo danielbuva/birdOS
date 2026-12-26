@@ -34,7 +34,7 @@ enum { STYLE_PLAIN, STYLE_COLOUR, STYLE_PURPLE, STYLE_NO_LETTERS, STYLE_COUNT };
 struct bird_layout {
     unsigned char pad, style;
     unsigned char does[AT_COUNT];
-    char mark[AT_COUNT + 1]; /* and the NUL of the four letters below */
+    char mark[AT_COUNT];
     unsigned int colour[AT_COUNT];  /* 0xRRGGBB; 0: the screen's own */
     char menu[3];                   /* what the Menu button is called */
 };

@@ -168,11 +168,12 @@ row	manage-network-bluetooth
 row	manage-network-wifi
 row	manage-players
 row	manage-screen
-row	manage-screen-brightnessstep
 row	manage-screen-dimming
 row	manage-screen-haptics
 row	manage-screen-sound
-row	manage-screen-volumestep
+row	manage-screen-step
+row	manage-screen-step-brightness
+row	manage-screen-step-volume
 row	manage-software	moved to manage-applications; nothing is released, so at most a hidden row shows again
 row	manage-software-emulators	moved to manage-applications-emulators; nothing is released, so at most a hidden row shows again
 row	manage-software-updates	moved to manage-system-updates; nothing is released, so at most a hidden row shows again
