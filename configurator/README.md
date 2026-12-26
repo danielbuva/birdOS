@@ -54,6 +54,15 @@ What the page says that isn't true yet is in CLAIMS. Read it before the download
 `test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
 
+## The step by step page (next.html, a preview)
+
+`next.html`, `next.js` and `next.css` are the page that is to replace `index.html`, `app.js` and add to `site.css`: a
+landing page, a setup welcome, a wizard (`#make-start` to `#make-ready`), an installation guide (`#install`) and the same
+short texts. It shares every other file. It is online beside the live page so that the owner can click through it, and
+takes its place only when the owner says so. It describes the first release as it should be. What isn't true yet is in
+the private note, not on the page. The last step shows a short code once `site/code.js` (`birdCode.encode`) exists, and
+opened with `#installer=PORT` its last button hands the build to a program on the same computer.
+
 ## What the public page shows
 
 The `offer` block in `options.json` decides it. The rest of the catalog
