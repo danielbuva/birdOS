@@ -220,7 +220,7 @@ pub struct Split {
     pub marks_read_back: bool = true,
     /// Without a count, only a START that says "unknown" leads on to U-Boot. The others leave the controller in any state.
     pub broken_stops: bool = true,
-    /// Proposed, not in lock.c: five starts that ended in U-Boot's read or right behind it lead to the spare before the light.
+    /// Five starts that ended in U-Boot's read or right behind it lead to the spare before the light.
     pub spare_after_marks: bool = true,
     /// After two failed starts a selector that can't be read leads to the other one.
     pub second_after_broken: bool = true,

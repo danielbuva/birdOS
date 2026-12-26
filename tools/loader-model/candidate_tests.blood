@@ -175,17 +175,21 @@ test "control five intact marks after consecutive stalls" {
         assert s.at == X_STAGE && s.count == 1u8 && s.reading == n
     }
     for tick: u8 in 0u8..5u8 { s = goes_on(m, s) }
-    assert s.at == X_STOPS && s.count == 0u8 && s.reading == 0u8 && !s.watched
+    // The spare has its turn, and only then the light.
+    assert s.at == X_STAGE && s.count == 3u8 && s.reading == 0u8
 }
 test "control words and selector read" {
     let m: Split = .{}
     let s = initial(FINE, FINE, NO_START)
     s.reading = 5u8
     let u = locked(m, s, false, false)
-    assert u.at == X_STOPS && u.count == 0u8 && u.reading == 0u8
+    assert u.at == X_STAGE && u.count == 3u8 && u.reading == 0u8
     s.count = 1u8
     let b = locked(m, s, false, false)
-    assert b.at == X_STOPS && b.count == 0u8 && b.reading == 0u8
+    assert b.at == X_STAGE && b.count == 3u8 && b.reading == 0u8
+    s.count = 3u8
+    let c = locked(m, s, false, false)
+    assert c.at == X_STOPS && c.count == 0u8 && c.reading == 0u8
     s.trial = T_ARMED
     s.second = B_NEW
     s.written = true

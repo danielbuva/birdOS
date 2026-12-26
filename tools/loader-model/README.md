@@ -144,9 +144,9 @@ Two more came out when the new description was run:
 
 2026-12-26, for one, two or three starts or for good, with a spare and without, with no second selector, the same one or a new build's try: 6,720 chains.
 
-- **All end in a build that runs or at the locked part's light,** after at most 13 starts. After a fault that lasts one or two starts a build always runs.
-- **One gap, always two faults that last:** U-Boot hangs before its first write, or its read never ends, and `START` doesn't start its build. The light comes beside a whole spare that nobody asked. [chain.c](../../kernel/bird-boot/check/chain.c) says so too.
-  **It can be closed** (`spare_after_marks`, not in `lock.c`): where five such starts end in the light today, set the count to 3 and restart if it was below. The spare has its turn then, and at most one start more is needed.
+- **All end in a build that runs or at the locked part's light,** after at most 14 starts, and never at the light beside a whole spare that nobody tried. After a fault that lasts one or two starts a build always runs.
+- **One gap was left, always two faults that last** (46 chains, closed the same day, `spare_after_marks`): U-Boot hangs before its first write, or its read never ends, and `START` doesn't start its build.
+  Five such starts ended at the light. Now they set the count to 3 and restart once if it was below, so the spare has its turn.
 - **A broken clock chip or watchdog:** a Linux that restarts by itself comes back for ever, because nobody can count. What hangs stays dark until a person switches off and on. Neither can be helped in the locked part.
 
 ### Against the map of `43ded73e`

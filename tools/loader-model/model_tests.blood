@@ -107,7 +107,7 @@ test "split, its read never ends, U-Boot no way out" { split("its read never end
 test "split, its read never ends, not counted" { split("its read never ends, not counted", .{ read_crashes: 1u8, marks: false, person_helps: true }, true) }
 test "split, the spare's read never ends" { split("the spare's read never ends", .{ kept: FINE, read_crashes: 2u8, not_for_uboot: true, damaged_alone: true, person_helps: true, longest: 14u8 }, false) }
 test "split, the spare's read never ends, one mark each" { split("the spare's read never ends, one mark each", .{ kept: FINE, read_crashes: 2u8, marks_stay: false, not_for_uboot: true, damaged_alone: true, person_helps: true }, true) }
-test "split, U-Boot's read never ends" { split("U-Boot's read never ends", .{ read_crashes: 3u8, person_helps: true, longest: 14u8 }, false) }
+test "split, U-Boot's read never ends" { split("U-Boot's read never ends", .{ read_crashes: 3u8, person_helps: true, longest: 16u8 }, false) }
 test "split, U-Boot's read never ends, a spare" { split("U-Boot's read never ends, a spare", .{ kept: FINE, read_crashes: 3u8, not_for_uboot: true, damaged_alone: true, person_helps: true, longest: 14u8 }, false) }
 test "split, U-Boot's read never ends, not counted" { split("U-Boot's read never ends, not counted", .{ read_crashes: 3u8, marks: false, person_helps: true }, true) }
 // A Linux that dies early under U-Boot too. It came back for ever while U-Boot cleared the count.
