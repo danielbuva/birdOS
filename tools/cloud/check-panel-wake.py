@@ -7,8 +7,9 @@ what its panel driver does on the panel's own bus.
 QEMU is qemu-system-aarch64 8.2.2 with h700-qemu.patch. Its panel records
 supply, reset, wake, picture and a sum of all commands, and calls out a broken rule: a
 reset that is too short, a command too soon after it, a picture while asleep.
-Checks the early wake, the old order on the same kernel, the trial waits, a
-panel the loader woke, and that each switches off and on again. The times are
+Checks the early wake, the old order on the same kernel, the trial waits, from
+the start and set while it runs, a panel the loader woke, and that each
+switches off and on again. The times are
 emulated. They rank two orders of work and are not device latency.
 Needs aarch64-linux-gnu-gcc (or CC), cpio, dtc and fdtput.
 """
@@ -28,11 +29,43 @@ INIT = r'''
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/klog.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
+
+/* "trial=5,20,-1,20": what root sets on a running system before the screen comes on again. */
+static void trial(void)
+{
+    static const char *const names[] = { "reset_ms", "init_ms", "wake_ms", "light_ms" };
+    char line[1024] = "", path[80];
+    int ms[4];
+    mkdir("/proc", 0755);
+    mkdir("/sys", 0755);
+    mount("proc", "/proc", "proc", 0, 0);
+    mount("sysfs", "/sys", "sysfs", 0, 0);
+    int fd = open("/proc/cmdline", O_RDONLY);
+    if (read(fd, line, sizeof line - 1) < 0) return;
+    char *set = strstr(line, " trial=");
+    if (!set || sscanf(set, " trial=%d,%d,%d,%d", ms, ms + 1, ms + 2, ms + 3) != 4) return;
+    for (int i = 0; i < 4; i++) {
+        snprintf(path, sizeof path, "/sys/module/panel_mipi/parameters/%s", names[i]);
+        fd = open(path, O_WRONLY);
+        int bad = fd < 0 || dprintf(fd, "%d", ms[i]) < 0;
+        printf("%s %s\n", bad ? "not set" : "set", names[i]);
+        close(fd);
+    }
+}
+
+static double now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
 
 int main(void)
 {
@@ -44,8 +77,11 @@ int main(void)
     int fb = open("/dev/fb0", O_RDWR);
     sleep(2);
     printf("off %d\n", ioctl(fb, FBIOBLANK, FB_BLANK_POWERDOWN));
+    trial();
     usleep(300000);
-    printf("on %d\n", ioctl(fb, FBIOBLANK, FB_BLANK_UNBLANK));
+    double from = now();
+    int on = ioctl(fb, FBIOBLANK, FB_BLANK_UNBLANK);
+    printf("on %d after %.0f ms\n", on, now() - from);
     usleep(700000);
     int n = klogctl(3, log, sizeof log);
     fwrite(log, 1, n > 0 ? n : 0, stdout);
@@ -119,6 +155,8 @@ def judge(name, text, steps, awake, wait, light):
         bad.append(f'not the wait before the light: {light}')
     if awake and status and int(status[1]) != -AWAKE_MS:
         bad.append(status[0])
+    if 'trial=' in name and text.count('\nset ') != 4:
+        bad.append('a wait can not be set')
     if 'off 0' not in text or 'on 0' not in text:
         bad.append('the screen did not switch off and on')
     if bad:
@@ -129,7 +167,7 @@ def judge(name, text, steps, awake, wait, light):
     pad = float(re.search(r'\[ *([\d.]+)\][^\n]*input: H700 Gamepad', text)[1]) * 1000
     init = float(re.search(r'\[ *([\d.]+)\][^\n]*Run /init', text)[1]) * 1000
     return {'last wake': None if awake else when(steps, 'wake', len(set(wakes)) - 1), 'picture': when(steps, 'picture on'),
-            'gamepad': pad, '/init': init}
+            'gamepad': pad, '/init': init, 'on again': float(re.search(r'on 0 after (\d+) ms', text)[1])}
 
 
 def main():
@@ -154,16 +192,23 @@ def main():
             'old order': (dtb, 'panel_mipi.early_wake=0', 0, 120, 20),
             'early wake': (dtb, '', 0, 120, 20),
             'early wake, revised panel': (revised, '', 0, 120, 120),
+            # The second step for a revised screen (docs/UNIT_SETUP.md): the wait after the wake stays.
+            'revised panel, trial=5,20,-1,20': (revised, 'trial=5,20,-1,20', 0, 120, 120),
             'early wake, trial waits': (dtb, 'panel_mipi.wake_ms=5 panel_mipi.light_ms=0', 0, 5, 0),
             'woken by the loader': (woken, '', 1, 120, 20),
             'woken by the loader, light without waiting': (woken, 'panel_mipi.light_ms=0', 1, 120, 0),
         }
+        again = {}
         for name, (tree, options, awake, wait, light) in cases.items():
             runs = [judge(name, *boot(qemu, image, tree, work, options, awake), awake, wait, light)
                     for _ in range(3)]
+            again[name] = statistics.median(r['on again'] for r in runs)
             print(f'ok {name}: ' + ', '.join(
                 f'{key} {statistics.median(r[key] for r in runs):.0f}'
                 for key in runs[0] if runs[0][key] is not None) + ' (emulated ms)', flush=True)
+        long, short = again['early wake, revised panel'], again['revised panel, trial=5,20,-1,20']
+        if not 120 < long - short < 160:  # 100 before the light, 5 and 30 at the reset
+            sys.exit(f'FAIL the shorter waits change {long:.0f} to {short:.0f} ms')
     print('PASS')
 
 
