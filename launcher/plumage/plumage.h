@@ -939,7 +939,11 @@ static PL_COUNTED void pl_compose(u64 now) {
     }
     if (ms_serial != pl_pack.serial) ms_serial = pl_pack.serial, ms_find();
     if (ms.code) {
-        if (ms.failed || !ms_frame(now) || (!pl_page.count && current_count())) { /* stopped, or a blank screen: a plain list */
+        int ran = !ms.failed && ms_frame(now);
+        /* A late frame (script.h) is not shown: what was there stays. */
+        if (!ran && !ms.failed) return;
+        /* pl_begin() has put the background there: the theme's own things come after it. */
+        if (!ran || (pl_page.count <= 1U && current_count())) { /* stopped, or a blank screen: a plain list */
             static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
             pl_begin();
             pl_ours = 1;
@@ -1045,6 +1049,8 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
     if (!pl_awake()) return timeout_ms;
     if (pl_reading() && look_may_animate()) return 0U;
+    /* Play times a program asked for, until applications are ready. */
+    if (ms.code && ms_played_wanted && !ms_played_read && !ms_idle(now) && timeout_ms > 200U) timeout_ms = 200U;
     if (ms.code && !ms.failed && pl_pack.place_count && ms_wake_at && !ms_idle(now) && !ms_moving && !pl_running(now)) {
         wait = ms_wake_at > now ? ms_wake_at - now : 0U;
         return wait < timeout_ms ? wait : timeout_ms;
@@ -1075,6 +1081,10 @@ static void look_service(void) {
         }
     }
     if (!pl_awake() || !pl_pack.place_count) return;
+    if (ms.code && ms_played_wanted && !ms_played_read && ms_fetch_played()) {
+        pl_compose(now);
+        return;
+    }
     due = pl_moving(now) || pl_running(now) || ms_busy(now);
     if (due && now >= pl_next_ms) {
         pl_next_ms = now + (pl_moving(now) || ms_moving ? PL_FRAME_MS : ms_wake_at ? 16U : 33U);
