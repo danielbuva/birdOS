@@ -40,7 +40,7 @@ def archive(version):
 
 
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
-            panel2=False, start=None):
+            panel2=False, start=None, more=()):
     """start: the build's START file, which its selector then speaks of.
     pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
     pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
@@ -73,6 +73,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(runtime, "packs/"+name+".birdpack", (name+version).encode())
     if pack:
         put(boot, "bird/"+packed.PICTURE, b"background"+version.encode())
+    for path in more:
+        put(boot, path, path.encode())
     size, sha = u.record(runtime/u.SYSTEM)
     manifest = f"schema\tbird-deploy-v1\nrelease\t{version}\ninput\t{u.SYSTEM}\t644\t{size}\t{sha}\tfixture\n"
     for name in sorted(set(inputs) - {u.SYSTEM, "KERNEL", "dtb.img"}):

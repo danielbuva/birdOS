@@ -2,7 +2,7 @@
 // Makes the files a handheld draws from out of a theme's program, pictures and fonts,
 // in a browser. The pictures and letters are a converted theme's own (../es-theme),
 // and the program goes in as one more checked part (launcher/plumage/script.h).
-import { Painter } from '../es-theme/convert.js';
+import { Painter, LETTERS } from '../es-theme/convert.js';
 import { Pack, lz4 } from '../es-theme/pack.js';
 import { SYSTEMS, ROOTS } from '../es-theme/systems.js';
 import { compile, assemble } from './compile.js';
@@ -49,7 +49,10 @@ export async function buildTheme({ source, tunes = {}, pictures = new Map(), fon
   paint.pack.plain = plain;
   paint.pack.places.push({ key: 'program', screens: [null, null, null], item: [id, -1], flags: 0 });
   const theme = paint.pack.write(title);
+  // The start carries what English shows: the accented letters come with the card's file, moments later.
+  const fonts_ = paint.pack.fonts.map((f) => paint.pack.lighter(f, LETTERS, (code) => code < 127));
+  const start = paint.pack.write(title, undefined, undefined, undefined, fonts_);
   for (const face of paint.added ?? []) document.fonts.delete(face);
-  const gzip = (await new Response(new Blob([theme]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
-  return { theme, gzip, words: program.code.length, program: blob.length, pictures: ids.size / 2 | 0, fonts: paint.pack.fonts.length, fits: theme.length <= START_MOST, notes };
+  const gzip = (await new Response(new Blob([start]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
+  return { theme, start, gzip, words: program.code.length, program: blob.length, pictures: ids.size / 2 | 0, fonts: paint.pack.fonts.length, fits: start.length <= START_MOST, notes };
 }

@@ -21,7 +21,7 @@
   "later": [
    "menu-layout"
   ],
-  "base_bytes": 171024384,
+  "base_bytes": 142778368,
   "shared": {},
   "choices": [
    {
@@ -103,9 +103,9 @@
     "shared": [],
     "id": "port-compat",
     "part": "compat32",
-    "bytes": 18001920,
+    "bytes": 39841792,
     "name": "32-bit ports",
-    "desc": "For ports that need Box86 or Box64.",
+    "desc": "For 32-bit ports, and ports that need Box86 or Box64.",
     "covers": [
      "port-compat"
     ]
@@ -1338,6 +1338,20 @@
     "like": "the channel grids of motion-control consoles",
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+   },
+   "plover": {
+    "picture": "looks/plover.jpg",
+    "clip": "looks/plover.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "dark"
+    ],
+    "words": "planet world houses trees space sky cute turn",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
    },
    "raven": {
     "picture": "looks/raven.jpg",
@@ -4056,6 +4070,7 @@
     "psp",
     "nds",
     "portmaster",
+    "port-compat",
     "music",
     "movies",
     "books",

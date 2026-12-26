@@ -703,6 +703,11 @@ static void lk_lens(u32 item, int drop) {
 
 /* The rows beside the card: the lit one large, three over and three under it. */
 static void lk_captions(int shift) {
+    struct look_lines told;
+    if (view != VIEW_ADD && look_lines(&told, in_small)) {
+        (void)lk_text(&lk_small, LK_TEXT_X, 408, told.who, 0xffffffU, 235U, 310);
+        (void)lk_text(&lk_small, LK_TEXT_X, 430, told.what, 0xffffffU, 165U, 310);
+    }
     static const short at[7] = {124, 154, 184, 226, 300, 334, 368};
     u32 count = lk_count();
     if (!count) {

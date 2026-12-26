@@ -31,14 +31,16 @@ Measured on a computer. Nothing is measured on a handheld.
 * The menu program, packed: nothing more without programs, about 14 KB more with them.
 * Three remakes against the looks they copy, over one walk of the menu:
 
-| | Instructions to draw, original / remake | Start files packed, original / remake |
-| --- | --- | --- |
-| Halcyon | 16 M / 38 M | 139 / 197 KB |
-| birdcube | 85 M / 62 M | 145 / 166 KB |
-| Treecreeper | 10 M / 45 M | 80 / 159 KB |
+| | Instructions to draw, original / remake | Per drawn frame, remake | Start files packed, original / remake |
+| --- | --- | --- | --- |
+| Halcyon | 16 M / 23 M | 0.11 M | 143 / 172 KB |
+| birdcube | 85 M / 54 M | 0.17 M | 148 / 154 KB |
+| Treecreeper | 10 M / 41 M | 0.06 M | 83 / 150 KB |
 
-So a made theme starts 20 to 80 KB heavier than a look written in C, mostly its letters, and two of the three
-take two to four times the work to draw. Memory is that of a converted theme, not yet compared.
+The counts are x86. A frame at 60 a second has some 25 million cycles of one core, so the step counts leave
+room; what memory traffic costs on the handheld is unmeasured. The start file carries letters without accents,
+which the card's file brings moments later. What is left of the difference is mostly the menu that draws
+converted themes and programs, which is larger than a small look's own program.
 
 The remakes are close, not identical. The bonsai does not grow with the hours played, and the cube shows
 words on its face in place of each row's picture.

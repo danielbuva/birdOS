@@ -3,7 +3,9 @@
 A theme for the menu as a see-through pocket player from around 2001. The list is on a green-grey
 screen in dot letters, the chosen row large in the middle; on Home what is inside it runs along the
 bottom. A second screen holds the picture and, for a game, year, players, genre, maker and system, as
-far as they are known. A jog wheel turns one notch with each press. A cormorant dives and comes up with
+far as they are known. The shell is moulded blue plastic with the board
+faintly showing through, the screens sit in chrome rims, and a chrome jog wheel turns one notch with
+each press. A cormorant dives and comes up with
 what it went for.
 
 State: in the source, **on no unit**. It runs on a computer.
@@ -21,7 +23,7 @@ the screens over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 2.2 million |
+| A frame composed, on average over the look's frames | 2.1 million |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**
@@ -31,5 +33,6 @@ the screens over it, and writes the lines that differ.
 | | |
 | --- | --- |
 | `launcher/cormorant/` | The [look](../../docs/FRONTENDS.md#adding-a-look). Its letters are Silkscreen (OFL), made by `tools/flock/fonts.py` |
+| `tools/cormorant/parts.py` | The wheel's pictures, written to `launcher/cormorant/parts.generated.h` (`--check`) |
 | `launcher/flock/kit.h` | What it shares with the other looks from the same research |
 | `tools/cormorant/` | The film's buttons and its made-up card |
