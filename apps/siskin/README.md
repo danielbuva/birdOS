@@ -2,7 +2,7 @@
 
 A theme for the menu as a shelf of tapes. Every row is a spine with a paper label
 and the chosen tape slides out of the stack; on Home its label says what is
-inside. Beside a list stand the chosen tape, its coloured label telling what is
+inside. Beside a list stand the chosen tape, its colored label telling what is
 known of it, with reels that turn with each press, and the deck it goes into.
 
 State: in the source, **on no unit**. It runs on a computer.

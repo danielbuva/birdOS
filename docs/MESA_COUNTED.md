@@ -45,7 +45,7 @@ so expect a few percent of a game's time. That measurement on B is owed.
    was taken in those four ways of drawing, with the shaders compiled on the way. GCC puts the common way first, keeps rare
    code apart and brings much-used small functions into their callers. What was never counted is
    still built for speed (`-fprofile-partial-training`).
-2. **One program.** Link-time optimisation, so that this also works across Mesa's files.
+2. **One program.** Link-time optimization, so that this also works across Mesa's files.
 3. **Half floats** by the processor's own instruction ([mesa-half.patch](../tools/system/mesa-half.patch)).
    Checked against the old code for every half and at every place where a float's result changes, 5.7
    million values, none differs.

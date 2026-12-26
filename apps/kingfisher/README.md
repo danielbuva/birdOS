@@ -7,7 +7,7 @@ list. B folds it back.
 State: in the source, **on no unit**, not in build 20. Computer and emulated-handheld runs only.
 
 The idea of an aero menu in water comes from [diinki-aero](https://github.com/diinki/diinki-aero) (MIT). The name,
-drawing, icons, colours and code here are our own. None of its code or art is used, and its wallpaper, which has no
+drawing, icons, colors and code here are our own. None of its code or art is used, and its wallpaper, which has no
 credited source, is nowhere near this.
 
 ## Buttons
@@ -37,7 +37,7 @@ part of the water.
 
 The first two differ in one thing at a start nobody touches: whether the opening bubbles (at most 2 s of small copies,
 30 a second) run while applications are getting ready, or after. Whether that costs anything has **not been measured**;
-the joint trial has both (2026-12-24: build both, decide afterwards).
+the joint trial has both (2026-12-24: build both, decide afterward).
 
 ## The glass is made ahead
 

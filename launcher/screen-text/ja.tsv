@@ -70,14 +70,14 @@ THE LAST DAY	直近1日
 A FULL CHARGE LASTS	満充電で持つ時間
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	ゲームは電池を5%使うと表示されます
 L1 R1 PAGES   B BACK	L1 R1 ページ   B 戻る
-SCREEN COLOURS	画面の色
-THIS SCREEN CAN'T CHANGE ITS COLOURS	この画面は色の設定に対応していません
+SCREEN COLORS	画面の色
+THIS SCREEN CAN'T CHANGE ITS COLORS	この画面は色の設定に対応していません
 A CHANGE   Y RESET   B BACK	A 変更   Y 標準   B 戻る
 SETTING NOT SAVED	保存できません
 NIGHT LIGHT	ナイトライト
 NIGHT HOURS	夜の時間帯
-COLOURS	色
-COLOUR BLIND	色覚サポート
+COLORS	色
+COLOR BLIND	色覚サポート
 EXTRA DIM	さらに暗く
 OFF	切
 LOW	弱
@@ -88,7 +88,7 @@ ALWAYS	常に
 NORMAL	標準
 VIVID	鮮やか
 SOFT	柔らか
-GREY	グレー
+GRAY	グレー
 AMBER	アンバー
 GREEN	緑
 RED WEAK	赤色弱
@@ -169,7 +169,7 @@ The browser forgets all sign-ins and starts again.	全ログインを忘れて�
 FORGET	忘れる
 KEEP THEM	残す
 STAY SIGNED IN?	ログインを保持？
-Sites can then recognise you, and whoever has this handheld is signed in too. The browser starts again.	サイトがあなたを覚えます。本体を持つ人もログイン状態になります。ブラウザは再起動します。
+Sites can then recognize you, and whoever has this handheld is signed in too. The browser starts again.	サイトがあなたを覚えます。本体を持つ人もログイン状態になります。ブラウザは再起動します。
 YES	はい
 NO	いいえ
 BACK TO %s	%sに戻る
@@ -491,9 +491,9 @@ EFFECT	効果
 ONE GAME	このゲーム
 BLACK AROUND THE PICTURE	映像の周りは黒
 SLATE	スレート
-A DARK GREY FRAME	濃いグレーの枠
+A DARK GRAY FRAME	濃いグレーの枠
 SHELL	筐体
-A FRAME IN THE MACHINE'S COLOUR	本体色の枠
+A FRAME IN THE MACHINE'S COLOR	本体色の枠
 GLOW	光彩
 A SOFT LIGHT AROUND THE PICTURE	映像の周りの柔らかい光
 THE PICTURE AS IT IS	そのまま表示
@@ -830,7 +830,7 @@ BLUETOOTH DIDN'T RESPOND	BLUETOOTHアダプターの応答なし
 SWITCHING OFF	停止中
 COULDN'T TURN IT OFF	停止できません
 SEARCHING. B CANCELS	検索中。Bで中止
-PAIRING CANCELLED	ペアリングを中止
+PAIRING CANCELED	ペアリングを中止
 PAIRED. IT RECONNECTS BY ITSELF	登録しました。次から自動接続
 FORGOTTEN	削除しました
 COULDN'T FORGET IT	削除できません
@@ -838,7 +838,7 @@ DISCONNECTING	切断中
 COULDN'T DISCONNECT	切断できません
 CONNECTING. B CANCELS	接続中。Bで中止
 NOT CONNECTED. IS IT SWITCHED ON?	未接続。電源は入っていますか？
-CANCELLED	中止しました
+CANCELED	中止しました
 NETWORK / BLUETOOTH	ネットワーク / BLUETOOTH
 A CHOOSE   X FORGET   B BACK	A 選ぶ   X 削除   B 戻る
 DS NEEDS DRASTIC	DSにはDRASTICが必要

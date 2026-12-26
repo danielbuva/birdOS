@@ -38,4 +38,4 @@ look is offered.
 | `tools/heron/` | The film's buttons and its made-up card |
 
 Only the chosen game's picture is read from the card, as in every look with one picture; its
-neighbours wear the museum's own works until you reach them.
+neighbors wear the museum's own works until you reach them.

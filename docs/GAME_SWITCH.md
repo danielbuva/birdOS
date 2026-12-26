@@ -38,7 +38,7 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 ### The cards
 
-- The chosen game's picture is large in the middle and its neighbours, two thirds as large, stand half off the screen. Its
+- The chosen game's picture is large in the middle and its neighbors, two thirds as large, stand half off the screen. Its
   name and the console's folder name are under it. No title bar: the pictures get the room.
 - The row slides with a press and grows the card that reaches the middle; holding a direction glides on. At an end it
   gives a little and settles. It arrives from a little too large.

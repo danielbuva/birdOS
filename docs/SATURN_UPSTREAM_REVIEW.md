@@ -73,7 +73,7 @@ on Linux, GCC/G++ and Mesa llvmpipe LLVM 19.1.7 software GLES3.
 
 Host checks do not alter state schema or serialization implementation,
 except that compiled-code invalidation and scheduler timing can affect
-behavior. Actual game state bytes and backwards compatibility are not
+behavior. Actual game state bytes and backward compatibility are not
 established by these narrow oracles. No throughput, physical latency,
 energy or GPU memory consumption inferred from host/software rendering.
 

@@ -31,7 +31,7 @@ this change touches.
    signalled. The lock guards a record that is still being published. An
    active record already names one exact invocation, which is never reused
    and which `bird-scope` checks again before it signals. So the helper now
-   reads an active record with shell builtins, signals, and logs afterwards
+   reads an active record with shell builtins, signals, and logs afterward
    with the original request time. Any other record still waits for the lock.
 2. **The helper no longer competes for the lock.** After the game ended it
    held the session lock while it queried the scope again and ran up to seven
@@ -182,7 +182,7 @@ writer behind the menu. It only started after the core had closed, because a cor
 position can name those files. That holds for the record, a few hundred bytes, not for the position.
 [bird-early.patch](../tools/system/bird-early.patch), for build 20:
 
-1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterwards only
+1. For FinalBurn Neo, MAME 2003-Plus, Nestopia and fake-08, checksum and copy run beside the closing, on another processor core. Afterward only
    the record is added and the file gets its name. Until then it has none, so a killed game leaves nothing half done. The battery save still goes to the card first
    and waits for nothing of this.
 2. For every core, a position of 4 MB or more is copied into 2 MB pages where the kernel has them free. N64 and Dreamcast positions gain too.

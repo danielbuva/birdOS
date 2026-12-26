@@ -42,7 +42,7 @@ tearing are not measured.** A press also composes the whole screen anew (two 1.4
 Built with `-DLOOK_ANIMATE_AFTER_APPS` they stand in their shape until applications are ready, so that both can be
 measured on a handheld.
 
-**Not there:** a clock, game clips, pictures in rows or behind, colours for the in-game menu, and
+**Not there:** a clock, game clips, pictures in rows or behind, colors for the in-game menu, and
 accented letters in the smooth font (those words use the plain menu's letters).
 
 ## Files
