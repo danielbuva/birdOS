@@ -173,6 +173,9 @@ row	manage-screen-haptics
 row	manage-screen-keepplaying
 row	manage-screen-lid
 row	manage-screen-sound
+row	manage-screen-step
+row	manage-screen-step-brightness
+row	manage-screen-step-volume
 row	manage-software	moved to manage-applications; nothing is released, so at most a hidden row shows again
 row	manage-software-emulators	moved to manage-applications-emulators; nothing is released, so at most a hidden row shows again
 row	manage-software-updates	moved to manage-system-updates; nothing is released, so at most a hidden row shows again
@@ -211,6 +214,8 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	brightness-step 10
+setting	brightness-step 2
 setting	button-layout dreamcast
 setting	button-layout gamecube
 setting	button-layout neogeo
@@ -271,3 +276,5 @@ setting	recent-games 9
 setting	resume-game always
 setting	resume-game off
 setting	screensaver on
+setting	volume-step 10
+setting	volume-step 2
