@@ -334,9 +334,9 @@ class Start(unittest.TestCase):
         self.run_app("clock/segv", 139, "CLOCK STOPPED")
 
     def test_cannot_start(self):
-        self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
-        self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
-        self.run_app("part", 1, "PART NEEDS AN EXTRA PART")
+        self.run_app("clock/other", 1, "CLOCK ISN'T ON THIS CARD")
+        self.run_app("radio", 1, "RADIO ISN'T ON THIS CARD")
+        self.run_app("part", 1, "PART NEEDS AN ADD-ON")
         self.run_app("model", 1, "MODEL IS NOT COMPLETE")
         files = Path("/storage/bird-data/Bird/app-files/model")
         files.mkdir(parents=True)
@@ -662,8 +662,12 @@ class Start(unittest.TestCase):
                 if step == "connecting":
                     Path("/tmp/slow-network").touch()
                 self.job("update", "v2")
+                may = RUN/"jobs-may"  # As the supervisor's jobs_stop: the file, then the group.
+                self.addCleanup(may.unlink, missing_ok=True)
+                may.write_text("1\n")
                 runner = self.jobs(30 if step == "delay" else 0)
                 self.assertTrue(until(ready))
+                may.write_text("")
                 group = SLICE/"bird-hook-jobs.scope"
                 (group/"cgroup.kill").write_text("1")
                 self.done(runner)
@@ -671,6 +675,7 @@ class Start(unittest.TestCase):
                 self.assertEqual([p.name for p in JOBS.iterdir()], ["update"])
                 Path("/tmp/slow").unlink()
                 Path("/tmp/slow-network").unlink(missing_ok=True)
+                may.write_text("1\n")
                 self.done(self.jobs())
                 self.assertFalse((JOBS/"update").exists())
 
