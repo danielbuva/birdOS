@@ -1,6 +1,48 @@
-PulseAudio client: its own thread at real-time 5, so a busy game does not break its own sound
-(docs/SCHEDULING.md#sound-under-load). Covers every program that uses Pulse: SDL games, ports, PPSSPP.
+PulseAudio client: its own thread at real-time 5, and the thread that hands over sound too if it asked for the highest
+normal priority, as SDL's does. So a busy game does not break its own sound (docs/SCHEDULING.md#sound-under-load).
+Covers every program that uses Pulse: SDL games, ports with their own SDL, PPSSPP.
 
+--- a/src/pulse/stream.c
++++ b/src/pulse/stream.c
+@@ -25,6 +25,8 @@
+ #include <string.h>
+ #include <stdio.h>
+ #include <string.h>
++#include <sched.h>
++#include <sys/resource.h>
+ 
+ #include <pulse/def.h>
+ #include <pulse/timeval.h>
+@@ -1494,6 +1496,21 @@
+     return 0;
+ }
+ 
++/* birdOS: a thread that asked for the highest normal priority and hands over sound, as SDL's
++ * does, gets what it asked for: a busy game's threads can't hold it up. Asked once for each
++ * thread, here and not in SDL, because many ports bring an SDL of their own. */
++static void bird_sound_thread(void) {
++    static __thread bool asked;
++
++    if (asked)
++        return;
++    asked = true;
++    if (getpriority(PRIO_PROCESS, 0) == -20 && sched_getscheduler(0) == SCHED_OTHER) {
++        const struct sched_param param = { .sched_priority = 5 };
++        (void) sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param);
++    }
++}
++
+ int pa_stream_write_ext_free(
+         pa_stream *s,
+         const void *data,
+@@ -1521,6 +1538,7 @@
+     PA_CHECK_VALIDITY(s->context, length % pa_frame_size(&s->sample_spec) == 0, PA_ERR_INVALID);
+     PA_CHECK_VALIDITY(s->context, !free_cb || !s->write_memblock, PA_ERR_INVALID);
+ 
++    bird_sound_thread();
+     if (s->write_memblock) {
+         pa_memchunk chunk;
+ 
 --- a/src/pulse/thread-mainloop.c
 +++ b/src/pulse/thread-mainloop.c
 @@ -24,6 +24,7 @@

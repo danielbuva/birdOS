@@ -81,7 +81,7 @@ PCSX's threads for its GPU and sound are off by default (source).
 | Session | Thread | Class | Woken by | Proposal | Reject if |
 | --- | --- | --- | --- | --- | --- |
 | All | `bird-kiosk` | normal | Each buffer, each flip's end, its commit timer: about 3 per refresh | fifo 1, any core. Its deadline is 3 ms before the refresh | More refreshes without a new frame, in [B1 step 3](FRAME_LATENCY.md#device-checks) |
-| All SDL games | `SDLAudioP…` | normal, nice -20 (source: SDL asks, and root gets it) | The sound server wanting a buffer: 12/s at 85 ms, 47/s at 21 | Comes with the game | - |
+| All SDL games | `SDLAudioP…` | normal, nice -20 (source: SDL asks, and root gets it). From build 24 round-robin 5 | The sound server wanting a buffer: 12/s at 85 ms, 47/s at 21 | Comes with the game | - |
 | | `PulseMainloop`: the Pulse client | normal. From build 24 round-robin 5 | Every message from the server, and `SDLAudioP…` | [Done](#sound-under-load) | - |
 | **PSP** | Main: runs the GL queue, swaps | normal | `EmuThread`, 60/s; the kiosk's frame-done | CPUs 1 to 3 | More late pictures |
 | | `EmuThread`: the game, builds the GL queue | normal | Its own timer at the end of a frame | CPUs 1 to 3 | Same |
@@ -129,12 +129,23 @@ Pictures a second, processor time and button to picture stayed the same. The thr
 
 **What the build does (from 24, on no unit as a build yet):**
 
-- [pulse-thread.patch](../tools/system/pulse-thread.patch): the Pulse library puts its own thread at round-robin 5. This
-  covers every program without touching one, 32-bit ports too.
+- [pulse-thread.patch](../tools/system/pulse-thread.patch): the Pulse library puts its own thread at round-robin 5, and
+  with it the thread that hands over sound, if that one asked for nice -20. SDL's sound thread does. The change is in
+  the Pulse library and not in SDL because many ports bring an SDL of their own.
 - [bird-audio.c](../tools/system/bird-audio.c) puts the server's main thread there while a Pulse program plays, and
   back afterward. Not before: at the start this thread looks for the sound cards, which is long work beside the menu.
-- `SDLAudioP…` stays at nice -20. On a computer that was enough once the other two were raised (0 holes in twelve runs of 7 s,
-  2 to 7 before). A handheld has to confirm it.
+
+**What A said to it** (build 20 with these files mounted, the same game, two rounds of 50 s):
+
+| | Holes | Together |
+| --- | --- | --- |
+| As it was | 69, 99 | 256, 383 ms |
+| The server and `PulseMainloop` raised, `SDLAudioP…` at nice -20 | 15, 20 | 68, 77 ms |
+| `SDLAudioP…` at round-robin 5 too, by hand | 0, 0 | 0 |
+
+A computer had called the middle row enough (no holes in twelve runs of 7 s), so the handheld decides here. The library
+does the last step by itself now. On a computer it raises SDL's thread and leaves children and other threads alone. A
+has to run it once more.
 
 RetroArch uses PipeWire directly, with a thread of its own at fifo 83, so nothing changes for it.
 
