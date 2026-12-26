@@ -1436,7 +1436,6 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)
     gate.wait()
-    seeded = cart_cores(paths, systems, gate) if files else True
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
@@ -1446,6 +1445,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
+    # After the catalogue: new games never wait for the Game Boy headers to be read.
+    seeded = cart_cores(paths, systems, gate) if files else True
     # Before the folder state: an interrupted run looks for the files again.
     renamed = follow_renames(paths, files if scanner.new != scanner.old else None, gate)
     if renamed:
