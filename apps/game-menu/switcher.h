@@ -4,22 +4,34 @@
  * game-menu.c. Which games, and every reason to offer none, are bird-scope's
  * (tools/system/bird-switch.h); the switch itself is the one Menu + Select makes. */
 #include "../scraper/bird-art.h"
+#include <drm/drm.h>
+#include <math.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 
 #define TWICE_MS 300 /* a tap on Menu this soon after it opened is the second one */
 #define REST_MS 250  /* on a game this long, it starts to be read */
 #define SWITCH_MAX 35
-#define SWITCHER_W 680
-#define SIDE_W 72  /* the small picture of a neighbour */
-#define SIDE_H 68
-#define TILE_W 288 /* a game without a picture */
-#define TILE_H 216
+/* Cards side by side, as a phone's switcher has them. The middle one is this
+ * big at most, its neighbours two thirds of it, half off the screen. */
+#define CARD_W 336
+#define CARD_H 272
+#define APART 300     /* from one card's middle to the next */
+#define SIDE_SCALE .66f
+#define SETTLE_MS 45  /* the row covers two thirds of what is left in this long */
+#define GIVE .16f     /* past an end, in cards */
+#define ENTER_MS 130
 
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
 
-static struct other { char *name, *path; } others[SWITCH_MAX];
+static struct other {
+    char *name, *path;
+    uint32_t *picture; /* decoded when it first comes near, NULL with looked: it has none */
+    int w, h;
+    bool looked;
+} others[SWITCH_MAX];
 static char other_text[16384];
 static int other_count, other_at;
 static const char *front; /* the running game's invocation, as bird-scope named it */
@@ -100,24 +112,28 @@ static bool read_others(void)
             line[cut] = 0;
         for (size_t l = strlen(line); l && line[l - 1] == ' '; l--)
             line[l - 1] = 0;
-        others[other_count++] = (struct other){ line, tab + 1 };
+        others[other_count++] = (struct other){ .name = line, .path = tab + 1 };
     }
     other_at = 0;
     return other_count > 0;
 }
 
-/* The scraper's picture of a game, decoded into the menu's own picture. False:
- * it has none. Without that app these are two files that aren't there. */
-static bool draw_art(const char *path, bool small, int middle, int top_y)
+/* The scraper's picture of a game, decoded once. Without that app these are two
+ * files that aren't there. */
+static void look_for_art(struct other *o)
 {
+    const char *path = o->path;
+    if (o->looked)
+        return;
+    o->looked = true;
     char file[512], system[32];
     const char *root = getenv("MENU_ROMS") ? getenv("MENU_ROMS") : "/storage/roms";
     size_t skip = strlen(root), length;
     if (strncmp(path, root, skip) || path[skip] != '/')
-        return false;
+        return;
     length = strcspn(path + skip + 1, "/");
     if (!length || length >= sizeof(system) || !path[skip + 1 + length])
-        return false;
+        return;
     memcpy(system, path + skip + 1, length);
     system[length] = 0;
 
@@ -143,31 +159,26 @@ static bool draw_art(const char *path, bool small, int middle, int top_y)
             close(fd);
     }
     const struct art_entry *entry = table ? art_find(table, art_hash(path)) : NULL;
-    bool drawn = false;
     if (entry && entry->width && entry->height && entry->width <= ART_WIDTH && entry->height <= ART_HEIGHT) {
-        art_u32 w = small ? art_small(entry->width) : entry->width, h = small ? art_small(entry->height) : entry->height;
+        art_u32 w = entry->width, h = entry->height;
         size_t bytes = art_bytes(w, h);
         void *blocks = malloc(bytes);
+        uint32_t *picture = malloc((size_t)w * h * 4);
         snprintf(file, sizeof(file), "%s/%s.pix", ART_DIR, system);
         int fd = open(file, O_RDONLY | O_CLOEXEC);
-        if (blocks && fd >= 0 && pread(fd, blocks, bytes, (off_t)art_offset(entry, small)) == (ssize_t)bytes) {
-            int x = middle - (int)w / 2, y = top_y - (int)h / 2;
-            art_draw(kit_canvas() + y * KIT_W + x, KIT_W, blocks, w, h);
-            kit_changed(x, y, (int)w, (int)h);
-            drawn = true;
+        if (blocks && picture && fd >= 0 && pread(fd, blocks, bytes, (off_t)art_offset(entry, false)) == (ssize_t)bytes) {
+            art_draw(picture, w, blocks, w, h);
+            o->picture = picture;
+            o->w = (int)w;
+            o->h = (int)h;
+            picture = NULL;
         }
         if (fd >= 0)
             close(fd);
+        free(picture);
         free(blocks);
     }
     free(table);
-    return drawn;
-}
-
-static void neighbour(int at, int middle, int y)
-{
-    if (!draw_art(others[at].path, true, middle, y))
-        kit_fill(middle - SIDE_W / 2, y - SIDE_H / 2, SIDE_W, SIDE_H, KIT_PANEL);
 }
 
 /* The console's name is its folder below the games, as the menu lists it. It
@@ -183,46 +194,108 @@ static void console_of(const char *path, char *name, size_t size)
     capitals(name);
 }
 
-/* The chosen game large in the middle, the ones beside it small. Drawn in the
- * look's colours, always at this size. */
-static void draw_switcher(void)
+/* A picture stretched to a rectangle, cut to another. Blends the four pixels
+ * around each point: a picture that only takes the nearest one crawls as it moves. */
+static void stretch(const uint32_t *from, int fw, int fh, float x, float y, float w, float h,
+                    const struct box *clip)
 {
-    int edge = kit_look.border, inside = edge + GAP;
-    struct box b = { (KIT_W - SWITCHER_W) / 2, 0, SWITCHER_W,
-                     2 * edge + 4 * GAP + BAR + ART_HEIGHT + 52 + FOOT };
+    int left = (int)lroundf(x), top_y = (int)lroundf(y), width = (int)lroundf(w), height = (int)lroundf(h);
+    int x0 = left > clip->x ? left : clip->x, x1 = left + width < clip->x + clip->w ? left + width : clip->x + clip->w;
+    int y0 = top_y > clip->y ? top_y : clip->y, y1 = top_y + height < clip->y + clip->h ? top_y + height : clip->y + clip->h;
+    if (width < 2 || height < 2 || x0 >= x1 || y0 >= y1)
+        return;
+    uint32_t dx = (uint32_t)(((uint64_t)(fw - 1) << 16) / (uint32_t)(width - 1));
+    uint32_t dy = (uint32_t)(((uint64_t)(fh - 1) << 16) / (uint32_t)(height - 1));
+    for (int row = y0; row < y1; row++) {
+        uint32_t v = (uint32_t)(row - top_y) * dy, down = v >> 8 & 0xff;
+        const uint32_t *a = from + (v >> 16) * fw;
+        const uint32_t *c = (int)(v >> 16) + 1 < fh ? a + fw : a;
+        uint32_t *to = kit_canvas() + row * KIT_W + x0, u = (uint32_t)(x0 - left) * dx;
+        for (int col = x0; col < x1; col++, u += dx) {
+            uint32_t i = u >> 16, along = u >> 8 & 0xff, j = (int)i + 1 < fw ? i + 1 : i;
+#define BLEND(p, q, t) ((((p & 0xff00ff) * (256 - t) + (q & 0xff00ff) * t) >> 8 & 0xff00ff) | \
+                        (((p & 0xff00) * (256 - t) + (q & 0xff00) * t) >> 8 & 0xff00))
+            uint32_t upper = BLEND(a[i], a[j], along), lower = BLEND(c[i], c[j], along);
+            *to++ = 0xff000000u | BLEND(upper, lower, down);
+#undef BLEND
+        }
+    }
+}
+
+/* One card around a point: the game's picture, or its name on a tile. */
+static void card(struct other *o, float middle, float centre_y, float scale, const struct box *clip)
+{
+    float w = CARD_W * scale, h = CARD_H * scale;
+    if (middle + w / 2 <= clip->x || middle - w / 2 >= clip->x + clip->w)
+        return;
+    look_for_art(o);
+    if (o->picture) {
+        float fit = w / o->w < h / o->h ? w / o->w : h / o->h;
+        stretch(o->picture, o->w, o->h, middle - o->w * fit / 2, centre_y - o->h * fit / 2,
+                o->w * fit, o->h * fit, clip);
+        return;
+    }
+    static const uint32_t plain[4] = { 0, 0, 0, 0 };
+    uint32_t tile[4];
+    for (int i = 0; i < 4; i++)
+        tile[i] = plain[i] | KIT_PANEL;
+    stretch(tile, 2, 2, middle - w / 2, centre_y - h / 2, w, h, clip);
+    int size = scale > .85f ? 3 : 2, width = kit_text_width(o->name, size), room = (int)w - 24;
+    if (width <= room)
+        kit_text((int)middle - width / 2, (int)centre_y - 4 * size, size, KIT_TEXT, o->name);
+    else if (middle - w / 2 >= clip->x && middle + w / 2 <= clip->x + clip->w)
+        kit_text_wrap((int)(middle - w / 2) + 12, (int)centre_y - 40, room, size, KIT_TEXT, o->name);
+}
+
+static struct box switcher_box(void)
+{
+    struct box b = { 0, 0, KIT_W, 2 * kit_look.border + 4 * GAP + CARD_H + 52 + FOOT };
     b.y = (KIT_H - b.h) / 2;
-    int l = b.x + inside, r = b.x + b.w - inside, pictures = b.y + inside + BAR + GAP;
-    int middle = pictures + ART_HEIGHT / 2;
-    char count[24], console[32];
-    const struct other *o = others + other_at;
+    return b;
+}
+
+/* The row at a position counted in cards, with `zoom` for its arrival. */
+static void draw_switcher(float position, float zoom)
+{
+    struct box b = switcher_box(), inside = b;
+    int edge = kit_look.border;
+    inside.y += edge;
+    inside.h -= 2 * edge;
+    float centre_y = inside.y + GAP + CARD_H / 2.f;
+    struct box cards = { 0, inside.y, KIT_W, GAP + CARD_H };
     seen = b;
     kit_fill(b.x, b.y, b.w, b.h, kit_look.edge);
-    kit_fill(b.x + edge, b.y + edge, b.w - 2 * edge, b.h - 2 * edge, KIT_BACK);
-    kit_fill(l, b.y + inside, r - l, BAR, KIT_BAR);
-    kit_text(l + 12, b.y + inside + 8, 3, KIT_BAR_TEXT, "RECENT");
-    snprintf(count, sizeof(count), "%d / %d", other_at + 1, other_count);
-    kit_text_right(r - 12, b.y + inside + 13, 2, KIT_BAR_TEXT, count);
-    if (other_count > 1) {
-        neighbour((other_at + other_count - 1) % other_count, l + 16 + SIDE_W / 2, middle);
-        neighbour((other_at + 1) % other_count, r - 16 - SIDE_W / 2, middle);
-        kit_text(l + 16 + SIDE_W + 14, middle - 13, 3, KIT_QUIET, "<");
-        kit_text(r - 16 - SIDE_W - 32, middle - 13, 3, KIT_QUIET, ">");
-    }
-    int width = kit_text_width(o->name, 3);
-    if (draw_art(o->path, false, KIT_W / 2, middle))
-        kit_text_cut(width < r - l ? KIT_W / 2 - width / 2 : l, pictures + ART_HEIGHT + GAP, r - l, 3,
-                     KIT_TEXT, o->name);
-    else {
-        kit_fill(KIT_W / 2 - TILE_W / 2, middle - TILE_H / 2, TILE_W, TILE_H, KIT_PANEL);
-        if (width <= TILE_W - 24)
-            kit_text(KIT_W / 2 - width / 2, middle - 13, 3, KIT_TEXT, o->name);
-        else
-            kit_text_wrap(KIT_W / 2 - TILE_W / 2 + 12, middle - 40, TILE_W - 24, 3, KIT_TEXT, o->name);
-    }
+    kit_fill(inside.x, inside.y, inside.w, inside.h, KIT_BACK);
+    /* The far ones first: the middle one lies over its neighbours. */
+    int near = (int)lroundf(position);
+    for (int away = 2; away >= 0; away--)
+        for (int side = -1; side <= 1; side += 2) {
+            int i = near + side * away;
+            if (i < 0 || i >= other_count || (!away && side > 0))
+                continue;
+            float from = i - position, part = fabsf(from) > 1 ? 1 : fabsf(from);
+            card(others + i, KIT_W / 2.f + from * APART * zoom, centre_y,
+                 (1 - (1 - SIDE_SCALE) * part) * zoom, &cards);
+        }
+    char console[32];
+    const struct other *o = others + other_at;
+    int words = (int)centre_y + CARD_H / 2 + GAP, width = kit_text_width(o->name, 3), room = KIT_W - 40;
+    kit_text_cut(width < room ? KIT_W / 2 - width / 2 : 20, words, room, 3, KIT_TEXT, o->name);
     console_of(o->path, console, sizeof(console));
-    kit_text(KIT_W / 2 - kit_text_width(console, 2) / 2, pictures + ART_HEIGHT + GAP + 32, 2, KIT_QUIET, console);
+    kit_text(KIT_W / 2 - kit_text_width(console, 2) / 2, words + 32, 2, KIT_QUIET, console);
     const char *help = kit_word("A CHOOSE   B BACK");
-    kit_hint(b.x + (b.w - kit_text_width(help, 2)) / 2, b.y + b.h - edge - FOOT + 5, KIT_QUIET, KIT_BACK, help);
+    kit_hint((KIT_W - kit_text_width(help, 2)) / 2, b.y + b.h - edge - FOOT + 5, KIT_QUIET, KIT_BACK, help);
+    kit_changed(b.x, b.y, b.w, b.h);
+}
+
+/* Copying begins as the panel begins a picture and is quicker than the panel, so
+ * no line of it is seen half moved. Where that can't be asked, the clock paces. */
+static int screen_card = -1;
+
+static bool next_picture(void)
+{
+    union drm_wait_vblank wait = { .request = { .type = _DRM_VBLANK_RELATIVE, .sequence = 1 } };
+    return screen_card >= 0 && !ioctl(screen_card, DRM_IOCTL_WAIT_VBLANK, &wait);
 }
 
 /* The choice goes where the chord's own program looks for it, and that program is
@@ -265,15 +338,38 @@ static void switch_to(const char *path)
 /* From the second tap until a choice. The path to go to, or NULL to stay. */
 static const char *switcher(bool *quit)
 {
+    const char *to = NULL;
     bool warm = true;
-    draw_switcher();
+    float position = 0, give = 0;
+    int64_t entered = kit_now(), last = entered;
+    const char *test = getenv("MENU_CARD");
+    screen_card = open(test ? test : "/dev/dri/card0", O_RDWR | O_CLOEXEC);
     while (!gone) {
+        int64_t now = kit_now();
+        float passed = (float)(now - last), in = (now - entered) / (float)ENTER_MS;
+        float keep = expf(-(passed < 1 ? 16 : passed > 50 ? 50 : passed) / SETTLE_MS);
+        float target = other_at + give;
+        last = now;
+        position = target + (position - target) * keep;
+        give *= keep;
+        in = in > 1 ? 1 : in;
+        bool moving = in < 1 || fabsf(position - other_at) > .004f || fabsf(give) > .004f;
+        if (!moving) {
+            position = other_at;
+            give = 0;
+        }
+        /* It arrives from a little too large, as if the game stepped back. */
+        draw_switcher(position, 1 + .25f * (1 - in) * (1 - in));
+        bool paced = moving && next_picture();
+        kit_show();
         alarm(0);
-        struct kit_event e = kit_wait(warm ? REST_MS : -1);
+        struct kit_event e = kit_wait(moving ? paced ? 0 : 16 : warm ? REST_MS : -1);
         alarm(10);
+        if (!moving)
+            last = kit_now(); /* the wait was rest, not movement */
         if (e.type == KIT_QUIT)
             break;
-        if (e.type == KIT_TIME && warm) { /* rested on it: it starts to arrive */
+        if (e.type == KIT_TIME && !moving && warm) { /* rested on it: it starts to arrive */
             pid_t pid = run_scope("switch-warm", others[other_at].path, -1);
             int status;
             if (pid > 0)
@@ -288,14 +384,19 @@ static const char *switcher(bool *quit)
         }
         int by = e.code == KIT_LEFT || e.code == KIT_STICK_LEFT ? -1 :
                  e.code == KIT_RIGHT || e.code == KIT_STICK_RIGHT ? 1 : 0;
-        if (by && other_count > 1) {
-            other_at = (other_at + by + other_count) % other_count;
-            warm = true;
-            draw_switcher();
-        } else if (e.type == KIT_PRESS && e.code == KIT_A)
-            return others[other_at].path;
-        else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
+        if (by) {
+            if (other_at + by >= 0 && other_at + by < other_count) {
+                other_at += by;
+                warm = true;
+            } else if (e.type == KIT_PRESS)
+                give = by * GIVE; /* it gives, and settles back */
+        } else if (e.type == KIT_PRESS && e.code == KIT_A) {
+            to = others[other_at].path;
+            break;
+        } else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
             break;
     }
-    return NULL;
+    if (screen_card >= 0)
+        close(screen_card);
+    return to;
 }

@@ -17,7 +17,7 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
 
 | Where | The second tap |
 | --- | --- |
-| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one: the chosen one's picture large in the middle, its neighbours small, the console's folder name under the name. Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
+| In a game or a port | The [in-game menu](GAME_MENU.md) that just opened becomes the games played before this one, [as cards side by side](#the-cards). Left and right pick, **A** goes there, **B** or Menu stays. A later tap closes the menu as before |
 | On the main menu | The [quick panel](MENU.md#the-quick-panel) becomes [Recent](RECENT_GAMES.md), games and apps, with the game left last on top. **A** opens it, **B** goes back to where you were. Before the card is there, Recent opens and fills when it comes |
 | In an app | Nothing new. Menu belongs to the app, which has its own way out that keeps unsaved work |
 | Kids' lock, RECENT LIST off, nothing else played | Nothing new: the second tap closes what the first opened |
@@ -34,6 +34,17 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
   path. It is taken only over that game and for 2 seconds, and it is deleted by the next `bird-scope switch` whatever
   becomes of it. The menu deletes it itself when the keys can't be written. A choice over the running game that is only too old makes that
   `switch` do nothing, because the keys that started it are the menu's. Any other chord is an ordinary one.
+
+### The cards
+
+- The chosen game's picture is large in the middle and its neighbours, two thirds as large, stand half off the screen. Its
+  name and the console's folder name are under it. No title bar: the pictures get the room.
+- The row slides with a press and grows the card that reaches the middle; holding a direction glides on. At an end it
+  gives a little and settles. It arrives from a little too large.
+- While it moves, a picture is copied to the panel as the panel begins a new one (`DRM_IOCTL_WAIT_VBLANK`), so nothing
+  tears. At rest nothing is drawn. Not timed on a handheld: 60 pictures a second is the aim, not a measurement.
+- The running game doesn't shrink into a card: the menu has no picture of it.
+
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).
 - Pictures are the [scraper's](SCRAPER.md#the-files). A game without one shows its name.
 
