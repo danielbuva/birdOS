@@ -125,10 +125,10 @@ def parse(text, packed=False):
         need(names.setdefault(inside(file).lower(), group) == group, f"two groups write {file}")
     for event, *rest in app["on"]:
         # A flag of "-": no file has to be there, the program looks for itself.
-        need(event in ("start", "online", "after-game", "wifi", "waiting", "fetch", "ask") and len(rest) == 2
-             and (rest[0] == "-" and event in ("fetch", "ask") or re.fullmatch(WORD, rest[0])), f"bad hook {event!r}")
+        need(event in ("start", "online", "after-game", "wifi", "waiting", "fetch", "ask", "job") and len(rest) == 2
+             and (rest[0] == "-" and event in ("fetch", "ask", "job") or re.fullmatch(WORD, rest[0])), f"bad hook {event!r}")
         inside(rest[-1])
-    for stays in ("waiting", "wifi"):
+    for stays in ("waiting", "wifi", "job"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
         need(name in ("play-log", "battery-log", "vulkan"), f"unknown use {name!r}")

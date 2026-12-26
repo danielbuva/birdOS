@@ -733,7 +733,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
                             lit ? 44 : 38};
         code[0] = 'A', code[1] = (char)('1' + row), code[2] = 0;
         ink_text(&ink_small, x0 + 26, y + 22, code, lit ? NLIT : INK_SOFT, 30);
-        nh_packet(r, lit ? NLIT : hue[row]);
+        nh_packet(r, lit ? NLIT : hue[row % 5U]);
         ink_text(&ink_mid, r.x + 30, y + 23, ink_title(v->label[row], text, sizeof(text)),
                  lit ? NDARK : INK_TEXT, 220);
         if (row == v->light) {

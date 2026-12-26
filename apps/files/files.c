@@ -78,7 +78,8 @@ static void flush(void)
             written++;
         else {
             trouble(batch[i].path, batch[i].result == FILES_FULL ? "the card is full" : batch[i].result == FILES_CHANGED ? "there is one already"
-                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there" : "it didn't work");
+                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there"
+                                   : batch[i].result == FILES_BUSY ? "the last game is still being saved" : "it didn't work");
             files_drop(&files, batch[i].stage);
         }
         free(batch[i].path);

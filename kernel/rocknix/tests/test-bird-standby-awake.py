@@ -9,7 +9,7 @@ if not sys.platform.startswith("linux") or os.getuid():
     sys.exit(77)
 ROOT = Path(__file__).resolve().parents[3]
 TMP = tempfile.mkdtemp(prefix="bird-awake-")
-subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", f"-I{ROOT}/launcher", f"-I{ROOT}/tools/system",
+subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-DLID_GRACE_MS=1500", '-DJACK_FILE="/run/jack"', f"-I{ROOT}/launcher", f"-I{ROOT}/tools/system",
                 ROOT / "tools/system/bird-standby.c", "-o", f"{TMP}/bird-standby"], check=True)
 root = tempfile.mkdtemp(prefix="root-", dir=TMP)
 def put(p, v):
@@ -37,7 +37,9 @@ assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 assert read("/sys/class/backlight/backlight/bl_power") == "0" and read("/run/calls") == ""
 print("lid open: screen back")
 s = standby("lid", "close"); time.sleep(0.5)
-os.close(lock); time.sleep(0.5)
+os.close(lock); time.sleep(0.4)
+assert read("/run/calls") == "", "a pause or a skip doesn't put it to sleep at once"
+time.sleep(2)
 assert s.poll() is None and "mute" in read("/run/calls"), read("/run/calls")
 print("sound stopped: ordinary standby (muted)")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
@@ -52,11 +54,98 @@ fcntl.flock(lock, fcntl.LOCK_EX)
 os.remove(root + "/run/calls")
 s = standby("lid", "close"); time.sleep(0.5)
 assert read("/run/calls") == ""
-fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(6)
+fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(7)
 assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A download has a lock of its own (bird-jobs.h), and it goes with whoever held it.
+lock = os.open(root + "/run/bird/stay-awake-jobs", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert s.poll() is None and read("/run/calls") == ""
+os.close(lock); time.sleep(2)  # The same short grace as for sound.
+assert "mute" in read("/run/calls"), read("/run/calls")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+print("a download: screen off and on, then ordinary standby once it is done")
+# A low battery ends it, unless a cable charges (docs/MUSIC.md).
+lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+put("/sys/class/power_supply/battery/capacity", "9")
+put("/sys/class/power_supply/battery/status", "Charging")
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.5)
+assert read("/run/calls") == "", read("/run/calls")
+put("/sys/class/power_supply/battery/status", "Discharging"); time.sleep(6)
+assert s.poll() is None and "mute" in read("/run/calls"), read("/run/calls")
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+os.close(lock)
+os.remove(root + "/sys/class/power_supply/battery/capacity")
+print("low battery: the sound ends, the handheld sleeps")
+# Music that plays on its own: the open game stands still, the sound stays.
+open(TMP + "/freeze.c", "w").write('#include <fcntl.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){int f=open("/run/scope",O_WRONLY|O_CREAT|O_APPEND,0600);if(c>1){(void)!write(f,v[1],strlen(v[1]));(void)!write(f,"\\n",1);}return 0;}\n')
+subprocess.run(["gcc", "-static", TMP + "/freeze.c", "-o", root + "/usr/bin/bird-scope"], check=True)
+put("/run/bird/content-session.pid", "1")
+put("/sys/class/power_supply/battery/capacity", "80")
+put("/run/bird/standby.scope", "1")  # the real bird-scope leaves this
+put("/run/jack", "1")
+lock = os.open(root + "/run/bird/music-awake", os.O_WRONLY | os.O_CREAT, 0o600)
+fcntl.flock(lock, fcntl.LOCK_EX)
+os.remove(root + "/run/calls")
+s = standby("lid", "close"); time.sleep(0.7)
+assert "pause" in read("/run/scope").split() and read("/run/calls") == "", (read("/run/scope"), read("/run/calls"))
+assert read("/sys/class/backlight/backlight/bl_power") == "4"
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert "resume" in read("/run/scope").split()
+print("music on its own: the game stands still and goes on with the lid")
+# Headphones pulled out behind the lid: the keeper is told.
+import socket
+keeper = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+keeper.bind(root + "/run/bird/music.sock"); keeper.settimeout(5)
+put("/run/jack", "1")
+s = standby("lid", "close")
+heard = [keeper.recv(64).decode()]
+time.sleep(0.5)
+put("/run/jack", "0")
+while heard[-1] != "unplugged":
+    heard.append(keeper.recv(64).decode())
+assert heard[0] == "alone", heard
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+while (last := keeper.recv(64)) != b"wake":
+    assert last == b"rest", last
+keeper.close(); os.remove(root + "/run/bird/music.sock")
+os.close(lock)
+# A game that opens behind the closed lid is stopped too.
+os.remove(root + "/run/bird/content-session.pid")
+lock = os.open(root + "/run/bird/music-awake", os.O_WRONLY)
+fcntl.flock(lock, fcntl.LOCK_EX)
+open(root + "/run/scope", "w").close()
+put("/run/jack", "1")
+s = standby("lid", "close"); time.sleep(0.7)
+assert "pause" not in read("/run/scope").split()
+put("/run/bird/content-session.pid", "1"); time.sleep(0.7)
+assert "pause" in read("/run/scope").split()
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+print("a game that opens behind the lid stands still")
+os.close(lock)
+# Bluetooth headphones lost: the sound ends here, an app's own too.
+for name in ("music-awake", "stay-awake"):
+    held = os.open(root + "/run/bird/" + name, os.O_WRONLY | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    os.remove(root + "/run/calls") if os.path.exists(root + "/run/calls") else None
+    s = standby("lid", "close"); time.sleep(0.7)
+    assert read("/run/calls") == ""
+    put("/run/bird/headphones-lost", "")
+    time.sleep(1.5)
+    assert s.poll() is None and "mute" in read("/run/calls"), (name, read("/run/calls"))
+    assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    os.close(held)
+print("headphones lost: it sleeps at once")
+os.remove(root + "/run/bird/content-session.pid")
+os.remove(root + "/usr/bin/bird-scope")
+os.remove(root + "/run/bird/standby.scope")
+print("headphones pulled: the keeper hears of it")
 # A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
 tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
 put(tv, "connected")

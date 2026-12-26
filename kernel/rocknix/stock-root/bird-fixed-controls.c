@@ -1551,6 +1551,8 @@ static int process_source(struct input_source *source, int source_index,
         bytes = sys_read(source->fd, events, sizeof(events));
         if (bytes <= 0) break;
         count = (int)(bytes / (long)sizeof(events[0]));
+        /* Standby lets Menu up when the lid or Power comes. That is no tap. */
+        if (source_index >= SOURCE_POWER) state->menu_alone = 0;
         for (index = 0; index < count; index++) {
             if (source_index == SOURCE_GAMEPAD)
                 handle_gamepad(&events[index], state);

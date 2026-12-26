@@ -32,12 +32,13 @@ along-install takes an update file from the card, with a newer version of a lang
 card has inside it and one of a look beside it. along-wifi gets all three from the page.
 along-later adds the two to a card that has the new build already.
 
-wifi-install gets the update from a page that the guest only pretends to have,
+wifi-install gets the update from a page that the guest only pretends to have
+(the guest does the background job's work between two visits to Updates),
 installs it, and after a cut goes on with nothing but A in Updates.
 
 The try- cases have a loader that gives a new build one try (docs/LOADER_SAFETY.md) and an
 updater that knows it: installing, the start that keeps it, one that failed, keeping, going
-back, and taking the try back. There extlinux.conf may name only a build that has run, trial.conf
+back, taking the try back, staying with the loader's spare and trying the other build again. There extlinux.conf may name only a build that has run, trial.conf
 only a whole one and spare.conf only one that has run, and the owner goes on from every card
 with the clock chip's word lost, armed and failed.
 
@@ -126,7 +127,7 @@ PARTS = {"part-delete": "part-delete-core-gb", "part-delete-last": "part-delete-
          "part-install": "install", "part-into-system": "install", "part-out-of-system": "install"}
 # In builds of their own, whose emulators are parts, and the last two in one of them only (docs/CHOICES.md, LAYOUT).
 TRY = {"try-install": "v1", "try-start": "v1 v2", "try-failed-change": "v1", "try-install-again": "v1", "try-keep": "v1 v2",
-       "try-go-back": "v1 v2", "try-keep-old": "v1 v2", "try-keep-armed": "v1", "try-go-back-armed": "v1",
+       "try-go-back": "v1 v2", "try-keep-old": "v1 v2", "try-spare": "v1 v2", "try-spare-again": "v1 v2", "try-keep-armed": "v1", "try-go-back-armed": "v1",
        "try-install-usb": "v1 v2", "try-rescue-go-back": "v1 v2",
        "try-theme-install": "v1", "try-theme-start": "v1 v2", "try-theme-go-back": "v1 v2"}  # And the builds that have run by then.
 AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", *PAGE, *OLD, *PARTS, *TRY}  # Played on and done again.
@@ -304,8 +305,8 @@ class Dress:
             rescue_guest.put(boot, wireless.NEWEST, b"https://birdos.test/newest\n")
             listed = [*listed, ["file", wireless.NEWEST, "644", *map(str, u.record(boot/wireless.NEWEST))]]
             source = (boot/"update/wireless.py").read_bytes()
-            assert b"\nSTEP = 16 << 20" in source
-            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 16 << 20", b"\nSTEP = 1 << 20"))
+            assert b"\nSTEP = 4 << 20" in source
+            replace(boot, "update/wireless.py", source.replace(b"\nSTEP = 4 << 20", b"\nSTEP = 1 << 20"))
         if (boot/"bird").is_dir():  # As many names as a real build has there, over many sectors.
             for source in sorted((update_guest.ROOT/"kernel/rocknix/stock-root").iterdir()):
                 if source.suffix != ".c" and not (boot/"bird"/source.name).exists():
@@ -776,6 +777,11 @@ def look(job, shuffle=None):
     descriptions = {n: json.loads((work/n/"build.json").read_bytes()) for n in builds}
     selectors = {tuple(d["boot"][OWN_START]): n for n, d in descriptions.items()}
     selectors.update((selector, label) for label, (selector, *_) in made.items())
+    for n in builds:  # As spare.conf has it.
+        text = (work/n/"boot"/u.SELECTOR).read_bytes() if (work/n/"boot"/u.SELECTOR).is_file() else None
+        if text:
+            marked = re.sub(rb"(?mi)^(\s*APPEND\b[^\r\n]*)", rb"\1 " + u.SPARE_WORD, text)
+            selectors[len(marked), hashlib.sha256(marked).hexdigest()] = n
     repairing = name.startswith("repair")
     large = {tuple(row): work/n/tree/path for n, d in descriptions.items() for tree in ("boot", "runtime")
              for path, row in d[tree].items() if row[0] > MIB}
@@ -1376,7 +1382,9 @@ def main():
                      "theme-own": {"theme-own-install"},
                      "theme-install": {"theme-keep", "theme-go-back"},
                      "try-install": TRY.keys() - {"try-install", *(name for name in TRY if "theme" in name)},
-                     "try-start": {"try-keep", "try-go-back", "try-keep-old", "try-install-usb", "try-rescue-go-back"},
+                     "try-start": {"try-keep", "try-go-back", "try-keep-old", "try-install-usb", "try-rescue-go-back",
+                                   "try-spare", "try-spare-again"},
+                     "try-spare": {"try-spare-again"},
                      "try-go-back": {"try-keep-old", "try-install-usb"},
                      "try-failed-change": {"try-install-again"},
                      "try-theme-install": {"try-theme-start", "try-theme-go-back"},
@@ -1402,7 +1410,7 @@ def main():
 
         updated = case("install", fresh, link("install"), both, both, kept)
         if not options.new and not options.since:
-            case(WIFI, fresh, lambda card: guest.press(card, "A"), both, both, kept)
+            case(WIFI, fresh, lambda card: guest.press(card, "A", "wifi"), both, both, kept)
         holed = work/"holed"
         run("cp", "--sparse=always", fresh, holed)
         sizes = [size for size, _ in u.inventory(work/new/"boot").values()]
@@ -1637,7 +1645,7 @@ def main():
                 shutil.copy(home/"files"/name, later/"data")
             for name, source, builds in (("along-install", before, ("v1", "v2")), ("along-wifi", full, ("v1", "v2")),
                                          ("along-later", later, ("v2",))):
-                case(name, along.card(name+"-from", source), lambda card: along.press(card, "A"),
+                case(name, along.card(name+"-from", source), lambda card: along.press(card, "A", "wifi"),
                      builds, builds, want, at=home)
                 again_with[name] = ["A", "A", "A"], want
 
@@ -1727,6 +1735,9 @@ def main():
                 if theme:
                     continue
                 put("keep", started, step("A"), later)
+                # Three starts of v2 didn't finish: the loader started v1. Then "try it again".
+                stayed = put("spare", started, step("", "start from=spare"), ran+later)
+                put("spare-again", stayed, step("A", "note"), ran+later)
                 failed = put("failed-change", armed, step("", "start word=2"), ran)
                 put("install-again", offered("offered-again", failed), step("A"), ran)
                 put("keep-old", back, step("", "tool link=accept"), ran)
@@ -1792,7 +1803,7 @@ def main():
                         played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
                         want = {**(end if name in TRY else left), **played}
-                        texts = tries(number, card) if name in TRY else [with_parts.get(name, guest).press(card, step) if name in PAGE else
+                        texts = tries(number, card) if name in TRY else [with_parts.get(name, guest).press(card, step, "wifi") if name in PAGE else
                                  with_parts.get(name, guest).press(card, "", f"tool link={step}")
                                  for step in steps]
                         text, ends = texts[-1], "^RESULT (0|10)$" if name in PAGE or name in TRY else "^RESULT 0$"

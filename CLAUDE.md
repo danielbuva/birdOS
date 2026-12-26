@@ -25,6 +25,7 @@ only what the task needs:
 | Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
+| Long jobs behind the menu: update download, an app's own job | [BACKGROUND_JOBS](docs/BACKGROUND_JOBS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
 | TV: live channels over Wi-Fi from the owner's own lists, what decides how fast a channel opens | [tv](apps/tv/README.md) |
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
@@ -156,6 +157,7 @@ only what the task needs:
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
+| Radio and Listen playing on after they are left: the setting, its controls, the program | [MUSIC](docs/MUSIC.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |
@@ -182,10 +184,10 @@ only what the task needs:
 | What a bad file, update or network could do: fixed, open, accepted | [SECURITY](docs/SECURITY.md) |
 | Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
-| How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
-| The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
-| Nine faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
-| The first time a picture needs a new shader: less waiting in the driver (off) | [MESA_FIRST](docs/MESA_FIRST.md) |
+| How a picture gets from a program to the GPU, and the shorter way | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
+| The graphics driver built from counts of real drawing: numbers, new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
+| Nine faults of the graphics driver, repaired, with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
+| The first time a picture needs a new shader: less waiting in the driver | [MESA_FIRST](docs/MESA_FIRST.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |

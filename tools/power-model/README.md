@@ -110,3 +110,11 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.
+
+## A button held while the lid closes
+
+Standby takes the pad, so nobody else hears a button come up behind the lid. Until 2026-12-26 it stayed held after the
+wake: a game went on running to the right, a held volume key went on repeating, and with Menu held Select and Start
+started the emergency recovery instead of closing the game. Now standby lets every held button up first, and the stick that the
+D-pad can be. Menu let up that way is no tap: the lid and Power cancel it, as the volume keys do.
+[held.py](held.py) shows it with the real `bird-fixed-controls` on a real kernel in QEMU.

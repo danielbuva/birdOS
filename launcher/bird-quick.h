@@ -9,7 +9,7 @@
 #include "bird-quick-style.h"
 
 static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIGHTNESS,
-                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_MANAGE, MENU_NODE_QUIT_SLEEP,
+                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_MANAGE, MENU_NODE_QUIT_SLEEP, QUICK_MUSIC,
 #ifdef LOOK_WAY_BACK
                                  QUICK_WAY_BACK,
 #endif
@@ -22,6 +22,47 @@ static u64 quick_light_max;
 #define QUICK_TWICE_MS 400U
 #define QUICK_TWICE_FILE "/run/bird/game-switch"
 static u64 quick_twice_until;
+
+/* Music that plays on its own (tools/music): the panel has a row for it and its
+ * name for a title. Nothing playing costs the one failed open. */
+#define QUICK_MUSIC_NOW "/run/bird/music.now"
+static u8 quick_playing, quick_paused;
+static char quick_song[24];
+
+static __attribute__((noinline, minsize)) void quick_music_read(void) {
+    char text[64];
+    long n, at = 0, fd = fixed_open(QUICK_MUSIC_NOW, O_RDONLY | O_CLOEXEC);
+    u32 length = 0U;
+    quick_playing = 0U;
+    if (fd < 0) return;
+    n = sys_read((int)fd, text, sizeof(text));
+    sys_close((int)fd);
+    if (n < 1) return;
+    quick_playing = 1U;
+    quick_paused = text[0] == 'p' && text[1] == 'a';
+    while (at < n && text[at++] != '\n') {}
+    while (at < n && text[at] != '\n' && length < sizeof(quick_song) - 1U) {
+        char c = text[at++];
+        quick_song[length++] = c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+    }
+    quick_song[length] = 0;
+}
+
+static __attribute__((noinline, minsize)) void quick_music_tell(const char *word, u32 length) {
+    static const struct unix_address address = {1, "/run/bird/music.sock"};
+    int fd = extras_socket();
+    if (fd < 0) return;
+    extras_send(fd, &address, sizeof("/run/bird/music.sock"), word, length);
+    sys_close(fd);
+}
+
+static __attribute__((noinline, minsize)) const char *quick_title(void) {
+    return quick_playing && quick_song[0] ? quick_song : menu_word[WORD_QUICK_TITLE];
+}
+
+static __attribute__((noinline, minsize)) const char *quick_music_word(void) {
+    return menu_word[quick_paused ? WORD_PLAY_MUSIC : WORD_PAUSE_MUSIC];
+}
 
 static __attribute__((noinline, minsize)) u64 quick_light_percent(void) {
     return (read_menu_dim_number(menu_dim_light_fd) * 100UL + quick_light_max / 2U) /
@@ -69,6 +110,7 @@ static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
     return what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
            : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
            : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+           : what == QUICK_MUSIC ? quick_music_word()
                                       : menu_node_label(what);
 }
 
@@ -76,7 +118,7 @@ static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
 static __attribute__((noinline, minsize)) void quick_draw_look(void) {
     struct quick_view v;
     volatile u8 *hold = fb;
-    v.title = menu_word[WORD_QUICK_TITLE];
+    v.title = quick_title();
     v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
     v.back = menu_word[WORD_BACK];
     v.count = (u8)quick_count;
@@ -263,7 +305,7 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
         rectangle(left + 8, top + 8, inner, s.title_h, s.title_bar);
         if (s.line != s.back) rectangle(left + 20, top + 10 + s.title_h, inner - 24, 1, s.line);
         y = top + 8 + s.title_h / 2;
-        quick_text(&s, 0, left + 20, y, menu_word[WORD_QUICK_TITLE], s.title, s.title_bar);
+        quick_text(&s, 0, left + 20, y, quick_title(), s.title, s.title_bar);
         if (battery_percent >= 0) {
             quick_percent_text(text, (u64)battery_percent, "%");
             quick_text(&s, 1, left + s.width - 20 - quick_width(&s, 1, text), y, text, s.title,
@@ -286,15 +328,17 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
                    what == MENU_NODE_MANAGE_NETWORK_WIFI ? quick_wifi_label()
                    : what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
                    : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                   : what == QUICK_MUSIC ? quick_music_word()
 #ifdef LOOK_WAY_BACK
                    : what == QUICK_WAY_BACK ? menu_word[WORD_BUILT_IN_MENU]
 #endif
                                               : menu_node_label(what),
                    tone, back);
-        if (what == QUICK_BRIGHTNESS) {
+        if (what == QUICK_BRIGHTNESS || what == QUICK_MUSIC) {
             int right = left + s.width - 34, from;
             if (!lit) tone = s.quiet;
-            quick_percent_text(text, quick_light_percent(), "%");
+            text[0] = 0; /* music: the chevrons alone, for the song before and after */
+            if (what == QUICK_BRIGHTNESS) quick_percent_text(text, quick_light_percent(), "%");
             from = right - quick_width(&s, 0, text);
             quick_text(&s, 0, from, mid, text, tone, back);
             /* Chevrons as on a setting: the menu's letters have no "<". */
@@ -349,6 +393,7 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
     }
     quick_count = 0U;
     quick_at = 0U;
+    quick_music_read();
     for (u32 i = 0U; i < sizeof(quick_offer); i++) {
         u32 what = quick_offer[i];
 #ifdef LOOK_PANEL_SURPRISE
@@ -361,13 +406,19 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
             continue;
         }
 #endif
+        if (what == QUICK_MUSIC) {
+            if (quick_playing && !menu_lock) quick_row[quick_count++] = (u8)what;
+            continue;
+        }
         if (what == QUICK_RANDOM ? !catalog.entry_count
             : what == QUICK_BRIGHTNESS ? !quick_has_light()
             /* The kid lock takes the Search row, not the panel's search. */
             : what == MENU_NODE_PLAY_SEARCH && menu_lock == MENU_LOCK_KIDS
                 ? (menu_hidden & HIDDEN_BIT(what)) != 0U
                 : menu_lock == MENU_LOCK_KIDS || node_is_hidden(what) ||
-                  (what == MENU_NODE_MANAGE && menu_lock)) /* no setting under a lock */
+                  /* No setting under a lock. While something plays its row has this
+                   * one's place: six rows are what every look has room for. */
+                  (what == MENU_NODE_MANAGE && (menu_lock || quick_playing)))
             continue;
         quick_row[quick_count++] = (u8)what;
     }
@@ -511,6 +562,18 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
         quick_at = (quick_at + (code == BTN_DPAD_UP ? quick_count - 1U : 1U)) % quick_count;
         quick_draw(0);
         chime(CHIME_MOVE);
+    } else if (what == QUICK_MUSIC &&
+               (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
+        /* The new name isn't known yet after a skip: the plain title then. */
+        if (code == BTN_EAST) {
+            quick_music_tell("toggle", 6U);
+            quick_paused ^= 1U;
+        } else {
+            quick_music_tell(code == BTN_DPAD_LEFT ? "prev" : "next", 4U);
+            quick_song[0] = 0;
+        }
+        quick_draw(1);
+        chime(CHIME_VALUE);
     } else if (what == QUICK_BRIGHTNESS &&
                (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
         quick_brightness(code == BTN_DPAD_LEFT ? -1 : 1);

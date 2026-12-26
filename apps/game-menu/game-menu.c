@@ -7,6 +7,7 @@
 #endif
 #include "bird-kit.h"
 #include "game-menu.h"
+#include "bird-music.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -106,6 +107,71 @@ static void add(const char *id, const char *label, const char *value, const char
     snprintf(r->note, sizeof(r->note), "%s", note);
 }
 
+/* Music that plays on its own (tools/music): state, name, volume, in games. */
+static struct { bool on, paused; char title[64], volume[8], games[16]; } music;
+
+static void music_read(void)
+{
+    char text[200] = "", *rest = text, *field[4];
+    int fd = open(BIRD_MUSIC_NOW, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    text[n > 0 ? n : 0] = 0;
+    music.on = n > 0;
+    for (int i = 0; i < 4; i++)
+        field[i] = rest ? strsep(&rest, "\n") : "";
+    music.paused = !strcmp(field[0], "paused");
+    snprintf(music.title, sizeof(music.title), "%s", field[1]);
+    snprintf(music.volume, sizeof(music.volume), "%s", field[2]);
+    snprintf(music.games, sizeof(music.games), "%s", field[3]);
+    capitals(music.title);
+}
+
+static const char *games_word(void)
+{
+    return !strcmp(music.games, "keep") ? "AS LOUD" : !strcmp(music.games, "pause") ? "PAUSE" : "QUIETER";
+}
+
+static void music_rows(void)
+{
+    if (!music.on)
+        return;
+    char volume[16];
+    snprintf(volume, sizeof(volume), "%s%%", music.volume);
+    add("music", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC", "", "k", music.title);
+    add("music-next", "NEXT SONG", "", "k", music.title);
+    add("music-volume", "MUSIC VOLUME", volume, "k<", "");
+    add("music-games", "IN GAMES", games_word(), "<", "MUSIC WHILE A GAME PLAYS");
+}
+
+/* The keeper does it; the row shows at once what it was told to do. */
+static void music_press(struct row *r, int by)
+{
+    if (!strcmp(r->id, "music")) {
+        bird_music_tell("toggle");
+        music.paused = !music.paused;
+        snprintf(r->label, sizeof(r->label), "%s", music.paused ? "PLAY MUSIC" : "PAUSE MUSIC");
+    } else if (!strcmp(r->id, "music-next")) {
+        bird_music_tell("next");
+    } else if (!strcmp(r->id, "music-volume")) {
+        int volume = atoi(music.volume) + 10 * by;
+        volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
+        bird_music_tell(by > 0 ? "up-volume" : "down-volume");
+        snprintf(music.volume, sizeof(music.volume), "%d", volume);
+        snprintf(r->value, sizeof(r->value), "%d%%", volume);
+    } else {
+        /* The keeper's order, both ways round. */
+        static const char *const order[] = { "quieter", "keep", "pause" };
+        int at = !strcmp(music.games, "keep") ? 1 : !strcmp(music.games, "pause") ? 2 : 0;
+        at = (at + (by > 0 ? 1 : 2)) % 3;
+        for (int i = 0; i < (by > 0 ? 1 : 2); i++)
+            bird_music_tell("games");
+        snprintf(music.games, sizeof(music.games), "%s", order[at]);
+        snprintf(r->value, sizeof(r->value), "%s", games_word());
+    }
+}
+
 /* The D-pad as the left stick (docs/DPAD_STICK.md). While this menu has the
  * buttons the pad driver reports them as ever, so the mode needs no change here. */
 #define DPAD_STICK (getenv("MENU_DPAD") ? getenv("MENU_DPAD") : \
@@ -137,6 +203,8 @@ static void change_dpad(void)
 static void own_rows(void)
 {
     count = theirs;
+    music_read();
+    music_rows();
     int stick = dpad_stick();
     if (stick >= 0)
         add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "GAME SHORTCUT: MENU + X");
@@ -497,7 +565,7 @@ int main(void)
     if (straight && *game && visit(guide))
         goto out;
 #endif
-    if (twice && !straight && read_others()) {
+    if (twice && !straight && read_cards()) {
         gone_on = switcher(&quit);
         goto out;
     }
@@ -515,7 +583,7 @@ int main(void)
             break;
         if (e.type == KIT_TIME && late) {
             late = false;
-            if (told_twice() && read_others()) {
+            if (told_twice() && read_cards()) {
                 gone_on = switcher(&quit);
                 break;
             }
@@ -531,7 +599,11 @@ int main(void)
             move(first || selected > 0 ? -1 : 0);
         else if (e.code == KIT_DOWN || e.code == KIT_STICK_DOWN)
             move(first || selected < count - 1 ? 1 : 0);
-        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
+        else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || e.code == KIT_A) && !strncmp(r->id, "music-", 6) &&
+                 has(r, MENU_VALUES)) {
+            music_press(rows + selected, e.code == KIT_LEFT ? -1 : 1);
+            draw_row(selected);
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
                  !strcmp(r->id, "dpad")) {
             change_dpad();
             own_rows();
@@ -542,7 +614,7 @@ int main(void)
                 draw();
             else
                 break;
-        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_others()) {
+        } else if (first && e.code == KIT_MENU && kit_menu_at() - opened < TWICE_MS /* when pressed, not when seen */ && read_cards()) {
             gone_on = switcher(&quit);
             break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
@@ -555,6 +627,11 @@ int main(void)
             }
             if (!strcmp(r->id, "resume"))
                 break;
+            if (!strncmp(r->id, "music", 5)) {
+                music_press(rows + selected, 1);
+                draw_row(selected);
+                continue;
+            }
             if (!strcmp(r->id, "quit")) {
                 quit = true;
                 break;
