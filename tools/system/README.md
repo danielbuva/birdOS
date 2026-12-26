@@ -511,6 +511,12 @@ spinlock leaves the processor's counters wrong until the program's next sleep:
 [what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
 provokes it on a handheld.
 
+### The idle graphics clock
+
+[h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
+idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
+warning in the kernel's log. Closing the lid does that. In no build yet.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
