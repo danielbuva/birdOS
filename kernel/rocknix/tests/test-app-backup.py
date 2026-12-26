@@ -296,8 +296,17 @@ class Rules(T.Emulators, T.Base):
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet, [GAME]), (1, 0))
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 0))
+        self.state(self.one, STATE, b"new", 1.7e9 + 60.5)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        # Saved again a second later, and equally long.
+        self.state(self.one, STATE, b"two", 1.7e9 + 61)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
         self.state(self.one, STATE, b"new", 1.7e9 + 60)
         self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (1, 0))
+        # FAT has kept the even second before.
+        os.utime(self.sd/"birdOS/states"/STATE.removeprefix("States/"), (1.7e9 + 60, 1.7e9 + 60))
+        self.state(self.one, STATE, b"new", 1.7e9 + 61.5)
+        self.assertEqual(spare.back_up_states(self.one.data, self.sd, quiet), (0, 0))
         # On another handheld only what it lacks comes back.
         mine = self.state(self.two, STATE, b"its own")
         names = spare.missing_states(self.two.data, self.sd)
