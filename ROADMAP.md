@@ -57,8 +57,8 @@ are on the handhelds, but most have not been opened there.
 
 ## Coming
 
-- **Changing the theme without a restart.** The new menu is up at once. Tested
-  on a computer and an emulated handheld.
+- **Changing the theme or the menu background without a restart.** The new one
+  is up at once. Tested on a computer and an emulated handheld.
 - **One menu in every game** on Menu, with save, load, guides, notes, zoom and a
   performance display. Build 20 carries an early part of it, switched off.
 - **Quick switching between games** with two taps on Menu.

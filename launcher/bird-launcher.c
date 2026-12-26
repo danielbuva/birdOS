@@ -6074,8 +6074,16 @@ static void draw_interactive_screen(void) {
     displayed_battery_percent = battery_percent;
 }
 
+#include "bird-look-theme.h"
+
 static void draw_startup_base(void) {
     struct launcher_palette palette;
+#ifdef LOOK_THEMES
+    if (!look_read_theme(LOOK_THEME_KEPT)) (void)look_read_theme(LOOK_THEME_BUILT);
+#endif
+#ifdef LOOK_VIEWS
+    (void)look_read_view(LOOK_VIEW_KEPT);
+#endif
     LOOK(if (look_startup()) return;)
     load_launcher_palette(&palette);
     footer_background_captured = 0;
@@ -6605,6 +6613,10 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
+#ifdef LOOK_THEMES
+    /* A file for each layout, so the path is not the row's. */
+    if (index == SETTING_LOOK_THEME) return look_theme;
+#endif
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6664,6 +6676,10 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
         (void)append_text(text, length, menu_word[value ? WORD_ON : WORD_OFF]);
     else if (index == SETTING_RECENT_GAMES && value)
         (void)append_number(text, length, value);
+#ifdef LOOK_THEMES
+    else if (index == SETTING_LOOK_THEME)
+        (void)append_text(text, length, look_theme_name[value]);
+#endif
     else
         (void)append_text(text, length,
                           menu_setting[index].choice[
@@ -6733,6 +6749,12 @@ static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value
         return store_setting_bytes(setting->temp, setting->path, text, 4U);
     }
     if (index == SETTING_RECENT_GAMES) value = recent_choice(value);
+#ifdef LOOK_THEMES
+    /* The first is written too: the start may have been built with another. */
+    if (index == SETTING_LOOK_THEME)
+        return store_setting(LOOK_THEME_CARD ".tmp", LOOK_THEME_CARD,
+                             setting->choice[value].value);
+#endif
 #ifdef LOOK_HOME_DEFAULT
     /* No file means this look's own Home, so Everything is written down. */
     if (index == SETTING_HOME_STYLE && !value)
@@ -6843,6 +6865,13 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     if (failed) {
         setting_failed = 1;
         show_setting(node, previous);
+#ifdef LOOK_THEMES
+    } else if (index == SETTING_LOOK_THEME) {
+        look_theme = value;
+        look_keep_theme();
+        home_changed = 1U; /* themes.py builds it into the next start */
+        show_view();
+#endif
     } else if (index == SETTING_HOME_STYLE) {
         home_changed = 1U;
         read_home_tiles();
@@ -7063,6 +7092,17 @@ static void read_chime_mode(void);
 __attribute__((noinline, minsize)) static void read_card_menu(void) {
     if (!storage_ready) return;
     int frames = home_has_frames();
+#ifdef LOOK_THEMES
+    u32 theme = look_theme;
+    if (look_read_theme(LOOK_THEME_CARD) && theme != look_theme) {
+        look_keep_theme();
+        show_view();
+    }
+#endif
+#ifdef LOOK_VIEWS
+    u32 kept = look_view;
+    if (!look_view_unsaved && look_read_view(LOOK_VIEW_CARD) && kept != look_view) show_view();
+#endif
     read_installed_apps();
     read_menu_from_card();
     /* A frame has the same number as what fills it, so nothing sees a change. */
@@ -10482,6 +10522,9 @@ service_events:
             preserve_early_handoff_state();
         }
         LOOK(look_service();)
+#ifdef LOOK_VIEWS
+        if (look_view_unsaved && storage_ready) look_save_view();
+#endif
         /* A look that moves may have drawn over the strip that says what A and
          * B do while something is carried: it goes back on top. */
         LOOK(if (__builtin_expect(move_mode, 0) && !saver) move_strip();)

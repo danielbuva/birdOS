@@ -3,10 +3,11 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from adapters import classifier
 from core import backup, inventory, restore, verify_backup
-from favorites import import_favorites
+from favorites import _existing_path, import_favorites
 
 
 def tree(root):
@@ -141,12 +142,33 @@ class FavoriteMigration(unittest.TestCase):
 
     def test_decomposed_name_needs_actual_canonical_target(self):
         source_name = "e\u0301.gb"
+        canonical = "ROMS/GB/é.gb"
         self.put(self.source, "roms/gb/"+source_name, b"one")
         self.put(self.source, "roms/gb/gamelist.xml", xml(("./"+source_name, "true")))
         self.prepare()
+
+        def check_missing():
+            result = import_favorites(self.archive, self.target)
+            self.assertEqual(result["proposed_entries"], [])
+            self.assertIn("canonical catalog path is absent", result["retained"][0]["reason"])
+
+        # Some file systems open the same file under both spellings.
+        self.assertEqual((self.target/"ROMS/GB"/source_name).read_bytes(), b"one")
+        if not (self.target/canonical).is_file():
+            check_missing()
+            self.put(self.target, canonical, b"one")
         result = import_favorites(self.archive, self.target)
-        self.assertEqual(result["proposed_entries"], [])
-        self.assertIn("canonical catalog path is absent", result["retained"][0]["reason"])
+        self.assertEqual(result["proposed_entries"], ["/storage/roms/GB/é.gb"])
+        self.assertEqual(result["retained"], [])
+
+        # Give every host a target where only the decomposed spelling opens.
+        def exact_name(root, relative):
+            if relative == canonical:
+                return self.root/"missing"/relative
+            return _existing_path(root, relative)
+
+        with patch("favorites._existing_path", exact_name):
+            check_missing()
 
 
 if __name__ == "__main__":

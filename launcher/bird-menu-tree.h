@@ -576,6 +576,9 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
 #ifndef LOOK_HAS_CLOCK
     menu_hidden |= HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK);
 #endif
+#ifndef LOOK_THEMES
+    menu_hidden |= HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_COLORS);
+#endif
     read_home_tiles();
     if (read_small_file(CARD_CHOICES_PATH, text, sizeof(text)) <= 0 ||
         !string_starts_with(text, "bird-choices 1\n"))

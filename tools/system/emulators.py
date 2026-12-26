@@ -197,23 +197,47 @@ def delete(screen, release_dir, name, title):
             screen.tell("SOME SAVE FILES STAYED", "They could not all be deleted.")
 
 
+def add(screen, release_dir, marked, here):
+    """Several in one go, one after the other. The first that can't ends it."""
+    what = marked[0][1].upper() if len(marked) == 1 else f"{len(marked)} EMULATORS"
+    if not screen.confirm(f"ADD {what}?", ", ".join(title for _, title, _ in marked) + "." +
+                          (" PortMaster comes with it." if any(n == "compat32" for n, _, _ in marked) else "")):
+        return
+    failed = []
+    for name, title, _ in marked:
+        if not change(screen, release_dir, "add", name, title):
+            return
+        if any(run_part(release_dir, "add", e)[0] for e in WITH.get(name, ()) if e in here):    # not every build has both
+            failed.append(title)
+    if failed:
+        screen.tell("PART OF IT IS MISSING",
+                    f"{', '.join(failed)} is added, but not all of its data. Add what shows NOT ADDED.")
+
+
 def main(release_dir):
     screen = Screen()
     try:
         if read(DATA / "Bird/state/player").strip() == "guest":
             screen.tell("NOT AS A GUEST", "A guest can't change what is on the card.")
             return 0
-        selected = 0
+        selected, chosen = 0, set()
         while True:
             found = rows(release_dir)
             if not found:
                 screen.tell("ADD OR DELETE EMULATORS", "This build has nothing that can be deleted.")
                 return 0
             fields = []
-            for _, title, on in found:
-                fields += [title, "ON CARD" if on else "DELETED"]
-            answer = screen.answer("list", "ADD OR DELETE EMULATORS", "A CHANGE   B BACK", selected, *fields)
-            if answer.startswith(("x\t", "y\t")):
+            for name, title, on in found:
+                fields += [title, "ON CARD" if on else "TO BE ADDED" if name in chosen else "NOT ADDED"]
+            marked = [row for row in found if row[0] in chosen and not row[2]]
+            foot = f"A CHOOSE   X ADD {len(marked)}   B BACK" if marked else "A CHOOSE   B BACK"
+            answer = screen.answer("list", "ADD OR DELETE EMULATORS", foot, selected, *fields)
+            if answer.startswith("x\t"):
+                if marked:
+                    add(screen, release_dir, marked, {row[0] for row in found})
+                    chosen.clear()
+                continue
+            if answer.startswith("y\t"):
                 continue
             if not answer.startswith("row\t"):
                 return 0
@@ -221,14 +245,8 @@ def main(release_dir):
             name, title, on = found[selected]
             if on:
                 delete(screen, release_dir, name, title)
-            elif screen.confirm(f"ADD {title.upper()}?", "It comes from the update file on the card." +
-                                (" PortMaster comes with it." if name == "compat32" else "")):
-                if change(screen, release_dir, "add", name, title):
-                    here = {row[0] for row in found}    # not every build has both
-                    failed = [e for e in WITH.get(name, ()) if e in here and run_part(release_dir, "add", e)[0]]
-                    if failed:
-                        screen.tell("PART OF IT IS MISSING",
-                                    f"{title} is added, but not all of its data. Add what shows DELETED.")
+            else:
+                chosen ^= {name}
     finally:
         screen.close()
 

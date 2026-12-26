@@ -12,29 +12,25 @@
 #ifndef CLASSIC
 #define CLASSIC 1
 #endif
-/* Harrier's and Osprey's themes: the same screens and buttons in other colours,
- * -DHR_THEME=1 night (the one built unless another is named), 2 paper, 3 deep
- * sea. Rook has its own (rook/rook.h). HR_BAR is under the dock and the tabs,
- * HR_PLAIN behind a row that is no game or console. */
-#ifndef HR_THEME
-#define HR_THEME 1
-#endif
-#if CLASSIC != 3 && HR_THEME == 2
-#define INK_PAPER 0xf3efe6U
-#define INK_TEXT 0x201d19U
-#define INK_SOFT 0x6f685cU
-#define INK_BACK 0xe5dfd2U
-#define INK_HUE 0xbd3f24U
-#define HR_BAR 0xe0d9caU
-#define HR_PLAIN 0xc9bfaaU
-#elif CLASSIC != 3 && HR_THEME == 3
-#define INK_PAPER 0x04181fU
-#define INK_TEXT 0xe6fbf7U
-#define INK_SOFT 0x7fb3b4U
-#define INK_BACK 0x0b2c36U
-#define INK_HUE 0x3fe0c5U
-#define HR_BAR 0x020d12U
-#define HR_PLAIN 0x10505eU
+/* Harrier's and Osprey's themes: the same screens and buttons in other colors.
+ * look_theme (bird-look-run.h) is 0 night, 1 paper or 2 deep sea. Rook has its
+ * own (rook/rook.h). HR_BAR is under the dock and the tabs, HR_PLAIN behind a
+ * row that is no game or console. */
+#if CLASSIC != 3
+static const struct hr_colors {
+    unsigned paper, text, soft, back, hue, bar, plain;
+} hr_colors[3] = {
+    {0x101218U, 0xf4f5f8U, 0x9aa1b2U, 0x1d2130U, 0xf0a030U, 0x07080cU, 0x3a4466U},
+    {0xf3efe6U, 0x201d19U, 0x6f685cU, 0xe5dfd2U, 0xbd3f24U, 0xe0d9caU, 0xc9bfaaU},
+    {0x04181fU, 0xe6fbf7U, 0x7fb3b4U, 0x0b2c36U, 0x3fe0c5U, 0x020d12U, 0x10505eU},
+};
+#define INK_PAPER (hr_colors[look_theme].paper)
+#define INK_TEXT (hr_colors[look_theme].text)
+#define INK_SOFT (hr_colors[look_theme].soft)
+#define INK_BACK (hr_colors[look_theme].back)
+#define INK_HUE (hr_colors[look_theme].hue)
+#define HR_BAR (hr_colors[look_theme].bar)
+#define HR_PLAIN (hr_colors[look_theme].plain)
 #else
 #define INK_PAPER 0x101218U
 #define INK_TEXT 0xf4f5f8U
@@ -71,8 +67,8 @@
 
 #if CLASSIC != 3
 /* A console's second view, on Select: Harrier's one large cover, Osprey's
- * names beside a cover. Kept while the menu runs. */
-static u32 hr_view;
+ * names beside a cover (look_view, which is kept). */
+#define hr_view look_view
 
 /* What Select gives, at the lower right. */
 static void hr_hint(const char *words) {
@@ -508,7 +504,7 @@ static int look_press(u32 code, int *redraw) {
     u32 before = HR_BEFORE, after = HR_AFTER;
 #if CLASSIC != 3
     if (code == BTN_SELECT && view == VIEW_GAMES && current_count() && look_screen()) {
-        hr_view = !hr_view;
+        look_choose_view(!hr_view);
         reset_selected_text_scroll();
         *redraw = 1;
         return 1;

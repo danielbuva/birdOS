@@ -25,6 +25,8 @@ pub struct Sw {
     /// The menu before, and what the start gets then.
     pub before: u8,
     pub back: u8,
+    /// What the supervisor takes for the menu that is up (THEME_UP), NOBODY: it asks the start.
+    pub known: u8,
     /// The menu that is no good, NOBODY: all are.
     pub ill: u8,
     pub at: Sp,
@@ -48,6 +50,8 @@ pub struct SwitchRules {
     pub again: bool = true,
     /// The way back leads to the menu that was on the screen, also where the start wasn't written for that one yet.
     pub same_back: bool = true,
+    /// The built-in menu that comes for one that stopped is known as the one that is up.
+    pub knows_ours: bool = true,
     pub draws_first: bool = true,
     pub goes_back: bool = true,
     pub undoes: bool = true,
@@ -70,7 +74,10 @@ fn heard(m: SwitchRules, s: Sw) -> Sw {
     if s.back == NOBODY || !m.undoes { return t }
     t.up = s.before
     // Costs nothing where the start is right already (write_choice).
-    if m.same_back { t.pending = s.back }
+    if m.same_back {
+        t.pending = s.back
+        t.known = s.back
+    }
     t.back = NOBODY
     t
 }
@@ -82,6 +89,7 @@ fn menu_stopped(m: SwitchRules, s: Sw, replaced: bool) -> Sw {
     if m.names_it && replaced { return t }
     if s.back != NOBODY && m.goes_back {
         t.pending = s.back
+        t.known = s.back
         t.back = NOBODY
         t.up = s.before
         return t
@@ -90,9 +98,11 @@ fn menu_stopped(m: SwitchRules, s: Sw, replaced: bool) -> Sw {
     if s.up != s.ill { t.wrong = 1u8 }
     t.up = 0u8
     if s.start == 1u8 { t.start = 0u8 } else { t.lost = true }
+    if m.knows_ours { t.known = 0u8 }
     // What was still to be written is for a menu that is gone now.
     if m.same_back && (s.pending != NOBODY || s.later != NOBODY) {
         t.pending = 0u8
+        t.known = 0u8
         t.later = NOBODY
     }
     t
@@ -119,7 +129,7 @@ impl verify.Named<Sa> for SwitchRules {
 impl verify.Model<Sw, Sa> for SwitchRules {
     fn init(_m: Self, mut out: Vec<Sw>) {
         for menu: u8 in 0u8..3u8 { for ill: u8 in [1u8, 2u8, NOBODY] { if ill != menu {
-            out.push(Sw { up: menu, start: menu, pending: NOBODY, writing: NOBODY, failed: false, played: false, later: NOBODY, before: menu, back: NOBODY, ill,
+            out.push(Sw { up: menu, start: menu, pending: NOBODY, writing: NOBODY, failed: false, played: false, later: NOBODY, before: menu, back: NOBODY, known: NOBODY, ill,
                 at: Sp.Drawn, lost: false, refusals: 0u8, wrong: 0u8 })
         } } }
     }
@@ -182,10 +192,11 @@ impl verify.Model<Sw, Sa> for SwitchRules {
                 t.at = Sp.Comes
                 // The refusal is told first, and what was chosen comes after it.
                 t.before = h.up
-                t.back = if m.same_back { h.up } else { h.start }
+                t.back = if m.same_back && h.known != NOBODY { h.known } else { h.start }
                 // The row of the one that the start shows goes back to ours.
                 t.up = if menu == h.start { 0u8 } else { menu }
                 t.pending = t.up
+                t.known = t.up
                 if !m.draws_first { t = begins_write(t) }
             },
             Sa.Play => {
@@ -203,6 +214,7 @@ impl verify.Model<Sw, Sa> for SwitchRules {
                 t.played = false
                 t.failed = false
                 t.back = NOBODY
+                t.known = NOBODY
                 t.lost = false
                 t.before = s.start
                 t.at = Sp.Comes
@@ -244,13 +256,14 @@ pub fn switch_holds(m: SwitchRules, name: str) -> bool needs { std.test.Asserts 
 
 test "menu switch" { assert switch_holds(.{}, "menu switch") }
 test "menu switch: a game waits for the write" { assert switch_holds(.{ game_beside: false }, "switch, a game waits") }
-/// As on main: a write put off beside a game, and the new menu stops before it draws. The start is given the one that stopped.
-test "menu switch: the write that was put off comes over a newer one" { assert !switch_holds(.{ newer_wins: false }, "switch, the older write wins") }
-/// As on main: menu 1 is put off for a game, then another one is chosen and stops. Menu 1 is back, the start still has the one before both.
-test "menu switch: back to a menu that was never written" { assert !switch_holds(.{ same_back: false }, "switch, back to one never written") }
+/// Repaired in a5f92153a: a write put off beside a game, and the new menu stops before it draws. The start was given the one that stopped.
+test "menu switch planted: the write that was put off comes over a newer one" { assert !switch_holds(.{ newer_wins: false }, "switch, the older write wins") }
+/// Repaired in a5f92153a: menu 1 is put off for a game, then another one is chosen and stops. Menu 1 was back, the start still had the one before both.
+test "menu switch planted: back to a menu that was never written" { assert !switch_holds(.{ same_back: false }, "switch, back to one never written") }
 test "menu switch planted: what was put off is forgotten" { assert !switch_holds(.{ again: false }, "switch, put off for good") }
 /// Repaired in 9527978f0: the one before paid for it.
 test "menu switch planted: a refused write and a menu that stops" { assert !switch_holds(.{ names_it: false }, "switch, the wrong one blamed") }
 test "menu switch planted: the start is written before it draws" { assert !switch_holds(.{ draws_first: false, game_beside: false }, "switch, written first") }
 test "menu switch planted: no way back" { assert !switch_holds(.{ goes_back: false }, "switch, no way back") }
 test "menu switch planted: a refused write is not undone" { assert !switch_holds(.{ undoes: false }, "switch, not undone") }
+test "menu switch planted: the menu that stopped is still taken for the one that is up" { assert !switch_holds(.{ knows_ours: false }, "switch, ours not known") }

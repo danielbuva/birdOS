@@ -4,9 +4,8 @@ message, the toast (launcher/bird-toast.h): the real menu on a computer, pressed
 works as always, a toast names the game when it takes long, what would leave the menu waits and
 can be taken back, and without such a game nothing waits. The toast slides up, touches nothing
 but its own box, never covers the chosen row, and says what other programs tell it once."""
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import platform
+import os
 import re
 import runpy
 import shutil
@@ -37,11 +36,20 @@ def box(shown, usual):
     return min(columns), rows[0], max(columns) + 1, rows[-1] + 1
 
 
-def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, asleep=False, notifications=None,
-        jobs=None):
-    """What the menu did: where it ended, its frames by number, and the noted ones."""
+def movie_file():
+    """Let the film write straight to memory until it tells us which frames to read."""
+    if hasattr(os, "memfd_create"):
+        try:
+            return os.fdopen(os.memfd_create("bird-film"), "w+b")
+        except OSError:
+            pass  # Some Linux hosts do not allow memory files.
+    return tempfile.TemporaryFile()
+
+
+def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True, whole=False, asleep=False, jobs=None, notifications=None):
+    """Keep the named pictures. Five tours also need every frame in order."""
     at = tmp/name
-    make_card(at/"storage")
+    shutil.copytree(tmp/"card", at/"storage", symlinks=True)
     if notifications:
         state = at/"storage/bird-data/Bird/state"
         state.mkdir(parents=True, exist_ok=True)
@@ -64,15 +72,28 @@ def run(tmp, film, name, script, closing=GAME, many=0, ready=True, watched=True,
     elif closing:
         file.write_text(f"version=2\npath={closing}\n")
     (at/"script").write_text(script)
-    done = subprocess.run([film, at, at/"script"], stdout=subprocess.PIPE if watched else subprocess.DEVNULL,
-                          stderr=subprocess.PIPE, check=True, timeout=60)
-    frames = [done.stdout[i:i + SIZE] for i in range(0, len(done.stdout), SIZE)] if watched else []
-    said = done.stderr.decode(errors="replace")
-    left = re.search(r"menu left with (\d+) after (\d+) frames", said)
-    marks = {name: int(number) for number, name in re.findall(r"^frame (\d+) (\S+)", said, re.M)}
+    frames, pictures = [], {}
+    with movie_file() as movie:
+        done = subprocess.run([film, at, at/"script"], stdout=movie if watched else subprocess.DEVNULL,
+                              stderr=subprocess.PIPE, check=True, timeout=60)
+        said = done.stderr.decode(errors="replace")
+        left = re.search(r"menu left with (\d+) after (\d+) frames", said)
+        marks = {label: int(number) for number, label in re.findall(r"^frame (\d+) (\S+)", said, re.M)}
+        count, extra = divmod(movie.seek(0, os.SEEK_END), SIZE)
+        if watched:
+            assert not extra and all(number < count for number in marks.values()), (name, count, extra, marks)
+            if whole:
+                movie.seek(0)
+                for _ in range(count):
+                    frame = movie.read(SIZE)
+                    # The clock keeps running while the picture stands still.
+                    # Share equal bytes and keep each frame's place in the list.
+                    frames.append(frames[-1] if frames and frames[-1] == frame else frame)
+            for label, number in marks.items():
+                pictures[label] = frames[number] if whole else os.pread(movie.fileno(), SIZE, number * SIZE)
     request = at/"run/bird/bird-launch-request"
-    return {"action": int(left[1]) if left else 0, "end": int(left[2]) if left else len(frames), "frames": frames, "marks": marks,
-            "at": lambda mark: frames[marks[mark]], "request": request.read_text() if request.exists() else ""}
+    return {"action": int(left[1]) if left else 0, "end": int(left[2]) if left else count, "frames": frames, "marks": marks,
+            "at": pictures.__getitem__, "request": request.read_text() if request.exists() else ""}
 
 
 def check(tmp, look):
@@ -81,19 +102,21 @@ def check(tmp, look):
                     "-o", film, ROOT/"tools/look/film.c"], check=True)
     go = lambda name, *rest, **more: run(tmp, film, f"{look}-{name}", *rest, **more)
     # Nothing closes: the game starts at the press.
-    none = go("none", LIST + "300 a\n2000 .\n", closing=None)
+    none = go("none", LIST + "300 a\n2000 .\n", closing=None, whole=True)
     before = none["marks"]["before"]
     assert none["action"] and none["request"] and none["end"] - before <= 11, none["end"] - before
 
     # A game that closes in time is never spoken of.
-    quick = go("quick", "500 G\n" + LIST.replace("600", "100") + "300 a\n2000 .\n")
+    quick = go("quick", "500 G\n" + LIST.replace("600", "100") + "300 a\n2000 .\n", whole=True)
     assert quick["frames"] == none["frames"], "a game that closed at once was told"
+    del quick
 
     # One that takes longer: one toast that slides up, stays three seconds and slides down. The
     # rest of the screen is the menu's as ever, and so is all of it afterward.
-    alone = go("alone", LIST + "300 d\n600 u\n1500 p again\n100 G\n1000 p gone\n")
+    alone = go("alone", LIST + "300 d\n600 u\n1500 p again\n100 G\n1000 p gone\n", whole=True)
     assert not alone["action"]
     boxes = [box(shown, usual) for shown, usual in zip(alone["frames"], none["frames"][:before])]
+    del alone["frames"], none["frames"]
     seen = [number for number, at in enumerate(boxes) if at]
     assert 28 <= seen[0] <= 38 and 95 <= len(seen) <= 105 and seen[-1] - seen[0] + 1 == len(seen), (seen[0], len(seen))
     heights = [boxes[number][3] - boxes[number][1] for number in seen]
@@ -114,13 +137,13 @@ def check(tmp, look):
     assert not back["action"] and not back["request"]
     if look == "plain":
         assert back["at"]("after") == none["at"]("before")
-    moved = go("moved", LIST + "300 a\n700 d\n500 G\n1500 .\n")
+    moved = go("moved", LIST + "300 a\n700 d\n500 G\n1500 .\n", watched=False)
     assert not moved["action"] and not moved["request"]
-    other = go("other", LIST + "300 a\n700 d\n700 a\n1000 G\n2000 .\n")
+    other = go("other", LIST + "300 a\n700 d\n700 a\n1000 G\n2000 .\n", watched=False)
     assert other["action"] == none["action"] and other["request"] and other["request"] != none["request"]
 
     # Only "no such file" means that nothing closes.
-    assert not go("unreadable", LIST + "300 a\n3000 .\n", closing="unreadable")["action"]
+    assert not go("unreadable", LIST + "300 a\n3000 .\n", closing="unreadable", watched=False)["action"]
     if look == "waxbill":
         # The last row of a long list is down where the toast is: it goes above that row.
         low = go("low", "600 .\n900 a\n900 a\n700 a\n600 u\n1200 p before\n300 a\n1200 p held\n100 b\n600 .\n", many=60)
@@ -146,9 +169,10 @@ def check(tmp, look):
 
     # The exit buttons pressed a second time are the game's: for two seconds they do nothing.
     fast = "100 .\n200 a\n200 a\n200 a\n"
-    quiet = go("quiet", fast + "300 .\n300 .\n1500 .\n600 p after\n")
-    again = go("again", fast + "300 t\n300 s\n1500 .\n600 p after\n")
+    quiet = go("quiet", fast + "300 .\n300 .\n1500 .\n600 p after\n", whole=True)
+    again = go("again", fast + "300 t\n300 s\n1500 .\n600 p after\n", whole=True)
     assert again["frames"] == quiet["frames"], "leaving a game twice opened a page of the menu"
+    del again, quiet["frames"]
     later = go("later", fast + "300 .\n300 .\n1500 s\n600 p after\n")
     assert later["at"]("after") != quiet["at"]("after"), "Start stayed dead"
     usual = go("usual", fast + "300 .\n300 s\n1500 .\n600 p after\n", closing=None)
@@ -157,13 +181,13 @@ def check(tmp, look):
     soon = go("soon", "300 u\n50 a\n50 d\n50 a\n200 p early\n200 p said\n")
     assert soon["at"]("early") != soon["at"]("said"), "no line 0.3 s after the choice"
     # Restart waits too. Moving on and other choices leave it, B takes it back. Sleep never waits.
-    off = go("restart", QUIT + "300 d\n300 a\n1500 p held\n100 G\n2000 .\n")
+    off = go("restart", QUIT + "300 d\n300 a\n1500 p held\n100 G\n2000 .\n", watched=False)
     assert off["action"] and off["end"] - off["marks"]["held"] <= 8
-    stays = go("restart-stays", QUIT + "300 d\n300 a\n500 d\n500 a\n500 G\n2000 .\n")
+    stays = go("restart-stays", QUIT + "300 d\n300 a\n500 d\n500 a\n500 G\n2000 .\n", watched=False)
     assert stays["action"] == off["action"]
-    kept = go("restart-back", QUIT + "300 d\n300 a\n1000 b\n500 G\n1500 .\n")
+    kept = go("restart-back", QUIT + "300 d\n300 a\n1000 b\n500 G\n1500 .\n", watched=False)
     assert not kept["action"]
-    sleep = go("sleep", QUIT + "300 a\n1500 .\n")
+    sleep = go("sleep", QUIT + "300 a\n1500 .\n", watched=False)
     assert sleep["action"] and sleep["end"] - sleep["marks"]["before"] <= 11
 
     # One that never goes: what waits is let out after 28 s, the supervisor asks once more. Nothing else is.
@@ -218,6 +242,7 @@ def sends(tmp):
 
 with tempfile.TemporaryDirectory() as tmp:
     sends(Path(tmp))
-with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(4) as pool:
-    done = list(pool.map(lambda look: check(Path(tmp), look), ("plain", "waxbill", "finch", "condor")))
+with tempfile.TemporaryDirectory() as tmp:
+    make_card(Path(tmp)/"card")
+    done = [check(Path(tmp), look) for look in ("plain", "waxbill", "finch", "condor")]
 print(f"closing game: PASS ({', '.join(done)})")

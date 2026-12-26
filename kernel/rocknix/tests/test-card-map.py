@@ -136,6 +136,13 @@ class Card(unittest.TestCase):
         self.add(name, runs, inner, folder=folder)
         self.data[10] = b"".join(inner)
 
+    def test_a_kept_part_cut_while_written(self):
+        """Ours to move aside, not a reason to refuse the next update."""
+        self.bird("parts-kept", [(20, 22)])
+        self.used.discard(21)
+        ((_, path),) = self.faults()
+        self.assertTrue(m.OURS.match(path), path)
+
     def test_an_update_s_folder_that_a_new_folder_shares(self):
         """Its mark was lost with the power, so the next folder got its block."""
         self.bird("incoming", [(11, 11)])

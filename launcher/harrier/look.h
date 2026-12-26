@@ -5,6 +5,9 @@
  * console.
  * Home is the consoles unless the person chose otherwise. */
 #define LOOK_NAME "harrier"
+#define LOOK_THEMES 3
+#define LOOK_VIEWS 2
+#define LOOK_THEME_NAMES "NIGHT", "PAPER", "DEEP SEA"
 #define LOOK_CODE "harrier/harrier.h"
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1

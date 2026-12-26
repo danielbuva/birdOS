@@ -106,6 +106,9 @@ PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
 KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
+# How a look organizes the menu; the page asks this first.
+LAYOUTS = {"shelf", "row", "carousel", "wall", "tabs", "pages", "tiles", "sections", "cards", "list", "cross", "strip",
+           "wheel", "special"}
 TAGS = {"games", "dark", "light", "calm", "colorful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
@@ -306,8 +309,8 @@ def offer(model: dict) -> dict:
         # "art" the words and "art_url" where the work and its license are.
         if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
             raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
-        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words"} or not set(look.get("tags", [])) <= TAGS or \
-                look["kind"] not in KINDS or look["moves"] not in (True, False, None) or not all(
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words", "layout"} or not set(look.get("tags", [])) <= TAGS or \
+                look["kind"] not in KINDS or look.get("layout") not in LAYOUTS or look["moves"] not in (True, False, None) or not all(
                 # A look that is off keeps its files off the site, in configurator/held/.
                 (ROOT / ("configurator/held" if look.get("off") else "site") / (look[k].rsplit("/", 1)[-1] if look.get("off") else look[k])).is_file()
                 for k in ("picture", "clip") if look[k]) or not (
