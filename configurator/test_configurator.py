@@ -249,8 +249,9 @@ class Site(unittest.TestCase):
         self.assertIsNone(offer["download"], "dani decides when the download goes up")
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
-        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js",
-                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png"}
+        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
+                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
+                  "next.html", "next.css", "next.js", "tangi.svg"}
         looks = {look[k] for look in offer["looks"].values() if not look.get("off") for k in ("picture", "clip") if look.get(k)}
         apps = json.loads((out / "apps.json").read_text())
         pictures = {a["picture"] for a in apps.values() if a.get("picture")}

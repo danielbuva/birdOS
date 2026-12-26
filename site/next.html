@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>birdOS</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Coming soon: a new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preload" href="launcher.woff" as="font" type="font/woff" crossorigin>
+<meta property="og:title" content="birdOS">
+<meta property="og:description" content="A new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://danielbuva.github.io/birdOS/social.png">
+<meta property="og:image:alt" content="The birdOS name beside an orange quail, with three smaller ones">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="next.css">
+</head>
+<body>
+<svg class="gone" aria-hidden="true" focusable="false">
+  <symbol id="bird" viewBox="0 -6 200 214">
+    <g fill="#FFD34D" stroke="#0B0D15" stroke-width="7"><ellipse cx="78" cy="192" rx="14" ry="8"/><ellipse cx="124" cy="192" rx="14" ry="8"/></g>
+    <path d="M20 140C20 131 18 125 12 119C9 116 11 114 15 114C25 113 34 105 42 95C51 84 57 76 62 66C68 54 68 44 74 32C84 8 112 -2 136 5C160 12 170 35 159 51C149 65 128 62 121 48C117 41 108 43 107 53C107 65 116 72 130 78C162 90 182 110 182 140C182 174 152 190 101 190C50 190 22 174 20 140Z" style="fill:var(--bird,#FF8A3C);stroke-dasharray:var(--dash,none)" stroke="#0B0D15" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+    <g fill="none" stroke="#0B0D15" stroke-width="7" stroke-linecap="round" style="opacity:var(--wings,1)"><path d="M21 148Q41 148 41 166"/><path d="M181 146Q161 146 161 164"/></g>
+    <ellipse cx="87" cy="122" rx="5.6" ry="7" fill="#0B0D15"/><ellipse cx="151" cy="122" rx="5.6" ry="7" fill="#0B0D15"/>
+    <path d="M113 128C116 121 126 122 136 135C128 140 119 141 114 138C111 135 111 132 113 128Z" fill="#FFD34D" stroke="#0B0D15" stroke-width="5.5" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-hand" viewBox="0 0 64 88">
+    <rect x="4" y="2" width="56" height="40" rx="6"/><rect x="11" y="9" width="42" height="26" rx="2" class="dim"/>
+    <rect x="4" y="46" width="56" height="40" rx="6"/><path d="M13 62h6v-6h6v6h6v6h-6v6h-6v-6h-6z" class="fill"/><circle cx="47" cy="60" r="3.5" class="fill"/><circle cx="40" cy="69" r="3.5" class="fill"/>
+  </symbol>
+  <symbol id="i-card" viewBox="0 0 48 60">
+    <path d="M6 4h26l12 12v36a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z"/><path d="M10 11v10M17 11v10M24 11v10M31 14v7"/>
+  </symbol>
+  <symbol id="i-pc" viewBox="0 0 96 70">
+    <rect x="14" y="4" width="68" height="48" rx="5"/><path d="M4 58h88l-6 8H10z"/>
+  </symbol>
+</svg>
+<a class="skip" href="#steps">Skip to how you get it</a>
+
+<div id="soon" role="region" aria-label="Coming soon">
+  <p>Coming soon.</p>
+  <button type="button" id="soon-close" aria-label="Close this notice">&times;</button>
+</div>
+<script>(function () { var shut = history.state && history.state.shut; try { shut = shut || localStorage.getItem("birdos-soon") === "closed"; } catch (e) { /* no storage */ } document.getElementById("soon").hidden = !!shut; })();</script>
+
+<!-- One handheld, moved to whichever place shows it. -->
+<div id="keep" hidden>
+  <div class="console" id="console">
+    <div class="lid" id="lid"><div class="bezel"><div class="screen" id="screen" tabindex="0" role="application" aria-label="The handheld's screen. Arrow keys move, Enter is A, Backspace is B."></div></div><button type="button" class="up" id="up" hidden>&uarr; Buttons</button></div>
+    <div class="base" id="base" role="group" aria-label="Buttons of the handheld">
+      <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button><button type="button" data-key="r1">R</button></div>
+      <div class="dpad">
+        <button type="button" data-key="up" aria-label="Up"></button><button type="button" data-key="left" aria-label="Left"></button><button type="button" data-key="right" aria-label="Right"></button><button type="button" data-key="down" aria-label="Down"></button><i aria-hidden="true"></i>
+      </div>
+      <div class="faces">
+        <button type="button" data-key="x" class="xy">X</button><button type="button" data-key="y" class="xy">Y</button><button type="button" data-key="b" aria-label="B, back">B</button><button type="button" data-key="a" aria-label="A, open">A</button>
+      </div>
+    </div>
+    <div class="says" id="says"><p id="says-text"></p><p id="says-note"></p></div>
+    <p class="sr" id="says-sr" aria-live="polite"></p>
+  </div>
+</div>
+
+<!-- ========== Landing ========== -->
+<main id="home" class="view">
+  <section class="hero">
+    <div class="pitch">
+      <a href="#" class="logo"><img src="logo.svg" alt="birdOS" width="904" height="232"></a>
+      <h1>A handheld system built for you</h1>
+      <p class="lead">Unlike traditional operating systems, birdOS is built specifically for you. Choose your emulators, apps, and appearance before you download.</p>
+      <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
+      <p class="fine">Free and open source, for the folding Anbernic RG34XX&#8209;SP.</p>
+    </div>
+    <div class="try"><p class="tryme" aria-hidden="true">try me<svg viewBox="0 0 60 40"><path d="M4 4C26 6 44 16 46 34M46 34l-9-7M46 34l5-10"/></svg></p>
+      <div class="slot" data-slot="home"></div>
+      <p class="acts"><button type="button" class="btn quiet" id="home-dice">Another theme</button></p>
+    </div>
+  </section>
+
+  <section class="scene" id="why">
+    <h2>Why it's different</h2>
+    <div class="whys">
+      <article><h3>Only what you picked</h3><p id="why-yours">Themes, systems and apps: yours to choose, and nothing else to scroll past.</p></article>
+      <article><h3>It starts fast</h3><p>Restart to a menu you can use.</p>
+        <div class="race"><canvas id="race" width="720" height="480" aria-hidden="true"></canvas></div>
+        <p class="count"><strong id="clock" aria-live="off">0.00</strong> <span>seconds</span></p>
+        <p class="acts"><button type="button" class="btn quiet" id="restart">Watch it start</button></p>
+        <p class="fine">Measured on our own handheld. <a href="#q-speed">How</a></p></article>
+    </div>
+  </section>
+
+  <section class="scene" id="move">
+    <h2>We convert your card</h2>
+    <p>Whatever system is on it, your games and saves come along.</p>
+    <div class="cards" id="cards" aria-hidden="true">
+      <div class="card"><b id="old-card"></b></div><div class="card new"><svg><use href="#bird"/></svg></div>
+      <ul><li>Games</li><li>Saves</li><li>Favorites</li><li>Box art</li><li>Music</li></ul>
+    </div>
+    <p class="fine">It saves your whole card to your computer first. <a href="#moving">How it works</a></p>
+  </section>
+
+  <section class="scene" id="steps">
+    <h2>How you get it</h2>
+    <div class="map" aria-hidden="true">
+      <div class="phase p1"><h3>1 &middot; On this website</h3>
+        <b class="box lit">Your RG34XX&#8209;SP</b><i class="split"></i>
+        <div class="two"><b class="box">Choose a preset</b><b class="box">Build your own</b></div><i class="join"></i>
+        <b class="box lit">Your birdOS<small>Themes &middot; Systems &middot; Apps</small></b><i class="arrow"></i>
+        <b class="box">Get your code and the installer</b></div>
+      <div class="phase p2"><h3>2 &middot; Prepare your SD card</h3>
+        <div class="row"><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Power off</figcaption></figure><i class="go"></i><figure><svg class="art small"><use href="#i-card"/></svg><figcaption>Take the card out</figcaption></figure><i class="go"></i><figure><svg class="art wide"><use href="#i-pc"/></svg><figcaption>Into your computer</figcaption></figure></div></div>
+      <div class="phase p3"><h3>3 &middot; Install</h3>
+        <div class="two"><b class="box lit">Your birdOS<small>New system</small></b><b class="box warm">Your card<small>Games and saves</small></b></div><i class="join"></i>
+        <div class="box lit list"><b>birdOS Installer</b><ol><li>Finds what is on the card</li><li>Backs it up and checks the backup</li><li>Writes your birdOS</li><li>Puts your games and saves back</li></ol></div></div>
+      <div class="phase p4"><h3>4 &middot; Back to your handheld</h3>
+        <div class="row"><figure><svg class="art small"><use href="#i-card"/></svg><figcaption>Eject</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Card back in</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Play</figcaption></figure></div></div>
+    </div>
+    <ol class="words">
+      <li class="p1"><small>1 &middot; Configure</small><h3>Make it yours.</h3><p>Pick a ready-made build or choose everything yourself: theme, systems, apps and home screen. You get a short code.</p></li>
+      <li class="p2"><small>2 &middot; Prepare</small><h3>Connect your SD card.</h3><p>Turn the handheld off, take its card out and put it into your computer with a card reader.</p></li>
+      <li class="p3"><small>3 &middot; Install</small><h3>We help you switch.</h3><p>Open birdOS Installer, enter your code, look at what comes along and press one button.</p></li>
+      <li class="p4"><small>4 &middot; Play</small><h3>Welcome home.</h3><p>Put the card back into your handheld and turn it on.</p></li>
+    </ol>
+    <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
+  </section>
+
+  <section class="scene" id="news">
+    <h2>What's next</h2>
+    <div class="next">
+      <article><h3>More handhelds</h3><p>The Anbernic RG SP and RG35XXSP.</p></article>
+      <article><h3>Play on a TV</h3><p>Your games on the big screen.</p></article>
+      <article><h3>Keep the last 30 seconds</h3><p>Something good just happened? Two buttons save it as a video.</p></article>
+    </div>
+    <p class="fine"><a href="#roadmap">News and roadmap</a></p>
+  </section>
+
+  <section class="scene" id="ask">
+    <img class="quail" src="tangi.svg" alt="" width="200" height="214" loading="lazy">
+    <h2>Got a wish?</h2>
+    <p>Tell us, or get help.</p>
+    <p class="acts"><a class="btn" data-discord>Join the Discord</a></p>
+  </section>
+</main>
+
+<!-- ========== Welcome ========== -->
+<main id="setup" class="view" hidden>
+  <div class="page">
+    <h1 tabindex="-1">Set up birdOS</h1>
+    <ol class="bar four" aria-label="The four phases"><li class="p1">Configure</li><li class="p2">Prepare</li><li class="p3">Install</li><li class="p4">Play</li></ol>
+    <h2>You need</h2>
+    <ul class="needs">
+      <li><svg class="art"><use href="#i-hand"/></svg><span><b>Anbernic RG34XX&#8209;SP</b><small>The folding one. No other model yet. <a href="#q-memory">Check yours</a></small></span></li>
+      <li><svg class="art"><use href="#i-card"/></svg><span><b>A microSD card</b><small>The one in it now, or a new one of 8 GB or more</small></span></li>
+      <li><svg class="art"><use href="#i-pc"/></svg><span><b>A computer with a card reader</b><small>Windows, Mac or Linux. Set up on your phone if you like</small></span></li>
+    </ul>
+    <p class="acts"><a class="btn big" href="#make-start" id="begin">Get started</a></p>
+    <p class="acts"><a class="linkish" href="#install">I already made mine. Just install it</a></p>
+  </div>
+</main>
+
+<!-- ========== Wizard ========== -->
+<main id="make" class="view" hidden>
+  <nav class="bar" id="progressbar" aria-label="Your progress"></nav>
+  <div class="bench">
+    <div class="preview"><div class="slot" data-slot="make"></div></div>
+    <div class="panel">
+      <div id="guest" hidden></div>
+
+      <section data-step="start">
+        <h1 tabindex="-1">Where do you want to start?</h1>
+        <p class="fine">You can change everything later, on any step.</p>
+        <div class="choices" id="choices" role="group" aria-label="Builds to start from"></div>
+      </section>
+
+      <section data-step="look">
+        <h1 tabindex="-1">How should it look?</h1>
+        <div class="looks" id="looks" tabindex="-1">
+          <div class="find" id="find" hidden>
+            <input type="search" id="look-find" placeholder="Try rain or pinball" aria-label="Find a theme" autocomplete="off">
+            <div class="chips" id="look-tags" role="group" aria-label="Show only"></div>
+          </div>
+          <div class="tiles" id="look-tiles" role="group" aria-label="Themes"></div>
+          <p class="acts"><button type="button" class="btn quiet" id="look-more"></button><button type="button" class="btn quiet" id="dice">Surprise me</button></p>
+        </div>
+      </section>
+
+      <section data-step="games">
+        <h1 tabindex="-1">What should it play?</h1>
+        <p class="count"><strong id="count"></strong> <span>systems</span></p>
+        <p class="fine">The right emulator is picked for each. No games are included. RetroAchievements also work without Wi-Fi: add the Achievements app on the next step.</p>
+        <h2>Extras you choose</h2>
+        <div id="extras"></div>
+        <h2>Comes with every card</h2>
+        <div id="always"></div>
+        <p class="fine"><a href="#systems">All systems and their folders</a></p>
+      </section>
+
+      <section data-step="apps">
+        <h1 tabindex="-1">Any apps?</h1>
+        <p class="fine">Add or remove them later on the handheld, too.</p>
+        <p class="warn" id="app-warn" role="status"></p>
+        <div id="app-groups"></div>
+      </section>
+
+      <section data-step="prefs">
+        <h1 tabindex="-1">How do you like it?</h1>
+        <div id="home-screen">
+          <h2>Home screen</h2>
+          <p class="fine">Drag or use the arrows.</p>
+          <ol id="tiles"></ol>
+          <p class="acts"><button type="button" class="btn quiet" id="tiles-reset">Reset</button></p>
+        </div>
+        <div id="language">
+          <h2>Language</h2>
+          <div class="choices" id="tongues" role="group" aria-label="Language"></div>
+        </div>
+      </section>
+
+      <section data-step="review">
+        <h1 tabindex="-1" id="build-title">Yours</h1>
+        <canvas id="poster" width="1200" height="1500" role="img"></canvas>
+        <dl id="what-list"></dl>
+        <p class="name"><input id="build-name" type="text" maxlength="24" autocomplete="off" placeholder="Name your device (optional)" aria-label="Name your device (optional)"></p>
+        <p><label for="card-size">Your card</label> <select id="card-size"><option value="8">8 GB</option><option value="16">16 GB</option><option value="32" selected>32 GB</option><option value="64">64 GB</option><option value="128">128 GB or more</option></select> <span id="room" aria-live="polite"></span></p>
+        <p class="warn" id="build-warn" role="status"></p>
+        <p class="acts" id="review-acts"></p>
+        <p id="link-row" hidden><label for="share-link">Your link</label> <input id="share-link" type="text" readonly></p>
+      </section>
+
+      <section data-step="ready">
+        <h1 tabindex="-1">Your birdOS is ready</h1>
+        <p id="ready-says"></p>
+        <div id="ticket"></div>
+        <p class="acts" id="build-acts"></p>
+        <progress id="progress" max="1" value="0" aria-label="Making your card" hidden></progress>
+        <p class="fine" id="build-fine"></p>
+      </section>
+
+      <p class="turn" id="turn"><a class="btn quiet" id="prev">Back</a><a class="btn" id="next">Continue</a></p>
+      <p class="skipline" id="skipline" hidden><a href="#make-review">Skip to the summary</a></p>
+    </div>
+  </div>
+</main>
+
+<!-- ========== Installation guide ========== -->
+<main id="install" class="view" hidden>
+  <nav class="bar" id="install-bar" aria-label="Your progress"></nav>
+  <div class="page">
+    <div id="install-pick">
+      <h1 tabindex="-1">How do you want to install it?</h1>
+      <div class="choices">
+        <a class="choice" href="#install-keep-1"><b>Keep my games and saves</b><span>The card in your handheld now becomes birdOS</span></a>
+        <a class="choice" href="#install-fresh-1"><b>Start fresh</b><span>A new or spare card</span></a>
+      </div>
+      <p class="fine">Either way your handheld itself is not changed.</p>
+    </div>
+    <div id="install-step" hidden>
+      <div id="install-art" aria-hidden="true"></div>
+      <p class="fine" id="install-n"></p>
+      <h1 tabindex="-1" id="install-title"></h1>
+      <div id="install-text"></div>
+    </div>
+    <p class="turn"><a class="btn quiet" id="install-prev">Back</a><a class="btn" id="install-next">Continue</a></p>
+    <p class="fine help"><a href="#help">Something not as described? Help</a></p>
+  </div>
+</main>
+
+<main id="read" hidden>
+  <p class="back"><a href="#" id="back">Back</a></p>
+
+<article data-page="features" hidden>
+  <h1>What it does</h1>
+  <h2>Playing</h2>
+  <ul><li><strong>Stop in mid-game.</strong> Hold Power for a second. The next start goes on from there.</li>
+  <li><strong>One menu inside every game.</strong> Save, load, a guide, notes and settings, always in the same place.</li>
+  <li><strong>Find a game by name,</strong> or let a button pick one for you.</li>
+  <li><strong>Two handhelds, one game.</strong> Linked over Wi-Fi, without a router or an account.</li>
+  <li><strong>Your way for each game.</strong> Press Start on it to choose its emulator and power mode.</li></ul>
+  <h2>Sharing it</h2>
+  <ul><li><strong>Seven players and a guest.</strong> Each has their own saves and favorites.</li>
+  <li><strong>A lock for children.</strong> Only play, or only the games you picked.</li></ul>
+  <h2>Looking after things</h2>
+  <ul><li><strong>Saves you can trust.</strong> A save is written completely or not at all, so a power cut should not cost you one.</li>
+  <li><strong>A kinder battery.</strong> Stop charging at 80 percent, or run from the cable alone.</li>
+  <li><strong>Updates without starting over.</strong> You can go back until you keep the new version. <a href="#q-update">How updating works</a></li>
+  <li><strong>A second card.</strong> Its games join the menu.</li></ul>
+  <h2>Making it yours</h2>
+  <ul><li><strong>Your own picture</strong> behind the menu, which can take its colors from it.</li>
+  <li><strong>Sounds and a screensaver,</strong> off until you want them.</li></ul>
+</article>
+
+<article data-page="systems" hidden>
+  <h1>Systems</h1>
+  <p>No games are included. Press a name to see where its games go.</p>
+  <p><input type="search" id="sys-find" placeholder="Find a system" aria-label="Find a system" autocomplete="off"></p>
+  <p id="sys-count" aria-live="polite"></p>
+  <div id="sys-list"></div>
+  <p>Music goes in MEDIA/LISTEN, videos in MEDIA/WATCH, books in MEDIA/READ and extra BIOS files in ROMS/bios.</p>
+</article>
+
+<article data-page="moving" hidden>
+  <h1>We convert your card</h1>
+  <p>Whatever system is on your card, birdOS Installer turns it into birdOS. It runs on Windows, Mac and Linux.</p>
+  <ol><li><h2>Look</h2><p>It tells you what is on the card and what will come along. Nothing has changed yet.</p></li>
+  <li><h2>Back up</h2><p>It saves everything on the card into one file on your computer, then reads that whole file back to be sure. That needs as much free space as the card holds.</p></li>
+  <li><h2>Install</h2><p>Only then does it write birdOS with your games and saves, check the card and eject it.</p></li></ol>
+  <h2>It reads cards from</h2><p>muOS, Knulli, ROCKNIX, Anbernic's own system, another birdOS card, and any card with games in folders.</p>
+  <h2>What comes along</h2>
+  <ul><li>Games, with folders, box art and manuals</li><li>Saves from inside your games, where the same emulator is used</li><li>Favorites and collections</li><li>BIOS files and screenshots</li><li>Music, books, films and photos</li></ul>
+  <p>Save states, themes and settings stay in the backup. A list tells you about every file that stayed behind and why. Games on a second card are not touched.</p>
+  <h2>Changed your mind?</h2><p>Open the installer with the same card and press <strong>Go back to my old system</strong>.</p>
+  <p class="acts"><a class="btn" href="#install">Show me the steps</a></p>
+</article>
+
+<article data-page="licenses" hidden>
+  <h1 id="licenses-title">Themes on this page</h1>
+  <div id="licenses-in"></div>
+</article>
+
+<article data-page="roadmap" hidden>
+  <h1>News and roadmap</h1>
+  <h2>A patched game becomes a game of its own</h2>
+  <p><time datetime="2026-12-25">25 December 2026</time></p>
+  <p>Put a fan translation or a hack beside its game and you get a second game, with saves of its own. The original is only read, never changed. Tested on a computer, not on a console yet.</p>
+  <h2>In development</h2>
+  <ul><li><strong>Picture and sound on a TV.</strong> Written. It still has to prove itself on real screens.</li>
+  <li><strong>The last 30 seconds as a video.</strong> Two buttons keep it.</li>
+  <li><strong>Deep sleep.</strong> Close the lid today, go on days later.</li>
+  <li><strong>An even faster start.</strong> The first half second is where we look now.</li></ul>
+  <h2>Later</h2>
+  <ul><li><strong>More handhelds:</strong> the Anbernic RG SP and RG35XXSP.</li>
+  <li><strong>More languages.</strong> German, French, Italian, Japanese, Korean, Russian and Chinese are drafted. Each waits for somebody who reads it. <a data-discord>Is that you?</a></li>
+  <li><strong>Moving cards from any system to any other.</strong></li>
+  <li><strong>Every RG34XX-SP tried:</strong> 1 GB, 512 MB and the newer screen too.</li>
+  <li><strong>Longer play on one charge.</strong></li></ul>
+  <p>Not planned: anything that slows down the menu.</p>
+  <p class="acts"><a class="btn" data-discord>Ask for something</a><a class="btn quiet" data-form="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml">Ask on GitHub</a></p>
+</article>
+
+<article data-page="about" hidden>
+  <h1>Good to know</h1>
+  <h2>Will it run on mine?</h2><p>On the folding RG34XX-SP, and on nothing else. <a href="#q-memory">Memory sizes and screens</a></p>
+  <h2>Is it free?</h2><p>Free and open source, by an independent project that doesn't belong to Anbernic. <a href="https://github.com/danielbuva/birdOS">Read the code</a> or <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">the license</a>.</p>
+  <h2>What happens to my old system?</h2><p>Nothing on the console changes, so your old system still starts from its card. The installer also saves your whole card to your computer before it writes.</p>
+  <h2>When is it out?</h2><p>Soon. We say it on the <a data-discord>Discord</a>, and in the <a href="https://github.com/danielbuva/birdOS/releases.atom">release feed</a>.</p>
+  <h2>What is in it from others?</h2><p>It is built on <a href="https://rocknix.org">ROCKNIX</a>. For Nintendo DS you can add your own DraStic, by Exophase. It is not included. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
+  <h2>Art in the themes</h2><ul id="credits"></ul><p><a href="#licenses">Licenses and source of each theme</a></p>
+</article>
+
+<article data-page="help" hidden>
+  <h1>Help</h1>
+  <h2>Before you start</h2>
+  <ul class="list"><li><a href="#q-memory">Will it run on my console?</a></li><li><a href="#moving">Bring my games</a></li><li><a href="#q-back">Go back to my old system</a></li><li><a href="#systems">Which systems, and where games go</a></li><li><a href="#q-experimental">What we have tried</a></li></ul>
+  <h2>Installing</h2>
+  <ul class="list"><li><a href="#install">Put it on a card</a></li><li><a href="#q-write">Writing the card failed</a></li><li><a href="#q-drive">There is no BIRD-DATA drive</a></li><li><a href="#q-start">The console doesn't start</a></li><li><a href="#q-files">"Could not open its files"</a></li><li><a href="#q-blue">The screen is plain blue</a></li><li><a href="#q-games">My games don't show up</a></li></ul>
+  <h2>Using it</h2>
+  <ul class="list"><li><a href="#q-change">Add or remove something later</a></li><li><a href="#q-looks">Switch the theme</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-drastic">Add DraStic</a></li><li><a href="#q-undo">Go back to the old version</a></li><li><a href="#q-worked">It worked before and now it doesn't</a></li></ul>
+  <p class="acts"><a class="btn" data-discord>Ask on the Discord</a><a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
+</article>
+
+<article data-page="q-memory" hidden>
+  <p><a href="#help">Help</a></p><h1>Will it run on my console?</h1>
+  <p>Only on the folding Anbernic RG34XX-SP. Not on the RG34XX or any other handheld.</p>
+  <h2>Which memory size do you have?</h2><p>It is on the box or the shop listing.</p>
+  <ul><li><strong>2 GB:</strong> yes. This is the one we play on.</li><li><strong>1 GB or 512 MB:</strong> it is built for these too, but we have none to play on. Be one of the first and tell us how it goes.</li></ul>
+  <h2>The newer screen</h2><p>Some newer consoles have a different screen, which we haven't tried. If yours stays black, put your old card back: nothing on the console has changed. <a data-discord>Tell us</a> and you help us get it right.</p>
+</article>
+<article data-page="q-back" hidden>
+  <p><a href="#help">Help</a></p><h1>Can I go back to my old system?</h1>
+  <p>Yes. Only the card changes, never the console.</p>
+  <ul><li><strong>You used a second card:</strong> put your old one back.</li><li><strong>You used the installer on your only card:</strong> open it again with that card and press Go back to my old system. It uses the backup file it made.</li><li><strong>You deleted the backup file:</strong> write your old system to the card again.</li></ul>
+</article>
+<article data-page="q-experimental" hidden>
+  <p><a href="#help">Help</a></p><h1>What does experimental mean?</h1>
+  <p id="exp-counts"></p>
+  <p>Experimental means that it has hardly been used on a real console, or not at all. So far it has at most been tried on a computer. <span data-out hidden>Please try it.</span> Every report, good or bad, helps, and when enough people say it runs well it isn't experimental any more.</p>
+  <div id="exp-lists"></div>
+  <p>Your saves are looked after in the same way as everywhere else. If something doesn't work, leave it out or switch it off again.</p>
+  <p><a data-discord>Tell us how it went</a> <a data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report on GitHub</a></p>
+</article>
+<article data-page="q-speed" hidden>
+  <p><a href="#help">Help</a></p><h1>How we measured</h1>
+  <p>On our own RG34XX-SP consoles with 2 GB, with timers inside the system and not with a camera.</p>
+  <ul><li><strong>Restart to menu: 0.97 seconds.</strong> The middle of six restarts, from the chip starting its clock until the menu takes a button. A start from switched off takes longer.</li>
+  <li><strong>Leaving a Game Boy game: 0.11 seconds.</strong> The middle of six, from the game closing to the menu.</li>
+  <li><strong>Button to picture: 23 milliseconds.</strong> The middle of 11 presses in a SNES game and 20 in a Mega Drive game, until the picture on the panel changes. Bigger consoles take longer.</li></ul>
+  <p>Yours can differ with your card and games. </p>
+  <h2>Next to other systems</h2>
+  <div id="film"></div>
+</article>
+<article data-page="q-write" hidden>
+  <p><a href="#help">Help</a></p><h1>Writing the card failed</h1>
+  <p>Or the card isn't listed. Close other programs that use the card, put it in again, and try the installer again. Check that the reader shows the card. If it still fails, try another card.</p>
+</article>
+<article data-page="q-drive" hidden>
+  <p><a href="#help">Help</a></p><h1>There is no BIRD-DATA drive</h1>
+  <p>Choose Quit, then Shutdown before you take the card out of the console. Put it in the computer again. Don't accept an offer to format or repair it. If it still isn't there, try another reader.</p>
+</article>
+<article data-page="q-start" hidden>
+  <p><a href="#help">Help</a></p><h1>The console doesn't start</h1>
+  <p>Check that the card is in slot TF1. A card you have only just made can simply be written again.</p>
+  
+  <p>If the screen stays black, see <a href="#q-memory">Will it run on my console?</a></p>
+</article>
+<article data-page="q-games" hidden>
+  <p><a href="#help">Help</a></p><h1>My games don't show up</h1>
+  <p>Check that each game is in <a href="#systems">its system's folder</a> under ROMS, and that any BIOS files are in ROMS/bios. Wait a minute, then choose Quit, then Restart.</p>
+  <p>Arcade, PSP, Nintendo DS, ports and ScummVM only play if they are in your build. <a href="#q-change">Add it later</a></p>
+</article>
+<article data-page="q-files" hidden>
+  <p><a href="#help">Help</a></p><h1>"THE SYSTEM COULD NOT OPEN ITS FILES"</h1>
+  <p>Older builds say "BIRDOS COULD NOT OPEN ITS FILES".</p>
+  <p>The menu started, but it couldn't read the rest of itself from the card. It switches off by itself.</p>
+  <ol><li>Turn it on again. If the menu works now, you are done.</li>
+  <li>If the message comes back, turn it on while holding L2 and R2. If you updated and haven't kept the new version yet, it offers the previous one: press A to go back.</li>
+  <li>If the screen turns plain blue instead, <a href="#q-blue">copy your saves off with a USB cable</a>.</li>
+  <li>With your saves safe, <a href="#install">make the card again</a> and <a href="#q-change">copy your things back</a>.</li></ol>
+  <p>Does it keep happening? The card may be worn out. Try another one, or <a data-discord>ask us</a>.</p>
+</article>
+<article data-page="q-blue" hidden>
+  <p><a href="#help">Help</a></p><h1>The screen is plain blue</h1>
+  <p>The console is waiting for a computer. It now works as a card reader, so you can copy your saves off without taking the card out.</p>
+  <ol><li>Connect it to your computer with a USB cable that carries data. Some only charge.</li>
+  <li>Open the drive called <strong>BIRD-DATA</strong>. Copy its <strong>Saves</strong> and <strong>States</strong> folders to your computer, and anything else you want to keep.</li>
+  <li>Say no if the computer offers to repair or format. Leave the drive called BIRD alone.</li>
+  <li>Eject the drives before you pull the cable.</li></ol>
+  <p>You get this screen when you hold L2 and R2 while turning on and there is no earlier version to go back to, or when you choose the computer there. If nobody answers its question for a minute, it turns blue too. Then turn it off and hold them again.</p>
+</article>
+<article data-page="q-update" hidden>
+  <p><a href="#help">Help</a></p><h1>How do I update?</h1>
+  <p>On the handheld, open Manage &gt; Software &gt; Updates. Nothing is erased: games, saves, settings and what you picked stay.</p>
+  <h2>Before you start</h2>
+  <ul><li><strong>Battery:</strong> at least 30 percent, or 20 while charging.</li>
+  <li><strong>Free space:</strong> roughly 1 GB on the card, more with everything on it. If there is too little, the handheld says how much to free up and changes nothing.</li></ul>
+  <h2>Install it</h2>
+  <ol><li>Open Updates. With Wi-Fi, press A and it looks for a new version. Without Wi-Fi, <a href="#update-file">copy the file yourself</a> first.</li>
+  <li>It shows the version. Press A to install. Don't turn it off while it says so. It restarts by itself.</li>
+  <li>Try your games. Then open Updates again. It asks "Keep this new version?"</li>
+  <li>Press <strong>A to keep it</strong>. To go back, press <strong>B, then A</strong>.</li></ol>
+  <p>Keeping it deletes the old version, and frees its space. After that you can't go back.</p>
+  <p>Over Wi-Fi, the themes on your card come along by themselves.</p>
+  <h2 id="update-file">Without Wi-Fi</h2>
+  <p>Get these files. They are not the card file.</p>
+  <ul class="files" id="update-files"></ul>
+  <p><select id="add-theme" aria-label="Add a theme on your card"></select></p>
+  <ol>
+  <li>On the handheld choose Quit, then Shutdown. Put the card in the computer. If it asks to repair or format, say no.</li>
+  <li>Copy all of them to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
+  <li>Start the handheld and open Updates.</li></ol>
+  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If a theme is missing afterwards, copy its file there and open Updates again. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
+</article>
+<article data-page="q-drastic" hidden>
+  <p><a href="#help">Help</a></p><h1>Add DraStic</h1>
+  <p>Nintendo DS games need DraStic, which is not included.</p>
+  <p>If you have your own copy, make a folder named <code>DraStic</code> on the BIRD-DATA drive, next to <code>ROMS</code>, and copy everything of your DraStic into it. The <code>drastic</code> program and its <code>system</code> folder sit directly inside.</p>
+  <p>It has to be version 2.5.2.2 for 64-bit Linux. Your copy stays as it is, and updates leave it alone.</p>
+</article>
+<article data-page="q-undo" hidden>
+  <p><a href="#help">Help</a></p><h1>An update failed, or you want the old version back</h1>
+  <p>You can go back as long as you haven't kept the new version. Saves and settings stay.</p>
+  <ul><li><strong>It starts:</strong> open Manage &gt; Software &gt; Updates. Press B, then A.</li>
+  <li><strong>It doesn't start:</strong> hold L2 and R2 while turning it on. It shows the previous version. Press A to go back.</li>
+  <li><strong>The screen is plain blue:</strong> there is most likely no previous version to go back to. <a href="#q-blue">Copy your saves off with a USB cable</a>, then <a href="#install">make a new card</a>.</li>
+  <li><strong>Nothing happens at all:</strong> L2 and R2 need a system that gets far enough to read them. Take the card out, copy BIRD-DATA on a computer and make a new card.</li></ul>
+  <p>Once you have kept the new version the old one is deleted. L2 and R2 can't bring it back then.</p>
+</article>
+<article data-page="q-change" hidden>
+  <p><a href="#help">Help</a></p><h1>Add or remove something later</h1>
+  <p>Do it on the handheld, over Wi-Fi: Manage &gt; Software &gt; Applications &gt; App store.</p>
+  <p>Apps, themes and the extras from Games and books are all there. Your games and saves stay when you remove something. Languages are under Manage &gt; System &gt; Language, and your home screen under Manage &gt; Appearance &gt; Home tiles.</p>
+  <h2>Without Wi-Fi</h2><p>You can make the card again.</p>
+  <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, with your games and saves, to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a data-discord>ask for help</a> first.</li>
+  <li>Open the link you kept, or <a href="#make-review">put your build together again</a>.</li>
+  <li><a href="#install">Install it on the card</a>. Start it once, then Quit and Shutdown.</li>
+  <li>Copy the ROMS, MEDIA, Saves and States folders back to BIRD-DATA. Not the Bird folder: it holds the new card's choices. Then set your settings and favorites again.</li></ol>
+</article>
+<article data-page="q-looks" hidden>
+  <p><a href="#help">Help</a></p><h1>Switching the theme</h1>
+  <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick one.</p>
+  <p>To go back, choose the one you are using: it asks "Go back to the birdOS menu?" To get another one, see <a href="#q-change">Add or remove something later</a>.</p>
+  <p>If a theme hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the original menu. Then <a data-discord>tell us which one</a>.</p>
+</article>
+<article data-page="q-worked" hidden>
+  <p><a href="#help">Help</a></p><h1>It worked before and now it doesn't start</h1>
+  <ol><li>First copy your games and saves off the BIRD-DATA drive. Say no to repair or format. If the drive can't be read, stop and <a data-discord>ask for help</a>.</li>
+  <li>If it began after an update or after switching the theme, hold L2 and R2 while it starts, and go back. After an update that works only until you <a href="#q-undo">keep the new version</a>.</li>
+  <li>If the screen is plain blue, <a href="#q-blue">a USB cable gets your saves off</a>.</li>
+  <li>Only then <a href="#install">make the card again</a> and <a href="#q-change">copy your games and saves back</a>.</li></ol>
+</article>
+</main>
+
+<footer>
+  <p><a href="#features">What it does</a> <a href="#help">Help</a> <a href="#about">Good to know</a> <a href="https://github.com/danielbuva/birdOS">Source</a></p>
+  <p>Free and open source. Not made by Anbernic. No games are included.</p>
+</footer>
+<noscript><p class="fine">Trying it here needs JavaScript.</p></noscript>
+<script src="plans.js"></script>
+<script src="compose.js"></script>
+<script src="menu.js"></script>
+<script src="live.js"></script>
+<script src="screen.js"></script>
+<script src="build.js"></script>
+<script src="code.js"></script>
+<script src="next.js"></script>
+</body>
+</html>

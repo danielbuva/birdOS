@@ -15,6 +15,7 @@
  *   LOOK_PICTURES          1: the look shows game pictures itself
  *                          2: and reads them itself too, with look_read_picture
  *   LOOK_MOVES             1: look_move says what the D-pad, L1 and R1 do (a grid)
+ *   LOOK_STICK             1: look_stick reads the left stick
  *   LOOK_DRAWS             whether the look has the screen now, for a look that
  *                          leaves it to the plain menu at times (look_frame 0)
  */
@@ -44,6 +45,12 @@ static void look_service(void);
 /* A press, before the menu moves (not in search or the Start page). 1: it moves
  * *steps rows in *direction, none if *steps is 0. 0: the menu's own meaning. */
 static int look_move(u32 code, int *direction, u32 *steps);
+#endif
+#ifdef LOOK_STICK
+struct input_event;
+/* An event that is no key, so a stick's axis or the end of a report. 1: it
+ * changed the menu's place. */
+static int look_stick(const struct input_event *event);
 #endif
 #else
 #define LOOK(...)

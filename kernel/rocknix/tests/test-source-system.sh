@@ -232,6 +232,9 @@ EOF
 grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
 ! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
+# A PLL that nobody uses is off, and never locks: the wait has to be skipped.
+grep -Fq 'recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	if (!clk_hw_is_enabled(&pll->common->hw))' "$dir/h700-pll-idle.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
