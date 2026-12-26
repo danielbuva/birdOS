@@ -11,7 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 
-CORES = ("gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx")
+CORES = ("gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx", "beetle_pce_fast")
 
 
 def digest(path):
@@ -160,6 +160,8 @@ def build_side(repo, ref, out, cache, jobs, selected=CORES):
                             "GIT_VERSION=" + revision[:10]]
                     if core in ("gambatte", "genesis_plus_gx"):
                         run(make + ["-f", "Makefile.libretro"], src, env, log)
+                    elif core == "beetle_pce_fast":
+                        run(["make", f"-j{jobs}", "platform=unix", "GIT_VERSION=" + revision[:7]], src, env, log)
                     elif core in ("nestopia", "snes9x"):
                         run(make + ["-C", "libretro"], src, env, log)
                     else:
@@ -168,7 +170,8 @@ def build_side(repo, ref, out, cache, jobs, selected=CORES):
                             src, env, log)
                         run(["cmake", "--build", "build", "--target", "mgba_libretro",
                              "--parallel", str(jobs)], src, env, log)
-                    matches = list(src.rglob(core + "_libretro.so"))
+                    output = "mednafen_pce_fast" if core == "beetle_pce_fast" else core
+                    matches = list(src.rglob(output + "_libretro.so"))
                     if len(matches) != 1:
                         raise RuntimeError("expected exactly one output: " + str(matches))
                     dst = out / (core + "_libretro.so")
