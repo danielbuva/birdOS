@@ -131,9 +131,19 @@ static struct day *day_of(int date)
 
 static struct title *title_of(const char *path)
 {
-    for (size_t i = 0; i < totals.titles.n; i++)
-        if (!strcmp(totals.titles.at[i].path, path))
-            return &totals.titles.at[i];
+#ifdef PLAYTIME_SCREEN
+    size_t *slot = title_slot(path);
+    if (slot) {
+        if (*slot)
+            return &totals.titles.at[*slot - 1];
+        *slot = totals.titles.n + 1;
+    } else
+#endif
+    {
+        for (size_t i = 0; i < totals.titles.n; i++)
+            if (!strcmp(totals.titles.at[i].path, path))
+                return &totals.titles.at[i];
+    }
     PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0, 0 }));
     return &totals.titles.at[totals.titles.n - 1];
 }

@@ -6,6 +6,7 @@
 #define PLAYTIME_LIBRARY
 #define PLAYTIME_SCREEN
 #include "bird-lock.h"
+static size_t *title_slot(const char *path);
 #include "playtime.c"
 #include "code.h"
 #include "past.h"
@@ -13,6 +14,39 @@
 #include "png.h"
 
 #define MEDIA "/storage/media"
+
+/* A long history can have two lines per title. Keep their positions during
+ * the count, so the next line doesn't have to scan every earlier title.
+ * Indices survive a move of the array. Zero means the slot is unused. */
+static size_t *positions, room;
+
+static size_t *find_slot(const char *path)
+{
+    size_t i = art_hash(path) & (room - 1);
+    while (positions[i] && strcmp(totals.titles.at[positions[i] - 1].path, path))
+        i = (i + 1) & (room - 1);
+    return &positions[i];
+}
+
+static size_t *title_slot(const char *path)
+{
+    if (totals.titles.n < 32)
+        return NULL;
+    if (totals.titles.n >= room / 2) {
+        size_t capacity = 128;
+        while (totals.titles.n >= capacity / 2)
+            capacity *= 2;
+        size_t *more = calloc(capacity, sizeof(*more));
+        if (!more)
+            return NULL;                /* use the ordinary search */
+        free(positions);
+        positions = more;
+        room = capacity;
+        for (size_t i = 0; i < totals.titles.n; i++)
+            *find_slot(totals.titles.at[i].path) = i + 1;
+    }
+    return find_slot(path);
+}
 
 static void duration(char *out, size_t size, long seconds)
 {
@@ -693,7 +727,11 @@ int main(int argc, char **argv)
     }
     kit_page(limit_screen ? "SCREEN LIMITS" : "PLAYTIME");
     kit_show();
-    if (collect()) {
+    bool counted = collect();
+    free(positions);
+    positions = NULL;
+    room = 0;
+    if (counted) {
         if (limit_screen)
             show_limits();
         else

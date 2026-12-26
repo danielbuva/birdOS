@@ -62,9 +62,13 @@ with tempfile.TemporaryDirectory() as folder:
     for new in (state, arts, media, folder / "players"):
         new.mkdir()
     art(arts)
-    # More than a screen of titles, with no dates on these earlier sessions.
-    (state / "playtime-totals").write_text("bird-playtime 1\n" + "".join(
-        f"t {i * 60} 1 0 /storage/roms/GB/Test {i}.gb\n" for i in range(1, 10)))
+    # A long history grows the table several times. The repeated title near
+    # the end must still find its first row and replace the large duration.
+    (state / "playtime-totals").write_text(
+        "bird-playtime 1\nt 9999 1 0 /storage/roms/GB/Test 1.gb\n" +
+        "".join(f"t 1 1 0 /storage/roms/GB/Entry {i}.gb\nf {NOON} /storage/roms/GB/Entry {i}.gb\n"
+                for i in range(1000)) +
+        "".join(f"t {i * 60} 1 0 /storage/roms/GB/Test {i}.gb\n" for i in range(1, 10)))
     (state / "play-log").write_text(
         f"\ng aaaaaaaa 0 {NOON} {GAME}\n\ne aaaaaaaa 600 {NOON + 600} 0\n")
     (folder / "players/names").write_text("1\tAL/EX\tplayer\n")
