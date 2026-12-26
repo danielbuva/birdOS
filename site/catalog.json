@@ -2056,6 +2056,18 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-screen-brightnessstep",
+    "name": "Bright step",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-volumestep",
+    "name": "Volume step",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-screen-sound",
     "name": "Menu sound",
     "root": "manage",
