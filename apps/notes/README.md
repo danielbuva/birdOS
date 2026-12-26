@@ -3,7 +3,7 @@
 Notes pinned to a game, opened from the in-game menu: a password, where a key
 was, what to do next. State: tested on a computer. In no build, on no unit.
 
-- Write them with the pad's keyboard, or send one from a phone: the handheld
+- Write them with the pad's keyboard, or send them from a phone, one after another with one scan: the handheld
   shows a code, the phone opens a page, what is typed there is encrypted with
   that code ([TRANSFER](../../docs/TRANSFER.md#wi-fi-for-a-job)). Wi-Fi goes
   off again afterwards.
