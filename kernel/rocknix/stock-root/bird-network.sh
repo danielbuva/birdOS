@@ -286,7 +286,7 @@ forget_failed_logins() {
 }
 
 wifi_still_asked() {
-	[ -e "$FLAG" ] && [ ! -e "$UNWANTED" ]
+	[ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] && ! link_alone
 }
 
 recover_automatic_wifi() {
@@ -402,8 +402,7 @@ wifi_settle_kept() {
 wifi_start() {
 	local automatic= status=0
 	network_turn
-	# A power cut can leave both marks: off wins.
-	if [ "${1:-}" = kept ] && { [ ! -e "$WANTED" ] || [ -e "$UNWANTED" ]; }; then
+	if [ "${1:-}" = kept ] && { ! wifi_kept || link_alone; }; then
 		network_turn_over
 		return 0
 	fi
@@ -416,7 +415,7 @@ wifi_start() {
 	wifi_stack_ready "$automatic" || status=$?
 	network_turn_over
 	# A stop that would not wait any longer has run past us.
-	if [ "${1:-}" = kept ] && [ ! -e "$WANTED" ]; then
+	if [ "${1:-}" = kept ] && ! wifi_kept; then
 		"$BASH" "$0" stop force
 	elif [ "${1:-}" = kept ] && [ "$status" -eq 0 ]; then
 		wifi_settle_kept
@@ -656,8 +655,28 @@ mark_held() {
 		printf '%s\n' 'Bird network step=held-mark status=1'
 }
 
+# A background job still uses the radio. "stop job" takes its state away.
+job_runs() {
+	[ -e "${HELD%/*}/state" ] && ! flock -n "${HELD%/*}/keeper" true
+}
+
 # Turned off by hand. Then leaving the page does not switch Wi-Fi back on.
 UNWANTED=${WANTED%-on}-off
+# A power cut while it is turned off can leave both files: that is off.
+wifi_kept() { [ -e "$WANTED" ] && [ ! -e "$UNWANTED" ]; }
+
+# Two handhelds are linked directly (bird-link.sh), and NetworkManager would
+# take the radio from them. Its "lan" is an ordinary network.
+link_alone() { [ -d "${FLAG%/*}/netplay" ] && [ ! -e "${FLAG%/*}/netplay/lan" ]; }
+
+# A start that ends while the handheld sleeps leaves the radio blocked. The
+# files are bird-wifi-rest.h's.
+rest_radio() {
+	(
+		flock 9
+		[ ! -e "${FLAG%/*}/wifi-resting" ] || "$RFKILL_PROGRAM" block wifi
+	) 9>"${FLAG%/*}/wifi-rest.lock"
+}
 
 # One at a time: whoever brings the radio up, takes it down or power cycles
 # the chip holds this until it has asked for the last service. bird-link.sh
@@ -946,6 +965,10 @@ case "${1:-}" in
 			printf 'Bird network request readiness=offline mode=start status=69 reason=off\n'
 			exit 69
 		fi
+		if [ "$START_MODE" = start ] && link_alone; then
+			printf 'Bird network request readiness=offline mode=start status=69 reason=link\n'
+			exit 69
+		fi
 		mark_held
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
@@ -1041,6 +1064,13 @@ case "${1:-}" in
 				"$WIFI_DEV" managed yes || NM_MANAGED_STATUS=$?
 			printf 'Bird network step=nmcli-device-managed status=%s\n' \
 				"$NM_MANAGED_STATUS"
+		fi
+		rest_radio
+		# "off" waits 3 s for its turn and may have run past us.
+		if [ "$START_MODE" = start ] && [ -e "$UNWANTED" ]; then
+			BIRD_NETWORK_TURN=held "$BASH" "$0" stop force
+			printf 'Bird network request readiness=offline mode=start status=69 reason=off\n'
+			exit 69
 		fi
 		# All asked for. Waiting for the network holds nobody up.
 		network_turn_over
@@ -1223,6 +1253,7 @@ case "${1:-}" in
 		if [ "${2:-}" != job ]; then
 			rm -f "$HELD"
 		elif [ -e "$HELD" ]; then
+			rm -f "${HELD%/*}/state"
 			printf '%s\n' 'Bird network release kept=held'
 			exit 0
 		fi
@@ -1234,7 +1265,8 @@ case "${1:-}" in
 			[ ! -e "$WANTED" ] && wifi_connected; then
 			wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
 		fi
-		if [ "${2:-}" != force ] && [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
+		if [ "${2:-}" != force ] && [ -e "$FLAG" ] &&
+			{ [ -e "$WANTED" ] || { [ "${2:-}" != job ] && job_runs; }; }; then
 			wifi_release_kept
 			exit 0
 		fi

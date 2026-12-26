@@ -40,8 +40,22 @@ static void px_look_from(float x, float y, float z, float yaw, float pitch) {
     px_cam.sin = px_sin(yaw), px_cam.cos = px_sin(yaw + 1.5707963f);
 }
 
+/* The farthest thing drawn in each square of 8 x 8 dots (its 1/z, so the
+ * least of them), so that a face wholly behind what is there is left out before
+ * any of its dots are looked at. It is brought up to date only when asked and
+ * something was drawn there since; until then it says farther than it is, which
+ * leaves a face in and never out. */
+#define PX_COLS (PX_W / 8)
+static float px_far_of[PX_COLS * (PX_H / 8)];
+static u8 px_stale[PX_COLS * (PX_H / 8)];
+static void px_clear_near(void) {
+    for (u32 i = 0U; i < PX_W * PX_H; i++) px_near_of[i] = 0.0f;
+    for (u32 i = 0U; i < PX_COLS * (PX_H / 8); i++) px_far_of[i] = 0.0f, px_stale[i] = 0U;
+}
+
 static void px_clear(void) {
-    for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = px_haze, px_near_of[i] = 0.0f;
+    for (u32 i = 0U; i < PX_W * PX_H; i++) px_screen[i] = px_haze;
+    px_clear_near();
 }
 
 /* The shop with its lights off, and on the way up: lift 0 is dark, 256 lit.
@@ -157,51 +171,107 @@ static void px_triangle(const struct px_vert *a, const struct px_vert *b, const 
     }
 }
 
+static float px_farthest(int tile) {
+    const float *at = px_near_of + tile / PX_COLS * 8 * PX_W + tile % PX_COLS * 8;
+    px_f4 least;
+    __builtin_memcpy_inline(&least, at, sizeof(least));
+    for (int y = 0; y < 8; y++, at += PX_W)
+        for (int x = 0; x < 8; x += 4) {
+            px_f4 v;
+            __builtin_memcpy_inline(&v, at + x, sizeof(v));
+            px_i4 less = v < least;
+            least = (px_f4)PX_PICK(less, (px_i4)v, (px_i4)least);
+        }
+    float a = least[0] < least[1] ? least[0] : least[1], b = least[2] < least[3] ? least[2] : least[3];
+    return a < b ? a : b;
+}
+
+/* Whether any dot of the face could be seen: its corners' box against the
+ * squares it lies in. Marks those squares when it will be drawn. */
+static int px_seen(const struct px_vert *v, u32 n) {
+    float left = v[0].x, right = left, top = v[0].y, bottom = top, near = v[0].iz;
+    for (u32 i = 1U; i < n; i++) {
+        if (v[i].x < left) left = v[i].x;
+        if (v[i].x > right) right = v[i].x;
+        if (v[i].y < top) top = v[i].y;
+        if (v[i].y > bottom) bottom = v[i].y;
+        if (v[i].iz > near) near = v[i].iz;
+    }
+    /* corners are on whole dots: the dots inside end one before the last */
+    int x0 = left > 0.0f ? (int)left : 0, x1 = right < (float)PX_W ? (int)right - 1 : PX_W - 1;
+    int y0 = top > 0.0f ? (int)top : 0, y1 = bottom < (float)PX_H ? (int)bottom - 1 : PX_H - 1;
+    if (x1 < x0 || y1 < y0) return 0;
+    near *= 1.001f; /* a dot's own depth is worked out in steps */
+    x0 >>= 3, x1 >>= 3, y0 >>= 3, y1 >>= 3;
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            int t = y * PX_COLS + x;
+            if (near < px_far_of[t]) continue;
+            if (px_stale[t]) {
+                px_far_of[t] = px_farthest(t), px_stale[t] = 0U;
+                if (near < px_far_of[t]) continue;
+            }
+            for (int j = y0; j <= y1; j++)
+                for (int i = x0; i <= x1; i++) px_stale[j * PX_COLS + i] = 1U;
+            return 1;
+        }
+    return 0;
+}
+
 /* A face of four corners, round it in order. Cut at the near plane, projected,
  * snapped to whole dots and drawn as a fan. */
 static __attribute__((noinline)) void px_draw(const struct px_quad *q) {
-    struct px_point seen[4], cut[8];
+    struct px_point cut[8];
     struct px_vert out[8];
-    u32 n = 0U;
+    float sx[4], sz[4];
+    u32 n = 0U, out_left = 0U, out_right = 0U, behind = 0U;
     for (u32 i = 0U; i < 4U; i++) {
         float dx = q->p[i].x - px_cam.x, dz = q->p[i].z - px_cam.z;
-        seen[i] = q->p[i];
-        seen[i].x = dx * px_cam.cos - dz * px_cam.sin;
-        seen[i].y = q->p[i].y - px_cam.y;
-        seen[i].z = dx * px_cam.sin + dz * px_cam.cos;
+        sx[i] = dx * px_cam.cos - dz * px_cam.sin;
+        sz[i] = dx * px_cam.sin + dz * px_cam.cos;
+        out_left += sx[i] * px_focal < sz[i] * -(float)(PX_W / 2);
+        out_right += sx[i] * px_focal > sz[i] * (float)(PX_W / 2);
+        behind += sz[i] < PX_NEAR;
     }
-    { /* all four beyond one side of the view, or behind: nothing to do */
-        u32 out_left = 0U, out_right = 0U, behind = 0U;
-        for (u32 i = 0U; i < 4U; i++) {
-            out_left += seen[i].x * px_focal < seen[i].z * -(float)(PX_W / 2);
-            out_right += seen[i].x * px_focal > seen[i].z * (float)(PX_W / 2);
-            behind += seen[i].z < PX_NEAR;
-        }
-        if (out_left == 4U || out_right == 4U || behind == 4U) return;
-    }
+    /* all four beyond one side of the view, or behind: nothing to do */
+    if (out_left == 4U || out_right == 4U || behind == 4U) return;
     for (u32 i = 0U; i < 4U; i++) {
-        const struct px_point *a = &seen[i], *b = &seen[(i + 1U) & 3U];
-        if (a->z >= PX_NEAR) cut[n++] = *a;
-        if ((a->z >= PX_NEAR) != (b->z >= PX_NEAR)) {
-            float t = (PX_NEAR - a->z) / (b->z - a->z);
-#define PX_MIX(m) cut[n].m = a->m + (b->m - a->m) * t
-            PX_MIX(x); PX_MIX(y); PX_MIX(u); PX_MIX(v); PX_MIX(light);
-#undef PX_MIX
+        const struct px_point *a = &q->p[i], *b = &q->p[(i + 1U) & 3U];
+        float az = sz[i], bz = sz[(i + 1U) & 3U];
+        if (az >= PX_NEAR) {
+            cut[n].x = sx[i], cut[n].y = a->y - px_cam.y, cut[n].z = az;
+            cut[n].u = a->u, cut[n].v = a->v, cut[n].light = a->light;
+            n++;
+        }
+        if (behind && (az >= PX_NEAR) != (bz >= PX_NEAR)) {
+            float t = (PX_NEAR - az) / (bz - az);
+            cut[n].x = sx[i] + (sx[(i + 1U) & 3U] - sx[i]) * t;
+            cut[n].y = a->y - px_cam.y + (b->y - a->y) * t;
+            cut[n].u = a->u + (b->u - a->u) * t;
+            cut[n].v = a->v + (b->v - a->v) * t;
+            cut[n].light = a->light + (b->light - a->light) * t;
             cut[n++].z = PX_NEAR;
         }
     }
     if (n < 3U) return;
     for (u32 i = 0U; i < n; i++) {
-        float iz = 1.0f / cut[i].z, haze = (cut[i].z - 3.5f) * 20.0f;
+        float iz = 1.0f / cut[i].z;
         out[i].x = (float)px_floor((float)(PX_W / 2) + cut[i].x * px_focal * iz + 0.5f);
         out[i].y = (float)px_floor((float)(PX_H / 2) - px_cam.pitch - cut[i].y * px_focal * iz + 0.5f);
-        out[i].iz = iz, out[i].u = cut[i].u, out[i].v = cut[i].v, out[i].light = cut[i].light;
-        out[i].haze = haze < 0.0f ? 0.0f : haze > 170.0f ? 170.0f : haze;
+        out[i].iz = iz;
     }
     /* faces turned away are not drawn: the sum is twice the area, signed */
     float turn = 0.0f;
-    for (u32 i = 0U; i < n; i++) turn += out[i].x * out[(i + 1U) % n].y - out[(i + 1U) % n].x * out[i].y;
-    if (turn >= 0.0f) return;
+    for (u32 i = 0U; i < n; i++) {
+        u32 k = i + 1U == n ? 0U : i + 1U;
+        turn += out[i].x * out[k].y - out[k].x * out[i].y;
+    }
+    if (turn >= 0.0f || !px_seen(out, n)) return;
+    for (u32 i = 0U; i < n; i++) {
+        float haze = (cut[i].z - 3.5f) * 20.0f;
+        out[i].u = cut[i].u, out[i].v = cut[i].v, out[i].light = cut[i].light;
+        out[i].haze = haze < 0.0f ? 0.0f : haze > 170.0f ? 170.0f : haze;
+    }
     for (u32 i = 1U; i + 1U < n; i++) px_triangle(&out[0], &out[i], &out[i + 1U], q->tex);
 }
 
