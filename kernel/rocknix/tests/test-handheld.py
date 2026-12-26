@@ -37,6 +37,11 @@ class Answers:
         self.show(*lines)
         return self.answers.pop(0)
 
+    def choose(self, *lines, seconds=120, buttons=()):
+        """True is A, False is X (without), None is B or no answer."""
+        self.show(*lines)
+        return {True: h.BTN_A, False: h.BTN_X, None: None}[self.answers.pop(0)]
+
     def tell(self, *lines):
         self.show(*lines)
 
@@ -917,14 +922,16 @@ for i, k, n in found:
         self.press(True)
         self.press(True)
         self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
-        status, shown = self.press(True, *answers)
+        status, shown = self.press(*answers)
         self.assertEqual(status, h.RESTART, shown)
         return " ".join(shown), sorted(p.stem for p in (self.data/"Bird/runtime/v3/packs").iterdir())
 
     def test_an_update_offers_what_is_new(self):
         shown, held = self.update_with_new_parts(True)
-        self.assertIn("NEW IN THIS VERSION / gb - Nintendo DS / ADD ALL 2? 1 MB / A  YES / B  NO", shown)
+        self.assertIn("NEW IN THIS VERSION, 1 MB / gb - Nintendo DS / A  INSTALL WITH THEM"
+                      " / X  INSTALL WITHOUT THEM / B  CANCEL", shown)
         self.assertEqual(held, sorted(self.NEW))
+        self.assertEqual(shown.count("INSTALL THIS UPDATE?"), 1)  # One question, nothing after it.
 
     def test_a_no_is_not_asked_again(self):
         self.assertEqual(self.update_with_new_parts(False)[1], ["psp"])
@@ -944,9 +951,9 @@ for i, k, n in found:
             (self.data/u.CHOICES).write_bytes(b"\0"*40)
             release = f"v{number}"
             self.copy(release, number, number-1, needs=self.NEW)
-            status, shown = self.press(True, answer)
+            status, shown = self.press(answer)
             self.assertEqual(status, h.RESTART, shown)
-            self.assertIn("NOT ON THIS CARD / Nintendo DS / ADD IT? 1 MB / A  YES / B  NO", " ".join(shown).replace(" /  / ", " / "))
+            self.assertIn("NOT ON THIS CARD, 1 MB / Nintendo DS / A  INSTALL WITH IT / X  INSTALL WITHOUT IT", " ".join(shown))
             packs = self.data/f"Bird/runtime/{release}/packs"
             self.assertEqual((packs/"ds.birdpack").exists(), answer)
             self.assertIn(b"\nds\n" if answer else b"\n-ds\n", (self.data/u.CHOICES).read_bytes())
@@ -954,28 +961,62 @@ for i, k, n in found:
             if not answer:  # For the second round.
                 put(packs, "ds.birdpack", b"")
 
+    def no_room_to_add(self):
+        """Room for the update, none for what is new beside it."""
+        real = h.ask_install
+        return patch.object(h, "ask_install", lambda card, desc, archive, question, fits:
+                            real(card, desc, archive, question, lambda add=(): not add and fits()))
+
     def test_lost_parts_without_room_are_named(self):
         self.copy("v2", 2, 1, needs=self.NEW)
         self.press(True)
         self.press(True)
         (self.data/"Bird/runtime/v2/packs/ds.birdpack").unlink()
         (self.data/u.CHOICES).unlink()
-        card = self.card()
-        desc, archive = h.read_update(self.copy("v3", 3, 2, needs=self.NEW), card.trust())
-        self.assertEqual(h.offer_new(card, desc, archive, lambda add: False), [])
-        self.assertIn("Nintendo DS", card.console.shown[-1])
-        self.assertIn("NO ROOM TO ADD THEM NOW", card.console.shown[-1])
+        self.copy("v3", 3, 2, needs=self.NEW)
+        with self.no_room_to_add():
+            status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertIn("Nintendo DS / NO ROOM TO ADD IT", " ".join(shown))
 
-    def test_new_parts_without_room_are_not_offered(self):
-        with patch.object(h, "offer_new", lambda card, desc, archive, fits, **time: self.fits(fits)):
-            self.assertEqual(self.update_with_new_parts()[1], ["psp"])
-        self.assertEqual(self.asked, True)
+    def test_no_room_is_no_answer(self):
+        """Nobody was asked, so the next update asks."""
+        with self.no_room_to_add():
+            self.assertEqual(self.update_with_new_parts(True)[1], ["psp"])
+        self.assertEqual((self.data/h.UNASKED).read_text(), "core-gb\nds\n")
+        self.press(True)
+        self.copy("v4", 4, 3, needs=self.NEW, extras=("core-gb", "ds"))
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertIn("gb - Nintendo DS / A  INSTALL WITH THEM", " ".join(shown))
+        self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime/v4/packs").iterdir()), sorted(self.NEW))
+        self.assertFalse((self.data/h.UNASKED).exists())
 
-    def fits(self, fits):
-        self.asked = fits(["ds"])
-        with patch.object(shutil, "disk_usage", lambda path: type("", (), dict(free=1000))):
-            self.assertFalse(fits(["ds"]))
-        return []
+    def test_no_answer_installs_and_remembers_nothing(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        before = (self.data/u.CHOICES).read_bytes()
+        self.assertEqual(self.press(None)[0], 0)
+        self.assertEqual((self.data/u.CHOICES).read_bytes(), before)
+        self.assertEqual(u.selected(self.flash/u.SELECTOR), "v2")
+        status, shown = self.press(True)  # Asked again, with the same question.
+        self.assertEqual(status, h.RESTART, shown)
+
+    def test_long_lists_still_fit_the_screen(self):
+        needs = {f"core-made-up-system-{n}": [] for n in range(15)}
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs={**needs, "psp": []}, extras=tuple(needs))
+        lines = []
+        with patch.object(Answers, "choose", lambda self, *said, **kwargs: lines.extend(said)):
+            self.press()
+        fitted = h.wrapped(lines, 10**6)  # not cut off here
+        self.assertEqual(h.wrapped(lines)[-1], "B  CANCEL", fitted)
+        self.assertLessEqual(len(h.wrapped(lines)), h.HEIGHT//44)
+        self.assertIn("MORE", " ".join(lines))
 
     def press_newer_file_again(self, needs):
         """Keep v2, then offer its own file with nothing missing."""

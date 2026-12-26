@@ -232,12 +232,17 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### New parts in an update
 
-*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.*
+*Checked on a computer. Not yet on a handheld.*
 
-Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
-VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
-It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterward. A build up to 20
-has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+When an update has `extra` parts the card never heard of, the question whether to install names them: "NEW IN THIS
+VERSION", their names, "A INSTALL WITH THEM, X INSTALL WITHOUT THEM, B CANCEL". One press answers both, so nothing waits
+in the middle of an install. No answer for two minutes installs nothing and remembers nothing. Only X writes `-name`, so
+no later update asks again. Without room for them the screen says so and A installs. The card notes their names in
+`Bird/state/parts-not-asked`, and the next update asks. Settings > Applications > Emulators lists an emulator left out
+and adds it when the update file of that version is on the card.
+
+The screen is the new build's, run from the update file, so it holds from the install of the first build that has it. The
+builds before it asked a second question after Install and took two minutes of silence as No.
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
 [test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
