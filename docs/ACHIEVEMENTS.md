@@ -35,7 +35,6 @@ Sources read on 2026-12-23.
 | [RAOfflineProxy](https://github.com/misantronic/RAOfflineProxy) (GPL-3.0; muOS, Knulli, ROCKNIX, Onion, Allium) | A program beside the emulator that pretends to be the site | The idea and its rules: casual only, 14 days, one request at a time, its own name in the client name. No code |
 | muOS Pickles, melonDS on Android | In the emulator, casual only | The set must be on the card first |
 | RetroArch itself | Tries again only while the game stays open. Leaving loses it | Why this is needed. Its authors want the newest list and see local files as a cheating risk, so hardcore stays out |
-| PaperPlane | RetroArch's own, online only | Nothing |
 | The site ([RAWeb](https://github.com/RetroAchievements/RAWeb) `82569f3`) | `o`, seconds since the unlock, at most 14 days, covered by the checksum | The rules above |
 
 **Why no proxy:** it is one more program and one more network round trip for each start, it stays in memory beside the

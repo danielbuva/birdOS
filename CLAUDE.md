@@ -234,7 +234,7 @@ don't copy its content back. A page that explains how something works stays here
   check active sessions, mounts, unique work and reproduction inputs.
   Use targeted cleanup, never a global prune.
 - Keep only backups with a current recovery purpose. Rarely used copies
-  may live on `/Volumes/blue`. Verify the volume and copied bytes before
+  may live on an external disk (the private handoff note names it). Verify the volume and copied bytes before
   removing local copies. Keep required on-hand recovery files available
   during device work. Retire superseded copies once replacement is verified.
 

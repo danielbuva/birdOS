@@ -33,7 +33,7 @@ On the Mac, with Docker. The inputs, each checked by digest or name:
 | U-Boot and TF-A archives | `composition/boot`, downloaded by `tools/system/build.sh fetch-boot` |
 | ROCKNIX's patch archive | `composition/patches.tgz` |
 | Container | `ghcr.io/rocknix/rocknix-build`, pinned by digest in the script |
-| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on the owner's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
+| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. It is not in the repository, so keep it. Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
 
 
 ```sh
@@ -232,7 +232,7 @@ Before a write on a unit:
 1. Match the board's SID and the card's CID and size to the unit's private record.
 2. Run [strap.py](check/strap.py) and check that Linux's `vdd-dram` range is
    1.1 to 1.2 V. See [LPDDR3](../../docs/LPDDR3.md#before-writing-a-unit).
-3. Read the first 16 MiB twice, compare, and keep a copy on the Mac.
+3. Read the first 16 MiB twice, compare, and keep a copy off the card.
 4. Zero sector 16, then write what differs, read it back, and write sector 16 last. A power cut then
    leaves no first stage with half written images ([why](../../tools/loader-model/README.md#writing-a-loader-file)).
    Reread all 16 MiB before restarting.
