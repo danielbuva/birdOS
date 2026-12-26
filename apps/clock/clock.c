@@ -362,6 +362,8 @@ static void clock_menu(void)
 
 static const char *zone_city(void)
 {
+    if (!strcmp(data.zone, "UTC"))
+        return data.zone;
     for (int i = 0; i < COUNT(zones); i++)
         if (!strcmp(zones[i].zone, data.zone))
             return zones[i].city;
