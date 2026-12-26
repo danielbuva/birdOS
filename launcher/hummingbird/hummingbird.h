@@ -916,7 +916,14 @@ static void hb_show(struct hb_box box) {
         const xrgb_quad *from = (const xrgb_quad *)(const void *)(hb_back + y * HW + box.x0);
         volatile xrgb_quad *to =
             (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE + (u64)(u32)box.x0 * 4U);
-        for (int n = (box.x1 - box.x0) / 4; n; n--) *to++ = *from++;
+        int n = (box.x1 - box.x0) / 4;
+        /* The back buffer is separate. Keep the same ordered volatile
+         * four-pixel stores, without a branch for each one. */
+        for (; n >= 4; n -= 4, from += 4, to += 4) {
+            xrgb_quad a = from[0], b = from[1], c = from[2], d = from[3];
+            to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        }
+        for (; n; n--) *to++ = *from++;
     }
     framebuffer_barrier();
 }
