@@ -4,8 +4,11 @@ How we write everything a person reads: screens, the menu, the website and the
 public pages. State: the guide is a proposal until the examples are agreed. The
 texts themselves are not changed yet.
 
-**The test:** say it aloud to somebody holding the handheld. If you wouldn't say
-it that way, don't write it.
+**The test:** a friend holds the handheld and asks "what does this do?". Write
+your answer. Resume game, set to the last game: "Opens your last game when you
+turn the handheld on."
+
+Nothing playful and nothing clever. A line that tries to charm reads as a riddle.
 
 ## Rules
 
@@ -39,7 +42,8 @@ it that way, don't write it.
 
 A menu row holds 18 columns and the note under the list 30
 (`generate-launcher-menu.py` refuses more). An app's help line holds 51 letters.
-When a sentence does not fit, say less; don't clip it.
+When a sentence does not fit, change the layout: give it two lines or more
+room. Don't clip it or change what it says.
 
 ## Changing a text
 

@@ -219,7 +219,7 @@ static int run(const char *command, const char *option, const char *input, const
         if (work.all) {
             char text[64];
             kit_fill(0, 190, KIT_W, 110, KIT_BACK);
-            snprintf(text, sizeof(text), work.lists ? kit_word("Getting lists: game %d of %d") : kit_word("Handing in %d of %d"),
+            snprintf(text, sizeof(text), work.lists ? kit_word("Getting lists: game %d of %d") : kit_word("Sending result %d of %d"),
                      work.now, work.all);
             kit_text_center(200, 3, KIT_TEXT, text);
             kit_progress(260, work.now, work.all);
@@ -247,10 +247,10 @@ static void sync_now(const char *option)
     if (status == 77)
         /* Two whole sentences: not every language makes a plural with an s. */
         snprintf(text, sizeof(text), me.waiting == 1 ?
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.") :
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card."), me.waiting);
+                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.") :
+                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card."), me.waiting);
     else if (status == 75)
-        snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and goes next time.");
+        snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and is sent next time.");
     else if (status)
         snprintf(text, sizeof(text), "That didn't work. What you earned stays on the card.\n%s", work.problem);
     else if (work.sent)
@@ -307,7 +307,7 @@ static void sign_in(void)
             return;
     } else {
         if (!kit_ask("USER NAME", "Your name on retroachievements.org", user, sizeof(user), 0) || !*user ||
-            !kit_ask("PASSWORD", "It is sent once and never kept", password, sizeof(password), KIT_SECRET) || !*password)
+            !kit_ask("PASSWORD", "Sent once and never saved", password, sizeof(password), KIT_SECRET) || !*password)
             return;
         snprintf(answers, sizeof(answers), "user\t%s\npassword\t%s\n", user, password);
         explicit_bzero(password, sizeof(password));
@@ -440,7 +440,7 @@ static void show_games(void)
 {
     struct kit_list list = { .count = game_count, .label = game_label, .value = game_value };
     if (!game_count) {
-        kit_message("MY GAMES", "No game has its list yet. Play one, then update. Or get the lists of all games at once.");
+        kit_message("MY GAMES", "No game has its list yet. Play one and update, or get the lists for all your games now.");
         return;
     }
     for (bool draw = true;;) {
@@ -464,13 +464,13 @@ static void what_counts(void)
 {
     kit_page("ACHIEVEMENTS / WHAT COUNTS");
     int y = kit_text_wrap(50, 80, 620, 2, KIT_TEXT,
-        "What you earn is kept on the card, also when the power goes, and handed in the next time you are online.");
+        "What you earn is kept on the card, even if the power goes, and sent the next time you are online.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Hand in within 14 days. Later ones still count, but with the day they were handed in.");
+        "Send them in within 14 days. Later ones still count, but they are dated the day you send them.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
         "Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "A game needs its list first. Games you played last get theirs whenever you are online.");
+        "Each game needs its list first. Recently played games get theirs when you're online.");
     kit_text_wrap(50, y + 14, 620, 2, KIT_QUIET,
         "Not for DS games, arcade games in the MAME folder, and .7z files.");
     kit_help("B BACK");
@@ -559,13 +559,12 @@ int screen(const char *home)
         case SYNC_ROW: sync_now(NULL); break;
         case GAMES_ROW: show_games(); break;
         case ALL_ROW:
-            if (kit_confirm("Get lists for all games?", "It reads each game once, which takes a while for big discs. "
-                            "You can stop at any time and go on later.", "GET THEM", "NOT NOW"))
+            if (kit_confirm("Get lists for all games?", "This reads each game once, which is slow for big discs. You can stop any time and finish later.", "GET THEM", "NOT NOW"))
                 sync_now("all");
             break;
         case COUNTS_ROW: what_counts(); break;
         case OUT_ROW:
-            if (kit_confirm("Sign out?", "Games stop collecting. What waits stays on the card and goes when you sign in again.",
+            if (kit_confirm("Sign out?", "Games will stop earning. What you have stays on the card and is sent when you sign in again.",
                             "SIGN OUT", "STAY")) {
                 run("signout", NULL, NULL, "Signing out");
                 load();

@@ -5,11 +5,11 @@ Joining Wi-Fi	WI-FIに接続中
 B CANCEL	B やめる
 B STOP	B 停止
 Getting lists: game %d of %d	リスト取得：%d本目 / %d本
-Handing in %d of %d	送信中 %d / %d
+Sending result %d of %d	送信中 %d / %d
 Asking RetroAchievements	RETROACHIEVEMENTSに問合せ中
-RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.	RETROACHIEVEMENTSの再ログインが必要です。失われたものはありません：カードに未送信が%zu件あります。
-RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card.	RETROACHIEVEMENTSの再ログインが必要です。失われたものはありません：カードに未送信が%zu件あります。
-RetroAchievements didn't answer. What you earned stays on the card and goes next time.	RETROACHIEVEMENTSの応答がありません。獲得分はカードに残り、次回送ります。
+RetroAchievements wants you to sign in again. Nothing is lost: %zu is waiting on the card.	RETROACHIEVEMENTSの再ログインが必要です。失われたものはありません：カードに未送信が%zu件あります。
+RetroAchievements wants you to sign in again. Nothing is lost: %zu are waiting on the card.	RETROACHIEVEMENTSの再ログインが必要です。失われたものはありません：カードに未送信が%zu件あります。
+RetroAchievements didn't answer. What you earned stays on the card and is sent next time.	RETROACHIEVEMENTSの応答がありません。獲得分はカードに残り、次回送ります。
 NOT YET	まだ
 DONE	完了
 On my phone	スマホで
@@ -18,7 +18,7 @@ SIGN IN	ログイン
 USER NAME	ユーザー名
 Your name on retroachievements.org	RETROACHIEVEMENTS.ORGでの名前
 PASSWORD	パスワード
-It is sent once and never kept	一度だけ送信し、保存しません
+Sent once and never saved	一度だけ送信し、保存しません
 Signing in	ログイン中
 RetroAchievements didn't answer. Try again in a moment.	RETROACHIEVEMENTSの応答がありません。少し後で再試行してください。
 That didn't work.	うまくいきませんでした。
@@ -26,14 +26,14 @@ EARNED	獲得済み
 This list is damaged. Update your games to get it again.	このリストは壊れています。ゲームを更新して取り直してください。
 A WHAT TO DO   B BACK	A 操作を選ぶ   B 戻る
 MY GAMES	自分のゲーム
-No game has its list yet. Play one, then update. Or get the lists of all games at once.	リストのあるゲームがありません。遊んで更新するか、まとめて取得してください。
+No game has its list yet. Play one and update, or get the lists for all your games now.	リストのあるゲームがありません。遊んで更新するか、まとめて取得してください。
 ACHIEVEMENTS / MY GAMES	実績 / 自分のゲーム
 A OPEN   B BACK	A 開く   B 戻る
 ACHIEVEMENTS / WHAT COUNTS	実績 / 対象
-What you earn is kept on the card, also when the power goes, and handed in the next time you are online.	獲得した実績はカードに保存され、電源が切れても残り、次にオンラインで送ります。
-Hand in within 14 days. Later ones still count, but with the day they were handed in.	14日以内に送ってください。遅れても有効ですが、送った日付になります。
+What you earn is kept on the card, even if the power goes, and sent the next time you are online.	獲得した実績はカードに保存され、電源が切れても残り、次にオンラインで送ります。
+Send them in within 14 days. Later ones still count, but they are dated the day you send them.	14日以内に送ってください。遅れても有効ですが、送った日付になります。
 Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.	すべてカジュアル(SOFTCORE)扱いです。ハードコア、ランキング、プレイ時間は対象外です。接続なしでは確認できないためです。
-A game needs its list first. Games you played last get theirs whenever you are online.	ゲームには先にリストが必要です。最近遊んだ分はオンライン時に取得します。
+Each game needs its list first. Recently played games get theirs when you're online.	ゲームには先にリストが必要です。最近遊んだ分はオンライン時に取得します。
 Not for DS games, arcade games in the MAME folder, and .7z files.	DSゲーム、MAMEフォルダのアーケード、.7Zファイルは対象外です。
 B BACK	B 戻る
 Sign in	ログイン
@@ -46,23 +46,23 @@ Sign in again	再ログイン
 Earn RetroAchievements while you play, also without Wi-Fi.	遊びながらRETROACHIEVEMENTSを獲得。WI-FIがなくてもOK。
 A OPEN   B LEAVE	A 開く   B 終了
 Get lists for all games?	全ゲームのリストを取得？
-It reads each game once, which takes a while for big discs. You can stop at any time and go on later.	ゲームを1本ずつ読みます。大きいディスクは時間がかかります。いつでも止めて後で再開できます。
+This reads each game once, which is slow for big discs. You can stop any time and finish later.	ゲームを1本ずつ読みます。大きいディスクは時間がかかります。いつでも止めて後で再開できます。
 GET THEM	取得
 NOT NOW	今はしない
 Sign out?	ログアウト？
-Games stop collecting. What waits stays on the card and goes when you sign in again.	実績の記録が止まります。未送信分はカードに残り、再ログインで送ります。
+Games will stop earning. What you have stays on the card and is sent when you sign in again.	実績の記録が止まります。未送信分はカードに残り、再ログインで送ります。
 SIGN OUT	ログアウト
 STAY	このまま
 Signing out	ログアウト中
-THE BATTERY CAN NOT BE READ	バッテリーを読めません
+CAN'T READ THE BATTERY	バッテリーを読めません
  ON THE CABLE	 ケーブル接続中
 NOW	今
 LEFT IF YOU PLAY	ゲームなら残り
 LEFT IN THE MENU AND APPS	メニューとアプリなら残り
 %d%% IN %ld H	%d%% / %ld時間
-NOT ENOUGH USE YET	使用時間がまだ足りません
-LOST WHILE ASLEEP	スリープ中の消費
-ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.	最近の減り方からの推定です。本体は電流を測れません。
+NOT USED ENOUGH YET	使用時間がまだ足りません
+USED WHILE ASLEEP	スリープ中の消費
+ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.	最近の減り方からの推定です。本体は電流を測れません。
 24 H AGO	24時間前
 NOTHING RECORDED YET	まだ記録がありません
 BATTERY	バッテリー
@@ -71,8 +71,8 @@ A FULL CHARGE LASTS	満充電で持つ時間
 A GAME APPEARS AFTER IT HAS USED 5% OF THE BATTERY	ゲームは電池を5%使うと表示されます
 L1 R1 PAGES   B BACK	L1 R1 ページ   B 戻る
 SCREEN COLOURS	画面の色
-THIS SCREEN DOES NOT TAKE COLOUR SETTINGS	この画面は色の設定に対応していません
-A CHANGE   Y USUAL   B BACK	A 変更   Y 標準   B 戻る
+THIS SCREEN CAN'T CHANGE ITS COLOURS	この画面は色の設定に対応していません
+A CHANGE   Y RESET   B BACK	A 変更   Y 標準   B 戻る
 SETTING NOT SAVED	保存できません
 NIGHT LIGHT	ナイトライト
 NIGHT HOURS	夜の時間帯
@@ -113,14 +113,14 @@ CAN'T OPEN THIS PAGE	ページを開けません
 NOT SAFE TO OPEN	安全でないので開けません
 THIS LINK NEEDS ANOTHER PROGRAM	このリンクには別のプログラムが必要です
 NOT POSSIBLE HERE	ここではできません
-The browser can't see the files on your card, so it can't send one.	ブラウザはカードのファイルを見られないため、送れません。
+The browser can't see the files on your card, so it can't upload one.	ブラウザはカードのファイルを見られないため、送れません。
 SAVED: %s	保存しました：%s
 NOT SAVED: %s	保存できません：%s
 There is not enough room on the card.	カードの空きが足りません。
 DOWNLOADING %s	%sをダウンロード中
-The card could not store it.	カードに保存できませんでした。
+Couldn't save it to the card.	カードに保存できませんでした。
 You stopped it.	停止しました。
-The connection broke off.	接続が切れました。
+The connection was lost.	接続が切れました。
 NOW: 	現在： 
 FOR EXAMPLE  ITCH.IO  OR  SNAKE GAME	例  ITCH.IO  または  SNAKE GAME
 ADDRESS OR SEARCH	アドレスか検索
@@ -138,7 +138,7 @@ Jump to the next link or field	次のリンクや入力欄へ
 LEFT STICK	左スティック
 Move the pointer	ポインタを動かす
 RIGHT STICK	右スティック
-Press what has the ring	囲まれた項目を押す
+Select what's highlighted	囲まれた項目を押す
 Back, or stop loading	戻る、読込中止
 Type an address or search	アドレスや検索を入力
 Your pages	お気に入りページ
@@ -146,7 +146,7 @@ Text smaller, bigger	文字を小さく、大きく
 A page up, down	ページ上下
 BUTTONS	ボタン
 STOP THE DOWNLOAD?	ダウンロードを停止？
-A download is still running. Leaving ends it.	ダウンロード中です。終了すると中止されます。
+A download is still running. If you leave, it stops.	ダウンロード中です。終了すると中止されます。
 LEAVE	終了
 YOUR PAGES	お気に入りページ
 REMOVE FROM YOUR PAGES	ページ一覧から削除
@@ -160,7 +160,7 @@ ON	入
 SCRIPTS	スクリプト
 STAY SIGNED IN	ログインを保持
 LEAVE THE BROWSER	ブラウザを終了
-OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE	切：終了するとすべて忘れます
+OFF: SIGNS YOU OUT WHEN YOU LEAVE	切：終了するとすべて忘れます
 FASTER PAGES, FEWER TRACKERS	表示が速く、追跡が減ります
 OFF: LIGHTER, BUT MANY SITES NEED THEM	切：軽くなりますが、多くのサイトで必要です
 A OPEN   B BACK TO THE PAGE	A 開く   B ページに戻る
@@ -190,7 +190,7 @@ CANCEL	キャンセル
 LEAVE THIS PAGE?	このページを離れる？
 What you typed there may be lost.	入力した内容は失われるかもしれません。
 THIS PAGE STOPPED	ページが停止しました
-It needed more memory than there is, or made a mistake. Everything else is fine.	メモリ不足かエラーです。他は問題ありません。
+It ran out of memory or crashed. Everything else is fine.	メモリ不足かエラーです。他は問題ありません。
 TEXT %d%%	文字 %d%%
 STOPPED	停止しました
 STARTING...	起動中...
@@ -222,10 +222,10 @@ OCTOBER	10月
 NOVEMBER	11月
 DECEMBER	12月
 NOT SAVED	未保存
-The card could not be written. Alarms and timers will not survive leaving.	カードに書けません。終了するとアラームとタイマーは消えます。
+Couldn't write to the card. Alarms and timers will be lost when you leave.	カードに書けません。終了するとアラームとタイマーは消えます。
 A SAVE   B CANCEL   ARROWS CHANGE	A 保存   B やめる   十字で変更
 AT %s	%s
-A STOP   X AGAIN IN 9 MINUTES	A 停止   X 9分後にもう一度
+A STOP   X SNOOZE 9 MINUTES	A 停止   X 9分後にもう一度
 A STOP	A 停止
 DATE	日付
 YEAR, MONTH, DAY	年、月、日
@@ -233,8 +233,7 @@ TIME	時刻
 HOURS FROM 00 TO 23	時は00〜23
 NO SUCH DAY	その日はありません
 That month is shorter. Nothing was changed.	その月は短いです。変更していません。
-NOT KEPT	保持できません
-The clock chip did not take the time. It may be wrong after a restart.	時計チップが時刻を受け付けません。再起動後にずれる可能性があります。
+The clock didn't save the time. It may be wrong after a restart.	時計チップが時刻を受け付けません。再起動後にずれる可能性があります。
 WHERE ARE YOU?	どこにいますか？
 A CITY WITH YOUR TIME	同じ時刻の都市
 SOUND: BELL	音：ベル
@@ -264,34 +263,34 @@ WEEKDAYS	平日
 WEEKEND	週末
 A SAVE   B CANCEL   Y DELETE	A 保存   B やめる   Y 削除
 RINGS ON THE GREEN DAYS	緑の日に鳴ります
-RINGS ONCE. GO RIGHT FOR DAYS	一度だけ。右で曜日
-UP AND DOWN TURN A DAY ON AND OFF	上下で曜日のオンオフ
+RINGS ONCE. PRESS RIGHT TO PICK DAYS	一度だけ。右で曜日
+UP OR DOWN TURNS A DAY ON OR OFF	上下で曜日のオンオフ
 DELETE	削除
 Delete this alarm?	このアラームを削除？
-RINGS WITH THE LID CLOSED, NOT WHEN SWITCHED OFF	閉じていても鳴ります。電源オフでは鳴りません
+RINGS WITH THE LID CLOSED, BUT NOT WHEN OFF	閉じていても鳴ります。電源オフでは鳴りません
 A NEW   L1 R1 CLOCK, TIMER   B BACK	A 新規   L1 R1 時計、タイマー   B 戻る
 A ON, OFF   X CHANGE   B BACK	A 入切   X 変更   B 戻る
 HOURS, MINUTES, SECONDS	時、分、秒
 A START   ARROWS CHANGE   B BACK	A 開始   十字で変更   B 戻る
 A PAUSE   X 1 MORE MINUTE   Y END   B BACK	A 一時停止   X 1分追加   Y 終了   B 戻る
-A GO ON   X 1 MORE MINUTE   Y END   B BACK	A 再開   X 1分追加   Y 終了   B 戻る
+A RESUME   X 1 MORE MINUTE   Y END   B BACK	A 再開   X 1分追加   Y 終了   B 戻る
 RINGS %s	%sに鳴ります
-GO AND PLAY. IT RINGS IN A GAME TOO	遊んでください。ゲーム中も鳴ります
+GO PLAY. IT RINGS DURING GAMES TOO	遊んでください。ゲーム中も鳴ります
 PAUSED	一時停止中
 LAP %d	ラップ%d
-A STOP   X LAP   B BACK, IT RUNS ON	A 停止   X ラップ   B 戻る、計測継続
-A GO ON   Y RESET   B BACK	A 再開   Y リセット   B 戻る
+A STOP   X LAP   B BACK, KEEPS RUNNING	A 停止   X ラップ   B 戻る、計測継続
+A RESUME   Y RESET   B BACK	A 再開   Y リセット   B 戻る
 A START   B BACK	A 開始   B 戻る
 CALENDAR	カレンダー
 ARROWS MOVE   A TODAY   Y WEEK   B BACK	十字で移動   A 今日   Y 週   B 戻る
 TIMER DONE. A VOLUME KEY STOPS IT	タイマー終了。音量ボタンで停止
-ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES	アラーム%s。音量下で停止、上で9分後
-AGAIN IN 9 MINUTES	9分後にもう一度
+ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE	アラーム%s。音量下で停止、上で9分後
+SNOOZED FOR 9 MINUTES	9分後にもう一度
 FILE SHARING	ファイル共有
 The card is full.	カードがいっぱいです。
 Connected. Choose files on your phone or computer.	接続しました。スマホかPCでファイル選択。
 FIVE WRONG CODES	コードを5回間違えました
-Somebody typed five wrong codes, so the door is shut.	コードが5回違ったため、受付を終了しました。
+Turned off after five wrong codes.	コードが5回違ったため、受付を終了しました。
 NEW CODE	新しいコード
 Another program is still changing files. Try again in a moment.	別のプログラムがファイルを変更中です。少し後で再試行してください。
 The page couldn't start.	ページを開始できません。
@@ -300,12 +299,12 @@ Looking for Wi-Fi again...	WI-FIを再検索中...
 Connecting to Wi-Fi...	WI-FIに接続中...
 B DONE	B 完了
 STILL SENDING	送信中
-A file is on its way. Stop it?	ファイルを転送中です。停止しますか？
+A file is still transferring. Stop it?	ファイルを転送中です。停止しますか？
 Turning Wi-Fi off...	WI-FIを切っています...
 Not enough space	空き容量が足りません
-The card didn't take it	カードが受け付けません
-START puts %d item here, SELECT forgets it	START %d件をここに置く、SELECT 取消
-START puts %d items here, SELECT forgets them	START %d件をここに置く、SELECT 取消
+Couldn't write to the card	カードが受け付けません
+START: put %d item here   SELECT: cancel	START：%d件をここに置く  SELECT：取消
+START: put %d items here   SELECT: cancel	START：%d件をここに置く  SELECT：取消
 Nothing here yet	まだ何もありません
 FILES	ファイル
 A OPEN   X MORE   Y MARK   B BACK	A 開く   X その他   Y 選択   B 戻る
@@ -323,9 +322,8 @@ NEW FOLDER	新しいフォルダ
 DELETE?	削除？
 DELETING	削除中
 USE THIS SAVE AGAIN?	このセーブを使い直す？
-The one in place now stays as another old save.	今のセーブは古いセーブとして残ります。
+Your current save is kept as an older save.	今のセーブは古いセーブとして残ります。
 USE IT	使う
-LEAVE IT	やめる
 SAVE	保存
 PUT IN ITS PLACE	所定の場所へ置く
 GOODBYE	さようなら
@@ -337,17 +335,16 @@ This card has no Wi-Fi	このカードにWI-FIはありません
 Couldn't join Wi-Fi	WI-FIに接続できません
 Downloading...	ダウンロード中...
 The download didn't work	ダウンロードできません
-The file isn't the one listed	ファイルが一覧と違います
+The download doesn't match. Try again	ダウンロードが一致しません。再試行を
 Couldn't unpack it. Is the card full?	展開できません。カードがいっぱい？
-Couldn't write to the card	カードに書けません
 ON CARD	取得済
 A GET   X GET ALL   B BACK	A 取得   X 全部取得   B 戻る
-It is on your card	カードにあります
-Saved. It is in Play	保存しました。「ゲーム」にあります
+Already on your card	カードにあります
+Saved. Find it in Play	保存しました。「ゲーム」にあります
 GET ALL	全部取得
 Download every game of this system?	この機種の全ゲームをダウンロード？
 The list of games is missing.	ゲーム一覧がありません。
-Homebrew its authors let anyone share	作者が共有を許可した自作ゲーム
+Free games their makers let anyone share	作者が共有を許可した自作ゲーム
 A OPEN   B EXIT	A 開く   B 終了
 Jump to	移動先
 This file can't be read.	このファイルは読めません。
@@ -361,9 +358,8 @@ A OK	A OK
 SPACE	空白
 A TYPE  B DELETE  Y PAGE  X HIDE  START DONE	A 入力  B 削除  Y 切替  X 隠す  START 完了
 A TYPE  B DELETE  Y PAGE  X SPACE  START DONE	A 入力  B 削除  Y 切替  X 空白  START 完了
-THERE IS NO ROOM FOR MORE	これ以上入りません
-L1 AND R1 MOVE IN THE TEXT	L1とR1で文字内を移動
-B GOES BACK	Bで戻る
+NO ROOM FOR MORE	これ以上入りません
+L1 R1 MOVE THE CURSOR	L1とR1で文字内を移動
 SHARP	くっきり
 LIGHT	軽い
 BY LETTER	文字で
@@ -372,15 +368,15 @@ RACING	レース
 Couldn't join Wi-Fi. X tries again	WI-FIに接続できません。Xで再試行
 This system has no Wi-Fi	この本体にWI-FIはありません
 The PC doesn't answer. Is it awake, and is Sunshine running?	PCが応答しません。起きていてSUNSHINEは動作中？
-The PC no longer has this one. The list is being read again.	PCにもうありません。一覧を読み直しています。
+That game isn't on the PC any more. Reloading the list.	PCにもうありません。一覧を読み直しています。
 The PC couldn't start it. Look at the PC's own screen: it may ask something.	PCで開始できません。PCの画面で確認が出ていないか見てください。
 The PC answered, but the stream didn't come through. Allow Sunshine in the PC's firewall.	PCは応答しましたが映像が来ません。PCのファイアウォールでSUNSHINEを許可してください。
 No picture arrived. Allow Sunshine in the PC's firewall.	映像が届きません。PCのファイアウォールでSUNSHINEを許可してください。
 The PC refuses to show protected content.	PCが保護コンテンツの表示を拒否しました。
-The connection broke off. A on the game continues where it was.	接続が切れました。ゲームでAを押すと再開します。
+The connection was lost. Press A on the game to resume.	接続が切れました。ゲームでAを押すと再開します。
 PAIR	ペアリング
 On the PC, open Sunshine from the tray icon, or this page in a browser:	PCでトレイのアイコンからSUNSHINEを開くか、ブラウザで次を開きます：
-Your browser warns once, because the page is your PC's own. Then pick this handheld and type:	ブラウザは一度警告します。自分のPCのページだからです。次に本体を選び入力：
+Your browser will warn you once, which is normal for your own PC. Then pick this handheld and type:	ブラウザは一度警告します。自分のPCのページだからです。次に本体を選び入力：
 Or do it on your phone	またはスマホで
 Waiting for the code...	コード待ち...
 NOT PAIRED	未ペアリング
@@ -396,7 +392,7 @@ Starting the stream...	配信を開始中...
 The stream didn't start.	配信を開始できません。
 STREAM ENDED	配信終了
 Closing it on the PC...	PCで終了中...
-Asleep? A wakes it	スリープ中？Aで起こす
+Asleep? Press A to wake it	スリープ中？Aで起こす
 Reading its games...	ゲームを読込中...
 A PLAY   X CLOSE THE GAME   B BACK	A 遊ぶ   X ゲームを閉じる   B 戻る
 A PLAY   B BACK	A 遊ぶ   B 戻る
@@ -431,14 +427,14 @@ THE PC IS SLOW TO SEND ITS PICTURE	PCの映像送信が遅いです
 TOO MUCH FOR THE HANDHELD. TRY A LIGHTER PICTURE	本体には重すぎます。軽い画質にしてください
 NOTES	メモ
 Couldn't save the note. Is the card full?	メモを保存できません。カードがいっぱい？
-This game's note file holds more than this screen can keep, so it is only shown.	このゲームのメモは大きすぎるため表示のみです。
+This game's notes are too long to edit here, so you can only read them.	このゲームのメモは大きすぎるため表示のみです。
 Couldn't make the page for the phone.	スマホ用ページを作れません。
 Couldn't start the page for the phone.	スマホ用ページを開始できません。
 NOTE FROM PHONE	スマホからのメモ
 Scan this with your phone.	スマホで読み取ってください。
 Your phone is there. Write the note on it.	スマホが繋がりました。そこでメモを書いてください。
 What you type is encrypted with this code.	入力内容はこのコードで暗号化されます。
-No note came.	メモは届きませんでした。
+No note arrived.	メモは届きませんでした。
 SEND FROM YOUR PHONE	スマホから送る
 WRITE A NOTE	メモを書く
 No notes. The menu is locked.	メモはありません。メニューはロック中です。
@@ -453,34 +449,36 @@ NEW NOTE	新しいメモ
 HACK	改造版
 TRANSLATION	翻訳
 TRANSLATIONS AND HACKS	翻訳と改造版
+Checking your games	ゲームを確認中
 Looking at your games	ゲームを確認中
 NOT MADE	未作成
 WAITING	待機中
-It is being made. It waits while a game runs or this screen is open.	作成中です。ゲーム中やこの画面を開いている間は待ちます。
+It's being made. It pauses while a game runs or this screen is open.	作成中です。ゲーム中やこの画面を開いている間は待ちます。
 STOP IT	中止
 BACK	戻る
 MAKE IT	作成
 MADE	作成済み
 MADE FROM A PATCH	パッチから作成
-Get the patch there. Put it next to the game with the game's name, and it is added by itself.	そこでパッチを入手し、ゲームと同じ名前で隣に置くと自動で追加されます。
-Looking at your game	ゲームを確認中
+Get the patch there. Put it next to the game, give it the same name, and it's added for you.	そこでパッチを入手し、ゲームと同じ名前で隣に置くと自動で追加されます。
+Checking your game	ゲームを確認中
 There is no list on this card yet. Start Patches from the menu once.	カードに一覧がありません。メニューからPATCHESを一度開いてください。
-None is known for this version of the game.	この版に対応するものはありません。
-None is known for your games.	お持ちのゲームに対応するものはありません。
+No patches found for this version of the game.	この版に対応するものはありません。
+No patches found for your games.	お持ちのゲームに対応するものはありません。
 Looked up on the handheld. Nothing is sent.	本体で調べています。何も送信しません。
 TOO BIG TO OPEN	大きすぎて開けません
-THIS KIND CAN'T BE SHOWN	この形式は表示できません
+CAN'T SHOW THIS KIND OF FILE	この形式は表示できません
 DAMAGED FILE	壊れたファイル
 %d OF %d	%d / %d
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B FOLDERS	A 見る   L1 R1 ページ   START 順に表示   B フォルダ
-A LOOK   L1 R1 PAGE   START ALL IN TURN   B BACK	A 見る   L1 R1 ページ   START 順に表示   B 戻る
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B FOLDERS	A 見る   L1 R1 ページ   START 順に表示   B フォルダ
+A VIEW   L1 R1 PAGE   START SLIDESHOW   B BACK	A 見る   L1 R1 ページ   START 順に表示   B 戻る
 %d OF %d%s	%d / %d%s
   OPENING	  開いています
-A CLOSER  ARROWS MOVE  Y TURN  X HIDE THIS  B WHOLE PICTURE	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
-A CLOSER  ARROWS NEXT  Y TURN  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
+A ZOOM  ARROWS MOVE  Y ROTATE  X HIDE THIS  B FIT	A 拡大  十字で移動  Y 回転  X 非表示  B 全体
+A ZOOM  ARROWS NEXT  Y ROTATE  X HIDE THIS  B BACK	A 拡大  十字で次  Y 回転  X 非表示  B 戻る
 START PICTURE	起動画像
 SHOW THIS WHEN THE HANDHELD STARTS?	起動時にこれを表示？
 NOW CHOOSE IT AT MANAGE > APPEARANCE > START PICTURE	管理 > 外観 > 起動画像 で選んでください
+COULDN'T SAVE IT	保存できませんでした
 IT COULD NOT BE SAVED	保存できませんでした
 PHOTOS	写真
 No pictures yet.	画像はまだありません。
@@ -504,20 +502,20 @@ DARK LINES. USES WHOLE STEPS	暗い線。整数倍を使います
 LCD GRID	液晶グリッド
 A HANDHELD'S SCREEN. USES WHOLE STEPS	携帯機の画面。整数倍を使います
 ORIGINAL	オリジナル
-AS THE SYSTEM SHOWED IT	本来の表示
+THE CONSOLE'S ORIGINAL SHAPE	本来の表示
 FILL	全画面
-STRETCHED OVER THE WHOLE SCREEN	画面全体に引き伸ばし
+STRETCHED TO FILL THE SCREEN	画面全体に引き伸ばし
 SQUARE	正方形
 EVERY PIXEL AS WIDE AS IT IS HIGH	画素の縦横比を同じに
 AS LARGE AS THE SCREEN ALLOWS	画面に入る最大
 ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER	全画素が同じ大きさ、枠が出ることも
 SHARP PIXELS	くっきり画素
 SMOOTHED PIXELS	なめらか画素
-AS ALL	全体と同じ
-AS SYSTEM	機種と同じ
-THE CARD COULD NOT BE WRITTEN	カードに書けません
-WHAT ALL SYSTEMS SAY	全機種の設定
-WHAT THE SYSTEM SAYS	機種の設定
+SAME AS ALL	全体と同じ
+SAME AS SYSTEM	機種と同じ
+COULDN'T WRITE TO THE CARD	カードに書けません
+USE THE ALL SYSTEMS SETTING	全機種の設定
+USE THE SYSTEM'S SETTING	機種の設定
 ALL SYSTEMS	全機種
 NO EFFECT	効果なし
 NO FRAME	枠なし
@@ -565,7 +563,7 @@ MY	自分の
 SO FAR	ここまで
 GAMES	ゲーム
 DAYS	日
-MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d.	最多は%s。新規%d本。最長連続%d日。
+MOSTLY %s.  %d NEW.  LONGEST STREAK: %d DAYS.	最多は%s。新規%d本。最長連続%d日。
 PLAYTIME / GAMES	プレイ時間 / ゲーム
 PLAYTIME / SYSTEMS	プレイ時間 / 機種
 PLAYTIME / HISTORY	プレイ時間 / 履歴
@@ -585,8 +583,8 @@ A DETAILS   X PERIOD   L1 R1 VIEW   B BACK	A 詳細   X 期間   L1 R1 表示   
 X PERIOD   L1 R1 VIEW   B BACK	X 期間   L1 R1 表示   B 戻る
 A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK	A 開く   X 日週月   L1 R1 表示   B 戻る
 SAVED	保存しました
-IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.	写真の「私の1年」にあります。ファイル共有で送れます。
-THE CARD COULD NOT TAKE IT.	カードに保存できません。
+FIND IT IN PHOTOS, UNDER MY YEAR. FILE SHARING CAN SEND IT.	写真の「私の1年」にあります。ファイル共有で送れます。
+COULDN'T WRITE TO THE CARD.	カードに保存できません。
 SCREEN TIME A DAY	1日の画面時間
 BEDTIME	就寝時刻
 UNTIL	まで
@@ -594,20 +592,20 @@ AT THE LIMIT	上限になったら
 CODE	コード
 USED TODAY	今日の使用
 SLEEP	スリープ
-TELL ME	知らせる
+JUST TELL ME	知らせる
 SET	設定済
 SCREEN LIMITS	画面の制限
-A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.	ゲームは終了させません。セーブには触れません。
+GAMES ARE NEVER CLOSED AND SAVES ARE NEVER TOUCHED.	ゲームは終了させません。セーブには触れません。
 LEFT RIGHT CHANGE   B BACK	左右で変更   B 戻る
 ENTER CODE	コードを入力
 NEW CODE AGAIN	新しいコードをもう一度
-NOT THE SAME	一致しません
+CODES DON'T MATCH	一致しません
 NO CODE WAS SET.	コードは未設定です。
 PLAYTIME	プレイ時間
-This station's address doesn't work	この局のアドレスは使えません
-Couldn't load. A tries again	読み込めません。Aで再試行
+This station isn't working	この局のアドレスは使えません
+Couldn't load. Press A to try again	読み込めません。Aで再試行
 Loading...	読込中...
-Press Y on a station to keep it here	局でYを押すとここに保存
+Press Y on a station to add it here	局でYを押すとここに保存
 A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK	A 再生   X 停止   Y お気に入り   L1 R1 次   B 戻る
 No stations found	局が見つかりません
 Couldn't save the favorite	お気に入りを保存できません
@@ -632,7 +630,7 @@ Password, new each time	パスワードは毎回新しい
 First time, your computer should show	初回はPCにこれが出ます
 Someone is	接続者1名
 Several are	接続者が複数
-Waiting. Off when you leave.	待機中。終了すると切れます。
+Waiting. Turns off when you leave.	待機中。終了すると切れます。
 B TURN OFF	B オフにする
 THIS WI-FI HAS NO PASSWORD	このWI-FIはパスワードなしです
 Anyone nearby can join it and try to get in. Turn remote access on anyway?	近くの誰でも参加して侵入を試せます。それでもオンにしますか？
@@ -643,7 +641,7 @@ TURN OFF	オフにする
 The handheld went to sleep, so it was turned off.	本体がスリープしたのでオフにしました。
 The handheld is locked, so it was turned off.	本体がロックされたのでオフにしました。
 The Wi-Fi network changed or was lost, so it was turned off.	WI-FIが変わったか切れたのでオフにしました。
-Somebody typed five wrong passwords, so the door is shut.	パスワードが5回違ったため受付を終了しました。
+Turned off after five wrong passwords.	パスワードが5回違ったため受付を終了しました。
 Nobody was connected for half an hour, so it was turned off.	30分間接続がなかったのでオフにしました。
 Remote access couldn't start or stopped.	リモートアクセスを開始できないか停止しました。
 Not available while the handheld is locked.	ロック中は使えません。
@@ -724,7 +722,7 @@ A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE	A 改行  B ESC  Y CTR
 BIG LETTERS	大きい文字
 SMALL LETTERS	小さい文字
 PUT ON THE COMMAND LINE	コマンドラインに入れる
-A program is still running. Leaving ends it.	プログラムが実行中です。終了すると止まります。
+A program is still running. If you leave, it stops.	プログラムが実行中です。終了すると止まります。
 THE WHOLE SYSTEM	システム全体
 Commands here can change and delete anything on the card, also games and saves.	ここのコマンドはゲームやセーブを含むカードの全てを変更削除できます。
 POWER	電源
@@ -747,14 +745,13 @@ REPORT SAVED	レポート保存完了
 ON THE BIRD-DATA DRIVE AS	BIRD-DATAドライブに次の名前で
 NO GAME OR NETWORK NAMES IN IT	ゲーム名やネットワーク名は含みません
 REPORT NOT SAVED	レポートを保存できません
-THE CARD COULD NOT TAKE IT	カードに保存できません
 CHECK THAT BIRD-DATA HAS SPACE	BIRD-DATAの空きを確認
 A OR B BACK	AかBで戻る
 COULD NOT START	開始できません
 ITS FILE ON THE CARD IS DAMAGED	カードのファイルが壊れています
 REPAIR IT WITH AN UPDATE	更新で修復してください
 NOT ON THIS CARD	このカードにありません
-THIS CARD WAS MADE WITHOUT IT	このカードには含まれていません
+IT WASN'T ADDED TO THIS CARD	このカードには含まれていません
 ADD IT WITH AN UPDATE	更新で追加してください
 A NEXT PAGE   B BACK	A 次のページ   B 戻る
 CHARGE LIMIT	充電上限
@@ -763,11 +760,11 @@ A OR LEFT/RIGHT TO CHANGE   B BACK	Aか左右で変更   B 戻る
 TOOLS / BATTERY	ツール / バッテリー
 LIMIT APPLIES WHEN PASSTHROUGH IS OFF	パススルー切で上限が有効
 BATTERY SERVICE UNAVAILABLE	バッテリー機能を使えません
-RUN ON USB WITH CHARGING PAUSED	USB給電で充電は停止
+RUN ON USB POWER WITHOUT CHARGING	USB給電で充電は停止
 ADJUST IN 5% STEPS	5%刻みで調整
 SAVING SETTINGS	設定を保存中
 SETTINGS SAVED	設定を保存しました
-SETTINGS SAVE FAILED	設定を保存できません
+COULDN'T SAVE THE SETTINGS	設定を保存できません
 BATTERY SETTINGS READY	バッテリー設定の準備完了
 OPEN	開放
 THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET	ログイン画面が必要な回線は未対応です
@@ -814,31 +811,31 @@ A FORGET   B KEEP	A 削除   B 残す
 THAT'S THE LONGEST A NAME CAN BE	名前はこれ以上長くできません
 THAT'S THE LONGEST A PASSWORD CAN BE	パスワードはこれ以上長くできません
 USE 8 TO 63 CHARACTERS	8〜63文字で入力
-IT PAIRED BUT DID NOT CONNECT	ペアリング済ですが未接続
+PAIRED, BUT COULDN'T CONNECT	ペアリング済ですが未接続
 PAIRING FAILED. TRY AGAIN	ペアリング失敗。もう一度
 BLUETOOTH IS NOT READY	BLUETOOTHの準備ができていません
-SEARCHING FAILED	検索に失敗
+SEARCH FAILED	検索に失敗
 NO CONTROLLER IN PAIRING MODE	ペアリングモードのコントローラーがありません
-A SWITCHES BLUETOOTH OFF	AでBLUETOOTHをオフ
-A SWITCHES BLUETOOTH ON	AでBLUETOOTHをオン
-PUT THE PAD IN PAIRING MODE, THEN A	コントローラーをペアリングモードにしてA
+A TURN BLUETOOTH OFF	AでBLUETOOTHをオフ
+A TURN BLUETOOTH ON	AでBLUETOOTHをオン
+PUT THE CONTROLLER IN PAIRING MODE, PRESS A	コントローラーをペアリングモードにしてA
 PRESS X AGAIN TO FORGET IT	もう一度Xで削除
-A DISCONNECTS   X FORGETS	A 切断   X 削除
-A CONNECTS   X FORGETS	A 接続   X 削除
+A DISCONNECT   X FORGET	A 切断   X 削除
+A CONNECT   X FORGET	A 接続   X 削除
 BLUETOOTH	BLUETOOTH
 PAIR A CONTROLLER	コントローラーを登録
 PAIRED	登録済
 SWITCHING ON	起動中
-NO BLUETOOTH ADAPTER ANSWERED	BLUETOOTHアダプターの応答なし
+BLUETOOTH DIDN'T RESPOND	BLUETOOTHアダプターの応答なし
 SWITCHING OFF	停止中
-SWITCHING OFF FAILED	停止できません
+COULDN'T TURN IT OFF	停止できません
 SEARCHING. B CANCELS	検索中。Bで中止
 PAIRING CANCELLED	ペアリングを中止
 PAIRED. IT RECONNECTS BY ITSELF	登録しました。次から自動接続
 FORGOTTEN	削除しました
-FORGETTING FAILED	削除できません
+COULDN'T FORGET IT	削除できません
 DISCONNECTING	切断中
-DISCONNECTING FAILED	切断できません
+COULDN'T DISCONNECT	切断できません
 CONNECTING. B CANCELS	接続中。Bで中止
 NOT CONNECTED. IS IT SWITCHED ON?	未接続。電源は入っていますか？
 CANCELLED	中止しました
@@ -861,7 +858,7 @@ The card is full or could not be written. Your saves are as they were. Make room
 SAVES	セーブ
 SAVING THE LAST GAME	前のゲームを保存中
 WHICH SAVE DO YOU WANT?	どのセーブを使いますか？
-THE SAVE STAYS BEHIND	セーブは引き継げません
+YOUR SAVE WON'T COME ALONG	セーブは引き継げません
 ONE STEP FIRST	先にひと手間
 BRING YOUR SAVE ALONG?	セーブを引き継ぎますか？
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	このゲームは%sで動きます。%sに別のセーブがあります。選ばない方も残ります。
@@ -890,17 +887,17 @@ SAVE IMPORT	セーブ取込
 THIS PART	この部分
 THIS EMULATOR	このエミュレーター
 TIME IS UP	時間です
-THAT WAS THE TIME FOR NOW. SAVES ARE ALL KEPT.	今回はここまで。セーブは全部残っています。
+PLAY TIME IS OVER FOR NOW. YOUR SAVES ARE SAFE.	今回はここまで。セーブは全部残っています。
 A 15 MORE MINUTES   B BACK	A あと15分   B 戻る
 Five minutes left	残り5分
-Time is up. Save now: sleeping in a minute	時間です。今すぐ保存：1分でスリープ
+Time is up. Save now. Sleeping in a minute	時間です。今すぐ保存：1分でスリープ
 Time is up	時間です
 PLAYER 1	プレイヤー1
 PLAYER %.9s	プレイヤー%.9s
 A game's last save is not on the card yet, and it is not clear whose it is. Restart: the save is kept on the card.	あるゲームの最後のセーブが未保存で、誰のものか不明です。再起動すればセーブは残ります。
 A game's last save does not fit on the card yet. Make room, then choose again. If that does not help, start that game once more and leave it.	あるゲームの最後のセーブが入りません。空きを作って選び直してください。だめならそのゲームをもう一度起動して終了してください。
 NOT CHANGED	変更していません
-The card did not take it. Maybe it is full.	カードが受け付けません。いっぱいかもしれません。
+Couldn't write to the card. It may be full.	カードが受け付けません。いっぱいかもしれません。
 GUEST	ゲスト
 ADD A PLAYER	プレイヤー追加
 PLAYING	プレイ中
@@ -931,13 +928,12 @@ CHOOSE WHO IS PLAYING	遊ぶ人を選ぶ
 A PLAY   X CHANGE   B BACK	A 遊ぶ   X 変更   B 戻る
 THIS SONG CAN NOT PLAY	この曲は再生できません
 %s IS NOT ON THIS CARD	%sはこのカードにありません
-%s NEEDS A PART OF THE SYSTEM	%sにはシステムの部品が必要です
+%s NEEDS AN EXTRA PART	%sにはシステムの部品が必要です
 %s IS DAMAGED	%sが壊れています
 ADD IT IN SOFTWARE UPDATES.	ソフト更新で追加してください。
 ADD IT AGAIN IN THE APP STORE.	アプリストアで追加し直してください。
 %s IS NOT COMPLETE	%sが不完全です
 %s CAN NOT START	%sを開始できません
-THE CARD COULD NOT BE WRITTEN.	カードに書けません。
 %s STOPPED	%sが停止しました
 %s FPS  %u LATE	%sFPS  遅れ%u
 SLOWEST %s MS	最遅 %sMS
@@ -955,7 +951,7 @@ NO CONNECTION	接続なし
 %s OF %s	%s / %s
 CONNECTING	接続中
 WHICH ONE?	どれにする？
- WHAT CAME SO FAR IS KEPT.	 取得済みの分は残ります。
+ WHAT DOWNLOADED SO FAR IS KEPT.	 取得済みの分は残ります。
 NEW VERSION %s, YOU HAVE %s	新版 %s、現在 %s
 VERSION %s	バージョン %s
 %s, AND A DOWNLOAD OF %s	%s、追加ダウンロード%s
@@ -964,7 +960,7 @@ VERSION %s	バージョン %s
 , NOT ENOUGH	、足りません
 IN THE MENU UNDER %s	メニューの%sの中
 NEEDS WI-FI	WI-FIが必要
-TAKE THIS ONE: %s	おすすめ：%s
+WE SUGGEST: %s	おすすめ：%s
 OR %s: %s	または%s：%s
 LICENSE %s	ライセンス %s
 %s%s%sB BACK	%s%s%sB 戻る
@@ -1011,7 +1007,7 @@ ALREADY INSTALLED	インストール済みです
 TOO MANY APPS	アプリが多すぎます
 THE CONNECTION WAS LOST	接続が切れました
 TRYING AGAIN	再試行中
-IT IS NOT THERE ANY MORE	もう存在しません
+IT'S NO LONGER AVAILABLE	もう存在しません
 THIS CARD HAS NO WI-FI PART	このカードにWI-FI部品はありません
 DOWNLOADING	ダウンロード中
 Bluetooth: slower to join, a bit more lag	BLUETOOTH：参加が遅く、遅延が少し増えます
@@ -1032,7 +1028,7 @@ Bluetooth did not start.	BLUETOOTHを起動できません。
 Opening the link...	回線を開いています...
 The link did not open. Try Host on shared Wi-Fi.	回線を開けません。共有WI-FIでホストしてください。
 Getting the game ready...	ゲームを準備中...
-The game could not be made ready. Open it once from Play.	準備できません。一度「ゲーム」から開いてください。
+Couldn't get the game ready. Open it once from Play.	準備できません。一度「ゲーム」から開いてください。
 Too many wrong codes. The link is closed.	コード違いが多すぎます。終了しました。
 Closing the link...	回線を閉じています...
 Not found. Check the code, and that both are on the same Wi-Fi.	見つかりません。コードと同じWI-FIかを確認。
@@ -1070,8 +1066,8 @@ A AGAIN TO DO IT	もう一度Aで実行
 DAY	日
 AUTO	自動
 REPLACES THE ONE SAVED	保存済みを置き換え
-KEEPS THE OLDER ONES	古い方は残ります
-THIS PLACE IS FREE	ここは空きです
+YOUR OLDER SAVES STAY	前のセーブは残ります
+THIS SLOT IS EMPTY	このスロットは空です
 NOTHING SAVED HERE	セーブはありません
 UNDO LOAD	ロードを取り消す
 BACK TO WHERE YOU WERE BEFORE LOADING	ロード前に戻る
@@ -1079,11 +1075,10 @@ UNDO SAVE	セーブを取り消す
 BRINGS BACK THE STATE THAT WAS REPLACED	置き換えた内容を戻す
 KEEP THIS SONG	この曲を残す
 PUTS IT IN LISTEN	「聴く」に入れる
-PERFORMANCE	パフォーマンス
-SPEED AND LOAD WHILE YOU PLAY THIS GAME	プレイ中の速度と負荷
-MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT	MENU+十字で移動、MENU+R3で切替
+SHOW STATS	情報を表示
+FPS AND SYSTEM INFO ON SCREEN	FPSとシステム情報を画面に表示
 RESTART GAME	ゲームを再起動
-WHAT ISN'T SAVED IN THE GAME IS LOST	ゲーム内で未保存の内容は失われます
+UNSAVED PROGRESS WILL BE LOST	未保存の進行は失われます
 ALL SETTINGS	すべての設定
 PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS	画面、ボタン、チート、ディスク、機種の設定
 PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	画面、ボタン、チート、このゲームの設定

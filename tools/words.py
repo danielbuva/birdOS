@@ -68,6 +68,8 @@ def is_text(value: str, marks: str) -> bool:
     %-marks, or a sentence. Lines for a log start with Bird or end a line, and
     a text with a line break in it can't stand in a .tsv."""
     bare = re.sub(marks, "", value)
+    if value.startswith("@"):  # a line of button marks (game-menu.h)
+        return False
     if "\\n" in value or re.match(r"Bird |Accepted |Failed password|Server listening", bare):
         return False
     if re.match(r"[A-Z][A-Za-z'-]*([.,:?]? [A-Za-z0-9]|\.\.\.$)", bare) and re.search("[a-z]", bare):

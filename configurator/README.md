@@ -547,5 +547,7 @@ Filing an issue needs a GitHub account.
 
 `site/code.js` writes a build as a code to type into the installer: 3 letters for a preset, 5 with a look, 2 more for each further choice.
 The code holds the choices, so nothing is stored on a server. `site/codes.json` numbers every choice and only grows: run
-`configurator/build-codes.py` after adding an app, a look, a part, a menu row or a language. `test-installer-build.py` compares the cards
+`configurator/build-codes.py` after adding an app, a look, a part, a menu row, a controller or a language. `test-installer-build.py` compares the cards
 that the page, the link and the code make, byte for byte.
+A new kind of choice (a new key in the link) also needs its key in `site/code.js` and its rules in `converter/build.go`. Until then a
+build with it has no code, so nobody gets a code that forgets a choice.
