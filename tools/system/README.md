@@ -490,6 +490,14 @@ crackle in every game: [what happened](../../docs/AUDIO_SESSION.md#the-crackle-i
 [check-dma.c](check-dma.c) asks the patched function for its position at every
 moment of three trips round a buffer.
 
+### The brightness lock
+
+[h700-pwm-lock.patch](h700-pwm-lock.patch) takes a needless spinlock out of the
+backlight's PWM driver. Asking for a clock's rate can wait, and waiting inside a
+spinlock leaves the processor's counters wrong until the program's next sleep:
+[what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
+provokes it on a handheld.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)
