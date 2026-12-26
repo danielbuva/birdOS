@@ -145,8 +145,9 @@ def judge(name, text, steps, awake, wait, light):
     if len(pictures) != 2 or len(wakes) != len(set(wakes)) * (2 - awake) or not wakes:
         bad.append(f'{wakes} {pictures}')
     for picture in pictures[awake:]:
-        # The kernel's own msleep() may end a fraction of a millisecond early.
-        if float(picture.split()[2]) < wait - 1:
+        # Less one tick of the kernel's clock (300 a second), which a busy computer hands to the
+        # guest late. The driver from before these waits comes out short here as well.
+        if float(picture.split()[2]) < wait - 3.4:
             bad.append(picture)
     status = re.search(r'panel-mipi.*woke (-?\d+) ms.*power mode (\w+) \((-?\d+)\), self-test (\w+)', text)
     if not status or status[2] != '9c' or status[4] != 'c0':
