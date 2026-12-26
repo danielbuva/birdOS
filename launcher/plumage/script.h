@@ -273,7 +273,7 @@ static void ms_at(int x, int y, int *out_x, int *out_y) {
 /* Into four corners, clockwise from its own top left, in 1/16. A thing seen
  * from behind is drawn as its mirror. */
 static void ms_lay(struct pl_thing *t, const int *p, u64 id) {
-    int x0 = p[0], y0 = p[1], x1 = p[0], y1 = p[1], area;
+    int x0 = p[0], y0 = p[1], x1 = p[0], y1 = p[1];
     for (int i = 0; i < 8; i++) {
         id = pl_mark(id, (u64)(u32)p[i]);
         if (i & 1) y0 = pl_least(y0, p[i]), y1 = pl_most(y1, p[i]);
@@ -282,8 +282,10 @@ static void ms_lay(struct pl_thing *t, const int *p, u64 id) {
     t->kind = PL_TURNED;
     t->box.x0 = x0 >> 4, t->box.y0 = y0 >> 4, t->box.x1 = (x1 + 15) >> 4, t->box.y1 = (y1 + 15) >> 4;
     t->x = p[0], t->y = p[1], t->w = p[2], t->h = p[3], t->extra = p[4], t->corner = p[5], t->x3 = p[6], t->y3 = p[7];
-    area = (pl_least(t->box.x1, PLW) - pl_most(t->box.x0, 0)) * (pl_least(t->box.y1, PLH) - pl_most(t->box.y0, 0));
-    if (area > 0) pl_page.left -= 3 * area; /* four points are read for each */
+    /* what of it is on the screen: each side on its own, since one far away would overflow the product */
+    int wide = pl_least(t->box.x1, PLW) - pl_most(t->box.x0, 0), high = pl_least(t->box.y1, PLH) - pl_most(t->box.y0, 0);
+    if (wide <= 0 || high <= 0 || pl_enough()) return; /* and nothing is taken from a budget that is spent */
+    pl_page.left -= 3 * wide * high; /* four points are read for each */
     pl_add(t, id);
 }
 
@@ -388,7 +390,7 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
     case S_PICSIZE: {
         const struct pl_slot *slot = pl_get(a[0]);
         int w_ = ms_c(a[3]), h_ = ms_c(a[4]);
-        if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH) {
+        if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH && !pl_enough()) {
             /* a scaled point is several times the work of a copied one */
             pl_page.left -= 3 * (w_ > PLW ? PLW : w_) * (h_ > PLH ? PLH : h_);
             if (ms_way.on) {
