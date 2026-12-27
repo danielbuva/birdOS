@@ -21,6 +21,8 @@ const usage = `birdOS converter
   bird-converter look CARD            what is on a card
   bird-converter preview [options] CARD IMAGE BACKUP
   bird-converter convert [options] CARD IMAGE BACKUP
+  bird-converter preview-carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
+  bird-converter carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
   bird-converter back [options] CARD BACKUP
   bird-converter compare CARD BACKUP  every file against the backup
   bird-converter verify BACKUP
@@ -106,7 +108,7 @@ func command(args []string) error {
 			job.Answers.Cores[s] = true
 		}
 	}
-	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "carry": 3, "preview-carry": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
 	if job.Unsaved {
 		known, need = args[0] == "convert", 2
 	}
@@ -170,7 +172,11 @@ func command(args []string) error {
 			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
 		}
 		if id, half := whose(card, card.Size()); half {
-			fmt.Printf("Half converted. The backup is %s %s\n", id, recorded(id).Path)
+			r := recorded(id)
+			fmt.Printf("Half converted. The backup is %s %s\n", id, r.Path)
+			if !r.Returning && r.SourceID != "" {
+				fmt.Printf("Bring files from %s %s to %s again, or put the backup back.\n", r.SourceID, r.Source, r.Target)
+			}
 		} else if id == "" {
 			for _, a := range suggestions(card) {
 				fmt.Printf("Possible backup (check the date and system): %s %s %s\n", a.Made, a.Was, a.Path)
@@ -240,7 +246,7 @@ func command(args []string) error {
 		defer b.Close()
 		return b.verify(nil, say("verify"))
 	}
-	if job.Target == "stock" {
+	if job.Target == "stock" && !strings.HasSuffix(args[0], "carry") {
 		fmt.Fprintln(os.Stderr, noStockSum)
 	}
 	job.Card, job.Image = set.Arg(0), set.Arg(1)
@@ -250,7 +256,13 @@ func command(args []string) error {
 	} else {
 		job.Backup = filepath.Clean(set.Arg(2))
 	}
-	if args[0] == "preview" {
+	if strings.HasSuffix(args[0], "carry") {
+		job.Source, job.Image = job.Image, ""
+		if job.Source == "" {
+			return errors.New("choose the original backup")
+		}
+	}
+	if args[0] == "preview" || args[0] == "preview-carry" {
 		p, err := job.preview()
 		if err != nil {
 			return err

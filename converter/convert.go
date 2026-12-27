@@ -602,6 +602,7 @@ func human(n int64) string {
 
 // Job is one whole conversion.
 type Job struct {
+	Source     string  `json:"source,omitempty"`
 	Target     string  `json:"target"`
 	NoChecksum bool    `json:"noChecksum"`
 	Card       string  `json:"card"`
@@ -658,6 +659,9 @@ func study(card Card) (*studied, error) {
 // previewOn works without a birdOS image too: then nothing is known about room
 // on the new card and about parts that are missing.
 func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
+	if j.Source != "" {
+		return j.previewCarry(card, s)
+	}
 	base := &baseImage{cores: starts}
 	if j.Image != "" {
 		var err error
@@ -718,6 +722,9 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 }
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
+	if j.Source != "" {
+		return j.carryOn(card, say)
+	}
 	if j.Unsaved {
 		return j.runUnsaved(card, say)
 	}
@@ -781,7 +788,7 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 	}
 	if _, half := whose(card, card.Size()); half {
 		r := recorded(b.ID)
-		if r.Returning || r.Target != "" && r.Target != target {
+		if r.Returning || r.SourceID != "" || r.Target != "" && r.Target != target {
 			return nil, errors.New("finish the interrupted operation or put its backup back first")
 		}
 	}
@@ -849,7 +856,11 @@ func fits(base *baseImage, plan *Plan, size int64) error {
 // writeReport lists where everything went and, first, what did not move.
 func writeReport(name string, b *Backup, p *Plan) error {
 	var s strings.Builder
-	fmt.Fprintf(&s, "Plan for the card from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
+	if p.Original != "" {
+		fmt.Fprintf(&s, "Plan for files from %s. Original backup %s holds the source files. Backup %s holds the initialized card before this transfer.\r\n\r\n", p.System, p.Original, b.ID)
+	} else {
+		fmt.Fprintf(&s, "Plan for the card from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
+	}
 	if p.Warning != "" {
 		fmt.Fprintln(&s, p.Warning)
 	}

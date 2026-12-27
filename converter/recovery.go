@@ -20,12 +20,13 @@ import (
 // During a write the sector supplies the exact ID. After first start the
 // loader can suggest several backups. It never proves ownership.
 type receipt struct {
-	Returning bool
-	ID        string
-	Path      string
-	Target    string
-	Loader    string
-	Size      int64
+	Source, SourceID string // bringing files after first start
+	Returning        bool
+	ID               string
+	Path             string
+	Target           string
+	Loader           string
+	Size             int64
 }
 
 var backupID = regexp.MustCompile("^[0-9a-f]{16}$")

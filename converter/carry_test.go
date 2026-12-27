@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func sourceFixture(t *testing.T, from string) string {
+	t.Helper()
+	card := fatFixture(t, sampleTree(t, exampleFiles(from)), 64*mib)
+	name := filepath.Join(t.TempDir(), from+".birdbackup")
+	b, err := snapshot(card, name, quiet)
+	must(t, err)
+	must(t, b.Close())
+	return name
+}
+
+func afterStart(t *testing.T, target, kind string, extra map[string]string) imageCard {
+	t.Helper()
+	files := map[string]string{examples[target].marker: "after first start", "manual.txt": "still here"}
+	for name, text := range extra {
+		files[name] = text
+	}
+	tree := sampleTree(t, files)
+	roms, _, _ := strings.Cut(examples[target].game, "/")
+	for _, name := range []string{roms, strings.Split(examples[target].save, "/")[0], "lists"} {
+		must(t, tree.put(name, time.Time{}, 0, nil))
+	}
+	return partitioned(t, tree, kind, "GAMES")
+}
+
+func carryJob(t *testing.T, card imageCard, from, target string) Job {
+	return Job{Card: card.Name(), Source: from, Target: target, Backup: filepath.Join(t.TempDir(), "initialized.birdbackup"), Answers: Answers{Builds: map[string]bool{"GB": true}}}
+}
+
+func TestCarryAfterStart(t *testing.T) {
+	useTempRecords(t)
+	for _, from := range sortedKeys(examples) {
+		old := sourceFixture(t, from)
+		for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+			if target == from {
+				continue
+			}
+			t.Run(from+"-to-"+target, func(t *testing.T) {
+				kind := "FAT32"
+				if target == "muos" || target == "knulli" {
+					kind = "exFAT"
+				}
+				card := afterStart(t, target, kind, nil)
+				j := carryJob(t, card, old, target)
+				pre, err := j.preview()
+				must(t, err)
+				if pre.Target != target || pre.Counts["saves"] != 1 || pre.Resume || pre.Used >= card.Size() {
+					t.Fatal(pre)
+				}
+				if _, err = os.Stat(j.Backup); !os.IsNotExist(err) {
+					t.Fatal("preview wrote a backup")
+				}
+				if from == "birdos" && target == "stock" {
+					if err = command([]string{"carry", "-to", target, "-same-build", "GB", j.Card, old, j.Backup}); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					p, err := j.run(quiet)
+					must(t, err)
+					report, err := os.ReadFile(p.Report)
+					must(t, err)
+					if !strings.Contains(string(report), pre.Original) || !strings.Contains(string(report), "Unrecognised.txt") {
+						t.Fatal(string(report))
+					}
+				}
+				if _, half := whose(card, card.Size()); half {
+					t.Fatal("still half")
+				}
+				c, err := look(card, card.Size())
+				must(t, err)
+				v, err := initialized(c, target)
+				must(t, err)
+				got := filesAt(t, card, v)
+				e := examples[target]
+				if got[e.game] != "rom" || got[e.save] != sampleSave || got[e.art] != "picture" || got["manual.txt"] != "still here" || got[e.marker] != "after first start" {
+					t.Fatal("missing file", sortedKeys(got))
+				}
+				if e.state != "" && target != "muos" && examples[from].state != "" && got[e.state] != "state" {
+					t.Fatal("missing state", sortedKeys(got))
+				}
+				if from != "paperplane" {
+					list := e.list
+					if target == "muos" {
+						list = "MUOS/info/collection/One & Two-F7D139BD.cfg"
+					}
+					if !strings.Contains(got[list], "One ") {
+						t.Error("missing favorite", sortedKeys(got))
+					}
+				}
+				if from == "birdos" {
+					checkVolume(t, card, v)
+				}
+			})
+		}
+	}
+}
+
+func TestCarryRecovery(t *testing.T) {
+	useTempRecords(t)
+	from, wrong := sourceFixture(t, "birdos"), sourceFixture(t, "knulli")
+	for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+		t.Run(target, func(t *testing.T) {
+			card := afterStart(t, target, "FAT32", nil)
+			j := carryJob(t, card, from, target)
+			cut := &cutCard{Card: card, left: 2}
+			if _, err := j.runOn(cut, quiet); !errors.Is(err, errCut) {
+				t.Fatal(err)
+			}
+			id, half := whose(card, card.Size())
+			rec := recorded(id)
+			if !half || rec.Path != j.Backup || rec.Source != from || rec.Target != target || rec.SourceID == "" {
+				t.Fatal(rec)
+			}
+			bad := j
+			bad.Source = wrong
+			if _, err := bad.runOn(cut, quiet); !errors.Is(err, errOtherBackup) {
+				t.Fatal("wrong source", err)
+			}
+			bad = j
+			bad.Backup = wrong
+			if _, err := bad.runOn(cut, quiet); !errors.Is(err, errOtherBackup) {
+				t.Fatal("wrong rollback", err)
+			}
+			if err := goBackOn(cut, wrong, "", loseAny, quiet); !errors.Is(err, errOtherBackup) {
+				t.Fatal(err)
+			}
+			pre, err := j.preview()
+			must(t, err)
+			if !pre.Resume || rec.SourceID != pre.Original {
+				t.Fatal(pre)
+			}
+			j.Answers.Builds = nil
+			if _, err := j.run(quiet); err != nil {
+				t.Fatal(err)
+			}
+			c, err := look(card, card.Size())
+			must(t, err)
+			got := filesAt(t, card, c.Volumes[0])
+			if got[examples[target].save] != sampleSave || got[examples[target].state] != "" {
+				t.Fatal("bad retry")
+			}
+			must(t, goBackOn(card, j.Backup, "", loseAny, quiet))
+			b, err := openBackup(j.Backup)
+			must(t, err)
+			defer b.Close()
+			must(t, b.verify(card, quiet("check")))
+		})
+	}
+}
+
+func TestCarryGuards(t *testing.T) {
+	useTempRecords(t)
+	old := sourceFixture(t, "birdos")
+	for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+		e := examples[target]
+		card := afterStart(t, target, "FAT32", map[string]string{e.game: "rom", e.save: "played here"})
+		j := carryJob(t, card, old, target)
+		p, err := j.run(quiet)
+		must(t, err)
+		expectKept(t, p, ".srm", "Two different saves")
+		c, err := look(card, card.Size())
+		must(t, err)
+		files := filesAt(t, card, c.Volumes[0])
+		if files[e.save] != "played here" || files[e.save+".sum"] != "" || p.Counts["saves"] != 0 {
+			t.Fatal("overwrote destination progress")
+		}
+		blocked := &cutCard{Card: card}
+		j.Target = "paperplane"
+		if _, err = j.runOn(blocked, quiet); err == nil || blocked.made > 0 {
+			t.Fatal("wrong system", err)
+		}
+		j.Target = target
+		j.Unsaved = true
+		if _, err = j.runOn(blocked, quiet); err == nil || blocked.made > 0 {
+			t.Fatal("no snapshot", err)
+		}
+	}
+	card := afterStart(t, "knulli", "FAT32", map[string]string{examples["knulli"].game: "a different game"})
+	j := carryJob(t, card, old, "knulli")
+	blocked := &cutCard{Card: card}
+	if _, err := j.runOn(blocked, quiet); err == nil || blocked.made > 0 {
+		t.Fatal("save placed with different game", err)
+	}
+	src, err := openBackup(old)
+	must(t, err)
+	at := src.rows[0].at
+	must(t, src.Close())
+	f, err := os.OpenFile(old, os.O_WRONLY, 0600)
+	must(t, err)
+	_, err = f.WriteAt([]byte("xx"), at)
+	must(t, err)
+	must(t, f.Close())
+	if _, err := j.runOn(blocked, quiet); !errors.Is(err, errDamaged) || blocked.made > 0 {
+		t.Fatal("damaged source", err)
+	}
+}
+
+func TestFullDataPartition(t *testing.T) {
+	useTempRecords(t)
+	old := sourceFixture(t, "birdos")
+	for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+		t.Run(target, func(t *testing.T) {
+			e := examples[target]
+			tree := sampleTree(t, map[string]string{e.marker: "initialized"})
+			dir, _, _ := strings.Cut(e.game, "/")
+			for _, name := range []string{dir, "Saves"} {
+				must(t, tree.put(name, time.Time{}, 0, nil))
+			}
+			size := int64(5 * mib)
+			v, err := tree.layout(mib/sector, size/sector, "TEST", 123)
+			must(t, err)
+			// The real table takes one more cluster than the empty one.
+			free := (v.count - v.used - 1) * newCluster
+			m := testMove("large.bin", strings.Repeat("x", int(free)))
+			must(t, tree.put(m.To, m.time, m.size, m.open))
+			card := partitionedSize(t, tree, "exFAT", "TEST", size)
+			j := carryJob(t, card, old, target)
+			if _, err = j.preview(); !errors.Is(err, errFull) {
+				t.Fatal(err)
+			}
+			blocked := &cutCard{Card: card}
+			if _, err = j.runOn(blocked, quiet); !errors.Is(err, errFull) || blocked.made > 0 {
+				t.Fatal("wrote to full card", err)
+			}
+		})
+	}
+}

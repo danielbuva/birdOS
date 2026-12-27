@@ -14,7 +14,11 @@ import (
 
 func partitioned(t *testing.T, tree *tree, kind, label string) imageCard {
 	t.Helper()
-	const length = 64 * mib
+	return partitionedSize(t, tree, kind, label, 64*mib)
+}
+
+func partitionedSize(t *testing.T, tree *tree, kind, label string, length int64) imageCard {
+	t.Helper()
 	var v *volume
 	var cluster int64
 	var err error
@@ -43,7 +47,7 @@ func partitioned(t *testing.T, tree *tree, kind, label string) imageCard {
 	must(t, err)
 	name := filepath.Join(t.TempDir(), "card.img")
 	head := make([]byte, mib)
-	mbrEntry(head, 1, typ, mib/sector, length/sector)
+	mbrEntry(head, 1, typ, mib/sector, int(length/sector))
 	copy(head[16*sector:], "made-up loader")
 	must(t, os.WriteFile(name, head, 0600))
 	must(t, os.Truncate(name, mib+length))

@@ -73,7 +73,21 @@ not first start or an emulator. New muOS Pickles saves have a CRC and length sid
 A missing or mismatched source checksum keeps that save in the backup. NextUI uses a named
 Favorites collection. EmulationStation lists use relative game and image paths.
 
-Other published images currently receive only the system. The report lists what stays in the backup.
+For these five systems, install the published image first. Keep the original backup.
+After first start, shut down from the handheld menu and reconnect the card. For BaseOS
+finish installing NextUI first. The second pass checks for a matching, initialized
+games partition. It can add files on FAT32 and exFAT.
+
+```sh
+bird-converter preview-carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup
+bird-converter carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup
+```
+
+Use the same targets as above. The second pass verifies the original backup and makes
+and verifies another backup of the initialized card. A retry needs both. Go back with
+INITIALIZED to undo the transfer alone or OLD to undo the installation. The transfer
+preserves existing files. A different game using the same path stops the transfer.
+The report beside INITIALIZED lists what remains in OLD and why.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user
 configuration folder under `birdOS Installer/backups`. A half-written card names the exact backup.

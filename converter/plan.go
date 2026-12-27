@@ -54,6 +54,7 @@ type Kept struct {
 }
 
 type Plan struct {
+	Original  string         `json:"original,omitempty"`
 	Details   []Kept         `json:"details,omitempty"`
 	States    []Question     `json:"states,omitempty"`
 	Warning   string         `json:"warning,omitempty"`
