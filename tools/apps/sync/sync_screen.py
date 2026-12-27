@@ -374,6 +374,29 @@ class App:
         from sync_engine import Sync
         return Sync(card, self.store(), self.records())
 
+    def compare(self, titles, note=lambda *a: None):
+        """Everybody's saves with everything they are kept in step with."""
+        from sync_engine import Result
+        result = Result()
+        for card in self.cards():
+            self.one(self.sync_of(card), titles, note, result)
+        return result
+
+    @staticmethod
+    def one(sync, titles, note, result):
+        part = sync.run(titles, note)
+        for item in part.asked[:20]:    # one short question each
+            try:
+                sync.store.describe(item)
+            except (OSError, ValueError):
+                pass
+        result.add(part)
+        return part
+
+    def sync_for(self, item):
+        """The one that asked about this save."""
+        return self.sync_of(self.card(item.person))
+
     def records(self):
         """Where the last common save of each game is written down."""
         return self.home
@@ -392,7 +415,6 @@ class App:
 
     # -- one run
     def sync(self, titles=None):
-        from sync_engine import Result
         self.titles = titles
         self.settled()
         self.online()
@@ -401,16 +423,7 @@ class App:
             def told(action, n=0, all=0, name=""):
                 note(f"{self.WORDS[action]} {name}" if n else "Comparing", max(0, n - 1), all)
             self.before(note)
-            result = Result()
-            for card in self.cards():
-                sync = self.sync_of(card)
-                part = sync.run(titles, told)
-                for item in part.asked[:20]:    # one short question each
-                    try:
-                        sync.store.describe(item)
-                    except (OSError, ValueError):
-                        pass
-                result.add(part)
+            result = self.compare(titles, told)
             result.note = self.after(note) or ""
             return result
         try:
@@ -459,7 +472,7 @@ class App:
     # -- two saves, one place
     def conflicts(self, result):
         def key(item):
-            return item.person, item.title, item.suffix
+            return item.person, item.space, item.title, item.suffix
         waiting, at = result.asked, 0
         while waiting:
             rows = [(i.said, i.system) for i in waiting]
@@ -486,9 +499,10 @@ class App:
                     try:
                         if mine and not item.here:
                             continue            # nothing here to keep
-                        if item.person not in syncs:
-                            syncs[item.person] = self.sync_of(self.card(item.person))
-                        syncs[item.person].answer(item, mine)
+                        whose = item.person, item.space
+                        if whose not in syncs:
+                            syncs[whose] = self.sync_for(item)
+                        syncs[whose].answer(item, mine)
                         done.append((key(item), ""))
                     except Exception as error:
                         done.append((key(item), explain(error)))
@@ -729,7 +743,7 @@ def in_background(app, title=None):
     if not (running.state.get("token") and running.state.get("after") and (title is None or title.startswith(prefix))):
         return 0
     from import_os_saves import plain_title
-    from sync_engine import Result, playing
+    from sync_engine import playing
     with open(home/"lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -751,10 +765,8 @@ def in_background(app, title=None):
             try:
                 if running.join():
                     running.before(lambda *a: None)
-                    result = Result()
                     # Somebody else may be playing by now, so it is looked for with everyone.
-                    for each in running.cards():
-                        result.add(running.sync_of(each).run(running.titles))
+                    result = running.compare(running.titles)
                     running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))
