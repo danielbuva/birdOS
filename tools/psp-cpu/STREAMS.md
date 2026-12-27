@@ -157,3 +157,22 @@ code with a fake GL backend. This includes mid-picture sync, poisoned
 storage, bad alignment, growth, lost contents, and contexts that
 must stay local. Local / mapped bytes went from 904 / 0 to 440 / 464.
 The harness caught the planted corruption in each build.
+
+### Independent render-thread check
+
+The ordinary `skin` sample also passed all four `streams.py` trials.
+Off / on / all failures / alternating failures wrote 0 / 5,308,416 /
+0 / 2,654,208 bytes through mappings. In each run the same 5,308,416
+vertex bytes and 1,732,608 index bytes arrived in GL. All ten fields
+matched and the two buffer faults were caught.
+
+A separate [`traffic.py` pass](COPIES.md#counting-calls-at-the-loaded-libc-entry)
+on `upload` counted libc `memcpy` calls from outside the executable
+on the softpipe render thread. On picture 1 neither trace captured
+a call at least 16 KiB long. During pictures 2–16, 28 such calls
+(22,723,068 bytes) fell to 17 (3,215,844 bytes). The largest fell
+from 2,020,356 to 1,537,380 bytes. The windows follow the emulation
+thread, so queued work can land outside them. Use the GL readback
+above for complete volume. This secondary check neither identifies
+every caller in the driver nor measures the handheld. No render
+thread figures are included in emulation totals.
