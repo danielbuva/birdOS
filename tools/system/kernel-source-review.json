@@ -127,6 +127,16 @@
     "restriction": "none-recorded",
     "sha256": "e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304"
   },
+  "boot/pyelftools.tgz": {
+    "evidence": [
+      "tools/system/kernel.sh: read by tools/kernel-split while the kernel is built, never on a card",
+      "boot/pyelftools.tgz:LICENSE, sha256:ae18bf4cb82f92af7547259177bc28bc48e4fc732518bcedfe690226288d3445"
+    ],
+    "license": "public domain; the construct package inside is MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "82d0399bce74d162fba75b3568ad47bf48ed2c5e028b72026bdc2f678903de7d"
+  },
   "boot/uboot.tgz": {
     "evidence": [
       "tools/system/firmware.sh: offline source-built U-Boot recipe",
