@@ -291,6 +291,38 @@ functions still took 39.5% short and 48.0% long, counting `resolve_batch_vec`,
 | depth_candidates | 45,929 | 371,438 |
 | **All functions** | **11,411,648** | **6,009,840** |
 
+### Integer perspective factors
+
+The wider experiment uses the reciprocal only to propose an integer
+quotient on an **unequal-W** span. At offset x in a span of n dots,
+let L and R be the two W values. The exact numerator N is 256xL
+and the denominator D is xL + (n − x)R. For a live lane, n ≤ 256,
+0 ≤ x < n and 1 ≤ L,R ≤ 65,535. D fits in 24 bits. N fits in 32
+bits and its low eight bits are zero. Both convert exactly to float.
+The quotient is less than 256.
+
+Let the reciprocal estimate be (1 + e) / D. For positive normal D
+the estimate has |e| < 1/256. The Newton step uses 2 − 2⁻¹⁴ in
+place of 2. Before rounding, the result is N/D multiplied by
+
+    1 − e² − (1 + e) × 2⁻¹⁴
+
+The three single-precision roundings together change this multiplier
+by less than 2⁻²⁰. The proposal stays below the true quotient by
+less than 0.020, or equals zero when N is zero. Its integer part q is
+exact or one too low. The unsigned product qD cannot exceed N. Add
+one if N − qD ≥ D. Omitting this last comparison gives 63 instead of
+64 for n = 2, x = 1, L = 1 and R = 3.
+
+An independent arithmetic sweep covered every D from 1 to 16,776,960.
+It tried N/256 equal to D − 1, floor(D/2), ceil(255D/256) and
+floor((D − 1)/3), skipping values ≥ D. This tests a superset of the
+reachable denominators. With the reciprocal estimate and single
+precision rounding simulated in JavaScript, 25,157,427 of 67,107,585
+proposals needed correction. All corrected values equalled floor(N/D).
+For the compiled AArch64 path use [span_cases](README.md#check-depth-and-interpolation).
+Equal W still needs the original truncated step.
+
 ## How representative are the shapes?
 
 A [coverage run](README.md#count-how-often-a-path-applies) of 24 pictures
@@ -535,6 +567,21 @@ palette and modulation loop saved 684 bytes of code and 144 bytes of
 pointers against a dedicated address table. It cost 13,050,883 /
 5,948,824 cycles against 12,934,624 / 5,925,540. The version with the extra branch in
 the general gather retired 11,648 / 4,025 fewer instructions.
+
+Two other changes to the temporary texel storage also lost on the
+calibrated pictures. These GCC 14.2 non-LTO comparisons used the
+same four dot changes and measured picture 2.
+
+| Intermediate storage | Short | Long |
+| --- | ---: | ---: |
+| Separate color and alpha | 15,734,350 | 6,750,803 |
+| Palette indices, expand channels once per batch | 15,804,272 | 6,705,759 |
+| Whole decoded words, extract alpha when shading | 15,785,597 | 6,778,570 |
+
+The last version removed a 2,176-byte temporary array and 8,216 text
+bytes. On a compressed-only variant it reduced 16,482,074 to 16,439,727
+short and 7,580,946 to 7,572,155 long. Sharing the new shader with
+direct textures cost more than that saving.
 
 ### Compressed texture layout
 
