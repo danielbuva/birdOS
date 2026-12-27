@@ -129,3 +129,25 @@ It links the two actual objects, checks 65,824 cases at 16 alignments
 with lengths up to 1 MiB and compares the 64- and 128-bit outputs,
 including seeds and streaming checks. The output matched byte for
 byte. A one-bit fault was detected at byte 49,153.
+
+## Shader IDs
+
+`--shaderkeys` lets the compiler see the fixed eight-byte length in
+the two GLES lookups. Supply the low 32 bits of the same XXH3 result
+to the existing probe sequence. Insert, deletion, equality, bucket
+order and the shader IDs themselves are unchanged. Include the inline
+implementation after the shared definitions so they see the original
+declarations in every translation unit.
+
+| Direct test on 65,536 keys | Instructions off → on |
+|---|---:|
+| Hash only | 2,424,863 → 1,048,615 |
+| Full lookup including the hash | 4,219,564 → 2,843,316 |
+
+Run `"$lab/profile/check-keys.sh" PATCHED_SOURCE BUILD NEW_OUTPUT_DIR`
+beside `count.so`. Half the IDs were inserted and half of those
+removed before querying every ID. The 32-bit hashes, full 64-bit hashes
+and observed lookups matched across 1,048,576 bytes. A flipped high
+bit was caught at byte 262,230. In the executable, a hash that gets
+inlined disappears from the XXH3 symbol count. Compare the enclosing
+shader functions to include its cost.

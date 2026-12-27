@@ -1,0 +1,38 @@
+--- a/Common/Data/Collections/Hashmaps.h
++++ b/Common/Data/Collections/Hashmaps.h
+@@ -54,5 +54,10 @@
+ 	bool Get(const Key &key, Value *value) const {
+-		uint32_t mask = capacity_ - 1;
+-		uint32_t pos = HashKey(key) & mask;
++		return GetHashed(key, value, HashKey(key));
++	}
++
++	// The caller must supply the same 32-bit hash as HashKey(key).
++	bool GetHashed(const Key &key, Value *value, uint32_t hash) const {
++		uint32_t mask = capacity_ - 1;
++		uint32_t pos = hash & mask;
+ 		// No? Let's go into search mode. Linear probing.
+ 		uint32_t p = pos;
+--- a/GPU/GLES/ShaderManagerGLES.cpp
++++ b/GPU/GLES/ShaderManagerGLES.cpp
+@@ -49,4 +49,9 @@
+ #include "GPU/GLES/ShaderManagerGLES.h"
+ #include "GPU/GLES/DrawEngineGLES.h"
+ 
++// Keep the fixed-size path local to these two shader lookups.
++#define XXH_INLINE_ALL
++#include "ext/xxhash.h"
++static_assert(sizeof(VShaderID) == 8 && sizeof(FShaderID) == 8);
++
+ using namespace Lin;
+@@ -581,4 +586,4 @@
+ 	Shader *vs;
+-	if (vsCache_.Get(*VSID, &vs)) {
++	if (vsCache_.GetHashed(*VSID, &vs, uint32_t(XXH3_64bits(VSID, sizeof(*VSID))))) {
+ 		return vs;
+ 	}
+@@ -635,3 +640,3 @@
+ 	Shader *fs;
+-	if (!fsCache_.Get(FSID, &fs)) {
++	if (!fsCache_.GetHashed(FSID, &fs, uint32_t(XXH3_64bits(&FSID, sizeof(FSID))))) {
+ 		// Fragment shader not in cache. Let's compile it.
