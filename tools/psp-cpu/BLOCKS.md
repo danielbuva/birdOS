@@ -320,3 +320,42 @@ The vector loop lost 251,444 instructions on 2–16 and its worst host
 CPU sample **increased** from 15.50 to 18.95 ms. This loop visits
 only 11 regions for 90% of its work. Extrapolating its reduction to
 the handheld scenes would overstate the evidence.
+
+### Keep syscall register transfers in the calling block
+
+[`--sysregs`](patches/sysregs.patch) is independent of `--context`.
+At an IR syscall, emit the same downcount and static register transfers
+in the same order at the call site. The C++ service, arguments, register
+flush, profiler markers and final core-state check are untouched.
+Raise the size estimate for the longer block. The out-of-line helpers
+are still used at other sites.
+
+| Input and build | Pictures | Blocks | Fixed | Blocks + fixed | Their memory ops | Compiler | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 256 off | 1 | 238,708 | 91,097 | 329,805 | 88,275 | 12,405,625 | 189.08 / 197.17 (#1) |
+| 256 off | 2–16 | 3,584,236 | 1,106,915 | 4,691,151 | 1,281,012 | 76,387 | 4.27 / 12.08 (#13) |
+| 256 sysregs | 1 | 257,527 | 63,914 | 321,441 | 88,275 | 12,399,473 | 122.69 / 145.15 (#1) |
+| 256 sysregs | 2–16 | 3,866,422 | 699,313 | 4,565,735 | 1,281,012 | 76,330 | 2.70 / 9.89 (#16) |
+| 1,024 off | 1 | 241,574 | 137,945 | 379,519 | 95,967 | 47,983,782 | 630.72 / 731.37 (#1) |
+| 1,024 off | 2–16 | 3,638,748 | 1,106,809 | 4,745,557 | 1,281,166 | 76,465 | 5.77 / 13.05 (#2) |
+| 1,024 sysregs | 1 | 260,393 | 110,762 | 371,155 | 95,967 | 47,949,998 | 426.03 / 714.29 (#1) |
+| 1,024 sysregs | 2–16 | 3,920,934 | 699,207 | 4,620,141 | 1,281,166 | 76,408 | 4.33 / 15.05 (#2) |
+| recompile off | 1 | 243,657 | 137,909 | 381,566 | 98,021 | 47,979,714 | 676.25 / 719.70 (#1) |
+| recompile off | 2–16 | 3,669,981 | 1,110,141 | 4,780,122 | 1,312,685 | 2,419,126 | 11.47 / 101.68 (#9) |
+| recompile sysregs | 1 | 262,476 | 110,726 | 373,202 | 98,021 | 47,943,354 | 479.05 / 508.15 (#1) |
+| recompile sysregs | 2–16 | 3,952,176 | 702,526 | 4,654,702 | 1,312,685 | 2,418,279 | 8.59 / 93.34 (#9) |
+| vector off | 1 | 271,374 | 208,634 | 480,008 | 196,738 | 1,823,367 | 49.29 / 65.82 (#1) |
+| vector off | 2–16 | 4,285,999 | 3,289,881 | 7,575,880 | 3,116,433 | 203,193 | 7.84 / 15.50 (#12) |
+| vector sysregs | 1 | 271,779 | 208,049 | 479,828 | 196,738 | 1,824,699 | 52.58 / 67.48 (#1) |
+| vector sysregs | 2–16 | 4,291,966 | 3,281,262 | 7,573,228 | 3,116,433 | 203,146 | 9.68 / 26.01 (#2) |
+
+The 1,024-target load calls the two fixed helpers 4,182 / 62,708 fewer
+times (all BL and BLR in blocks, 10,551 → 6,369 on picture 1 and
+158,232 → 95,524 later). Removing each call and return saves
+8,364 / 125,416 instructions. On 2–16, **282,186 more** instructions
+execute in blocks and **407,602 fewer** in fixed code. Memory operations
+are unchanged. The wider run visits 213,140 → 213,608 distinct bytes
+after startup. The worst host CPU sample on 2–16 grew from 13.05 to
+15.05 ms. Recompilation on picture 9 took 321,727 → 313,363 block
+plus fixed instructions. Check instruction cache misses and the
+distribution of syscall sites before accepting the size cost.

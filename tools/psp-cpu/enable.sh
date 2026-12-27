@@ -22,7 +22,7 @@ for option in "$@"; do
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
         --normals|--positions|--colors|--bounds|--flush|--batch|--extent|\
         --link|--indirect|--dot|--bones|--depth|--clut|--neonhash|--shaderkeys|\
-        --context)
+        --context|--sysregs)
             changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac
