@@ -183,6 +183,8 @@ matched the control's captures on every swap of each load.
 | link | 2–16 | 3 | 76,536 | 3,594,051 | 654,811 | 3,409 | 16.30 / 32.58 (#2) |
 | indirect | 1 | 2,098 | 47,921,182 | 237,437 | 43,656 | 3,364 | 1505.36 / 1654.77 (#1) |
 | indirect | 2–16 | 3 | 76,405 | 3,576,693 | 654,811 | 3,359 | 20.20 / 89.28 (#7) |
+| all | 1 | 2,098 | 47,949,272 | 234,481 | 43,656 | 3,372 | 2019.88 / 2248.22 (#1) |
+| all | 2–16 | 3 | 76,476 | 3,531,966 | 654,811 | 3,366 | 30.91 / 118.78 (#2) |
 
 The nearby exit saved 44,697 generated instructions across the later
 pictures. On picture 1 it saved 2,954 but spent 26,729 more compiling.
@@ -200,6 +202,8 @@ register moves after startup and touched 4,742 regions.
 | link | 2–16 | 108 | 2,420,213 | 3,625,284 | 685,742 | 3,450 | 37.69 / 332.90 (#9) |
 | indirect | 1 | 2,097 | 47,916,024 | 239,520 | 45,717 | 3,351 | 2065.14 / 2735.73 (#1) |
 | indirect | 2–16 | 108 | 2,415,966 | 3,607,926 | 685,742 | 3,391 | 40.80 / 289.44 (#9) |
+| all | 1 | 2,097 | 47,943,805 | 236,564 | 45,717 | 3,360 | 1741.51 / 1819.00 (#1) |
+| all | 2–16 | 108 | 2,417,103 | 3,563,199 | 685,742 | 3,409 | 35.11 / 281.24 (#9) |
 
 Of the 108 later compilations, three occurred on picture 2 and
 **105 on picture 9**. Picture 9 was the slowest after startup in every
@@ -212,3 +216,21 @@ invalidation, with no reliable device timing inference.
 | off | 2,329,615 | 244,642 | 227.86 / 264.07 |
 | link | 2,330,537 | 241,662 | 260.76 / 332.90 |
 | indirect | 2,326,455 | 240,505 | 267.03 / 289.44 |
+| all | 2,327,547 | 237,523 | 225.40 / 281.24 |
+
+The **all** rows enable all twelve changes, including both exits.
+Both variants saved 106,782 generated instructions after startup.
+The isolated savings sum to 106,752. Changing block sizes can also
+change which exits are in range. Both counters agreed to the last
+instruction on each variant. Picture 9 with invalidation still had
+a worse maximum CPU sample than the control, even though its mean
+was slightly lower.
+
+Run `report.py --digest --only calls` with the result folders before
+the options. The four checked builds gave the same 16-picture digest
+within each variant.
+
+| Input | SHA-256 of captures and settings |
+|---|---|
+| `--wide` | `d85f7f902e6b8d4f2d456445f8d1b519ac8c7a7c1da2b3b6e2df941185e85a55` |
+| `--recompile` | `e44acfcd24cfdd1e97016f2e9c2a7b960b8984fb89383b1ac4d42c4ed57f3498` |
