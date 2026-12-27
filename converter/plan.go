@@ -220,7 +220,9 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 	}
 	p.folders()
 	p.pictures()
-	p.progress()
+	if err := p.progress(); err != nil {
+		return nil, err
+	}
 	p.stateMoves()
 	if err := p.readLists(); err != nil {
 		return nil, err
@@ -375,6 +377,9 @@ func (p *planner) file(s source) error {
 		} else {
 			p.move("birdos", s, s.f.Path)
 		}
+		return nil
+	case "pickles":
+		p.pickle(s, m)
 		return nil
 	case "saves", "coresaves":
 		p.save(s, m.core, m.system, m.rest)
@@ -660,7 +665,7 @@ func megaDriveMemory(game Move) bool {
 
 // progress places battery saves by the rules of import_os_saves.py: exactly
 // one game of that name, and written by the emulator birdOS uses for it or readable by it.
-func (p *planner) progress() {
+func (p *planner) progress() error {
 	type one struct {
 		source
 		ours bool // written by birdOS's own emulator
@@ -696,6 +701,12 @@ func (p *planner) progress() {
 					games = append(games, i)
 				}
 			}
+		}
+		if strings.HasPrefix(strings.ToLower(f.f.Path), "muos/pickles/sram/") {
+			games = slices.DeleteFunc(games, func(i int) bool {
+				_, source, _ := strings.Cut(p.Moves[i].From, ":")
+				return !strings.EqualFold(path.Dir(source), path.Join("ROMS", f.system, f.sub))
+			})
 		}
 		if len(games) > 1 {
 			games = slices.DeleteFunc(games, func(i int) bool {
@@ -774,7 +785,11 @@ func (p *planner) progress() {
 			all = ours
 		}
 		for _, o := range all {
-			p.move("saves", o.source, to)
+			if i := p.move("saves", o.source, to); i >= 0 && p.dest != nil && p.dest.name == "muos" {
+				if err := p.pickleSum(i); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	for _, system := range sortedKeys(ask) {
@@ -784,6 +799,7 @@ func (p *planner) progress() {
 		}
 		p.Questions = append(p.Questions, q)
 	}
+	return nil
 }
 
 // resolve finds the game a list means. Lists use the path the old system saw,
@@ -867,6 +883,9 @@ func (p *planner) readLists() error {
 			}
 		case "txtcollection":
 			for _, line := range lines(b) {
+				if strings.EqualFold(title, "Favorites") || strings.EqualFold(title, "Favourites") {
+					title = ""
+				}
 				put(title, "/roms/"+strings.TrimPrefix(strings.TrimPrefix(line, "/"), "Roms/"), "", l.source)
 			}
 		case "mucollection": // one small file for each game, its path is a line of its own

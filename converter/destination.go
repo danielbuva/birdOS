@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
@@ -73,6 +74,16 @@ func (d *destination) path(kind, system, rest, ext string) string {
 	folder := c.folder
 	name := path.Base(rest)
 	stem := strings.TrimSuffix(name, path.Ext(name))
+	if d.name == "baseos" && kind == "saves" {
+		if ext == ".srm" {
+			ext = ".sav"
+		} else if ext != ".rtc" {
+			return ""
+		}
+	}
+	if d.name == "baseos" && kind == "art" && ext != ".png" {
+		return ""
+	}
 	if d.name == "paperplane" {
 		switch strings.ToLower(path.Ext(rest)) {
 		case ".wsc", ".pc2":
@@ -85,7 +96,7 @@ func (d *destination) path(kind, system, rest, ext string) string {
 			}
 		}
 	}
-	return path.Clean(strings.NewReplacer("{folder}", folder, "{core}", c.core, "{system}", system, "{rest}", rest,
+	return path.Clean(strings.NewReplacer("{label}", d.paths["name-"+system], "{folder}", folder, "{core}", c.core, "{system}", system, "{rest}", rest,
 		"{dir}", path.Dir(rest), "{name}", name, "{stem}", stem, "{ext}", ext).Replace(pattern))
 }
 
@@ -197,7 +208,7 @@ func (p *planner) outputPicture(s source, system, stem string) {
 	}
 	to := p.dest.path("art", system, rest, ext)
 	if to == "" {
-		p.keep(s, "No known "+p.targetName()+" box art folder")
+		p.keep(s, "No supported "+p.targetName()+" folder or format for this picture")
 		return
 	}
 	p.move("art", s, to)
@@ -222,7 +233,7 @@ func (p *planner) render() {
 			}
 		case "bios", "screenshots", "ports":
 			m.To = p.dest.path(m.Kind, "", rest, "")
-		case "art", "saves", "states", "favorites", "collections", "lists":
+		case "art", "saves", "states", "favorites", "collections", "lists", "checksums":
 			// Already rendered with the matched game.
 		default:
 			m.To = ""
@@ -290,15 +301,29 @@ func (p *Plan) account(c *Contents) {
 	}
 }
 
-func (p *planner) supportsList(name string) bool {
-	return false // PaperPlane has neither favorites nor collections.
+func dataSystem(target string) string {
+	if target == "rocknix-ddr3" || target == "rocknix-ddr4" {
+		return "rocknix"
+	}
+	if target == "minui" {
+		return "baseos"
+	}
+	return target
 }
 
-func (p *planner) writeLists(collections map[string][]string) error {
-	for _, list := range collections {
-		if len(list) != 0 {
-			return fmt.Errorf("no list writer for %s", p.dest.name)
-		}
+// An initialized destination can differ from its release (for example
+// an emulator selected in the system settings). Never use birdOS's route
+// table to decide which save belongs on another system.
+func planFiles(c *Contents, from io.ReaderAt, target string, answers Answers) (*Plan, error) {
+	d := destinations[dataSystem(target)]
+	if d == nil {
+		return nil, fmt.Errorf("no data layout for %q", target)
 	}
-	return nil
+	b := &baseImage{dest: d, cores: d.cores()}
+	p, err := makePlan(c, from, b, answers)
+	if err != nil {
+		return nil, err
+	}
+	p.account(c)
+	return p, nil
 }

@@ -67,6 +67,12 @@ report lists their entries. `-same-build GB` (also a separate checkbox) applies 
 known state layout with a single matching game. Use it only if the exact emulator build
 and state format match. Known different cores remain excluded.
 
+The planner also knows selected paths on initialized muOS, Knulli, ROCKNIX, NextUI and stock data
+volumes. `TestLayoutPairs` compares all 42 ordered pairs on made-up cards. This tests file choices,
+not first start or an emulator. New muOS Pickles saves have a CRC and length sidecar.
+A missing or mismatched source checksum keeps that save in the backup. NextUI uses a named
+Favorites collection. EmulationStation lists use relative game and image paths.
+
 Other published images currently receive only the system. The report lists what stays in the backup.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user
