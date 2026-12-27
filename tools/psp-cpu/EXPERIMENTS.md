@@ -126,6 +126,44 @@ instructions. The corresponding 4,096 inserts grew from 13,708,130 to
 and the interaction with `--batch`. The effect on a draw depends on
 whether it issues any invalidations.
 
+## ARM64 branches
+
+The [coverage test](BLOCKS.md) shows why the small integer loop alone is
+a poor test of block links. The following comparisons use the software
+renderer on the calls load, isolating generated instructions from the
+variable amount of software rendering on the emulation thread. They
+include all 256 short functions. Each build reached 562 compiler calls
+on picture 1 and three on picture 2. No compilation occurred later.
+
+### Nearby direct exits
+
+[`--link`](patches/link.patch) replaces a branch to a checked entry
+followed by a test with a TBZ of bit 31 of the same downcount register
+at the exit. With time remaining it reaches the normal entry directly.
+The other path still takes the original checked entry. Invalidation
+already overwrites the normal entry. Keep the previous path when
+profiling guest PCs, outside the signed TBZ range, or when fewer
+than eight bytes are available for relinking.
+
+| Calls | Off | With link |
+|---|---:|---:|
+| Block instructions | 238,708 / 3,584,236 | 235,404 / 3,534,301 |
+| Block memory instructions | 43,644 / 654,627 | 43,644 / 654,627 |
+| Compiler instructions | 12,405,848 / 76,387 | 12,420,899 / 76,478 |
+| Direct unconditional branches | 7,298 / 105,424 | 3,994 / 55,482 |
+| TBZ W25, #31 | 9,047 / 136,109 | 9,047 / 136,116 |
+| Distinct executed bytes | 57,728 / 57,664 | 57,624 / 57,524 |
+| 64-byte regions touched | 1,321 / 1,322 | 1,324 / 1,327 |
+
+The compiler did more work than the translated instructions saved
+on picture 1. The later difference in block instructions is exactly
+the net reduction in branches. A direct link can take four more bytes
+of emitted space. The smaller number of distinct executed bytes still
+touched more 64-byte regions. Check cycles per exit, mispredictions
+and instruction-cache misses on the device. The eight extra branch
+tests, including the cache invalidation case, reproduced the original
+five passes and three failures.
+
 ## Generated skinning decoder
 
 [`--bones`](patches/bones.patch) uses the end pointer left by the

@@ -1,0 +1,36 @@
+--- a/Core/MIPS/ARM64/Arm64IRJit.cpp
++++ b/Core/MIPS/ARM64/Arm64IRJit.cpp
+@@ -311,4 +311,16 @@
+ }
+ 
++// A nearby checked link normally takes two taken branches (B, then TBZ).
++// Test the same bit here and go straight to the normal entry. The slow
++// branch still goes through the checked entry, as does every profiled link.
++// Invalidation already redirects the normal entry to the dispatcher.
++static void EmitLink(ARM64XEmitter &out, const u8 *base, const IRNativeBlock &target, bool tryNear) {
++	const u8 *entry = base + target.entryOffset;
++	ptrdiff_t distance = entry - out.GetCodePointer();
++	if (tryNear && target.entryOffset && distance >= -0x8000 && distance < 0x8000)
++		out.TBZ(DOWNCOUNTREG, 31, entry);
++	out.B(base + target.checkedOffset);
++}
++
+ void Arm64JitBackend::WriteConstExit(uint32_t pc) {
+ 	int block_num = FindBlockByStart(pc);
+@@ -317,5 +329,5 @@
+ 	int exitStart = (int)GetOffset(GetCodePointer());
+ 	if (block_num >= 0 && jo.enableBlocklink && nativeBlock && nativeBlock->checkedOffset != 0) {
+-		B(GetBasePtr() + nativeBlock->checkedOffset);
++		EmitLink(*this, GetBasePtr(), *nativeBlock, !hooks_.profilerPC);
+ 	} else {
+ 		MOVI2R(SCRATCH1, pc);
+@@ -346,7 +358,7 @@
+ 
+ 		ARM64XEmitter emitter(GetBasePtr() + srcOffset, writable);
+-		emitter.B(GetBasePtr() + nativeBlock->checkedOffset);
++		EmitLink(emitter, GetBasePtr(), *nativeBlock, !hooks_.profilerPC && len >= 8);
+ 		int bytesWritten = (int)(emitter.GetWritableCodePtr() - writable);
+-		_dbg_assert_(bytesWritten <= MIN_BLOCK_EXIT_LEN);
++		_dbg_assert_(bytesWritten <= len);
+ 		if (bytesWritten < len)
+ 			emitter.ReserveCodeSpace(len - bytesWritten);
