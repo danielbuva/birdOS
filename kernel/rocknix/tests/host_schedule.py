@@ -45,7 +45,7 @@ look-names look-sounds looks-trial memory-start-bird-boot memory-start-trial mes
 mesa-index-diag-host mesa-repairs mgba-fast migration-card migration-image migration-knulli
 migration-mixed-card migration-volume-inventory mpv-dim native-early-init native-replay new-unit
 offline-build offline-transaction offline only-a53-kernel open-everything opt-check panel-timing
-patches-job play-trace played playlog playtime port-notice port-ready portmaster-network-wait
+patches-job plane-address play-trace played playlog playtime port-notice port-ready portmaster-network-wait
 portmaster-provider-manifest provision psp-ready quail3d ram-retention recipe-mounts refresh-look
 release-inputs release-launcher-headers release-launcher release-license-inventory
 release-pack-assets release-verify relocate retention retired-imports retroarch-local-commands

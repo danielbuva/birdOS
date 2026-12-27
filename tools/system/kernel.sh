@@ -141,6 +141,8 @@ recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
 recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
+# The in-game menu flashed at its first opening: its plane came up a refresh before its address counted.
+recipe_patch "$recipe/h700-plane-address.patch" -p1 --fuzz=0
 if [ "$video_decoder" = 1 ]; then
     recipe_patch "$recipe/h700-plane.patch" -p1 --fuzz=0
     recipe_patch "$recipe/h700-video.patch" -p1 --fuzz=0
