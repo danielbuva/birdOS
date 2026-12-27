@@ -31,6 +31,19 @@ static inline int look_accented(char c, int first, char *out) {
     return 1;
 }
 
+/* A label a look draws as it comes, in capitals: with its marked letters as
+ * UTF-8, for lettering that has them. */
+static inline const char *look_said(const char *text) {
+    static char said[192];
+    u32 n = 0U;
+    if (!look_marked(text)) return text;
+    for (u32 at = 0U; text[at] && n + 2U < sizeof(said); at++)
+        if (look_accented(text[at], 1, said + n)) n += 2U;
+        else said[n++] = text[at];
+    said[n] = 0;
+    return said;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_SAYS(name) ((name)[1] >= 'a' ? goodbye_title() : goodbye_word)
 /* A corner too small for the word stays empty, and the word goes in the middle. */

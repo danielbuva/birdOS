@@ -92,6 +92,7 @@ static const struct roost_glyph *roost_next(const struct roost_font *font, const
 static int roost_width(const struct roost_font *font, const char *text) {
     int width = 0;
     if (roost_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += roost_next(font, &text)->advance;
     return width;
 }
@@ -123,6 +124,7 @@ static int roost_text(const struct roost_font *font, int x, int y, const char *t
         fb = display;
         return x + roost_width(font, text);
     }
+    text = look_said(text);
     cut = roost_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -142,6 +144,16 @@ static const char *roost_case(const char *label, char *out, u32 size) {
     u32 length = 0U;
     int first = 1;
     if (roost_coded(label)) return label;
+    if (look_marked(label)) {
+        for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+            char c = label[at];
+            if (look_accented(c, first, out + length)) length += 2U;
+            else out[length++] = !first && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+            first = c == ' ' || c == '-' || c == '/';
+        }
+        out[length] = 0;
+        return out;
+    }
     for (const char *at = label; *at; at++)
         if (*at >= 'a' && *at <= 'z') return label;
     for (; label[length] && length + 1U < size; length++) out[length] = label[length];

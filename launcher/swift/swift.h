@@ -134,6 +134,7 @@ static const u8 sw_cap[4] = {14, 20, 32, 64};
 /* A language with letters of its own is drawn in the launcher's 5x7, the whole
  * word, so that no word is in two hands. */
 static int sw_plain(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text)) return 1;
     return 0;

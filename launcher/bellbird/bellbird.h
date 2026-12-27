@@ -180,6 +180,7 @@ static void bb_say(int x, int y, const char *text, u32 room, u32 colour) {
         bb_plain(x, y, text, colour, (int)room * 24);
         return;
     }
+    text = look_said(text);
     u32 length = bb_length(text), cut = length > room;
     for (u32 i = 0U; i < room && *text; i++, x += 24) {
         u32 face = bb_face_of(bb_utf8(&text));
@@ -213,6 +214,7 @@ static void bb_unlit(int x, int y, int w, int h) {
 static int bb_width(const struct bb_font *font, const char *text) {
     int width = 0;
     if (bb_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += font->glyph[bb_face_of(bb_utf8(&text))].advance;
     return width;
 }
@@ -245,6 +247,7 @@ static int bb_write(const struct bb_font *font, int x, int base, const char *tex
         bb_plain(x, base - 7, text, colour, limit);
         return x + bb_width(font, text);
     }
+    text = look_said(text);
     int dot = font->glyph['.' - 32].advance;
     cut = bb_width(font, text) > limit;
     while (*text) {

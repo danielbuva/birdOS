@@ -61,6 +61,7 @@ static struct {
 static int cw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
     if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    text = look_said(text);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -95,6 +96,7 @@ static u32 cw_letter(const char **text) {
 
 static u32 cw_letters(const char *text, u32 *out, u32 most) {
     u32 n = 0U;
+    text = look_said(text);
     while (*text && n < most) out[n++] = cw_letter(&text);
     if (*text) out[most - 1U] = '.' | (u32)'.' << 8 | (u32)'.' << 16; /* it goes on */
     return n;

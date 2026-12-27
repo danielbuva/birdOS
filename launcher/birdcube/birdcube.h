@@ -163,6 +163,7 @@ static const struct xmb_glyph *cube_glyph(const struct cube_font *font, char c) 
 }
 
 static int cube_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;

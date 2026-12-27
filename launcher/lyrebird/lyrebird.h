@@ -180,6 +180,7 @@ static const struct xmb_glyph *lb_glyph(const struct lb_font *font, char c) {
 
 /* A language's own letters, which only the menu's font knows. */
 static int lb_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -235,15 +236,9 @@ static void lb_centred(const struct lb_font *font, int x, int y, const char *tex
 static const char *lb_low(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (lb_coded(label)) return label;
-    int marked = look_marked(label);
-    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
-        char c = label[at];
-        if (marked && look_accented(c, 0, out + length)) {
-            length += 2U;
-            continue;
-        }
+    for (; label[length] && length + 1U < size; length++) {
+        char c = label[length];
         out[length] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
-        length++;
     }
     out[length] = 0;
     return out;

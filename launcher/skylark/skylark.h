@@ -173,6 +173,7 @@ static const struct sk_glyph *sk_next_glyph(const struct sk_font *font, const ch
 static int sk_width(const struct sk_font *font, const char *text) {
     int width = 0;
     if (sk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += sk_next_glyph(font, &text)->advance;
     return width;
 }
@@ -192,6 +193,7 @@ static int sk_text(const struct sk_font *font, int x, int y, const char *text,
                           sk_mix(SK_INK, tone, alpha), fits);
         return x + sk_width(font, text);
     }
+    text = look_said(text);
     int cut = sk_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -724,15 +726,23 @@ static int sk_icon_of(const char *label) {
 /* Up to three letters that stand for a name: the first of each word, or the
  * first two of a single one. */
 static void sk_initials(const char *name, char *out) {
-    u32 n = 0U;
+    u32 n = 0U, length = 0U;
+    int marked = look_marked(name);
     for (u32 i = 0U; name[i] && name[i] != '(' && n < 3U; i++) {
         u8 c = (u8)name[i];
+        if (i && name[i - 1U] != ' ') continue;
+        if (marked && look_accented((char)c, 1, out + length)) {
+            length += 2U, n++;
+            continue;
+        }
         if (c >= 'a' && c <= 'z') c = (u8)(c - 32U);
-        if (c > ' ' && c < 127U && (!i || name[i - 1U] == ' ')) out[n++] = (char)c;
+        if (c > ' ' && c < 127U) out[length++] = (char)c, n++;
     }
-    if (n == 1U && (u8)name[1] > ' ' && (u8)name[1] < 127U)
-        out[n++] = name[1] >= 'A' && name[1] <= 'Z' ? (char)(name[1] + 32) : name[1];
-    out[n] = 0;
+    if (n == 1U && marked && look_accented(name[1], 0, out + length))
+        length += 2U;
+    else if (n == 1U && (u8)name[1] > ' ' && (u8)name[1] < 127U)
+        out[length++] = name[1] >= 'A' && name[1] <= 'Z' ? (char)(name[1] + 32) : name[1];
+    out[length] = 0;
 }
 
 /* The tile of the row's entry: its picture, its icon, or its letters on a
@@ -774,7 +784,7 @@ static void sk_tile(u32 row, int cx, u32 near) {
         x = cx - wide / 2;
         sk_round(x, y, wide, side, side / 9, paint[hash % 6U][0], paint[hash % 6U][1], 256U);
     }
-    char letters[4];
+    char letters[8];
     sk_initials(name, letters);
     if (!sk_coded(name))
         sk_middle(sk_width(&sk_big, letters) <= side - 16 ? &sk_big : &sk_mid, cx, y + side / 2,

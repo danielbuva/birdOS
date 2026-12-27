@@ -357,7 +357,7 @@ static void pp_rect(int x, int y, int w, int h, u32 tone) {
  * another language's codes. */
 static void pp_words(int x, int y, const char *text, u32 tone, int limit, int large) {
     for (const char *c = text; *c; c++)
-        if (language_byte(*c)) {
+        if (language_byte(*c) || look_marked(text)) {
             volatile u8 *display = fb;
             fb = (volatile u8 *)pp_full;
             draw_text_limited(x, y - 20, text, 3, tone, (u32)(limit / 18));
