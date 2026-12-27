@@ -215,8 +215,11 @@ rest itself.
   fault. One that must not sleep waits, and if the driver needs that very core or thread, the start ends after 3 s and U-Boot is next. Nothing is mounted by then.
 - **A read that fails is repeated.** After more than five for the same core the start ends and U-Boot, which reads everything itself, is next, as with a damaged block before. Someone may have
   mounted storage by then, so for the card that is like a pulled battery. It takes a card that can't read the same place six times and a start that needs just that code.
-- **Sleep, switching off and a card that Linux switches off or resets** first read all that is missing. Printing an error about the card may itself need missing code, so the driver's own messages come after its commands.
-- **Whoever writes to the place of that code waits until it is read.** A new start archive takes the old one's name, and then its place on the card belongs to anyone. The driver looks at each write's address.
+  `/init` clears the loader's count of unfinished starts when applications are ready, and some code may still be on the card then. So the restart writes that count itself, or the same kernel would begin again and again.
+- **Sleep, switching off and a card that Linux switches off or resets** first read all that is missing. If that takes more than 5 s, there is no sleep. Printing an error about the card may itself need missing code, so the driver's own messages come after its commands.
+- **Whoever writes to the place of that code waits until it is read.** A new start archive takes the old one's name, and then its place on the card belongs to anyone. The driver looks at each write's address,
+  and an erase waits before its first command, because the card forgets the area when something else comes in between.
+- **One gap is left.** After a read that failed the driver's thread sends a stop command. If an interrupt on that very core needs missing code in those microseconds, nobody goes on and the start ends after 3 s. Storage may be mounted then.
 - **If a sum is wrong,** all of the block is read again.
 - **Only with the loader's card session.** If the first stage didn't leave a note that the card counts in sectors, the driver waits for the last byte as before.
 - **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has 21 functions that come before the driver and 367 later ones, in C's order.
@@ -225,12 +228,22 @@ rest itself.
   every block faster). SYSTEM's own blocks don't change, they refer to nothing outside themselves.
 - **[audit-settled.py](../tools/kernel-split/audit-settled.py) follows every direct call** from where a core in missing code begins: 90 functions, all in front. One late function there would end every start that needs it.
 
-The emulated cases: 25 as before, and 17 with code still on the card. Late code is needed from a task, an interrupt, with a lock held, on four cores at once, at the end of the driver's own request and seven
+The emulated cases: 25 as before, and 19 with code still on the card. Late code is needed from a task, an interrupt, with a lock held, on four cores at once, at the end of the driver's own request and seven
 times at a moment of chance, while one program reads the card and another writes to it, and both compare. Then the same while a read of it arrives damaged, unanswered, cut off or 0.3 s late, four times each.
 Then 300 more reads at any moment on any core, a card under another address, one that Linux resets in between, one that can't be read at all, a file written over the code, sleep and switching off.
 And right before the driver begins: by three threads of which two must not sleep, the same with four damaged reads, by core 0 with its interrupts off and by the thread that begins the driver. The last two end in U-Boot's start.
+And code that can't be read after `/init` has cleared the loader's count, and when Linux wants to sleep.
 
-**Not measured yet.** By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E). The next record on C has to show it.
+**The first start on C did not come up (M, 2026-12-27).** From memory, one start of the recording kernel. C restarted by itself into its installed build, with its card and its saves as before.
+Nobody knows yet where it ended. The emulated card shows neither how the real controller takes the stop in the middle of a read nor what only a handheld needs in the moments without a card.
+
+So a recording kernel now leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
+the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. A start in which all of the code came
+clears them and has the same lines in its own log. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+
+`bird_card_read()` no longer asks for one bit of the controller, "a piece has been received". The loader never used it, and nobody has seen whether it is set while its interrupt is off.
+
+By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E).
 
 ### Against the two-half kernel
 

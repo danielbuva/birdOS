@@ -103,7 +103,7 @@ out=$("$tmp/crashlog" report "$root")
 [ "$out" = "Bird/reports/report-01.txt
 $begins" ] || { echo "printed $out" >&2; exit 1; }
 report=$data/Bird/reports/report-01.txt
-[ -f "$report" ] && [ ! -e "$data/Bird/reports/report.tmp" ]
+[ -f "$report" ] && [ ! -e "$data/Bird/reports/report.tmp" ] || false
 
 want() { grep -qxF -- "$1" "$report" || { cat "$report"; echo "missing: $1" >&2; exit 1; }; }
 # What the screen shows is what the file begins with, and it fits the screen.
@@ -176,7 +176,7 @@ if "$tmp/crashlog" report "$root" >"$tmp/out" 2>/dev/null; then
     echo "report without a folder succeeded" >&2
     exit 1
 fi
-[ ! -s "$tmp/out" ] && [ ! -s "$data/Bird/reports" ]
+[ ! -s "$tmp/out" ] && [ ! -s "$data/Bird/reports" ] || false
 rm "$data/Bird/reports"
 mv "$tmp/reports" "$data/Bird/reports"
 echo "ok - a folder that can't be made fails cleanly"
@@ -201,7 +201,7 @@ if (ulimit -f 1; trap '' XFSZ; "$tmp/crashlog" report "$root" >"$tmp/out" 2>/dev
     echo "report without room succeeded" >&2
     exit 1
 fi
-[ ! -s "$tmp/out" ] && [ "$(ls "$data/Bird/reports")" = report-01.txt ]
+[ ! -s "$tmp/out" ] && [ "$(ls "$data/Bird/reports")" = report-01.txt ] || false
 echo "ok - a full card fails cleanly"
 
 # The loader on the card, by its checksum over the bytes 8 KiB into it. Ours are the updater's.
@@ -219,7 +219,7 @@ mkdir "$tmp/loader"
 sum=$(head -c 5000 /dev/zero | tr '\0' x | sha256sum | cut -d ' ' -f 1)
 printf 'static const struct { unsigned bytes; const char *sum; } loaders[] = { { 4000, "%064d" }, { 5000, "%s" } };\n' \
     0 "$sum" >"$tmp/loader/bird-loaders.h"
-cp "$here/tools/system/"{bird-crashlog.c,bird-refuses.h,bird-report.h,bird-unfinished.h} "$tmp/loader/"
+cp "$here/tools/system/"{bird-crashlog.c,bird-refuses.h,bird-report.h,bird-room.h,bird-unfinished.h} "$tmp/loader/"
 "$CC" -std=gnu11 -Os -Wall -Wextra -Werror -I"$here/launcher" -o "$tmp/crashlog-loader" "$tmp/loader/bird-crashlog.c"
 { head -c 8192 /dev/zero; head -c 5000 /dev/zero | tr '\0' x; head -c 9000 /dev/urandom; } >"$root/dev/mmcblk0"
 "$tmp/crashlog-loader" report "$root" | grep -qx "Loader ${sum:0:8}, started by bird-boot"

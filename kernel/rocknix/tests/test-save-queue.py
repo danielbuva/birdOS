@@ -23,6 +23,7 @@ crash-once) echo ok >"$claim/job.new"; mv "$claim/job.new" "$claim/job"; kill -9
 crash) kill -9 $$ ;;
 hang) sleep 60 ;;
 full) mv "$claim/job" "$claim/failed"; exit 74 ;;
+no-room) [ ! -e @CARD@/Bird/room-for-saves ] || { mv "$claim/job" "$claim/failed"; exit 74; } ;;
 esac
 mv "$claim" @RUN@/done-$2 && rm -r @RUN@/done-$2
 '''
@@ -31,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run = Path(tmp) / "run"
     run.mkdir()
     writer = Path(tmp) / "writer"
-    writer.write_text(WRITER.replace("@RUN@", str(run)))
+    writer.write_text(WRITER.replace("@RUN@", str(run)).replace("@CARD@", f"{tmp}/card"))
     writer.chmod(0o755)
     psp = Path(tmp) / "psp"
     psp.write_text(f'#!/bin/sh\necho 99 >>{run}/calls\nexec {writer} "$@"\n')
@@ -41,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (Path(tmp) / "content-tuples.h").write_text('{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n')
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra",
                     "-Werror", "-Wno-format-truncation", f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"',
-                    f'-DSAVE_PSP="{psp}"', "-DSAVE_SECONDS=1",
+                    f'-DSAVE_PSP="{psp}"', "-DSAVE_SECONDS=1", f'-DROOM_GIVEN="{tmp}/given"', f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)",
                     f"-I{tmp}", "-o", client, ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
 
     def claim(number, job):
@@ -104,6 +105,22 @@ with tempfile.TemporaryDirectory() as tmp:
         claim(8, "ok"), save()
         assert (run / "menu-notice").exists() and calls() == [8]
         (run / "menu-notice").unlink()
+
+    # A full card: the room held for saves (bird-room.h) goes to the one that needs it, and a
+    # save that went well leaves it alone.
+    room = Path(tmp) / "card/Bird/room-for-saves"
+    room.parent.mkdir(parents=True)
+    room.write_text("held")
+    claim(8, "ok"), save()
+    assert room.exists() and calls() == [8]
+    claim(6, "no-room"), claim(8, "ok"), save()
+    assert not room.exists() and calls() == [6, 6, 8] and list(run.glob("unsaved-*")) == [playing]
+    # With a later state of the same game behind it, the older one isn't tried again.
+    room.write_text("held")
+    older, later = claim(6, "no-room"), claim(7, "ok")
+    (later / "0.path").write_text((older / "0.path").read_text()), save(74)
+    assert not room.exists() and calls() == [6, 7] and (older / "failed").exists()
+    shutil.rmtree(older)
 
     # Asked for again, once there is room: what the card refused, oldest first. One
     # that a later save has replaced stays as it is. An ordinary run tries none.
@@ -211,14 +228,27 @@ int main(int argc, char **argv)
         (Path(tmp) / name).mkdir()
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"', f'-DSAVE_VOLUMES="{tmp}/storage","{tmp}/data"',
-                    f'-DCGROUP_SLICE="{tmp}/slice/"', f"-I{tmp}", f"-I{ROOT}", "-Wl,--wrap=syncfs,--wrap=fsync,--wrap=sleep", "-o", Path(tmp) / "sync",
+                    f'-DCGROUP_SLICE="{tmp}/slice/"', f'-DROOM_GIVEN="{tmp}/given"', f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)", f"-I{tmp}", f"-I{ROOT}", "-Wl,--wrap=syncfs,--wrap=fsync,--wrap=sleep", "-o", Path(tmp) / "sync",
                     probe, *SYSTEMD_LIBS], check=True)
+    room.write_text("held")
     subprocess.run([Path(tmp) / "sync"], check=True)
-    assert not order.exists()
+    assert not order.exists() and room.exists()
     claim(12, "ok")
     subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    # The card is nearly full by now: the next game gets the room, and the menu says so.
+    assert not room.exists() and (run / "menu-notice").read_text() == "warning 8000 almost-full\n"
+    (run / "menu-notice").unlink()
     synced = ["syncfs storage", "fsync storage", "syncfs data", "fsync data", ""]
     assert order.read_text().split("\n") == ["menu ", *synced]
+    # A save the card refused is worse news, and is the one that is said.
+    battery = run / f"unsaved-{13:032x}"
+    battery.mkdir()
+    (battery / "1.data").write_text("progress")
+    (run / "menu-notice").write_text("warning 8000 save-not-on-card\n")
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert (run / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
+    shutil.rmtree(battery)
+    (run / "menu-notice").unlink()
     order.unlink()
     (run / "osd-target").write_text("retroarch\n")     # the next game is already starting
     subprocess.run([Path(tmp) / "sync", "played"], check=True)

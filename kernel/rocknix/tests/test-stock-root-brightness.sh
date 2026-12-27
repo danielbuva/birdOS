@@ -38,24 +38,24 @@ grep -Fqx '#define BIRD_DEVICE_BACKLIGHT_MAXIMUM_RAW 2499U' "$ROOT/launcher/bird
 [ "$(cat "$BACKLIGHT/bl_power")" = 0 ]
 [ "$(cat "$BACKLIGHT/brightness")" = 250 ]
 [ ! -s "$TMP/early.log" ]
-! grep -Eq 'insmod|max_brightness|singleadc|drivers/' "$EARLY_SOURCE"
+! grep -Eq 'insmod|max_brightness|singleadc|drivers/' "$EARLY_SOURCE" || false
 
 # Normal start must dispatch the launcher without probing diagnostic LEDs.
 # LED inspection and verbose uptime evidence remain failure-only.
-! grep -q 'Bird early-init start uptime' "$EARLY_SOURCE"
-! grep -q 'log_leds start' "$EARLY_SOURCE"
-! grep -q 'early_storage_fifo=%s' "$EARLY_SOURCE"
+! grep -q 'Bird early-init start uptime' "$EARLY_SOURCE" || false
+! grep -q 'log_leds start' "$EARLY_SOURCE" || false
+! grep -q 'early_storage_fifo=%s' "$EARLY_SOURCE" || false
 grep -Fq "'early_storage_fifo=failed'" "$EARLY_SOURCE"
-! grep -q 'log_leds root-ready' "$EARLY_SOURCE"
-! grep -Eq 'log_leds handoff([[:space:]]|$)' "$EARLY_SOURCE"
+! grep -q 'log_leds root-ready' "$EARLY_SOURCE" || false
+! grep -Eq 'log_leds handoff([[:space:]]|$)' "$EARLY_SOURCE" || false
 [ "$(grep -c 'log_leds root-timeout' "$EARLY_SOURCE")" = 1 ]
 [ "$(grep -c 'log_leds handoff-missing' "$EARLY_SOURCE")" = 1 ]
 grep -Fq 'storage-failed)' "$EARLY_SOURCE"
 grep -Fq '$BUSYBOX sync' "$EARLY_SOURCE"
 [ "$(grep -c '\$BUSYBOX poweroff -n -f' "$EARLY_SOURCE")" = 1 ]
-! grep -q 'final-root storage signalled' "$EARLY_SOURCE"
-! grep -q 'storage anchor acknowledged' "$EARLY_SOURCE"
-! grep -q 'persistent-owner uptime' "$EARLY_SOURCE"
+! grep -q 'final-root storage signalled' "$EARLY_SOURCE" || false
+! grep -q 'storage anchor acknowledged' "$EARLY_SOURCE" || false
+! grep -q 'persistent-owner uptime' "$EARLY_SOURCE" || false
 # Additional reads exist only inside the storage-failure shutdown recorder.
 [ "$(grep -c '/proc/uptime' "$EARLY_SOURCE")" = 4 ]
 

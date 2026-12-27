@@ -84,9 +84,16 @@ b2034a780a184935  tools/system/bird-save-queue.h:write_save
 6703310ac68a3924  tools/system/bird-save-queue.h:claim_part
 5ace4547130a26da  tools/system/bird-save-queue.h:claim_target
 882d31ebd4c58b4f  tools/system/bird-save-queue.h:newest_claim
-bb041dc810b63453  tools/system/bird-save-queue.h:requeue_failed
+00c1b152e71a397b  tools/system/bird-save-queue.h:requeue
+9736b42953343a1e  tools/system/bird-save-queue.h:requeue_failed
+08107999592164f2  tools/system/bird-save-queue.h:any_refused
 26dcbb23ccaac0cc  tools/system/bird-save-queue.h:nobody_plays
-c421b18996050b35  tools/system/bird-save-queue.h:drain_saves
+0cd13febe612a960  tools/system/bird-save-queue.h:drain_saves
+8ad4808174c96819  tools/system/bird-save.h:bird_save_room
+b0256078e9846c7f  tools/system/bird-save.h:bird_save_begin
+b5e5965fd8bf8ce8  tools/system/bird-save.h:bird_save_chunk
+57df596d638f901c  tools/system/bird-room.h
+7fd8c1380cbefcfe  tools/system/exfat-deleted-name.patch
 8f53465b9f48b4d6  tools/system/bird-handover.patch
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 2c11d5d85c606658  tools/system/ext4-late-super.patch
@@ -94,7 +101,7 @@ d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 d8641fff4ebc81a1  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running
 674357fbccd9ec5b  kernel/rocknix/stock-root/supervisor.sh:card_work
-f966112be81ea0db  kernel/rocknix/stock-root/supervisor.sh:claim_settled
+f1c6de30955f7462  kernel/rocknix/stock-root/supervisor.sh:claim_settled
 ec25f5e009fba959  kernel/rocknix/stock-root/supervisor.sh:game_refused_once
 ca95c2fdeb6b35cb  kernel/rocknix/stock-root/supervisor.sh:select_shutdown_mode
 efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves

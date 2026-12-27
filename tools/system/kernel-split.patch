@@ -4,12 +4,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 
 --- a/arch/arm64/include/asm/fixmap.h
 +++ b/arch/arm64/include/asm/fixmap.h
-@@ -47,6 +47,8 @@
+@@ -47,6 +47,9 @@
  
  	FIX_EARLYCON_MEM_BASE,
  	FIX_TEXT_POKE0,
 +	FIX_BIRD_MMC,
 +	FIX_BIRD_WATCHDOG,
++	FIX_BIRD_CLOCK,
  
  #ifdef CONFIG_KVM
  	/* One slot per CPU, mapping the guest's VNCR page at EL2. */
@@ -168,7 +169,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,481 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -187,6 +188,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *   bird.late_gap=2     so does core 0 with its interrupts off, and the driver needs that core
 + *   bird.late_gap=3     so does the thread that begins that driver
 + *   bird.late_wait=1    all of that code stays on the card until Linux is about to sleep, or to end. Sleep ends at once
++ *   bird.late_wait=3    some of it is needed when /init has told the loader that this start went well
 + */
 +
 +noinline u32 bird_probe_task(u32 x);
@@ -571,8 +573,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	unsigned long flags;
 +	struct bio *bio;
 +
-+	if (test_waits)
++	if (test_waits == 3) {
++		while (readl((void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT)) & 0xff)
++			msleep(1);
++		if (rest_probe[0](0) == 105)
++			pr_info("test: no restart\n");
++	} else if (test_waits) {
 +		test_wait_end();
++	}
 +	if (test_gaps) {
 +		while (atomic_read(&gap_left) && now() < limit)
 +			msleep(1);
@@ -644,8 +652,345 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			atomic_read(&round_failed), atomic_read(&round_again));
 +}
 --- /dev/null
++++ b/arch/arm64/mm/bird-late-trail.h
+@@ -0,0 +1,334 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * For a unit, in recording kernels only (BIRD_LATE_RECORD): what a start did, in memory that outlasts a restart. The next
++ * start finds it as a record of a crash (ramoops, docs/CRASH_LOG.md) and keeps it on the card. Without that nobody
++ * knows where a start ended that never reached the card.
++ *
++ * The record is the first of ramoops' four, tools/system/crashlog.dtso, written the way fs/pstore/ram_core.c does it,
++ * with its repairs. This kernel itself does without ramoops, which would take it for the last start's. A start in
++ * which all of the code came leaves nothing.
++ * Not every unit's memory keeps it. So four words of the clock that nobody else uses have the last line: its number, where
++ * in the kernel its words are, and its first two numbers.
++ *
++ * Nothing in bird_trail...() may need late code: order.py follows what these functions call. trail_log() may. It comes last.
++ */
++#define TRAIL		0x58000000
++#define TRAIL_SIZE	SZ_32K
++#define TRAIL_LAST	0x07000130
++#define TRAIL_BLOCK	128
++#define TRAIL_ROOTS	16
++#define TRAIL_BLOCKS	DIV_ROUND_UP(TRAIL_SIZE - 12 - TRAIL_ROOTS, TRAIL_BLOCK + TRAIL_ROOTS)
++#define TRAIL_ROOM	(TRAIL_SIZE - 12 - (TRAIL_BLOCKS + 1) * TRAIL_ROOTS)
++/* What the collector looks for near the end of a record that it keeps. */
++static const char trail_end[] = "\nKernel panic - not syncing: the end of the trail\n";
++
++static struct { u32 head[3]; char text[TRAIL_ROOM + 8]; } trail __aligned(8);
++static u8 trail_alpha[256], trail_index[256], trail_poly[TRAIL_ROOTS + 1];
++static u32 trail_at;				/* bytes of text, without the end */
++static u32 trail_out;				/* so many of them are out */
++static bool trail_open, trail_last;		/* the last lines have room of their own */
++static bool trail_kept;				/* the clock has the one that counts */
++#define TRAIL_LINES	13000
++#define TRAIL_TASKS	23000
++static atomic_t trail_flag = ATOMIC_INIT(0);
++static unsigned int trail_steps;
++
++static void __iomem *trail_page;			/* none until memory can be mapped */
++
++/* As init_rs(8, 0x11d, 0, 1, 16) does. */
++static __no_stack_protector void bird_trail_tables(void)
++{
++	unsigned int i, j, x = 1;
++
++	for (i = 0; i < 255; i++) {
++		trail_index[x] = i;
++		trail_alpha[i] = x;
++		x <<= 1;
++		if (x & 0x100)
++			x ^= 0x11d;
++	}
++	trail_poly[0] = 1;
++	for (i = 0; i < TRAIL_ROOTS; i++) {
++		trail_poly[i + 1] = 1;
++		for (j = i; j > 0; j--)
++			trail_poly[j] = trail_poly[j - 1] ^
++					(trail_poly[j] ? trail_alpha[(trail_index[trail_poly[j]] + i) % 255] : 0);
++		trail_poly[0] = trail_alpha[(trail_index[trail_poly[0]] + i) % 255];
++	}
++	for (i = 0; i <= TRAIL_ROOTS; i++)
++		trail_poly[i] = trail_index[trail_poly[i]];
++}
++
++/* As lib/reed_solomon/encode_rs.c. */
++static __no_stack_protector void bird_trail_repairs(const u8 *data, unsigned int bytes, void __iomem *to)
++{
++	union { u8 one[TRAIL_ROOTS]; u32 word[TRAIL_ROOTS / 4]; } par = {};
++	unsigned int i, j;
++
++	for (i = 0; i < bytes; i++) {
++		u8 back = data[i] ^ par.one[0], at = trail_index[back];
++
++		for (j = 1; j < TRAIL_ROOTS; j++)
++			par.one[j - 1] = par.one[j] ^ (back ? trail_alpha[(at + trail_poly[TRAIL_ROOTS - j]) % 255] : 0);
++		par.one[TRAIL_ROOTS - 1] = back ? trail_alpha[(at + trail_poly[0]) % 255] : 0;
++	}
++	for (i = 0; i < TRAIL_ROOTS / 4; i++)
++		writel_relaxed(par.word[i], to + i * 4);
++}
++
++/* The newest text, and the head, to where the next start looks. */
++static __no_stack_protector void bird_trail_out(void)
++{
++	void __iomem *page = READ_ONCE(trail_page), *repairs = page + 12 + TRAIL_ROOM;
++	u32 all = trail_at + sizeof(trail_end) - 1, i, n;
++
++	if (!page)
++		return;
++	memcpy(trail.text + trail_at, trail_end, sizeof(trail_end) - 1);
++	for (n = trail_out / TRAIL_BLOCK; n <= (all - 1) / TRAIL_BLOCK; n++) {
++		const u8 *data = trail.text + n * TRAIL_BLOCK;
++		u32 bytes = min_t(u32, TRAIL_BLOCK, TRAIL_ROOM - n * TRAIL_BLOCK);
++
++		for (i = 0; i < bytes; i += 4)
++			writel_relaxed(*(u32 *)(data + i), page + 12 + n * TRAIL_BLOCK + i);
++		bird_trail_repairs(data, bytes, repairs + n * TRAIL_ROOTS);
++	}
++	trail.head[0] = 0x43474244;
++	trail.head[1] = 0;
++	trail.head[2] = all;
++	for (i = 0; i < 3; i++)
++		writel_relaxed(trail.head[i], page + i * 4);
++	bird_trail_repairs((u8 *)trail.head, 12, repairs + TRAIL_BLOCKS * TRAIL_ROOTS);
++	wmb();
++	trail_out = trail_at;
++}
++
++static __always_inline void trail_char(char c)
++{
++	if (trail_at + sizeof(trail_end) < TRAIL_ROOM)
++		trail.text[trail_at++] = c;
++}
++
++static __no_stack_protector void bird_trail_text(const char *text)
++{
++	while (*text)
++		trail_char(*text++);
++}
++
++static __no_stack_protector void bird_trail_number(u64 number)
++{
++	int i = 60;
++
++	while (i && !(number >> i & 15))
++		i -= 4;
++	for (; i >= 0; i -= 4)
++		trail_char("0123456789abcdef"[number >> i & 15]);
++}
++
++/* One at a time, but nobody waits for long: a core may have ended in here. */
++static __no_stack_protector unsigned long trail_begin(bool *mine)
++{
++	unsigned long flags;
++	u64 limit;
++
++	local_irq_save(flags);
++	limit = now() + ticks(20000);
++	while (!(*mine = !raw_atomic_cmpxchg_acquire(&trail_flag, 0, 1)) && now() < limit)
++		cpu_relax();
++	return flags;
++}
++
++static __always_inline void trail_done(bool mine, unsigned long flags)
++{
++	if (mine)
++		raw_atomic_set_release(&trail_flag, 0);
++	local_irq_restore(flags);
++}
++
++/* A line: microseconds since the kernel began, the core, the words, and four numbers. */
++__no_stack_protector void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d)
++{
++	void __iomem *last = (void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(TRAIL_LAST);
++	u64 more[] = { a, b, c, d };
++	unsigned int i, all = 0;
++	unsigned long flags;
++	bool mine;
++
++	if (!READ_ONCE(trail_open) || (trail_at > TRAIL_LINES && !READ_ONCE(trail_last)))
++		return;
++	flags = trail_begin(&mine);
++	bird_trail_number((now() - use_begin) / 24);
++	trail_char(' ');
++	bird_trail_number(raw_smp_processor_id());
++	trail_char(' ');
++	bird_trail_text(text);
++	for (i = 0; i < 4; i++)
++		if (more[i])
++			all = i + 1;
++	for (i = 0; i < all; i++) {
++		trail_char(' ');
++		bird_trail_number(more[i]);
++	}
++	trail_char('\n');
++	bird_trail_out();
++	if (READ_ONCE(trail_kept)) {
++		trail_done(mine, flags);
++		return;
++	}
++	writel_relaxed(0x42540000 | (++trail_steps & 0xffff), last);
++	writel_relaxed((unsigned long)text - (unsigned long)_text, last + 4);
++	writel_relaxed(a, last + 8);
++	writel(b, last + 12);
++	trail_done(mine, flags);
++}
++
++/* What everybody waits for: a task's state, core, number, name, and the functions it is in. Those that run have none. */
++static __no_stack_protector void bird_trail_tasks(void)
++{
++	struct task_struct *p, *t;
++	unsigned long flags;
++	bool mine, idle;
++	int turn;
++
++	if (!READ_ONCE(trail_open))
++		return;
++	flags = trail_begin(&mine);
++	/* First whoever runs or can't be woken by a signal, then the others. */
++	for (turn = 0; turn < 2; turn++)
++		for_each_process_thread(p, t) {
++			unsigned int state = READ_ONCE(t->__state), n;
++			unsigned long frame = t->thread.cpu_context.fp, stack = (unsigned long)task_stack_page(t);
++
++			idle = state & (TASK_INTERRUPTIBLE | TASK_NOLOAD);
++			if (idle != turn || trail_at > TRAIL_TASKS)
++				continue;
++			bird_trail_number(state);
++			trail_char(READ_ONCE(t->on_cpu) ? '*' : ' ');
++			bird_trail_number(task_cpu(t));
++			trail_char(' ');
++			bird_trail_number(t->pid);
++			trail_char(' ');
++			bird_trail_text(t->comm);
++			if (!READ_ONCE(t->on_cpu)) {
++				trail_char(' ');
++				bird_trail_number(t->thread.cpu_context.pc - (unsigned long)_text);
++				for (n = 0; n < 9 && stack && frame - stack < THREAD_SIZE - 16 && !(frame & 7); n++) {
++					trail_char(' ');
++					bird_trail_number(READ_ONCE(((unsigned long *)frame)[1]) - (unsigned long)_text);
++					frame = READ_ONCE(((unsigned long *)frame)[0]);
++				}
++			}
++			trail_char('\n');
++		}
++	bird_trail_out();
++	trail_done(mine, flags);
++}
++
++/* The newest of Linux's own messages, as many as there is room for. */
++static void trail_log(void)
++{
++	static char log[6000];
++	struct kmsg_dump_iter iter;
++	unsigned long flags;
++	size_t bytes = 0, i;
++	bool mine;
++
++	if (!READ_ONCE(trail_open))
++		return;
++	flags = trail_begin(&mine);
++	kmsg_dump_rewind(&iter);
++	kmsg_dump_get_buffer(&iter, false, log, sizeof(log), &bytes);
++	for (i = 0; i < bytes; i++)
++		trail_char(log[i] == '\n' || (log[i] >= ' ' && log[i] < 127) ? log[i] : '?');
++	bird_trail_out();
++	trail_done(mine, flags);
++}
++
++static int trail_panic(struct notifier_block *block, unsigned long what, void *text)
++{
++	WRITE_ONCE(trail_last, true);
++	bird_trail(text, 0, 0, 0, 0);
++	bird_trail_tasks();
++	trail_log();
++	return NOTIFY_DONE;
++}
++
++static void (*trail_messages)(void) = trail_log;
++
++/* From bird_late_restart(), half a second before the end. */
++static void trail_end_of(const char *why)
++{
++	WRITE_ONCE(trail_last, true);
++	bird_trail(why, READ_ONCE(wanted) - (unsigned long)_text, checked_blocks, own_reads, own_errors);
++	WRITE_ONCE(trail_kept, true);
++	bird_trail_tasks();
++	/* Through a pointer, so that order.py doesn't bring all of printk() to the front. */
++	READ_ONCE(trail_messages)();
++}
++
++static struct notifier_block trail_at_panic = { .notifier_call = trail_panic, .priority = INT_MAX };
++
++/* Someone who looks after a start that hangs without any core that waits for code. */
++static int trail_watch(void *unused)
++{
++	msleep(2000);
++	if (!READ_ONCE(ready) || !(READ_ONCE(coming) || bird_card_ready() || !bird_late_itself())) {
++		WRITE_ONCE(trail_last, true);
++		bird_trail("2 s, and the card is not there", ready, bird_late_itself(), checked_blocks, 0);
++		bird_trail_tasks();
++		trail_log();
++	}
++	msleep(6500);
++	if (READ_ONCE(checked_blocks) < table.blocks) {
++		WRITE_ONCE(trail_last, true);
++		bird_trail("9 s, and code is missing", checked_blocks, own_reads, own_errors, 0);
++		bird_trail_tasks();
++		trail_log();
++	}
++	return 0;
++}
++
++static void trail_setup(void)
++{
++	bird_trail_tables();
++	bird_trail_text("====1.000000-D\n");
++	trail_open = true;
++	bird_trail("setup", coming, table.blocks, soon, driver);
++}
++
++static void __init trail_start(void)
++{
++	struct device_node *node = of_find_node_by_path("/reserved-memory/ramoops@58000000");
++
++	if (node)
++		of_node_set_flag(node, OF_POPULATED);		/* it never becomes a device */
++	WRITE_ONCE(trail_page, ioremap_wc(TRAIL, TRAIL_SIZE));
++	bird_trail("threads, the clock has", readl((void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(TRAIL_LAST)), 0, 0, 0);
++	atomic_notifier_chain_register(&panic_notifier_list, &trail_at_panic);
++}
++
++/* Once the driver may begin, so that its own code is there and it holds up nobody. */
++static void trail_look_after(void)
++{
++	struct task_struct *task = kthread_run(trail_watch, NULL, "bird-trail");
++
++	if (!IS_ERR(task))
++		sched_set_fifo(task);
++}
++
++/* All of the code is there. The next start finds nothing, this one's log has it. */
++static void trail_over(void)
++{
++	char *line = trail.text, *next;
++	int i;
++
++	WRITE_ONCE(trail_open, false);
++	for (i = 0; i < 3; i++)
++		writel(0, trail_page + i * 4);
++	trail.text[trail_at] = 0;
++	while ((next = strchr(line, '\n'))) {
++		*next = 0;
++		pr_info("trail %s\n", line);
++		line = next + 1;
++	}
++}
+--- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1071 @@
+@@ -0,0 +1,1118 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -674,8 +1019,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * core at a time puts a block in place, with its interrupts off, so nobody ever
 + * waits for a core that can't run. Nobody waits for a thread's unpacking.
 + *
-+ * If something is wrong with the data, the unit restarts. The loader counted this start and U-Boot, which reads
-+ * everything itself, is next. Until the driver begins nothing is mounted. After that it takes a card that fails to
++ * If something is wrong with the data, the unit restarts and U-Boot, which reads everything itself, is next. The loader
++ * counted this start, but /init clears that count when applications are ready, and the last blocks may come later. So
++ * bird_late_restart() writes it again. Until the driver begins nothing is mounted. After that it takes a card that fails to
 + * read the same place several times in a row, and a core that needs just that code.
 + */
 +#define pr_fmt(fmt) "bird-late: " fmt
@@ -686,14 +1032,18 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#include <linux/init.h>
 +#include <linux/initrd.h>
 +#include <linux/io.h>
++#include <linux/kmsg_dump.h>
 +#include <linux/kthread.h>
 +#include <linux/memblock.h>
 +#include <linux/mm.h>
 +#include <linux/mutex.h>
 +#include <linux/of.h>
++#include <linux/panic_notifier.h>
 +#include <linux/pgtable.h>
 +#include <linux/reboot.h>
 +#include <linux/sched.h>
++#include <linux/sched/signal.h>
++#include <linux/sched/task_stack.h>
 +#include <linux/smp.h>
 +#include <linux/suspend.h>
 +#include <linux/xxhash.h>
@@ -762,6 +1112,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#define SESSION_TAKEN	7		/* of bird,spl-card: the loader has the ROM's card */
 +#define SESSION_BLOCKS	BIT(30)		/* and it counts in sectors */
 +#define WATCHDOG	0x030090a0
++#define COUNT		0x07000118	/* unfinished starts, as in kernel/bird-boot/boot.h */
++#define COUNT_MAGIC	0x42534600
 +
 +struct piece { __le32 config, bytes, to, next; };
 +
@@ -839,6 +1191,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static __always_inline void test_say(const char *why) { }
 +#endif
 +
++#ifdef BIRD_LATE_RECORD
++static void trail_end_of(const char *why);
++static void trail_setup(void);
++#else
++static __always_inline void trail_end_of(const char *why) { }
++static __always_inline void trail_setup(void) { }
++#endif
++
 +static __always_inline void __iomem *mmc(void)
 +{
 +	return (void __iomem *)fix_to_virt(FIX_BIRD_MMC);
@@ -898,6 +1258,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +void __noreturn bird_late_restart(const char *why)
 +{
 +	void __iomem *watchdog = (void __iomem *)fix_to_virt(FIX_BIRD_WATCHDOG) + offset_in_page(WATCHDOG);
++	void __iomem *count = (void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT);
 +
 +	local_irq_disable();
 +	/* Several cores may find it at once, and the message below may itself need missing code. */
@@ -905,8 +1266,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		until_it_bites(watchdog);
 +	if (coming)
 +		stop_card();
++	if ((readl(count) & ~0xff) != COUNT_MAGIC || !(readl(count) & 0xff))
++		writel(COUNT_MAGIC | 1, count);
 +	bite(watchdog);
 +	/* The timer runs, whatever becomes of this. */
++	trail_end_of(why);
 +	test_say(why);
 +	pr_emerg("%s (last %#lx), starting over with U-Boot\n", why, READ_ONCE(wanted) - (unsigned long)_text);
 +	until_it_bites(watchdog);
@@ -1257,6 +1621,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	unsigned int i = (address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK, bad = 0;
 +	u64 begin = now(), limit = begin + ticks(LIMIT_S * USEC_PER_SEC);
 +
++	bird_trail("needs", address - (unsigned long)_text, i, may_sleep, out_of_reach(i));
 +	while (!test_bit_acquire(i, done)) {
 +		if (now() > limit)
 +			bird_late_restart("missing code did not arrive in time");
@@ -1321,6 +1686,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC);
 +
 +	atomic_inc(&slept);
++	bird_trail("sleeps for", address - (unsigned long)_text, current->pid, READ_ONCE(current->__state), rcu_preempt_depth());
 +	while (out_of_reach(i)) {
 +		if (now() > limit)
 +			bird_late_restart("nobody could read the card");
@@ -1349,6 +1715,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		return;
 +	__set_fixmap(FIX_BIRD_MMC, MMC0, FIXMAP_PAGE_IO);
 +	__set_fixmap(FIX_BIRD_WATCHDOG, WATCHDOG & PAGE_MASK, FIXMAP_PAGE_IO);
++	__set_fixmap(FIX_BIRD_CLOCK, COUNT & PAGE_MASK, FIXMAP_PAGE_IO);
 +	test_setup();
 +#ifdef BIRD_LATE_RECORD
 +	use_begin = now();
@@ -1382,6 +1749,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	smp_store_release(&stacks, (unsigned long)memblock_alloc_raw(size, THREAD_ALIGN));
 +	if (!workspace || !known || !landing || !stacks)
 +		panic("bird-late: no memory");
++	trail_setup();
 +}
 +
 +static DEFINE_MUTEX(calls_lock);
@@ -1480,7 +1848,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			may &= !READ_ONCE(serving[i]);
 +		may &= !atomic_read(&begun);
 +		if (may && !all_sent()) {
++			bird_trail("the card, command, interrupts, state", readl(mmc() + CMD), readl(mmc() + RINT), readl(mmc() + STATUS), readl(mmc() + IDST));
 +			stop_card();
++			bird_trail("stopped, answer", readl(mmc() + CMD), readl(mmc() + RINT), readl(mmc() + STATUS), readl(mmc() + RESPONSE));
 +			for (i = 0; i < DIV_ROUND_UP_ULL(coming, PIECE) && sent(coming, i); i++)
 +				;
 +			WRITE_ONCE(arrived, i ? (i - 1) * PIECE : 0);
@@ -1509,16 +1879,26 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static DECLARE_COMPLETION(all_there);
 +
 +/* The card is about to be put to sleep, or for good. What Linux does then may need any code. */
-+static int bird_late_last_call(struct notifier_block *block, unsigned long what, void *data)
++static bool bird_late_last_call(void)
 +{
 +	WRITE_ONCE(hurry, true);
-+	if (bird_late_itself())
-+		wait_for_completion_timeout(&all_there, 5 * HZ);
++	return !bird_late_itself() || wait_for_completion_timeout(&all_there, 5 * HZ);
++}
++
++/* No sleep without it: what wakes the card may be missing then. */
++static int bird_late_sleeps(struct notifier_block *block, unsigned long what, void *data)
++{
++	return what != PM_SUSPEND_PREPARE || bird_late_last_call() ? NOTIFY_DONE : notifier_from_errno(-EBUSY);
++}
++
++static int bird_late_ends(struct notifier_block *block, unsigned long what, void *data)
++{
++	bird_late_last_call();
 +	return NOTIFY_DONE;
 +}
 +
-+static struct notifier_block before_sleep = { .notifier_call = bird_late_last_call, .priority = INT_MAX };
-+static struct notifier_block before_end = { .notifier_call = bird_late_last_call, .priority = INT_MAX };
++static struct notifier_block before_sleep = { .notifier_call = bird_late_sleeps, .priority = INT_MAX };
++static struct notifier_block before_end = { .notifier_call = bird_late_ends, .priority = INT_MAX };
 +
 +/* Wait until nobody has wanted the card for 2 ms. A start and a first game leave such gaps. */
 +static void quiet(u64 limit)
@@ -1620,6 +2000,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	unregister_reboot_notifier(&before_end);
 +}
 +
++#ifdef BIRD_LATE_RECORD
++#include "bird-late-trail.h"
++#else
++static __always_inline void trail_start(void) { }
++static __always_inline void trail_look_after(void) { }
++static __always_inline void trail_over(void) { }
++#endif
++
 +static int bird_late_background(void *unused)
 +{
 +	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC), there, all;
@@ -1649,6 +2037,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	while (READ_ONCE(coming) && !bird_late_take_card())
 +		usleep_range(100, 200);
 +	first = i;
++	bird_trail("the driver begins, blocks, bytes, sector", first, READ_ONCE(arrived), sector, table.blocks);
++	trail_look_after();
 +	test_gap();
 +	/* Whoever comes while these run waits behind them, in the same list. */
 +	mutex_lock(&calls_lock);
@@ -1664,6 +2054,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	test_drivers();
 +	bird_late_rest(first);
 +	all = ms();
++	trail_over();
 +
 +	wait_for_completion(&filled);
 +	pr_info("all %u blocks in place at %llu ms, %u there at %llu, the last at %llu, %d misses, longest %llu us\n", table.blocks,
@@ -1695,6 +2086,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +	if (!bird_late_split())
 +		return 0;
++	trail_start();
 +	task[0] = kthread_create(bird_late_background, NULL, "bird-late");
 +	for (i = 0; i < FILLERS; i++)
 +		task[1 + i] = kthread_create(bird_late_fill, spare[i], "bird-late-fill");
@@ -1957,7 +2349,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  		}
  
  		if (data)
-@@ -554,8 +570,6 @@
+@@ -554,12 +570,12 @@
  		mmc_writel(host, REG_GCTRL, rval);
  		rval |= SDXC_FIFO_RESET;
  		mmc_writel(host, REG_GCTRL, rval);
@@ -1966,7 +2358,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	}
  
  	mmc_writel(host, REG_RINTR, 0xffff);
-@@ -567,16 +581,18 @@
+ 
++	if (host->bird)
++		bird_trail("answer", mrq->cmd->resp[0], host->int_sum, mrq->cmd->error, data ? data->error : 0);
+ 	host->mrq = NULL;
+ 	host->int_sum = 0;
+ 	host->wait_dma = false;
+@@ -567,16 +583,18 @@
  	return host->manual_stop_mrq ? IRQ_WAKE_THREAD : IRQ_HANDLED;
  }
  
@@ -1992,7 +2390,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  
  	idma_int  = mmc_readl(host, REG_IDST);
  	msk_int   = mmc_readl(host, REG_MISTA);
-@@ -584,8 +600,7 @@
+@@ -584,8 +602,7 @@
  	dev_dbg(mmc_dev(host->mmc), "irq: rq %p mi %08x idi %08x\n",
  		host->mrq, msk_int, idma_int);
  
@@ -2002,7 +2400,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  		if (idma_int & SDXC_IDMAC_RECEIVE_INTERRUPT)
  			host->wait_dma = false;
  
-@@ -605,13 +620,38 @@
+@@ -605,13 +622,38 @@
  	}
  
  	if (msk_int & SDXC_SDIO_INTERRUPT)
@@ -2043,7 +2441,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  
  	spin_unlock(&host->lock);
  
-@@ -629,9 +669,11 @@
+@@ -629,9 +671,11 @@
  	struct sunxi_mmc_host *host = dev_id;
  	struct mmc_request *mrq;
  	unsigned long iflags;
@@ -2055,7 +2453,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	spin_unlock_irqrestore(&host->lock, iflags);
  
  	if (!mrq) {
-@@ -639,8 +681,6 @@
+@@ -639,8 +683,6 @@
  		return IRQ_HANDLED;
  	}
  
@@ -2064,7 +2462,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	/*
  	 * We will never have more than one outstanding request,
  	 * and we do not complete the request until after
-@@ -649,12 +689,18 @@
+@@ -649,12 +691,18 @@
  	 * Additionally we have wait states within this function
  	 * so having it in a lock is a very bad idea.
  	 */
@@ -2084,7 +2482,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	mmc_request_done(host->mmc, mrq);
  
  	return IRQ_HANDLED;
-@@ -947,10 +993,32 @@
+@@ -947,10 +995,32 @@
  	}
  }
  
@@ -2117,22 +2515,24 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	sunxi_mmc_card_power(host, ios);
  	sunxi_mmc_set_bus_width(host, ios->bus_width);
  	sunxi_mmc_set_clk(host, ios);
-@@ -1026,6 +1094,11 @@
+@@ -1026,6 +1096,11 @@
  		return;
  	}
  
 +	/* birdOS: whoever writes there has replaced the file, but this kernel still needs what it held. */
 +	if (host->bird && (data ? data->flags & MMC_DATA_WRITE && bird_late_there(cmd->arg, data->blocks) :
-+				  cmd->opcode == MMC_ERASE && bird_late_itself()))
++				  (cmd->opcode == SD_ERASE_WR_BLK_START || cmd->opcode == MMC_ERASE_GROUP_START) && bird_late_itself()))
 +		bird_late_now();
 +
  	if (data) {
  		ret = sunxi_mmc_map_dma(host, data);
  		if (ret < 0) {
-@@ -1095,6 +1168,10 @@
+@@ -1095,6 +1170,12 @@
  		sunxi_mmc_start_dma(host, data);
  	}
  
++	if (host->bird)
++		bird_trail("command", cmd->opcode, cmd->arg, data ? data->blocks : 0, 0);
 +	if (host->bird && (cmd->opcode == MMC_READ_SINGLE_BLOCK || cmd->opcode == MMC_READ_MULTIPLE_BLOCK)) {
 +		WRITE_ONCE(bird_used, true);
 +		smp_store_release(&bird_card, READ_ONCE(bird_host));
@@ -2140,7 +2540,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	host->mrq = mrq;
  	host->wait_dma = wait_dma;
  	mmc_writel(host, REG_IMASK, host->sdio_imask | imask);
-@@ -1111,6 +1188,202 @@
+@@ -1111,6 +1192,209 @@
  	return !!(mmc_readl(host, REG_STAS) & SDXC_CARD_DATA_BUSY);
  }
  
@@ -2206,6 +2606,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	/* Without the ordinary functions, which may look for another thread to run. */
 +	if (!host || !arch_spin_trylock(&host->lock.rlock.raw_lock))
 +		return -EAGAIN;
++	/*
++	 * Its thread is sending the stop command. An interrupt on that very core which needs missing code waits for
++	 * nothing then, and the start ends after 3 s. That takes a read that failed and those few microseconds.
++	 */
 +	if (READ_ONCE(bird_card) != host || host->stopping)
 +		goto out;
 +	if (host->manual_stop_mrq && !host->stopped) {
@@ -2260,7 +2664,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		idst = mmc_readl(host, REG_IDST);
 +		dcache_inval_poc((unsigned long)piece, (unsigned long)(piece + 1));
 +		err = ri & BIRD_ERRORS || idst & BIRD_IDST_ERRORS || bird_ticks() > limit ? -EIO : 0;
-+	} while (!err && (~ri & (SDXC_COMMAND_DONE | SDXC_AUTO_COMMAND_DONE) || !(idst & SDXC_IDMAC_RECEIVE_INTERRUPT) ||
++		/* As in bird-boot. Whether the controller sets its bit for "received" without the interrupt nobody has seen. */
++	} while (!err && (~ri & (SDXC_COMMAND_DONE | SDXC_AUTO_COMMAND_DONE) ||
 +			  READ_ONCE(piece->config) & cpu_to_le32(SDXC_IDMAC_DES0_OWN)));
 +
 +	/*
@@ -2269,6 +2674,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	 */
 +	if (ri & SDXC_COMMAND_DONE && !(ri & (SDXC_RESP_ERROR | SDXC_RESP_CRC_ERROR | SDXC_RESP_TIMEOUT)))
 +		host->told |= mmc_readl(host, REG_RESP0) & BIRD_CARD_ERRORS;
++	bird_trail("own read", sector, ri, idst, err ? 1 : 0);
 +	if (err)
 +		bird_stop(host);
 +
@@ -2299,6 +2705,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + */
 +void bird_card_here(struct mmc_host *mmc)
 +{
++	bird_trail("mmc_add_card()", mmc->index, 0, 0, 0);
 +	if (READ_ONCE(bird_host) && bird_host->mmc == mmc)
 +		smp_store_release(&bird_card, bird_host);
 +}
@@ -2343,7 +2750,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  static const struct mmc_host_ops sunxi_mmc_ops = {
  	.request	 = sunxi_mmc_request,
  	.set_ios	 = sunxi_mmc_set_ios,
-@@ -1384,6 +1657,7 @@
+@@ -1384,6 +1668,7 @@
  	host = mmc_priv(mmc);
  	host->dev = &pdev->dev;
  	host->mmc = mmc;
@@ -2351,7 +2758,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	spin_lock_init(&host->lock);
  
  	ret = sunxi_mmc_resource_request(host, pdev);
-@@ -1496,6 +1770,11 @@
+@@ -1496,6 +1781,11 @@
  	pm_runtime_set_autosuspend_delay(&pdev->dev, 50);
  	pm_runtime_use_autosuspend(&pdev->dev);
  	pm_runtime_enable(&pdev->dev);
@@ -2363,7 +2770,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  
  	ret = mmc_add_host(mmc);
  	if (ret)
-@@ -1576,7 +1855,18 @@
+@@ -1576,7 +1866,18 @@
  	.probe		= sunxi_mmc_probe,
  	.remove		= sunxi_mmc_remove,
  };
@@ -2448,7 +2855,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  /**
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,63 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -2503,6 +2910,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +bool bird_card_begin(void);
 +void bird_card_end(void);
 +void bird_card_done(void);
++
++/* A step of a start, for a recording kernel (arch/arm64/mm/bird-late-trail.h). */
++#ifdef BIRD_LATE_RECORD
++void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d);
++#else
++static __always_inline void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d) { }
++#endif
 +
 +#endif
 --- a/lib/zstd/decompress/zstd_decompress_block.c

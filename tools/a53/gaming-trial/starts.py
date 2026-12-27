@@ -56,7 +56,9 @@ class Panel(threading.Thread):   # each refresh: which buffer the panel scans ou
         mm = mmap.mmap(d, os.lseek(d, 0, 2), mmap.MAP_SHARED, mmap.PROT_READ); os.close(d); fcntl.ioctl(s.fd, 0x40086409, struct.pack('II', hd, 0)); s.maps[fb] = (memoryview(mm)[off:], pitch, h, mm); return s.maps[fb]
 busy = lambda: os.path.exists(REC) or glob.glob(P+'content-runner-*.state')
 claims = lambda: glob.glob(P+'unsaved-*')+glob.glob(P+'done-*')+glob.glob(P+'saving-*')
-sounds = lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status')
+def sounds():   # a stream that isn't the menu's own (bird-chime keeps the output open from build 22 on)
+    o = sp.run(['pactl', 'list', 'sink-inputs'], env=dict(os.environ, XDG_RUNTIME_DIR='/var/run/0-runtime-dir'), capture_output=True, text=True).stdout
+    return any('Corked: no' in b and 'bird-chime' not in b for b in o.split('Sink Input #')[1:])
 menu = lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm') == 'bird-launcher']
 def once(label, rel, progs, kind):
     f = '/storage/roms/'+rel; find = lambda: glob.glob(S+'*/'+glob.escape(rel)+'/*.state.auto*'); fix = L+'fix-'+label; o = dict(label=label, kind=kind, mb=round(os.path.getsize(f)/1e6, 1), heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'

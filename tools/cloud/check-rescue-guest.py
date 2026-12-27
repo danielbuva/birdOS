@@ -60,6 +60,10 @@ prepare)
 	both rw
 	cp -r /tree/boot/. /mnt/f/; cp -r /tree/data/. /mnt/d/
 	truncate -s 268435456 /mnt/d/Bird/runtime/storage.ext4
+	# A full card: the 64 MB held back for saves (bird-room.h), and 1 MB left beside a person's files.
+	room=/mnt/d/Bird/room-for-saves
+	[ ! -e $room ] || { truncate -s 67108864 $room; set -- $(stat -f -c "%a %S" /mnt/d)
+		truncate -s $(($1*$2 - 1048576)) /mnt/d/fills-the-card; echo "FULL $(stat -f -c %a /mnt/d) of $2"; }
 	umount /mnt/f; umount /mnt/d; echo PREPARED ;;
 repair|A|B|bring|cut|first)
 	# As the early system does it: BIRD read-only at /flash, L2+R2 held, then
@@ -119,7 +123,7 @@ sync; poweroff -f
 LIST = r"""both() { mount -t vfat -o "$1" /dev/mmcblk0p1 /mnt/f && mount -t exfat -o "$1" /dev/mmcblk0p2 /mnt/d || echo "GUEST mount"; }
 list() {
 	both ro
-	(cd /mnt; find f d -type f ! -name storage.ext4 -exec sha256sum {} +) | sed 's/^/FILE /'
+	(cd /mnt; find f d -type f ! -name storage.ext4 ! -name fills-the-card -exec sha256sum {} +) | sed 's/^/FILE /'
 	echo "STORAGE $(wc -c </mnt/d/Bird/runtime/storage.ext4) $(head -c 65536 /mnt/d/Bird/runtime/storage.ext4 | sha256sum)"
 	[ ! -f /mnt/d/Bird/log/rescue.txt ] || sed 's/^/LOG /' /mnt/d/Bird/log/rescue.txt
 	umount /mnt/f; umount /mnt/d
@@ -474,6 +478,11 @@ def main(kernel, busybox, *modules):
         stranger = guest.card("stranger", foreign)
         no_tool = guest.card("no-tool", toolless)
         themed = guest.card("themed", with_theme)
+        # Damaged, and full: the repair needs the room that is held back for saves.
+        full = work/"full"
+        shutil.copytree(damaged, full)
+        put(full/"data", u.ROOM, b"")
+        full = guest.card("full-card", full)
         filed, rot, brought = (guest.card("card-"+tree.name, tree) for tree in (file, rotten, absent))
 
         def screens(name):
@@ -532,6 +541,7 @@ def main(kernel, busybox, *modules):
         repaired = ("reboot", "card update: 0")
         jobs = [("repair", broken, "repair", repaired, intact),
                 ("repair-without-tool", no_tool, "repair", repaired, intact),
+                ("repair-full-card", full, "repair", repaired, intact),
                 ("go-back", newer, "A", ("reboot", "gone back or repaired"), went_back),
                 ("keep-new", newer, "B", ("poweroff", "leaving: unplugged"), after_update),
                 ("our-menu", themed, "A", ("reboot", "gone back or repaired"), our_menu),

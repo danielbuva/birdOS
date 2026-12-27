@@ -30,7 +30,7 @@ static bool change(void)
 {
     if (++calls == stop)
         _exit(77);
-    errno = ENOSPC;
+    errno = EIO;    /* a full card may give the room that is held (bird-save.h) */
     return fault == calls;
 }
 

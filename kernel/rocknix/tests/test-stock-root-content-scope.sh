@@ -2776,7 +2776,7 @@ sed -n '/^PORTMASTER_KEPT_PYCACHE=/,/^prepare_portmaster_battery_cache/p' "$RUNN
 	[ ! -e "$PORTMASTER_KEPT_PYCACHE/whole" ]
 	# Power lost here, or a card that refused the sync: start afresh.
 	open_portmaster_kept_cache
-	[ -d "$PORTMASTER_KEPT_PYCACHE" ] && [ ! -e "$PORTMASTER_KEPT_PYCACHE/one.pyc" ]
+	[ -d "$PORTMASTER_KEPT_PYCACHE" ] && [ ! -e "$PORTMASTER_KEPT_PYCACHE/one.pyc" ] || false
 	: >"$TMP/kept/bin/sync.fail"
 	close_portmaster_kept_cache
 	wait
@@ -3957,7 +3957,7 @@ grep -Fqx 'savestate_auto_load = "true"' "$RA_ROOT/tmp/.retroarch.cfg"
 grep -Fqx started "$RA_ROOT/var/log/exec.log"
 grep -Fqx /storage/roms/GBA/Other.gba "$RA_ROOT/args"
 grep -Fqx /tmp/cores/mgba_libretro.so "$RA_ROOT/args"
-! grep -q set-shader "$RA_ROOT/args"
+! grep -q set-shader "$RA_ROOT/args" || false
 if (BIRD_TEST_RA_STATUS=3; export BIRD_TEST_RA_STATUS
 	ra_direct gba mgba /storage/roms/GBA/Other.gba >/dev/null); then
 	printf '%s\n' 'failed RetroArch reported success' >&2
@@ -4087,11 +4087,11 @@ for folder in "A & B" "C's #2"; do
 	ra_direct gba mgba "/storage/roms/GBA/$folder/Other.gba" >/dev/null
 	state="$RA_DATA/States/mgba/GBA/$folder/Other.gba"
 	save="$RA_DATA/Saves/GBA/$folder/Other.gba"
-	[ -d "$state" ] && [ -d "$save" ]
+	[ -d "$state" ] && [ -d "$save" ] || false
 	grep -Fqx "savestate_directory = \"$state\"" "$RA_ROOT/tmp/.retroarch.cfg"
 	grep -Fqx "savefile_directory = \"$save\"" "$RA_ROOT/tmp/.retroarch.cfg"
 	grep -Fqx 'savefiles_in_content_dir = "false"' "$RA_ROOT/tmp/.retroarch.cfg"
-	! grep -q Other.gba "$RA_ROOT/storage/.cache/bird-retroarch/gba-mgba.cfg"
+	! grep -q Other.gba "$RA_ROOT/storage/.cache/bird-retroarch/gba-mgba.cfg" || false
 done
 for path in '/storage/roms/GBA/../Other.gba' '/storage/roms/GBA/a".gba'; do
 	if ra_direct gba mgba "$path" >/dev/null 2>&1; then exit 1; fi
@@ -4190,7 +4190,7 @@ if [ -d /proc/self/fd ]; then
 	ln -s missing "$cfg"
 	printf PACKoriginal >"$t/selected"
 	if check_pak; then exit 1; fi
-	[ -L "$cfg" ] && [ ! -e "$t/seen" ]
+	[ -L "$cfg" ] && [ ! -e "$t/seen" ] || false
 	pak="$dir/$(printf '%0220d' 0).pak"
 	printf PACKoriginal >"$pak"
 	if check_pak; then exit 1; fi

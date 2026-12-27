@@ -15,7 +15,7 @@ else
 	echo "skip - no Pillow, the letters were not checked"
 fi
 python3 -B "$ROOT/tools/chorus/sounds.py" "$TMP/sounds"
-[ -s "$TMP/sounds/click.wav" ] && [ -s "$TMP/sounds/nightingale.wav" ]
+[ -s "$TMP/sounds/click.wav" ] && [ -s "$TMP/sounds/nightingale.wav" ] || false
 sh "$ROOT/apps/chorus/build.sh" "$TMP/theme"
 grep -q chorus "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" chorus "$TMP/still" -DCHORUS_MOTION=0

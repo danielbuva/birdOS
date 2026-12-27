@@ -552,6 +552,8 @@ game had ended a quarter of a second before the restart began, so the waiting it
 - **A state saved and the game left at once**, 5 of 5 whole: menu after 23 to 33 ms, the game closes behind it in 0.83 to 1.02 s. Before, the menu waited for all of that.
 - **The same game chosen again** while the old one closes, 3 of 3: never two at once, the new picture after 201 to 229 ms.
 - **A restart asked for while the state still had its temporary name** waited until 799 ms. State and the game's own save were whole, and no temporary file was left.
+- **With the compositor built from our source,** five exits more: menu after 14 to 29 ms, the game's own save unchanged. Once DraStic took 4.2 s to end behind the
+  menu. Nothing was lost, and why is not known. A state saved and the game left at once, twice: 21 and 32 ms, whole.
 
 ### RetroArch, the menu first
 
@@ -570,12 +572,18 @@ With the menu first it took 21 to 52 ms over all 25. Each of the 50 exits wrote 
 - **Every system once**, 29 games on 25 systems, left and opened again: 23 systems wrote a new position and went on from it. Laserdisc and ONScripter write
   none and began anew. Six programs that count and save (Game Boy, GBA, NES, SNES, Mega Drive, Master System) had their own save whole. No crash in a log.
 - **The panel** was never without a picture in 100 exits followed on the way (build 23). One frame around a game went with it. A Mega Drive game from Europe leaves
-  the panel at 60 Hz, so it can't show a refresh rate left behind; a 75 Hz game wasn't looked at.
+  the panel at 60 Hz, and so does a WonderSwan game (75.47 a second): the panel has no other rate, so none can be left behind. Six exits from our own WonderSwan
+  program on another handheld: menu after 22 to 37 ms instead of 93 to 96, and its picture was whole each time.
 - **A state saved and the game left at once** (0.03 s later on one handheld): 23 of 23 states and positions whole, menu after 20 to 39 ms. A Nintendo 64
   game's last save was on the card after about 1.1 s, a Dreamcast game's after 3.6.
 - **The same game chosen again** 33 to 58 ms after Start, 8 of 8: it waits for the old one and goes on from the position just left.
 - **A restart asked for while one closes** waits for it: Nintendo 64 twice, Dreamcast, SNES, PlayStation and CPS-3, the last two 2 ms after the menu's first
   picture. Position and the game's own save were whole, for these two the same bytes as without a restart.
+- **A full card,** RetroArch and DS once each: the menu is there after 33 and 34 ms, "A save is not on the card" 1.2 s after Start, and the older save on the card
+  stays whole. The new save, and with RetroArch the position too, waited in memory through the next game. An ordinary restart copied everything to `Bird/unsaved`, byte for
+  byte. The menu doesn't say after the restart that something lies there.
+- **The lid closed while a game closes:** a Nintendo 64 game with a state just saved, and a port that saves for 10 s. The screen goes dark after about 30 ms, both
+  finish and every byte is on the card. The screen is back 27 and 31 ms after the lid opens.
 
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
@@ -629,5 +637,4 @@ the real panel, a real controller file, how the menu feels beside a port that sa
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
 13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has it: ten exits, one port
     with .NET, one that saves for long, and while one still closes, Power off chosen in the menu, and another game chosen and taken back. If a byte is lost, it goes off again.
-    A PSP game, with the files in memory, has passed all of it, and RetroArch [most of it](#retroarch-the-menu-first). RetroArch still owes
-    a 75 Hz game (WonderSwan) followed by a menu at 60, and the lid.
+    A PSP game, with the files in memory, has passed all of it, and RetroArch [most of it](#retroarch-the-menu-first).
