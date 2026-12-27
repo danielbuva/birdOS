@@ -192,6 +192,8 @@ case "$cmd" in
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
+    # release.sh's keys, for cores.sh to put beside each emulator.
+    cores) extra+=(-e "BIRD_CORE_KEYS=${BIRD_CORE_KEYS:-}") ;;
 esac
 # n64-ready.sh runs the Nintendo 64 emulator, which keeps its lists there.
 case "$cmd" in system|system-native|system-full|system-multilib|system-packs) extra+=(--tmpfs /storage:mode=1777) ;; esac

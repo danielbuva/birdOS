@@ -831,6 +831,9 @@ one() (
     fi
     sha256sum "$core"_libretro.*
     cd "$work"
+    # release.sh's key for what was just built. It goes wherever the folder goes.
+    awk -v name="$core" '$1 == name {print $2}' <<<"${BIRD_CORE_KEYS:-}" >pack/core-key
+    [[ -s pack/core-key ]] || rm pack/core-key
     mv -T pack "$target"
     rm -rf "$work/src-$core"
 )
@@ -850,8 +853,6 @@ slices=$work/slices
 mkdir "$slices"
 for name in "$@"; do
     python3 -B /recipe/core-recipe.py /recipe/cores.sh "$name" >"$slices/$name.sh"
-    # Whoever built it last, its key no longer says what it is.
-    rm -f "/work/core-keys/$name"
     start=$SECONDS
     (
         unset -f $(compgen -A function)

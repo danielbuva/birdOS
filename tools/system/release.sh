@@ -156,7 +156,7 @@ if step fetch; then
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
-# Each emulator has a folder of its own in cores, and in core-keys the key it was built with:
+# Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
 # a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores_volume() {
     docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
@@ -181,7 +181,7 @@ cores() {
             [[ -n $name ]] || continue
             dir=core-${name//_/-}; ours="$ours$dir "
             if [[ $1 = set && -d /work/cores/$dir && " $2 " != *" $name "* ]]; then echo "kept $name"
-            elif [[ $1 != set && -d /work/cores/$dir && $(cat "/work/core-keys/$name" 2>/dev/null) = "$key" ]]; then echo "kept $name"
+            elif [[ $1 != set && -d /work/cores/$dir && $(cat "/work/cores/$dir/core-key" 2>/dev/null) = "$key" ]]; then echo "kept $name"
             else echo "build $name"; if [[ -e /work/cores/$dir ]]; then echo "gone $dir"; fi; fi
         done
         for path in /work/cores/*; do
@@ -201,15 +201,11 @@ cores() {
                 else kept=$((kept + 1)); fi ;;
         esac
     done <<<"$plan"
-    # An emulator that is built anew loses its key first: what a failed build leaves is never kept.
-    if [[ ${#names[@]} -gt 0 ]]; then
-        echo | cores_volume '' 'for name; do rm -f "/work/core-keys/$name"; done' "${names[@]}"
-    fi
     if [[ -n ${BIRD_CORES_BUILD+set} ]]; then
-        printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
-            building=" $* "
+        printf '%s\n' "$wanted" | cores_volume '' 'building=" $* "
             while read -r name key; do
-                if [[ -n $name && $building != *" $name "* && -d /work/cores/core-${name//_/-} ]]; then echo "$key" >"/work/core-keys/$name"; fi
+                dir=/work/cores/core-${name//_/-}
+                if [[ -n $name && $building != *" $name "* && -d $dir ]]; then echo "$key" >"$dir/core-key"; fi
             done' "${names[@]}"
     fi
     echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
@@ -226,14 +222,18 @@ cores() {
     fi
     if [[ ${#gone[@]} -gt 0 ]]; then clear cores "${gone[@]}"; else built cores; fi
     [[ ${#names[@]} -gt 0 ]] || return 0
+    # They are built from the commit's own files, so that a file edited here meanwhile can't get
+    # into a build that carries the commit's key. cores.sh puts each key into its emulator's folder.
+    local tree
+    tree=$(cd "$out" && pwd)/cores-tree
+    rm -rf "$tree"; mkdir "$tree"
+    git archive "$commit" | tar -x -C "$tree"
     # Without names, the recipe builds them all.
-    if [[ ${#names[@]} = "$total" ]]; then run cores || ok=; else run cores "${names[@]}" || ok=; fi
-    # Those that are there passed their checks, also when a later one failed.
-    printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
-        built=" $* "
-        while read -r name key; do
-            if [[ -n $name && $built = *" $name "* && -d /work/cores/core-${name//_/-} ]]; then echo "$key" >"/work/core-keys/$name"; fi
-        done' "${names[@]}"
+    [[ ${#names[@]} != "$total" ]] || set -- cores
+    [[ ${#names[@]} = "$total" ]] || set -- cores "${names[@]}"
+    here=$tree/tools/system BIRD_SOURCE_DIR=${BIRD_SOURCE_DIR:-$repo/kernel/work/composition} BIRD_CORE_KEYS=$wanted \
+        run "$@" || ok=
+    rm -rf "$tree"
     [[ -n $ok ]] || return 1
     if [[ ${#prove[@]} -gt 0 ]]; then
         echo | cores_volume '' 'bad=0

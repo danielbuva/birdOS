@@ -9,7 +9,7 @@ cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
 touch "$work/keys/key.pem" "$work/keys/key.pub"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
-printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n' >"$work/bin/git"
+printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n[[ $1 != archive ]] || tar -C "%s" -cf - tools\n' "$work/repo" >"$work/bin/git"
 printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nsys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
 chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
@@ -89,6 +89,8 @@ STUB
 cat >"$work/repo/tools/system/build.sh" <<'STUB'
 #!/bin/bash
 echo "stage $*" >>"$CALLS"
+# Built from a copy of the commit, never from the checkout.
+[[ $1 != cores || $0 = */cores-tree/tools/system/build.sh ]] || exit 1
 [[ $1 = cores ]] || exit 0
 shift
 [[ $# -gt 0 ]] || set -- one two_b three
@@ -96,10 +98,11 @@ for name; do
     [[ $name != "${FAIL_AT:-}" ]] || exit 1
     dir=$VOLUMES/test-pair/cores/core-${name//_/-}
     [[ ! -e $dir ]] || exit 1
-    mkdir -p "$dir"; rm -f "$VOLUMES/test-pair/core-keys/$name"; echo "${MADE:-same}" >"$dir/so"
+    mkdir -p "$dir"; echo "${MADE:-same}" >"$dir/so"
+    awk -v name="$name" '$1 == name {print $2}' <<<"$BIRD_CORE_KEYS" >"$dir/core-key"
 done
 STUB
-printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1"), sys.argv[3])\n' >"$work/repo/tools/system/changed-steps.py"
+printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1")+"-"+sys.argv[3])\n' >"$work/repo/tools/system/changed-steps.py"
 rm -rf "$VOLUMES"; mkdir -p "$VOLUMES/test-pair/built" "$VOLUMES/test-pair-armhf/built" "$VOLUMES/test-pair/cores/core-dropped"
 echo test-pair >"$VOLUMES/test-pair/built/pair"; echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
 echo base1 >"$VOLUMES/test-pair/built/base"
@@ -133,7 +136,7 @@ grep -q 'one: the same' "$work/k/cores-proof.txt" && [[ $(built_now) = 'stage co
 grep -q 'differs from the kept one' "$work/said" && [[ -e $VOLUMES/test-pair/core-proof/core-one ]] || fail 'what differs'
 # A fast build names what changed. The others are taken as they are, also from a volume that
 # holds no keys yet, and keep this commit's key from then on.
-rm -rf "$VOLUMES/test-pair/core-keys" "$VOLUMES/test-pair/core-proof"
+rm -rf "$VOLUMES"/test-pair/cores/*/core-key "$VOLUMES/test-pair/core-proof"
 ( export KEY_one=k9 KEY_three=k9 KEY_two_b=k9 BIRD_CORES_BUILD=two_b; release k cores cores ) || fail 'named'
 [[ $(built_now) = 'stage cores two_b' && $(kept) = 'cores/core-one cores/core-three cores/core-two-b' ]] || fail 'not the named one alone'
 KEY_one=k9 KEY_three=k9 KEY_two_b=k9 release k cores cores || fail 'after the named one'
@@ -144,6 +147,10 @@ rm -rf "$VOLUMES/test-pair/cores/core-one"
 [[ $(built_now) = 'stage cores one' ]] || fail 'the missing one'
 ! ( export BIRD_CORES_BUILD=tow_b; release k cores cores ) || fail 'a name no emulator has passed'
 grep -q 'there is no emulator tow_b' "$work/said" && [[ -z $(built_now) ]] || fail 'what was wrong'
+# A folder that an older checkout built carries no key, whatever was there before.
+rm "$VOLUMES/test-pair/cores/core-two-b/core-key"
+KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'a folder without a key'
+[[ $(built_now) = 'stage cores two_b' ]] || fail 'a folder without a key was kept'
 # A named one that fails is built again next time, never taken for the old one.
 ! ( export KEY_one=k10 KEY_three=k10 KEY_two_b=k10 BIRD_CORES_BUILD=three FAIL_AT=three; release k cores cores ) || fail 'a failed named one passed'
 KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'after the failed named one'

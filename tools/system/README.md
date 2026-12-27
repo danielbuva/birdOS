@@ -256,7 +256,8 @@ instead. `release.sh` starts the files it is about to sign both ways.
 switches and checks. `changed-steps.py --core-keys` hashes that text, the emulator's rows of
 `cores.lock`, every file the text names, the Dockerfile and the base's commit. The `cores` step of
 `release.sh` keeps an emulator whose key it was built with and builds the rest, so a changed patch
-of one emulator builds that one. A new pair of volumes, or a base built again, builds all of them.
+of one emulator builds that one. The key lies in the emulator's own folder, and the emulators are built
+from a copy of the commit's files, not from the checkout. A new pair of volumes, or a base built again, builds all of them.
 `BIRD_CORES_FRESH=1` builds them all again. `BIRD_CORES_PROVE=all`, or a list of names, also builds
 the ones that would have been kept and stops if a file differs (`cores-proof.txt`).
 For a fast build, `BIRD_CORES_BUILD="name name"` says which emulators changed: those are built,
