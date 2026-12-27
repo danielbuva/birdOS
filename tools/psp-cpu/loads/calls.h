@@ -25,9 +25,10 @@ static unsigned step(unsigned frame) {
     enum { mask = sizeof(targets) / sizeof(targets[0]) - 1 };
 #ifdef RECOMPILE
     // On picture 9, force the JIT to discard a subset of translated blocks.
-    // Invalidate without rewriting any instruction in the guest.
+    // Index zero can be last in the text section. Start in the middle
+    // of the function table, without rewriting any guest instructions.
     if (frame == 8)
-        sceKernelIcacheInvalidateRange(targets[0], 4096);
+        sceKernelIcacheInvalidateRange(targets[mask / 2], 4096);
 #endif
     unsigned x = frame + 1;
     for (unsigned i = 0; i < 2048; i++)

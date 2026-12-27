@@ -13,7 +13,23 @@ if [[ $# == 2 && ($2 == --wide || $2 == --recompile) ]]; then
         cat "$here/load.c"
     } >calls.c
     make TARGET=calls MODE=CALLS calls.elf
-    test "$(psp-nm calls.elf | grep -Ec ' t fn[0-9a-f]{3}$')" = 1024
+    # Check the linked layout too. A table index need not be in address order.
+    python3 - "$2" <<'PY'
+import re
+import subprocess
+import sys
+symbols = subprocess.check_output(["psp-nm", "calls.elf"], text=True)
+functions = {int(n, 16): int(a, 16) for a, n in
+             re.findall(r"^([0-9a-f]+) t fn([0-9a-f]{3})$", symbols, re.M)}
+if functions.keys() != set(range(1024)):
+    raise SystemExit("expected 1,024 short functions")
+if sys.argv[1] == "--recompile":
+    start = functions[1023 // 2]
+    hits = sum(start <= pc < start + 4096 for pc in functions.values())
+    print(f"Instruction cache range covers {hits} function entries")
+    if hits < 32:
+        raise SystemExit("insufficient coverage of the call targets")
+PY
     exit 0
 fi
 if [[ $# != 1 ]]; then

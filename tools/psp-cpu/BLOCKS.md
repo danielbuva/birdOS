@@ -118,7 +118,7 @@ Keep the main ten inputs unchanged. Two alternate builds of `calls.elf`
 retain the 2,048 thread queries per picture but visit 1,024 different
 targets twice each. The build checks the function count with `psp-nm`.
 `--recompile` also calls `sceKernelIcacheInvalidateRange` on 4 KiB of
-guest code starting at the first target before the calls on picture 9.
+guest code starting at target 511 before the calls on picture 9.
 No guest instructions are rewritten. Compare each variant to **its own**
 control. The runner checks the ELF digest.
 
@@ -140,6 +140,12 @@ for variant in wide recompile; do
             --loads "$variant" --only calls --control "$out" --out "$out-regions"
     done
     python3 -B "$lab/report.py" "$variant-off" "$variant-link" --only calls --threads
+    if [[ $variant == recompile ]]; then
+        for result in "$variant-off" "$variant-link"; do
+            awk -F, '$1 == 9 && $4 == 1 && $5 == "compile" { n += $9 }
+                     END { print n, "compiles on picture 9"; exit (n < 32) }' "$result/calls.csv"
+        done
+    fi
 done
 ```
 
@@ -150,3 +156,10 @@ afterwards. The 90% region counts were 3,398 and 3,393 respectively
 for picture 1 and pictures 2–16. Those are counts of regions covering
 executed instructions. The handheld profile samples time. Similar
 region counts cannot establish similar cache behavior or timing.
+
+An initial invalidation starting at target zero missed most of the
+table. The compiler put that function last in memory. The 4 KiB
+range covered one entry and caused just five compiler calls. Starting
+at target 511 covered 51 entries and caused 105 compiler calls on
+picture 9 in the control. The linked-layout check now rejects the
+original case. The commands above check for recompilation as well.
