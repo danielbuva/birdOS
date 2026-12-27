@@ -53,6 +53,9 @@ type Kept struct {
 }
 
 type Plan struct {
+	Target    string         `json:"target,omitempty"`
+	Next      string         `json:"next,omitempty"`
+	Report    string         `json:"report,omitempty"`
 	System    string         `json:"system"`
 	Moves     []Move         `json:"moves"`
 	Kept      []Kept         `json:"kept"`

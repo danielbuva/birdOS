@@ -224,7 +224,8 @@ func TestFresh(t *testing.T) {
 	must(t, err)
 }
 
-// Without a backup: only when asked for, and a run that is cut off starts again.
+// Even an old window asking to skip the backup must not get a write.
+// A fresh install interrupted at the same steps can still start again.
 func TestUnsaved(t *testing.T) {
 	cards, image := fixtures(t)
 	card := copyOf(t, cards[0])
@@ -235,6 +236,10 @@ func TestUnsaved(t *testing.T) {
 		t.Fatal("files to keep went without a backup")
 	}
 	job.Answers.Fresh = true
+	if _, err := job.runOn(&cutCard{Card: card, left: 0}, quiet); err == nil || errors.Is(err, errCut) {
+		t.Fatal("start fresh bypassed the backup")
+	}
+	job.Unsaved = false
 	stopAt := func(stage string, after int) func(string) Progress {
 		return func(now string) Progress {
 			return func(int64, int64) error {
@@ -260,7 +265,7 @@ func TestUnsaved(t *testing.T) {
 		if _, err := job.runOn(card, stopAt(at.stage, at.after)); !errors.Is(err, errStopped) {
 			t.Fatal(at, err)
 		}
-		if id, half := whose(card, card.Size()); id != "" || half || !cutShort(card) {
+		if id, half := whose(card, card.Size()); id == "" || !half || cutShort(card) {
 			t.Fatalf("%v: a half done card is taken for %q %v", at, id, half)
 		}
 		if _, err := study(card); err != nil {
@@ -276,9 +281,13 @@ func TestUnsaved(t *testing.T) {
 	if cutShort(card) || now.System != "birdos" || now.Counts["games"]+now.Counts["saves"]+now.Counts["listen"] > 0 {
 		t.Fatalf("not a fresh birdOS card: %s %v", now.System, now.Counts)
 	}
-	if _, err := os.Lstat(job.Backup); err == nil {
-		t.Fatal("there is a backup")
+	b, err := openBackup(job.Backup)
+	must(t, err)
+	defer b.Close()
+	if !b.complete() {
+		t.Fatal("incomplete backup of fresh install")
 	}
+	must(t, b.verify(nil, quiet("verify")))
 	// A card that is half done with a backup still needs that backup.
 	must(t, mark(card, newID()))
 	if _, err := job.runOn(card, quiet); err == nil {

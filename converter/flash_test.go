@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ulikunitz/xz"
+)
+
+func useTempRecords(t *testing.T) {
+	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "HOME", "APPDATA", "LocalAppData", "USERPROFILE"} {
+		t.Setenv(key, t.TempDir())
+	}
+}
+
+func mbrEntry(b []byte, n int, kind byte, start, length int) {
+	b[510], b[511] = 0x55, 0xaa
+	e := b[446+(n-1)*16:]
+	e[4] = kind
+	le.PutUint32(e[8:], uint32(start))
+	le.PutUint32(e[12:], uint32(length))
+}
+
+// The published digest is replaced only inside this test process. There is
+// no environment variable, flag or HTTP parameter that changes the catalog.
+func standIn(t *testing.T, r release, raw []byte) (string, []byte) {
+	var buf bytes.Buffer
+	var w io.WriteCloser
+	var err error
+	switch {
+	case strings.HasSuffix(r.File, ".xz"):
+		w, err = xz.NewWriter(&buf)
+	case strings.HasSuffix(r.File, ".gz"):
+		w = gzip.NewWriter(&buf)
+	default:
+		buf.Write(raw)
+	}
+	must(t, err)
+	if w != nil {
+		_, err = w.Write(raw)
+		must(t, err)
+		must(t, w.Close())
+	}
+	name := filepath.Join(t.TempDir(), r.File)
+	must(t, os.WriteFile(name, buf.Bytes(), 0600))
+	for i, old := range releases {
+		if old.Target == r.Target {
+			t.Cleanup(func() { releases[i] = old })
+			r.Bytes, r.Minimum = int64(buf.Len()), int64(len(raw))
+			r.Digest = fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
+			releases[i] = r
+			return name, buf.Bytes()
+		}
+	}
+	t.Fatal("unknown target")
+	return "", nil
+}
+
+func fakeImage(target string) []byte {
+	raw := make([]byte, 3*mib)
+	mbrEntry(raw, 1, 0xc, 2048, 2048)
+	if target == "paperplane" { // both system partitions reach past EOF
+		mbrEntry(raw, 2, 0x83, 4096, 3072)
+		mbrEntry(raw, 4, 0x83, 7168, 512)
+	}
+	copy(raw[16*sector:], "made up loader for "+target)
+	copy(raw[2*mib:], "system")
+	return raw
+}
+
+func TestReleaseWrite(t *testing.T) {
+	for _, r := range releases {
+		t.Run(r.Target, func(t *testing.T) {
+			useTempRecords(t)
+			raw := fakeImage(r.Target)
+			img, packed := standIn(t, r, raw)
+			dir := t.TempDir()
+			job := Job{Card: filepath.Join(dir, "copy.img"), Backup: filepath.Join(dir, "before.birdbackup"), Image: img, Target: r.Target}
+			old := bytes.Repeat([]byte{0xaa}, 4*mib)
+			must(t, os.WriteFile(job.Card, old[:len(raw)-sector], 0600))
+			if _, err := job.run(quiet); !errors.Is(err, errFull) {
+				t.Fatal("too small", err)
+			}
+			if _, err := os.Stat(job.Backup); !os.IsNotExist(err) {
+				t.Fatal("saved before checking capacity")
+			}
+			if b, _ := os.ReadFile(job.Card); !bytes.Equal(b, old[:len(raw)-sector]) {
+				t.Fatal("small card changed")
+			}
+			must(t, os.WriteFile(job.Card, old, 0600))
+			bad := bytes.Clone(packed)
+			bad[len(bad)/2] ^= 1
+			must(t, os.WriteFile(img, bad, 0600))
+			job.SHA256 = fmt.Sprintf("%x", sha256.Sum256(bad))
+			if _, err := job.run(quiet); err == nil {
+				t.Fatal("user sum overrode published checksum")
+			}
+			job.SHA256 = ""
+			must(t, os.WriteFile(img, packed, 0600))
+			p, err := job.preview()
+			must(t, err)
+			if p.Used != int64(len(old)) || p.Next == "" || p.Target != r.Target {
+				t.Fatal(p)
+			}
+			card, err := openCardImage(job.Card, true)
+			must(t, err)
+			defer card.Close()
+			for _, stage := range []string{"backup", "verify", "write"} {
+				_, err = job.runOn(card, func(s string) Progress {
+					return func(int64, int64) error {
+						if s == stage {
+							return errStopped
+						}
+						return nil
+					}
+				})
+				if !errors.Is(err, errStopped) {
+					t.Fatal(stage, err)
+				}
+				if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, old) {
+					t.Fatal("changed before verified", stage)
+				}
+			}
+			_, err = job.runOn(&cutCard{Card: card, left: 2}, quiet)
+			if !errors.Is(err, errCut) {
+				t.Fatal(err)
+			}
+			id, half := whose(card, card.Size())
+			if !half || recorded(id).Path != job.Backup {
+				t.Fatal("cannot find backup", id)
+			}
+			other := job
+			other.Backup += ".other"
+			if _, err = other.runOn(card, quiet); err == nil {
+				t.Fatal("lost the mark")
+			}
+			plan, err := job.runOn(card, quiet)
+			must(t, err)
+			if plan.Report == "" || len(plan.Kept) == 0 {
+				t.Fatal("no report")
+			}
+			want := append(bytes.Clone(raw), make([]byte, len(old)-len(raw))...)
+			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
+				t.Fatal("image or zero tail changed")
+			}
+			choices := suggestions(card)
+			if len(choices) != 1 || choices[0].Own || choices[0].Path != job.Backup {
+				t.Fatal(choices)
+			}
+			keep := job.Backup + ".new"
+			err = goBackOn(&cutCard{Card: card, left: 2}, job.Backup, keep, loseNothing, quiet)
+			if !errors.Is(err, errCut) {
+				t.Fatal("restore cut", err)
+			}
+			if err = goBackOn(card, keep, "", loseAny, quiet); !errors.Is(err, errOtherBackup) {
+				t.Fatal("wrong half card", err)
+			}
+			must(t, goBackOn(card, job.Backup, keep, loseNothing, quiet))
+			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, old) {
+				t.Fatal("restore differs")
+			}
+		})
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestReleaseSource(t *testing.T) {
+	old := downloadClient.Transport
+	defer func() { downloadClient.Transport = old }()
+	for _, r := range releases {
+		t.Run(r.Target, func(t *testing.T) {
+			if r.Digest == "" {
+				return
+			}
+			if !strings.HasPrefix(r.url(), "https://github.com/") || !strings.Contains(r.url(), "/releases/download/") || len(r.Digest) != 64 {
+				t.Fatal(r)
+			}
+			_, packed := standIn(t, r, fakeImage(r.Target))
+			r, _ = published(r.Target)
+			downloadClient.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != r.url() {
+					t.Fatal(req.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(packed))}, nil
+			})
+			dir := t.TempDir()
+			name, err := r.download(dir, quiet("get"))
+			must(t, err)
+			packed[0] ^= 1
+			must(t, os.WriteFile(name, packed, 0600))
+			if _, err = r.download(dir, quiet("get")); err == nil {
+				t.Fatal("accepted damaged cache")
+			}
+			if _, err = r.download(t.TempDir(), quiet("get")); err == nil {
+				t.Fatal("accepted damaged download")
+			}
+		})
+	}
+}

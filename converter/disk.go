@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -34,6 +35,18 @@ type imageCard struct {
 }
 
 func (c imageCard) Size() int64 { return c.size }
+
+// Avoid turning a sparse file into gigabytes of allocated zeros. Check the
+// existing bytes first. This optimization never applies to a physical drive.
+func (c imageCard) WriteAt(p []byte, off int64) (int, error) {
+	if len(p) == piece && bytes.Equal(p, emptyPiece[:]) {
+		buf := make([]byte, piece)
+		if n, err := c.ReadAt(buf, off); err == nil && n == len(p) && bytes.Equal(p, buf) {
+			return n, nil
+		}
+	}
+	return c.File.WriteAt(p, off)
+}
 
 func openCardImage(path string, write bool) (imageCard, error) {
 	info, err := os.Stat(path)

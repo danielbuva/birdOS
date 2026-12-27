@@ -30,13 +30,14 @@ const usage = `birdOS converter
 CARD is a card image, or on a Mac a card such as disk6. To change a real card,
 use the longer name that "look" prints for it.
 
+  -to paperplane       use PaperPlane for RG34XX SP with get, preview or convert (default birdos)
   -same SYSTEM,...     the old system used birdOS's emulator for these
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
-  -sha256 SUM          what the birdOS image must be
+  -sha256 SUM          additional check of the archive or image
   -keep FILE           back: first save the card as it is now
   -report FILE         back: then compare every file and write what is the same
-  -drop                back: what was played on birdOS may go
-  -other               back: everything on the card may go, also when it is not from this backup
+  -drop                back: automatically name the backup of this converted card
+  -other               back: automatically save even an unrelated card first
 `
 
 func main() {
@@ -74,6 +75,7 @@ func command(args []string) error {
 	set := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	set.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	job := Job{Answers: Answers{Folders: map[string]string{}, Cores: map[string]bool{}}}
+	set.StringVar(&job.Target, "to", "birdos", "")
 	same := set.String("same", "", "")
 	set.Var(pairs(job.Answers.Folders), "folder", "")
 	set.StringVar(&job.SHA256, "sha256", "", "")
@@ -151,7 +153,12 @@ func command(args []string) error {
 			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
 		}
 		if id, half := whose(card, card.Size()); half {
-			fmt.Printf("Half converted. The backup is %s\n", id)
+			fmt.Printf("Half converted. The backup is %s %s\n", id, recorded(id).Path)
+		} else if id == "" {
+			for _, a := range suggestions(card) {
+				fmt.Printf("Possible backup (check the date and system): %s %s %s\n", a.Made, a.Was, a.Path)
+			}
+
 		}
 		if d, ok := card.(*deviceCard); ok {
 			name, err := d.code()
@@ -177,6 +184,17 @@ func command(args []string) error {
 		defer card.Close()
 		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
 	case "get":
+		if job.foreign() {
+			r, err := published(job.Target)
+			if err != nil {
+				return err
+			}
+			name, err := r.download(set.Arg(0), say("get"))
+			if err == nil {
+				fmt.Println(name)
+			}
+			return err
+		}
 		o, err := offered()
 		if err != nil {
 			return err

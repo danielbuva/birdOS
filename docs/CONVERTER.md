@@ -11,6 +11,30 @@ no password window was seen, and no handheld has started a converted card. MinUI
 test. PaperPlane's own 0.2.0 image, given games as after its first start, went to birdOS and back on a 62 GB card file (2026-12-27). The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
 Nothing is published.
 
+## Installing a published image (experimental, file tests only)
+
+The command line also takes the original RG34XX SP archive from the publisher.
+For [PaperPlane 0.2.0](https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0)
+use the `rg34xx-sp` file, still compressed. The installer checks its published SHA-256 even for a local file.
+The optional `get` command uses that same release and checks a cached file again.
+
+```sh
+bird-converter get -to paperplane FOLDER
+bird-converter preview -to paperplane CARD IMAGE OLD.birdbackup
+bird-converter convert -to paperplane CARD IMAGE OLD.birdbackup
+bird-converter back -keep CURRENT.birdbackup CARD OLD.birdbackup
+```
+
+The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
+Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
+This step installs only the system. The report lists what stays in the backup.
+
+Before the first card write the installer records the verified backup's ID and path in the computer's user
+configuration folder under `birdOS Installer/backups`. A half-written card names the exact backup.
+A finished foreign image has no birdOS note. `look` suggests backups by loader bytes and card size.
+Identical cards can match, so check the system and date and choose the file yourself.
+Keep both the backup and this computer's records. Moving a file needs manual selection.
+
 ## One installer (2026-12-26, tried with made-up cards)
 
 dani wants a single download that fetches the person's own birdOS. The window is now called **birdOS Installer** and begins with "Which birdOS is yours?".
@@ -25,7 +49,7 @@ Choosing stays on the website, so it works on a phone. The link holds every choi
 
 A shorter code of one length for every build would need a server that stores builds. That means upkeep, an expiry and a page that knows what people chose.
 
-- **Start fresh** brings nothing. The card is saved first, unless the person ticks **Nothing on this card is needed** (dani, 2026-12-26). Then nothing is read or kept, no free space is needed and there is no way back. If that run is cut off, the first sector says `backup none`: the window offers to start again. Keeping games and saves always makes the backup. New cards and blank ones without a file system work the same way. A blank one that is saved is read whole, because the program can't know that nothing is on it.
+- **Start fresh** brings nothing. Like every other install, it saves and verifies the whole card first.
 - When the build lacks a part that the card's games need, the window offers to add it.
 - **Two cards**, the old one kept and a new one written, isn't built. With one reader: save the old card into the file, change cards, write the new one. Games on a card in slot TF2 stay where they are.
 
@@ -55,16 +79,15 @@ after its page was closed, or half a day when nobody has seen the result.
 | Read the card back and compare | The same |
 | Write the partition table | Done |
 
-Going back when the backup is not the card's own, or without saving what is on a birdOS card, has to be asked for (`-other`, `-drop`).
-The window never does the first without saving, and remembers which file holds what a half-done card held before.
+Going back always saves the current whole card first. The old `-drop` and `-other` flags now choose a backup name automatically.
+A half-written card already has a backup and needs that exact file to continue.
 
 After the backup nothing is read from the card any more, so no cut can lose anything. Going back uses the same steps.
 The test tears a write in half at the start, in the middle and at the end of both ways, then finishes or goes back.
 
-**The backup** holds every byte in use: loaders, partition tables, whole volumes the app can't read, and the used
-blocks of FAT, exFAT and ext4. Free space is left out, so a deleted file can't be recovered from it. A damaged volume, or one that
-was not shut down, is kept whole. An ext4 volume with an open journal is backed up, but its files aren't used until the
-handheld has shut down properly once. Each piece has its own SHA-256. Program and format: `backup.go`.
+**The backup** now includes every sector, even free space. Each piece has its own SHA-256.
+Older backups that omit unused blocks still restore, but cannot stand in for a new whole-card backup.
+Keep the backup private. It can contain deleted files. Program and format are in `backup.go`.
 
 **BIRD-DATA is made by the app itself**, never by the computer's exFAT or FAT driver, so macOS never writes BIRD. Every file lies in one piece.
 
@@ -100,10 +123,8 @@ bird-converter compare disk8 muos.birdbackup          # the same comparison, any
   partition is empty, so all of it is saved. Start the system once first.
 - If the computer offers to initialize or format a card, the answer is **no**. The window says so.
 
-**Time and space.** Both follow the space in use on the old card (U), not its size. Converting reads U and writes birdOS and what moves.
-Going back writes U and reads it three times: check, file by file, and every byte. With 80 MB/s reading and 40 MB/s writing, **assumed, not
-measured**, that is about 7 minutes for 5 GB and 13 for 10 GB, there and back together. The program prints the real speeds.
-The backup needs at most U. A volume in a format we can't read counts whole.
+**Time and space.** Allow the card's full capacity plus 1% and 64 MiB for the backup,
+and space to unpack the selected image. Zeros take little space in the file, but every sector is read.
 
 ## Where things go
 
@@ -140,7 +161,7 @@ The app says so before anything happens. The answers, best first:
 
 ## What it is made of
 
-One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with the standard library only. It has
+One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with Go and the BSD-licensed [XZ reader](https://github.com/ulikunitz/xz) for compressed releases. It has
 its own small readers for FAT, exFAT and ext4, because macOS and Windows can't open ext4. The window answers only
 on this computer and only to the link it opened. It fetches birdOS from the release page and sends nothing about the card or the person.
 The page's side of that is `catalog.json` and `card/card.json`; `BIRD_PAGE` points to another address for a test.

@@ -30,6 +30,19 @@ import (
 // them is not a backup.
 const backupMagic = "BIRDBAK1"
 const piece = 1 << 20
+
+// Zero pieces are very common on a new image. Keep them in the index and
+// compare their bytes too, without repeatedly hashing the same megabyte.
+var emptyPiece [piece]byte
+var emptyDigest = sha256.Sum256(emptyPiece[:])
+
+func digest(data []byte) [32]byte {
+	if len(data) == piece && bytes.Equal(data, emptyPiece[:]) {
+		return emptyDigest
+	}
+	return sha256.Sum256(data)
+}
+
 const rowSize = 64
 
 type row struct { // as stored: seven numbers would be fewer, but this is plain
@@ -196,8 +209,8 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 		if err != nil {
 			return nil, err
 		}
-		p := packed{sum: sha256.Sum256(b)}
-		if !zero(b) {
+		p := packed{sum: digest(b)}
+		if p.sum != emptyDigest && !zero(b) {
 			var out bytes.Buffer
 			w, _ := flate.NewWriter(&out, flate.BestSpeed)
 			w.Write(b)
@@ -304,6 +317,10 @@ func readBackup(f *os.File) (*Backup, error) {
 	if info.Size() < 72 {
 		return nil, bad
 	}
+	magic, err := readAt(f, 0, 8)
+	if err != nil || string(magic) != backupMagic {
+		return nil, bad
+	}
 	end, err := readAt(f, info.Size()-64, 64)
 	if err != nil {
 		return nil, err
@@ -326,13 +343,13 @@ func readBackup(f *os.File) (*Backup, error) {
 	last, from := int64(0), int64(8)
 	for i := range count {
 		r := decodeRow(list[headSize+i*rowSize:])
-		if r.off < last || r.length == 0 || r.length > piece || r.packed > r.length || r.at != from {
+		if r.off < last || r.off > b.Size-int64(r.length) || r.length == 0 || r.length > piece || r.packed > r.length || r.at != from {
 			return nil, errDamaged
 		}
 		last, from = r.off+int64(r.length), from+int64(r.packed)
 		b.rows = append(b.rows, r)
 	}
-	if last > b.Size || from != at {
+	if !backupID.MatchString(b.ID) || b.Size < sector || b.Size > largest || len(b.rows) == 0 || b.rows[0].off != 0 || b.rows[0].length < sector || last > b.Size || from != at {
 		return nil, errDamaged
 	}
 	return b, nil
@@ -342,6 +359,9 @@ func (b *Backup) Close() error { return b.f.Close() }
 
 func (b *Backup) unpack(i int) ([]byte, error) {
 	r := b.rows[i]
+	if r.packed == 0 && r.length == piece && r.sum == emptyDigest {
+		return emptyPiece[:], nil
+	}
 	out := make([]byte, r.length)
 	if r.packed != 0 {
 		body, err := readAt(b.f, r.at, int64(r.packed))
@@ -373,7 +393,7 @@ func (b *Backup) verify(card io.ReaderAt, progress Progress) error {
 			if n, err := card.ReadAt(was, b.rows[i].off); n < len(was) {
 				return nil, err
 			}
-			if sha256.Sum256(was) != b.rows[i].sum {
+			if digest(was) != b.rows[i].sum {
 				return nil, errChanged
 			}
 			return nil, nil

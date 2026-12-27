@@ -22,6 +22,7 @@ import (
 
 // baseImage is a birdOS card image: a loader, BIRD, and BIRD-DATA.
 type baseImage struct {
+	release *release
 	f       *os.File
 	scratch string // unpacked copy to remove
 	size    int64
@@ -321,10 +322,13 @@ func (w *writer) flush() error {
 	if len(w.buf) == 0 {
 		return nil
 	}
-	if _, err := w.card.WriteAt(w.buf, w.at); err != nil {
+	if n, err := w.card.WriteAt(w.buf, w.at); err != nil || n != len(w.buf) {
+		if err == nil {
+			err = io.ErrShortWrite
+		}
 		return cardError{"written", w.at, err}
 	}
-	w.sums = append(w.sums, row{off: w.at, length: uint32(len(w.buf)), sum: sha256.Sum256(w.buf)})
+	w.sums = append(w.sums, row{off: w.at, length: uint32(len(w.buf)), sum: digest(w.buf)})
 	w.at += int64(len(w.buf))
 	w.done += int64(len(w.buf))
 	w.buf = w.buf[:0]
@@ -355,7 +359,7 @@ func (w *writer) check(progress Progress) error {
 		if n, err := w.card.ReadAt(b[:r.length], r.off); n < int(r.length) {
 			return cardError{"read back", r.off, err}
 		}
-		if sha256.Sum256(b[:r.length]) != r.sum {
+		if digest(b[:r.length]) != r.sum {
 			return errors.New("the card did not keep what was written. It may be worn out")
 		}
 		done += int64(r.length)
@@ -382,19 +386,38 @@ func cutShort(card io.ReaderAt) bool {
 func mark(card Card, id string) error {
 	b := make([]byte, sector)
 	copy(b, unfinished+id)
-	if _, err := card.WriteAt(b, 0); err != nil {
+	copy(b[sector/2:], unfinished+id) // if only the front half of the last sector reaches a file
+	if n, err := card.WriteAt(b, 0); err != nil || n != len(b) {
+		if err == nil {
+			err = io.ErrShortWrite
+		}
 		return err
 	}
-	return card.Sync()
+	if err := card.Sync(); err != nil {
+		return err
+	}
+	back, err := readAt(card, 0, sector)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(back, b) {
+		return errors.New("the card did not keep its recovery mark")
+	}
+	return nil
 }
 
 // whose tells which backup a card belongs to: "" when none.
 func whose(card io.ReaderAt, size int64) (id string, half bool) {
-	if b, err := readAt(card, 0, sector); err == nil && strings.HasPrefix(string(b), unfinished) {
-		if id = cString(b[len(unfinished):]); id == unsaved {
-			return "", false
+	if b, err := readAt(card, 0, sector); err == nil {
+		for _, part := range [][]byte{b, b[sector/2:]} {
+			if strings.HasPrefix(string(part), unfinished) {
+				id = cString(part[len(unfinished):])
+				if id == unsaved {
+					return "", false
+				}
+				return id, true
+			}
 		}
-		return id, true
 	}
 	c, err := look(card, size)
 	if err != nil {
@@ -418,7 +441,10 @@ func finish(card Card, first []byte) error {
 	if err := card.Sync(); err != nil {
 		return err
 	}
-	if _, err := card.WriteAt(first, 0); err != nil {
+	if n, err := card.WriteAt(first, 0); err != nil || n != len(first) {
+		if err == nil {
+			err = io.ErrShortWrite
+		}
 		return err
 	}
 	if err := card.Sync(); err != nil {
@@ -549,12 +575,13 @@ func human(n int64) string {
 
 // Job is one whole conversion.
 type Job struct {
+	Target  string  `json:"target"`
 	Card    string  `json:"card"`
 	Image   string  `json:"image"`
 	SHA256  string  `json:"sha256"`
 	Backup  string  `json:"backup"`
 	Answers Answers `json:"answers"`
-	Unsaved bool    `json:"unsaved"` // start fresh without a backup: the person said that nothing is needed
+	Unsaved bool    `json:"unsaved"` // reject requests from old windows that skipped the backup
 }
 
 // Preview says what would happen. It changes nothing.
@@ -603,7 +630,7 @@ func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
 	base := &baseImage{cores: starts}
 	if j.Image != "" {
 		var err error
-		if base, err = openImage(j.Image, filepath.Dir(j.Backup), j.SHA256); err != nil {
+		if base, err = j.openBase(card.Size()); err != nil {
 			return nil, err
 		}
 		defer base.Close()
@@ -625,10 +652,14 @@ func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
 		}
 		from = b
 	}
-	p.Used = total(c.Used)
+	p.Used = c.Size
 	var err error
-	if p.Plan, err = makePlan(c, from, base, j.Answers); err != nil || j.Image == "" {
+	if p.Plan, err = j.plan(c, from, base); err != nil || j.Image == "" {
 		return p, err
+	}
+	if j.foreign() {
+		p.NeedCard = max(base.size, base.release.Minimum)
+		return p, nil
 	}
 	v, err := newData(base, p.Plan, Note{When: time.Now()}, card.Size())
 	if err != nil && err != errFull {
@@ -654,109 +685,72 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 	if j.Unsaved {
-		return j.runUnsaved(card, say)
+		return nil, errors.New("a backup is required, even when starting fresh")
+	}
+	if j.Backup == "" || sameFile(j.Card, j.Backup) || sameFile(j.Card, j.Image) || sameFile(j.Backup, j.Image) {
+		return nil, errors.New("choose separate files for the card, image and backup")
 	}
 	if err := apart(j.Card, j.Backup, j.Image); err != nil {
 		return nil, err
 	}
-	base, err := openImage(j.Image, filepath.Dir(j.Backup), j.SHA256)
+	base, err := j.openBase(card.Size())
 	if err != nil {
 		return nil, err
 	}
 	defer base.Close()
-	id, half := whose(card, card.Size())
-	_, missing := os.Lstat(j.Backup)
-	if half && missing != nil {
-		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
-	}
-	if missing != nil {
-		c, err := look(card, card.Size())
-		if err != nil {
-			return nil, err
-		}
-		// Refuse before the long part, not after it.
-		plan, err := makePlan(c, card, base, j.Answers)
-		if err != nil {
-			return nil, err
-		}
-		if err := fits(base, plan, card.Size()); err != nil {
-			return nil, err
-		}
-		need := total(c.Used)
-		if free := freeSpace(filepath.Dir(j.Backup)); free >= 0 && free < need+need/100+64*mib {
-			return nil, fmt.Errorf("the backup needs up to %s, and there is room for %s. Nothing was changed", human(need), human(free))
-		}
-		if err := makeBackup(card, c.Used, Header{System: plan.System, Size: card.Size()}, j.Backup, say("backup")); err != nil {
-			return nil, err
+	if !j.foreign() {
+		if _, half := whose(card, card.Size()); !half {
+			c, err := look(card, card.Size())
+			if err != nil {
+				return nil, err
+			}
+			plan, err := j.plan(c, card, base)
+			if err != nil {
+				return nil, err
+			}
+			if err = fits(base, plan, card.Size()); err != nil {
+				return nil, err
+			}
 		}
 	}
-	b, err := openBackup(j.Backup)
+	b, err := snapshot(card, j.Backup, say)
 	if err != nil {
 		return nil, err
 	}
 	defer b.Close()
-	if half {
-		if b.ID != id {
-			return nil, errOtherBackup
-		}
-	} else if missing == nil {
-		if b.Size != card.Size() {
-			return nil, errors.New("this backup is of another card")
-		}
-		if err := b.verify(card, say("compare")); err != nil {
-			return nil, err
-		}
-	}
-	if err := b.verify(nil, say("verify")); err != nil {
-		return nil, err
-	}
 	c, err := look(b, b.Size)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := makePlan(c, b, base, j.Answers)
+	plan, err := j.plan(c, b, base)
 	if err != nil {
 		return nil, err
 	}
-	v, err := newData(base, plan, Note{b.ID, plan.System, time.Now().UTC().Truncate(time.Second), base.sum}, card.Size())
-	if err != nil {
+	var v *volume
+	if !j.foreign() {
+		v, err = newData(base, plan, Note{b.ID, plan.System, time.Now().UTC().Truncate(time.Second), base.sum}, card.Size())
+		if err != nil {
+			return nil, err
+		}
+	}
+	loader := ""
+	if j.foreign() {
+		if loader, err = loaderKey(base.f, base.size); err != nil {
+			return nil, err
+		}
+	}
+	if err = rememberBackup(b, j.Target, loader); err != nil {
 		return nil, err
 	}
-	if err := writeBird(card, base, v, b.ID, say); err != nil {
+	if err = writeReport(j.Backup+".txt", b, plan); err != nil {
 		return nil, err
 	}
-	return plan, writeReport(j.Backup+".txt", b, plan)
-}
-
-// runUnsaved puts birdOS alone on a card and saves nothing first. A run that is
-// cut off can only be started again, and needs nothing from the card for that.
-func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
-	if !j.Answers.Fresh {
-		return nil, errors.New("only a card that starts fresh can go without a backup")
+	if j.foreign() {
+		err = writeImage(card, base, b.ID, say)
+	} else {
+		err = writeBird(card, base, v, b.ID, say)
 	}
-	if err := apart(j.Card, j.Backup, j.Image); err != nil {
-		return nil, err
-	}
-	if _, half := whose(card, card.Size()); half {
-		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
-	}
-	base, err := openImage(j.Image, filepath.Dir(j.Backup), j.SHA256)
-	if err != nil {
-		return nil, err
-	}
-	defer base.Close()
-	plan, err := makePlan(&Contents{}, card, base, j.Answers)
-	if err != nil {
-		return nil, err
-	}
-	if err := fits(base, plan, card.Size()); err != nil {
-		return nil, err
-	}
-	v, err := newData(base, plan, Note{From: plan.System, When: time.Now().UTC().Truncate(time.Second), Image: base.sum}, card.Size())
-	if err != nil {
-		return nil, err
-	}
-	return plan, writeBird(card, base, v, unsaved, say)
+	return plan, err
 }
 
 func fits(base *baseImage, plan *Plan, size int64) error {
@@ -772,7 +766,7 @@ func fits(base *baseImage, plan *Plan, size int64) error {
 // writeReport lists where everything went and, first, what did not move.
 func writeReport(name string, b *Backup, p *Plan) error {
 	var s strings.Builder
-	fmt.Fprintf(&s, "Converted from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
+	fmt.Fprintf(&s, "Plan for the card from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
 	fmt.Fprintf(&s, "Only in the backup (%d):\r\n", len(p.Kept))
 	for _, k := range p.Kept {
 		fmt.Fprintf(&s, "  %s\t%s\r\n", k.Path, k.Why)
@@ -781,7 +775,23 @@ func writeReport(name string, b *Backup, p *Plan) error {
 	for _, m := range p.Moves {
 		fmt.Fprintf(&s, "  %s\t%s\r\n", m.From, m.To)
 	}
-	return os.WriteFile(name, []byte(s.String()), 0o600)
+	if p.Next != "" {
+		fmt.Fprintf(&s, "\r\nAfter installing %s, %s\r\n", p.Target, p.Next)
+	}
+	p.Report = name
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if os.IsExist(err) {
+		f, err = os.CreateTemp(filepath.Dir(name), filepath.Base(name)+".*.txt")
+	}
+	if err != nil {
+		return err
+	}
+	p.Report = f.Name()
+	defer f.Close()
+	if _, err = f.WriteString(s.String()); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // loss is what of the card as it is now may be gone for good.
@@ -842,8 +852,17 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 	if err := b.verify(nil, say("verify")); err != nil {
 		return err
 	}
+	if !half && keep == "" {
+		keep = freshName(filepath.Dir(backup), "")
+		fmt.Fprintln(os.Stderr, "Saving the current card in", keep)
+	}
 	if keep != "" && !half {
 		if err := saveNow(card, keep, say); err != nil {
+			return err
+		}
+	}
+	if recorded(b.ID).Path == "" {
+		if err = rememberBackup(b, "", ""); err != nil {
 			return err
 		}
 	}
@@ -853,36 +872,15 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 // saveNow backs the card up as it is. A file that is already there is from a
 // run that was cut off, and has to hold exactly this card.
 func saveNow(card Card, keep string, say func(string) Progress) error {
-	_, missing := os.Lstat(keep)
-	if missing != nil {
-		c, err := look(card, card.Size())
-		if err != nil {
-			return err
-		}
-		need := total(c.Used)
-		if free := freeSpace(filepath.Dir(keep)); free >= 0 && free < need+need/100+64*mib {
-			return fmt.Errorf("saving the card as it is now needs up to %s, and there is room for %s. Nothing was changed", human(need), human(free))
-		}
-		if err := makeBackup(card, c.Used, Header{System: detect(c), Size: card.Size()}, keep, say("backup")); err != nil {
-			return err
-		}
+	k, err := snapshot(card, keep, say)
+	if errors.Is(err, errChanged) || errors.Is(err, errOtherBackup) {
+		return errOtherSave
 	}
-	k, err := openBackup(keep)
 	if err != nil {
 		return err
 	}
 	defer k.Close()
-	if missing == nil {
-		if k.Size != card.Size() {
-			return errOtherSave
-		}
-		if err := k.verify(card, say("compare")); errors.Is(err, errChanged) {
-			return errOtherSave
-		} else if err != nil {
-			return err
-		}
-	}
-	return k.verify(nil, say("verify"))
+	return rememberBackup(k, "", "")
 }
 
 var errOtherSave = errors.New("there is already a file of that name, and it is not of this card as it is now. Choose another name")

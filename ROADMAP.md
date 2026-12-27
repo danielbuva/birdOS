@@ -97,6 +97,7 @@ are on the handhelds, but most have not been opened there.
   from your computer.
 - **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
+- **The installer** can write a published PaperPlane image after saving the old card. [File tests only](docs/CONVERTER.md).
 - **Choose what goes on your card** with a
   [configurator](configurator/README.md) on the release page.
 - **A public release** once updates, recovery and other units and cards are
@@ -105,7 +106,7 @@ are on the handhelds, but most have not been opened there.
 Later:
 
 - **More handhelds:** the Anbernic RG SP and RG35XXSP.
-- **Convert a card** from any supported system to another, not only to birdOS.
+
 
 ## Not planned
 

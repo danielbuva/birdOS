@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package main
+
+import (
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ulikunitz/xz"
+)
+
+// Pin the device, release and digest together. A newer release needs another
+// look at its layout and first start. Never take a download URL from the page.
+type release struct {
+	Target  string `json:"target"`
+	Page    string `json:"page"`
+	File    string `json:"file"`
+	Digest  string `json:"sha256"`
+	Bytes   int64  `json:"bytes"`
+	Minimum int64  `json:"minimum"`
+	Next    string `json:"next"`
+}
+
+var releases = []release{
+	{"paperplane", "https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0",
+		"paperplane-rg34xx-sp-0.2.0.img.xz", "f01cef1f1b2a0ff182e87cca71da1943685b80a2148bf425bb43f1d930e055b5", 180492620, 4751360*sector + 64*mib,
+		"Start PaperPlane once to create GAMES, then shut down from its menu."},
+}
+
+func published(target string) (release, error) {
+	for _, r := range releases {
+		if r.Target == target {
+			return r, nil
+		}
+	}
+	return release{}, fmt.Errorf("unknown destination %q", target)
+}
+
+func (r release) url() string {
+	return strings.Replace(r.Page, "/releases/tag/", "/releases/download/", 1) + "/" + r.File
+}
+
+var downloadClient = &http.Client{Timeout: 2 * time.Hour, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	u := req.URL
+	if len(via) > 5 || u.Scheme != "https" || u.User != nil || u.Host != "release-assets.githubusercontent.com" {
+		return errors.New("the download left the official release")
+	}
+	return nil
+}}
+
+func checkDigest(f *os.File, r release, want string) (string, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || r.Bytes != 0 && info.Size() != r.Bytes {
+		return "", fmt.Errorf("choose the complete %s file from %s", r.File, r.Page)
+	}
+	h := sha256.New()
+	if _, err = io.Copy(h, io.NewSectionReader(f, 0, info.Size())); err != nil {
+		return "", err
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if r.Digest != "" && got != r.Digest || want != "" && !strings.EqualFold(want, got) {
+		return "", fmt.Errorf("the SHA-256 checksum does not match %s. Download it again from %s", r.File, r.Page)
+	}
+	return got, nil
+}
+
+// download keeps only a complete, verified archive. Check cached files too.
+func (r release) download(dir string, progress Progress) (string, error) {
+	if r.Digest == "" {
+		return "", fmt.Errorf("no published checksum. Get the RG34XX SP image from %s", r.Page)
+	}
+	name := filepath.Join(dir, r.File)
+	if f, err := os.Open(name); err == nil {
+		defer f.Close()
+		_, err = checkDigest(f, r, "")
+		return name, err
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	if free := freeSpace(dir); free >= 0 && free < r.Bytes {
+		return "", errors.New("there is not enough room for the download")
+	}
+	resp, err := downloadClient.Get(r.url())
+	if err != nil {
+		return "", fmt.Errorf("could not reach %s", r.Page)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("download failed (%d). See %s", resp.StatusCode, r.Page)
+	}
+	f, err := os.CreateTemp(dir, ".bird-download-*")
+	if err != nil {
+		return "", err
+	}
+	defer func() { f.Close(); os.Remove(f.Name()) }()
+	buf := make([]byte, piece)
+	for done := int64(0); done < r.Bytes; {
+		n, e := io.ReadFull(resp.Body, buf[:min(piece, r.Bytes-done)])
+		if e != nil {
+			return "", fmt.Errorf("incomplete download of %s: %w", r.File, e)
+		}
+		if _, err = f.Write(buf[:n]); err != nil {
+			return "", err
+		}
+		done += int64(n)
+		if err = progress(done, r.Bytes); err != nil {
+			return "", err
+		}
+	}
+	if n, e := resp.Body.Read(buf[:1]); n != 0 || e != io.EOF {
+		return "", errors.New("unexpected data after the download")
+	}
+	if err = f.Sync(); err != nil {
+		return "", err
+	}
+	if _, err = checkDigest(f, r, ""); err != nil {
+		return "", err
+	}
+	if err = f.Close(); err != nil {
+		return "", err
+	}
+	if _, err = os.Lstat(name); !os.IsNotExist(err) {
+		return "", errors.New("the download needs a file of its own")
+	}
+	return name, os.Rename(f.Name(), name)
+}
+
+func (j Job) foreign() bool { return j.Target != "" && j.Target != "birdos" }
+
+// Open an official archive as a private, bounded snapshot. Neither the file
+// picker nor a supplied -sha256 can override a published checksum.
+func (j Job) openBase(size int64) (*baseImage, error) {
+	dir := filepath.Dir(j.Backup)
+	if !j.foreign() {
+		return openImage(j.Image, dir, j.SHA256)
+	}
+	r, err := published(j.Target)
+	if err != nil {
+		return nil, err
+	}
+	src, err := os.Open(j.Image)
+	if err != nil {
+		return nil, err
+	}
+	defer src.Close()
+	sum, err := checkDigest(src, r, j.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	var in io.Reader = src
+	switch {
+	case strings.HasSuffix(r.File, ".xz"):
+		in, err = xz.NewReader(src)
+	case strings.HasSuffix(r.File, ".gz"):
+		var z *gzip.Reader
+		z, err = gzip.NewReader(src)
+		if err == nil {
+			defer z.Close()
+			in = z
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := os.CreateTemp(dir, ".bird-image-*")
+	if err != nil {
+		return nil, err
+	}
+	b := &baseImage{f: out, scratch: out.Name(), sum: sum, release: &r}
+	if os.Remove(b.scratch) == nil {
+		b.scratch = ""
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			b.Close()
+		}
+	}()
+	w := &holes{out}
+	b.size, err = io.Copy(w, io.LimitReader(in, size+1))
+	if err != nil {
+		return nil, fmt.Errorf("cannot unpack %s: %w", r.File, err)
+	}
+	if b.size > size || size < r.Minimum {
+		return nil, fmt.Errorf("%w for %s. It holds %s", errFull, r.File, human(size))
+	}
+	if err = w.finish(); err != nil {
+		return nil, err
+	}
+	if b.size < 2*sector || b.size%sector != 0 {
+		return nil, errors.New("this is not a complete card image")
+	}
+	// Some releases deliberately omit empty partitions created at first
+	// boot. Check their bounds against the destination, not the archive.
+	parts, err := partitions(out, size)
+	if err != nil || len(parts) == 0 || parts[0].span.Off == 0 || parts[0].span.Off >= b.size {
+		return nil, errors.New("this image has no usable card partition table")
+	}
+	ok = true
+	return b, nil
+}
