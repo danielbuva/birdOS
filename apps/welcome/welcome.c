@@ -20,7 +20,8 @@
  * --flat      the flat quail, for a look that draws it so, in place of the 3D one
  *
  * The words type in as it speaks. A press shows them all at once, the next one
- * answers. SELECT + START, the pair that leaves a game, skips the lot.
+ * answers. Menu opens the menu's box over the talk, and B or Menu closes it.
+ * SELECT + START, the pair that leaves a game, skips the lot.
  *
  * A chosen language is printed as "language CODE" (no code: English); the caller
  * writes the setting. Exit 0: finished or skipped. 1: the person has not seen it
@@ -530,6 +531,57 @@ static void draw(const struct state *st, bool flying)
                               : "A NEXT  B BACK  SELECT + START SKIP INTRODUCTION");
 }
 
+/* ---- The Menu button ---- */
+
+/* The box Menu opens, as the menu draws it (launcher/bird-quick.h), over the talk. Nothing
+ * behind its rows is running yet, so it says so, and they only move. */
+static void panel(int at)
+{
+    const char *rows[] = { "SEARCH", "RANDOM GAME", "BRIGHTNESS", has("wifi") ? "WI-FI" : NULL,
+                           "SETTINGS", "SLEEP" };
+    int count = has("wifi") ? 6 : 5;
+    int height = 16 + 40 + count * 32 + 28 + 44, top = (KIT_H - height) / 2, left = (KIT_W - 440) / 2;
+    kit_fill(0, 432, KIT_W, KIT_H - 432, KIT_BACK);     /* the talk's hints */
+    kit_fill(left, top, 440, height, KIT_ACTIVE);
+    kit_fill(left + 4, top + 4, 432, height - 8, KIT_BACK);
+    kit_fill(left + 8, top + 8, 424, 40, KIT_BAR);
+    kit_text(left + 20, top + 15, 3, KIT_BAR_TEXT, "MENU");
+    int y = top + 54;
+    for (int i = 0, row = 0; i < COUNT(rows); i++) {
+        if (!rows[i])
+            continue;
+        if (row == at)
+            kit_fill(left + 8, y, 424, 30, KIT_ACTIVE);
+        kit_text(left + 24, y + 2, 3, row == at ? KIT_ACTIVE_TEXT : KIT_TEXT, rows[i]);
+        row++;
+        y += 32;
+    }
+    const char *later = kit_word(SAY_PANEL), *back = kit_word("B BACK");
+    kit_text((KIT_W - kit_text_width(later, 2)) / 2, y + 6, 2, KIT_QUIET, later);
+    kit_hint((KIT_W - kit_text_width(back, 2)) / 2, top + height - 34, KIT_BAR, KIT_BACK, back);
+}
+
+/* Until B or Menu closes it. -1: on with the talk; else how the welcome ends. */
+static int menu_panel(void)
+{
+    int at = 0, count = has("wifi") ? 6 : 5;
+    voice_hush();
+    for (;;) {
+        panel(at);
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT)
+            return 1;
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        if ((e.code == KIT_START && kit_held(KIT_SELECT)) || (e.code == KIT_SELECT && kit_held(KIT_START)))
+            return 0;
+        if (e.code == KIT_UP || e.code == KIT_DOWN)
+            at = (at + (e.code == KIT_UP ? count - 1 : 1)) % count;
+        else if (e.type == KIT_PRESS && (e.code == KIT_B || e.code == KIT_MENU))
+            return -1;
+    }
+}
+
 /* What the quail does once it sits where this line is said from. */
 static void act(const struct state *st, int64_t now)
 {
@@ -639,8 +691,18 @@ static int talk(void)
             continue;
         }
         enum turn next = st.turn;
-        if (st.turn == TRY && e.code == KIT_MENU) {
-            next = SEEN;
+        if (e.code == KIT_MENU && !plain) {
+            /* Never "next": the panel opens. Closing it goes back to the line, all of it
+             * there, or from "try it" on to what he says about it. */
+            int status = menu_panel();
+            if (status >= 0)
+                return status;
+            shown = INT_MAX;
+            fade = 16;
+            unsaid = false;
+            repaint = true;
+            if (st.turn == TRY)
+                next = SEEN;
         } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {      /* a list is not passed unseen */
             /* Nobody waits for the quail: A goes on, also while it flies. */
             next = after(st.turn, 0);
