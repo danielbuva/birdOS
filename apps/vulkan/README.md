@@ -16,7 +16,7 @@ app too, see [below](#shown-on-a-handheld). In no build and not in the store's l
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [49 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [50 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -116,7 +116,7 @@ tried one step at a time. 6 also times 4,000 draws.
 
 1. A recomp with a game, and the sound of an ordinary port with the app installed.
 2. The page as it is now, which keeps its shaders in `shaders/` like the ports do. The one that ran was older.
-3. Recordings that a program sends again while they still run (40 to 44), and pictures read outside their edge.
+3. Patch 53, a position far outside of a picture with layers or depth. It has run in emulation only.
 
 ## Shown on a handheld
 
@@ -124,6 +124,10 @@ tried one step at a time. 6 also times 4,000 draws.
   app's driver and SDL both ways a port can start, also after PortMaster's `get_controls`, at 60.1 pictures a second
   with and without the app. A real port showed the same picture and took as much memory. With the app removed, ports
   are as before.
+- Recordings that a program sends again while they still run (40 and 41), 20 rounds: right without a fault. In upstream's
+  order most runs had faults, and all runs that compute or draw gave a wrong result.
+- Pictures written and read at places outside their edge, 216 runs: no fault. One place, x = -2147483648, came back in
+  at 0 when the picture had layers or depth. Patch 53 is for that.
 - Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md): 3,000 cases with patches 1 to 29 gave 1,652 passed,
   1,344 that asked for something the driver doesn't offer, 4 failed and no crash. The four ask for 712 texel buffers in
   one list. The chip's table holds 256, and the chip was restarted each time, with patch 30 too. With patch 52 they pass
