@@ -139,9 +139,9 @@ def main(out, version="0.1.0-alpha.1", *more):
     # Keep third party sources out of the repository. Distribute the BSD
     # notice from the exact version selected by Go with the downloads.
     subprocess.run(["go", "mod", "download"], cwd=HERE, check=True)
-    module = subprocess.check_output(["go", "list", "-m", "-f", "{{.Dir}}", "github.com/ulikunitz/xz"],
-                                     cwd=HERE, text=True).strip()
-    shutil.copyfile(Path(module)/"LICENSE", out/"XZ-LICENSE.txt")
+    for name, source in (("XZ", "github.com/ulikunitz/xz"), ("ZSTD", "github.com/klauspost/compress")):
+        module = subprocess.check_output(["go", "list", "-m", "-f", "{{.Dir}}", source], cwd=HERE, text=True).strip()
+        shutil.copyfile(Path(module)/"LICENSE", out/f"{name}-LICENSE.txt")
     with tempfile.TemporaryDirectory() as name:
         work = Path(name)
         for arch, says in (("amd64", "x86_64"), ("arm64", "arm64")):

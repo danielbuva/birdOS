@@ -153,19 +153,35 @@ func readImage(name, scratch, want string) (b *baseImage, err error) {
 			b.without = leftOut(string(text))
 		}
 	}
+	// The table of emulators is one of the release's small files. Since build 19
+	// they are one packed file, and before that a folder.
+	routes := func(name string, text []byte) {
+		if r := readCores(string(text)); len(r) > 0 && (b.cores == nil || name == "core-routes.tsv") {
+			b.cores = r
+		}
+	}
 	for i := range c.Volumes[0].Files {
 		f := &c.Volumes[0].Files[i]
-		if m, _ := path.Match("bird-releases/*/bird/*", f.Path); !m {
-			continue
+		for _, name := range []string{"core-routes.tsv", "run-content.sh"} {
+			if m, _ := path.Match("bird-releases/*/bird/"+name, f.Path); m {
+				text, err := f.read(b.f, 4*mib)
+				if err != nil {
+					return b, err
+				}
+				routes(name, text)
+			}
 		}
-		switch path.Base(f.Path) {
-		case "core-routes.tsv", "run-content.sh":
-			text, err := f.read(b.f, 4*mib)
+		if m, _ := path.Match("bird-releases/*/bird.sqfs", f.Path); m {
+			pack, err := f.read(b.f, 16*mib)
 			if err != nil {
 				return b, err
 			}
-			if r := readCores(string(text)); len(r) > 0 && (b.cores == nil || path.Base(f.Path) == "core-routes.tsv") {
-				b.cores = r
+			for _, name := range []string{"core-routes.tsv", "run-content.sh"} {
+				text, err := packed(pack, name)
+				if err != nil {
+					return b, err
+				}
+				routes(name, text)
 			}
 		}
 	}

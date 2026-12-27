@@ -18,7 +18,7 @@ jobs:
         with: { go-version: stable, cache: false }
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang llvm e2fsprogs exfatprogs exfat-fuse mtools dosfstools fdisk
+          sudo apt-get install -y -q clang llvm e2fsprogs exfatprogs exfat-fuse mtools dosfstools fdisk squashfs-tools
           python3 -m pip install --break-system-packages FATtools==1.1.23
           python3 kernel/rocknix/tests/test-converter.py --make "$PWD/cards"
           python3 converter/package.py "$PWD/apps"

@@ -191,7 +191,7 @@ The app says so before anything happens. The answers, best first:
 
 ## What it is made of
 
-One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with Go and the BSD-licensed [XZ reader](https://github.com/ulikunitz/xz) for compressed releases. It has
+One Go program of about 9 MB that needs nothing else, built for all three systems from one computer with Go and the BSD-licensed readers for [XZ](https://github.com/ulikunitz/xz), for compressed releases, and [zstd](https://github.com/klauspost/compress), for birdOS's own [packed small files](BIRD_PACK.md). It has
 its own small readers for FAT, exFAT and ext4, because macOS and Windows can't open ext4. The window answers only
 on this computer and only to the link it opened. It fetches images from the respective release pages and sends nothing about the card or the person.
 The FAT32 data writer shares its file tree with exFAT. `TestMakeFAT32` also checks a made-up volume
