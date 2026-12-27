@@ -42,8 +42,8 @@ Scenes: **1** a fight with several enemies, **2** a race that stays below full s
 | libc | 11.4 | 4.0 | 3.3 | 3.2 |
 | Everything else, no function above 0.5 | 9.3 | 11.9 | 16.7 | 11.5 |
 
-- **In scene 1 one place in libc takes 9.5 % of the emulation thread and 20 % of the drawing thread.** It is most likely `memcpy`, not
-  proven. Who copies so much is the first question there.
+- **In scene 1 one place in libc takes 9.5 % of the emulation thread and 20 % of the drawing thread.** It is the loop
+  of `memcpy`. [Who calls it](#the-place-in-libc-in-scene-1).
 - **`DepthRaster4Triangles` is the one hot spot:** over 80 % of its thread lies in 512 bytes, the inner loop over four pixels.
   It runs only in the few games that `compat.ini` lists under `SoftwareRasterDepth`, on a thread of its own. So a faster
   loop saves battery and frees a core there, but doesn't by itself make such a game faster.
@@ -79,15 +79,31 @@ Looks for each instruction of the loop:
 
 The time gathers just after the two loads, so the loop most likely waits for memory and not for its own instructions.
 
-**Who calls it is not known.** The tool kept only the address of each look: no return address, no size and no build ID of
-`libc.so.6`. None of that can be worked out afterwards. The next recording keeps, for looks in libc, the return address (`x30`,
-as module and offset), the size of the copy (`x5 - x0`) and each module's build ID. After a tail call `x30` names the
-caller's caller. The new tool gave the right caller and size for two known copies on an emulated Cortex-A53, not yet on a handheld.
+**Who calls it**, from a third recording of the same scene, 30 s with every picture drawn. This one keeps the return
+address (`x30`) and the size of the copy (`x5 - x0`) for each look in libc. The program is the same source built with GCC 14.2, so its
+offsets differ from the GCC 13.3 build of the other tables. The game drew 30 to 33 pictures a second. "Share" is of all looks at the thread:
+25,672 for `EmuThread` and 11,873 for the drawing thread.
+
+| Thread | Returns to | Function | Looks | Share | Most common sizes in bytes |
+| --- | --- | --- | ---: | ---: | --- |
+| `EmuThread` | program `0x329c48` | `GPUCommon::DoBlockTransfer + 0x1d08`, the straight copy | 1,887 | 7.4 % | 107,008, 154,112, 148,480, 106,496 |
+| `EmuThread` | program `0x1f1480` | `DrawEngineGLES::Flush + 0x260` | 363 | 1.4 % | 82,116, 93,384, 84,888, 47,088 |
+| `EmuThread` | program `0x1f1d1c`, `0x1f1f38`, `0x1f1608` | `DrawEngineGLES::Flush + 0xafc`, `+ 0xd18`, `+ 0x3e8` | 112 | 0.4 % | 3,498 to 40,960 |
+| `EmuThread` | program `0x2b11f8`, `0x2b0fdc`, `0x2b0eec` | `LinkedShader::UpdateUniforms` | 42 | 0.2 % | 45,056, 11,264 |
+| `EmuThread` | program `0x2bb6ec`, `0x2bb6a8` | `DrawEngineGLES::ApplyDrawState` | 28 | 0.1 % | 45,056 |
+| `EmuThread` | program `0x2bdde0`, `0x2bde04` | `TextureCacheGLES::ApplySamplerByKey` | 28 | 0.1 % | 45,056, 11,264 |
+| Drawing | `panfrost_dri.so` `0x126cd0` | in the graphics driver, no symbols here | 2,360 | 19.9 % | 1,509,652, 1,509,356, 1,509,076, 1,653,976 |
+
+- The looks count time, so a large copy shows up more often than a small one. They are not numbers of calls.
+- The driver's caller is most likely `glBufferSubData` of a `GLPushBuffer`: the sizes are about one picture's vertices and change by a few
+  hundred bytes. Not proven. If so, those vertices are written twice, once into PPSSPP's memory and once into the driver's.
+- Copies of 45,056 and 11,264 bytes look like a command list that grows. Together they take under 0.5 %.
+- libc's build ID is still missing, the tool found none in the file.
 
 ## Order that follows
 
 1. Work that every picture repeats on the emulation thread: the software transform and why a draw needs it at all, bounding
-   boxes, the command loop, state and hashing. Also who makes the large copies in scene 1.
+   boxes, the command loop, state and hashing. Also the block transfers and the vertices written twice in scene 1.
 2. Common patterns in the translated code: what a block costs at its entry, its end and at a call into the emulator.
 3. Sound voices, 3 to 8 %. Games mostly use the PSP's compressed voices (VAG), so test those and not only plain samples.
 4. The depth loop, as a saving of battery for the listed games.
