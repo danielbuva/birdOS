@@ -7,6 +7,8 @@
 # After those come the lines with a name in front. PSP: PPSSPP and what it opens before its
 # first picture, when a PSP game was played last (psp-start-list.txt, same branch).
 # NDS: the person's own DraStic on the card, if they added one, our touch library and SDL2.
+# PSP+: read last of all. The start only links these libraries ("linked", start-blocks.py), a film
+# or a sound in the game uses more of them.
 # kiosk: what shows every program but RetroArch.
 # small: our own player (apps/player), read before all others while it is on.
 /usr/bin/bird-scope
@@ -71,14 +73,14 @@ small /usr/lib/libm.so.6
 small /usr/lib/libz.so.1
 PSP /usr/bin/ppsspp
 PSP /usr/lib/libfribidi.so.0
-PSP /usr/lib/libavformat.so.60
-PSP /usr/lib/libavcodec.so.60
-PSP /usr/lib/libswscale.so.7
-PSP /usr/lib/libavutil.so.58
-PSP /usr/lib/libssl.so.3
-PSP /usr/lib/libcrypto.so.3
-PSP /usr/lib/libswresample.so.4
-PSP /usr/lib/libopus.so.0
+PSP /usr/lib/libavformat.so.60 linked
+PSP /usr/lib/libavcodec.so.60 linked
+PSP /usr/lib/libswscale.so.7 linked
+PSP /usr/lib/libavutil.so.58 linked
+PSP /usr/lib/libssl.so.3 linked
+PSP /usr/lib/libcrypto.so.3 linked
+PSP /usr/lib/libswresample.so.4 linked
+PSP /usr/lib/libopus.so.0 linked
 PSP /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 PSP /usr/config/ppsspp/assets/lang/en_US.ini
 PSP /usr/share/X11/locale/locale.alias
@@ -105,6 +107,12 @@ PSP /usr/config/ppsspp/assets/ui_images/drop_shadow.png
 PSP /usr/config/ppsspp/assets/ui_images/icon_gold.png
 PSP /usr/config/ppsspp/assets/ui_images/psp_display.png
 PSP /usr/config/ppsspp/assets/ui_images/retroachievements_logo.png
+PSP+ /usr/lib/libavformat.so.60
+PSP+ /usr/lib/libavcodec.so.60
+PSP+ /usr/lib/libswscale.so.7
+PSP+ /usr/lib/libavutil.so.58
+PSP+ /usr/lib/libssl.so.3
+PSP+ /usr/lib/libcrypto.so.3
 NDS /storage/bird-data/DraStic/drastic
 NDS /usr/lib/libdrastouch.so
 NDS /usr/lib/libSDL2-2.0.so.0

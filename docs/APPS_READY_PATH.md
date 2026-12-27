@@ -229,6 +229,12 @@ and one lookup in memory, and the start one lookup on the card.
 
 `bird-last-game` is on in every build and reads the same list, so DraStic's three new lines there also help a DS game that was played last.
 
+**What such a game needs first comes first** (2026-12-27, host only, in no build yet). For a game that was played last `bird-last-game` read its emulator, then the game, and the kiosk last of all, although PSP and DS
+games can't show a picture without it. Now the kiosk comes before the game, unless RetroArch plays it. And for PSP it read eight libraries whole, 11.1 MB on the card, most of them FFmpeg and OpenSSL.
+A start only links them: the loader reads their lists of names, their data and a few functions. Those blocks are 2.1 MB (worked out from SYSTEM 18 by
+[start-blocks.py](../tools/system/start-blocks.py), and seen in `ppsspp --version` under QEMU, but for one block). The rest is read after everything else, for films and sound in the game. So
+the kiosk's files are there about 0.4 s sooner at the speed of A's card (estimate), which counts for somebody who opens the game as soon as the menu is there.
+
 **Checked** in the emulated handheld with PSP as a part ([check-emulator-ahead.py](../tools/cloud/check-emulator-ahead.py)): without the file five consoles rested on
 mount nothing and read nothing. With it PSP is mounted and read, looking again reads nothing, two consoles passed in 0.1 s each are not asked for, and a PSP
 game chosen 50 ms into the reading ends it at once and runs from the part. The part can then be let go, and one whose file is gone stays unmounted.

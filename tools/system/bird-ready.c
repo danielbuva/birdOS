@@ -819,9 +819,17 @@ static void group(const char *list, const char *name, size_t length)
     }
 }
 
-/* What the game played last needs on top: the program of its folder and the game itself.
- * One above 32 MB is a disc, which a core reads as it goes. Then what all the others show
- * their picture with: the kiosk. */
+/* RetroArch draws by itself. Every other program shows its picture with the kiosk. */
+static bool with_kiosk(const char *list, const char *folder, size_t length)
+{
+    char core[64];
+    snprintf(core, sizeof core, "\n%.*s /usr/lib/libretro/", length < 32 ? (int)length : 32, folder);
+    return !strstr(list, core);
+}
+
+/* What the game played last needs on top: the program of its folder, the kiosk if it needs
+ * one, and the game itself. One above 32 MB is a disc, which a core reads as it goes. Then
+ * what is needed later in such a game ("PSP+"), and the kiosk for all the others. */
 static void last_game(char *list)
 {
     char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
@@ -840,13 +848,20 @@ static void last_game(char *list)
         if (!strncmp(line, GAMES, strlen(GAMES)))
             game = line;
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    bool kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
     if (folder) {
+        char later[32];
         group(list, game + strlen(GAMES), folder);
+        if (kiosk)
+            group(list, "kiosk", 5);
         most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
         in_memory(game, 128 << 10, true, NULL);
         most = DISC;
+        if ((size_t)snprintf(later, sizeof later, "%.*s+", (int)folder, game + strlen(GAMES)) < sizeof later)
+            group(list, later, folder + 1);
     }
-    group(list, "kiosk", 5);
+    if (!kiosk)
+        group(list, "kiosk", 5);
 }
 
 int main(int argc, char **argv)
@@ -864,10 +879,8 @@ int main(int argc, char **argv)
         if (argc >= 4 && strcmp(argv[3], "-"))    /* another emulator than the usual one was chosen, a core */
             in_memory(argv[3], 1, true, NULL);
         else {
-            char core[64];
             group(list, argv[2], strlen(argv[2]));
-            snprintf(core, sizeof core, "\n%s /usr/lib/libretro/", argv[2]);
-            if (!strstr(list, core))
+            if (with_kiosk(list, argv[2], strlen(argv[2])))
                 group(list, "kiosk", 5);
         }
         /* The start read what all games share. A long game may have pushed it out since,
