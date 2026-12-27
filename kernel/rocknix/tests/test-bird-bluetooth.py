@@ -53,12 +53,12 @@ def screen_test(tmp, dbus_flags):
 
     paper, panel = 0x00efe2d9, 0x00240a12
     try:
-        # The switch row is selected and the Pair row is not; no settings file means off.
-        assert settle(paper, 90, 123) and pixel(90, 173) == panel, "first frame"
-        press(545)                              # D-pad down
-        assert settle(paper, 90, 173) and pixel(90, 123) == panel, "down did not move"
-        press(544)                              # D-pad up wraps over two rows
-        assert settle(paper, 90, 123), "up did not move"
+        # Off shows the switch alone, selected; no settings file means off.
+        ground = 0x000a0e14
+        assert settle(paper, 90, 123) and pixel(90, 173) == ground, "first frame"
+        press(545)                              # D-pad down has nowhere to go
+        press(544)
+        assert settle(paper, 90, 123) and pixel(90, 173) == ground, "the highlight left the switch"
         press(304)                              # B, the printed B
         assert child.wait(timeout=5) == 0, process_read(child, child.stderr.read, "Bluetooth probe stderr EOF", 5)
     finally:
@@ -127,7 +127,7 @@ assert re.search(r'!strcmp\(command, "screen"\) && !arg\)\s*return screen\(\);',
 # Idle, the screen sleeps until a press or a BlueZ signal.
 assert "poll(p, 2, -1)" in source
 # A pairing started from the screen leaves no agent behind.
-assert re.search(r"int failed = pair\(NULL, 60\);.*?unregister_agent\(\);", source, re.S)
+assert re.search(r"int failed = pair\(what, 60\);.*?unregister_agent\(\);", source, re.S)
 # Classic controllers stay on the kernel's HIDP. Low Energy ones need uhid.
 assert "grep -qx UserspaceHID=false etc/bluetooth/input.conf" in console
 trim = (REPO / "kernel/rocknix/trim/expected/tier1-none.config").read_text()

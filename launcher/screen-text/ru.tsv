@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	НАСТРОЙКИ БАТАРЕИ ГОТОВЫ
 OPEN	ОТКРЫТАЯ
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	НУЖЕН ВХОД, КОТОРОГО ПОКА НЕТ
 OPEN NETWORK, NO PASSWORD	ОТКРЫТАЯ СЕТЬ, БЕЗ ПАРОЛЯ
-STILL SEARCHING...	ВСЕ ЕЩЕ ИЩЕМ...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A ВОЙТИ  X ЕЩЕ  Y ИСКАТЬ  B НАЗАД
-JOIN A HIDDEN NETWORK	СКРЫТАЯ СЕТЬ
-A FORGET   B BACK	A ЗАБЫТЬ   B НАЗАД
-A JOIN   B BACK	A ВОЙТИ   B НАЗАД
-LOOKING FOR NETWORKS	ИЩЕМ СЕТИ
-X MORE   B BACK	X ЕЩЕ   B НАЗАД
-NO NETWORKS FOUND	СЕТИ НЕ НАЙДЕНЫ
-MOVE CLOSER TO THE ROUTER	ПОДОЙДИТЕ БЛИЖЕ К РОУТЕРУ
-X MORE   Y SCAN AGAIN   B BACK	X ЕЩЕ   Y ИСКАТЬ   B НАЗАД
 THE NAME OF THE HIDDEN NETWORK	ИМЯ СКРЫТОЙ СЕТИ
 PASSWORD FOR	ПАРОЛЬ ДЛЯ
 NEXT	ДАЛЕЕ
@@ -815,18 +805,15 @@ SEARCH FAILED	ПОИСК НЕ УДАЛСЯ
 NO CONTROLLER FOUND IN PAIRING MODE	НЕТ ГЕЙМПАДА В РЕЖИМЕ СОПРЯЖЕНИЯ
 A TURN BLUETOOTH OFF	A ВЫКЛЮЧАЕТ BLUETOOTH
 A TURN BLUETOOTH ON	A ВКЛЮЧАЕТ BLUETOOTH
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	ГЕЙМПАД В РЕЖИМ СОПРЯЖЕНИЯ, ПОТОМ A
 PRESS X AGAIN TO FORGET IT	ЕЩЕ РАЗ X, ЧТОБЫ ЗАБЫТЬ
 A DISCONNECT   X FORGET	A ОТКЛЮЧИТ   X ЗАБУДЕТ
 A CONNECT   X FORGET	A ПОДКЛЮЧИТ   X ЗАБУДЕТ
 BLUETOOTH	BLUETOOTH
-PAIR A CONTROLLER	СОПРЯЧЬ ГЕЙМПАД
 PAIRED	СОПРЯЖЕН
 TURNING ON	ВКЛЮЧЕНИЕ
 BLUETOOTH DIDN'T RESPOND	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
 TURNING OFF	ВЫКЛЮЧЕНИЕ
 COULDN'T TURN IT OFF	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
-SEARCHING. B CANCELS	ПОИСК. B ОТМЕНЯЕТ
 PAIRING CANCELED	СОПРЯЖЕНИЕ ОТМЕНЕНО
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	СОПРЯЖЕН. ПОДКЛЮЧАЕТСЯ САМ
 DEVICE FORGOTTEN	ЗАБЫТ
@@ -1102,10 +1089,7 @@ NEXT SONG	СЛЕДУЮЩАЯ
 MUSIC VOLUME	ГРОМКОСТЬ
 IN GAMES	В ИГРАХ
 MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ
-TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
-TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
 CONNECTING...	ПОДКЛЮЧЕНИЕ...
-NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
 SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
 SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
 SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
@@ -1147,7 +1131,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВК�
 A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
 SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
 A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
-WI-FI: ON	WI-FI: ВКЛ.
 SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
 A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
 Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
@@ -1173,3 +1156,20 @@ SAVES MAY BE LOST	СОХРАНЕНИЯ МОГУТ ПРОПАСТЬ
 The card failed to save something. Copy your saves to a computer, then use a new card.	КАРТА ЧТО-ТО НЕ СОХРАНИЛА. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР, ЗАТЕМ ВСТАВЬТЕ НОВУЮ КАРТУ.
 Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	НИЧЕГО НЕЛЬЗЯ СОХРАНИТЬ: ФАЙЛЫ НА КАРТЕ ПОВРЕЖДЕНЫ. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР И ИСПРАВЬТЕ КАРТУ ТАМ. ЕСЛИ ЭТО ПОВТОРИТСЯ, ВСТАВЬТЕ НОВУЮ КАРТУ.
 PLAY ANYWAY	ВСЕ РАВНО ИГРАТЬ
+KNOWN NETWORKS	ИЗВЕСТНЫЕ СЕТИ
+OTHER NETWORKS	ДРУГИЕ СЕТИ
+OTHER...	ДРУГАЯ...
+SEARCHING...	ПОИСК...
+NONE FOUND	НЕ НАЙДЕНО
+NOT IN RANGE	ВНЕ ЗОНЫ
+A NETWORK THAT HIDES ITS NAME	СЕТЬ СО СКРЫТЫМ ИМЕНЕМ
+A DETAILS   X FORGET   B BACK	A СВЕДЕНИЯ   X ЗАБЫТЬ   B НАЗАД
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A ВОЙТИ  X ЗАБЫТЬ  Y ПОИСК  B НАЗАД
+A JOIN   Y SCAN AGAIN   B BACK	A ВОЙТИ  Y ПОИСК  B НАЗАД
+A TURN OFF   Y SCAN AGAIN   B BACK	A ВЫКЛ.  Y ПОИСК  B НАЗАД
+WI-FI	WI-FI
+KNOWN DEVICES	ИЗВЕСТНЫЕ УСТРОЙСТВА
+OTHER DEVICES	ДРУГИЕ УСТРОЙСТВА
+PUT A CONTROLLER IN PAIRING MODE	ВКЛЮЧИТЕ СОПРЯЖЕНИЕ НА ГЕЙМПАДЕ
+A PAIR	A СОПРЯЧЬ
+PAIRING. B CANCELS	СОПРЯЖЕНИЕ. B ОТМЕНА

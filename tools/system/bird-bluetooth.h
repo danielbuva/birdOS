@@ -102,7 +102,6 @@ static inline bool bird_bond_audio(const char *info)
  * Text is the launcher's 5x7 face at three times its size, so a 544-pixel row
  * with 20 pixels of margin each side holds 28 characters. */
 #define BIRD_SCREEN_COLUMNS 28
-#define BIRD_SCREEN_DEVICE_ROWS 3       /* paired devices shown at once */
 
 /* The launcher's glyphs, by byte from ' ' to 'Z'. Unset ones are blank. */
 static const unsigned char bird_font['Z' - ' ' + 1][7] = {
@@ -186,36 +185,91 @@ static inline void bird_screen_draw(unsigned *fb, unsigned stride, int x, int y,
     }
 }
 
-/* Paired devices in a steady order, by address, so a row keeps its place when
- * its device connects or leaves. Past max it keeps the first ones listed.
- * Returns how many indexes it wrote. */
-static inline int bird_paired_order(const struct bird_device *d, int count, int *order, int max)
+/* The page's rows, in a phone's order: the switch, what is connected, the
+ * other paired devices under their heading, then what a search has heard. */
+enum bird_row_kind { BIRD_ROW_SWITCH, BIRD_ROW_DEVICE, BIRD_ROW_KNOWN, BIRD_ROW_OTHER,
+                     BIRD_ROW_NOTE };
+struct bird_row {
+    enum bird_row_kind kind;
+    int device;             /* for BIRD_ROW_DEVICE */
+};
+#define BIRD_ROWS (BIRD_DEVICES + 4)
+
+/* Connected, paired or heard: the three parts of the page. A device with no
+ * name, or one that nothing here could use, is not offered. */
+static inline int bird_section(const struct bird_device *d)
 {
-    int n = 0;
-    for (int i = 0; i < count; i++) {
+    if (!d->path[0])
+        return -1;
+    if (d->paired)
+        return d->connected ? 0 : 1;
+    return d->seen && d->name[0] && bird_device_kind(d) != BIRD_OTHER ? 2 : -1;
+}
+
+/* One section's devices by address, so a row keeps its place. */
+static inline int bird_add_section(const struct bird_device *d, int section, struct bird_row *rows,
+                                   int n)
+{
+    int start = n;
+    for (int i = 0; i < BIRD_DEVICES && n < BIRD_ROWS; i++) {
         int at;
-        if (!d[i].path[0] || !d[i].paired || n == max)
+        if (bird_section(&d[i]) != section)
             continue;
-        for (at = n; at > 0 && strcasecmp(d[order[at - 1]].address, d[i].address) > 0; at--)
-            order[at] = order[at - 1];
-        order[at] = i;
+        for (at = n; at > start && strcasecmp(d[rows[at - 1].device].address, d[i].address) > 0; at--)
+            rows[at] = rows[at - 1];
+        rows[at] = (struct bird_row){ BIRD_ROW_DEVICE, i };
         n++;
     }
     return n;
 }
 
-/* The first device row shown keeps the selected row on screen. Rows 0 and 1
- * are the switch and Pair; a device row is 2 or more. */
-static inline int bird_first_shown(int first, int selected, int devices)
+static inline int bird_page_rows(const struct bird_device *d, bool on, struct bird_row *rows)
 {
-    int device = selected - 2;
-    if (device < 0)
-        return first > devices - BIRD_SCREEN_DEVICE_ROWS ? (devices > BIRD_SCREEN_DEVICE_ROWS ?
-               devices - BIRD_SCREEN_DEVICE_ROWS : 0) : first;
-    if (device < first)
-        return device;
-    if (device >= first + BIRD_SCREEN_DEVICE_ROWS)
-        return device - BIRD_SCREEN_DEVICE_ROWS + 1;
-    return first;
+    int n = 0, before;
+    rows[n++] = (struct bird_row){ BIRD_ROW_SWITCH, -1 };
+    if (!on)
+        return n;
+    n = bird_add_section(d, 0, rows, n);
+    before = n;
+    rows[n] = (struct bird_row){ BIRD_ROW_KNOWN, -1 };
+    n = bird_add_section(d, 1, rows, before + 1);
+    if (n == before + 1)
+        n = before;         /* no other known device, no section */
+    rows[n++] = (struct bird_row){ BIRD_ROW_OTHER, -1 };
+    before = n;
+    n = bird_add_section(d, 2, rows, n);
+    if (n == before)
+        rows[n++] = (struct bird_row){ BIRD_ROW_NOTE, -1 };
+    return n;
+}
+
+static inline bool bird_selectable(const struct bird_row *row)
+{
+    return row->kind == BIRD_ROW_SWITCH || row->kind == BIRD_ROW_DEVICE;
+}
+
+static inline int bird_row_height(const struct bird_row *row)
+{
+    return bird_selectable(row) ? 50 : 30;
+}
+
+/* The first row shown: from the top whenever that shows the selected row,
+ * else as little down as keeps it in `room` pixels. */
+static inline int bird_first_shown(const struct bird_row *rows, int first, int selected, int room)
+{
+    int high = 0;
+    for (int i = 0; i <= selected; i++)
+        high += bird_row_height(&rows[i]);
+    if (high <= room)
+        return 0;
+    if (first >= selected)
+        return selected && !bird_selectable(&rows[selected - 1]) ? selected - 1 : selected;
+    for (;; first++) {
+        high = 0;
+        for (int i = first; i <= selected; i++)
+            high += bird_row_height(&rows[i]);
+        if (high <= room)
+            return first;
+    }
 }
 #endif

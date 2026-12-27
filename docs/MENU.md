@@ -473,6 +473,11 @@ An app is for what needs its own screen: typing a Wi-Fi password, pairing, testi
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
 and still write the same `battery-policy` record.
 
+Two app rows also say how things stand, as on a phone: on their own page, "Wi-Fi" is followed by Off, On or the name of
+the network the handheld is on, and "Bluetooth" by Off or On (`launcher/bird-link-rows.h`). Both are read when the page
+opens, from files alone: no program is asked, and nothing is read on the way to the menu. The name is in capitals, the
+menu's face, and cut at 15 letters.
+
 ## Addresses
 
 Anything that can be opened has one address, a line of text. Recent and Favorites both keep

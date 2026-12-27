@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	电池设置就绪
 OPEN	开放
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	此网络需要网页登录，暂不支持
 OPEN NETWORK, NO PASSWORD	开放网络，无密码
-STILL SEARCHING...	仍在查找...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A 加入  X 更多  Y 重新扫描  B 返回
-JOIN A HIDDEN NETWORK	加入隐藏网络
-A FORGET   B BACK	A 忘记   B 返回
-A JOIN   B BACK	A 加入   B 返回
-LOOKING FOR NETWORKS	正在查找网络
-X MORE   B BACK	X 更多   B 返回
-NO NETWORKS FOUND	没有找到网络
-MOVE CLOSER TO THE ROUTER	请靠近路由器
-X MORE   Y SCAN AGAIN   B BACK	X 更多   Y 重新扫描   B 返回
 THE NAME OF THE HIDDEN NETWORK	隐藏网络的名称
 PASSWORD FOR	密码：
 NEXT	下一步
@@ -815,18 +805,15 @@ SEARCH FAILED	搜索失败
 NO CONTROLLER FOUND IN PAIRING MODE	没有处于配对模式的手柄
 A TURN BLUETOOTH OFF	A 关闭蓝牙
 A TURN BLUETOOTH ON	A 开启蓝牙
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	让手柄进入配对模式，再按A
 PRESS X AGAIN TO FORGET IT	再按X忘记它
 A DISCONNECT   X FORGET	A 断开   X 忘记
 A CONNECT   X FORGET	A 连接   X 忘记
 BLUETOOTH	蓝牙
-PAIR A CONTROLLER	配对手柄
 PAIRED	已配对
 TURNING ON	正在开启
 BLUETOOTH DIDN'T RESPOND	蓝牙适配器没有回应
 TURNING OFF	正在关闭
 COULDN'T TURN IT OFF	关闭失败
-SEARCHING. B CANCELS	搜索中。B 取消
 PAIRING CANCELED	已取消配对
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	已配对。以后自动重连
 DEVICE FORGOTTEN	已忘记
@@ -1102,10 +1089,7 @@ NEXT SONG	下一首
 MUSIC VOLUME	音乐音量
 IN GAMES	游戏中
 MUSIC WHILE A GAME PLAYS	游戏进行时的音乐
-TURN WI-FI OFF	关闭 WI-FI
-TURN WI-FI ON	打开 WI-FI
 CONNECTING...	正在连接...
-NOT CONNECTED	未连接
 SIGNAL: STRONG	信号: 强
 SIGNAL: FAIR	信号: 中
 SIGNAL: WEAK	信号: 弱
@@ -1147,7 +1131,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 登录   X 移动   Y 开/关   B 返�
 A MOVE   Y ON/OFF   B BACK	A 移动   Y 开/关   B 返回
 SCRAPER SETTINGS	封面设置
 A CHANGE   B BACK	A 更改   B 返回
-WI-FI: ON	WI-FI：开
 SAVED NETWORKS ARE KEPT	已保存的网络会保留
 A TURN ON   B BACK	A 打开   B 返回
 Wi-Fi is off	Wi-Fi 已关闭
@@ -1173,3 +1156,20 @@ SAVES MAY BE LOST	存档可能丢失
 The card failed to save something. Copy your saves to a computer, then use a new card.	有数据未能保存到存储卡。请把存档复制到电脑，然后换一张新卡。
 Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	存储卡上的文件已损坏，无法保存。请把存档复制到电脑，并在电脑上修复存储卡。如果再次出现，请换一张新卡。
 PLAY ANYWAY	仍然开始
+KNOWN NETWORKS	已知网络
+OTHER NETWORKS	其他网络
+OTHER...	其他...
+SEARCHING...	正在搜索...
+NONE FOUND	未找到
+NOT IN RANGE	不在范围内
+A NETWORK THAT HIDES ITS NAME	隐藏名称的网络
+A DETAILS   X FORGET   B BACK	A 详情   X 忘记   B 返回
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A 连接  X 忘记  Y 重新搜索  B 返回
+A JOIN   Y SCAN AGAIN   B BACK	A 加入  Y 重新搜索  B 返回
+A TURN OFF   Y SCAN AGAIN   B BACK	A 关闭  Y 重新搜索  B 返回
+WI-FI	WI-FI
+KNOWN DEVICES	已知设备
+OTHER DEVICES	其他设备
+PUT A CONTROLLER IN PAIRING MODE	请让手柄进入配对模式
+A PAIR	A 配对
+PAIRING. B CANCELS	正在配对。按B取消

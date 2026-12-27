@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	배터리 설정 준비됨
 OPEN	개방
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	로그인이 필요한 망은 아직 안 됨
 OPEN NETWORK, NO PASSWORD	개방 네트워크, 비밀번호 없음
-STILL SEARCHING...	계속 찾는 중...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A 연결  X 더보기  Y 다시 검색  B 뒤로
-JOIN A HIDDEN NETWORK	숨겨진 네트워크 연결
-A FORGET   B BACK	A 잊기   B 뒤로
-A JOIN   B BACK	A 연결   B 뒤로
-LOOKING FOR NETWORKS	네트워크 찾는 중
-X MORE   B BACK	X 더보기   B 뒤로
-NO NETWORKS FOUND	네트워크를 찾지 못함
-MOVE CLOSER TO THE ROUTER	공유기에 가까이 가세요
-X MORE   Y SCAN AGAIN   B BACK	X 더보기   Y 다시 검색   B 뒤로
 THE NAME OF THE HIDDEN NETWORK	숨겨진 네트워크 이름
 PASSWORD FOR	비밀번호:
 NEXT	다음
@@ -815,18 +805,15 @@ SEARCH FAILED	검색 실패
 NO CONTROLLER FOUND IN PAIRING MODE	페어링 모드 컨트롤러 없음
 A TURN BLUETOOTH OFF	A로 BLUETOOTH 끄기
 A TURN BLUETOOTH ON	A로 BLUETOOTH 켜기
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	패드를 페어링 모드로 하고 A
 PRESS X AGAIN TO FORGET IT	X를 다시 누르면 잊음
 A DISCONNECT   X FORGET	A 연결 해제   X 잊기
 A CONNECT   X FORGET	A 연결   X 잊기
 BLUETOOTH	BLUETOOTH
-PAIR A CONTROLLER	컨트롤러 페어링
 PAIRED	페어링됨
 TURNING ON	켜는 중
 BLUETOOTH DIDN'T RESPOND	BLUETOOTH 어댑터 응답 없음
 TURNING OFF	끄는 중
 COULDN'T TURN IT OFF	끄기 실패
-SEARCHING. B CANCELS	검색 중. B 취소
 PAIRING CANCELED	페어링 취소됨
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	페어링됨. 다음부터 자동 연결
 DEVICE FORGOTTEN	잊었습니다
@@ -1102,10 +1089,7 @@ NEXT SONG	다음 곡
 MUSIC VOLUME	음악 음량
 IN GAMES	게임 중
 MUSIC WHILE A GAME PLAYS	게임 중의 음악
-TURN WI-FI OFF	WI-FI 끄기
-TURN WI-FI ON	WI-FI 켜기
 CONNECTING...	연결 중...
-NOT CONNECTED	연결 안 됨
 SIGNAL: STRONG	신호: 강함
 SIGNAL: FAIR	신호: 보통
 SIGNAL: WEAK	신호: 약함
@@ -1147,7 +1131,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B �
 A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
 SCRAPER SETTINGS	스크레이퍼 설정
 A CHANGE   B BACK	A 바꾸기   B 뒤로
-WI-FI: ON	WI-FI: 켜짐
 SAVED NETWORKS ARE KEPT	저장한 네트워크는 남아 있습니다
 A TURN ON   B BACK	A 켜기   B 뒤로
 Wi-Fi is off	Wi-Fi가 꺼져 있습니다
@@ -1173,3 +1156,20 @@ SAVES MAY BE LOST	세이브가 사라질 수 있음
 The card failed to save something. Copy your saves to a computer, then use a new card.	카드에 저장되지 않은 데이터가 있습니다. 세이브를 컴퓨터에 복사한 뒤 새 카드를 사용하세요.
 Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	카드의 파일이 손상되어 저장할 수 없습니다. 세이브를 컴퓨터에 복사한 뒤 컴퓨터에서 카드를 복구하세요. 다시 발생하면 새 카드를 사용하세요.
 PLAY ANYWAY	그래도 플레이
+KNOWN NETWORKS	알고 있는 네트워크
+OTHER NETWORKS	다른 네트워크
+OTHER...	기타...
+SEARCHING...	검색 중...
+NONE FOUND	없음
+NOT IN RANGE	범위 밖
+A NETWORK THAT HIDES ITS NAME	이름을 숨긴 네트워크
+A DETAILS   X FORGET   B BACK	A 정보   X 삭제   B 뒤로
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A 연결  X 삭제  Y 다시 검색  B 뒤로
+A JOIN   Y SCAN AGAIN   B BACK	A 연결  Y 다시 검색  B 뒤로
+A TURN OFF   Y SCAN AGAIN   B BACK	A 끄기  Y 다시 검색  B 뒤로
+WI-FI	WI-FI
+KNOWN DEVICES	알고 있는 기기
+OTHER DEVICES	다른 기기
+PUT A CONTROLLER IN PAIRING MODE	컨트롤러를 페어링 모드로
+A PAIR	A 페어링
+PAIRING. B CANCELS	페어링 중. B로 취소

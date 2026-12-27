@@ -651,11 +651,20 @@ static int off(void)
 #define PAPER 0x00efe2d9U
 #define PANEL 0x00240a12U
 #define MUTED 0x00a08f87U
-#define ROW_Y(row) (122 + 50 * (row))
+#define GROUND 0x000a0e14U
+#define LIST_Y 116
+#define LIST_END 376
+#define SLOTS ((LIST_END - LIST_Y) / 30)
 
 static unsigned *fb;
 static bool screen_on;          /* the saved switch */
-static int selected, first, paired[BIRD_DEVICES], paired_count;
+static bool searching;          /* the page's own discovery runs */
+static struct bird_row rows[BIRD_ROWS];
+static int row_count, selected, first;
+static char held[18];           /* the device under the highlight */
+/* What each place on the panel shows, so a signal redraws only changes. */
+static char drawn[SLOTS][64];
+static int drawn_end = LIST_Y;
 static char armed[18];          /* the device X will forget on a second press */
 static const char *status;
 
@@ -675,28 +684,8 @@ static void close_bus(void)
     memset(devices, 0, sizeof(devices));
     adapter[0] = 0;
     agent_object = false;
+    searching = false;
     changed = true;
-}
-
-static const char *hint(void)
-{
-    if (selected == 0)
-        return screen_on ? "A TURN BLUETOOTH OFF" : "A TURN BLUETOOTH ON";
-    if (selected == 1)
-        return "PUT CONTROLLER IN PAIRING MODE, THEN PRESS A";
-    const struct bird_device *d = &devices[paired[selected - 2]];
-    if (!strcasecmp(armed, d->address))
-        return "PRESS X AGAIN TO FORGET IT";
-    return d->connected ? "A DISCONNECT   X FORGET" : "A CONNECT   X FORGET";
-}
-
-static void draw_row(int row, const char *label, const char *value, bool shown_selected)
-{
-    char line[BIRD_SCREEN_COLUMNS + 1];
-    unsigned ink = shown_selected ? PANEL : PAPER;
-    bird_screen_line(line, label, value);
-    bird_screen_fill(fb, FB_STRIDE, 88, ROW_Y(row), 544, 44, shown_selected ? PAPER : PANEL);
-    bird_screen_draw(fb, FB_STRIDE, 108, ROW_Y(row) + 12, line, 3, ink);
 }
 
 static int hint_letters(int x, int y, unsigned color, const char *text, int bytes)
@@ -715,26 +704,105 @@ static void draw_hint(int y, unsigned color, unsigned behind, const char *text)
     hint_draw(108, y, color, behind, hint_mix(color, behind, 5), color, text);
 }
 
+static const char *hint(void)
+{
+    const struct bird_row *row = &rows[selected];
+    if (row->kind == BIRD_ROW_SWITCH)
+        return screen_on ? "A TURN BLUETOOTH OFF" : "A TURN BLUETOOTH ON";
+    const struct bird_device *d = &devices[row->device];
+    if (!d->paired)
+        return "A PAIR";
+    if (!strcasecmp(armed, d->address))
+        return "PRESS X AGAIN TO FORGET IT";
+    return d->connected ? "A DISCONNECT   X FORGET" : "A CONNECT   X FORGET";
+}
+
+/* The rows as BlueZ has them now. The highlight stays with its device. */
+static void build(void)
+{
+    row_count = bird_page_rows(devices, screen_on, rows);
+    if (held[0])
+        for (int i = 0; i < row_count; i++)
+            if (rows[i].kind == BIRD_ROW_DEVICE && !strcasecmp(devices[rows[i].device].address, held)) {
+                selected = i;
+                return;
+            }
+    if (selected >= row_count)
+        selected = row_count - 1;
+    while (!bird_selectable(&rows[selected]))
+        selected--;
+}
+
+static void hold(void)
+{
+    snprintf(held, sizeof(held), "%s",
+             rows[selected].kind == BIRD_ROW_DEVICE ? devices[rows[selected].device].address : "");
+}
+
+/* The switch at the right of its row: a track and a round knob. */
+static void draw_toggle(int x, int y, bool is_on, unsigned behind)
+{
+    unsigned track = is_on ? 0x0036d17dU : 0x00526170U;
+    hint_button(x, y, 48, track, behind);
+    for (int r = 0; r < 20; r++)
+        for (int c = 0; c < 20; c++) {
+            int dx = 2 * c - 19, dy = 2 * r - 19;
+            if (dx * dx + dy * dy <= 400)
+                HINT_PIXEL(x + (is_on ? 26 : 2) + c, y + 2 + r, 0x00f4f7faU);
+        }
+}
+
+static void draw_row(const struct bird_row *row, int y, bool is_selected)
+{
+    char line[BIRD_SCREEN_COLUMNS + 1], name[BIRD_SCREEN_COLUMNS + 1];
+    unsigned ink = is_selected ? PANEL : PAPER, back = is_selected ? PAPER : PANEL;
+    bird_screen_fill(fb, FB_STRIDE, 88, y, 544, bird_row_height(row), GROUND);
+    if (!bird_selectable(row)) {
+        const char *text = row->kind == BIRD_ROW_KNOWN ? "KNOWN DEVICES"
+                           : row->kind == BIRD_ROW_OTHER ? "OTHER DEVICES"
+                                                         : "PUT A CONTROLLER IN PAIRING MODE";
+        bird_screen_draw(fb, FB_STRIDE, 108, y + 8, text, 2, MUTED);
+        if (row->kind == BIRD_ROW_OTHER && searching)
+            bird_screen_draw(fb, FB_STRIDE, 612 - 12 * 12, y + 8, "SEARCHING...", 2, MUTED);
+        return;
+    }
+    bird_screen_fill(fb, FB_STRIDE, 88, y, 544, 44, back);
+    if (row->kind == BIRD_ROW_SWITCH) {
+        bird_screen_draw(fb, FB_STRIDE, 108, y + 12, "BLUETOOTH", 3, ink);
+        draw_toggle(564, y + 10, screen_on, back);
+        return;
+    }
+    const struct bird_device *d = &devices[row->device];
+    bird_screen_text(name, sizeof(name), d->name[0] ? d->name : d->address);
+    bird_screen_line(line, name, d->paired && d->connected ? "CONNECTED" : "");
+    bird_screen_draw(fb, FB_STRIDE, 108, y + 12, line, 3, ink);
+}
+
 /* Rows only change when a press or BlueZ changes them. */
 static void draw(void)
 {
-    char name[BIRD_SCREEN_COLUMNS + 1];
-    paired_count = bird_paired_order(devices, BIRD_DEVICES, paired, BIRD_DEVICES);
-    if (selected > paired_count + 1)
-        selected = paired_count + 1;
-    first = bird_first_shown(first, selected, paired_count);
-    draw_row(0, "BLUETOOTH", screen_on ? "ON" : "OFF", selected == 0);
-    draw_row(1, "PAIR A CONTROLLER", "", selected == 1);
-    for (int r = 0; r < BIRD_SCREEN_DEVICE_ROWS; r++) {
-        int i = first + r;
-        if (i >= paired_count) {
-            bird_screen_fill(fb, FB_STRIDE, 88, ROW_Y(2 + r), 544, 44, 0x000a0e14U);
-            continue;
+    int y = LIST_Y, slot = 0;
+    build();
+    first = bird_first_shown(rows, first, selected, LIST_END - LIST_Y);
+    for (int i = first; i < row_count && slot < SLOTS; i++, slot++) {
+        const struct bird_row *row = &rows[i];
+        char look[sizeof(drawn[0])];
+        const struct bird_device *d = row->kind == BIRD_ROW_DEVICE ? &devices[row->device] : NULL;
+        if (y + bird_row_height(row) > LIST_END)
+            break;
+        snprintf(look, sizeof(look), "%d %d %d %d%d%d%.40s", y, row->kind, i == selected, screen_on,
+                 searching, d && d->paired && d->connected, d ? d->name[0] ? d->name : d->address : "");
+        if (strcmp(look, drawn[slot])) {
+            draw_row(row, y, i == selected);
+            strcpy(drawn[slot], look);
         }
-        const struct bird_device *d = &devices[paired[i]];
-        bird_screen_text(name, sizeof(name), d->name[0] ? d->name : d->address);
-        draw_row(2 + r, name, d->connected ? "CONNECTED" : "PAIRED", selected == 2 + i);
+        y += bird_row_height(row);
     }
+    for (; slot < SLOTS; slot++)
+        drawn[slot][0] = 0;
+    if (y < drawn_end)
+        bird_screen_fill(fb, FB_STRIDE, 88, y, 544, drawn_end - y, GROUND);
+    drawn_end = y;
     bird_screen_fill(fb, FB_STRIDE, 88, 380, 544, 36, PANEL);
     if (status)
         bird_screen_draw(fb, FB_STRIDE, 108, 391, status, 2, PAPER);
@@ -784,6 +852,30 @@ static bool reopen_bus(void)
     return false;
 }
 
+/* What is nearby is listed while the page is open, as on a phone. BlueZ ends
+ * a search by itself when the program leaves the bus. */
+static void search_start(void)
+{
+    char error[128] = "";
+    int pad = screen_input;
+    if (searching || !bus || !adapter[0] || !screen_on || stop)
+        return;
+    screen_input = -1;      /* presses wait in the pad's queue meanwhile */
+    set_true(adapter, ADAPTER, "Powered");
+    searching = simple(adapter, ADAPTER, "StartDiscovery", 3000, error, sizeof(error)) ||
+                !strcmp(error, "org.bluez.Error.InProgress");
+    screen_input = pad;
+    changed |= searching;
+}
+
+/* Reaching a device while searching for others is slow. */
+static void search_stop(void)
+{
+    if (searching && bus)
+        simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
+    searching = false;
+}
+
 static void switch_on(void)
 {
     say("TURNING ON");
@@ -804,15 +896,14 @@ static void switch_off(void)
     screen_on = bird_enabled(BIRD_SETTINGS);
 }
 
-static void pair_from_screen(void)
+static void pair_from_screen(const char *address)
 {
-    if (!screen_on || !bus)
-        switch_on();
-    if (!bus)
-        return;
-    say("SEARCHING. B CANCELS");
+    char what[18];
+    snprintf(what, sizeof(what), "%s", address);
+    say("PAIRING. B CANCELS");
     failure = NULL;
-    int failed = pair(NULL, 60);
+    int failed = pair(what, 60);
+    searching = false;      /* pair() stops the search it uses */
     if (cancelled) {        /* B, not a request to end */
         stop = 0;
         simple(adapter, ADAPTER, "StopDiscovery", 5000, NULL, 0);
@@ -823,10 +914,15 @@ static void pair_from_screen(void)
 
 static void device_from_screen(int key)
 {
-    struct bird_device *d = &devices[paired[selected - 2]];
+    struct bird_device *d = &devices[rows[selected].device];
     char path[sizeof(d->path)];
     if (!d->path[0])
         return;
+    if (!d->paired) {
+        if (key == BTN_EAST)
+            pair_from_screen(d->address);
+        return;
+    }
     strcpy(path, d->path);
     if (key == BTN_NORTH) {                 /* the X legend */
         if (strcasecmp(armed, d->address)) {
@@ -835,6 +931,7 @@ static void device_from_screen(int key)
             return;
         }
         say("FORGETTING");
+        search_stop();
         status = forget(strcpy(allowed, path)) ? "DEVICE FORGOTTEN" : "COULDN'T FORGET THE DEVICE";
         allowed[0] = 0;
     } else if (d->connected) {
@@ -842,6 +939,7 @@ static void device_from_screen(int key)
         status = simple(path, DEVICE, "Disconnect", 10000, NULL, 0) ? NULL : "COULDN'T DISCONNECT";
     } else {
         say("CONNECTING. B CANCELS");
+        search_stop();
         if (bird_device_kind(d) == BIRD_AUDIO)
             unit("start", "wireplumber-bluetooth");
         status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT TURNED ON?";
@@ -851,30 +949,32 @@ static void device_from_screen(int key)
 
 static void press(int key)
 {
-    int rows;
     if (changed)
         draw();             /* rows follow BlueZ's latest signals */
-    rows = paired_count + 2;
     status = NULL;
     if (key != BTN_NORTH)
         armed[0] = 0;
     if (key == BTN_DPAD_UP || key == BTN_DPAD_DOWN) {
-        selected = (selected + (key == BTN_DPAD_UP ? rows - 1 : 1)) % rows;
+        do
+            selected = (selected + (key == BTN_DPAD_UP ? row_count - 1 : 1)) % row_count;
+        while (!bird_selectable(&rows[selected]));
+        hold();
         return;
     }
     if (key != BTN_EAST && key != BTN_NORTH)  /* the A legend, then X */
         return;
+    hold();
     busy = true;
-    if (selected == 0 && key == BTN_EAST)
-        screen_on ? switch_off() : switch_on();
-    else if (selected == 1 && key == BTN_EAST)
-        pair_from_screen();
-    else if (selected >= 2 && bus)
+    if (rows[selected].kind == BIRD_ROW_SWITCH) {
+        if (key == BTN_EAST)
+            screen_on ? switch_off() : switch_on();
+    } else if (bus) {
         device_from_screen(key);
+    }
     busy = false;
     if (cancelled) {
         stop = 0;
-        if (selected != 1)
+        if (!status || strcmp(status, "PAIRING CANCELED"))
             status = "CANCELED";
     }
     cancelled = false;
@@ -916,6 +1016,7 @@ static int screen(void)
             dbus_connection_get_unix_fd(bus, &p[1].fd);
             p[1].events = POLLIN;
         }
+        search_start();
         if (changed)
             draw();
         if (poll(p, 2, -1) < 0)

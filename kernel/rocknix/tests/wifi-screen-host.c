@@ -645,13 +645,13 @@ int main(void) {
         radio_present = 0;
     }
 
-    /* Forgetting: B keeps it, A twice forgets it, and the list no longer
-     * calls it connected. */
+    /* Forgetting, with X on the row: B keeps it, A forgets it, and the page no
+     * longer calls it connected. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BTN_DPAD_DOWN, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* keep */
-            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A,                /* forget the second */
-            BIRD_BUTTON_B, BIRD_BUTTON_B,
+            BTN_DPAD_DOWN, BIRD_BUTTON_X, BIRD_BUTTON_B, /* a known one, kept */
+            BTN_DPAD_UP, BIRD_BUTTON_X, BIRD_BUTTON_A,   /* forget the current one */
+            BIRD_BUTTON_B,
         };
         scan_answer = "1\t52\tpsk\t486F6D65\n0\t50\tpsk\t43616665\n";
         scan_status = 0;
@@ -678,6 +678,28 @@ int main(void) {
                         !strcmp(argv_seen[3], "43616665") && stdin_length == 0,
                     "a saved network connects without its password");
         ok &= check(press_next == press_count, "told, back, joined, done");
+    }
+
+    /* The page's rows, in a phone's order: the switch, the current network,
+     * the other known ones, then the rest. A network is on it once. */
+    {
+        static const u16 codes[] = {BIRD_BUTTON_B};
+        static const u8 both[] = {WIFI_ITEM_SWITCH, WIFI_ITEM_CURRENT, WIFI_ITEM_HEAD_MINE,
+                                  WIFI_ITEM_MINE, WIFI_ITEM_HEAD_OTHER, WIFI_ITEM_HIDDEN};
+        static const u8 alone[] = {WIFI_ITEM_SWITCH, WIFI_ITEM_CURRENT, WIFI_ITEM_HEAD_OTHER,
+                                   WIFI_ITEM_OTHER, WIFI_ITEM_HIDDEN};
+        script(codes, 1);
+        wifi_application(envp);
+        count = wifi_item_count == (int)sizeof(both);
+        for (int i = 0; count && i < wifi_item_count; i++) count = wifi_items[i].kind == both[i];
+        ok &= check(count, "current, known, others");
+        saved_answer = "0\t0\tpsk\t486F6D65\n";
+        script(codes, 1);
+        wifi_application(envp);
+        count = wifi_item_count == (int)sizeof(alone);
+        for (int i = 0; count && i < wifi_item_count; i++) count = wifi_items[i].kind == alone[i];
+        ok &= check(count, "no other known network, no section for them");
+        saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
     }
 
     /* The row above the networks is the switch: up from the first, then A. It
@@ -733,7 +755,7 @@ int main(void) {
     /* A hidden network: its name, then its password. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A,
+            BTN_DPAD_UP, BTN_DPAD_UP, BIRD_BUTTON_A,            /* Other... */
             BTN_START,                                          /* no name yet */
             BIRD_BUTTON_X, BIRD_BUTTON_A, BTN_DPAD_RIGHT, BIRD_BUTTON_A, /* 12 */
             BTN_START,
@@ -754,7 +776,7 @@ int main(void) {
      * back to what the list says, then leaves. */
     {
         static const u16 codes[] = {
-            BIRD_BUTTON_X, BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
+            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
             BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B,
         };
         scan_answer = "";
@@ -767,7 +789,7 @@ int main(void) {
         ok &= check(press_next == press_count, "back, then out");
     }
 
-    /* The list scrolls past seven rows and wraps. */
+    /* The list scrolls past the panel and wraps. */
     {
         static char many[2048];
         static const u16 codes[] = {BTN_DPAD_UP, BIRD_BUTTON_B};
