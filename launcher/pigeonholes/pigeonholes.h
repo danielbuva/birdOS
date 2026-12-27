@@ -288,6 +288,7 @@ static const struct pg_glyph *pg_next_glyph(const struct pg_font *font, const ch
 static int pg_width(const struct pg_font *font, const char *text) {
     int width = 0;
     if (pg_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pg_next_glyph(font, &text)->advance;
     return width;
 }
@@ -306,6 +307,7 @@ static int pg_text(const struct pg_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (pg_width(font, text) < limit ? pg_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = pg_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

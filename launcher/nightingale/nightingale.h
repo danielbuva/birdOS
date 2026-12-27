@@ -309,6 +309,7 @@ static const struct ng_glyph *ng_next_glyph(const struct ng_font *font, const ch
 static int ng_width(const struct ng_font *font, const char *text) {
     int width = 0;
     if (ng_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ng_next_glyph(font, &text)->advance;
     return width;
 }
@@ -326,6 +327,7 @@ static int ng_text(const struct ng_font *font, int x, int y, const char *text,
         draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone, fits);
         return x + ng_width(font, text);
     }
+    text = look_said(text);
     int cut = ng_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -360,6 +362,7 @@ static void ng_wrapped(const struct ng_font *font, int x, int y, const char *tex
         ng_centred(font, x, y, text, tone, 256U, limit);
         return;
     }
+    text = look_said(text);
     for (; text[at] && at + 1U < sizeof(first); at++) {
         first[at] = text[at];
         if (text[at] != ' ') continue;

@@ -399,6 +399,7 @@ static const struct kf_glyph *kf_next_glyph(const struct kf_font *font, const ch
 static int kf_width(const struct kf_font *font, const char *text) {
     int width = 0;
     if (kf_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += kf_next_glyph(font, &text)->advance;
     return width;
 }
@@ -418,6 +419,7 @@ static int kf_text(const struct kf_font *font, int x, int y, const char *text,
                           kf_mix(KF_INK, tone, alpha), fits);
         return x + kf_width(font, text);
     }
+    text = look_said(text);
     int cut = kf_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

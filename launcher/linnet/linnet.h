@@ -269,6 +269,7 @@ static const struct ln_glyph *ln_next(const struct ln_font *font, const char **t
 static int ln_width(const struct ln_font *font, const char *text) {
     int width = 0;
     if (ln_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ln_next(font, &text)->advance;
     return width;
 }
@@ -283,6 +284,7 @@ static int ln_text(const struct ln_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ln_width(font, text);
     }
+    text = look_said(text);
     cut = ln_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

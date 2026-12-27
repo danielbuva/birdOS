@@ -258,6 +258,7 @@ static const struct tn_glyph *tn_next_glyph(const struct tn_font *font, const ch
 static int tn_width(const struct tn_font *font, const char *text) {
     int width = 0;
     if (tn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += tn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -278,6 +279,7 @@ static int tn_text(const struct tn_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (tn_width(font, text) < limit ? tn_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = tn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

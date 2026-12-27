@@ -149,6 +149,7 @@ static const struct xmb_glyph *tern_next_glyph(const struct tern_font *font, con
 static int tern_width(const struct tern_font *font, const char *text) {
     int width = 0;
     if (tern_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += tern_next_glyph(font, &text)->advance;
     return width;
 }
@@ -480,6 +481,7 @@ static int tern_text(const struct tern_font *font, int x, int y, const char *tex
                               y - 13 * font->old_scale / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = tern_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

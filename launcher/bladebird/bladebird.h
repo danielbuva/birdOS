@@ -162,6 +162,7 @@ static const struct xmb_glyph *blade_next_glyph(const struct blade_font *font, c
 static int blade_width(const struct blade_font *font, const char *text) {
     int width = 0;
     if (blade_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += blade_next_glyph(font, &text)->advance;
     return width;
 }
@@ -525,6 +526,7 @@ static int blade_text(const struct blade_font *font, int x, int y, const char *t
                           blade_mix(blade_back[y * BW + x], tone, alpha), fits);
         return x + blade_width(font, text);
     }
+    text = look_said(text);
     cut = !from && blade_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

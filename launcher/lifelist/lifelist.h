@@ -159,6 +159,7 @@ static const struct ll_glyph *ll_next(const struct ll_font *font, const char **t
 static int ll_width(const struct ll_font *font, const char *text) {
     int width = 0;
     if (ll_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ll_next(font, &text)->advance;
     return width;
 }
@@ -173,6 +174,7 @@ static int ll_text(const struct ll_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ll_width(font, text);
     }
+    text = look_said(text);
     cut = ll_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

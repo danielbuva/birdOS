@@ -213,6 +213,7 @@ static const struct wb_glyph *wb_next_glyph(const struct wb_font *font, const ch
 static int wb_width(const struct wb_font *font, const char *text) {
     int width = 0;
     if (wb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += wb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -234,6 +235,7 @@ static int wb_text(const struct wb_font *font, int x, int y, const char *text, u
         fb = display;
         return x + wb_width(font, text);
     }
+    text = look_said(text);
     cut = wb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

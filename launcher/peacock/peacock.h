@@ -322,6 +322,7 @@ static const struct xmb_glyph *pk_glyph(const struct pk_font *font, u32 code) {
 static int pk_width(const struct pk_font *font, const char *text) {
     int width = 0;
     if (pk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pk_glyph(font, pk_utf8(&text))->advance;
     return width;
 }
@@ -355,6 +356,7 @@ static int pk_text(const struct pk_font *font, int x, int y, const char *text, u
                             y - 13 * big / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = pk_width(font, text) * scale / 256 > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance * scale / 256;
     while (*text) {

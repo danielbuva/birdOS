@@ -142,6 +142,7 @@ static const struct xmb_glyph *rb_next_glyph(const struct rb_font *font, const c
 static int rb_width(const struct rb_font *font, const char *text) {
     int width = 0;
     if (rb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += rb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -170,6 +171,7 @@ static int rb_say(const struct rb_font *font, int x, int y, const char *text, u3
                     rb_dot(x + column, y - 13 * font->old_scale / 2 + row, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = rb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

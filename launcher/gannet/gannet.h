@@ -451,6 +451,7 @@ static const struct gn_glyph *gn_next_glyph(const struct gn_font *font, const ch
 static int gn_width(const struct gn_font *font, const char *text) {
     int width = 0;
     if (gn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += gn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -470,6 +471,7 @@ static int gn_text(const struct gn_font *font, int x, int y, const char *text,
                           gn_mix(GN_INK, tone, alpha), fits);
         return x + gn_width(font, text);
     }
+    text = look_said(text);
     int cut = gn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

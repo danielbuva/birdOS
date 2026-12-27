@@ -273,6 +273,7 @@ static const struct xmb_glyph *xmb_next_glyph(const struct xmb_font *font, const
 static int xmb_width(const struct xmb_font *font, const char *text) {
     int width = 0;
     if (xmb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += xmb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -292,6 +293,7 @@ static int xmb_text(const struct xmb_font *font, int x, int y, const char *text,
         draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone, fits);
         return x + xmb_width(font, text);
     }
+    text = look_said(text);
     cut = !from && xmb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
