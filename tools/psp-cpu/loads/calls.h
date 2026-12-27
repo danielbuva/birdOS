@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Expand to 256 distinct short targets. Perform a PSP kernel query on each
+// Expand to 256 or 1,024 distinct short targets. Perform a PSP kernel query on each
 // visit and consume its result. Indirect order changes between pictures.
 #define ROW(m,r) m(r,0) m(r,1) m(r,2) m(r,3) m(r,4) m(r,5) m(r,6) m(r,7) \
                  m(r,8) m(r,9) m(r,a) m(r,b) m(r,c) m(r,d) m(r,e) m(r,f)
-#define ALL(m) ROW(m,0) ROW(m,1) ROW(m,2) ROW(m,3) ROW(m,4) ROW(m,5) ROW(m,6) ROW(m,7) \
-               ROW(m,8) ROW(m,9) ROW(m,a) ROW(m,b) ROW(m,c) ROW(m,d) ROW(m,e) ROW(m,f)
+#define BANK(m,s) ROW(m,s##0) ROW(m,s##1) ROW(m,s##2) ROW(m,s##3) \
+                  ROW(m,s##4) ROW(m,s##5) ROW(m,s##6) ROW(m,s##7) \
+                  ROW(m,s##8) ROW(m,s##9) ROW(m,s##a) ROW(m,s##b) \
+                  ROW(m,s##c) ROW(m,s##d) ROW(m,s##e) ROW(m,s##f)
+#ifdef WIDE_CALLS
+#define ALL(m) BANK(m,0) BANK(m,1) BANK(m,2) BANK(m,3)
+#else
+#define ALL(m) BANK(m,)
+#endif
 #define GEN(r,c) static __attribute__((noinline)) unsigned fn##r##c(unsigned x) { \
     const unsigned i = 0x##r##c; \
     unsigned v = (i & 1) ? sceKernelGetThreadCurrentPriority() : sceKernelGetThreadId(); \
@@ -15,8 +22,15 @@ ALL(GEN)
 static unsigned (*const targets[])(unsigned) = { ALL(PTR) };
 
 static unsigned step(unsigned frame) {
+    enum { mask = sizeof(targets) / sizeof(targets[0]) - 1 };
+#ifdef RECOMPILE
+    // On picture 9, force the JIT to discard a subset of translated blocks.
+    // Invalidate without rewriting any instruction in the guest.
+    if (frame == 8)
+        sceKernelIcacheInvalidateRange(targets[0], 4096);
+#endif
     unsigned x = frame + 1;
     for (unsigned i = 0; i < 2048; i++)
-        x = targets[(i * (2*frame + 17) + frame) & 255](x);
+        x = targets[(i * (2*frame + 17) + frame) & mask](x);
     return x;
 }

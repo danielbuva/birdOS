@@ -2,6 +2,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
+if [[ $# == 2 && ($2 == --wide || $2 == --recompile) ]]; then
+    # Alternative calls.elf inputs. Always keep each in a new directory.
+    mkdir "$1"
+    cd "$1"
+    cp "$here"/{Makefile,probe.h,calls.h} .
+    {
+        echo '#define WIDE_CALLS 1'
+        if [[ $2 == --recompile ]]; then echo '#define RECOMPILE 1'; fi
+        cat "$here/load.c"
+    } >calls.c
+    make TARGET=calls MODE=CALLS calls.elf
+    test "$(psp-nm calls.elf | grep -Ec ' t fn[0-9a-f]{3}$')" = 1024
+    exit 0
+fi
+if [[ $# != 1 ]]; then
+    echo "usage: loads/build.sh OUT [--wide|--recompile]" >&2
+    exit 2
+fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"
 printf '%s  %s\n' 056af75e1b067b9ecfad59644b098a9995c6dc9952be7cc3d30502c547e17b74 "$sample" | sha256sum -c -
 mkdir -p "${1:?usage: loads/build.sh OUT}"

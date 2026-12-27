@@ -111,3 +111,42 @@ See [the paired comparisons](EXPERIMENTS.md#arm64-branches) for compiler
 cost, memory instructions and the larger number of code regions touched
 on calls. Measure both prediction and instruction-cache behavior on the
 device.
+
+## More call targets
+
+Keep the main ten inputs unchanged. Two alternate builds of `calls.elf`
+retain the 2,048 thread queries per picture but visit 1,024 different
+targets twice each. The build checks the function count with `psp-nm`.
+`--recompile` also calls `sceKernelIcacheInvalidateRange` on 4 KiB of
+guest code starting at the first target before the calls on picture 9.
+No guest instructions are rewritten. Compare each variant to **its own**
+control. The runner checks the ELF digest.
+
+Use a fresh output directory for each variant. In this example `off-build`
+and `link-build` are the corresponding `--probe --egl --work` builds.
+Repeat with `--indirect` in a separate build and fresh output directories.
+
+```bash
+for variant in wide recompile; do
+    "$lab/loads/build.sh" "$variant" "--$variant"
+    for name in off link; do
+        binary="$name-build/PPSSPPHeadless"
+        out="$variant-$name"
+        options=()
+        if [[ $name != off ]]; then options=(--control "$variant-off"); fi
+        python3 -B "$lab/run.py" --graphics software --binary "$binary" --plugin count.so \
+            --loads "$variant" --only calls --out "$out" "${options[@]}"
+        python3 -B "$lab/footprint.py" --binary "$binary" --plugin footprint.so \
+            --loads "$variant" --only calls --control "$out" --out "$out-regions"
+    done
+    python3 -B "$lab/report.py" "$variant-off" "$variant-link" --only calls --threads
+done
+```
+
+Both variants and all ten original ELFs rebuilt byte for byte with the
+pinned toolchain. In the wider run without invalidation, the control
+made 2,098 compiler calls on picture 1, three on picture 2 and none
+afterwards. The 90% region counts were 3,398 and 3,393 respectively
+for picture 1 and pictures 2–16. Those are counts of regions covering
+executed instructions. The handheld profile samples time. Similar
+region counts cannot establish similar cache behavior or timing.
