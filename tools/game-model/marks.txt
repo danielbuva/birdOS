@@ -23,7 +23,7 @@ d0a3d43b42457ead  launcher/bird-closing.h:closing_holds
 bc8939f57762d741  launcher/bird-closing.h:closing_moved
 1fca440eaafbfb93  launcher/bird-closing.h:closing_service
 0a90b2e53f2c4475  tools/system/bird-save-queue.h:write_films
-581a4dd1dc677b43  tools/system/bird-save-queue.h:start_saves
+dac3f3c6b90a43b6  tools/system/bird-save-queue.h:start_saves
 10f43e2d2996f4ed  tools/system/bird-clip-save.c:leave_game
 00718084f52e535e  tools/system/bird-clip-save.c:list_clip
 2c87c1e7a242934e  tools/system/bird-clip-save.c:main

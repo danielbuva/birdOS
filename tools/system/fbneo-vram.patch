@@ -1,0 +1,91 @@
+A saved position of Cave's later shooters takes 73 MB and not 137.
+
+The video memory keeps 32 bits for a pixel of which 16 count (gfx_upload builds them from the
+console's 16, the drawing never sets another). A position now gets the 16. Positions with
+the 32 bits still open, told apart by their size. An older core refuses a new one and goes on.
+diff --git a/src/burn/devices/epic12.cpp b/src/burn/devices/epic12.cpp
+index 2e2962b..f18d0da 100644
+--- a/src/burn/devices/epic12.cpp
++++ b/src/burn/devices/epic12.cpp
+@@ -1799,6 +1799,33 @@ void epic12_blitter_write(UINT32 offset, UINT32 data)
+ 	}
+ }
+ 
++// A pixel has 16 bits that count, as the console's memory holds them (gfx_upload), and
++// takes 32 here. A state gets the 16, 64 MB instead of 128, line by line.
++// 0: only its length is asked for. Else its size: states with the 128 MB still open.
++extern UINT32 nStateBytes;
++
++static void scan_vram(INT32 nAction)
++{
++	static UINT16 line[0x2000];
++
++	if ((nAction & ACB_WRITE) && nStateBytes >= m_gfx_size * 4) {
++		ScanVar(m_bitmaps, m_gfx_size * 4, "epic12 vram");
++		return;
++	}
++	for (UINT32 at = 0; at < (UINT32)m_gfx_size; at += 0x2000) {
++		UINT32 *pen = m_bitmaps + at;
++		if ((nAction & ACB_READ) && nStateBytes) {
++			for (INT32 x = 0; x < 0x2000; x++)
++				line[x] = ((pen[x] >> 14) & 0x8000) | ((pen[x] >> 9) & 0x7c00) | ((pen[x] >> 6) & 0x03e0) | ((pen[x] >> 3) & 0x001f);
++		}
++		ScanVar(line, sizeof(line), "epic12 vram");
++		if ((nAction & ACB_WRITE) && nStateBytes) {
++			for (INT32 x = 0; x < 0x2000; x++)
++				pen[x] = ((line[x] & 0x8000) << 14) | ((line[x] & 0x7c00) << 9) | ((line[x] & 0x03e0) << 6) | ((line[x] & 0x001f) << 3);
++		}
++	}
++}
++
+ void epic12_scan(INT32 nAction, INT32 *pnMin)
+ {
+ 	SCAN_VAR(m_gfx_addr);
+@@ -1816,7 +1843,7 @@ void epic12_scan(INT32 nAction, INT32 *pnMin)
+ 	SCAN_VAR(m_blit_idle_op_bytes);
+ 
+ 	if (~nAction & ACB_RUNAHEAD) {
+-		ScanVar(m_bitmaps, m_gfx_size * 4, "epic12 vram");
++		scan_vram(nAction);
+ 	}
+ 	thready.scan();
+ }
+diff --git a/src/burner/libretro/retro_memory.cpp b/src/burner/libretro/retro_memory.cpp
+index 0e7e372..804697c 100644
+--- a/src/burner/libretro/retro_memory.cpp
++++ b/src/burner/libretro/retro_memory.cpp
+@@ -219,6 +219,8 @@ static UINT8 *pStateBuffer;
+ static UINT32 nStateLen[SS_CONTEXT_NUM];
+ static UINT32 nStateTmpLen[SS_CONTEXT_NUM];
+ static UINT32 nTempSize;
++// What the state that is saved or loaded has room for, 0 while its length is counted (epic12.cpp).
++UINT32 nStateBytes;
+ static bool bScanOk;
+ static int nSavestateContext = RETRO_SAVESTATE_CONTEXT_NORMAL;
+ 
+@@ -337,6 +339,7 @@ size_t retro_serialize_size()
+ 
+ 	// Compute size
+ 	nStateLen[nSavestateContext] = 0;
++	nStateBytes = 0;
+ 	BurnAcb = StateLenAcb;
+ 	LibretroAreaScan(nAction);
+ 
+@@ -363,7 +366,7 @@ bool retro_serialize(void *data, size_t size)
+ 
+ 	BurnAcb = StateWriteAcb;
+ 	pStateBuffer = (UINT8*)data;
+-	nTempSize = size;
++	nTempSize = nStateBytes = size;
+ 	bScanOk = true;
+ 
+ 	LibretroAreaScan(nAction);
+@@ -388,7 +391,7 @@ bool retro_unserialize(const void *data, size_t size)
+ 
+ 	BurnAcb = StateReadAcb;
+ 	pStateBuffer = (UINT8*)data;
+-	nTempSize = size;
++	nTempSize = nStateBytes = size;
+ 	bScanOk = true;
+ 
+ 	LibretroAreaScan(nAction);

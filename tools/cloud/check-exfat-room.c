@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The guest of check-exfat-room.py: a card that gets full, with bird-room.h and bird-save.h themselves.
- * bird=FOLDERS,MODE,_. MODE 0 makes the card, 1 fills it and saves on, 2 takes the held room after a cut,
+ * bird=FOLDERS,MODE,_. MODE 0 makes the card, 1 fills it and saves on: the first save that finds no room takes
+ * what is held, as RetroArch, PPSSPP and DraStic do. 2 takes the held room after a cut,
  * fills the card with other bytes and says which saves are still whole. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -10,6 +11,7 @@
 #define ROOM_MB (1ULL << 17) /* 8 MB are held on a card of 64, less than 4 is low, 32 is plenty */
 #include "../system/bird-room.h"
 #define BIRD_SAVE_RAW
+#define BIRD_SAVE_ROOM "/card" ROOM_NAME
 #include "../system/bird-save.h"
 
 #define SIZE 40000 /* Two clusters. */
@@ -77,6 +79,8 @@ int main(void)
     mkdir("/proc", 0755);
     mkdir("/dev", 0755);
     mkdir("/card", 0755);
+    mkdir("/run", 0755);
+    mkdir("/run/bird", 0755);
     mount("proc", "/proc", "proc", 0, "");
     mount("devtmpfs", "/dev", "devtmpfs", 0, "");
     FILE *f = fopen("/proc/cmdline", "r");
@@ -99,13 +103,11 @@ int main(void)
             if (!save(n, 1))
                 end("second save");
         fill();
-        if (save(0, 2) || !held())
-            end("the card is not full");
-        if (!room_give("/card") || held())
-            end("nothing given");
         for (int n = 0; n < folders; n++)
             if (!save(n, 2))
                 end("save on a full card");
+        if (held() || access(ROOM_GIVEN, F_OK))
+            end("it took no room that was held");
         if (unlink("/card/Games.bin"))
             end("make room");
         room_look("/card", false);

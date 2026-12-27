@@ -96,13 +96,9 @@ cores_prepare_source() {
     [[ -n $package && -n $sha ]]
     for patch in "$vendor/$package"/patches/{,"$arch"/}*.patch; do
         if [[ -f $patch ]]; then
-            # PCSX renamed the option label and moved it. Match only the
-            # GPU option block so another default cannot be changed.
+            # The PlayStation core has another drawing thread now, and pcsx-options.patch turns it on.
             if [[ $patch = */pcsx_rearmed-patch-enable-threaded-rendering.patch ]]; then
-                printf 'Applying recipe transformation for patch: %s\n' "$patch" >&2
-                file=frontend/libretro_core_options.h
-                sed -i '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/s/^      "disabled",$/      "sync",/' "$file"
-                sed -n '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/p' "$file" | grep -qx '      "sync",'
+                printf 'Not needed any more: %s\n' "$patch" >&2
             else
                 recipe_patch_label "$patch"
                 sed 's/@DEVICE@/H700/g' "$patch" | patch -p1 --fuzz=0
@@ -148,10 +144,16 @@ cores_prepare_source() {
             light mgba-thumb-ram
             light mgba-arm-hold
             light mgba-arm-ram ;;
-        # Code that a game replaces while the second thread still translates it, and return addresses left out.
+        # One memory card, no message over the game, and both helper threads. Then the picture after a
+        # load, and BIOS files of other regions left alone.
         pcsx_rearmed)
-            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pcsx-return.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pcsx-options.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-still.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-bios.patch" -p1 --fuzz=0
+            # The project's repairs of December 2026, then code that a game replaces while
+            # the second thread still translates it.
+            recipe_patch "$recipe/pcsx-fixes.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -159,6 +161,15 @@ cores_prepare_source() {
         # cores while the driver asks for them, and unscramble the graphics on four.
         fbneo)
             recipe_patch "$recipe/fbneo-start.patch" -p1 --fuzz=0
+            # The Z80 without the Spectrum's bookkeeping, two FM voices after a load, and the
+            # SH-2 of November 2026 (Street Fighter III) with states and transfers as before.
+            recipe_patch "$recipe/fbneo-z80.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-pan.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-sh2.patch" -p1 --fuzz=0
+            # Cave's later shooters: the project's faster SH-3 and drawing of December 2026.
+            # With saved positions of half the size.
+            recipe_patch "$recipe/fbneo-cv1k.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-vram.patch" -p1 --fuzz=0
             python3 -B "$recipe/fbneo-names.py" src/dep/generated/driverlist.h ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
@@ -632,7 +643,8 @@ one() (
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
-            args=(-f Makefile.libretro)
+            # Its own Ogg reader, whatever the SDK has.
+            args=(-f Makefile.libretro PLATFORM_TREMOR=1)
             export CFLAGS="$CFLAGS -Wno-error=incompatible-pointer-types" ;;
         potator) args=(-C platform/libretro platform=unix "GIT_VERSION=\" ${sha:0:7}\"") ;;
         stella) args=(-C src/os/libretro platform=aarch64) ;;
@@ -793,6 +805,7 @@ one() (
     fi
     if [[ $core = pcsx_rearmed ]]; then
         "$CC" -O2 -I"$work" /recipe/ps-bench.c -ldl -o "$work/ps-bench"
+        python3 -B /recipe/check-pcsx.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
         python3 -B /recipe/check-pcsx-code.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
     fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then

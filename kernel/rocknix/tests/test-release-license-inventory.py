@@ -135,14 +135,19 @@ assert rows["core/tic80-blip-buf.tgz"]["license"].startswith("LGPL-2.1-or-later"
 assert rows["core/tic80-blip-buf.tgz"]["restriction"] == "redistribution-limited"
 assert any("lpeg.html" in item for item in rows["core/tic80-lpeg.tgz"]["evidence"])
 assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
-assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 4
+assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 6
 assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
 assert rows["core/fbneo.tgz"]["patches"] == [
     "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
     "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
-    "tools/system/fbneo-start.patch"]
+    "tools/system/fbneo-cv1k.patch",
+    "tools/system/fbneo-pan.patch",
+    "tools/system/fbneo-sh2.patch",
+    "tools/system/fbneo-start.patch",
+    "tools/system/fbneo-vram.patch",
+    "tools/system/fbneo-z80.patch"]
 assert rows["core/mame2003_plus.tgz"]["patches"] == ["tools/system/mame-start.patch"]
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]

@@ -327,18 +327,44 @@ tell_refused() {
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice "$1" "$2" || :
 }
 
+# What the card has of a claim that holds battery saves alone, which no writer ever marks
+# `superseded`: the same bytes, a newer save, or neither (fails). A save dated later than $2,
+# a file made just now, comes from a time when the clock was ahead, and isn't newer. The card
+# may be dying: it gets a moment to answer (137 when it doesn't). Not through card_work, as
+# its CARD_SILENT would stay, and then nobody waits for what is written to the start files.
+CARD_ASK_LIMIT=${BIRD_CARD_ASK_LIMIT:-3}
+battery_on_card() {
+	local file save result answer=same
+	[ ! -e "$1/0.path" ] || return 1
+	for file in "$1"/*.path; do
+		save= result=0
+		{ IFS= read -r -d '' save <"$file"; } 2>/dev/null || :
+		file=${file%path}data
+		[ -n "$save" ] && [ -f "$file" ] || return 1
+		# Not our output: one stuck in the card outlives KILL, and whoever reads us would wait for it.
+		# shellcheck disable=SC2016
+		/usr/bin/timeout --signal=KILL "${CARD_ASK_LIMIT}s" "$BASH" -c '
+			[ -f "$1" ] || exit 3
+			cmp -s "$1" "$2" && exit 0
+			[ "$1" -nt "$2" ] && [ ! "$1" -nt "$3" ] || exit 3
+			exit 2' ask "$save" "$file" "$2" >/dev/null || result=$?
+		case "$result" in 0) ;; 2) answer=newer ;; *) return "$result" ;; esac
+	done
+	printf '%s' "$answer"
+}
+
 # A save that never reached the card, most likely a full one, would otherwise
 # only be heard of at power off, perhaps hours of play later. Said once, after a
 # game. A claim with a `job` is still the writer's. While one has a later save of
 # the same game, an earlier failure waits, but only once: that one may land, and
 # a game played again and again always has one. Without a failed claim this
 # starts no program and no subshell.
-# Known limit: a claim with only a battery save is never marked `superseded`, so
-# it can be named once although a newer save is safe. Power off does the same.
+# The menu isn't held up for a battery save that is there, or for one with a newer save there.
 SAVE_TOLD=${BIRD_SAVE_TOLD:-/run/bird/save-told}
 SAVE_WAITED=${BIRD_SAVE_WAITED:-/run/bird/save-waited}
+MENU_NOTICE=${BIRD_MENU_NOTICE:-/run/bird/menu-notice}
 save_notice() {
-	local claim id file name names= writing=$'\n' failed=()
+	local claim id file name answer silent= names= writing=$'\n' failed=()
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
 		id=${claim##*/unsaved-}
 		[ -d "$claim" ] && [ ! -f "$claim/job" ] && [ ! -e "$claim/superseded" ] &&
@@ -353,6 +379,17 @@ save_notice() {
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
 		[ ! -f "$claim/job" ] || writing+=$(claim_name "$claim")$'\n'
 	done
+	# A game that still closes behind the menu may be about to leave one.
+	if [ -f "$CLOSING" ]; then
+		while IFS= read -r name; do
+			case "$name" in
+				path=*)
+					name=${name##*/} name=${name%.*}
+					writing+=${name:0:44}$'\n'
+					;;
+			esac
+		done <"$CLOSING"
+	fi 2>/dev/null
 	for claim in "${failed[@]}"; do
 		id=${claim##*/unsaved-}
 		name=$(claim_name "$claim")
@@ -364,6 +401,17 @@ save_notice() {
 		# The writer marks this before it drops the claim that saved it.
 		[ -d "$claim" ] && [ ! -e "$claim/superseded" ] || continue
 		: >"$SAVE_TOLD-$id"
+		answer=
+		[ -n "$silent" ] || answer=$(battery_on_card "$claim" "$SAVE_TOLD-$id") || [ "$?" -ne 137 ] || silent=1
+		case "$answer" in
+			same) : >"$claim/superseded"; continue ;;
+			newer)
+				# It may lack what this one holds, so the menu says it, and a power off keeps it.
+				printf 'warning 8000 save-not-on-card\n' >"$MENU_NOTICE.new" &&
+					mv "$MENU_NOTICE.new" "$MENU_NOTICE" || :
+				continue
+				;;
+		esac
 		case $'\n'"$names" in *$'\n'"$name"$'\n'*) ;; *) names+=$name$'\n' ;; esac
 	done
 	[ -n "$names" ] || return 0

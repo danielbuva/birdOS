@@ -1,0 +1,4622 @@
+The hardware of Cave's later shooters, with half the work or less for a picture.
+
+The project's change of 2026-12-06 (f3727295d, barbudreadmon): code of the SH-3 is decoded once
+and kept, timers run only when one is due, and the picture is drawn with four pixels at a time
+on up to three cores. With it the thready.h of that day (4e24f14b7 and before), which makes its
+semaphores before the thread that waits for them: a game could hang at its start or end.
+
+Ours: two threads draw, not three. On an RG34XX-SP the pictures are done as soon, with a fifth
+less work for the drawing.
+
+Ours: the timing of the console's caches is off, as the project has it, and what it adds to a saved
+position is only written with it on. So positions open from older cores and in them.
+diff --git a/src/burn/burn_simd.h b/src/burn/burn_simd.h
+new file mode 100644
+index 000000000..6f86aa4e3
+--- /dev/null
++++ b/src/burn/burn_simd.h
+@@ -0,0 +1,74 @@
++// 128-bit integer SIMD helpers: SSE2 (x86/x64) or NEON (ARM).
++// BURN_SIMD is defined when one of them is available; define BURN_NO_SIMD to disable it.
++// Every caller needs a plain C path for when BURN_SIMD is not defined.
++
++#ifndef BURN_SIMD_H
++#define BURN_SIMD_H
++
++#if !defined(BURN_NO_SIMD) && (defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2))
++
++#define BURN_SIMD
++#define BURN_SIMD_SSE2
++#include <emmintrin.h>
++
++typedef __m128i v128;
++
++static inline v128 v128_load(const void *p)				{ return _mm_loadu_si128((const __m128i*)p); }
++static inline void v128_store(void *p, v128 v)			{ _mm_storeu_si128((__m128i*)p, v); }
++static inline v128 v128_set32(UINT32 x)					{ return _mm_set1_epi32((int)x); }
++static inline v128 v128_set16(UINT16 x)					{ return _mm_set1_epi16((short)x); }
++static inline v128 v128_and(v128 a, v128 b)				{ return _mm_and_si128(a, b); }
++static inline v128 v128_or(v128 a, v128 b)				{ return _mm_or_si128(a, b); }
++static inline v128 v128_xor(v128 a, v128 b)				{ return _mm_xor_si128(a, b); }
++// m ? a : b, bitwise
++static inline v128 v128_sel(v128 m, v128 a, v128 b)		{ return _mm_or_si128(_mm_and_si128(m, a), _mm_andnot_si128(m, b)); }
++// all ones in the 32-bit lanes where a == b
++static inline v128 v128_cmpeq32(v128 a, v128 b)			{ return _mm_cmpeq_epi32(a, b); }
++static inline v128 v128_add16(v128 a, v128 b)			{ return _mm_add_epi16(a, b); }
++// 16-bit unsigned min, for lanes below 0x8000
++static inline v128 v128_min16(v128 a, v128 b)			{ return _mm_min_epi16(a, b); }
++// low 16 bits of each 16-bit product
++static inline v128 v128_mullo16(v128 a, v128 b)			{ return _mm_mullo_epi16(a, b); }
++// high 16 bits of each unsigned 16-bit product
++static inline v128 v128_mulhi16u(v128 a, v128 b)		{ return _mm_mulhi_epu16(a, b); }
++// 32-bit lanes in reverse order
++static inline v128 v128_rev32(v128 a)					{ return _mm_shuffle_epi32(a, 0x1b); }
++
++#define V128_SRL32(v, n)	_mm_srli_epi32(v, n)
++#define V128_SLL32(v, n)	_mm_slli_epi32(v, n)
++
++#elif !defined(BURN_NO_SIMD) && (defined(__ARM_NEON) || defined(__ARM_NEON__) || defined(_M_ARM64))
++
++#define BURN_SIMD
++#define BURN_SIMD_NEON
++#include <arm_neon.h>
++
++typedef uint32x4_t v128;
++
++static inline v128 v128_load(const void *p)				{ return vld1q_u32((const uint32_t*)p); }
++static inline void v128_store(void *p, v128 v)			{ vst1q_u32((uint32_t*)p, v); }
++static inline v128 v128_set32(UINT32 x)					{ return vdupq_n_u32(x); }
++static inline v128 v128_set16(UINT16 x)					{ return vreinterpretq_u32_u16(vdupq_n_u16(x)); }
++static inline v128 v128_and(v128 a, v128 b)				{ return vandq_u32(a, b); }
++static inline v128 v128_or(v128 a, v128 b)				{ return vorrq_u32(a, b); }
++static inline v128 v128_xor(v128 a, v128 b)				{ return veorq_u32(a, b); }
++static inline v128 v128_sel(v128 m, v128 a, v128 b)		{ return vbslq_u32(m, a, b); }
++static inline v128 v128_cmpeq32(v128 a, v128 b)			{ return vceqq_u32(a, b); }
++static inline v128 v128_add16(v128 a, v128 b)			{ return vreinterpretq_u32_u16(vaddq_u16(vreinterpretq_u16_u32(a), vreinterpretq_u16_u32(b))); }
++static inline v128 v128_min16(v128 a, v128 b)			{ return vreinterpretq_u32_u16(vminq_u16(vreinterpretq_u16_u32(a), vreinterpretq_u16_u32(b))); }
++static inline v128 v128_mullo16(v128 a, v128 b)			{ return vreinterpretq_u32_u16(vmulq_u16(vreinterpretq_u16_u32(a), vreinterpretq_u16_u32(b))); }
++static inline v128 v128_mulhi16u(v128 a, v128 b)
++{
++	const uint16x8_t a16 = vreinterpretq_u16_u32(a), b16 = vreinterpretq_u16_u32(b);
++	const uint32x4_t lo = vmull_u16(vget_low_u16(a16), vget_low_u16(b16));
++	const uint32x4_t hi = vmull_u16(vget_high_u16(a16), vget_high_u16(b16));
++	return vreinterpretq_u32_u16(vcombine_u16(vshrn_n_u32(lo, 16), vshrn_n_u32(hi, 16)));
++}
++static inline v128 v128_rev32(v128 a)					{ const uint32x4_t r = vrev64q_u32(a); return vcombine_u32(vget_high_u32(r), vget_low_u32(r)); }
++
++#define V128_SRL32(v, n)	vshrq_n_u32(v, n)
++#define V128_SLL32(v, n)	vshlq_n_u32(v, n)
++
++#endif
++
++#endif
+diff --git a/src/burn/devices/epic12.cpp b/src/burn/devices/epic12.cpp
+index b018515e9..2e2962bee 100644
+--- a/src/burn/devices/epic12.cpp
++++ b/src/burn/devices/epic12.cpp
+@@ -80,6 +80,27 @@ static UINT16 *pal16 = NULL; // palette lut for 16bpp video emulation
+ 
+ #include "epic12.h"
+ 
++#include "burn_simd.h"
++
++#if defined(BURN_SIMD)
++// 4 pixels at a time. Colour channels are handled in 16-bit lanes:
++// blue in the low half of each pixel, red in the high half, green alone.
++#define EPIC12_SIMD
++
++// pixels with the transparency bit set
++static inline v128 v_tbit(v128 p)				{ const v128 t = v128_set32(0x20000000); return v128_cmpeq32(v128_and(p, t), t); }
++// (a * b) / 31 is ((a * b) * 2115) >> 16 for a * b < 2262
++static inline v128 v_mul31(v128 a, v128 b)		{ return v128_mulhi16u(v128_mullo16(a, b), v128_set16(2115)); }
++
++// source pixels of a row, reversed for flipx
++#define V_SRC(FLIP, g)	((FLIP) ? v128_rev32(v128_load((g) - 3)) : v128_load(g))
++// a row can be done 4 pixels at a time unless its source and destination overlap
++#define V_ROW_OK(FLIP)	(gfx2 + (end - bmp) + 4 <= bmp || bmp + (end - bmp) + 4 <= gfx2 - ((FLIP) ? (end - bmp) : 0))
++#define V_RB(v)			v128_and(V128_SRL32(v, 3), v128_set32(0x001f001f))
++#define V_G(v)			v128_and(V128_SRL32(v, 11), v128_set32(0x1f))
++#define V_PEN(rb, g)	v128_or(V128_SLL32(rb, 3), V128_SLL32(g, 11))
++#endif
++
+ struct _clr_t
+ {
+ 	UINT8 b,g,r,t;
+@@ -93,8 +114,18 @@ union colour_t
+ 	UINT32 u32;
+ };
+ 
++// clip rectangle of a draw, plus the pixel count used by the old blitter delay method
++struct blit_clip
++{
++	INT32 min_x;
++	INT32 max_x;
++	INT32 min_y;
++	INT32 max_y;
++	UINT64 delay;
++};
++
+ typedef const void (*epic12_device_blitfunction)(
+-						const rectangle *,
++						blit_clip *,
+ 						UINT32 *, /* gfx */
+ 						int , /* src_x */
+ 						int , /* src_y */
+@@ -108,7 +139,7 @@ typedef const void (*epic12_device_blitfunction)(
+ 						//int , /* tint */
+ 						const clr_t * );
+ 
+-#define BLIT_PARAMS const rectangle *clip, UINT32 *gfx, int src_x, int src_y, const int dst_x_start, const int dst_y_start, int dimx, int dimy, const int flipy, const UINT8 s_alpha, const UINT8 d_alpha, const clr_t *tint_clr
++#define BLIT_PARAMS blit_clip *clip, UINT32 *gfx, int src_x, int src_y, const int dst_x_start, const int dst_y_start, int dimx, int dimy, const int flipy, const UINT8 s_alpha, const UINT8 d_alpha, const clr_t *tint_clr
+ 
+ 	static inline void pen_to_clr(UINT32 pen, clr_t *clr)
+ 	{
+@@ -288,6 +319,188 @@ typedef const void (*epic12_device_blitfunction)(
+ #include "epic12_blit7.inc"
+ #include "epic12_blit8.inc"
+ 
++// blended draws, except d_mode 2 (its g/b results depend on the source red channel): SIMD for
++// rows that allow it, otherwise a per-channel result table built by the main thread when it
++// first meets the mode/alpha combination while copying the list
++#undef FLIPX
++#undef TINT
++#undef TRANSPARENT
++
++#if defined(EPIC12_SIMD)
++// one blend on 16-bit lanes holding channels 0..31, same operations as blend_channel()
++static inline v128 blend_simd(v128 s, v128 d, v128 sa, v128 da, INT32 s_mode, INT32 d_mode)
++{
++	const v128 k31 = v128_set16(0x1f);
++	v128 c0, t;
++
++	switch (s_mode) {
++		case 0: c0 = v_mul31(sa, s); break;
++		case 1: c0 = v_mul31(s, s); break;
++		case 2: c0 = v_mul31(d, s); break;
++		case 4: c0 = v_mul31(v128_xor(sa, k31), s); break;
++		case 5: c0 = v_mul31(v128_xor(s, k31), s); break;
++		case 6: c0 = v_mul31(v128_xor(d, k31), s); break;
++		default: c0 = s; break;	// 3, 7
++	}
++
++	switch (d_mode) {
++		case 0: t = v_mul31(da, d); break;
++		case 1: t = v_mul31(s, d); break;
++		case 4: t = v_mul31(v128_xor(da, k31), d); break;
++		case 5: t = v_mul31(v128_xor(s, k31), d); break;
++		case 6: t = v_mul31(v128_xor(d, k31), d); break;
++		default: t = d; break;	// 3, 7 (2 never comes here)
++	}
++
++	return v128_min16(v128_add16(c0, t), k31);
++}
++#endif
++
++#define FLIPX 0
++#define TINT 0
++#define TRANSPARENT 1
++#define FUNCNAME draw_sprite_tab_f0_ti0_tr1
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#define TRANSPARENT 0
++#define FUNCNAME draw_sprite_tab_f0_ti0_tr0
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#undef TINT
++#define TINT 1
++#define TRANSPARENT 1
++#define FUNCNAME draw_sprite_tab_f0_ti1_tr1
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#define TRANSPARENT 0
++#define FUNCNAME draw_sprite_tab_f0_ti1_tr0
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#undef TINT
++#undef FLIPX
++
++#define FLIPX 1
++#define TINT 0
++#define TRANSPARENT 1
++#define FUNCNAME draw_sprite_tab_f1_ti0_tr1
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#define TRANSPARENT 0
++#define FUNCNAME draw_sprite_tab_f1_ti0_tr0
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#undef TINT
++#define TINT 1
++#define TRANSPARENT 1
++#define FUNCNAME draw_sprite_tab_f1_ti1_tr1
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#define TRANSPARENT 0
++#define FUNCNAME draw_sprite_tab_f1_ti1_tr0
++#include "epic12tab.inc"
++#undef FUNCNAME
++#undef TRANSPARENT
++#undef TINT
++#undef FLIPX
++
++typedef void (*epic12_tab_blitfunction)(BLIT_PARAMS, const UINT8 *tab, INT32 simd);
++
++// [flipx][tinted][transparent]
++static const epic12_tab_blitfunction epic12_tab_blit_funcs[2][2][2] =
++{
++	{ { draw_sprite_tab_f0_ti0_tr0, draw_sprite_tab_f0_ti0_tr1 }, { draw_sprite_tab_f0_ti1_tr0, draw_sprite_tab_f0_ti1_tr1 } },
++	{ { draw_sprite_tab_f1_ti0_tr0, draw_sprite_tab_f1_ti0_tr1 }, { draw_sprite_tab_f1_ti1_tr0, draw_sprite_tab_f1_ti1_tr1 } },
++};
++
++#define BLEND_TAB_KEY(s_mode, d_mode, s_alpha, d_alpha)	((s_mode) | ((d_mode) << 3) | ((s_alpha) << 6) | ((d_alpha) << 11))
++
++static UINT8 *blend_tabs[0x10000];
++
++// one channel of the blend, same operations as epic12pixel.inc
++static UINT8 blend_channel(INT32 s_mode, INT32 d_mode, INT32 sa, INT32 da, INT32 s, INT32 d)
++{
++	const UINT8 (*colr)[0x40] = epic12_device_colrtable;
++	const UINT8 (*rev)[0x40] = epic12_device_colrtable_rev;
++	const UINT8 (*add)[0x20] = epic12_device_colrtable_add;
++
++	if (s_mode == 0) {
++		const INT32 c0 = colr[sa][s];
++		switch (d_mode) {
++			case 0: return add[c0][colr[da][d]];
++			case 1: return add[c0][colr[s][d]];
++			case 3: return add[c0][d];
++			case 4: return add[c0][rev[da][d]];
++			case 5: return add[c0][rev[s][d]];
++			case 6: return add[c0][rev[d][d]];
++			default: return add[c0][d];
++		}
++	}
++
++	if (s_mode == 2) {
++		const INT32 c0 = colr[d][s];
++		switch (d_mode) {
++			case 0: return add[c0][colr[da][d]];
++			case 1: return add[c0][colr[s][d]];
++			case 3: return add[c0][d];
++			case 4: return add[c0][rev[da][d]];
++			case 5: return add[c0][rev[s][d]];
++			case 6: return add[c0][rev[d][d]];
++			default: return add[c0][d];
++		}
++	}
++
++	INT32 c0;
++	switch (s_mode) {
++		case 1: c0 = colr[s][s]; break;
++		case 4: c0 = rev[sa][s]; break;
++		case 5: c0 = rev[s][s]; break;
++		case 6: c0 = rev[d][s]; break;
++		default: c0 = s; break;	// 3, 7
++	}
++
++	switch (d_mode) {
++		case 0: return add[c0][colr[d][da]];
++		case 1: return add[c0][colr[s][d]];
++		case 3: return add[c0][d];
++		case 4: return add[c0][rev[da][d]];
++		case 5: return add[c0][rev[s][d]];
++		case 6: return add[c0][rev[d][d]];
++		default: return add[c0][d];
++	}
++}
++
++static void blend_tab_prepare(INT32 s_mode, INT32 d_mode, INT32 s_alpha, INT32 d_alpha)
++{
++	UINT8 **t = &blend_tabs[BLEND_TAB_KEY(s_mode, d_mode, s_alpha, d_alpha)];
++	if (*t) return;
++
++	UINT8 *tab = (UINT8*)malloc(32 * 32);
++	if (tab == NULL) return;
++
++	for (INT32 s = 0; s < 32; s++)
++		for (INT32 d = 0; d < 32; d++)
++			tab[s * 32 + d] = blend_channel(s_mode, d_mode, s_alpha, d_alpha, s, d);
++
++	*t = tab;
++}
++
++static void blend_tabs_free()
++{
++	for (INT32 i = 0; i < 0x10000; i++) {
++		if (blend_tabs[i]) {
++			free(blend_tabs[i]);
++			blend_tabs[i] = NULL;
++		}
++	}
++}
++
+ static UINT8 *dips; // pointer to cv1k's dips
+ 
+ static void blitter_delay_callback(int)
+@@ -296,7 +509,13 @@ static void blitter_delay_callback(int)
+ 	//bprintf(0, _T("cyc @ blitdelay callback: %d\n"), Sh3TotalCycles());
+ }
+ 
++#define EPIC12_MAX_BANDS	4
++
+ static void gfx_exec(); // forward
++static INT32 blit_cpu_count();
++static void blit_workers_init(INT32 bands);
++static void blit_workers_exit();
++static INT32 blit_bands_enabled;
+ 
+ static void run_blitter_cb()
+ {
+@@ -307,6 +526,8 @@ static void run_blitter_cb()
+ void epic12_exit()
+ {
+ 	thready.exit();
++	blit_workers_exit();
++	blend_tabs_free();
+ 
+ 	BurnFree(m_bitmaps);
+ 	BurnFree(m_ram16_copy);
+@@ -354,12 +575,19 @@ void epic12_init(INT32 ram_size, UINT16 *ram, UINT8 *dippy)
+ 
+ 	thready.init(run_blitter_cb);
+ 
++	// the main thread runs the cpu; two threads draw as fast as three on a Cortex-A53, for less
++	INT32 bands = blit_cpu_count() > 2 ? 2 : 1;
++	if (bands > EPIC12_MAX_BANDS) bands = EPIC12_MAX_BANDS;
++	if (bands < 1) bands = 1;
++	blit_workers_init(bands);
++
+ 	sh4_set_cave_blitter_delay_func(blitter_delay_callback);
+ }
+ 
+ void epic12_set_blitterthreading(INT32 value)
+ {
+ 	thready.set_threading(value);
++	blit_bands_enabled = value;
+ }
+ 
+ void epic12_set_blitterdelay(INT32 delay, INT32 burn_cycles)
+@@ -473,11 +701,13 @@ static void gfx_upload_shadow_copy(UINT32 *addr)
+ 	// TODO: There's additional overhead to these request thats are not included. The BREQ
+ 	// assertion also puts CPU into WAIT, if it needs uncached RAM accesses.
+ 	int num_sram_clk = (16 + dimx * dimy * 2 ) / 4;
++	// the cpu loses these bus cycles (2 cpu cycles each), as in MAME's sh7709s timing
++	Sh3BusStall(num_sram_clk * 2);
+ 	m_blit_delay_ns += num_sram_clk * EP1C_SRAM_CLK_NANOSEC;
+ 	m_blit_idle_op_bytes = 0;
+ }
+ 
+-static void gfx_upload(UINT32 *addr)
++static void gfx_upload(UINT32 *addr, INT32 band_y0, INT32 band_y1)
+ {
+ 	UINT32 x,y, dst_p,dst_x_start,dst_y_start, dimx,dimy;
+ 	UINT32 *dst;
+@@ -504,6 +734,12 @@ static void gfx_upload(UINT32 *addr)
+ 
+ 	for (y = 0; y < dimy; y++)
+ 	{
++		INT32 row = dst_y_start + y;
++		if (row < band_y0 || row >= band_y1) {
++			*addr += dimx * 2;
++			continue;
++		}
++
+ 		//dst = &m_bitmaps->pix(dst_y_start + y, 0);
+ 		dst = m_bitmaps + (dst_y_start + y) * 0x2000;
+ 
+@@ -520,7 +756,7 @@ static void gfx_upload(UINT32 *addr)
+ 	}
+ }
+ 
+-#define draw_params &m_clip, m_bitmaps,src_x,src_y, x,y, dimx,dimy, flipy, s_alpha, d_alpha, &tint_clr
++#define draw_params clip, m_bitmaps,src_x,src_y, x,y, dimx,dimy, flipy, s_alpha, d_alpha, &tint_clr
+ 
+ 
+ 
+@@ -653,8 +889,16 @@ inline UINT16 calculate_vram_accesses(UINT16 start_x, UINT16 start_y, UINT16 dim
+ 
+ static void gfx_draw_shadow_copy(UINT32 *addr)
+ {
+-	COPY_NEXT_WORD(addr);
+-	COPY_NEXT_WORD(addr);
++	const UINT16 attr = COPY_NEXT_WORD(addr);
++	const UINT16 alpha = COPY_NEXT_WORD(addr);
++
++	if (attr & 0x0200) {
++		const INT32 d_mode = attr & 7, s_mode = (attr >> 4) & 7;
++		const INT32 d_alpha = (alpha & 0xff) >> 3, s_alpha = (alpha >> 8) >> 3;
++		if (d_mode != 2 && !(s_mode == 0 && s_alpha == 0x1f && d_mode == 4 && d_alpha == 0x1f))
++			blend_tab_prepare(s_mode, d_mode, s_alpha, d_alpha);
++	}
++
+ 	UINT16 src_x_start = COPY_NEXT_WORD(addr);
+ 	UINT16 src_y_start = COPY_NEXT_WORD(addr);
+ 	UINT16 dst_x_start = COPY_NEXT_WORD(addr);
+@@ -722,7 +966,7 @@ static void gfx_draw_shadow_copy(UINT32 *addr)
+ 	m_blit_delay_ns += num_vram_clk * EP1C_VRAM_CLK_NANOSEC;
+ }
+ 
+-static void gfx_draw(UINT32 *addr)
++static void gfx_draw(UINT32 *addr, blit_clip *clip)
+ {
+ 	int x,y, dimx,dimy, flipx,flipy;//, src_p;
+ 	int trans,blend, s_mode, d_mode;
+@@ -793,6 +1037,15 @@ static void gfx_draw(UINT32 *addr)
+ 	if ((s_mode==0 && s_alpha==0x1f) && (d_mode==4 && d_alpha==0x1f))
+ 		blend = 0;
+ 
++	if (blend && d_mode != 2) {
++		const UINT8 *tab = blend_tabs[BLEND_TAB_KEY(s_mode, d_mode, s_alpha, d_alpha)];
++		if (tab) {
++			const INT32 simd = 1 + s_mode + (d_mode << 3);
++			epic12_tab_blit_funcs[flipx ? 1 : 0][tinted][trans ? 1 : 0](draw_params, tab, simd);
++			return;
++		}
++	}
++
+ 	if (tinted)
+ 	{
+ 		if (!flipx)
+@@ -934,6 +1187,149 @@ static void gfx_draw(UINT32 *addr)
+ 	}
+ }
+ 
++//-- multi-threaded blitting ----------------------------------------------------
++// The display list is executed by several threads, each one owning a horizontal band of VRAM
++// rows (a draw only touches pixels of its destination rows). While copying the list, the
++// main thread tracks the 32x32 VRAM tiles read (sources) and written (destinations) by the
++// draws: a draw that reads tiles written earlier in the list, or writes tiles read earlier,
++// starts a new segment, and every band finishes a segment before the next one starts. A draw
++// reading its own destination runs alone. The result is identical to a single-threaded blit.
++
++#define EPIC12_MAX_SEGS		64
++#define BAND_ALL_Y0			(-0x7fffffff)
++#define BAND_ALL_Y1			(0x7fffffff)
++
++struct blit_seg
++{
++	UINT32 addr;
++	INT32 clip_screen;	// clip type at the start of the segment
++	INT32 serial;		// run by a single thread
++};
++
++static blit_seg blit_segs[EPIC12_MAX_SEGS];
++static INT32 blit_nsegs;
++static INT32 blit_segs_overflow;
++static INT32 blit_cur_clip_screen;
++static INT32 blit_after_serial;
++
++#define TILE_ROWS	(0x1000 / 32)
++#define TILE_COLS	(0x2000 / 32)
++// pixel work per vram row (difference array), used to balance the bands
++static INT32 row_cost[0x1000 + 1];
++
++static void row_cost_add(INT32 y0, INT32 y1, INT32 cost)
++{
++	row_cost[y0] += cost;
++	row_cost[y1 + 1] -= cost;
++}
++
++static UINT32 tiles_read[TILE_ROWS * TILE_COLS / 32];
++static UINT32 tiles_written[TILE_ROWS * TILE_COLS / 32];
++
++static INT32 tiles_check_mark(UINT32 *test, UINT32 *mark, INT32 x0, INT32 x1, INT32 y0, INT32 y1)
++{
++	INT32 hit = 0;
++	for (INT32 ty = y0 >> 5; ty <= (y1 >> 5); ty++) {
++		for (INT32 tx = x0 >> 5; tx <= (x1 >> 5); tx++) {
++			INT32 t = ty * TILE_COLS + tx;
++			if (test && (test[t >> 5] & (1 << (t & 31)))) hit = 1;
++			if (mark) mark[t >> 5] |= 1 << (t & 31);
++		}
++	}
++	return hit;
++}
++
++static void seg_new(UINT32 addr, INT32 serial)
++{
++	if (blit_nsegs >= EPIC12_MAX_SEGS) {
++		blit_segs_overflow = 1;
++		return;
++	}
++	blit_segs[blit_nsegs].addr = addr;
++	blit_segs[blit_nsegs].clip_screen = blit_cur_clip_screen;
++	blit_segs[blit_nsegs].serial = serial;
++	blit_nsegs++;
++
++	memset(tiles_read, 0, sizeof(tiles_read));
++	memset(tiles_written, 0, sizeof(tiles_written));
++}
++
++static inline UINT16 PEEK_WORD(UINT32 addr)
++{
++	return m_ram16[((addr & m_main_rammask) >> 1)];
++}
++
++static void seg_track_upload(UINT32 op_addr)
++{
++	INT32 dst_x = PEEK_WORD(op_addr + 8) & 0x1fff;
++	INT32 dst_y = PEEK_WORD(op_addr + 10) & 0x0fff;
++	INT32 dimx = (PEEK_WORD(op_addr + 12) & 0x1fff) + 1;
++	INT32 dimy = (PEEK_WORD(op_addr + 14) & 0x0fff) + 1;
++
++	if (dst_x + dimx > 0x2000 || dst_y + dimy > 0x1000) {
++		// spills over the next row / past the end of vram: keep the original behaviour
++		seg_new(op_addr, 1);
++		blit_after_serial = 1;
++		return;
++	}
++
++	row_cost_add(dst_y, dst_y + dimy - 1, dimx);
++
++	if (tiles_check_mark(tiles_read, NULL, dst_x, dst_x + dimx - 1, dst_y, dst_y + dimy - 1)) {
++		seg_new(op_addr, 0);
++	}
++	tiles_check_mark(NULL, tiles_written, dst_x, dst_x + dimx - 1, dst_y, dst_y + dimy - 1);
++}
++
++static void seg_track_draw(UINT32 op_addr)
++{
++	INT32 src_x = PEEK_WORD(op_addr + 4) & 0x1fff;
++	INT32 src_y = PEEK_WORD(op_addr + 6) & 0x0fff;
++	UINT16 dx = PEEK_WORD(op_addr + 8);
++	UINT16 dy = PEEK_WORD(op_addr + 10);
++	INT32 dimx = (PEEK_WORD(op_addr + 12) & 0x1fff) + 1;
++	INT32 dimy = (PEEK_WORD(op_addr + 14) & 0x0fff) + 1;
++	INT32 x = (dx & 0x7fff) - (dx & 0x8000);
++	INT32 y = (dy & 0x7fff) - (dy & 0x8000);
++
++	// sources wrapping around the vram width are not drawn
++	if (src_x + dimx > 0x2000) return;
++
++	INT32 dx0 = MAX(x, m_clip.min_x), dx1 = MIN(x + dimx - 1, m_clip.max_x);
++	INT32 dy0 = MAX(y, m_clip.min_y), dy1 = MIN(y + dimy - 1, m_clip.max_y);
++	dx0 = MAX(dx0, 0); dx1 = MIN(dx1, 0x1fff);
++	dy0 = MAX(dy0, 0); dy1 = MIN(dy1, 0x0fff);
++	if (dx0 > dx1 || dy0 > dy1) return;
++
++	row_cost_add(dy0, dy1, (dx1 - dx0 + 1) * ((PEEK_WORD(op_addr) & 0x0200) ? 3 : 1));
++
++	// source rows wrap around the vram height
++	INT32 sy0 = src_y, sy1 = src_y + dimy - 1, sy2 = -1, sy3 = -1;
++	if (sy1 > 0xfff) { sy2 = 0; sy3 = sy1 - 0x1000; sy1 = 0xfff; }
++	INT32 sx1 = src_x + dimx - 1;
++
++	// reads its own destination (tile granularity)
++	INT32 ov = !((sx1 >> 5) < (dx0 >> 5) || (src_x >> 5) > (dx1 >> 5)) &&
++		(!((sy1 >> 5) < (dy0 >> 5) || (sy0 >> 5) > (dy1 >> 5)) ||
++		 (sy2 >= 0 && !((sy3 >> 5) < (dy0 >> 5) || (sy2 >> 5) > (dy1 >> 5))));
++
++	if (ov) {
++		seg_new(op_addr, 1);
++		blit_after_serial = 1;
++		return;
++	}
++
++	INT32 hazard = tiles_check_mark(tiles_written, NULL, src_x, sx1, sy0, sy1);
++	if (sy2 >= 0) hazard |= tiles_check_mark(tiles_written, NULL, src_x, sx1, sy2, sy3);
++	hazard |= tiles_check_mark(tiles_read, NULL, dx0, dx1, dy0, dy1);
++
++	if (hazard) seg_new(op_addr, 0);
++
++	tiles_check_mark(NULL, tiles_read, src_x, sx1, sy0, sy1);
++	if (sy2 >= 0) tiles_check_mark(NULL, tiles_read, src_x, sx1, sy2, sy3);
++	tiles_check_mark(NULL, tiles_written, dx0, dx1, dy0, dy1);
++}
++
+ static void gfx_create_shadow_copy()
+ {
+ 	UINT32 addr = m_gfx_addr & 0x1fffffff;
+@@ -941,8 +1337,22 @@ static void gfx_create_shadow_copy()
+ 	m_clip.set(m_gfx_clip_x_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_x_shadowcopy + 320 - 1 + EP1C_CLIP_MARGIN,
+ 			   m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_y_shadowcopy + 240 - 1 + EP1C_CLIP_MARGIN);
+ 
++	memset(row_cost, 0, sizeof(row_cost));
++	blit_nsegs = 0;
++	blit_segs_overflow = 0;
++	blit_cur_clip_screen = 1;
++	blit_after_serial = 0;
++	seg_new(addr, 0);
++
+ 	while (1)
+ 	{
++		if (blit_after_serial) {
++			blit_after_serial = 0;
++			seg_new(addr, 0);
++		}
++
++		const UINT32 op_addr = addr;
++
+ 		// request commands from main CPU RAM
+ 		const UINT16 data = COPY_NEXT_WORD(&addr);
+ 
+@@ -953,7 +1363,8 @@ static void gfx_create_shadow_copy()
+ 				return;
+ 
+ 			case 0xc000:
+-				if (COPY_NEXT_WORD(&addr)) // cliptype
++				blit_cur_clip_screen = COPY_NEXT_WORD(&addr) ? 1 : 0; // cliptype
++				if (blit_cur_clip_screen)
+ 					m_clip.set(m_gfx_clip_x_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_x_shadowcopy + 320 - 1 + EP1C_CLIP_MARGIN,
+ 							   m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_y_shadowcopy + 240 - 1 + EP1C_CLIP_MARGIN);
+ 				else
+@@ -963,11 +1374,13 @@ static void gfx_create_shadow_copy()
+ 
+ 			case 0x2000:
+ 				addr -= 2;
++				seg_track_upload(op_addr);
+ 				gfx_upload_shadow_copy(&addr);
+ 				break;
+ 
+ 			case 0x1000:
+ 				addr -= 2;
++				seg_track_draw(op_addr);
+ 				gfx_draw_shadow_copy(&addr);
+ 				break;
+ 
+@@ -978,16 +1391,32 @@ static void gfx_create_shadow_copy()
+ 	}
+ }
+ 
+-
+-static void gfx_exec()
++static void blit_set_clip(blit_clip *clip, INT32 clip_screen, INT32 band_y0, INT32 band_y1)
+ {
+-	UINT32 addr = m_gfx_addr_shadowcopy & 0x1fffffff;
+-	m_clip.set(m_gfx_clip_x_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_x_shadowcopy + 320 - 1 + EP1C_CLIP_MARGIN,
+-			   m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_y_shadowcopy + 240 - 1 + EP1C_CLIP_MARGIN);
++	if (clip_screen) {
++		clip->min_x = m_gfx_clip_x_shadowcopy - EP1C_CLIP_MARGIN;
++		clip->max_x = m_gfx_clip_x_shadowcopy + 320 - 1 + EP1C_CLIP_MARGIN;
++		clip->min_y = m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN;
++		clip->max_y = m_gfx_clip_y_shadowcopy + 240 - 1 + EP1C_CLIP_MARGIN;
++	} else {
++		clip->min_x = 0;
++		clip->max_x = 0x2000 - 1;
++		clip->min_y = 0;
++		clip->max_y = 0x1000 - 1;
++	}
+ 
+-//  logerror("GFX EXEC: %08X\n", addr);
++	if (clip->min_y < band_y0) clip->min_y = band_y0;
++	if (clip->max_y > band_y1 - 1) clip->max_y = band_y1 - 1;
++}
+ 
+-	while (1)
++// executes the list from addr up to (not including) the op at end, only for rows band_y0 .. band_y1-1
++static UINT64 gfx_exec_range(UINT32 addr, UINT32 end, INT32 clip_screen, INT32 band_y0, INT32 band_y1)
++{
++	blit_clip clip;
++	clip.delay = 0;
++	blit_set_clip(&clip, clip_screen, band_y0, band_y1);
++
++	while (addr != end)
+ 	{
+ 		UINT16 data = READ_NEXT_WORD(&addr);
+ 
+@@ -995,30 +1424,149 @@ static void gfx_exec()
+ 		{
+ 			case 0x0000:
+ 			case 0xf000:
+-				return;
++				return clip.delay;
+ 
+ 			case 0xc000:
+-				if (READ_NEXT_WORD(&addr)) // cliptype
+-					m_clip.set(m_gfx_clip_x_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_x_shadowcopy + 320 - 1 + EP1C_CLIP_MARGIN,
+-							   m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN, m_gfx_clip_y_shadowcopy + 240 - 1 + EP1C_CLIP_MARGIN);
+-				else
+-					m_clip.set(0, 0x2000-1, 0, 0x1000-1);
++				blit_set_clip(&clip, READ_NEXT_WORD(&addr) ? 1 : 0, band_y0, band_y1); // cliptype
+ 				break;
+ 
+ 			case 0x2000:
+ 				addr -= 2;
+-				gfx_upload(&addr);
++				gfx_upload(&addr, band_y0, band_y1);
+ 				break;
+ 
+ 			case 0x1000:
+ 				addr -= 2;
+-				gfx_draw(&addr);
++				gfx_draw(&addr, &clip);
+ 				break;
+ 
+ 			default:
+ 				//popmessage("GFX op = %04X", data);
+-				return;
++				return clip.delay;
++		}
++	}
++
++	return clip.delay;
++}
++
++struct blit_band_job
++{
++	UINT32 addr;
++	UINT32 end;
++	INT32 clip_screen;
++	INT32 y0, y1;
++	UINT64 delay;
++};
++
++static blit_band_job blit_jobs[EPIC12_MAX_BANDS];
++static INT32 blit_nbands = 1;		// worker threads + the blitter thread
++
++static void blit_run_job(INT32 i)
++{
++	blit_band_job *j = &blit_jobs[i];
++	j->delay = gfx_exec_range(j->addr, j->end, j->clip_screen, j->y0, j->y1);
++}
++
++// band 0 runs on the blitter thread, the other bands on their own thready
++static threadystruct blit_workers[EPIC12_MAX_BANDS];
++
++static void blit_job1() { blit_run_job(1); }
++static void blit_job2() { blit_run_job(2); }
++static void blit_job3() { blit_run_job(3); }
++static void (*const blit_job_cb[EPIC12_MAX_BANDS])() = { NULL, blit_job1, blit_job2, blit_job3 };
++
++static INT32 blit_cpu_count()
++{
++	return thready_cpu_count();
++}
++
++static void blit_workers_init(INT32 bands)
++{
++	blit_nbands = 1;
++	for (INT32 i = 1; i < bands; i++) {
++		blit_workers[i].init(blit_job_cb[i]);
++		if (!blit_workers[i].is_threaded()) {
++			blit_workers[i].exit();
++			break;
++		}
++		blit_nbands = i + 1;
++	}
++}
++
++static void blit_workers_exit()
++{
++	for (INT32 i = 1; i < blit_nbands; i++) blit_workers[i].exit();
++	blit_nbands = 1;
++}
++
++static void blit_workers_run(INT32 bands)
++{
++	for (INT32 i = 1; i < bands; i++) blit_workers[i].notify();
++	blit_run_job(0);
++	for (INT32 i = 1; i < bands; i++) blit_workers[i].notify_wait();
++}
++
++static void gfx_exec()
++{
++	UINT32 addr = m_gfx_addr_shadowcopy & 0x1fffffff;
++
++	if (blit_nbands <= 1 || !blit_bands_enabled || blit_segs_overflow) {
++		epic12_device_blit_delay += gfx_exec_range(addr, 0xffffffff, 1, BAND_ALL_Y0, BAND_ALL_Y1);
++		return;
++	}
++
++	// band limits: same amount of pixel work in each band
++	const INT32 bands = blit_nbands;
++	INT32 bound[EPIC12_MAX_BANDS + 1];
++	bound[0] = BAND_ALL_Y0;
++	bound[bands] = BAND_ALL_Y1;
++
++	INT64 total = 0, run = 0;
++	for (INT32 y = 0; y < 0x1000; y++) {
++		run += row_cost[y];
++		total += run;
++	}
++
++	if (total == 0) {
++		const INT32 area_y = m_gfx_clip_y_shadowcopy - EP1C_CLIP_MARGIN;
++		const INT32 area_h = 240 + EP1C_CLIP_MARGIN * 2;
++		for (INT32 i = 1; i < bands; i++) bound[i] = area_y + area_h * i / bands;
++	} else {
++		INT64 cum = 0;
++		INT32 next = 1;
++		run = 0;
++		for (INT32 y = 0; y < 0x1000 && next < bands; y++) {
++			run += row_cost[y];
++			cum += run;
++			while (next < bands && cum * bands >= total * next) bound[next++] = y + 1;
+ 		}
++		while (next < bands) bound[next++] = 0x1000;
++	}
++
++	for (INT32 s = 0; s < blit_nsegs; s++)
++	{
++		const blit_seg *seg = &blit_segs[s];
++		const UINT32 end = (s + 1 < blit_nsegs) ? blit_segs[s + 1].addr : 0xffffffff;
++
++		if (seg->addr == end) continue;
++
++		if (seg->serial) {
++			epic12_device_blit_delay += gfx_exec_range(seg->addr, end, seg->clip_screen, BAND_ALL_Y0, BAND_ALL_Y1);
++			continue;
++		}
++
++		for (INT32 i = 0; i < bands; i++) {
++			blit_jobs[i].addr = seg->addr;
++			blit_jobs[i].end = end;
++			blit_jobs[i].clip_screen = seg->clip_screen;
++			blit_jobs[i].y0 = bound[i];
++			blit_jobs[i].y1 = bound[i + 1];
++			blit_jobs[i].delay = 0;
++		}
++
++		blit_workers_run(bands);
++
++		for (INT32 i = 0; i < bands; i++) epic12_device_blit_delay += blit_jobs[i].delay;
+ 	}
+ }
+ 
+diff --git a/src/burn/devices/epic12in.inc b/src/burn/devices/epic12in.inc
+index e54a0a983..6521003e8 100644
+--- a/src/burn/devices/epic12in.inc
++++ b/src/burn/devices/epic12in.inc
+@@ -84,9 +84,8 @@ static const void FUNCNAME(BLIT_PARAMS)
+ // wrong/unsafe slowdown sim
+ 	if (dimy > starty && dimx > startx)
+ 	{
+-		epic12_device_blit_delay += (dimy - starty)*(dimx - startx);
++		clip->delay += (dimy - starty)*(dimx - startx);
+ 
+-		//printf("delay is now %d\n", epic12_device_blit_delay);
+ 	}
+ 
+ #if BLENDED == 1
+@@ -154,6 +153,40 @@ static const void FUNCNAME(BLIT_PARAMS)
+ 
+ 			bigblocks--;
+ 		}
++#endif
++#if REALLY_SIMPLE == 1 && TRANSPARENT == 1 && defined(EPIC12_SIMD)
++		if (V_ROW_OK(FLIPX))
++		{
++			while (bmp + 4 <= end)
++			{
++				const v128 p = V_SRC(FLIPX, gfx2);
++				v128_store(bmp, v128_sel(v_tbit(p), p, v128_load(bmp)));
++				gfx2 += FLIPX ? -4 : 4;
++				bmp += 4;
++			}
++		}
++#endif
++#if REALLY_SIMPLE == 0 && BLENDED == 0 && TINT == 1 && defined(EPIC12_SIMD)
++		// tinted, unblended
++		if (V_ROW_OK(FLIPX))
++		{
++			const v128 k31 = v128_set16(0x1f);
++			const v128 trb = v128_set32(tint_clr->b | (tint_clr->r << 16));
++			const v128 tg = v128_set32(tint_clr->g);
++			while (bmp + 4 <= end)
++			{
++				const v128 p = V_SRC(FLIPX, gfx2);
++				const v128 rb = v128_min16(v_mul31(V_RB(p), trb), k31);
++				const v128 g = v128_min16(v_mul31(V_G(p), tg), k31);
++				v128 o = v128_or(V_PEN(rb, g), v128_and(p, v128_set32(0x20000000)));
++#if TRANSPARENT == 1
++				o = v128_sel(v_tbit(p), o, v128_load(bmp));
++#endif
++				v128_store(bmp, o);
++				gfx2 += FLIPX ? -4 : 4;
++				bmp += 4;
++			}
++		}
+ #endif
+ 		while (bmp<end)
+ 		{
+diff --git a/src/burn/devices/epic12tab.inc b/src/burn/devices/epic12tab.inc
+new file mode 100644
+index 000000000..719196157
+--- /dev/null
++++ b/src/burn/devices/epic12tab.inc
+@@ -0,0 +1,140 @@
++/* blended blitter function using a per (s_mode, d_mode, s_alpha, d_alpha) result table:
++   tab[s * 32 + d] is the blended value of one colour channel */
++
++#if defined(EPIC12_SIMD) && !defined(EPIC12_TAB_SIMD_LOOP)
++#define EPIC12_TAB_SIMD_LOOP(SM, DM) \
++	while (bmp + 4 <= end) { \
++		const v128 p = V_SRC(FLIPX, gfx2); \
++		const v128 d = v128_load(bmp); \
++		v128 srb = V_RB(p), sg = V_G(p); \
++		if (TINT) { \
++			srb = v128_min16(v_mul31(srb, trb), v128_set16(0x1f)); \
++			sg  = v128_min16(v_mul31(sg, tg), v128_set16(0x1f)); \
++		} \
++		v128 o = v128_or(V_PEN(blend_simd(srb, V_RB(d), sa, da, SM, DM), blend_simd(sg, V_G(d), sa, da, SM, DM)), v128_and(p, v128_set32(0x20000000))); \
++		if (TRANSPARENT) o = v128_sel(v_tbit(p), o, d); \
++		v128_store(bmp, o); \
++		gfx2 += FLIPX ? -4 : 4; \
++		bmp += 4; \
++	}
++#endif
++
++static void FUNCNAME(BLIT_PARAMS, const UINT8 *tab, INT32 simd)
++{
++	UINT32* gfx2;
++	int y, yf;
++
++#if FLIPX == 1
++	src_x += (dimx-1);
++#endif
++
++	if (flipy)  {   yf = -1;    src_y += (dimy-1);  }
++	else        {   yf = +1;                        }
++
++	int starty = 0;
++	const int dst_y_end = dst_y_start+dimy;
++
++	if (dst_y_start < clip->min_y)
++		starty = clip->min_y - dst_y_start;
++
++	if (dst_y_end > clip->max_y)
++		dimy -= (dst_y_end-1) - clip->max_y;
++
++#if FLIPX == 1
++	if ((src_x &0x1fff) < ((src_x-(dimx-1))&0x1fff))
++		return;
++#else
++	if ((src_x &0x1fff) > ((src_x+(dimx-1))&0x1fff))
++		return;
++#endif
++
++	int startx = 0;
++	const int dst_x_end = dst_x_start+dimx;
++
++	if (dst_x_start < clip->min_x)
++		startx = clip->min_x - dst_x_start;
++
++	if (dst_x_end > clip->max_x)
++		dimx -= (dst_x_end-1) - clip->max_x;
++
++	if (dimy > starty && dimx > startx)
++	{
++		clip->delay += (dimy - starty)*(dimx - startx);
++	}
++
++#if TINT == 1
++	const UINT8 *tint_r = epic12_device_colrtable[0] + tint_clr->r;
++	const UINT8 *tint_g = epic12_device_colrtable[0] + tint_clr->g;
++	const UINT8 *tint_b = epic12_device_colrtable[0] + tint_clr->b;
++#endif
++
++	for (y = starty; y < dimy; y++)
++	{
++		UINT32 *bmp = m_bitmaps + (dst_y_start + y) * 0x2000 + (dst_x_start+startx);
++
++		const int ysrc_index =  ((src_y + yf * y) & 0x0fff) * 0x2000;
++		gfx2 = gfx + ysrc_index;
++
++#if FLIPX == 1
++		gfx2 += (src_x-startx);
++#else
++		gfx2 += (src_x+startx);
++#endif
++
++		const UINT32* end = bmp+(dimx-startx);
++
++#if defined(EPIC12_SIMD)
++		if (simd && V_ROW_OK(FLIPX))
++		{
++			const INT32 s_mode = (simd - 1) & 7, d_mode = (simd - 1) >> 3;
++			const v128 sa = v128_set16(s_alpha);
++			const v128 da = v128_set16(d_alpha);
++			const v128 trb = v128_set32(tint_clr->b | (tint_clr->r << 16));
++			const v128 tg = v128_set32(tint_clr->g);
++
++			// the most used modes get their own loop
++			if (s_mode == 0 && d_mode == 0)
++				EPIC12_TAB_SIMD_LOOP(0, 0)
++			else if (s_mode == 0 && d_mode == 1)
++				EPIC12_TAB_SIMD_LOOP(0, 1)
++			else
++				EPIC12_TAB_SIMD_LOOP(s_mode, d_mode)
++		}
++#endif
++
++		while (bmp<end)
++		{
++			const UINT32 pen = *gfx2;
++
++#if TRANSPARENT == 1
++			if (pen & 0x20000000)
++			{
++#endif
++				const UINT32 dst = *bmp;
++#if TINT == 1
++				// colrtable rows are 0x40 wide: entry [s][t] is at s * 0x40 + t
++				const UINT32 sr = tint_r[((pen >> 19) & 0x1f) * 0x40];
++				const UINT32 sg = tint_g[((pen >> 11) & 0x1f) * 0x40];
++				const UINT32 sb = tint_b[((pen >>  3) & 0x1f) * 0x40];
++				const UINT32 r = tab[(sr << 5) | ((dst >> 19) & 0x1f)];
++				const UINT32 g = tab[(sg << 5) | ((dst >> 11) & 0x1f)];
++				const UINT32 b = tab[(sb << 5) | ((dst >>  3) & 0x1f)];
++#else
++				const UINT32 r = tab[((pen >> 14) & 0x3e0) | ((dst >> 19) & 0x1f)];
++				const UINT32 g = tab[((pen >>  6) & 0x3e0) | ((dst >> 11) & 0x1f)];
++				const UINT32 b = tab[((pen <<  2) & 0x3e0) | ((dst >>  3) & 0x1f)];
++#endif
++				*bmp = (r << 19) | (g << 11) | (b << 3) | (pen & 0x20000000);
++#if TRANSPARENT == 1
++			}
++#endif
++
++			bmp++;
++#if FLIPX == 1
++			gfx2--;
++#else
++			gfx2++;
++#endif
++		}
++	}
++}
+diff --git a/src/burn/devices/serflash.cpp b/src/burn/devices/serflash.cpp
+index 937f8152c..29f2808ae 100644
+--- a/src/burn/devices/serflash.cpp
++++ b/src/burn/devices/serflash.cpp
+@@ -38,6 +38,11 @@ static UINT32 m_flash_addr;
+ 
+ static UINT8 *m_flash_page_data;
+ 
++// page read busy time (tR), from MAME's nandflash: off unless a driver sets it
++static INT64 (*m_time_cb)() = NULL;
++static INT64 m_read_time = 0;
++static INT64 m_busy_until = -1;
++
+ static void flash_change_state(UINT8 state); // forward
+ 
+ //-------------------------------------------------
+@@ -65,6 +70,7 @@ void serflash_scan(INT32 nAction, INT32 *pnMin)
+ 		SCAN_VAR(m_last_flash_cmd);
+ 
+ 		SCAN_VAR(m_flash_addr);
++		if (m_time_cb) SCAN_VAR(m_busy_until);
+ 
+ 		ScanVar(m_flash_page_data, m_flash_page_size, "FlashPageData");
+ 	}
+@@ -96,6 +102,8 @@ void serflash_init(UINT8 *rom, INT32 length)
+ 
+ void serflash_exit()
+ {
++	m_time_cb = NULL;
++	m_busy_until = -1;
+ 	BurnFree(m_flashwritemap);
+ 	BurnFree(m_flash_page_data);
+ }
+@@ -122,6 +130,7 @@ static void serflash_hard_reset()
+ 
+ void serflash_reset()
+ {
++	m_busy_until = -1;
+ 	m_flash_enab = 0;
+ 	serflash_hard_reset();
+ 
+@@ -241,6 +250,7 @@ void serflash_cmd_write(UINT8 data)
+ 
+ 			case 0xff:  // RESET
+ 				flash_change_state( IDLE );
++				m_busy_until = -1;
+ 				break;
+ 
+ 			default:
+@@ -264,6 +274,10 @@ void serflash_cmd_write(UINT8 data)
+ 					}
+ 					flash_change_state( READ );
+ 
++					if (m_time_cb && m_read_time) {
++						m_busy_until = m_time_cb() + m_read_time;
++					}
++
+ 					//logerror("%08x FLASH: caching page = %04X\n", m_maincpu->pc(), m_flash_row);
+ 				}
+ 				break;
+@@ -421,9 +435,20 @@ UINT8 serflash_io_read()
+ 
+ UINT8 serflash_ready_read()
+ {
++	if (m_time_cb && m_busy_until >= 0 && m_time_cb() < m_busy_until) {
++		return 0;
++	}
++
+ 	return 1;
+ }
+ 
++void serflash_set_read_timing(INT64 (*time_cb)(), INT64 read_time)
++{
++	m_time_cb = time_cb;
++	m_read_time = read_time;
++	if (time_cb == NULL) m_busy_until = -1;
++}
++
+ 
+ 
+ UINT8 serflash_n3d_flash_read(INT32 offset)
+diff --git a/src/burn/devices/serflash.h b/src/burn/devices/serflash.h
+index cf92c663a..6ff05977b 100644
+--- a/src/burn/devices/serflash.h
++++ b/src/burn/devices/serflash.h
+@@ -19,6 +19,8 @@ void serflash_data_write(UINT8 data);
+ void serflash_addr_write(UINT8 data);
+ UINT8 serflash_io_read();
+ UINT8 serflash_ready_read();
++// page read busy time (tR): time_cb returns the current time in any unit, read_time in that unit (NULL: always ready)
++void serflash_set_read_timing(INT64 (*time_cb)(), INT64 read_time);
+ 
+ UINT8 serflash_n3d_flash_read(INT32 offset);
+ void serflash_n3d_flash_cmd_write(INT32 offset, UINT8 data);
+diff --git a/src/burn/devices/thready.h b/src/burn/devices/thready.h
+index 8e02aa3b8..259755a6a 100644
+--- a/src/burn/devices/thready.h
++++ b/src/burn/devices/thready.h
+@@ -12,9 +12,9 @@
+ 
+ #if ((defined _MSC_VER) || (defined WIN32))
+ #ifndef _MSC_VER
+-#define THREADY THREADY_WINDOWS
++#define THREADY THREADY_WINDOWS
+ #else
+-#define THREADY THREADY_WINDOWSVC	// _MSC_VER
++#define THREADY THREADY_WINDOWSVC	// _MSC_VER
+ #endif
+ #if !defined(UNICODE) && defined(BUILD_WIN32)
+ #define UNICODE
+@@ -32,6 +32,8 @@
+ #include <pthread.h>
+ #include <unistd.h>
+ #include <fcntl.h>
++#include <errno.h>
++static inline void thready_sem_wait(sem_t *sem) { while (sem_wait(sem) != 0 && errno == EINTR) { } }
+ #endif
+ 
+ #ifndef THREADY
+@@ -39,6 +41,35 @@
+ #define THREADY THREADY_0THREAD
+ #endif
+ 
++// number of logical processors, for code that wants to spread work over several threads
++static inline INT32 thready_cpu_count()
++{
++#if (THREADY == THREADY_WINDOWS) || (THREADY == THREADY_WINDOWSVC)
++	SYSTEM_INFO info;
++	GetSystemInfo(&info);
++	return (info.dwNumberOfProcessors > 0) ? (INT32)info.dwNumberOfProcessors : 1;
++#elif (THREADY == THREADY_PTHREAD) || (THREADY == THREADY_PTHREADAPL)
++	long n = sysconf(_SC_NPROCESSORS_ONLN);
++	return (n > 0) ? (INT32)n : 1;
++#else
++	return 1;
++#endif
++}
++
++// atomically adds v to *p, returns the previous value: lets threads share out work
++static inline INT32 thready_fetch_add(volatile INT32 *p, INT32 v)
++{
++#if (THREADY == THREADY_WINDOWS) || (THREADY == THREADY_WINDOWSVC)
++	return (INT32)InterlockedExchangeAdd((volatile LONG*)p, (LONG)v);
++#elif (THREADY == THREADY_PTHREAD) || (THREADY == THREADY_PTHREADAPL)
++	return __sync_fetch_and_add(p, v);
++#else
++	INT32 r = *p;
++	*p += v;
++	return r;
++#endif
++}
++
+ #if (THREADY == THREADY_WINDOWS)
+ static long unsigned int __stdcall ThreadyProc(void*);
+ 
+@@ -76,7 +107,7 @@ struct threadystruct
+ 
+ 		our_event = CreateEvent(NULL, FALSE, FALSE, NULL);
+ 		wait_event = CreateEvent(NULL, FALSE, FALSE, NULL);
+-		our_thread = CreateThread(NULL, 0, ThreadyProc, NULL, 0, &our_threadid);
++		our_thread = CreateThread(NULL, 0, ThreadyProc, this, 0, &our_threadid);
+ 
+ #if 0
+ 		SetThreadIdealProcessor(our_thread, thready_proc);
+@@ -117,6 +148,10 @@ struct threadystruct
+ 		ok_to_thread = value;
+ 	}
+ 
++	// notify() really runs the callback on the thread (else it runs it straight away)
++	INT32 is_threaded() {
++		return thready_ok && ok_to_thread && startup_frame <= 0;
++	}
+ 	void notify() {
+ 		if (startup_frame > 0) {
+ 			// run in synchronous mode for startup_frame frames
+@@ -140,26 +175,29 @@ struct threadystruct
+ 	}
+ };
+ 
++#ifndef THREADY_NO_GLOBAL
+ static threadystruct thready;
++#endif
+ 
+-static long unsigned int __stdcall ThreadyProc(void*) {
++static long unsigned int __stdcall ThreadyProc(void *param) {
++	threadystruct *t = (threadystruct*)param;
+ 	do {
+-		DWORD dwWaitResult = WaitForSingleObject(thready.our_event, INFINITE);
++		DWORD dwWaitResult = WaitForSingleObject(t->our_event, INFINITE);
+ 
+-		if (dwWaitResult == WAIT_OBJECT_0 && thready.end_thread == 0) {
++		if (dwWaitResult == WAIT_OBJECT_0 && t->end_thread == 0) {
+ #if THREADY_CHECK_CB_TIME
+ 			time_t begin_time = clock();
+ #endif
+-			thready.our_callback();
++			t->our_callback();
+ #if THREADY_CHECK_CB_TIME
+ 			time_t end_time = clock();
+ 			double duration = (double)(end_time - begin_time) / CLOCKS_PER_SEC;
+ 			bprintf(0, _T("thready: callback took %2.3f seconds\n"), duration);
+ #endif
+-			SetEvent(thready.wait_event);
++			SetEvent(t->wait_event);
+ 		} else {
+-			SetEvent(thready.wait_event);
+-			thready.end_thread |= 0x100;
++			SetEvent(t->wait_event);
++			t->end_thread |= 0x100;
+ 			//bprintf(0, _T("Thready: thread-event thread ending..\n"));
+ 			return 0;
+ 		}
+@@ -171,142 +209,245 @@ static long unsigned int __stdcall ThreadyProc(void*) {
+ 
+ 
+ #if (THREADY == THREADY_WINDOWSVC)
++#include <atomic>
+ static long unsigned int __stdcall ThreadyProc(void*);
+-/*
+-	Because these two variables (our_event / wait_event) are not properly synchronized, the thread locks upand is hung indefinitely.
+-	The vc compiler doesn't seem to be able to automatically add/unlock static variables of classes in threads when handling them,
+-	as the gcc compiler does, thus ensuring the security of data in threads.
+-*/
+-static HANDLE our_event;
+-static HANDLE wait_event;
+-static INT32 end_thread;
+-static void (*our_callback)();
+ 
+ struct threadystruct
+ {
+-	INT32 thready_ok;
+-	INT32 ok_to_thread;
+-	INT32 ok_to_wait;
+-	HANDLE our_thread;
+-	DWORD our_threadid;
+-	INT32 startup_frame;
++private:
++	// Atomic variables for thread-safe state management
++	std::atomic<INT32> thready_ok{ 0 };
++	std::atomic<INT32> ok_to_thread{ 0 };
++	std::atomic<INT32> ok_to_wait{ 0 };
++	std::atomic<INT32> end_thread{ 0 };
++	std::atomic<INT32> init_complete{ 0 };
++
++	// Windows kernel objects for thread and synchronization
++	HANDLE our_thread{ nullptr };
++	HANDLE our_event{ nullptr };
++	HANDLE wait_event{ nullptr };
++	DWORD  our_threadid{ 0 };
++
++	// Thread-safe callback function pointer
++	std::atomic<void(*)()> our_callback{ nullptr };
++
++	// Frame counter for synchronous startup phase
++	INT32 startup_frame{ 0 };
++
++	// Check if the component is fully initialized and valid
++	bool is_fully_initialized() const {
++		return (0 != init_complete.load(std::memory_order_acquire) && nullptr != our_event && nullptr != wait_event && nullptr != our_thread);
++	}
++
++	// Allow the thread procedure to access private members
++	friend long unsigned int __stdcall ThreadyProc(void*);
++
++public:
++	// Default constructor
++	threadystruct() = default;
++
++	// Initialize the thread system with a user callback
++	void init(void(*thread_callback)()) {
++		// If already initialized, attempt safe cleanup before reinitializing
++		if (thready_ok.load(std::memory_order_acquire)) {
++			end_thread.store(1, std::memory_order_release);
++			if (our_event)
++				SetEvent(our_event);
++			if (our_thread)
++				WaitForSingleObject(our_thread, 200);	// Short wait for safe thread exit
++		}
+ 
+-	void init(void (*thread_callback)()) {
+-		thready_ok = 0;
+-		ok_to_thread = 0;
+-		ok_to_wait = 0;
++		// Reset all states to initial values
++		thready_ok.store(   0, std::memory_order_relaxed);
++		ok_to_thread.store( 0, std::memory_order_relaxed);
++		ok_to_wait.store(   0, std::memory_order_relaxed);
++		end_thread.store(   0, std::memory_order_relaxed);
++		init_complete.store(0, std::memory_order_relaxed);
+ 		startup_frame = 0;
+ 
+-		our_callback = thread_callback;
++		// Store the user callback atomically
++		our_callback.store(thread_callback, std::memory_order_relaxed);
+ 
+-#if 0
+-		SYSTEM_INFO info;
+-		GetSystemInfo(&info);
+-		INT32 maxproc = (info.dwNumberOfProcessors > 4) ? 4 : info.dwNumberOfProcessors;
+-		INT32 thready_proc = rand() % maxproc;
+-#endif
++		// Create auto-reset events for task signaling
++		our_event  = CreateEvent(nullptr, FALSE, FALSE, nullptr);
++		wait_event = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+ 
+-		//bprintf(0, _T("Thready: processors available: %d, blitter processor: %d\n"), info.dwNumberOfProcessors, thready_proc);
++		if (!our_event || !wait_event) {
++			if (our_event)
++				CloseHandle(our_event);
++			if (wait_event)
++				CloseHandle(wait_event);
++			our_event = wait_event = nullptr;
++			return;
++		}
+ 
+-		end_thread = 0; // good to go!
++		// Create thread in suspended state to avoid race conditions during init
++		our_thread = CreateThread(nullptr, 0, ThreadyProc, this, CREATE_SUSPENDED, &our_threadid);
+ 
+-		our_event	= CreateEvent(NULL, FALSE, FALSE, NULL);
+-		wait_event	= CreateEvent(NULL, FALSE, FALSE, NULL);
+-		our_thread	= CreateThread(NULL, 0, ThreadyProc, NULL, 0, &our_threadid);
+-		// bprintf(0, _T("Init: our_event: %d, wait_event: %d\n"), our_event, wait_event);
++		if (!our_thread) {
++			CloseHandle(our_event);
++			CloseHandle(wait_event);
++			our_event = wait_event = nullptr;
++			return;
++		}
+ 
+-#if 0
+-		SetThreadIdealProcessor(our_thread, thready_proc);
+-#endif
++		// Memory barrier to ensure all writes are visible to the worker thread
++		std::atomic_thread_fence(std::memory_order_release);
+ 
+-		if (our_event && wait_event && our_thread) {
+-			//bprintf(0, _T("Thready: we're gonna git 'r dun!\n"));
+-			CloseHandle(our_thread); // After that, no operation of this handle is required.
++		// Mark initialization complete and start the thread
++		init_complete.store(1, std::memory_order_release);
++		ResumeThread(our_thread);
+ 
+-			thready_ok = 1;
+-			ok_to_thread = 1;
+-		} else {
+-			//bprintf(0, _T("Thready: failure to create thread!\n"));
++		if (is_fully_initialized()) {
++			thready_ok.store(  1, std::memory_order_release);
++			ok_to_thread.store(1, std::memory_order_release);
+ 		}
+ 	}
+ 
++	// Safely shut down the thread and release all resources
+ 	void exit() {
+-		if (thready_ok) {
+-			if (0x0101 != end_thread) {
+-				end_thread = 1;
+-				SetEvent(our_event);
+-			} else {																// ThreadyProc has returned 0
+-				if (INVALID_HANDLE_VALUE != our_event) CloseHandle(our_event);		// Close it before it becomes an invalid handle.
+-				if (INVALID_HANDLE_VALUE != wait_event) CloseHandle(wait_event);	// Id.
+-			}
+-			do {
+-				Sleep(42);					// let thread realize it's time to die
+-			} while (~end_thread & 0x100);
+-			thready_ok = 0;
++		INT32 ok = thready_ok.load(std::memory_order_acquire);
++		if (!ok)
++			return;
++
++		// Signal thread to exit
++		end_thread.store(1, std::memory_order_release);
++
++		// Wake up the thread to process the exit signal
++		if (our_event)
++			SetEvent(our_event);
++
++		// Wait for thread to exit with timeout to prevent hanging
++		if (our_thread) {
++			const DWORD timeout_ms = 5000;
++			DWORD wait_result = WaitForSingleObject(our_thread, timeout_ms);
++
++			if (WAIT_TIMEOUT == wait_result)
++				TerminateThread(our_thread, 0);			// Last-resort termination
++
++			CloseHandle(our_thread);
++			our_thread = nullptr;
++		}
++
++		// Release event handles
++		if (our_event) {
++			CloseHandle(our_event);
++			our_event = nullptr;
++		}
++		if (wait_event) {
++			CloseHandle(wait_event);
++			wait_event = nullptr;
+ 		}
++
++		// Reset state flags
++		thready_ok.store(   0, std::memory_order_release);
++		init_complete.store(0, std::memory_order_release);
+ 	}
+ 
++	// Serialization helper for state saving
+ 	void scan() {
+ 		SCAN_VAR(startup_frame);
+ 	}
+ 
+-	void reset() { // only call this if using for epic12
++	// Reset the startup frame counter
++	void reset() {
+ 		startup_frame = STARTUP_FRAMES;
+ 	}
+ 
+-	void set_threading(INT32 value)	{
+-		ok_to_thread = value;
++	// Enable or disable threaded execution mode
++	void set_threading(INT32 value) {
++		ok_to_thread.store(value ? 1 : 0, std::memory_order_release);
++	}
++
++	// Notify the worker thread to execute the callback
++	// notify() really runs the callback on the thread (else it runs it straight away)
++	INT32 is_threaded() {
++		return thready_ok.load(std::memory_order_acquire) && ok_to_thread.load(std::memory_order_acquire) && our_event && startup_frame <= 0;
+ 	}
+ 
+ 	void notify() {
+ 		if (startup_frame > 0) {
+-			// run in synchronous mode for startup_frame frames
+ 			startup_frame--;
+-			our_callback();
++			void(*cb)() = our_callback.load(std::memory_order_acquire);
++			if (cb)
++				cb();
+ 			return;
+ 		}
+-		if (thready_ok && ok_to_thread) {
++
++		if (thready_ok.load(std::memory_order_acquire) && ok_to_thread.load(std::memory_order_acquire) && our_event) {
+ 			SetEvent(our_event);
+-			ok_to_wait = 1;
++			ok_to_wait.store(1, std::memory_order_release);
+ 		} else {
+-			// fallback to single-threaded mode
+-			our_callback();
++			void(*cb)() = our_callback.load(std::memory_order_acquire);
++			if (cb)
++				cb();
+ 		}
+ 	}
++
++	// Wait until the worker thread completes the current task
+ 	void notify_wait() {
+-		if (ok_to_thread && ok_to_wait) {
++		if (ok_to_wait.load(std::memory_order_acquire) && wait_event) {
+ 			WaitForSingleObject(wait_event, INFINITE);
+-			ok_to_wait = 0;
++			ok_to_wait.store(0, std::memory_order_release);
+ 		}
+ 	}
++
++	// Destructor ensures safe cleanup
++	~threadystruct() {
++		exit();
++	}
++
++	// Disable copy and move to prevent handle duplication and undefined behavior
++	threadystruct(const threadystruct&)            = delete;
++	threadystruct& operator=(const threadystruct&) = delete;
++	threadystruct(threadystruct&&)                 = delete;
++	threadystruct& operator=(threadystruct&&)      = delete;
+ };
+ 
++// Global singleton instance
++#ifndef THREADY_NO_GLOBAL
+ static threadystruct thready;
++#endif
++
++// Main worker thread procedure
++static long unsigned int __stdcall ThreadyProc(void* param) {
++	threadystruct* pThready = static_cast<threadystruct*>(param);
++	if (!pThready)
++		return 0;
++
++	// Wait until initialization is fully complete
++	while (!pThready->init_complete)
++		Sleep(1);
+ 
+-static long unsigned int __stdcall ThreadyProc(void*) {
+ 	do {
+-		// bprintf(0, _T("Proc: our_event: %d, wait_event: %d\n"), our_event, wait_event);
+-		if ((WAIT_OBJECT_0 == WaitForSingleObject(our_event, INFINITE)) && (end_thread == 0)) {
+-#if THREADY_CHECK_CB_TIME
+-			time_t begin_time = clock();
+-#endif
+-			our_callback();
+-#if THREADY_CHECK_CB_TIME
+-			time_t end_time = clock();
+-			double duration = (double)(end_time - begin_time) / CLOCKS_PER_SEC;
+-			bprintf(0, _T("thready: callback took %2.3f seconds\n"), duration);
+-#endif
+-			SetEvent(wait_event);
+-		} else {
+-			SetEvent(wait_event);
+-			end_thread |= 0x100;
+-			//bprintf(0, _T("Thready: thread-event thread ending..\n"));
+-			return 0;
+-		}
+-	} while (1);
++		// Defensive check: exit immediately if shutdown is requested
++		if (0 != pThready->end_thread)
++			break;
++
++		// Wait indefinitely for a task signal (0% CPU idle)
++		DWORD dwWaitResult = WaitForSingleObject(pThready->our_event, INFINITE);
++
++		if (WAIT_OBJECT_0 == dwWaitResult && 0 == pThready->end_thread) {
++			// Execute the user callback safely
++			void(*cb)() = pThready->our_callback.load(std::memory_order_acquire);
++			if (cb)
++				cb();
++
++			// Signal task completion
++			if (pThready->wait_event)
++				SetEvent(pThready->wait_event);
++		} else
++			// Exit on signal or error
++			break;
++	} while (true);
++
++	// Ensure no waiting thread is left blocked
++	if (pThready->wait_event)
++		SetEvent(pThready->wait_event);
+ 
+ 	return 0;
+ }
++
+ #endif // THREADY_WINDOWSVC
+ 
+ 
+@@ -333,9 +474,9 @@ struct threadystruct
+ 
+ 		our_callback = thread_callback;
+ 
+-		INT32 our_thread_rv = pthread_create(&our_thread, NULL, ThreadyProc, NULL);
+ 		INT32 our_event_rv = sem_init(&our_event, 0, 0);
+ 		INT32 wait_event_rv = sem_init(&wait_event, 0, 0);
++		INT32 our_thread_rv = (our_event_rv == 0 && wait_event_rv == 0) ? pthread_create(&our_thread, NULL, ThreadyProc, this) : -1;
+ 
+ 		if (our_thread_rv == 0 && wait_event_rv == 0 && our_event_rv == 0) {
+ 			bprintf(0, _T("Thready: we're gonna git 'r dun!\n"));
+@@ -374,6 +515,10 @@ struct threadystruct
+ 		ok_to_thread = value;
+ 	}
+ 
++	// notify() really runs the callback on the thread (else it runs it straight away)
++	INT32 is_threaded() {
++		return thready_ok && ok_to_thread && startup_frame <= 0;
++	}
+ 	void notify() {
+ 		if (startup_frame > 0) {
+ 			// run in synchronous mode for startup_frame frames
+@@ -391,24 +536,27 @@ struct threadystruct
+ 	}
+ 	void notify_wait() {
+ 		if (ok_to_wait) {
+-			sem_wait(&wait_event);
++			thready_sem_wait(&wait_event);
+ 			ok_to_wait = 0;
+ 		}
+ 	}
+ };
+ 
++#ifndef THREADY_NO_GLOBAL
+ static threadystruct thready;
++#endif
+ 
+-static void *ThreadyProc(void*) {
++static void *ThreadyProc(void *param) {
++	threadystruct *t = (threadystruct*)param;
+ 	do {
+-		sem_wait(&thready.our_event);
++		thready_sem_wait(&t->our_event);
+ 
+-		if (thready.end_thread == 0) {
+-			thready.our_callback();
+-			sem_post(&thready.wait_event);
++		if (t->end_thread == 0) {
++			t->our_callback();
++			sem_post(&t->wait_event);
+ 		} else {
+-			sem_post(&thready.wait_event);
+-			thready.end_thread |= 0x100;
++			sem_post(&t->wait_event);
++			t->end_thread |= 0x100;
+ 			bprintf(0, _T("Thready: thread-event thread ending..\n"));
+ 			return 0;
+ 		}
+@@ -436,6 +584,13 @@ struct threadystruct
+ 	char our_event_str[40];
+ 	char wait_event_str[40];
+ 
++	static sem_t *open_sem(const char *name) {
++		sem_unlink(name); // a possible leftover of the same name
++		sem_t *sem = sem_open(name, O_CREAT | O_EXCL, 0600, 0);
++		if (sem != SEM_FAILED) sem_unlink(name); // remove unneeded name
++		return sem;
++	}
++
+ 	void init(void (*thread_callback)()) {
+ 		thready_ok = 0;
+ 		ok_to_thread = 0;
+@@ -444,13 +599,14 @@ struct threadystruct
+ 
+ 		our_callback = thread_callback;
+ 
+-		INT32 our_thread_rv = pthread_create(&our_thread, NULL, ThreadyProc, NULL);
++		// keep names unique using PID and 'this' address
++		sprintf(our_event_str, "/fbt%x.%lx.o", (UINT32)getpid(), (unsigned long)(size_t)this);
++		sprintf(wait_event_str, "/fbt%x.%lx.w", (UINT32)getpid(), (unsigned long)(size_t)this);
+ 
+-		sprintf(our_event_str, "/fbn_our_event%x", getpid());
+-		sprintf(wait_event_str, "/fbn_wait_event%x", getpid());
++		INT32 our_event_rv = ((our_event = open_sem(our_event_str)) == SEM_FAILED) ? -1 : 0;
++		INT32 wait_event_rv = ((wait_event = open_sem(wait_event_str)) == SEM_FAILED) ? -1 : 0;
+ 
+-		INT32 our_event_rv = ((our_event = sem_open(our_event_str, O_CREAT, 0644, 1)) == SEM_FAILED) ? -1 : 0;
+-		INT32 wait_event_rv = ((wait_event = sem_open(wait_event_str, O_CREAT, 0644, 1)) == SEM_FAILED) ? -1 : 0;
++		INT32 our_thread_rv = (our_event_rv == 0 && wait_event_rv == 0) ? pthread_create(&our_thread, NULL, ThreadyProc, this) : -1;
+ 
+ 		if (our_thread_rv == 0 && wait_event_rv == 0 && our_event_rv == 0) {
+ 			bprintf(0, _T("Thready: we're gonna git 'r dun!\n"));
+@@ -472,9 +628,7 @@ struct threadystruct
+ 			pthread_join(our_thread, NULL);
+ 
+ 			sem_close(our_event);
+-			sem_unlink(our_event_str);
+ 			sem_close(wait_event);
+-			sem_unlink(wait_event_str);
+ 
+ 			thready_ok = 0;
+ 		}
+@@ -493,6 +647,10 @@ struct threadystruct
+ 		ok_to_thread = value;
+ 	}
+ 
++	// notify() really runs the callback on the thread (else it runs it straight away)
++	INT32 is_threaded() {
++		return thready_ok && ok_to_thread && startup_frame <= 0;
++	}
+ 	void notify() {
+ 		if (startup_frame > 0) {
+ 			// run in synchronous mode for startup_frame frames
+@@ -510,24 +668,27 @@ struct threadystruct
+ 	}
+ 	void notify_wait() {
+ 		if (ok_to_wait) {
+-			sem_wait(wait_event);
++			thready_sem_wait(wait_event);
+ 			ok_to_wait = 0;
+ 		}
+ 	}
+ };
+ 
++#ifndef THREADY_NO_GLOBAL
+ static threadystruct thready;
++#endif
+ 
+-static void *ThreadyProc(void*) {
++static void *ThreadyProc(void *param) {
++	threadystruct *t = (threadystruct*)param;
+ 	do {
+-		sem_wait(thready.our_event);
++		thready_sem_wait(t->our_event);
+ 
+-		if (thready.end_thread == 0) {
+-			thready.our_callback();
+-			sem_post(thready.wait_event);
++		if (t->end_thread == 0) {
++			t->our_callback();
++			sem_post(t->wait_event);
+ 		} else {
+-			sem_post(thready.wait_event);
+-			thready.end_thread |= 0x100;
++			sem_post(t->wait_event);
++			t->end_thread |= 0x100;
+ 			bprintf(0, _T("Thready: thread-event thread ending..\n"));
+ 			return 0;
+ 		}
+@@ -565,6 +726,9 @@ struct threadystruct
+ 			bprintf(0, _T("Thready: we can't thread on this platform yet.\n"));
+ 	}
+ 
++	INT32 is_threaded() {
++		return 0;
++	}
+ 	void notify() {
+ 		// fallback to single-threaded mode
+ 		our_callback();
+@@ -573,5 +737,7 @@ struct threadystruct
+ 	}
+ };
+ 
++#ifndef THREADY_NO_GLOBAL
+ static threadystruct thready;
++#endif
+ #endif // THREADY_0THREAD
+diff --git a/src/burn/drv/cave/d_cv1k.cpp b/src/burn/drv/cave/d_cv1k.cpp
+index c009baea5..c9136076d 100644
+--- a/src/burn/drv/cave/d_cv1k.cpp
++++ b/src/burn/drv/cave/d_cv1k.cpp
+@@ -79,19 +79,27 @@ static struct BurnInputInfo Cv1kInputList[] = {
+ 
+ STDINPUTINFO(Cv1k)
+ 
++// shown only when "Blitter Timing" is "Antiquity"
++#define BLITTER_DELAY_DIP(val, name) \
++	{0x02, 0x02, 0x1f, val , name				}, \
++	{0x02, 0x00, 0x20, 0x20, NULL				},
++
+ static struct BurnDIPInfo DefaultDIPList[]=
+ {
+ 	{0   , 0xfe, 0   ,    2, "Thread Blitter"	},
+ 	{0x01, 0x01, 0x01, 0x00, "Off"				},
+ 	{0x01, 0x01, 0x01, 0x01, "On"				},
+ 
+-	{0   , 0xfe, 0   ,    2, "Speed Hacks"		},
+-	{0x01, 0x01, 0x02, 0x00, "Off"				},
+-	{0x01, 0x01, 0x02, 0x02, "On"				},
+-
++	// only with Thread Blitter on
+ 	{0   , 0xfe, 0   ,    2, "Thread Sync"		},
+-	{0x01, 0x01, 0x04, 0x00, "Before Exec"		},
+-	{0x01, 0x01, 0x04, 0x04, "Before Draw"		},
++	{0x01, 0x02, 0x04, 0x00, "Before Exec"		},
++	{0x01, 0x00, 0x01, 0x01, NULL				},
++	{0x01, 0x02, 0x04, 0x04, "Before Draw"		},
++	{0x01, 0x00, 0x01, 0x01, NULL				},
++
++	{0   , 0xfe, 0   ,    2, "SH7709S Timing"	},
++	{0x01, 0x01, 0x08, 0x00, "Off"				},
++	{0x01, 0x01, 0x08, 0x08, "On"				},
+ 
+ 	{0   , 0xfe, 0   ,    2, "Blitter Timing"	},
+ 	{0x02, 0x01, 0x20, 0x00, "Accurate (Buffis)"},
+@@ -106,38 +114,38 @@ static struct BurnDIPInfo DefaultDIPList[]=
+ 	{0x02, 0x01, 0x80, 0x00, "On"				},
+ 
+ 	{0   , 0xfe, 0   , 0x20, "Blitter Delay"	},
+-	{0x02, 0x01, 0x1f, 0x00, "Off"				},
+-	{0x02, 0x01, 0x1f, 0x01, "50"				},
+-	{0x02, 0x01, 0x1f, 0x02, "51"				},
+-	{0x02, 0x01, 0x1f, 0x03, "52"				},
+-	{0x02, 0x01, 0x1f, 0x04, "53"				},
+-	{0x02, 0x01, 0x1f, 0x05, "54"				},
+-	{0x02, 0x01, 0x1f, 0x06, "55"				},
+-	{0x02, 0x01, 0x1f, 0x07, "56"				},
+-	{0x02, 0x01, 0x1f, 0x08, "57"				},
+-	{0x02, 0x01, 0x1f, 0x09, "58"				},
+-	{0x02, 0x01, 0x1f, 0x0a, "59"				},
+-	{0x02, 0x01, 0x1f, 0x0b, "60"				},
+-	{0x02, 0x01, 0x1f, 0x0c, "61"				},
+-	{0x02, 0x01, 0x1f, 0x0d, "62"				},
+-	{0x02, 0x01, 0x1f, 0x0e, "63"				},
+-	{0x02, 0x01, 0x1f, 0x0f, "64"				},
+-	{0x02, 0x01, 0x1f, 0x10, "65"				},
+-	{0x02, 0x01, 0x1f, 0x11, "66"				},
+-	{0x02, 0x01, 0x1f, 0x12, "67"				},
+-	{0x02, 0x01, 0x1f, 0x13, "68"				},
+-	{0x02, 0x01, 0x1f, 0x14, "69"				},
+-	{0x02, 0x01, 0x1f, 0x15, "70"				},
+-	{0x02, 0x01, 0x1f, 0x16, "71"				},
+-	{0x02, 0x01, 0x1f, 0x17, "72"				},
+-	{0x02, 0x01, 0x1f, 0x18, "73"				},
+-	{0x02, 0x01, 0x1f, 0x19, "74"				},
+-	{0x02, 0x01, 0x1f, 0x1a, "75"				},
+-	{0x02, 0x01, 0x1f, 0x1b, "76"				},
+-	{0x02, 0x01, 0x1f, 0x1c, "77"				},
+-	{0x02, 0x01, 0x1f, 0x1d, "78"				},
+-	{0x02, 0x01, 0x1f, 0x1e, "79"				},
+-	{0x02, 0x01, 0x1f, 0x1f, "80"				},
++	BLITTER_DELAY_DIP(0x00, "Off")
++	BLITTER_DELAY_DIP(0x01, "50")
++	BLITTER_DELAY_DIP(0x02, "51")
++	BLITTER_DELAY_DIP(0x03, "52")
++	BLITTER_DELAY_DIP(0x04, "53")
++	BLITTER_DELAY_DIP(0x05, "54")
++	BLITTER_DELAY_DIP(0x06, "55")
++	BLITTER_DELAY_DIP(0x07, "56")
++	BLITTER_DELAY_DIP(0x08, "57")
++	BLITTER_DELAY_DIP(0x09, "58")
++	BLITTER_DELAY_DIP(0x0a, "59")
++	BLITTER_DELAY_DIP(0x0b, "60")
++	BLITTER_DELAY_DIP(0x0c, "61")
++	BLITTER_DELAY_DIP(0x0d, "62")
++	BLITTER_DELAY_DIP(0x0e, "63")
++	BLITTER_DELAY_DIP(0x0f, "64")
++	BLITTER_DELAY_DIP(0x10, "65")
++	BLITTER_DELAY_DIP(0x11, "66")
++	BLITTER_DELAY_DIP(0x12, "67")
++	BLITTER_DELAY_DIP(0x13, "68")
++	BLITTER_DELAY_DIP(0x14, "69")
++	BLITTER_DELAY_DIP(0x15, "70")
++	BLITTER_DELAY_DIP(0x16, "71")
++	BLITTER_DELAY_DIP(0x17, "72")
++	BLITTER_DELAY_DIP(0x18, "73")
++	BLITTER_DELAY_DIP(0x19, "74")
++	BLITTER_DELAY_DIP(0x1a, "75")
++	BLITTER_DELAY_DIP(0x1b, "76")
++	BLITTER_DELAY_DIP(0x1c, "77")
++	BLITTER_DELAY_DIP(0x1d, "78")
++	BLITTER_DELAY_DIP(0x1e, "79")
++	BLITTER_DELAY_DIP(0x1f, "80")
+ 
+ 	{0   , 0xfe, 0   ,   10, "el_rika's CPU Rate tenth-percent adjust"},
+ 	{0x03, 0x01, 0x0f, 0x00, ".0"				},
+@@ -156,7 +164,7 @@ static struct BurnDIPInfo Cv1kDIPList[]=
+ {
+ 	DIP_OFFSET(0x18)
+ 	{0x00, 0xff, 0xff, 0x00, NULL				},
+-	{0x01, 0xff, 0xff, 0x07, NULL				},
++	{0x01, 0xff, 0xff, 0x05, NULL				},
+ 	{0x02, 0xff, 0xff, 0x00, NULL				},
+ 	{0x03, 0xff, 0xff, 0x00, NULL				},
+ 
+@@ -181,7 +189,7 @@ static struct BurnDIPInfo Cv1ksDIPList[]=
+ {
+ 	DIP_OFFSET(0x18)
+ 	{0x00, 0xff, 0xff, 0x00, NULL				},
+-	{0x01, 0xff, 0xff, 0x07, NULL				},
++	{0x01, 0xff, 0xff, 0x05, NULL				},
+ 	{0x02, 0xff, 0xff, 0x00, NULL				},
+ 	{0x03, 0xff, 0xff, 0x00, NULL				},
+ 
+@@ -197,9 +205,16 @@ static struct BurnDIPInfo Cv1ksDIPList[]=
+ STDDIPINFOEXT(Cv1k, Cv1k, Default)
+ STDDIPINFOEXT(Cv1ks, Cv1ks, Default)
+ 
++// devices are accessed through the uncached region, they pay the bus timing (as in MAME)
++static inline void device_access(UINT32 offset, INT32 write)
++{
++	Sh3UpdateAccessCycles(0xa0000000 | offset, write);
++}
++
+ static void __fastcall main_write_long(UINT32 offset, UINT32 data)
+ {
+ 	if ((offset & 0xffffff80) == 0x18000000) { // 0x18000000 - 0x18000057
++		device_access(offset, 1);
+ 		epic12_blitter_write(offset & 0xff, data);
+ 		return;
+ 	}
+@@ -213,10 +228,15 @@ static void __fastcall main_write_word(UINT32 offset, UINT16 data)
+ static void __fastcall main_write_byte(UINT32 offset, UINT8 data)
+ {
+ 	if ((offset & 0xffffff80) == 0x18000000) {
++		device_access(offset, 1);
+ 		epic12_blitter_write(offset & 0xff, data);
+ 		return;
+ 	}
+ 
++	switch (offset & ~7) {
++		case 0x10000000: case 0x10400000: case 0x10c00000: device_access(offset, 1); break;
++	}
++
+ 	switch (offset) {
+ 		case 0x10000000: serflash_data_write(data); return;
+ 		case 0x10000001: serflash_cmd_write(data); return;
+@@ -244,6 +264,7 @@ static void __fastcall main_write_byte(UINT32 offset, UINT8 data)
+ static UINT32 __fastcall main_read_long(UINT32 offset)
+ {
+ 	if ((offset & 0xffffff80) == 0x18000000) {
++		device_access(offset, 0);
+ 		return epic12_blitter_read(offset & 0xff);
+ 	}
+ 
+@@ -254,6 +275,7 @@ static UINT32 __fastcall main_read_long(UINT32 offset)
+ static UINT16 __fastcall main_read_word(UINT32 offset)
+ {
+ 	if ((offset & 0xffffff80) == 0x18000000) {
++		device_access(offset, 0);
+ 		return epic12_blitter_read(offset & 0xff);
+ 	}
+ 
+@@ -264,9 +286,14 @@ static UINT16 __fastcall main_read_word(UINT32 offset)
+ static UINT8 __fastcall main_read_byte(UINT32 offset)
+ {
+ 	if ((offset & 0xffffff80) == 0x18000000) {
++		device_access(offset, 0);
+ 		return epic12_blitter_read(offset & 0xff);
+ 	}
+ 
++	switch (offset & ~7) {
++		case 0x10000000: case 0x10c00000: device_access(offset, 0); break;
++	}
++
+ 	switch (offset) {
+ 		case 0x10000000: return serflash_io_read();
+ 		case 0x10000001: case 0x10000002: case 0x10000003:
+@@ -287,7 +314,7 @@ static UINT32 __fastcall main_read_port(UINT32 offset)
+ 	switch (offset & ~7) {
+ 		case SH3_PORT_C: return DrvInputs[0];
+ 		case SH3_PORT_D: return DrvInputs[1];
+-		case SH3_PORT_E: return 0xdf | 0x20; // flash ready
++		case SH3_PORT_E: return 0xdf | (serflash_ready_read() ? 0x20 : 0x00); // flash ready
+ 		case SH3_PORT_F: return DrvInputs[2];
+ 		case SH3_PORT_L: return DrvInputs[3];
+ 		case SH3_PORT_J: return 0xff; // blitter(?)
+@@ -359,6 +386,21 @@ static void speedhack_set(UINT32 ram, UINT32 pc)
+ 	Sh3SetReadLongHandler (1, speedhack_read_long);
+ }
+ 
++// cpu time that keeps counting across frames (Sh3TotalCycles() restarts every frame)
++static INT64 flash_cycle_base;
++
++static INT64 flash_time()
++{
++	return flash_cycle_base + Sh3TotalCycles();
++}
++
++// MAME's slowdown model: cpu cache / bus timing and the flash page read time (25us)
++static void timing_set()
++{
++	Sh3SetCacheTiming(DrvDips[1] & 8);
++	serflash_set_read_timing((DrvDips[1] & 8) ? flash_time : NULL, (INT64)DriverClock * 25 / 1000000);
++}
++
+ static INT32 DrvDoReset()
+ {
+ 	memset (AllRam, 0, RamEnd - AllRam);
+@@ -373,6 +415,7 @@ static INT32 DrvDoReset()
+ 	ymz770_reset();
+ 
+ 	nExtraCycles[0] = 0;
++	flash_cycle_base = 0;
+ 
+ 	nPrevBurnCPUSpeedAdjust = -1;
+ 	nPrevCPUTenth = 0xff;
+@@ -577,7 +620,7 @@ static INT32 DrvFrame()
+ 		epic12_set_blitterdelay_method(DrvDips[2] & 0x20);
+ 		epic12_set_blitterdelay((delay) ? ((delay - 1) + 50) : 0, speedhack_burn);
+ 		epic12_set_blitterthreading(DrvDips[1] & 1);
+-		Sh3SetTimerGranularity(DrvDips[1] & 2);
++		timing_set();
+ 
+ 		// test stuff for el_rika
+ 		epic12_set_blitter_clipping_margin(!(DrvDips[2] & 0x40));
+@@ -601,6 +644,7 @@ static INT32 DrvFrame()
+ 		hold_coin.checklow(1, DrvInputs[0], 1<<3, 2);
+ 	}
+ 
++	flash_cycle_base += Sh3TotalCycles();
+ 	Sh3NewFrame();
+ 
+ 	INT32 nInterleave = 240;
+@@ -643,6 +687,8 @@ static INT32 DrvScan(INT32 nAction, INT32 *pnMin)
+ 		*pnMin = 0x029704;
+ 	}
+ 
++	timing_set(); // decides what a state holds
++
+ 	if (nAction & ACB_VOLATILE) {
+ 		ScanVar(AllRam, RamEnd - AllRam, "All RAM");
+ 	}
+@@ -655,6 +701,7 @@ static INT32 DrvScan(INT32 nAction, INT32 *pnMin)
+ 		epic12_scan(nAction, pnMin);
+ 
+ 		SCAN_VAR(nExtraCycles);
++		if (DrvDips[1] & 8) SCAN_VAR(flash_cycle_base);
+ 
+ 		hold_coin.scan();
+ 	}
+diff --git a/src/cpu/sh4/sh3comn.inc b/src/cpu/sh4/sh3comn.inc
+index 749df6834..c3db3719e 100644
+--- a/src/cpu/sh4/sh3comn.inc
++++ b/src/cpu/sh4/sh3comn.inc
+@@ -13,8 +13,15 @@
+ 
+ static void sh3_internal_high_w(UINT32 offset, UINT32 data, UINT32 mem_mask)
+ {
++	sh4_timers_sync();
+ 	COMBINE_DATA(&m_sh3internal_upper[offset]);
+ 
++	if (offset == SH3_CCN_CCR) {
++		// CF only triggers the invalidation, it isn't stored
++		sh7709s_ccr_w(data & mem_mask);
++		m_sh3internal_upper[offset] &= ~0x8;
++	}
++
+ 	switch (offset)
+ 	{
+ 		case SH3_BSC_BCR12:
+@@ -125,6 +132,7 @@ static void sh3_internal_high_w(UINT32 offset, UINT32 data, UINT32 mem_mask)
+ 
+ static UINT32 sh3_internal_high_r(UINT32 offset, UINT32 mem_mask)
+ {
++	sh4_timers_sync();
+ 	UINT32 ret = 0;
+ 
+ 	switch (offset)
+@@ -188,6 +196,7 @@ static UINT32 sh3_internal_high_r(UINT32 offset, UINT32 mem_mask)
+ 
+ static UINT32 sh3_internal_r(UINT32 offset, UINT32 mem_mask)
+ {
++	sh4_timers_sync();
+ 	if (offset<0x1000)
+ 	{
+ 		switch (offset)
+@@ -427,6 +436,7 @@ static UINT32 sh3_internal_r(UINT32 offset, UINT32 mem_mask)
+ 
+ static void sh3_internal_w(UINT32 offset, UINT32 data, UINT32 mem_mask)
+ {
++	sh4_timers_sync();
+ 	if (offset<0x1000)
+ 	{
+ 		//UINT32 old = m_sh3internal_lower[offset];
+diff --git a/src/cpu/sh4/sh4.cpp b/src/cpu/sh4/sh4.cpp
+index 05d2fc3d6..7813b8510 100644
+--- a/src/cpu/sh4/sh4.cpp
++++ b/src/cpu/sh4/sh4.cpp
+@@ -192,7 +192,13 @@ static UINT32  area_cur = 0;
+ static UINT32  area_write = 0;
+ 
+ // Wait state config (WCR2 -> AreaWS[7]) - see sh3comn.c
+-#define EAT(c) { m_sh4_icount -= c; sh3_total_cycles += c; }
++#define EAT(c) { sh3_total_cycles += c; }
++
++// cycles left in the slice: the slice ends at sh3_run_end, only sh3_total_cycles moves
++static INT32 sh3_run_end;
++#define SH3_ICOUNT	(sh3_run_end - sh3_total_cycles)
++
++#include "sh7709s.inc"
+ static INT32  AreaWS1[7];
+ static INT32  AreaWS2[7];
+ //extern int counter;
+@@ -225,14 +231,6 @@ static TCHAR *tag() { static TCHAR id[10] = _T("sh-3\0"); return &id[0]; }
+ #define NATIVE_ENDIAN_VALUE_LE_BE(le, be) (be)
+ #endif
+ 
+-// timer granularity speedhack
+-static INT32 timer_granularity = 0;
+-
+-void Sh3SetTimerGranularity(INT32 timergransh)
+-{
+-	timer_granularity = timergransh;
+-}
+-
+ //-- timer jibbajabba --------------------+1
+ // simple timer system -dink 2019, v2 (2022-upgreydde ver.)
+ struct sh4_dtimer
+@@ -283,35 +281,59 @@ struct sh4_dtimer
+ 	}
+ 
+ 	void run_prescale(INT32 cyc) {
+-		prescale_counter += cyc * m_ratio;
+-		while (prescale_counter >= timer_prescaler) {
+-			prescale_counter -= timer_prescaler;
+-
+-			// note: we can't optimize this, f.ex:
+-			//run(prescale_counter / timer_prescaler); prescale_counter %= timer_prescaler;
+-			// why? when the timer hits, the prescaler can & will change.
+-
+-			// note2:
+-			//run(1);  this is just the contents of run(1) from below
+-			if (running) {
+-				time_current += 1;
+-
+-				if (time_current >= time_trig) { // should be while (retrig needs this, not used by sh4)
+-					//if (counter) bprintf(0, _T("timer %d hits @ %d\n"), timer_param, time_current);
+-
+-					if (retrig == 0) {
+-						running = 0;
+-						//time_trig = -1;
+-						//stop();
+-						//break;
+-					}
+-					if (timer_exec) {
+-						timer_exec(timer_param); // NOTE: this cb _might_ re-start/init the timer!
+-					}
+-					//time_current -= time_trig;
++		// 64-bit accumulator: timers are now advanced in batches (see sh4_timers_sync)
++		UINT64 acc = (UINT64)prescale_counter + (UINT64)cyc * m_ratio;
++
++		for (;;) {
++			// note: the callback can & will restart the timer and change the prescaler
++			UINT32 prescaler = (UINT32)timer_prescaler;
++			if (acc < prescaler) break;
++
++			UINT64 ticks = acc / prescaler;
++
++			if (running == 0) {
++				acc -= ticks * prescaler;
++				break;
++			}
++
++			// ticks that can be skipped without reaching the trigger
++			UINT32 left = (time_current < time_trig) ? (time_trig - time_current) : 0;
++			if (left > 1) {
++				UINT64 skip = ((UINT64)(left - 1) < ticks) ? (UINT64)(left - 1) : ticks;
++				time_current += (UINT32)skip;
++				acc -= skip * prescaler;
++				continue;
++			}
++
++			acc -= prescaler;
++			time_current += 1;
++
++			if (time_current >= time_trig) { // should be while (retrig needs this, not used by sh4)
++				if (retrig == 0) {
++					running = 0;
++				}
++				if (timer_exec) {
++					timer_exec(timer_param); // NOTE: this cb _might_ re-start/init the timer!
+ 				}
+ 			}
+ 		}
++
++		prescale_counter = (UINT32)acc;
++	}
++
++	// cpu cycles until the next call of the callback (0: on the next run, capped)
++	UINT32 cycles_to_fire_prescale() {
++		if (running == 0 || m_ratio <= 0) return 0x20000000;
++		UINT64 ticks = (time_current < time_trig) ? (time_trig - time_current) : 1;
++		UINT64 need = ticks * (UINT32)timer_prescaler - prescale_counter;
++		UINT64 cyc = (need + m_ratio - 1) / m_ratio;
++		return (cyc < 0x20000000) ? (UINT32)cyc : 0x20000000;
++	}
++
++	UINT32 cycles_to_fire() {
++		if (running == 0) return 0x20000000;
++		UINT32 left = (time_current < time_trig) ? (time_trig - time_current) : 0;
++		return (left < 0x20000000) ? left : 0x20000000;
+ 	}
+ 
+ 	void run(INT32 cyc) {
+@@ -369,6 +391,60 @@ static void sh4_run_timers(INT32 cycles) {
+ 	cave_blitter_delay.run(cycles);
+ }
+ 
++// Timers are advanced lazily: only when one of them is due, when the cpu touches the
++// timer/dma registers, or when a device restarts a timer. The result is identical to
++// running them after every instruction.
++static INT32 tmr_last;			// sh3_total_cycles up to which the timers have run
++static INT32 tmr_deadline;		// sh3_total_cycles at which a timer may fire (0: check now)
++static INT32 sh3_step_start;	// sh3_total_cycles before the current instruction
++static INT32 sh3_in_run;
++static INT32 sh3_stop;			// min(tmr_deadline, sh3_run_end): leave the block when reached
++
++#define SH3_STOP_UPDATE() { sh3_stop = (tmr_deadline < sh3_run_end) ? tmr_deadline : sh3_run_end; }
++
++static void sh4_timers_sync_to(INT32 t)
++{
++	INT32 cyc = t - tmr_last;
++	if (cyc > 0) {
++		tmr_last = t;
++		sh4_run_timers(cyc);
++	}
++}
++
++static void sh4_timers_deadline()
++{
++	UINT32 c = m_timer[0].cycles_to_fire_prescale();
++	UINT32 t;
++	t = m_timer[1].cycles_to_fire_prescale(); if (t < c) c = t;
++	t = m_timer[2].cycles_to_fire_prescale(); if (t < c) c = t;
++	for (INT32 i = 0; i < 4; i++) {
++		t = m_dma_timer[i].cycles_to_fire(); if (t < c) c = t;
++	}
++	t = cave_blitter_delay.cycles_to_fire(); if (t < c) c = t;
++
++	tmr_deadline = tmr_last + (INT32)c;
++	SH3_STOP_UPDATE();
++}
++
++// end of an instruction that reached the deadline
++static void sh4_timers_step()
++{
++	sh4_timers_sync_to(sh3_step_start);
++	sh4_timers_sync_to(sh3_total_cycles);
++	sh4_timers_deadline();
++}
++
++// the cpu (or a device) is about to read or change timer state in the middle of an instruction
++static void sh4_timers_sync()
++{
++	if (sh3_in_run) {
++		sh4_timers_sync_to(sh3_step_start);
++		tmr_deadline = 0;
++	sh3_stop = 0;
++		sh3_stop = 0;
++	}
++}
++
+ static void (*pCaveBlitterDelayFunc)(int);
+ 
+ void sh4_set_cave_blitter_delay_func(void (*pfunc)(int))
+@@ -378,6 +454,7 @@ void sh4_set_cave_blitter_delay_func(void (*pfunc)(int))
+ 
+ void sh4_set_cave_blitter_delay_timer(int cycles)
+ {
++	sh4_timers_sync();
+ 	cave_blitter_delay.start(cycles, -1, 1, 0);
+ }
+ 
+@@ -404,6 +481,9 @@ INT32 sh4_get_cpu_speed() {
+ 	return c_clock;
+ }
+ 
++static void Sh3CacheFlushWritable();
++static void Sh3BuildOpTable();
++
+ INT32 Sh3Scan(INT32 nAction)
+ {
+ 	SCAN_VAR(m_ppc);
+@@ -539,6 +619,12 @@ INT32 Sh3Scan(INT32 nAction)
+ 
+ 	cave_blitter_delay.scan();
+ 
++	if (sh7709s_enabled) sh7709s_scan();
++
++	if (nAction & ACB_WRITE) {
++		Sh3CacheFlushWritable();
++	}
++
+ 	return 0;
+ }
+ 
+@@ -567,6 +653,165 @@ static pSh3WriteLongHandler WriteLong[SH3_MAXHANDLER];
+ static pSh3ReadLongHandler ReadPort;
+ static pSh3WriteLongHandler WritePort;
+ 
++//-- cached interpreter -------------------------------------------------------
++// Decoded instructions are kept in blocks (straight-line code from an entry point up to an
++// unconditional branch + its delay slot, TRAPA/SLEEP, a 64k page boundary or SH3_BLOCK_MAX).
++// Each entry holds the final handler of the opcode, so replaying a block skips the fetch and
++// both levels of the decode switch. Conditional branches don't end a block: the replay leaves
++// as soon as the pc doesn't follow the block anymore.
++// Define SH3_CACHED_INTERPRETER to 0 to fetch/decode every instruction (same handlers).
++
++#ifndef SH3_CACHED_INTERPRETER
++#define SH3_CACHED_INTERPRETER	1
++#endif
++
++#define SH3_BLOCK_MAX		64
++#define SH3_FAST_ENTRIES	8192
++#define SH3_ARENA_SIZE		(4 * 1024 * 1024)
++#define SH3_CHUNK_SHIFT		6		// write invalidation granularity: 64 bytes
++
++typedef void (*Sh3OpHandler)(const UINT16 opcode);
++
++static Sh3OpHandler *Sh3OpTable = NULL;	// opcode -> final handler
++static UINT8 *Sh3OpClass = NULL;		// opcode -> SH3_OP_PLAIN / SH3_OP_FLOW
++#define SH3_OP_PLAIN	1
++#define SH3_OP_FLOW		2
++
++struct Sh3Insn {
++	Sh3OpHandler fn;
++	UINT16 op;
++	UINT8 flow;		// can change pc / start a delay slot
++	UINT8 run;		// number of "plain" instructions starting here (1 cycle, registers only)
++};
++
++struct Sh3Block {
++	UINT16 start;	// offset in the 64k page
++	UINT16 count;
++	UINT32 checked;	// nLoadGen when its opcodes were last known to match memory
++	Sh3Insn insn[1];
++};
++
++// one per distinct host memory page that code is fetched from (mirrors share it)
++struct Sh3BlockPage {
++	UINT8 *host;
++	INT32 writable;							// the cpu can write this memory
++	Sh3Block **sub[SH3_PAGE_SIZE / 0x1000];	// 2048 slots per 4k, allocated on first use
++	UINT8 chunk[SH3_PAGE_SIZE >> SH3_CHUNK_SHIFT];	// chunks holding cached code
++};
++
++struct Sh3FastEntry {
++	UINT32 pc;
++	UINT32 gen;
++	Sh3Block *b;
++};
++
++static Sh3BlockPage **CodeF = NULL;		// address page -> code page (fetch)
++static Sh3BlockPage **CodeW = NULL;		// address page -> code page hit by writes there
++static Sh3BlockPage **BlockPages = NULL;
++static INT32 nBlockPages = 0;
++static UINT8 *Arena = NULL;
++static UINT32 ArenaUsed = 0;
++static Sh3FastEntry *FastCache = NULL;
++static UINT32 nFastGen = 1;
++static UINT32 nLoadGen = 1;		// bumped by state loads
++
++// state load (runahead does it every frame): writable memory may have changed behind our back.
++// Blocks there are kept, and checked against memory the next time they are looked up.
++static void Sh3CacheFlushWritable()
++{
++	nLoadGen++;
++	nFastGen++;
++	tmr_deadline = 0;
++	sh3_stop = 0;
++}
++
++static void Sh3CacheFlush()
++{
++	for (INT32 i = 0; i < nBlockPages; i++) {
++		Sh3BlockPage *bp = BlockPages[i];
++		for (INT32 j = 0; j < SH3_PAGE_SIZE / 0x1000; j++) {
++			if (bp->sub[j]) memset(bp->sub[j], 0, 2048 * sizeof(Sh3Block*));
++		}
++		memset(bp->chunk, 0, sizeof(bp->chunk));
++	}
++	ArenaUsed = 0;
++	nFastGen++;
++	tmr_deadline = 0; // leave the running block, if any
++	sh3_stop = 0;
++}
++
++// the memory map changed: forget which pages hold code
++static void Sh3CacheRemap()
++{
++	if (CodeF == NULL) return;
++	Sh3CacheFlush();
++	memset(CodeF, 0, SH3_PAGE_COUNT * sizeof(Sh3BlockPage*));
++	memset(CodeW, 0, SH3_PAGE_COUNT * sizeof(Sh3BlockPage*));
++}
++
++static Sh3BlockPage *Sh3RegisterPage(UINT32 page, UINT8 *host)
++{
++	Sh3BlockPage *bp = NULL;
++	for (INT32 i = 0; i < nBlockPages; i++) {
++		if (BlockPages[i]->host == host) { bp = BlockPages[i]; break; }
++	}
++
++	if (bp == NULL) {
++		bp = (Sh3BlockPage*)calloc(1, sizeof(Sh3BlockPage));
++		bp->host = host;
++		BlockPages = (Sh3BlockPage**)realloc(BlockPages, (nBlockPages + 1) * sizeof(Sh3BlockPage*));
++		BlockPages[nBlockPages++] = bp;
++	}
++
++	CodeF[page] = bp;
++
++	// every page whose writes can land in this memory: direct mirrors, and handler-written fetch pages
++	for (UINT32 p = 0; p < SH3_PAGE_COUNT; p++) {
++		UINT8 *w = MemMapW[p];
++		if (w == host || ((uintptr_t)w < SH3_MAXHANDLER && MemMapF[p] == host)) {
++			CodeW[p] = bp;
++			bp->writable = 1;
++		}
++	}
++
++	return bp;
++}
++
++static void Sh3CodeWrite(Sh3BlockPage *bp, UINT32 off)
++{
++	INT32 c0 = off & ~((1 << SH3_CHUNK_SHIFT) - 1);
++	INT32 first = c0 - (SH3_BLOCK_MAX - 1) * 2;
++	if (first < 0) first = 0;
++
++	for (INT32 o = first; o < c0 + (1 << SH3_CHUNK_SHIFT); o += 2) {
++		Sh3Block **sub = bp->sub[o >> 12];
++		if (sub == NULL) { o |= 0xffe; continue; }
++		Sh3Block *b = sub[(o & 0xfff) >> 1];
++		if (b && b->start + b->count * 2 > c0) sub[(o & 0xfff) >> 1] = NULL;
++	}
++
++	bp->chunk[off >> SH3_CHUNK_SHIFT] = 0;
++	nFastGen++;
++	tmr_deadline = 0; // the running block may be stale now
++	sh3_stop = 0;
++}
++
++#if SH3_CACHED_INTERPRETER
++#define SH3_CODE_CHECK(A) { Sh3BlockPage *cp_ = CodeW[(A) >> SH3_SHIFT]; if (cp_ && cp_->chunk[((A) & SH3_PAGEM) >> SH3_CHUNK_SHIFT]) Sh3CodeWrite(cp_, (A) & SH3_PAGEM); }
++#else
++#define SH3_CODE_CHECK(A)
++#endif
++
++void Sh3CacheInvalidate(UINT32 nStart, UINT32 nEnd)
++{
++#if SH3_CACHED_INTERPRETER
++	if (CodeW == NULL) return;
++	for (UINT64 a = nStart & ~((1 << SH3_CHUNK_SHIFT) - 1); a <= nEnd; a += (1 << SH3_CHUNK_SHIFT)) {
++		SH3_CODE_CHECK((UINT32)a);
++	}
++#endif
++}
++
+ static UINT32 __fastcall Sh3DummyReadLong(UINT32) { return 0; }
+ static void __fastcall Sh3DummyWriteLong(UINT32, UINT32) { }
+ 
+@@ -577,6 +822,8 @@ static INT32 Sh3MapInit()
+ 	memset(MemMapW, 0, sizeof(MemMapW));
+ 	memset(MemMapF, 0, sizeof(MemMapF));
+ 
++	Sh3CacheRemap();
++
+ 	return 0;
+ }
+ 
+@@ -593,6 +840,8 @@ INT32 Sh3MapMemory(UINT8* pMemory, UINT32 nStart, UINT32 nEnd, INT32 nType)
+ 		if (nType & MAP_FETCHOP)  pMemMapF[0] = Ptr + i;
+ 	}
+ 
++	Sh3CacheRemap();
++
+ 	return 0;
+ }
+ 
+@@ -607,6 +856,9 @@ INT32 Sh3MapHandler(uintptr_t nHandler, UINT32 nStart, UINT32 nEnd, INT32 nType)
+ 		if (nType & MAP_WRITE)	 pMemMapW[0] = (UINT8*)nHandler;
+ 		if (nType & MAP_FETCHOP) pMemMapF[0] = (UINT8*)nHandler;
+ 	}
++
++	Sh3CacheRemap();
++
+ 	return 0;
+ }
+ 
+@@ -711,18 +963,17 @@ INT32 Sh3TotalCycles()
+ 
+ void Sh3NewFrame()
+ {
++	sh7709s_cycle_base += sh3_total_cycles;
+ 	sh3_total_cycles = 0;
+ }
+ 
+ void Sh3BurnCycles(INT32 cycles)
+ {
+-	m_sh4_icount -= cycles;
+ 	sh3_total_cycles += cycles;
+ }
+ 
+ INT32 Sh3Idle(INT32 cycles)
+ {
+-	m_sh4_icount -= cycles;
+ 	sh3_total_cycles += cycles;
+ 
+ 	return cycles;
+@@ -788,17 +1039,17 @@ static void __fastcall Sh3UpperWriteLong(UINT32 a, UINT32 d)
+ 	sh3_internal_high_w((a - SH3_UPPER_REGBASE)>>2, d, 0xffffffff);
+ }
+ 
+-static inline void WB(UINT32 A, UINT8 V); // forward
+-static inline UINT8 RB(UINT32 A); // forward
++static inline void WB_nt(UINT32 A, UINT8 V); // forward
++static inline UINT8 RB_nt(UINT32 A); // forward
+ 
+ static void cheat_write(UINT32 a, UINT8 d)
+ {
+-	WB(a, d);
++	WB_nt(a, d);
+ }
+ 
+ static UINT8 cheat_read(UINT32 a)
+ {
+-	return RB(a);
++	return RB_nt(a);
+ }
+ 
+ void Sh3CheatSetIRQLine(INT32 cpunum, INT32 line, INT32 state)
+@@ -846,6 +1097,16 @@ void Sh3Init(INT32 num, INT32 hz, char md0, char md1, char md2, char md3, char m
+ 	Sh3SetReadPortHandler(Sh3DummyReadLong);
+ 	Sh3SetWritePortHandler(Sh3DummyWriteLong);
+ 
++	Sh3BuildOpTable();
++
++#if SH3_CACHED_INTERPRETER
++	CodeF = (Sh3BlockPage**)calloc(SH3_PAGE_COUNT, sizeof(Sh3BlockPage*));
++	CodeW = (Sh3BlockPage**)calloc(SH3_PAGE_COUNT, sizeof(Sh3BlockPage*));
++	FastCache = (Sh3FastEntry*)calloc(SH3_FAST_ENTRIES, sizeof(Sh3FastEntry));
++	Arena = (UINT8*)malloc(SH3_ARENA_SIZE);
++	ArenaUsed = 0;
++#endif
++
+ 	Sh3MapInit();
+ 
+ 	Sh3MapHandler(SH3_MAXHANDLER - 1, SH3_LOWER_REGBASE, SH3_LOWER_REGEND, MAP_READ | MAP_WRITE);
+@@ -889,6 +1150,17 @@ void Sh3Init(INT32 num, INT32 hz, char md0, char md1, char md2, char md3, char m
+ 
+ void Sh3Exit()
+ {
++	for (INT32 i = 0; i < nBlockPages; i++) {
++		for (INT32 j = 0; j < SH3_PAGE_SIZE / 0x1000; j++) free(BlockPages[i]->sub[j]);
++		free(BlockPages[i]);
++	}
++	free(BlockPages); BlockPages = NULL; nBlockPages = 0;
++	free(CodeF); CodeF = NULL;
++	free(CodeW); CodeW = NULL;
++	free(FastCache); FastCache = NULL;
++	free(Arena); Arena = NULL;
++	free(Sh3OpTable); Sh3OpTable = NULL;
++	free(Sh3OpClass); Sh3OpClass = NULL;
+ }
+ 
+ void Sh3Open(const INT32 i)
+@@ -921,7 +1193,7 @@ static inline UINT16 sh3_cpu_readop16(UINT32 A)
+ 	return *((UINT16 *)(pr + (A & SH3_PAGEM)));
+ }
+ 
+-static inline UINT8 RB(UINT32 A)
++static inline UINT8 RB_nt(UINT32 A)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+@@ -938,7 +1210,7 @@ static inline UINT8 RB(UINT32 A)
+ 	return ReadByte[(uintptr_t)pr](A);
+ }
+ 
+-static inline UINT16 RW(UINT32 A)
++static inline UINT16 RW_nt(UINT32 A)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+@@ -956,7 +1228,7 @@ static inline UINT16 RW(UINT32 A)
+ 	return ReadWord[(uintptr_t)pr](A);
+ }
+ 
+-static inline UINT32 RL(UINT32 A)
++static inline UINT32 RL_nt(UINT32 A)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+@@ -972,13 +1244,15 @@ static inline UINT32 RL(UINT32 A)
+ 	return ReadLong[(uintptr_t)pr](A);
+ }
+ 
+-static inline void WB(UINT32 A, UINT8 V)
++static inline void WB_nt(UINT32 A, UINT8 V)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+ 		WaitState(A, 1);
+ 	}
+ 
++	SH3_CODE_CHECK(A);
++
+ 	UINT8 *pr = MemMapW[ A >> SH3_SHIFT ];
+ 	if ((uintptr_t)pr >= SH3_MAXHANDLER) {
+ #ifdef LSB_FIRST
+@@ -990,13 +1264,15 @@ static inline void WB(UINT32 A, UINT8 V)
+ 	WriteByte[(uintptr_t)pr](A, V);
+ }
+ 
+-static inline void WW(UINT32 A, UINT16 V)
++static inline void WW_nt(UINT32 A, UINT16 V)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+ 		WaitState(A, 1);
+ 	}
+ 
++	SH3_CODE_CHECK(A);
++
+ 	UINT8 *pr = MemMapW[ A >> SH3_SHIFT ];
+ 	if ((uintptr_t)pr >= SH3_MAXHANDLER) {
+ #ifdef LSB_FIRST
+@@ -1008,13 +1284,15 @@ static inline void WW(UINT32 A, UINT16 V)
+ 	WriteWord[(uintptr_t)pr](A, V);
+ }
+ 
+-static inline void WL(UINT32 A, UINT32 V)
++static inline void WL_nt(UINT32 A, UINT32 V)
+ {
+ 	if (A < 0xe0000000) {
+ 		A &= AM;
+ 		WaitState(A, 1);
+ 	}
+ 
++	SH3_CODE_CHECK(A);
++
+ 	UINT8 *pr = MemMapW[ A >> SH3_SHIFT ];
+ 	if ((uintptr_t)pr >= SH3_MAXHANDLER) {
+ 		V = (V << 16) | (V >> 16);
+@@ -1024,6 +1302,61 @@ static inline void WL(UINT32 A, UINT32 V)
+ 	WriteLong[(uintptr_t)pr](A, V);
+ }
+ 
++// accesses made by instructions: they pay the cache / bus timing when enabled
++static void sh7709s_data_access(UINT32 A, INT32 write)
++{
++	if (A < 0xe0000000) sh7709s_access_addr = A;
++	sh7709s_update_access_cycles(sh7709s_access_addr, write);
++}
++
++static inline UINT8 RB(UINT32 A)
++{
++	UINT8 V = RB_nt(A);
++	if (sh7709s_enabled) sh7709s_data_access(A, 0);
++	return V;
++}
++
++static inline UINT16 RW(UINT32 A)
++{
++	UINT16 V = RW_nt(A);
++	if (sh7709s_enabled) sh7709s_data_access(A, 0);
++	return V;
++}
++
++static inline UINT32 RL(UINT32 A)
++{
++	UINT32 V = RL_nt(A);
++	if (sh7709s_enabled) sh7709s_data_access(A, 0);
++	return V;
++}
++
++static inline void WB(UINT32 A, UINT8 V)
++{
++	WB_nt(A, V);
++	if (sh7709s_enabled) {
++		SH7709S_ARRAY_WRITE(A, (UINT32)V << ((3 - (A & 3)) * 8));
++		sh7709s_data_access(A, 1);
++	}
++}
++
++static inline void WW(UINT32 A, UINT16 V)
++{
++	WW_nt(A, V);
++	if (sh7709s_enabled) {
++		SH7709S_ARRAY_WRITE(A, (UINT32)V << ((2 - (A & 2)) * 8));
++		sh7709s_data_access(A, 1);
++	}
++}
++
++static inline void WL(UINT32 A, UINT32 V)
++{
++	WL_nt(A, V);
++	if (sh7709s_enabled) {
++		SH7709S_ARRAY_WRITE(A, V);
++		sh7709s_data_access(A, 1);
++	}
++}
++
+ #include "sh4comn.inc"
+ #include "sh3comn.inc"
+ #include "sh4tmu.inc"
+@@ -1132,7 +1465,6 @@ static inline void ANDM(const UINT16 opcode)
+ 	m_ea = m_gbr + m_r[0];
+ 	temp = (opcode&0xff) & RB( m_ea );
+ 	WB(m_ea, temp );
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -1146,7 +1478,6 @@ static inline void BF(const UINT16 opcode)
+ 	{
+ 		INT32 disp = ((INT32)(opcode&0xff) << 24) >> 24;
+ 		m_pc = m_ea = m_pc + disp * 2 + 2;
+-		m_sh4_icount -= 2;
+ 		sh3_total_cycles += 2;
+ 	}
+ }
+@@ -1162,7 +1493,6 @@ static inline void BFS(const UINT16 opcode)
+ 		INT32 disp = ((INT32)(opcode&0xff) << 24) >> 24;
+ 		m_delay = m_pc;
+ 		m_pc = m_ea = m_pc + disp * 2 + 2;
+-		m_sh4_icount--;
+ 		sh3_total_cycles += 1;
+ 	}
+ }
+@@ -1178,18 +1508,19 @@ static inline void BRA(const UINT16 opcode)
+ #if BUSY_LOOP_HACKS
+ 	if (disp == -2)
+ 	{
+-		UINT32 next_opcode = RW(m_ppc & AM);
++		UINT32 next_opcode = RW_nt(m_pc & AM);
+ 		/* BRA  $
+ 		 * NOP
+ 		 */
+ 		if (next_opcode == 0x0009) {
+-			m_sh4_icount %= 3;   /* cycles for BRA $ and NOP taken (3) */
++			INT32 left = SH3_ICOUNT;
++			sh3_run_end -= left - left % 3;   /* cycles for BRA $ and NOP taken (3) */
++			SH3_STOP_UPDATE();
+ 		}
+ 	}
+ #endif
+ 	m_delay = m_pc;
+ 	m_pc = m_ea = m_pc + disp * 2 + 2;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1201,7 +1532,6 @@ static inline void BRAF(const UINT16 opcode)
+ {
+ 	m_delay = m_pc;
+ 	m_pc += m_r[Rn] + 2;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1216,7 +1546,6 @@ static inline void BSR(const UINT16 opcode)
+ 	m_pr = m_pc + 2;
+ 	m_delay = m_pc;
+ 	m_pc = m_ea = m_pc + disp * 2 + 2;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1229,7 +1558,6 @@ static inline void BSRF(const UINT16 opcode)
+ 	m_pr = m_pc + 2;
+ 	m_delay = m_pc;
+ 	m_pc += m_r[Rn] + 2;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1243,7 +1571,6 @@ static inline void BT(const UINT16 opcode)
+ 	{
+ 		INT32 disp = ((INT32)(opcode&0xff) << 24) >> 24;
+ 		m_pc = m_ea = m_pc + disp * 2 + 2;
+-		m_sh4_icount -= 2;
+ 		sh3_total_cycles += 2;
+ 	}
+ }
+@@ -1259,7 +1586,6 @@ static inline void BTS(const UINT16 opcode)
+ 		INT32 disp = ((INT32)(opcode&0xff) << 24) >> 24;
+ 		m_delay = m_pc;
+ 		m_pc = m_ea = m_pc + disp * 2 + 2;
+-		m_sh4_icount--;
+ 		sh3_total_cycles += 1;
+ 	}
+ }
+@@ -1578,7 +1904,6 @@ static inline void DMULS(const UINT16 opcode)
+ 	}
+ 	m_mach = Res2;
+ 	m_macl = Res0;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1609,7 +1934,6 @@ static inline void DMULU(const UINT16 opcode)
+ 	Res2 = Res2 + ((Res1 >> 16) & 0x0000ffff) + temp3;
+ 	m_mach = Res2;
+ 	m_macl = Res0;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1625,17 +1949,16 @@ static inline void DT(const UINT16 opcode)
+ 		m_sr &= ~T;
+ #if BUSY_LOOP_HACKS
+ 	{
+-		UINT32 next_opcode = RW(m_ppc & AM);
++		UINT32 next_opcode = RW_nt(m_pc & AM);
+ 		/* DT   Rn
+ 		 * BF   $-2
+ 		 */
+ 		if (next_opcode == 0x8bfd)
+ 		{
+-			while (m_r[n] > 1 && m_sh4_icount > 4)
++			while (m_r[n] > 1 && SH3_ICOUNT > 4)
+ 			{
+ 				m_r[n]--;
+-				m_sh4_icount -= 4;   /* cycles for DT (1) and BF taken (3) */
+-				sh3_total_cycles += 4;
++				sh3_total_cycles += 4;   /* cycles for DT (1) and BF taken (3) */
+ 			}
+ 		}
+ 	}
+@@ -1671,6 +1994,7 @@ static inline void JMP(const UINT16 opcode)
+ {
+ 	m_delay = m_pc;
+ 	m_pc = m_ea = m_r[Rn];
++	sh3_total_cycles += 1;
+ }
+ 
+ /*  JSR     @Rm */
+@@ -1679,7 +2003,6 @@ static inline void JSR(const UINT16 opcode)
+ 	m_delay = m_pc;
+ 	m_pr = m_pc + 2;
+ 	m_pc = m_ea = m_r[Rn];
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -1723,7 +2046,6 @@ static inline void LDCMSR(const UINT16 opcode)
+ 	if ((old & sRB) != (m_sr & sRB))
+ 		sh4_change_register_bank(m_sr & sRB ? 1 : 0);
+ 	m_r[Rn] += 4;
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ 	sh4_exception_recompute();
+ }
+@@ -1734,7 +2056,6 @@ static inline void LDCMGBR(const UINT16 opcode)
+ 	m_ea = m_r[Rn];
+ 	m_gbr = RL(m_ea );
+ 	m_r[Rn] += 4;
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -1744,7 +2065,6 @@ static inline void LDCMVBR(const UINT16 opcode)
+ 	m_ea = m_r[Rn];
+ 	m_vbr = RL(m_ea );
+ 	m_r[Rn] += 4;
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -1866,7 +2186,6 @@ static inline void MAC_L(const UINT16 opcode)
+ 		m_mach = Res2;
+ 		m_macl = Res0;
+ 	}
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -1921,7 +2240,6 @@ static inline void MAC_W(const UINT16 opcode)
+ 		if (templ > m_macl)
+ 			m_mach += 1;
+ 	}
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -2208,7 +2526,6 @@ void MOVT(const UINT16 opcode)
+ static inline void MULL(const UINT16 opcode)
+ {
+ 	m_macl = m_r[Rn] * m_r[Rm];
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -2264,8 +2581,6 @@ static inline void OR(const UINT16 opcode)
+ static inline void ORI(const UINT16 opcode)
+ {
+ 	m_r[0] |= (opcode&0xff);
+-	m_sh4_icount -= 2;
+-	sh3_total_cycles += 2;
+ }
+ 
+ /*  OR.B    #imm,@(R0,GBR) */
+@@ -2277,6 +2592,7 @@ static inline void ORM(const UINT16 opcode)
+ 	temp = RB( m_ea );
+ 	temp |= (opcode&0xff);
+ 	WB(m_ea, temp );
++	sh3_total_cycles += 2;
+ }
+ 
+ /*  ROTCL   Rn */
+@@ -2333,8 +2649,7 @@ static inline void RTE(const UINT16 opcode)
+ 	if ((m_ssr & sRB) != (m_sr & sRB))
+ 		sh4_change_register_bank(m_ssr & sRB ? 1 : 0);
+ 	m_sr = m_ssr;
+-	m_sh4_icount--;
+-	sh3_total_cycles += 1;
++	sh3_total_cycles += 3;
+ 	sh4_exception_recompute();
+ }
+ 
+@@ -2343,7 +2658,6 @@ static inline void RTS(const UINT16 opcode)
+ {
+ 	m_delay = m_pc;
+ 	m_pc = m_ea = m_pr;
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -2433,7 +2747,6 @@ static inline void SLEEP(const UINT16 opcode)
+ 	/* 2 = go out the power-down mode after an exception */
+ 	if(m_sleep_mode != 2)
+ 		m_pc -= 2;
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ 	/* Wait_for_exception; */
+ 	if(m_sleep_mode == 0)
+@@ -2468,7 +2781,6 @@ static inline void STCMSR(const UINT16 opcode)
+ 	m_r[n] -= 4;
+ 	m_ea = m_r[n];
+ 	WL(m_ea, m_sr );
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -2480,7 +2792,6 @@ static inline void STCMGBR(const UINT16 opcode)
+ 	m_r[n] -= 4;
+ 	m_ea = m_r[n];
+ 	WL(m_ea, m_gbr );
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -2492,7 +2803,6 @@ static inline void STCMVBR(const UINT16 opcode)
+ 	m_r[n] -= 4;
+ 	m_ea = m_r[n];
+ 	WL(m_ea, m_vbr );
+-	m_sh4_icount--;
+ 	sh3_total_cycles += 1;
+ }
+ 
+@@ -2641,7 +2951,6 @@ static inline void TAS(const UINT16 opcode)
+ 	temp |= 0x80;
+ 	/* Bus Lock disable */
+ 	WB(m_ea, temp );
+-	m_sh4_icount -= 3;
+ 	sh3_total_cycles += 3;
+ }
+ 
+@@ -2684,7 +2993,6 @@ static inline void TRAPA(const UINT16 opcode)
+ 
+ 	m_pc = m_vbr + 0x00000100;
+ 
+-	m_sh4_icount -= 7;
+ 	sh3_total_cycles += 7;
+ }
+ 
+@@ -2718,7 +3026,6 @@ static inline void TSTM(const UINT16 opcode)
+ 		m_sr |= T;
+ 	else
+ 		m_sr &= ~T;
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -2745,7 +3052,6 @@ static inline void XORM(const UINT16 opcode)
+ 	temp = RB( m_ea );
+ 	temp ^= imm;
+ 	WB(m_ea, temp );
+-	m_sh4_icount -= 2;
+ 	sh3_total_cycles += 2;
+ }
+ 
+@@ -2813,8 +3119,6 @@ static inline void STCMRBANK(const UINT16 opcode)
+ 	m_r[n] -= 4;
+ 	m_ea = m_r[n];
+ 	WL(m_ea, m_rbnk[m_sr&sRB ? 0 : 1][m & 7]);
+-	m_sh4_icount--;
+-	sh3_total_cycles += 1;
+ }
+ 
+ /*  MOVCA.L     R0,@Rn */
+@@ -3812,7 +4116,7 @@ static void sh34_device_reset()
+ 	//m_rtc_timer->adjust(attotime::from_hz(128)); sh4 only.
+ 
+ 	m_pc = 0xa0000000;
+-	m_r[15] = RL(4);
++	m_r[15] = RL_nt(4);
+ 	m_sr = 0x700000f0;
+ 	m_fpscr = 0x00040001;
+ 	m_fpu_sz = (m_fpscr & SZ) ? 1 : 0;
+@@ -3843,7 +4147,11 @@ static void sh34_device_reset()
+ 
+ void Sh3Reset()
+ {
++	Sh3CacheFlush(); // the driver may have rewritten ram behind our back
++
+ 	sh34_device_reset();
++	sh7709s_reset();
++	sh7709s_power_on_registers();
+ 
+ 	m_SH4_TCOR0 = 0xffffffff;
+ 	m_SH4_TCNT0 = 0xffffffff;
+@@ -4641,107 +4949,995 @@ static inline void execute_one(const UINT16 opcode)
+ 	}
+ 
+ 
+-static int Sh3Run_timerhack(int cycles)
++// generated from the execute_one() switches: returns the final handler of an opcode
++
++static Sh3OpHandler Sh3Resolve_execute_one_0000(const UINT16 opcode)
+ {
+-	m_sh4_icount = cycles;
+-	sh3_end_run = 0;
++	switch(opcode & 0xff)
++	{
++		// 0x00
++		case 0x00:  return NOP;
++		case 0x10:  return NOP;
++		case 0x20:  return NOP;
++		case 0x30:  return NOP;
++		case 0x40:  return NOP;
++		case 0x50:  return NOP;
++		case 0x60:  return NOP;
++		case 0x70:  return NOP;
++		case 0x80:  return NOP;
++		case 0x90:  return NOP;
++		case 0xa0:  return NOP;
++		case 0xb0:  return NOP;
++		case 0xc0:  return NOP;
++		case 0xd0:  return NOP;
++		case 0xe0:  return NOP;
++		case 0xf0:  return NOP;
++		// 0x10
++		case 0x01:  return NOP;
++		case 0x11:  return NOP;
++		case 0x21:  return NOP;
++		case 0x31:  return NOP;
++		case 0x41:  return NOP;
++		case 0x51:  return NOP;
++		case 0x61:  return NOP;
++		case 0x71:  return NOP;
++		case 0x81:  return NOP;
++		case 0x91:  return NOP;
++		case 0xa1:  return NOP;
++		case 0xb1:  return NOP;
++		case 0xc1:  return NOP;
++		case 0xd1:  return NOP;
++		case 0xe1:  return NOP;
++		case 0xf1:  return NOP;
++		// 0x20
++		case 0x02:  return STCSR;
++		case 0x12:  return STCGBR;
++		case 0x22:  return STCVBR;
++		case 0x32:  return STCSSR;
++		case 0x42:  return STCSPC;
++		case 0x52:  return NOP;
++		case 0x62:  return NOP;
++		case 0x72:  return NOP;
++		case 0x82:  return STCRBANK;
++		case 0x92:  return STCRBANK;
++		case 0xa2:  return STCRBANK;
++		case 0xb2:  return STCRBANK;
++		case 0xc2:  return STCRBANK;
++		case 0xd2:  return STCRBANK;
++		case 0xe2:  return STCRBANK;
++		case 0xf2:  return STCRBANK;
++		// 0x30
++		case 0x03:  return BSRF;
++		case 0x13:  return NOP;
++		case 0x23:  return BRAF;
++		case 0x33:  return NOP;
++		case 0x43:  return NOP;
++		case 0x53:  return NOP;
++		case 0x63:  return NOP;
++		case 0x73:  return NOP;
++		case 0x83:  return PREFM;
++		case 0x93:  return TODO;
++		case 0xa3:  return TODO;
++		case 0xb3:  return TODO;
++		case 0xc3:  return MOVCAL;
++		case 0xd3:  return NOP;
++		case 0xe3:  return NOP;
++		case 0xf3:  return NOP;
++		// 0x40
++		case 0x04:  return MOVBS0;
++		case 0x14:  return MOVBS0;
++		case 0x24:  return MOVBS0;
++		case 0x34:  return MOVBS0;
++		case 0x44:  return MOVBS0;
++		case 0x54:  return MOVBS0;
++		case 0x64:  return MOVBS0;
++		case 0x74:  return MOVBS0;
++		case 0x84:  return MOVBS0;
++		case 0x94:  return MOVBS0;
++		case 0xa4:  return MOVBS0;
++		case 0xb4:  return MOVBS0;
++		case 0xc4:  return MOVBS0;
++		case 0xd4:  return MOVBS0;
++		case 0xe4:  return MOVBS0;
++		case 0xf4:  return MOVBS0;
++		// 0x50
++		case 0x05:  return MOVWS0;
++		case 0x15:  return MOVWS0;
++		case 0x25:  return MOVWS0;
++		case 0x35:  return MOVWS0;
++		case 0x45:  return MOVWS0;
++		case 0x55:  return MOVWS0;
++		case 0x65:  return MOVWS0;
++		case 0x75:  return MOVWS0;
++		case 0x85:  return MOVWS0;
++		case 0x95:  return MOVWS0;
++		case 0xa5:  return MOVWS0;
++		case 0xb5:  return MOVWS0;
++		case 0xc5:  return MOVWS0;
++		case 0xd5:  return MOVWS0;
++		case 0xe5:  return MOVWS0;
++		case 0xf5:  return MOVWS0;
++		// 0x60
++		case 0x06:  return MOVLS0;
++		case 0x16:  return MOVLS0;
++		case 0x26:  return MOVLS0;
++		case 0x36:  return MOVLS0;
++		case 0x46:  return MOVLS0;
++		case 0x56:  return MOVLS0;
++		case 0x66:  return MOVLS0;
++		case 0x76:  return MOVLS0;
++		case 0x86:  return MOVLS0;
++		case 0x96:  return MOVLS0;
++		case 0xa6:  return MOVLS0;
++		case 0xb6:  return MOVLS0;
++		case 0xc6:  return MOVLS0;
++		case 0xd6:  return MOVLS0;
++		case 0xe6:  return MOVLS0;
++		case 0xf6:  return MOVLS0;
++		// 0x70
++		case 0x07:  return MULL;
++		case 0x17:  return MULL;
++		case 0x27:  return MULL;
++		case 0x37:  return MULL;
++		case 0x47:  return MULL;
++		case 0x57:  return MULL;
++		case 0x67:  return MULL;
++		case 0x77:  return MULL;
++		case 0x87:  return MULL;
++		case 0x97:  return MULL;
++		case 0xa7:  return MULL;
++		case 0xb7:  return MULL;
++		case 0xc7:  return MULL;
++		case 0xd7:  return MULL;
++		case 0xe7:  return MULL;
++		case 0xf7:  return MULL;
++		// 0x80
++		case 0x08:  return CLRT;
++		case 0x18:  return SETT;
++		case 0x28:  return CLRMAC;
++		case 0x38:  return TODO;
++		case 0x48:  return CLRS;
++		case 0x58:  return SETS;
++		case 0x68:  return NOP;
++		case 0x78:  return NOP;
++		case 0x88:  return CLRT;
++		case 0x98:  return SETT;
++		case 0xa8:  return CLRMAC;
++		case 0xb8:  return TODO;
++		case 0xc8:  return CLRS;
++		case 0xd8:  return SETS;
++		case 0xe8:  return NOP;
++		case 0xf8:  return NOP;
++		// 0x90
++		case 0x09:  return NOP;
++		case 0x19:  return DIV0U;
++		case 0x29:  return MOVT;
++		case 0x39:  return NOP;
++		case 0x49:  return NOP;
++		case 0x59:  return DIV0U;
++		case 0x69:  return MOVT;
++		case 0x79:  return NOP;
++		case 0x89:  return NOP;
++		case 0x99:  return DIV0U;
++		case 0xa9:  return MOVT;
++		case 0xb9:  return NOP;
++		case 0xc9:  return NOP;
++		case 0xd9:  return DIV0U;
++		case 0xe9:  return MOVT;
++		case 0xf9:  return NOP;
++		// 0xa0
++		case 0x0a:  return STSMACH;
++		case 0x1a:  return STSMACL;
++		case 0x2a:  return STSPR;
++		case 0x3a:  return STCSGR;
++		case 0x4a:  return NOP;
++		case 0x5a:  return STSFPUL;
++		case 0x6a:  return STSFPSCR;
++		case 0x7a:  return STCDBR;
++		case 0x8a:  return STSMACH;
++		case 0x9a:  return STSMACL;
++		case 0xaa:  return STSPR;
++		case 0xba:  return STCSGR;
++		case 0xca:  return NOP;
++		case 0xda:  return STSFPUL;
++		case 0xea:  return STSFPSCR;
++		case 0xfa:  return STCDBR;
++		// 0xb0
++		case 0x0b:  return RTS;
++		case 0x1b:  return SLEEP;
++		case 0x2b:  return RTE;
++		case 0x3b:  return NOP;
++		case 0x4b:  return RTS;
++		case 0x5b:  return SLEEP;
++		case 0x6b:  return RTE;
++		case 0x7b:  return NOP;
++		case 0x8b:  return RTS;
++		case 0x9b:  return SLEEP;
++		case 0xab:  return RTE;
++		case 0xbb:  return NOP;
++		case 0xcb:  return RTS;
++		case 0xdb:  return SLEEP;
++		case 0xeb:  return RTE;
++		case 0xfb:  return NOP;
++		// 0xc0
++		case 0x0c:  return MOVBL0;
++		case 0x1c:  return MOVBL0;
++		case 0x2c:  return MOVBL0;
++		case 0x3c:  return MOVBL0;
++		case 0x4c:  return MOVBL0;
++		case 0x5c:  return MOVBL0;
++		case 0x6c:  return MOVBL0;
++		case 0x7c:  return MOVBL0;
++		case 0x8c:  return MOVBL0;
++		case 0x9c:  return MOVBL0;
++		case 0xac:  return MOVBL0;
++		case 0xbc:  return MOVBL0;
++		case 0xcc:  return MOVBL0;
++		case 0xdc:  return MOVBL0;
++		case 0xec:  return MOVBL0;
++		case 0xfc:  return MOVBL0;
++		// 0xd0
++		case 0x0d:  return MOVWL0;
++		case 0x1d:  return MOVWL0;
++		case 0x2d:  return MOVWL0;
++		case 0x3d:  return MOVWL0;
++		case 0x4d:  return MOVWL0;
++		case 0x5d:  return MOVWL0;
++		case 0x6d:  return MOVWL0;
++		case 0x7d:  return MOVWL0;
++		case 0x8d:  return MOVWL0;
++		case 0x9d:  return MOVWL0;
++		case 0xad:  return MOVWL0;
++		case 0xbd:  return MOVWL0;
++		case 0xcd:  return MOVWL0;
++		case 0xdd:  return MOVWL0;
++		case 0xed:  return MOVWL0;
++		case 0xfd:  return MOVWL0;
++		// 0xe0
++		case 0x0e:  return MOVLL0;
++		case 0x1e:  return MOVLL0;
++		case 0x2e:  return MOVLL0;
++		case 0x3e:  return MOVLL0;
++		case 0x4e:  return MOVLL0;
++		case 0x5e:  return MOVLL0;
++		case 0x6e:  return MOVLL0;
++		case 0x7e:  return MOVLL0;
++		case 0x8e:  return MOVLL0;
++		case 0x9e:  return MOVLL0;
++		case 0xae:  return MOVLL0;
++		case 0xbe:  return MOVLL0;
++		case 0xce:  return MOVLL0;
++		case 0xde:  return MOVLL0;
++		case 0xee:  return MOVLL0;
++		case 0xfe:  return MOVLL0;
++		// 0xf0
++		case 0x0f:  return MAC_L;
++		case 0x1f:  return MAC_L;
++		case 0x2f:  return MAC_L;
++		case 0x3f:  return MAC_L;
++		case 0x4f:  return MAC_L;
++		case 0x5f:  return MAC_L;
++		case 0x6f:  return MAC_L;
++		case 0x7f:  return MAC_L;
++		case 0x8f:  return MAC_L;
++		case 0x9f:  return MAC_L;
++		case 0xaf:  return MAC_L;
++		case 0xbf:  return MAC_L;
++		case 0xcf:  return MAC_L;
++		case 0xdf:  return MAC_L;
++		case 0xef:  return MAC_L;
++		case 0xff:  return MAC_L;
++	}
++	return NOP;
++}
+ 
+-	if (m_cpu_off)
++static Sh3OpHandler Sh3Resolve_execute_one_4000(const UINT16 opcode)
++{
++	switch(opcode & 0xff)
+ 	{
+-		m_sh4_icount = 0;
+-		sh3_total_cycles += cycles;
+-		return cycles;
++		// 0x00
++		case 0x00:  return SHLL;
++		case 0x10:  return DT;
++		case 0x20:  return SHAL;
++		case 0x30:  return NOP;
++		case 0x40:  return SHLL;
++		case 0x50:  return DT;
++		case 0x60:  return SHAL;
++		case 0x70:  return NOP;
++		case 0x80:  return SHLL;
++		case 0x90:  return DT;
++		case 0xa0:  return SHAL;
++		case 0xb0:  return NOP;
++		case 0xc0:  return SHLL;
++		case 0xd0:  return DT;
++		case 0xe0:  return SHAL;
++		case 0xf0:  return NOP;
++		// 0x10
++		case 0x01:  return SHLR;
++		case 0x11:  return CMPPZ;
++		case 0x21:  return SHAR;
++		case 0x31:  return NOP;
++		case 0x41:  return SHLR;
++		case 0x51:  return CMPPZ;
++		case 0x61:  return SHAR;
++		case 0x71:  return NOP;
++		case 0x81:  return SHLR;
++		case 0x91:  return CMPPZ;
++		case 0xa1:  return SHAR;
++		case 0xb1:  return NOP;
++		case 0xc1:  return SHLR;
++		case 0xd1:  return CMPPZ;
++		case 0xe1:  return SHAR;
++		case 0xf1:  return NOP;
++		// 0x20
++		case 0x02:  return STSMMACH;
++		case 0x12:  return STSMMACL;
++		case 0x22:  return STSMPR;
++		case 0x32:  return STCMSGR;
++		case 0x42:  return NOP;
++		case 0x52:  return STSMFPUL;
++		case 0x62:  return STSMFPSCR;
++		case 0x72:  return NOP;
++		case 0x82:  return NOP;
++		case 0x92:  return NOP;
++		case 0xa2:  return NOP;
++		case 0xb2:  return NOP;
++		case 0xc2:  return NOP;
++		case 0xd2:  return NOP;
++		case 0xe2:  return NOP;
++		case 0xf2:  return STCMDBR;
++		// 0x30
++		case 0x03:  return STCMSR;
++		case 0x13:  return STCMGBR;
++		case 0x23:  return STCMVBR;
++		case 0x33:  return STCMSSR;
++		case 0x43:  return STCMSPC;
++		case 0x53:  return NOP;
++		case 0x63:  return NOP;
++		case 0x73:  return NOP;
++		case 0x83:  return STCMRBANK;
++		case 0x93:  return STCMRBANK;
++		case 0xa3:  return STCMRBANK;
++		case 0xb3:  return STCMRBANK;
++		case 0xc3:  return STCMRBANK;
++		case 0xd3:  return STCMRBANK;
++		case 0xe3:  return STCMRBANK;
++		case 0xf3:  return STCMRBANK;
++		// 0x40
++		case 0x04:  return ROTL;
++		case 0x14:  return NOP;
++		case 0x24:  return ROTCL;
++		case 0x34:  return NOP;
++		case 0x44:  return ROTL;
++		case 0x54:  return NOP;
++		case 0x64:  return ROTCL;
++		case 0x74:  return NOP;
++		case 0x84:  return ROTL;
++		case 0x94:  return NOP;
++		case 0xa4:  return ROTCL;
++		case 0xb4:  return NOP;
++		case 0xc4:  return ROTL;
++		case 0xd4:  return NOP;
++		case 0xe4:  return ROTCL;
++		case 0xf4:  return NOP;
++		// 0x50
++		case 0x05:  return ROTR;
++		case 0x15:  return CMPPL;
++		case 0x25:  return ROTCR;
++		case 0x35:  return NOP;
++		case 0x45:  return ROTR;
++		case 0x55:  return CMPPL;
++		case 0x65:  return ROTCR;
++		case 0x75:  return NOP;
++		case 0x85:  return ROTR;
++		case 0x95:  return CMPPL;
++		case 0xa5:  return ROTCR;
++		case 0xb5:  return NOP;
++		case 0xc5:  return ROTR;
++		case 0xd5:  return CMPPL;
++		case 0xe5:  return ROTCR;
++		case 0xf5:  return NOP;
++		// 0x60
++		case 0x06:  return LDSMMACH;
++		case 0x16:  return LDSMMACL;
++		case 0x26:  return LDSMPR;
++		case 0x36:  return NOP;
++		case 0x46:  return NOP;
++		case 0x56:  return LDSMFPUL;
++		case 0x66:  return LDSMFPSCR;
++		case 0x76:  return NOP;
++		case 0x86:  return NOP;
++		case 0x96:  return NOP;
++		case 0xa6:  return NOP;
++		case 0xb6:  return NOP;
++		case 0xc6:  return NOP;
++		case 0xd6:  return NOP;
++		case 0xe6:  return NOP;
++		case 0xf6:  return LDCMDBR;
++		// 0x70
++		case 0x07:  return LDCMSR;
++		case 0x17:  return LDCMGBR;
++		case 0x27:  return LDCMVBR;
++		case 0x37:  return LDCMSSR;
++		case 0x47:  return LDCMSPC;
++		case 0x57:  return NOP;
++		case 0x67:  return NOP;
++		case 0x77:  return NOP;
++		case 0x87:  return LDCMRBANK;
++		case 0x97:  return LDCMRBANK;
++		case 0xa7:  return LDCMRBANK;
++		case 0xb7:  return LDCMRBANK;
++		case 0xc7:  return LDCMRBANK;
++		case 0xd7:  return LDCMRBANK;
++		case 0xe7:  return LDCMRBANK;
++		case 0xf7:  return LDCMRBANK;
++		// 0x80
++		case 0x08:  return SHLL2;
++		case 0x18:  return SHLL8;
++		case 0x28:  return SHLL16;
++		case 0x38:  return NOP;
++		case 0x48:  return SHLL2;
++		case 0x58:  return SHLL8;
++		case 0x68:  return SHLL16;
++		case 0x78:  return NOP;
++		case 0x88:  return SHLL2;
++		case 0x98:  return SHLL8;
++		case 0xa8:  return SHLL16;
++		case 0xb8:  return NOP;
++		case 0xc8:  return SHLL2;
++		case 0xd8:  return SHLL8;
++		case 0xe8:  return SHLL16;
++		case 0xf8:  return NOP;
++		// 0x90
++		case 0x09:  return SHLR2;
++		case 0x19:  return SHLR8;
++		case 0x29:  return SHLR16;
++		case 0x39:  return NOP;
++		case 0x49:  return SHLR2;
++		case 0x59:  return SHLR8;
++		case 0x69:  return SHLR16;
++		case 0x79:  return NOP;
++		case 0x89:  return SHLR2;
++		case 0x99:  return SHLR8;
++		case 0xa9:  return SHLR16;
++		case 0xb9:  return NOP;
++		case 0xc9:  return SHLR2;
++		case 0xd9:  return SHLR8;
++		case 0xe9:  return SHLR16;
++		case 0xf9:  return NOP;
++		// 0xa0
++		case 0x0a:  return LDSMACH;
++		case 0x1a:  return LDSMACL;
++		case 0x2a:  return LDSPR;
++		case 0x3a:  return NOP;
++		case 0x4a:  return NOP;
++		case 0x5a:  return LDSFPUL;
++		case 0x6a:  return LDSFPSCR;
++		case 0x7a:  return NOP;
++		case 0x8a:  return NOP;
++		case 0x9a:  return NOP;
++		case 0xaa:  return NOP;
++		case 0xba:  return NOP;
++		case 0xca:  return NOP;
++		case 0xda:  return NOP;
++		case 0xea:  return NOP;
++		case 0xfa:  return LDCDBR;
++		// 0xb0
++		case 0x0b:  return JSR;
++		case 0x1b:  return TAS;
++		case 0x2b:  return JMP;
++		case 0x3b:  return NOP;
++		case 0x4b:  return JSR;
++		case 0x5b:  return TAS;
++		case 0x6b:  return JMP;
++		case 0x7b:  return NOP;
++		case 0x8b:  return JSR;
++		case 0x9b:  return TAS;
++		case 0xab:  return JMP;
++		case 0xbb:  return NOP;
++		case 0xcb:  return JSR;
++		case 0xdb:  return TAS;
++		case 0xeb:  return JMP;
++		case 0xfb:  return NOP;
++		// 0xc0
++		case 0x0c:  return SHAD;
++		case 0x1c:  return SHAD;
++		case 0x2c:  return SHAD;
++		case 0x3c:  return SHAD;
++		case 0x4c:  return SHAD;
++		case 0x5c:  return SHAD;
++		case 0x6c:  return SHAD;
++		case 0x7c:  return SHAD;
++		case 0x8c:  return SHAD;
++		case 0x9c:  return SHAD;
++		case 0xac:  return SHAD;
++		case 0xbc:  return SHAD;
++		case 0xcc:  return SHAD;
++		case 0xdc:  return SHAD;
++		case 0xec:  return SHAD;
++		case 0xfc:  return SHAD;
++		// 0xd0
++		case 0x0d:  return SHLD;
++		case 0x1d:  return SHLD;
++		case 0x2d:  return SHLD;
++		case 0x3d:  return SHLD;
++		case 0x4d:  return SHLD;
++		case 0x5d:  return SHLD;
++		case 0x6d:  return SHLD;
++		case 0x7d:  return SHLD;
++		case 0x8d:  return SHLD;
++		case 0x9d:  return SHLD;
++		case 0xad:  return SHLD;
++		case 0xbd:  return SHLD;
++		case 0xcd:  return SHLD;
++		case 0xdd:  return SHLD;
++		case 0xed:  return SHLD;
++		case 0xfd:  return SHLD;
++		// 0xe0
++		case 0x0e:  return LDCSR;
++		case 0x1e:  return LDCGBR;
++		case 0x2e:  return LDCVBR;
++		case 0x3e:  return LDCSSR;
++		case 0x4e:  return LDCSPC;
++		case 0x5e:  return NOP;
++		case 0x6e:  return NOP;
++		case 0x7e:  return NOP;
++		case 0x8e:  return LDCRBANK;
++		case 0x9e:  return LDCRBANK;
++		case 0xae:  return LDCRBANK;
++		case 0xbe:  return LDCRBANK;
++		case 0xce:  return LDCRBANK;
++		case 0xde:  return LDCRBANK;
++		case 0xee:  return LDCRBANK;
++		case 0xfe:  return LDCRBANK;
++		// 0xf0
++		case 0x0f:  return MAC_W;
++		case 0x1f:  return MAC_W;
++		case 0x2f:  return MAC_W;
++		case 0x3f:  return MAC_W;
++		case 0x4f:  return MAC_W;
++		case 0x5f:  return MAC_W;
++		case 0x6f:  return MAC_W;
++		case 0x7f:  return MAC_W;
++		case 0x8f:  return MAC_W;
++		case 0x9f:  return MAC_W;
++		case 0xaf:  return MAC_W;
++		case 0xbf:  return MAC_W;
++		case 0xcf:  return MAC_W;
++		case 0xdf:  return MAC_W;
++		case 0xef:  return MAC_W;
++		case 0xff:  return MAC_W;
+ 	}
++	return NOP;
++}
+ 
+-	do
++static Sh3OpHandler Sh3Resolve_op1111_0x13(const UINT16 opcode)
++{
++	switch((opcode >> 4) & 0x0f)
+ 	{
+-		if (m_delay)
+-		{
+-			const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_delay & AM));
++		case 0x00:  return FSTS;
++		case 0x01:  return FLDS;
++		case 0x02:  return FLOAT;
++		case 0x03:  return FTRC;
++		case 0x04:  return FNEG;
++		case 0x05:  return FABS;
++		case 0x06:  return FSQRT;
++		case 0x07:  return FSRRA;
++		case 0x08:  return FLDI0;
++		case 0x09:  return FLDI1;
++		case 0x0a:  return FCNVSD;
++		case 0x0b:  return FCNVDS;
++		case 0x0c:  return dbreak;
++		case 0x0d:  return dbreak;
++		case 0x0e:  return FIPR;
++		case 0x0f:  return op1111_0xf13;
++	}
++	return NOP;
++}
+ 
+-			m_delay = 0;
+-			m_ppc = m_pc;
++static Sh3OpHandler Sh3Resolve_execute_one(const UINT16 opcode)
++{
++	switch(opcode & 0xf000)
++	{
++		case 0x0000:
++			return Sh3Resolve_execute_one_0000(opcode);
+ 
+-			execute_one(opcode);
+-		}
+-		else
+-		{
+-			const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_pc & AM));
++		case 0x1000:
++			return MOVLS4;
+ 
+-			m_pc += 2;
+-			m_ppc = m_pc;
++		case 0x2000:
++			switch(opcode & 0x0f)
++			{
++				case 0x00:  return MOVBS;
++				case 0x01:  return MOVWS;
++				case 0x02:  return MOVLS;
++				case 0x03:  return NOP;
++				case 0x04:  return MOVBM;
++				case 0x05:  return MOVWM;
++				case 0x06:  return MOVLM;
++				case 0x07:  return DIV0S;
++				case 0x08:  return TST;
++				case 0x09:  return AND;
++				case 0x0a:  return XOR;
++				case 0x0b:  return OR;
++				case 0x0c:  return CMPSTR;
++				case 0x0d:  return XTRCT;
++				case 0x0e:  return MULU;
++				case 0x0f:  return MULS;
++			}
++			break;
+ 
+-			execute_one(opcode);
+-		}
+-		if (m_test_irq && !m_delay)
+-		{
+-			sh4_check_pending_irq(/*"mame_sh4_execute"*/);
+-		}
++		case 0x3000:
++			switch(opcode & 0x0f)
++			{
++				case 0x00:  return CMPEQ;
++				case 0x01:  return NOP;
++				case 0x02:  return CMPHS;
++				case 0x03:  return CMPGE;
++				case 0x04:  return DIV1;
++				case 0x05:  return DMULU;
++				case 0x06:  return CMPHI;
++				case 0x07:  return CMPGT;
++				case 0x08:  return SUB;
++				case 0x09:  return NOP;
++				case 0x0a:  return SUBC;
++				case 0x0b:  return SUBV;
++				case 0x0c:  return ADD;
++				case 0x0d:  return DMULS;
++				case 0x0e:  return ADDC;
++				case 0x0f:  return ADDV;
++			}
++			break;
+ 
+-		EAT(1);
+-	} while( m_sh4_icount > 0);// && !sh3_end_run );
++		case 0x4000:
++			return Sh3Resolve_execute_one_4000(opcode);
+ 
+-	cycles = cycles - m_sh4_icount;
++		case 0x5000:
++			return MOVLL4;
+ 
+-	sh4_run_timers(cycles);
++		case 0x6000:
++			switch(opcode & 0x0f)
++			{
++				case 0x00:  return MOVBL;
++				case 0x01:  return MOVWL;
++				case 0x02:  return MOVLL;
++				case 0x03:  return MOV;
++				case 0x04:  return MOVBP;
++				case 0x05:  return MOVWP;
++				case 0x06:  return MOVLP;
++				case 0x07:  return NOT;
++				case 0x08:  return SWAPB;
++				case 0x09:  return SWAPW;
++				case 0x0a:  return NEGC;
++				case 0x0b:  return NEG;
++				case 0x0c:  return EXTUB;
++				case 0x0d:  return EXTUW;
++				case 0x0e:  return EXTSB;
++				case 0x0f:  return EXTSW;
++			}
++			break;
+ 
+-	m_sh4_icount = 0;
++		case 0x7000:
++			return ADDI;
+ 
+-	return cycles;
++		case 0x8000:
++			switch((opcode >> 8) & 0x0f)
++			{
++				case 0x00:  return MOVBS4;
++				case 0x01:  return MOVWS4;
++				case 0x02:  return NOP;
++				case 0x03:  return NOP;
++				case 0x04:  return MOVBL4;
++				case 0x05:  return MOVWL4;
++				case 0x06:  return NOP;
++				case 0x07:  return NOP;
++				case 0x08:  return CMPIM;
++				case 0x09:  return BT;
++				case 0x0a:  return NOP;
++				case 0x0b:  return BF;
++				case 0x0c:  return NOP;
++				case 0x0d:  return BTS;
++				case 0x0e:  return NOP;
++				case 0x0f:  return BFS;
++			}
++			break;
++
++		case 0x9000:
++			return MOVWI;
++
++		case 0xa000:
++			return BRA;
++
++		case 0xb000:
++			return BSR;
++
++		case 0xc000:
++			switch((opcode >> 8) & 0x0f)
++			{
++				case 0x00:  return MOVBSG;
++				case 0x01:  return MOVWSG;
++				case 0x02:  return MOVLSG;
++				case 0x03:  return TRAPA;
++				case 0x04:  return MOVBLG;
++				case 0x05:  return MOVWLG;
++				case 0x06:  return MOVLLG;
++				case 0x07:  return MOVA;
++				case 0x08:  return TSTI;
++				case 0x09:  return ANDI;
++				case 0x0a:  return XORI;
++				case 0x0b:  return ORI;
++				case 0x0c:  return TSTM;
++				case 0x0d:  return ANDM;
++				case 0x0e:  return XORM;
++				case 0x0f:  return ORM;
++			}
++			break;
++
++		case 0xd000:
++			return MOVLI;
++
++		case 0xe000:
++			return MOVI;
++
++		case 0xf000:
++			switch(opcode & 0x0f)
++			{
++				case 0x00:  return FADD;
++				case 0x01:  return FSUB;
++				case 0x02:  return FMUL;
++				case 0x03:  return FDIV;
++				case 0x04:  return FCMP_EQ;
++				case 0x05:  return FCMP_GT;
++				case 0x06:  return FMOVS0FR;
++				case 0x07:  return FMOVFRS0;
++				case 0x08:  return FMOVMRFR;
++				case 0x09:  return FMOVMRIFR;
++				case 0x0a:  return FMOVFRMR;
++				case 0x0b:  return FMOVFRMDR;
++				case 0x0c:  return FMOVFR;
++				case 0x0d:  return Sh3Resolve_op1111_0x13(opcode);
++				case 0x0e:  return FMAC;
++				case 0x0f:  return dbreak;
++			}
++			break;
++	}
++	return NOP;
+ }
+ 
+-static int Sh3Run_normal(int cycles)
++static void Sh3BuildOpTable()
+ {
+-	m_sh4_icount = cycles;
+-	sh3_end_run = 0;
++	// register-only, single cycle handlers: can be replayed back to back
++	static const Sh3OpHandler plain[] = { ADD, ADDI, ADDC, ADDV, AND, ANDI, OR, ORI, XOR, XORI, NOT, NEG, NEGC, SUB, SUBC, SUBV, MOV, MOVI, EXTSB, EXTSW, EXTUB, EXTUW, SHAL, SHAR, SHLL, SHLL2, SHLL8, SHLL16, SHLR, SHLR2, SHLR8, SHLR16, ROTL, ROTR, ROTCL, ROTCR, CMPEQ, CMPGE, CMPGT, CMPHI, CMPHS, CMPPL, CMPPZ, CMPSTR, CMPIM, TST, TSTI, DIV0S, DIV0U, DIV1, MULU, MULS, SWAPB, SWAPW, XTRCT, CLRT, SETT, CLRMAC, MOVT, STSMACH, STSMACL, STSPR, STCGBR, LDCGBR, LDSMACH, LDSMACL, LDSPR, SHAD, SHLD, NOP };
++	// handlers that change the pc or start a delay slot
++	static const Sh3OpHandler flow[] = { BF, BFS, BRA, BRAF, BSR, BSRF, BT, BTS, JMP, JSR, RTE, RTS, SLEEP, TRAPA };
+ 
+-	if (m_cpu_off)
+-	{
+-		m_sh4_icount = 0;
+-		sh3_total_cycles += cycles;
+-		return cycles;
++	if (Sh3OpTable == NULL) Sh3OpTable = (Sh3OpHandler*)malloc(0x10000 * sizeof(Sh3OpHandler));
++	if (Sh3OpClass == NULL) Sh3OpClass = (UINT8*)malloc(0x10000);
++
++	for (INT32 i = 0; i < 0x10000; i++) {
++		Sh3OpHandler fn = Sh3Resolve_execute_one(i);
++		Sh3OpTable[i] = fn;
++		Sh3OpClass[i] = 0;
++		for (UINT32 j = 0; j < sizeof(plain) / sizeof(plain[0]); j++) if (fn == plain[j]) Sh3OpClass[i] = SH3_OP_PLAIN;
++		for (UINT32 j = 0; j < sizeof(flow) / sizeof(flow[0]); j++) if (fn == flow[j]) Sh3OpClass[i] = SH3_OP_FLOW;
+ 	}
++}
+ 
+-	do
++// one instruction, fetched and decoded
++static inline void Sh3Step()
++{
++	sh3_step_start = sh3_total_cycles;
++
++	if (m_delay)
+ 	{
+-		INT32 tot_cyc_start = sh3_total_cycles;
+-		if (m_delay)
+-		{
+-			const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_delay & AM));
++		const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_delay & AM));
+ 
+-			m_delay = 0;
+-			m_ppc = m_pc;
++		SH7709S_PC(m_delay);
++		m_delay = 0;
++		m_ppc = m_pc;
++
++		Sh3OpTable[opcode](opcode);
++	}
++	else
++	{
++		const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_pc & AM));
++
++		SH7709S_PC(m_pc);
++		m_pc += 2;
++		m_ppc = m_pc;
++
++		Sh3OpTable[opcode](opcode);
++	}
+ 
+-			execute_one(opcode);
++	if (m_test_irq && !m_delay)
++	{
++		sh4_check_pending_irq();
++	}
++
++	EAT(1);
++}
++
++#if SH3_CACHED_INTERPRETER
++static Sh3Block *Sh3BuildBlock(Sh3BlockPage *bp, UINT8 *host, UINT32 off)
++{
++	Sh3Insn tmp[SH3_BLOCK_MAX + 1];
++	INT32 n = 0;
++	UINT32 o = off;
++
++	for (;;) {
++		UINT16 op = *((UINT16*)(host + o));
++		Sh3OpHandler fn = Sh3OpTable[op];
++		tmp[n].fn = fn;
++		tmp[n].op = op;
++		tmp[n].flow = (Sh3OpClass[op] == SH3_OP_FLOW);
++		n++;
++		o += 2;
++
++		if (fn == BRA || fn == BSR || fn == BRAF || fn == BSRF || fn == JMP || fn == JSR || fn == RTS || fn == RTE) {
++			if (o < SH3_PAGE_SIZE) {
++				op = *((UINT16*)(host + o));
++				tmp[n].fn = Sh3OpTable[op];
++				tmp[n].op = op;
++				tmp[n].flow = (Sh3OpClass[op] == SH3_OP_FLOW);
++				n++;
++				o += 2;
++			}
++			break;
+ 		}
+-		else
+-		{
+-			const UINT16 opcode = sh3_cpu_readop16((UINT32)(m_pc & AM));
+ 
+-			m_pc += 2;
+-			m_ppc = m_pc;
++		if (fn == TRAPA || fn == SLEEP) break;
+ 
+-			execute_one(opcode);
++		if (o >= SH3_PAGE_SIZE || n >= SH3_BLOCK_MAX) break;
++	}
++
++	INT32 run = 0;
++	for (INT32 i = n - 1; i >= 0; i--) {
++		run = (Sh3OpClass[tmp[i].op] == SH3_OP_PLAIN) ? run + 1 : 0;
++		tmp[i].run = run;
++	}
++
++	UINT32 size = (sizeof(Sh3Block) - sizeof(Sh3Insn) + n * sizeof(Sh3Insn) + 15) & ~15;
++	if (ArenaUsed + size > SH3_ARENA_SIZE) Sh3CacheFlush();
++
++	Sh3Block *b = (Sh3Block*)(Arena + ArenaUsed);
++	ArenaUsed += size;
++
++	b->start = off;
++	b->count = n;
++	b->checked = nLoadGen;
++	memcpy(b->insn, tmp, n * sizeof(Sh3Insn));
++
++	Sh3Block **sub = bp->sub[off >> 12];
++	if (sub == NULL) sub = bp->sub[off >> 12] = (Sh3Block**)calloc(2048, sizeof(Sh3Block*));
++	sub[(off & 0xfff) >> 1] = b;
++
++	for (UINT32 c = off >> SH3_CHUNK_SHIFT; c <= ((o - 1) >> SH3_CHUNK_SHIFT); c++) bp->chunk[c] = 1;
++
++	return b;
++}
++
++static inline Sh3Block *Sh3GetBlock(UINT32 pc)
++{
++	Sh3FastEntry *fe = &FastCache[(pc >> 1) & (SH3_FAST_ENTRIES - 1)];
++	if (fe->pc == pc && fe->gen == nFastGen) return fe->b;
++
++	UINT32 a = pc & AM;
++	UINT32 page = a >> SH3_SHIFT;
++	UINT8 *host = MemMapF[page];
++	if ((uintptr_t)host < SH3_MAXHANDLER || (a & 1)) return NULL;
++
++	Sh3BlockPage *bp = CodeF[page];
++	if (bp == NULL) bp = Sh3RegisterPage(page, host);
++
++	UINT32 off = a & SH3_PAGEM;
++	Sh3Block **sub = bp->sub[off >> 12];
++	Sh3Block *b = sub ? sub[(off & 0xfff) >> 1] : NULL;
++	if (b && b->checked != nLoadGen && bp->writable) {
++		// a block is made from its opcodes only: same opcodes, same block
++		const UINT16 *mem = (const UINT16*)(host + b->start);
++		for (INT32 i = 0; i < b->count; i++) {
++			if (b->insn[i].op != mem[i]) { b = NULL; break; }
+ 		}
+-		if (m_test_irq && !m_delay)
+-		{
+-			sh4_check_pending_irq(/*"mame_sh4_execute"*/);
++		if (b) b->checked = nLoadGen;
++	}
++	if (b == NULL) b = Sh3BuildBlock(bp, host, off);
++
++	fe->pc = pc;
++	fe->gen = nFastGen;
++	fe->b = b;
++	return b;
++}
++
++// same sequence as Sh3Step() for every instruction, without the fetch/decode
++static void Sh3ExecBlock(Sh3Block *b)
++{
++	const Sh3Insn *op = b->insn;
++	const Sh3Insn *end = op + b->count;
++
++	for (;;) {
++		// a run of plain instructions that can't reach the end of the slice or a timer:
++		// the per-instruction checks can't trigger, do them once
++		const INT32 run = op->run;
++		if (run > 1 && sh3_total_cycles + run < sh3_stop && !m_test_irq) {
++			const Sh3Insn *e = op + run;
++			m_pc += run * 2;
++			do {
++				op->fn(op->op);
++			} while (++op < e);
++			sh3_total_cycles += run;
++			if (op >= end) return;
++			continue;
+ 		}
+ 
+-		EAT(1);
+-		sh4_run_timers((sh3_total_cycles - tot_cyc_start));
+-	} while( m_sh4_icount > 0);// && !sh3_end_run );
++		const UINT32 npc = m_pc + 2;
++		sh3_step_start = sh3_total_cycles;
++		SH7709S_PC(m_pc);
++		m_pc = npc;
+ 
+-	cycles = cycles - m_sh4_icount;
++		op->fn(op->op);
+ 
+-	m_sh4_icount = 0;
++		if (op->flow && m_delay) {
++			// taken delayed branch: its slot is the next entry
++			sh3_total_cycles++;
++			op++;
++			if (op >= end || m_delay != npc || sh3_total_cycles >= sh3_stop) return;
+ 
+-	return cycles;
++			sh3_step_start = sh3_total_cycles;
++			SH7709S_PC(npc);
++			m_delay = 0;
++
++			op->fn(op->op);
++
++			if (m_test_irq && !m_delay) sh4_check_pending_irq();
++			sh3_total_cycles++;
++			return;
++		}
++
++		if (m_test_irq) sh4_check_pending_irq();
++		sh3_total_cycles++;
++		op++;
++
++		if (m_pc != npc || op >= end || sh3_total_cycles >= sh3_stop) return;
++	}
+ }
++#endif
+ 
+ int Sh3Run(int cycles)
+ {
+-	return (timer_granularity == 0) ? Sh3Run_normal(cycles) : Sh3Run_timerhack(cycles);
++	sh3_end_run = 0;
++
++	if (m_cpu_off)
++	{
++		sh3_total_cycles += cycles;
++		return cycles;
++	}
++
++	sh3_run_end = sh3_total_cycles + cycles;
++	sh3_in_run = 1;
++	tmr_last = sh3_total_cycles;
++	sh4_timers_deadline();
++
++	do
++	{
++#if SH3_CACHED_INTERPRETER
++		if (m_delay == 0) {
++			Sh3Block *b = Sh3GetBlock(m_pc);
++			if (b) {
++				Sh3ExecBlock(b);
++				m_ppc = m_pc;
++				if (sh3_total_cycles >= tmr_deadline) sh4_timers_step();
++				continue;
++			}
++		}
++#endif
++		Sh3Step();
++		if (sh3_total_cycles >= tmr_deadline) sh4_timers_step();
++	} while (SH3_ICOUNT > 0);
++
++	sh4_timers_sync_to(sh3_total_cycles);
++	sh3_in_run = 0;
++
++	return cycles - SH3_ICOUNT;
+ }
+ 
+ #if 0
+diff --git a/src/cpu/sh4/sh4_intf.h b/src/cpu/sh4/sh4_intf.h
+index f07d161d4..01926eb07 100644
+--- a/src/cpu/sh4/sh4_intf.h
++++ b/src/cpu/sh4/sh4_intf.h
+@@ -23,7 +23,17 @@ void sh4_set_cave_blitter_delay_timer(int cycles);
+ INT32 sh4_get_cpu_speed();
+ void Sh3SetClockCV1k(INT32 clock);
+ 
+-void Sh3SetTimerGranularity(INT32 timergransh); // speedhack
++
++// to call when a driver writes into executable memory without going through the cpu
++void Sh3CacheInvalidate(UINT32 nStart, UINT32 nEnd);
++
++// SH7709S cache / bus timing (cv1k slowdown), off by default
++void Sh3SetCacheTiming(INT32 enable);
++// stall cycles of an access made by a device handler (address with its region bits)
++void Sh3UpdateAccessCycles(UINT32 address, INT32 write);
++INT32 Sh3GetCacheTiming();
++// cpu cycles lost to a device using the bus (only with cache timing)
++void Sh3BusStall(INT32 cycles);
+ 
+ void Sh3Open(const INT32 i);
+ void Sh3Close();
+diff --git a/src/cpu/sh4/sh4dmac.inc b/src/cpu/sh4/sh4dmac.inc
+index 78dcd0e7d..e9aff3831 100644
+--- a/src/cpu/sh4/sh4dmac.inc
++++ b/src/cpu/sh4/sh4dmac.inc
+@@ -134,8 +134,9 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ #endif
+ 			UINT8 *pw = MemMapW[ dst >> SH3_SHIFT ];
+ 			pw[(dst^x_or) & SH3_PAGEM] = serflash_io_read();
++			SH3_CODE_CHECK(dst);
+ 
+-			//WB(dst, serflash_io_read());
++			//WB_nt(dst, serflash_io_read());
+ 
+ 			if(incs == 1)
+ 				src ++;
+@@ -154,7 +155,7 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ 			if(incd == 2)
+ 				dst --;
+ 			//m_program->write_byte(dst, m_program->read_byte(src));
+-			WB(dst, RB(src));
++			WB_nt(dst, RB_nt(src));
+ 			if(incs == 1)
+ 				src ++;
+ 			if(incd == 1)
+@@ -171,7 +172,7 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ 			if(incd == 2)
+ 				dst -= 2;
+ 			//m_program->write_word(dst, m_program->read_word(src));
+-			WW(dst, RW(src));
++			WW_nt(dst, RW_nt(src));
+ 			if(incs == 1)
+ 				src += 2;
+ 			if(incd == 1)
+@@ -188,8 +189,8 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ 			if(incd == 2)
+ 				dst -= 8;
+ 			//m_program->write_qword(dst, m_program->read_qword(src));
+-			WL(dst, RL(src));
+-			WL(dst+4, RL(src+4));
++			WL_nt(dst, RL_nt(src));
++			WL_nt(dst+4, RL_nt(src+4));
+ 			if(incs == 1)
+ 				src += 8;
+ 			if(incd == 1)
+@@ -207,7 +208,7 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ 			if(incd == 2)
+ 				dst -= 4;
+ 			//m_program->write_dword(dst, m_program->read_dword(src));
+-			WL(dst, RL(src));
++			WL_nt(dst, RL_nt(src));
+ 			if(incs == 1)
+ 				src += 4;
+ 			if(incd == 1)
+@@ -228,10 +229,10 @@ static int sh4_dma_transfer(int channel, int timermode, UINT32 chcr, UINT32 *sar
+ 			//m_program->write_qword(dst+8, m_program->read_qword(src+8));
+ 			//m_program->write_qword(dst+16, m_program->read_qword(src+16));
+ 			//m_program->write_qword(dst+24, m_program->read_qword(src+24));
+-			WL(dst, RL(src));		WL(dst+4, RL(src+4));
+-			WL(dst+8, RL(src+8));	WL(dst+12, RL(src+12));
+-			WL(dst+16, RL(src+16));	WL(dst+20, RL(src+20));
+-			WL(dst+24, RL(src+24));	WL(dst+28, RL(src+28));
++			WL_nt(dst, RL_nt(src));		WL_nt(dst+4, RL_nt(src+4));
++			WL_nt(dst+8, RL_nt(src+8));	WL_nt(dst+12, RL_nt(src+12));
++			WL_nt(dst+16, RL_nt(src+16));	WL_nt(dst+20, RL_nt(src+20));
++			WL_nt(dst+24, RL_nt(src+24));	WL_nt(dst+28, RL_nt(src+28));
+ 			if(incs == 1)
+ 				src += 32;
+ 			if(incd == 1)
+diff --git a/src/cpu/sh4/sh7709s.inc b/src/cpu/sh4/sh7709s.inc
+new file mode 100644
+index 000000000..a3c5002da
+--- /dev/null
++++ b/src/cpu/sh4/sh7709s.inc
+@@ -0,0 +1,443 @@
++// SH7709S cache / memory timing, ported from MAME (src/devices/cpu/sh/sh7709s.cpp, Jesus Ramos)
++// license:BSD-3-Clause
++//
++// Every data access made by an instruction costs the stall cycles computed from a model of the
++// 16KB 4-way operand/instruction cache, the SDRAM and the bus wait states. Instruction fetches
++// are sampled at each data access. Values are hardcoded for the CV1000 board, as in MAME.
++// Enabled with Sh3SetCacheTiming().
++
++#define SH7709S_CACHE_SIZE			0x4000
++#define SH7709S_CACHE_LINE_SIZE		16
++#define SH7709S_CACHE_ENTRY_COUNT	(SH7709S_CACHE_SIZE / SH7709S_CACHE_LINE_SIZE)
++#define SH7709S_CACHE_ASSOCIATIVITY	4
++#define SH7709S_CACHE_BLOCKS		(SH7709S_CACHE_ENTRY_COUNT / SH7709S_CACHE_ASSOCIATIVITY)
++
++#define SH3_BSC_MCR		((0xffffff68 - SH3_UPPER_REGBASE)/4)
++#define SH3_CCN_CCR		((0xffffffec - SH3_UPPER_REGBASE)/4)
++
++struct sh7709s_cache_entry
++{
++	UINT32 tag;		// address tag for entry
++	UINT8 lru;		// LRU value [0, SH7709S_CACHE_ASSOCIATIVITY)
++	UINT8 dirty;	// dirty bit for write eviction
++};
++
++static INT32 sh7709s_enabled = 0;
++
++// most recently used entry of each set. Not saved: it is only a hint, checked against the entry
++// before use.
++static UINT8 m_set_mru[SH7709S_CACHE_BLOCKS];
++
++static sh7709s_cache_entry m_cache[SH7709S_CACHE_BLOCKS][SH7709S_CACHE_ASSOCIATIVITY];
++static UINT32 m_wb_address;
++static UINT8 m_last_area_accessed;
++static UINT8 m_last_area_accessed_was_write;
++static UINT32 m_wb_active_cycles;
++static UINT32 m_burst_continuation_remaining_cycles;
++static UINT64 m_last_op_cycle_count;
++static UINT8 m_cache_port_free;
++
++static UINT32 sh7709s_access_addr;	// address of the last access below 0xe0000000 (MAME's arg0)
++static UINT32 sh7709s_pc;			// address of the instruction being executed
++static UINT64 sh7709s_cycle_base;	// sh3_total_cycles is reset every frame
++
++#define SH7709S_PC(pc)		{ sh7709s_pc = (pc); }
++
++static inline UINT64 sh7709s_total_cycles()
++{
++	return sh7709s_cycle_base + (INT64)sh3_total_cycles;
++}
++
++static inline UINT16 sh7709s_bcr2() { return m_sh3internal_upper[SH3_BSC_BCR12] & 0xffff; }
++static inline UINT16 sh7709s_wcr1() { return m_sh3internal_upper[SH3_BSC_WCR12] >> 16; }
++static inline UINT16 sh7709s_wcr2() { return m_sh3internal_upper[SH3_BSC_WCR12] & 0xffff; }
++static inline UINT16 sh7709s_mcr()  { return m_sh3internal_upper[SH3_BSC_MCR] >> 16; }
++
++static void sh7709s_reset()
++{
++	memset(m_cache, 0, sizeof(m_cache));
++	m_wb_address = 0;
++	m_last_area_accessed = 0;
++	m_last_area_accessed_was_write = 0;
++	m_wb_active_cycles = 0;
++	m_burst_continuation_remaining_cycles = 0;
++	m_last_op_cycle_count = 0;
++	m_cache_port_free = 1;
++	sh7709s_access_addr = 0;
++	sh7709s_pc = 0;
++	sh7709s_cycle_base = 0;
++}
++
++static void sh7709s_power_on_registers()
++{
++	// bcr2 = 0x3ff0, wcr1 = 0x3ff3, wcr2 = 0xffff, mcr = 0
++	m_sh3internal_upper[SH3_BSC_BCR12] = (m_sh3internal_upper[SH3_BSC_BCR12] & 0xffff0000) | 0x3ff0;
++	m_sh3internal_upper[SH3_BSC_WCR12] = (0x3ff3 << 16) | 0xffff;
++	m_sh3internal_upper[SH3_BSC_MCR] &= 0x0000ffff;
++}
++
++static void sh7709s_scan()
++{
++	SCAN_VAR(m_cache);
++	SCAN_VAR(m_wb_address);
++	SCAN_VAR(m_last_area_accessed);
++	SCAN_VAR(m_last_area_accessed_was_write);
++	SCAN_VAR(m_wb_active_cycles);
++	SCAN_VAR(m_burst_continuation_remaining_cycles);
++	SCAN_VAR(m_last_op_cycle_count);
++	SCAN_VAR(m_cache_port_free);
++	SCAN_VAR(sh7709s_access_addr);
++	SCAN_VAR(sh7709s_cycle_base);
++}
++
++// top 3 region bits allow for aliasing cached/uncached pointers to the same physical address
++static inline INT32 sh7709s_is_cacheable(UINT32 address)
++{
++	UINT8 region = address >> 29;
++	return region != 0x5 && region != 0x7;
++}
++
++static inline UINT32 sh7709s_get_area(UINT32 address)
++{
++	return (address & AM) >> 26;
++}
++
++// hardcoded for cv1k: area 3 is the SDRAM
++static inline INT32 sh7709s_is_sdram_region(UINT32 address)
++{
++	return sh7709s_get_area(address) == 3;
++}
++
++// true on a hit; updates the cache state for the access
++static INT32 sh7709s_cache_access(UINT32 address, INT32 write)
++{
++	if (!sh7709s_is_cacheable(address))
++		return 0;
++
++	address &= AM;
++
++	UINT32 cache_address = address / SH7709S_CACHE_LINE_SIZE;
++	UINT32 cache_block = cache_address % SH7709S_CACHE_BLOCKS;
++
++	for (INT32 i = 0; i < SH7709S_CACHE_ASSOCIATIVITY; i++)
++	{
++		sh7709s_cache_entry *entry = &m_cache[cache_block][i];
++		if (entry->tag == cache_address)
++		{
++			if (write)
++				entry->dirty = 1;
++			if (entry->lru != SH7709S_CACHE_ASSOCIATIVITY - 1)
++			{
++				for (INT32 j = 0; j < SH7709S_CACHE_ASSOCIATIVITY; j++)
++				{
++					sh7709s_cache_entry *update_entry = &m_cache[cache_block][j];
++					if (update_entry->lru > entry->lru)
++						update_entry->lru--;
++				}
++				entry->lru = SH7709S_CACHE_ASSOCIATIVITY - 1;
++			}
++			m_set_mru[cache_block] = i;
++			return 1;
++		}
++	}
++
++	// miss: evict the least recently used line
++	for (INT32 i = 0; i < SH7709S_CACHE_ASSOCIATIVITY; i++)
++	{
++		sh7709s_cache_entry *entry = &m_cache[cache_block][i];
++		if (entry->lru == 0)
++		{
++			if (entry->dirty)
++				m_wb_address = entry->tag * SH7709S_CACHE_LINE_SIZE;
++			entry->tag = cache_address;
++			entry->lru = SH7709S_CACHE_ASSOCIATIVITY - 1;
++			entry->dirty = write;
++			for (INT32 j = 0; j < SH7709S_CACHE_ASSOCIATIVITY; j++)
++			{
++				sh7709s_cache_entry *update_entry = &m_cache[cache_block][j];
++				if (i != j && update_entry->lru != 0)
++					update_entry->lru--;
++			}
++			m_set_mru[cache_block] = i;
++			break;
++		}
++	}
++
++	return 0;
++}
++
++static UINT32 sh7709s_get_wcr1_timing(UINT32 area)
++{
++	if (area > 6 || area == 1)
++		return 0;
++
++	UINT32 area_val = (sh7709s_wcr1() >> (area * 2)) & 0x3;
++
++	if (area_val == 0)
++		return 1;
++
++	return area_val;
++}
++
++static UINT32 sh7709s_get_wcr2_timing(UINT32 address)
++{
++	UINT32 area = sh7709s_get_area(address);
++	UINT16 wcr2 = sh7709s_wcr2();
++
++	if (area > 6 || area == 1)
++		return 0;
++
++	UINT32 area_val = 0;
++
++	if (area == 0)
++	{
++		area_val = wcr2 & 0x7;
++	}
++	else if (area == 2 || area == 3)
++	{
++		wcr2 >>= 3;
++		if (area == 3)
++			wcr2 >>= 2;
++		area_val = wcr2 & 0x3;
++		if (area_val == 0)
++			return 1;
++		return area_val;
++	}
++	else
++	{
++		wcr2 >>= 7 + ((area - 4) * 3);
++		area_val = wcr2 & 0x7;
++	}
++
++	static const UINT32 waits[8] = { 0, 1, 2, 3, 4, 6, 8, 10 };
++	return waits[area_val];
++}
++
++static inline UINT32 sh7709s_mcr_tpc()  { return ((sh7709s_mcr() >> 14) & 0x3) + 1; }
++static inline UINT32 sh7709s_mcr_rcd()  { return ((sh7709s_mcr() >> 12) & 0x3) + 1; }
++static inline UINT32 sh7709s_mcr_trwl() { return ((sh7709s_mcr() >> 10) & 0x3) + 1; }
++
++static UINT32 sh7709s_cache_line_fetch_count(UINT32 address)
++{
++	UINT32 area = sh7709s_get_area(address);
++
++	// hardcoded for the 16-bit code rom of cv1k
++	if (area == 0)
++		return 8;
++
++	if (area == 1)
++		return 0;
++
++	UINT32 bcr2_val = (sh7709s_bcr2() >> (area * 2)) & 0x3;
++
++	return SH7709S_CACHE_LINE_SIZE >> (bcr2_val - 1);
++}
++
++static inline UINT64 sh7709s_remaining_cycles(UINT64 elapsed, UINT64 cycles)
++{
++	return (elapsed < cycles) ? (cycles - elapsed) : 0;
++}
++
++static inline UINT64 sh7709s_min64(UINT64 a, UINT64 b)
++{
++	return (a < b) ? a : b;
++}
++
++// cpu->bus cycle conversion hardcoded to 2x, the cv1k bus runs at 50MHz
++// cache miss or uncached access: bus timing
++static UINT32 sh7709s_miss_penalty(UINT32 address, INT32 write, UINT32 cpu_penalty)
++{
++	UINT64 elapsed_cycles = sh7709s_total_cycles() - m_last_op_cycle_count;
++	UINT32 area = sh7709s_get_area(address);
++	UINT32 bus_penalty = 0;
++	cpu_penalty += sh7709s_is_cacheable(address) ? 1 : 0;
++
++	if (sh7709s_is_sdram_region(address))
++	{
++		if (sh7709s_is_cacheable(address) || !write)
++			bus_penalty += 1 + sh7709s_mcr_rcd() + sh7709s_get_wcr2_timing(address);
++		else
++			bus_penalty += 1 + sh7709s_mcr_rcd() + sh7709s_mcr_trwl();
++	}
++	else
++	{
++		if (sh7709s_is_cacheable(address))
++			bus_penalty += (2 + sh7709s_get_wcr2_timing(address)) * sh7709s_cache_line_fetch_count(address);
++		else
++			bus_penalty += 2 + sh7709s_get_wcr2_timing(address);
++	}
++
++	// wcr1 idle cycles on area change (and uncached read -> write)
++	if (area != m_last_area_accessed || (!m_last_area_accessed_was_write && !sh7709s_is_cacheable(address) && write))
++	{
++		UINT32 wcr1_idle_cycles = sh7709s_get_wcr1_timing(area) * 2;
++		UINT64 wcr1_idle_cycles_left = sh7709s_remaining_cycles(elapsed_cycles, wcr1_idle_cycles);
++		cpu_penalty += (UINT32)wcr1_idle_cycles_left;
++		elapsed_cycles -= sh7709s_min64(elapsed_cycles, wcr1_idle_cycles);
++	}
++
++	m_last_area_accessed = area;
++	m_last_area_accessed_was_write = (!sh7709s_is_cacheable(address) && write);
++
++	// the rest of a previous burst still occupies the bus
++	if (m_burst_continuation_remaining_cycles > 0)
++	{
++		UINT64 burst_cycles_left = sh7709s_remaining_cycles(elapsed_cycles, m_burst_continuation_remaining_cycles);
++		cpu_penalty += (UINT32)burst_cycles_left;
++		elapsed_cycles -= sh7709s_min64(elapsed_cycles, m_burst_continuation_remaining_cycles);
++		m_burst_continuation_remaining_cycles = 0;
++	}
++
++	// a writeback eviction is still running
++	if (m_wb_active_cycles > 0)
++	{
++		UINT64 wb_cycles_left = sh7709s_remaining_cycles(elapsed_cycles, m_wb_active_cycles);
++		cpu_penalty += (UINT32)wb_cycles_left;
++		elapsed_cycles -= sh7709s_min64(elapsed_cycles, m_wb_active_cycles);
++		m_wb_active_cycles = 0;
++	}
++
++	// dirty line evicted: background cost paid by the next accesses
++	if (m_wb_address != 0)
++	{
++		if (sh7709s_is_sdram_region(m_wb_address))
++		{
++			m_wb_active_cycles += sh7709s_mcr_tpc() * 2;
++			m_wb_active_cycles += 3 * 2;
++			m_burst_continuation_remaining_cycles = 0;
++			m_wb_active_cycles += (1 + sh7709s_mcr_rcd() + 4 + sh7709s_mcr_trwl() + sh7709s_get_wcr1_timing(area) + sh7709s_mcr_tpc()) * 2;
++		}
++		else
++		{
++			m_wb_active_cycles += sh7709s_get_wcr1_timing(area) * 2;
++			m_wb_active_cycles += ((2 + sh7709s_get_wcr2_timing(m_wb_address)) * sh7709s_cache_line_fetch_count(m_wb_address)) * 2;
++		}
++
++		m_wb_address = 0;
++		m_last_area_accessed_was_write = 1;
++	}
++	else if (sh7709s_is_sdram_region(address) && sh7709s_is_cacheable(address))
++		m_burst_continuation_remaining_cycles = (3 + sh7709s_mcr_tpc()) * 2;
++
++	return cpu_penalty + (bus_penalty * 2);
++}
++
++static inline UINT32 sh7709s_access_penalty(UINT32 address, INT32 write)
++{
++	INT32 is_in_cache;
++	const UINT32 cache_address = (address & AM) / SH7709S_CACHE_LINE_SIZE;
++	const UINT32 cache_block = cache_address % SH7709S_CACHE_BLOCKS;
++	sh7709s_cache_entry *e = &m_cache[cache_block][m_set_mru[cache_block]];
++
++	// hit on the most recent line of its set: nothing changes but the dirty bit.
++	// Tag 0 is excluded as flushed sets hold it in every way.
++	if (e->tag == cache_address && e->lru == SH7709S_CACHE_ASSOCIATIVITY - 1 && cache_address != 0 && sh7709s_is_cacheable(address)) {
++		if (write)
++			e->dirty = 1;
++		is_in_cache = 1;
++	} else {
++		is_in_cache = sh7709s_cache_access(address, write);
++	}
++
++	// cache port contention: an instruction fetch reads 2 instructions, so the port is free
++	// every other access for data
++	UINT32 cpu_penalty = 0;
++
++	if (!m_cache_port_free)
++		cpu_penalty++;
++
++	m_cache_port_free = !m_cache_port_free;
++
++	if (is_in_cache)
++	{
++		// background fill still running: drain it
++		if (m_burst_continuation_remaining_cycles >= 6)
++		{
++			const UINT64 elapsed_cycles = sh7709s_total_cycles() - m_last_op_cycle_count;
++			if (elapsed_cycles < 6)
++			{
++				UINT32 stall_fetch = m_burst_continuation_remaining_cycles - (UINT32)elapsed_cycles;
++				m_burst_continuation_remaining_cycles -= 6;
++				return stall_fetch + cpu_penalty;
++			}
++		}
++		return cpu_penalty;
++	}
++
++	return sh7709s_miss_penalty(address, write, cpu_penalty);
++}
++
++static inline void sh7709s_update_access_cycles(UINT32 address, INT32 write)
++{
++	// cacheable instruction fetches are sampled at each data access
++	if (sh7709s_is_cacheable(sh7709s_pc))
++	{
++		EAT(sh7709s_access_penalty(sh7709s_pc, 0));
++		m_last_op_cycle_count = sh7709s_total_cycles();
++	}
++
++	EAT(sh7709s_access_penalty(address, write));
++	m_last_op_cycle_count = sh7709s_total_cycles();
++}
++
++// data access made by an instruction (addresses from 0xe0000000 don't update the address, as in MAME)
++#define SH7709S_ACCESS(write) { if (sh7709s_enabled) sh7709s_update_access_cycles(sh7709s_access_addr, write); }
++
++// CCR write: CF (bit 3) invalidates the whole cache
++static void sh7709s_ccr_w(UINT32 data)
++{
++	if (data & 0x8)
++	{
++		memset(m_cache, 0, sizeof(m_cache));
++
++		// uncached instruction fetches of the flush loop (1024 iterations, 2 fetches each)
++		if (sh7709s_enabled)
++			EAT((2 * 2 * 1024) * (1 + sh7709s_mcr_rcd() + sh7709s_get_wcr2_timing(sh7709s_pc) + sh7709s_mcr_tpc()));
++	}
++}
++
++// write to the memory mapped cache address array (0xf0000000 - 0xf0ffffff), data in its 32-bit lane
++static void sh7709s_cache_address_array_w(UINT32 address, UINT32 data)
++{
++	UINT32 cache_entry_index = ((address - 0xf0000000) >> 2) / 4;
++
++	// cv1k writes 0 to every entry to flush them
++	if (!(data & 2))
++	{
++		UINT32 entry_block = cache_entry_index % SH7709S_CACHE_BLOCKS;
++		UINT32 way = cache_entry_index / SH7709S_CACHE_BLOCKS;
++		if (way >= SH7709S_CACHE_ASSOCIATIVITY) return;
++
++		if (m_cache[entry_block][way].dirty)
++		{
++			UINT32 wb_address = m_cache[entry_block][way].tag * SH7709S_CACHE_LINE_SIZE;
++			m_cache[entry_block][way].dirty = 0;
++			// accesses to the address array are done from an uncached region
++			EAT((2 + sh7709s_mcr_rcd() + 4 + sh7709s_mcr_trwl() + sh7709s_mcr_tpc() + sh7709s_get_wcr1_timing(3)) * 2);
++			m_last_area_accessed = sh7709s_get_area(wb_address);
++		}
++	}
++}
++
++#define SH7709S_ARRAY_WRITE(A, lane) { if (sh7709s_enabled && ((A) & 0xff000000) == 0xf0000000) sh7709s_cache_address_array_w(A, lane); }
++
++void Sh3SetCacheTiming(INT32 enable)
++{
++	sh7709s_enabled = enable;
++}
++
++void Sh3UpdateAccessCycles(UINT32 address, INT32 write)
++{
++	if (sh7709s_enabled) sh7709s_update_access_cycles(address, write);
++}
++
++INT32 Sh3GetCacheTiming()
++{
++	return sh7709s_enabled;
++}
++
++// bus cycles taken from the cpu by a device (blitter uploads)
++void Sh3BusStall(INT32 cycles)
++{
++	if (sh7709s_enabled) EAT(cycles);
++}

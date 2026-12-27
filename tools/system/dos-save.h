@@ -208,13 +208,18 @@ private:
 		}
 		return true;
 	}
-	static bool Write(int to, const void *data, size_t size)
+	/* `save`: it may take the room that is held for saves (bird-save.h). */
+	static bool Write(int to, const void *data, size_t size, bool save = true)
 	{
 		const char *p = (const char *)data;
 		while (size) {
 			ssize_t n = write(to, p, size);
 			if (n < 0 && errno == EINTR)
 				continue;
+			if (n < 0 && errno == ENOSPC && save && bird_save_room(to)) {
+				save = false;
+				continue;
+			}
 			if (n <= 0)
 				return false;
 			p += n;
@@ -464,7 +469,7 @@ private:
 			for (bool first = true; ok && left; first = false) {
 				piece.resize(left < 65536 ? left : 65536);
 				ok = !__atomic_load_n(&hurry, __ATOMIC_RELAXED) && Read(from, &piece[0], piece.size(), where) &&
-					(!first || !piece.compare(0, e->first.size(), e->first)) && Write(to->fd, piece.data(), piece.size());
+					(!first || !piece.compare(0, e->first.size(), e->first)) && Write(to->fd, piece.data(), piece.size(), false);
 				if ((loose += piece.size()) >= BIRD_DOS_PIECE) {
 					ok = ok && !fsync(to->fd);
 					loose = 0;
@@ -477,7 +482,7 @@ private:
 			Row(rows, e->first, entry.offset, e->first[e->first.size() - 1] == '/');
 		}
 		End(rows, (uint32_t)entries.size(), (uint32_t)rows.size(), (uint32_t)at);
-		ok = ok && Write(to->fd, rows.data(), rows.size());
+		ok = ok && Write(to->fd, rows.data(), rows.size(), false);
 		if (to && bird_save_end(to, ok, NULL)) {
 			entries.swap(moved);
 			length = at + rows.size();
