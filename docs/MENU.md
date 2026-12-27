@@ -172,7 +172,7 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost`, `battery-low` (from `bird-powerstate`) and, with a name after it, `unknown-folder` and
+  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost`, `almost-full`, `battery-low` (from `bird-powerstate`) and, with a name after it, `unknown-folder` and
   `saves-copied`; a new one is a word in
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
@@ -182,6 +182,8 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   could not write its own save, most likely because the card is full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a
   power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+- **A card that is almost full:** "Card almost full. Make room" for eight seconds, when less than 32 MB are left. The room
+  held back for saves is free by then ([DATA_V1](DATA_V1.md#room-for-saves)). It can't be turned off either.
 - **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
   in its file. Not while a game still closes, and not in the kids' menu.
 - **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its

@@ -45,6 +45,7 @@
 
 #include "bird-loaders.h"
 #include "bird-refuses.h"
+#include "bird-room.h"
 #include "bird-report.h"
 #include "bird-unfinished.h"
 
@@ -239,7 +240,8 @@ static void data_closed(void)
             close(fd);
         }
         card_refuses(refused == '0' ? BAD_FILES : BAD_CARD);
-    }
+    } else
+        room_look(path, false);
 }
 
 static void remove_tree(const char *dir)

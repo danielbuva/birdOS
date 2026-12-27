@@ -12,9 +12,10 @@ it for a third (seen on unit C, 2026-12-23, docs/ONE_BUILD_UPDATE.md). Linux
 does not notice. This reads the device only, so sync first and keep writers
 quiet: a fault counts only if a second look finds it too.
 
-An update's own temporary files are never repaired and, with a fault, never
-deleted: that could free the blocks of a save that has them by now. aside()
-moves them to Bird/.lost-1, which nothing here reads or deletes again.
+An update's own temporary files and the room held for saves are never repaired
+and, with a fault, never deleted: that could free the blocks of a save that has
+them by now. aside() moves them to Bird/.lost-1, which nothing here reads or
+deletes again.
 """
 import os
 from pathlib import Path
@@ -24,7 +25,7 @@ import sys
 
 HEAL_BYTES = 16 << 20
 END = 0xFFFFFFF8
-OURS = re.compile(r"/Bird/(incoming|update|parts-kept|choices\.txt\.new|runtime/\.[^/]+\.(?:installing|deleting)|(?:runtime/(?:[^/]+/)?|log/|state/|apps/|languages/)\.bird-write|apps/\.(?:new|get)-[^/]+)(?=/|$)")
+OURS = re.compile(r"/Bird/(incoming|update|parts-kept|room-for-saves|choices\.txt\.new|runtime/\.[^/]+\.(?:installing|deleting)|(?:runtime/(?:[^/]+/)?|log/|state/|apps/|languages/)\.bird-write|apps/\.(?:new|get)-[^/]+)(?=/|$)")
 LOST = re.compile(r"/Bird/\.lost-\d+")
 WHOLE = re.compile(rb"\xc0\xc1+[\xe0-\xff]*")  # What follows a file's first entry.
 
