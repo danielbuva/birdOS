@@ -7,6 +7,12 @@
  * the wrong bits. It changes no voltage and no table.
  *
  *   sum-check [--step] [--minutes N] [--log FILE]
+ *   sum-check --regs        print the state once and end, also during a game
+ *
+ * Every state shows the power chip's own registers, which it only reads
+ * (AXP717): r81 bit 2 set is forced PWM on the processor's rail (clear: it may
+ * drop to PFM at light load), r82 bit 0 set is the slow voltage ramp, r83 bits
+ * 0 to 6 the voltage asked for, 500 mV plus 10 mV steps.
  *
  * Without --step the clock stays where a game holds it (governor performance).
  * With it the highest clock allowed moves through Linux's own steps every few
@@ -42,7 +48,7 @@ static long sys(long n, long a, long b, long c, long d, long e, long f)
 #define SYS3(n, a, b, c) sys(n, (long)(a), (long)(b), (long)(c), 0, 0, 0)
 
 enum {
-    OPENAT = 56, CLOSE = 57, GETDENTS = 61, READ = 63, WRITE = 64, EXIT = 93, NANOSLEEP = 101,
+    IOCTL = 29, OPENAT = 56, CLOSE = 57, GETDENTS = 61, READ = 63, WRITE = 64, EXIT = 93, NANOSLEEP = 101,
     CLOCK = 113, AFFINITY = 122, KILL = 129, SIGACTION = 134, PRCTL = 167, GETCPU = 168, CLONE = 220, MMAP = 222,
     WAIT4 = 260
 };
@@ -205,11 +211,41 @@ static void find_voltage(void)
     }
 }
 
+/* One register of the power chip, address 0x34 on the first bus: written
+ * register number and read back in one transfer, which the kernel's own driver
+ * can't come between. -1 when it can't be read. */
+static int power_register(uint8_t reg)
+{
+    uint8_t value = 0;
+    struct {
+        uint16_t address, flags, length;
+        uint8_t *data;
+    } message[2] = { { 0x34, 0, 1, &reg }, { 0x34, 1, 1, &value } };
+    struct {
+        void *messages;
+        uint32_t count;
+    } transfer = { message, 2 };
+    int fd = open_at("/dev/i2c-0", 2);
+    if (fd < 0)
+        return -1;
+    long n = SYS3(IOCTL, fd, 0x0707, &transfer);
+    SYS3(CLOSE, fd, 0, 0);
+    return n == 2 ? value : -1;
+}
+
 static void add_state(struct line *l)
 {
     add_number(l, " khz=", read_number(POLICY "scaling_cur_freq"));
     add_number(l, " uv=", voltage_path[0] ? read_number(voltage_path) : 0);
     add_number(l, " mC=", read_number(HEAT));
+    static const struct { const char *name; uint8_t reg; } registers[] = {
+        { " r81=", 0x81 }, { " r82=", 0x82 }, { " r83=", 0x83 }
+    };
+    for (int i = 0; i < 3; i++) {
+        int value = power_register(registers[i].reg);
+        if (value >= 0)
+            add_number(l, registers[i].name, (u64)value);
+    }
 }
 
 /* Time */
@@ -551,9 +587,12 @@ __attribute__((used)) static void start(long *stack)
     int argc = (int)stack[0], step = 0, watchdog = 1, result = 2;
     char **argv = (char **)(stack + 1);
     u64 minutes = 30;
+    int regs = 0;
     for (int i = 1; i < argc; i++) {
         if (same(argv[i], "--step"))
             step = 1;
+        else if (same(argv[i], "--regs"))
+            regs = 1;
         else if (same(argv[i], "--inject"))
             inject = 1;
         else if (same(argv[i], "--no-watchdog"))
@@ -566,9 +605,18 @@ __attribute__((used)) static void start(long *stack)
             const char *p = argv[++i];
             minutes = number(&p);
         } else {
-            say_text("sum-check [--step] [--minutes N] [--log FILE]");
+            say_text("sum-check [--step] [--minutes N] [--log FILE] | --regs");
             goto out;
         }
+    }
+    if (regs) {
+        struct line l = { .n = 0 };
+        find_voltage();
+        add_text(&l, "state");
+        add_state(&l);
+        say(&l);
+        result = 0;
+        goto out;
     }
     /* append, synchronous */
     log_fd = open_at(log_path, 1 | 0100 | 02000 | 04010000);
