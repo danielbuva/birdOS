@@ -1,6 +1,7 @@
 # Oriole
 
-A theme for the menu as a card catalog drawer. Every row is a tabbed index card;
+A theme for the menu as a card catalog drawer. It opens on your games (Settings > Appearance > Home
+can put the whole menu there instead). Every row is a tabbed index card, its tab as wide as its name;
 the chosen one stands up out of the drawer with what is inside typed on it, or
 for a game its system, year, kind, players, maker and picture, as far as they
 are known. The cards already leafed past stand behind it and the ones to come lie

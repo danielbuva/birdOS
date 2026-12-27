@@ -19,6 +19,7 @@
 #define RARCH_WARN(...) fprintf(stderr, __VA_ARGS__)
 #define RUNLOOP_FLAG_CORE_RUNNING 1
 #define RUNLOOP_FLAG_SHUTDOWN_INITIATED 2
+#define RUNLOOP_FLAG_FASTMOTION 4
 #define MENU_ST_FLAG_ALIVE 1
 #define BIRD_LOCK "/nothing"
 enum { CORE_TYPE_DUMMY = 1, RARCH_PATH_CONTENT };
@@ -32,10 +33,12 @@ static const char *const names[] = { "save", "load", "unload", "unsave", "reset"
    "unpause" };
 typedef struct { int unused; } command_t;
 typedef struct { struct { int state_slot; } ints; struct { bool savestate_auto_index; } bools; } settings_t;
-typedef struct { unsigned flags; int current_core_type; int64_t frame_time_last, core_runtime_last; } runloop_state_t;
+typedef struct { unsigned flags; int current_core_type; int64_t frame_time_last, core_runtime_last; struct { struct { bool inhibit_toggle; } current; } fastmotion_override; } runloop_state_t;
 struct menu_state { unsigned flags; };
 
 static struct menu_state menu_state;
+static runloop_state_t runloop = { .flags = RUNLOOP_FLAG_CORE_RUNNING };
+static runloop_state_t *runloop_state_get_ptr(void) { return &runloop; }
 static volatile sig_atomic_t asked;
 static void on_signal(int number) { (void)number; asked = 1; }
 static int frontend_driver_get_signal_handler_state(void) { return asked; }
@@ -89,6 +92,8 @@ static int program(const char *what)
       (void)!send(MENU_SOCKET_FD, "pick\tsave", 9, 0);
    else if (!strcmp(what, "settings"))
       (void)!send(MENU_SOCKET_FD, "pick\tsettings", 13, 0);
+   else if (!strcmp(what, "fast"))
+      (void)!send(MENU_SOCKET_FD, "pick\tfast", 9, 0);
    else if (strcmp(what, "close") && strcmp(what, "at"))
    {
       (void)!send(MENU_SOCKET_FD, "quit\t", 5, 0);
@@ -157,7 +162,6 @@ static int window(const char *what, runloop_state_t *runloop, settings_t *settin
 int main(int argc, char **argv)
 {
    char text[16];
-   runloop_state_t runloop = { .flags = RUNLOOP_FLAG_CORE_RUNNING };
    settings_t settings = { .ints = { 0 } };
    struct timespec from, to;
 #ifdef BIRD_PIP_H
@@ -186,6 +190,8 @@ int main(int argc, char **argv)
       setenv("DOES", "at", 1);
       bird_menu_open(&runloop, &settings);
    }
+   if (bird_menu_fast)
+      printf("faster ");
    printf("%s%ld\n", asked ? "over " : "", (to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000);
    return 0;
 }

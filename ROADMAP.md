@@ -54,9 +54,12 @@ are on the handhelds, but most have not been opened there.
 - **A second SD card** with more games, and **importing saves** from a muOS,
   Knulli or ROCKNIX card.
 - **Play together** on two handhelds, and **Bluetooth** controllers and headsets.
+- **Your folder names stay.** Copy ES-DE's folders over and nothing is renamed. Its favorites and box art come too.
 
 ## Coming
 
+- **Changing the theme or the menu background without a restart.** The new one
+  is up at once. Tested on a computer and an emulated handheld.
 - **One menu in every game** on Menu, with save, load, guides, notes, zoom and a
   performance display. Build 20 carries an early part of it, switched off.
 - **Quick switching between games** with two taps on Menu.
@@ -68,6 +71,7 @@ are on the handhelds, but most have not been opened there.
 - **Seven more languages.** Native speakers have not checked them yet.
 - **A quick panel** on Menu from anywhere in the menu.
 - **The D-pad as a left stick** with Menu + X, for N64 games and ports with a cursor.
+- **WarioWare: Twisted! and other tilt games** turned with the left stick, no setting.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Your saves come with you** when you change a game's emulator.

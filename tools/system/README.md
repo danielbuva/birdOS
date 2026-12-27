@@ -48,6 +48,12 @@ a temporary directory and hashes only the selected downloads. It never
 fetches packages or trusts a previous build's inventory. Passing confirms
 the source set, not the builder image, host packages or generated binaries.
 
+PipeWire and wlroots exist only as archives that GitLab packs on request, and
+Buildroot's mirror has neither. `compose.sh` fetches them itself, checks the
+tar inside and packs it as the recorded hash expects, so another packing on the
+server does not stop a build. A new version of either needs its tar's SHA-256
+there.
+
 The pinned [Buildroot](https://buildroot.org/download.html) archive digest
 matched the checksum signed by 18C7DF2819C1733D822D599EA500D6EE9CB0E540.
 This identifies the key used in the check. The checked-in digest pins our
@@ -75,7 +81,7 @@ existing upstream script SHA-256 before the birdOS overlay transforms it.
 The base targets Cortex-A53 with GCC 14.4, glibc 2.41 and 6.12 userspace
 headers. The running 7.0.11 kernel remains a separate input. Panfrost and
 KMSRO serve the render and display devices. wlroots 0.19.3 and protocols
-1.41 keep the kiosk API and Xwayland option. XKB data is required even
+1.41 keep the kiosk API. XWayland stays off. XKB data is required even
 without a keyboard plugged in. WirePlumber uses Lua 5.4. PipeWire handles
 Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 
@@ -89,13 +95,13 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
-[mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
+[mesa-upload.patch](mesa-upload.patch) comes with the next set: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
-[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are off, in no build:
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch), [mesa-index.patch](mesa-index.patch) and `mesa-counts.tar.xz` are on for build 24:
 the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
-[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are off too, in no build:
+[mesa-few-builtins.patch](mesa-few-builtins.patch), [mesa-few-configs.patch](mesa-few-configs.patch) and [mesa-few-steps.patch](mesa-few-steps.patch) are on too:
 less work before [the first new shader and the first window](../../docs/MESA_FIRST.md), `mesa_few` in compose.sh.
-[mesa-ready.patch](mesa-ready.patch) is off too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
+[mesa-ready.patch](mesa-ready.patch) is on too: the driver can read programs that were [compiled with the build](../../docs/MESA_FIRST.md#compiled-with-the-build),
 `mesa_ready` in compose.sh. [n64-programs](n64-programs) lists those of Nintendo 64 games.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by

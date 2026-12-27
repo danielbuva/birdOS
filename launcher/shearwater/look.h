@@ -4,6 +4,7 @@
 #define LOOK_NAME "shearwater"
 #define LOOK_CODE "shearwater/shearwater.h"
 #define LOOK_PICTURES 2
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the shelf opens on the games */
 #define LOOK_FILM_COST(wave) ((void)(wave), sw_redraw())
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
@@ -14,3 +15,5 @@
 #define LOOK_TOAST_BEGIN pt_into(saver_hold, PT_W, PT_H)
 #define LOOK_TOAST_MID 428
 #define LOOK_TOAST_HIGH 30
+#define LOOK_LEVEL_COLOURS 0x09121dU, 0xfece6dU, 0xfece6dU, 0x203948U, 0xffffffU
+#define LOOK_LEVEL_Y 96 /* under the header, over the pictures */

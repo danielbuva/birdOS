@@ -742,6 +742,7 @@ SYSTEM / PROBLEM REPORT	시스템 / 문제 보고
 REPORT SAVED	보고서 저장됨
 SAVED TO THE BIRD-DATA DRIVE AS	BIRD-DATA 드라이브에 저장 이름
 IT HAS NO GAME OR NETWORK NAMES	게임과 네트워크 이름은 없음
+ALSO IN IT: SETTINGS, SYSTEM LOGS	설정과 시스템 기록도 들어 있음
 REPORT NOT SAVED	보고서 저장 실패
 CHECK THAT BIRD-DATA HAS FREE SPACE	BIRD-DATA 공간을 확인하세요
 A OR B BACK	A 또는 B 뒤로
@@ -1153,8 +1154,18 @@ Wi-Fi is off	Wi-Fi가 꺼져 있습니다
 WI-FI: OFF	WI-FI: 꺼짐
 THIS CAN TAKE OVER A MINUTE	1분 이상 걸릴 수 있습니다
 GAME SHORTCUT: MENU + X	게임 중 MENU + X 도 같은 기능
+FAST FORWARD	빨리감기
+GAME SHORTCUT: MENU + R2	게임 중 MENU + R2 도 같은 기능
 MUSIC	음악
 NOW PLAYING	재생 중
 THIS GAME	이 게임
 DPAD UP CLOSE	DPAD 위 닫기
 X STOP   START SETTINGS   B LEAVE IT RUNNING	X 중지   START 설정   B 계속 받기
+UNKNOWN FOLDERS	알 수 없는 폴더
+NOT SET	설정 안 됨
+NOT GAMES	게임 아님
+THE FOLDER AND ITS FILES STAY AS THEY ARE	폴더와 파일은 그대로 둡니다
+A CHOOSE CONSOLE   B BACK	A 콘솔 선택   B 뒤로
+WHICH CONSOLE IS %.20s?	%.20s 는 어떤 콘솔인가요?
+COULD NOT SAVE	저장할 수 없음
+Hello there!	환영합니다!

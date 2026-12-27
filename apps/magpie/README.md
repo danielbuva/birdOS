@@ -23,7 +23,7 @@ These are general sources about children, not tests of this look. No child has u
 
 | Screen | Shows |
 | --- | --- |
-| Home | An island with a place for each root: a castle (Play), a bandstand (Listen), a book house (Read), an observatory (Watch), a windmill (Create), a workshop (Tools), a camp fire (Recent), a lighthouse (Settings), a boat (Quit). A home tile that is no root is a chest. The magpie flies to the chosen one |
+| Home | An island with a place for each root: a castle (Play), a bandstand (Listen), a book house (Read), an observatory (Watch), a windmill (Create), a workshop (Tools), a camp fire (Recent), a lighthouse (Settings), a boat (Quit). A game is its cover as a small print (a colored one with its first letter if it has no picture), and any other tile that is no root a chest. Home opens on the games; Settings > Appearance > Home brings the places back. The magpie flies to the chosen one |
 | Any list | A journal page, nine rows. Beside it the game's picture; without one, **a postage stamp of its own**, its color and emblem made from its name, with the whole name under it |
 | Search, a game's emulator and power | The same things as the plain menu |
 | The nest | Twelve cups. A found thing lies in its cup; an empty one gives a riddle |

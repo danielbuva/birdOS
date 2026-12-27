@@ -629,8 +629,8 @@ static bool saving(const struct scope *s, char path[80])
 static bool behind_menu(void);
 static int behind_look(struct scope *s, const char *procs);
 static bool computes(const struct scope *s);
-static int menu_first_ask(const struct scope *s, const struct lease *l);
-static bool menu_first(const struct lease *l, int answer, unsigned long long asked);
+static bool menu_first_ask(const struct scope *s, const struct lease *l);
+static bool menu_first(const struct lease *l, unsigned long long asked);
 
 /* After TERM. A game gets four seconds, and 20 in all while it saves: it holds
  * the file above (compressing a Dreamcast state took 4.2 seconds on B) or has written
@@ -698,7 +698,7 @@ static int complete(struct scope *s, bool stop, const struct lease *chord)
         if ((gate = standby_lock()) < 0)
             return UNKNOWN;
     }
-    int answer = menu_first_ask(s, chord);
+    bool first_menu = menu_first_ask(s, chord);
     /* From before the first request, and a tick earlier as /proc counts in
      * those: a program that starts while the others are asked is asked later. */
     unsigned long long first = ticks_now() - 1;
@@ -708,7 +708,7 @@ static int complete(struct scope *s, bool stop, const struct lease *chord)
     if (!stop)
         return wait_scope(s, SECOND);
     /* No game is in front any more, so standby has none to freeze. */
-    if (answer >= 0 && menu_first(chord, answer, first))
+    if (first_menu && menu_first(chord, first))
         close(gate);
     return see_out(s, first, 0);
 }
@@ -926,6 +926,13 @@ int main(int argc, char **argv)
     /* For the script: the title a game's saves go by, and what to open. */
     if (argc == 3 && !strcmp(argv[1], "owner"))
         return print_owner(argv[2]);
+    /* For run-content.sh, around a game it starts itself. */
+    if (argc > 4 && !strcmp(argv[1], "writable") && !strcmp(argv[3], "--")) {
+        alias_write(argv[2]);
+        execv(argv[4], argv + 4);
+        perror(argv[4]);
+        return 127;
+    }
     /* For the script: what a port gets from the Vulkan add-on. */
     if (argc == 2 && !strcmp(argv[1], "port-libraries")) {
         char env[VULKAN_ENV][256];

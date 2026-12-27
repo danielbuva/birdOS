@@ -18,3 +18,4 @@
 #define LOOK_TOAST_BEGIN tn_clip = (struct tn_rect){0, 0, TN_W, TN_H}
 #define LOOK_TOAST_NAME tn_name
 #define LOOK_TOAST_WORDS(words, out, size) tn_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0xffffffU, 0x1e337eU, 0xfed239U, 0xd8dceaU, 0x1e337eU

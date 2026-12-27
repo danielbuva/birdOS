@@ -76,6 +76,7 @@ static void jot_box(int x, int y, int w, int h, u32 tone) {
 static int jot_width(const char *text) {
     int n = 0;
     if (jot_coded(text)) return (int)string_length(text) * 6;
+    text = look_said(text);
     while (*text) (void)jot_utf8(&text), n++;
     return n * JOT_CELL_W;
 }
@@ -89,6 +90,7 @@ static int jot_text(int x, int y, const char *text, u32 tone, int limit) {
         draw_text_limited(x * 2, y * 2 + 6, text, 2, tone, (u32)(limit / 6));
         return x + jot_width(text) < end ? x + jot_width(text) : end;
     }
+    text = look_said(text);
     while (*text) {
         const char *next = text;
         u32 code = jot_utf8(&next);
@@ -200,7 +202,7 @@ static void jot_title_bar(u32 root, u32 level) {
         right -= 6;
     }
     right = draw_bar_marks(jot_mark_fill, right * 2, 8, JOT_PAPER) / 2;
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) right -= 4;
+    if (menu_marks & (MARK_SHOWN)) right -= 4;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -455,7 +457,7 @@ static void jot_add(void) {
 
 static void jot_choices(void) {
     jot_sheet_head(choices.item, "");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = jot_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

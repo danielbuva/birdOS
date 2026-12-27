@@ -262,7 +262,7 @@ static const struct pg_font pg_small = {pg_small_glyphs, pg_small_bits, PG_SMALL
  * only its own letters know. */
 static int pg_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -288,6 +288,7 @@ static const struct pg_glyph *pg_next_glyph(const struct pg_font *font, const ch
 static int pg_width(const struct pg_font *font, const char *text) {
     int width = 0;
     if (pg_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pg_next_glyph(font, &text)->advance;
     return width;
 }
@@ -306,6 +307,7 @@ static int pg_text(const struct pg_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (pg_width(font, text) < limit ? pg_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = pg_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -362,11 +364,17 @@ static const char *pg_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (pg_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -976,7 +984,7 @@ static void pg_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     pg_middle(&pg_mid, 360, 60, pg_item_title(choices.item, title, sizeof(title)), PG_INK, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         pg_line(150 + (int)row * 60, row == selection,
                 pg_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 pg_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));

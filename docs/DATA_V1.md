@@ -27,7 +27,7 @@ configuration parser is involved.
 | Bird/state/player, Bird/players/ | Who plays, and the saves and lists of everyone but the first person: [players](PLAYERS.md#how-it-works). Absent means the first person. Preserve both |
 | Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
-| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
+| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv. |
 | Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
 | Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
 | STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |
@@ -59,6 +59,17 @@ protect writes the emulator submits. A complete save that the card refused
 is also kept in RAM, as any other game's, so it outlives DraStic: the menu
 says so after the game, and a power off copies it to `Bird/unsaved`.
 Use disposable copies until the handheld checks.
+
+A numbered state gets its slot's name about half a minute before Linux
+writes its data (C, 2026-12-26), so a power cut could take the new state
+and the one it replaced. From build 24 on
+[drastic-slot.c](../tools/system/drastic-slot.c) puts the data on the card
+first, then the name. On B (2026-12-27, DraStic itself, 0.9 MB) all of it was on
+the card before the slot had its name, 60 to 85 ms after the last byte.
+If the card refuses the data, the old slot stays. In build 24 it didn't: DraStic
+deletes the slot and asks for the name again, and Linux tells of refused data only
+once. The library now remembers what was refused (tried on B on a disk in memory).
+DraStic itself says nothing on the screen then.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
@@ -408,7 +419,7 @@ interrupted import. Each copy is staged beside the title as
 `.bird-import-*`, synced, checked against the source hash, published and
 read back. A cut-off copy never appears as a save; its scratch file is left
 alone (do not delete by prefix). The tool checks for a new save again
-right before each publication and refuses to start without enough space.
+right before each publication, while no game or sync can write one, and refuses to start without enough space.
 Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.

@@ -9,8 +9,12 @@ Host-tested, on no unit (M9).
   New collection. `*` marks the ones that hold the row. A adds or takes out and goes back. Y then A is a favorite, as
   quick as before. Y or B leaves without a change.
 - **Play > Collections** lists them by name; A opens one. Rows are in the order they were added, up to 512; Y, **Move** changes it ([Moving things](MENU.md#moving-things)).
+  Reading stops when all 512 rows are filled. **Add to** stops as soon as it finds the address.
+  Editing still keeps the rest of the file, including lines beyond the last row the menu can show.
   B from a game started there comes back to it.
 - **Y on a collection's name** renames or deletes it. Deleting removes the list, never a game.
+  A new name has to be free when the collection takes it. A second list with that name stays put,
+  even if the card can't read it.
 - **Taking out the last row** removes the collection.
 - **X is a random game:** any game from Play > Systems, one from the row lit (a system, a collection, Favorites, Recent,
   a folder of songs), or one from the list on the screen. Not on Home. In Kids mode only from the list on the screen.

@@ -272,7 +272,7 @@ class StartPicture(themed.Themes):
         before = u.inventory(self.flash)
         self.staged()
         status, shown = self.pick(True, False)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertTrue(shown[0].startswith("USE YOUR PHOTO BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number())
         self.assertEqual(t.number_of(kept.read_bytes()), self.number())
@@ -282,7 +282,7 @@ class StartPicture(themed.Themes):
         # The photo again (for its colours), the flat colour, black, then ours,
         # which takes every trace away.
         status, shown = self.pick(False, False, False, True)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertIsNone(self.started())
         self.assertEqual(u.inventory(self.flash), before)
         self.assertEqual(t.pictures(self.data), [])
@@ -295,7 +295,7 @@ class StartPicture(themed.Themes):
         self.assertEqual(len(t.kept(self.data, plain_number).read_bytes()), t.BASE_BYTES)
         # The same photo is offered again, for its colours.
         status, shown = self.pick(True, True)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertNotEqual(self.number(), plain_number)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept[t.BASE_BYTES:], t.trailer(t.menu_colors(PHOTO)))
@@ -318,7 +318,7 @@ class StartPicture(themed.Themes):
 
     def test_the_flat_colour_is_taken_and_not_offered_again(self):
         status, shown = self.pick(True)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertTrue(shown[0].startswith("USE DARK BLUE BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept, t.wallpaper(bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False))
@@ -343,7 +343,7 @@ class StartPicture(themed.Themes):
         self.use()
         self.staged()
         status, shown = self.pick(True, False)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertIn("THE CHOSEN MENU THEME IS LEFT", shown[0])
         self.number()
         self.use()
@@ -390,6 +390,7 @@ class Supervisor(unittest.TestCase):
             os.chmod(folder/"mount", 0o755)
             env = dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", BIRD_START_MENUS=str(folder/"menus"),
                        START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state",
+                       BIRD_WALL_OURS=str(folder/"wall-ours"),  # not the one of the computer that runs this
                        RELEASE_ID="v2")
             subprocess.run(["bash", "-euc", lines + "show_start_picture\nwait\n"], env=env, check=True)
             return (folder/"mounted").read_text() if (folder/"mounted").exists() else None

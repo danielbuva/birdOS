@@ -41,6 +41,9 @@
  * Only "-p -a DEVICE" is gated, the one call /init makes on a normal start.
  * Every other argument list goes to fsck.fat untouched.
  *
+ * early-ahead.c runs the same reads a little earlier, so that they are in
+ * memory by now. This program then judges what it finds there, as always.
+ *
  * Freestanding AArch64 Linux, or a host build with -DEARLY_FATSEAL_HOST.
  */
 typedef unsigned char u8;
@@ -75,8 +78,10 @@ static long sys_pwrite(long fd, const void *from, u64 n, u64 at) { return pwrite
 static long sys_fsync(long fd) { return fsync((int)fd); }
 #ifdef __linux__
 static void no_read_ahead(long fd) { posix_fadvise((int)fd, 0, 0, POSIX_FADV_RANDOM); }
+static void ask(long fd, u64 at, u64 n) { posix_fadvise((int)fd, (off_t)at, (off_t)n, POSIX_FADV_WILLNEED); }
 #else
 static void no_read_ahead(long fd) { (void)fd; }
+static void ask(long fd, u64 at, u64 n) { (void)fd, (void)at, (void)n; }
 #endif
 static void sys_close(long fd) { close((int)fd); }
 static void sys_write(const char *text, u64 n) { if (write(1, text, n)) {} }
@@ -112,6 +117,8 @@ static long sys_pwrite(long fd, const void *from, u64 n, u64 at) { return syscal
 static long sys_fsync(long fd) { return syscall6(82, fd, 0, 0, 0, 0); }
 /* POSIX_FADV_RANDOM */
 static void no_read_ahead(long fd) { syscall6(223, fd, 0, 0, 1, 0); }
+/* POSIX_FADV_WILLNEED: starts the reads and waits for none. */
+static void ask(long fd, u64 at, u64 n) { syscall6(223, fd, (long)at, (long)n, 3, 0); }
 static void sys_close(long fd) { syscall6(57, fd, 0, 0, 0, 0); }
 static void sys_write(const char *text, u64 n) { syscall6(64, 1, (long)text, (long)n, 0, 0); }
 static int run(char **argv, char **envp) {
@@ -180,6 +187,17 @@ static int read_table(long fd, const u8 *map, u64 at, u32 bytes) {
     return 1;
 }
 
+/* Ask for a folder's first piece, and for what follows it on the card without a gap.
+ * Not for more than MOST_ASKED: a damaged entry may lead into a large file. */
+#define MOST_ASKED (64u << 10)
+static void ask_folder(long fd, const u8 *fat, u64 data, u32 first, u32 clusters, u32 cluster_bytes) {
+    u32 end = first;
+    if (first < 2 || first >= clusters) return;
+    do end++;
+    while (end < clusters && (end - first) * cluster_bytes < MOST_ASKED && (le32(fat + (u64)(end - 1) * 4) & 0x0fffffff) == end);
+    ask(fd, data + (u64)(first - 2) * cluster_bytes, (u64)(end - first) * cluster_bytes);
+}
+
 /* Digest of what the check depends on. Returns the seal's sector, or 0 for
  * a volume this program does not vouch for. With make, the map is made from
  * the whole table. Otherwise it comes from the seal on the card. */
@@ -229,6 +247,7 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
     clusters = fat_sectors * (SECTOR / 4);
     data = ((u64)reserved + 2ul * fat_sectors) * SECTOR;
     dirs[0] = le32(boot + 44);
+    ask_folder(fd, fat, data, dirs[0], clusters, cluster_bytes);
     for (dir = 0; dir < dir_count; dir++) {
         u32 cluster = dirs[dir], steps = 0;
         int end = 0;
@@ -239,12 +258,17 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
             absorb(d, block, cluster_bytes);
             for (at = 0; at < cluster_bytes; at += 32) {
                 const u8 *e = block + at;
+                u32 next;
                 if (e[0] == 0) { end = 1; break; }
                 /* Deleted, long-name or volume-label entry, "." and "..". */
                 if (e[0] == 0xe5 || (e[11] & 0x08) || e[0] == '.' || !(e[11] & 0x10)) continue;
                 /* A loop of directories fills this table and ends in a full check. */
                 if (dir_count == MAX_DIRS) return 0;
-                dirs[dir_count++] = le16(e + 26) | le16(e + 20) << 16;
+                next = le16(e + 26) | le16(e + 20) << 16;
+                dirs[dir_count++] = next;
+                /* It is read soon. The card can fetch it while this folder is looked through,
+                 * and folders that lie side by side come in one read. */
+                ask_folder(fd, fat, data, next, clusters, cluster_bytes);
             }
             /* A page that was not read holds zeros here, which ends in a full check. */
             cluster = le32(fat + (u64)cluster * 4) & 0x0fffffff;
@@ -253,6 +277,7 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
     return seal;
 }
 
+#ifndef EARLY_FATSEAL_PART /* early-ahead.c takes the reads above and goes its own way. */
 /* fsck.fat asks for each table in one request and would make Linux read twice
  * its size. Bring both in, in small pieces, before it starts. What is already
  * read costs nothing. A failure here only costs time: fsck.fat reads itself. */
@@ -328,6 +353,9 @@ static int fatseal(int argc, char **argv, char **envp) {
     if (fd >= 0) tables_ahead(fd);
     status = first = run(argv, envp);
     for (int more = 3; status == 1 && more; more--) status = run(argv, envp);
+    /* fsck.fat leaves its repairs in memory. Linux writes them at the device's last close,
+     * and that may not be ours. */
+    if (fd >= 0) sys_fsync(fd);
     if (status || fd < 0) {
         if (fd >= 0) sys_close(fd);
         return status;
@@ -358,3 +386,4 @@ static void start_c(long *stack) {
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
 #endif
+#endif /* EARLY_FATSEAL_PART */

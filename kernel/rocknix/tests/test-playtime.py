@@ -76,6 +76,26 @@ def main():
             os.mkdir(path)
             return Card(binary, path)
 
+        # Keep one reader alive through a trim and repeated counts. The running
+        # boot borrows names from the journal until the last record is counted.
+        c = card("recount")
+        c.log(line("g", "aaaaaaaa", 0, NOON, GBA), line("e", "aaaaaaaa", 60, NOON + 60, "0"),
+              line("a", "aaaaaaaa", 60, NOON + 60) * 1500, line("g", "ffffffff", 0, NOON, PSX))
+        recount = Path(work, "recount-program")
+        cc = os.environ.get("CC", "cc")
+        san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+        if subprocess.run([cc, *san, "-x", "c", "-", "-o", os.devnull],
+                          input=b"int main(void){return 0;}", capture_output=True).returncode:
+            print("skip - no sanitizer runtime for the repeated counts")
+            san = []
+        subprocess.run([cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", *san,
+                        "-I", ROOT / "apps/playtime", "-o", recount,
+                        Path(__file__).with_name("check-playtime-recount.c")], check=True)
+        subprocess.run([recount], check=True, timeout=30, env=dict(
+            os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state),
+            BIRD_PLAYTIME_BOOT="ffffffff", BIRD_PLAYTIME_UPTIME="20", BIRD_PLAYTIME_EPOCH=str(NOON + 20)))
+        assert (c.state / "play-log").read_text().strip() == line("g", "ffffffff", 0, NOON, PSX).strip()
+
         # A game with a sleep inside it, then a clean power-off.
         c = card("sleep")
         c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("s", "aaaaaaaa", 400, NOON + 300),

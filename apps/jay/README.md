@@ -2,8 +2,10 @@
 
 A theme for the menu as a newspaper. Home is the front page: each root is a story in its own column,
 Play the lead, with its rows listed under the headline and a red pencil round the chosen one. A page
-inside is an index of headlines beside the story of the chosen one, with a game's picture printed in
-black ink. The jay is the bird that shouts the news through a wood.
+inside is an index of headlines beside the story of the chosen one, with a game's cover
+printed under its headline. The jay is the bird that shouts the news through a wood.
+
+It opens on your games: the front page prints each one's cover, the lead with its console, maker and year (Settings > Appearance > Home brings the nine stories back). Covers are read one at a time, when no button waits.
 
 State: in the source, **on no unit**. It runs on a computer and in the emulated handheld. Not meant
 for build 20.

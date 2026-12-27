@@ -3,6 +3,7 @@
 turns built-in parts into modules. What a start needs before SYSTEM is there, or finds by a file in /dev, stays built in."""
 from pathlib import Path
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 TRIM = ROOT / "kernel/rocknix/trim"
@@ -77,4 +78,32 @@ for path in sorted(TRIM.glob("expected/tier*.config")):
 for stays in ("CRYPTO_USER_API_HASH", "FUSE_FS", "CUSE", "SND_SEQUENCER", "HID", "SQUASHFS", "OVERLAY_FS", "EXFAT_FS", "VFAT_FS",
               "EXT4_FS", "KEYS", "CRYPTO_SHA256", "PACKET", "UNIX", "INET"):
     assert stays not in changes, stays
-print("ok - a smaller kernel: ten switches, all off, and nothing a start needs becomes a module")
+
+# unused_parts_off leaves out for good, so it names every option and may take none that a feature of ours needs.
+assert re.findall(r"^unused_parts_off=(.*)$", RECIPE, re.M) == ["0"]
+step = RECIPE.split('if [ "$unused_parts_off" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
+assert "bird-unused.config" in step and "expected/unused-parts.txt" in step
+off = re.findall(r"^# CONFIG_(\w+) is not set$", (TRIM / "bird-unused.config").read_text(), re.M)
+listed = [line for line in (TRIM / "expected/unused-parts.txt").read_text().splitlines() if not line.startswith("#")]
+assert listed == sorted(set(listed)) and set(off) <= set(listed) and len(off) == len(set(off))
+for stays in ("USB_CONFIGFS_NCM", "USB_CONFIGFS_MASS_STORAGE", "USB_F_NCM", "USB_F_MASS_STORAGE", "GPIO_CDEV", "IOMMU_IO_PGTABLE_LPAE",
+              "PWM_SUN20I", "BACKLIGHT_PWM", "LEDS_GPIO", "LEDS_USER", "MMC_SUNXI", "PWRSEQ_SIMPLE", "NET_SCHED", "INOTIFY_USER", "PERF_EVENTS",
+              "DRM_DW_HDMI", "SND_SOC_HDMI_CODEC", "VT", "SECCOMP"):
+    assert stays not in listed, stays
+# drop_unreached: the kernel step names what the linker left out and stops when a table went with it, as .modinfo once did.
+step = RECIPE.split("\nmake -j4 DTC_FLAGS=-@ Image modules\n", 1)[1].split('if [ "$drop_unreached" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
+assert "--print-gc-sections" in step and "vmlinux.a .vmlinux.export.o" in step
+judge = step.split("| sort | uniq -c |\n        awk '", 1)[1].rsplit("' >&2", 1)[0]
+def dropped(*names):
+    lines = ["1200 .text.unused"] + [f"1 {name}" for name in names]
+    return subprocess.run(["awk", judge], input="\n".join(lines) + "\n", text=True, capture_output=True)
+fine = dropped(".rodata.unused", ".data.unused", ".bss.unused", ".init.text.unused", ".init.rodata", ".rodata", ".exit.text",
+               ".export_symbol", ".exitcall.exit", ".discard.addressable", ".data..once", ".data..ro_after_init")
+assert fine.returncode == 0 and fine.stdout == "1212 sections left out\n", fine
+for table in (".modinfo", "__param", ".init.setup", ".initcall6.init", "__ex_table", ".altinstructions", "__clk_of_table", "__irqchip_of_table",
+              ".builtin_fw", "__bug_table", "__jump_table", ".init.ramfs", ".idmap.text", ".hyp.text", ".mmuoff.data.read", ".data..percpu"):
+    told = dropped(table)
+    assert told.returncode and table in told.stdout, table
+assert subprocess.run(["awk", judge], input="", text=True, capture_output=True).returncode, "a link that names nothing proves nothing"
+
+print("ok - a smaller kernel: the switches stand as decided, and nothing a start or a feature needs goes")

@@ -20,6 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/look"))
 import demo  # noqa: E402  the demo card
+import library  # noqa: E402  its covers
 
 # wasm32 has a 32-bit long and the launcher counts on 64, so every long becomes
 # a long long, and 1UL a 1ULL. Not in strings, characters and comments.
@@ -120,6 +121,14 @@ def leb(n):
             return bytes(out)
 
 
+def covers(out):
+    """OUT/covers.bin: the sample library's pictures and details, one file for all looks (tools/look/library.py)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        if library.wanted():  # fails without Pillow or a network: the site must not go out with no covers
+            library.dress(pathlib.Path(tmp) / "storage")
+        (out / "covers.bin").write_bytes(pack(pathlib.Path(tmp)))
+
+
 def pack(at):
     """The files, one after another: u32 path length, u32 size, path, bytes."""
     out = bytearray()
@@ -174,6 +183,7 @@ def main():
     offered = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["looks"]
     looks = sys.argv[2:] or sorted(look for look, about in offered.items() if not about.get("off")) + list(EDITORS)
     out.mkdir(parents=True, exist_ok=True)
+    covers(out)
     done, failed = {}, {}
     with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         work = pathlib.Path(work)

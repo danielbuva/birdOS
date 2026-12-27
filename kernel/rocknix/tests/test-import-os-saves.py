@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Import battery saves from muOS, Knulli and ROCKNIX cards without replacing any."""
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -220,6 +221,22 @@ class Import(unittest.TestCase):
         self.assertNotIn(imports[0][2], done)
         self.assertEqual(report.items["conflict"][-1]["dest"], imports[0][2])
 
+    def test_other_writers_of_saves_wait(self):
+        """On a handheld: a sync behind the menu waits, and we wait for the last game."""
+        run = self.data.parent/"run"
+        put(run/"unsaved-1/job", b"")
+        report, imports = self.run_plan(self.muos)
+        with patch.object(ios.time, "sleep"), patch.object(ios.time, "monotonic", side_effect=[0, 1, 40]):
+            self.assertRaisesRegex(ValueError, "still saving", ios.apply, self.data, imports, report, run=run)
+        self.assertFalse(Path(self.data, imports[0][2]).exists())
+        (run/"unsaved-1/job").unlink()
+
+        def held():
+            with open(run/"save-adopt.lock") as lock:
+                self.assertRaises(BlockingIOError, fcntl.flock, lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        self.assertEqual(len(ios.apply(self.data, imports, report, held, run)), len(imports))
+
     def test_refuses_without_space(self):
         report, imports = self.run_plan(self.muos)
         with patch.object(ios.shutil, "disk_usage", return_value=type("Usage", (), {"free": 10})()):
@@ -237,8 +254,6 @@ class Import(unittest.TestCase):
     def test_games_in_folders_of_other_names(self):
         put(self.data/"ROMS/snesna/Shelf/Zelda.sfc", b"rom")
         index = ios.load_index()
-        self.assertNotIn("Zelda", ios.Library(self.data, index).games("SNES"))    # renamed there by the indexer
-        put(self.data/"Bird/library/keep-layout", b"")
         self.assertEqual(ios.Library(self.data, index).games("SNES")["Zelda"], ["SNES/Shelf/Zelda.sfc"])
         self.assertEqual(ios.plain_title("SNES/.as/snesna/Shelf/Zelda.sfc"), "SNES/Shelf/Zelda.sfc")
 

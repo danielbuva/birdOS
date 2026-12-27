@@ -134,8 +134,9 @@ static const u8 sw_cap[4] = {14, 20, 32, 64};
 /* A language with letters of its own is drawn in the launcher's 5x7, the whole
  * word, so that no word is in two hands. */
 static int sw_plain(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -471,7 +472,8 @@ static void sw_compose(void) {
     }
     for (u32 i = 0U; i < sw_op_count; i++) {
         const struct sw_op *op = &sw_op[i];
-        if (op->y >= sw_top + SW_STRIP || op->y + op->h + 3 < sw_top) continue;
+        /* A marked letter of the menu's reaches a dot above its words. */
+        if (op->y >= sw_top + SW_STRIP + (op->kind == SW_WORDS ? 9 : 0) || op->y + op->h + 3 < sw_top) continue;
         if (op->kind == SW_BOX) sw_draw_box(op);
         else if (op->kind == SW_PICT) sw_draw_sprite(op);
         else if (op->kind == SW_WORDS) sw_draw_words(op);
@@ -521,7 +523,7 @@ static void sw_present(void) {
         sw_top = (int)strip * SW_STRIP;
         for (u32 i = 0U; i < sw_op_count; i++) {
             const struct sw_op *op = &sw_op[i];
-            if (op->y >= sw_top + SW_STRIP || op->y + op->h + 3 < sw_top) continue;
+            if (op->y >= sw_top + SW_STRIP + (op->kind == SW_WORDS ? 9 : 0) || op->y + op->h + 3 < sw_top) continue;
             hash = sw_hash_step(hash, (u32)(u16)op->x | (u32)(u16)op->y << 16);
             hash = sw_hash_step(hash, (u32)(u16)op->w | (u32)(u16)op->h << 16);
             hash = sw_hash_step(hash, op->colour);
@@ -1195,7 +1197,7 @@ static void sw_search(void) {
 static void sw_choices(void) {
     const char *name = item_name(choices.item);
     if (name) sw_text_middle(SW_M, 20, 680, 86, name, SW_WHITE);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 150 + (int)row * 90, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 ink = lit ? SW_INK : fixed ? SW_FAINT : SW_WHITE;

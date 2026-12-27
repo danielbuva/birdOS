@@ -295,7 +295,7 @@ yet, not tried on a handheld.
 | Leave that game again | A second claim, written after the first |
 | Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
-| A save failed and the handheld stays on | Once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
+| A save failed and the handheld stays on | From build 24 on the menu says at once: "A save is not on the card" ([toast](MENU.md#the-toast)). And once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
 | Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |
@@ -388,8 +388,12 @@ the game gets no chance to save. birdOS answers the same buttons itself, so a po
 2. The helpers can't end a game any more. They look for `pkill` on a path where there is none. PortMaster's files stay as they are, since it updates itself.
 3. The script then does its rest, as it does when one leaves by the game's own menu. A game it starts after that is asked once it is a second old.
    What is still there two seconds after the game has gone, and writes nothing, is asked as well.
-4. Force comes after four seconds, as before, but not while the game still writes to the card (`write_bytes` in `/proc/PID/io`), up to 20 seconds.
-   Only emulators with a sign of their own had that until now.
+4. Force comes after four seconds, as before, but not while the game still writes to the card, up to 20 seconds. The files that it has open for
+   writing say so: four times a second bird-scope looks at when each was last written and how large it is. A thread that waits for the card
+   while such a file is open counts as well (`fsync`). A log or a settings file that is only open changes nothing, so a game that hangs is still ended
+   after four seconds. After those four, one that writes nothing for a whole second and doesn't compute either is taken for hanging,
+   also if it only paused between two parts of its save. PSP and DS games have the same limit. RetroArch says itself when it saves.
+   Build 23 asked `/proc/PID/io` instead, which [our kernel doesn't have](IDLE_MEMORY.md), so on C a save of ten seconds was cut off, 5 of 5 times.
 
 **On C.** Three ports of our own, one for each helper, save in their last second and take 1.1 to 1.4 s for it. Two real ones, 6 Feet Under and A Tower
 in the Forest, were timed only. Milliseconds from Select + Start to the usable menu:
@@ -426,9 +430,15 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. **Off:** it works
-only while `/run/bird/menu-first` exists. [Tried on C](#the-menu-first-on-c) with test ports and two real ones. Ports only. A PSP and a DS game have the same compositor and could follow; RetroArch has its [own
-way](#saving-behind-the-menu).
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, [tried on C](#the-menu-first-on-c). Everything
+that runs in RetroArch does the same only on a card with the file `Bird/dev/menu-first`, and still owes most of its tries on C. A file `Bird/dev/menu-waits`
+turns it off for ports and PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
+
+**Which games.** Leaving a PSP game takes 236 ms on C (build 22, ten exits each, medians), Dreamcast 268, N64 222, CPS-3 117, PlayStation 106, SNES 79, Game Boy 76, DS 67.
+Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
+`bird-scope exit` starts [the writer](#saving-behind-the-menu) for it once the game has gone, as the game's owner does otherwise. A power off waits for both. The button program sees the mounts
+as they were when it started, so it takes process 1's view first: without it C left the first PSP position in memory, because the emulator to write it with was
+missing. DS games have the PSP's compositor and could follow.
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
 
@@ -445,6 +455,15 @@ way](#saving-behind-the-menu).
 
 If the compositor doesn't answer within 100 ms, or anything else says no, the menu waits for the port as today.
 
+**RetroArch has no compositor**, and isn't changed for this. `bird-scope exit` copies RetroArch's own open file of `/dev/dri/card1` (`pidfd_getfd`). After the
+request it gives up the display's ownership on that copy (`DRM_IOCTL_DROP_MASTER`), which holds for RetroArch too: the kernel refuses its pictures from then on, and
+it goes on saving. One `FBIOPAN_DISPLAY` on `/dev/fb0` then makes the kernel show its own picture, the menu's, with the menu's refresh rate and without a
+frame, a zoom or a message over it, all in one step. That waits two refreshes at most, beside the start of the menu. If the kernel says no, RetroArch
+gets the display back and the menu waits. A refused picture goes back to RetroArch's own surface ([bird-leave.patch](../tools/system/bird-leave.patch)): without that the
+fourth lost one ends RetroArch in the middle of its save. The handheld showed it with build 23, whose RetroArch doesn't have this yet: a game left in the moment
+in which a state of 16 MB or more was saved draws often enough for it, and lost its position 9 of 9 times (Nintendo 64, Dreamcast). So the menu may come first
+for RetroArch only with the RetroArch of 24. Songs and our small player keep the ordinary way.
+
 **One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
 index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
 
@@ -453,7 +472,8 @@ index, updates, the save queue, the second card, clips. So they wait for this on
 | The menu | Works. What would leave it [waits](MENU.md#a-game-that-still-closes): a game, an app, a restart |
 | Supervisor | Asks `bird-scope closed` before it starts anything, for what the menu can't know. A reload and sleep don't wait |
 | Restart, power off | Wait for it with `bird-scope closed`, in the same 27 s that an open game would get, then for its save |
-| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, unless the lid opens before |
+| Power held for a second | The same. Who goes on holding cuts the power after six seconds, as with an open game, but the game was asked earlier |
+| Sleep | The screen goes dark at once. The processor is slowed only when the port has gone, also while music plays on, unless the lid opens before |
 | The exit buttons again | Nothing: the menu leaves out Select and Start for its first two seconds |
 
 **The limits** are those of the ordinary exit, counted from the one request: four seconds, or 20 while it writes to the card. A port that computes for a while and
@@ -495,13 +515,35 @@ after it (once).
 | A Tower in the Forest (Godot) | 475 (466 to 503) | 25 (16 to 31) | 512 | 283 |
 
 "Ordinary way" is the repaired exit of build 23. Build 21 took 3,158 for the first one. In all 40 exits a picture stood on the panel, no program and no mount was left, and every file of both ports was as before. The
-sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one. No port with .NET or
-another runtime was on the card.
+sound was muted at the first look, after about 120 ms. The same port chosen again at once began after 620 ms and ran. The ordinary way ran with build 21's menu, the other with the newer one.
+
+**Again on build 23, installed**, with only the new `bird-scope` in memory, ten exits each way:
+
+| Port | Menu, ordinary way | Menu first | The port is gone, ordinary way | Menu first |
+| --- | ---: | ---: | ---: | ---: |
+| A program of ours on .NET that saves as it ends | 1,559 (1,546 to 1,566) | 25 (16 to 30) | 1,590 | 1,366 |
+| A Tower in the Forest (Godot) | 478 (465 to 523) | 22 (16 to 31) | 226 | 236 |
+
+All 20 of the .NET program's saves were whole. While one still closed: the same port at once, the buttons again, the lid, and its keeper killed lost nothing, and
+one that hangs was ended after 4.2 s with the menu there all the time.
+
+**A PSP game** (build 22 with the new `bird-scope`, Wipeout, ten exits each way in the order old, new, new, old, ms after the buttons):
+
+| | Ordinary way | Menu first |
+| --- | ---: | ---: |
+| Menu | 236 (221 to 340) | 14 (12 to 24) |
+| The menu's picture is back | 188 (168 to 267) | 4 (4 to 16) |
+| The game is gone | 207 (189 to 289) | 207 (199 to 223) |
+
+The position reached the card in 20 of 20. In the new order, too: a save of four files left 261 to 301 ms after its button was whole (3 of 3); the same game chosen the moment the menu
+worked went on from the position just left (3 of 3), its program 620 ms after Start; another PSP game chosen at once kept both positions; with the lid shut
+right after the exit the screen was off after 134 and 141 ms and the game gone after 223 and 244, everything whole; and a restart asked for as the menu came back lost nothing. That
+game had ended a quarter of a second before the restart began, so the waiting itself was only seen with ports.
 
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
-`test-menu-first.py` runs the real owner and the real exit program through its twelve cases, `test-shutdown-open-game.py` restarts and switches off
+`test-menu-first.py` runs the real owner and the real exit program through its twenty-one cases, five with a PSP game that leaves a position and three with a stand-in for RetroArch and the kernel's display, `test-shutdown-open-game.py` restarts and switches off
 behind a closing port, `test-bird-gain.py` mutes with a real sound server, and `test-bird-kiosk.sh` asks the real compositor. What only a unit can show:
 the real panel, a real controller file, how the menu feels beside a port that saves, and memory with both open.
 
@@ -548,5 +590,7 @@ the real panel, a real controller file, how the menu feels beside a port that sa
     shows what the large pages do. They must not make a single exit slower than the old range, which could happen when memory is in pieces: try it after an hour
     of play too. Resume must continue at the last picture every time.
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
-13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has them: ten exits with
-    `/run/bird/menu-first`, one port with .NET, and while one still closes, another game chosen and taken back.
+13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has it: ten exits, one port
+    with .NET, one that saves for long, and while one still closes, Power off chosen in the menu, and another game chosen and taken back. If a byte is lost, it goes off again.
+    A PSP game, with the files in memory, has passed all of it. Then RetroArch, one game each of N64, Dreamcast, PlayStation, CPS-3, SNES and Game Boy: ten exits each way, position and the game's own save whole,
+    the panel never without a picture, a frame gone with the game, a game of 50 or 75 Hz followed by a menu at 60, the same game again at once, the lid, and a restart.

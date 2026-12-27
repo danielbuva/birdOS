@@ -232,7 +232,7 @@ static const struct tn_font tn_small = {tn_small_glyphs, tn_small_bits, TN_SMALL
  * only its own letters know. */
 static int tn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -258,6 +258,7 @@ static const struct tn_glyph *tn_next_glyph(const struct tn_font *font, const ch
 static int tn_width(const struct tn_font *font, const char *text) {
     int width = 0;
     if (tn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += tn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -278,6 +279,7 @@ static int tn_text(const struct tn_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (tn_width(font, text) < limit ? tn_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = tn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -324,11 +326,17 @@ static const char *tn_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (tn_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -1193,7 +1201,7 @@ static void tn_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     tn_middle(&tn_mid, 360, 80, tn_title(choices.item, title, sizeof(title)), TN_WHITE, 256U, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         tn_line((struct tn_rect){90, 140 + (int)row * 62, 540, 46}, row == selection,
                 tn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 tn_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));

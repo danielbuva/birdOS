@@ -264,7 +264,7 @@ static const struct fn_font fn_small = {fn_small_glyphs, fn_small_bits, FN_SMALL
  * only its own letters of dots know. */
 static int fn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -293,6 +293,7 @@ static int fn_width(const struct fn_font *font, const char *text) {
         for (; *text; text++) width += 6 * font->dot;
         return width;
     }
+    text = look_said(text);
     while (*text) width += fn_next(font, &text)->advance;
     return width;
 }
@@ -340,6 +341,7 @@ static int fn_text(const struct fn_font *font, int x, int y, const char *text, u
         fn_dots(font, x, y, text, tone, limit);
         return x + (width < limit ? width : limit);
     }
+    text = look_said(text);
     cut = width > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -398,11 +400,17 @@ static const char *fn_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (fn_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -679,7 +687,7 @@ static void fn_battery(int x, int y) {
         (void)fn_text(&fn_small, x + (icon ? 44 : 12), y + 12, text, tone, 46);
     }
     /* The marks sit on a pill of their own. */
-    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    int marks = bar_marks_wide();
     if (!marks) return;
     fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
     (void)draw_bar_smooth(finch_mark_put, x - 10, y + 3, FN_INK, BAR_BOLD);
@@ -998,7 +1006,7 @@ static void fn_choices_card(void) {
     const char *note = choices_note();
     fn_card(FN_LIST_X, 50, FN_LIST_W, 384, 22, fn_dim(FN_PINK), FN_MILK);
     fn_middle(&fn_big, FN_LIST_X + FN_LIST_W / 2, 80, fn_heading(title, sizeof(title)), FN_INK, 390);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 140 + (int)row * 90, lit = row == selection, fixed = !row && !choices.emulators;
         (void)fn_text(&fn_small, 46, y, fn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head,
                                                 sizeof(head), 0), FN_SOFT, 300);

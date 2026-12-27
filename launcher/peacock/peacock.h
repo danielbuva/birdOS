@@ -291,7 +291,7 @@ static const struct pk_font pk_small = {xmb_small_glyphs, xmb_small_bits, XMB_SM
  * only its own letters know. */
 static int pk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -322,6 +322,7 @@ static const struct xmb_glyph *pk_glyph(const struct pk_font *font, u32 code) {
 static int pk_width(const struct pk_font *font, const char *text) {
     int width = 0;
     if (pk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pk_glyph(font, pk_utf8(&text))->advance;
     return width;
 }
@@ -355,6 +356,7 @@ static int pk_text(const struct pk_font *font, int x, int y, const char *text, u
                             y - 13 * big / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = pk_width(font, text) * scale / 256 > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance * scale / 256;
     while (*text) {
@@ -392,9 +394,15 @@ static const char *pk_title(const char *label, char *out, u32 size) {
     int first = 1;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (u32 at = 0U; label[at] && length + 1U < size; at++) {
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
         char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '(' || c == '-';
         if (label[at] == '-' && at && label[at - 1U] == 'I') first = 0;
@@ -418,10 +426,16 @@ static const char *pk_sentence(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, !length, out + length)) {
+            length += 2U;
+            continue;
+        }
         out[length] = length && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        length++;
     }
     out[length] = 0;
     return out;
@@ -1045,7 +1059,7 @@ static void pk_header(void) {
         }
         end -= 18;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+    if (menu_marks & (MARK_SHOWN))
         end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
@@ -1139,7 +1153,7 @@ static void pk_typing(void) {
 static void pk_two(void) {
     const char *note = choices_note();
     char sentence[96];
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 60 + (int)row * 168, lit = row == selection;
         int fixed = !row && !choices.emulators;
         const char *value = row ? choices_power_text() : choices_core_text();
@@ -1158,6 +1172,20 @@ static void pk_two(void) {
     }
     if (note) pk_centre(&pk_small, KW / 2, 412, pk_sentence(note, sentence, sizeof(sentence)), KSOFT,
                         660, 256);
+}
+
+/* The strip is separate from the framebuffer. Keep every volatile
+ * 64-bit store in order, while loading a group without a branch per pair. */
+static __attribute__((noinline)) void pk_flush_strip(int top) {
+    volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
+    const u64 *from = (const u64 *)pk_strip;
+    _Static_assert((KSTRIP * KW / 2U) % 8U == 0U, "whole strip groups");
+    for (u32 n = KSTRIP * KW / 2U; n; n -= 8U, from += 8, to += 8) {
+        u64 a = from[0], b = from[1], c = from[2], d = from[3];
+        u64 e = from[4], f = from[5], g = from[6], h = from[7];
+        to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        to[4] = e; to[5] = f; to[6] = g; to[7] = h;
+    }
 }
 
 /* One frame at `now`, strip by strip: ground, cards, words. */
@@ -1211,9 +1239,7 @@ static void pk_draw(u64 now) {
             pk_names(done);
         if (top < KTOP) pk_header();
         if (top + KSTRIP > KHINT - 16) pk_footer();
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     BIRD_PROFILE_RECTANGLE(0, 0, KW, KH);
     framebuffer_barrier();
@@ -1335,9 +1361,7 @@ static int look_startup(void) {
 #else
         pk_centre(&pk_big, KW / 2, KMID, menu_node[MENU_NODE_HOME].label, KINK, 600, 2 * 256);
 #endif
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     framebuffer_barrier();
     pending_render_invalid = 0U;

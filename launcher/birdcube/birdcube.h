@@ -163,6 +163,7 @@ static const struct xmb_glyph *cube_glyph(const struct cube_font *font, char c) 
 }
 
 static int cube_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -527,6 +528,10 @@ static void cube_dot_text(int x, int y, const char *text, int cell, u32 tone, u3
             continue;
         }
         const struct glyph *g = find_glyph(text[i]);
+        if ((u32)text[i] - 'a' < sizeof(font_mark)) /* the mark above, a row up */
+            for (int column = 0; column < 5; column++)
+                if (font_mark[text[i] - 'a'] >> (4 - column) & 1U)
+                    cube_fill(x + column * cell, y - cell, size, size, tone, alpha);
         for (int row = 0; row < 7; row++)
             for (int column = 0; column < 5; column++) {
                 int dx = x + column * cell, dy = y + row * cell;
@@ -733,7 +738,7 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
     cube_runs = 0;
     cube_grid(cube_mix(0x808090U, tone, 90U), fly * 70U >> 8);
     if (under < 256U) cube_burst(tone, under, 130U);
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         count = search_count;

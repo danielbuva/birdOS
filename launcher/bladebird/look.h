@@ -5,6 +5,8 @@
 #define LOOK_CODE "bladebird/bladebird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 1
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "SILVER", "GRAPHITE", "STEEL"
 /* "full" draws pages and tabs anew, "wave" only the words over the kept copy. */
 #define LOOK_FILM_COST(wave) ((wave) ? (void)0 : (void)(blade_kept_for = 0U), blade_compose())
 /* The quick panel in the look's own drawing. */
@@ -17,3 +19,4 @@
 #define LOOK_TOAST_NAME blade_name
 #define LOOK_TOAST_WORDS(words, out, size) blade_case(words, out, size, 1)
 #define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */
+#define LOOK_LEVEL_COLOURS 0xf4f5f2U, 0x858782U, 0x4e9a16U, 0xcccec9U, 0x3c3c3cU

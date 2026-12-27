@@ -21,6 +21,8 @@
 #define PL_FRAME_MS 16U
 #define PL_NAME_REST_MS 1200U /* then a long name runs by, twice */
 #define PL_START "/opt/bird/theme/start.bird"
+/* A made theme chosen since this start: the tried bytes (themes.py, switch_to). */
+#define PL_SWITCHED "/run/bird/theme-start-" PL_APP ".bird"
 #ifndef PL_APP
 #define PL_APP "plumage" /* the package, and so its folder on the card */
 #endif
@@ -55,14 +57,20 @@ static const char *pl_cased(const char *text, u32 letters, char *out, u32 size, 
     int first = 1, small = 0;
     if (pl_coded(text)) return text;
     for (const char *at = text; *at; at++)
-        if (*at >= 'a' && *at <= 'z') small = 1;
+        if (*at >= 'a' && *at <= 'z' && !look_marked(text)) small = 1;
     if (name && small && !letters) return text;
-    for (; text[length] && length + 1U < size; length++) {
-        char c = text[length];
+    int marked = !name && look_marked(text);
+    for (u32 at = 0U; text[at] && length + 2U < size; at++) {
+        char c = text[at];
+        if (marked && look_accented(c, letters == 1U || (letters != 2U && first), out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (letters == 1U && c >= 'a' && c <= 'z') c = (char)(c - 32);
         if ((letters == 2U || (letters != 1U && !first && !small)) && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '(' || c == '-';
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     if (letters == 1U || letters == 2U || small) return out;
@@ -806,7 +814,7 @@ static void pl_choices_page(void) {
     struct pl_words w;
     const char *value;
     pl_line(60, 60, 600, pl_row(choices.item, 0U, &w, &value), 0, 1);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 150 + (int)row * 92, fixed = !row && !choices.emulators, lit = row == selection;
         pl_line(180, y - 34, 360, pl_cased(menu_word[row ? WORD_POWER : WORD_EMULATOR], 0U, w.label, sizeof(w.label), 0), 0, 1);
         pl_line(180, y, 360, pl_cased(row ? choices_power_text() : choices_core_text(), 0U, w.label, sizeof(w.label), 0), lit, 1);
@@ -1034,7 +1042,7 @@ static int pl_ahead_game(void) {
 
 static int look_frame(void) {
     if (!look_screen()) return 0;
-    if (!pl_pack.place_count && !pl_open(PL_START, 1) && !(storage_ready && !pl_tried_card && (pl_tried_card = 1) && pl_open(PL_CARD, 0))) return 0;
+    if (!pl_pack.place_count && !(PL_PROGRAMS && pl_open(PL_SWITCHED, 1)) && !pl_open(PL_START, 1) && !(storage_ready && !pl_tried_card && (pl_tried_card = 1) && pl_open(PL_CARD, 0))) return 0;
     if (!pl_shown) pl_name_ms = boot_ms();
     pl_compose(boot_ms());
     pl_shown = 1;

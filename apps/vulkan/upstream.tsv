@@ -1,6 +1,6 @@
 upstream	1
 # Mesa's PanVK, for this app alone. birdOS's own OpenGL driver is another, older Mesa and stays as it is.
-# Patches 1 to 15 come from other people (README.md says from where), 16 to 36 are ours.
+# Patches 1 to 15 come from other people (README.md says from where), 16 to 53 are ours.
 git	mesa	https://gitlab.freedesktop.org/mesa/mesa.git	26.3.3	fdf425f62482414d8de33b623f2519819b5cb6a0
 patch	mesa	patches/0001-spirv-OpImage-keeps-the-non-uniformity-of-its.patch	Keeps a texture list's index per pixel when a shader reads single texels
 patch	mesa	patches/0002-bifrost-count-every-register-write-in-a-clause.patch	A shader could need two register writes where the chip has room for one

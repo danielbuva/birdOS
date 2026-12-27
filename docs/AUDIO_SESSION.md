@@ -32,6 +32,7 @@ build time.
 | Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
+| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
 
 It works from events and has no periodic wakeup. Node names match
 WirePlumber's, so `bird-volume.sh`, `bird-gain` and `bird-standby` need no
@@ -56,7 +57,8 @@ Costs to accept: a crash in the Pulse server now restarts all audio, not only
 Pulse clients. The Pulse code also runs in the daemon, so its security fixes
 matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
-keep `pipewire-pulse` running, and the WirePlumber saving stays.
+keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
+one that is asked to end stays off, because the supervisor only brings back what crashed.
 
 ## Guest results
 
@@ -241,7 +243,30 @@ PSP, DS, ports, films and books wait as before.
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
 when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
 to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
-sink, not yet against our module on a unit.
+sink.
+
+Music that nobody hears costs as much as music at full volume. On C with build 23, in the idle menu with the volume
+at 0 (2026-12-26, windows of 10 s):
+
+| Menu sound | Sound card | `bird-chime` | PipeWire |
+| --- | --- | --- | --- |
+| Both | Runs all the time | 94 wakes a second, 2.7% of one core | 470 wakes a second, 4% |
+| Clicks | Closes 13 s after the last press | None | None |
+| Off | Closed | Not running | None |
+
+So the music rests while the volume is 0 or muted. `bird-chime` asks the sound process once and is then told of
+each change. It keeps the stream for 8 s, so someone who only passes 0 closes nothing. While a game has the screen a
+change is only noted, and asked for once the menu is back. Clicks keep their way at any volume.
+
+The same program on C with build 23, laid over in memory (2026-12-26), Menu sound on Both:
+
+- At volume 0 the sound card closes 13 s after the last press, and nothing wakes any more.
+- From the call that turns the volume up to a running sound card: 38 ms (36 to 40, n = 10), starting that program included. A
+  press at volume 0 with the card closed: 26 ms (25 to 27, n = 10), as before.
+- Twenty changes between 0 and 3% in 5 s: the card stays open.
+- Turned up during a game, the music is there 12 ms after the menu.
+
+Nobody has listened to the first note, or tried headphones that come while it rests.
 
 With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
 place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
@@ -391,7 +416,7 @@ At 48 kHz, from the pinned sources (PipeWire 1.2.8, RetroArch bdba046, SDL
 | SDL game that names no size | one callback of 85.3 (4096 frames) | 62.7 in the Pulse server | 21.3 (1024) | SDL's default, then the server from that size |
 | SDL game, 2048 frames | 42.7 | 32 | 10.7 (512) | The game |
 | SDL game, 1024 frames | 21.3 | 16 | 5.3 (256) | The game, or `SDL_AUDIO_SAMPLES` when it names none |
-| PPSSPP | 38 in its resampler, 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the 38 is fixed in its source |
+| PPSSPP | 46 to 63 in its mixer (A, two games), 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the mixer sets its own |
 | MPV | 200, plus 21.3 for a stream without a request | none | 21.3 (1024) | `--audio-buffer`. Pause drops it, so it is no delay a person feels |
 | DraStic | Unknown, closed. It asks through SDL | As SDL above | As SDL above | Read `node.latency` with `pw-dump` while it runs |
 

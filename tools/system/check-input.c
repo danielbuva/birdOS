@@ -4,6 +4,7 @@
  * the libretro core that writes down what it reads. check-input.py runs two RetroArch builds with the
  * same script and compares what each wrote. A device is a named pipe in BIRD_INPUT_DIR.
  * The script moves on once per frame that RetroArch polls, also in its menu or paused.
+ * BIRD_INPUT_SCRIPT plays set presses instead: "frame unit button down;" and so on, where button -1 plugs the unit in.
  * With BIRD_INPUT_PORT it also asks RetroArch's command port something now and then and
  * writes down how many frames the answer took. */
 #define _GNU_SOURCE
@@ -152,12 +153,47 @@ static void ask(bool modified)
     }
 }
 
+static bool held[UNITS][BUTTONS], down[UNITS][16];
+
+/* A hotkey button counts only after its modifier (check-input.py --order), so here everything is let
+ * go two frames before that goes down and nothing pressed for two after it. Pads are read a frame after keys. */
+static struct { unsigned at; struct unit *unit; int code; } soon;
+
+static void let_go(struct unit *u, int code)
+{
+    soon.at = bird_tick + 2;
+    soon.unit = u;
+    soon.code = code;
+    for (unsigned n = 0; n < UNITS; n++) {
+        for (unsigned b = 0; b < BUTTONS; b++) if (held[n][b]) tell(&units[n], EV_KEY, buttons[b], held[n][b] = false);
+        for (unsigned k = 0; k < sizeof(typed) / sizeof(*typed); k++)
+            if (down[n][k] && units[n].kind == KEYS) tell(&units[n], EV_KEY, n == 1 ? (int[]){KEY_VOLUMEUP, KEY_VOLUMEDOWN}[k] : typed[k], down[n][k] = false);
+    }
+}
+
+static void play(const char *script)
+{
+    unsigned at, unit;
+    int button, value, used;
+    for (; sscanf(script, "%u %u %d %d;%n", &at, &unit, &button, &value, &used) == 4; script += used) {
+        struct unit *u = &units[unit];
+        if (at != bird_tick) continue;
+        if (button < 0) plug(u, value);
+        else tell(u, EV_KEY, u->kind == PAD ? buttons[button] : typed[button], value);
+    }
+}
+
 static void step(void)
 {
-    static bool held[UNITS][BUTTONS], down[UNITS][16];
     if (++bird_tick >= last) { fprintf(bird_out, "\nend after %u frames of the core\n", bird_runs); fflush(bird_out); _exit(0); }
+    if (getenv("BIRD_INPUT_SCRIPT")) { play(getenv("BIRD_INPUT_SCRIPT")); return; }
     if (bird_tick < 30) return;
     ask(held[0][modifier]);
+    if (soon.at) {
+        if (bird_tick == soon.at) tell(soon.unit, EV_KEY, soon.code, 1);
+        if (bird_tick < soon.at + 2) return;
+        soon.at = 0;
+    }
     if (!roll(150)) { struct unit *u = &units[2 + roll(UNITS - 2)]; plug(u, !u->there); if (!u->there) memset(held[u - units], 0, sizeof(held[0])), memset(down[u - units], 0, sizeof(down[0])); }
     for (unsigned n = 0; n < UNITS; n++) {
         struct unit *u = &units[n];
@@ -166,12 +202,15 @@ static void step(void)
             unsigned b = roll(BUTTONS);
             /* Leaving the game ends the run, so the modifier and Start never meet. */
             if ((b == 9 && held[n][modifier]) || (b == modifier && (held[n][9] || (!held[n][b] && roll(4))))) continue;
+            if (b == modifier && !held[n][b]) { let_go(u, buttons[b]); held[n][b] = true; return; }
             held[n][b] = !held[n][b];
             tell(u, EV_KEY, buttons[b], held[n][b]);
             if (!roll(6)) tell(u, EV_ABS, (int[]){ABS_X, ABS_Y, ABS_RX, ABS_RY}[roll(4)], (int)roll(65535) - 32767);
         } else if (u->kind == KEYS) {
             unsigned k = roll(n == 1 ? 2 : sizeof(typed) / sizeof(*typed));
             if (n == 1 && roll(8)) continue;
+            /* Game Focus takes a keyboard's modifier away and gives it back. */
+            if (n != 1 && (typed[k] == KEY_RIGHTSHIFT || typed[k] == KEY_SCROLLLOCK) && !down[n][k]) { let_go(u, typed[k]); down[n][k] = true; return; }
             down[n][k] = !down[n][k];
             tell(u, EV_KEY, n == 1 ? (int[]){KEY_VOLUMEUP, KEY_VOLUMEDOWN}[k] : typed[k], down[n][k]);
         } else {

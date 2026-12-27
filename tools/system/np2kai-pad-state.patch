@@ -1,0 +1,51 @@
+--- a/sdl/libretro/libretro.c
++++ b/sdl/libretro/libretro.c
+@@ -1840,7 +1840,9 @@
+    return RETRO_REGION_NTSC;
+ }
+ 
+-#define RETRO_NP2_TEMPSTATE "temp_.sxx"
++/* birdOS: in memory, not in bios/np2kai: a state saves without that folder,
++ * and is written to the card once. */
++#define RETRO_NP2_TEMPSTATE "/tmp/np2kai-temp_.sxx"
+ 
+ size_t retro_serialize_size(void)
+ {
+@@ -1849,7 +1851,7 @@
+    size_t size;
+    FILEH fh;
+ 
+-   path = file_getcd(RETRO_NP2_TEMPSTATE);
++   path = RETRO_NP2_TEMPSTATE;
+    ret = statsave_save_d(path);
+    if(ret) {
+       size = 0;
+@@ -1869,7 +1871,7 @@
+    char	*path;
+    FILEH fh;
+ 
+-   path = file_getcd(RETRO_NP2_TEMPSTATE);
++   path = RETRO_NP2_TEMPSTATE;
+    ret = statsave_save_d(path);
+    if(ret) {
+       file_delete(path);
+@@ -1891,7 +1893,7 @@
+    if(size <= 0) {
+       return false;
+    }
+-   path = file_getcd(RETRO_NP2_TEMPSTATE);
++   path = RETRO_NP2_TEMPSTATE;
+    fh = file_create(path);
+    file_write(fh, data, size);
+    file_close(fh);
+--- a/sdl/libretro/libretro_core_options.h
++++ b/sdl/libretro/libretro_core_options.h
+@@ -882,7 +882,7 @@
+       {"Keypad Fighting", NULL},
+       {NULL, NULL},
+     },
+-    "OFF"
++    "Atari Joypad"  /* birdOS: with OFF no button reaches the game. */
+   },
+   {
+     "np2kai_joynp2menu",

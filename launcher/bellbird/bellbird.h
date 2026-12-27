@@ -142,7 +142,7 @@ static u32 bb_length(const char *text) {
  * only its own letters know. */
 static int bb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -180,6 +180,7 @@ static void bb_say(int x, int y, const char *text, u32 room, u32 colour) {
         bb_plain(x, y, text, colour, (int)room * 24);
         return;
     }
+    text = look_said(text);
     u32 length = bb_length(text), cut = length > room;
     for (u32 i = 0U; i < room && *text; i++, x += 24) {
         u32 face = bb_face_of(bb_utf8(&text));
@@ -213,6 +214,7 @@ static void bb_unlit(int x, int y, int w, int h) {
 static int bb_width(const struct bb_font *font, const char *text) {
     int width = 0;
     if (bb_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += font->glyph[bb_face_of(bb_utf8(&text))].advance;
     return width;
 }
@@ -245,6 +247,7 @@ static int bb_write(const struct bb_font *font, int x, int base, const char *tex
         bb_plain(x, base - 7, text, colour, limit);
         return x + bb_width(font, text);
     }
+    text = look_said(text);
     int dot = font->glyph['.' - 32].advance;
     cut = bb_width(font, text) > limit;
     while (*text) {
@@ -642,7 +645,7 @@ static void bb_add(void) {
 static void bb_choose(void) {
     const char *name = item_name(choices.item);
     if (name) bb_say(48, bb_row_middle(0U), name, 26U, BB_WHITE);
-    for (u32 i = 0U; i < CHOICES_ROWS; i++) {
+    for (u32 i = 0U; i < current_count(); i++) {
         u32 line = 2U + i * 3U, colour = bb_band(line + 1U, i == selection);
         const char *value = i ? choices_power_text() : choices_core_text();
         bb_say(48, bb_row_middle(line), menu_word[i ? WORD_POWER : WORD_EMULATOR], 26U, BB_WHITE);

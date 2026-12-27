@@ -75,7 +75,7 @@
     <div class="try"><p class="tryme" aria-hidden="true">Try it here<svg viewBox="0 0 60 40"><path d="M4 4C26 6 44 16 46 34M46 34l-9-7M46 34l5-10"/></svg></p>
       <div class="slot" data-slot="home"></div>
       <p class="acts"><button type="button" class="btn quiet" id="home-dice">Next theme</button></p>
-      <p class="fine own"><a href="create.html">Make a theme</a></p>
+      <p class="fine own"><a href="#themes">See all themes</a> <a href="create.html">Make a theme</a></p>
     </div>
   </section>
 
@@ -163,8 +163,9 @@
       <section data-step="look">
         <h1 tabindex="-1">Choose a theme</h1>
         <div class="looks" id="looks" tabindex="-1">
-          <div class="find" id="find" hidden>
+          <div class="find" id="find">
             <input type="search" id="look-find" placeholder="Search, for example rain" aria-label="Find a theme" autocomplete="off">
+            <div class="chips layouts" id="look-layouts" role="group" aria-label="Layout"></div>
             <div class="chips" id="look-tags" role="group" aria-label="Show only"></div>
           </div>
           <div class="tiles" id="look-tiles" role="group" aria-label="Themes"></div>
@@ -310,6 +311,25 @@
   <p>Save states, themes and settings aren’t transferred. They’re saved in your backup. The installer lists every file it didn’t transfer and the reason. It doesn’t change your second card.</p>
   <h2>Go back to your old system</h2><p>Connect the same card, open the installer and choose <strong>Go back to my old system</strong>. It restores your card from the backup.</p>
   <p class="acts"><a class="btn" href="#install">Show me the steps</a></p>
+</article>
+
+<article data-page="themes" hidden>
+  <h1>Themes</h1>
+  <p>A theme changes how the menu looks. Select one to see it move.</p>
+  <div class="find">
+    <input type="search" id="all-find" placeholder="Search, for example rain" aria-label="Find a theme" autocomplete="off">
+    <div class="chips layouts" id="all-layouts" role="group" aria-label="Layout"></div>
+    <div class="chips" id="all-tags" role="group" aria-label="Show only"></div>
+  </div>
+  <p id="all-count" class="fine" aria-live="polite"></p>
+  <div class="tiles" id="all-tiles"></div>
+  <p class="acts"><a class="btn quiet" href="create.html">Make a theme</a></p>
+</article>
+
+<article data-page="theme" hidden>
+  <p><a href="#themes">All themes</a></p>
+  <h1 id="one-name">Theme</h1>
+  <div id="one-in"></div>
 </article>
 
 <article data-page="licenses" hidden>
@@ -493,6 +513,7 @@
 <footer>
   <p><a href="#features">Features</a> <a href="#help">Help</a> <a href="#about">FAQ</a> <a href="https://github.com/danielbuva/birdOS">Source code</a></p>
   <p>birdOS is free and open source. It isn’t made by Anbernic, and games aren’t included.</p>
+  <p>Game and console names, logos and box art belong to their owners.</p>
 </footer>
 <noscript><p class="fine">Turn on JavaScript to try birdOS on this page.</p></noscript>
 <script src="plans.js"></script>

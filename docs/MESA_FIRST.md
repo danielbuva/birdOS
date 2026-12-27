@@ -1,6 +1,6 @@
 # The first time a picture needs a new shader
 
-2026-12-26. **On main, off, in no build.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
+2026-12-26. **On for build 24, in no build yet.** `mesa_few=1` in [compose.sh](../tools/system/compose.sh) turns it on, for the
 64-bit driver, together with the [repairs](MESA_REPAIRS.md) and the [counts](MESA_COUNTED.md). The base then needs a fresh volume.
 
 A game waits when it draws with a shader that isn't in the driver's cache (`/storage/.cache/mesa_shader_cache`, kept
@@ -39,9 +39,28 @@ The tools are in [tools/cloud/frame-path](../tools/cloud/frame-path): `mesa-shad
 handed to the driver and prints what each costs, `mesa-all-builtins.c` calls every built-in function with some 90 kinds of
 arguments and prints what the driver makes of it.
 
+## Do kept programs stop the stutter in play?
+
+No (B, build 23, December 26, 24 runs of two to three minutes, the order none, all, all, none). *None* starts with an empty
+cache, *all* with every program that the game needed in the run before. Pictures that took more than 50 ms:
+
+| Game | None kept | All kept | First picture, none and all kept (second round) |
+| --- | --- | --- | --- |
+| PSP 1 | 5, 4 | 4, 3 | 1.06 s, 0.97 s |
+| PSP 2 | 2, 0 | 0, 0 | 0.98 s, 0.90 s |
+| PSP 3 | 20, 4 | 2, 2 | 0.75 s, 0.65 s |
+| Dreamcast 1 | 38, 38 | 36, 38 | 0.91 s, 0.86 s |
+| Dreamcast 2 | 3, 3 | 3, 3 | 0.91 s, 0.83 s |
+| Dreamcast 3 | 12, 12 | 13, 12 | 0.96 s, 0.91 s |
+
+Of all the pictures over 50 ms only two fell together with a program being made, one of them among the 20 of PSP 3's very first run. A
+Nintendo 64 game says the same: 3 % between a full and an empty cache
+([the translator is the cause](../tools/a53/gaming-trial/PARALLEL.md#pauses-while-a-game-is-translated)). What programs kept
+beforehand do save is about 0.1 s before the first picture.
+
 ## Compiled with the build
 
-**On main, off, in no build.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
+**On for build 24, in no build yet.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
 [mesa-ready.patch](../tools/system/mesa-ready.patch) into the 64-bit driver. The base then needs a fresh volume. Alone it
 changes nothing: the driver reads such a file only when `MESA_READY_SHADERS` names one.
 
@@ -62,12 +81,24 @@ Counted in emulation. How many milliseconds that is on the handheld is open.
 - The programs: [n64-programs](../tools/system/n64-programs), 243 for GLideN64 and 478 for glN64, the lists that the
   emulator itself kept in over 90 games on two handhelds. A list holds color settings as numbers, nothing of a game.
   A program that isn't there is compiled when it is needed, as today.
-- The maker: [n64-ready.sh](../tools/cloud/n64-ready.sh) lets the real emulator compile the lists with the build's own
+- The maker: [n64-ready.sh](../tools/system/n64-ready.sh) lets the real emulator compile the lists with the build's own
   driver on a pretended G31, with an empty cartridge. 20 seconds in emulation, byte for byte the same twice. One pair of files
   for each of the two drawing plugins: 1.5 MB and 41 KB, 1.0 MB and 92 KB.
 
 Checked in emulation: a game's 44 programs from the file are the ones compiled from source, but for the running number in
 the name that Mesa gives a shader. Truncated, empty, random or missing files change no program and end no game.
 
-Before it goes on: the first picture and the first minute of real games on B, with and without the file. The build then has
-to run the maker after its driver and its emulator, and the emulator has to name the file for itself alone.
+In the build it is `n64_ready` in [cores.sh](../tools/system/cores.sh), **off**, one switch for all three parts:
+
+- [parallel-ready.patch](../tools/system/parallel-ready.patch): the emulator names the files to the driver, those of the
+  plugin that it takes, before the display opens. Nothing else in the system names them. No start pays for a missing file more than a failed open.
+- cores.sh keeps a small host that runs the emulator without a frontend, in no SYSTEM.
+- [image.sh](../tools/system/image.sh) makes the files when SYSTEM is made, because there the driver and the emulator are
+  final: from a changed driver come changed files. The stand-in for the chip is three files of the Mesa that was just built
+  ([mesa-stand-in.py](../tools/system/mesa-stand-in.py)). Then the maker starts the emulator again with an empty cache and stops the
+  build when the driver doesn't find its programs. They are 2.6 MB before compression, in `/usr/lib/n64-ready`.
+
+The maker, the stand-in and the check ran in the cloud with build 23's own driver: 0 of 2,076 entries were not found again.
+The whole step in the real builder is owed.
+
+Before it goes on: the first picture and the first minute of real games on B, with and without the file.

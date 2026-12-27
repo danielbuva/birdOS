@@ -54,6 +54,7 @@ static struct {
 static int wv_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
     if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    text = look_said(text);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;

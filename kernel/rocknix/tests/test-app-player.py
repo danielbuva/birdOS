@@ -307,6 +307,47 @@ class Player(unittest.TestCase):
         return subprocess.run([self.tmp / tool, "--bird-session", "gb", "gambatte", *self.args], env=env,
                               cwd=self.tmp, capture_output=True, text=True, timeout=60, preexec_fn=before)
 
+    def test_menu_comes_first(self):
+        """A button that was held when Menu went down is the game's (docs/GAME_MENU.md#buttons-in-a-game)."""
+        source = self.tmp / "order.c"
+        source.write_text("""
+#include <assert.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#define PLAY_CORE_H     /* the core isn't needed */
+#include "play-libretro.h"
+#include "play-pad.h"
+static int to;
+static unsigned press(int code, int value)
+{
+    struct input_event e[2] = { { .type = EV_KEY, .code = (unsigned short)code, .value = value }, { .type = EV_SYN } };
+    assert(write(to, e, sizeof(e)) == sizeof(e));
+    pad_poll();
+    return pad.menu ? pad.pressed : 0;
+}
+int main(void)
+{
+    static const int codes[] = { 310, 311, 313, 315 };      /* L1 loads, R1 saves, R2 is faster, Start leaves */
+    int ends[2];
+    assert(!pipe2(ends, O_NONBLOCK));
+    pad.fd = ends[0], to = ends[1];
+    for (unsigned i = 0; i < 4; i++) {
+        assert(!press(codes[i], 1) && !press(316, 1) && !press(codes[i], 2));
+        assert(!press(304, 1) || pad.pressed == BIT(B));    /* another button moves meanwhile */
+        pad.pressed = 0;
+        assert(!press(304, 0) && !press(codes[i], 0));
+        assert(press(codes[i], 1) && !(pad.pressed & BIT(B)));
+        pad.pressed = 0;
+        assert(!press(codes[i], 0) && !press(316, 0));
+    }
+    puts("ok");
+}
+""")
+        subprocess.run([CC, "-O1", "-D_GNU_SOURCE", f"-I{PLAYER}", source, "-o", self.tmp / "order"], check=True)
+        self.assertEqual(subprocess.check_output([self.tmp / "order"], text=True), "ok\n")
+
     def test_becomes_retroarch(self):
         """What it can't do goes to RetroArch with the same words, and nothing was written."""
         self.system("global.rewind=1\n")

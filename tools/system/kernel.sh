@@ -192,6 +192,14 @@ recipe_patch "$recipe/exfat-chain-first.patch" -p1 --fuzz=0
 # 300 ms instead of 380 (medians of 8), the menu as before.
 folder_pages=1
 [ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
+# Where the pieces of a large file lie is read ahead, not one 512-byte block at a time: SYSTEM opens
+# sooner on a card where it lies in pieces (docs/SD_CARD.md#a-large-file-in-many-pieces). Off, not tried on a handheld.
+chain_ahead=0
+[ "$chain_ahead" = 0 ] || recipe_patch "$recipe/exfat-chain-ahead.patch" -p1 --fuzz=0
+# A file that gets its whole length at once lies in one piece when there is room for it. Both stay off once
+# the updater places SYSTEM itself, which also helps with an update installed under an older kernel.
+one_piece=0
+[ "$one_piece" = 0 ] || recipe_patch "$recipe/exfat-one-piece.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
@@ -597,6 +605,21 @@ if [ "$on_demand" = 1 ]; then
     scripts/diffconfig .config.before .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
         diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
 fi
+# Parts that nothing on this handheld can use: hardware the board doesn't have and doors no program opens. Off, see
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu. Before it goes on, a unit has to show that the picture stays for
+# some minutes and over standby: without the address translator's driver Linux may switch off that block's clock, and
+# the display's reads pass through the block.
+unused_parts_off=0
+if [ "$unused_parts_off" = 1 ]; then
+    cp .config .config.before
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-unused.config
+    make olddefconfig
+    ! grep -E "^($(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' /integration/trim/bird-unused.config | paste -sd'|'))=" .config
+    # Nothing else may go with them. on_demand has taken some already, so only names count.
+    scripts/diffconfig .config.before .config | sed -E 's/^[-+ ]([^ ]+) .*/\1/' | LC_ALL=C sort |
+        LC_ALL=C comm -23 - <(grep -v '^#' /integration/trim/expected/unused-parts.txt) >.config.other
+    [ ! -s .config.other ] || { cat .config.other; exit 1; } >&2
+fi
 [ "$a53_plain" = 0 ] || scripts/config --enable ARM64_CORTEX_A53_CAPS
 [ "$drop_unreached" = 0 ] || scripts/config --enable LD_DEAD_CODE_DATA_ELIMINATION
 if [ "$a53_plain$drop_unreached" != 00 ]; then
@@ -693,6 +716,23 @@ make -j4 DTC_FLAGS=-@ Image modules
 order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
+if [ "$drop_unreached" = 1 ]; then
+    # The same last link once more, to name what the linker left out: functions, constants and variables may go.
+    # A table that Linux finds by its place may not, whichever linker this is (docs/KERNEL_SPECIALIZATION.md).
+    flags=$(sed -n 's/^savedcmd_vmlinux.unstripped := [^"]*"[^"]*" "\([^"]*\)" "\([^"]*--gc-sections[^"]*\)" .*/\1 \2/p' .vmlinux.unstripped.cmd)
+    test -n "$flags"
+    # shellcheck disable=SC2086
+    "${CROSS_COMPILE}ld" $flags --print-gc-sections --script=arch/arm64/kernel/vmlinux.lds -o "$checks/vmlinux.again" \
+        --whole-archive vmlinux.a .vmlinux.export.o init/version-timestamp.o --no-whole-archive \
+        --start-group arch/arm64/lib/lib.a lib/lib.a --end-group 2>"$checks/unreached"
+    unlink "$checks/vmlinux.again"
+    sed -n "s/.*removing unused section '\([^']*\)' in file .*/\1/p" "$checks/unreached" | sort | uniq -c |
+        awk '{n += $1}
+            $2 ~ /^\.(init\.)?(text|rodata|data|bss)(\.[^.].*)?$/ || $2 ~ /^\.(exit|noinstr|ref|cpuidle)\.text$/ {next}
+            $2 ~ /^\.(comment|export_symbol|exitcall\.exit|discard\..*|data\.\.(once|read_mostly|ro_after_init))$/ {next}
+            {print "the linker dropped " $2 ", which nothing names"; bad = 1}
+            END {print n + 0 " sections left out"; exit bad || n < 1000}' >&2
+fi
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 # Modules from outside this build, which start trials from memory, still have to load.
 sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" |

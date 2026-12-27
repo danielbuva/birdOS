@@ -259,7 +259,7 @@ static const struct mp_font mp_small = {mp_small_glyphs, mp_small_bits, MP_SMALL
  * only its own letters know. */
 static int mp_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -285,6 +285,7 @@ static const struct mp_glyph *mp_next_glyph(const struct mp_font *font, const ch
 static int mp_width(const struct mp_font *font, const char *text) {
     int width = 0;
     if (mp_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += mp_next_glyph(font, &text)->advance;
     return width;
 }
@@ -308,6 +309,7 @@ static int mp_text(const struct mp_font *font, int x, int y, const char *text,
         fb = screen;
         return x + mp_width(font, text);
     }
+    text = look_said(text);
     cut = mp_width(font, text) > limit;
     if (cut) end -= 2 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -516,27 +518,124 @@ static void mp_path(u32 count) {
     }
 }
 
+/* ---- the games on the island ---- */
+
+/* A game's place on Home shows its cover as a print. The quarter-sized picture
+ * is read when no button waits and kept at the size it is shown. */
+#define MP_PRINT_W 108
+#define MP_PRINT_H 80
+#define MP_PRINTS 12U
+static struct {
+    u32 item, stamp; /* item + 1; 0: free */
+    int w, h;        /* 0: it has no picture */
+    u32 pixel[MP_PRINT_W * MP_PRINT_H];
+} mp_print[MP_PRINTS];
+static u32 mp_print_stamp, mp_print_want = ITEM_NONE;
+
+static int mp_print_of(u32 item) {
+    for (u32 i = 0U; i < MP_PRINTS; i++)
+        if (mp_print[i].item == item + 1U) return (int)i;
+    return -1;
+}
+
+static int mp_print_due(void) {
+    return mp_print_want != ITEM_NONE && pictures_installed && !saver && !menu_dim_level &&
+           view == VIEW_MENU && !menu_page;
+}
+
+static void mp_print_read(void) {
+    static u32 whole[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
+    u32 item = mp_print_want, old = 0U, w = 0U, h = 0U;
+    mp_print_want = ITEM_NONE;
+    for (u32 i = 1U; i < MP_PRINTS; i++)
+        if (mp_print[i].stamp < mp_print[old].stamp) old = i;
+    mp_print[old].item = item + 1U;
+    mp_print[old].stamp = ++mp_print_stamp;
+    mp_print[old].w = mp_print[old].h = 0;
+    if (!look_read_picture(item, 1, picture_blocks, &w, &h) || w < 4U || h < 4U) return;
+    /* The plain menu's buffer was written over. */
+    picture_item = PICTURE_NOT_READ;
+    art_draw(whole, w, picture_blocks, w, h);
+    int wide = MP_PRINT_W, high = (int)(h * MP_PRINT_W / w);
+    if (high > MP_PRINT_H) high = MP_PRINT_H, wide = (int)(w * MP_PRINT_H / h);
+    if (wide < 8 || high < 8) return;
+    for (int y = 0; y < high; y++) {
+        const u32 *from = whole + (u32)y * h / (u32)high * w;
+        for (int x = 0; x < wide; x++) mp_print[old].pixel[y * MP_PRINT_W + x] = from[(u32)x * w / (u32)wide];
+    }
+    mp_print[old].w = wide, mp_print[old].h = high;
+}
+
+static u32 mp_hash(u32 h, const char *text);
+
+/* What a home tile that is a game shows, its foot above the name: the cover on
+ * white, a small stamp with its first letter if it has none, a blank print
+ * while it is read. */
+static void mp_game_place(u32 item, const char *name, int cx, int foot, int lit) {
+    int at = mp_print_of(item);
+    if (at < 0 && mp_print_want == ITEM_NONE) mp_print_want = item;
+    if (at >= 0) mp_print[at].stamp = ++mp_print_stamp;
+    int w = at >= 0 && mp_print[at].w ? mp_print[at].w : 64;
+    int h = at >= 0 && mp_print[at].w ? mp_print[at].h : 72;
+    int x = cx - w / 2, y = foot - h - 4;
+    mp_fill(x - 4, y - 4, w + 8, h + 8, lit ? MP_YELLOW : MP_WHITE);
+    mp_fill(x - 4, y + h + 4, w + 8, 2, MP_INK);
+    if (at >= 0 && mp_print[at].w) {
+        for (int row = 0; row < h; row++) {
+            int sy = y + row;
+            if (sy < mp_clip.y0 || sy >= mp_clip.y1) continue;
+            for (int column = 0; column < w; column++)
+                if (x + column >= mp_clip.x0 && x + column < mp_clip.x1)
+                    mp_back[(u32)sy * MP_W + x + column] = mp_print[at].pixel[row * MP_PRINT_W + column];
+        }
+        return;
+    }
+    if (at < 0 && pictures_installed) {
+        mp_fill(x, y, w, h, MP_PAPER2);
+        return;
+    }
+    static const u32 tone[8] = {0xd6523cU, 0x2aa39aU, 0x426ebeU, 0x7c5aaaU,
+                                0x5c924cU, 0xc4822eU, 0xc0508aU, 0x34506cU};
+    char first[8];
+    u32 length = 1U;
+    mp_fill(x, y, w, h, tone[mp_hash(2166136261U, name) % 8U]);
+    first[0] = name[0];
+    while (length < 4U && (name[length] & 0xc0) == 0x80) first[length] = name[length], length++;
+    first[length] = 0;
+    mp_centred(&mp_big, cx, y + h / 2, first, MP_WHITE, w);
+}
+
 static void mp_place(u32 i, u32 count) {
     struct mp_spot at = mp_spot_of(i, count);
     struct mp_row row;
     int lit = i == selection, width, most = mp_in_a_row(count) > 3U ? 164 : 200;
-    if (at.x + 84 < mp_clip.x0 || at.x - 84 >= mp_clip.x1 || at.y + 62 < mp_clip.y0 ||
-        at.y - 66 >= mp_clip.y1 || !mp_row_of(i, &row))
+    if (at.x + 84 < mp_clip.x0 || at.x - 84 >= mp_clip.x1 || at.y + 70 < mp_clip.y0 ||
+        at.y - 70 >= mp_clip.y1 || !mp_row_of(i, &row))
         return;
     if (lit) {
         mp_oval(at.x, at.y + 18, 62, 16, MP_YELLOW, 235U);
         mp_oval(at.x, at.y + 18, 52, 11, 0xfff0a0U, 256U);
     }
     u32 node = row.item - ITEM_NODE;
-    mp_sprite_at(MP_PLACE + (node >= MENU_NODE_PLAY && node <= MENU_NODE_QUIT
-                                 ? node - MENU_NODE_PLAY : 9U),
-                 at.x - 56, at.y - 62, 0, 0, 0);
+    if (row.item < ITEM_MEDIA)
+        mp_game_place(row.item, row.name, at.x, at.y + 26, lit);
+    else
+        mp_sprite_at(MP_PLACE + (node >= MENU_NODE_PLAY && node <= MENU_NODE_QUIT
+                                     ? node - MENU_NODE_PLAY : 9U),
+                     at.x - 56, at.y - 62, 0, 0, 0);
+    u32 tone = row.muted && !lit ? MP_MUTED : MP_INK;
     width = mp_width(&mp_mid, row.name) + 28;
     if (width < 84) width = 84;
-    if (width > most) width = most;
-    mp_box(at.x - width / 2, at.y + 29, width, 30, 9, lit ? MP_YELLOW : MP_PAPER, MP_INK);
-    mp_centred(&mp_mid, at.x, at.y + 44, row.name, row.muted && !lit ? MP_MUTED : MP_INK,
-               width - 14);
+    if (width <= most) {
+        mp_box(at.x - width / 2, at.y + 29, width, 30, 9, lit ? MP_YELLOW : MP_PAPER, MP_INK);
+        mp_centred(&mp_mid, at.x, at.y + 44, row.name, tone, width - 14);
+    } else { /* a long name takes two smaller lines */
+        mp_box(at.x - most / 2, at.y + 27, most, 40, 9, lit ? MP_YELLOW : MP_PAPER, MP_INK);
+        if (mp_width(&mp_small, row.name) <= most - 12)
+            mp_centred(&mp_small, at.x, at.y + 47, row.name, tone, most - 12);
+        else
+            mp_wrapped(&mp_small, at.x, at.y + 38, row.name, tone, most - 12, 2, 18);
+    }
     for (u32 t = 0U; t < 7U; t++)
         if (mp_things.loaded && row.item == ITEM_NODE + mp_thing_node[t] && !mp_has(t))
             mp_sprite_at(MP_SPARKLE, at.x + 34, at.y - 56, 0, 0, 0);
@@ -550,8 +649,8 @@ static void mp_battery(void) {
     char text[8];
     u32 length;
     int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
-        int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (menu_marks & (MARK_SHOWN)) {
+        int wide = bar_marks_wide();
         int end = shown ? 606 : 712;
         mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
         (void)draw_bar_smooth(magpie_mark_put, end - 6, 13, MP_WHITE, BAR_BOLD);
@@ -866,7 +965,7 @@ static void mp_choice(void) {
     mp_sea();
     mp_head(name ? name : "");
     mp_box(10, 54, 700, 384, 18, MP_PAPER, MP_INK);
-    for (u32 index = 0U; index < CHOICES_ROWS; index++) {
+    for (u32 index = 0U; index < current_count(); index++) {
         int top = 90 + (int)index * 120, lit = index == selection;
         int fixed = !index && !choices.emulators;
         (void)mp_text(&mp_mid, 60, top, menu_word[index ? WORD_POWER : WORD_EMULATOR], MP_WOOD,
@@ -1061,10 +1160,13 @@ static u32 mp_regions(struct mp_region *part) {
             u32 sparkle = 0U;
             for (u32 t = 0U; t < 7U; t++)
                 sparkle |= (u32)(item_on_row(i) == ITEM_NODE + mp_thing_node[t] && !mp_has(t));
-            part[n++] = (struct mp_region){(short)(at.x - 100), (short)(at.y - 62),
-                                           (short)(at.x + 100), (short)(at.y + 60),
+            u32 item = item_on_row(i);
+            int print = item < ITEM_MEDIA ? mp_print_of(item) : -1;
+            part[n++] = (struct mp_region){(short)(at.x - 100), (short)(at.y - 64),
+                                           (short)(at.x + 100), (short)(at.y + 68),
                                            mp_hash_word(mp_row_hash(i),
-                                                        sparkle * mp_things.loaded)};
+                                                        sparkle * mp_things.loaded +
+                                                            2U * (u32)(print + 1))};
         }
         return n;
     }
@@ -1293,6 +1395,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
         wait = mp_things.look_ms > now ? mp_things.look_ms - now : 0U;
         if (wait < timeout_ms) timeout_ms = wait;
     }
+    if (mp_print_due() && mp_seen.drawn) return 0U;
     return timeout_ms;
 }
 
@@ -1315,6 +1418,11 @@ static void look_service(void) {
                     mp_bird.y + MP_BIRD_H + 90);
         }
         mp_flush();
+    }
+    if (mp_print_due() && mp_seen.drawn) {
+        mp_print_read();
+        mp_update();
+        return;
     }
     /* The nest is read once applications are ready, never before. */
     if (mp_owed() && now >= mp_things.look_ms) {

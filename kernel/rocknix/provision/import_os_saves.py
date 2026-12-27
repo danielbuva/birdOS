@@ -10,6 +10,7 @@ Each file is published on its own after a synced, verified copy, so an
 interrupted run is resumed by running it again. See docs/DATA_V1.md.
 """
 import argparse
+import contextlib
 from dataclasses import dataclass, field
 import importlib.util
 import json
@@ -18,6 +19,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import time
 import unicodedata
 
 from relocate import check, digest, profile, publish_copy, safe, staged_file, sync_parents
@@ -232,16 +234,16 @@ class Library:
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
                         table.setdefault(nfc(path.stem), []).append(rel)
-            # A card that keeps its layout: folders of other names, whose games
-            # go by the system's folder (docs/LIBRARY_INDEX.md).
+            # Folders that keep their own names, whose games go by the
+            # system's folder (docs/LIBRARY_INDEX.md).
             paths = self.index.Paths(self.data, None)
-            for directory, name in self.index.as_folders(paths) if paths.keep_layout.exists() else []:
-                if directory != folder:
+            for root, directory, name, listed in self.index.as_folders(paths):
+                if (root, directory) != ("ROMS", folder):
                     continue
                 other = self.data/"ROMS"/name
                 for path in walk(other):
                     rel = f"{folder}/{path.relative_to(other).as_posix()}"
-                    if path.suffix.lower() in exts and rel not in table.get(nfc(path.stem), ()):
+                    if path.suffix.lower() in listed and rel not in table.get(nfc(path.stem), ()):
                         table.setdefault(nfc(path.stem), []).append(rel)
             try:
                 roots = json.loads(self.second.read_text())["roots"]
@@ -378,41 +380,68 @@ def existing(data, dest, sha):
     return None
 
 
-def apply(data, imports, report, checkpoint=lambda: None):
+@contextlib.contextmanager
+def saves_still(run, patience=30):
+    """On a handheld (`run` is /run/bird) nobody else writes a save meanwhile: the last
+    game's is on the card, and a sync that runs behind the menu waits."""
+    if run is None:
+        yield
+        return
+    import fcntl
+
+    end = time.monotonic() + patience
+    while True:
+        with open(run/"save-adopt.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            # Our own app has a content-runner-* too.
+            if not (run/"content-runner-closing.state").exists() and not any(run.glob("unsaved-*/job")):
+                yield
+                return
+        check(time.monotonic() < end, "the last game is still saving, try again in a minute")
+        time.sleep(0.1)
+
+
+def apply(data, imports, report, checkpoint=lambda: None, run=None):
     need = sum(src.stat().st_size for src, _, _ in imports)
     free = shutil.disk_usage(data).free
     check(need + (8 << 20) <= free, f"not enough space on this handheld's card: {need} bytes needed")
     done = []
     for source, sha, dest in imports:
         profile(data)
-        target = safe(data, dest)
-        # Check again just before writing. Something may have saved since the preview.
-        if (os.path.lexists(target) and not blank(target)) or existing(data, dest, sha):
-            if target.is_file() and digest(target) == sha:
-                sync_parents(data, target)
+        with saves_still(run):
+            if apply_one(data, source, sha, dest, report, checkpoint):
                 done.append(dest)
-                continue
-            report.add("conflict", source, "a save appeared on this handheld's card during the import", dest)
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # Stage beside the title, never inside it, so a cut-off copy is never
-        # taken for a save (same rule as import_save.py).
-        with staged_file(target.parent.parent, ".bird-import-") as (out, staged):
-            with source.open("rb") as inp:
-                shutil.copyfileobj(inp, out)
-            out.flush()
-            os.fsync(out.fileno())
-            checkpoint()
-            check(digest(source) == sha, f"{source} changed during the import")
-            check(not staged.is_symlink() and digest(staged) == sha, "copy failed")
-            if blank(target):
-                os.replace(staged, target)
-                sync_parents(data, target)
-            else:
-                publish_copy(data, staged, target)
-        check(digest(target) == sha, "failed readback")
-        done.append(dest)
     return done
+
+
+def apply_one(data, source, sha, dest, report, checkpoint):
+    """True when the save is there."""
+    target = safe(data, dest)
+    # Check again just before writing. Something may have saved since the preview.
+    if (os.path.lexists(target) and not blank(target)) or existing(data, dest, sha):
+        if target.is_file() and digest(target) == sha:
+            sync_parents(data, target)
+            return True
+        report.add("conflict", source, "a save appeared on this handheld's card during the import", dest)
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Stage beside the title, never inside it, so a cut-off copy is never
+    # taken for a save (same rule as import_save.py).
+    with staged_file(target.parent.parent, ".bird-import-") as (out, staged):
+        with source.open("rb") as inp:
+            shutil.copyfileobj(inp, out)
+        out.flush()
+        os.fsync(out.fileno())
+        checkpoint()
+        check(digest(source) == sha, f"{source} changed during the import")
+        check(not staged.is_symlink() and digest(staged) == sha, "copy failed")
+        if blank(target):
+            os.replace(staged, target)
+            sync_parents(data, target)
+        else:
+            publish_copy(data, staged, target)
+    check(digest(target) == sha, "failed readback")
+    return True
 
 
 def lines(report):

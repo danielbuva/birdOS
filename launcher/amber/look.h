@@ -4,8 +4,9 @@
 #define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "amber"
 #define LOOK_CODE "amber/amber.h"
-#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
-#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
+#define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page && !look_view)
+#define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page && !look_view)
+#define LOOK_VIEWS 2 /* Home as a grid of tiles or as a list, on Select */
 #define LOOK_PICTURES 1
 /* For the film's counts: "full" is Home drawn whole, "wave" one frame of the
  * turning disk, with what lies over it already kept. */
@@ -30,3 +31,5 @@
 #define LOOK_TOAST_BEGIN am_top = 0, am_bottom = AH
 #define LOOK_TOAST_NAME am_name
 #define LOOK_TOAST_WORDS(words, out, size) am_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x1c1c1eU, 0xc8a80dU, 0xe0bd10U, 0x4b4e55U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

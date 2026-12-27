@@ -253,6 +253,7 @@ static void menu_rows(const struct menu_host *m)
         if (undo_save.fd >= 0)
             menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
     }
+    menu_row(m, "fast", "FAST FORWARD", core.fast ? "ON" : "OFF", "k", "GAME SHORTCUT: MENU + R2");
     menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(play.args[4])], "<",
              "FPS AND SYSTEM INFO ON SCREEN");
     menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", MENU_ZOOM_NOTE);
@@ -290,6 +291,13 @@ static void restart(void)
     play_say("Reset", 2000);
 }
 
+static void fast_forward(void)
+{
+    core.fast = !core.fast;
+    play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
+    bird_pace_idle(&screen.pace);
+}
+
 static void menu_pick(const char *id)
 {
     if (!strcmp(id, "save"))
@@ -300,6 +308,8 @@ static void menu_pick(const char *id)
         slot_undo_load();
     else if (!strcmp(id, "unsave"))
         slot_undo_save();
+    else if (!strcmp(id, "fast"))
+        fast_forward();
     else if (!strcmp(id, "reset"))
         restart();
     else if (!strcmp(id, "settings"))
@@ -386,11 +396,8 @@ static void hotkeys(void)
         slot_save(play_settings.ints.state_slot);
     if (pressed & BIT(L))
         slot_load();
-    if (pressed & BIT(R2)) {
-        core.fast = !core.fast;
-        play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
-        bird_pace_idle(&screen.pace);
-    }
+    if (pressed & BIT(R2))
+        fast_forward();
     /* Y is the game's guide, and comes as a command. X is the D-pad's mode
      * (docs/DPAD_STICK.md), the controls' own. */
     if (pressed & BIT(START)) {

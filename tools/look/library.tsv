@@ -1,0 +1,34 @@
+# The sample library of the website's and the films' demo card: one game a line.
+# folder	name	cover in libretro-thumbnails	year	players	genre	maker
+# The covers are fetched by library.py and are not in this repository; game names and artwork belong to their owners.
+# To drop a cover, put - in the third column.
+GBA	Advance Wars	Advance Wars (USA)	2001	4	Strategy	Intelligent Systems
+GBA	Metroid Fusion	Metroid Fusion (USA)	2002	1	Action	Nintendo
+GBA	Golden Sun	Golden Sun (USA, Europe)	2001	2	RPG	Camelot
+GBA	Mario Kart Super Circuit	Mario Kart - Super Circuit (USA)	2001	4	Racing	Intelligent Systems
+GBA	Pokemon Emerald Version	Pokemon - Emerald Version (USA, Europe)	2004	4	RPG	Game Freak
+GBA	The Legend of Zelda - The Minish Cap	Legend of Zelda, The - The Minish Cap (USA)	2004	1	Adventure	Capcom
+GBA	Castlevania - Aria of Sorrow	Castlevania - Aria of Sorrow (USA)	2003	1	Action	Konami
+GBA	Kirby and the Amazing Mirror	Kirby & The Amazing Mirror (USA)	2004	4	Platform	Flagship
+SNES	Super Mario World	Super Mario World (USA)	1990	2	Platform	Nintendo
+SNES	Chrono Trigger	Chrono Trigger (USA)	1995	1	RPG	Square
+SNES	Super Metroid	Super Metroid (Japan, USA) (En,Ja)	1994	1	Action	Nintendo
+SNES	Donkey Kong Country	Donkey Kong Country (USA)	1994	2	Platform	Rare
+GB	Tetris	Tetris (World) (Rev 1)	1989	2	Puzzle	Nintendo
+GB	Pokemon Red Version	Pokemon - Red Version (USA, Europe) (SGB Enhanced)	1996	2	RPG	Game Freak
+GB	Kirby's Dream Land	Kirby's Dream Land (USA, Europe)	1992	1	Platform	HAL Laboratory
+GB	Super Mario Land 2	Super Mario Land 2 - 6 Golden Coins (USA, Europe)	1992	1	Platform	Nintendo
+GB	The Legend of Zelda - Link's Awakening	Legend of Zelda, The - Link's Awakening (USA, Europe)	1993	1	Adventure	Nintendo
+GBC	Pokemon Crystal Version	Pokemon - Crystal Version (USA, Europe) (Rev 1)	2000	2	RPG	Game Freak
+FC	Super Mario Bros. 3	Super Mario Bros. 3 (USA)	1988	2	Platform	Nintendo
+FC	Mega Man 2	Mega Man 2 (USA)	1988	1	Action	Capcom
+FC	Metroid	Metroid (USA)	1986	1	Action	Nintendo
+FC	Castlevania	Castlevania (USA)	1986	1	Action	Konami
+FC	The Legend of Zelda	Legend of Zelda, The (USA)	1986	1	Adventure	Nintendo
+MD	Sonic the Hedgehog 2	Sonic The Hedgehog 2 (World) (Rev A)	1992	2	Platform	Sega
+MD	Streets of Rage 2	Streets of Rage 2 (USA)	1992	2	Fighting	Sega
+MD	Gunstar Heroes	Gunstar Heroes (USA)	1993	2	Action	Treasure
+MD	Aladdin	Aladdin (USA)	1993	1	Platform	Virgin Games
+PS	Castlevania - Symphony of the Night	Castlevania - Symphony of the Night (USA)	1997	1	Action	Konami
+PS	Crash Bandicoot	Crash Bandicoot (USA)	1996	1	Platform	Naughty Dog
+PS	Final Fantasy VII	Final Fantasy VII (USA) (Disc 1)	1997	1	RPG	Square

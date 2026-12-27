@@ -49,6 +49,8 @@ def language_files(repo, work):
     (scratch / "launcher").mkdir(parents=True)
     shutil.copy2(repo/"generate-launcher-menu.py",scratch/"generate-launcher-menu.py")
     shutil.copy2(repo/"launcher/menu.tsv",scratch/"launcher/menu.tsv")
+    (scratch/"tools/system").mkdir(parents=True)
+    shutil.copy2(repo/"tools/system/VERSION",scratch/"tools/system/VERSION")
     for directory in ("menu-text","screen-text"):
         shutil.copytree(repo/"launcher"/directory,scratch/"launcher"/directory)
     (scratch/"kernel/rocknix/provision").mkdir(parents=True)
@@ -76,7 +78,7 @@ def language_files(repo, work):
     keys=g["keys"](slots,g["texts"](order,settings,words))
     manage_key=keys[slots.index("row manage")]
     choices={code or "en":i for i,(_,code,_) in enumerate(settings["language"].choices)}
-    expected={"en":"4d414e414745"}
+    expected={"en":"53455454494e4753"}  # SETTINGS, the row manage
     required={}
     sizes={}
     for code in locales:

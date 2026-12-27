@@ -292,9 +292,10 @@ Linux's own clock it agrees with A's marks: 1.05 against 1.0 ms to check the dev
 against 2.6 to unpack it, 0.82 against 1.1 to set up the scheduler.
 
 **What it can't tell:** one core does everything, also what another core does beside the
-start on a handheld. No device is waited for: no power chip, card or panel. The next line of
-memory costs a guessed 40 cycles (`NEXT_WAIT` in `cycles.c`), a line further away the 284 that
-were measured. Two runs of one kernel differ by up to 2 ms, so compare the median of three.
+start on a handheld. No device is waited for: no power chip, card or panel. Lines
+of memory cost what [B measured](../../docs/CORTEX_A53.md#memory): data the whole wait for the first three of a row and
+then 60 cycles, code the whole wait for every second line. Until 2026-12-26 the next line cost a guessed 40, and
+the same kernel's start came out 5% shorter (130.4 against 137.7 ms): forecasts of a new layout made before then promise too much. Two runs of one kernel differ by up to 2 ms, so compare the median of three.
 Without `stop=` every number of the model is what it was before.
 
 ## Where a driver reads back from graphics memory
@@ -354,7 +355,8 @@ What didn't pay, so nobody tries it again without a new reason:
   attribute arrays: counted, within 0.1%. Tighter bounds for partial updates: nothing on birdOS reports damage. Asking for
   depth only where a tile was drawn: Mesa turned exactly that off for this chip because pictures broke. Checksums that
   skip unchanged tiles: unsound in Mesa itself. The two that remain, a depth clear without a full-screen draw and no
-  write-back of a stencil nobody changed, wait for a count of how often real games do it.
+  write-back of a stencil nobody changed, were counted in seven games on B the same day: one drawn or late clear every
+  third picture up to three a picture, and a stored depth about once a picture that five of six PSP games never read. Too little to build for.
 - Two for the Vulkan driver (same day). Fewer comparisons of memory handles when work is sent: a picture has a dozen, so
   nothing to win. Leaving out draws with an empty scissor: a question at every draw for something our programs already
   leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
@@ -375,8 +377,15 @@ What found the drawing faults of 2026-12-26 ([MESA_REPAIRS](../../docs/MESA_REPA
 What a test scene hides (2026-12-26). 800 small draws a picture showed little time left for the graphics chip in the Vulkan
 driver's search for each draw's vertices. A real PSP scene on A spent 22 of 50 s on its vertex engine, OpenGL 3.7. The scene has some 14 draws
 in each piece of work and one of them has more than 1,024 indices, for which one thread still went through them one
-by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
+by one: about 0.7 ms (computed from two samples). The repair, measured on A since: 0.3 to 0.8 ms less for a **picture**
+with several such draws, not for each. The samples had counted waiting as work. So count what a real game sends first, the
 sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
+
+**Measure the file that ships.** Counts, flags and even the name of the build folder decide what the compiler does with a
+[profile](../../docs/MESA_COUNTED.md#new-counts). A lab build did 16 to 42% less work than today's driver, the real one 11 to 36%, and nothing but
+a count of instructions of the real file showed it. So a gain is only claimed from the build's own file, and every build from
+counts reads its log for functions that got none. `gambatte` and the four other counted cores can't have this fault: they
+are counted and built in the same folder with the same flags.
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
@@ -437,6 +446,11 @@ This omits work replaced by model hooks, including timer loops.
 `h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
 all later work through handoff. The matching delay totals and ordered
 `before_read_waits_us` list distinguish setup waits from reads.
+`barriers` counts the DMB, DSB and ISB among them. `readl` and `writel` hide a DMB each: a card read by
+descriptors runs 24 of them and 3 more for every piece, and an instruction count doesn't price that.
+A loader that goes on with the boot ROM's card session (`keeps_rom_session`) is replayed on the path where it has to start
+the card anew, with 400 kHz and ACMD41. An ordinary start does less, so don't take that part as its cost.
+A loader with `spl:fixed-places` counts its first read at `mmc_bread`. The replay of that kind hasn't been tried yet.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
 excluding the short data replies during card setup. `fit_dma_bytes` counts
 the bytes written by the simulated controller through the linked SPL's

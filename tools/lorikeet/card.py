@@ -3,7 +3,9 @@
 box art (drawn here) and facts for the demo card's games (apps/scraper/bird-art.h). The covers are
 drawn here.
 usage: card.py STORAGE  (run by tools/look/demo.py). Needs Pillow."""
+import os
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,13 +19,13 @@ MORE = {"FC": ["Spacegulls.nes", "Streemerz.nes"], "GBC": ["Infinity.gbc"], "PS"
         "N64": ["Xeno Crisis.z64"], "DREAMCAST": ["Alice Dreams Tournament.chd"]}
 # system folder, file, sky, ground, year, players, genre, developer, publisher
 GAMES = [
-    ("GBA", "Apotris.gba", (52, 120, 190), (20, 60, 90), 0, 1, "Puzzle", "", ""),
-    ("GBA", "Skyland.gba", (196, 140, 60), (90, 50, 30), 0, 1, "Strategy", "Evan Bowman", ""),
-    ("GBA", "Blind Jump.gba", (40, 30, 80), (200, 110, 60), 0, 1, "Action", "Evan Bowman", ""),
-    ("GBA", "Celeste Classic.gba", (130, 200, 190), (50, 110, 70), 0, 1, "Platform", "", ""),
-    ("SNES", "Super Boss Gaiden.sfc", (30, 40, 70), (60, 40, 50), 0, 2, "Fighting", "", ""),
-    ("SNES", "N-Warp Daisakusen.sfc", (90, 140, 110), (30, 70, 40), 0, 4, "Action", "", ""),
-    ("GB", "Tobu Tobu Girl.gb", (170, 190, 200), (90, 90, 80), 2017, 1, "Platform", "Tangram Games", ""),
+    ("GBA", "Metroid Fusion.gba", (52, 120, 190), (20, 60, 90), 0, 1, "Puzzle", "", ""),
+    ("GBA", "Castlevania - Aria of Sorrow.gba", (196, 140, 60), (90, 50, 30), 0, 1, "Strategy", "Evan Bowman", ""),
+    ("GBA", "Golden Sun.gba", (40, 30, 80), (200, 110, 60), 0, 1, "Action", "Evan Bowman", ""),
+    ("GBA", "Pokemon Emerald Version.gba", (130, 200, 190), (50, 110, 70), 0, 1, "Platform", "", ""),
+    ("SNES", "Super Metroid.sfc", (30, 40, 70), (60, 40, 50), 0, 2, "Fighting", "", ""),
+    ("SNES", "Super Mario World.sfc", (90, 140, 110), (30, 70, 40), 0, 4, "Action", "", ""),
+    ("GB", "Super Mario Land 2.gb", (170, 190, 200), (90, 90, 80), 2017, 1, "Platform", "Tangram Games", ""),
 ]
 
 
@@ -81,6 +83,16 @@ def main(card):
     (apps / "installed.tsv").write_text(
         "bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
     art = card / "bird-data/Bird/app-files/scraper"
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        sys.path.insert(0, str(HERE.parent / "look"))
+        import host_fixtures
+        tables = host_fixtures.once("drawn-art", GAMES, draw)
+        shutil.copytree(tables, art, dirs_exist_ok=True)
+    else:
+        draw(art)
+
+
+def draw(art):
     art.mkdir(parents=True, exist_ok=True)
     for system in sorted({game[0] for game in GAMES}):
         entries, pix = [], bytearray()

@@ -82,7 +82,8 @@ is one file test at each launch. No port is open unless a session is running.
   from just before is kept in `Bird/link-backup/CORE/SYSTEM/GAME`, one level,
   replaced by the next linked session of that game.
 - **Resume point:** it holds the cartridge's memory, so loading it later would
-  undo what the link saved, such as a trade. It is moved aside for the session
+  undo what the link saved, such as a trade. It is put aside for the session, copied and synced
+  before the first one goes, both ways,
   and returned only if the save did not change. If it did, the next start boots
   the game from its save. After a power cut or a kill, `bird-link tidy` does the same behind the
   next start's menu (`Bird/state/link-resume` names the game).

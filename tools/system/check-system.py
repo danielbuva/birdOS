@@ -500,6 +500,7 @@ LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-store
+test -x /usr/bin/bird-welcome
 test -x /usr/bin/bird-clip
 test -x /usr/bin/bird-clip-save
 test -x /usr/bin/bird-game-menu
@@ -545,8 +546,7 @@ mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/pr
 cat /tmp/mpv.log
 ! grep -E 'Could not load|Lua error|Failed to open' /tmp/mpv.log || exit 1
 test -e /tmp/mpv-ready
-# Exercise the target wlroots teardown with assertions enabled. Xwayland
-# may stay lazy, so check the compositor itself even on native clients.
+# Exercise the target wlroots teardown with assertions enabled.
 mkdir -m700 /tmp/kiosk
 XDG_RUNTIME_DIR=/tmp/kiosk WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman \
     BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 BIRD_KIOSK_TEST_READY=/tmp/kiosk/ready bird-kiosk &

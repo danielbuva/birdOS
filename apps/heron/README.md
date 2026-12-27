@@ -1,9 +1,10 @@
 # Heron
 
-A theme for the menu as a museum at night. Home is a gallery wall under a lamp: a flat gilt frame for
-each part of the menu, holding a small composition of its own, with a cream name card below and what is
-inside written on the wooden floor. In a list each game is a framed work with its box art, and a cream
-placard beside it with system, year, genre, players and maker, as far as they are known.
+A theme for the menu as a museum at night. It opens on your games (Settings > Appearance > Home can
+put the whole menu there instead): a gallery wall under a lamp, each game's box art in a flat gilt frame
+cut to its shape, a cream name card below and its console on the wooden floor. A part of the menu hangs
+there as a small composition of its own. In a list each game is a framed work, with a cream placard
+beside it: system, year, genre, players and maker, as far as they are known. A long name takes two lines.
 
 State: in the source, **on no unit**. It runs on a computer.
 
@@ -37,5 +38,5 @@ look is offered.
 | `launcher/flock/kit.h` | What it shares with the other looks from the same research |
 | `tools/heron/` | The film's buttons and its made-up card |
 
-Only the chosen game's picture is read from the card, as in every look with one picture; its
-neighbors wear the museum's own works until you reach them.
+Covers are read one at a time, only when no button waits, the chosen game's first, and kept at the size
+the frames hold them (about 1.2 MB for seven). Until a cover is read its frame holds a bare canvas.

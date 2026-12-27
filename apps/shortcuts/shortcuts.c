@@ -8,6 +8,8 @@
 #include <string.h>
 #include <unistd.h>
 #include "../kit/bird-kit.h"
+#include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 
 #define WAIT_MS 5000
 
@@ -36,7 +38,7 @@ static const struct { const char *word, *label; int code; } button[] = {
 #define PADS (int)(sizeof(button) / sizeof(*button))
 
 static int chosen[ACTIONS]; /* a kit_button, 0: none */
-static char path[512], temp[520];
+static char path[512];
 static struct kit_list list;
 
 static int pad_of(int code)
@@ -66,8 +68,10 @@ static void load(void)
 {
     char line[32], what[16], pad[8], more;
     int set[ACTIONS] = {0};
-    FILE *file = fopen(path, "re");
     usual();
+    FILE *file = bird_read(path);
+    if (!file && errno != ENOENT)
+        exit(1);                /* Keep an unreadable choice intact. */
     if (!file)
         return;
     while (fgets(line, sizeof(line), file)) {
@@ -85,9 +89,11 @@ static void load(void)
                 goto out;
         set[a] = button[b].code;
     }
-    if (!ferror(file) && set[0])
+    if (set[0])
         memcpy(chosen, set, sizeof(set));
 out:
+    if (ferror(file))
+        exit(1);
     fclose(file);
 }
 
@@ -100,7 +106,9 @@ static bool save(void)
     if (is_usual()) {
         ok = !unlink(path) || errno == ENOENT;
     } else {
-        int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        char temp[sizeof(path) + 4];
+        snprintf(temp, sizeof(temp), "%s.tmp", path);
+        int fd = bird_output(temp, O_TRUNC, 0644);
         if (fd < 0)
             return false;
         for (int i = 0; i < ACTIONS; i++)
@@ -146,7 +154,8 @@ static void draw(const char *status)
 {
     kit_page("SHORTCUTS IN GAMES");
     kit_list_draw(&list);
-    kit_status(status);
+    if (*status)
+        kit_status(status);
     kit_help("A CHANGE  X NONE  Y RESET  B BACK");
 }
 
@@ -193,7 +202,6 @@ int main(void)
                  folder ? folder : "/storage/bird-data/Bird/state") >= (int)sizeof(path) ||
         !kit_open(0))
         return 1;
-    snprintf(temp, sizeof(temp), "%s.tmp", path);
     load();
     list = (struct kit_list){ .count = ACTIONS, .label = label, .value = value };
     draw(status);
@@ -202,13 +210,18 @@ int main(void)
         if (e.type == KIT_QUIT)
             break;
         if (kit_list_event(&list, e)) {
-            kit_status("");
+            if (*status) {
+                kit_status("");
+                status = "";
+            }
             continue;
         }
         if (e.type != KIT_PRESS)
             continue;
         if (e.code == KIT_B)
             break;
+        if (e.code != KIT_A && e.code != KIT_X && e.code != KIT_Y)
+            continue;
         memcpy(before, chosen, sizeof(before));
         status = "";
         if (e.code == KIT_A) {
@@ -226,11 +239,9 @@ int main(void)
                 chosen[list.selected] = 0;
             else
                 status = "A HOLD BUTTON IS REQUIRED";
-        } else if (e.code == KIT_Y) {
+        } else {
             usual();
             status = "DEFAULT BUTTONS RESTORED";
-        } else {
-            continue;
         }
         if (memcmp(before, chosen, sizeof(before)) && !save()) {
             memcpy(chosen, before, sizeof(before));

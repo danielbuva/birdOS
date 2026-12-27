@@ -155,7 +155,7 @@ static const struct ch_font ch_tiny = {ch_tiny_glyphs, ch_tiny_bits, CH_TINY_ASC
  * only its own letters know. */
 static int ch_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -181,6 +181,7 @@ static const struct ch_glyph *ch_next_glyph(const struct ch_font *font, const ch
 static int ch_width(const struct ch_font *font, const char *text) {
     int width = 0;
     if (ch_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ch_next_glyph(font, &text)->advance;
     return width;
 }
@@ -200,6 +201,7 @@ static int ch_text(const struct ch_font *font, int x, int y, const char *text,
                           ch_mix(under, tone, alpha), fits);
         return x + ch_width(font, text);
     }
+    text = look_said(text);
     cut = ch_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -230,11 +232,17 @@ static const char *ch_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ch_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -914,7 +922,7 @@ static void chorus_choices(void) {
         (void)ch_text(&ch_mid, CR_TEXT, CR_Y + 24,
                       ch_item_title(choices.item, name, title, sizeof(title)), CAMBER, 256U, 600,
                       256);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ch_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

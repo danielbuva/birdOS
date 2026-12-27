@@ -9,15 +9,25 @@
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
  * G: the game that was left has closed (bird-closing.h), "N notice 3000 box-art-finished": another
- * program has something to say (bird-notice.h),
- * "V 40" and "S 40" are the volume and brightness keys' word to the menu. */
+ * program has something to say (bird-notice.h), W: the lid opens after a sleep (bird-standby),
+ * "V 40" and "S 40" are the volume and brightness keys' word to the menu.
+ *
+ * With -DBIRD_KIT it is a handheld's timing kit instead (kit.sh): built for
+ * the handheld, it draws on the real screen, keeps real time, presses the same
+ * script by itself and prints what each piece of work took. Its card is still
+ * the made-up folder, and nothing outside it is written. */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
+#ifdef BIRD_KIT
+#include <sys/ioctl.h>
+#include <time.h>
+#endif
 
 #define timespec bird_timespec
 #define pollfd bird_pollfd
@@ -44,6 +54,57 @@ static char film_button;
 static FILE *film_video;
 static char film_note[64];
 
+#ifdef BIRD_KIT
+/* Real time in microseconds; <time.h>'s timespec is renamed with the menu's. */
+static u64 kit_us(void) {
+    struct bird_timespec t;
+    clock_gettime(CLOCK_MONOTONIC, (void *)&t);
+    return (u64)t.sec * 1000000ULL + (u64)t.nsec / 1000ULL;
+}
+#define KIT_MOST 4096
+static u32 kit_took[KIT_MOST], kit_count, kit_first;
+static u64 kit_start, kit_woke;
+/* The first frame after each Select, which changes a layout's view. */
+static u32 kit_views[64], kit_view_count;
+static int kit_view_due;
+static void *kit_screen; /* /dev/fb0 mapped, or memory */
+
+static int kit_order(const void *a, const void *b) {
+    u32 x = *(const u32 *)a, y = *(const u32 *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void kit_report(void) {
+    static int said;
+    u64 sum = 0;
+    u32 over16 = 0, over33 = 0;
+    char line[128];
+    FILE *status;
+    if (said++) return;
+    status = fopen("/proc/self/status", "r");
+    for (u32 i = 0; i < kit_count; i++)
+        sum += kit_took[i], over16 += kit_took[i] > 16700, over33 += kit_took[i] > 33300;
+    qsort(kit_took, kit_count, sizeof(*kit_took), kit_order);
+    printf("first picture %.1f ms\n", kit_first / 1000.0);
+    if (kit_count)
+        printf("work after a press or in a movement: %u times, mean %.2f ms, half %.2f, 99th %.2f, longest %.2f, "
+               "over 16.7 ms: %u, over 33.3 ms: %u\n",
+               kit_count, sum / 1000.0 / kit_count, kit_took[kit_count / 2] / 1000.0,
+               kit_took[kit_count * 99 / 100] / 1000.0, kit_took[kit_count - 1] / 1000.0, over16, over33);
+    if (kit_view_count) {
+        u64 all = 0;
+        for (u32 i = 0; i < kit_view_count; i++) all += kit_views[i];
+        qsort(kit_views, kit_view_count, sizeof(*kit_views), kit_order);
+        printf("first frame after Select: %u times, mean %.2f ms, longest %.2f\n", kit_view_count,
+               all / 1000.0 / kit_view_count, kit_views[kit_view_count - 1] / 1000.0);
+    }
+    while (status && fgets(line, sizeof(line), status))
+        if (!strncmp(line, "VmHWM:", 6)) printf("most memory held %s", line + 6);
+    if (status) fclose(status);
+    fflush(stdout);
+}
+#endif
+
 static const char *film_path(const char *path, char *out, size_t size) {
     if (path[0] != '/' || !strncmp(path, film_root, strlen(film_root))) return path;
     snprintf(out, size, "%s%s", film_root, path);
@@ -51,6 +112,12 @@ static const char *film_path(const char *path, char *out, size_t size) {
 }
 
 static void film_advance(u64 to) {
+#ifdef BIRD_KIT /* real time passes by itself: sleep until then */
+    u64 now = kit_us() / 1000;
+    if (to > now) usleep((useconds_t)((to - now) * 1000));
+    film_ms = to;
+    return;
+#endif
     while (film_frames * 1000 / 30 + 1000 <= to) {
         if (film_frames * 1000 / 30 + 1000 >= film_ms) film_ms = film_frames * 1000 / 30 + 1000;
         if (fwrite(film_screen, 1, sizeof(film_screen), film_video) != sizeof(film_screen)) exit(1);
@@ -106,6 +173,13 @@ static void film_press(void) {
         film_pad_count = film_pad_at = 0;
         return;
     }
+    if (film_button == 'W') {
+        char state[512];
+        (void)unlink(film_path(TOAST_ASLEEP, state, sizeof(state)));
+        snprintf(film_level, sizeof(film_level), "Notice");
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
     if (film_button == 'N') { /* bird-notice.h: its file, and its word on the bar's socket */
         char path[512];
         FILE *file = fopen(film_path(TOAST_FILE, path, sizeof(path)), "w");
@@ -135,13 +209,37 @@ static void film_press(void) {
 static long film_wait(struct pollfd *polls, u64 count, const struct timespec *timeout) {
     u64 end = timeout ? film_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : ~0ULL;
     if (!film_script) return 0; /* tools/plumage/reader.c: no buttons, nothing is ever waiting */
+#ifdef BIRD_KIT
+    {   /* What the menu did since it last woke, up to asking to wait again. */
+        u64 us = kit_us();
+        if (!kit_first)
+            kit_first = (u32)(us - kit_start);
+        else if (us - kit_woke > 200 && kit_count < KIT_MOST) {
+            kit_took[kit_count++] = (u32)(us - kit_woke);
+            if (kit_view_due && kit_view_count < 64)
+                kit_views[kit_view_count++] = (u32)(us - kit_woke), kit_view_due = 0;
+        }
+        film_ms = us / 1000;
+        end = timeout ? film_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : ~0ULL;
+    }
+#endif
     if (film_pad_at >= film_pad_count) {
         if (!film_button) film_read_script();
         if (film_due > end) {
             film_advance(end);
+#ifdef BIRD_KIT
+            kit_woke = kit_us();
+#endif
             return 0;
         }
         film_advance(film_due > film_ms ? film_due : film_ms);
+#ifdef BIRD_KIT
+        kit_woke = kit_us();
+        if (film_button == 'q') {
+            kit_report();
+            exit(0);
+        }
+#endif
         if (film_button == 'q') {
             /* FILM_COST=full|wave: compose once more, so that two runs' counted
              * instructions differ by one frame (README). */
@@ -158,6 +256,9 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
         }
         if (film_button == 'p')
             fprintf(stderr, "frame %llu %s\n", (unsigned long long)(film_frames - 1), film_note);
+#ifdef BIRD_KIT
+        if (film_button == 't') kit_view_due = 1;
+#endif
         film_press();
         film_button = 0;
         if (film_level[0])
@@ -201,6 +302,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 198: return a0 == 1 ? LEVEL_FD : -38;
     case 200: return a0 == LEVEL_FD ? 0 : -38;
     case 57: return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
+    case 61: got = syscall(SYS_getdents64, (int)a0, (void *)a1, a2); return got < 0 ? failed() : got;
     case 62: got = lseek((int)a0, a1, (int)a2); return got < 0 ? failed() : got;
     case 63:
         if (a0 == PAD_FD) {
@@ -254,6 +356,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     case 101: return 0;
     case 113: {
         struct timespec *t = (void *)a1;
+#ifdef BIRD_KIT
+        film_ms = kit_us() / 1000;
+#endif
         u64 ms = film_ms;
         /* The evening of 2026-12-24, as the clock of the handheld would have it. */
         if (a0 == 0) ms += 1798143300ULL * 1000ULL;
@@ -262,6 +367,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
     }
     case 215: return 0;
     case 222:
+#ifdef BIRD_KIT
+        if (a4 == FB_FD) return (long)kit_screen;
+#endif
         if (a4 == FB_FD) return (long)film_screen;
         got = (long)mmap(0, a1, PROT_READ, MAP_PRIVATE, (int)a4, 0);
         return got == -1 ? failed() : got;
@@ -279,9 +387,32 @@ int main(int argc, char **argv) {
     film_script = fopen(argv[2], "r");
     if (!film_script) return 2;
     film_due = 1000;
+#ifdef BIRD_KIT
+    {
+        const char *into_memory = getenv("KIT_RAM");
+        int fd = into_memory ? -1 : open("/dev/fb0", O_RDWR);
+        kit_screen = film_screen;
+        if (!into_memory) {
+            struct fb_fix_screeninfo fix;
+            if (fd < 0 || ioctl(fd, 0x4602, &fix) || fix.line_length != RG34XX_FB_STRIDE ||
+                (kit_screen = mmap(0, RG34XX_FB_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) == MAP_FAILED) {
+                fprintf(stderr, "kit: no screen of the expected size (KIT_RAM=1 runs without one)\n");
+                return 1;
+            }
+        }
+        atexit(kit_report); /* a menu that ends early still says what it took */
+        kit_start = kit_us();
+        film_due = kit_start / 1000 + 1000;
+        film_ms = kit_start / 1000;
+    }
+#endif
     /* The menu's log goes where ours does; the pictures keep the real stdout. */
     film_video = fdopen(dup(1), "wb");
+#ifdef BIRD_KIT /* only the report is wanted: the menu's own log is dropped */
+    dup2(open("/dev/null", O_WRONLY), 2);
+#else
     dup2(2, 1);
+#endif
     int action = application();
     /* FILM_HOLD=ms: what stays on the screen while the chosen thing loads. */
     if (getenv("FILM_HOLD")) film_advance(film_ms + strtoull(getenv("FILM_HOLD"), 0, 10));

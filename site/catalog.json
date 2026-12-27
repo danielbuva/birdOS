@@ -885,6 +885,7 @@
     "picture": "looks/albatross.jpg",
     "clip": "looks/albatross.mp4",
     "kind": "lists",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -898,6 +899,7 @@
     "picture": "looks/amber.jpg",
     "clip": "looks/amber.mp4",
     "kind": "tiles",
+    "layout": "tiles",
     "tags": [
      "dark"
     ],
@@ -911,6 +913,7 @@
     "picture": "looks/avocet.jpg",
     "clip": "looks/avocet.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "dark",
      "old"
@@ -925,6 +928,7 @@
     "picture": "looks/bellbird.jpg",
     "clip": "looks/bellbird.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -938,6 +942,7 @@
     "picture": "looks/birdcube.jpg",
     "clip": "looks/birdcube.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "dark",
      "old"
@@ -952,6 +957,7 @@
     "picture": "looks/birdtext.jpg",
     "clip": "looks/birdtext.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "dark",
      "old"
@@ -966,6 +972,7 @@
     "picture": "looks/bladebird.jpg",
     "clip": "looks/bladebird.mp4",
     "kind": "tech",
+    "layout": "sections",
     "tags": [
      "colorful",
      "old"
@@ -980,6 +987,7 @@
     "picture": "looks/bowerbird.jpg",
     "clip": "looks/bowerbird.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "light",
      "old"
@@ -990,10 +998,26 @@
     "moves": false,
     "about": "Early-1990s desktop design"
    },
+   "bunting": {
+    "picture": "looks/bunting.jpg",
+    "clip": "looks/bunting.mp4",
+    "kind": "tiles",
+    "layout": "shelf",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first covers grid box art dock simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games as a grid of covers, the rest of the menu in a small dock"
+   },
    "cardinal": {
     "picture": "looks/cardinal.jpg",
     "clip": "looks/cardinal.mp4",
     "kind": "cards",
+    "layout": "cards",
     "tags": [],
     "words": "green",
     "measured": null,
@@ -1005,6 +1029,7 @@
     "picture": "looks/chorus.jpg",
     "clip": "looks/chorus.mp4",
     "kind": "tech",
+    "layout": "sections",
     "tags": [
      "colorful"
     ],
@@ -1018,6 +1043,7 @@
     "picture": "looks/cockatoo.jpg",
     "clip": "looks/cockatoo.mp4",
     "kind": "tiles",
+    "layout": "cards",
     "tags": [
      "light",
      "colorful",
@@ -1034,6 +1060,7 @@
     "picture": "looks/condor.jpg",
     "clip": "looks/condor.mp4",
     "kind": "lists",
+    "layout": "list",
     "tags": [
      "big"
     ],
@@ -1048,6 +1075,7 @@
     "picture": "looks/cormorant.jpg",
     "clip": "looks/cormorant.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "colorful",
      "old"
@@ -1062,7 +1090,9 @@
     "picture": "looks/courser.jpg",
     "clip": "looks/courser.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
+     "games",
      "light",
      "colorful"
     ],
@@ -1076,6 +1106,7 @@
     "picture": "looks/crossbill.jpg",
     "clip": "looks/crossbill.mp4",
     "kind": "tiles",
+    "layout": "special",
     "tags": [
      "light"
     ],
@@ -1089,6 +1120,7 @@
     "picture": "looks/dipper.jpg",
     "clip": "looks/dipper.mp4",
     "kind": "tiles",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1102,6 +1134,7 @@
     "picture": "looks/duckling.jpg",
     "clip": "looks/duckling.mp4",
     "kind": "friends",
+    "layout": "cards",
     "tags": [
      "light",
      "colorful",
@@ -1118,6 +1151,7 @@
     "picture": "looks/dunnock.jpg",
     "clip": "looks/dunnock.mp4",
     "kind": "tiles",
+    "layout": "row",
     "tags": [
      "dark",
      "calm"
@@ -1132,6 +1166,7 @@
     "picture": "looks/egret.jpg",
     "clip": "looks/egret.mp4",
     "kind": "lists",
+    "layout": "list",
     "tags": [
      "light",
      "calm"
@@ -1146,6 +1181,7 @@
     "picture": "looks/familiar.jpg",
     "clip": "looks/familiar.mp4",
     "kind": "cards",
+    "layout": "row",
     "tags": [
      "dark",
      "old"
@@ -1160,6 +1196,7 @@
     "picture": "looks/fantail.jpg",
     "clip": "looks/fantail.mp4",
     "kind": "cards",
+    "layout": "list",
     "tags": [
      "colorful"
     ],
@@ -1173,6 +1210,7 @@
     "picture": "looks/finch.jpg",
     "clip": "looks/finch.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "light",
      "calm"
@@ -1187,6 +1225,7 @@
     "picture": "looks/gannet.jpg",
     "clip": "looks/gannet.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "calm",
      "colorful"
@@ -1201,6 +1240,7 @@
     "picture": "looks/goldcrest.jpg",
     "clip": "looks/goldcrest.mp4",
     "kind": "tiles",
+    "layout": "tiles",
     "tags": [
      "light"
     ],
@@ -1214,6 +1254,7 @@
     "picture": "looks/goshawk.jpg",
     "clip": "looks/goshawk.mp4",
     "kind": "friends",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1229,6 +1270,7 @@
     "picture": "looks/halcyon.jpg",
     "clip": "looks/halcyon.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "calm"
@@ -1239,10 +1281,26 @@
     "moves": false,
     "about": "Island design"
    },
+   "harrier": {
+    "picture": "looks/harrier.jpg",
+    "clip": "looks/harrier.mp4",
+    "kind": "cards",
+    "layout": "carousel",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles carousel box art list details",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A carousel of consoles, then each game list beside box art and details"
+   },
    "heron": {
     "picture": "looks/heron.jpg",
     "clip": "looks/heron.mp4",
     "kind": "places",
+    "layout": "cards",
     "tags": [
      "dark",
      "calm"
@@ -1257,6 +1315,7 @@
     "picture": "looks/hummingbird.jpg",
     "clip": "looks/hummingbird.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "light",
      "colorful"
@@ -1271,6 +1330,7 @@
     "picture": "looks/jay.jpg",
     "clip": "looks/jay.mp4",
     "kind": "tiles",
+    "layout": "special",
     "tags": [
      "light"
     ],
@@ -1284,6 +1344,7 @@
     "picture": "looks/jotter.jpg",
     "clip": "looks/jotter.mp4",
     "kind": "tech",
+    "layout": "sections",
     "tags": [
      "light",
      "old"
@@ -1298,6 +1359,7 @@
     "picture": "looks/kestrel.jpg",
     "clip": "looks/kestrel.mp4",
     "kind": "tech",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1311,6 +1373,7 @@
     "picture": "looks/kingfisher.jpg",
     "clip": "looks/kingfisher.mp4",
     "kind": "tiles",
+    "layout": "tiles",
     "tags": [
      "light",
      "colorful"
@@ -1325,6 +1388,7 @@
     "picture": "looks/lark.jpg",
     "clip": "looks/lark.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "calm",
      "old"
@@ -1339,6 +1403,7 @@
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",
     "kind": "places",
+    "layout": "sections",
     "tags": [
      "light",
      "calm"
@@ -1353,6 +1418,7 @@
     "picture": "looks/linnet.jpg",
     "clip": "looks/linnet.mp4",
     "kind": "places",
+    "layout": "sections",
     "tags": [
      "light",
      "calm"
@@ -1367,6 +1433,7 @@
     "picture": "looks/lookout.jpg",
     "clip": "looks/lookout.mp4",
     "kind": "cards",
+    "layout": "special",
     "tags": [
      "calm"
     ],
@@ -1380,6 +1447,7 @@
     "picture": "looks/lorikeet.jpg",
     "clip": "looks/lorikeet.mp4",
     "kind": "lists",
+    "layout": "list",
     "tags": [
      "colorful"
     ],
@@ -1393,6 +1461,7 @@
     "picture": "looks/lovebird.jpg",
     "clip": "looks/lovebird.mp4",
     "kind": "tiles",
+    "layout": "special",
     "tags": [
      "light",
      "old"
@@ -1407,6 +1476,7 @@
     "picture": "looks/lyrebird.jpg",
     "clip": "looks/lyrebird.mp4",
     "kind": "lists",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1421,6 +1491,7 @@
     "picture": "looks/magpie.jpg",
     "clip": "looks/magpie.mp4",
     "kind": "friends",
+    "layout": "special",
     "tags": [
      "colorful"
     ],
@@ -1435,6 +1506,7 @@
     "picture": "looks/merlin.jpg",
     "clip": "looks/merlin.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "light"
     ],
@@ -1448,6 +1520,7 @@
     "picture": "looks/nightingale.jpg",
     "clip": "looks/nightingale.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "calm"
@@ -1462,6 +1535,7 @@
     "picture": "looks/nightjar.jpg",
     "clip": "looks/nightjar.mp4",
     "kind": "tech",
+    "layout": "list",
     "tags": [
      "dark",
      "old"
@@ -1476,7 +1550,9 @@
     "picture": "looks/nuthatch.jpg",
     "clip": "looks/nuthatch.mp4",
     "kind": "tiles",
+    "layout": "special",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1490,6 +1566,7 @@
     "picture": "looks/oriole.jpg",
     "clip": "looks/oriole.mp4",
     "kind": "cards",
+    "layout": "special",
     "tags": [
      "old",
      "calm"
@@ -1500,10 +1577,26 @@
     "moves": false,
     "about": "Library card catalog design"
    },
+   "osprey": {
+    "picture": "looks/osprey.jpg",
+    "clip": "looks/osprey.mp4",
+    "kind": "tiles",
+    "layout": "tabs",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles tabs cover grid box art",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "Console tabs over a grid of covers"
+   },
    "owlet": {
     "picture": "looks/owlet.jpg",
     "clip": "looks/owlet.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "calm"
@@ -1518,6 +1611,7 @@
     "picture": "looks/peacock.jpg",
     "clip": "looks/peacock.mp4",
     "kind": "cards",
+    "layout": "cards",
     "tags": [
      "dark",
      "big"
@@ -1532,6 +1626,7 @@
     "picture": "looks/phoebe.jpg",
     "clip": "looks/phoebe.mp4",
     "kind": "friends",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1548,6 +1643,7 @@
     "picture": "looks/pigeonholes.jpg",
     "clip": "looks/pigeonholes.mp4",
     "kind": "tiles",
+    "layout": "tiles",
     "tags": [
      "light",
      "old"
@@ -1562,7 +1658,9 @@
     "picture": "looks/pipit.jpg",
     "clip": "looks/pipit.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
+     "games",
      "dark",
      "colorful"
     ],
@@ -1576,6 +1674,7 @@
     "picture": "looks/plover.jpg",
     "clip": "looks/plover.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "colorful",
      "dark"
@@ -1590,6 +1689,7 @@
     "picture": "looks/puffin.jpg",
     "clip": "looks/puffin.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "colorful",
      "light"
@@ -1604,6 +1704,7 @@
     "picture": "looks/raven.jpg",
     "clip": "looks/raven.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "dark"
     ],
@@ -1617,6 +1718,7 @@
     "picture": "looks/roadrunner.jpg",
     "clip": "looks/roadrunner.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "colorful"
@@ -1631,6 +1733,7 @@
     "picture": "looks/robin.jpg",
     "clip": "looks/robin.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "calm"
@@ -1645,6 +1748,7 @@
     "picture": "looks/roller.jpg",
     "clip": "looks/roller.mp4",
     "kind": "tech",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1654,10 +1758,26 @@
     "moves": false,
     "about": "Pinball table design"
    },
+   "rook": {
+    "picture": "looks/rook.jpg",
+    "clip": "looks/rook.mp4",
+    "kind": "cards",
+    "layout": "pages",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first classic frontend emulator consoles covers last played resume",
+    "measured": null,
+    "like": "classic emulator front ends",
+    "moves": false,
+    "about": "A page for each console with your covers and the last game you played"
+   },
    "roost": {
     "picture": "looks/roost.jpg",
     "clip": "looks/roost.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "calm"
     ],
@@ -1671,6 +1791,7 @@
     "picture": "looks/sandpiper.jpg",
     "clip": "looks/sandpiper.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "light",
      "calm"
@@ -1685,6 +1806,7 @@
     "picture": "looks/shearwater.jpg",
     "clip": "looks/shearwater.mp4",
     "kind": "cards",
+    "layout": "cards",
     "tags": [
      "dark"
     ],
@@ -1698,7 +1820,9 @@
     "picture": "looks/siskin.jpg",
     "clip": "looks/siskin.mp4",
     "kind": "cards",
+    "layout": "special",
     "tags": [
+     "games",
      "dark",
      "old"
     ],
@@ -1712,6 +1836,7 @@
     "picture": "looks/skylark.jpg",
     "clip": "looks/skylark.mp4",
     "kind": "places",
+    "layout": "row",
     "tags": [
      "calm"
     ],
@@ -1725,6 +1850,7 @@
     "picture": "looks/shrike.jpg",
     "clip": "looks/shrike.mp4",
     "kind": "friends",
+    "layout": "list",
     "tags": [
      "colorful",
      "big"
@@ -1737,10 +1863,26 @@
     "art": "Morevna Project, changed, CC BY-SA 4.0",
     "art_url": "https://morevnaproject.org/"
    },
+   "sparrow": {
+    "picture": "looks/sparrow.jpg",
+    "clip": "looks/sparrow.mp4",
+    "kind": "tiles",
+    "layout": "wall",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first consoles wall box art recent blue",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Your games in a grid, with box art of the last three you played"
+   },
    "stopover": {
     "picture": "looks/stopover.jpg",
     "clip": "looks/stopover.mp4",
     "kind": "tech",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1754,6 +1896,7 @@
     "picture": "looks/swift.jpg",
     "clip": "looks/swift.mp4",
     "kind": "friends",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1768,6 +1911,7 @@
     "picture": "looks/tanager.jpg",
     "clip": "looks/tanager.mp4",
     "kind": "tiles",
+    "layout": "shelf",
     "tags": [
      "colorful",
      "big"
@@ -1782,6 +1926,7 @@
     "picture": "looks/toucan.jpg",
     "clip": "looks/toucan.mp4",
     "kind": "tiles",
+    "layout": "list",
     "tags": [
      "light",
      "colorful"
@@ -1796,6 +1941,7 @@
     "picture": "looks/tumbler.jpg",
     "clip": "looks/tumbler.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "dark",
      "colorful"
@@ -1810,6 +1956,7 @@
     "picture": "looks/turnstone.jpg",
     "clip": "looks/turnstone.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "calm"
     ],
@@ -1823,6 +1970,7 @@
     "picture": "looks/tern.jpg",
     "clip": "looks/tern.mp4",
     "kind": "lists",
+    "layout": "strip",
     "tags": [
      "dark"
     ],
@@ -1836,6 +1984,7 @@
     "picture": "looks/treecreeper.jpg",
     "clip": "looks/treecreeper.mp4",
     "kind": "places",
+    "layout": "special",
     "tags": [
      "dark",
      "calm"
@@ -1850,6 +1999,7 @@
     "picture": "looks/violetear.jpg",
     "clip": "looks/violetear.mp4",
     "kind": "tiles",
+    "layout": "list",
     "tags": [
      "dark"
     ],
@@ -1859,10 +2009,26 @@
     "moves": false,
     "about": "Violet tile layout"
    },
+   "wagtail": {
+    "picture": "looks/wagtail.jpg",
+    "clip": "looks/wagtail.mp4",
+    "kind": "cards",
+    "layout": "row",
+    "tags": [
+     "games",
+     "dark"
+    ],
+    "words": "games first row covers clock date simple",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One row of large covers under the day and time"
+   },
    "warbler": {
     "picture": "looks/warbler.jpg",
     "clip": "looks/warbler.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "dark",
      "old"
@@ -1877,6 +2043,7 @@
     "picture": "looks/waxbill.jpg",
     "clip": "looks/waxbill.mp4",
     "kind": "tiles",
+    "layout": "list",
     "tags": [
      "light"
     ],
@@ -1892,6 +2059,7 @@
     "picture": "looks/waxwing.jpg",
     "clip": "looks/waxwing.mp4",
     "kind": "places",
+    "layout": "list",
     "tags": [
      "dark",
      "calm"
@@ -1906,6 +2074,7 @@
     "picture": "looks/weaver.jpg",
     "clip": "looks/weaver.mp4",
     "kind": "tech",
+    "layout": "special",
     "tags": [
      "dark"
     ],
@@ -1919,6 +2088,7 @@
     "picture": "looks/wheelbird.jpg",
     "clip": "looks/wheelbird.mp4",
     "kind": "cards",
+    "layout": "wheel",
     "tags": [
      "light",
      "old"
@@ -1933,6 +2103,7 @@
     "picture": "looks/xmbird.jpg",
     "clip": "looks/xmbird.mp4",
     "kind": "tech",
+    "layout": "cross",
     "tags": [
      "dark",
      "old"
@@ -1944,6 +2115,7 @@
     "about": "Cross menu over a moving wave"
    }
   },
+  "cleared": [],
   "hidden": [
    "bios-guide",
    "bluetooth",
@@ -2072,6 +2244,18 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-screen-brightness",
+    "name": "Brightness",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-volume",
+    "name": "Volume",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-screen-step",
     "name": "Step size",
     "root": "manage",
@@ -2130,6 +2314,12 @@
     "name": "Appearance",
     "root": "manage",
     "depth": 0
+   },
+   {
+    "id": "menu-manage-appearance-colors",
+    "name": "Theme",
+    "root": "manage",
+    "depth": 1
    },
    {
     "id": "menu-manage-appearance-home",
@@ -2300,6 +2490,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-games-folders",
+    "name": "Unknown folders",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-applications",
     "name": "Applications",
     "root": "manage",
@@ -2312,6 +2508,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-applications-downloads",
+    "name": "Downloads",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-players",
     "name": "Profiles",
     "root": "manage",
@@ -2320,6 +2522,12 @@
    {
     "id": "menu-manage-system-language",
     "name": "Language",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-notifications",
+    "name": "Notifications",
     "root": "manage",
     "depth": 0
    },
@@ -2354,10 +2562,22 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-system-welcome",
+    "name": "Welcome",
+    "root": "manage",
+    "depth": 0
+   },
+   {
     "id": "menu-manage-system-about",
     "name": "About",
     "root": "manage",
     "depth": 0
+   },
+   {
+    "id": "menu-manage-system-about-version",
+    "name": "Version",
+    "root": "manage",
+    "depth": 1
    },
    {
     "id": "menu-manage-system-about-reserve",

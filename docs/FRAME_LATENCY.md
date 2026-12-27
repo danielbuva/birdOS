@@ -482,7 +482,9 @@ What became of the five largest costs:
    and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
    hotkeys saw the same in every frame (**guest**). Two
    deliberately broken builds were caught. With `--commands` it times the command port instead. Left for a unit:
-   check B25.
+   check B25. From build 24 a frame also keeps a copy of the pad's buttons, 16 bytes, so that
+   [Menu comes first](GAME_MENU.md#buttons-in-a-game). In 510 more runs everything else read the same, except in 7 where a
+   keyboard was unplugged with a key down: RetroArch never hears that it was let go, and it now counts as held.
 2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
    A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
    most of all but mGBA. RetroArch has no short way for equal rates, and with rate control the

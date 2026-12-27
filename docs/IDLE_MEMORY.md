@@ -85,6 +85,8 @@ PID, perf, CPU and hugetlb cgroup controllers, PSI, task statistics, KSM,
 hugetlbfs, memory hotplug, memory-failure handling, block integrity and page
 pool statistics are off. bird-init and the game scopes only need cgroup2
 itself. `bird-emergency-recover` records `/proc/pressure` and will find none.
+Nor is there `/proc/PID/io` or `/proc/PID/schedstat`. A computer has both, so a test
+there passes with a program that needs them and the handheld shows the fault.
 
 | Guest, 7.0.11, Ubuntu GCC 13.3, no vendor patches | Before | After |
 | --- | ---: | ---: |

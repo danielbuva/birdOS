@@ -24,6 +24,7 @@ Every button does what it does in the plain menu, so finding a game takes the sa
 | Up | It comes back |
 | A | A new set of cards arrives from far off (180 ms) |
 | B | The set before comes back past you |
+| Select | The names down the left with the chosen card beside them, and back; kept after a game and a restart |
 
 From the last card Down goes on to the first. A jump of more than eight cuts.
 

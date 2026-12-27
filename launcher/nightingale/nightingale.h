@@ -283,7 +283,7 @@ static const struct ng_font ng_note = {ng_note_glyphs, ng_note_bits, NG_NOTE_MID
  * only its own letters know. */
 static int ng_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -309,6 +309,7 @@ static const struct ng_glyph *ng_next_glyph(const struct ng_font *font, const ch
 static int ng_width(const struct ng_font *font, const char *text) {
     int width = 0;
     if (ng_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ng_next_glyph(font, &text)->advance;
     return width;
 }
@@ -326,6 +327,7 @@ static int ng_text(const struct ng_font *font, int x, int y, const char *text,
         draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone, fits);
         return x + ng_width(font, text);
     }
+    text = look_said(text);
     int cut = ng_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -360,6 +362,7 @@ static void ng_wrapped(const struct ng_font *font, int x, int y, const char *tex
         ng_centred(font, x, y, text, tone, 256U, limit);
         return;
     }
+    text = look_said(text);
     for (; text[at] && at + 1U < sizeof(first); at++) {
         first[at] = text[at];
         if (text[at] != ' ') continue;
@@ -386,11 +389,17 @@ static const char *ng_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ng_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -1174,7 +1183,7 @@ static void ng_choice(void) {
     char note[128];
     const char *said = ng_said(note, sizeof(note));
     ng_head(690);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ng_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

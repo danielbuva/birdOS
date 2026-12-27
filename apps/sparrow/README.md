@@ -1,8 +1,12 @@
 # Sparrow
 
-Console wall: small console drawings with no frames, box art of the last three games down the side. The drawing is shared by Bunting, Wagtail and Sparrow ([basics.h](../../launcher/basics/basics.h)); it follows
-three plain layouts the owner asked for on 2026-12-26. It takes any [Home style](../../docs/MENU.md#home-style).
+Console wall: console drawings with no frames, three by three over the whole screen. The drawing is shared by Bunting, Wagtail and Sparrow ([basics.h](../../launcher/basics/basics.h)); it follows
+three plain layouts the owner asked for on 2026-12-26. Home holds the consoles until the person says otherwise, and it takes any [Home style](../../docs/MENU.md#home-style).
 
-State: host runs only, on no unit, a first draft. The console drawings are our own plain shapes, with no maker's mark.
+State: host runs only, on no unit, a first draft. The console drawings are our own pixel art
+([sprites.h](../../launcher/kit/sprites.h)), with no maker's mark. Select changes
+between this layout and a list with the chosen thing large beside it, on every page
+that has the tiles; the view stays after a game and a restart. Three themes, Blue, Rose and
+Green, are chosen at Settings > Appearance > Theme.
 Settings and word lists are drawn as rows. Pictures are read one at a time when no press waits, and kept at 152 x 152
 (2.2 MB of the program's memory, not tuned). Nothing was timed on a handheld.

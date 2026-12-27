@@ -14,7 +14,9 @@
 
 #define WB_W 720
 #define WB_H 480
+#ifndef WB_X
 #define WB_X 85                 /* the windows' left edge */
+#endif
 #define WB_MAIN_Y 0
 #define WB_UNDER_Y 232          /* the equalizer, open or shut */
 #define WB_LIST_Y 260           /* the list, while the equalizer is shut */

@@ -416,7 +416,7 @@ static const struct lk_font lk_small = {lk_small_glyphs, lk_small_bits, LK_SMALL
  * only its own letters know. */
 static int lk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -437,6 +437,7 @@ static const struct lk_glyph *lk_next_glyph(const struct lk_font *font, const ch
 static int lk_width(const struct lk_font *font, const char *text) {
     int width = 0;
     if (lk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += lk_next_glyph(font, &text)->advance;
     return width;
 }
@@ -454,6 +455,7 @@ static int lk_text(const struct lk_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + lk_width(font, text);
     }
+    text = look_said(text);
     cut = lk_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -487,12 +489,18 @@ static const char *lk_case(const char *label, char *out, u32 size, int sentence)
     int first = 1;
     if (lk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/' || c == '-' || c == '(');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -544,7 +552,7 @@ static u32 lk_place(void) {
 
 static u32 lk_count(void) {
     if (view == VIEW_ADD) return add_rows();
-    if (view == VIEW_CHOICES) return CHOICES_ROWS;
+    if (view == VIEW_CHOICES) return current_count();
     return current_count();
 }
 

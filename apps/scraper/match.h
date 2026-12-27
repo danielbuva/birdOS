@@ -257,7 +257,9 @@ struct match_ref { uint32_t value, picture; };
 struct match_loose {
     uint32_t (*word)[MATCH_TOKENS]; /* hashes of the words of each title */
     unsigned char *count;
-    uint32_t *seen;                 /* titles a word is in, by the hash's low bits */
+    uint32_t *seen;                 /* word counts, then the end of each list in rows */
+    uint32_t *rows;                 /* title numbers in order, grouped by word */
+    unsigned searches;
     int state;
 };
 #define SEEN 65536u
@@ -456,10 +458,71 @@ static inline void match_close(struct match_index *x)
     for (unsigned i = 0; x->loose && i < x->head->sets; i++) {
         struct match_loose *l = &x->loose[i];
         if (l->state > 0)
-            free(l->word), free(l->count), free(l->seen);
+            free(l->word), free(l->count), free(l->seen), free(l->rows);
     }
     free(x->loose);
     x->loose = NULL;
+}
+
+/* On repeated requests, turn the counts we already have into lists of
+ * titles. Keep the plain scan for small sets and if memory runs short. */
+static inline void match_index_words(struct match_loose *l, const struct match_title *t, uint32_t count)
+{
+    if (count > UINT32_MAX / MATCH_TOKENS)
+        return;
+    uint32_t total = 0;
+    for (uint32_t i = 0; i < SEEN; i++)
+        total += l->seen[i];
+    l->rows = malloc(((size_t)total + 1) * sizeof(*l->rows));
+    if (!l->rows)
+        return;
+    total = 0;
+    for (uint32_t i = 0; i < SEEN; i++) {
+        uint32_t n = l->seen[i];
+        l->seen[i] = total;
+        total += n;
+    }
+    for (uint32_t i = 0; i < count; i++)
+        if (!i || t[i].hash != t[i - 1].hash)
+            for (int k = 0; k < l->count[i]; k++)
+                l->rows[l->seen[l->word[i][k] % SEEN]++] = i;
+}
+
+static inline uint32_t match_frequency(const struct match_loose *l, uint32_t word)
+{
+    uint32_t key = word % SEEN;
+    return l->seen[key] - (l->rows && key ? l->seen[key - 1] : 0);
+}
+
+struct match_range { uint32_t next, end; };
+
+/* Any number in the query has to occur. Otherwise take the rarest
+ * words until those left over cannot reach 45% of the weight. Use 44%
+ * to stay away from the rounding boundary. A collision can only add
+ * candidates. The usual comparison still decides every match. */
+static inline int match_ranges(struct match_range *ranges, const struct match_loose *l,
+                               const uint32_t *mine, const double *weight, int count, double left)
+{
+    int number = -1, used = 0;
+    for (int k = 0; k < count; k++)
+        if ((mine[k] >> 31) && (number < 0 || weight[k] > weight[number]))
+            number = k;
+    uint32_t taken = 0;
+    double stop = left * 0.44;
+    do {
+        int best = number;
+        if (best < 0)
+            for (int k = 0; k < count; k++)
+                if (!(taken >> k & 1U) && (best < 0 || weight[k] > weight[best]))
+                    best = k;
+        if (best < 0)
+            break;
+        uint32_t key = mine[best] % SEEN;
+        ranges[used++] = (struct match_range){key ? l->seen[key - 1] : 0, l->seen[key]};
+        taken |= 1U << best;
+        left -= weight[best];
+    } while (number < 0 && left >= stop);
+    return used;
 }
 
 /* Every word is weighed by how rare it is among the titles, so "Legend" says
@@ -477,16 +540,35 @@ static inline bool match_by_likeness(struct match_index *x, int set, const struc
     int starts = 0;
     if (!l || !s->titles)
         return false;
+    if (s->titles >= 512 && l->searches < 8 && ++l->searches == 8)
+        match_index_words(l, t, s->titles);
     for (int k = 0; k < w->count; k++) {
         uint32_t seen;
         mine[k] = match_word_hash(w->text[k]);
-        seen = l->seen[mine[k] % SEEN];
+        seen = match_frequency(l, mine[k]);
         weight[k] = log((s->titles + 1.0) / (seen + 0.5));
         if (weight[k] < 0.1)
             weight[k] = 0.1;
         all += weight[k];
     }
+    struct match_range ranges[MATCH_TOKENS];
+    int lists = l->rows ? match_ranges(ranges, l, mine, weight, w->count, all) : 0;
     for (uint32_t i = 0; i < s->titles; i++) {
+        if (lists) {
+            /* Merge in title order. A title that shares several words
+             * must still be scored just once. */
+            uint32_t next = s->titles;
+            for (int k = 0; k < lists; k++) {
+                struct match_range *r = ranges + k;
+                while (r->next < r->end && l->rows[r->next] < i)
+                    r->next++;
+                if (r->next < r->end && l->rows[r->next] < next)
+                    next = l->rows[r->next];
+            }
+            if (next == s->titles)
+                break;
+            i = next;
+        }
         uint32_t used = 0;
         double both = 0, theirs = 0, score;
         bool numbers = true, begins = l->count[i] > 0;
@@ -505,7 +587,7 @@ static inline bool match_by_likeness(struct match_index *x, int set, const struc
         if (!numbers || both < all * 0.45)
             continue;
         for (int j = 0; j < l->count[i]; j++) {
-            double one = log((s->titles + 1.0) / (l->seen[l->word[i][j] % SEEN] + 0.5));
+            double one = log((s->titles + 1.0) / (match_frequency(l, l->word[i][j]) + 0.5));
             theirs += one < 0.1 ? 0.1 : one;
             if (!(used >> j & 1) && l->word[i][j] & 0x80000000u)
                 numbers = false;

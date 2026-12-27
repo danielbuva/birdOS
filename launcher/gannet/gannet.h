@@ -425,7 +425,7 @@ static const struct gn_font gn_small = {gn_small_glyphs, gn_small_bits, GN_SMALL
  * only its own letters know. */
 static int gn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -451,6 +451,7 @@ static const struct gn_glyph *gn_next_glyph(const struct gn_font *font, const ch
 static int gn_width(const struct gn_font *font, const char *text) {
     int width = 0;
     if (gn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += gn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -470,6 +471,7 @@ static int gn_text(const struct gn_font *font, int x, int y, const char *text,
                           gn_mix(GN_INK, tone, alpha), fits);
         return x + gn_width(font, text);
     }
+    text = look_said(text);
     int cut = gn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -504,11 +506,17 @@ static const char *gn_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (gn_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -700,7 +708,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
         end -= 6;
     }
     end = draw_bar_smooth(gannet_mark_put, end, y - 9, ink, BAR_BOLD);
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) end -= 6;
+    if (menu_marks & (MARK_SHOWN)) end -= 6;
     if (!bar_clock()) return;
     length = append_number(text, 0U, date.hour);
     text[length++] = ':';
@@ -961,7 +969,7 @@ static void gn_list(void) {
 
 /* A game's or a system's emulator and power. */
 static void gn_choice(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = gn_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

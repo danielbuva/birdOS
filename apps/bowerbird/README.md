@@ -4,6 +4,8 @@ The menu as an early-1990s desktop: a teal ground with the nine roots as pixel i
 from their icon in stepped outlines, a menu bar with the path, battery and clock, and our button hints along the
 bottom. The bowerbird is the bird that collects things and sets them out.
 
+It opens on your games: the desktop's icons are their covers (Settings > Appearance > Home brings the places back). Covers are read one at a time, when no button waits.
+
 The idea comes from [Linux Retroism](https://github.com/diinki/linux-retroism) (MIT). **No code, icon or picture of
 theirs is used**, nor its Tux and rainbow logo or its wallpapers. The icons and the bird are our own drawings
 (`tools/bowerbird/icons.py`); the letters are the launcher's own.

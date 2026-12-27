@@ -180,6 +180,7 @@ static const struct xmb_glyph *lb_glyph(const struct lb_font *font, char c) {
 
 /* A language's own letters, which only the menu's font knows. */
 static int lb_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -1031,7 +1032,7 @@ static void lb_list(void) {
                         : view == VIEW_ADD ? item_name(add_item) : lb_place();
     const char *note;
     int side, width, top = 90;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         u32 length = 0U;
@@ -1124,7 +1125,7 @@ static void lb_status(void) {
     }
     text[length] = 0;
     int number = length ? lb_width(&lb_small, text) : 0;
-    int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    int marks = bar_marks_wide();
     if (!number && !marks) return;
     int x = 704 - number - (number && marks ? 6 : 0) - marks;
     lb_round(x - 14, 12, 704 - x + 22, 26, 12, lb_paper(), 200U);
@@ -1189,7 +1190,7 @@ static struct lb_box lb_target(void) {
         if (!count) return none;
         return lb_root_box(chosen, count);
     }
-    u32 count = view == VIEW_CHOICES ? CHOICES_ROWS : view == VIEW_ADD ? add_rows()
+    u32 count = view == VIEW_CHOICES ? current_count() : view == VIEW_ADD ? add_rows()
                 : view == VIEW_SEARCH ? search_count : current_count();
     u32 shown = view == VIEW_SEARCH ? 4U : LB_ROWS, chosen = selection, first;
     if (chosen >= count) return none;

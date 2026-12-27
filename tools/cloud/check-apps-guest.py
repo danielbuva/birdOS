@@ -224,7 +224,7 @@ def build(work, system, port):
         if lib.resolve().is_file():
             shutil.copy(lib.resolve(), root/"usr/lib/aarch64-linux-gnu"/lib.name)
     shutil.copy((libraries/"ld-linux-aarch64.so.1").resolve(), root/"usr/lib/ld-linux-aarch64.so.1")
-    for name in ("bash", "busybox", "curl"):
+    for name in ("bash", "busybox", "curl", "nice"):
         shutil.copy(system/"usr/bin"/name, root/"usr/bin"/name)
     shutil.copy(system/"usr/bin/timeout", root/"usr/bin/timeout")
     for name in ("sh cat rm mkdir ls sleep usleep grep cp readlink mount umount poweroff sync df tail tr cut truncate "

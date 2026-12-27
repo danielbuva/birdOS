@@ -176,6 +176,10 @@ static u32 ckt_small(u8 c) {
  * them stay as they are. */
 static void ckt_case(char *out, u32 room, const char *text, int name) {
     u32 i = 0U;
+    /* A word in another alphabet keeps its capitals: the letters it shares with
+     * ours are written as ours, and small they would be other letters. */
+    int other = 0;
+    for (const char *at = text; *at; at++) other |= language_byte(*at);
     while (text[i] && i + 1U < room) {
         u32 end = i;
         int roman = 1, digit = 0;
@@ -189,7 +193,7 @@ static void ckt_case(char *out, u32 room, const char *text, int name) {
             u8 c = (u8)text[n];
             int keep = name && (n == i || (end - i > 1U && (roman || digit)));
             /* A marked capital at the start of a name stays as it is drawn. */
-            out[n] = (char)(keep || language_byte((char)c) ? c : ckt_small(c));
+            out[n] = (char)(keep || language_byte((char)c) || (other && c <= 'Z') ? c : ckt_small(c));
         }
         i = end;
     }
@@ -197,8 +201,14 @@ static void ckt_case(char *out, u32 room, const char *text, int name) {
     out[i < room ? i : room - 1U] = 0;
 }
 
-static int ckt_advance(u32 size, u8 c) {
-    if (language_byte((char)c) && (c < 128U || c >= 128U + sizeof(font_mark))) {
+/* Whether the byte at i is the second of a wide glyph. Its values overlap this
+ * font's marked letters, so only the byte before it can tell. */
+static int ckt_trail(const char *text, u32 i) {
+    return i && menu_glyphs && (u8)text[i - 1U] < 0x20U && (u8)text[i - 1U] > menu_glyphs[0];
+}
+
+static int ckt_advance(u32 size, u8 c, int trail) {
+    if (trail || (language_byte((char)c) && (c < 128U || c >= 128U + sizeof(font_mark)))) {
         if (c < 0x20U) return c > menu_glyphs[0] ? 0 : (int)(ckt_cap[size] / 7U) * 6;
         return (int)(ckt_cap[size] / 7U) * 11;
     }
@@ -208,7 +218,7 @@ static int ckt_advance(u32 size, u8 c) {
 
 static int ckt_width(u32 size, const char *text, u32 length) {
     int width = 0;
-    for (u32 i = 0U; i < length; i++) width += ckt_advance(size, (u8)text[i]);
+    for (u32 i = 0U; i < length; i++) width += ckt_advance(size, (u8)text[i], ckt_trail(text, i));
     return width;
 }
 
@@ -240,7 +250,8 @@ static void ckt_dots(u32 size, int x, int y, u8 c, u32 colour) {
 static int ckt_text(u32 size, int x, int y, const char *text, u32 length, u32 colour) {
     for (u32 i = 0U; i < length; i++) {
         u8 c = (u8)text[i];
-        if (language_byte((char)c) && (c < 128U || c >= 128U + sizeof(font_mark))) {
+        int trail = ckt_trail(text, i);
+        if (trail || (language_byte((char)c) && (c < 128U || c >= 128U + sizeof(font_mark)))) {
             ckt_dots(size, x, y, c, colour);
         } else if (c >= 32U && c != 127U && c < 128U + sizeof(font_mark)) {
             const struct ckt_glyph *glyph = &ckt_glyphs[size][c < 127U ? c - 32U : c - 33U];
@@ -261,7 +272,7 @@ static int ckt_text(u32 size, int x, int y, const char *text, u32 length, u32 co
                 }
             }
         }
-        x += ckt_advance(size, c);
+        x += ckt_advance(size, c, trail);
     }
     return x;
 }
@@ -271,8 +282,8 @@ static void ckt_line(u32 size, int centre, int y, const char *text, u32 length, 
     int width = ckt_width(size, text, length);
     int dots = ckt_width(size, "..", 2U);
     if (width > room) {
-        while (length && width + dots > room) width -= ckt_advance(size, (u8)text[--length]);
-        while (length && text[length - 1U] == ' ') width -= ckt_advance(size, ' '), length--;
+        while (length && width + dots > room) --length, width -= ckt_advance(size, (u8)text[length], ckt_trail(text, length));
+        while (length && text[length - 1U] == ' ') width -= ckt_advance(size, ' ', 0), length--;
         int x = ckt_text(size, centre - (width + dots) / 2, y, text, length, colour);
         (void)ckt_text(size, x, y, "..", 2U, colour);
         return;
@@ -890,7 +901,7 @@ static void ckt_typing(void) {
 
 /* A game's or a system's emulator and power. A grown-up's page. */
 static void ckt_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 76 + (int)row * 146, lit = row == selection;
         char head[32], value[64];
         ckt_case(head, sizeof(head), menu_word[row ? WORD_POWER : WORD_EMULATOR], 0);
@@ -1157,6 +1168,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         u32 what = v->what[row];
         if (what == QUICK_BRIGHTNESS) {
             ckt_sun(cx, cy, icon / 2 - 4);
+        } else if (what == QUICK_VOLUME) {
+            /* A speaker: its box, its cone and two waves. */
+            ckt_panel(cx - 18, cy - 9, 12, 18, 3, 3, CKT_GOLD, CKT_INK);
+            ckt_panel(cx - 8, cy - 18, 12, 36, 4, 3, CKT_GOLD, CKT_INK);
+            ckt_panel(cx + 9, cy - 9, 6, 18, 2, 2, CKT_INK, CKT_INK);
+            ckt_panel(cx + 19, cy - 15, 6, 30, 2, 2, CKT_INK, CKT_INK);
         } else if (what == QUICK_RANDOM) {
             ckt_friend("?", cx, cy, icon);
         } else {
@@ -1166,7 +1183,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
         }
         ckt_case(text, sizeof(text), v->label[row], 0);
-        int value = what == QUICK_BRIGHTNESS;
+        int value = what == QUICK_BRIGHTNESS || what == QUICK_VOLUME;
         ckt_words(text, value ? x0 + 222 : x0 + 260, cy, value ? 160 : 270, row_h - 16,
                   row_h > 80 ? CKT_L : CKT_M, CKT_XS, CKT_INK);
         if (value) ckt_words(v->value, x1 - 66, cy, 90, row_h - 16, CKT_M, CKT_XS, CKT_INK);

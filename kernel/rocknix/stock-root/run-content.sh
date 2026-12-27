@@ -228,6 +228,11 @@ retroarch_netplay() {
 			own=$own/players/$player
 			mark=$own/link-resume
 		fi
+		# An earlier resume point that could not go back yet is the only one.
+		if [ -e "$mark" ]; then
+			printf 'bird together an earlier resume point is still aside\n'
+			return 1
+		fi
 		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
 		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
 			cp -a "$RAD_SAVE/." "$copy/" || return 1
@@ -236,9 +241,9 @@ retroarch_netplay() {
 		mkdir -p "${mark%/*}" &&
 			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
 		for file in "$RAD_STATE"/*.state.auto*; do
-			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
+			[ ! -e "$file" ] || cp -p "$file" "$copy.resume/" || return 1
 		done
-		sync || return 1
+		sync && rm -f "$RAD_STATE"/*.state.auto* && sync || return 1
 	fi
 }
 
@@ -2901,6 +2906,11 @@ run_selected() {
 					return 0
 				fi
 			fi
+			# A computer's game in a folder of its own name saves onto its
+			# own disk (docs/LIBRARY_INDEX.md). The folder is read-only to
+			# everyone but this game.
+			local WRITABLE=()
+			[[ $CONTENT != */.as/* ]] || WRITABLE=(/usr/bin/bird-scope writable "$CONTENT" --)
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
@@ -2909,17 +2919,17 @@ run_selected() {
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
 				retroarch_save_profile paths || return
-				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
-				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --retroarch \
 					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
 			elif [[ $BIRD_EMULATOR == OpenBOR &&
 				$(</usr/bin/start_OpenBOR.sh) != *'exec /usr/bin/OpenBOR "$1"' ]]; then
-				run_managed /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			else
-				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			fi
 			;;

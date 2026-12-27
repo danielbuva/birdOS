@@ -3,18 +3,22 @@
 
 from __future__ import annotations
 
+import errno
 import importlib.util
 import io
 import json
 import os
+import random
 import pathlib
 import shutil
 import subprocess
+import re
 import struct
 import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -240,7 +244,6 @@ class IndexerTests(unittest.TestCase):
         run_index(str(self.card))
         self.assertEqual(listed(), [])
         # In a folder that keeps its own name, too. One left out of the menu is no other game.
-        touch(self.card / "Bird/library/keep-layout")
         for name, content in (("ds/D/Pair.nds", b"three"), ("ds/Alone.nds", b"not x")):
             touch(self.card / "ROMS" / name)
             (self.card / "ROMS" / name).write_bytes(content)
@@ -302,6 +305,76 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
+        touch(self.card / "ROMS/GBA/nested/Match.gba")
+        other = self.card.parent / "other"
+        touch(other / "gba/nested/notes.txt")
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+        # An older index could have cached "same" for that empty folder.
+        cache = self.card / "Bird/library/index-state.json"
+        data = json.loads(cache.read_bytes())
+        data["second"]["said"] = "same"
+        cache.write_text(json.dumps(data))
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+        touch(other / "gba/nested/Match.gba")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        (other / "gba/nested/Match.gba").rename(other / "gba/nested/Match.hidden")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "empty")
+
+    def test_second_card_writes_the_status_only_when_needed(self) -> None:
+        touch(self.card / "ROMS/GBA/First.gba")
+        other = self.card.parent / "other"
+        touch(other / "gba/Second.gba")
+        second = self.second_card(other)
+        row = self.card.parent / "second-card.txt"
+        age_tree(self.card)
+        run_index(second, str(self.card))
+        self.assertEqual(row.read_bytes(), b"files 1\n")
+        with patch.object(CATALOG, "write_atomic", wraps=CATALOG.write_atomic) as write:
+            run_index(second, str(self.card))
+            write.assert_not_called()
+            row.rename(row.with_suffix(".old"))
+            for previous in (None, b"reading\n", b"files 1\n" + b"x" * 100000):
+                if previous is not None:
+                    row.write_bytes(previous)
+                run_index(second, str(self.card))
+                write.assert_called_once_with(row, b"files 1\n")
+                write.reset_mock()
+        touch(other / "gba/Another.gba")
+        run_index(second, str(self.card))
+        self.assertEqual(row.read_bytes(), b"files 2\n")
+
+    def test_one_long_address_does_not_hide_the_second_card(self) -> None:
+        # A short limit lets the real files fit on hosts with shorter paths.
+        limit = 70
+        touch(self.card / "ROMS/GBA/First.gba")
+        roots, included, skipped = [], [], []
+        for root, folder, suffix in (("ROMS", "GBA", ".gba"), ("MEDIA", "LISTEN", ".mp3")):
+            top = self.card.parent / "other" / root / folder
+            roots.append([root, folder, "slot", str(top), []])
+            prefix = f"/storage/{root.lower()}/{folder}/.sd2/slot/"
+            edge = "日" + "a" * (limit - len((prefix + "日" + suffix).encode())) + suffix
+            for name in ("Short" + suffix, edge, "x" + edge):
+                touch(top / name)
+                address = (prefix + name).encode()
+                (included if len(address) <= limit else skipped).append(address)
+        facts = self.card.parent / "second-card.json"
+        facts.write_text(json.dumps({"id": "other", "roots": roots}))
+        with patch.object(CATALOG, "CATALOG_PATH_MAX_BYTES", limit):
+            run_index("--second", str(facts), str(self.card))
+        catalog = self.catalog.read_bytes()
+        self.assertIn(b"/storage/roms/GBA/First.gba", catalog)
+        for address in included:
+            self.assertIn(address, catalog)
+        for address in skipped:
+            self.assertNotIn(address, catalog)
+        self.assertEqual(self.said(), "some 4")
+
     def test_two_cards_too_large_together(self) -> None:
         other = self.card.parent / "other"
         touch(self.card / "ROMS/SNES/A.sfc")
@@ -334,6 +407,100 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(second["catalog"], "unchanged")
         self.assertEqual(second["folders_listed"], "0")
         self.assertEqual(self.catalog.stat().st_mtime_ns, before)
+
+    def test_touched_folders_keep_the_catalog_until_the_names_change(self) -> None:
+        rng = random.Random(321)
+        folders = [(self.card / "ROMS/GBA/deep/a", ".gba"), (self.card / "ROMS/GB", ".gb"),
+                   (self.card / "MEDIA/LISTEN/Album", ".mp3")]
+        for folder, suffix in folders:
+            for n in range(12):
+                touch(folder / f"Day{n}{suffix}")
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        for turn in range(18):
+            folder, suffix = rng.choice(folders)
+            path = folder / f"Night{turn}{suffix}"
+            if turn % 3 == 0:
+                # A new file with the same number of rows still needs a rebuild.
+                rng.choice(sorted(folder.glob("*" + suffix))).rename(path)
+            elif turn % 3 == 1:
+                touch(folder / "unlisted.log")
+            else:
+                touch(path)
+            os.utime(folder, (OLD + 60 + turn * 10,) * 2)
+            with patch.object(INDEX, "build_model", wraps=INDEX.build_model) as build:
+                result = self.summary(run_index("--no-normalize", str(self.card)))
+                self.assertEqual(result["folders_listed"], "1")
+                self.assertEqual(build.call_count, int(turn % 3 != 1))
+                again = self.summary(run_index("--no-normalize", str(self.card)))
+                self.assertEqual(again["folders_listed"], "0")
+            plain = CATALOG.discover(self.card / "ROMS", None), CATALOG.discover_media(self.card / "MEDIA")
+            self.assertEqual(self.catalog.read_bytes(), CATALOG.render_binary(*plain))
+            inventory = self.card / "Bird/library/inventory.tsv"
+            self.assertEqual(inventory.read_text(), CATALOG.render_inventory(*plain))
+
+    def test_folder_time_change_can_resolve_an_ambiguous_rename(self) -> None:
+        games = self.card / "ROMS/GBA"
+        touch(games / "Old.gba")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_bytes(b"/storage/roms/GBA/Old.gba\n")
+        age_tree(self.card)
+        run_index(str(self.card))
+        (games / "Old.gba").rename(games / "First.gba")
+        touch(games / "Second.gba")
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/Old.gba\n")
+        (games / "Second.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 120,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")):
+            # Check the folder again as its time becomes trustworthy.
+            with patch.object(time, "time_ns", return_value=games.stat().st_mtime_ns):
+                run_index(str(self.card))
+            self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/First.gba\n")
+            self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "1")
+            self.assertEqual(self.summary(run_index(str(self.card)))["folders_listed"], "0")
+
+    def test_folder_time_change_resolves_every_ambiguous_rename(self) -> None:
+        games = self.card / "ROMS/GBA"
+        for name, content in (("One", b"one"), ("Two", b"two!")):
+            (games / name).with_suffix(".gba").parent.mkdir(parents=True, exist_ok=True)
+            (games / f"{name}.gba").write_bytes(content)
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_bytes(b"/storage/roms/GBA/One.gba\n/storage/roms/GBA/Two.gba\n")
+        age_tree(self.card)
+        run_index(str(self.card))
+        for name in ("One", "Two"):
+            (games / f"{name}.gba").rename(games / f"{name} first.gba")
+            (games / f"{name} second.gba").write_bytes((games / f"{name} first.gba").read_bytes())
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(str(self.card))
+        # The copies are told apart later, with the list reused.
+        for name in ("One", "Two"):
+            (games / f"{name} second.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 120,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")):
+            with patch.object(time, "time_ns", return_value=games.stat().st_mtime_ns):
+                run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(),
+                         b"/storage/roms/GBA/One first.gba\n/storage/roms/GBA/Two first.gba\n")
+
+    def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
+        games = self.card / "ROMS/GBA"
+        other = self.card.parent / "other"
+        touch(games / "Both.gba")
+        touch(other / "gba/Both.gba")
+        second = self.second_card(other)
+        age_tree(self.card)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        (games / "Both.gba").write_bytes(b"different")
+        os.utime(games, (OLD + 60,) * 2)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertIn(b"BOTH (CARD 2)", self.catalog.read_bytes())
 
     def test_deleted_root_invalidates_reuse_without_a_relist(self) -> None:
         game = self.card / "ROMS/GBA/A.gba"
@@ -373,6 +540,53 @@ class IndexerTests(unittest.TestCase):
         self.catalog.write_bytes(expected[:-1] + bytes([expected[-1] ^ 1]))
         self.assertEqual(self.summary(run_index("--force", str(self.card)))["catalog"], "written")
         self.assertEqual(self.catalog.read_bytes(), expected)
+
+    def test_full_card_leaves_no_partial_index_files(self) -> None:
+        # Fail partway through writing a replacement, then at the rename.
+        # The previous file must still be usable and the space reclaimable.
+        for name in ("Bird/state/library.catalog", "Bird/library/inventory.tsv",
+                     "Bird/library/index-state.json"):
+            for failure in ("write", "replace"):
+                with self.subTest(file=name, failure=failure):
+                    if self.card.exists():
+                        shutil.rmtree(self.card)
+                    touch(self.card / "ROMS/GBA/First.gba")
+                    age_tree(self.card)
+                    run_index(str(self.card))
+                    target = self.card / name
+                    before = target.read_bytes()
+                    temp = target.with_name(f".{target.name}.tmp")
+                    touch(self.card / "ROMS/GBA/Second.gba")
+
+                    def limited_open(path, mode):
+                        handle = open(path, mode)
+                        if path == temp and failure == "write":
+                            write = handle.write
+
+                            def partial(data):
+                                write(data[:73])
+                                raise OSError(errno.ENOSPC, "full")
+
+                            handle.write = partial
+                        return handle
+
+                    replace = os.replace
+
+                    def limited_replace(source, destination):
+                        if source == temp and failure == "replace":
+                            raise OSError(errno.ENOSPC, "full")
+                        replace(source, destination)
+
+                    with patch.object(CATALOG, "open", limited_open, create=True), \
+                         patch.object(os, "replace", limited_replace), \
+                         self.assertRaises(OSError) as error:
+                        run_index(str(self.card))
+                    self.assertEqual(error.exception.errno, errno.ENOSPC)
+                    self.assertEqual(target.read_bytes(), before)
+                    self.assertFalse(temp.exists())
+                    self.assertEqual(self.summary(run_index(str(self.card)))["games"], "2")
+                    self.assertNotEqual(target.read_bytes(), before)
+                    self.assertIn(b"Second.gba", self.catalog.read_bytes())
 
     def test_publication_interruption_recovers_catalog_and_cache(self) -> None:
         # Process-death boundaries between the real atomic publishers. This
@@ -477,6 +691,64 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
 
+    def test_tilt_cartridge_gets_mgba_once(self) -> None:
+        def cartridge(kind: int) -> bytes:
+            rom = bytearray(0x8000)
+            rom[0x147] = kind
+            return bytes(rom)
+
+        folder = self.card / "ROMS" / "GBC"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "Tilt.gbc").write_bytes(cartridge(0x22))
+        (folder / "Plain.gbc").write_bytes(cartridge(0x1B))
+        (folder / "Mine.gbc").write_bytes(cartridge(0x22))
+        (folder / "Broken.zip").write_bytes(b"not an archive")
+        with zipfile.ZipFile(folder / "Packed.zip", "w", zipfile.ZIP_DEFLATED) as packed:
+            packed.writestr("Packed.gbc", cartridge(0x22))
+        choices = self.card / "Bird" / "state" / "play-choices"
+        choices.parent.mkdir(parents=True, exist_ok=True)
+        choices.write_bytes(b"/storage/roms/GBC/Mine.gbc\tgambatte\t-\n")
+        run_index(str(self.card))
+        lines = choices.read_bytes().split(b"\n")
+        self.assertEqual(sorted(lines), [
+            b"", b"/storage/roms/GBC/Mine.gbc\tgambatte\t-",
+            b"/storage/roms/GBC/Packed.zip\tmgba\t-", b"/storage/roms/GBC/Tilt.gbc\tmgba\t-"])
+        # The person takes the choice back: it stays taken back, also when the library changes.
+        choices.write_bytes(b"")
+        (folder / "New.gbc").write_bytes(cartridge(0x1B))
+        run_index(str(self.card))
+        self.assertEqual(choices.read_bytes(), b"")
+
+    def test_a_list_the_menu_changes_meanwhile_is_not_written_over(self) -> None:
+        state, snes = self.card / "Bird" / "state", self.card / "ROMS" / "SNES"
+        for folder in (state, snes):
+            folder.mkdir(parents=True, exist_ok=True)
+        (snes / "Old.sfc").write_bytes(b"game")
+        favorites = state / "favorites.txt"
+        favorites.write_text("/storage/roms/SNES/Old.sfc\n")
+        run_index(str(self.card))
+        (snes / "Old.sfc").rename(snes / "New.sfc")
+        flush, presses = os.fsync, []
+
+        def press(fd) -> None:
+            flush(fd)
+            if len(presses) < many and os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+                presses.append(f"system:S{len(presses)}\n")
+                favorites.write_text("/storage/roms/SNES/Old.sfc\n" + "".join(presses))
+
+        many = 9
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:S0\nsystem:S1\nsystem:S2\n")
+        self.assertEqual([p.name for p in state.glob(".favorites*")], [])
+        # The next change on the card follows it, one press later.
+        many = 4
+        (snes / "Another.sfc").write_bytes(b"another")
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(),
+                         "/storage/roms/SNES/New.sfc\nsystem:S0\nsystem:S1\nsystem:S2\nsystem:S3\n")
+
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/GBA/C.gba")
@@ -497,38 +769,40 @@ index["main"](["--no-normalize", str(card)])
         result = self.summary(run_index(str(self.card)))
         self.assertNotEqual(result["folders_listed"], "0")
 
-    def test_other_layouts_are_converted(self) -> None:
-        touch(self.card / "ROMS/sfc/Mario.smc")
-        touch(self.card / "ROMS/megadrive/Sonic.md")
-        touch(self.card / "ROMS/SNES/Zelda.sfc")
-        touch(self.card / "ROMS/loose.gba")
-        touch(self.card / "ROMS/mystery.zip")
-        touch(self.card / "MEDIA/Music/Song.mp3")
-        touch(self.card / "MEDIA/clip.mkv")
+    def test_no_folder_is_renamed(self) -> None:
+        for name in ("ROMS/sfc/Mario.smc", "ROMS/megadrive/Sonic.md", "ROMS/SNES/Zelda.sfc",
+                     "ROMS/Nintendo - Game Boy/Tetris.gb", "ROMS/loose.gba", "ROMS/mystery.zip",
+                     "MEDIA/Music/Album/Song.mp3", "MEDIA/LISTEN/Own.mp3", "MEDIA/clip.mkv"):
+            touch(self.card / name)
         run_index(str(self.card))
-        self.assertTrue((self.card / "ROMS/SNES/Mario.smc").exists())
-        self.assertTrue((self.card / "ROMS/MD/Sonic.md").exists())
+        for name in ("ROMS/sfc/Mario.smc", "ROMS/megadrive/Sonic.md", "ROMS/Nintendo - Game Boy/Tetris.gb",
+                     "MEDIA/Music/Album/Song.mp3", "ROMS/mystery.zip"):
+            self.assertTrue((self.card / name).exists(), name)
+        # Loose files are no folder of anybody's: they still move.
         self.assertTrue((self.card / "ROMS/GBA/loose.gba").exists())
-        self.assertTrue((self.card / "ROMS/mystery.zip").exists())
-        self.assertTrue((self.card / "MEDIA/LISTEN/Song.mp3").exists())
         self.assertTrue((self.card / "MEDIA/WATCH/clip.mkv").exists())
-        self.assertFalse((self.card / "ROMS/sfc").exists())
-        moves = (self.card / "Bird/library/moves.tsv").read_text()
-        self.assertIn("ROMS/megadrive\tROMS/MD", moves)
+        self.assertFalse((self.card / "ROMS/MD").exists())
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("SNES/.as/sfc/Mario.smc", "MD/.as/megadrive/Sonic.md",
+                     "GB/.as/Nintendo - Game Boy/Tetris.gb", "LISTEN/.as/Music/Album/Song.mp3",
+                     "LISTEN/Own.mp3"):
+            self.assertIn(path, inventory)
         report = (self.card / "Bird/library/report.txt").read_text()
         self.assertIn("ROMS/mystery.zip", report)
-        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
-        self.assertIn("ROMS/SNES/Mario.smc", inventory)
+        self.assertNotIn("ROMS/megadrive", report)
+        data = self.catalog.read_bytes()
+        self.assertIn(b"/storage/media/LISTEN/.as/Music/Album/Song.mp3", data)
+        self.assertEqual(run_index(str(self.card)).count("catalog=unchanged"), 1)
 
-    def test_conversion_never_overwrites(self) -> None:
+    def test_one_name_in_two_folders_is_listed_once(self) -> None:
         touch(self.card / "ROMS/SNES/Same.sfc")
         (self.card / "ROMS/sfc").mkdir(parents=True)
         (self.card / "ROMS/sfc/Same.sfc").write_bytes(b"other")
-        run_index(str(self.card))
+        self.assertEqual(self.summary(run_index(str(self.card)))["games"], "1")
         self.assertEqual((self.card / "ROMS/SNES/Same.sfc").read_bytes(), b"")
         self.assertEqual((self.card / "ROMS/sfc/Same.sfc").read_bytes(), b"other")
         report = (self.card / "Bird/library/report.txt").read_text()
-        self.assertIn("target exists", report)
+        self.assertIn("ROMS/sfc/Same.sfc (also in ROMS/SNES)", report)
 
     def test_tester_card_metadata_and_unplaced_files(self) -> None:
         long_name = "A" * 240 + ".gba"
@@ -543,7 +817,7 @@ index["main"](["--no-normalize", str(card)])
             "ROMS/GBA/.Spotlight-V100/fake.gba",
             "ROMS/GBA/System Volume Information/Fake.gba",
             "ROMS/GBA/$RECYCLE.BIN/Fake.gba",
-            "ROMS/Arcade/Unplaced.zip", "ROMS/loose.zip",
+            "ROMS/Mystery/Unplaced.zip", "ROMS/loose.zip",
         )
         for name in visible + excluded:
             touch(self.card / name)
@@ -562,7 +836,7 @@ index["main"](["--no-normalize", str(card)])
         self.assertNotIn(b"Fake.gba", data)
         self.export_catalog("metadata", visible)
         report = self.card / "Bird/library/report.txt"
-        self.assertIn("ROMS/Arcade/", report.read_text())
+        self.assertIn("ROMS/Mystery/", report.read_text())
         self.assertIn("ROMS/loose.zip", report.read_text())
         # Unplaced content can change while the catalogue identity stays put.
         touch(self.card / "ROMS/Unknown/Another.zip")
@@ -611,7 +885,7 @@ index["main"](["--no-normalize", str(card)])
         self.assertNotIn("ROMS/GBA/case.gba", inventory)
         self.assertEqual(upper.read_bytes(), b"original")
 
-    def test_case_normalization_then_alias_uses_current_destination(self) -> None:
+    def test_case_normalization_beside_another_name(self) -> None:
         touch(self.card / "ROMS/gba/B.gba")
         touch(self.card / "ROMS/gameboy advance/C.gba")
         touch(self.card / "ROMS/A.gba")
@@ -622,8 +896,8 @@ index["main"](["--no-normalize", str(card)])
         with patch.object(INDEX, "list_dir", side_effect=ordered):
             result = self.summary(run_index(str(self.card)))
         self.assertEqual(result["games"], "3")
-        for name in ("A.gba", "B.gba", "C.gba"):
-            self.assertTrue((self.card / "ROMS/GBA" / name).exists())
+        for name in ("GBA/A.gba", "GBA/B.gba", "gameboy advance/C.gba"):
+            self.assertTrue((self.card / "ROMS" / name).exists())
 
     def test_ten_thousand_games_and_unchanged_reuse(self) -> None:
         for i in range(10000):
@@ -643,17 +917,13 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(self.catalog.read_bytes(), data)
         self.export_catalog("bulk", (f"ROMS/GBA/{i // 1000}/Title {i:05}.gba" for i in range(10000)))
 
-    def test_keep_layout_and_dry_run_move_nothing(self) -> None:
-        touch(self.card / "ROMS/megadrive/Sonic.md")
+    def test_dry_run_moves_nothing(self) -> None:
+        touch(self.card / "ROMS/loose.gba")
         run_index("--dry-run", str(self.card))
-        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
+        self.assertTrue((self.card / "ROMS/loose.gba").exists())
         self.assertFalse(self.catalog.exists())
-        touch(self.card / "Bird/library/keep-layout")
-        run_index(str(self.card))
-        self.assertTrue((self.card / "ROMS/megadrive/Sonic.md").exists())
 
-    def test_keep_layout_lists_other_folder_names_where_they_lie(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
+    def test_other_folder_names_are_listed_where_they_lie(self) -> None:
         for name in ("MD/Sonic.md", "megadrive/Sonic.md", "megadrive/Shelf/Streets.md", "genesis/Ristar.md",
                      "genesis/Shelf/Streets.md", "SNES/Zelda.sfc", "arcade/pacman.zip", "weird/a.md"):
             touch(self.card / "ROMS" / name)
@@ -675,19 +945,7 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertNotIn("Ristar", (self.card / "Bird/library/inventory.tsv").read_text())
 
-    def test_report_names_shown_folders_a_game_cannot_save_into(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
-        for name in ("amiga1200/Game.adf", "msxturbor/Game.dsk", "genesis/Ristar.md", "amiga/Own.adf"):
-            touch(self.card / "ROMS" / name)
-        run_index(str(self.card))
-        report = (self.card / "Bird/library/report.txt").read_text()
-        self.assertIn("ROMS/amiga1200 -> ROMS/AMIGA", report)
-        self.assertIn("ROMS/msxturbor -> ROMS/MSX", report)
-        self.assertNotIn("ROMS/genesis ->", report)
-        self.assertNotIn("ROMS/amiga ->", report)
-
     def test_a_favorite_in_another_folder_name_follows_its_rename(self) -> None:
-        touch(self.card / "Bird/library/keep-layout")
         (self.card / "ROMS/megadrive").mkdir(parents=True)
         (self.card / "ROMS/megadrive/Sonic.md").write_bytes(b"a game")
         favorites = self.card / "Bird/state/favorites.txt"
@@ -697,6 +955,180 @@ index["main"](["--no-normalize", str(card)])
         (self.card / "ROMS/megadrive/Sonic.md").rename(self.card / "ROMS/megadrive/Sonic (USA).md")
         run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/megadrive/Sonic (USA).md\n")
+
+    def test_a_favorite_song_in_another_folder_name_follows_its_rename(self) -> None:
+        (self.card / "MEDIA/Music").mkdir(parents=True)
+        (self.card / "MEDIA/Music/Song.mp3").write_bytes(b"a song")
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        favorites.write_bytes(b"/storage/media/LISTEN/.as/Music/Song.mp3\n")
+        run_index(str(self.card))
+        (self.card / "MEDIA/Music/Song.mp3").rename(self.card / "MEDIA/Music/The Song.mp3")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/media/LISTEN/.as/Music/The Song.mp3\n")
+
+    def test_a_folder_whose_name_says_nothing_goes_by_its_files(self) -> None:
+        for name in ("Favs/Sonic.md", "Favs/Shelf/Streets.md", "Favs/Packed.zip",
+                     "atari/Combat.a26", "atari/Centipede.a52", "atari/Unsure.bin",
+                     "mystery/game.zip", "screenshots/x.md", "bios/y.gba"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("MD/.as/Favs/Sonic.md", "MD/.as/Favs/Shelf/Streets.md", "MD/.as/Favs/Packed.zip",
+                     "A2600/.as/atari/Combat.a26", "A5200/.as/atari/Centipede.a52"):
+            self.assertIn(path, inventory)
+        for gone in ("Unsure.bin", "mystery", "screenshots", "bios"):
+            self.assertNotIn(gone, inventory)
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("ROMS/mystery/", report)
+        self.assertNotIn("ROMS/Favs/", report)
+        self.assertEqual(self.summary(run_index(str(self.card)))["catalog"], "unchanged")
+        # A favorite there follows its file's new name.
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True, exist_ok=True)
+        (self.card / "ROMS/Favs/Sonic.md").write_bytes(b"a game")
+        favorites.write_bytes(b"/storage/roms/MD/.as/Favs/Sonic.md\n")
+        run_index("--force", str(self.card))
+        (self.card / "ROMS/Favs/Sonic.md").rename(self.card / "ROMS/Favs/Sonic 1.md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/Favs/Sonic 1.md\n")
+
+    def test_rename_preserves_every_recent_launch(self) -> None:
+        games = self.card / "ROMS/GBA"
+        touch(games / "Old.gba")
+        (games / "Other.gba").write_bytes(b"other")
+        old = b"/storage/roms/GBA/Old.gba"
+        new = b"/storage/roms/GBA/New.gba"
+        other = b"/storage/roms/GBA/Other.gba"
+        prefix = new + b"\napp:example\n" + old + b" \r\n"
+        logs = {
+            "state": (b"\n" + old + b"\r\n\n" + other + b"\n" + old + b"\n",
+                      b"\n" + new + b"\r\n\n" + other + b"\n" + new + b"\n"),
+            "players/2": (prefix + old, prefix + new),
+        }
+        for folder, (log, _) in logs.items():
+            top = self.card / "Bird" / folder
+            (top / "collections").mkdir(parents=True)
+            (top / "recent.txt").write_bytes(log)
+            # A collection can have the same name as the log.
+            (top / "collections/recent.txt").write_bytes(old + b"\r\n" + new + b"\n")
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        (games / "Old.gba").rename(games / "New.gba")
+        os.utime(games, (OLD + 60, OLD + 60))
+        run_index("--no-normalize", str(self.card))
+        for folder, (_, expected) in logs.items():
+            top = self.card / "Bird" / folder
+            self.assertEqual((top / "recent.txt").read_bytes(), expected)
+            self.assertEqual((top / "collections/recent.txt").read_bytes(), new + b"\r\n")
+        with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("rewrote an unchanged file")):
+            run_index("--no-normalize", str(self.card))
+
+    def test_es_de_favorites_and_media_are_taken_over(self) -> None:
+        for name in ("megadrive/Sonic.md", "megadrive/Hacks/Streets & Rage.md", "megadrive/Plain.md",
+                     "SNES/Super.sfc"):
+            touch(self.card / "ROMS" / name)
+        lists = self.card / "ES-DE/gamelists"
+        for system, games in (("megadrive", [("./Sonic.md", "true"), ("./Hacks/Streets &amp; Rage.md", "true"),
+                                             ("./Plain.md", "false"), ("./Gone.md", "true"),
+                                             ("./../../x.md", "true")]),
+                              ("snes", [("./Super.sfc", "true")])):
+            (lists / system).mkdir(parents=True)
+            (lists / system / "gamelist.xml").write_text(
+                '<?xml version="1.0"?>\n<alternativeEmulator><label>x</label></alternativeEmulator>\n<gameList>\n'
+                + "".join(f"<game>\n<path>{path}</path>\n<favorite>{is_it}</favorite>\n</game>\n"
+                          for path, is_it in games) + "</gameList>\n")
+        (self.card / "ES-DE/downloaded_media/megadrive/covers").mkdir(parents=True)
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.parent.mkdir(parents=True)
+        favorites.write_text("/storage/roms/SNES/Mine.sfc")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text().split(),
+                         ["/storage/roms/SNES/Mine.sfc", "/storage/roms/MD/.as/megadrive/Sonic.md",
+                          "/storage/roms/MD/.as/megadrive/Hacks/Streets", "&", "Rage.md",
+                          "/storage/roms/SNES/Super.sfc"])
+        self.assertEqual((self.card / "Bird/library/es-media").read_text(),
+                         f"MD\t{self.card}/ES-DE/downloaded_media/megadrive\n")
+        # One taken off here stays off, also after a change.
+        favorites.write_text("")
+        touch(self.card / "ROMS/megadrive/New.md")
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "")
+
+    def test_a_sorted_folder_keeps_its_console_for_shared_endings(self) -> None:
+        folder = self.card / "ROMS/handheld"
+        for name in ("One.gba", "Two.zip"):
+            touch(folder / name)
+        noted = self.card / "Bird/state/folder-systems"
+
+        def listed(*args: str) -> list[str]:
+            run_index(*args, str(self.card))
+            inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+            return sorted(set(re.findall(r"[A-Z0-9]+/\.as/handheld/[\w.]+", inventory)))
+
+        self.assertEqual(listed(), ["GBA/.as/handheld/One.gba", "GBA/.as/handheld/Two.zip"])
+        self.assertEqual(noted.read_text(), "handheld\tGBA\n")
+        touch(folder / "Three.sfc")
+        both = ["GBA/.as/handheld/One.gba", "GBA/.as/handheld/Two.zip", "SNES/.as/handheld/Three.sfc"]
+        self.assertEqual(listed(), both)
+        self.assertEqual(listed("--force"), both)
+        (folder / "One.gba").unlink()
+        self.assertEqual(listed(), both[1:])
+        # The player's choice wins, and stays.
+        choices = self.card / "Bird/state/folder-consoles"
+        choices.write_text("handheld\tSNES\n")
+        self.assertEqual(listed(), ["SNES/.as/handheld/Three.sfc", "SNES/.as/handheld/Two.zip"])
+        choices.unlink()
+        self.assertEqual(listed(), both[1:])
+        # Without the note an unchanged folder reads as before.
+        (folder / "Three.sfc").unlink()
+        touch(folder / "One.gba")
+        before = listed()
+        noted.unlink()
+        self.assertEqual(listed("--force"), before)
+        self.assertEqual(noted.read_text(), "handheld\tGBA\n")
+
+    def test_only_the_player_can_name_a_folder(self) -> None:
+        for name in ("Favs/Packed.zip", "Sonic/Sonic.md", "mystery/game.zip", "Docs/notes.doc"):
+            touch(self.card / "ROMS" / name)
+        run_index(str(self.card))
+        listed = self.card / "Bird/library/unknown-folders"
+        # Favs holds only a .zip: asked. A folder with no game in it is not.
+        self.assertEqual([line.split("\t")[:2] for line in listed.read_text().splitlines()],
+                         [["Favs", ""], ["mystery", ""]])
+        self.assertIn("SNES=SNES;", listed.read_text())
+        choices = self.card / "Bird/state/folder-consoles"
+        choices.parent.mkdir(parents=True, exist_ok=True)
+        choices.write_text("Favs\tMD\nmystery\t-\nSonic\tNOPE\n")
+        run_index(str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        self.assertIn("MD/.as/Favs/Packed.zip", inventory)
+        self.assertNotIn("mystery", inventory)
+        self.assertIn("MD/.as/Sonic/Sonic.md", inventory)   # a choice of no system counts for nothing
+        self.assertEqual([line.split("\t")[:2] for line in listed.read_text().splitlines()],
+                         [["Favs", "MD"], ["mystery", "-"]])
+
+    def test_the_menu_is_told_of_each_folder_once(self) -> None:
+        for name in ("Pok\u00e9 [hacks]/a.zip", "other/b.zip"):
+            touch(self.card / "ROMS" / name)
+        paths = INDEX.Paths(self.card, self.catalog)
+        unknown: list = []
+        INDEX.as_folders(paths, unknown=unknown)
+        paths.library.mkdir(parents=True)
+        notice = self.card / "menu-notice"
+        said = []
+        for _ in range(3):
+            INDEX.tell_unknown(paths, unknown, notice)
+            said.append(notice.read_text() if notice.exists() else None)
+            notice.unlink(missing_ok=True)
+        self.assertEqual(said, ["notice 6000 unknown-folder POKE ?HACKS?\n",
+                                "notice 6000 unknown-folder OTHER\n", None])
+        notice.write_text("warning 3000 x\n")
+        (self.card / "Bird/state/folders-told").unlink()
+        INDEX.tell_unknown(paths, unknown, notice)
+        self.assertEqual(notice.read_text(), "warning 3000 x\n")
+        INDEX.tell_unknown(paths, [], None)
+        self.assertFalse((self.card / "Bird/library/unknown-folders").exists())
 
     def test_empty_card_gets_folders_and_empty_catalogue(self) -> None:
         self.card.mkdir()
@@ -744,11 +1176,12 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertEqual(len(list(roms.rglob("*.game"))), 1)
 
-    def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
-        touch(self.card / "ROMS/SCUMMVM/Game/data")
-        touch(self.card / "Bird/library/keep-layout")
+    def test_a_folder_of_another_name_gets_its_hook(self) -> None:
+        touch(self.card / "ROMS/scumm/Game/data")
         run_index(str(self.card))
-        self.assertEqual(list((self.card / "ROMS/SCUMMVM").rglob("*.scummvm")), [])
+        self.assertTrue((self.card / "ROMS/scumm/Game/Game.scummvm").exists())
+        self.assertIn("SCUMMVM/.as/scumm/Game/Game.scummvm",
+                      (self.card / "Bird/library/inventory.tsv").read_text())
 
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

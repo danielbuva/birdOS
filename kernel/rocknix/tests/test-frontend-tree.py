@@ -48,7 +48,10 @@ class Tree(unittest.TestCase):
     def expected(self, tiles, leave_out=(), apps=(), own=()):
         """The same rules, written a second time from docs/MENU.md."""
         # The plain menu has no clock, so it has no row for one.
-        leave_out = (*leave_out, "manage.appearance.topbar.clock")
+        # Nor a runner that lists a job, so no Downloads. Nor a second theme: only
+        # a look with several (LOOK_THEMES) has the Theme row.
+        leave_out = (*leave_out, "manage.appearance.topbar.clock", "manage.applications.downloads",
+                     "manage.appearance.colors")
         spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 

@@ -897,6 +897,39 @@ class Scraper(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.picture("SNES", "Super Metroid (USA).sfc")[3], "B")
 
+    def test_own_pictures_in_a_folder_of_another_name(self):
+        # megadrive is listed as MD/.as/megadrive (docs/LIBRARY_INDEX.md): its pictures lie in it.
+        self.games({"MD": {".as/megadrive/Sonic.md": b"1"}})
+        images = self.roms / "MD/.as/megadrive/images"
+        images.mkdir()
+        (images / "Sonic-image.png").write_bytes(png(64, 64, (0, 0, 255)))
+        self.assertEqual(self.run_once()["with"], "1")
+        self.assertEqual(self.picture("MD", ".as/megadrive/Sonic.md"), (64, 64, (0, 0, 255), "O"))
+        self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+
+    def test_es_de_art_is_used(self):
+        # ES-DE's own tree, copied over: the index notes where its media are.
+        self.games({"MD": {".as/megadrive/Sonic.md": b"1", ".as/megadrive/Hacks/Streets.md": b"2",
+                           ".as/megadrive/Both.md": b"3"}})
+        media = self.roms.parent / "es-media-de/megadrive"
+        (media / "covers/Hacks").mkdir(parents=True)
+        (media / "miximages").mkdir()
+        (media / "covers/Sonic.png").write_bytes(png(64, 64, (0, 0, 255)))
+        (media / "covers/Hacks/Streets.png").write_bytes(png(64, 64, (0, 255, 0)))
+        (media / "miximages/Sonic.png").write_bytes(png(64, 64, (255, 0, 0)))
+        (media / "covers/Both.png").write_bytes(png(64, 64, (255, 0, 0)))
+        images = self.roms / "MD/.as/megadrive/images"
+        images.mkdir()
+        (images / "Both.png").write_bytes(png(64, 64, (0, 255, 0)))     # the person's own wins
+        library = self.state.parent / "library"
+        library.mkdir(exist_ok=True)
+        (library / "es-media").write_text(f"MD\t{media}\n")
+        self.assertEqual(self.run_once()["with"], "3")
+        for name, colour in (("Sonic.md", (0, 0, 255)), ("Hacks/Streets.md", (0, 255, 0)),
+                             ("Both.md", (0, 255, 0))):
+            self.assertEqual(self.picture("MD", ".as/megadrive/" + name), (64, 64, colour, "O"), name)
+        self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+
     # ---- what goes wrong ----
 
     def test_bad_answers(self):

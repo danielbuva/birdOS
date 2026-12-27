@@ -238,7 +238,7 @@ static const struct ln_font ln_note = {ln_note_glyphs, ln_note_bits, 5, 2};
  * only its own letters know. */
 static int ln_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -269,6 +269,7 @@ static const struct ln_glyph *ln_next(const struct ln_font *font, const char **t
 static int ln_width(const struct ln_font *font, const char *text) {
     int width = 0;
     if (ln_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ln_next(font, &text)->advance;
     return width;
 }
@@ -283,6 +284,7 @@ static int ln_text(const struct ln_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ln_width(font, text);
     }
+    text = look_said(text);
     cut = ln_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -321,11 +323,17 @@ static const char *ln_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ln_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -772,7 +780,7 @@ static void ln_add(const struct ln_root *r) {
 
 static void ln_choices(const struct ln_root *r) {
     ln_header(r, "How it plays", 340);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ln_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

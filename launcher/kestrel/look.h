@@ -10,3 +10,5 @@
 #define LOOK_FILM_COST(wave) ((void)(wave), kes_redraw())
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS KES_BACK, KES_LINE, KES_SOFT
+#define LOOK_LEVEL_COLOURS 0x060400U, 0xfeae00U, 0xfeae00U, 0x302514U, 0xfdd288U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

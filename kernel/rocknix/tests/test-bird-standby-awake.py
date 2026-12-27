@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bird-standby's "Stay awake" hook (docs/APPS.md) in a disposable chroot: the
 real program, static, with fake panel files and a recording bird-gain."""
-import fcntl, os, shutil, subprocess, sys, time, tempfile
+import fcntl, os, shutil, socket, subprocess, sys, time, tempfile
 from pathlib import Path
 
 if not sys.platform.startswith("linux") or os.getuid():
@@ -48,7 +48,13 @@ os.remove(root + "/run/calls")
 s = standby("lid", "close"); time.sleep(0.5)
 assert "mute" in read("/run/calls")
 print("no lock held (file left over): as before")
+# A message for the menu that came meanwhile (launcher/bird-notice.h) is shown now.
+menu = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); menu.bind("\0bird-menu-level"); menu.settimeout(5)
+put("/run/bird/menu-notice", "warning 8000 save-not-on-card")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert menu.recv(64) == b"Notice" and not os.path.exists(root + "/run/bird/standby.state")
+menu.close(); os.remove(root + "/run/bird/menu-notice")
+print("lid open: the menu is told to look at what waits")
 lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
 fcntl.flock(lock, fcntl.LOCK_EX)
 os.remove(root + "/run/calls")
@@ -107,6 +113,13 @@ assert clock() == "schedutil", clock()
 fcntl.flock(lock, fcntl.LOCK_UN); time.sleep(1.5)
 assert clock() == "powersave", clock()
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and clock() == "schedutil"
+# A port that was left and still saves keeps them up until it is gone.
+put("/run/bird/content-runner-closing.state", "1")
+s = standby("lid", "close"); time.sleep(0.7)
+assert clock() == "schedutil", clock()
+os.remove(root + "/run/bird/content-runner-closing.state"); time.sleep(1.5)
+assert clock() == "powersave", clock()
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 put("/run/calls", "")
 os.close(music); os.close(lock)
 keeper.close(); os.remove(root + "/run/bird/music.sock")
@@ -245,9 +258,42 @@ for shut in (True, False):
         assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
     assert read("/sys/class/backlight/backlight/bl_power") == "0"
 print("switching off failed: asleep behind a shut lid, lit with an open one")
+# A PSP game that still closes behind the menu (bird-behind.h) when Power is held, also with
+# the lid shut: first its end, then the position that it left in memory, then off.
+open(TMP + "/scope.c", "w").write('''#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+int main(int c, char **v)
+{
+    int f = open("/run/scope", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (c < 2 || write(f, v[1], strlen(v[1])) < 0 || write(f, " ", 1) < 0) return 1;
+    if (!strcmp(v[1], "closed")) {
+        usleep(700000);
+        close(open("/run/bird/unsaved-1", O_CREAT, 0600));
+        unlink("/run/bird/content-runner-closing.state");
+    }
+    return !strcmp(v[1], "save") && unlink("/run/bird/unsaved-1");
+}
+''')
+subprocess.run(["gcc", "-static", TMP + "/scope.c", "-o", root + "/usr/bin/bird-scope"], check=True)
+open(TMP + "/off.c", "w").write('#include <fcntl.h>\nint main(void){return open("/run/off",O_CREAT,0600)<0;}\n')
+subprocess.run(["gcc", "-static", TMP + "/off.c", "-o", root + "/usr/bin/systemctl"], check=True)
+os.remove(root + "/run/bird/unsaved-1")
+for shut in (True, False):
+    for old in ("/run/scope", "/run/off"):
+        if os.path.exists(root + old):
+            os.remove(root + old)
+    put("/run/bird/content-runner-closing.state", "")
+    s = standby("power", "hold"); time.sleep(0.3)
+    assert not shut or standby("lid", "close").wait(5) == 0
+    s.wait(10)
+    assert read("/run/scope").split() == ["closed", "save"] and os.path.exists(root + "/run/off"), (shut, read("/run/scope"))
+    assert not os.path.exists(root + "/run/bird/unsaved-1")
+    if shut:
+        assert standby("lid", "open").wait(5) == 0 # it is still on, as nothing here switches off
+print("a game that closes behind the menu ends and is written before the switch-off")
 # bird-init ends everything before systemctl has answered. That is the switch-off:
 # the note that brings the person back into the game stays.
-os.remove(root + "/run/bird/unsaved-1")
 open(TMP + "/ends.c", "w").write('#include <signal.h>\n#include <unistd.h>\nint main(void){kill(getppid(),SIGTERM);sleep(5);return 0;}\n')
 os.makedirs(root + "/flash/bird", exist_ok=True)
 subprocess.run(["gcc", "-static", TMP + "/ends.c", "-o", root + "/usr/bin/systemctl"], check=True)

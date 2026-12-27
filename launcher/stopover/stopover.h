@@ -69,7 +69,7 @@ static u32 sp_overs;
 
 static int sp_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -87,6 +87,7 @@ static int sp_write(u32 column, u32 row, const char *text, u32 room, u8 style) {
         }
         return 1;
     }
+    text = look_said(text);
     u32 length = sp_length(text), cut = length > room;
     for (u32 i = 0U; i < room && *text; i++) {
         u32 face = sp_face_of(sp_upper(sp_utf8(&text)));
@@ -226,7 +227,7 @@ static void sp_add(void) {
 static void sp_choose(void) {
     const char *name = item_name(choices.item);
     if (name) (void)sp_write(SP_NAME, 1U, name, 27U, SP_VALUE);
-    for (u32 i = 0U; i < CHOICES_ROWS; i++) {
+    for (u32 i = 0U; i < current_count(); i++) {
         u32 row = 3U + i * 3U;
         u8 style = i == selection ? SP_LIT : !i && !choices.emulators ? SP_MUTED : SP_INK;
         const char *value = i ? choices_power_text() : choices_core_text();
@@ -283,6 +284,7 @@ static void sp_find(void) {
 static int sp_small_width(const char *text) {
     int width = 0;
     if (sp_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += sp_glyphs[sp_face_of(sp_utf8(&text))].advance;
     return width;
 }
@@ -312,7 +314,7 @@ static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
         draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
         return x + sp_small_width(text);
     }
-    return sp_small_letters(x, y, text, tone, limit);
+    return sp_small_letters(x, y, look_said(text), tone, limit);
 }
 
 static void sp_band(int top, int end) {
@@ -348,7 +350,7 @@ static void sp_print(void) {
         (void)sp_small(x, SP_LABEL_Y, text, charging_state == 1 ? 0x8ee08eU : 0x98948aU, 80);
         x -= 18;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+    if (menu_marks & (MARK_SHOWN))
         x = draw_bar_smooth(stopover_mark_put, x + 8, SP_LABEL_Y - 9, 0x98948aU, BAR_REGULAR) - 14;
     if (count > SP_PAGE && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         length = append_number(text, 0U, selection / SP_PAGE + 1U);
@@ -405,6 +407,7 @@ static void sp_print(void) {
                 } else if (fits) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
             } else {
                 int dots = 3 * sp_glyphs['.' - 32].advance, need = 0;
+                note = look_said(note);
                 const char *at = note;
                 while (*at && need <= room)
                     need += sp_glyphs[sp_face_of(sp_utf8(&at))].advance;
@@ -611,7 +614,8 @@ static void sp_present(u32 now, int whole) {
     for (u32 row = 0U; row < SP_ROWS; row++) {
         for (u32 column = 0U; column < SP_COLS; column++)
             if (cells[row] >> column & 1U) sp_cell_draw(sp_back, row, column, now);
-        for (u32 i = 0U; whole && i < sp_overs; i++) {
+        /* a row whose flaps were drawn again lost the letters on them */
+        for (u32 i = 0U; (whole || cells[row]) && i < sp_overs; i++) {
             if (sp_over[i].row != (int)row) continue;
             volatile u8 *display = fb;
             fb = (volatile u8 *)sp_back;
@@ -657,7 +661,11 @@ static int look_frame(void) {
         for (u32 row = 0U; row < SP_ROWS; row++) sp_dirty[row] = SP_WHOLE_ROW;
     }
     /* Rows that had letters or a postcard over them are drawn whole. */
-    for (u32 i = 0U; i < sp_overs; i++) sp_dirty[sp_over[i].row] = SP_WHOLE_ROW;
+    for (u32 i = 0U; i < sp_overs; i++) {
+        u32 top = sp_row_top((u32)sp_over[i].row);
+        sp_band((int)top - 2, (int)top + SP_CELL_H + 3); /* between the flaps too */
+        sp_dirty[sp_over[i].row] = SP_WHOLE_ROW;
+    }
     /* A postcard also covered the gaps between flaps: clear those first. */
     if (sp_covered < SP_ROWS) {
         sp_band(SP_BODY_Y - 1, SP_H);

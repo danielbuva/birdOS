@@ -45,7 +45,9 @@
 #define RADIO_BUFFER 16384
 #define RADIO_STAGES 3
 #define RADIO_STAGE_LIMIT_NS 6000000000UL
-#define RADIO_LINK_LIMIT_NS 10000000000UL
+/* A first join after a start took 25 s on C, and a login that is tried again
+ * can take over a minute. */
+#define RADIO_LINK_LIMIT_NS 90000000000UL
 
 struct wifi_radio {
     int command;
@@ -56,6 +58,9 @@ struct wifi_radio {
     int stage;
     u64 stage_began;
     u64 link_until; /* look for the joined network until then */
+    u64 began;      /* for the network log: when this scan was asked for, */
+    u32 ready_ms;   /* when the radio was on, and how long each stage took */
+    u32 stage_ms[RADIO_STAGES];
 };
 
 /* Active answers come within 40 ms of a channel. Channels where the kernel
@@ -269,6 +274,9 @@ static int radio_open(struct wifi_radio *radio) {
             return 0;
         }
     }
+    radio->began = radio_now();
+    for (radio->stage = 0; radio->stage < RADIO_STAGES; radio->stage++)
+        radio->stage_ms[radio->stage] = 0;
     if (!radio_power(radio)) {
         radio_close(radio);
         return 0;
@@ -277,6 +285,7 @@ static int radio_open(struct wifi_radio *radio) {
     radio->asked = 0;
     radio->stage = 0;
     radio->stage_began = radio_now();
+    radio->ready_ms = (u32)((radio->stage_began - radio->began) / 1000000UL);
     radio->link_until = 0;
     return 1;
 }
@@ -466,8 +475,10 @@ static int radio_event(struct wifi_radio *radio) {
 static void radio_step(struct wifi_radio *radio, int ended) {
     if (!radio->scanning) return;
     if (ended || radio_now() - radio->stage_began > RADIO_STAGE_LIMIT_NS) {
+        u64 now = radio_now();
+        radio->stage_ms[radio->stage] = (u32)((now - radio->stage_began) / 1000000UL);
         radio->asked = 0;
-        radio->stage_began = radio_now();
+        radio->stage_began = now;
         if (++radio->stage == RADIO_STAGES) {
             radio->scanning = 0;
             return;

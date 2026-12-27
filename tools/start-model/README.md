@@ -12,13 +12,15 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
 | `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
+| `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
+| `ahead.blood` | The reader ahead (off): which program has a partition open or for itself while `/init` checks, mounts, fills the card or offers it |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
 python3 ../model-marks.py                    # which of the five models describe code that has changed
-blood test --show-output --timeout=1500      # Blood 0.0.21, under a minute
+blood test --show-output --timeout=1500      # Blood 0.0.21, about 3 minutes; one test alone takes 11 GB, so run a killed one again with -k
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
 
@@ -86,6 +88,28 @@ that refuses the change and a cut (2,995 states).
 
 Assumed: only a crash or no picture ends the start's menu without an action. A pad that vanishes and does not come back within the menu's own
 tries ends it too and counts as a crash. A menu that hangs with its picture up is not seen by anybody: L2+R2.
+
+### Another menu without a restart
+
+In no build yet. `switch.blood`: the new menu comes up at once and the start is written behind it. It may stop, the card may refuse twice, a game or
+another menu may be chosen, the power may be cut. A game starts beside the write, which may then be put off and made again (6,725 states).
+
+- **The menu on the screen and the next start agree** once nothing is being written, and a menu that works is never taken away. Where the way back
+  itself can't be written, they differ until the next choice.
+- Four orders broke this, each with a menu that stops and a write that did not get through. All are repaired in the code, and a planted
+  mistake for each is found: the menu just brought back was blamed (`names_it`), an older write that was put off came over a newer choice
+  (`newer_wins`), the start was given the menu before both (`same_back`), or later the one that had stopped (`knows_ours`).
+- A picture behind the built-in menu changes the same way. It is read, not in the model.
+
+### The reader ahead
+
+On for build 24, in no build yet. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
+and closes a partition was read in 7.0.11's `block/`).
+
+- **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.
+- **Card mode and the first start's filling of the card find it gone**, and a repair of BIRD is written before the mount.
+- Each of these needs its own stop, and needs `wait` after `kill`: without any one of them the model finds the fault.
+- Left out: a card that never answers. The reader waits only for reads that `/init` needs as well.
 
 ### RetroArch's views, now that applications do not wait for them
 

@@ -447,6 +447,7 @@ static const struct hb_glyph *hb_glyph_of(const struct dp_font *font, char c) {
 }
 
 static int hb_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -752,7 +753,7 @@ static void hb_list(u32 root, int level) {
     const char *place = view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : hb_place(root);
     const char *note;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (search) {
         count = search_count;
@@ -916,7 +917,14 @@ static void hb_show(struct hb_box box) {
         const xrgb_quad *from = (const xrgb_quad *)(const void *)(hb_back + y * HW + box.x0);
         volatile xrgb_quad *to =
             (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE + (u64)(u32)box.x0 * 4U);
-        for (int n = (box.x1 - box.x0) / 4; n; n--) *to++ = *from++;
+        int n = (box.x1 - box.x0) / 4;
+        /* The back buffer is separate. Keep the same ordered volatile
+         * four-pixel stores, without a branch for each one. */
+        for (; n >= 4; n -= 4, from += 4, to += 4) {
+            xrgb_quad a = from[0], b = from[1], c = from[2], d = from[3];
+            to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        }
+        for (; n; n--) *to++ = *from++;
     }
     framebuffer_barrier();
 }

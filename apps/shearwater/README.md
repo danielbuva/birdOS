@@ -13,7 +13,7 @@ is here. The drawing, the covers, the sounds and the layout are our own.
 
 | Screen | What is there |
 | --- | --- |
-| Home, consoles, games, Recent, Favorites, collections, media | The shelf. Left and Right, or Up and Down, move along it. Under it the name, and for a game its console and what the scraper knows |
+| Home, consoles, games, Recent, Favorites, collections, media | The shelf. It opens on your games (Settings > Appearance > Home can put the whole menu there instead). Left and Right, or Up and Down, move along it. Under it the name, and for a game its console and what the scraper knows. A wide cover stands in the middle of its card, which carries on above and below in the cover's own colors, with the console under it |
 | Pages of settings and tools, "Add to", search | A plain list in the same colors |
 | Emulator and power | Two large rows |
 

@@ -128,7 +128,7 @@ static const struct ll_font ll_note = {ll_note_glyphs, ll_note_bits, 6, 2};
  * only its own letters know. */
 static int ll_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -159,6 +159,7 @@ static const struct ll_glyph *ll_next(const struct ll_font *font, const char **t
 static int ll_width(const struct ll_font *font, const char *text) {
     int width = 0;
     if (ll_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ll_next(font, &text)->advance;
     return width;
 }
@@ -173,6 +174,7 @@ static int ll_text(const struct ll_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ll_width(font, text);
     }
+    text = look_said(text);
     cut = ll_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -211,11 +213,17 @@ static const char *ll_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ll_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -228,6 +236,27 @@ static const char *ll_case(const char *label, char *out, u32 size, int sentence)
             for (u32 j = 0U; j < n; j++) out[at + j] = kept[i][1][j];
         }
     return out;
+}
+
+/* The selected note has room for 18 cells. Keep the final three for
+ * dots, and never cut between the two bytes of an encoded wide letter.
+ * Wide-language help starts higher than Latin help: leave one more glyph
+ * and a cell of space clear of that help, without moving fitting notes. */
+static __attribute__((noinline)) const char *ll_note_case(const char *under, char *note, u32 size) {
+    enum { CELLS = 220 / (6 * 2) };
+    const char *text = ll_case(under, note, size, 1);
+    if (text == under && string_length(text) > CELLS) {
+        u32 count = CELLS - 3U - (menu_wide_glyphs ? 3U : 0U);
+        u8 last = (u8)text[count - 1U];
+        if (last > menu_glyphs[0] && last < 0x20U) count--;
+        for (u32 i = 0U; i < count; i++) note[i] = text[i];
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count] = 0;
+        return note;
+    }
+    return text;
 }
 
 /* Game and song names are kept in capitals. */
@@ -891,7 +920,7 @@ static void ll_rows(void) {
         if (under && pending_launch.kind == PENDING_LAUNCH_NONE) {
             /* The lit row's note, at the foot of the list. */
             char note[96];
-            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_case(under, note, sizeof(note), 1),
+            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_note_case(under, note, sizeof(note)),
                           LL_LEAF, 220);
         }
         if (value) {
@@ -981,7 +1010,7 @@ static void ll_add(void) {
 
 static void ll_choices(void) {
     ll_header("How it lives", "Field notes");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ll_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

@@ -125,6 +125,34 @@ printf 'answers\\nnote\\t  Key is behind the waterfall  \\n'
 
         saved.write_text("x" * 700 + "\n")
         check("a line too long is never cut", run("down", "down", "y", "a", "b") == 0 and saved.read_text() == "x" * 700 + "\n")
+
+        def read_first(text):
+            saved.write_bytes(text)
+            app = App([str(program), game], env=env)
+            time.sleep(0.3)
+            pixels = app.pixels()
+            for key in ("down", "down", "a"):
+                app.press(key, settle=0.15)
+            full = app.pixels()
+            app.press("b")
+            app.press("b")
+            check("the list and the first note appeared", app.end() == 0 and any(pixels) and pixels != full)
+            return pixels, full
+
+        # A long line crosses several read boundaries. Its last letter
+        # straddles the 480-byte limit, and the last note has no newline.
+        prefix = b"x" * 479
+        check("the list still shows the same two notes",
+              read_first(b" " * 16384 + prefix + "é".encode() + b"\r\nNext") ==
+              read_first(prefix + b"\nNext\n"))
+        excess = "Line\n" * 64 + "Extra"
+        saved.write_text(excess)
+        check("a 65th note protects the file",
+              run("down", "down", "y", "a", "b") == 0 and saved.read_text() == excess)
+        saved.unlink()
+        os.mkfifo(saved)
+        check("an unreadable note gives a message and returns", run("a") == 0)
+        saved.unlink()
         saved.write_text(before)
 
         if shots:

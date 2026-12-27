@@ -246,7 +246,7 @@ static const struct hy_font hy_small = {hy_small_glyphs, hy_small_bits, HY_SMALL
  * only its own letters know. */
 static int hy_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -272,6 +272,7 @@ static const struct hy_glyph *hy_next_glyph(const struct hy_font *font, const ch
 static int hy_width(const struct hy_font *font, const char *text) {
     int width = 0;
     if (hy_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += hy_next_glyph(font, &text)->advance;
     return width;
 }
@@ -299,6 +300,7 @@ static int hy_text(const struct hy_font *font, int x, int y, const char *text,
         } else draw_text_limited(x, top, text, font->old_scale, colour, fits);
         return x + (int)length * 6 * font->old_scale;
     }
+    text = look_said(text);
     int cut = hy_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -333,11 +335,17 @@ static const char *hy_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (hy_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -640,7 +648,7 @@ static void hy_home(struct hy_plan *plan) {
     if (wide < dots) wide = dots;
     if (wide < 268) wide = 268;
     /* Room for the marks beside the bird. */
-    if (wide < 330 && menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) wide = 330;
+    if (wide < 330 && menu_marks & (MARK_SHOWN)) wide = 330;
     if (wide < below) wide = below;
     if (wide > HY_WIDEST) wide = HY_WIDEST;
     plan->width = wide;
@@ -752,8 +760,8 @@ static void hy_head(struct hy_plan *plan) {
         return;
     }
     int left = plan->left + 32, right = plan->left + plan->width - 24;
-    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 206 : 160) - left);
-    hy_status(right - (menu_marks & (MARK_WIFI | MARK_BLUETOOTH) ? 190 : 144), right, HY_TOP + 26, 256U);
+    (void)hy_text(&hy_big, left, HY_TOP + 30, name, HY_PAPER, plan->alpha, right - (menu_marks & (MARK_SHOWN) ? 206 : 160) - left);
+    hy_status(right - (menu_marks & (MARK_SHOWN) ? 190 : 144), right, HY_TOP + 26, 256U);
     if (shown)
         (void)hy_text(&hy_small, left, HY_TOP + 57, shown, HY_MUTED, plan->alpha,
                       plan->width - 120);
@@ -846,7 +854,7 @@ static void hy_choice(struct hy_plan *plan) {
     if (!draw) return;
     hy_place(plan);
     hy_head(plan);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = hy_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

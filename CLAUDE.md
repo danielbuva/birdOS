@@ -27,6 +27,7 @@ only what the task needs:
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
 | Long jobs behind the menu: update download, an app's own job | [BACKGROUND_JOBS](docs/BACKGROUND_JOBS.md) |
 | App kit: screen, buttons, lists, keyboard and QR code for our own apps | [apps/kit](apps/kit/README.md) |
+| Welcome on a new card: the screens and what opens it once (in no build) | [welcome](apps/welcome/README.md) |
 | TV: live channels over Wi-Fi from the owner's own lists, what decides how fast a channel opens | [tv](apps/tv/README.md) |
 | Clock, calendar, alarms and timer; calculator; the command line; the photo viewer; button shortcuts; game picture | [clock](apps/clock/README.md), [calculator](apps/calculator/README.md), [terminal](apps/terminal/README.md), [photos](apps/photos/README.md), [shortcuts](apps/shortcuts/README.md), [picture](apps/picture/README.md) |
 | Bezels, scanlines and LCD grid: the display plane, what it costs, checks | [PICTURE_FRAMES](docs/PICTURE_FRAMES.md) |
@@ -99,6 +100,7 @@ only what the task needs:
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
 | Bunting, Wagtail and Sparrow: a cover grid, a row and a console wall, each with a dock; the drawing is shared (`launcher/basics`) | [bunting](apps/bunting/README.md), [wagtail](apps/wagtail/README.md), [sparrow](apps/sparrow/README.md) |
+| Harrier, Osprey and Rook, classic frontends: consoles then games with covers and details (one program) | [harrier](apps/harrier/README.md), [osprey](apps/osprey/README.md), [rook](apps/rook/README.md) |
 | Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
 | Screen colors and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
@@ -120,6 +122,7 @@ only what the task needs:
 | Scraper: matching, the picture index, the files a frontend reads | [SCRAPER](docs/SCRAPER.md) |
 | A second SD card: its games, whose save it is, pulling it | [SECOND_CARD](docs/SECOND_CARD.md) |
 | Models of the start, saves, power, updates, emulators as parts, sound, music, Wi-Fi, background jobs, a game's life, playtime, charging, Home tiles, the Menu button, the converter, the loader, the split kernel, the order of the drivers, save states on a second card, filling a new card and the Vulkan driver's handover to the graphics chip, and `tools/model-marks.py`, which says when code they describe changed | [start](tools/start-model/README.md), [saves](tools/save-model/README.md), [power](tools/power-model/README.md), [updates](tools/update-model/README.md), [parts](tools/parts-model/README.md), [sound](tools/sound-model/README.md), [music](tools/music-model/README.md), [Wi-Fi](tools/wifi-model/README.md), [background jobs](tools/jobs-model/README.md), [a game's life](tools/game-model/README.md), [playtime](tools/playtime-model/README.md), [charging](tools/charging-model/README.md), [Home tiles](tools/home-model/README.md), [Menu button](tools/menu-button-model/README.md), [converter](tools/converter-model/README.md), [loader](tools/loader-model/README.md), [split kernel](tools/kernel-split/model), [drivers](tools/driver-model/README.md), [state backup](tools/backup-model/README.md), [first start](tools/grow-model/README.md), [graphics chip](tools/gpu-model/README.md) |
+| Every program that writes, renames or deletes a save, a list or the playtime | [SAVE_WRITERS](docs/SAVE_WRITERS.md) |
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
@@ -181,16 +184,17 @@ only what the task needs:
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Menu + X: the D-pad as the left stick, for games on a handheld without sticks | [DPAD_STICK](docs/DPAD_STICK.md) |
+| Tilt and turn games (WarioWare: Twisted!) with the left stick | [TILT](docs/TILT.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
 | A game shown row by row just ahead of the panel's light: what it gains, the rule that keeps a late row off the screen, the changed cores, a kit for a unit (study and lab, in no build) | [AHEAD_OF_LIGHT](docs/AHEAD_OF_LIGHT.md), [lab](tools/a53/ahead/README.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
 | What a bad file, update or network could do: fixed, open, accepted | [SECURITY](docs/SECURITY.md) |
 | Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
-| How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
-| The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
-| Nine faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
-| The first time a picture needs a new shader: less waiting in the driver (off) | [MESA_FIRST](docs/MESA_FIRST.md) |
+| How a picture gets from a program to the GPU, and the shorter way | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
+| The graphics driver built from counts of real drawing: numbers, new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
+| Nine faults of the graphics driver, repaired, with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
+| The first time a picture needs a new shader: less waiting in the driver | [MESA_FIRST](docs/MESA_FIRST.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |

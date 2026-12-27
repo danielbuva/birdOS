@@ -45,10 +45,20 @@
 #define TFRAME_MS 16U
 #define TERN_VSYNC 0x40044620UL
 
-#define TBG 0x0e1015U       /* between the columns */
-#define TPANEL 0x1b1e27U
-#define TINK 0xeef0f4U
-#define TSOFT 0x8b93a5U
+/* The theme the person chose (Settings > Appearance > Theme): 0 slate, 1 paper,
+ * 2 ember. Between the columns, a column, its words and its quieter words. */
+struct tern_look { u32 ground, panel, ink, soft; };
+static const struct tern_look tern_looks[] = {
+    {0x0e1015U, 0x1b1e27U, 0xeef0f4U, 0x8b93a5U},
+    {0xcfd3dcU, 0xfafbfdU, 0x171a22U, 0x666e80U},
+    {0x140d0aU, 0x261a14U, 0xf6ebdcU, 0xab9582U},
+};
+#define TSTAR (look_theme == 1U ? 0xb8860bU : 0xf5d24cU)
+#define TLOOK (tern_looks[look_theme < 3U ? look_theme : 0U])
+#define TBG TLOOK.ground /* between the columns */
+#define TPANEL TLOOK.panel
+#define TINK TLOOK.ink
+#define TSOFT TLOOK.soft
 
 struct tern_slot {
     u32 node, age;
@@ -117,7 +127,7 @@ static const struct tern_font tern_small = {xmb_small_glyphs, xmb_small_bits, XM
  * only its own letters know. */
 static int tern_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -149,6 +159,7 @@ static const struct xmb_glyph *tern_next_glyph(const struct tern_font *font, con
 static int tern_width(const struct tern_font *font, const char *text) {
     int width = 0;
     if (tern_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += tern_next_glyph(font, &text)->advance;
     return width;
 }
@@ -480,6 +491,7 @@ static int tern_text(const struct tern_font *font, int x, int y, const char *tex
                               y - 13 * font->old_scale / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = tern_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -658,7 +670,15 @@ static int look_press(u32 code, int *redraw) {
 
 /* ---- columns ---- */
 
+static u32 tern_bright_hue(u32 node);
+
+/* On paper a root's color is deeper, so it can be read. */
 static u32 tern_hue(u32 node) {
+    u32 hue = tern_bright_hue(node);
+    return look_theme == 1U ? tern_mix(hue, 0x000000U, 80U) : hue;
+}
+
+static u32 tern_bright_hue(u32 node) {
     static const struct { u8 node; u32 hue; } hues[] = {
         {MENU_NODE_PLAY, 0x8fd46aU},   {MENU_NODE_LISTEN, 0xf5a54aU},
         {MENU_NODE_READ, 0xe0bd5eU},   {MENU_NODE_WATCH, 0x6ab4f5U},
@@ -849,7 +869,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
             limit = at - 12 - x;
         }
         end = tern_text(&tern_mid, x, y, name, ink, limit - (star ? 24 : 0));
-        if (star) tern_icon(end + 14, y, XI_STAR, 16, 0xf5d24cU);
+        if (star) tern_icon(end + 14, y, XI_STAR, 16, TSTAR);
     }
     {
         const char *note = live ? selected_note() : 0, *system = 0;
@@ -949,7 +969,7 @@ static void tern_add(u32 hue) {
 
 static void tern_choices(u32 hue) {
     int left = TSPINE + 16, right = TCOL_W - TSPINE - 16;
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = tern_title(row ? choices_power_text() : choices_core_text(),
                                        words, sizeof(words));
@@ -1167,11 +1187,11 @@ static void tern_draw_foot(u32 level) {
         char title[48];
         const char *head = tern_title(menu_word[pending_replacement == PENDING_REPLACEMENT_CONFIRM
                                                     ? WORD_REPLACE : WORD_QUEUED], title, sizeof(title));
-        int end = tern_text(&tern_small, left, 18, head, 0xf5d24cU, 110);
+        int end = tern_text(&tern_small, left, 18, head, TSTAR, 110);
         (void)tern_text(&tern_small, end + 8, 18, pending_launch_name(&pending_launch), TINK,
                         x - end - 8);
     } else if (x > left + 72) {
-        tern_bird(left, 4, 0xdfe4eeU);
+        tern_bird(left, 4, TINK);
     }
 }
 
@@ -1389,6 +1409,9 @@ static int tern_moving(void) {
 /* After anything changed. 0: this framebuffer is not the handheld's, and the
  * plain menu draws itself. */
 static int look_frame(void) {
+    static u32 of;
+    if (of != look_theme) tern_forget(); /* every column is drawn anew */
+    of = look_theme;
     if (!look_screen()) return 0;
     tern_settle();
     tern_read_clock();

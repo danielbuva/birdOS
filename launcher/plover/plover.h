@@ -12,8 +12,13 @@
 #define INK_OWN_FOOT
 #define LK_MS 170U
 #define LK_RADIUS 12
+#define LK_IDLE /* covers are read one at a time, when no press waits */
 #include "../flock/kit.h"
 #include "assets.generated.h"
+#define CV_W 156
+#define CV_H 152
+#define CV_SLOTS 9U
+#include "../flock/covers.h"
 
 #define PL_CX (FW / 2)
 #define PL_CY 690
@@ -160,6 +165,70 @@ static void pl_sign(const struct pl_stand *s, int y, u32 icon) {
     pl_dot(s, 0, y, 17, PL_CREAM);
     pl_at(s, 0, y, at);
     ink_icon((at[0] + 8) / 16, (at[1] + 8) / 16, icon, 25 * s->size / 256, PL_NIGHT);
+}
+
+/* A game's place: its cover on a board, on two posts, leaning with the world.
+ * `lit` lights the board's edge when it is the chosen one. */
+static void pl_board(const struct pl_stand *s, const struct cv_cover *art, u32 row, u32 lit) {
+    u32 hue = fk_hue(row, pl_hues, 9U);
+    static const signed short shadow[8][2] = {{-40, 2}, {-22, -3}, {30, -3}, {58, 2},
+                                              {52, 9},  {26, 12},  {-22, 12}, {-38, 8}};
+    pl_shape(s, shadow, 8, PL_NIGHT, 60U);
+    /* The cover in the board's own measure: 84 by 82 at the most, clear of the
+     * words above. */
+    int w = art && art->w ? art->w : 3, h = art && art->w ? art->h : 4;
+    int bw = 84, bh = h * 84 / w;
+    if (bh > 82) bh = 82, bw = w * 82 / h;
+    int low = -20, top = low - bh;
+    pl_rect(s, -26, low, -18, 4, 0x8a5c3cU);
+    pl_rect(s, 18, low, 26, 4, 0x6b4330U);
+    pl_rect(s, -bw / 2 - 6, top - 6, bw / 2 + 6, low + 6,
+            ink_mix(pl_dark(hue), PL_CREAM, lit > 256U ? 256U : lit));
+    pl_rect(s, -bw / 2 - 2, top - 2, bw / 2 + 2, low + 2, hue);
+    if (!art || !art->w) return; /* a bare board until its cover is read */
+    /* The cover turned and sized with the board: each screen pixel looked up
+     * in the board's own directions. */
+    int corner[4][2];
+    pl_at(s, -bw / 2, top, corner[0]);
+    pl_at(s, bw / 2, top, corner[1]);
+    pl_at(s, bw / 2, low, corner[2]);
+    pl_at(s, -bw / 2, low, corner[3]);
+    int x0 = corner[0][0], x1 = x0, y0 = corner[0][1], y1 = y0;
+    for (int i = 1; i < 4; i++) {
+        if (corner[i][0] < x0) x0 = corner[i][0];
+        if (corner[i][0] > x1) x1 = corner[i][0];
+        if (corner[i][1] < y0) y0 = corner[i][1];
+        if (corner[i][1] > y1) y1 = corner[i][1];
+    }
+    x0 >>= 4, y0 >>= 4, x1 = (x1 >> 4) + 1, y1 = (y1 >> 4) + 1;
+    if (x0 < 0) x0 = 0;
+    if (y0 < ink_top) y0 = ink_top;
+    if (x1 > ink_w) x1 = ink_w;
+    if (y1 > ink_end) y1 = ink_end;
+    /* The board on screen, in 16ths: its width and height. */
+    int sw = bw * s->size / 16, sh = bh * s->size / 16;
+    if (sw < 16 || sh < 16) return;
+    int ox = corner[0][0], oy = corner[0][1];
+    long du = ((long)art->w << 16) / sw, dv = ((long)art->h << 16) / sh;
+    for (int y = y0; y < y1; y++) {
+        u32 *out = ink_to + y * ink_w;
+        long px = x0 * 16 + 8 - ox, py = y * 16 + 8 - oy;
+        long u = (px * s->cos + py * s->sin) >> 15, v = (py * s->cos - px * s->sin) >> 15;
+        for (int x = x0; x < x1; x++, u = ((px += 16) * s->cos + py * s->sin) >> 15,
+                 v = (py * s->cos - px * s->sin) >> 15) {
+            if (u < 0 || v < 0 || u >= sw || v >= sh) continue;
+            long fu = u * du - 32768, fv = v * dv - 32768;
+            if (fu < 0) fu = 0;
+            if (fv < 0) fv = 0;
+            int ax = (int)(fu >> 16), ay = (int)(fv >> 16);
+            int bx = ax + 1 < art->w ? ax + 1 : ax, by = ay + 1 < art->h ? ay + 1 : ay;
+            u32 right = (u32)(fu >> 8) & 255U, down = (u32)(fv >> 8) & 255U;
+            out[x] = 0xff000000U |
+                     ink_mix(ink_mix(art->pixel[ay * CV_W + ax], art->pixel[ay * CV_W + bx], right),
+                             ink_mix(art->pixel[by * CV_W + ax], art->pixel[by * CV_W + bx], right),
+                             down);
+        }
+    }
 }
 
 /* A house, a tower, a tree or a hall by the row. The light comes from the left:
@@ -349,6 +418,15 @@ static void pl_places(const struct fk *s) {
         int far = moved < 0 ? -moved : moved;
         at.size = 244 + (far < 256 ? (256 - far) * 116 / 256 : 0);
         u32 lit = far < 256 ? (u32)(256 - far) : 0U;
+        u32 item = item_on_row((u32)i);
+        if (item < ITEM_MEDIA && pictures_installed) {
+            const struct cv_cover *art = cv_get(item);
+            if (!art || art->w) {
+                at.size = at.size * 9 / 8;
+                pl_board(&at, art, (u32)i, lit);
+                continue;
+            }
+        }
         pl_place(&at, (u32)i, row.icon, lit, s->t);
     }
 }
@@ -365,6 +443,7 @@ static void lk_draw(const struct fk *s) {
     struct fk_game game;
     pl_world();
     pl_ground((int)s->sel * PL_STEP - s->off * PL_STEP / 256);
+    if (s->count) (void)cv_get(item_on_row(s->sel)); /* its cover first */
     pl_places(s);
     int right = ink_status(FW - 16, 24, PL_WHITE);
     const char *title = s->home ? ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words))
@@ -377,7 +456,9 @@ static void lk_draw(const struct fk *s) {
         ink_box(28, 52, FW - 20, 224, 16, 0x6c3f66U);
         ink_box(24, 46, FW - 24, 218, 14, 0x7c5c8cU);
         ink_box(27, 49, FW - 27, 215, 12, 0x1d1a3cU);
-        int shown = fk_art(36, 56, 156, 152);
+        const struct cv_cover *art = cv_get(item_on_row(s->sel));
+        int shown = art && art->w;
+        if (shown) cv_put(art, 36 + 78 - art->w / 2, 132 - art->h / 2);
         int x = shown ? 212 : 44, room = FW - 44 - x;
         (void)ink_text(&plover_title, x, 84, row.name, PL_WHITE, room);
         join_facts(line, sizeof(line), game.system, ", ", game.year);
@@ -389,7 +470,9 @@ static void lk_draw(const struct fk *s) {
                            0xcfe3ffU, room);
     } else {
         (void)fk_text_c(&plover_big, FW / 2, 76, row.name, PL_WHITE, FW - 60);
-        if (row.value[0]) {
+        if (fk_game(&game)) { /* a game on Home: its console under its name */
+            (void)fk_text_c(&plover_note, FW / 2, 114, game.system, PL_WARM, FW - 60);
+        } else if (row.value[0]) {
             (void)fk_text_c(&plover_title, FW / 2, 122, row.value, PL_WARM, FW - 60);
         } else {
             u32 n = fk_behind(s->sel, behind, 9U), length = 0U;

@@ -70,8 +70,9 @@ static void send_rows(const struct menu_host *m, const struct bird_menu *menu) {
     }
     menu_row(m, "save", "SAVE STATE", slot, "k<", there ? old : "THIS SLOT IS EMPTY");
     menu_row(m, "load", "LOAD STATE", slot, there ? "k<" : "k<x", there ? note : "NOTHING SAVED HERE");
-    menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
   }
+  if (menu->fast >= 0) menu_row(m, "fast", "FAST FORWARD", menu->fast ? "ON" : "OFF", "k", menu->fast_note);
+  if (menu->states) menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
   menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS");
   menu_send(m, "go");
 }
@@ -110,6 +111,9 @@ bool bird_host_menu(struct bird_menu *menu, char picked[16]) {
       send_rows(&m, menu);
     } else if (!strcmp(text, "pick")) {
       snprintf(picked, 16, "%s", id);
+      break;
+    } else if (!strcmp(text, "quit")) {
+      strcpy(picked, "quit");
       break;
     }
   }

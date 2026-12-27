@@ -148,6 +148,34 @@ note stays wrong until somebody asks, or until the start's `fsck.fat` corrects i
 **A's card is slower than a new one here.** The check of BIRD reads each folder by itself, about 0.42 ms. A has 31 folders there: 4 of build 18, 4 of 17, 3 of the
 trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), about 7 ms.
 
+## A large file in many pieces
+
+**Found on 2026-12-26. The way chosen is the updater's: it is to give SYSTEM one free place itself, as it does for the kernel file on BIRD. That also helps with an update installed under an older kernel.
+Two kernel patches are written and stay off (`chain_ahead` and `one_piece` in [kernel.sh](../tools/system/kernel.sh)): don't turn them on beside it without a card that needs them. A file in one piece is opened as before with either.**
+exFAT needs no list for a file in one piece. For one in several pieces it keeps a chain in its table, with an entry for each 128 KB, and Linux walks it one 512-byte block at a time and
+waits for each. squashfs has its tables at the end of the file, so attaching SYSTEM goes through the whole chain. The last 4 KB of three such files on A's card, read with nothing in memory:
+
+| SYSTEM of | Pieces | Blocks with its chain | Reads | Time |
+| --- | ---: | ---: | ---: | ---: |
+| Build 20, and 23 as the updater wrote it | 1 | none | 1 | 0.4 to 0.6 ms |
+| Build 18 | 5 | 21 | 22 | 6.5 to 6.8 ms |
+| A copy of 23 made for a trial, 444 MB | 156 | 59 | 60 | 16.3 to 17.2 ms |
+
+Which one a card gets is luck. After a start Linux gives a new file the first free places of the card, so an update fills the holes that deleted games left, and that then costs time at every start until the next one.
+A SYSTEM of 148 MB in the holes that the copy had filled would lie in 63 pieces, about 4 ms (worked out, not measured).
+
+- **[exfat-chain-ahead.patch](../tools/system/exfat-chain-ahead.patch)** asks for the blocks the walk still needs together: 4 KB after a jump, twice as much each time the chain runs on, 64 KB at most.
+  Played with the places of the 156 pieces it needs 7 reads instead of 59, about 3.5 ms (an estimate).
+- **[exfat-one-piece.patch](../tools/system/exfat-one-piece.patch)** looks for room for the whole file when its length is given at once, as the updater does for SYSTEM. Linux begins at the next free place and fills every
+  hole behind it. Without room for all of it the file begins in the largest free place. Files that grow while they are written, saves among them, are placed as before.
+  It counts from the first update that is installed with it, and until then a card keeps the pieces it has.
+
+Neither changes what is written, only where a new file begins. [check-exfat-pieces.py](../tools/cloud/check-exfat-pieces.py) has both kernels do the same work, with clusters of 512 bytes to 128 KB (guest, 24 rounds each): with the read-ahead alone both volumes end
+the same byte for byte but for times, files in hundreds of pieces are read right with a third fewer to six times fewer reads, and with a damaged table both give the same bytes and the same errors.
+With the second patch a file whose length is given at once lies in one piece whenever the volume has a free place that long, and holds what is written also when it has none, down to the last free cluster.
+With both patches the [append check](../tools/cloud/README.md#exfat-append-check) (11,000 power cuts) and the replace check (14,900) lose no save, and a complete emulated start to applications ready gives the same
+names, numbers and values. No handheld has run either.
+
 ## All three together, on A
 
 The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-without-orphan_file) (`closed_list`) in one kernel, against the same kernel without them.

@@ -241,7 +241,7 @@ static const struct xmb_font xmb_small = {xmb_small_glyphs, xmb_small_bits, XMB_
  * only its own letters know. */
 static int xmb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -273,6 +273,7 @@ static const struct xmb_glyph *xmb_next_glyph(const struct xmb_font *font, const
 static int xmb_width(const struct xmb_font *font, const char *text) {
     int width = 0;
     if (xmb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += xmb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -292,6 +293,7 @@ static int xmb_text(const struct xmb_font *font, int x, int y, const char *text,
         draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone, fits);
         return x + xmb_width(font, text);
     }
+    text = look_said(text);
     cut = !from && xmb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -319,11 +321,17 @@ static const char *xmb_case(const char *label, char *out, u32 size, int sentence
     u32 length = 0U;
     int first = 1;
     if (xmb_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -467,7 +475,9 @@ static struct xmb_date xmb_now(void) {
 }
 
 /* One colour for each month, darker at night. Our own choice of tones near the
- * ones a person remembers: silver, gold, green, pink and so on. */
+ * ones a person remembers: silver, gold, green, pink and so on. That is the
+ * first theme; the other two keep one color all year (Settings > Appearance >
+ * Theme): 1 black, 2 wine. */
 static void xmb_background(const struct xmb_date *now) {
     static const u32 month_tone[12] = {
         0x8c96a4, 0xb89a1c, 0x5c9a1e, 0xc4607e, 0x1a7a2a, 0x7a52ac,
@@ -478,12 +488,14 @@ static void xmb_background(const struct xmb_date *now) {
         256, 256, 252, 244, 230, 205, 170, 140, 120, 108, 98, 92,
     };
     u32 tone, top, bottom;
-    if (now->month == xmb_month && now->hour == xmb_hour) return;
-    xmb_month = now->month;
+    if (look_theme * 100U + now->month == xmb_month && now->hour == xmb_hour) return;
+    xmb_month = look_theme * 100U + now->month;
     xmb_hour = now->hour;
     tone = xmb_mix(0U, month_tone[(now->month - 1U) % 12U], hour_light[now->hour % 24U]);
     top = xmb_mix(tone, 0U, 150U);
     bottom = xmb_mix(tone, 0xffffffU, 18U);
+    if (look_theme == 1U) top = 0x000000U, bottom = 0x23262eU;
+    else if (look_theme == 2U) top = 0x17040cU, bottom = 0x8c1f46U;
     for (int y = 0; y < XH; y++) xmb_colors[y] = xmb_mix(top, bottom, (u32)y * 256U / XH);
 }
 
@@ -1098,7 +1110,7 @@ static void xmb_choices(void) {
     int width = xmb_width(&xmb_mid, name);
     if (width > 300) width = 300;
     (void)xmb_text(&xmb_mid, XCAT_X - width / 2, XSEL_Y + 24, name, 230U, 304, 0);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = xmb_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

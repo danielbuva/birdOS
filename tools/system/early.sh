@@ -137,6 +137,15 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
+# The reads of that check and of both mounts, asked for while /init still gets ready. A hint: /init
+# starts it when it is there, and nothing depends on it. On A applications 50 ms sooner
+# and the menu no later (docs/APPS_READY_PATH.md, 12).
+early_ahead=1
+if [ "$early_ahead" = 1 ]; then
+    "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+        -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
+        /recipe/early-ahead.c -o usr/sbin/bird-ahead
+fi
 # SYSTEM's folder lists in one read instead of about 30. Off until A has shown
 # what it gives: early_tables=1 here, and a call after the data mount in post-flash.sh.
 early_tables=0

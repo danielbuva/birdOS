@@ -357,7 +357,7 @@ static void pp_rect(int x, int y, int w, int h, u32 tone) {
  * another language's codes. */
 static void pp_words(int x, int y, const char *text, u32 tone, int limit, int large) {
     for (const char *c = text; *c; c++)
-        if (language_byte(*c)) {
+        if (language_byte(*c) || look_marked(text)) {
             volatile u8 *display = fb;
             fb = (volatile u8 *)pp_full;
             draw_text_limited(x, y - 20, text, 3, tone, (u32)(limit / 18));
@@ -365,6 +365,28 @@ static void pp_words(int x, int y, const char *text, u32 tone, int limit, int la
             return;
         }
     (void)rd_text(pp_full, large ? &pipit_big : &pipit_text, x, y, text, tone, limit);
+}
+
+/* How wide pp_words draws a text: the menu's own letters are all one width. */
+static int pp_wide(const char *text) {
+    for (const char *c = text; *c; c++)
+        if (language_byte(*c) || look_marked(text)) return (int)string_length(text) * 18;
+    return rd_width(&pipit_text, text);
+}
+
+/* A note under the list, on one line or broken between words onto two. */
+static void pp_note(const char *note) {
+    char head[31];
+    u32 cut = 30U;
+    if (pp_wide(note) <= 540) {
+        pp_words(88, 410, note, 0x801830, 540, 0);
+        return;
+    }
+    while (cut > 12U && note[cut] != ' ') cut--;
+    for (u32 i = 0U; i < cut; i++) head[i] = note[i];
+    head[cut] = 0;
+    pp_words(88, 386, head, 0x801830, 540, 0);
+    pp_words(88, 410, note + cut + (note[cut] == ' '), 0x801830, 540, 0);
 }
 
 /* The shop's card: what is looked at, and what the buttons do. */
@@ -713,19 +735,23 @@ static void pp_draw_card(void) {
                      lit ? 0xffffff : 0x201810, wide ? 88 : 32, 0);
         }
     } else {
-        u32 first = sel >= PP_ROWS ? sel - PP_ROWS + 1U : 0U;
+        const char *note = pending_replacement == PENDING_REPLACEMENT_CONFIRM ? 0
+                           : pending_launch.kind != PENDING_LAUNCH_NONE ? pending_launch_name(&pending_launch)
+                                                                        : selected_note();
+        /* A note under the list takes rows from it: one, or two for a long one. */
+        u32 long_note = note && pp_wide(note) > 540;
+        u32 rows = PP_ROWS - (note ? 1U + long_note : 0U);
+        u32 first = sel >= rows ? sel - rows + 1U : 0U;
         pp_card(pp_place());
         if (!count) pp_words(98, 123, menu_word[WORD_LOADING], 0x5a4a30, 520, 0);
-        for (u32 i = first; i < count && i < first + PP_ROWS; i++) {
+        for (u32 i = first; i < count && i < first + rows; i++) {
             const char *value, *name = pp_value(item_on_row(i), words, sizeof(words), &value);
             pp_line(i - first, name, value, i == sel, 0);
         }
         if (pending_replacement == PENDING_REPLACEMENT_CONFIRM)
             pp_hint_line("A  Replace      B  Keep");
         else {
-            const char *note = pending_launch.kind != PENDING_LAUNCH_NONE ? pending_launch_name(&pending_launch)
-                                                                          : selected_note();
-            if (note) pp_words(88, 410, note, 0x801830, 540, 0);
+            if (note) pp_note(note);
             pp_hint_line("A  Choose      B  Back");
         }
     }

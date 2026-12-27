@@ -33,7 +33,9 @@ def fail(fn, reason):
 # A row of the menu that needs an optional part names it, or it is a dead row
 # on a card without that part.
 menu = [line.split("\t") for line in (ROOT/"launcher/menu.tsv").read_text().splitlines()]
-named = {row[3]: row[4] for row in menu if len(row) > 4 and row[2] == "open" and row[4]}
+# "own:" names a file the row waits for, not a part.
+named = {row[3]: row[4] for row in menu
+         if len(row) > 4 and row[2] == "open" and row[4] and not row[4].startswith("own:")}
 assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "wifi": "wifi",
                  "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()

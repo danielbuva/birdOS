@@ -262,6 +262,7 @@ static const struct xmb_glyph *dp_glyph(const struct dp_font *font, char c) {
 }
 
 static int dp_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -592,7 +593,7 @@ static void dp_list(u32 root, u32 tile, int level) {
     const char *place = view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : dp_place(root);
     const char *note;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         count = search_count;

@@ -17,6 +17,7 @@
 #define FOOT_DISC 0xb08d57U
 #define FOOT_LETTER 0x24180fU
 #define FOOT_TEXT 0xf0e4ccU
+#define LK_IDLE /* covers are read one at a time, when no press waits */
 #include "../flock/kit.h"
 #include "../flock/finish.h"
 #include "assets.generated.h"
@@ -85,19 +86,55 @@ static void he_sign(int x, int y, u32 row) {
     }
 }
 
-/* A cream card with a name on it, under a frame. */
+/* The rows in view and one more each way. */
+#define CV_W 198
+#define CV_H 222
+#define CV_SLOTS 7U
+#include "../flock/covers.h"
+
+/* One row's work, framed, its foot on the line `low`: the game's cover, the
+ * frame cut to its shape; a bare canvas while the cover is being read; the
+ * museum's own work for a row that has none. */
+static void he_work(int x, int low, u32 row) {
+    u32 item = item_on_row(row);
+    const struct cv_cover *art = cv_get(item);
+    if (art && art->w) {
+        int w = art->w, h = art->h, left = x - w / 2, top = low - 9 - h;
+        he_frame(left - 9, top - 9, w + 18, h + 18, INK_PAPER);
+        cv_put(art, left, top);
+        return;
+    }
+    he_frame(x - 102, low - 198, 204, 198, INK_PAPER);
+    if (item >= ITEM_MEDIA || art || !pictures_installed) he_sign(x, low - 99, row);
+}
+
+/* A cream card with a name on it, under a frame: over two lines if one is not
+ * enough. */
 static void he_plate(int cx, const char *title, int limit) {
     char name[96];
     u32 n = 0U;
     for (; title[n] && n + 1U < sizeof(name); n++)
-        name[n] = title[n] >= 'a' && title[n] <= 'z' ? (char)(title[n] - 32) : title[n];
+        name[n] = title[n] >= 'a' && title[n] <= 'z' ? (char)(title[n] - 32)
+                  /* the capital of a marked letter, in UTF-8 */
+                  : n && (u8)title[n - 1U] == 0xc3U && (u8)title[n] >= 0xa0U
+                      ? (char)((u8)title[n] - 32U) : title[n];
     name[n] = 0;
     int width = ink_width(&heron_text, name) + 28;
+    u32 cut = cv_break(&heron_text, name, limit - 28);
+    const char *second = 0;
+    if (cut) {
+        name[cut] = 0, second = name + cut + 1U;
+        width = ink_width(&heron_text, name);
+        if (ink_width(&heron_text, second) > width) width = ink_width(&heron_text, second);
+        width += 28;
+    }
     if (width < 132) width = 132;
     if (width > limit) width = limit;
-    fn_shadow(cx - width / 2, 282, cx + width / 2, 324, 4, 7, 100U);
-    ink_fill(cx - width / 2, 282, cx + width / 2, 324, INK_PAPER, 256U);
-    (void)fk_text_c(&heron_text, cx, 303, name, 0x222222U, width - 16);
+    int low = second ? 340 : 318;
+    fn_shadow(cx - width / 2, 278, cx + width / 2, low, 4, 7, 100U);
+    ink_fill(cx - width / 2, 278, cx + width / 2, low, INK_PAPER, 256U);
+    (void)fk_text_c(&heron_text, cx, 298, name, 0x222222U, width - 16);
+    if (second) (void)fk_text_c(&heron_text, cx, 322, second, 0x222222U, width - 16);
 }
 
 static void he_home(const struct fk *s) {
@@ -105,6 +142,8 @@ static void he_home(const struct fk *s) {
     he_room(cx);
     he_boards(-s->off * 450 / 256 % 90, 0);
     if (!s->count) return;
+    u32 chosen = item_on_row(s->sel); /* its cover first */
+    (void)cv_get(chosen);
     for (int k = -2; k <= 2; k++) {
         struct fk_row row;
         int i = (int)s->sel + k, n = (int)s->count;
@@ -112,11 +151,25 @@ static void he_home(const struct fk *s) {
         if (n < 3 && (k < 0 || k >= n)) continue;
         int x = cx + k * gap - s->off * gap / 256;
         if (x < -130 || x > FW + 130 || !fk_row((u32)i, &row)) continue;
-        he_frame(x - 102, 84, 204, 180, INK_PAPER);
-        he_sign(x, 174, (u32)i);
-        he_plate(x, row.name, 210);
+        he_work(x, 264, (u32)i);
+        he_plate(x, row.name, 270);
     }
-    /* What is inside the chosen one, written on the floor. */
+    /* Under a game, what is known of it; under anything else, what is inside. */
+    struct fk_game game;
+    if (chosen < ITEM_MEDIA && fk_game(&game)) {
+        char line[128], words[64];
+        u32 m = 0U;
+        const char *part[4] = {game.system, game.year, game.maker, game.genre};
+        for (u32 i = 0U; i < 4U; i++) {
+            if (!part[i][0]) continue;
+            for (const char *w = m ? "   " : ""; *w && m + 1U < sizeof(line); w++) line[m++] = *w;
+            const char *word = i == 3U ? ink_note(part[i], words, sizeof(words)) : part[i];
+            while (*word && m + 1U < sizeof(line)) line[m++] = *word++;
+        }
+        line[m] = 0;
+        (void)fk_text_c(&heron_note, FW / 2, 408, line, 0xf3e7cfU, FW - 24);
+        return;
+    }
     char behind[8][48];
     u32 n = fk_behind(s->sel, behind, 8U), shown = 0U;
     const struct ink_font *font = &heron_text;
@@ -139,15 +192,27 @@ static void he_placard(const struct fk *s, int x0, int w, const struct fk_row *r
     int x = x0 + 18, limit = w - 30;
     fn_shadow(x0, 90, x0 + w, 324, 7, 12, 120U);
     ink_fill(x0, 90, x0 + w, 324, INK_PAPER, 256U);
-    (void)ink_text(ink_width(&heron_title, row->name) > limit ? &heron_text : &heron_title, x, 121,
-                   row->name, 0x222222U, limit);
+    /* The name whole: large if it fits, else smaller, over two lines if need be. */
+    int low = 0; /* how far the second line pushes the rest down */
+    if (ink_width(&heron_title, row->name) <= limit) {
+        (void)ink_text(&heron_title, x, 121, row->name, 0x222222U, limit);
+    } else {
+        char name[96];
+        u32 n = 0U;
+        for (; row->name[n] && n + 1U < sizeof(name); n++) name[n] = row->name[n];
+        name[n] = 0;
+        u32 cut = cv_break(&heron_text, name, limit);
+        if (cut) name[cut] = 0, low = 24;
+        (void)ink_text(&heron_text, x, 118, name, 0x222222U, limit);
+        if (cut) (void)ink_text(&heron_text, x, 118 + low, name + cut + 1U, 0x222222U, limit);
+    }
     if (fk_game(&game)) {
         char line[64];
-        (void)ink_text(&heron_note, x, 160,
+        (void)ink_text(&heron_note, x, 160 + low,
                        join_facts(line, sizeof(line), game.system, ", ", game.year), 0x444444U, limit);
-        ink_fill(x, 182, x + 72, 184, HE_GILT, 256U);
+        ink_fill(x, 182 + low, x + 72, 184 + low, HE_GILT, 256U);
         const char *rest[3] = {game.genre, game.players, game.maker};
-        int y = 208;
+        int y = 208 + low;
         for (u32 i = 0U; i < 3U; i++)
             if (rest[i][0]) {
                 (void)ink_text(&heron_note, x, y, i == 1U ? ink_note(rest[i], words, sizeof(words))
@@ -156,13 +221,13 @@ static void he_placard(const struct fk *s, int x0, int w, const struct fk_row *r
             }
         if (game.favorite) ink_icon(x0 + w - 24, 304, XI_STAR, 24, HE_GOLD);
     } else {
-        ink_fill(x, 147, x + 72, 149, HE_GILT, 256U);
+        ink_fill(x, 147 + low, x + 72, 149 + low, HE_GILT, 256U);
         if (row->value[0]) {
-            (void)ink_text(&heron_text, x, 180, row->value, INK_HUE, limit);
+            (void)ink_text(&heron_text, x, 180 + low, row->value, INK_HUE, limit);
         } else {
             u32 n = fk_behind(s->sel, behind, 9U);
             for (u32 i = 0U; i < n && i < 5U; i++)
-                (void)ink_text(&heron_note, x, 176 + (int)i * 30, behind[i], 0x444444U, limit);
+                (void)ink_text(&heron_note, x, 176 + low + (int)i * 30, behind[i], 0x444444U, limit);
         }
     }
 }
@@ -173,6 +238,7 @@ static void he_list(const struct fk *s) {
     he_room(cx);
     he_boards(-s->off * 450 / 256 % 90, 0);
     if (!s->count) return;
+    (void)cv_get(item_on_row(s->sel));
     for (int k = -2; k <= 3; k++) {
         struct fk_row row;
         int i = (int)s->sel + k;
@@ -181,11 +247,7 @@ static void he_list(const struct fk *s) {
         int d = k * 256 - s->off;
         int x = cx + d * (d > 0 ? 354 + 120 * (d < 256 ? d : 256) / 256 : 354) / 256;
         if (x < -140 || x > FW + 140 || !fk_row((u32)i, &row)) continue;
-        he_frame(x - 132, 54, 264, 288, HE_GILT);
-        /* The chosen game's own picture; any other row shows the museum's work. */
-        if (i == (int)s->sel && ink_picture_shown() && fk_art(x - 111, 75, 222, 246)) continue;
-        ink_fill(x - 111, 75, x + 111, 321, INK_PAPER, 256U);
-        he_sign(x, 198, (u32)i);
+        he_work(x, 318, (u32)i);
     }
     int x0 = FW * 408 / 720;
     if (fk_row(s->sel, &chosen)) he_placard(s, x0, FW - x0 - 24, &chosen);

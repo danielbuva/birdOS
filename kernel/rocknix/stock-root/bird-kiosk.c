@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // birdOS kiosk compositor for the fixed RG34XX-SP panel.
 //
-// Replaces Sway for providers that need a Wayland (or X11) display server:
+// Replaces Sway for providers that need a Wayland display server:
 // standalone emulators, MPV, PortMaster and native ports. It shows exactly one
-// fullscreen application on DSI-1, forwards keyboards, starts Xwayland only
-// when an X11 client connects, and draws Bird's volume/brightness message
-// itself. There is no configuration file, IPC protocol, bar, cursor, or
-// window management. RetroArch does not use this: it drives KMS directly.
+// fullscreen application on DSI-1, forwards keyboards, and draws Bird's
+// volume/brightness message itself. There is no X server, configuration
+// file, IPC protocol, bar, cursor, or window management. RetroArch does not use this: it drives KMS directly.
 //
 // Readiness: the compositor creates READY_PATH only after the DRM output is
 // committed and the Wayland socket is listening. The content runner removes
@@ -59,7 +58,6 @@
 #include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
-#include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
 #define MENU_HOST
@@ -101,7 +99,6 @@ struct kiosk {
 	struct wlr_scene_tree *app_layer;
 	struct wlr_scene_tree *osd_layer;
 	struct wlr_xdg_shell *xdg_shell;
-	struct wlr_xwayland *xwayland;
 	struct wlr_seat *seat;
 	struct wlr_output *panel;
 	int width;
@@ -117,8 +114,6 @@ struct kiosk {
 	struct wl_listener new_input;
 	struct wl_listener new_toplevel;
 	struct wl_listener new_popup;
-	struct wl_listener xwayland_ready;
-	struct wl_listener new_xwayland_surface;
 
 	struct wl_event_source *keyboards_timer;
 	bool window;	/* one has opened */
@@ -183,20 +178,6 @@ struct kiosk_popup {
 	struct wlr_xdg_popup *popup;
 	struct wl_listener commit;
 	struct wl_listener destroy;
-};
-
-struct kiosk_xsurface {
-	struct kiosk *kiosk;
-	struct wlr_xwayland_surface *xsurface;
-	struct wlr_scene_tree *tree;
-	struct wl_listener associate;
-	struct wl_listener dissociate;
-	struct wl_listener map;
-	struct wl_listener unmap;
-	struct wl_listener request_configure;
-	struct wl_listener request_fullscreen;
-	struct wl_listener destroy;
-	bool mapped_listeners;
 };
 
 /* From libinput.h, wlr/backend/libinput.h and wlr/backend/drm.h, which this file's own sysroot lacks. */
@@ -316,7 +297,7 @@ static int left_frame(void *data) {
 /* "LEAVE": asked again later, it says how many pictures the game has drawn since. */
 static void leave(struct kiosk *kiosk, const struct sockaddr_un *from, socklen_t length) {
 	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) ||
-			strcmp(kiosk->game_kind, "port") ||
+			(strcmp(kiosk->game_kind, "port") && strcmp(kiosk->game_kind, "psp")) ||
 			(wlr_output_is_drm(kiosk->panel) &&
 			(!kiosk->before || !kiosk->before->buffer_id)))
 		return;
@@ -671,127 +652,6 @@ static void new_popup(struct wl_listener *listener, void *data) {
 	wl_signal_add(&xdg_popup->events.destroy, &popup->destroy);
 }
 
-/* ---- Xwayland (lazy) ------------------------------------------------- */
-
-static void xsurface_fill(struct kiosk_xsurface *view) {
-	struct wlr_xwayland_surface *xs = view->xsurface;
-	if (xs->override_redirect)
-		return;
-	wlr_xwayland_surface_configure(xs, 0, 0, view->kiosk->width,
-		view->kiosk->height);
-	wlr_xwayland_surface_set_fullscreen(xs, true);
-}
-
-static void xsurface_map(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk_xsurface *view = wl_container_of(listener, view, map);
-	struct wlr_xwayland_surface *xs = view->xsurface;
-	view->tree = wlr_scene_tree_create(view->kiosk->app_layer);
-	if (!view->tree)
-		return;
-	wlr_scene_surface_create(view->tree, xs->surface);
-	if (xs->override_redirect) {
-		wlr_scene_node_set_position(&view->tree->node, xs->x, xs->y);
-		return;
-	}
-	xsurface_fill(view);
-	wlr_scene_node_raise_to_top(&view->tree->node);
-	wlr_xwayland_surface_activate(xs, true);
-	focus_surface(view->kiosk, xs->surface);
-}
-
-static void xsurface_unmap(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk_xsurface *view = wl_container_of(listener, view, unmap);
-	if (view->tree) {
-		wlr_scene_node_destroy(&view->tree->node);
-		view->tree = NULL;
-	}
-}
-
-static void xsurface_associate(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk_xsurface *view = wl_container_of(listener, view, associate);
-	view->map.notify = xsurface_map;
-	wl_signal_add(&view->xsurface->surface->events.map, &view->map);
-	view->unmap.notify = xsurface_unmap;
-	wl_signal_add(&view->xsurface->surface->events.unmap, &view->unmap);
-	view->mapped_listeners = true;
-}
-
-static void xsurface_dissociate(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk_xsurface *view = wl_container_of(listener, view, dissociate);
-	if (!view->mapped_listeners)
-		return;
-	wl_list_remove(&view->map.link);
-	wl_list_remove(&view->unmap.link);
-	view->mapped_listeners = false;
-}
-
-static void xsurface_request_configure(struct wl_listener *listener,
-		void *data) {
-	struct kiosk_xsurface *view =
-		wl_container_of(listener, view, request_configure);
-	struct wlr_xwayland_surface_configure_event *event = data;
-	if (view->xsurface->override_redirect) {
-		wlr_xwayland_surface_configure(view->xsurface, event->x, event->y,
-			event->width, event->height);
-		return;
-	}
-	xsurface_fill(view);
-}
-
-static void xsurface_request_fullscreen(struct wl_listener *listener,
-		void *data) {
-	(void)data;
-	struct kiosk_xsurface *view =
-		wl_container_of(listener, view, request_fullscreen);
-	xsurface_fill(view);
-}
-
-static void xsurface_destroy(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk_xsurface *view = wl_container_of(listener, view, destroy);
-	if (view->mapped_listeners) {
-		wl_list_remove(&view->map.link);
-		wl_list_remove(&view->unmap.link);
-	}
-	wl_list_remove(&view->associate.link);
-	wl_list_remove(&view->dissociate.link);
-	wl_list_remove(&view->request_configure.link);
-	wl_list_remove(&view->request_fullscreen.link);
-	wl_list_remove(&view->destroy.link);
-	free(view);
-}
-
-static void new_xwayland_surface(struct wl_listener *listener, void *data) {
-	struct kiosk *kiosk =
-		wl_container_of(listener, kiosk, new_xwayland_surface);
-	struct wlr_xwayland_surface *xs = data;
-	struct kiosk_xsurface *view = calloc(1, sizeof(*view));
-	if (!view)
-		return;
-	view->kiosk = kiosk;
-	view->xsurface = xs;
-	view->associate.notify = xsurface_associate;
-	wl_signal_add(&xs->events.associate, &view->associate);
-	view->dissociate.notify = xsurface_dissociate;
-	wl_signal_add(&xs->events.dissociate, &view->dissociate);
-	view->request_configure.notify = xsurface_request_configure;
-	wl_signal_add(&xs->events.request_configure, &view->request_configure);
-	view->request_fullscreen.notify = xsurface_request_fullscreen;
-	wl_signal_add(&xs->events.request_fullscreen, &view->request_fullscreen);
-	view->destroy.notify = xsurface_destroy;
-	wl_signal_add(&xs->events.destroy, &view->destroy);
-}
-
-static void xwayland_ready(struct wl_listener *listener, void *data) {
-	(void)data;
-	struct kiosk *kiosk = wl_container_of(listener, kiosk, xwayland_ready);
-	wlr_xwayland_set_seat(kiosk->xwayland, kiosk->seat);
-}
-
 /* ---- the in-game menu (docs/GAME_MENU.md) ----------------------------- */
 
 /* The process whose window has the focus. */
@@ -800,13 +660,8 @@ static pid_t game_pid(struct kiosk *kiosk) {
 	pid_t pid = 0;
 	if (!surface)
 		return 0;
-	struct wlr_xwayland_surface *xs =
-		wlr_xwayland_surface_try_from_wlr_surface(surface);
-	if (xs)
-		pid = xs->pid;
-	else
-		wl_client_get_credentials(wl_resource_get_client(surface->resource),
-			&pid, NULL, NULL);
+	wl_client_get_credentials(wl_resource_get_client(surface->resource),
+		&pid, NULL, NULL);
 	return pid > 1 && pid != getpid() ? pid : 0;
 }
 
@@ -827,7 +682,8 @@ static uint32_t panel_crtc(struct wlr_output *panel, int fd) {
 static void menu_rows(struct kiosk *kiosk) {
 	const struct menu_host *m = &kiosk->menu;
 	bool psp = !strcmp(kiosk->game_kind, "psp");
-	if (psp && kiosk->pick && __atomic_load_n(&kiosk->pick->ready, __ATOMIC_ACQUIRE)) {
+	bool runs = psp && kiosk->pick && __atomic_load_n(&kiosk->pick->ready, __ATOMIC_ACQUIRE);
+	if (runs) {
 		if (kiosk->menu_slot < 0)
 			kiosk->menu_slot = (unsigned)kiosk->pick->slot < PSP_SLOTS ?
 				kiosk->pick->slot : 0;
@@ -847,9 +703,13 @@ static void menu_rows(struct kiosk *kiosk) {
 			exists ? old : "THIS SLOT IS EMPTY");
 		menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x",
 			exists ? note : "NOTHING SAVED HERE");
+	}
+	if (kiosk->pick && kiosk->pick->fast)
+		menu_row(m, "fast", "FAST FORWARD", kiosk->pick->fast == BIRD_FAST_ON ? "ON" :
+			kiosk->pick->fast == BIRD_FAST_OFF ? "OFF" : "", "k", "GAME SHORTCUT: MENU + R2");
+	if (runs)
 		menu_row(m, "reset", "RESTART GAME", "", "!",
 			"UNSAVED PROGRESS WILL BE LOST");
-	}
 	if (kiosk->pick && strcmp(kiosk->game_kind, "port"))
 		menu_row(m, "settings", "ALL SETTINGS", "", "", psp ?
 			"PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS" :
@@ -1279,15 +1139,6 @@ int main(void) {
 	kiosk.new_popup.notify = new_popup;
 	wl_signal_add(&kiosk.xdg_shell->events.new_popup, &kiosk.new_popup);
 
-	kiosk.xwayland = wlr_xwayland_create(kiosk.display, kiosk.compositor, true);
-	if (kiosk.xwayland) {
-		kiosk.xwayland_ready.notify = xwayland_ready;
-		wl_signal_add(&kiosk.xwayland->events.ready, &kiosk.xwayland_ready);
-		kiosk.new_xwayland_surface.notify = new_xwayland_surface;
-		wl_signal_add(&kiosk.xwayland->events.new_surface,
-			&kiosk.new_xwayland_surface);
-	}
-
 	wl_event_loop_add_signal(kiosk.loop, SIGTERM, handle_terminate,
 		kiosk.display);
 	wl_event_loop_add_signal(kiosk.loop, SIGINT, handle_terminate,
@@ -1334,11 +1185,6 @@ int main(void) {
 	wl_list_remove(&kiosk.new_popup.link);
 	wl_list_remove(&kiosk.new_input.link);
 	wl_list_remove(&kiosk.new_output.link);
-	if (kiosk.xwayland) {
-		wl_list_remove(&kiosk.xwayland_ready.link);
-		wl_list_remove(&kiosk.new_xwayland_surface.link);
-		wlr_xwayland_destroy(kiosk.xwayland);
-	}
 	wlr_scene_node_destroy(&kiosk.scene->tree.node);
 	wlr_allocator_destroy(kiosk.allocator);
 	wlr_backend_destroy(kiosk.backend);

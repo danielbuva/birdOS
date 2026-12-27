@@ -216,7 +216,7 @@ static void am_icon_small(int x, int y, u32 icon, u32 tone) {
  * only its own letters know. */
 static int am_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -249,6 +249,7 @@ static const struct am_face am_head_face = {am_head_advance, am_head_letters, AM
 static int am_width(const struct am_face *face, const char *text) {
     int width = 0;
     if (am_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += face->advance[am_glyph(am_code(&text))];
     return width;
 }
@@ -265,6 +266,7 @@ static void am_letters(const struct am_face *face, int x, int y, const char *tex
         return;
     }
     if (y >= am_bottom || y + face->line <= am_top) return;
+    text = look_said(text);
     while (*text && x < right) {
         u32 index = am_glyph(am_code(&text));
         const u8 *bits = face->letters + index * (u32)(stride * face->line);
@@ -339,11 +341,17 @@ static const char *am_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (am_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -790,7 +798,8 @@ static void am_message(const char *first, const char *second) {
     }
 }
 
-static int am_at_home(void) { return view == VIEW_MENU && !menu_page; }
+/* Home as its grid of tiles. Select shows it as a list, as every other page. */
+static int am_at_home(void) { return view == VIEW_MENU && !menu_page && !look_view; }
 
 static void am_footer(void) {
     char words[64];
@@ -801,9 +810,10 @@ static void am_footer(void) {
         (void)am_hint(x, 'B', menu_word[WORD_KEEP]);
     } else {
         int setting = view == VIEW_MENU && menu_page && selected_kind() == MENU_KIND_SETTING;
-        if (setting) x = am_hint(x, '+', "CHANGE");
+        if (setting) x = am_hint(x, '+', menu_word[WORD_CHANGE]);
         else if (action) x = am_hint(x, 'A', action);
-        if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || !am_at_home())
+        if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || view != VIEW_MENU ||
+            menu_page) /* Home as a list has nowhere to go back to */
             x = am_hint(x, 'B', menu_word[view == VIEW_SEARCH && search_length &&
                                           selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite() && !am_at_home())
@@ -1091,7 +1101,7 @@ static void am_add(void) {
 
 static void am_choices(void) {
     am_sheet_head(choices.item, "");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = am_title(row ? choices_power_text() : choices_core_text(), words,
                                      sizeof(words));
@@ -1328,9 +1338,20 @@ static u32 am_tile_to(u32 code, u32 count) {
     return best;
 }
 
-/* On Home the four directions walk the grid. */
+/* On Home the four directions walk the grid, and Select changes between the
+ * grid and a list. With the four shoulders it is the menu's lock instead. */
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
+    if (code == BTN_SELECT && view == VIEW_MENU && !menu_page && !code_state) {
+        u64 held[12] = {0};
+        if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+            held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+            return 0;
+        look_choose_view(look_view ^ 1U);
+        am.valid = 0;
+        *redraw = 1;
+        return 1;
+    }
     if (!am_at_home() || code_state) return 0;
     if (code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && code != BTN_DPAD_UP &&
         code != BTN_DPAD_DOWN)

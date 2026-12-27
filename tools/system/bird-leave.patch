@@ -1,6 +1,54 @@
+--- a/frontend/drivers/platform_unix.c
++++ b/frontend/drivers/platform_unix.c
+@@ -2930,16 +2930,17 @@ static void frontend_unix_sighandler(int sig)
+    VALGRIND_PRINTF_BACKTRACE("SIGINT");
+ #endif
+    (void)sig;
+-   unix_sighandler_quit++;
+-   if (unix_sighandler_quit == 1)
++   /* birdOS: a shutdown can ask twice, once itself and once through the game's
++    * owner. The first request already saves and leaves. Who asks kills one
++    * that does not. */
++   if (++unix_sighandler_quit == 1)
+    {
+ #if defined(HAVE_SDL_DINGUX)
+       retroarch_ctl(RARCH_CTL_SET_SHUTDOWN, NULL);
+ #endif
+    }
+-   if (unix_sighandler_quit == 2) exit(1);
+-   /* in case there's a second deadlock in a C++ destructor or something */
+-   if (unix_sighandler_quit >= 3) abort();
++   else
++      unix_sighandler_quit = 1;
+ }
+ 
+ static void frontend_unix_install_signal_handlers(void)
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -837,11 +837,34 @@
+@@ -638,6 +638,9 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+    struct drm_fb *fb = NULL;
+ 
+    drm->next_bo      = gbm_surface_lock_front_buffer(drm->gbm_surface);
++   /* birdOS: without one the game goes on, and saves. */
++   if (!drm->next_bo)
++      return false;
+    fb                = (struct drm_fb*)gbm_bo_get_user_data(drm->next_bo);
+ 
+    if (!fb)
+@@ -654,6 +657,12 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+          DRM_MODE_PAGE_FLIP_EVENT, &drm->waiting_for_flip) == 0)
+       return true;
+ 
++   /* birdOS: the menu may have taken the display while this game still saves
++    * (docs/RETURN_PATH.md). No flip gives this picture back then, and after
++    * four of them there'd be none left to draw on. */
++   gbm_surface_release_buffer(drm->gbm_surface, drm->next_bo);
++   drm->next_bo = NULL;
++
+    /* Failed to queue page flip. */
+    return false;
+ }
+@@ -850,11 +859,34 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
              (int)(bird_pace.lead / 1000), bird_pace.late, bird_pace.blind ? ", no GPU time" : "");
     bird_pace.period = 0;
  
@@ -38,28 +86,3 @@
  
     g_drm_mode          = NULL;
     g_crtc_id           = 0;
---- a/frontend/drivers/platform_unix.c
-+++ b/frontend/drivers/platform_unix.c
-@@ -2936,16 +2936,17 @@
-    VALGRIND_PRINTF_BACKTRACE("SIGINT");
- #endif
-    (void)sig;
--   unix_sighandler_quit++;
--   if (unix_sighandler_quit == 1)
-+   /* birdOS: a shutdown can ask twice, once itself and once through the game's
-+    * owner. The first request already saves and leaves. Who asks kills one
-+    * that does not. */
-+   if (++unix_sighandler_quit == 1)
-    {
- #if defined(HAVE_SDL_DINGUX)
-       retroarch_ctl(RARCH_CTL_SET_SHUTDOWN, NULL);
- #endif
-    }
--   if (unix_sighandler_quit == 2) exit(1);
--   /* in case there's a second deadlock in a C++ destructor or something */
--   if (unix_sighandler_quit >= 3) abort();
-+   else
-+      unix_sighandler_quit = 1;
- }
- 
- static void frontend_unix_install_signal_handlers(void)

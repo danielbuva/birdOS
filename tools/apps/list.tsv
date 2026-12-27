@@ -31,6 +31,6 @@ list	terminal
 list	warbler-deck
 hold	achievements	RetroAchievements has to list "birdOS-Offline" first
 hold	brattoi	Its author's yes to using the logo
-hold	vulkan	Its page, RT64 and ordinary ports have to run with it on a handheld first
+hold	vulkan	A recomp has to run a game with it on a handheld, and somebody has to hear an ordinary port with it
 hold	browser	Never drawn on the real graphics chip, and its build takes hours
 hold	tv	Not yet tried over Wi-Fi, with HTTPS or with someone listening

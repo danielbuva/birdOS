@@ -742,6 +742,7 @@ SYSTEM / PROBLEM REPORT	СИСТЕМА / ОТЧЕТ О ПРОБЛЕМЕ
 REPORT SAVED	ОТЧЕТ СОХРАНЕН
 SAVED TO THE BIRD-DATA DRIVE AS	НА ДИСКЕ BIRD-DATA КАК
 IT HAS NO GAME OR NETWORK NAMES	БЕЗ НАЗВАНИЙ ИГР И СЕТЕЙ
+ALSO IN IT: SETTINGS, SYSTEM LOGS	ТАКЖЕ В НЁМ: НАСТРОЙКИ И ЖУРНАЛЫ СИСТЕМЫ
 REPORT NOT SAVED	ОТЧЕТ НЕ СОХРАНЕН
 CHECK THAT BIRD-DATA HAS FREE SPACE	ПРОВЕРЬТЕ МЕСТО НА BIRD-DATA
 A OR B BACK	A ИЛИ B НАЗАД
@@ -1153,8 +1154,18 @@ Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
 WI-FI: OFF	WI-FI: ВЫКЛ.
 THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
 GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+FAST FORWARD	УСКОРЕНИЕ
+GAME SHORTCUT: MENU + R2	MENU + R2 В ИГРЕ ДЕЛАЕТ ТО ЖЕ
 MUSIC	МУЗЫКА
 NOW PLAYING	ИГРАЕТ
 THIS GAME	ЭТА ИГРА
 DPAD UP CLOSE	DPAD ВВЕРХ ЗАКРЫТЬ
 X STOP   START SETTINGS   B LEAVE IT RUNNING	X СТОП   START НАСТРОЙКИ   B ПУСТЬ ИДЕТ
+UNKNOWN FOLDERS	НЕИЗВЕСТНЫЕ ПАПКИ
+NOT SET	НЕ ВЫБРАНО
+NOT GAMES	НЕ ИГРЫ
+THE FOLDER AND ITS FILES STAY AS THEY ARE	ПАПКА И ФАЙЛЫ НЕ МЕНЯЮТСЯ
+A CHOOSE CONSOLE   B BACK	A ВЫБРАТЬ КОНСОЛЬ   B НАЗАД
+WHICH CONSOLE IS %.20s?	КАКАЯ КОНСОЛЬ У %.20s?
+COULD NOT SAVE	НЕ УДАЛОСЬ СОХРАНИТЬ
+Hello there!	ДОБРО ПОЖАЛОВАТЬ!

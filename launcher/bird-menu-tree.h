@@ -103,10 +103,27 @@ static __attribute__((noinline, minsize)) int node_is_locked(u32 node) {
            node != MENU_NODE_FAVORITES && node != MENU_NODE_QUIT;
 }
 
+/* What the job runner last said (bird-jobs.h): a line for each job, "name,
+ * state, percent" with tabs between. It lies in memory, and nothing is read
+ * before something asks: the Downloads row, or the marks with the battery. */
+#define JOBS_READ 1U    /* looked at */
+#define JOBS_LISTED 2U  /* a job waits, runs or has failed */
+#define JOBS_RUNNING 4U /* one is downloading now */
+#define JOBS_QUARTER 8U /* times 0 to 3: how far that one is */
+static u8 jobs_seen;
+
+#ifndef MENU_JOBS_LOOK /* only the launcher reads the runner's list */
+#define MENU_JOBS_LOOK() ((void)0)
+#endif
+
 /* An app that is not wanted is removed, so only fixed rows can be hidden. */
 static __attribute__((noinline, minsize)) int node_is_hidden(u32 node) {
     const char *part = menu_node[node].part;
     if (node_is_locked(node)) return 1;
+    if (node == MENU_NODE_MANAGE_APPLICATIONS_DOWNLOADS) {
+        if (!jobs_seen) MENU_JOBS_LOOK();
+        return !(jobs_seen & JOBS_LISTED);
+    }
     if (node >= MENU_NODE_COUNT || node <= MENU_ROOTS) return 0;
     if (part && string_starts_with(part, "app:") &&
         !find_menu_node(part, (u32)string_length(part)))
@@ -558,6 +575,9 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
     menu_hidden = 1U;
 #ifndef LOOK_HAS_CLOCK
     menu_hidden |= HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_TOPBAR_CLOCK);
+#endif
+#ifndef LOOK_THEMES
+    menu_hidden |= HIDDEN_BIT(MENU_NODE_MANAGE_APPEARANCE_COLORS);
 #endif
     read_home_tiles();
     if (read_small_file(CARD_CHOICES_PATH, text, sizeof(text)) <= 0 ||
