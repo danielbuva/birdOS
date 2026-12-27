@@ -37,6 +37,9 @@ var releases = []release{
 	{"muos", "https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA",
 		"MustardOS_RG34XX-SP_2612_SUPERNOVA-3b415fa0b.img.xz", "96a23d58269027ec7a3fd5068defbdfd122353c0377f682c9658f834b26096f9", 873591332, 0,
 		"Let muOS finish its first start. Shut down from its menu before moving your games."},
+	{"knulli", "https://github.com/knulli-cfw/knulli-linux/releases/tag/20260511",
+		"knulli-h700-rg34xx-sp-scarab-20260511.img.gz", "1bf72be0de75cbf7f0055272f7d1b4b474cffb4e42bc431cac62f448001caf4c", 1964951898, 0,
+		"Start Knulli once to set up SHARE. Shut it down from its menu."},
 }
 
 func published(target string) (release, error) {

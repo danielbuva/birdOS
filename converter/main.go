@@ -30,7 +30,7 @@ const usage = `birdOS converter
 CARD is a card image, or on a Mac a card such as disk6. To change a real card,
 use the longer name that "look" prints for it.
 
-  -to paperplane,muos       use a published RG34XX SP image with get, preview or convert (default birdos)
+  -to paperplane,muos,knulli       use a published RG34XX SP image with get, preview or convert (default birdos)
   -same SYSTEM,...     the old system used birdOS's emulator for these
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
   -sha256 SUM          additional check of the archive or image
