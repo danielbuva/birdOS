@@ -861,7 +861,13 @@ and sends a shut lid on as a close. Host-tested only.
 The power light is green, and red at or below a level: 35%, or the choice in
 Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
 alone decides, on the cable or off it, with one percent of slack on the way
-back to green. It is steady, as on the Game Boy Advance SP. Until the charging
+back to green. It is steady, as on the Game Boy Advance SP.
+
+Settings > Power & sleep > POWER LIGHT > OFF (`Bird/state/power-light`) keeps
+both colors dark, the low-battery red too. It takes effect once
+`bird-powerstate` runs, which is after storage, so the light is on during the
+start. Failure blinks and the screen time warning still blink. The charging
+light is not driven by birdOS. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
