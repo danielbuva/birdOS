@@ -29,6 +29,15 @@ TESTS = {
 }
 UNIT = ["Arm64Emitter", "VertexJit", "IRPassSimplify", "CPUEquivalence", "CPURoundingMode", "VFPUDotJit"]
 UNIT += ["BoundingBoxFast", "DepthRaster", "QuickTexHash", "GEMath", "VFPUDot", "ColorConv"]
+BRANCH_TESTS = {
+    "cpu/cpu_alu": "branch_link_ra",
+    "cpu/delayslot": "branch",
+    "cpu/jump": "unaligned",
+    "cpu/icache": "icache",
+    "cpu/fpu": "fpu_branch fpu_branch_hazard",
+    "cpu/vfpu": "vbranch_hazard",
+    "cpu/lsu": "cacheop",
+}
 
 
 def signature(root, cases, config, rows, log):
@@ -57,22 +66,30 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--control", type=Path, help="also require identical status and full comparison output")
+    p.add_argument("--branches-only", action="store_true", help="run only eight additional branch and cache PRXs")
     args = p.parse_args()
     config = Path(__file__).resolve().with_name("bird.ini")
     root = args.src.resolve() / "pspautotests"
     build = args.build.resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    tests = BRANCH_TESTS if args.branches_only else TESTS
     cases = [root / "tests" / folder / (name + ".prx")
-             for folder, group in TESTS.items() for name in group.split()]
+             for folder, group in tests.items() for name in group.split()]
     for case in cases:
         if not case.is_file() or not case.with_suffix(".expected").is_file():
             raise FileNotFoundError(case)
     prefix = [args.qemu, "-cpu", "cortex-a53"]
-    with (out / "unit.log").open("xb") as log:
-        unit = subprocess.run([*prefix, build / "PPSSPPUnitTest", *UNIT],
-                              cwd=build, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
-                              env=dict(os.environ, PPSSPP_CPUFUZZ_STRICT="1"))
+    if not args.branches_only:
+        with (out / "unit.log").open("xb") as log:
+            unit = subprocess.run([*prefix, build / "PPSSPPUnitTest", *UNIT],
+                                  cwd=build, stdout=log, stderr=subprocess.STDOUT, timeout=3600,
+                                  env=dict(os.environ, PPSSPP_CPUFUZZ_STRICT="1"))
+        unit_log = (out / "unit.log").read_text(errors="replace")
+        print(f"unit exit {unit.returncode}", end=", ")
+        if (unit.returncode or any(f"**** Running test {name} ****" not in unit_log for name in UNIT)
+                or f"{len(UNIT)} tests passed." not in unit_log):
+            raise SystemExit(2)
     results = out / "tests.tsv"
     with (out / "tests.log").open("xb") as log, tempfile.TemporaryDirectory(dir=out) as stick:
         suite = subprocess.run([*prefix, build / "PPSSPPHeadless", "--cpu=jit", "--graphics=software",
@@ -83,12 +100,10 @@ def main():
     record = signature(root, cases, config, rows, out / "tests.log")
     (out / "suite.json").write_text(json.dumps(record, indent=1) + "\n")
     failed = [name for name, status, shader_errors in record["status"] if status != "ok" or shader_errors]
-    print(f"unit exit {unit.returncode}, pspautotests {len(rows) - len(failed)}/{len(cases)}")
+    print(f"pspautotests {len(rows) - len(failed)}/{len(cases)}")
     if failed:
         print(*failed, sep="\n")
-    unit_log = (out / "unit.log").read_text(errors="replace")
-    if (unit.returncode or any(f"**** Running test {name} ****" not in unit_log for name in UNIT)
-            or f"{len(UNIT)} tests passed." not in unit_log or suite.returncode != int(bool(failed))):
+    if suite.returncode != int(bool(failed)):
         raise SystemExit(2)
     if args.control:
         before = json.loads((args.control / "suite.json").read_text())

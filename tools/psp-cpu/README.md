@@ -91,6 +91,17 @@ The following 14 reference mismatches remain failures in each run.
 Matching the control establishes equivalence for the checked outputs.
 The reference failures prevent a claim of full PSP conformance.
 
+### Extra branch checks
+
+The separate `--branches-only` pass for changes to generated ARM64 code
+adds eight PRXs. The control passed five, covering return addresses,
+delay slots, unaligned jumps, instruction cache invalidation and a floating
+point branch. Both branch-hazard tests (FP and vector) and `lsu/cacheop`
+failed on the provider build. The detailed control reproduced the entire
+transcript (normalized SHA-256
+`e96fec33fc70b29b690e55372233877ea673b6173bb19c4b79a87e9b8ee0ffe9`).
+These cases are additional to the 74 above.
+
 ## What did not help
 
 * Combining picture 1 with later pictures obscured the time spent
@@ -205,10 +216,12 @@ on the freshly prepared tree and rebuild. No board binary loads these probes.
 ```sh
 export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu  # or your AArch64 sysroot
 python3 -B "$lab/upstream.py" base build unmodified
+python3 -B "$lab/upstream.py" base build branch-control --branches-only
 "$lab/enable.sh" base --probe --egl
 ninja -C build PPSSPPHeadless PPSSPPUnitTest
 python3 -B "$lab/test.py"
 python3 -B "$lab/upstream.py" base build instrumented --control unmodified
+python3 -B "$lab/upstream.py" base build branch-check --branches-only --control branch-control
 ```
 
 Use QEMU 10 Linux user mode with plugin support, AArch64 binutils, the matching
