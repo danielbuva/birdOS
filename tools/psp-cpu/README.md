@@ -391,6 +391,17 @@ Build that target and run the following beside `count.so`.
 "$lab/profile/compare-decode.sh" control-build candidate-build
 ```
 
+To count only the transform calls, build both with `--vertices` and
+without `--probe` or `--work`. Run
+`"$lab/profile/compare-vertices.sh" --count control-build candidate-build`.
+The 12 rows per build give group number, instructions and memory
+instructions. Rows 1–3 have no normals and no lighting, with material,
+packed and float color respectively. Rows 4–6 repeat with lighting.
+Rows 7–12 follow the same order with all three normal formats. There
+are 256 draws per row without normals and 768 with normals. Counts
+include the calls and boundary overhead but exclude generating inputs
+and comparing results.
+
 The two identical outputs on the pinned setup had SHA-256
 `266c914f402ca3eca1f17f7530b5a50846eeff1b59a74bd8c564ff9bf7c44263`
 for the transform. The [decoder test](profile/decode.h) calls 72 generated

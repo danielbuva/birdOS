@@ -9,6 +9,7 @@
 #include "GPU/GPUState.h"
 #include "GPU/GPUDefinitions.h"
 #include "GPU/Common/SoftwareTransformCommon.h"
+#include "bird-probe.h"
 
 namespace BirdVertices {
 struct Decoded {
@@ -113,8 +114,12 @@ static bool draw(std::FILE *file, int variant, int &vertices, int &clipped) {
     params.transformed = output;
     params.trianglesReversed = (variant & 1) != 0;
     SoftwareTransformResult result{};
+    // Group only the call, excluding random input generation and output.
+    // Color format varies fastest, then lighting, then presence of normals.
+    birdMark(2, 1 + color + 3 * gstate.lightingEnable + 6 * (nrm != 0));
     auto action = RunSoftwareTransform(params, GE_PRIM_TRIANGLES, type, fmt, count,
                                        2 * count, count, inds, 3 * count, &result);
+    birdMark(2, 0);
     int nv = result.drawVertexCount, ni = result.drawIndexCount;
     if (action != SW_DRAW_INDEXED || result.drawBuffer != output || inds != indices + count ||
         nv < count || nv > 2 * count || ni < 0 || ni > 2 * count || ni % 3)
