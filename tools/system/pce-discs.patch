@@ -1,0 +1,53 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -1146,7 +1146,11 @@
+ 
+    memset(ROMSpace, 0xFF, 262144);
+ 
+-   memcpy(ROMSpace, fp->data + (fp->size & 512), ((fp->size & ~512) > 262144) ? 262144 : (fp->size &~ 512) );
++   /* Without the 512 bytes that some copies have in front. */
++   {
++      int64_t front = fp->size & 512, rest = fp->size - front;
++      memcpy(ROMSpace, fp->data + front, rest > 262144 ? 262144 : rest);
++   }
+ 
+    if (fp)
+       file_close(fp);
+@@ -1472,7 +1476,7 @@
+             goto end;
+          }
+ 
+-         ReadM3U(file_list, efp, depth++);
++         ReadM3U(file_list, efp, depth + 1);
+       }
+       else
+          file_list.push_back(efp);
+@@ -1506,7 +1510,15 @@
+       for(unsigned i = 0; i < file_list.size(); i++)
+       {
+          CDIF *cdif = CDIF_Open(file_list[i].c_str(), cdimagecache);
++         /* A list of discs never opened: ret stayed false (77b7c2c). One that is
++          * missing is left out. */
++         if (!cdif)
++         {
++            log_cb(RETRO_LOG_ERROR, "Error opening CD: %s\n", file_list[i].c_str());
++            continue;
++         }
+          CDInterfaces.push_back(cdif);
++         ret = true;
+       }
+    }
+    else
+--- a/mednafen/pce_fast/vdc.c
++++ b/mednafen/pce_fast/vdc.c
+@@ -876,7 +876,9 @@
+ 
+       {
+          MDFN_ALIGN(8) uint8 bg_linebuf[8 + 1024];
+-         MDFN_ALIGN(8) uint16 spr_linebuf[16 + 1024];
++         // Drawn from 0x20 on, 1024 wide at most, and a sprite may begin at the end
++         // (libretro/beetle-pce-fast-libretro 77b7c2c).
++         MDFN_ALIGN(8) uint16 spr_linebuf[0x20 + 1024 + 16];
+ 
+          uint16 *target_ptr16 = surface->pixels + (frame_counter - 14) * surface->pitch;
+ 

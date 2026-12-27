@@ -13,7 +13,7 @@ ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 ec5b8440aac72127  tools/system/bird-behind.h:closing_publish
 669652aadb226024  tools/system/bird-behind.h:computes
 74bf4cd6a487ad74  tools/system/bird-behind.h:behind_look
-320eb60e8d5f60c5  tools/system/bird-behind.h:behind_end
+4d329f3d621e63b3  tools/system/bird-behind.h:behind_end
 4926be212a589a5f  tools/system/bird-behind.h:take_over
 e54a77e50330a6d9  tools/system/bird-behind.h:closed
 734dd6a2591b50d5  tools/system/bird-behind.h:closes_behind

@@ -1,0 +1,31 @@
+SCSP: skip panning silent effects
+
+Only a zero sample can be dropped before applying gain. Read the actual
+effect or external input each time, even when the program has stopped.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -1530,2 +1530,8 @@
+    {
++      // Effects can linger after the program stops. A negative sample
++      // can round down to -1 even at the lowest level.
++      s16 effect = i < 16 ? scsp_dsp.efreg[i] : scsp_dsp.exts[i - 16];
++      if (!effect)
++         continue;
++
+       int efsdl = get_sdl_shift(s->slots[i].regs.efsdl);
+@@ -1534,11 +1540,5 @@
+       int pan_val_l = 0, pan_val_r = 0;
+       s16 panned_l = 0, panned_r = 0;
+-
++      efsdl_applied = effect >> efsdl;
+-      if (i < 16)
+-        efsdl_applied = (scsp_dsp.efreg[i] >> efsdl);
+-      else if (i == 16)
+-        efsdl_applied = scsp_dsp.exts[0] >>  efsdl;
+-      else if (i == 17)
+-        efsdl_applied = scsp_dsp.exts[1] >>  efsdl;
+
+       get_panning(s->slots[i].regs.efpan, &pan_val_l, &pan_val_r);

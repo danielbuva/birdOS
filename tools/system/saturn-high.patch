@@ -1,0 +1,68 @@
+Use the high RAM offset to test the address before a load or store
+
+XOR with the base leaves a 20-bit offset exactly for 06000000 through
+060fffff. Test it before loading so other reads skip high RAM and the
+value can go straight into its final register. For stores, combine the
+bits above the offset with the flags for translated code. Keep the
+original address and data for the slow path.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
+@@ -139,17 +139,11 @@
+-// w[value] = memory[w[addr]], sign extended. addr may be value. Takes w1, w2.
++// Flipping the two set bits in the base turns a high RAM address
++// into its byte offset. Only that range has the top 12 bits clear.
++static void high_offset(int offset, int addr)
++{
++	logic(EOR, offset, addr, 0x06000000, offset);
++}
++// w[value] = memory[w[addr]], sign extended. addr may be value. Takes w1.
+ static void read(int size, int value, int addr)
+ {
+-	lsr(1, addr, 20);
+-	if (size == BYTE)
+-	{
+-		logic(EOR, 2, addr, 1, 2);
+-		subsi(ZR, 1, 0x60);
+-		ubfx(2, 2, 0, 20);
+-		put(0x38e06800 | 2 << 16 | HIGH << 5 | 2);              // ldrsb w2, [HIGH, x2]
+-	}
+-	else
+-	{
+-		ubfx(2, addr, 0, 20);
+-		subsi(ZR, 1, 0x60);
+-		put((size == WORD ? 0x78e06800 : 0xb8606800) | 2 << 16 | HIGH << 5 | 2);
+-	}
++	high_offset(1, addr);
++	logic(ANDS, ZR, 1, 0xfff00000, 1);
+@@ -157,1 +151,3 @@
+-	if (size == LONG) ror(value, 2, 16); else mov(value, 2);
++	if (size == BYTE) logic(EOR, 1, 1, 1, 1);
++	put((size == BYTE ? 0x38e06800 : size == WORD ? 0x78e06800 : 0xb8606800) | 1 << 16 | HIGH << 5 | value);
++	if (size == LONG) ror(value, value, 16);
+@@ -165,1 +161,1 @@
+-	lsr(2, addr, 20);
++	high_offset(2, addr);
+@@ -168,1 +163,0 @@
+-	subsi(ZR, 2, 0x60);
+@@ -171,2 +166,3 @@
+-	put(0x7a400800 | EQ << 12 | 1 << 5);                           // ccmp w1, #0, #0, eq
+-	Fix f = jump(NE);
++	// Zero only for a high RAM offset with no code in the way.
++	rrr(0x2a400000 | 20 << 10, 1, 1, 2);                     // orr w1, w1, w2, lsr #20
++	Fix f = jump_zero(1, true);
+@@ -174,9 +170,3 @@
+-	if (size == BYTE)
+-	{
+-		logic(EOR, 1, addr, 1, 1);
+-		ubfx(1, 1, 0, 20);
+-	}
+-	else
+-		ubfx(1, addr, 0, 20);
+-	if (size == LONG) ror(from = 2, value, 16);
+-	put((size == LONG ? 0xb8206800 : size == WORD ? 0x78206800 : 0x38206800) | 1 << 16 | HIGH << 5 | from);
++	if (size == BYTE) logic(EOR, 2, 2, 1, 2);
++	if (size == LONG) ror(from = 1, value, 16);
++	put((size == LONG ? 0xb8206800 : size == WORD ? 0x78206800 : 0x38206800) | 2 << 16 | HIGH << 5 | from);

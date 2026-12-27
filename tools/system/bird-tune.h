@@ -39,28 +39,32 @@ static inline int tune_triangle(uint32_t phase) /* -32767 to 32767 */
 
 struct tune { uint32_t at, lead_phase, bass_phase; };
 
-/* Quiet enough to talk over: about -20 dB of full scale at its loudest. */
-static inline int tune_sample(struct tune *t)
+/* `frames` more of it, both channels. Quiet enough to talk over: about -20 dB of
+ * full scale at its loudest. */
+static inline void tune_play(struct tune *t, int16_t *out, uint32_t frames)
 {
-    uint32_t step = t->at / TUNE_STEP, into = t->at % TUNE_STEP;
-    unsigned lead = tune_lead[step % 64U], bass = tune_bass[step / 4U % 16U];
-    int out = 0;
-    if (lead) {
-        /* A soft bell: quick in, slow out. */
-        int level = into < 480U ? (int)into * 2400 / 480 : 2400 - (int)((into - 480U) * 2000U / TUNE_STEP);
-        t->lead_phase += tune_step_of(lead);
-        out += tune_triangle(t->lead_phase) * level >> 15;
-        out += tune_triangle(t->lead_phase * 2U) * (level / 5) >> 15;
+    while (frames) {
+        uint32_t step = t->at / TUNE_STEP, into = t->at % TUNE_STEP, half = t->at % (4U * TUNE_STEP);
+        uint32_t run = TUNE_STEP - into < frames ? TUNE_STEP - into : frames;
+        unsigned note = tune_lead[step];
+        uint32_t lead = note ? tune_step_of(note) : 0, bass = tune_step_of(tune_bass[step / 4U]);
+        frames -= run;
+        t->at = (t->at + run) % (64U * TUNE_STEP);
+        for (; run; run--, into++, half++, out += 2) {
+            int level = half < 960U ? (int)half * 2000 / 960 : 2000 - (int)((half - 960U) * 1500U / (4U * TUNE_STEP));
+            int v;
+            t->bass_phase += bass;
+            v = tune_triangle(t->bass_phase) * level >> 15;
+            if (lead) {
+                /* A soft bell: quick in, slow out. */
+                level = into < 480U ? (int)into * 2400 / 480 : 2400 - (int)((into - 480U) * 2000U / TUNE_STEP);
+                t->lead_phase += lead;
+                v += tune_triangle(t->lead_phase) * level >> 15;
+                v += tune_triangle(t->lead_phase * 2U) * (level / 5) >> 15;
+            }
+            out[0] = out[1] = (int16_t)v;
+        }
     }
-    {
-        uint32_t half = t->at % (4U * TUNE_STEP);
-        int level = half < 960U ? (int)half * 2000 / 960 : 2000 - (int)((half - 960U) * 1500U / (4U * TUNE_STEP));
-        t->bass_phase += tune_step_of(bass);
-        out += tune_triangle(t->bass_phase) * level >> 15;
-    }
-    if (++t->at == 64U * TUNE_STEP)
-        t->at = 0;
-    return out;
 }
 
 /* A press: one short note, or two for select (up) and back (down). */

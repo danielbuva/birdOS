@@ -22,14 +22,19 @@ pub struct Unit {
     pub a: Core,
     pub b: Core,
     pub c: Core,
-    /// What the thread is at: 0 checks the packed bytes, 1 has set `coming` to 0, 2 every core has answered, 3 the drivers run and it brings code in.
+    /// What the first thread is at: 0 checks the packed bytes, 1 has set `coming` to 0, 2 every core has answered, 3 the drivers run.
     pub ph: u8,
+    /// So many blocks are checked. `ck`: it reads the next one, `clast`: all had been sent before it began.
     pub chk: u8,
+    pub ck: bool,
+    pub clast: bool,
     pub quiet: bool,
     /// The early archive's own wait: 0 between two looks, 1 is about to read the controller, 2 finished.
     pub arc: u8,
-    /// The thread, without the flag and with interrupts on: 0 nothing, 1 reads block `tblk` (in ph 3: unpacks it in its own memory), 2 has it ready.
+    /// The second thread, without the flag and with interrupts on: 0 nothing, 1 unpacks block `tblk` in its own memory, 2 has it ready.
+    /// `teye`: it reads the controller, which it must not.
     pub th: u8,
+    pub teye: bool,
     pub tblk: u8,
     pub tlast: bool,
     pub tjunk: bool,
@@ -59,7 +64,7 @@ pub enum Ev {
     Miss { c: u8, b: u8 }, Take { c: u8 }, Go { c: u8 }, Own { c: u8 }, Back { c: u8 }, Late { c: u8 }, Print { needs: bool },
     Sends { good: bool }, Lands, Ends, Stops, Driver, Frees, Fires, Rest,
     Look { c: u8 }, Archive, Quiets, Kicks,
-    Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
+    Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
 }
 
 @derive(Copy)
@@ -83,9 +88,13 @@ pub struct Built {
     pub strict: bool = false,
     /// Every core answers a call before the stacks go.
     pub kicks: bool = true,
-    /// The thread that brings code in has the 3 s limit too.
+    /// The second thread takes only what the first has checked, so it never looks at the controller.
+    pub only_checked: bool = true,
+    /// It never gets a turn, since it gives way to everything: the drivers must come all the same.
+    pub starved: bool = false,
+    /// The thread that checks has the 3 s limit too.
     pub thread_limit: bool = true,
-    /// The thread unpacks in memory of its own, and looks with the flag whether somebody was quicker.
+    /// The second thread unpacks in memory of its own, and looks with the flag whether somebody was quicker.
     pub own_memory: bool = true,
     pub looks_again: bool = true,
     /// Faults: the card stops or a piece is damaged; the step itself needs missing code.
@@ -107,9 +116,9 @@ fn no_core() -> Core { Core { want: 0u8, pc: 0u8, blk: 0u8, last: false, junk: f
 
 fn everything(m: Built, u: Unit) -> bool { u.mapped == (1u8 << m.blocks) - 1u8 }
 
-/// bird_late_has()
+/// checked_blocks and bird_late_has()
 fn counts(m: Built, u: Unit, b: u8) -> bool {
-    if u.quiet { true } else if !m.next_too { u.sent > b } else if b + 1u8 < m.blocks { u.sent > b + 1u8 } else { u.fin }
+    if u.quiet || b < u.chk { true } else if !m.next_too { u.sent > b } else if b + 1u8 < m.blocks { u.sent > b + 1u8 } else { u.fin }
 }
 
 /// The block that a step of this core brings in, plus one.
@@ -117,6 +126,15 @@ fn choice(m: Built, u: Unit, x: Core) -> u8 {
     if x.want != 0u8 && !has(u.mapped, x.want - 1u8) && counts(m, u, x.want - 1u8) { return x.want }
     for b: u8 in 0..m.blocks {
         if !has(u.mapped, b) { return if counts(m, u, b) { b + 1u8 } else { 0u8 } }
+    }
+    0u8
+}
+
+/// The block that the second thread takes next, plus one.
+fn fills(m: Built, u: Unit) -> u8 {
+    if m.starved { return 0u8 }
+    for b: u8 in 0..m.blocks {
+        if !has(u.mapped, b) { return if b < u.chk || (!m.only_checked && counts(m, u, b)) { b + 1u8 } else { 0u8 } }
     }
     0u8
 }
@@ -157,22 +175,24 @@ impl verify.Named<Ev> for Built {
             Ev.Archive => "the archive's wait takes a step",
             Ev.Quiets => "the thread says that nothing is coming any more",
             Ev.Kicks => "every core has answered",
-            Ev.Begins => "the thread begins a block",
-            Ev.Ready { c } => "the thread on cpu${c} has checked or unpacked it",
-            Ev.Puts { c } => "the thread on cpu${c} takes the flag to put it in place",
-            Ev.Drops => "somebody was quicker than the thread",
+            Ev.Reads => "the first thread begins to check a block",
+            Ev.Checked { c } => "the first thread on cpu${c} is through with it",
+            Ev.Begins => "the second thread begins a block",
+            Ev.Ready { c } => "the second thread on cpu${c} has unpacked it",
+            Ev.Puts { c } => "the second thread on cpu${c} takes the flag to put it in place",
+            Ev.Drops => "somebody was quicker than the second thread",
         }
     }
 }
 
 impl verify.Model<Unit, Ev> for Built {
     fn init(_m: Self, mut out: Vec<Unit>) {
-        out.push(Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, quiet: false, arc: 0u8, th: 0u8, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
+        out.push(Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
             flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: false })
     }
 
     fn actions(m: Self, u: Unit, mut out: Vec<Ev>) {
-        if m.idle || u.over || (u.driver && u.freed) { out.push(Ev.Rest) }
+        if m.idle || u.over || (u.driver && (u.freed || m.starved)) { out.push(Ev.Rest) }
         if u.over { return }
         let runs = false
         for c: u8 in 0..m.n {
@@ -183,10 +203,11 @@ impl verify.Model<Unit, Ev> for Built {
                 if m.own_miss && !everything(m, u) { out.push(Ev.Own { c }) }
                 continue
             }
-            // The thread runs on any core that isn't in a miss, but not on core 0 when there are others.
+            // The threads run on any core that isn't in a miss, but not on core 0 when there are others.
             let thread = c != 0u8 || m.n == 1u8
             let waits = x.want != 0u8 && !has(u.mapped, x.want - 1u8)
             if x.want == 0u8 && thread {
+                if u.ck { out.push(Ev.Checked { c }) }
                 if u.th == 1u8 { out.push(Ev.Ready { c }) }
                 if u.th == 2u8 && u.flag == 0u8 && (!m.looks_again || !has(u.mapped, u.tblk)) { out.push(Ev.Puts { c }) }
                 runs = true
@@ -203,7 +224,8 @@ impl verify.Model<Unit, Ev> for Built {
                 if thread && m.thread_limit && u.stalled && u.chk < m.blocks { out.push(Ev.Late { c }) }
             }
         }
-        if runs && u.th == 0u8 && (if u.ph == 0u8 { u.chk < m.blocks && counts(m, u, u.chk) } else { u.ph == 3u8 && !everything(m, u) }) { out.push(Ev.Begins) }
+        if runs && !u.ck && u.chk < m.blocks && counts(m, u, u.chk) { out.push(Ev.Reads) }
+        if runs && u.th == 0u8 && fills(m, u) != 0u8 { out.push(Ev.Begins) }
         if u.arc != 2u8 { out.push(Ev.Archive) }
         if u.ph == 0u8 && u.chk == m.blocks && (u.arc == 2u8 || !m.archive_first) { out.push(Ev.Quiets) }
         let out_of_it = u.begun == 0u8 && u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8
@@ -238,9 +260,9 @@ impl verify.Model<Unit, Ev> for Built {
                 x.pc = 1u8
                 x.blk = choice(m, u, x) - 1u8
                 x.last = u.fin
-                x.eye = !u.quiet
+                x.eye = !u.quiet && x.blk >= u.chk
                 t = with(t, c, x)
-                if !m.own_memory && u.ph == 3u8 && u.th == 1u8 { t.tjunk = true }
+                if !m.own_memory && u.th == 1u8 { t.tjunk = true }
                 t.flag = c + 1u8 },
             Ev.Look { c } => { let x = core(u, c)
                 x.pc = 4u8
@@ -254,22 +276,30 @@ impl verify.Model<Unit, Ev> for Built {
                 t.ph = 1u8
                 t.quiet = m.quiets },
             Ev.Kicks => { t.ph = 2u8 },
+            Ev.Reads => {
+                t.ck = true
+                t.clast = u.fin },
+            Ev.Checked { c } => {
+                let wrong = u.land <= u.chk || has(u.bad, u.chk)
+                let sure = if !m.tries_again { true } else if m.asks_first { u.clast } else { u.fin }
+                t.ck = false
+                t.clast = false
+                if wrong && sure { return Option.Some { value: restarts(m, t, c) } }
+                if !wrong { t.chk = u.chk + 1u8 } },
             Ev.Begins => {
                 t.th = 1u8
-                t.tblk = if u.ph == 0u8 { u.chk } else { choice(m, u, no_core()) - 1u8 }
+                t.tblk = fills(m, u) - 1u8
+                t.teye = !u.quiet && t.tblk >= u.chk
                 t.tlast = u.fin
-                t.tjunk = !m.own_memory && u.ph == 3u8 && (u.a.pc == 1u8 || u.b.pc == 1u8 || u.c.pc == 1u8) },
+                t.tjunk = !m.own_memory && (u.a.pc == 1u8 || u.b.pc == 1u8 || u.c.pc == 1u8) },
             Ev.Ready { c } => {
                 let wrong = u.tjunk || u.land <= u.tblk || has(u.bad, u.tblk)
-                let sure = if !m.tries_again { true } else if m.asks_first { u.tlast } else { u.fin }
+                // What was checked is right and complete: if it can't be unpacked, there is no second try.
+                let sure = u.tblk < u.chk || u.tlast
                 t.tjunk = false
                 t.tlast = false
+                t.teye = false
                 if wrong && sure { return Option.Some { value: restarts(m, t, c) } }
-                if u.ph == 0u8 {
-                    t.th = 0u8
-                    if !wrong { t.chk = u.chk + 1u8 }
-                    return Option.Some { value: t }
-                }
                 t.th = if wrong { 0u8 } else { 2u8 } },
             Ev.Puts { c } => { let x = core(u, c)
                 x.pc = 3u8
@@ -330,7 +360,7 @@ impl verify.Model<Unit, Ev> for Built {
                 t.ph = 3u8 },
             Ev.Frees => { t.freed = true },
             Ev.Fires => {
-                t = Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, quiet: false, arc: 0u8, th: 0u8, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
+                t = Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
                     flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: true } },
             Ev.Rest => {},
         }
@@ -345,7 +375,8 @@ impl verify.Model<Unit, Ev> for Built {
         }
         if u.twice { broken.push(verify.FailureId.invariant("built-twice", verify.FailureKind.Custom("a block is written again under running code"))) }
         if u.driver && !u.over && !u.fin { broken.push(verify.FailureId.invariant("built-card", verify.FailureKind.Custom("a driver takes the card or its clock from the read"))) }
-        if u.driver && (u.a.eye || u.b.eye || u.c.eye || u.arc == 1u8) { broken.push(verify.FailureId.invariant("built-reads", verify.FailureKind.Custom("somebody reads the controller that the driver has"))) }
+        // A restart stops the card itself, unless `coming` is 0.
+        if u.driver && (u.a.eye || u.b.eye || u.c.eye || u.teye || u.arc == 1u8 || (u.begun != 0u8 && !u.quiet)) { broken.push(verify.FailureId.invariant("built-reads", verify.FailureKind.Custom("somebody uses the controller that the driver has"))) }
         if u.driver && u.begun != 0u8 && (m.strict || !u.own) { broken.push(verify.FailureId.invariant("built-mounted", verify.FailureKind.Custom("a restart while the card may be mounted"))) }
         if u.begun != 0u8 && u.bad == 0u8 && !u.stalled && !u.own { broken.push(verify.FailureId.invariant("built-needless", verify.FailureKind.Custom("a restart although nothing is wrong"))) }
         if u.freed && (u.a.want != 0u8 || u.b.want != 0u8 || u.c.want != 0u8) { broken.push(verify.FailureId.invariant("built-stack", verify.FailureKind.Custom("a core is on a stack that was given back"))) }
@@ -356,7 +387,7 @@ impl verify.Model<Unit, Ev> for Built {
 pub enum Goal { Begin, Settled }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Push { Archive, Core { c: u8 }, Take, Card, Fires, After, Says, Limit, Thread }
+pub enum Push { Archive, Core { c: u8 }, Take, Card, Fires, After, Says, Limit, Thread, Checks }
 
 impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
     fn law(_m: Self, a: Ev) -> Option<Push> {
@@ -368,6 +399,8 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
             Ev.Archive => Option.Some(Push.Archive),
             Ev.Quiets => Option.Some(Push.After),
             Ev.Kicks => Option.Some(Push.After),
+            Ev.Reads => Option.Some(Push.Checks),
+            Ev.Checked { .. } => Option.Some(Push.Checks),
             Ev.Begins => Option.Some(Push.Thread),
             Ev.Ready { .. } => Option.Some(Push.Thread),
             Ev.Puts { .. } => Option.Some(Push.Thread),
@@ -393,12 +426,13 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
             Push.Limit => 9u8,
             Push.Thread => 10u8,
             Push.Archive => 11u8,
+            Push.Checks => 12u8,
         }
     }
-    fn holds(_m: Self, p: Goal, u: Unit) -> bool {
+    fn holds(m: Self, p: Goal, u: Unit) -> bool {
         match (p) {
             Goal.Begin => true,
-            Goal.Settled => u.over || (u.driver && u.freed),
+            Goal.Settled => u.over || (u.driver && (u.freed || m.starved)),
         }
     }
     fn properties(m: Self, mut props: Vec<verify.Property<Goal>>, mut fair: Vec<verify.Fairness<Push>>) {
@@ -406,6 +440,7 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
         for c: u8 in 0..m.n { fair.push(verify.Fairness.Strong { law: Push.Core { c } }) }
         fair.push(verify.Fairness.Strong { law: Push.Take })
         fair.push(verify.Fairness.Strong { law: Push.Thread })
+        fair.push(verify.Fairness.Strong { law: Push.Checks })
         fair.push(verify.Fairness.Strong { law: Push.Archive })
         fair.push(verify.Fairness.Weak { law: Push.Card })
         fair.push(verify.Fairness.Weak { law: Push.Fires })

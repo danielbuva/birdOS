@@ -160,12 +160,32 @@ can end where the late code begins to arrive, not at the first mount.
   the kernel log. Those run sooner or later from one start to the next. So whatever the scheduler, timers, interrupts, RCU, locks, work queues and the log may call from the front, and any start has used, is in front:
   16 KB packed, 0.7 ms (E). A list of single functions would never have ended.
 - **Blocks after `bird_soon_end` are packed against the soon code as well,** which Linux still has in memory then: about 4 ms less to read (E).
-- **The two threads run ahead of ordinary work until the soon blocks are in place,** then only when a core has nothing else to do. On C the second one had waited 14 ms for its turn, and nothing else needs that core
-  so early.
+- **The two threads ran ahead of ordinary work until the soon blocks were in place.** On C the second one had waited 14 ms for its turn. That was wrong: [what C's records said](#what-cs-records-said).
 - Whoever comes too early still waits for its block and goes on. The checks and the card's wait for the last sum are as before. Three complete emulated starts with the final files had no miss,
   and all 21 emulated cases with late, missing and damaged code pass.
 - **The restart could be canceled.** It sets the watchdog to half a second. The other cores run on in that time, and Linux's own driver for the watchdog could begin just then and set 16 s: one of the emulated cases ended in
   a start with one core lost, and fed on. The core that gave up now looks every millisecond and sets the half second again, up to 100 times. The test kernel does what that driver does, so the case can't pass by luck.
+
+### No zeros in front
+
+2026-12-27, emulator and a count only. The front still held zeros where the late code goes, 6.9 MB, and bird-boot's Brotli makes those byte by byte: 72 ms of one core (E). So that gain wasn't true yet.
+
+- **The late part now lies behind all the rest,** after `.bss`, the first page tables and the early stack, just before `_end` (`.bird_late`). The Image ends before it, so nobody unpacks or clears anything there. Linux
+  knows the size from its head as before, and keeps the place. The front is 3,700,744 bytes instead of about 10.7 MB unpacked, and 895,882 packed (M). Late code is 2,999,575.
+- **By [cycle count](CORTEX_A53.md) the two halves need 20.3 and 22.1 ms,** and arrive in 37.6. Before, one of them needed 89.5. So both cores wait for the card, and are done about 1 ms after its last byte (E).
+- What it needed in Linux: the first page tables map the image only up to there and leave the late part's entries empty. Linux's own tables map it in pages of 4 KB. What asks "is this Linux's code?" or "is this
+  constant?" knows the place.
+- [audit-settled.py](../tools/kernel-split/audit-settled.py) counts 0 places in the late part that Linux would patch before it's there.
+
+### What C's records said
+
+2026-12-27, two recording starts on C from memory, with the front from "In the order of a start". Both clean (M).
+
+- **The thread that puts blocks in place held up the whole start for 26 ms.** It ran ahead of ordinary work until the soon blocks were in place, 47 ms, and the start's own thread stood still from 17 to 43 ms, in both
+  records. The record before, where that thread gave way, has no such gap. Most likely Linux waited for one of its ordinary threads on that core. So that thread gives way to everything again, from its first
+  block on. Only the short one, which checks sums as they arrive, runs ahead.
+- **Linux went on with the card session of the loader** ([card-kept.patch](../tools/system/card-kept.patch)): 4 to 5 ms instead of 17 until TF1's card is there.
+- Neither repair nor new place has run on a handheld yet. The next record has to show that the gap is gone.
 
 ### Against the two-half kernel
 

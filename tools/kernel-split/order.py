@@ -5,8 +5,9 @@
     order.py TREE OUT NAME...    NAME is one of the fronts below
 
 TREE is a kernel built with KCFLAGS=-ffunction-sections and without names
-(nameless=1). It is only read. OUT/NAME gets the linker script, the kernel and
-the Image. Nothing that starts comes out of it. Needs pyelftools, zstd, ld.
+(nameless=1). It is only read. OUT/NAME gets the linker script, the kernel, its
+Image and in late what the Image lacks. split.py makes the two files of a card from them.
+Needs pyelftools, zstd, ld.
 
     none      nothing late: the kernel to compare with
     dirs      Dot's first rule: arch, kernel, mm, lib and other core folders stay in front
@@ -21,7 +22,9 @@ shown it in a recorded start: whatever those functions take the address of (inte
 driver's operations) and what those call. Then what a start uses later, then the rest.
 
 With late functions come the texts and tables that nothing else refers to. Whoever reads one too early waits like
-someone who calls a missing function.
+someone who calls a missing function. All of it lies behind the memory that Linux clears itself, at the kernel's
+very end. In the middle it would leave a gap in the Image, and to fill 7 MB with zeros takes the loader as long as
+to unpack the rest.
 
 The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
 split.py packs the late code against them, and Linux unpacks it with what it has there.
@@ -149,7 +152,7 @@ def fronts(tree):
     for (caller, _), some in calls.items():
         for i, _ in some if caller in direct else ():
             near[i] = min(direct[caller], near.get(i, direct[caller]))
-    last = len(turn)
+    last = max(turn.values()) + 1
     # What stands in front may call one of these sooner than any recorded start did, and that one another
     front = ran(first) | needed
     todo = front
@@ -215,18 +218,25 @@ def names(tree, out, linked):
     raise SystemExit('the list of names never fits')
 
 
-def apart(path, out, late):
-    """The linker would keep one of several equal texts, or end a short one in a longer one, wherever that arrives."""
+def apart(path, out, late, soon):
+    """A copy whose late sections are called by their place, or an earlier line of the linker script would take them.
+
+    The linker would also keep one of several equal texts, or end a short one in a longer one, wherever that arrives."""
+    place = {name: n for n, name in reversed(list(enumerate(late)))}
     with path.open('rb') as f:
         elf = ELFFile(f)
-        texts = [i for i, s in enumerate(elf.iter_sections()) if s['sh_flags'] & 0x30 and s.name in late]
-        table, each = elf['e_shoff'], elf['e_shentsize']
+        found = {i: (place[s.name], s['sh_flags']) for i, s in enumerate(elf.iter_sections()) if s.name in place}
+        table, each, own = elf['e_shoff'], elf['e_shentsize'], elf.get_shstrndx()
+        texts = bytearray(elf.get_section(own).data())
     data = bytearray(path.read_bytes())
-    for i in texts:
-        flags, = struct.unpack_from('<Q', data, table + i * each + 8)
-        struct.pack_into('<Q', data, table + i * each + 8, flags & ~0x30)       # SHF_MERGE, SHF_STRINGS
-        struct.pack_into('<Q', data, table + i * each + 56, 0)
-    out.write_bytes(data)
+    for i, (n, flags) in found.items():
+        struct.pack_into('<I', data, table + i * each, len(texts))
+        texts += f'.bird_late.{int(n > place.get(soon, -1))}.{n:06}\0'.encode()
+        if flags & 0x30:                                                        # SHF_MERGE, SHF_STRINGS
+            struct.pack_into('<Q', data, table + i * each + 8, flags & ~0x30)
+            struct.pack_into('<Q', data, table + i * each + 56, 0)
+    struct.pack_into('<2Q', data, table + own * each + 24, len(data), len(texts))
+    out.write_bytes(data + texts)
 
 
 def link(tree, out, name, patched, fixed, late, soon):
@@ -236,11 +246,22 @@ def link(tree, out, name, patched, fixed, late, soon):
     rest = re.search(r'\*\(\.text \.text\.\[_0-9.*?\.text\.fixup\)', script).group(0)
     script = script.replace(rest, '*(.text .text.fixup)\n' + ''.join(f'*({s})\n' for s in patched)
                             + 'bird_fixed = .;\n' + ''.join(f'*({s})\n' for s in fixed) + 'bird_fixed_end = .;', 1)
-    script = script.replace('*(.gnu.warning)', '*(.gnu.warning) . = ALIGN(4096); bird_late = .;\n' + ''.join(
-        f'*({s})\n' + 'bird_soon_end = .;\n' * (s == soon) for s in late) + f'. = ALIGN(4096); bird_late_end = .; {rest} bird_rest_end = .;', 1)
+    script = script.replace('*(.gnu.warning)', f'*(.gnu.warning) bird_rest = .; {rest} bird_rest_end = .;', 1)
+    end = ' __pecoff_data_size = '
+    assert script.count(end) == 1
+    script = script.replace(end, """ .bird_late : {
+  bird_late = .;
+  *(SORT_BY_NAME(.bird_late.0.*))
+  bird_soon_end = .;
+  *(SORT_BY_NAME(.bird_late.1.*))
+  . = ALIGN(4096);
+  bird_late_end = .;
+ }
+ . = ALIGN(0x10000);
+""" + end)
     (out / 'vmlinux.lds').write_text(script)
     drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
-    apart(tree / 'vmlinux.o', out / 'vmlinux.o', set(late))
+    apart(tree / 'vmlinux.o', out / 'vmlinux.o', late, soon)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
@@ -253,21 +274,23 @@ def link(tree, out, name, patched, fixed, late, soon):
     (out / 'vmlinux.o').unlink()
     if (tree / 'scripts/sorttable').exists():    # as Linux's own last step, or the start sorts its faults itself
         subprocess.run([tree / 'scripts/sorttable', out / 'vmlinux'], check=True)
-    subprocess.run([CROSS + 'objcopy', '-O', 'binary', '-S', '-R', '.modinfo', out / 'vmlinux', out / 'Image'], check=True)
+    for only, to in (('-R', '.modinfo', '-R', '.bird_late'), 'Image'), (('-j', '.bird_late'), 'late'):
+        subprocess.run([CROSS + 'objcopy', '-O', 'binary', '-S', *only, out / 'vmlinux', out / to], check=True)
     lines = subprocess.check_output([CROSS + 'nm', out / 'vmlinux'], text=True).splitlines()
     at = {line.split()[2]: int(line.split()[0], 16) for line in lines}
-    a, b = at['bird_late'] - at['_text'], at['bird_late_end'] - at['_text']
-    assert at['bird_rest_end'] == at['bird_late_end'], 'a function is in neither list'
+    assert at['bird_rest'] == at['bird_rest_end'], 'a function is in neither list'
     change = runpy.run_path(str(HERE.parents[1] / 'kernel/bird-boot/branch.py'))['change']
-    image = change((out / 'Image').read_bytes(), 1)
+    image, behind, start = (out / 'Image').read_bytes(), (out / 'late').read_bytes(), at['bird_late'] - at['_text']
+    assert len(image) <= start and len(behind) == at['bird_late_end'] - at['bird_late']
+    whole = change(image + bytes(start - len(image)) + behind, 1)
 
     def packed(data):
         done = subprocess.run(['zstd', '-q', '-19', '-T1', '--check', '-c'], input=data, capture_output=True, check=True)
         return 16 + len(done.stdout)
 
-    front = packed(image[:a] + bytes(b - a) + image[b:])
-    tail = packed(image[a:b]) if b > a else 0
-    return f'{name:9} late {b - a:8} bytes, packed front {front:8} = {front / CARD:5.1f} ms, late {tail:8} = {tail / CARD:5.1f} ms'
+    front = packed(whole[:len(image)])
+    tail = packed(whole[start:]) if behind else 0
+    return f'{name:9} late {len(behind):8} bytes, front {len(image):8}, packed front {front:8} = {front / CARD:5.1f} ms, late {tail:8} = {tail / CARD:5.1f} ms'
 
 
 def main():
