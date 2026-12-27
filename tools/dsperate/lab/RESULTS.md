@@ -127,9 +127,12 @@ same generated scenes. Both builds have to improve for a change to stay.
 `drawing`, including read-only data. It varies with link order.
 Mutable memory is additional to that figure.
 
-Compare down each column within one compiler. This first pass used
-GCC 14.4 for plain builds and GCC 14.2 for the independently profiled
-pairs. The early GCC 14.2 plain runs are recorded in the next section.
+Both tables use GCC 14.4, AArch64, LTO and the same drawing driver.
+Each profiled build has 101 counter files of its own. All 94 lines of
+training output match across the three builds (SHA-256 prefix
+`271c59f134ef76cc`). The [binary records](../../a53/profiles.json)
+identify the linked controls. The early GCC 14.2 runs are recorded
+separately below.
 
 | GCC 14.4 plain through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -137,19 +140,18 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
 | edge-cache | 16,489,081 | 7,355,215 | 16,964,183 | 7,454,455 | +4,536 | 0 |
 | fixed-sides | 14,270,543 | 6,882,608 | 14,574,532 | 6,958,595 | +11,072 | 0 |
 
-| GCC 14.2 profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| GCC 14.4 profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| state-arrays | 15,766,354 | 7,287,353 | 16,231,533 | 7,387,221 | — | — |
-| edge-cache | 15,466,566 | 7,174,239 | 15,915,595 | 7,272,672 | −11,424 | 0 |
-| fixed-sides | 13,724,773 | 6,869,800 | 14,022,914 | 6,943,991 | +3,136 | 0 |
+| state-arrays | 15,834,599 | 7,297,856 | 16,297,097 | 7,397,627 | — | — |
+| edge-cache | 15,409,968 | 7,164,285 | 15,859,341 | 7,261,574 | −7,752 | 0 |
+| fixed-sides | 13,796,284 | 6,885,735 | 14,095,738 | 6,960,887 | +3,232 | 0 |
 
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
   endpoints. The two tests needing both edges run in the fill decision.
   A flat polygon still initializes both dummy edges together. The
-  profiled fit falls to 1,205 cycles per line plus 69.3 per dot. The
-  two builds collected 101 profile files apiece. All 94 lines of training
-  output matched. See [train.sh](train.sh) for seeds and workloads.
+  profiled fit falls to 1,197 cycles per line plus 69.3 per dot.
+  See [train.sh](train.sh) for seeds and workloads.
 * [fixed-sides](../fixed-sides.patch) (`DS_NO_FIXED_SIDES`) evaluates
   two immutable edges at the requested row. This replaces stepping,
   re-entering and rewinding cursors for triangles and quads with
@@ -159,7 +161,7 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
   Crossing, clipping, W buffering, linear sides and inconsistent loaded
   bounds stay on the walker. The flag fits existing padding. Edge size
   remains 464 bytes and the renderer 1,483,248 bytes on AArch64. The
-  profiled line fit fell from 1,205 to 986 cycles. Check the [mixed
+  profiled line fit fell from 1,197 to 994 cycles. Check the [mixed
   shapes](#how-representative-are-the-shapes) before extrapolating.
 
   The [field test](fixed_cases.cpp) matched all 185,880 spans across
@@ -170,12 +172,12 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
   that accepted a bottom index at the top of the polygon. Keep the
   index guard even if normal geometry always computes a consistent one.
 
-  The independent GCC 14.4 profiled builds through state-arrays and
-  fixed-sides used the same 94 training outputs. Their short means were
-  15,834,599 and 13,796,284, long 7,297,856 and 6,885,735. The fitted
-  line term fell from 1,241 to 994 cycles, the dot term rose from 70.0
-  to 71.2. Plain builds went from 1,362 to 1,068 per line. In these
-  comparisons both edge-cache and fixed-sides are active together.
+  Together the two changes lowered the profiled line term from 1,241
+  to 994 cycles. The dot term rose from 70.0 to 71.2. The plain line
+  term went from 1,362 to 1,068. A second compiler build also showed
+  a gain. With GCC 14.2 and independent profiles, fixed-sides on top of
+  edge-cache took 13,724,773 / 6,869,800 against 15,466,566 /
+  7,174,239 with edge-cache alone.
 
 ### Can the fixed sides cross?
 
@@ -333,15 +335,15 @@ Use the same profile recipe on both sides of a change.
 ### Which edge change to measure first
 
 Ranked by cycles saved on the short pictures with compiler training.
-The individual steps use the GCC 14.2 profiled table above, each
+The individual steps use the GCC 14.4 profiled table above, each
 relative to the preceding build. Use [independent
 profiles](README.md#check-a-rollback-in-the-complete-series) when
 testing either switch in the full build.
 
 | Priority | Change | Short / long saving | Main risk | First device check |
 | ---: | --- | ---: | --- | --- |
-| 1 | fixed-sides | 11.26% / 4.24% | Few qualifying sides on slanted or clipped lists. Endpoint rounding affects a whole side. | Three workers, short and mixed short, then compare with inline. Check every picture, CPU sum and elapsed p99. |
-| 2 | edge-cache | 1.90% / 1.55% | Little work left on directly evaluated sides. A stale endpoint can affect another bin. | Disable only this change. Repeat mixed short and mixed long with frequent side transitions. |
+| 1 | fixed-sides | 10.47% / 3.89% | Few qualifying sides on slanted or clipped lists. Endpoint rounding affects a whole side. | Three workers, short and mixed short, then compare with inline. Check every picture, CPU sum and elapsed p99. |
+| 2 | edge-cache | 2.68% / 1.83% | Little work left on directly evaluated sides. A stale endpoint can affect another bin. | Disable only this change. Repeat mixed short and mixed long with frequent side transitions. |
 
 To put the combined **GCC 14.4** result on the handheld's scale,
 multiply cycles per picture by 60 and divide by 1,416,000. The result

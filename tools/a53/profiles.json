@@ -278,6 +278,18 @@
     "scope": "Software drawing control only. QEMU 10.1 cycle estimates, no device timing. The lab profile stays with this build.",
     "evidence": "tools/dsperate/lab/RESULTS.md#with-a-compiler-profile"
   },
+  "dsperate-drawing-edge-cache": {
+    "sha256": "d07081ea010975adaa33c6713a66175ceb4393184b1ae265a84f97a6881d1470",
+    "recipe": "THROUGH=edge-cache tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through edge-cache. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
+  "dsperate-drawing-fixed-sides": {
+    "sha256": "65613a5548d5b68a174940180b85f6fac9ac8bcca792d16c6af130c55e9d1cb7",
+    "recipe": "THROUGH=fixed-sides tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through fixed-sides. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
   "ppsspp-native": {
     "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
     "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",
