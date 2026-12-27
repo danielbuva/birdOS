@@ -110,6 +110,14 @@ executables. The headless audio backend is off. Tests cover the stereo
 mix up to that point. Playback, resampling and deadlines still require
 the device.
 
+The uninstrumented **all-switch** executable matched both control
+digests above. This was 160 pictures per renderer, with all 3,200
+buffer lengths and hashes equal. The external reader detected 100
+one-bit changes per renderer, one per buffer in every load. On the
+integer load, even the changed hashes matched those from the original
+source injections. The same executable also matched all 13 reference
+GLES screenshots, including alpha.
+
 ## Reference results
 
 The provider-patched control and the detailed `--probe --egl --work`
