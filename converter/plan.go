@@ -608,13 +608,30 @@ func (p *planner) readConfig(s source) error {
 	if err != nil {
 		return err
 	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if m := coreLine.FindStringSubmatch(line); m != nil {
-			p.config[strings.ToLower(m[1])+"/"+m[2]] = m[3]
-		}
-	}
+	readCoreChoices(p.config, b)
 	p.keep(s, "Belongs to the old system")
 	return nil
+}
+
+func readCoreChoices(config map[string]string, b []byte) {
+	for _, line := range strings.Split(string(b), "\n") {
+		if m := coreLine.FindStringSubmatch(line); m != nil {
+			config[strings.ToLower(m[1])+"/"+m[2]] = m[3]
+		}
+	}
+}
+
+// A single question covers a console. If its games use different cores,
+// do not display one name as if it applied to all of them.
+func askAbout(ask map[string]Question, kind, system, core string) {
+	q := ask[system]
+	if q.Count == 0 {
+		q = Question{Key: system, Kind: kind, Core: core}
+	} else if coreName(q.Core) != coreName(core) {
+		q.Core = ""
+	}
+	q.Count++
+	ask[system] = q
 }
 
 // readable is the rule of the same name in import_os_saves.py: a file that birdOS's emulator
@@ -677,13 +694,13 @@ func megaDriveMemory(game Move) bool {
 }
 
 // progress places battery saves by the rules of import_os_saves.py: exactly
-// one game of that name, and written by the emulator birdOS uses for it or readable by it.
+// one game of that name, and written by the destination emulator or readable by it.
 func (p *planner) progress() error {
 	type one struct {
 		source
-		ours bool // written by birdOS's own emulator
+		ours bool // written by the destination emulator
 	}
-	ask, wanted := map[string]int{}, map[string][]one{}
+	ask, wanted := map[string]Question{}, map[string][]one{}
 	for _, f := range p.saves {
 		var in []string
 		if f.core != "" && f.system == "" {
@@ -734,7 +751,7 @@ func (p *planner) progress() error {
 		}
 		title := strings.TrimPrefix(p.Moves[games[0]].To, "ROMS/")
 		system, file, _ := strings.Cut(title, "/")
-		core := p.base.cores[system]
+		core, _ := p.targetCore(system, file)
 		suffix := f.suffix
 		if suffix == ".sav" {
 			suffix = ".srm"
@@ -759,7 +776,7 @@ func (p *planner) progress() error {
 				continue
 			}
 			if said == "" {
-				ask[system]++
+				askAbout(ask, "core", system, core)
 				if !p.answers.Cores[system] {
 					p.keep(f.source, "Only safe if the old system used "+core+" too")
 					continue
@@ -807,7 +824,7 @@ func (p *planner) progress() error {
 		}
 	}
 	for _, system := range sortedKeys(ask) {
-		q := Question{Key: system, Kind: "core", Core: p.base.cores[system], Count: ask[system]}
+		q := ask[system]
 		if p.answers.Cores[system] {
 			q.Given = "yes"
 		}

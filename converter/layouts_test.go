@@ -90,7 +90,7 @@ func TestLayoutPairs(t *testing.T) {
 					if target == "birdos" {
 						p, err = makePlan(c, card, &baseImage{cores: starts}, answers)
 					} else {
-						p, err = planFiles(c, card, target, answers)
+						p, err = destinations[target].planFiles(c, card, answers)
 					}
 					must(t, err)
 					out := plannedFiles(t, p)
@@ -143,7 +143,7 @@ func TestPicklesChecksum(t *testing.T) {
 		card := fatFixture(t, sampleTree(t, files), 64*mib)
 		c, err := look(card, card.Size())
 		must(t, err)
-		p, err := planFiles(c, card, "paperplane", Answers{})
+		p, err := destinations["paperplane"].planFiles(c, card, Answers{})
 		must(t, err)
 		if p.Counts["saves"] != 0 {
 			t.Fatal("accepted", cause)
@@ -158,7 +158,7 @@ func TestStateNeedsBuild(t *testing.T) {
 	card := fatFixture(t, tree, 64*mib)
 	c, err := look(card, card.Size())
 	must(t, err)
-	p, err := planFiles(c, card, "rocknix", Answers{Cores: map[string]bool{"GB": true}})
+	p, err := destinations["rocknix"].planFiles(c, card, Answers{Cores: map[string]bool{"GB": true}})
 	must(t, err)
 	if p.Counts["states"] != 0 || len(p.States) != 1 {
 		t.Fatal(p)
@@ -277,7 +277,7 @@ func TestExactProgressOwner(t *testing.T) {
 		card := fatFixture(t, sampleTree(t, files), 64*mib)
 		c, err := look(card, card.Size())
 		must(t, err)
-		p, err := planFiles(c, card, "paperplane", Answers{Builds: map[string]bool{"GB": true}})
+		p, err := destinations["paperplane"].planFiles(c, card, Answers{Builds: map[string]bool{"GB": true}})
 		must(t, err)
 		if p.Counts["saves"]+p.Counts["states"] != 0 {
 			t.Fatal("attached progress to", game)
@@ -293,7 +293,7 @@ func TestIdenticalGames(t *testing.T) {
 	card := fatFixture(t, sampleTree(t, files), 64*mib)
 	c, err := look(card, card.Size())
 	must(t, err)
-	p, err := planFiles(c, card, "muos", Answers{})
+	p, err := destinations["muos"].planFiles(c, card, Answers{})
 	must(t, err)
 	if p.Counts["games"] != 1 || p.Counts["twice"] != 1 || p.Counts["saves"] != 1 || p.Counts["favorites"] != 1 {
 		t.Fatal(p.Counts, p.Kept)

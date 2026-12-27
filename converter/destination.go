@@ -19,6 +19,7 @@ type destination struct {
 	name     string
 	consoles map[string]targetConsole
 	paths    map[string]string
+	config   map[string]string // choices on this initialized card, never shared between jobs
 }
 
 var destinations = map[string]*destination{}
@@ -30,7 +31,7 @@ func outputRow(system, what, where string) bool {
 	}
 	d := destinations[system]
 	if d == nil {
-		d = &destination{system, map[string]targetConsole{}, map[string]string{}}
+		d = &destination{name: system, consoles: map[string]targetConsole{}, paths: map[string]string{}}
 		destinations[system] = d
 	}
 	if isPath {
@@ -337,14 +338,50 @@ func dataSystem(target string) string {
 	return target
 }
 
-// An initialized destination can differ from its release (for example
-// an emulator selected in the system settings). Never use birdOS's route
-// table to decide which save belongs on another system.
-func planFiles(c *Contents, from io.ReaderAt, target string, answers Answers) (*Plan, error) {
-	d := destinations[dataSystem(target)]
-	if d == nil {
-		return nil, fmt.Errorf("no data layout for %q", target)
+// Knulli and ROCKNIX allow both console defaults and per-game overrides.
+// Read the same configuration rows on both sides of the transfer. Never
+// use birdOS's defaults to settle a conflict on the new system.
+func (d *destination) configured(r io.ReaderAt, v *Volume) (*destination, error) {
+	copyOf := *d
+	copyOf.config = map[string]string{}
+	for _, row := range rules {
+		if row.system != d.name || row.what != "config" {
+			continue
+		}
+		name := strings.Join(row.path, "/")
+		for i := range v.Files {
+			f := &v.Files[i]
+			if f.Dir || f.Odd != "" || !strings.EqualFold(f.Path, name) {
+				continue
+			}
+			text, err := f.read(r, listLimit)
+			if err != nil {
+				return nil, err
+			}
+			readCoreChoices(copyOf.config, text)
+		}
 	}
+	return &copyOf, nil
+}
+
+func (p *planner) targetCore(system, file string) (string, bool) {
+	core, known := p.base.cores[system]
+	if !known || p.dest == nil || len(p.dest.config) == 0 {
+		return core, known
+	}
+	prefix := strings.ToLower(p.dest.consoles[system].folder) + "/"
+	for _, key := range []string{file, path.Base(file), ""} {
+		if selected, ok := p.dest.config[prefix+key]; ok {
+			if slices.Contains(plays[coreName(selected)], system) {
+				return selected, true
+			}
+			return "", true // e.g. automatic selection
+		}
+	}
+	return core, known
+}
+
+func (d *destination) planFiles(c *Contents, from io.ReaderAt, answers Answers) (*Plan, error) {
 	b := &baseImage{dest: d, cores: d.cores()}
 	p, err := makePlan(c, from, b, answers)
 	if err != nil {

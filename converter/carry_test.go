@@ -260,3 +260,53 @@ func TestFullDataPartition(t *testing.T) {
 		}
 	}
 }
+
+func TestConfiguredEmulators(t *testing.T) {
+	useTempRecords(t)
+	files := map[string]string{}
+	mgba, gpsp := strings.Repeat("m", 8192), strings.Repeat("g", 8192)
+	for _, name := range []string{"Default", "Override", "Automatic"} {
+		files["ROMS/GBA/"+name+".gba"] = "rom"
+		files["MUOS/save/file/mGBA/"+name+".srm"] = mgba
+		files["MUOS/save/file/gpSP/"+name+".srm"] = gpsp
+		files["MUOS/save/state/mGBA/"+name+".state1"] = "mGBA state"
+	}
+	card := fatFixture(t, sampleTree(t, files), 64*mib)
+	src := filepath.Join(t.TempDir(), "old.birdbackup")
+	b, err := snapshot(card, src, quiet)
+	must(t, err)
+	must(t, b.Close())
+	for _, target := range []string{"knulli", "rocknix"} {
+		t.Run(target, func(t *testing.T) {
+			setup := `gba.core=mgba
+gba["Override.gba"].core=gpsp
+gba["Automatic.gba"].core=auto
+`
+			dest := afterStart(t, target, "FAT32", map[string]string{examples[target].marker: setup})
+			j := carryJob(t, dest, src, target)
+			j.Answers.Builds = map[string]bool{"GBA": true}
+			p, err := j.run(quiet)
+			must(t, err)
+			c, err := look(dest, dest.Size())
+			must(t, err)
+			got := filesAt(t, dest, c.Volumes[0])
+			saves, states := "saves/gba/", "saves/gba/"
+			if target == "rocknix" {
+				saves, states = "roms/gba/", "roms/savestates/gba/"
+			}
+			if got[saves+"Default.srm"] != mgba || got[saves+"Override.srm"] != gpsp || got[saves+"Automatic.srm"] != "" || p.Counts["saves"] != 2 {
+				t.Fatal("ignored configured emulator", sortedKeys(got), p.Kept)
+			}
+			if got[states+"Default.state1"] != "mGBA state" || got[states+"Override.state1"] != "" {
+				t.Fatal("mismatched state", sortedKeys(got))
+			}
+			expectKept(t, p, "gpSP/Default.srm", "Two different saves")
+			expectKept(t, p, "mGBA/Override.srm", "Two different saves")
+			expectKept(t, p, "Override.state1", "same emulator")
+			expectKept(t, p, "Automatic.srm", "Two different saves")
+			if len(destinations[target].config) != 0 {
+				t.Fatal("leaked settings across cards")
+			}
+		})
+	}
+}

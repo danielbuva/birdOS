@@ -32,7 +32,7 @@ func (p *planner) state(s source, core, system, rest string) {
 }
 
 func (p *planner) stateMoves() {
-	ask := map[string]int{}
+	ask := map[string]Question{}
 	for _, f := range p.states {
 		system := p.knownSystem(f.system)
 		if system == "" && f.core != "" {
@@ -52,7 +52,7 @@ func (p *planner) stateMoves() {
 			continue
 		}
 		file := strings.TrimPrefix(p.Moves[games[0]].To, "ROMS/"+system+"/")
-		core, known := p.base.cores[system]
+		core, known := p.targetCore(system, file)
 		old := f.core
 		if old == "" {
 			old = p.config[strings.ToLower(f.system)+"/"+path.Base(file)]
@@ -81,7 +81,7 @@ func (p *planner) stateMoves() {
 			p.keep(f.source, "No supported save state folder for "+p.targetName())
 			continue
 		}
-		ask[system]++
+		askAbout(ask, "build", system, core)
 		if !p.answers.Builds[system] {
 			p.keep(f.source, whyState)
 			continue
@@ -89,7 +89,7 @@ func (p *planner) stateMoves() {
 		p.move("states", f.source, to)
 	}
 	for _, system := range sortedKeys(ask) {
-		q := Question{Key: system, Kind: "build", Count: ask[system], Core: p.base.cores[system]}
+		q := ask[system]
 		if p.answers.Builds[system] {
 			q.Given = "yes"
 		}

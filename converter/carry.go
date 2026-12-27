@@ -134,7 +134,11 @@ func (j Job) planCarry(old *Backup, r io.ReaderAt, c *Contents) (*transfer, erro
 	if err != nil {
 		return nil, err
 	}
-	p, err := planFiles(src, old, target, j.Answers)
+	d, err := destinations[target].configured(r, v)
+	if err != nil {
+		return nil, err
+	}
+	p, err := d.planFiles(src, old, j.Answers)
 	if err != nil {
 		return nil, err
 	}

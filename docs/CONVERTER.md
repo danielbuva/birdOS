@@ -91,6 +91,10 @@ volumes. `TestLayoutPairs` compares all 42 ordered pairs on made-up cards. This 
 not first start or an emulator. New muOS Pickles saves have a CRC and length sidecar.
 A missing or mismatched source checksum keeps that save in the backup. NextUI uses a named
 Favorites collection. EmulationStation lists use relative game and image paths.
+The installer reads explicit console and game emulator choices on Knulli and ROCKNIX.
+The original save rule in [plan.go](../converter/plan.go) uses the destination emulator.
+Equal saves need one copy. If saves differ, the matching emulator's copies must agree.
+Otherwise they stay in the backup. An automatic setting cannot settle a tie.
 
 For these five systems, install the published image first. Keep the original backup.
 After first start, shut down from the handheld menu and reconnect the card. For BaseOS

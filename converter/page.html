@@ -584,7 +584,7 @@ function drawAsks(p) {
     if (q.kind === 'build') {
       const l = el('label', null, 'check'), c = el('input'), text = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save state' : ' save states'));
       c.type = 'checkbox'; c.checked = !!q.given; c.id = 'build-' + q.key;
-      text.append(el('br'), el('small', 'Only tick this if both systems use the exact same emulator build' + (q.core ? ' (' + q.core + ')' : '') + ' and state format. A state from another build can fail to load.', 'muted'));
+      text.append(el('br'), el('small', 'Only tick this if every game uses the exact same emulator build on both systems' + (q.core ? ' (' + q.core + ')' : '') + ' and state format. A state from another build can fail to load.', 'muted'));
       c.onchange = () => { answers.builds[q.key] = c.checked; again().then(() => $(c.id)?.focus()).catch(fail); };
       l.append(c, text); box.append(l);
     } else if (q.kind === 'folder') {
@@ -596,7 +596,7 @@ function drawAsks(p) {
       box.append(l, s);
     } else {
       const l = el('label', null, 'check'), c = el('input'), t = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save' : ' saves') + ' too'); c.type = 'checkbox'; c.checked = !!q.given; c.id = 'q-' + q.key;
-      t.append(el('br'), el('small', 'Only if your old system played ' + console_(q.key) + ' games with the emulator ' + q.core + '. Saves of another one may not load. They are in the backup either way.', 'muted'));
+      t.append(el('br'), el('small', 'Only tick this if each ' + console_(q.key) + ' game used the same emulator on both systems' + (q.core ? ' (' + q.core + ')' : '') + '. Saves from another emulator may not load. Your backup keeps every save.', 'muted'));
       c.onchange = () => { answers.cores[q.key] = c.checked; again().then(() => $(c.id).focus()).catch(fail); };
       l.append(c, t); box.append(l);
     }
