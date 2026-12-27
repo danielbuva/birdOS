@@ -216,8 +216,8 @@ case "$cmd" in
         # The welcome of a new card, with the two headers it takes from elsewhere.
         extra+=(-v "$repo/apps/welcome:/kit/apps/welcome:ro"
                 -v "$repo/tools/system/language-names.generated.h:/kit/tools/system/language-names.generated.h:ro")
-        # Tools > Import saves: three plain Python files, nothing compiled.
-        for name in import_os_saves.py import_screen.py relocate.py; do
+        # Tools > Import saves: plain Python files, nothing compiled.
+        for name in import_os_saves.py import_screen.py other_saves.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
         done
         # Wi-Fi for a job and the phone form (docs/TRANSFER.md).

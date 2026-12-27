@@ -926,6 +926,8 @@ int main(int argc, char **argv)
     /* For the script: the title a game's saves go by, and what to open. */
     if (argc == 3 && !strcmp(argv[1], "owner"))
         return print_owner(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "claim"))
+        return claim_title(argv[2]);
     /* For run-content.sh, around a game it starts itself. */
     if (argc > 4 && !strcmp(argv[1], "writable") && !strcmp(argv[3], "--")) {
         alias_write(argv[2]);

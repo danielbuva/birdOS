@@ -124,6 +124,30 @@ class Import(unittest.TestCase):
         report, _ = self.run_plan(self.knulli, source_cores={"snes": "bsnes"})
         self.assertIn("written by bsnes", report.items["review"][0]["reason"])
 
+    def test_a_file_that_proves_itself(self):
+        """The size of a cartridge's memory is read by every emulator. Anything else needs its name."""
+        put(self.muos/"MUOS/save/file/gpSP/Advance Wars.srm", b"g" * 131072)
+        report, imports = self.run_plan(self.muos)
+        self.assertIn(("import", "Advance Wars.srm"), self.statuses(report))
+        for size, want in ((8192, "import"), (8193, "review"), (8240, "review")):
+            put(self.knulli/"saves/snes/Chrono.srm", b"s" * size)
+            for config in (b"", b"snes.core=snes9x2010\n"):
+                put(self.knulli/"system/batocera.conf", config)
+                self.assertIn((want, "Chrono.srm"), self.statuses(self.run_plan(self.knulli)[0]))
+
+        game, save = self.data/"game.md", self.data/"game.srm"
+        head = b"\0" * 0x100 + b"SEGA".ljust(0xB0)
+        for text, size, want in ((head + b"RA\xf8" + b"\0" * 99, 8192, True), (head + b"RA\xe8" + b"\0" * 99, 8192, False),
+                                 (head + b"  \xf8" + b"\0" * 99, 8192, False), (head + b"RA", 8192, False),
+                                 (b"", 8192, False), (head + b"RA\xf8" + b"\0" * 99, 65537, False)):
+            put(game, text), put(save, b"m" * size)
+            self.assertIs(ios.readable("MD", ".srm", save, game), want)
+        put(save, b"MC" + b"\0" * 131070)
+        self.assertTrue(ios.readable("PS", ".srm", save, game))
+        put(save, b"\1C" + b"\0" * 131070)
+        self.assertFalse(ios.readable("PS", ".srm", save, game) or ios.readable("GB", ".rtc", save, game)
+                         or ios.readable("DC", ".srm", save, game))
+
     def test_per_game_core_wins(self):
         put(self.knulli/"system/batocera.conf", b'gba.core=mgba\ngba["Advance Wars.gba"].core=gpsp\n')
         report, imports = self.run_plan(self.knulli)

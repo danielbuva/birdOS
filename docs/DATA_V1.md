@@ -21,6 +21,7 @@ configuration parser is involved.
 | Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is a [log of launches](RECENT_GAMES.md#the-log), newest last, with blank lines. Match the full path. Preserve unavailable paths when editing. |
 | Bird/state/collections/NAME.txt | A collection, in the form of favorites.txt. Written by the menu and the [converter](CONVERTER.md). Preserve it. |
+| Bird/state/other-saves.json | Which saves were [taken from another system's card](SECOND_CARD.md#saves-from-another-system). Without it, one deleted here on purpose could come back. |
 | Bird/state/perf-look | Which games show the [performance display](PERFORMANCE_DISPLAY.md), one `<size> <scope>` line each. Absent means off. |
 | Bird/state/last-time, Bird/state/keep-song | `on` turns on [Last time](LAST_TIME.md) and [Keep this song](KEEP_SONG.md). Absent means off. A film lies beside its state as `.auto.film` and may always be deleted. |
 | Bird/notes/FOLDER/GAME.txt | A person's [notes](../apps/notes/README.md) for a game, one a line. User data: preserve it. |
@@ -402,8 +403,9 @@ copied only when all of these hold:
 - The old card used the same core. muOS names it. Knulli and ROCKNIX record
   it only when someone changed the default, so otherwise the owner states it
   once per system (`--source-core gba=mgba`). A different core, a different
-  build of one (stella2014, puae, flycast) or an unknown one is listed for
-  review, never converted.
+  build of one (stella2014, puae, flycast) or an unknown one counts only when
+  [the file proves itself](#when-nobody-says-which-emulator-it-was). Otherwise it is
+  listed for review. Nothing is ever converted.
 - No different file is already there, in that folder, under another build
   of the core, or at the legacy `Saves/<title>/` path. A file of only 00 or FF,
   left by a game that was opened and never saved, doesn't count. Two old cards with
@@ -418,6 +420,28 @@ right before each publication, while no game or sync can write one, and refuses 
 Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
+
+#### When nobody says which emulator it was
+
+Most battery saves are the cartridge's memory and nothing else, so every emulator reads them. `readable()` accepts:
+
+| Console | The file | Not |
+| --- | --- | --- |
+| Game Boy, Color, Super Game Boy | 2, 8, 32, 64 or 128 KB | One with a clock after it (a few bytes more). A clock file |
+| Game Boy Advance | 512 bytes, 8, 32, 64 or 128 KB | |
+| Super Nintendo | 2 to 128 KB, a power of two | |
+| NES | 8 KB | Disk system |
+| Master System, Game Gear | 8, 16 or 32 KB | |
+| Mega Drive | Up to 64 KB, and the game's own header says plain battery memory | Memory chips (EEPROM), or a game that can't be read |
+| Nintendo 64 | 290 KB, RetroArch's one file for all kinds | |
+| PlayStation | 128 KB that begins with `MC` | |
+| PC Engine | 2 KB that begins with `HUBM` | |
+| Neo Geo Pocket, WonderSwan, Virtual Boy, Pokémon Mini, 32X | RetroArch has one emulator each | |
+
+The sizes and beginnings come from reading the emulators' source and from the pairs tried in
+[SAVE_CARRY](SAVE_CARRY.md). They were not all loaded with real games. The import, the
+[second card](SECOND_CARD.md#saves-from-another-system) and, through `names.tsv`, the [converter](CONVERTER.md)
+go by the same table.
 
 On the handheld, **Settings > Games > Saves** (launcher action 19) runs
 [import_screen.py](../kernel/rocknix/provision/import_screen.py) from the

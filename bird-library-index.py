@@ -351,6 +351,8 @@ class SecondCard:
         self.row = source and source.with_suffix(".txt")
         self.trouble = [] if facts.get("readable", True) else [
             "everything: only exFAT, FAT32 and ext4 cards can be read"]
+        self.facts = facts
+        self.own_games: list[tuple] = []        # for other_saves.py
         self.found = []
         for root, directory, label, path, only in self.roots:
             kinds = CATALOG.SYSTEMS if root == "ROMS" else CATALOG.MEDIA_KINDS
@@ -431,6 +433,8 @@ class SecondCard:
                         continue
                     if name in first:
                         if self.same_game(f"{root}/{directory}/{name}", first[name], path):
+                            if root == "ROMS":
+                                self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
                             continue
                         if by_name:
                             self.unlisted.append(f"{label}/{rest} (another game on the first card has its name)")
@@ -439,6 +443,8 @@ class SecondCard:
                     self.unlisted.append(f"{label}/{rest!a} (can't be read)")
                     continue
                 second.add(name)
+                if root == "ROMS" and name not in first:
+                    self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
                 self.listed += 1
                 yield path, inside, name in first
 
@@ -1062,13 +1068,13 @@ def menu_name(name: str) -> str:
     return shown[:30].strip() or "?"
 
 
-def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE) -> bool:
+def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE, kind: str = "unknown-folder") -> bool:
     """bird_notice (bird-notice.h) from here: one line, and a word to the menu."""
     try:
         if notice.exists() and notice.read_bytes()[:1] == b"w":
             return False    # a warning nobody has read yet stays
         temp = notice.with_name(f"{notice.name}.{os.getpid()}")
-        temp.write_text(f"notice 6000 unknown-folder {menu_name(name)}\n", encoding="ascii")
+        temp.write_text(f"notice 6000 {kind} {menu_name(name)}\n", encoding="ascii")
         temp.replace(notice)
     except OSError:
         return False
@@ -1632,6 +1638,46 @@ def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
     CATALOG.write_atomic(paths.report, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
+# In SYSTEM, as every start reads and checks what lies in bird/.
+OTHER_SAVES = pathlib.Path("/usr/lib/bird-saves/other_saves.py")
+
+
+def other_saves(second: SecondCard, paths: Paths):
+    """The saves another system left on the second card, when that card or what is on it is
+    new (docs/SECOND_CARD.md). None otherwise, and for anybody but the first player,
+    whose card it is taken to be."""
+    if not second.id or not second.facts.get("tops") or os.path.lexists("/run/bird/player") or not OTHER_SAVES.is_file():
+        return None
+    try:
+        sys.path.insert(0, str(OTHER_SAVES.parent))
+        import other_saves as module
+
+        finder = module.Finder(sys.modules[__name__], paths.data_root, second.facts)
+        return finder if finder.look(second.names()) else None
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: saves on the second card: {error}")
+        return None
+
+
+def take_saves(finder, second: SecondCard, gate, until: float | None = None) -> bool:
+    """True once there is nothing left to do. Whatever goes wrong, the menu gets its list."""
+    try:
+        if until is not None:
+            finder.plan(second.own_games)
+        done = finder.copy(gate.wait, until)
+        if not done:
+            return False
+        finder.note(CATALOG.write_atomic)
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: saves on the second card: {error}")
+        with contextlib.suppress(OSError):
+            finder.note(CATALOG.write_atomic, done=False)
+    if finder.copied:
+        print(f"library index took over {finder.copied} saves from the second card")
+        tell_menu(finder.system_name(), kind="saves-copied")
+    return True
+
+
 def acquire_lock(paths: Paths, wait: bool = False):
     import fcntl
 
@@ -1705,6 +1751,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if second_file is None and args.data_root == DEVICE_DATA:
         second_file = SECOND_CARD
     second = SecondCard(second_file, state, gate, started_ns)
+    finder = other_saves(second, paths) if args.data_root == DEVICE_DATA and not args.dry_run else None
     previous = read_catalog_summary(paths.catalog)
     files = None
     twice_named: list[str] = []
@@ -1716,7 +1763,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # A recheck of a recent timestamp or a file outside the list need
     # not rebuild the catalog. Keep all checks that compare file contents.
     if (previous and state.get("catalog_id") == previous[0].hex()
-            and not inventory_missing and not args.header_output
+            and not inventory_missing and not args.header_output and not finder
             and state.get("same_names") and state.get("cart_cores")
             and (not folders_changed or (not second.found and not as_sources
                                          and "ROMS/NDS" not in scanner.new and scanner.same_files()))
@@ -1738,7 +1785,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         except SystemExit as error:
             if not second.id:
                 raise
-            second.found = []
+            second.found, second.own_games = [], []
             second.unlisted = [f"everything: both cards together are too much ({error})"]
             twice_named.clear()
             systems, categories = build_model(paths, *first, second, as_files, twice_named)
@@ -1775,6 +1822,10 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                     if (root, directory) == ("ROMS", "NDS") for path in found}
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)
+    # Before the menu lists the games, so that nobody starts one over. A card with very many
+    # saves doesn't hold the list up for longer than this.
+    if finder and take_saves(finder, second, gate, time.monotonic() + 2):
+        finder = None
     gate.wait()
     note_es_media(paths)
     # Before the catalogue: the menu reads the lists again with a new one.
@@ -1789,6 +1840,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
+    if finder:
+        take_saves(finder, second, gate)
     # After the catalogue: new games never wait for the Game Boy headers to be read.
     seeded = cart_cores(paths, systems, gate) if files else True
     # Before the folder state: an interrupted run looks for the files again.

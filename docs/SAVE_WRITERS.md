@@ -24,6 +24,7 @@ Add a line here with a new one. How a cut is survived is tried in [tools/save-mo
 | Play together, [run-content.sh](../kernel/rocknix/stock-root/run-content.sh) and [bird-link.sh](../tools/system/bird-link.sh) | puts the resume point aside and back, and keeps a copy of the save | copies beside, with a note | a save on its way, and an earlier resume point that is still aside |
 | File sharing and Files, [bird-files.h](../tools/phone/bird-files.h) | places, replaces, copies and deletes. A replaced save stays as `.bird-N`, also a DS, Dreamcast or port save under `ROMS`. A file of a PSP save is not replaced | copies beside, with a note | the lock, and a save on its way |
 | Import saves, [import_os_saves.py](../kernel/rocknix/provision/import_os_saves.py) (hidden) | adds saves of another system, never over one | beside | the lock, and a save on its way |
+| Saves from another system's card, [other_saves.py](../kernel/rocknix/provision/other_saves.py) ([rules](SECOND_CARD.md#saves-from-another-system)) | adds the save a game on the second card had there, never over one | beside, read back | no game open, the lock, and a save on its way |
 | Players, [bird-players.c](../tools/system/bird-players.c) | removes a guest's folders. The others' never | deletes | everything in memory is on the card |
 
 The lock is `/run/bird/save-adopt.lock`. "A save on its way" is `/run/bird/unsaved-*`.

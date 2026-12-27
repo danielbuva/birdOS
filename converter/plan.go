@@ -3,6 +3,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -560,15 +562,74 @@ func (p *planner) readConfig(s source) error {
 	return nil
 }
 
+// readable is the rule of the same name in import_os_saves.py: a file that birdOS's emulator
+// reads as it is, whichever wrote it.
+func (p *planner) readable(system, suffix string, s source, game Move) bool {
+	if onlyOne[system] == suffix {
+		return true
+	}
+	if suffix != ".srm" {
+		return false
+	}
+	if system == "MD" {
+		return s.f.Size <= 65536 && megaDriveMemory(game)
+	}
+	want := fitting[system]
+	if !slices.Contains(want.sizes, fmt.Sprint(s.f.Size)) {
+		return false
+	}
+	head := make([]byte, len(want.head))
+	_, err := io.ReadFull(s.f.open(p.card), head)
+	return err == nil && string(head) == want.head
+}
+
+// megaDriveMemory: does the cartridge say that it has plain battery memory, not a memory chip?
+func megaDriveMemory(game Move) bool {
+	rom := game.open()
+	cartridge := func(name string) bool {
+		return slices.Contains([]string{".md", ".gen", ".bin"}, strings.ToLower(path.Ext(name)))
+	}
+	if strings.EqualFold(path.Ext(game.To), ".zip") {
+		b, err := io.ReadAll(io.LimitReader(rom, 32<<20))
+		if err != nil {
+			return false
+		}
+		archive, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+		if err != nil {
+			return false
+		}
+		rom = nil
+		for _, f := range archive.File {
+			if !cartridge(f.Name) {
+				continue
+			}
+			in, err := f.Open()
+			if err != nil || rom != nil {
+				return false
+			}
+			defer in.Close()
+			rom = in
+		}
+		if rom == nil {
+			return false
+		}
+	} else if !cartridge(game.To) {
+		return false
+	}
+	head := make([]byte, 0x200)
+	_, err := io.ReadFull(rom, head)
+	return err == nil && string(head[0x100:0x104]) == "SEGA" && string(head[0x1B0:0x1B2]) == "RA" && head[0x1B2] != 0xE8
+}
+
 // progress places battery saves by the rules of import_os_saves.py: exactly
-// one game of that name, and written by the emulator birdOS uses for it.
+// one game of that name, and written by the emulator birdOS uses for it or readable by it.
 func (p *planner) progress() {
 	ask := map[string]int{}
 	for _, f := range p.saves {
 		var in []string
 		if f.core != "" {
 			for _, system := range sortedKeys(p.base.cores) {
-				if coreName(p.base.cores[system]) == coreName(f.core) {
+				if coreName(p.base.cores[system]) == coreName(f.core) || slices.Contains(plays[coreName(f.core)], system) {
 					in = append(in, system)
 				}
 			}
@@ -611,11 +672,18 @@ func (p *planner) progress() {
 		title := strings.TrimPrefix(p.Moves[games[0]].To, "ROMS/")
 		system, file, _ := strings.Cut(title, "/")
 		core := p.base.cores[system]
-		if f.core == "" {
-			said := p.config[strings.ToLower(f.system)+"/"+path.Base(file)]
-			if said == "" {
-				said = p.config[strings.ToLower(f.system)+"/"]
-			}
+		suffix := f.suffix
+		if suffix == ".sav" {
+			suffix = ".srm"
+		}
+		said := f.core
+		if said == "" {
+			said = p.config[strings.ToLower(f.system)+"/"+path.Base(file)]
+		}
+		if said == "" {
+			said = p.config[strings.ToLower(f.system)+"/"]
+		}
+		if !p.readable(system, suffix, f.source, p.Moves[games[0]]) {
 			if said != "" && coreName(said) != coreName(core) {
 				p.keep(f.source, "Saved with "+said+", birdOS uses "+core)
 				continue
@@ -627,10 +695,6 @@ func (p *planner) progress() {
 					continue
 				}
 			}
-		}
-		suffix := f.suffix
-		if suffix == ".sav" {
-			suffix = ".srm"
 		}
 		name := path.Base(title)
 		p.move("saves", f.source, "Saves/"+core+"_p2/"+title+"/"+strings.TrimSuffix(name, path.Ext(name))+suffix)

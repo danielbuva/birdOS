@@ -74,6 +74,20 @@ Each case has its own notice, so nobody deletes a healthy game (`tell()` in [bir
 
 After a yes the copy is tried once more first, and what can be read comes along. The game then gets a place of its own and nothing writes under the old name again. Only where the name is already this game's and another emulator's old save is the one that can't be read, that one file gets another name beside it (`.bird-1`). What can be read, the save states and anything newer than the note `@was` stay where they are. A yes answers only its own question.
 
+## Saves from another system
+
+Written, in no build yet. Tried on a computer and in the ARM64 emulator, not on a handheld.
+
+A game on the second card that has no save here goes on where the card's old system left it. birdOS copies the save to the first card when the card is put in, and the menu says once "Copied your saves from KNULLI" (or MUOS, ROCKNIX, MINUI, or CARD 2 where the card doesn't tell). `Bird/library/other-saves.txt` names every file: taken over, or why not.
+
+- **The old card is only read.** Later progress stays on the first card. If the old system is played again, its newer save is not taken over.
+- **Nothing here is replaced.** A game that has a save of any emulator, a save state or a DS slot here keeps it. Only a save of nothing but 00 or FF counts as none. A copy that was deleted here doesn't come back (`Bird/state/other-saves.json`).
+- **Only what is certain.** The save must have the game's name, and only one game on the card may fit. Its emulator must be ours, by the folder or the old system's settings, or [the file must prove itself](DATA_V1.md#when-nobody-says-which-emulator-it-was). Two different saves for one game are left. So is the save of a game whose name belongs to another game here ([whose save it is](#saves)): `bird-scope claim` writes down whose it is before the copy.
+- **Where it looks:** muOS `MUOS/save/file/<emulator>` and its DraStic folders. Knulli, Batocera and MinUI `saves/<console>`. Anbernic `saves_RA/Roms/<console>`. ROCKNIX, ArkOS and others beside the game.
+- **Which games:** those of the second card, also when the first card has the same one. RetroArch's battery saves and DraStic's. Not PSP, Dreamcast, Sega CD, arcade and ports. Save states need the exact same emulator build and are never taken.
+- **Whose:** the first player's. While anybody else plays, nothing is copied.
+- **When:** [other_saves.py](../kernel/rocknix/provision/other_saves.py) runs in the library index, after the menu and applications are ready and never during a game. Copies made in the first two seconds are there before the games are listed. The rest follows, so a card with very many saves can't hold up its list. A game started before its save is there keeps what it makes itself. A card whose saves and games have not changed is not gone through again. A start of the handheld or of a game does nothing new. It can wait for one copy at most, as with a sync.
+
 ## Not from the second card
 
 | What | Why |
@@ -100,7 +114,7 @@ Compared with others: ROCKNIX merges cards only on ext4 and btrfs, and checks an
 ## Checks
 
 ```sh
-./run-host-tests.sh second-card library-index bird-dev bird-init
+./run-host-tests.sh second-card other-saves library-index bird-dev bird-init
 python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see its head
 ```
 
@@ -111,6 +125,7 @@ python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see it
 - **C3** Pull it in the menu, ten times, and swap it for another card ten times: in the emulator everything once stood still after a swap, probably the emulator's own [fault](ONE_BUILD_UPDATE.md), not proven. Pull it in a SNES and a PlayStation game, then load the save with the card back.
 - **C4** Backup with the card in, then choose a game from it.
 - **C5** Sleep with a card in, change the card while asleep, wake.
+- **C6** A copy of a real card of muOS, and of Knulli or ROCKNIX: the line in the menu, seconds until the rows appear, and one save each of Game Boy, GBA, SNES, PlayStation and DS loaded in its game.
 
 ## Next
 

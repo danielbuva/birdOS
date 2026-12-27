@@ -415,8 +415,10 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
-install -d usr/lib/bird-import
-install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
+install -d usr/lib/bird-import usr/lib/bird-saves
+install -m644 /import/import_screen.py usr/lib/bird-import/
+# Every card has this: saves of another system on a second card (docs/SECOND_CARD.md).
+install -m644 /import/import_os_saves.py /import/other_saves.py /import/relocate.py usr/lib/bird-saves/
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
