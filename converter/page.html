@@ -224,6 +224,7 @@ const stages = {
   convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
   back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write the saved card'], ['check', 'Check the card']]};
 let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, image = '', backup = '', offer = null, old = '', turn = 0, section = 'choose', mine = null, adds = {};
+let checking = 0; // the turn of a chosen file, while it is looked through
 
 let target = 'birdos', restoreOnly = false, localBird = false, bringing = false, sourcePath = '';
 const release = () => target === 'nextui' ? begin.nextui : begin.releases.find(r => r.target === target);
@@ -476,6 +477,8 @@ const any0 = p => Object.keys(kinds).some(k => p.counts[k]) || answers.fresh && 
 const console_ = q => begin.systems[q] || q;
 const again = async () => { $('convert').disabled = true; await preview(image); draw(); };
 function draw() {
+  if (checking && checking === turn) return; // a tick or a found offer must not take the place of the file being checked
+  $('how').disabled = $('asks').inert = false;
   const p = plan, half = seen.half, r = release(), name = destination(), frontend = target === 'nextui';
   $('keepnote').textContent = 'Bring compatible files to ' + name + '.';
   $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name));
@@ -670,13 +673,14 @@ $('pickbird').onclick = guard(async () => {
   const f = target === 'nextui' ? await choose('package', 'Choose the NextUI base ZIP') : await choose('image', 'Choose the ' + destination() + ' image');
   if (!f) return;
   const n = ++turn;
-  $('convert').disabled = true;
+  checking = n + 1;
+  $('convert').disabled = $('how').disabled = $('asks').inert = true;
   $('bird').textContent = 'Checking ' + file(f) + '…';
   $('birdnote').replaceChildren();
   try {
     await preview(f);
     if (turn === n + 1) image = f;
-  } finally { if (turn === n + 1 && section === 'found') draw(); }
+  } finally { if (turn === n + 1) { checking = 0; if (section === 'found') draw(); } }
 });
 $('pickwhere').onclick = guard(async () => { const f = await choose('folder', 'Where should the backup go?', folder(backup)); if (f) { backup = f.replace(/[\\/]$/, '') + (/\\/.test(f) ? '\\' : '/') + file(backup); await again(); } });
 $('convert').onclick = guard(async () => {
