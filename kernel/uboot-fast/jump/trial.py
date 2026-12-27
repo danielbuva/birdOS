@@ -173,7 +173,7 @@ def place():
     whole = at[0] and all(b == a + 1 for a, b in zip(at, at[1:]))
     return whole, at[0] * (block // 512), os.stat(f.fileno()).st_dev, size
 kept = []
-for n in range(8):
+for n in range(48):
     whole, first, part, size = place()
     if whole:
         break
@@ -484,7 +484,8 @@ def main():
             ssh(FEEDER)
             time.sleep(10)
         with fed():
-            keep("trial.txt", "dmesg; cat /run/bird/log/init; ps")
+            keep("trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
+                 "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
             if args.sample:
                 bench = runpy.run_path(str(ROOT / "bird-bench.py"), run_name="bench")
                 (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
