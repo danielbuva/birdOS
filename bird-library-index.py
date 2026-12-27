@@ -39,19 +39,16 @@ import argparse
 import contextlib
 import errno
 import hashlib
-import html
 import importlib.util
 import json
 import os
 import pathlib
 import re
-import socket
 import struct
 import sys
 import time
 import typing
 import unicodedata
-import zipfile
 from collections.abc import Iterator
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -1202,6 +1199,8 @@ def import_es_favorites(paths: Paths, folders: list[AsFolder], games_moved: bool
             text = gamelist.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        import html
+
         for block in ES_GAME.finditer(text):
             path = ES_PATH.search(block[0])
             if path and ES_FAVORITE.search(block[0]):
@@ -1231,6 +1230,8 @@ def menu_name(name: str) -> str:
 
 def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE, kind: str = "unknown-folder") -> bool:
     """bird_notice (bird-notice.h) from here: one line, and a word to the menu."""
+    import socket
+
     try:
         if notice.exists() and notice.read_bytes()[:1] == b"w":
             return False    # a warning nobody has read yet stays
@@ -1753,6 +1754,8 @@ def tilt_cartridge(path: pathlib.Path) -> bool:
         if path.suffix.lower() != ".zip":
             with open(path, "rb") as file:
                 return file.read(0x148)[0x147:] == b"\x22"
+        import zipfile
+
         with zipfile.ZipFile(path) as packed:
             name = next((n for n in packed.namelist() if n.lower().endswith((".gb", ".gbc"))), None)
             if name is None:

@@ -685,6 +685,27 @@ class IndexerTests(unittest.TestCase):
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertNotIn(b".sd2", self.catalog.read_bytes())
 
+    def test_simple_scan_does_not_load_unused_modules(self) -> None:
+        touch(self.card / "ROMS/GBA/Sample.gba")
+        age_tree(self.card)
+        imported = set()
+        original = __import__
+
+        def record(name, scope=None, *args, **kwargs):
+            if scope and scope.get("__name__") == "plain_index":
+                imported.add(name)
+            return original(name, scope, *args, **kwargs)
+
+        # Count only the indexer's own imports. Python's other modules
+        # can have different dependencies on different hosts.
+        with patch("builtins.__import__", record), redirect_stdout(io.StringIO()):
+            plain = load("plain_index", ROOT / "bird-library-index.py")
+            self.assertEqual(plain.main([str(self.card)]), 0)
+            self.assertEqual(plain.main([str(self.card)]), 0)
+        self.assertIn(b"Sample.gba", self.catalog.read_bytes())
+        self.assertIn("json", imported)
+        self.assertFalse(imported.intersection(("html", "zipfile", "socket")))
+
     def test_unchanged_library_reuses_every_folder(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         touch(self.card / "ROMS/SNES/deep/B.sfc")
