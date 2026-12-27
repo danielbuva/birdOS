@@ -29,14 +29,14 @@ import sys
 from pathlib import Path
 
 # What tools/system/kernel.sh pins: the board tree with its overlays.
-SHIPPING_SHA256 = "cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26"
-RESULT_SHA256 = "b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d"
+SHIPPING_SHA256 = "85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d"
+RESULT_SHA256 = "1878e1f209035dad8ad42e42f63e9b3b56734d9b503635201fab3f92838daa25"
 # The same two of the tree for the revised screen (docs/UNIT_SETUP.md).
-REVISED_SHA256 = "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de"
-REVISED_RESULT_SHA256 = "bfa8b7be557e29203586663a536307bd5e509d4abb830291e014e151e22c5684"
+REVISED_SHA256 = "b318ffaa4ffe0540e1ced431f9c1cb64c2c86bbb46415d7791989b7eb21f43a9"
+REVISED_RESULT_SHA256 = "2fe646d51843a9429be90776e5c64ae22290bd55ea56cf55f268b94ca3a93d32"
 # And of the RG SP's, for a trial card (PANEL2 = 2 in card.py).
-RG_SP_SHA256 = "374aeddbb6bbbd5ffe3c00cc9f9c5b01aa1e9198ddcab9b3115ae538602fa313"
-RG_SP_RESULT_SHA256 = "848ddcb86c9e9d243a1b20759f5d332fbecff8dd78794332a68232dda7a120f8"
+RG_SP_SHA256 = "c1627ff36e7e215c885eebce344423c3917759c3b7e42d30dac15edafe293695"
+RG_SP_RESULT_SHA256 = "49cfa8a128d8757dd5df820d4c01fd9a49d4b3963899af9ce285556090242fdb"
 # Target node -> its status in the shipping DTB (None: no status property).
 TARGETS = {
     "/soc/hdmi@6000000": b"okay\0",

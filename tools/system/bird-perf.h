@@ -38,7 +38,8 @@
 enum perf_mode { PERF_BALANCED, PERF_PERFORMANCE, PERF_SAVER };
 
 /* The CPU table of the board tree we ship (Linux 7.0.11 with ROCKNIX's
- * H700 patches, which drop 1032 MHz and add 1320 to bin 5): each step, the speed
+ * H700 patches, which drop 1032 MHz and add 1320 to bin 5, and the maker's
+ * voltages for bin 5 from cpu-volts.dtso): each step, the speed
  * bins it exists on (opp-supported-hw) and its voltage per bin. 1512 MHz is
  * left out: it is off by default and its owner is the turbo setting. */
 static const struct perf_step {
@@ -49,11 +50,11 @@ static const struct perf_step {
     {  720000, 0x2d, { 900000, 900000, 900000, 900000, 900000, 900000 } },
     {  792000, 0x12, { 0, 900000, 0, 0, 940000, 0 } },
     {  936000, 0x0d, { 900000, 900000, 900000, 900000, 900000, 900000 } },
-    { 1008000, 0x3f, { 950000, 940000, 950000, 950000, 1020000, 900000 } },
-    { 1104000, 0x2d, { 1000000, 0, 1000000, 1000000, 0, 950000 } },
-    { 1200000, 0x3f, { 1050000, 1020000, 1050000, 1050000, 1100000, 1020000 } },
+    { 1008000, 0x3f, { 950000, 940000, 950000, 950000, 1020000, 950000 } },
+    { 1104000, 0x2d, { 1000000, 0, 1000000, 1000000, 0, 1000000 } },
+    { 1200000, 0x3f, { 1050000, 1020000, 1050000, 1050000, 1100000, 1050000 } },
     { 1320000, 0x3d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
-    { 1416000, 0x2d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1100000 } },
+    { 1416000, 0x2d, { 1100000, 1100000, 1100000, 1100000, 1100000, 1150000 } },
 };
 #define PERF_STEPS (sizeof(perf_steps) / sizeof(*perf_steps))
 

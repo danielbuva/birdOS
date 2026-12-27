@@ -120,7 +120,8 @@
       "tools/system/crashlog.dtso",
       "tools/system/vdd-dram.dtso",
       "tools/system/uart1-pull.dtso",
-      "tools/system/cpu-cooling.dtso"
+      "tools/system/cpu-cooling.dtso",
+      "tools/system/cpu-volts.dtso"
     ],
     "restriction": "none-recorded",
     "sha256": "e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304"

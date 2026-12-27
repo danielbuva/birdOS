@@ -259,7 +259,7 @@ install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconf
 # every login, standalone emulator start and settings cache miss.
 {
     cat <<'EOF'
-cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
+85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
 EOF
     console_script_hashes
 } | sha256sum -c -
