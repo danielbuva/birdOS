@@ -5,6 +5,8 @@
 #define LOOK_CODE "xmbird/xmbird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 1
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "MONTH", "BLACK", "WINE"
 #define LOOK_FILM_COST(wave) xmb_compose((wave) ? XWAVE_TOP : 0, (wave) ? XWAVE_END : XH)
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
