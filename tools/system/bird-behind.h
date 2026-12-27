@@ -341,11 +341,16 @@ static void kiosk_end(void)
 static void behind_end(void)
 {
     struct timespec t = {0};
+    char claim[48];
     int out = dup(1);
     if (*behind.id) {
         if (behind.display < 0)
             kiosk_end();
         drop_claim(behind.id);
+        /* The menu has been up all along, and the supervisor looks only after the next game. */
+        snprintf(claim, sizeof(claim), "unsaved-%s", behind.id);
+        if (refused_claim(claim))
+            bird_notice("warning", 8000, "save-not-on-card");
     }
     if (behind.runner >= 0) {
         struct pollfd p = { .fd = behind.runner, .events = POLLIN };

@@ -72,6 +72,8 @@ with tempfile.TemporaryDirectory() as tmp:
     save()
     assert calls() == [9, 3, 5, 5]
     assert [p for p in run.iterdir() if p.is_dir()] == [playing]
+    for part in playing.iterdir():  # it holds nothing until the game closes
+        part.unlink()
 
     # PPSSPP writes what PPSSPP left.
     claim(2, "BIRDPSP1" + "\1" * 16), claim(3, "ok")
@@ -88,6 +90,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (path / "failed").exists() and (path / "0.data").read_text() == "state"
         assert not (path / "job").exists()
         # The menu's message waits as long as it is true. Another message is not touched.
+        claim(8, "ok"), save()
+        assert (run / "menu-notice").exists() and calls() == [8]
+        # A game's battery save that the card refused has no writer and no mark.
+        shutil.rmtree(path)
+        path = claim(number, None)
         claim(8, "ok"), save()
         assert (run / "menu-notice").exists() and calls() == [8]
         shutil.rmtree(path)

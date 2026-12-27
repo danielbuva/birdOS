@@ -183,6 +183,11 @@ check/bin/game saves $(cat check/saves 2>/dev/null || echo 2) &
 while kill -0 $! 2>/dev/null; do wait $!; done
 claim=unsaved-$INVOCATION_ID
 mkdir "$claim"
+if [ -e check/battery ]; then   # the card refuses the game's own save, and there is no position
+    printf /storage/battery.srm >"$claim/1.path"
+    echo battery >"$claim/1.data"
+    exit
+fi
 printf %s "$point" >"$claim/0.path"
 echo $((${room:-0} + 1)) >"$claim/0.data"
 [ ! -e check/large ] || head -c 300000 /dev/zero | tr '\\0' '\\n' >>"$claim/0.data"
@@ -533,6 +538,32 @@ def retroarch(tools):
     return f"the owner was back after {menu * 1000:.0f} ms, and both positions were written"
 
 
+def retroarch_full(tools):
+    """The card refuses the game's own save. It lies in memory without a writer, and the menu is
+    long up: it is said at once, and a game that saves well afterwards doesn't take it back."""
+    owner, group = start(tools, "", request=PANEL_GAME)
+    notice = RUN / "menu-notice"
+    (CHECK / "battery").touch()
+    leaving = program("exit")
+    in_front(owner, SNES)
+    assert not notice.exists()
+    assert program("closed").wait(8) == 0 and program("save").wait(5) == 0 and leaving.wait(2) == 0
+    assert notice.read_text() == "warning 8000 save-not-on-card\n", log()
+    kept = left()
+    assert [sorted(p.name for p in claim.iterdir()) for claim in kept] == [["1.data", "1.path"]]
+    (CHECK / "battery").unlink()
+    owner, _ = psp_next(SNES)
+    leaving = program("exit")
+    in_front(owner, SNES)
+    assert program("closed").wait(8) == 0 and program("save").wait(5) == 0 and leaving.wait(2) == 0
+    all_gone(group)
+    assert point(SNES) == "1" and left() == kept and notice.exists(), log()
+    # Once nothing is left that the card refused, an unread message goes too.
+    shutil.rmtree(kept[0])
+    assert program("save").wait(5) == 0 and not notice.exists()
+    return "said at once, and as long as it is true"
+
+
 def retroarch_waits(tools):
     """On a card that says no, and with a game that doesn't own the display."""
     owner, group = start(tools, "", request=PANEL_GAME)
@@ -744,7 +775,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, psp_again, psp_another, psp_full, ds, retroarch, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, ds, retroarch, retroarch_full, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
