@@ -900,8 +900,14 @@ func (p *planner) readLists() error {
 				continue
 			}
 			for _, g := range list.Games {
-				if strings.TrimSpace(g.Favorite) == "true" {
+				switch strings.ToLower(strings.TrimSpace(g.Favorite)) {
+				case "true", "1":
 					put("", g.Path, l.system, l.source)
+				case "", "false", "0":
+					continue
+				default:
+					entry := source{l.v, &File{Path: l.f.Path + " > " + strings.TrimSpace(g.Path)}}
+					p.keep(entry, "Unrecognized favorite value in the game list")
 				}
 			}
 		case "escollection":

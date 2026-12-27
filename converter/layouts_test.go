@@ -127,6 +127,25 @@ func TestLayoutPairs(t *testing.T) {
 	}
 }
 
+func TestFavoriteValues(t *testing.T) {
+	files := exampleFiles("knulli")
+	var games strings.Builder
+	for _, value := range []string{"1", "TRUE", "false", "0", "unknown"} {
+		files["roms/gb/"+value+".gb"] = "rom"
+		fmt.Fprintf(&games, "<game><path>./%s.gb</path><favorite>%s</favorite></game>", value, value)
+	}
+	files[examples["knulli"].list] = "<gameList>" + games.String() + "</gameList>"
+	card := fatFixture(t, sampleTree(t, files), 64*mib)
+	c, err := look(card, card.Size())
+	must(t, err)
+	p, err := destinations["baseos"].planFiles(c, card, Answers{})
+	must(t, err)
+	if got := plannedFiles(t, p)[examples["baseos"].list]; got != "/Roms/Game Boy (GB)/1.gb\n/Roms/Game Boy (GB)/TRUE.gb\n" {
+		t.Fatal("favorites", got)
+	}
+	expectKept(t, p, "gamelist.xml > ./unknown.gb", "Unrecognized favorite")
+}
+
 func TestPicklesChecksum(t *testing.T) {
 	e := examples["muos"]
 	for _, cause := range []string{"bad sum", "missing sum", "wrong parent"} {
