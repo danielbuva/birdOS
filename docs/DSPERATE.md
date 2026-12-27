@@ -43,8 +43,11 @@ generates scenes with many short polygon lines or fewer long ones, and
 compares every picture across builds and worker counts. It measures
 geometry, software 3D and both 2D engines separately in the Cortex-A53
 model. The [measurements and switches](../tools/dsperate/lab/RESULTS.md)
-cover each change after state-arrays. A handheld still has to measure
-time and button response.
+cover each change after state-arrays. Test both plain and profile-guided
+builds. Each version collects its own compiler counts from the same lab
+scenes, with different seeds for the measurements. These profiles are for
+the experiment only. A handheld still has to measure time and button
+response.
 
 ## Our speed patches
 

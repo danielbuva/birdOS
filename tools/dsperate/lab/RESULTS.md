@@ -47,6 +47,30 @@ line plus 68.7 per dot**. This is only a way to describe the difference
 between these workloads. Polygon setup, visibility and fixed frame
 costs are folded into both coefficients.
 
+### With a compiler profile
+
+On the same GCC 14.2.0 control, training on other generated pictures
+reduced the mean cost by 6.5% short and 2.4% long. The fit became
+**1,232 cycles per line plus 70.1 per dot**. The table again shows
+picture 2 alone. The linked binary has no separate `setup_shade`
+symbol. The share attributed to `flush_batch` grew while that for
+`gatherN_impl` fell. Read the two together when pricing texture work.
+
+| Function | Short cycles | Long cycles |
+| --- | ---: | ---: |
+| render_band | 5,196,593 | 1,524,279 |
+| resolve_batch_vec | 2,392,641 | 1,159,103 |
+| flush_batch | 1,938,909 | 1,410,271 |
+| stage_line | 1,896,435 | 753,692 |
+| span_stage | 1,336,021 | 664,564 |
+| span_attrs | 964,426 | 557,520 |
+| setup_left_edge + setup_right_edge | 924,224 | 247,431 |
+| render | 535,054 | 180,322 |
+| gatherN_impl | 238,866 | 327,841 |
+| final_pass | 174,932 | 201,501 |
+| build_edges | 163,905 | 56,077 |
+| **All functions** | **15,840,983** | **7,121,127** |
+
 ## Changes in series order
 
 Rebuild with the listed C++ definition to disable a change. Compare
@@ -71,10 +95,18 @@ Mutable memory is additional to that figure.
 | state-arrays | 16,859,186 | 7,470,233 | 17,369,171 | 7,578,260 | — | — |
 | edge-cache | 16,500,978 | 7,331,527 | 16,992,166 | 7,435,497 | −4,104 | 0 |
 
+| Independently profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| state-arrays | 15,766,354 | 7,287,353 | 16,231,533 | 7,387,221 | — | — |
+| edge-cache | 15,466,566 | 7,174,239 | 15,915,595 | 7,272,672 | −11,424 | 0 |
+
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
   endpoints. The two tests needing both edges run in the fill decision.
-  A flat polygon still initializes both dummy edges together.
+  A flat polygon still initializes both dummy edges together. The
+  profiled fit falls to 1,205 cycles per line plus 69.3 per dot. The
+  two builds collected 101 profile files apiece. All 94 lines of training
+  output matched. See [train.sh](train.sh) for seeds and workloads.
 
 ## Fault checks
 
