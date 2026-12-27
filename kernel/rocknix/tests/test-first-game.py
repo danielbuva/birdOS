@@ -51,6 +51,7 @@ SOURCE = r'''
 #define FIRST_BOOT_ID "./boot-id"
 #define GOVERNOR BIRD_RUN "/governor"
 ''' + helpers + r'''
+#define DECLINED 75
 #define SECOND_MARK "/.sd2/"
 /* The game: says that it ran, with the governor it found. */
 static int run_game(const char *request)
@@ -189,6 +190,11 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         return took
 
     # An app that keeps playtime gets the shell's two lines; without one, none.
+    def declined():
+        taken("declined", status=75, apps="use\tplaytime\tplay-log\n")
+        lines = (tmp / "declined/state/play-log").read_text().split("\n")
+        assert [line.split(" ")[0] for line in lines] == ["", "g", ""], lines
+
     def journal():
         taken("journal", status=3, apps="use\tplaytime\tplay-log\n")
         lines = (tmp / "journal/state/play-log").read_text().split("\n")
@@ -211,7 +217,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
         # A start straight into a game never drew a menu.
         lambda: taken("black", frame=None, black=""),
-        lambda: left("theme", frame="carousel\n"), lambda: journal(),
+        lambda: left("theme", frame="carousel\n"), lambda: journal(), declined,
         lambda: left("sync", apps="bird-apps 1\non\tnone\tafter-game\tauto\tx\non\tsync\tafter-game\tauto\tx\n",
                              there="homes/sync/auto"),
         # Its app isn't set up, or the line is from before flags.
@@ -244,6 +250,30 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     (run / "first-game").write_text("4194303 5 0.57\n")
     result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True, timeout=60)
     assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
+
+    # The shell ends the line of a first game that nobody else ends: a declined one, which it
+    # then plays itself, and one whose owner was killed. Its own code, with the rest standing in.
+    real = "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
+                   for name in ("play_enabled", "play_note", "run_content"))
+    (tmp / "content.sh").write_text("""set -u
+PLAYER= PLAYER_LOST= REQUEST=$RUN/request CONTENT_DECLINED=75 CONTENT_CLIENT=$RUN/none AFTER_GAME=
+LIBRARY_CHANGED=$RUN/none CLIP_SAVED=$RUN/none PLAY_LOG=$RUN/play-log PLAYING=$RUN/playing BOOT_ID=0badcafe
+APPS_TEXT=$'\\tplay-log\\n'
+for stub in read_apps art_stop transition_boost wait_content_cleanup dpad_reset play_limit_end classify_exit_status \
+        uptime_now save_notice game_notice port_notice; do eval "$stub() { :; }"; done
+CONTENT_EXIT_CLASS=
+join_first_game() { return "$JOINED"; }
+runner() { return 4; }
+RUNNER=runner
+""" + real + 'run_content "$REQUEST" first\n')
+    for joined, ends in ((75, "4"), (137, "137"), (0, None), (3, None)):
+        run = tmp / f"ends{joined}"
+        run.mkdir()
+        done = subprocess.run([bash, tmp / "content.sh"], env=dict(os.environ, RUN=str(run), JOINED=str(joined)),
+                              capture_output=True, text=True, timeout=60)
+        assert not done.stderr, done
+        log = (run / "play-log").read_text().split() if (run / "play-log").exists() else []
+        assert (log[:1], log[-1:]) == ((["e"], [ends]) if ends else ([], [])), (joined, log)
 
     # The rest of the shell's life with a game that is on record. `owner` runs for
     # `seconds`, then its lease goes; its result comes only from itself.

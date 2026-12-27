@@ -187,7 +187,8 @@ static int first_game(void)
         first_note('g', address);
     int result = run_game(FIRST_REQUEST);
     snprintf(ended, sizeof(ended), "%d", result);
-    if (*address)
+    /* A declined game is played by the shell next, which writes the end then (run_content). */
+    if (*address && result != DECLINED)
         first_note('e', ended);
     snprintf(text, sizeof(text), "%s %d\n", record, result);
     if (!store(FIRST_CLAIM, text))

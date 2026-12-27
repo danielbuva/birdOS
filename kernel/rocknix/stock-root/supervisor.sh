@@ -1235,7 +1235,7 @@ dpad_reset() {
 }
 
 run_content() {
-	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS
+	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS unended=
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -1278,6 +1278,8 @@ run_content() {
 	if [ -n "$first" ]; then
 		join_first_game
 		result=$?
+		# Nobody ended the line bird-scope first began: it declined, or was killed.
+		case "$result" in 75|137) unended=1 ;; esac
 	# A linked game goes to the runner, which knows the link.
 	elif [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ] && [ ! -e "${NETPLAY_DIR:-/run/bird/netplay}/args" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
@@ -1298,6 +1300,8 @@ run_content() {
 		play_note e "$result"
 		play_limit_end
 	fi
+	# The game's address left with the request; an end needs none.
+	[ -z "$unended" ] || play_note e "$result"
 	# A game or a port that ended by itself. 129, 130 and 143: something ended
 	# the session, such as a shutdown.
 	case "$result:$address" in
