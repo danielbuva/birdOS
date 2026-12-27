@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 01:17:26 +0000
+Subject: [PATCH] pan/nir: storage image coordinates past 16 bits stay outside
+ on Bifrost
+
+Image coordinates are cut to 16 bits, and what was cut off goes into a
+coordinate that the hardware checks and the image doesn't use. With three
+coordinates in use that was the fourth, which v7 doesn't check: x = -2147483648
+reached the texel at 0 of a 2D array or 3D image, for reads and writes. Put it
+where v7 looks.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/pan_nir_lower_image.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/src/panfrost/compiler/pan_nir_lower_image.c b/src/panfrost/compiler/pan_nir_lower_image.c
+index 33a0f1f539c..ce3ad62057f 100644
+--- a/src/panfrost/compiler/pan_nir_lower_image.c
++++ b/src/panfrost/compiler/pan_nir_lower_image.c
+@@ -131,6 +131,20 @@ pack_image_coords(nir_builder *b, nir_def *coords, nir_def *msaa_idx,
+       oob = (oob == NULL) ? ch_oob : nir_ior(b, oob, ch_oob);
+    }
+ 
++   /* Bifrost doesn't check the fourth coordinate, so with three in use it would
++    * let the overflow pass. A 1D array has room in T, where the overflow of S
++    * already is. Otherwise R becomes 65535, which is outside of any image but
++    * one with all 65536 layers. */
++   if (arch < 9 && oob != NULL && clamped_chan[2] != NULL) {
++      if (num_coords == 2)
++         clamped_chan[1] = nir_ior(b, clamped_chan[1], oob);
++      else
++         clamped_chan[2] = nir_bcsel(b, nir_ine_imm(b, oob, 0),
++                                     nir_imm_intN_t(b, 0xFFFF, 16),
++                                     clamped_chan[2]);
++      oob = NULL;
++   }
++
+    /* Place OOB in the first unused coord  */
+    for (unsigned i = 0; i < ARRAY_SIZE(params) && oob != NULL; i++) {
+       if (clamped_chan[i] == NULL) {
+-- 
+2.43.0
+

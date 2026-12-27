@@ -516,33 +516,48 @@ static void local_add(struct locals *l, art_u64 stem, const char *file, int rank
         l->failed = true;
 }
 
-static void find_pictures(struct locals *l, const char *directory)
+/* A picture that came with the second card is for the games on it, whatever is called the same on the first. */
+#define CARD2 0x9e3779b97f4a7c15ULL
+static bool on_card2(const char *path)
 {
-    static const char *const folders[] = { "images", "media/images", "media/box2dfront", "media/covers", "boxart",
-                                           "downloaded_images", "imgs", "Imgs" };
+    return strstr(path, "/.sd2/");
+}
+
+static void find_folder(struct locals *l, const char *folder, art_u64 whose, int rank)
+{
     static const char *const ends[] = { "-image", "-boxart", "-thumb", "" };
     char name[1024];
-    for (unsigned f = 0; !l->failed && f < sizeof(folders) / sizeof(*folders); f++) {
-        snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, folders[f]);
-        size_t base = strlen(name);
-        DIR *d = opendir(name);
-        for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
-            size_t length = strlen(e->d_name);
-            if (e->d_name[0] == '.' || length < 5 || strcasecmp(e->d_name + length - 4, ".png"))
-                continue;
-            length -= 4;
-            snprintf(name + base, sizeof(name) - base, "/%s", e->d_name);
-            for (unsigned i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
-                size_t end = strlen(ends[i]);
-                if (length > end && !strncasecmp(e->d_name + length - end, ends[i], end)) {
-                    local_add(l, stem_hash(e->d_name, length - end), name, 0);
-                    break;
-                }
+    snprintf(name, sizeof(name), "%s", folder);
+    size_t base = strlen(name);
+    DIR *d = opendir(name);
+    for (struct dirent *e; d && !l->failed && (e = readdir(d));) {
+        size_t length = strlen(e->d_name);
+        if (e->d_name[0] == '.' || length < 5 || strcasecmp(e->d_name + length - 4, ".png"))
+            continue;
+        length -= 4;
+        snprintf(name + base, sizeof(name) - base, "/%s", e->d_name);
+        for (unsigned i = 0; i < sizeof(ends) / sizeof(*ends); i++) {
+            size_t end = strlen(ends[i]);
+            if (length > end && !strncasecmp(e->d_name + length - end, ends[i], end)) {
+                local_add(l, stem_hash(e->d_name, length - end) ^ whose, name, rank);
+                break;
             }
         }
-        if (d)
-            closedir(d);
-        if (f == 6 && l->count)
+    }
+    if (d)
+        closedir(d);
+}
+
+static void find_pictures(struct locals *l, const char *directory, art_u64 whose)
+{
+    static const char *const folders[] = { "images", "media/images", "media/box2dfront", "media/covers", "boxart",
+                                           "downloaded_images", ".media", "imgs", "Imgs" };
+    char name[1024];
+    int before = l->count;
+    for (unsigned f = 0; !l->failed && f < sizeof(folders) / sizeof(*folders); f++) {
+        snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, folders[f]);
+        find_folder(l, name, whose, 0);
+        if (f == 7 && l->count > before)
             break;                      /* exFAT finds "Imgs" as "imgs" */
     }
 }
@@ -607,24 +622,48 @@ static void find_es_media(struct locals *l, const char *system)
         fclose(f);
 }
 
+/* What muOS keeps apart from the games of the second card: the index has found out which
+ * folder is which system's (docs/SECOND_CARD.md). Nothing is there while the card is out. */
+static void find_card_art(struct locals *l, const char *system)
+{
+    char line[1100], name[1200];
+    snprintf(name, sizeof(name), "%s/../library/card-art", state);
+    FILE *f = fopen(name, "re");
+    while (f && fgets(line, sizeof(line), f)) {
+        char *folder = strchr(line, '\t');
+        if (!folder)
+            continue;
+        *folder++ = 0;
+        folder[strcspn(folder, "\n")] = 0;
+        if (!strcasecmp(line, system))
+            find_folder(l, folder, CARD2, 1);
+    }
+    if (f)
+        fclose(f);
+}
+
 /* Pictures a person brought, in the folders other firmware and scrapers use.
  * A folder that keeps its own name (megadrive under MD) has its own
  * (docs/LIBRARY_INDEX.md). */
 static void find_locals(struct locals *l, const char *directory)
 {
+    static const char *const shown[] = { ".as", ".sd2" };
     char name[1024];
-    find_pictures(l, directory);
-    snprintf(name, sizeof(name), "%s/%s/.as", roms, directory);
-    DIR *d = opendir(name);
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (e->d_name[0] == '.')
-            continue;
-        snprintf(name, sizeof(name), "%s/.as/%s", directory, e->d_name);
-        find_pictures(l, name);
+    find_pictures(l, directory, 0);
+    for (int i = 0; i < 2; i++) {
+        snprintf(name, sizeof(name), "%s/%s/%s", roms, directory, shown[i]);
+        DIR *d = opendir(name);
+        for (struct dirent *e; d && (e = readdir(d));) {
+            if (e->d_name[0] == '.')
+                continue;
+            snprintf(name, sizeof(name), "%s/%s/%s", directory, shown[i], e->d_name);
+            find_pictures(l, name, i ? CARD2 : 0);
+        }
+        if (d)
+            closedir(d);
     }
-    if (d)
-        closedir(d);
     find_es_media(l, directory);
+    find_card_art(l, directory);
 }
 
 #include "clips.h"
@@ -983,7 +1022,8 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
         struct local key = { .stem = stem_hash(stem, strlen(stem)) }, *own;
         file[0] = 0;
         /* Of one name, the first by rank: the person's own, then ES-DE's box. */
-        if ((own = first_local(l, key.stem)))
+        own = on_card2(path) ? first_local(l, key.stem ^ CARD2) : NULL;
+        if (own || (own = first_local(l, key.stem)))
             snprintf(file, sizeof(file), "%s", own->file);
         else if (!strcasecmp(systems[j.system].directory, "PICO") && dot && !strcasecmp(dot, ".png")) {
             real_path(file, sizeof(file), path);

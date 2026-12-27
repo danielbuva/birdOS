@@ -1,0 +1,61 @@
+upstream	1
+# Mesa's PanVK, for this app alone. birdOS's own OpenGL driver is another, older Mesa and stays as it is.
+# Patches 1 to 15 come from other people (README.md says from where), 16 to 53 are ours.
+git	mesa	https://gitlab.freedesktop.org/mesa/mesa.git	26.3.3	fdf425f62482414d8de33b623f2519819b5cb6a0
+patch	mesa	patches/0001-spirv-OpImage-keeps-the-non-uniformity-of-its.patch	Keeps a texture list's index per pixel when a shader reads single texels
+patch	mesa	patches/0002-bifrost-count-every-register-write-in-a-clause.patch	A shader could need two register writes where the chip has room for one
+patch	mesa	patches/0003-bifrost-check-IADD-ISUB.v2i16-swizzle-pairs.patch	Two 16-bit additions the chip can't encode were built anyway
+patch	mesa	patches/0004-pan-bi-align-Bifrost-spill-slots-to-the-spille.patch	Values put aside in memory overwrote each other and drew spikes
+patch	mesa	patches/0005-bifrost-f16-f32-conversions-follow-the-fp16-fl.patch	Rounds very small 16-bit numbers the way the program asked
+patch	mesa	patches/0006-bifrost-use-the-fp32-udiv-correction-path.patch	32-bit division takes fewer steps
+patch	mesa	patches/0007-panfrost-v7-alpha-low-1555-formats-sampled-RGB.patch	More texture formats the chip can read
+patch	mesa	patches/0008-bifrost-64-bit-atomic-arithmetic-as-compare-ex.patch	64-bit counters shared between shader threads work
+patch	mesa	patches/0009-pan-bi-Specialize-every-block-of-each-unified.patch	A vertex shader does its work once, not three times
+patch	mesa	patches/0010-pan-bi-combine-word-aligned-global-loads-on-Ma.patch	Reads neighbouring words together
+patch	mesa	patches/0011-pan-bi-expose-aligned-global-load-offsets-befo.patch	Lets more reads be put together
+patch	mesa	patches/0012-bifrost-allocate-one-result-word-for-G31-X-onl.patch	Reads one word where only one is wanted
+patch	mesa	patches/0013-bifrost-sink-resident-G31-invocation-ID-spills.patch	Keeps fewer registers busy for the vertex number
+patch	mesa	patches/0014-pan-bi-Mali-G31-and-G51-Bifrost-7.0-subgroups.patch	Uses the Mali-G31's groups of four, not eight, which it stopped at
+patch	mesa	patches/0015-nir-lower_idiv-add-an-fp32-correction-path-for.patch	The division of patch 6
+patch	mesa	patches/0016-panvk-build-for-Bifrost-v7-only-without-the-en.patch	Builds for this chip alone and starts without a switch in the environment
+patch	mesa	patches/0017-pan-bi-use-the-GPU-s-real-warp-width-for-WMASK.patch	Group operations use groups of four as well
+patch	mesa	patches/0018-panvk-read-large-texture-arrays-from-a-descrip.patch	Lists of thousands of textures, which RT64 needs
+patch	mesa	patches/0019-nir-gcm-keep-lowered-Bifrost-texture-instructi.patch	Keeps a texture read inside the loop that picks its texture
+patch	mesa	patches/0020-panvk-descriptor-indexing-features-and-limits.patch	Says that those lists are there, with their true limits
+patch	mesa	patches/0021-panvk-fill-the-descriptor-tables-of-a-draw-on.patch	The processor fills a draw's tables, so no extra job runs before the draw
+patch	mesa	patches/0022-pan-bi-stop-looking-for-loop-blocks-once-nothi.patch	Big shaders compile in seconds instead of minutes, part 1 of 7
+patch	mesa	patches/0023-pan-bi-allocate-registers-for-big-shaders-with.patch	Part 2 of 7: one graph for all values that don't fit
+patch	mesa	patches/0024-pan-bi-count-live-values-as-they-change.patch	Part 3 of 7: counts live values as they change
+patch	mesa	patches/0025-util-a-folder-for-this-driver-s-shaders-alone.patch	Keeps compiled shaders apart from the OpenGL driver's
+patch	mesa	patches/0026-pan-bi-solve-registers-again-only-where-a-spill-chan.patch	Part 4 of 7: after a value is put aside, only its neighbours look for a register again
+patch	mesa	patches/0027-pan-bi-next-use-distances-as-lists-and-ties-decided-.patch	Part 5 of 7: lists of when each value is needed next, and a fixed order for equals
+patch	mesa	patches/0028-pan-bi-one-table-for-all-blocks-when-SSA-is-repaired.patch	Part 6 of 7: one table for all blocks when values get new names
+patch	mesa	patches/0029-pan-bi-nir-don-t-repeat-passes-that-found-nothing-ma.patch	Part 7 of 7: leaves out passes that found nothing the last time
+patch	mesa	patches/0030-panvk-no-more-texel-buffers-in-a-table-than-Bifrost-.patch	A list of texel buffers longer than the chip can number no longer stops the chip
+patch	mesa	patches/0031-pan-bi-don-t-clear-tables-of-all-variables-at-every-.patch	Compiling shaders again faster: one table for all blocks instead of a cleared one for each
+patch	mesa	patches/0032-pan-bi-nir-fetch-the-next-instructions-ahead.patch	Asks for the next instructions ahead, because this processor waits for each
+patch	mesa	patches/0033-pan-bi-store-instructions-in-one-piece-look-for-loop.patch	The compiler's instructions lie in one piece of memory
+patch	mesa	patches/0034-panvk-allocate-from-the-topmost-BO-without-a-call.patch	A draw's small allocations are an addition, not three calls
+patch	mesa	patches/0036-panvk-PANVK_DEBUG-cpu_index-reads-the-indices-of-a-d.patch	A switch, off: the processor finds the vertices of an indexed draw, not three jobs on the chip
+patch	mesa	patches/0037-panvk-jm-keep-the-dependency-of-a-tiling-job-on-what.patch	A draw's job waits for the job that patches it, not only in the first draw of a batch
+patch	mesa	patches/0038-panvk-jm-find-the-index-ranges-of-many-draws-in-one-.patch	One job on the chip finds the index ranges of up to 64 draws, instead of three jobs for each
+patch	mesa	patches/0040-panvk-jm-give-replayed-event-only-jobs-private-heade.patch	An event that runs again while its last run goes on gets a job header of its own
+patch	mesa	patches/0041-panvk-jm-wait-for-the-last-run-before-a-recording-is.patch	A recording sent again while it still runs waits before its jobs are put back
+patch	mesa	patches/0042-panvk-jm-say-so-when-the-kernel-refuses-a-job.patch	Says so when the kernel refuses a job, and leaves out the drawing that needs it
+patch	mesa	patches/0043-libpan-panvk-jm-an-indirect-dispatch-keeps-its-job-t.patch	An indirect dispatch keeps its type when it runs again with another size
+patch	mesa	patches/0044-panvk-jm-reset-the-tiler-contexts-of-a-batch-without.patch	Puts back the tiler's state also for work without a picture
+patch	mesa	patches/0045-panvk-jm-don-t-compare-the-pools-own-buffers-with-ea.patch	Compares fewer buffers with each other when work is sent
+patch	mesa	patches/0046-panvk-a-depth-that-the-shader-promises-not-to-change.patch	A depth write that changes nothing no longer makes the chip shade hidden pixels
+patch	mesa	patches/0047-panvk-jm-take-the-vertex-range-of-an-indexed-draw-fr.patch	Nobody searches a draw's vertex range when the program binds just the vertices it uses
+patch	mesa	patches/0048-pan-bi-stop-a-schedule-that-can-t-win-follow-only-th.patch	The shader compiler gives up a schedule that can't win
+patch	mesa	patches/0049-panvk-jm-upload-the-constants-of-a-stage-only-when-t.patch	A stage's constants are uploaded only when they changed
+patch	mesa	patches/0050-panvk-jm-many-threads-look-for-the-index-range-of-a-.patch	Draws with up to 65,536 indices share that one job too, with a thread for every 1 KB
+patch	mesa	patches/0052-panvk-read-large-arrays-of-uniform-texel-buffers-fro.patch	Long lists of texel buffers are read from the program's own list, so there is no limit of 256
+patch	mesa	patches/0053-pan-nir-storage-image-coordinates-past-16-bits-stay-.patch	A coordinate far outside of a picture no longer comes back in at its other side
+git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
+git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
+git	vulkan-loader	https://github.com/KhronosGroup/Vulkan-Loader	1.4.372	624db06fcf3e47160a13aa9651601dc0f147c0dd
+# The version and patches (tools/system/sdl2-*.patch) of birdOS's own SDL. Only this one is built with Vulkan.
+git	sdl	https://github.com/libsdl-org/SDL	2.30.12	8236e01a9f758d15927624925c6043f84d8a261f
+# Ubuntu's is too old for this Mesa
+git	meson	https://github.com/mesonbuild/meson	1.8.2	5a82ea0501736a666ca9cc003ea0774f8219fd65

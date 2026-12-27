@@ -995,24 +995,31 @@ static bool without_older(int signals)
     return tell(signals);
 }
 
+static bool game_at(struct game *g, const char *path)
+{
+    size_t n = strlen(path);
+    if (n < sizeof(ROMS) || n >= sizeof(g->path) || strncmp(path, ROMS, sizeof(ROMS) - 1))
+        return false;
+    strcpy(g->path, path);
+    n = strcspn(path + sizeof(ROMS) - 1, "/");
+    for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
+        if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, path + sizeof(ROMS) - 1, n))
+            g->tuple = &tuples[i];
+    if (!g->tuple)
+        return false;
+    g->app = !strcmp(g->tuple->program, "retroarch") ? RETROARCH : !strcmp(g->tuple->program, "drastic") ? DS : PSP;
+    g->signals = -1;
+    return true;
+}
+
 /* The title and the file, one line each, for run-content.sh. */
 static int print_owner(const char *path)
 {
     static struct game g;
-    size_t n = strlen(path);
-    if (n < sizeof(ROMS) || n >= sizeof(g.path) || strncmp(path, ROMS, sizeof(ROMS) - 1))
+    if (!game_at(&g, path))
         return 1;
-    strcpy(g.path, path);
     alias_view(g.path);
-    n = strcspn(path + sizeof(ROMS) - 1, "/");
-    for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
-        if (strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, path + sizeof(ROMS) - 1, n))
-            g.tuple = &tuples[i];
-    if (!g.tuple)
-        return 1;
-    g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : !strcmp(g.tuple->program, "drastic") ? DS : PSP;
     apply_choice(&g);
-    g.signals = -1;
     int out = dup(1);
     if (out < 0 || dup2(2, 1) < 0 || !save_paths(&g))
         return 1;
@@ -1020,6 +1027,53 @@ static int print_owner(const char *path)
         return TOLD;
     fflush(stdout);
     return dprintf(out, "%s\n%s\n", g.saves + sizeof(DATA "/Saves/") + strlen(g.tuple->saves), g.path) < 0;
+}
+
+/* For other_saves.py, which found an old save of a game on the second card: may it lie under the
+ * game's own name? 0: yes, and the name is this game's from now on, as after its first
+ * start. OTHERS_NAME: another game has it, or nobody can say whose the saves there are.
+ * Shows no screen, as nobody asked for anything. */
+#define OTHERS_NAME 3
+static int claim_title(const char *path)
+{
+    static struct game g;
+    char title[1024], leaf[1024], note[1100], first[4096], folder[4400] = "";
+    uint64_t mine, owner;
+    bool part, yes;
+    struct stat a, b;
+    if (!game_at(&g, path) || (g.app != RETROARCH && g.app != DS) || !save_paths(&g) ||
+        (size_t)snprintf(title, sizeof(title) - 4, "%s", path + sizeof(ROMS) - 1) >= sizeof(title) - 4 || !plain_title(title))
+        return 1;
+    if (g.app == DS) {
+        snprintf(leaf, sizeof(leaf), "%s", strrchr(title, '/') + 1);
+        if (strrchr(leaf, '.'))
+            *strrchr(leaf, '.') = 0;
+        if ((size_t)snprintf(title, sizeof(title), "NDS/%s.dsv", leaf) >= sizeof(title) ||
+            !ds_folder("", "backup", ROMS "NDS", strchr(title, '/') + 1, folder, sizeof(folder)))
+            return OTHERS_NAME;
+        /* An old card's saves in DraStic's own folder: not a place to add to. */
+        if (stat(folder, &a) || stat(ROMS "NDS", &b) || a.st_dev != b.st_dev || a.st_ino != b.st_ino)
+            return OTHERS_NAME;
+        snprintf(first, sizeof(first), SAME_NAME "%s", title);
+        if (!access(first, F_OK) || !absent())
+            return OTHERS_NAME;
+    }
+    if ((size_t)snprintf(note, sizeof(note), OWNERS "%s", title) >= sizeof(note) || !(mine = game_facts(g.path, false, &part)) || part)
+        return 1;
+    int lock = adopt_lock();
+    if (lock < 0)
+        return 1;
+    snprintf(first, sizeof(first), DATA "/ROMS/%s", title);
+    if (!note_read(note, NOBODY, &owner, NULL, NULL))
+        yes = false;
+    else if (owner)
+        yes = owner == mine;
+    else if (g.app != DS && !gone(first))
+        yes = game_mark(first) == mine;     /* the same game on both cards needs no note */
+    else
+        yes = !anything_held(&g, title) && note_owner(note, mine);
+    close(lock);
+    return yes ? 0 : OTHERS_NAME;
 }
 
 /* A game can be chosen before the card has been attached, and one the list

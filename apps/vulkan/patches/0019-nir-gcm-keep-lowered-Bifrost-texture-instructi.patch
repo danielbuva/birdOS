@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:02:26 +0000
+Subject: [PATCH] nir/gcm: keep lowered Bifrost texture instructions inside
+ their non-uniform loop
+
+
+diff --git a/src/compiler/nir/nir_opt_gcm.c b/src/compiler/nir/nir_opt_gcm.c
+index 763f9627745..b4462bedfa8 100644
+--- a/src/compiler/nir/nir_opt_gcm.c
++++ b/src/compiler/nir/nir_opt_gcm.c
+@@ -308,6 +308,28 @@ pin_intrinsic(nir_intrinsic_instr *intrin)
+ 
+    instr->pass_flags = 0;
+ 
++   /* Lowered Bifrost texture instructions need the same care as nir_tex_instr
++    * (see gcm_pin_instructions), but no longer say what they need it for.
++    * TEXC may take its texture and sampler index from a register, which must
++    * be uniform where the instruction is: moved out of the loop that
++    * nir_lower_non_uniform_access puts around it, it would read one thread's
++    * texture for the whole warp. TEXS has constant indices but implicit
++    * derivatives.
++    */
++   switch (intrin->intrinsic) {
++   case nir_intrinsic_texc0_pan:
++   case nir_intrinsic_texc1_pan:
++   case nir_intrinsic_texc2_pan:
++      instr->pass_flags = GCM_INSTR_PINNED;
++      return;
++   case nir_intrinsic_texs_2d_pan:
++   case nir_intrinsic_texs_cube_pan:
++      instr->pass_flags = GCM_INSTR_SCHEDULE_EARLIER_ONLY;
++      return;
++   default:
++      break;
++   }
++
+    /* If the intrinsic requires a uniform source, we can't safely move it across non-uniform
+     * control flow if it's not uniform at the point it's defined.
+     * Stores and atomics can never be re-ordered, so we don't have to consider them here.

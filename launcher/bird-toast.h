@@ -321,6 +321,12 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
         closing_say(stay, menu_word[WORD_NEW_FOLDER], name + 15);
         return;
     }
+    /* The library index says this once for a card, with the system they are from. */
+    if (string_starts_with(name, "saves-copied ")) {
+        if (menu_lock != MENU_LOCK_KIDS && read_setting(SETTING_NOTIFICATIONS) != 1U)
+            closing_say(stay, menu_word[WORD_SAVES_COPIED], name + 13);
+        return;
+    }
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
         /* The files changed even if this notice is hidden or was already

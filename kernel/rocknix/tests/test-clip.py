@@ -184,7 +184,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # The owner's side, cut out of bird-run.h: a recorder nobody can kill must not hold the menu.
     owner = (ROOT / "tools/system/bird-run.h").read_text()
-    owner = owner[owner.index("#ifndef CLIP\n"):owner.index("static int play(struct game *g")]
+    owner = owner[owner.index("#ifndef CLIP\n"):owner.index("/* The port, its compositor and its record belong")]
     (tmp / "owner.c").write_text(f"""
 #include <errno.h>
 #include <fcntl.h>

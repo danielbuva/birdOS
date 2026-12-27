@@ -123,10 +123,12 @@ full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 6
 
 ### A folder read only to count it
 
-**Found on 2026-12-27, off (`folder_links` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** Every folder has a link count, two and one more
+**On for build 25 (`folder_links` in [kernel.sh](../tools/system/kernel.sh)).** On A, eight starts with it and eight without, by turns: `bird-ready` has the
+storage 9.5 ms sooner and is done with the applications 10.4 ms sooner (medians, 378 to 368 ms). That kernel lacked the repair for folders that grow, named
+below, so the first starts of build 25 have to cover it. Every folder has a link count, two and one more
 for each folder inside. exFAT does not keep that number, so Linux reads the folder from its first to its last entry when somebody first
 looks it up, though nobody asked what is in it. At every start that is `Bird/log`, which
-grows to 220 files: 44 KB, about 4.5 ms on A's recording of the card, while applications wait. In front of a first game it is the folder with that system's games.
+grows to 220 files: 44 KB, while applications wait. In front of a first game it is the folder with that system's games.
 
 [exfat-folder-links.patch](../tools/system/exfat-folder-links.patch) gives every folder the count 1. It means that the number is not known, as on btrfs and overlayfs, and
 programs such as `find` then look for themselves. Nothing of ours reads it.
@@ -151,7 +153,8 @@ folder no longer hides the whole folder, only what comes behind it.
 
 ### The map of free space
 
-**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)), on no handheld yet.** exFAT keeps one bit for
+**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
+ran well and gained less than the spread. It waits for a measurement on a large card. exFAT keeps one bit for
 each cluster of the card, used or free. Linux reads all of it when the card is opened, and the start waits. So the start grows with the card, though nothing has to know
 what is free before something is stored:
 

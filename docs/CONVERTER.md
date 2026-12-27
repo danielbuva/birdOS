@@ -115,7 +115,7 @@ A card formatted without a partition table is read as well.
 | Games, with folders, pictures, manuals and `gamelist.xml` beside them | `ROMS/SYSTEM/`, same names. An unknown folder is placed by its files when only one console uses their ending, else asked. `RetroPie`, `batocera` and `Games` folders, and console folders at the top of any card, count too |
 | Box art kept elsewhere (muOS) | `ROMS/SYSTEM/images/`, where the [scraper](SCRAPER.md) finds it, next to the game of that name |
 | BIOS, screenshots, port files | `ROMS/bios`, `ROMS/screenshots`, `ROMS/Ports`. Ports are copied, not checked |
-| Battery saves | `Saves/<core>_p2/`, by the rules of [import_os_saves.py](DATA_V1.md#saves-from-muos-knulli-or-rocknix): one game of that name, same emulator |
+| Battery saves | `Saves/<core>_p2/`, by the rules of [import_os_saves.py](DATA_V1.md#saves-from-muos-knulli-or-rocknix): one game of that name, same emulator or [a file that any emulator reads](DATA_V1.md#when-nobody-says-which-emulator-it-was). Only for the rest does the app ask |
 | Favorites (Knulli, ROCKNIX, RetroArch, muOS items outside a collection) | `Bird/state/favorites.txt` |
 | Collections (muOS, Knulli, ROCKNIX, MinUI) | `Bird/state/collections/NAME.txt`, the same form as favorites ([collections](COLLECTIONS.md)) |
 | Music, audiobooks, books, films, photos | `MEDIA/`, albums stay folders. Playlists are corrected where their songs moved |

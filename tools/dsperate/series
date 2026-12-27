@@ -40,3 +40,6 @@ dma-overlap
 card-full
 menu-first
 fast-forward
+small-polygons
+start-once
+state-arrays
