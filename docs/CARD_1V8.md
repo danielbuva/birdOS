@@ -21,7 +21,7 @@ crash does. So every way out ends in the same place: 50 MHz, today's speed, and 
 | Port F's supply | `0x0300b350` bit 0: 1 is 3.3 V, 0 is 1.8 V | In Allwinner's own 4.9 and 5.4 kernels for this chip (`PIO_POW_CTL_REG`, `pf_power_source_switch`) |
 | What port F stands | `0x0300b340` bit 5: 1 is 1.8 V | The same kernels, and Linux's own pin driver writes it |
 | What port F measures | `0x0300b348` bit 5 | Named in the 4.9 kernel (`GPIO_POW_MODE_VAL`) and used nowhere there. We require it to say 1.8 V, or go back |
-| Command 11 | Bit 28 of the command register, also on every clock change until the switch is over | The vendor's card driver, and Linux's `dw_mmc` for the related controller |
+| Command 11 | An ordinary command. The controller has a bit for the switch (28 of the command register), and we leave it off: with it the chip watches the lines itself and may say "command done" once more, 1 to 2 ms later. The next command then ends with an old answer. Clock changes pass over the first data line, which the card holds low (bit 31 of `CLKCR`) | Our own programs without Linux do it this way |
 | Where answers are read | Phase in `NTSR` bits 5:4 and 9:8, delay in `SAMP_DL` bits 5:0 | The vendor's driver. How long one step of the delay is, is written nowhere |
 | How data leaves above 50 MHz | `DRV_DL`: commands half a clock early, data a quarter. A read waits until a whole block fits (`THLD`) | The vendor's driver |
 
@@ -58,9 +58,22 @@ round, 3.3 V first and every fourth try at 1.8 V.
 | --- | --- |
 | The card can't do 1.8 V | It says so before anything changes |
 | Sleep, power off, restart | Back to 3.3 V first. After waking somebody has to ask again |
-| Crash, watchdog | The card stays at 1.8 V, the pins do not. The next start runs at 3.3 V pins, as every start |
+| Crash, watchdog | The card stays at 1.8 V, the pins do not. The next start begins at 3.3 V pins, as every start, until somebody writes `follow` or a speed |
 | The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins |
 | A card with a cache of its own (A2) | The cache is off while at 1.8 V: the way back resets the card, and what the card had accepted and not yet stored could be lost |
+
+## A restart with the card still at 1.8 V
+
+Only a power cut brings the card back, and a restart is none. So the next start always begins with 3.3 V pins and a card that signals at 1.8 V:
+
+- **The boot ROM** reads it first, with its own code and 3.3 V pins. Nobody can change that. So a card that the ROM can't read this way never gets the switch, whatever the loader and Linux could do.
+- **Our loader** reads it the same way, right after the ROM. It needs no change: every block has the card's checksum, the kernel has a checksum of its own, and a bad read ends in the
+  safe way through U-Boot, which checks as well. Moving the pins in the loader would help only the part after the ROM.
+- **Linux** can repair it. Write `follow` to `signal_1v8`: if the card is at 1.8 V, the pins go there too, at 50 MHz. If it isn't, nothing changes. The card is at 1.8 V when its list of speeds
+  has the fast ones **and** it doesn't offer the switch any more. Whoever turns this on has to write a speed or `follow` at every start, so the mismatch lasts from the ROM to that moment.
+
+What each kind of card has to show before it gets the switch: 50 ordinary restarts in a row from 1.8 V, each with everything read right.
+A restart through the power chip, which cuts the card's supply as well, would end the question. It costs the time of a start from off and touches the power chip, so it isn't planned.
 
 ## What stays unsafe
 
@@ -79,7 +92,9 @@ outside it, and `fsck.exfat` checks the partition.
 
 | Planted | Both speeds end at |
 | --- | --- |
-| Nothing. A card left at 1.8 V. The controller says "voltage changed" in place of "command done" | SDR50, SDR104 |
+| Nothing. A card left at 1.8 V. The controller says "command done" twice for command 11 | SDR50, SDR104 |
+| `follow` with a card at 1.8 V, also after a restart, a sleep and an error | 1.8 V pins, 50 MHz |
+| `follow` with a card at 3.3 V, also one with a wrong list of speeds | 3.3 V, 50 MHz |
 | 300 ms of quiet, in which the controller is switched off. Sleep. `off` and again. Restart. A crash | SDR50, SDR104 |
 | Pins of other ports are taken. The card's driver goes, another one takes a pin of port F, the card comes back | SDR50, SDR104 |
 | A card without 1.8 V | 3.3 V, 50 MHz |
@@ -92,7 +107,7 @@ outside it, and `fsck.exfat` checks the partition.
 | The same, and the card restarts by itself some time after the way back | 3.3 V, 50 MHz, the request done again |
 | Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
 
-62 of 62 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+69 of 69 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back and before command 11 became an ordinary command, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
 
 [check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well. The patches apply together with [card-kept.patch](../tools/system/card-kept.patch), but no kernel with both has run.
 
@@ -104,7 +119,7 @@ outside it, and `fsck.exfat` checks the partition.
 | Pins before supply on the way down | 3.3 V on pins that stand 1.8 |
 | The failed write counts as done | wrong data in the guest and in the card's file |
 | No way back | reads fail, data can't be read |
-| No switch bit at clock changes | the controller hangs, the card is lost |
+| The controller's own switch bit, and an old "command done" left standing | the card is refused (-2) and runs at 50 MHz |
 | No 5 ms with the clock off | the clock came back before 5 ms |
 | Timing not set again after a quiet moment | an error, and back at 3.3 V |
 | No time limit for answers | never ends |

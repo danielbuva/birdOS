@@ -21,13 +21,16 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  #include "sd_ops.h"
  
  MODULE_ALIAS("mmc:block");
-@@ -365,10 +367,70 @@
+@@ -365,10 +367,75 @@
  	blk_mq_end_request(req, BLK_STS_IOERR);
  }
  
++#define V18_FOLLOW	1UL	/* no speed has this bit */
++
 +/*
-+ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". Reads as what
-+ * the card runs at now and what the last change was for. Nothing in Linux writes here.
++ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". "follow" gives
++ * a card that a restart left at 1.8 V its 1.8 V pins, at 50 MHz. Reads as what the card
++ * runs at now and what the last change was for. Nothing in Linux writes here.
 + */
 +static ssize_t signal_1v8_show(struct device *dev, struct device_attribute *attr, char *buf)
 +{
@@ -53,6 +56,8 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +
 +	if (sysfs_streq(buf, "off"))
 +		caps = 0;
++	else if (sysfs_streq(buf, "follow"))
++		caps = V18_FOLLOW;
 +	else if (sysfs_streq(buf, "sdr50"))
 +		caps = MMC_CAP_UHS_SDR50;
 +	else
@@ -92,12 +97,14 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	NULL,
  };
  
-@@ -1192,6 +1254,12 @@
+@@ -1192,6 +1259,14 @@
  		ext_csd = mq_rq->drv_op_data;
  		ret = mmc_get_ext_csd(card, ext_csd);
  		break;
 +	case MMC_DRV_OP_V18:
-+		if (mq_rq->drv_op_data)
++		if (mq_rq->drv_op_data == (void *)V18_FOLLOW)
++			ret = mmc_sd_v18_follow(card);
++		else if (mq_rq->drv_op_data)
 +			ret = mmc_sd_v18_enter(card, (unsigned long)mq_rq->drv_op_data);
 +		else
 +			ret = mmc_sd_v18_leave(card, NULL);
@@ -105,7 +112,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	default:
  		pr_err("%s: unknown driver specific operation\n",
  		       md->disk->disk_name);
-@@ -1232,7 +1300,8 @@
+@@ -1232,7 +1307,8 @@
  		}
  		if (!err)
  			err = mmc_erase(card, from, nr, erase_arg);
@@ -115,7 +122,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	if (err)
  		status = BLK_STS_IOERR;
  	else
-@@ -1938,6 +2007,20 @@
+@@ -1938,6 +2014,20 @@
  	int err;
  
  	/*
@@ -136,7 +143,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	 * Some errors the host driver might not have seen. Set the number of
  	 * bytes transferred to zero in that case.
  	 */
-@@ -2123,6 +2206,9 @@
+@@ -2123,6 +2213,9 @@
  			__blk_mq_end_request(req, BLK_STS_OK);
  	} else if (!blk_rq_bytes(req)) {
  		__blk_mq_end_request(req, BLK_STS_IOERR);
@@ -193,7 +200,16 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		if (err == -EAGAIN) {
  			retries--;
  			goto try_again;
-@@ -1574,8 +1583,14 @@
+@@ -1435,6 +1444,8 @@
+ 		if (memcmp(cid, oldcard->raw_cid, sizeof(cid)) != 0) {
+ 			pr_debug("%s: Perhaps the card was replaced\n",
+ 				mmc_hostname(host));
++			if (host->caps & MMC_CAP_UHS && host->v18_caps)
++				host->v18_why = "number";
+ 			return -ENOENT;
+ 		}
+ 
+@@ -1574,8 +1585,14 @@
  			goto free_card;
  	}
  
@@ -210,7 +226,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		err = sd_enable_cache(card);
  		if (err)
  			goto free_card;
-@@ -1610,11 +1625,228 @@
+@@ -1610,11 +1627,275 @@
  }
  
  /*
@@ -332,6 +348,59 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	return cmd.error ?: data.error;
 +}
 +
++/* Nothing may be on its way into the card before a CMD0. */
++static int mmc_sd_v18_quiet(struct mmc_card *card)
++{
++	u32 status;
++	int err = sd_flush_cache(card->host);
++
++	if (!err)
++		err = mmc_send_status(card, &status);
++	if (!err && !mmc_ready_for_data(status))
++		err = -EBUSY;
++	return err;
++}
++
++/*
++ * A restart, a crash and a sleep put only the pins back: the card signals at 1.8 V until
++ * its power goes. This gives such a card its 1.8 V pins again, at ordinary speed. Any other
++ * card is left alone. A card at 3.3 V must not drive pins that stand 1.8, so two answers
++ * have to agree: it has a list of speeds that it only shows at 1.8 V, and it doesn't offer
++ * to go there. Runs like mmc_sd_v18_enter() below.
++ */
++int mmc_sd_v18_follow(struct mmc_card *card)
++{
++	struct mmc_host *host = card->host;
++	unsigned int noio;
++	u32 ocr, rocr = 0;
++	int err;
++
++	WARN_ON(!host->claimed);
++	if (!host->v18_caps || !mmc_card_sd(card) || mmc_card_ult_capacity(card))
++		return -EOPNOTSUPP;
++	if (host->v18_on || host->v18_pins || !(host->v18_card || mmc_sd_card_using_v18(card)))
++		return 0;
++
++	noio = memalloc_noio_save();
++	err = mmc_sd_v18_quiet(card);
++	if (err)
++		goto out;
++	mmc_power_cycle(host, card->ocr);
++	mmc_go_idle(host);
++	ocr = card->ocr | SD_OCR_S18R;
++	if (!mmc_send_if_cond(host, ocr))
++		ocr |= SD_OCR_CCS;
++	err = mmc_send_app_op_cond(host, ocr, &rocr);
++	/* Asking is not switching: without CMD11 the card stays where it is, and CMD0 comes next. */
++	if (!err)
++		host->v18_card = !(rocr & SD_ROCR_S18A);
++	host->v18_why = host->v18_card ? "followed" : "at 3.3 V";
++	err = mmc_sd_v18_back(host);
++out:
++	memalloc_noio_restore(noio);
++	return err;
++}
++
 +/*
 + * Every request before this one has ended, and none starts before it returns: it runs
 + * in the card's own queue. Zero means that the card runs at 1.8 V. Anything else means
@@ -342,7 +411,6 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	struct mmc_host *host = card->host;
 +	unsigned int noio;
 +	u8 *before, *after;
-+	u32 status;
 +	int i, err;
 +
 +	WARN_ON(!host->claimed);
@@ -362,12 +430,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	}
 +	after = before + V18_CHECK_SECTORS * 512;
 +
-+	/* Nothing may be on its way into the card: CMD0 comes next. */
-+	err = sd_flush_cache(host);
-+	if (!err)
-+		err = mmc_send_status(card, &status);
-+	if (!err && !mmc_ready_for_data(status))
-+		err = -EBUSY;
++	err = mmc_sd_v18_quiet(card);
 +	if (!err)
 +		err = mmc_sd_v18_read(card, before);
 +	if (err) {
@@ -440,7 +503,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  }
  
  /*
-@@ -1634,6 +1866,7 @@
+@@ -1634,6 +1915,7 @@
  	mmc_put_card(host->card, NULL);
  
  	if (err) {
@@ -448,7 +511,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		mmc_remove_card(host->card);
  		host->card = NULL;
  
-@@ -1720,6 +1953,9 @@
+@@ -1720,6 +2002,9 @@
  	if (mmc_card_suspended(card))
  		goto out;
  
@@ -458,20 +521,19 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	if (sd_can_poweroff_notify(card))
  		err = sd_poweroff_notify(card);
  	else if (!mmc_host_is_spi(host))
-@@ -1727,6 +1963,12 @@
+@@ -1727,6 +2012,11 @@
  
  	if (!err) {
  		mmc_power_off(host);
 +		/* Asleep, off or restarting: 3.3 V pins, as at every start. The card may lose its power. */
 +		if (host->v18_card) {
-+			host->v18_card = false;
 +			host->v18_pins = false;
 +			mmc_set_initial_signal_voltage(host);
 +		}
  		mmc_card_set_suspended(card);
  	}
  
-@@ -1740,6 +1982,7 @@
+@@ -1740,6 +2030,7 @@
   */
  static void mmc_sd_remove(struct mmc_host *host)
  {
@@ -479,7 +541,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	get_device(&host->card->dev);
  	mmc_remove_card(host->card);
  
-@@ -1830,6 +2073,12 @@
+@@ -1830,6 +2121,12 @@
  
  static int mmc_sd_hw_reset(struct mmc_host *host)
  {
@@ -494,11 +556,12 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  }
 --- a/drivers/mmc/core/sd.h
 +++ b/drivers/mmc/core/sd.h
-@@ -18,5 +18,7 @@
+@@ -18,5 +18,8 @@
  	bool reinit);
  unsigned mmc_sd_get_max_clock(struct mmc_card *card);
  int mmc_sd_switch_hs(struct mmc_card *card);
 +int mmc_sd_v18_enter(struct mmc_card *card, u32 caps);
++int mmc_sd_v18_follow(struct mmc_card *card);
 +int mmc_sd_v18_leave(struct mmc_card *card, const char *why);
  
  #endif
@@ -650,17 +713,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	spin_lock_irqsave(&host->lock, iflags);
  	host->manual_stop_mrq = NULL;
  	spin_unlock_irqrestore(&host->lock, iflags);
-@@ -679,6 +759,9 @@
- 	mmc_writel(host, REG_CLKCR, rval);
- 
- 	rval = SDXC_START | SDXC_UPCLK_ONLY | SDXC_WAIT_PRE_OVER;
-+	/* The card holds its lines low until the clock is back at 1.8 V. */
-+	if (host->switching)
-+		rval |= SDXC_VOLTAGE_SWITCH;
- 	mmc_writel(host, REG_CMDR, rval);
- 
- 	do {
-@@ -759,6 +842,40 @@
+@@ -759,6 +839,40 @@
  	return 0;
  }
  
@@ -701,7 +754,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
  				  struct mmc_ios *ios)
  {
-@@ -770,6 +887,13 @@
+@@ -770,6 +884,13 @@
  	ret = sunxi_mmc_oclk_onoff(host, 0);
  	if (ret)
  		return ret;
@@ -715,7 +768,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  
  	/* Our clock is gated now */
  	mmc->actual_clock = 0;
-@@ -810,6 +934,8 @@
+@@ -810,6 +931,8 @@
  	}
  	dev_dbg(mmc_dev(mmc), "setting clk to %d, rounded %ld\n",
  		clock, rate);
@@ -724,7 +777,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  
  	/* setting clock rate */
  	ret = clk_set_rate(host->clk_mmc, rate);
-@@ -850,6 +976,8 @@
+@@ -850,6 +973,8 @@
  	if (ret)
  		return ret;
  
@@ -733,7 +786,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	/*
  	 * FIXME:
  	 *
-@@ -932,6 +1060,10 @@
+@@ -932,6 +1057,10 @@
  	case MMC_POWER_OFF:
  		dev_dbg(mmc_dev(mmc), "Powering card off\n");
  
@@ -744,7 +797,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		if (!IS_ERR(mmc->supply.vmmc))
  			mmc_regulator_set_ocr(mmc, mmc->supply.vmmc, 0);
  
-@@ -956,10 +1088,40 @@
+@@ -956,10 +1085,40 @@
  	sunxi_mmc_set_clk(host, ios);
  }
  
@@ -785,23 +838,30 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	/* vqmmc regulator is available */
  	if (!IS_ERR(mmc->supply.vqmmc)) {
  		ret = mmc_regulator_set_vqmmc(mmc, ios);
-@@ -1070,6 +1232,15 @@
+@@ -1070,6 +1229,22 @@
  		imask |= SDXC_COMMAND_DONE;
  	}
  
-+	/* Whether this chip then says "command done" or "voltage changed", take either. */
++	/*
++	 * Any "command done" from before the switch's last step would end the first command
++	 * at 1.8 V before its answer is there.
++	 */
++	if (host->switching)
++		mmc_writel(host, REG_RINTR,
++			   mmc_readl(host, REG_RINTR) & ~SDXC_SDIO_INTERRUPT);
++	/*
++	 * CMD11 goes out as an ordinary command. With its "voltage
++	 * switch" bit the chip watches the lines itself and says "done" more than once.
++	 */
 +	host->switching = cmd->opcode == SD_SWITCH_VOLTAGE &&
 +			  mmc_cmd_type(cmd) == MMC_CMD_AC && mmc->v18_caps;
-+	if (host->switching) {
-+		cmd_val |= SDXC_VOLTAGE_SWITCH;
-+		imask |= SDXC_VOLTAGE_CHANGE_DONE;
++	if (host->switching)
 +		host->limited = true;
-+	}
 +
  	dev_dbg(mmc_dev(mmc), "cmd %d(%08x) arg %x ie 0x%08x len %d\n",
  		cmd_val & 0x3f, cmd_val, cmd->arg, imask,
  		mrq->data ? mrq->data->blksz * mrq->data->blocks : 0);
-@@ -1092,11 +1263,23 @@
+@@ -1092,11 +1267,23 @@
  	if (data) {
  		mmc_writel(host, REG_BLKSZ, data->blksz);
  		mmc_writel(host, REG_BCNTR, data->blksz * data->blocks);
@@ -825,7 +885,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	mmc_writel(host, REG_IMASK, host->sdio_imask | imask);
  	mmc_writel(host, REG_CARG, cmd->arg);
  	mmc_writel(host, REG_CMDR, cmd_val);
-@@ -1108,6 +1291,10 @@
+@@ -1108,6 +1295,10 @@
  {
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  
@@ -836,7 +896,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	return !!(mmc_readl(host, REG_STAS) & SDXC_CARD_DATA_BUSY);
  }
  
-@@ -1385,6 +1572,7 @@
+@@ -1385,6 +1576,7 @@
  	host->dev = &pdev->dev;
  	host->mmc = mmc;
  	spin_lock_init(&host->lock);
@@ -844,7 +904,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  
  	ret = sunxi_mmc_resource_request(host, pdev);
  	if (ret)
-@@ -1474,6 +1662,16 @@
+@@ -1474,6 +1666,16 @@
  		mmc->ios.power_delay_ms = 1;
  
  	/*
@@ -861,7 +921,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	 * If we don't support delay chains in the SoC, we can't use any
  	 * of the higher speed modes. Mask them out in case the device
  	 * tree specifies the properties for them, which gets added to
-@@ -1518,6 +1716,7 @@
+@@ -1518,6 +1720,7 @@
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  
  	mmc_remove_host(mmc);

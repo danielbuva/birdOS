@@ -3,17 +3,22 @@ CMD19 at every switch, for SDR50 as well, and SDR104 at 150 MHz is allowed (docs
 neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 --- a/drivers/mmc/core/block.c
 +++ b/drivers/mmc/core/block.c
-@@ -368,7 +368,7 @@
- }
+@@ -370,9 +370,10 @@
+ #define V18_FOLLOW	1UL	/* no speed has this bit */
  
  /*
-- * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". Reads as what
-+ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50", "sdr104" or "off". Reads as what
-  * the card runs at now and what the last change was for. Nothing in Linux writes here.
+- * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". "follow" gives
+- * a card that a restart left at 1.8 V its 1.8 V pins, at 50 MHz. Reads as what the card
+- * runs at now and what the last change was for. Nothing in Linux writes here.
++ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50", "sdr104" or "off".
++ * "follow" gives a card that a restart left at 1.8 V its 1.8 V pins, at 50 MHz. Reads
++ * as what the card runs at now and what the last change was for. Nothing in Linux
++ * writes here.
   */
  static ssize_t signal_1v8_show(struct device *dev, struct device_attribute *attr, char *buf)
-@@ -397,6 +397,8 @@
- 		caps = 0;
+ {
+@@ -402,6 +403,8 @@
+ 		caps = V18_FOLLOW;
  	else if (sysfs_streq(buf, "sdr50"))
  		caps = MMC_CAP_UHS_SDR50;
 +	else if (sysfs_streq(buf, "sdr104"))
@@ -44,7 +49,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  /* How long an answer may take once 1.8 V was asked for, in ms. */
  #define SUNXI_LIMIT_CMD11	1000
  #define SUNXI_LIMIT_TUNING	20
-@@ -1115,6 +1129,83 @@
+@@ -1112,6 +1126,83 @@
  	return ret;
  }
  
@@ -128,7 +133,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  {
  	int ret;
-@@ -1307,6 +1398,7 @@
+@@ -1311,6 +1402,7 @@
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
  	.card_busy	 = sunxi_mmc_card_busy,
@@ -136,7 +141,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  };
  
  static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
-@@ -1667,7 +1759,7 @@
+@@ -1671,7 +1763,7 @@
  	 */
  	if (host->use_new_timings &&
  	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {

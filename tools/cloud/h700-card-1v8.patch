@@ -175,7 +175,36 @@ SPDX-License-Identifier: GPL-2.0-or-later
      /* Raise IRQ to signal DMA is completed */
      s->irq_status |= SD_RISR_DATA_COMPLETE | SD_RISR_SDIO_INTR;
  
-@@ -868,7 +910,7 @@
+@@ -821,6 +863,7 @@
+     uint32_t res = 0;
+ 
+     if (card_on(s)) card_poll(s);
++    if (v18_on(s)) s->irq_status |= v18_echo();
+     switch (offset) {
+     case REG_SD_GCTL:      /* Global Control */
+         res = s->global_ctl;
+@@ -847,16 +890,16 @@
+         res = s->command_arg;
+         break;
+     case REG_SD_RESP0:     /* Response Zero */
+-        res = s->response[0];
++        res = v18_on(s) ? v18_answered(s, 0) : s->response[0];
+         break;
+     case REG_SD_RESP1:     /* Response One */
+-        res = s->response[1];
++        res = v18_on(s) ? v18_answered(s, 1) : s->response[1];
+         break;
+     case REG_SD_RESP2:     /* Response Two */
+-        res = s->response[2];
++        res = v18_on(s) ? v18_answered(s, 2) : s->response[2];
+         break;
+     case REG_SD_RESP3:     /* Response Three */
+-        res = s->response[3];
++        res = v18_on(s) ? v18_answered(s, 3) : s->response[3];
+         break;
+     case REG_SD_IMKR:      /* Interrupt Mask */
+         res = s->irq_mask;
+@@ -868,7 +911,7 @@
          res = s->irq_status;
          break;
      case REG_SD_STAR:      /* Status */
@@ -184,7 +213,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
          if (sdbus_data_ready(&s->sdbus) && card_has(s)) {
              res |= SD_STAR_FIFO_LEVEL_1;
          } else {
-@@ -937,6 +979,9 @@
+@@ -937,6 +980,9 @@
      case REG_SD_FIFO:      /* Read/Write FIFO */
          res = allwinner_sdhost_fifo_read(s);
          break;
@@ -194,7 +223,15 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample Delay */
          if (sc->can_calibrate) {
              res = s->sample_delay;
-@@ -1004,6 +1049,9 @@
+@@ -976,6 +1022,7 @@
+     bool out_of_bounds = false;
+ 
+     trace_allwinner_sdhost_write(offset, value, size);
++    if (v18_on(s)) s->irq_status |= v18_echo();
+ 
+     switch (offset) {
+     case REG_SD_GCTL:      /* Global Control */
+@@ -1004,7 +1051,11 @@
          break;
      case REG_SD_CMDR:      /* Command */
          s->command = value;
@@ -202,9 +239,11 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            break;              /* the load flag stays */
 +        }
          if (value & SD_CMDR_LOAD) {
++            if (v18_on(s) && s->irq_status & SD_RISR_CMD_COMPLETE && !(value & SD_CMDR_CLKCHANGE)) v18_answer(s, s->response);
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
-@@ -1100,6 +1148,9 @@
+             if (!timer_pending(s->dma_timer) && !s->stalled && s->cut == UINT32_MAX) allwinner_sdhost_auto_stop(s);
+@@ -1100,6 +1151,9 @@
      case REG_SD_DATA0_CRC: /* CRC Data 0 from card/eMMC */
      case REG_SD_CRC_STA:   /* CRC status from card/eMMC in write operation */
          break;
@@ -214,7 +253,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample delay control */
          if (sc->can_calibrate) {
              s->sample_delay = value;
-@@ -1261,6 +1312,18 @@
+@@ -1261,6 +1315,18 @@
      }
  }
  
@@ -235,7 +274,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,335 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -246,10 +285,12 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *   card=33|18     what the card signals with at the start. 18: it was left there
 + *   offer=0        the card can't do 1.8 V
 + *   modes=BITS     the speeds it has at 1.8 V (0x1f: all, 7: SDR50 at most)
++ *   liar=1         it lists them at 3.3 V too, which the standard forbids
 + *   cmd11=refuse   no answer to command 11
 + *         nolow    an answer, and nothing happens
 + *         noirq    the card switches, and the controller never says so
 + *         done10   the controller says "voltage changed" (bit 10), not "command done"
++ *         echo     the controller says "command done" once more, 0.2 ms after the clock is back
 + *   mute=N         after a switch the card misses its next N resets (command 0)
 + *   low=N          the same, and it holds its lines low until then
 + *   deaf33=1       a card at 1.8 V hears nothing from 3.3 V pins
@@ -279,7 +320,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    char **words;
 +    unsigned mode, mute, said;
 +    uint32_t drive;
-+    int64_t clock_off;
++    int64_t clock_off, echo, old_until;
++    uint32_t old[4];
 +    bool clock;
 +    int eye_c, eye_w, eye2_c, eye2_w;
 +    unsigned eye2_at, fail_at, moved, fits, after;
@@ -406,8 +448,9 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 +    bool on = s->clock_ctl >> 16 & 1;
 +
-+    if (v.moving && !(s->command >> 28 & 1)) {
-+        bad(3, "a clock change without the switch bit while the card holds its lines low");
++    /* It waits for the first data line, unless it is told to pass over it (bit 31). */
++    if (v.moving && !(s->command >> 28 & 1) && !(s->clock_ctl >> 31)) {
++        bad(3, "a clock change that waits while the card holds its lines low");
 +        return true;
 +    }
 +    if (v.clock && !on) v.clock_off = now;
@@ -417,6 +460,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            if (now - v.clock_off < 5000000) bad(4, "the clock came back before 5 ms");
 +            v.moving = false;
 +            v.card18 = true;
++            if (is("cmd11", "echo")) v.echo = now + 200000;
 +            say("card at 1.8 V, clock off for %.1f ms", (now - v.clock_off) / 1e6);
 +            v.mute = number("mute", 0);
 +            if (number("low", 0)) { v.low = true; v.mute = number("low", 0); }
@@ -450,7 +494,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    say("command 11: yes");
 +    return true;
 +}
-+uint8_t v18_modes(void) { return v.on && v.card18 ? number("modes", 0x1f) & 0x1f : 0x03; }
++uint8_t v18_modes(void) { return v.on && (v.card18 || number("liar", 0)) ? number("modes", 0x1f) & 0x1f : 0x03; }
 +bool v18_mode(unsigned mode)
 +{
 +    if (mode > 4 || !(v18_modes() >> mode & 1)) return false;
@@ -468,6 +512,26 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +uint32_t v18_cmd11_irq(void)
 +{
 +    return is("cmd11", "noirq") ? 0 : is("cmd11", "done10") ? 1u << 10 : 1u << 2;
++}
++/*
++ * A "command done" that nobody has cleared ends the next command at once: its answer is
++ * still on the way (184 clocks at 400 kHz), and the registers show the one before.
++ */
++uint32_t v18_echo(void)
++{
++    if (!v.echo || qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) < v.echo) return 0;
++    v.echo = 0;
++    say("command done, once more");
++    return 1u << 2 | 1u << 10;
++}
++void v18_answer(AwSdHostState *s, const uint32_t *before)
++{
++    memcpy(v.old, before, sizeof(v.old));
++    v.old_until = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 460000;
++}
++uint32_t v18_answered(AwSdHostState *s, unsigned n)
++{
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) < v.old_until ? v.old[n] : s->response[n];
 +}
 +uint32_t *v18_drive(void) { return &v.drive; }
 +
@@ -656,7 +720,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      uint32_t dmac_irq;          /**< Internal DMA Controller IRQ Enable */
 --- /dev/null
 +++ b/include/hw/sd/h700-1v8.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,40 @@
 +/*
 + * The memory card at 1.8 V on the h700 board: the card's side, the pins and the
 + * controller's reading point. Off unless H700_1V8 is set (tools/cloud/README.md).
@@ -689,6 +753,9 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +bool v18_clock(AwSdHostState *s);           /* true: the controller waits for ever */
 +uint32_t v18_status(uint32_t w);
 +uint32_t v18_cmd11_irq(void);
++uint32_t v18_echo(void);
++void v18_answer(AwSdHostState *s, const uint32_t *before);
++uint32_t v18_answered(AwSdHostState *s, unsigned n);
 +int v18_byte_ns(AwSdHostState *s);
 +uint32_t *v18_drive(void);
 +void allwinner_sdhost_board_reset(AwSdHostState *s);

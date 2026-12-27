@@ -45,6 +45,21 @@ STAYS = ", pins at 1.8 V"
 UP = {"sdr50": r"sdr50 100000000 ready", "sdr104": r"sdr104 150000000 ready"}
 CASES = {
     "nobody asks": case("card=18", "mount,load,more:20,stop,check,state", DOWN + "-", board="-supply|-asked"),
+    # A restart before this start left the card at 1.8 V. It gets its pins, whether a speed is asked for or not.
+    "follow a card at 1.8 V": case("card=18", "mount,load,more:5,switch:follow,more:20,stop,check,state", DOWN + "followed" + STAYS,
+                                   switch="done", board="supply 1.8"),
+    "follow a card at 3.3 V": case("on", "mount,load,more:5,switch:follow,more:20,stop,check,state", DOWN + "-",
+                                   switch="done", board="-supply|-asked"),
+    "follow a card with a wrong list": case("liar=1", "mount,load,more:5,switch:follow,more:20,stop,check,state", DOWN + "at 3.3 V",
+                                            switch="done", board="-supply"),
+    "follow, and then a speed": case("card=18", "mount,load,switch:follow,more:5,switch:sdr104,more:20,stop,check,state", UP["sdr104"],
+                                     switch="done"),
+    "follow after a restart": case("on", "mount,load,switch:sdr104,more:5,restart,switch:follow,load,more:10,stop,check,state",
+                                   DOWN + "followed" + STAYS, switch="done", starts=2),
+    "follow after a sleep": case("on", "mount,switch:sdr104,load,more:5,sleep:freeze,switch:follow,more:10,stop,check,state",
+                                 DOWN + "followed" + STAYS, switch="done", board="supply 3.3"),
+    "follow after an error": case("fail=rcrc@20", "mount,load,switch:sdr50,more:20,switch:follow,more:5,stop,check,state",
+                                  DOWN + "error" + STAYS, switch="done"),
     "sdr104 on a slower card": case("modes=7", WORK.format("sdr104"), UP["sdr50"], switch="done"),
     # Three points wide at 150 MHz: it would work today and not when the handheld is warm.
     "sdr104 with a narrow window": case("eye=62:12", WORK.format("sdr104"), DOWN + "tuning" + STAYS, board="supply 1.8"),
@@ -60,7 +75,7 @@ for speed, up in UP.items():
         "command 11 refused": case("cmd11=refuse", work, DOWN + "refused"),
         "lines stay high": case("cmd11=nolow", work, DOWN + "refused"),
         "no interrupt": case("cmd11=noirq", work, DOWN + "refused"),
-        "done by bit 10": case("cmd11=done10", work, up, switch="done"),
+        "done said twice": case("cmd11=echo", work, up, switch="done", board="once more"),
         "lines stay low": case("low=2", work, DOWN + "refused"),
         "deaf for a while": case("cmd11=noirq,mute=3", work, DOWN + "refused"),
         "deaf at 3.3 V": case("eye=80:1,deaf33=1", work, DOWN + "tuning" + STAYS),
