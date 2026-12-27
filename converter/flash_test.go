@@ -179,6 +179,8 @@ func TestReleaseWrite(t *testing.T) {
 				// Partition 4 begins after the image.
 				clear(want[7168*sector : (7168+24)*sector])
 				clear(want[7168*sector+64*1024 : 7168*sector+68*1024])
+				clear(want[7680*sector : (7680+24)*sector])
+				clear(want[7680*sector+64*1024 : 7680*sector+68*1024])
 			}
 			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
 				t.Fatal("image, stale headers or unallocated space changed")

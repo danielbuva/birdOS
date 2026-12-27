@@ -64,7 +64,7 @@ func TestMakeFAT32(t *testing.T) {
 	}
 	for _, f := range v.Files {
 		if tree.find(f.Path) == nil {
-			t.Fatalf("unrecognised name %q", f.Path)
+			t.Fatalf("unrecognized name %q", f.Path)
 		}
 		if !f.Dir && f.Size > 0 {
 			got, err := f.read(card, mib)

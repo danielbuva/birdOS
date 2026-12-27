@@ -81,20 +81,28 @@ func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
 	}
 	// Boot sectors and their copies (FAT32 and exFAT), ext superblocks
 	// and the Btrfs signature. Include starts omitted from short images.
-	for _, r := range []io.ReaderAt{old, base.f} {
+	for i, r := range []io.ReaderAt{old, base.f} {
 		parts, err := partitions(r, size)
 		if err != nil {
 			continue
 		}
+		var end int64
 		for _, p := range parts {
+			end = max(end, p.span.end())
 			clear(p.span.Off, min(p.span.Len, 24*sector))
 			if p.span.Len >= 68*1024 {
 				clear(p.span.Off+64*1024, 4096)
 			}
 		}
+		// First start may create a new partition just after the last one.
+		if i == 1 && end >= base.size {
+			clear(end, 24*sector)
+			clear(end+64*1024, 4096)
+		}
 	}
 	if base.release.Target == "paperplane" {
 		clear(paperGames*sector, 24*sector)
+		clear(paperGames*sector+64*1024, 4096)
 	}
 	return merge(spans)
 }
