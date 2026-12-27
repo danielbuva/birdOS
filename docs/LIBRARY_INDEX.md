@@ -111,6 +111,8 @@ alone) are copied to the games drive.
 - With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed
   once, from birdOS's own folder (else the first folder by name), and `report.txt` names the other: the two would
   share their saves. Deleting the listed one lists the other next time, with the same saves.
+  The comparison uses the same spelling as the catalog, so an accent stored
+  separately from its letter still counts as the same name.
 - RetroArch's settings by folder go by the folder's own name. Box art a person keeps in `ROMS/<folder>/images`
   is found by the box art app. ES-DE keeps its own media outside `ROMS`, and that is not read yet.
 - Save import looks in these folders too and files a save under the system's name. Sync and backup were not

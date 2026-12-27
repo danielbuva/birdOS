@@ -969,6 +969,41 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(plain, categories))
         self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(plain, categories))
 
+    def test_composed_names_use_the_same_first_copy_on_both_cards(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        aliases, ignored = {}, {}
+        # Pass the spellings directly. A host file system may otherwise
+        # give both directories the same spelling when it lists them.
+        for root, folder, alias, suffix, files in (("ROMS", "MD", "megadrive", "md", games),
+                                                   ("MEDIA", "LISTEN", "Music", "mp3", media)):
+            first = self.card / root / folder / f"Cafe\u0301.{suffix}"
+            copy = self.card / root / alias / f"Caf\u00e9.{suffix}"
+            other = self.card.parent / "slot" / folder / copy.name
+            for path in first, copy, other:
+                touch(path)
+            copy.write_bytes(b"different")
+            files[folder].append(first)
+            aliases[root, folder, alias] = [copy]
+            second.found.append((root, folder, "slot", other.parent, [other]))
+        model = INDEX.build_model(paths, games, media, second, aliases, ignored)
+        self.assertEqual(len(ignored), 2)
+        self.assertEqual(second.listed, 0)
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+
+        age_tree(self.card)
+        run_index(str(self.card))
+        state = json.loads(paths.state.read_bytes())
+        del state["composed_names"]
+        paths.state.write_text(json.dumps(state))
+        with patch.object(INDEX, "build_model", wraps=INDEX.build_model) as build:
+            run_index(str(self.card))
+            run_index(str(self.card))
+        build.assert_called_once()
+
     def test_renames_scan_each_candidate_once(self) -> None:
         # The same bytes can belong to both a song and a game. Look for
         # each one separately to check the single pass through each root.

@@ -1319,12 +1319,11 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         entries = []
         taken, names = {}, {}
         for path in game_files[directory]:
-            rest = path.relative_to(root).as_posix()
+            rest = CATALOG.composed(path.relative_to(root).as_posix())
             if compare:
                 taken[second.key(rest, by_name)] = path
             if shown:
                 names[rest.casefold()] = directory
-            rest = CATALOG.composed(rest)
             relative = f"{directory}/{rest}"
             catalog_path = CATALOG.checked_catalog_path(
                 f"/storage/roms/{destination}/{rest}", f"game entry {relative!r}"
@@ -1336,7 +1335,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
             top = paths.roms / name
             for path in files:
                 rest = path.relative_to(top).as_posix()
-                folded = rest.casefold()
+                folded = CATALOG.composed(rest).casefold()
                 if folded in names:
                     if twice_named is not None:
                         twice_named[directory, path] = f"ROMS/{name}/{rest} (also in ROMS/{names[folded]})"
@@ -1368,7 +1367,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         taken, names = {}, {}
         for path in media_files[directory]:
             relative_to_kind = path.relative_to(root)
-            rest = relative_to_kind.as_posix()
+            rest = CATALOG.composed(relative_to_kind.as_posix())
             if compare:
                 taken[second.key(rest)] = path
             if shown:
@@ -1378,7 +1377,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                 if len(relative_to_kind.parts) > 1
                 else "ALL"
             )
-            relative = CATALOG.composed(f"{directory}/{rest}")
+            relative = f"{directory}/{rest}"
             catalog_path = CATALOG.checked_catalog_path(
                 f"/storage/media/{relative}", f"media entry {relative!r}"
             )
@@ -1390,14 +1389,14 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
             for path in files:
                 inside = path.relative_to(top)
                 rest = inside.as_posix()
-                folded = rest.casefold()
+                folded = CATALOG.composed(rest).casefold()
                 if folded in names:
                     if twice_named is not None:
                         twice_named[directory, path] = f"MEDIA/{name}/{rest} (also in MEDIA/{names[folded]})"
                     continue
                 names[folded] = name
                 if compare:
-                    taken[second.key(rest)] = path
+                    taken[folded] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 grouped.setdefault(
                     CATALOG.display_name(pathlib.Path(inside.parts[0])) if len(inside.parts) > 1 else "ALL", []
@@ -1959,7 +1958,9 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
-    folders_changed = scanner.new != scanner.old
+    # Older catalogs could keep the same accented name from two folders.
+    # Only cards with those extra folders need to revisit that decision.
+    folders_changed = scanner.new != scanner.old or (bool(as_sources) and not state.get("composed_names"))
     # A rename search or list edit that did not finish last time.
     folders_changed = folders_changed or bool(state.get("lists_pending"))
     same_second = (not folders_changed or not second.found) and second.unchanged(paths)
@@ -2067,6 +2068,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 {"version": STATE_VERSION, "schema": schema,
                  "catalog_id": new_id.hex(), "dirs": scanner.new,
                  "second": second.state(), "same_names": True, "cart_cores": seeded,
+                 **({"composed_names": True} if as_sources else {}),
                  **({"lists_pending": True} if pending else {})},
                 separators=(",", ":"),
                 ensure_ascii=False,
