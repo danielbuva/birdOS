@@ -64,7 +64,7 @@ light() {
     case "$1" in
         nestopia-sprites) sed -i 's/\r$//' source/core/NstPpu.[ch]pp ;;
         genesis-envelopes) sed -i 's/\r$//' core/sound/ym2612.c ;;
-        mgba-multiply|mgba-thumb-ram) cp "$recipe/mgba-near.h" include/mgba/internal/arm/near.h ;;
+        mgba-multiply|mgba-thumb-ram|mgba-arm-ram) cp "$recipe/mgba-near.h" include/mgba/internal/arm/near.h ;;
     esac
     recipe_patch "$recipe/$1.patch" -p1 --fuzz=0
 }
@@ -144,7 +144,8 @@ cores_prepare_source() {
             light mgba-blocks
             light mgba-thumb-hold
             light mgba-thumb-ram
-            light mgba-arm-hold ;;
+            light mgba-arm-hold
+            light mgba-arm-ram ;;
         # Code that a game replaces while the second thread still translates it, and return addresses left out.
         pcsx_rearmed)
             recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
