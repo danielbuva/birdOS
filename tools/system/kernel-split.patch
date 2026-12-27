@@ -191,12 +191,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  
 --- a/arch/arm64/kernel/vmlinux.lds.S
 +++ b/arch/arm64/kernel/vmlinux.lds.S
-@@ -197,6 +197,11 @@
+@@ -197,6 +197,12 @@
  
  	. = ALIGN(SEGMENT_ALIGN);
  	_etext = .;			/* End of text section */
 +	/* No late code, unless tools/kernel-split/order.py defines these. */
 +	PROVIDE(bird_late = _etext);
++	PROVIDE(bird_soon_end = _etext);
 +	PROVIDE(bird_late_end = _etext);
 +	PROVIDE(bird_fixed = _etext);
 +	PROVIDE(bird_fixed_end = _etext);
@@ -216,7 +217,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,154 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -225,7 +226,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *   bird.late_hold=MS   nothing but the archive has arrived until that long after the first miss
 + *   bird.late_own=1     the core that brings in code runs into missing code
 + *   bird.late_own=2     so does one that waits for it
-+ *   bird.late_own=3, 4  the same, half a second after the held drivers came
++ *   bird.late_own=3, 4  the same, half a second after the held drivers came. Then Linux's own driver for the
++ *                       watchdog begins, right after the restart did
 + */
 +#include <linux/spinlock.h>
 +
@@ -248,6 +250,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static u64 test_until;
 +static u32 test_own;
++static bool test_driver;
 +static u32 test_right;
 +static atomic_t test_cores = ATOMIC_INIT(0);
 +static DEFINE_RAW_SPINLOCK(test_lock);
@@ -282,6 +285,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (test_own < 3)
 +		return;
 +	msleep(500);
++	test_driver = true;
 +	WRITE_ONCE(test_own, test_own - 2);
 +	if (RIGHT(bird_probe_after, 7))
 +		pr_info("test: no restart\n");
@@ -312,6 +316,12 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		writel(*why, uart);
 +	}
 +	writel('\n', uart);
++	if (test_driver) {
++		void __iomem *watchdog = (void __iomem *)fix_to_virt(FIX_BIRD_WATCHDOG) + offset_in_page(WATCHDOG);
++
++		writel(0xb1, watchdog + 0x18);		/* 16 s, as sunxi_wdt_set_timeout() */
++		writel(0x0a57 << 1 | 1, watchdog + 0x10);
++	}
 +}
 +
 +static void test_irq(void *unused)
@@ -364,7 +374,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,693 @@
+@@ -0,0 +1,747 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -373,11 +383,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * blocks and puts them behind the early archive, in the same file. Their pages
 + * are absent from the first map on. A kernel thread checks each block as it
 + * arrives. When all are there the card's driver may start. A second thread brings in what
-+ * was checked, whenever a core has nothing else to do. It unpacks each block in memory of its
-+ * own with interrupts on, because the start often waits for an answer from every core, and
-+ * has them off only to put it in place.
++ * was checked. It unpacks each block in memory of its own with interrupts on, because the
++ * start often waits for an answer from every core, and has them off only to put it in place.
++ * The first blocks hold what a start runs next, in that order, and they go before
++ * everything else. The others wait until a core has nothing else to do.
 + * The blocks are packed against the functions in front that Linux never patches, so what
-+ * those have in common with late code isn't sent twice. Every block still stands on its own.
++ * those have in common with late code isn't sent twice. The later ones are also packed against
++ * what the first ones brought. So the first ones stand on their own, and the others need those.
 + * A core that runs into a missing page does all of a block itself, right in the
 + * exception and on a stack of its own, and then goes on as if nothing had been.
 + * docs/KERNEL_SPLIT.md has the reasons.
@@ -436,6 +448,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +/* The functions in front that Linux never patches (order.py). */
 +extern const char bird_fixed[], bird_fixed_end[];
++/* From bird_late to here the functions have the order of a start, up to its first mount. */
++extern const char bird_soon_end[];
 +
 +/* As in kernel/bird-boot/card.c, which wrote the controller's list. */
 +#define MMC0		0x04020000
@@ -467,7 +481,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static void *workspace;			/* for a core in missing code, with the flag */
 +static void *spare;			/* the thread's, and a block behind it */
 +static size_t workspace_size;
-+static u32 *known;			/* the code of bird_fixed, as branch.py writes it */
++static unsigned int soon;		/* so many blocks hold what a start runs next */
++static u32 *known;			/* what they brought, as branch.py writes it */
++static u32 *known_fixed;		/* and the code of bird_fixed, behind it */
 +static bool learned;
 +static unsigned long stacks;
 +static unsigned int checked_blocks;	/* so many from the first on are there and right */
@@ -535,6 +551,33 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		cpu_relax();
 +}
 +
++static void bite(void __iomem *watchdog)
++{
++	writel(1, watchdog + 0x14);		/* resets the whole system */
++	writel(1, watchdog + 0x18);		/* half a second from now */
++	writel(0x0a57 << 1 | 1, watchdog + 0x10);
++}
++
++/*
++ * The other cores run on for that half second, and Linux's own driver for the watchdog may begin in it and
++ * set 16 s. Each bite() begins the half second anew, so there is a limit.
++ */
++static void __noreturn until_it_bites(void __iomem *watchdog)
++{
++	unsigned int left = 100;
++
++	for (;;) {
++		u64 next = now() + ticks(1000);
++
++		while (now() < next)
++			cpu_relax();
++		if (left && ((readl(watchdog + 0x14) & 3) != 1 || (readl(watchdog + 0x18) & 0xf1) != 1)) {
++			left--;
++			bite(watchdog);
++		}
++	}
++}
++
 +/*
 + * Nothing of Linux is needed for this. The card may be in the middle of its
 + * answer, and the boot ROM has to read it next.
@@ -547,8 +590,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +	local_irq_disable();
 +	/* Several cores may find it at once, and the message below may itself need missing code. */
-+	while (atomic_xchg(&begun, 1))
-+		cpu_relax();
++	if (atomic_xchg(&begun, 1))
++		until_it_bites(watchdog);
 +	if (coming) {
 +		writel(0, card + DMAC);
 +		writel(readl(card + GCTRL) | GCTRL_RESETS, card + GCTRL);
@@ -559,14 +602,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		until(card + RINT, RINT_ANSWERED, RINT_ANSWERED, 10000);
 +		until(card + STATUS, STATUS_BUSY, 0, 250000);
 +	}
-+	writel(1, watchdog + 0x14);		/* resets the whole system */
-+	writel(1, watchdog + 0x18);		/* half a second from now */
-+	writel(0x0a57 << 1 | 1, watchdog + 0x10);
++	bite(watchdog);
 +	/* The timer runs, whatever becomes of this. */
 +	test_say(why);
 +	pr_emerg("%s, starting over with U-Boot\n", why);
-+	for (;;)
-+		cpu_relax();
++	until_it_bites(watchdog);
 +}
 +
 +static __always_inline bool sent(u64 all, unsigned int piece)
@@ -770,29 +810,40 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (smp_load_acquire(&learned))
 +		return;
 +	for (n = 0; n < size / 4; n++)
-+		WRITE_ONCE(known[n], branch_do(READ_ONCE(code[n]), at + n * 4));
-+	if (xxh64(known, size, 0) != table.known)
++		WRITE_ONCE(known_fixed[n], branch_do(READ_ONCE(code[n]), at + n * 4));
++	if (xxh64(known_fixed, size, 0) != table.known)
 +		bird_late_restart("the late code belongs to another kernel");
 +	smp_store_release(&learned, true);
 +}
 +
-+/* Block i, finished, at code. False: not all of it has arrived. */
++/* Block i, finished, at code. False: not all of it has arrived, or of what it was packed against. */
 +static bool unpack(unsigned int i, void *memory, u32 *code)
 +{
 +	unsigned long size = block_end(i) - block_start(i), n;
 +	u32 at = block_start(i) - (unsigned long)_text;
++	const u32 *against = i < soon ? known_fixed : known;
++	u32 *keep = NULL;
 +	zstd_dctx *context;
 +
 +	/* The thread never looks at the controller: it may stand still while the card's driver begins. */
 +	if (i >= smp_load_acquire(&checked_blocks) && !checked(i))
 +		return false;
++	if (i < soon)
++		keep = known + (block_start(i) - (unsigned long)bird_late) / 4;
++	else if (find_first_zero_bit(done, soon) < soon)
++		return false;
++	smp_rmb();
 +	learn();
 +	context = zstd_init_dctx(memory, workspace_size);
-+	if (!context || ZSTD_decompress_usingDict(context, code, size, (void *)(packed + table.block[i].at),
-+						  table.block[i].bytes, known, bird_fixed_end - bird_fixed) != size)
++	if (!context || ZSTD_decompress_usingDict(context, code, size, (void *)(packed + table.block[i].at), table.block[i].bytes,
++						  against, (void *)known_fixed + (bird_fixed_end - bird_fixed) - (void *)against) != size)
 +		bird_late_restart("a block can't be unpacked");
-+	for (n = 0; n < size / 4; n++)
++	for (n = 0; n < size / 4; n++) {
++		/* Two may do this at once. They write the same. */
++		if (keep)
++			WRITE_ONCE(keep[n], code[n]);
 +		code[n] = branch_undo(code[n], at + n * 4);
++	}
 +	return true;
 +}
 +
@@ -887,6 +938,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	WRITE_ONCE(serving[core], false);
 +}
 +
++static unsigned long known_size(void)
++{
++	return PAGE_ALIGN(block_end(soon - 1) - (unsigned long)bird_late + (bird_fixed_end - bird_fixed));
++}
++
 +/* After the maps, before the page allocator. */
 +void __init bird_late_setup(void)
 +{
@@ -916,7 +972,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	workspace_size = PAGE_ALIGN(zstd_dctx_workspace_bound());
 +	workspace = memblock_alloc_raw(workspace_size, PAGE_SIZE);
 +	spare = memblock_alloc_raw(workspace_size + BLOCK, PAGE_SIZE);
-+	known = memblock_alloc_raw(PAGE_ALIGN(bird_fixed_end - bird_fixed), PAGE_SIZE);
++	soon = DIV_ROUND_UP((unsigned long)bird_soon_end - ALIGN_DOWN((unsigned long)bird_late, BLOCK), BLOCK);
++	known = memblock_alloc_raw(known_size(), PAGE_SIZE);
++	known_fixed = known + (block_end(soon - 1) - (unsigned long)bird_late) / 4;
 +	smp_store_release(&stacks, (unsigned long)memblock_alloc_raw(size, THREAD_ALIGN));
 +	if (!workspace || !spare || !known || !stacks)
 +		panic("bird-late: no memory");
@@ -945,7 +1003,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	void *ready = spare + workspace_size;
 +	unsigned long flags;
 +
-+	unpack(i, spare, ready);
++	if (!unpack(i, spare, ready))
++		return;
 +	while (!test_bit_acquire(i, done)) {
 +		local_irq_save(flags);
 +		if (take_flag()) {
@@ -958,18 +1017,23 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static DECLARE_COMPLETION(filled);
 +
-+/* Nobody waits for this: who needs a block before its turn unpacks it. So it gives way to everything (SCHED_IDLE). */
++/* Who needs a block before its turn unpacks it, and that core has better things to do. */
 +static int bird_late_fill(void *unused)
 +{
++	static const struct sched_param none;
 +	unsigned int i;
 +
++	/* The card is still at the archive. */
++	learn();
 +	test_fill();
 +	/* Looked up once a turn: a core in missing code may finish the last one at any time. */
 +	while ((i = find_first_zero_bit(done, table.blocks)) < table.blocks) {
++		if (i >= soon && current->policy != SCHED_IDLE)
++			sched_setscheduler_nocheck(current, SCHED_IDLE, &none);
 +		if (i < smp_load_acquire(&checked_blocks))
 +			bird_late_next(i);
 +		else
-+			usleep_range(500, 1000);
++			usleep_range(100, 200);
 +		cond_resched();
 +	}
 +	complete(&filled);
@@ -993,9 +1057,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			record_time(&came[i]);
 +			smp_store_release(&checked_blocks, ++i);
 +		} else
-+			usleep_range(200, 400);
++			usleep_range(100, 200);
 +	}
 +	there = ms();
++	sched_set_normal(current, 0);
 +	/* It looks at the controller too, and may sleep in between. The archive came first, so it is done or about to be. */
 +	bird_archive_wait();
 +	/* The last block ends in the last piece, so the card is done too. Its controller is the driver's from now on. */
@@ -1029,7 +1094,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
 +	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
 +	free_reserved_area(spare, spare + workspace_size + BLOCK, -1, NULL);
-+	free_reserved_area(known, (void *)known + PAGE_ALIGN(bird_fixed_end - bird_fixed), -1, NULL);
++	free_reserved_area(known, (void *)known + known_size(), -1, NULL);
 +	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
 +	record_say();
 +	return 0;
@@ -1037,7 +1102,6 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static int __init bird_late_begin(void)
 +{
-+	static const struct sched_param none;
 +	static struct cpumask others __initdata;
 +	struct task_struct *task[2];
 +	int i;
@@ -1048,8 +1112,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	task[1] = kthread_create(bird_late_fill, NULL, "bird-late-fill");
 +	if (IS_ERR(task[0]) || IS_ERR(task[1]))
 +		panic("bird-late: no thread");
-+	sched_setscheduler_nocheck(task[1], SCHED_IDLE, &none);
 +	for (i = 0; i < 2; i++) {
++		sched_set_fifo_low(task[i]);
 +		/* Core 0 has the start's own work and the devices' interrupts. */
 +		if (cpumask_andnot(&others, cpu_online_mask, cpumask_of(0)))
 +			kthread_bind_mask(task[i], &others);
@@ -1263,6 +1327,24 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  
  module_param(timeout, uint, 0);
  MODULE_PARM_DESC(timeout, "Watchdog heartbeat in seconds");
+--- a/include/asm-generic/sections.h
++++ b/include/asm-generic/sections.h
+@@ -176,8 +176,13 @@
+  */
+ static inline bool is_kernel_rodata(unsigned long addr)
+ {
+-	return addr >= (unsigned long)__start_rodata &&
+-	       addr < (unsigned long)__end_rodata;
++	/* birdOS: the texts and tables of late code arrive with it (tools/kernel-split/order.py). */
++	extern char bird_late[], bird_late_end[];
++
++	return (addr >= (unsigned long)__start_rodata &&
++		addr < (unsigned long)__end_rodata) ||
++	       (addr >= (unsigned long)bird_late &&
++		addr < (unsigned long)bird_late_end);
+ }
+ 
+ static inline bool is_kernel_ro_after_init(unsigned long addr)
 --- /dev/null
 +++ b/include/linux/bird-late.h
 @@ -0,0 +1,30 @@

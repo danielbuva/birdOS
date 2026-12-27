@@ -30,6 +30,9 @@ branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-b
 xxh64 = runpy.run_path(str(PAIR))['xxh64']    # as in the kernel's lib/xxhash.c, with seed 0
 
 
+NAMES = '_text', 'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end', 'bird_soon_end'
+
+
 def zstd(data, *more):
     return subprocess.run(['zstd', '-q', '-c', *more], input=data, stdout=subprocess.PIPE, check=True).stdout
 
@@ -44,23 +47,26 @@ def split(linked):
     image = (linked / 'Image').read_bytes()
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
-              if s.name in ('_text', 'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end')}
-    start, end, table, fixed, fixed_end = (at[name] - at['_text'] for name in (
-        'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end'))
+              if s.name in NAMES}
+    start, end, table, fixed, fixed_end, soon = (at[name] - at['_text'] for name in NAMES[1:])
     assert start < end and not (start | end) % PAGE and not at['_text'] % BLOCK
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
     assert len(cuts) - 1 <= BLOCKS
     assert not any(image[table:table + 16 + 16 * BLOCKS])
     changed = branch['change'](image, 1)
     # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).
-    known = changed[fixed:fixed_end]
-    assert not known[:4] == MAGIC and not len(known) % 4 and not fixed % 4
-    with tempfile.NamedTemporaryFile() as against, ThreadPoolExecutor() as pool:
-        against.write(known)
-        against.flush()
-        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', '-D', against.name), range(len(cuts) - 1)))
+    # The blocks behind what a start runs next may also refer to that: it is in place before them.
+    known, first = changed[fixed:fixed_end], next((i for i, cut in enumerate(cuts) if cut >= soon), len(cuts) - 1)
+    assert not known[:4] == MAGIC and not len(known) % 4 and not fixed % 4 and changed[start:start + 4] != MAGIC and first
+    with tempfile.NamedTemporaryFile() as near, tempfile.NamedTemporaryFile() as far, ThreadPoolExecutor() as pool:
+        near.write(known)
+        far.write(changed[start:cuts[first]] + known)
+        near.flush()
+        far.flush()
+        against = [near.name if i < first else far.name for i in range(len(cuts) - 1)]
+        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', '-D', against[i]), range(len(against))))
         # Linux checks the packed bytes only, so here is where the finished code is compared.
-        plain = b''.join(pool.map(lambda frame: zstd(frame, '-d', '-D', against.name), frames))
+        plain = b''.join(pool.map(lambda i: zstd(frames[i], '-d', '-D', against[i]), range(len(against))))
     assert branch['change'](changed[:start] + plain + changed[end:], -1) == image
     rows, place = [], 0
     for frame in frames:
