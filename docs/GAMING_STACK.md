@@ -87,21 +87,24 @@ what a person sets for a core or a game wins. The [pinned-source audit](RETROARC
 ## Hardware facts that shape policy
 
 **CPU.** Voltages come from the H616 table with our upstream patch (source).
-B's available speeds match bin 5, which
-allows 1008 MHz at 0.90 V. The bins of A and C are unknown.
+A, B and C are all bin 5, by the speeds Linux offers, and chip revision 2. For
+that chip we use the maker's own voltages
+([cpu-volts.dtso](../tools/system/cpu-volts.dtso)): 1008 MHz 0.95 V, 1104 1.00,
+1200 1.05, 1320 1.10, 1416 1.15. Linux gives it 0.90, 0.95, 1.02, 1.10 and 1.10.
 
 | Clock | Voltage |
 | --- | --- |
 | 480 to 936 MHz | 0.90 V |
-| 1008 MHz | 0.90 to 1.02 V by bin |
-| 1104 MHz | 0.95 to 1.00 V |
+| 1008 MHz | 0.94 to 1.02 V by bin |
+| 1104 MHz | 1.00 V |
 | 1200 MHz | 1.02 to 1.10 V |
-| 1320 and 1416 MHz | 1.10 V |
+| 1320 MHz | 1.10 V |
+| 1416 MHz | 1.10 V, 1.15 on bin 5 |
 | 1512 MHz, off by default | 1.10 to 1.16 V |
 
 Running at 480 MHz saves no voltage over 936 MHz, so there is little reason to
-go below it in a game. At 0.90 V each cycle costs about two thirds of the
-dynamic energy it costs at 1.10 V (estimate, square of voltage). Leakage,
+go below it in a game. At 0.95 V each cycle costs about two thirds of the
+dynamic energy it costs at 1.15 V (estimate, square of voltage). Leakage,
 memory and the display are not included.
 
 **GPU.** All steps from 420 to 600 MHz use 0.90 V (source). Scaling between
