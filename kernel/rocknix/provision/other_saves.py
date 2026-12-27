@@ -302,6 +302,11 @@ class Finder:
                 # A game that began meanwhile has its saves to itself.
                 if any(self.run.glob("content-runner-*.state")):
                     continue
+                # Its state can have reached the card while this waited.
+                if not clock and self.has_progress(game, dest):
+                    self.said.append(f"left      {where}  (this game has a save here)")
+                    self.todo.pop(0)
+                    continue
                 check(shutil.disk_usage(self.data).free > save.size + (8 << 20), "the first card is full")
                 done = ios.apply_one(self.data, save.path, sha, dest, report, lambda: None)
             self.todo.pop(0)

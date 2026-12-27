@@ -208,6 +208,20 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (data/"Saves/.games/SNES/Both.sfc").exists()             # the first card's game pays nothing for it
     assert "Zelda.srm  (no game on the card that it surely" in said() and "two different saves of one game" in said()
 
+    # The last game's state reaches the card while a copy waits for it.
+    fresh()
+    put(card/"gba/Metroid.gba"), put(card/"gba/Metroid.srm", full(32*KB))
+    put(card/"nds/Pair.nds"), put(card/"nds/Pair.dsv", full(9*KB) + FOOTER)
+    still = other_saves.ios.saves_still
+    def late(run):
+        put(data/"States/mgba_p2_s1/GBA/Metroid.gba/Metroid.state.auto", b"mine")
+        put(roms/"savestates/nds/Pair_1.dss", b"mine")
+        return still(run)
+    other_saves.ios.saves_still = late
+    look(quiet=True)
+    other_saves.ios.saves_still = still
+    assert not saves(), saves().keys()
+
     # ---- somebody else plays, a game runs, the card is full or strange ----
     fresh()
     put(card/"gba/Metroid.gba"), put(card/"gba/Metroid.srm", full(32*KB))
