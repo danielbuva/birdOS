@@ -1,0 +1,7 @@
+edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6  ./LICENSE
+81fcfe7f60b600616807dfec3f313b22b240b139919cc6d4c32b40a562e9790a  ./docker/vitest.Dockerfile
+60f441bcfa1bea3ef9a3190c19b310304debe1af3fcfa27dfc0c5f9916b6de67  ./tests/roms/src/vitest/Makefile
+8f98436aa40479a511bdcf5fa7ff6140ede2456e701db51806d0a27cbbbc8430  ./tests/roms/src/vitest/link.ld
+62b33af72fef43cad4b001d956589cafc62a3c6b164e4eb46301020e543baf15  ./tests/roms/src/vitest/main.c
+7569cf8698cd5689d8188340f0c934b832ca887e409099c348a0276f7d0e8b9d  ./tests/roms/src/vitest/start.S
+05936358d553b0a5c14b44016fd31182c461ae31f703d98364af65c77941934f  ./tools/build-vitest.sh

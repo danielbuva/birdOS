@@ -51,6 +51,9 @@ static u32 bs_front(void) {
 
 /* Select: the pages with tiles shown as a list. */
 #define bs_listed look_view
+#if BASICS == 1
+static u8 bs_hint_covered; /* this frame drew a title in the Select pill */
+#endif
 
 /* Settings and words read as rows; things to pick from are tiles. */
 static int bs_words(void) {
@@ -142,6 +145,11 @@ static void bs_tile(u32 row, int x, int y, int size, int bare) {
         pl_box(x, y, x + size, y + size, r, BT(0x333a50U), BT(0x232838U), 256U);
     } else if (item < ITEM_MEDIA) {
         if (!bs_art(item, x, y, size, r)) {
+#if BASICS == 1
+            if (view == VIEW_GAMES && !bs_listed && size == 122 && y + size == 416 &&
+                x == (FW - 4 * size - 3 * 40) / 2 && title[0])
+                bs_hint_covered = 1U;
+#endif
             /* A made cover: the console it is for, and the name under it. */
             u32 hue = bs_hue(catalog_system_name(catalog_entry_system(item)));
             pl_box(x, y, x + size, y + size, r, ink_mix(hue, BT(0xffffffU), 50U),
@@ -534,6 +542,9 @@ static void bs_views(const struct fk *s) {
 
 static void lk_draw(const struct fk *s) {
     bs_want = ITEM_NONE;
+#if BASICS == 1
+    bs_hint_covered = 0U;
+#endif
     if (bs_words()) {
         ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
         bs_list(s);
@@ -542,6 +553,19 @@ static void lk_draw(const struct fk *s) {
     bs_back();
     if (bs_listed) bs_views(s);
     else bs_main(s, bs_front());
+#if BASICS == 1
+    /* A game on the third row reaches y416, including its cover title.
+     * Keep the same Select/List control in the empty band below that row. */
+    if (bs_hint_covered) {
+        int w = ink_width(&ink_small, "LIST") + 108;
+        pl_box(10, 416, 10 + w, 438, 11, 0x05060aU, 0x05060aU, 160U);
+        pl_ring(10, 416, 10 + w, 438, 11, 1, 0xffffffU, 46U);
+        pl_box(16, 417, 80, 437, 6, 0x3a4054U, 0x2a3042U, 256U);
+        (void)fk_text_c(&ink_small, 48, 427, "SELECT", 0xf4f5f8U, 62);
+        (void)ink_text(&ink_small, 90, 427, "LIST", 0xf4f5f8U, w - 90);
+        return;
+    }
+#endif
     pl_hint(10, 396, bs_listed ? (BASICS == 2 ? "ROW" : "GRID") : "LIST");
 }
 

@@ -19,6 +19,7 @@
 
 #include "assets.generated.h"
 #include "../xmbird/zones.generated.h" /* for the clock */
+#include "../bird-date.h"
 
 #ifndef TANAGER_MOTION
 #define TANAGER_MOTION 1
@@ -997,6 +998,47 @@ static void tn_head(void) {
     }
 }
 
+/* Only the date needs the independent date glyph context. Use CLDR's
+ * shorter weekday and numeric date when the complete name cannot fit. */
+static __attribute__((noinline)) void tn_local_date(const struct bird_date_locale *locale,
+                                                   struct tn_date now, char *text) {
+    struct bird_date_glyph_context saved = bird_date_enter(locale);
+    const char *said = text;
+    int width = 0;
+    u32 length = 0U;
+    for (u32 attempt = 0U; attempt < 3U; attempt++) {
+        u32 flags = BIRD_DATE_WEEKDAY | (!attempt ? BIRD_DATE_FULL_WEEKDAY :
+                                        attempt == 2U ? BIRD_DATE_NUMERIC : 0U);
+        length = bird_date_local(locale, text, now.year, now.month, now.day, now.weekday, flags);
+        if (locale->glyphs) {
+            width = (int)length * 12;
+        } else {
+            said = look_said(text);
+            width = 0;
+            for (const char *at = said; *at;)
+                width += tn_next_glyph(&tn_small, &at)->advance;
+        }
+        if (width <= 196) break;
+    }
+    if (locale->glyphs) {
+        int scale = width <= 196 ? 2 : 1;
+        volatile u8 *display = fb;
+        fb = (volatile u8 *)tn_back;
+        draw_text(120 - (int)(length * 3U) * scale, 156 - 7 * scale / 2,
+                  text, scale, TN_SUN);
+        fb = display;
+    } else {
+        int pen = 120 - width / 2, top = 156 - tn_small.ascent * 62 / 100 - 2;
+        while (*said) {
+            const struct tn_glyph *g = tn_next_glyph(&tn_small, &said);
+            tn_mask(pen + g->left, top + g->top, tn_small.bits + g->at, g->width, g->height,
+                    g->width, g->height, TN_SUN, 256U);
+            pen += g->advance;
+        }
+    }
+    bird_date_leave(saved);
+}
+
 static void tn_widgets(void) {
     static const char day[7][10] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
                                     "Thursday", "Friday", "Saturday"};
@@ -1009,13 +1051,18 @@ static void tn_widgets(void) {
     tn_round((struct tn_rect){16, 58, 208, 122}, 24, TN_INK, 150U);
     tn_hhmm(text, &now);
     if (bar_clock()) tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
-    for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
-    text[length++] = ' ';
-    for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
-    text[length++] = ' ';
-    length = append_number(text, length, now.day);
-    text[length] = 0;
-    tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
+    const struct bird_date_locale *locale = bird_date_selected();
+    if (locale) {
+        tn_local_date(locale, now, text);
+    } else {
+        for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
+        text[length++] = ' ';
+        for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
+        text[length++] = ' ';
+        length = append_number(text, length, now.day);
+        text[length] = 0;
+        tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
+    }
     /* The game played last. */
     tn_round((struct tn_rect){16, 190, 208, 180}, 24, TN_INK, 150U);
     u32 item = recent_shown() ? recent_items[0] : ITEM_NONE;
