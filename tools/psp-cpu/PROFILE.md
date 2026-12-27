@@ -49,6 +49,41 @@ Scenes: **1** a fight with several enemies, **2** a race that stays below full s
   loop saves battery and frees a core there, but doesn't by itself make such a game faster.
   Seen in the compiled loop: for each four pixels it crosses from the vector to the integer registers once (`smaxv`, `fmov`, `tbnz`), also over the empty pixels left of the triangle.
 
+## The place in libc in scene 1
+
+From the second, exact recording: 30 s, one look for each 1,416,000 cycles of a thread, every picture drawn.
+
+It is the loop for copies of more than 128 bytes in glibc 2.41's `sysdeps/aarch64/memcpy.S`. The function starts at file
+offset `0x9c100` of `libc.so.6` and the next one, `memmove`, at `0x9c240`. A forward `memmove` over 128 bytes jumps into the same loop,
+so these looks can be either. The recording holds no symbol. We know the function because the places hit fit that
+source, assembled, instruction by instruction, with its first instruction `bti c`. birdOS's own change to this copy
+(`glibc-copy.patch`) is off, and the places hit don't fit it.
+
+| Thread | Looks in all | In libc | In this function | Up to 128 bytes, `+0x00` | A longer copy's start, `+0xd8` | Loop, `+0x100` | End, `+0x120` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `EmuThread` | 23,920 | 2,680 | 2,301 | 13 | 89 | 2,179 | 20 |
+| Drawing | 11,095 | 2,763 | 2,306 | 12 | 11 | 2,283 | 0 |
+| `SDLAudioP15` | 1,060 | 165 | 35 | 0 | 1 | 31 | 3 |
+| `FlushMemInfo` | 128 | 49 | 16 | 16 | 0 | 0 | 0 |
+
+Looks for each instruction of the loop:
+
+| File offset | Instruction | `EmuThread` | Drawing |
+| --- | --- | ---: | ---: |
+| `0x9c200` | `stp q0, q1, [x3, #16]` | 19 | 11 |
+| `0x9c204` | `ldp q0, q1, [x1, #80]` | 195 | 112 |
+| `0x9c208` | `stp q2, q3, [x3, #48]` | 941 | 895 |
+| `0x9c20c` | `ldp q2, q3, [x1, #112]` | 169 | 62 |
+| `0x9c214` | `add x3, x3, #0x40` | 826 | 1,181 |
+| `0x9c21c` | `b.hi` | 29 | 22 |
+
+The time gathers just after the two loads, so the loop most likely waits for memory and not for its own instructions.
+
+**Who calls it is not known.** The tool kept only the address of each look: no return address, no size and no build ID of
+`libc.so.6`. None of that can be worked out afterwards. The next recording keeps, for looks in libc, the return address (`x30`,
+as module and offset), the size of the copy (`x5 - x0`) and each module's build ID. After a tail call `x30` names the
+caller's caller. The new tool gave the right caller and size for two known copies on an emulated Cortex-A53, not yet on a handheld.
+
 ## Order that follows
 
 1. Work that every picture repeats on the emulation thread: the software transform and why a draw needs it at all, bounding
