@@ -478,6 +478,7 @@ static const struct nj_glyph *nj_next_glyph(const struct nj_font *font, const ch
 static int nj_width(const struct nj_font *font, const char *text) {
     int width = 0;
     if (nj_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += nj_next_glyph(font, &text)->advance;
     return width;
 }
@@ -506,6 +507,7 @@ static int nj_text(const struct nj_font *font, int x, int y, const char *text,
                           nj_mix(0x101420U, tone, alpha), fits);
         return x + nj_width(font, text);
     }
+    text = look_said(text);
     cut = nj_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

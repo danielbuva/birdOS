@@ -437,6 +437,7 @@ static const struct lk_glyph *lk_next_glyph(const struct lk_font *font, const ch
 static int lk_width(const struct lk_font *font, const char *text) {
     int width = 0;
     if (lk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += lk_next_glyph(font, &text)->advance;
     return width;
 }
@@ -454,6 +455,7 @@ static int lk_text(const struct lk_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + lk_width(font, text);
     }
+    text = look_said(text);
     cut = lk_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

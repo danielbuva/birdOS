@@ -249,6 +249,7 @@ static const struct am_face am_head_face = {am_head_advance, am_head_letters, AM
 static int am_width(const struct am_face *face, const char *text) {
     int width = 0;
     if (am_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += face->advance[am_glyph(am_code(&text))];
     return width;
 }
@@ -265,6 +266,7 @@ static void am_letters(const struct am_face *face, int x, int y, const char *tex
         return;
     }
     if (y >= am_bottom || y + face->line <= am_top) return;
+    text = look_said(text);
     while (*text && x < right) {
         u32 index = am_glyph(am_code(&text));
         const u8 *bits = face->letters + index * (u32)(stride * face->line);
@@ -808,7 +810,7 @@ static void am_footer(void) {
         (void)am_hint(x, 'B', menu_word[WORD_KEEP]);
     } else {
         int setting = view == VIEW_MENU && menu_page && selected_kind() == MENU_KIND_SETTING;
-        if (setting) x = am_hint(x, '+', "CHANGE");
+        if (setting) x = am_hint(x, '+', menu_word[WORD_CHANGE]);
         else if (action) x = am_hint(x, 'A', action);
         if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || view != VIEW_MENU ||
             menu_page) /* Home as a list has nowhere to go back to */

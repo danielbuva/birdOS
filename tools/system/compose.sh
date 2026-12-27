@@ -14,12 +14,12 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=ff5f22b80043c9a188c4aa16b4f212d87df4abe7abc9f7303210ecddbb750555
+lock=2fc21b84aa2c66e66d4b8e799a41388e8ca4d417c88212423175bf12f870909a
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -46,25 +46,25 @@ if [[ $video_decoder = 1 && $1 != *armhf ]]; then
 fi
 # Mesa built from counts of real drawing (docs/MESA_COUNTED.md), for the 64-bit side only, with the
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_counted=0
+mesa_counted=1
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz,counts-check.sh})
 fi
 # Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
 # a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_repairs=0
+mesa_repairs=1
 if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
 fi
 # Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for the 64-bit side only.
 # On, the base needs a fresh volume. Off, nothing here changes.
-mesa_few=0
+mesa_few=1
 if [[ $mesa_few = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
 fi
 # The driver can read programs that were compiled with the build (docs/MESA_FIRST.md). Nobody names it such a
 # file yet. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_ready=0
+mesa_ready=1
 if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
 fi
@@ -126,7 +126,6 @@ if [[ ! -f prepared ]]; then
     if [[ $pulse_thread = 1 ]]; then
         cp /recipe/pulse-thread.patch fresh/package/pulseaudio/0002-bird-thread.patch
     fi
-    cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then

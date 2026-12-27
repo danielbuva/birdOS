@@ -9,13 +9,15 @@
  * with a mark, not a name that came with its own small letters: a translated
  * word is mostly capitals. */
 static inline int look_marked(const char *text) {
-    int capitals = 0, small = 0;
+    int capitals = 0, small = 0, yes = 0;
     if (!language || language == LANGUAGE_UNKNOWN) return 0;
     for (; *text; text++) {
         capitals += *text >= 'A' && *text <= 'Z';
         small += *text >= 'a' && *text <= 'z';
+        yes |= text[0] == 'S' && (text[1] == 'g' || text[1] == 'o');
     }
-    return capitals > small;
+    /* "SÍ" and "SÌ" are one capital and one code, as "No" already cased is */
+    return capitals > small || (yes && capitals == 1 && small == 1);
 }
 
 /* A translation writes its accented capitals as a to y (ACCENTED in

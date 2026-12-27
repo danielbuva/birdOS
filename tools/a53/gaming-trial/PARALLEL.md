@@ -521,7 +521,7 @@ strip's far corner at the limit, 1023 and 255, and GLideN64 took it at its word.
 [parallel-corner.patch](../../system/parallel-corner.patch) (`n64_corner=0`, **off on main**) makes only the part that a rectangle reads: 512 by 8
 dots for such a strip. A side is only ever halved, so a coordinate divides to the same bits. Textures that texture memory could hold
 (8,192 dots) stay as they are, and so do those of triangles, which use a tile more than once.
-[check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backwards, with one and two textures. 300 pictures are the
+[check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backward, with one and two textures. 300 pictures are the
 same to the last bit as with the corner just past the rectangle, and as today's core (emulated). A second rectangle and
 triangles then read more of the same tile. A build that leaves out the filter's next dot fails. **Owed:** the four pauses on B, then C's pictures.
 

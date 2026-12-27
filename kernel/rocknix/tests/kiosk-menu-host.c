@@ -30,7 +30,6 @@ typedef struct { uint32_t encoder_id, crtc_id; } drmModeConnector, drmModeEncode
 struct wl_event_source { int fd; };
 struct wlr_output { void *backend; };
 struct wlr_surface { void *resource; };
-struct wlr_xwayland_surface { pid_t pid; };
 struct wlr_seat { struct { struct wlr_surface *focused_surface; } keyboard_state; };
 struct kiosk {
 	struct wlr_seat *seat;
@@ -51,9 +50,6 @@ static pid_t game, client;
 static bool planes = true, plane_open;
 static int part_seen[4], timer = -1;
 static struct wl_event_source source;
-static struct wlr_xwayland_surface *wlr_xwayland_surface_try_from_wlr_surface(struct wlr_surface *s) {
-	return s->resource;
-}
 #define wl_resource_get_client(resource) (resource)
 static void wl_client_get_credentials(void *c, pid_t *pid, uid_t *u, gid_t *g) { (void)c; (void)u; (void)g; *pid = client; }
 static bool wlr_output_is_drm(struct wlr_output *o) { (void)o; return true; }

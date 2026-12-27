@@ -272,6 +272,7 @@ static const struct hy_glyph *hy_next_glyph(const struct hy_font *font, const ch
 static int hy_width(const struct hy_font *font, const char *text) {
     int width = 0;
     if (hy_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += hy_next_glyph(font, &text)->advance;
     return width;
 }
@@ -299,6 +300,7 @@ static int hy_text(const struct hy_font *font, int x, int y, const char *text,
         } else draw_text_limited(x, top, text, font->old_scale, colour, fits);
         return x + (int)length * 6 * font->old_scale;
     }
+    text = look_said(text);
     int cut = hy_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

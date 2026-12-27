@@ -293,6 +293,7 @@ static int fn_width(const struct fn_font *font, const char *text) {
         for (; *text; text++) width += 6 * font->dot;
         return width;
     }
+    text = look_said(text);
     while (*text) width += fn_next(font, &text)->advance;
     return width;
 }
@@ -340,6 +341,7 @@ static int fn_text(const struct fn_font *font, int x, int y, const char *text, u
         fn_dots(font, x, y, text, tone, limit);
         return x + (width < limit ? width : limit);
     }
+    text = look_said(text);
     cut = width > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

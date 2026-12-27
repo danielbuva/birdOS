@@ -76,6 +76,7 @@ static void jot_box(int x, int y, int w, int h, u32 tone) {
 static int jot_width(const char *text) {
     int n = 0;
     if (jot_coded(text)) return (int)string_length(text) * 6;
+    text = look_said(text);
     while (*text) (void)jot_utf8(&text), n++;
     return n * JOT_CELL_W;
 }
@@ -89,6 +90,7 @@ static int jot_text(int x, int y, const char *text, u32 tone, int limit) {
         draw_text_limited(x * 2, y * 2 + 6, text, 2, tone, (u32)(limit / 6));
         return x + jot_width(text) < end ? x + jot_width(text) : end;
     }
+    text = look_said(text);
     while (*text) {
         const char *next = text;
         u32 code = jot_utf8(&next);

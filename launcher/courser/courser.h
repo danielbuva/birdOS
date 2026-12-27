@@ -221,6 +221,7 @@ static const struct cr_glyph *cr_next_glyph(const struct cr_font *font, const ch
 static int cr_width(const struct cr_font *font, const char *text) {
     int width = 0;
     if (cr_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += cr_next_glyph(font, &text)->advance;
     return width;
 }
@@ -257,6 +258,7 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
                     cr_dot(x + column, y - 13 * font->old_scale / 2 + row, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = cr_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
