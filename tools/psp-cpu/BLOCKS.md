@@ -163,3 +163,52 @@ range covered one entry and caused just five compiler calls. Starting
 at target 511 covered 51 entries and caused 105 compiler calls on
 picture 9 in the control. The linked-layout check now rejects the
 original case. The commands above check for recompilation as well.
+
+### Wider run without invalidation
+
+These two comparisons used the software renderer and `--work`.
+**Compiler** and **generated** are separate emulation-thread instruction
+totals. **Generated memory** counts memory instructions within the latter.
+The last column is mean / slowest CPU ms on the emulation thread from
+three separate host runs without counters. This timing includes other
+work and can vary with the assignment of software rendering to threads.
+The two independent counters agreed on all generated totals. Both changes
+matched the control's captures on every swap of each load.
+
+| Build | Pictures | Compiles | Compiler | Generated | Generated memory | Regions at 90% | Host CPU ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| off | 1 | 2,098 | 47,985,833 | 241,574 | 43,656 | 3,398 | 1671.08 / 1998.70 (#1) |
+| off | 2–16 | 3 | 76,465 | 3,638,748 | 654,811 | 3,393 | 20.24 / 54.56 (#13) |
+| link | 1 | 2,098 | 48,012,562 | 238,620 | 43,656 | 3,414 | 1333.35 / 1635.15 (#1) |
+| link | 2–16 | 3 | 76,536 | 3,594,051 | 654,811 | 3,409 | 16.30 / 32.58 (#2) |
+| indirect | 1 | 2,098 | 47,921,182 | 237,437 | 43,656 | 3,364 | 1505.36 / 1654.77 (#1) |
+| indirect | 2–16 | 3 | 76,405 | 3,576,693 | 654,811 | 3,359 | 20.20 / 89.28 (#7) |
+
+The nearby exit saved 44,697 generated instructions across the later
+pictures. On picture 1 it saved 2,954 but spent 26,729 more compiling.
+Despite executing fewer distinct code bytes, the later run touched
+4,813 regions instead of 4,808. The indirect exit removed 62,055
+register moves after startup and touched 4,742 regions.
+
+### Wider run with invalidation
+
+| Build | Pictures | Compiles | Compiler | Generated | Generated memory | Regions at 90% | Host CPU ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| off | 1 | 2,097 | 47,978,231 | 243,657 | 45,717 | 3,395 | 1534.86 / 1834.82 (#1) |
+| off | 2–16 | 108 | 2,419,236 | 3,669,981 | 685,742 | 3,439 | 33.44 / 264.07 (#9) |
+| link | 1 | 2,097 | 48,005,705 | 240,703 | 45,717 | 3,408 | 1511.86 / 2107.33 (#1) |
+| link | 2–16 | 108 | 2,420,213 | 3,625,284 | 685,742 | 3,450 | 37.69 / 332.90 (#9) |
+| indirect | 1 | 2,097 | 47,916,024 | 239,520 | 45,717 | 3,351 | 2065.14 / 2735.73 (#1) |
+| indirect | 2–16 | 108 | 2,415,966 | 3,607,926 | 685,742 | 3,391 | 40.80 / 289.44 (#9) |
+
+Of the 108 later compilations, three occurred on picture 2 and
+**105 on picture 9**. Picture 9 was the slowest after startup in every
+build. Both changes saved generated instructions there. Both also had
+a worse maximum host sample. These runs establish the work at the
+invalidation, with no reliable device timing inference.
+
+| Picture 9 | Compiler | Generated | Host CPU ms mean / slowest |
+|---|---:|---:|---:|
+| off | 2,329,615 | 244,642 | 227.86 / 264.07 |
+| link | 2,330,537 | 241,662 | 260.76 / 332.90 |
+| indirect | 2,326,455 | 240,505 | 267.03 / 289.44 |
