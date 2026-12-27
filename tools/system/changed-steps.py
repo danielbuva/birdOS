@@ -4,6 +4,7 @@
 usage: changed-steps.py BUILT [NOW]
        changed-steps.py --check NOW STEP=BUILT ...
        changed-steps.py --core-keys COMMIT BASE
+       changed-steps.py --part PART BUILT NOW
 
 No step after the base notices that a recipe changed since its output was made: the system
 step packs whatever is in the volume (docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
@@ -16,12 +17,19 @@ mounted file the names in the recipes are followed, from script to patch to head
 commits. A mounted file that no recipe names counts as read by every step that uses its mount. The system
 and sign steps always run, so files only they read are not listed.
 
+--part is for one of providers, port-libs and reader, which release.sh can build alone. It exits
+1 if the base, a file that PART reads, or a file that none of the three is known to read differs.
+
+A line of build.sh that is one arm of a case over the command, such as "dsperate) ... ;;", counts
+only for the step of that command, and a comment or a container's label for none.
+
 --core-keys prints every emulator with a key over all that goes into it at COMMIT, BASE
 being the commit of the base it is compiled with. release.sh keeps an emulator whose key is
 the one it was built with.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
+import difflib
 import hashlib
 import importlib.util
 import re
@@ -42,6 +50,13 @@ RECIPES = {"base": ["armhf.mk", "rg34xx_sp_defconfig", "armhf_defconfig"],
            "system": ["image.sh", "console.sh", "prune.sh", "alpha-parts.py", "check-parts.sh"]}
 FOLDERS = {"boot": ["kernel/uboot-fast/"], "dsperate": ["tools/dsperate/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
+# The commands of build.sh that each step runs. Any other command belongs to system or to a person.
+COMMANDS = {"base": "base armhf", "boot": "firmware kernel early start", "cores": "cores", "apps": "apps-armhf apps clients saves",
+            "providers": "providers port-libs reader", "dsperate": "dsperate"}
+# What each part of the providers step starts from.
+PARTS = {"providers": ["providers.sh", "providers.sources"],
+         "port-libs": ["port-libs.sh", "providers.sources", "compat.lock", "compat.tsv", "ports.sha256"],
+         "reader": ["reader.sh", "reader.sources", "reader.patch"]}
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
 # Only the guests that start the finished kernel and SYSTEM read these. cores.sh runs "check-$core.py" for
@@ -51,7 +66,7 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
+    re.escape(SYSTEM)+r"(?:release|prebuild|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
@@ -201,6 +216,48 @@ def at(commit):
     return TREES[commit]
 
 
+def build_steps(old, new):
+    """The steps that a change of build.sh can matter to, or None for all of them."""
+    lines = [[x for x in re.sub(r" \$\{BIRD_PREBUILD:\+--label [\w.-]+\}", "", text).splitlines()
+              if x.strip() and not x.lstrip().startswith("#")] for text in (old, new)]
+    known = set(re.findall(r"[\w-]+", " ".join(COMMANDS.values())))
+    known |= {w for x in lines[1] for w in re.findall(r"\b(?:system|fetch|check)[\w-]*", x)}
+    steps = set()
+    for tag, a, b, c, d in difflib.SequenceMatcher(None, *lines, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        for line in lines[0][a:b]+lines[1][c:d]:
+            arm = re.fullmatch(r"\s*([\w|-]+)\) .*;;", line)
+            if not arm or not set(arm[1].split("|")) <= known:
+                return None
+            steps |= {step for step, names in COMMANDS.items() if set(arm[1].split("|")) & set(names.split())}
+    return steps
+
+
+def part_changed(part, built, now):
+    """True if PART of the providers step has to be built again."""
+    found = changed(built, now)
+    if "base" in found:
+        return True
+    reads = {}
+    for tree in (at(built), at(now)):
+        for name, recipes in PARTS.items():
+            others = {SYSTEM+r for n, rs in PARTS.items() for r in rs if n != name} - {SYSTEM+r for r in recipes}
+            done, open_ = set(), {SYSTEM+r for r in recipes} & tree.seen
+            while open_:
+                one = open_.pop()
+                done.add(one)
+                if one not in tree.words:
+                    tree.words[one] = tree.named(one, tree.texts[one]) - EVERY
+                open_ |= tree.words[one] - done - others
+            reads.setdefault(name, set()).update(done)
+    for name in found.get("providers", []):
+        owners = {p for p, files in reads.items() if name in files}
+        if not owners or part in owners:
+            return True
+    return False
+
+
 def changed(built, now):
     """{step: [files]} for the steps before system, whose files differ between two commits."""
     old, new = at(built), at(now)
@@ -210,6 +267,9 @@ def changed(built, now):
             continue
         # The base has its own check in compose.sh, which wants a new volume.
         steps = set().union(*(tree.readers(name) for tree in (old, new) if name in tree.seen))
+        if name == SYSTEM+"build.sh" and name in old.seen & new.seen:
+            only = build_steps(old.text(name), new.text(name))
+            steps = steps if only is None else steps & only
         for step in steps - {"system"}:
             result.setdefault(step, []).append(name)
     # The checks of saves are in this step, and start the emulators.
@@ -267,6 +327,8 @@ def main(args):
                 print(f"{step} is out of date: {files[0]}" + (f" and {len(files)-1} more" if files[1:] else ""))
                 stale = 1
         return stale
+    if args[:1] == ["--part"] and len(args) == 4 and args[1] in PARTS:
+        return int(part_changed(*args[1:]))
     if args[:1] == ["--core-keys"] and len(args) == 3:
         for core, key in core_keys(*args[1:]).items():
             print(core, key)
