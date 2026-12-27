@@ -7,8 +7,8 @@ reversible. Later it should go from any system to any other.
 **State, 2026-12-25:** [converter/](../converter) is an app for Mac, Windows and Linux that goes there and back, in its window or
 from the command line. Tested with made-up cards of muOS, Knulli, ROCKNIX, Anbernic's own system, a plain computer card and birdOS:
 as files on Linux, and as **images attached as drives** on macOS 15 and 27, Windows Server and Linux. **No real card was read or written**,
-no password window was seen, and no handheld has started a converted card. MinUI, PaperPlane and plorpOS have rows in the table and no
-test. The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
+no password window was seen, and no handheld has started a converted card. MinUI and plorpOS have rows in the table and no
+test. PaperPlane's own 0.2.0 image, given games as after its first start, went to birdOS and back on a 62 GB card file (2026-12-27). The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
 Nothing is published.
 
 ## One installer (2026-12-26, tried with made-up cards)
@@ -96,6 +96,8 @@ bird-converter compare disk8 muos.birdbackup          # the same comparison, any
 
 - Before a conversion the computer has already mounted the card and may have added hidden files, so the backup is the
   reference, not the image it was flashed from. To compare without that, use `-report`.
+- A card that got a system's image but was never started counts as full: nothing says that the space behind the last
+  partition is empty, so all of it is saved. Start the system once first.
 - If the computer offers to initialize or format a card, the answer is **no**. The window says so.
 
 **Time and space.** Both follow the space in use on the old card (U), not its size. Converting reads U and writes birdOS and what moves.

@@ -287,6 +287,27 @@ def stock(work, card, extra=None):
         ["-same", "GBA", "-folder", "ARCADE=FBNEO"])
 
 
+def paperplane(work, card, extra=None):
+    """As its 0.2.0 image and its first start leave it: the games in entry 3, behind an empty
+    fourth partition, and no settings.txt until somebody changes a setting."""
+    table(card, ((16, 64, "b"), (80, 256, "83"), (400, 2592, "c"), (336, 64, "83")))
+    place(card, fat(work, write(work/"p1", {"card.txt": "LAYOUT=1\n"}), 64), 16)
+    place(card, ext4(work, write(work/"p2", SYSTEM), 256), 80)
+    tree = write(work/"p3", {
+        "Roms/gba/Sub/Zelda.gba": GAME["zelda"], "Roms/wonderswancolor/Klon.wsc": GAME["red"], "Roms/snes/Mario.sfc": GAME["mario"],
+        "Roms/snes/boxart/Mario.png": PNG, "Saves/gba/Zelda.srm": SAVE["zelda"], "Saves/snes/Mario.srm": SAVE["mario"],
+        "Saves/PSP/SAVEDATA/A/DATA.BIN": b"d"*50, "States/snes/Mario.state": b"s", "Bios/gba_bios.bin": b"g"*16384,
+        "README.txt": "PaperPlane game partition.", "PaperPlane/logs/boot-00001.txt": "log", "Screenshots/a.png": PNG, **(extra or {}),
+    })
+    place(card, fat(work, tree, 2592), 400)
+    return ({
+        "ROMS/GBA/Sub/Zelda.gba": GAME["zelda"], "ROMS/WS/Klon.wsc": GAME["red"], "ROMS/SNES/Mario.sfc": GAME["mario"],
+        "ROMS/SNES/boxart/Mario.png": PNG, "Saves/mgba_p2/GBA/Sub/Zelda.gba/Zelda.srm": SAVE["zelda"],
+        "ROMS/bios/gba_bios.bin": b"g"*16384, "ROMS/screenshots/a.png": PNG,
+    }, {"1: 1 file", "2: all 3 files", "3:Saves/snes/Mario.srm", "3:Saves/PSP/SAVEDATA/A/DATA.BIN", "3:States/snes/Mario.state",
+        "3:README.txt", "3:PaperPlane/logs/boot-00001.txt"}, {("core", "SNES")}, [])
+
+
 def unknown(work, card):
     """No system at all: a card filled on a computer, some of it RetroPie's,
     and formatted without a partition table."""
@@ -538,7 +559,7 @@ def main():
             backup.unlink()
             print(f"ok - {kind} to birdOS and back")
 
-        chosen = [make for make in (muos, knulli, rocknix, stock, unknown, birdos) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
+        chosen = [make for make in (muos, knulli, rocknix, stock, paperplane, unknown, birdos) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
         with ThreadPoolExecutor(3) as pool:
             jobs = [pool.submit(convert, make) for make in chosen]
         failed = [job.exception() for job in jobs if job.exception()]

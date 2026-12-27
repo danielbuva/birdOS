@@ -54,6 +54,7 @@ rocknix	config	.config/system/configs/system.cfg
 rocknix	esgames	.config/emulationstation/gamelists/{system}/gamelist.xml
 rocknix	escollection	.config/emulationstation/collections/{rest}
 rocknix	own	.config/{rest}
+paperplane	is	PaperPlane/logs/
 paperplane	is	PaperPlane/settings.txt
 paperplane	own	PaperPlane/{rest}
 plorpos	is	plorpOS/
