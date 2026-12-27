@@ -3,9 +3,10 @@
 """Compare the production indexers on generated cards, one process at a time.
 
 Run python3 -B tools/large-library/index.py on an Apple silicon Mac with clang.
-The instruction count brackets main() after imports. Peak RSS is for the fresh
-process. A separate pass counts Python file operations under the test card,
-before buffering, OS caches and filesystem bookkeeping. All fixtures stay
+The Mac counts instructions in main() after imports, including kernel work.
+Peak RSS is for the fresh process. A separate pass counts Python file
+operations under both test cards, before buffering, OS caches and filesystem
+bookkeeping. Empty reads are separate from data transfers. All fixtures stay
 under a new temporary directory, printed on stderr.
 """
 import argparse
@@ -28,9 +29,10 @@ import tempfile
 import cards
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = "c6799c7a67c4fc2dd1fe051b26390835dd5e9223"
+BASE = "8d7e9b6cfe4d7089bf4aee9988cad87adbcd2e19"
 INDEX = "bird-library-index.py"
 PHASES = ("initial", "unchanged", "touch", "rename", "batch")
+TWO = ("two-initial", "two-unchanged", "remove", "reattach")
 SINGLE = {"GBA/Shelf 00/Beacon River 00000.gba": "GBA/Shelf 00/Azalea River 00000.gba"}
 BATCH = {cards.amber(i): f"GBA/Flat/Birch Track {i:05}.gba" for i in range(8)}
 
@@ -53,12 +55,15 @@ uint64_t instructions(void) {
 
 def measure_io(card):
     """Only in the separate I/O worker. Count data and metadata separately."""
-    counts = dict(read=0, read_bytes=0, write=0, write_bytes=0, open=0, stat=0,
+    counts = dict(read=0, read_bytes=0, empty_reads=0, write=0, write_bytes=0, open=0, stat=0,
                   lstat=0, scandir=0, mkdir=0, replace=0)
-    prefix = str(card) + "/"
+    # GB and PS on the second card use the same generated files as the
+    # single-card trials. Include those roots in the measurement too.
+    roots = (card, card.parent / "ROMS")
+    prefixes = tuple(str(root) + "/" for root in roots)
 
     def inside(path):
-        return not isinstance(path, int) and (path == card or os.fsdecode(path).startswith(prefix))
+        return not isinstance(path, int) and (path in roots or os.fsdecode(path).startswith(prefixes))
 
     def metadata(key, function):
         def counted(path, *args, **kwargs):
@@ -71,8 +76,11 @@ def measure_io(card):
         def counted(*args, **kwargs):
             result = function(*args, **kwargs)
             data = result if key == "read" else args[0][:result]
-            counts[key] += 1
-            counts[key + "_bytes"] += len(data.encode() if isinstance(data, str) else data)
+            if data:
+                counts[key] += 1
+                counts[key + "_bytes"] += len(data.encode() if isinstance(data, str) else data)
+            elif key == "read":
+                counts["empty_reads"] += 1
             return result
         return counted
 
@@ -143,13 +151,11 @@ def verify(card, expected):
     for offset in struct.unpack_from(f"<{games}I", data, at):
         pos = len(data) - pool + offset
         paths.append(data[pos:data.index(0, pos)].decode().removeprefix("/storage/roms/"))
-    inventory = (card / "Bird/library/inventory.tsv").read_text().splitlines()[1:]
-    assert paths == [row.split("\t")[3].removeprefix("ROMS/") for row in inventory]
+    inventory = (card / "Bird/library/inventory.tsv").read_bytes()
+    assert paths == [row.split("\t")[3].removeprefix("ROMS/") for row in inventory.decode().splitlines()[1:]]
     assert set(paths) == expected
-    # The new generator marks sorted initials in one formerly reserved byte.
-    # Its own identity includes that byte. Compare every other byte directly.
-    assert data[80] in (0, 1)
-    return hashlib.sha256(data[:64] + data[81:]).hexdigest()
+    # Compare both complete files, including the identity and the letter flag.
+    return hashlib.sha256(data).digest(), hashlib.sha256(inventory).digest()
 
 
 def favorites(names):
@@ -181,12 +187,15 @@ def trial(card, roms, names, source, counter):
         result["id"] = verify(card, expected)
         assert stars.read_bytes() == favorites(BATCH.values() if phase == "batch" else BATCH)
         results[phase] = result
+    assert results["initial"]["id"] == results["unchanged"]["id"] == results["touch"]["id"]
+    if counter == "io":
+        assert not results["unchanged"]["write"]
     for changes in (BATCH, SINGLE):
         rename(roms, {new: old for old, new in changes.items()}, cards.STAMP)
     return results
 
 
-def check_two(card, roms, names, source):
+def check_two(card, roms, names, source, counter):
     """Split the same set between two roots. Include one exact duplicate."""
     (card / "ROMS").mkdir(parents=True)
     (card / "ROMS/GBA").symlink_to(roms / "GBA", target_is_directory=True)
@@ -194,24 +203,36 @@ def check_two(card, roms, names, source):
     extra = other / cards.amber(0)
     extra.parent.mkdir(parents=True)
     extra.write_bytes(bytes(4))
+    os.utime(extra, (cards.STAMP, cards.STAMP))
     facts = card / "second.json"
     roots = [["ROMS", s, "slot", str(roms / s), []] for s in ("GB", "PS")]
+    # Keep the second card's addresses usable by readers such as the Game
+    # Boy header check. The scanner skips the hidden .sd2 folders.
+    for _, system, label, folder, _ in roots:
+        link = card / "ROMS" / system / ".sd2" / label
+        link.parent.mkdir(parents=True)
+        link.symlink_to(folder, target_is_directory=True)
+        os.utime(link.parent.parent, (cards.STAMP, cards.STAMP))
     roots.append(["ROMS", "GBA", "slot", str(other / "GBA"), []])
     facts.write_text(json.dumps({"id": "fixture", "roots": roots}))
     first = {name for name in names if name.startswith("GBA/")}
     both = first | {name.replace("/", "/.sd2/slot/", 1) for name in names - first}
-    ids = []
-    for present in (True, True, False, True):
+    results = {}
+    for phase in TWO:
+        present = phase != "remove"
         args = ["--no-normalize"]
         if present:
             args.extend(("--second", str(facts)))
-        invoke(source, card, "io", *args)
-        identity = verify(card, both if present else first)
+        result = invoke(source, card, counter, *args)
+        result["id"] = verify(card, both if present else first)
+        results[phase] = result
         if present:
             assert facts.with_suffix(".txt").read_text() == f"files {len(both) - len(first)}\n"
-            ids.append(identity)
-    assert len(set(ids)) == 1
-    return ids[0]
+    assert results["two-initial"]["id"] == results["two-unchanged"]["id"] == results["reattach"]["id"]
+    if counter == "io":
+        assert not results["two-unchanged"]["write"]
+        assert results["two-initial"]["empty_reads"] == sum(name.endswith(".gb") for name in names)
+    return results
 
 
 def run(work, n, sources, rounds):
@@ -227,6 +248,7 @@ def run(work, n, sources, rounds):
         for key in list(sources)[::(-1 if number % 2 else 1)]:
             counter = work / "counter.dylib" if number < rounds else "io"
             results = trial(base / f"{key}-{number}", roms, names, sources[key], counter)
+            results.update(check_two(base / f"two-{key}-{number}", roms, names, sources[key], counter))
             for phase, result in results.items():
                 identity = result.pop("id")
                 assert identities.setdefault(phase, identity) == identity, (key, phase)
@@ -235,7 +257,7 @@ def run(work, n, sources, rounds):
             else:
                 io_results[key] = results
             print(f"{n} {key} {number + 1}/{rounds + 1}", file=sys.stderr, flush=True)
-    for phase in PHASES:
+    for phase in PHASES + TWO:
         for key in sources:
             samples = measurements[key]
             metrics = {field: [sample[phase][field] for sample in samples]
@@ -243,7 +265,6 @@ def run(work, n, sources, rounds):
             record = dict(n=n, phase=phase, version=key, **io_results[key][phase], **metrics)
             record.update({field + "_median": statistics.median(values) for field, values in metrics.items()})
             print(json.dumps(record), flush=True)
-    return roms, names
 
 
 def main():
@@ -251,19 +272,16 @@ def main():
     parser.add_argument("--before", default=BASE, help="commit containing the two index scripts")
     parser.add_argument("--after", default="working", help="commit or working")
     parser.add_argument("--rounds", type=int, default=5)
-    parser.add_argument("--sizes", type=int, nargs="+", default=cards.SIZES)
+    parser.add_argument("--sizes", type=int, nargs="+", choices=cards.SIZES, default=cards.SIZES)
     args = parser.parse_args()
-    if sys.platform != "darwin" or args.rounds < 1 or min(args.sizes) < 100:
+    if sys.platform != "darwin" or args.rounds < 1:
         parser.error("use a Mac, at least one round and at least 100 files")
     work = Path(tempfile.mkdtemp(prefix="bird-library-"))
     print(f"Temporary benchmark files in {work}", file=sys.stderr)
     compile_counter(work)
     sources = {"old": version(work / "old", args.before), "new": version(work / "new", args.after)}
     for n in sorted(args.sizes):
-        roms, names = run(work, n, sources, args.rounds)
-    ids = {check_two(work / f"two-{key}", roms, names, source) for key, source in sources.items()}
-    assert len(ids) == 1
-    print(f"Two-card check passed with {len(names)} games", file=sys.stderr)
+        run(work, n, sources, args.rounds)
 
 
 if __name__ == "__main__":
