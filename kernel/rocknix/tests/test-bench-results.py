@@ -12,6 +12,36 @@ BENCH = Path("tools/bench").resolve()
 
 
 class Results(unittest.TestCase):
+    def test_memory_parts_add_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            info = {"MemTotal": 2048000, "MemFree": 1800000, "MemAvailable": 1900000, "Active(file)": 100000,
+                    "Inactive(file)": 50000, "KReclaimable": 10000, "AnonPages": 30000, "Shmem": 1000,
+                    "SUnreclaim": 12000, "KernelStack": 2000, "PageTables": 1000}
+            (tmp / "mem.txt").write_text(
+                "".join(f"{k}: {v} kB\n" for k, v in info.items())
+                + "in_use_kb 148000\n-- pss_kb anon_kb pid name\n12000 10000 5 pipewire\n"
+                "4000 3000 6 sshd-session\n3000 2000 7 bird-launcher\n2000 1500 8 udhcpd\n"
+                "1000 500 9 mystery\npss_total_kb 22000\n")
+            out = tmp / "one.json"
+            subprocess.run([sys.executable, "-B", BENCH / "results.py", out, "--system", "One", "--version",
+                            "1", "--unit", "C", "--mem", tmp / "mem.txt"], check=True, capture_output=True)
+            rows = {r["metric"]: r["value"] for r in json.loads(out.read_text())["rows"]}
+            parts = sum(v for k, v in rows.items() if k.startswith("mem_part_"))
+            # Everything in use but our own connection, to the rounding of each part.
+            self.assertAlmostEqual(parts, rows["mem_in_use"], delta=0.5)
+            self.assertAlmostEqual(rows["mem_in_use"], (148000 - 3000) / 1024, delta=0.1)
+            self.assertEqual(rows["mem_part_reserve"], round(60000 / 1024, 1))
+            self.assertEqual(rows["mem_part_sound"], round(10000 / 1024, 1))
+            self.assertEqual(rows["mem_part_network"], round(1500 / 1024, 1))
+            self.assertEqual(rows["mem_link"], round(3000 / 1024, 1))
+            self.assertEqual(rows["mem_fixed"], round((2048 * 1024 - 2048000) / 1024, 1))
+            subprocess.run([sys.executable, "-B", BENCH / "chart.py", "--join", tmp / "bench.json", out],
+                           check=True, capture_output=True)
+            subprocess.run([sys.executable, "-B", BENCH / "chart.py", tmp / "bench.json", "-o", tmp / "g"],
+                           check=True, capture_output=True)
+            self.assertIn("Kept free on purpose", (tmp / "g/memory-light.svg").read_text())
+
     def test_from_measurements_to_graphs(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

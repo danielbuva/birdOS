@@ -6,7 +6,7 @@
 #   kit.sh info                     kernel, system name, cards, input devices
 #   kit.sh boot DIR                 save what the system itself logged of its
 #                                   start; run right after a timed start
-#   kit.sh mem                      memory in use, and the biggest processes
+#   kit.sh mem                      memory in use, /proc/meminfo and every process
 #   kit.sh storage [dir...]         size and use of each mounted card directory
 #   kit.sh watch SECONDS            clocks, temperature and processor use, 1/s
 #   kit.sh cpu SECONDS [NAME]       processor time of every process over that long,
@@ -93,18 +93,25 @@ boot)
 	wc -c "$1"/*
 	;;
 mem)
+	# Reads only. All of meminfo, so that the parts can be worked out later.
+	cat "$PROC/meminfo"
 	awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { avail = $2 }
-	     /^(MemFree|Buffers|Cached|Shmem|Slab|CmaTotal|SwapTotal|SwapFree):/ { print }
 	     END { printf "total_kb %d\navailable_kb %d\nin_use_kb %d\n", total, avail, total - avail }' "$PROC/meminfo"
-	echo "-- pss_kb pid name"
+	echo "-- pss_kb anon_kb pid name"
 	# Not the kit's own processes: its shell, sort and awk hold a megabyte or two.
 	session() { sed 's/.*) //' "$1/stat" 2>/dev/null | awk '{ print $4 }'; }
 	own=$(session "$PROC/$$")
 	for d in "$PROC"/[0-9]*; do
 		[ -n "$own" ] && [ "$(session "$d")" = "$own" ] && continue
-		pss=$(awk '/^Pss:/ { print $2 }' "$d/smaps_rollup" 2>/dev/null) || continue
-		[ -n "$pss" ] && echo "$pss ${d##*/} $(cat "$d/comm" 2>/dev/null)"
-	done | sort -rn | awk '{ sum += $1 } NR <= 15 { print } END { print "pss_total_kb " sum }'
+		# Kernels before 4.14 have no summary file: add up the long one.
+		file=$d/smaps_rollup
+		[ -e "$file" ] || file=$d/smaps
+		# anon_kb: the share of private memory no file backs; "Anonymous" where
+		# the kernel doesn't give the share.
+		sizes=$(awk '/^Pss:/ { pss += $2 } /^Pss_Anon:/ { share += $2; has = 1 } /^Anonymous:/ { anon += $2 }
+			END { if (pss) print pss, (has ? share : anon) + 0 }' "$file" 2>/dev/null) || continue
+		[ -n "$sizes" ] && echo "$sizes ${d##*/} $(cat "$d/comm" 2>/dev/null)"
+	done | sort -rn | awk '{ sum += $1; print } END { print "pss_total_kb " sum + 0 }'
 	;;
 storage)
 	[ $# -gt 0 ] || set -- /
