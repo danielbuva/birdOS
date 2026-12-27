@@ -92,9 +92,9 @@ outside it, and `fsck.exfat` checks the partition.
 | The same, and the card restarts by itself some time after the way back | 3.3 V, 50 MHz, the request done again |
 | Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
 
-60 of 60 cases pass, and once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+62 of 62 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
 
-[check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well.
+[check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well. The patches apply together with [card-kept.patch](../tools/system/card-kept.patch), but no kernel with both has run.
 
 **The check finds faults.** Each of these kernels was broken on purpose, and its case failed:
 
