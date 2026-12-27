@@ -30,6 +30,8 @@ pa_stream *pa_stream_new(pa_context *c, const char *n, const pa_sample_spec *s, 
 { (void)c, (void)n, (void)s, (void)m; streams++; return (pa_stream *)&a_stream; }
 void pa_stream_set_write_callback(pa_stream *s, pa_stream_request_cb_t f, void *u) { (void)s, (void)f, (void)u; }
 int pa_stream_disconnect(pa_stream *s) { (void)s; streams--; return 0; }
+void pa_stream_set_state_callback(pa_stream *s, pa_stream_notify_cb_t f, void *u) { (void)s, (void)f, (void)u; }
+pa_stream_state_t pa_stream_get_state(const pa_stream *s) { (void)s; return PA_STREAM_READY; }
 void pa_stream_unref(pa_stream *s) { (void)s; }
 int pa_stream_connect_playback(pa_stream *s, const char *d, const pa_buffer_attr *b, pa_stream_flags_t f, const pa_cvolume *v, pa_stream *o)
 { (void)s, (void)d, (void)b, (void)f, (void)v, (void)o; return 0; }

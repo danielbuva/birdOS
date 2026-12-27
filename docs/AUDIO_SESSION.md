@@ -245,6 +245,13 @@ when a person turns menu sounds on. It holds no stream while a game runs, in sta
 to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
 sink.
 
+Until build 24 the press that starts a game could leave its stream behind. With no stream open, the press asks for one, and the
+menu goes while the sound process is still making it. Pulse refuses to end such a stream, so it stayed there, silent, until the
+next restart. On C with build 24, after 56 starts at volume 0 (2026-12-27): 38% of a core all the time, 320 MB, the card never closed,
+and DS games at 19 to 37 pictures a second instead of 60. Since 25 such a stream is ended as soon as it is made.
+On C, 60 starts of a small game muted and 60 at volume 0 with clicks only (2026-12-27): no stream left, memory and processor time as
+at the start. Build 24 leaves one with every start, ten after ten. Press to picture 451 ms and back to the menu 117 ms in both.
+
 Music that nobody hears costs as much as music at full volume. On C with build 23, in the idle menu with the volume
 at 0 (2026-12-26, windows of 10 s):
 
