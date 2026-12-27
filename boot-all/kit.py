@@ -32,17 +32,13 @@ OURS = ("BIRD-TEST", "ULUS99999", *(hashlib.sha256(b"/storage/" + place + b"/PSP
 # Recent is there. At 14 s Select + Start leaves the game.
 PRESSES = {"press": "600 544 630 544 660 544 700 305 760 305 ", "soon": "250 544 280 544 310 544 345 305 385 305 ", "straight": ""}
 LEAVE = "14000 314+315"
-# What a start has: 24's own files; everything the supervisor has read; and with it the kernel with five more switches and its reader ahead; or the first
-# game beside the shell; or also the sound server after that game; or that kernel and the first game. The two games' words are files in Bird/dev on the
-# card, there only for those starts.
-SETS = {"now": (), "all": ("new",), "more": ("new", "more"), "first": ("new", "first-game"), "late": ("new", "first-game", "sound-late"),
-        # `more` has it too: /init's hand-over in one program also when the menu has already ended, as in a start straight into a game.
-        "quick": ("new", "hand", "first-game"), "quicklate": ("new", "hand", "first-game", "sound-late"),
+# What a start has: 24's own files; everything the supervisor has read, with 24's kernel and three switches; the same with the kernel with five more, its
+# reader ahead and /init's hand-over in one program also when the menu has already ended. A start straight into a game starts it beside the shell in both.
+SETS = {"now": (), "all": ("new",), "more": ("new", "more"),
         # A game that never comes: its starter waits 30 s before the sound server. The limit of a start straight into a game ends it after 10 s.
-        "held": ("new", "held", "first-game"),
-        "full": ("new", "more", "first-game"), "fulllate": ("new", "more", "first-game", "sound-late")}
+        "held": ("new", "held")}
 # A start: what it has, and how the game opens. None: no game. `straight` with 24's own files is 24's Resume Game, with its menu.
-ARMS = {name: (has, None) for name, has in SETS.items() if name in ("now", "all", "more")}
+ARMS = {name: (has, None) for name, has in SETS.items() if name != "held"}
 ARMS |= {f"{kind}-{how}-{name}": (has, how) for kind in ("gb", "psp") for how in PRESSES for name, has in SETS.items()}
 SERVICES = {"rocknix-autostart": "applications", "bird-coldplug": "devices", "bird-readahead": "what games share",
             "bird-last-game": "the last game's files", "bird-crashlog": "crash log"}
@@ -60,7 +56,7 @@ print("word %08x" % int.from_bytes(os.pread(fd, 4, 0), sys.byteorder))
 '''
 CHECK = ("echo LAB; dmesg | grep -E 'early-press|lab: '; cat /var/log/boot.log | grep '^bird-ready ' | sort -u;"
          " for f in /run/lab/*.txt; do [ ! -e $f ] || sed \"s/^/${f##*/} /\" $f; done; ls /run/bird/card-refuses 2>/dev/null;"
-         " dmesg | grep -iE 'exfat|ext4|I/O error|Unknown symbol|disagrees' | tail -20; echo MENU; cat /run/bird/initramfs-launcher.log;"
+         " dmesg | grep -iE 'exfat|ext4|I/O error|Unknown symbol|disagrees|section size' | tail -20; echo MENU; cat /run/bird/initramfs-launcher.log;"
          " echo CONTENT; cat /storage/bird-data/Bird/log/stock-root-content-latest.log 2>/dev/null; echo AFTER; date +'now %s'; cut -d. -f1 /proc/uptime;"
          " cat /run/bird/first-game 2>/dev/null | sed 's/^/owner /'; tail -n 8 /storage/bird-data/Bird/state/play-log 2>/dev/null | sed 's/^/log /';"
          " find /storage/bird-data/Saves /storage/bird-data/States -type f -newer /run/bird/application-contract-ready | sed 's/^/written /';"
@@ -170,7 +166,7 @@ def make(repo, boot, out):
     init = init.replace(HOOK, "/lab/lay /sysroot || printf 'lab: failed\\n' >/sysroot/dev/kmsg\n" + HOOK)
     own, new = {name: (out / "own" / name).read_bytes() for name in OVER}, new_files(out)
     print("the same in both:", *(name for name in OVER if own[name] == new[name]))
-    for every, files in (("now", own), ("all", new), ("hand", new), ("more", new),
+    for every, files in (("now", own), ("all", new), ("more", new),
                          ("held", new | {"bird-scope": (HERE / "new/bird-scope-held").read_bytes()})):
         for how in ("", *PRESSES):
             more = record("init", init.encode(), 0o100755) + record("lab", b"", 0o40755) + record("lab/lay", (HERE / "bin/lay").read_bytes(), 0o100755)
@@ -180,7 +176,7 @@ def make(repo, boot, out):
             more += record("opt/bird/bird-launcher", (HERE / "new/bird-launcher-early").read_bytes() if every != "now" else have["opt/bird/bird-launcher"], 0o100755)
             if every != "now":
                 more += record("usr/sbin/bird-tables", (HERE / "new/bird-tables").read_bytes(), 0o100755)
-            if every in ("hand", "held", "more"):
+            if every in ("held", "more"):
                 more += record("opt/bird/bird-hand-over", (HERE / "new/bird-hand-over").read_bytes(), 0o100755)
             if every == "more":     # it does not ask for the map of free space, which this kernel reads later
                 more += record("usr/sbin/bird-ahead", (HERE / "new/bird-ahead-more").read_bytes(), 0o100755)
@@ -309,12 +305,12 @@ def run(repo, payload, boot, out, arms, rounds):
             if here.exists():
                 stop(f"{here} is there but not whole: that start failed. Look at it first.")
             if how:
-                resume_kit(repo, "resume" if how == "straight" else "press", *(d for d in ("first-game", "sound-late") if d in has))
+                resume_kit(repo, "resume" if how == "straight" else "press")
             if how == "straight" and has:
                 on_unit(repo, "cat >/run/lab-word.py", WORD.encode())
                 print(on_unit(repo, "python3 -B /run/lab-word.py set").decode().strip())
-            every = next((e for e in ("more", "hand", "held") if e in has), "all" if has else "now")
-            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"], "hand": ["--kernel", HERE / "new/KERNEL.zst"],
+            every = next((e for e in ("more", "held") if e in has), "all" if has else "now")
+            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"],
                       "held": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
             command = [sys.executable, "-B", repo / "kernel/uboot-fast/jump/trial.py", boot, payload, here, "--sample", "--minutes", "0.4", "--initrd",
                        out / f"{how or 'plain'}-{every}.cpio.gz", "--check", CHECK, *kernel]
@@ -398,12 +394,13 @@ def verdict(arm, folder):
         if lines:
             said.append(("PASS " if [l[0] for l in ours] == ["g", "e"] else "FAIL ") + f"the play log: {' '.join(l[0] for l in ours) or 'nothing'}")
         owner = re.search(r"^owner (.*)$", after, re.M)
-        if "first-game" in has or owner:
-            said.append(("PASS " if owner and "first-game" in has and owner[1].split()[-1] == "0" and len(owner[1].split()) == 4 else "FAIL ") + f"started beside the shell: {owner[1] if owner else 'no'}")
+        # A press this early may come before or after the moment at which PID 1 looks.
+        if straight or owner:
+            said.append(("PASS " if owner and has and owner[1].split()[-1] == "0" and len(owner[1].split()) == 4 else "FAIL ") + f"started beside the shell: {owner[1] if owner else 'no'}")
     if "/run/bird/card-refuses" in lab:
         said.append("FAIL the start says that the card refuses writes")
     # A card that was not switched off cleanly says so once, that is no fault of ours.
-    bad = [l for l in re.findall(r"^\[.*(?:exfat|ext4|I/O error|Unknown symbol|disagrees).*$", lab, re.M | re.I) if re.search("error|Unknown|disagrees|corrupt", l, re.I)]
+    bad = [l for l in re.findall(r"^\[.*(?:exfat|ext4|I/O error|Unknown symbol|disagrees|section size).*$", lab, re.M | re.I) if re.search("error|Unknown|disagrees|section size|corrupt", l, re.I)]
     return said + ["LOOK " + l for l in bad]
 
 

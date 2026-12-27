@@ -10,12 +10,10 @@ back to 24. No hands.
 | `now` | 24's | 24's own files, read off the unit by `take`, laid the same way, so that no arm wins by reading from memory |
 | `all` | `KERNEL.zst`: folder_links, late_super, write_errors | both menus, bird-init, bird-scope, bird-ready (own files first, two readers), bird-crashlog, bird-powerstate, the list of a first game's files, supervisor.sh, run-content.sh, first-frame-prep.sh; bird-tables in the early archive |
 | `more` | `KERNEL-more.zst`: also retry_early, graphics_beside, power_chip_blocks, files_later, map_later | as `all`, and the reader ahead without the map of free space |
-| `first` | as `all` | as `all`, and `Bird/dev/first-game` on the card for this start: the first game starts beside the shell |
-| `late` | as `all` | as `first`, and `Bird/dev/sound-late` |
-| `quick` | as `all` | as `first`, and `/init`'s hand-over in one program also when the menu has already ended. A start straight into a game took the old way until now, about 0.16 s more. `more` and `full` have it too |
-| `quicklate` | as `all` | as `quick`, and `Bird/dev/sound-late`: the emulator starts beside the sound server |
-| `held` | as `all` | as `quick`, but the starter waits 30 s before the sound server, so the game never comes. Only `gb-straight-held`, once: the starter's limit has to end it after 10 s and the menu has to come |
-| `full` | as `more` | as `first`: what 25 would be, without the two below. `fulllate`: with sound-late |
+| `held` | as `all` | as `more`, but the starter waits 30 s before the sound server, so the game never comes. Only `gb-straight-held`, once: the starter's limit has to end it after 10 s and the menu has to come |
+
+`more` is what 25 would be. It has `/init`'s hand-over in one program also when the menu has already ended: a start straight into a game took the old way until now, about 0.16 s more.
+In `all` and `more` a start straight into a game starts it beside the shell (bird-first-game), without a file in Bird/dev: PID 1 looks whether the menu has already asked for one.
 
 Two switches of 25 can't be laid over 24: unused_parts_off, because its kernel needs its own modules, and late_archive, because it needs 25's START and a loader that jumps to
 Linux before the archive is there. Their first numbers come from 25 itself.
@@ -36,13 +34,13 @@ opened by presses 0.25 to 0.39 s after Linux begins) or `press` (0.60 to 0.76 s)
 
     python3 -B kit.py take REPO OUT
     python3 -B kit.py make REPO BOOT24 OUT
-    python3 -B kit.py game-on REPO OUT GB/NAME.gb
-    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT gb-straight-now gb-straight-first --rounds 1        then stop and read both
-    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT gb-straight-now gb-straight-first gb-soon-now gb-soon-first --rounds 4
-    python3 -B kit.py game-off REPO OUT ; ordinary restart ; python3 -B kit.py compare REPO OUT
+    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT now all more --rounds 1             then stop and read all three
     python3 -B kit.py run REPO PAYLOAD BOOT24 OUT now all more --rounds 8
+    python3 -B kit.py game-on REPO OUT GB/NAME.gb
+    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT gb-straight-now gb-straight-more --rounds 4
+    python3 -B kit.py game-off REPO OUT ; ordinary restart ; python3 -B kit.py compare REPO OUT
     python3 -B kit.py game-on REPO OUT PSP/BIRD-TEST.ISO ; ordinary restart ; half a minute at the menu
-    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT psp-straight-now psp-straight-full psp-soon-now psp-soon-full --rounds 4
+    python3 -B kit.py run REPO PAYLOAD BOOT24 OUT psp-straight-now psp-straight-more psp-soon-now psp-soon-more --rounds 4
     python3 -B kit.py game-off REPO OUT ; ordinary restart ; python3 -B kit.py compare REPO OUT
     python3 -B kit.py report OUT
 
@@ -53,7 +51,7 @@ before anything else**, because Recent and the note are changed until then. OUT 
 
 | Question | Passes when |
 | --- | --- |
-| The start straight into the last game | `gb-straight-first` shows the game's first picture sooner than `gb-straight-now`, and `starter begins` lies soon after `game asked for` (24: 570 against 172 on A) |
+| The start straight into the last game | `gb-straight-more` shows the game's first picture sooner than `gb-straight-now` (B, an earlier kit: 1445 against 1542 ms), and `starter begins` lies soon after `game asked for` |
 | Nothing gets lost | every line PASS: the menu afterward, the files the game wrote, one `g` and one `e` in the play log where an app keeps one, `started beside the shell` with a 0 at its end |
 | Everything against 24 | `usable` of `all` and `more` no later than `now` (with the tables it was 1 to 3 ms on A, probably spread), storage and applications sooner, no line about exFAT, ext4 or an I/O error |
 | The PSP disc | first picture sooner, no failed start |
@@ -62,8 +60,9 @@ before anything else**, because Recent and the note are changed until then. OUT 
 
 ## Tried so far
 
-Host tests of all parts. In the emulated handheld with SYSTEM 18 and 24's /init: a plain start with each kernel, a start straight into a Game Boy game beside the shell, also with the quick hand-over, and one opened by presses. RetroArch ran, the
-exit chord ended it, its position was stored, the menu came back. There is no graphics chip there, so no picture. `game-start` and `take` have run on no unit yet.
+Host tests of all parts. In the emulated handheld with SYSTEM 18 and 24's /init: a plain start with each kernel, a start straight into a Game Boy game beside the shell, also with the quick hand-over, one opened by
+presses, one whose game never comes. (SYSTEM 18's modules don't fit these kernels, "section size must match" there; on 24 that line is a fault.) On B an earlier kit with the same parts: four starts each way straight and by
+press, all clean, first picture 1542 ms with 24's files, 1509 beside the shell, 1445 with the quick hand-over (1 start).
 
 ## If something is wrong
 
