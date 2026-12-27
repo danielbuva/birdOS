@@ -512,6 +512,7 @@ so a part of the difference could be the order.
 
 The memory of all six games is the same with both (B, December 26): 77 looks up to picture 4,200, each in pieces of 64 KB, 10,759 sums a run.
 Today's translator ran twice and the new one once, with the saves put back before each run. Without that, five of the games differ from themselves.
+The new emulator of that run also held the quicker textures that were dropped since.
 **Owed:** the pictures on C.
 
 ## Textures larger than what is drawn
