@@ -486,6 +486,61 @@ Set `DS_LAB_WORKER_FAULT=1` when invoking `workers 2 short 0` directly
 with `DS_GX_THREAD=0 DS_HOST_CORES=3 DS_R3D_BANDS=3`. It omits bin 0.
 Expect exit 1 and a mismatch at (0,0).
 
+## Measure on the handheld
+
+The [handheld](handheld.cpp) executable times the raster on Linux.
+It reads the clocks around `render_frame()` and `sync_raster()`. It
+generates the list and executes geometry on the caller before that
+interval. Hashing and printing also stay outside. The process clock
+includes all workers and the caller, including any bins the caller
+takes. The thread clock measures the caller alone. Elapsed time
+includes waiting for the last worker. Clocks have overhead, so use
+the same binary configuration and clock settings for each pair.
+
+Build this extra target after training the core on the host. As with
+`varied_cost`, the timing driver itself has no compiler counts. Keep the
+toolchain and runtime libraries compatible with the target system.
+
+```sh
+THROUGH=state-arrays TRAIN_POOL=1 TRAIN_TEXELS=1 "$lab/profile.sh" "$out/$name" "$out/before-pgo"
+THROUGH= TRAIN_POOL=1 TRAIN_TEXELS=1 "$lab/profile.sh" "$out/$name" "$out/after-pgo"
+cmp "$out/before-pgo/training.out" "$out/after-pgo/training.out"
+for version in before after; do
+    ninja -j"${JOBS:-2}" -C "$out/$version-pgo/build" handheld
+done
+```
+
+In a scratch directory on the device, name the two executables
+`before` and `after`. Start from an environment without DS overrides.
+Leave the DS runtime profiler off. A census can take different
+rendering paths, even at the same compiler settings. Check both
+pictures and costs at 1416 MHz, then repeat in reverse order at a
+comparable temperature.
+
+```sh
+set -e
+for shape in short long mixed-short mixed-long; do
+    for workers in 3 0; do
+        p=$shape.$workers
+        for version in before after; do
+            ./"$version" 3624 "$shape" "$workers" 24 >"$p.$version" 2>"$p.$version.time"
+        done
+        cmp "$p.before" "$p.after"
+        cat "$p.before.time" "$p.after.time"
+    done
+    cmp "$shape.3.before" "$shape.0.before"
+done
+```
+
+All 3,624 hashes must agree. The first 24 pictures warm up the
+renderer. The summary covers the remaining 3,600. Zero workers means
+inline, one means a single pool worker. At 60 pictures per second,
+multiply the **mean process microseconds** by 0.06 for milliseconds
+of one core per second. Check elapsed p95 and p99 for stragglers.
+This run has a synchronization point after every raster. It cannot
+measure scanline deadlines or input latency in the frontend. Host and
+QEMU runs only check the pictures and the reporting code.
+
 ## Button to picture
 
 [response.py](response.py) builds an original [test scene](response.c)
