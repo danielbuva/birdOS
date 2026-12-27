@@ -215,6 +215,7 @@ rest itself.
   fault. One that must not sleep waits, and if the driver needs that very core or thread, the start ends after 3 s and U-Boot is next. Nothing is mounted by then.
 - **A read that fails is repeated.** After more than five for the same core the start ends and U-Boot, which reads everything itself, is next, as with a damaged block before. Someone may have
   mounted storage by then, so for the card that is like a pulled battery. It takes a card that can't read the same place six times and a start that needs just that code.
+  **U-Boot is next only while the loader still counts the start as unfinished.** `/init` ends that when applications are ready, and some code may still be on the card. A restart after that begins the same kernel again. That has to be repaired before a build.
 - **Sleep, switching off and a card that Linux switches off or resets** first read all that is missing. Printing an error about the card may itself need missing code, so the driver's own messages come after its commands.
 - **Whoever writes to the place of that code waits until it is read.** A new start archive takes the old one's name, and then its place on the card belongs to anyone. The driver looks at each write's address.
 - **If a sum is wrong,** all of the block is read again.

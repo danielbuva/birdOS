@@ -674,9 +674,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * core at a time puts a block in place, with its interrupts off, so nobody ever
 + * waits for a core that can't run. Nobody waits for a thread's unpacking.
 + *
-+ * If something is wrong with the data, the unit restarts. The loader counted this start and U-Boot, which reads
-+ * everything itself, is next. Until the driver begins nothing is mounted. After that it takes a card that fails to
-+ * read the same place several times in a row, and a core that needs just that code.
++ * If something is wrong with the data, the unit restarts. U-Boot, which reads everything itself, is next, unless
++ * /init has cleared the loader's count by then. Until the driver begins nothing is mounted. After that it takes a
++ * card that fails to read the same place several times in a row, and a core that needs just that code.
 + */
 +#define pr_fmt(fmt) "bird-late: " fmt
 +#include <linux/bird-late.h>
