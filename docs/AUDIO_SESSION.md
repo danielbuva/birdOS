@@ -648,7 +648,7 @@ On the unit, menu stopped as for a RetroArch trial, a disposable config, volume 
 ## PipeWire 1.6.12
 
 For [two security faults](UPSTREAM_SECURITY_REVIEW.md) PipeWire went from 1.2.8
-to 1.6.12 with three patches, and WirePlumber, which only serves Bluetooth
+to 1.6.12 with four patches, and WirePlumber, which only serves Bluetooth
 headsets, from 0.5.5 to 0.5.14: 0.5.5 does not compile against it with GCC 14.
 bird-audio.c is the same for both. What
 else moved:
@@ -684,6 +684,18 @@ instead of 150, and 27 ms of server CPU instead of 20.
 blocks per buffer instead of 256 and puts the channel limit back to 1.2.8's 64.
 A second measurement of 12 starts each gave 75, 89 and 73 ms for an ALSA client
 on 1.2.8, plain and patched 1.6.12, and 79, 84 and 79 ms for a Pulse client.
+
+**Libraries nobody used.** The Pulse server linked GLib's settings (GIO, GObject,
+GLib and what they need) for a module that is not in `bird.conf`, and D-Bus for a
+name on a session bus that does not exist. The realtime module linked D-Bus for
+RTKit, which SYSTEM does not have. D-Bus and Pulse's own client library linked
+libsystemd. A first game that opens early waited while the card read them: about
+1.5 MB packed, 60 ms of the card's time at A's 24 MB/s (an estimate, for the build
+after 25). GSettings and libsystemd are configured out in `buildroot.patch`,
+[pipewire-no-bus.patch](../tools/system/pipewire-no-bus.patch) takes D-Bus out of the
+two modules, and `client.conf` no longer loads it in every client. Bluetooth sound
+keeps its D-Bus. Host check on x86: the modules link neither library, the sound
+thread still gets realtime priority 88, and the Pulse server answers.
 
 **Memory.** Plain 1.6.12 held 276 KiB more, patched about 170. Half of that is
 program code, which the kernel can drop, and half is written memory: larger
@@ -731,7 +743,7 @@ The checks owed are item 11.
 
 **First full build with it.** Use new volumes (`BIRD_SOURCE_VOLUME=bird-source-pw1612`, 32-bit adds
 `-armhf`) and the full stage list of the source handoff. `base` applies all
-three patches without fuzz. The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
+three patches without fuzz (the fourth came later). The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
 AAC differs, run the probe twice, check that it repeats and take the new sums. aptX or
 LDAC differing is a fault. The 32-bit client library was not built in the cloud.
 

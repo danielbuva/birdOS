@@ -11,9 +11,10 @@
 # or a sound in the game uses more of them.
 # kiosk: what shows every program but RetroArch.
 # small: our own player (apps/player), read before all others while it is on.
+# From /usr/bin/timeout on: the check of volume and mute beside each game (bird-volume.sh). A game that
+# opens while this is read waits for none of it (bird-run.h, restore_volume_later).
 /usr/bin/bird-scope
 /usr/bin/retroarch
-/usr/bin/timeout
 /usr/lib/libc.so.6
 /usr/lib/libstdc++.so.6
 /usr/lib/libm.so.6
@@ -22,7 +23,6 @@
 /usr/lib/liblzma.so.5
 /usr/lib/libz.so.1
 /usr/lib/libbz2.so.1.0
-/usr/lib/libcap.so.2
 /usr/lib/libffi.so.8
 /usr/lib/libexpat.so.1
 /usr/lib/libpng16.so.16
@@ -40,22 +40,9 @@
 /usr/lib/libEGL.so.1
 /usr/lib/libGLESv2.so.2
 /usr/lib/libpipewire-0.3.so.0
-/usr/lib/libsystemd.so.0
 /usr/lib/dri/sun4i-drm_dri.so
 /usr/lib/libzstd.so.1
-/usr/bin/awk
-/usr/lib/libresolv.so.2
-/usr/bin/amixer
-/usr/lib/libasound.so.2
-/usr/share/alsa/alsa.conf
-/usr/bin/bird-gain
-/usr/lib/libpulse.so.0
-/usr/lib/pulseaudio/libpulsecommon-17.0.so
-/usr/lib/libdbus-1.so.3
-/usr/lib/libsndfile.so.1
-/usr/bin/flock
 /usr/lib/spa-0.2/support/libspa-support.so
-/usr/lib/spa-0.2/support/libspa-dbus.so
 /usr/share/pipewire/client.conf
 /usr/lib/pipewire-0.3/libpipewire-module-rt.so
 /usr/lib/pipewire-0.3/libpipewire-module-protocol-native.so
@@ -66,6 +53,17 @@
 /usr/lib/pipewire-0.3/libpipewire-module-session-manager.so
 /usr/lib/spa-0.2/audioconvert/libspa-audioconvert.so
 /usr/share/retroarch-assets/xmb/monochrome/font.ttf
+/usr/bin/timeout
+/usr/bin/awk
+/usr/bin/amixer
+/usr/lib/libasound.so.2
+/usr/share/alsa/alsa.conf
+/usr/bin/bird-gain
+/usr/lib/libpulse.so.0
+/usr/lib/pulseaudio/libpulsecommon-17.0.so
+/usr/lib/libdbus-1.so.3
+/usr/lib/libsndfile.so.1
+/usr/bin/flock
 small /usr/bin/bird-scope
 small /usr/bin/bird-play
 small /usr/lib/libc.so.6

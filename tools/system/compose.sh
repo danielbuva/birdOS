@@ -19,7 +19,7 @@ if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,pipewire-no-bus.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
@@ -123,6 +123,7 @@ if [[ ! -f prepared ]]; then
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
+    cp /recipe/pipewire-no-bus.patch fresh/package/pipewire/0004-bird-no-bus.patch
     if [[ $pulse_thread = 1 ]]; then
         cp /recipe/pulse-thread.patch fresh/package/pulseaudio/0002-bird-thread.patch
     fi

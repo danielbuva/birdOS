@@ -33,7 +33,7 @@ for key in ("req", "frag", "quantum"):
     assert re.search(rf"pulse\.min\.{key}\s*=\s*128/48000", conf), key
 # The fixes no release has, and the smaller tables, must reach the build and its fingerprint.
 compose = (SYSTEM / "compose.sh").read_text()
-for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pulse-thread.patch"):
+for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pipewire-no-bus.patch", "pulse-thread.patch"):
     assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
 # Both ends of a Pulse program's sound run at one priority (docs/SCHEDULING.md#sound-under-load).
 ends = [re.findall(p, (SYSTEM / name).read_text()) for name, p in (
@@ -85,6 +85,11 @@ assert 'spa_streq(card->name, BIRD_CODEC_CARD)' in (SYSTEM / "bird-audio.c").rea
 console = (SYSTEM / "console.sh").read_text()
 assert "/recipe/bird-audio.c" in console and "/recipe/bird-pipewire.conf" in console
 assert "usr/share/pipewire/bird.conf" in console
+# No sound program loads D-Bus, GLib or libsystemd at a game's start (docs/AUDIO_SESSION.md).
+assert "support.dbus     = false" in conf and "support.dbus     = false/' usr/share/pipewire/client.conf" in console
+recipe = (SYSTEM / "buildroot.patch").read_text()
+for line in ("-Dgsettings=disabled", "--disable-systemd", "PULSEAUDIO_CONF_OPTS += -Dsystemd=disabled"):
+    assert re.search(rf"^\+\s*{re.escape(line)}", recipe, re.M), line
 
 # One audio process. bird-init starts the daemon with this config beside the
 # job that powers the codec up, and calls it ready at the Pulse socket. The
