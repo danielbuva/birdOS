@@ -543,7 +543,9 @@ as fast as they were, one round each. BN showed another scene in each run, so it
 C, 2026-12-27, build 24's driver, both changes against neither, from the same positions, pictures side by side: MT's match start, court, score board
 with the players' pictures and two menu pages, BN's text, logos and a flight. Nothing is missing or shifted. Longest picture in the first 10 s after loading:
 MT 285 to 397 ms before, 168 to 238 after (three runs each), BN's text 293 and 64, its logos 168 and 79 (one run each). Speed between the pauses and the sound stay
-as they were. A position of the old emulator opens in the new one. **Owed:** BN inside a level, KC, WD, and a position the other way.
+as they were. The same in KC's first level (84 and
+39 ms), a race in WD (125 and 67), BN's first level (110 and 63) and MT after a point (231 and 133), one run each. Positions open both ways. In both
+emulators MT now and then leaves out the far base line of the court.
 
 Two quicker ways to make the large textures came first and are not on main. Copying the first repeat of a small tile gained nothing in MT. Turning
 16-bit textures for the driver eight dots at a time (Mesa) took 18 % off the same four pauses, and nothing more once the textures are small. Over
