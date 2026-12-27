@@ -19,6 +19,7 @@ GROUPS = {
     "Texture + palette": ("texture", "palette"),
     "Audio + SAS": ("mix", "voice", "sas"),
     "HLE dispatch": ("syscall",),
+    "CPU callouts": ("interpret", "quad", "ir", "kernel_load", "kernel_store"),
     "Remaining": ("other", "render"),
 }
 

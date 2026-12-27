@@ -17,6 +17,7 @@ static const char *const names[BirdParts] = {
     "other", "block", "fixed", "compile", "vertex", "skin", "transform",
     "draw", "state", "mix", "render", "dot", "multi",
     "texture", "palette", "sas", "voice", "syscall",
+    "interpret", "quad", "ir", "kernel_load", "kernel_store",
 };
 enum { Frames = 16, Threads = 256 };
 typedef struct {

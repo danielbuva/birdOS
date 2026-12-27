@@ -17,7 +17,8 @@ FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "p
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
              fpr=128, vfpu=512, prefix=64, control=24)
 PARTS = ("other", "block", "fixed", "compile", "vertex", "skin", "transform", "draw", "state", "mix", "render", "dot", "multi",
-         "texture", "palette", "sas", "voice", "syscall")
+         "texture", "palette", "sas", "voice", "syscall",
+         "interpret", "quad", "ir", "kernel_load", "kernel_store")
 CONFIG = Path(__file__).resolve().with_name("bird.ini")
 
 

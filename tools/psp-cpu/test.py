@@ -2,6 +2,7 @@
 """Fast checks for the readers. The executable also injects faults into real captures."""
 import copy
 import configparser
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +19,18 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_switches_default_off(self):
+        enable = CONFIG.with_name("enable.sh")
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder)
+            for marker in ("bird-cheevos.h", "bird-psp.h"):
+                (src / marker).touch()
+            before = sorted(src.iterdir())
+            for options, expected in [((), 0), (("--callouts",), 2), (("--unknown",), 2)]:
+                outcome = subprocess.run([enable, src, *options], capture_output=True, text=True)
+                self.assertEqual(outcome.returncode, expected, outcome.stderr)
+                self.assertEqual(sorted(src.iterdir()), before)
+
     def test_readback_only(self):
         config = configparser.ConfigParser()
         config.optionxform = str

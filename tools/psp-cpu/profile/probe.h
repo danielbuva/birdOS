@@ -5,7 +5,8 @@
 // no-op MOVZs, splitting the block at each marker. Nested work is exclusive.
 enum BirdPart {
     BirdOther, BirdBlock, BirdFixed, BirdCompile, BirdVertex, BirdSkin, BirdTransform, BirdDraw, BirdState, BirdMix, BirdRender,
-    BirdDot, BirdMulti, BirdTexture, BirdPalette, BirdSas, BirdVoice, BirdSyscall, BirdParts
+    BirdDot, BirdMulti, BirdTexture, BirdPalette, BirdSas, BirdVoice, BirdSyscall,
+    BirdInterpret, BirdQuad, BirdIR, BirdKernelLoad, BirdKernelStore, BirdParts
 };
 #define BIRD_MAGIC 0x50535042
 #define BIRD_TAG 0xb100

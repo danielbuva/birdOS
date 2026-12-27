@@ -71,3 +71,25 @@ One other worker registered unscoped work during textures on pictures
 45.098 ms of instrumented host thread CPU in total. Its maximum was
 12,649,347 instructions in one picture. It is separate from the emulation
 thread above. No other non-render worker registered work in this profile.
+
+## Separating interpreter calls
+
+`--callouts` is a separate diagnostic patch, off by default. Here is
+the effect of adding those scopes to the GLES vector run. The two right
+columns count nested work once. All counts are sums over the indicated
+pictures. The comparison uses the same binary inputs, controller-free
+workload and readback mode. All 160 buffer comparisons matched.
+
+| Pictures | Emu instructions before | With callouts | Unscoped before | Still unscoped | MIPS fallback excluding quad helper | Quad memory helper |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 6,441,675 | 6,527,691 | 2,153,588 | 130,164 | 774,144 | 1,335,296 |
+| 2–16 | 53,399,014 | 54,775,423 | 34,379,162 | 2,004,531 | 12,386,304 | 21,364,736 |
+
+There are 14,336 quad memory calls per ordinary picture and 28,672 on
+picture 12. The four loads and three stores in each inner iteration all
+reach `Int_SVQ`. The first picture gains 86,016 counted instructions,
+six per call, even after excluding the marker instructions. In the linked
+executable the marker around `MIPSInterpretTrampoline` alone turns a tail
+branch into a call with a stack frame. Counts in generated blocks, fixed
+code, dot helpers and the compiler were unchanged. This overhead is why
+the main control and candidate comparisons leave the extra scopes off.

@@ -235,6 +235,16 @@ of both builds. The report checks the ELF, settings, capture logs and
 timing records before comparing. It rejects a directory that mixes
 different binaries, configurations, renderers or repetition counts.
 
+To identify work that translated blocks call into, use a separate tree
+prepared with `"$lab/enable.sh" source --probe --egl --callouts` before
+building. [callouts.patch](profile/callouts.patch) adds five nested scopes.
+The direct MIPS fallback is `interpret`, its inner vector memory helper
+is `quad`, and fallback to the IR interpreter is `ir`. The fixed code's
+kernel memory helpers are `kernel_load` and `kernel_store`. The marker
+instructions are excluded, but surrounding code and register allocation
+can change. Measure this switch independently, using the same ELF and
+`--control`. The regular control keeps this switch off.
+
 ### What is counted
 
 1. The initial display enable starts the interval. The next 16 completed
