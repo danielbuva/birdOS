@@ -539,6 +539,13 @@ provokes it on a handheld.
 chip itself. The loader's way could leave the handheld dark
 ([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
 
+### The menu's first picture
+
+[h700-plane-address.patch](h700-plane-address.patch): a plane of the display engine that appears, or changes its
+shape, waits a refresh for its picture's address, but only when that address is a new one. Without it the in-game menu showed something else for one
+refresh at its first opening after a start ([how it was found](../../docs/GAME_MENU.md#the-flash-at-the-first-opening)).
+Test: `test-plane-address.py`. For build 27.
+
 ### The idle graphics clock
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was

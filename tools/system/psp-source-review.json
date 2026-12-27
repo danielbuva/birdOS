@@ -59,7 +59,8 @@
     ],
     "license": "Zlib; bundled notices, BSD-3-Clause for yuv2rgb",
     "patches": [
-      "tools/system/sdl3-mappings.patch"
+      "tools/system/sdl3-mappings.patch",
+      "tools/system/sdl3-pipewire.patch"
     ],
     "restriction": "none-recorded",
     "sha256": "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3"
