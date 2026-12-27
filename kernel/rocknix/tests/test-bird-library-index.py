@@ -394,6 +394,28 @@ class IndexerTests(unittest.TestCase):
         with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
             run_index(second, str(self.card))
 
+    def test_old_cache_with_no_completed_comparison_gets_one_retry(self) -> None:
+        other = self.card.parent / "other"
+        game = other / "GBA/Item.gba"
+        touch(game)
+        touch(self.card / "ROMS/GBA/Item.gba")
+        age_tree(self.card)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        cache = self.card / "Bird/library/index-state.json"
+        state = json.loads(cache.read_text())
+        # An older run could omit a pair that failed to read altogether.
+        pair = state["second"]
+        state["second"] = dict(id=pair["id"], dirs=pair["dirs"], said="some 0",
+                               unlisted=["gba/'Item.gba' (can't be read)"], compared={})
+        cache.write_text(json.dumps(state))
+        game.write_bytes(b"different")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertIn(b"GBA/.sd2/", self.catalog.read_bytes())
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt twice")):
+            run_index(second, str(self.card))
+
     def test_card_overlap_tracks_a_changed_disc_behind_a_list(self) -> None:
         other = self.card.parent / "other"
         for root in (self.card / "ROMS/PS", other / "PS"):

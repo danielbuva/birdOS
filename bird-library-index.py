@@ -355,7 +355,9 @@ class SecondCard:
         self.gate = gate
         # Keep comparisons until one of the files changes.
         self.compared = old.get("compared", {})
-        if not isinstance(self.compared, dict):
+        # Older indexes recorded nothing for a pair they could not read.
+        # Even an empty comparison table may need one more pass.
+        if not isinstance(self.compared, dict) or (self.id and not old.get("track_marks")):
             self.compared, self.same_id = {}, False
         self.twins: dict[str, list] = {}
         self.unlisted: list[str] = old.get("unlisted", [])
@@ -383,7 +385,7 @@ class SecondCard:
 
     def state(self) -> dict | None:
         return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted, "said": self.said,
-                            "compared": self.twins}
+                            "compared": self.twins, "track_marks": True}
 
     def sum_up(self) -> None:
         """What the row in Settings > System > Storage says."""

@@ -82,7 +82,9 @@ and checks the file sizes and times again. This includes the first track
 named in a cue sheet or playlist. If that track was missing, the indexer
 checks for it again, even if it found another file to use in its place.
 It reads samples again when a pair changes, an earlier read failed or
-an older cache lacks those details. A track path that goes up a folder
+an older cache lacks those details. The first scan with an older cache
+checks even a pair that failed to read and left no record.
+A track path that goes up a folder
 with `..` is checked again each time. Shortening the path could hide a
 missing folder.
 
