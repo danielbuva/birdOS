@@ -693,7 +693,11 @@ static void tc_footer(void) {
                 for (u64 i = string_length(line); i && line[i - 1U] != '-'; i--)
                     if (line[i - 1U] == ',') { line[i - 1U] = 0; break; }
         }
-        if (note) (void)tc_text(10, 35, note, TC_FG(TC_LIGHT), 34);
+        if (note) {
+            /* Home's pot stands on this line: it gives way to the words. */
+            for (int x = 0; x < TC_COLUMNS; x += 2) tc_letter(x, 35, ' ');
+            (void)tc_text(10, 35, note, TC_FG(TC_LIGHT), 34);
+        }
     }
 }
 
@@ -741,12 +745,10 @@ static void tc_compose(void) {
             tc_leaf_rank[row][column] = 0U;
         }
     tc_target = TC_WOOD;
+    if (front) tc_front(); /* before the footer, whose note covers the pot */
     tc_footer();
     tc_battery();
-    if (front) {
-        tc_front();
-        return;
-    }
+    if (front) return;
     tc_heading();
     if (view == VIEW_SEARCH) {
         tc_search();
