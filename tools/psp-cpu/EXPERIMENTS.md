@@ -66,3 +66,27 @@ memory count on draws to 590,844. Reusing the flags removed this cost.
 The worst measured geometry picture after startup was slower on the host
 even though the work count fell. Measure the distribution of actual
 lighting and normal use before estimating a device benefit.
+
+## Bounding boxes
+
+In the linked AArch64 scan GCC 14.2 hoisted twelve lane broadcasts for
+three matrix columns. The loop then loaded spilled vectors from the stack.
+[`--bounds`](patches/bounds.patch) uses an empty inline assembly statement
+with read/write vector operands to keep the three columns in registers
+across the loop. The compiler emits lane forms of FMUL and FMLA. There
+is no new machine instruction in the statement itself. It is limited
+to GCC on ARM64 NEON. Reinspect the actual scan after a compiler change.
+
+| Build | Bounds instructions | Bounds memory | Total on geometry | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|
+| off | 164,975 / 2,476,869 | 28,582 / 430,034 | 4,993,310 / 19,285,560 | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
+| bounds | 160,503 / 2,409,857 | 13,572 / 204,740 | 4,988,790 / 19,219,537 | 250.95 / 284.39 | 53.08 / 183.62 (#12) |
+
+The [direct scan check](profile/compare-bounds.sh) measured 132,343,430
+instructions before and 129,626,045 after across 50,007 scans. The much
+larger change was in memory instructions, from 19,871,306 to 7,489,093.
+All 8,001,120 bytes of the ten intermediate vectors per scan matched
+before reduction (SHA-256
+`c41371f2d8b40e42a2411a00cb4982269f8e3f5de59bdf6711c4b71c23c64051`).
+The host timing got worse. Check load stalls and cycles per scanned
+vertex on the board.
