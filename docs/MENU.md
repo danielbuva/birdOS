@@ -219,8 +219,9 @@ RetroArch's small widget. Written, run on a computer in the real RetroArch with 
 - **As before:** the fast-forward and pause signs, achievement trackers and RetroArch's menu. The achievement popup
   became a message.
 - **Cost:** without a message one comparison a picture. A new text is painted in memory once; then each picture copies
-  the box into the screen's buffer in four pieces, with no shader and no blending. The language's file is read
-  once, at a game's first message. Not timed on a unit.
+  it into the screen's buffer once, with no shader and no blending, and draws the round corners at its two ends with
+  scissored clears, so the graphics driver adds one drawing pass rather than four. The language's file is read once,
+  at a game's first message. Not timed on a unit.
 
 ## The top bar
 

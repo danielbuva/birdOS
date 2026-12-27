@@ -5,9 +5,10 @@
  * which already decides what shows and for how long, and hands the text of the
  * moment to bird_osd_gl() instead of RetroArch's font.
  *
- * The box is drawn in memory once for a new text. A picture then costs four
- * copies of it into the screen's buffer: no shader, no blending. Without a
- * message a picture costs one comparison.
+ * The box is drawn in memory once for a new text. A picture then costs one copy
+ * of it into the screen's buffer, and a few scissored clears for the round
+ * corners at its two ends: no shader, no blending. Without a message a picture
+ * costs one comparison.
  *
  * gl2.c and gl3.c include this, one of them at a time draws. check-osd.c includes
  * it with a pretend GL. */
@@ -328,15 +329,30 @@ struct bird_osd_screen
    int left, top, height, scale;
 };
 
-/* The picture's top row is the box's: GL counts the screen's rows from below. */
-static void bird_osd_copy(void *to, int x, int y, int w, int h, unsigned colour)
+/* A column at each end holds the round corners. It is drawn with clears, which
+ * stay in the picture's own drawing pass, so that the rest can be one copy:
+ * each copy starts another pass in the graphics driver. */
+#define BIRD_OSD_END 6
+
+static void bird_osd_clear(const struct bird_osd_screen *s, int x, int y, int w, int h, unsigned colour)
+{
+   if (w <= 0 || h <= 0)
+      return;
+   glScissor(s->left + x * s->scale, s->height - s->top - (y + h) * s->scale,
+         w * s->scale, h * s->scale);
+   glClearColor((colour >> 16 & 255) / 255.0f, (colour >> 8 & 255) / 255.0f,
+         (colour & 255) / 255.0f, 1.0f);
+   glClear(GL_COLOR_BUFFER_BIT);
+}
+
+/* The part of a rectangle of the box that lies in one of its ends. */
+static void bird_osd_ends(void *to, int x, int y, int w, int h, unsigned colour)
 {
    const struct bird_osd_screen *s = (const struct bird_osd_screen*)to;
-   int bottom = s->height - s->top - y * s->scale;
-   (void)colour;
-   glBlitFramebuffer(x, y, x + w, y + h,
-         s->left + x * s->scale, bottom, s->left + (x + w) * s->scale, bottom - h * s->scale,
-         GL_COLOR_BUFFER_BIT, GL_NEAREST);
+   int right = bird_osd.text.width - BIRD_OSD_END;
+   int from  = x > right ? x : right;
+   bird_osd_clear(s, x, y, (x + w < BIRD_OSD_END ? x + w : BIRD_OSD_END) - x, h, colour);
+   bird_osd_clear(s, from, y, x + w - from, h, colour);
 }
 
 /* Last of all, into the screen's own buffer, width by height. `message` is what
@@ -399,8 +415,23 @@ static void bird_osd_gl(const char *message, unsigned width, unsigned height)
    glBindFramebuffer(GL_READ_FRAMEBUFFER, bird_osd.framebuffer);
    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+   glEnable(GL_SCISSOR_TEST);
+   {
+      static const struct bird_level_colours c = { BIRD_LEVEL_GAME_COLOURS };
+      bird_level_box(bird_osd_ends, &s, 0, 0, bird_osd.text.width, bird_osd.text.height, c.edge);
+      bird_level_box(bird_osd_ends, &s, BIRD_OSD_EDGE, BIRD_OSD_EDGE,
+            bird_osd.text.width - 2 * BIRD_OSD_EDGE, bird_osd.text.height - 2 * BIRD_OSD_EDGE, c.back);
+   }
    glDisable(GL_SCISSOR_TEST);
-   bird_level_box(bird_osd_copy, &s, 0, 0, bird_osd.text.width, bird_osd.text.height, 0);
+   glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+   {
+      /* The picture's top row is the box's: GL counts the screen's rows from below. */
+      int wide = bird_osd.text.width - 2 * BIRD_OSD_END, high = bird_osd.text.height;
+      int left = s.left + BIRD_OSD_END * s.scale, top = s.height - s.top;
+      glBlitFramebuffer(BIRD_OSD_END, 0, BIRD_OSD_END + wide, high,
+            left, top, left + wide * s.scale, top - high * s.scale,
+            GL_COLOR_BUFFER_BIT, GL_NEAREST);
+   }
    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 #endif
