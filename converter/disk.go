@@ -40,8 +40,9 @@ func (c imageCard) Size() int64 { return c.size }
 // existing bytes first. This optimization never applies to a physical drive.
 func (c imageCard) WriteAt(p []byte, off int64) (int, error) {
 	if len(p) == piece && bytes.Equal(p, emptyPiece[:]) {
-		buf := make([]byte, piece)
-		if n, err := c.ReadAt(buf, off); err == nil && n == len(p) && bytes.Equal(p, buf) {
+		buf := buffers.Get().(*[piece]byte)
+		defer buffers.Put(buf)
+		if n, err := c.ReadAt(buf[:], off); err == nil && n == len(p) && bytes.Equal(p, buf[:]) {
 			return n, nil
 		}
 	}

@@ -36,6 +36,10 @@ const piece = 1 << 20
 var emptyPiece [piece]byte
 var emptyDigest = sha256.Sum256(emptyPiece[:])
 
+// Recycle read buffers only after all users of that piece have finished.
+// Unknown space behind the last partition can be most of the card.
+var buffers = sync.Pool{New: func() any { return new([piece]byte) }}
+
 func digest(data []byte) [32]byte {
 	if len(data) == piece && bytes.Equal(data, emptyPiece[:]) {
 		return emptyDigest
@@ -111,11 +115,14 @@ func each(n int, work func(int) (any, error), done func(int, any) error) error {
 		v   any
 		err error
 	}
-	workers := max(runtime.NumCPU(), 2)
+	workers := min(16, max(runtime.GOMAXPROCS(0), 2))
 	slots := make(chan chan result, workers)
 	stop := make(chan struct{})
-	defer close(stop)
+	var active sync.WaitGroup
+	active.Add(1)
+	defer func() { close(stop); active.Wait() }()
 	go func() {
+		defer active.Done()
 		defer close(slots)
 		for i := range n {
 			c := make(chan result, 1)
@@ -124,7 +131,9 @@ func each(n int, work func(int) (any, error), done func(int, any) error) error {
 			case <-stop:
 				return
 			}
+			active.Add(1)
 			go func() {
+				defer active.Done()
 				v, err := work(i)
 				c <- result{v, err}
 			}()
@@ -163,53 +172,45 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 	}
 	at, done := int64(len(backupMagic)), int64(0)
 	type packed struct {
+		raw  *[piece]byte
 		body []byte
 		sum  [32]byte
 	}
 	// One reader at a time: cards and hard disks are fastest in order.
-	raw := make(chan []byte)
-	broken := make(chan error, 1)
-	quit := make(chan struct{})
-	defer close(quit)
-	go func() {
-		for _, r := range rows {
-			b := make([]byte, r.length)
-			if n, err := card.ReadAt(b, r.off); n < len(b) {
-				broken <- cardError{"read", r.off, err}
-				return
-			}
-			select {
-			case raw <- b:
-			case <-quit:
-				return
-			}
-		}
-	}()
 	var turn sync.Mutex
-	next := make([][]byte, len(rows))
+	next := make([]*[piece]byte, len(rows))
 	taken := 0
-	take := func(i int) ([]byte, error) {
+	var readErr error
+	take := func(i int) (*[piece]byte, error) {
 		turn.Lock()
 		defer turn.Unlock()
 		for taken <= i {
-			select {
-			case next[taken] = <-raw:
-				taken++
-			case err := <-broken:
-				broken <- err
-				return nil, err
+			if readErr != nil {
+				return nil, readErr
 			}
+			r := rows[taken]
+			buf := buffers.Get().(*[piece]byte)
+			if n, e := card.ReadAt(buf[:r.length], r.off); n != int(r.length) {
+				if e == nil {
+					e = io.ErrUnexpectedEOF
+				}
+				readErr = cardError{"read", r.off, e}
+				return nil, readErr
+			}
+			next[taken] = buf
+			taken++
 		}
-		b := next[i]
+		buf := next[i]
 		next[i] = nil
-		return b, nil
+		return buf, nil
 	}
 	err = each(len(rows), func(i int) (any, error) {
-		b, err := take(i)
+		buf, err := take(i)
 		if err != nil {
 			return nil, err
 		}
-		p := packed{sum: digest(b)}
+		b := buf[:rows[i].length]
+		p := packed{raw: buf, sum: digest(b)}
 		if p.sum != emptyDigest && !zero(b) {
 			var out bytes.Buffer
 			w, _ := flate.NewWriter(&out, flate.BestSpeed)
@@ -222,6 +223,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 		return p, nil
 	}, func(i int, v any) error {
 		p := v.(packed)
+		defer buffers.Put(p.raw)
 		rows[i].sum, rows[i].packed, rows[i].at = p.sum, uint32(len(p.body)), at
 		if _, err := f.Write(p.body); err != nil {
 			return err
@@ -389,8 +391,13 @@ func (b *Backup) verify(card io.ReaderAt, progress Progress) error {
 	}
 	return each(len(b.rows), func(i int) (any, error) {
 		if card != nil {
-			was := make([]byte, b.rows[i].length)
+			buf := buffers.Get().(*[piece]byte)
+			defer buffers.Put(buf)
+			was := buf[:b.rows[i].length]
 			if n, err := card.ReadAt(was, b.rows[i].off); n < len(was) {
+				if err == nil {
+					err = io.ErrUnexpectedEOF
+				}
 				return nil, err
 			}
 			if digest(was) != b.rows[i].sum {

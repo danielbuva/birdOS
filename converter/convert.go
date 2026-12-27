@@ -616,6 +616,9 @@ type studied struct {
 }
 
 func study(card Card) (*studied, error) {
+	if _, err := readAt(card, 0, sector); err != nil {
+		return nil, cardError{"read", 0, err}
+	}
 	s := &studied{}
 	if s.id, s.half = whose(card, card.Size()); s.half {
 		return s, nil
