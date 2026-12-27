@@ -51,6 +51,7 @@
 /* A port that closes behind the menu (bird-behind.h). It isn't the game in front, so
  * nothing freezes it. */
 #define CLOSING RUN "/content-runner-closing.state"
+#define PERF_RECORD RUN "/perf.state" /* a game's power mode, while it has changed something (bird-perf.h) */
 #define AWAKE RUN "/stay-awake"
 #define AWAKE_JOBS RUN "/stay-awake-jobs" /* a download (bird-jobs.h) */
 #define SMALL_PLAYER "/storage/bird-data/Bird/dev/small-player"
@@ -80,7 +81,7 @@
 #define GOING RUN "/standby.going" /* an empty battery's switch-off was asked for */
 #define EMPTY_LOG "/storage/bird-data/Bird/log/empty-battery.log"
 #define STAY_ON_AGAIN 300000    /* ms until it is asked again */
-#define VERSION 0x424c5303
+#define VERSION 0x424c5304
 
 enum policy { STOCK, GUARD, NATIVE };
 struct settings {
@@ -99,6 +100,7 @@ struct snapshot {
     bool sway;
     char sink[544];
     char cpu[32], gpu[32];
+    char gpu_after[32]; /* what the running game's end puts back, or empty */
 };
 static const char *online[] = { CPU "/cpu1/online", CPU "/cpu2/online", CPU "/cpu3/online" };
 static volatile sig_atomic_t wake = -1;
@@ -283,7 +285,25 @@ static bool recall(void)
            saved.maximum > 0 && saved.maximum <= 65535 &&
            saved.brightness > 0 && saved.brightness <= saved.maximum &&
            !saved.sink[sizeof(saved.sink) - 1] &&
-           !saved.cpu[sizeof(saved.cpu) - 1] && !saved.gpu[sizeof(saved.gpu) - 1];
+           !saved.cpu[sizeof(saved.cpu) - 1] && !saved.gpu[sizeof(saved.gpu) - 1] &&
+           !saved.gpu_after[sizeof(saved.gpu_after) - 1];
+}
+
+/* The gpu= of a power mode's record: the governor from before the game. */
+static void governor_before(char *gpu, size_t size)
+{
+    char record[192];
+    const char *g = get(PERF_RECORD, record, sizeof(record)) ? strstr(record, "gpu=") : NULL;
+    size_t n = g ? strspn(g + 4, "abcdefghijklmnopqrstuvwxyz_") : 0;
+    if (n && n < size)
+        snprintf(gpu, size, "%.*s", (int)n, g + 4);
+}
+
+/* The governor to go back to. A game's own holds only as long as its record: one
+ * that ended meanwhile has put the old one back, and it must stay. */
+static const char *gpu_awake(void)
+{
+    return *saved.gpu_after && !exists(PERF_RECORD) ? saved.gpu_after : saved.gpu;
 }
 
 static bool capture(struct settings s, enum policy policy)
@@ -306,6 +326,8 @@ static bool capture(struct settings s, enum policy policy)
         saved.brightness = saved.maximum;
     if (!get(CPU_GOV, saved.cpu, sizeof(saved.cpu)))
         saved.cpu[0] = 0;
+    /* The record first: a game ending now restores before it removes it. */
+    governor_before(saved.gpu_after, sizeof(saved.gpu_after));
     if (!get(GPU_GOV, saved.gpu, sizeof(saved.gpu)))
         saved.gpu[0] = 0;
     for (unsigned i = 0; s.park && i < 3; i++)
@@ -783,7 +805,7 @@ static void play_on(bool for_music)
             if (*saved.cpu)
                 put(CPU_GOV, slow ? "powersave\n" : saved.cpu);
             if (*saved.gpu)
-                put(GPU_GOV, slow ? "powersave\n" : saved.gpu);
+                put(GPU_GOV, slow ? "powersave\n" : gpu_awake());
         }
         /* Every round: a game may open after the lid closed, and a freeze may fail. */
         if (!app && stopped && !paused)
@@ -913,7 +935,7 @@ static void unpark(void)
     if (*saved.cpu)
         put(CPU_GOV, saved.cpu);
     if (*saved.gpu)
-        put(GPU_GOV, saved.gpu);
+        put(GPU_GOV, gpu_awake());
     for (unsigned i = 0; i < 3; i++)
         if ((saved.parked & (1u << i)) && value(online[i]) == 0)
             set_level(online[i], 1);
