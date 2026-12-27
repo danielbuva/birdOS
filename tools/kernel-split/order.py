@@ -12,8 +12,11 @@ the Image. Nothing that starts comes out of it. Needs pyelftools, zstd, ld.
     dirs      Dot's first rule: arch, kernel, mm, lib and other core folders stay in front
     whole     what ran in a whole start, what a waiting CPU could need, and every function Linux patches
     settled   the same, but of what ran only what comes before the first mount. Until then the card
-              brings the late code, and nothing can be mounted before all of it is there. What the start
-              uses later comes first in the late code. This is the one to build
+              brings the late code, and nothing can be mounted before all of it is there. This is the one to build
+
+The late code arrives in its order. First comes what a handheld may need at any moment without having shown it in a
+recorded start: whatever the functions that ran before the first mount take the address of (interrupt handlers,
+timers, work, a driver's operations) and what those call. Then what a start uses later, then the rest.
 
 The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
 split.py packs the late code against them, and Linux unpacks it with what it has there.
@@ -72,7 +75,7 @@ def fronts(tree):
             n = bisect_right(starts[i], offset)
             return i, starts[i][n - 1] if n else 0
 
-        calls, sites = defaultdict(set), defaultdict(Counter)
+        calls, points, sites = defaultdict(set), defaultdict(set), defaultdict(Counter)
         for table in sections:
             if table['sh_type'] != 'SHT_RELA' or not sections[table['sh_info']]['sh_flags'] & 2:
                 continue
@@ -84,6 +87,8 @@ def fronts(tree):
                     continue
                 if table['sh_info'] in code and info & 0xffffffff in CALLS:
                     calls[function(table['sh_info'], offset)].add(function(target, symbol['st_value'] + more))
+                elif table['sh_info'] in code:
+                    points[table['sh_info']].add(target)
                 elif source.startswith('.altinstructions') and offset % 12 == 0:
                     sites['alternatives'][target] += 1
                 elif source.startswith('__jump_table') and offset % 16 == 0:
@@ -115,15 +120,17 @@ def fronts(tree):
 
     every = whole | missed | soon
     needed = waiter.union(*sites.values())      # Linux patches the places in sites
-    used = ran(every)
+    used, before = ran(every), ran(missed | soon)
+    near = set().union(*(points[i] for i in before))
+    near |= {i for (caller, _), some in calls.items() if caller in near for i, _ in some}
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
-            'whole': plain - used - needed, 'settled': plain - ran(missed | soon) - needed}
+            'whole': plain - used - needed, 'settled': plain - before - needed}
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
     patched = set().union(*sites.values())
     return {name: ([section[i] for i in sorted((plain - some) & patched)], [section[i] for i in sorted(plain - some - patched)],
-                   spread([section[i] for i in sorted(some, key=lambda i: (i not in used, i))]))
+                   spread([section[i] for i in sorted(some, key=lambda i: (i not in near, i not in used, i))]))
             for name, some in late.items()}
 
 
