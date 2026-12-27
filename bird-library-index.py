@@ -324,11 +324,19 @@ def fingerprint(path: pathlib.Path, depth: int = 0, tracks: list | None = None) 
         if depth and tracks is not None:
             tracks.append((path, status))
         pieces = [struct.pack("<Q", size)]
+        span = max(0, size - 4096)
+        last = -1
         for piece in range(8):
-            file.seek(max(0, size - 4096) * piece // 7)
-            pieces.append(file.read(4096))
-            if len(pieces[-1]) != min(size, 4096):
-                raise OSError(errno.EIO, "short read", str(path))
+            offset = span * piece // 7
+            # Short lists and cue sheets have eight identical samples.
+            if offset != last:
+                if offset:
+                    file.seek(offset)
+                sample = file.read(4096)
+                if len(sample) != min(size, 4096):
+                    raise OSError(errno.EIO, "short read", str(path))
+                last = offset
+            pieces.append(sample)
     if depth < 2 and (other := named_file(path, pieces[1], tracks)):
         pieces.append(fingerprint(other, depth + 1, tracks))
     return b"".join(pieces)

@@ -266,6 +266,49 @@ class IndexerTests(unittest.TestCase):
             found = INDEX.named_file(folder / name, text)
             self.assertEqual(found and str(found.relative_to(folder)), want, (name, text))
 
+    def test_card_samples_read_each_offset_once(self) -> None:
+        """Keep all eight pieces, even when several start at the same byte."""
+        folder = self.card / "discs"
+        folder.mkdir(parents=True)
+        game = folder / "Part.bin"
+        reads = []
+
+        def counted(path, *args, **kwargs):
+            file = open(path, *args, **kwargs)
+            read = file.read
+
+            def sample(length):
+                reads.append((path, file.tell()))
+                return read(length)
+
+            file.read = sample
+            return file
+
+        def reference(data):
+            span = max(0, len(data) - 4096)
+            offsets = [span * i // 7 for i in range(8)]
+            return struct.pack("<Q", len(data)) + b"".join(data[i:i + 4096] for i in offsets)
+
+        with patch.object(INDEX, "open", counted, create=True):
+            for size in (0, 1, 4095, 4096, 4097, 4102, 4103, 9000, 72119):
+                data = (bytes(range(251)) * (size // 251 + 1))[:size]
+                game.write_bytes(data)
+                reads.clear()
+                self.assertEqual(INDEX.fingerprint(game), reference(data))
+                self.assertEqual(len(reads), min(8, max(1, size - 4095)))
+                self.assertEqual(len(reads), len(set(reads)))
+
+            files = [(folder / "Set.m3u", b"Disc.cue\n"),
+                     (folder / "Disc.cue", b'FILE "Part.bin" BINARY\n'), (game, b"part")]
+            for path, data in files:
+                path.write_bytes(data)
+            reads.clear()
+            tracks = []
+            self.assertEqual(INDEX.fingerprint(files[0][0], tracks=tracks),
+                             b"".join(reference(data) for _, data in files))
+            self.assertEqual(reads, [(path, 0) for path, _ in files])
+            self.assertEqual([path for path, _ in tracks], [path for path, _ in files[1:]])
+
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"
         def game(path: pathlib.Path, content: bytes) -> None:
