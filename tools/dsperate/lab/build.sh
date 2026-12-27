@@ -36,12 +36,12 @@ fi
 targets=(render3d_scenes again_scenes test_gpu test_gpu3d test_kernels dsperate-headless)
 echo "include(\"$lab/drawing.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 echo "include(\"$lab/dispatch.cmake\")" >> "$out/src/tests/CMakeLists.txt"
+echo "include(\"$lab/inspect.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
     targets=(drawing)
     if [[ ${TRAIN_POOL:-0} == 1 ]]; then targets+=(dispatch); fi
 else
-    echo "include(\"$lab/fixed_cases.cmake\")" >> "$out/src/tests/CMakeLists.txt"
-    targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost dispatch fixed_cases)
+    targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost dispatch fixed_cases span_cases footprint)
 fi
 cmake -S "$out/src" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DDSPERATE_SDL=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF "${opts[@]}" "$@"

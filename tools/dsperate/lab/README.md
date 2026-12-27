@@ -80,6 +80,16 @@ those warnings against `build/drawing.map`.
 Keep `use.log`, the profile directory and `training.out` with each
 measurement. Do not ship this lab profile.
 
+To check the same compiled core after training, build the test drivers
+after `profile.sh` finishes. They do not contribute any counts. An
+untrained test translation unit can produce a missing-profile warning.
+The training check for the linked drawing workload runs first.
+
+```sh
+ninja -C "$out/edge-cache-pgo/build" render3d_scenes again_scenes test_gpu raster_cost \
+    fixed_cases span_cases footprint
+```
+
 ## Measure the work
 
 ```sh
@@ -211,6 +221,28 @@ add `DS_LAB_EDGE_FAULT=1` to change a one-row connector's coverage.
 The test must report a line mismatch and exit 2. Exit 3 means the fault
 was never caught. Exit 1 means a polygon bypassed a required check.
 
+## Check depth and interpolation
+
+[span_cases](span_cases.cpp) tests 32,768 batches with widths 1–256.
+The reference uses the existing single-line path. The test compares all
+job boundaries and every depth pass bit, then Z, RGB, S and T at each
+hit. There are cases with no hits, hits only on the lower layer, equal
+depth and up to 511 dots in one batch. A six-dot case with W = 4,097 at
+both ends checks for S = 254 at x = 3. Using exact division in place of
+the original truncated 16.16 step would sample the adjacent texel.
+
+```sh
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/span_cases"
+qemu-aarch64 "$bin/footprint"
+```
+
+On the enabled AArch64 path, add `DS_LAB_SPAN_FAULT=1` to change a
+texture coordinate on the lower layer. Expect a lane mismatch and exit
+2. The [footprint](footprint.cpp) program reports object sizes for the
+target ABI. Each extra renderer has its own edge list, ring, job array
+and span buffer. These are already included in its size. Measure code,
+stack and allocations such as thread vectors separately.
+
 ## Workers across a state load
 
 Run [dispatch](dispatch.cpp) with the geometry thread disabled so the
@@ -220,7 +252,8 @@ counts directly. It compares the entire saved output chunk against inline
 drawing for each picture, including a write, a read and another write
 after one, two or three short pictures. Two further runs request two
 workers followed by three, once through lag selection and once through
-the host core setting. Individual cases take `load`, `lag` or `cores`.
+the host core setting. They also retain the previous frame reference and
+ask for both ends after the pool has grown. Individual cases take `load`, `lag` or `cores`.
 
 ```sh
 DS_GX_THREAD=0 qemu-aarch64 "$bin/dispatch"

@@ -83,6 +83,8 @@ static Pictures draw(const char* change, unsigned before, bool threaded) {
   auto& r = gx.renderer();
   Pictures pictures;
   u64 generation = 0;
+  gpu::Renderer3D::FrameRef previous{};
+  const void* pool = nullptr;
   for (unsigned i = 0; i < before + 2; ++i) {
     if (i == before) {
       if (cores && threaded) set_host_cores(3);
@@ -108,6 +110,17 @@ static Pictures draw(const char* change, unsigned before, bool threaded) {
       require(r.last_nb_ == ((cores || lag) && i < before ? 2u : 3u), "unexpected worker count", i);
       require(frame.nbins && current(r, frame, 0), "worker selected a stale bin context", i);
       require(frame.gen > generation, "repeated dispatch generation", i);
+      if (cores || lag) {
+        if (i == before) {
+          // A compositor retaining the previous picture can still ask
+          // for its first and last lines after the pool grew.
+          require(pool == r.pool_.get(), "worker pool was replaced", i);
+          r.sync_line(previous, 0);
+          r.sync_line(previous, 191);
+        }
+        previous = frame;
+        pool = r.pool_.get();
+      }
       generation = frame.gen;
     } else require(!frame.nbins, "expected inline drawing", i);
     gx.sync_raster();
