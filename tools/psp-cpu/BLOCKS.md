@@ -517,3 +517,65 @@ has two. Tests across the two inputs change the guest program. Only
 compare emulator switches within one input. The late-call control
 also passed all 160 checks with the external reader, which caught
 ten individual faults.
+
+## Fall through on a lookup hit
+
+[`--miss`](patches/miss.patch) keeps the shadow-table load, cycle
+check, target arithmetic and site-specific BR X16. Instead of taking
+CBNZ around an unconditional B on each hit, it branches on zero.
+For a dispatcher in CBZ range (−1 MiB through +1 MiB minus 4),
+a miss goes there directly. Otherwise CBZ skips ADD and BR to a
+local B to the same dispatcher. The hit path falls through in both
+cases. This is independent of the checked entry and direct link
+experiments. The switch defaults off.
+
+| Targets and build | Pictures | Block instructions | With fixed code | Compiler | W25 taken | W16 taken | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1,024 off | 1 | 241,574 | 379,519 | 47,983,782 | 9,047 | 3,098 | 630.72 / 731.37 (#1) |
+| 1,024 off | 2–16 | 3,638,748 | 4,745,557 | 76,465 | 136,105 | 62,051 | 5.77 / 13.05 (#2) |
+| 1,024 miss | 1 | 240,535 | 378,480 | 47,931,076 | 9,047 | 1,039 | 481.58 / 576.35 (#1) |
+| 1,024 miss | 2–16 | 3,638,747 | 4,745,556 | 76,404 | 136,105 | 1 | 4.98 / 17.79 (#2) |
+| Recompile off | 1 | 243,657 | 381,566 | 47,979,714 | 9,047 | 3,098 | 676.25 / 719.70 (#1) |
+| Recompile off | 2–16 | 3,669,981 | 4,780,122 | 2,419,126 | 136,089 | 61,999 | 11.47 / 101.68 (#9) |
+| Recompile miss | 1 | 242,618 | 380,527 | 47,925,524 | 9,047 | 1,039 | 545.02 / 724.83 (#1) |
+| Recompile miss | 2–16 | 3,669,929 | 4,780,070 | 2,416,463 | 136,089 | 52 | 11.75 / 147.24 (#9) |
+| 8,192 off | 1 | 242,655 | 443,070 | 97,544,576 | 9,046 | 2,074 | 880.54 / 953.55 (#1) |
+| 8,192 off | 2–16 | 3,665,227 | 5,146,900 | 287,240,269 | 136,098 | 55,902 | 260.08 / 982.02 (#2) |
+| 8,192 off | 2–4 | 728,174 | 1,324,385 | 287,240,269 | 27,220 | 6,266 | 894.09 / 982.02 (#2) |
+| 8,192 off | 5–16 | 2,937,053 | 3,822,515 | 0 | 108,878 | 49,636 | 101.57 / 324.11 (#6) |
+| 8,192 miss | 1 | 240,593 | 441,008 | 97,436,375 | 9,046 | 2,062 | 1085.98 / 1268.54 (#1) |
+| 8,192 miss | 2–16 | 3,659,083 | 5,140,756 | 287,211,740 | 136,098 | 6,144 | 350.40 / 1472.23 (#2) |
+| 8,192 miss | 2–4 | 722,030 | 1,318,241 | 287,211,740 | 27,220 | 6,144 | 1196.14 / 1472.23 (#2) |
+| 8,192 miss | 5–16 | 2,937,053 | 3,822,515 | 0 | 108,878 | 0 | 138.97 / 652.54 (#5) |
+
+For 1,024 functions, the 62,051 taken W16 branches after startup
+fell to one. Only **one instruction** was removed in that interval.
+The same lookup on the 8,192-function input removed 6,144
+instructions on pictures 2–4, then none at all on 5–16. The exit
+is still indirect. The profile does not give its hit rate. Slower
+host maxima in several pairs and the lack of A53 cycle data make
+this a branch experiment, with no timing win established.
+
+| Input | Pictures | Block instructions | With fixed code | Compiler | W16 taken | CBZ fixed | CBZ via B | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Late miss | 1 | 242,639 | 443,025 | 97,461,056 | 2,063 | 2,063 | 0 | 790.48 / 810.59 (#1) |
+| Late miss | 2–16 | 3,658,981 | 5,140,860 | 287,336,141 | 6,147 | 4,097 | 2,050 | 210.67 / 793.08 (#3) |
+| Late miss | 2–3 | 485,442 | 882,966 | 190,579,326 | 4,097 | 4,097 | 0 | 728.47 / 793.08 (#3) |
+| Late miss | 4 | 236,578 | 435,497 | 96,756,815 | 2,050 | 0 | 2,050 | 664.85 / 753.40 (#4) |
+| Late miss | 5–16 | 2,936,961 | 3,822,397 | 0 | 0 | 0 | 0 | 86.52 / 279.15 (#8) |
+
+The late call on picture 4 exercised the otherwise uncovered path.
+The first site took 4,097 direct CBZ misses over pictures 2–3. On
+picture 4 all 2,050 misses went via the short stub, so the instruction
+count was unchanged from the [late control](#reach-of-the-indirect-lookup).
+The counts include the other translated code in each interval.
+There were no such jumps after warmup. The earlier `--spread` run
+used the direct route on every observed miss even on picture 4.
+
+All ten software inputs (plain samples for `sas`), both 1,024-target
+variants, `--spread` and `--late` matched their controls on every
+picture. The new late test's digest was
+`1084aabbf9b7d345d1282d08adf47eab9df0ddbcf7057a544ceb52e26cfb6f31`.
+The external pass for each late-call executable also caught all ten
+faults. Test the change with branch misses, cycles and instruction
+cache refills on the handheld.
