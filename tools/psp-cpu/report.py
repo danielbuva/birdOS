@@ -36,7 +36,8 @@ def validated(folder, name):
         raw = (folder / f"{name}-time{i}.log").read_text(errors="replace")
         require(read_times(raw) == run, "timing does not match " + name)
     rows = read_counts(folder / (name + ".csv"))
-    check_activity(rows, name, result["inputs"]["graphics"])
+    check_activity(rows, name, result["inputs"]["graphics"], result.get("sas_vag", 0),
+                   result.get("expect_decoder", False))
     read_times((folder / (name + "-profile.log")).read_text(errors="replace"))
     return result, rows
 

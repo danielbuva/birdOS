@@ -1,5 +1,8 @@
 # GLES control measurements
 
+The original `sas` rows use `loads/build.sh loads --pcm`. See
+[mixed SAS voices](#mixed-sas-voices) for the default load.
+
 [Setup, loads and correctness checks](README.md). The tables use the
 same ten 16-picture captures, with no optimization enabled. The two
 sets of timings come from different processes.
@@ -240,3 +243,48 @@ were active. Identical work counts still gave quite different host maxima.
 | VAG voices | 35.14 / 58.14 | 8.58 / 8.81 | 5.45 / 12.27 (#7) | 6.29 / 12.30 (#5) |
 | VAG reads | 1.83 / 2.75 | 2.89 / 4.86 | 1.19 / 4.37 (#2) | 2.15 / 10.28 (#8) |
 | ATRAC3 frame decode | 4.44 / 5.28 | 5.19 / 7.33 | 3.29 / 6.50 (#8) | 3.56 / 10.13 (#6) |
+
+## Mixed SAS voices
+
+The current `sas` load uses the PCM setter on even slots and the VAG
+setter on odd slots. The SDK import table and mixer counters are
+independent checks. With `--probe --work` every picture in the mixed
+control recorded one SAS mix, 32 voices and 16 decoder calls, on both
+renderers. The reader checks for the VAG marker in the executable
+even when there are no decoder records. All blocks use generated test
+data. The compressed voices exercise all five predictors. The emulator's
+sound code and output settings are unchanged.
+
+GLES with `--work`, the same control executable for all three inputs.
+Each instruction pair is picture 1 / total over 2–16. The voice column
+excludes VAG decoding. The SAS column excludes both. The last two
+columns show host emulation-thread CPU ms, mean / slowest over three
+runs. PCM-only and VAG-only observations were collected earlier under
+different host load. These rows describe test coverage.
+
+| Input | VAG decode | Voice | SAS | Whole picture | Peak instructions on 2–16 | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 32 PCM | 0 / 0 | 1,587,592 / 24,592,802 | 19,861 / 297,915 | 4,349,631 / 27,733,446 | 2,970,542 (#2) | 159.78 / 199.57 (#1) | 9.12 / 39.26 (#2) |
+| 16 of each | 273,234 / 4,583,902 | 1,579,555 / 24,489,530 | 19,865 / 297,975 | 4,613,255 / 32,215,686 | 3,252,639 (#2) | 202.15 / 217.37 (#1) | 11.55 / 76.16 (#2) |
+| 32 VAG | 544,959 / 9,087,280 | 1,571,887 / 24,387,360 | 19,861 / 297,915 | 4,878,771 / 36,615,012 | 3,527,014 (#2) | 156.27 / 214.56 (#1) | 7.49 / 33.26 (#2) |
+
+Use `loads/build.sh loads` for the mixed case and `loads/build.sh pcm-loads --pcm`
+for the original control. Both build the same `vag.elf`. Fresh builds
+matched the original hashes for all ten ELFs with `--pcm` and for all
+nine unaffected ELFs by default. The mixed `sas.elf` SHA-256 is
+`c0ba45b58a0cbf7ee0ecc3132f36b5fba40e6048050e7e94c29d7ba0ffb8fdd5`.
+Compare identical inputs when testing a patch. The three input rows
+intentionally have different audio and memory.
+
+Repeating [the direct call measurement](#isolating-audio-calls) with
+`--only sas` and the default mixed input, using the software renderer
+without source probes, gave the following totals. Off and the original
+twelve switches together produced **identical counts on each picture**.
+The external state reader checked 160 buffers per build and caught all
+ten planted faults. A separate byte comparison with `--bytes` matched
+1,116,026,240 bytes on this input.
+
+| Direct call | Instructions on 1 / 2–16 | Memory on 1 / 2–16 | Peak after 1 | CPU ms on 1 off / on, mean (max) | CPU ms on 2–16 off / on, mean (max) |
+|---|---:|---:|---:|---:|---:|
+| MixVoice | 1,853,109 / 29,080,152 | 696,245 / 10,950,587 | 1,953,667 (#16) | 3.70 (4.36) / 4.84 (5.01) | 1.87 (4.37 #11) / 2.52 (4.47 #12) |
+| ReadSamples | 278,938 / 4,702,632 | 66,719 / 1,132,187 | 328,499 (#16) | 1.74 (1.86) / 1.50 (1.63) | 0.39 (0.50 #10) / 0.67 (1.72 #5) |

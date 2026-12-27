@@ -104,8 +104,16 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_activity(rows, name, graphics):
+def vag_probe(binary):
+    # Same AArch64 MOVZ XZR marker as profile/count.c. A missing decoder
+    # row on the software renderer must not look like a basic --probe run.
+    opcode = 0xd280001f | ((0xb100 + PARTS.index("vag")) << 5)
+    return opcode.to_bytes(4, "little") in binary.read_bytes()
+
+
+def check_activity(rows, name, graphics, sas_vag=0, expect_decoder=False):
     # The synthetic work must actually reach the relevant emulator code.
+    require(sas_vag == 0 or (name == "sas" and sas_vag == 16), "unexpected SAS input")
     detailed = any(r["part"] in ("bounds", "flush", "submit", "vag") for r in rows)
     for i in FRAMES:
         calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
@@ -113,8 +121,9 @@ def check_activity(rows, name, graphics):
                            "vag", "bounds", "software", "submit", *EVENTS)}
         if name in ("sas", "vag"):
             require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
-            if name == "vag" and detailed:
-                require(calls["vag"] == 32, f"missing VAG samples {i}")
+            if detailed or expect_decoder:
+                expected = 32 if name == "vag" else sas_vag
+                require(calls["vag"] == expected, f"expected {expected} VAG decodes at {i}: {calls}")
         if detailed and graphics == "gles":
             require(sum(calls[k] for k in EVENTS if k != "empty") == calls["software"],
                     f"unexplained software transform {i}: {calls}")
@@ -168,10 +177,18 @@ def run(args, name):
         return
     counts = args.out / (name + ".csv")
     read_times(invoke(args, name, "profile", files, plugin=counts, BIRD_MEASURE="1"))
-    check_activity(read_counts(counts), name, args.graphics)
+    # The mixed SAS ELF imports both setters. Legacy --pcm imports only
+    # the PCM setter. Keep the input identity independent of the counts.
+    sas_vag = 16 if name == "sas" and b"__sceSasSetVoice\0" in files[0].read_bytes() else 0
+    expect_decoder = name in ("sas", "vag") and vag_probe(args.binary)
+    check_activity(read_counts(counts), name, args.graphics, sas_vag, expect_decoder)
     times = [read_times(invoke(args, name, f"time{n}", files, BIRD_MEASURE="1"))
              for n in range(args.repeat)]
     result = dict(inputs=inputs, binary=sha(args.binary), check=check, times=times)
+    if name == "sas":
+        result["sas_vag"] = sas_vag
+    if expect_decoder:
+        result["expect_decoder"] = True
     (args.out / (name + ".json")).write_text(json.dumps(result, indent=1) + "\n")
 
 

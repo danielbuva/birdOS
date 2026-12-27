@@ -218,6 +218,21 @@ class Readers(unittest.TestCase):
         self.assertEqual(config.sections(), ["Graphics"])
         self.assertEqual(dict(config["Graphics"]), {"SkipGPUReadbackMode": "1"})
 
+    def test_mixed_voices(self):
+        calls = dict(sas=1, voice=32, vag=16, flush=1)
+        rows = [dict(picture=i, part=k, calls=n) for i in FRAMES for k, n in calls.items()]
+        check_activity(rows, "sas", "gles", 16)
+        with self.assertRaises(ValueError):
+            check_activity(rows, "sas", "gles")
+        for wrong in (0, 15, 17, 32):
+            rows[-2]["calls"] = wrong
+            with self.assertRaises(ValueError):
+                check_activity(rows, "sas", "gles", 16)
+        basic = [row for row in rows if row["part"] in ("sas", "voice")]
+        check_activity(basic, "sas", "software", 16)
+        with self.assertRaises(ValueError):
+            check_activity(basic, "sas", "software", 16, expect_decoder=True)
+
     def test_activity(self):
         cases = {"sas": dict(sas=1, voice=32), "vag": dict(sas=1, voice=32, vag=32),
                  "geometry": dict(bounds=1, submit=1, software=1, flat=1),

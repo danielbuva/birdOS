@@ -23,6 +23,11 @@ executable, including shader keys and the GLES palette hash.
 
 ## GLES control
 
+This first table uses the original ten inputs (`loads/build.sh loads --pcm`).
+The [mixed SAS control](COUNTS.md#mixed-sas-voices) uses the current
+default, with 16 compressed and 16 PCM voices in `sas`. All nine other
+ELFs, including the 32-voice compressed test, reproduce byte for byte.
+
 **No handheld speedup has been measured.** These are executed AArch64
 instructions in PPSSPP under QEMU and host CPU milliseconds on the
 emulation thread. Instruction counts have no fixed conversion to A53
@@ -43,7 +48,7 @@ sample was 539.94 ms on picture 1 of calls. Among pictures 2–16 it was
 | skin | 127 | 6,466,272 | 1,667,998 | 2,715,914 (#2) | 162.39 / 178.77 | 40.43 / 112.98 (#15) |
 | draws | 40 | 5,674,290 | 3,396,961 | 6,156,972 (#12) | 108.09 / 119.65 | 18.40 / 47.84 (#2) |
 | textures | 53 | 14,226,590 | 12,549,111 | 13,353,096 (#16) | 217.22 / 266.15 | 42.63 / 83.41 (#2) |
-| sas | 48 | 4,349,898 | 1,848,725 | 2,970,360 (#2) | 114.49 / 142.06 | 6.07 / 27.06 (#2) |
+| sas (PCM only) | 48 | 4,349,898 | 1,848,725 | 2,970,360 (#2) | 114.49 / 142.06 | 6.07 / 27.06 (#2) |
 | calls | 562 | 14,384,027 | 665,166 | 1,797,175 (#2) | 457.87 / 539.94 | 10.95 / 41.97 (#2) |
 | geometry | 76 | 4,937,267 | 1,230,542 | 2,300,472 (#2) | 162.01 / 251.67 | 18.98 / 54.08 (#2) |
 | vag | 48 | 4,878,778 | 2,440,800 | 3,526,875 (#2) | 153.20 / 222.21 | 8.83 / 33.50 (#3) |
@@ -78,14 +83,16 @@ Run `python3 -B "$lab/report.py" control candidate --digest` for one
 SHA-256 after the complete comparison. It covers the ten ELF hashes,
 renderer, INI hash, sizes, sample hashes and format and activity checks
 at all 16 swaps. Timings, build identities and directory names can
-change independently. Use the original ten inputs and compare within
-one renderer. Replacing the ELF or changing toolchains can change the
-result even with the same emulator.
+change independently. Compare runs within one renderer and input set.
+Replacing the ELF or changing toolchains can change the result even
+with the same emulator.
 
-| Renderer | Digest of the ten checked runs |
-|---|---|
-| GLES | `c59f9a66fbefbd9b8ac95a4530c24d16a274aaac1acf0218ff38a987ad54723c` |
-| Software | `b75c45a14b849a82280e3935afcf783009e662b9bd42b6152576ee75fa0f9b91` |
+| Renderer | SAS input | Digest of the ten checked runs |
+|---|---|---|
+| GLES | Default mixed | `695bbf84d7ab0faa31ae46ed5761716d873dcb0301b806c6f423a954df32b5a4` |
+| Software | Default mixed | `f8259b052d85b2d796d26175d5c3ca01766f406c9d19377df51bf852f346cc68` |
+| GLES | `--pcm` | `c59f9a66fbefbd9b8ac95a4530c24d16a274aaac1acf0218ff38a987ad54723c` |
+| Software | `--pcm` | `b75c45a14b849a82280e3935afcf783009e662b9bd42b6152576ee75fa0f9b91` |
 
 For a second check that reads every sample byte, enable `--probe --bytes`
 on two builds and use [compare.py](compare.py). It first checks both
@@ -301,9 +308,11 @@ files are run. No downloaded art, music, user input or card data is needed.
 * **textures** draws a grid of 256 sprites per picture from 128 distinct
   indexed 64×64 images. Each sprite reloads a 256-color palette from 64
   banks. The image and palette pairs change between pictures.
-* **sas** feeds the PSP SAS mixer 32 looping mono PCM sources with independent
-  loop points, pitches and channel volumes. It checks that all voices are
-  still playing and queues the actual stereo mix.
+* **sas** alternates 16 looping mono PCM sources and 16 looping VAG
+  sources with independent pitches and channel volumes. It checks that
+  all voices are still playing and queues the actual stereo mix. Use
+  `"$lab/loads/build.sh" pcm-loads --pcm` to reproduce the previous
+  32-PCM input. Use a separate control directory for each input set.
 * **calls** makes 2,048 indirect calls per picture across 256 short functions
   in changing order. Every target queries the kernel for thread ID or
   priority. Its result contributes to RAM, pixels and samples.

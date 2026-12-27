@@ -32,8 +32,8 @@ if sys.argv[1] == "--recompile":
 PY
     exit 0
 fi
-if [[ $# != 1 ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile]" >&2
+if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--pcm]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"
@@ -49,7 +49,21 @@ sed -e '/^#include <pspuser.h>/a #include "probe.h"' \
     }' \
     "$sample" > skin.c
 for load in integer vector skin draws textures sas calls geometry vag atrac; do
-    if [[ $load != skin ]]; then cp "$here/load.c" "$load.c"; fi
+    if [[ $load == sas && ${2:-} != --pcm ]]; then
+        { echo '#define MIXED_SAS 1'; cat "$here/load.c"; } >sas.c
+    elif [[ $load != skin ]]; then
+        cp "$here/load.c" "$load.c"
+    fi
     make TARGET="$load" MODE="${load^^}" "$load.elf"
 done
 test "$(psp-nm calls.elf | grep -Ec ' t fn[0-9a-f]{2}$')" = 256
+# Check the imports that the activity test associates with each ELF.
+for load in sas vag; do
+    psp-nm "$load.elf" | awk -v load="$load" -v mode="${2:-}" '
+        $NF == "__sceSasSetVoice" { vag++ }
+        $NF == "__sceSasSetVoicePCM" { pcm++ }
+        END {
+            if (vag + 0 != (load == "vag" || mode != "--pcm")) exit 1
+            if (pcm + 0 != (load == "sas")) exit 1
+        }'
+done
