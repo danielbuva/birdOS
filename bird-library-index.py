@@ -344,6 +344,8 @@ class SecondCard:
     """What is attached now. Its folders are read again each time: Windows
     leaves a folder's time alone when a file is copied into it on such a card."""
 
+    PAIR_VERSION = 2
+
     def __init__(self, source: pathlib.Path | None, state: dict, gate, started_ns: int) -> None:
         self.id, self.roots = None, []
         try:
@@ -361,9 +363,9 @@ class SecondCard:
         self.gate = gate
         # Keep comparisons until one of the files changes.
         self.compared = old.get("compared", {})
-        # Older indexes recorded nothing for a pair they could not read.
-        # Even an empty comparison table may need one more pass.
-        if not isinstance(self.compared, dict) or (self.id and not old.get("track_marks")):
+        # Older indexes could omit an unreadable pair or check only
+        # one of several copies. Even an empty table may need one pass.
+        if not isinstance(self.compared, dict) or (self.id and old.get("pair_version") != self.PAIR_VERSION):
             self.compared, self.same_id = {}, False
         self.twins: dict[str, list] = {}
         self.stale: set[str] | None = None
@@ -392,7 +394,7 @@ class SecondCard:
 
     def state(self) -> dict | None:
         return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted, "said": self.said,
-                            "compared": self.twins, "track_marks": True}
+                            "compared": self.twins, "pair_version": self.PAIR_VERSION}
 
     def sum_up(self) -> None:
         """What the row in Settings > System > Storage says."""
@@ -469,6 +471,30 @@ class SecondCard:
                     return False
         return True
 
+    def named_copies(self, mine: list[pathlib.Path], theirs: pathlib.Path, size: int) -> tuple[list, bool]:
+        """One equal file proves a match. A difference needs every copy."""
+        checked = []
+        failed = sample = None
+        for i, path in enumerate(mine):
+            if i and i % 256 == 0:
+                self.gate.wait()
+            try:
+                status = os.stat(path)
+                checked.append((path, status))
+                if status.st_size != size:
+                    continue
+                local = fingerprint(path)
+            except OSError as error:
+                failed = error
+                continue
+            if sample is None:
+                sample = fingerprint(theirs)
+            if local == sample:
+                return [(path, status)], True
+        if failed:
+            raise failed
+        return checked, False
+
     def same_game(self, key: str, first: pathlib.Path, other: pathlib.Path,
                   mine: pathlib.Path | list[pathlib.Path], theirs: pathlib.Path) -> bool:
         group = isinstance(mine, list)
@@ -480,7 +506,9 @@ class SecondCard:
                 current = key not in self.stale
             if current:
                 # Another folder can now supply a copy under the same name.
-                if group:
+                if group and old[2]:
+                    current = (first / old[0][0][0]) in mine
+                elif group:
                     current = len(old[0]) == len(mine) and all(
                         m[0] == p.relative_to(first).as_posix() for m, p in zip(old[0], mine))
                 else:
@@ -492,18 +520,14 @@ class SecondCard:
         # An interrupted read must leave the pair due for another check.
         self.twins[key] = []
         b = os.stat(theirs)
-        left, right = [], [(theirs, b)]
-        sample = None
-        same = False
-        for i, path in enumerate(mine if group else (mine,)):
-            if i and i % 256 == 0:
-                self.gate.wait()
-            a = os.stat(path)
-            left.append((path, a))
-            if not same and a.st_size == b.st_size:
-                if sample is None:
-                    sample = fingerprint(theirs, tracks=right)
-                same = fingerprint(path, tracks=left) == sample
+        right = [(theirs, b)]
+        if group:
+            left, same = self.named_copies(mine, theirs, b.st_size)
+        else:
+            a = os.stat(mine)
+            left = [(mine, a)]
+            same = (a.st_size == b.st_size and
+                    fingerprint(mine, tracks=left) == fingerprint(theirs, tracks=right))
         self.twins[key] = [self.marks(first, left), self.marks(other, right), same]
         return same
 
@@ -577,7 +601,11 @@ class SecondCard:
                         if self.same_game(pair, first_root, top, first[name], path):
                             if root == "ROMS":
                                 self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
-                                self.addressed.append((directory, path, first[name], inside))
+                                mine = first[name]
+                                if by_name:     # several games of the name: the one that matched
+                                    matched = self.twins[pair][0]
+                                    mine = first_root / matched[0][0] if matched else mine[0]
+                                self.addressed.append((directory, path, mine, inside))
                             continue
                         if by_name:
                             self.unlisted.append(f"{label}/{rest} (another game on the first card has its name)")
