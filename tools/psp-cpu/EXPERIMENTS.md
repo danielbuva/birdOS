@@ -70,22 +70,28 @@ version](#interaction-between-transform-changes) used 61,906,864
 with lighting on. Its function in the AArch64 object occupied 5,376
 bytes, compared to 5,392 for the control and 5,512 for the first version.
 
-These earlier **instrumented** runs show why the geometry load alone
-did not expose the lit case.
+These **instrumented** runs include the early version to show why the
+geometry load alone did not expose the lit case. Each row changes a
+single option.
 
 | Load and build | Software instructions | Software memory | Total instructions | CPU ms on 1 | CPU ms on 2–16 |
 |---|---:|---:|---:|---:|---:|
 | geometry off | 551,981 / 8,172,435 | 217,185 / 3,214,575 | 4,993,310 / 19,285,560 | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
 | geometry first version | 460,990 / 6,809,730 | 179,739 / 2,654,325 | 4,902,319 / 17,923,867 | 255.14 / 287.55 | 39.15 / 134.25 (#3) |
+| geometry normals | 458,138 / 6,768,390 | 178,329 / 2,633,895 | 4,899,491 / 17,882,089 | 312.10 / 368.08 | 32.97 / 90.84 (#2) |
+| geometry colors | 542,930 / 8,038,830 | 217,185 / 3,214,575 | 4,984,211 / 19,151,034 | 314.54 / 396.02 | 46.79 / 137.21 (#2) |
 | draws off | 70,347 / 1,125,349 | 35,906 / 574,430 | 5,679,198 / 51,042,329 | 166.90 / 180.88 | 19.53 / 50.77 (#2) |
 | draws first version | 67,782 / 1,084,314 | 34,880 / 558,016 | 5,676,633 / 50,995,518 | 274.91 / 358.66 | 31.28 / 101.33 (#12) |
 
 Just skipping the normal calculation in an earlier build left two extra
 memory instructions per through draw. That raised the later software
 memory count on draws to 590,844. Reusing the flags removed this cost.
-The worst measured geometry picture after startup was slower on the host
-even though the work count fell. Measure the distribution of actual
-lighting and normal use before estimating a device benefit.
+The revised normal patch saved 1,404,045 instructions in the transform
+over pictures 2–16. The whole thread's later peak dropped from 2,355,897
+to 2,262,381 instructions. Both peaks occurred on picture 2. The worst
+host CPU sample on geometry was slower even though the work count fell.
+Measure the distribution of actual lighting and normal use before
+estimating a device benefit.
 
 ### View and projection
 
