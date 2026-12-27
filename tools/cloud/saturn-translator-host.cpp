@@ -134,6 +134,20 @@ static void jump()
 	}
 }
 static void branch(int kind, u16 o) { branches[branches_n++] = { at, kind }; op(o); }
+// A loop that waits for a byte, in RAM or at a device
+static void wait_for_byte()
+{
+	static const u16 list[] = { 0xc800, 0xc800, 0x2008, 0x8800, 0x600c, 0xc900, 0x4000, 0x4024, 0xe100, 0x0009, 0x3000 };
+	const int r = 1 + rnd(14), n = 1 + rnd(3);
+	load(r, false);
+	op(0x8400 | r << 4 | rnd(16));
+	for (int k = 0; k < n; k++)
+	{
+		const u16 o = list[rnd(sizeof(list) / sizeof(*list))];
+		op((o >> 12) >= 8 ? o | rnd(256) : o);
+	}
+	op(0x8900 | rnd(2) << 9 | (0x100 - n - 3));
+}
 static void piece()
 {
 	const u32 k = rnd(100);
@@ -149,7 +163,8 @@ static void piece()
 	else if (k < 93) { branch(1, 0xa000); op(any_instruction()); }                                      // bra
 	else if (k < 94) { branch(1, 0xb000); op(any_instruction()); }                                      // bsr
 	else if (k < 95) { branch(2, 0xe000 | r << 8); op((rnd(2) ? 0x0003 : 0x0023) | r << 8); op(any_instruction()); } // bsrf, braf
-	else if (k < 98) jump();
+	else if (k < 97) jump();
+	else if (k < 98) wait_for_byte();
 	else if (sleeps && rnd(3) == 0) op(0x001b);
 	else op((rnd(2) ? 0x401e : 0x4017) | rnd(16) << 8);                                                 // ldc gbr
 }
@@ -247,9 +262,8 @@ int main(int argc, char **argv)
 			for (int k = 0; k < 16; k++) note(t->GenReg[k]);
 			for (int k = 0; k < 3; k++) note(t->CtrlReg[k]);
 			for (int k = 0; k < 4; k++) note(t->SysReg[k]);
-			note(cpu[i]->cycles);
-			note(*SH2DynCyclesAhead(cpu[i]));
 			const u32 pc = t->SysReg[3];
+			if (!(pc & 1)) { note(cpu[i]->cycles); note(*SH2DynCyclesAhead(cpu[i])); }     // odd: see below
 			if (s >= trace)
 			{
 				printf("%d.%d from %08x for %u: pc %08x sr %x gbr %x vbr %x mach %x macl %x pr %x cycles %u ahead %u sum %016llx\n  ", s, i, from, n, pc,

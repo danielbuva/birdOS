@@ -11,12 +11,12 @@ recipe_patch() {
     patch "$@" <"$file"
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
-# The faster Saturn (docs/SATURN.md): nuubOS's three patches, ours for the waiting loops, the translator, tiles and sprites,
-# then twelve smaller ones. They were compared with the old emulator as one set, so they go on together, in this order.
+# The faster Saturn (docs/SATURN.md): nuubOS's three patches, our translator, tiles and sprites,
+# twelve smaller ones and the waiting loops. They were compared with the old emulator as one set, so they go on together, in this order.
 # Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
 saturn_fast=0
-saturn_changes="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle wait-loop sh2 draw \
-    scroll slots dsp-run effects musashi-bus scu-rest transfer decode block-bases high read map01"
+saturn_changes="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle sh2 draw \
+    scroll slots dsp-run effects musashi-bus scu-rest transfer decode block-bases high read map01 wait-loop"
 # Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
 # Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
 # (docs/HANDHELD_CHECKS.md, "N64 repairs, one at a time"). Any mix applies (tools/cloud/check-n64-switches.py).

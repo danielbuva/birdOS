@@ -260,7 +260,8 @@ with tempfile.TemporaryDirectory() as tmp:
     off = cores.read_text()
     assert off.count("\nsaturn_fast=0\n") == 1
     changes = re.search(r'^saturn_changes="([^"]*)"$', off, re.M)[1].replace("\\\n", " ").split()
-    assert changes[:6] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "wait-loop", "sh2", "draw"]
+    assert changes[:5] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "sh2", "draw"]
+    assert changes[-1] == "wait-loop"
     last = state
     for name in changes:
         following = last.replace("stage=", f"stage={name}+")

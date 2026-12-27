@@ -59,7 +59,7 @@ vecx	1	-	7b063bb25a9f5f6c2d53db30714fb3c9d421412f277bd82d5d9cbbe5eba2f239
 vice_x64	1	vice-load.patch	aedc771c8c8a64e4882418a22f8c5a1583352f08698dad46209e3112075e1f69
 vircon32	1	-	b0b70b7178c8d2fa919a7dffed0b0827b4163b35ae924fc3d10bb8f58e608d28
 wasm4	1	-	88e9d8fa70770b34105421ad1090f8ecf2fd63e7039f260ae7400ebe0d3a6ceb
-yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-nuub-atlas.patch,saturn-nuub-dirty-bitmap.patch,saturn-nuub-scsp-idle.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch,saturn-scroll.patch,saturn-slots.patch,saturn-dsp-run.patch,saturn-effects.patch,saturn-musashi-bus.patch,saturn-scu-rest.patch,saturn-transfer.patch,saturn-decode.patch,saturn-block-bases.patch,saturn-high.patch,saturn-read.patch,saturn-map01.patch	c01cf3e921efa34746ce9a6aba992d56ef1a6213ca4fb869328663a2d1fdf7f8
+yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-nuub-atlas.patch,saturn-nuub-dirty-bitmap.patch,saturn-nuub-scsp-idle.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch,saturn-scroll.patch,saturn-slots.patch,saturn-dsp-run.patch,saturn-effects.patch,saturn-musashi-bus.patch,saturn-scu-rest.patch,saturn-transfer.patch,saturn-decode.patch,saturn-block-bases.patch,saturn-high.patch,saturn-read.patch,saturn-map01.patch	87df80234fab4b018ce1c95ae7215241e1f75f06ca7312827d3a567f9640d0be
 quasi88	1	-	703b67f2ef22b2b87d7c4eb72e45d9e09584b498ec80102eca11ee5292059429
 x1	1	-	e017119e09245e468f1bc4f7230cca41ccacbbbc22ee78c523083789b8c2cea1
 np2kai	1	np2kai-adpcm.patch,np2kai-pad-state.patch	e803df3b72770b0258f980e2a8644bd482e59fdaa8a9512c50eebb6462ce091c
