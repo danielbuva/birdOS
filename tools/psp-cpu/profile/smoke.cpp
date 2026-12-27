@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "probe.h"
+#include <cstring>
 
 // Two stand-ins for the main and Media Engine JITs. Each range has four
 // entry points eight bytes apart, with one load and one return at each.
@@ -19,7 +20,19 @@ static void visit(long base) {
         reinterpret_cast<void (*)()>(base + n)();
 }
 
-int main() {
+static unsigned char source[128], dest[128];
+
+int main(int argc, char **) {
+    if (argc == 2) {
+        for (int i = 1; i <= 16; ++i) {
+            birdMark(2, i);
+            std::memcpy(dest, source, 64 + i);
+            std::memmove(dest + 1, dest, 32 + i);
+            birdMark(2, 0);
+            std::memcpy(dest, source, 100);
+        }
+        return 0;
+    }
     publish((long)firstRange);
     publish((long)secondRange);
     birdMark(2, 1);

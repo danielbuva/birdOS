@@ -49,6 +49,7 @@ reached 2,078 HLE dispatches per picture, including 2,048 explicit
 thread queries. SAS ran one mix with 32 voices. Textures made 256
 texture applications and 257 palette calls. See the [work by area,
 memory counts, wall times and repeated profiles](COUNTS.md).
+An independent [copy trace](COPIES.md) breaks down calls into libc.
 
 ### Exactness
 
@@ -210,7 +211,7 @@ python3 -B "$lab/test.py"
 python3 -B "$lab/upstream.py" base build instrumented --control unmodified
 ```
 
-Use QEMU 10 Linux user mode with plugin support, the matching
+Use QEMU 10 Linux user mode with plugin support, AArch64 binutils, the matching
 `include/qemu/qemu-plugin.h`, host C compiler, glib development headers
 and pkg-config. Check that `qemu-aarch64 -help` lists `-plugin`.
 Set `QEMU_LD_PREFIX` to the AArch64 sysroot. Put that QEMU on PATH.
@@ -219,8 +220,8 @@ sysroot. Set the vendor and driver paths to those of the target if necessary.
 The smoke test compiles with `aarch64-linux-gnu-g++` (or `CXX`) and must
 count four outer and three inner instructions. It also checks two JIT
 address ranges with four instructions and two loads per category across
-both ranges. The test does not require
-hardware performance counters.
+both ranges. Its copy test checks 32 varying sizes over 16 pictures
+and excludes calls between them. No hardware performance counters are needed.
 
 ```sh
 "$lab/profile/build.sh" /path/to/qemu/include/qemu
@@ -233,6 +234,8 @@ run_psp_loads --out software --graphics software
 run_psp_loads --out repeat --control control --check-only
 python3 -B "$lab/report.py" control
 python3 -B "$lab/report.py" control --summary
+python3 -B "$lab/copy_report.py" --binary build/PPSSPPHeadless --plugin copies.so \
+    --loads loads --control control --out copies
 ```
 
 Both runners append [bird.ini](bird.ini) after the headless defaults.
@@ -280,6 +283,16 @@ is recorded as `through`, `simple` (rectangles, lines, points), `flat`
 every picture recorded 71 bounding-box checks and 44 submissions.
 Of 22 software transforms, 21 were flat and one was through-mode.
 No clip or depth decision is changed by these counters.
+
+To compare the ARM64 bounding-box calculations before reduction, run
+`"$lab/profile/compare-bounds.sh" control-build candidate-build` from the
+directory containing `scan.so`. This needs unstripped test executables.
+For this release, `BoundingBoxFast` calls the vectorized scan 50,007 times.
+The plugin takes the accumulator address from X0 and reads ten vectors
+at each return, before the cull test can hide a difference. The script
+compares all 8,001,120 bytes. It also counts instructions in the scan
+function itself. This test assumes the pinned AArch64 calling convention,
+layout and non-inlined functions. Missing scans or incomplete output fail it.
 
 ### What is counted
 

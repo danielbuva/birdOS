@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from copy_report import read_sites, summarize
 from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -19,6 +20,23 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_copies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "calls.csv"
+            raw = "picture,site,function,calls,bytes,largest\n" + "".join(
+                f"{i},a0,memcpy,2,96,64\n{i},a4,memcpy,1,32,32\n" for i in FRAMES)
+            path.write_text(raw)
+            rows = read_sites(path)
+            symbols = dict(a0="draw", a4="draw")
+            for interval in INTERVALS:
+                n = len(interval)
+                self.assertEqual(summarize(rows, symbols, interval), [(("memcpy", "draw"), [3*n, 128*n, 64])])
+            for change in (raw.replace("96,64", "96,16"), raw.replace("a4", "a0"),
+                           raw.replace("a4", "a5"), raw.replace("memcpy", "other")):
+                path.write_text(change)
+                with self.assertRaises(ValueError):
+                    read_sites(path)
+
     def test_switches_default_off(self):
         enable = CONFIG.with_name("enable.sh")
         with tempfile.TemporaryDirectory() as folder:

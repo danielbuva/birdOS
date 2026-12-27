@@ -126,8 +126,10 @@ def check_activity(rows, name, graphics):
             require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
 
 
-def invoke(args, name, label, files, flags=(), plugin=None, **env):
+def invoke(args, name, label, files, flags=(), plugin=None, symbols=False, **env):
     prefix = [args.qemu, "-cpu", "cortex-a53"]
+    if symbols:
+        prefix.extend(["-d", "plugin", "-D", os.devnull])
     if plugin:
         prefix.extend(["-plugin", f"{args.plugin},out={plugin}"])
     output = args.out / (name + "-" + label + ".log")

@@ -5,9 +5,12 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
-    "$here/count.c" -o count.so
-"${CXX:-aarch64-linux-gnu-g++}" -mcpu=cortex-a53 -O2 "$here/smoke.cpp" -o smoke
+for name in count scan copies; do
+    cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
+        "$here/$name.c" -o "$name.so"
+done
+"${CXX:-aarch64-linux-gnu-g++}" -mcpu=cortex-a53 -O2 -fno-builtin-memcpy -fno-builtin-memmove \
+    "$here/smoke.cpp" -o smoke
 dir=$(mktemp -d "$PWD/smoke.XXXXXXXX")
 "$qemu" -cpu cortex-a53 -plugin "$PWD/count.so,out=$dir/counts.csv" ./smoke
 # The no-op markers themselves are excluded. The three nested instructions
@@ -24,3 +27,19 @@ awk -F, '{n[$5]+=$6; mem[$5]+=$7; entries[$5]+=$9}
             if (n[p] != 4 || mem[p] != 2) exit 1
         }
     }' "$dir/counts.csv"
+PYTHONPATH="$here/.." python3 -B - "$qemu" "$dir" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+from copy_report import locations, read_sites
+
+qemu, out = sys.argv[1], Path(sys.argv[2]) / "copies.csv"
+options = locations(Path("smoke"), "aarch64-linux-gnu-")
+subprocess.run([qemu, "-cpu", "cortex-a53", "-d", "plugin", "-D", "/dev/null",
+                "-plugin", f"{Path.cwd()}/copies.so,{options},out={out}", "./smoke", "copies"], check=True)
+observed = [(r["picture"], r["function"], r["calls"], r["bytes"]) for r in read_sites(out)]
+expected = [(i, kind, 1, base + i) for i in range(1, 17) for kind, base in (("memcpy", 64), ("memmove", 32))]
+if sorted(observed) != expected:
+    raise SystemExit("unexpected copy counts")
+print("32 in-frame copies matched")
+PY
