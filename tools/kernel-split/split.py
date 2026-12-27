@@ -82,9 +82,12 @@ def join(archive, late):
     return archive + bytes(-(len(archive) + HEAD) % PAGE) + late
 
 
-def halves(tgz, image, out):
+def halves(tgz, image, late, out):
     """The front for two cores. The late blocks stay in zstd: Linux unpacks them, and has no Brotli."""
     subprocess.run([sys.executable, '-B', PAIR, tgz, image, out], check=True)
+    kernel = bytearray(out.read_bytes())
+    struct.pack_into('<Q', kernel, 48, late)    # offline.py misses the late part by it
+    out.write_bytes(kernel)
 
 
 def main():
@@ -101,7 +104,7 @@ def main():
     front, late = split(linked)
     (out / 'Image').write_bytes(front)
     if tgz:
-        halves(tgz, out / 'Image', out / 'KERNEL')
+        halves(tgz, out / 'Image', len(late), out / 'KERNEL')
     else:
         (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
     late = named((out / 'KERNEL').read_bytes(), late)

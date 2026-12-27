@@ -10,7 +10,8 @@ struct pair_head {
 	u32 image, split;		/* bytes of the Image, and of its first half */
 	u32 packed[2];
 	u64 hash[2];			/* xxh64 of what is above and of each packed half */
-	u64 nothing[2];
+	u64 late;			/* bytes of a split kernel's other part behind the archive. For the tools */
+	u64 nothing;
 };
 _Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
 
