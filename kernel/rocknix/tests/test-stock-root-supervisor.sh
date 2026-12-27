@@ -404,7 +404,7 @@ run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
 rm "$BATTERY_EMPTY"
 printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
-# A card that takes nothing asks before a game until the person plays anyway,
+# A card that failed to store something asks before a game until the person plays anyway,
 # and never before a song. A question that can't be drawn stops nobody.
 ask_with() { printf '#!/bin/sh\nprintf "ask %%s\\n" "$2" >>%s\nexit %s\n' "$CALLS" "$1" >"$TMP/ask"; chmod +x "$TMP/ask"; : >"$CALLS"; }
 CARD_REFUSES=$TMP/card-refuses CARD_ASKED= GAME_NOTICE_PROGRAM=$TMP/ask
@@ -413,8 +413,8 @@ run_content "$REQUEST" >/dev/null || :
 ask_with 1
 run_content "$REQUEST" >/dev/null
 run_content "$REQUEST" >/dev/null
-[ "$(cat "$CALLS")" = "ask THIS CARD CAN'T SAVE
-ask THIS CARD CAN'T SAVE" ]
+[ "$(cat "$CALLS")" = "ask SAVES MAY BE LOST
+ask SAVES MAY BE LOST" ]
 printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :

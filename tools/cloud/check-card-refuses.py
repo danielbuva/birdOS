@@ -42,6 +42,7 @@ static int count(int fd)
     if (pread(fd, text, 15, 0) < 1) return -1;
     return atoi(text);
 }
+static void refused(void) { execl("/bird-crashlog", "bird-crashlog", "refused", (char *)NULL); _exit(9); }
 /* Is the reader woken by what the child does? Linux wakes it after the last try of a write. */
 static void step(const char *name, int fd, void (*what)(void))
 {
@@ -51,6 +52,8 @@ static void step(const char *name, int fd, void (*what)(void))
     struct pollfd wait = { .fd = fd, .events = POLLPRI };
     waitpid(child, &status, 0);
     int woken = poll(&wait, 1, 300);
+    if (woken && !fork()) refused(); /* as bird-init does */
+    if (woken) wait4(-1, &status, 0, NULL);
     printf("%s: %d refused, %s, mark %d, notice %d\n", name, count(fd) - before, woken ? "woken" : "asleep",
            !access("/run/bird/card-refuses", F_OK), !access("/run/bird/menu-notice", F_OK));
 }
@@ -84,7 +87,7 @@ int main(void)
 CASES = {
     # What the card does, and what each step has to find: refused writes or not, woken or not, mark and notice.
     "good": ({}, [(False, False), (False, False), (False, False)]),
-    "refuses later": ({"H700_CARD_REFUSES": "3500"}, [(False, False), (True, False), (True, False)]),
+    "refuses later": ({"H700_CARD_REFUSES": "3500"}, [(False, False), (True, True), (True, True)]),
     "refuses": ({"H700_CARD_REFUSES": "1"}, [(True, True), (True, True), (True, True)]),
     "drops": ({"H700_CARD_DROPS": "1"}, [(False, True), (False, True), (False, True)]),
 }

@@ -270,8 +270,11 @@ messages, saved places. On A the page tables of a running game tell what is miss
 
 At the end of its life a card can still be read but stores nothing more. Some cards say so at every write, others
 answer as if all were well and later give back what was there before. Until 2026-12-27 only the log knew: games ran, and
-no save was kept. Now the menu says "The card can't save anything" for ten seconds as soon as it is known, or when the game is
+no save was kept. Now the menu says "Card problem: saves may be lost" for ten seconds as soon as it is known, or when the game is
 left, and before the next game a screen asks once whether to play anyway. In no build yet.
+
+One refused write is enough. It can also be a single bad place while other saves still arrive, so no text says that nothing is saved.
+The advice is the same for both: copy the saves to a computer, then use a new card.
 
 | The card | Who notices | When |
 | --- | --- | --- |
@@ -282,6 +285,13 @@ left, and before the next game a screen asks once whether to play anyway. In no 
 - Both leave the mark `/run/bird/card-refuses` ([bird-refuses.h](../tools/system/bird-refuses.h)) and
   tell the menu once a start. `supervisor.sh` asks before the next game; after "Play anyway" not again until the next start.
 - A full card is no such card, and neither is one that was pulled out.
+- **Neither is a damaged file system.** After pulled power Linux may find one, on BIRD for example, and make the partition read-only. Programs
+  then get the same errors, EROFS and EIO, from a healthy card, and the next start checks and repairs BIRD. So an error in a program says
+  nothing here. Only what the card itself refused is counted, and only what it gives back wrong.
+- **The second card is not watched.** Nothing a person would lose is only there: games run from it [read-only](SECOND_CARD.md), and all saves
+  are on the first card. The one program that writes on it is the [backup app](../apps/backup/README.md). It reads each file back from
+  the card before the file takes its name. On a card that refuses or drops writes the older copy there stays as it was, the app lists the
+  save under "Didn't work", and the save on the first card is not touched. A backup in the background after a game notes it in its log only.
 - **Known limit:** a card that begins to drop writes in the middle of a session, without a word, is found at the next start.
 - With `late_super=0` a card that refuses from the first write on stops the start before the menu can say anything: `/storage`
   can't be opened, a line says that switching off and on should help, and the handheld goes off after 30 seconds. With

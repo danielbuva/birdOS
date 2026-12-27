@@ -283,8 +283,9 @@ if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; ex
 cmp "$tmp/note" "$log/session.txt"
 echo "ok - a damaged note is replaced and an unreported one stays"
 
-# The card refuses, takes nothing without a word, or is full. The first two are said once a start,
-# in the menu and before the next game (bird-refuses.h). The note of a healthy card reads back.
+# A card that takes nothing without a word is said once a start, in the menu and before the next
+# game (bird-refuses.h). The note of a healthy card reads back. An error says nothing here: the
+# card may be full or its file system damaged, and a write it refused is counted by the kernel.
 cat >"$tmp/card.h" <<'EOF'
 #define _GNU_SOURCE
 #include <errno.h>
@@ -293,7 +294,11 @@ cat >"$tmp/card.h" <<'EOF'
 #include <string.h>
 #include <unistd.h>
 static int is(const char *how) { return !strcmp(getenv("CARD") ? getenv("CARD") : "", how); }
-static int bad_fsync(int fd) { errno = is("full") ? ENOSPC : EIO; return is("full") || is("error") ? -1 : fsync(fd); }
+static int bad_fsync(int fd)
+{
+    errno = is("full") ? ENOSPC : is("read-only") ? EROFS : EIO;
+    return is("full") || is("read-only") || is("error") ? -1 : fsync(fd);
+}
 static ssize_t old_data(int fd, void *to, size_t size, off_t at)
 {
     ssize_t n = pread(fd, to, size, at);
@@ -309,7 +314,7 @@ EOF
     -DCARD_REFUSES="\"$tmp/refuses\"" -o "$tmp/badcard" "$here/tools/system/bird-crashlog.c"
 NOTICE=$tmp/notice REFUSES=$tmp/refuses
 export CARD
-for CARD in good full error silent; do
+for CARD in good full read-only error silent; do
     for before in "" "running 11111111-2222-3333-4444-555555555555 v0"; do
         fresh
         mkdir -p "$log"
@@ -317,8 +322,8 @@ for CARD in good full error silent; do
         rm -f "$NOTICE" "$REFUSES"
         "$tmp/badcard" "$root" >/dev/null 2>"$tmp/err" || [ "$CARD" != good ]
         case $CARD in
-            good|full) [ ! -e "$NOTICE" ] && [ ! -e "$REFUSES" ] || { echo "$CARD: a notice" >&2; exit 1; } ;;
-            *) [ "$(cat "$NOTICE")" = "warning 10000 nothing-saved" ] && [ -e "$REFUSES" ] || { echo "$CARD: no notice" >&2; exit 1; }
+            good|full|read-only|error) [ ! -e "$NOTICE" ] && [ ! -e "$REFUSES" ] || { echo "$CARD: a notice" >&2; exit 1; } ;;
+            *) [ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ] && [ -e "$REFUSES" ] || { echo "$CARD: no notice" >&2; exit 1; }
                 rm "$NOTICE"
                 "$tmp/badcard" refused
                 [ ! -e "$NOTICE" ] ;;
@@ -327,5 +332,5 @@ for CARD in good full error silent; do
 done
 rm "$REFUSES"
 "$tmp/badcard" refused
-[ "$(cat "$NOTICE")" = "warning 10000 nothing-saved" ]
-echo "ok - a card that refuses or drops what is written is said once"
+[ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ]
+echo "ok - a card that drops what is written is said once, and an error is no such card"

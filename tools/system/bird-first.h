@@ -61,7 +61,7 @@ static const char *const first_shells[] = {
     BIRD_RUN "/netplay", FIRST_STATE "/link-resume", FIRST_STATE "/link-bt-was-off", FIRST_PSP,
     /* No game on an empty battery (battery_may_start). */
     BIRD_RUN "/battery-empty",
-    /* A card that takes nothing: the person is told first (card_may_start). */
+    /* A card that failed to store something: the person is told first (card_may_start). */
     BIRD_RUN "/card-refuses",
 };
 

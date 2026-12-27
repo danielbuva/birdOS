@@ -1169,6 +1169,6 @@ A CHOOSE CONSOLE   B BACK	A 选择主机   B 返回
 WHICH CONSOLE IS %.20s?	%.20s 是哪种主机?
 COULD NOT SAVE	无法保存
 Hello there!	欢迎！
-THIS CARD CAN'T SAVE	此卡无法保存
-You can play, but nothing will be saved. Copy your saves to a computer, then use a new card.	可以玩游戏，但不会保存任何内容。请把存档复制到电脑，然后换一张新卡。
+SAVES MAY BE LOST	存档可能丢失
+The card failed to save something. Copy your saves to a computer, then use a new card.	有数据未能保存到存储卡。请把存档复制到电脑，然后换一张新卡。
 PLAY ANYWAY	仍然开始

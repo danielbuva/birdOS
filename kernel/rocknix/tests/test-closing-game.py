@@ -207,7 +207,7 @@ def check(tmp, look):
     assert save["at"]("one") == save["at"]("two") != save["at"]("one-over") == save["at"]("two-over") == told["at"]("over")
     shut = go("shut", "600 .\n400 .\n100 N warning 1000 save-not-on-card\n1500 p dark\n100 W\n700 p light\n", closing=None, asleep=True)
     assert shut["at"]("dark") == save["at"]("one-over") and shut["at"]("light") == save["at"]("one")
-    refuses = go("refuses", "600 .\n400 .\n100 N warning 1000 nothing-saved\n700 p {0}\n1200 p {0}-over\n".format("card"), closing=None)
+    refuses = go("refuses", "600 .\n400 .\n100 N warning 1000 saves-may-be-lost\n700 p {0}\n1200 p {0}-over\n".format("card"), closing=None)
     assert save["at"]("one") != refuses["at"]("card") != refuses["at"]("card-over") == save["at"]("one-over")
     # Settings > System > Notifications, off: nothing is said, but for a save that isn't on the card.
     silent = go("silent", said, closing=None, notifications="off")

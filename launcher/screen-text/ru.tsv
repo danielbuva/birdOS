@@ -1169,6 +1169,6 @@ A CHOOSE CONSOLE   B BACK	A ВЫБРАТЬ КОНСОЛЬ   B НАЗАД
 WHICH CONSOLE IS %.20s?	КАКАЯ КОНСОЛЬ У %.20s?
 COULD NOT SAVE	НЕ УДАЛОСЬ СОХРАНИТЬ
 Hello there!	ДОБРО ПОЖАЛОВАТЬ!
-THIS CARD CAN'T SAVE	КАРТА НЕ СОХРАНЯЕТ
-You can play, but nothing will be saved. Copy your saves to a computer, then use a new card.	ИГРАТЬ МОЖНО, НО НИЧЕГО НЕ СОХРАНИТСЯ. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР, ЗАТЕМ ВСТАВЬТЕ НОВУЮ КАРТУ.
+SAVES MAY BE LOST	СОХРАНЕНИЯ МОГУТ ПРОПАСТЬ
+The card failed to save something. Copy your saves to a computer, then use a new card.	КАРТА ЧТО-ТО НЕ СОХРАНИЛА. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР, ЗАТЕМ ВСТАВЬТЕ НОВУЮ КАРТУ.
 PLAY ANYWAY	ВСЕ РАВНО ИГРАТЬ

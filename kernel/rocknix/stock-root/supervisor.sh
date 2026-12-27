@@ -483,15 +483,15 @@ battery_may_start() {
 	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
 	return 1
 }
-# The card no longer takes what is written to it (tools/system/bird-refuses.h).
+# The card did not store something it was given (tools/system/bird-refuses.h).
 # Asked until the answer is to play, then not again in this start. Without an
 # answer, such as from a kit that can't draw, the game starts.
 CARD_ASKED=
 card_may_start() {
 	case "$1" in [1-5]|--portmaster) ;; *) return 0 ;; esac
 	[ -z "$CARD_ASKED" ] || return 0
-	"$GAME_NOTICE_PROGRAM" confirm "THIS CARD CAN'T SAVE" \
-		'You can play, but nothing will be saved. Copy your saves to a computer, then use a new card.' \
+	"$GAME_NOTICE_PROGRAM" confirm "SAVES MAY BE LOST" \
+		'The card failed to save something. Copy your saves to a computer, then use a new card.' \
 		'PLAY ANYWAY' 'BACK' >/dev/null || [ "$?" -ne 1 ] || return 1
 	CARD_ASKED=1
 }

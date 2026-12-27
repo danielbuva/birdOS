@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The SD card no longer takes what is written to it (docs/SD_CARD.md, "A card that refuses
- * writes"). Said once a start: a line in the menu now, or when the game is left, and the
+/* The SD card did not store something it was given (docs/SD_CARD.md, "A card that refuses
+ * writes"): it is worn out, or has one bad place. In both cases saves may be lost. Said once a start: a line in the menu now, or when the game is left, and the
  * mark, which is in memory, lets supervisor.sh say more before the next game. */
 #pragma once
 #include <errno.h>
@@ -22,5 +22,5 @@ static int card_refuses(void)
     if (fd < 0)
         return errno == EEXIST ? 0 : -1;
     close(fd);
-    return bird_notice("warning", 10000, "nothing-saved");
+    return bird_notice("warning", 10000, "saves-may-be-lost");
 }
