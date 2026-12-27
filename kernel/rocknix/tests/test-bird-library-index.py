@@ -983,6 +983,28 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(first, again)
         self.assertIsNot(first[0], again[0])
 
+    def test_sparse_second_card_keeps_only_possible_matches(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        other = self.card.parent / "other"
+        for prefix, suffix in (("ROMS/GBA", "gba"), ("MEDIA/LISTEN", "mp3")):
+            for i in range(200):
+                touch(self.card / prefix / f"Set/Item {i}.{suffix}")
+            folder = other / ("GBA" if suffix == "gba" else "Music")
+            touch(folder / f"Set/item 192.{suffix}")
+            touch(folder / f"Extra.{suffix}")
+        gate = INDEX.ContentGate(None)
+        scan = INDEX.Scanner({}, gate, time.time_ns())
+        card = pathlib.Path(self.second_card(other).split("=", 1)[1])
+        second = INDEX.SecondCard(card, {}, gate, time.time_ns())
+        with patch.object(second, "files", wraps=second.files) as merge:
+            model = INDEX.build_model(paths, *INDEX.scan_folders(paths, scan), second)
+        self.assertEqual(second.listed, 2)
+        self.assertEqual([len(call.args[3]) for call in merge.call_args_list], [1, 1])
+        catalog = CATALOG.render_binary(*model)
+        self.assertIn(b".sd2/gba/Extra.gba", catalog)
+        self.assertIn(b".sd2/music/Extra.mp3", catalog)
+        self.assertNotIn(b"item 192.", catalog)
+
     def test_build_overlap_with_both_sources(self) -> None:
         paths = INDEX.Paths(self.card, None)
         games = {s.directory: [] for s in CATALOG.SYSTEMS}

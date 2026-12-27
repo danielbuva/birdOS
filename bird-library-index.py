@@ -496,6 +496,18 @@ class SecondCard:
         name = unicodedata.normalize("NFC", name).casefold()
         return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
 
+    def overlap_keys(self, root, directory, first, shown, by_name=False) -> set[str] | None:
+        """If the other card has fewer files here, keep just its possible
+        matches. Otherwise the first card already has the shorter list."""
+        other = [(top, files) for r, d, _, top, files in self.found if (r, d) == (root, directory)]
+        local = [first, *(files for _, files in shown)]
+        if not all(isinstance(files, ScannedFiles) for files in local) or not all(
+                isinstance(files, ScannedFiles) for _, files in other):
+            return None  # An ordinary iterator can be read only once.
+        if sum(files.count for _, files in other) >= sum(files.count for files in local):
+            return None
+        return {self.key(rest, by_name) for top, files in other for _, rest in relative_files(files, top)}
+
     def files(self, root: str, directory: str, first_root: pathlib.Path,
               first: dict[str, pathlib.Path], by_name: bool = False):
         """(file, path inside the birdOS folder). A game that is on both cards
@@ -759,6 +771,10 @@ class ScannedFiles:
 
     def __init__(self, folders, gate: ContentGate) -> None:
         self.folders, self.gate = folders, gate
+
+    @property
+    def count(self) -> int:
+        return sum(len(names) for _, names in self.folders)
 
     def __iter__(self) -> Iterator[pathlib.Path]:
         for folder, names in self.folders:
@@ -1338,12 +1354,16 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         shown = aliases.get(("ROMS", directory), ())
         compare = ("ROMS", directory) in other
         by_name = directory in BY_NAME
+        if compare:
+            possible = second.overlap_keys("ROMS", directory, game_files[directory], shown, by_name)
         entries = []
         taken, names = {}, {}
         for path, rest in relative_files(game_files[directory], root):
             rest = CATALOG.composed(rest)
             if compare:
-                taken[second.key(rest, by_name)] = path
+                key = second.key(rest, by_name)
+                if possible is None or key in possible:
+                    taken[key] = path
             if shown:
                 names[rest.casefold()] = directory
             relative = f"{directory}/{rest}"
@@ -1363,7 +1383,9 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                     continue
                 names[folded] = name
                 if compare:
-                    taken[second.key(rest, by_name)] = path
+                    key = second.key(rest, by_name) if by_name else folded
+                    if possible is None or key in possible:
+                        taken[key] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 entries.append((CATALOG.display_name(path),
                                 CATALOG.checked_catalog_path(f"/storage/roms/{relative}",
@@ -1384,12 +1406,16 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         root = paths.media / directory
         shown = aliases.get(("MEDIA", directory), ())
         compare = ("MEDIA", directory) in other
+        if compare:
+            possible = second.overlap_keys("MEDIA", directory, media_files[directory], shown)
         grouped: dict[str, list] = {}
         taken, names = {}, {}
         for path, rest in relative_files(media_files[directory], root):
             rest = CATALOG.composed(rest)
             if compare:
-                taken[second.key(rest)] = path
+                key = rest.casefold()
+                if possible is None or key in possible:
+                    taken[key] = path
             if shown:
                 names[rest.casefold()] = directory
             category_name = CATALOG.display_name(pathlib.Path(rest.split("/", 1)[0])) if "/" in rest else "ALL"
@@ -1409,7 +1435,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                         twice_named[directory, path] = f"MEDIA/{name}/{rest} (also in MEDIA/{names[folded]})"
                     continue
                 names[folded] = name
-                if compare:
+                if compare and (possible is None or folded in possible):
                     taken[folded] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 grouped.setdefault(

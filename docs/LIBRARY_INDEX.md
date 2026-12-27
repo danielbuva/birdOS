@@ -144,7 +144,9 @@ A file that changed can still help identify a renamed favorite.
 When the catalog needs rebuilding, the indexer works out each folder's
 relative path once. It reuses the names it already read if it needs to
 look for a renamed game or try again with one card. It keeps names for
-comparison only for systems and media that have a second source.
+comparison only for systems and media that have a second source. When
+the second card has fewer files for a system, its names tell the indexer
+which paths to keep from the first card.
 
 The old cache saved directory reads but still sorted and encoded every title
 on each boot. Now the indexer compares the complete folder set, including
