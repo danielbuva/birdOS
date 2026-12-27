@@ -368,6 +368,7 @@ class SecondCard:
         if not isinstance(self.compared, dict) or (self.id and not old.get("track_marks")):
             self.compared, self.same_id = {}, False
         self.twins: dict[str, list] = {}
+        self.stale: set[str] | None = None
         self.unlisted: list[str] = old.get("unlisted", [])
         self.listed, self.said = 0, old.get("said")
         self.row = source and source.with_suffix(".txt")
@@ -470,10 +471,17 @@ class SecondCard:
     def same_game(self, key: str, first: pathlib.Path, other: pathlib.Path,
                   mine: pathlib.Path, theirs: pathlib.Path) -> bool:
         old = self.compared.get(key)
-        if old and self.current(old, first, other, theirs.relative_to(other).as_posix(),
-                                mine.relative_to(first).as_posix()):
-            self.twins[key] = old
-            return old[2]
+        if old:
+            name = mine.relative_to(first).as_posix()
+            if self.stale is None:
+                current = self.current(old, first, other, theirs.relative_to(other).as_posix(), name)
+            else:
+                # The folder lists matched and unchanged() already checked
+                # the files. Confirm the first card still supplies this path.
+                current = key not in self.stale and old[0][0][0] == name
+            if current:
+                self.twins[key] = old
+                return old[2]
         self.gate.wait()
         # An interrupted read must leave the pair due for another check.
         self.twins[key] = []
@@ -495,6 +503,9 @@ class SecondCard:
                 return False
         if self.compared:
             roots = {(root, directory, label): top for root, directory, label, top, _ in self.found}
+            # Finish the pass after a change. On a rebuild we can reuse
+            # the other pairs without asking the cards for their times again.
+            self.stale = set()
             for i, (key, pair) in enumerate(self.compared.items()):
                 if i % 256 == 0:
                     self.gate.wait()
@@ -502,7 +513,8 @@ class SecondCard:
                 top = roots.get(tuple(parts[:3]))
                 first = paths.roms if parts[0] == "ROMS" else paths.media
                 if len(parts) != 4 or top is None or not self.current(pair, first, top, parts[3]):
-                    return False
+                    self.stale.add(key)
+            return not self.stale
         return True
 
     @staticmethod

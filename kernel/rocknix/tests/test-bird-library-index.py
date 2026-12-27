@@ -352,7 +352,7 @@ class IndexerTests(unittest.TestCase):
         other = self.card.parent / "other"
         first = self.card / "ROMS"
         pairs = []
-        for system in ("GBA", "GB"):
+        for system in ("SNES", "GBA"):
             left = first / system / "Set/Twin.zip"
             right = other / system / "Set/twin.zip"
             for game in (left, right):
@@ -382,18 +382,24 @@ class IndexerTests(unittest.TestCase):
              patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")), \
              patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
             run_index(second, str(self.card))
+        self.assertCountEqual(checked, [file for pair in pairs for file in pair])
 
+        # GBA comes first in the catalog. Discovering a change in SNES
+        # should not check both GBA games a second time on the rebuild.
+        checked.clear()
         left, right = pairs[0]
         right.write_bytes(b"next")
         os.utime(right, (OLD + 20,) * 2)
         self.assertEqual(right.parent.stat().st_mtime_ns, left.parent.stat().st_mtime_ns)
-        with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+        with patch.object(os, "stat", counted), \
+             patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
             run_index(second, str(self.card))
         self.assertEqual(self.said(), "files 1")
-        self.assertCountEqual(checked, [file for pair in pairs for file in pair])
+        self.assertCountEqual([path for path in checked if path not in (left, right)], pairs[1])
+        self.assertLessEqual(len(checked), 6)
         self.assertCountEqual([call.args[0] for call in read.call_args_list], [left, right])
-        self.assertIn(b"GBA/.sd2/", self.catalog.read_bytes())
-        self.assertNotIn(b"GB/.sd2/", self.catalog.read_bytes())
+        self.assertIn(b"SNES/.sd2/", self.catalog.read_bytes())
+        self.assertNotIn(b"GBA/.sd2/", self.catalog.read_bytes())
 
         left.write_bytes(b"next")
         os.utime(left, (OLD + 40,) * 2)
