@@ -506,8 +506,7 @@ class SecondCard:
         for at_root, at_directory, label, top, files in self.found:
             if (at_root, at_directory) != (root, directory):
                 continue
-            for path in files:
-                rest = path.relative_to(top).as_posix()
+            for path, rest in relative_files(files, top):
                 name = self.key(rest, by_name)
                 inside = f".sd2/{label}/{rest}"
                 try:
@@ -755,6 +754,32 @@ class Patcher:
         CATALOG.write_atomic(self.table, text.encode("utf-8", "surrogateescape"))
 
 
+class ScannedFiles:
+    """Revisit the folder lists already in the cache without holding every Path."""
+
+    def __init__(self, folders, gate: ContentGate) -> None:
+        self.folders, self.gate = folders, gate
+
+    def __iter__(self) -> Iterator[pathlib.Path]:
+        for folder, names in self.folders:
+            self.gate.wait()
+            for name in names:
+                yield folder / name
+
+
+def relative_files(files, top: pathlib.Path) -> Iterator[tuple[pathlib.Path, str]]:
+    """A model can also be built from an ordinary list of paths."""
+    if isinstance(files, ScannedFiles):
+        for folder, names in files.folders:
+            files.gate.wait()
+            prefix = "" if folder == top else folder.relative_to(top).as_posix() + "/"
+            for name in names:
+                yield folder / name, prefix + name
+    else:
+        for path in files:
+            yield path, path.relative_to(top).as_posix()
+
+
 class Scanner:
     """Walk the canonical folders, re-listing only folders whose mtime moved."""
 
@@ -774,7 +799,7 @@ class Scanner:
         key: str,
         extensions: tuple[str, ...],
         recursive: bool,
-    ) -> Iterator[pathlib.Path]:
+    ) -> ScannedFiles:
         """Check every folder now, but construct file paths only on a rebuild."""
 
         found = []
@@ -814,18 +839,13 @@ class Scanner:
                 self.listed += 1
             trusted = mtime if self.started_ns - mtime > RACY_MTIME_NS else None
             self.new[directory_key] = [trusted, subdirectories, files]
-            found.append((directory, files))
+            if files:
+                found.append((directory, files))
             if recursive:
                 for name in subdirectories:
                     pending.append((directory / name, f"{directory_key}/{name}"))
 
-        def paths() -> Iterator[pathlib.Path]:
-            for folder, names in found:
-                self.gate.wait()
-                for name in names:
-                    yield folder / name
-
-        return paths()
+        return ScannedFiles(found, self.gate)
 
     def same_files(self) -> bool:
         """Compare the folders and their names without their timestamps."""
@@ -1320,8 +1340,8 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         by_name = directory in BY_NAME
         entries = []
         taken, names = {}, {}
-        for path in game_files[directory]:
-            rest = CATALOG.composed(path.relative_to(root).as_posix())
+        for path, rest in relative_files(game_files[directory], root):
+            rest = CATALOG.composed(rest)
             if compare:
                 taken[second.key(rest, by_name)] = path
             if shown:
@@ -1335,8 +1355,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         # the two would share their saves.
         for name, files in shown:
             top = paths.roms / name
-            for path in files:
-                rest = path.relative_to(top).as_posix()
+            for path, rest in relative_files(files, top):
                 folded = CATALOG.composed(rest).casefold()
                 if folded in names:
                     if twice_named is not None:
@@ -1367,18 +1386,13 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         compare = ("MEDIA", directory) in other
         grouped: dict[str, list] = {}
         taken, names = {}, {}
-        for path in media_files[directory]:
-            relative_to_kind = path.relative_to(root)
-            rest = CATALOG.composed(relative_to_kind.as_posix())
+        for path, rest in relative_files(media_files[directory], root):
+            rest = CATALOG.composed(rest)
             if compare:
                 taken[second.key(rest)] = path
             if shown:
                 names[rest.casefold()] = directory
-            category_name = (
-                CATALOG.display_name(pathlib.Path(relative_to_kind.parts[0]))
-                if len(relative_to_kind.parts) > 1
-                else "ALL"
-            )
+            category_name = CATALOG.display_name(pathlib.Path(rest.split("/", 1)[0])) if "/" in rest else "ALL"
             relative = f"{directory}/{rest}"
             catalog_path = CATALOG.checked_catalog_path(
                 f"/storage/media/{relative}", f"media entry {relative!r}"
@@ -1388,9 +1402,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
             )
         for name, files in shown:
             top = paths.media / name
-            for path in files:
-                inside = path.relative_to(top)
-                rest = inside.as_posix()
+            for path, rest in relative_files(files, top):
                 folded = CATALOG.composed(rest).casefold()
                 if folded in names:
                     if twice_named is not None:
@@ -1401,7 +1413,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                     taken[folded] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 grouped.setdefault(
-                    CATALOG.display_name(pathlib.Path(inside.parts[0])) if len(inside.parts) > 1 else "ALL", []
+                    CATALOG.display_name(pathlib.Path(rest.split("/", 1)[0])) if "/" in rest else "ALL", []
                 ).append(CATALOG.MediaEntry(
                     CATALOG.display_name(path),
                     CATALOG.checked_catalog_path(f"/storage/media/{relative}", f"media entry {relative!r}"),
@@ -1982,15 +1994,13 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         new_id, system_count, games, media = previous
         changed = False
     else:
-        # Twice only when both cards together are more than a list can hold.
-        first = [{name: list(found) for name, found in part.items()} for part in sources]
-        as_files = {key: list(found) for key, found in as_sources.items()}
-        # Renamed files are looked for under every name a folder has.
-        files = [{**part, **{key: found for key, found in as_files.items() if key[0] == root}}
-                 for root, part in zip(("ROMS", "MEDIA"), first)]
+        # The same names can supply the model, a retry with only one card
+        # and a rename search, without keeping a separate path for each game.
+        files = [{**part, **{key: found for key, found in as_sources.items() if key[0] == root}}
+                 for root, part in zip(("ROMS", "MEDIA"), sources)]
         second.unlisted, second.listed = [], 0
         try:
-            systems, categories = build_model(paths, *first, second, as_files, twice_named)
+            systems, categories = build_model(paths, *sources, second, as_sources, twice_named)
             gate.wait()
             binary = CATALOG.render_binary(systems, categories)
         except SystemExit as error:
@@ -1999,7 +2009,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             second.found, second.own_games, second.addressed = [], [], []
             second.unlisted = [f"everything: both cards together are too much ({error})"]
             twice_named.clear()
-            systems, categories = build_model(paths, *first, second, as_files, twice_named)
+            systems, categories = build_model(paths, *sources, second, as_sources, twice_named)
             binary = CATALOG.render_binary(systems, categories)
         second.sum_up()
         conflicts = list(twice_named.values())
@@ -2030,7 +2040,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
 
     if files:
         one_each = {path.relative_to(paths.roms / name).as_posix().casefold(): path
-                    for (root, directory, name), found in reversed(as_files.items())
+                    for (root, directory, name), found in reversed(as_sources.items())
                     if (root, directory) == ("ROMS", "NDS") for path in found}
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)

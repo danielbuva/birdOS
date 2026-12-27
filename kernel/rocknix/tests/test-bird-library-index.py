@@ -953,6 +953,36 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
         self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(*plain))
 
+    def test_catalog_reuses_folder_names_without_remembering_every_path(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        gate = INDEX.ContentGate(None)
+        sources = (("ROMS/GBA", "gba"), ("ROMS/GBA/A/B", "gba"),
+                   ("ROMS/GB/夕空", "gb"), ("MEDIA/LISTEN/Day/Two", "flac"))
+        for directory, suffix in sources:
+            for i in range(50):
+                touch(self.card / directory / f"Sample {i}.{suffix}")
+        scan = INDEX.Scanner({}, gate, time.time_ns())
+        games, media = INDEX.scan_folders(paths, scan)
+        second = INDEX.SecondCard(None, {}, gate, time.time_ns())
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        relative, calls = pathlib.Path.relative_to, []
+
+        def counted(path, *args, **kwargs):
+            calls.append(path)
+            return relative(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "relative_to", counted):
+            model = INDEX.build_model(paths, games, media, second)
+        self.assertLessEqual(len(calls), len(sources))
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+        # The same walk has to work for a second attempt and a rename search.
+        with patch.object(INDEX, "list_dir", side_effect=AssertionError("read card twice")):
+            self.assertEqual(INDEX.build_model(paths, games, media, second), model)
+            first, again = list(games["GBA"]), list(games["GBA"])
+        self.assertEqual(len(first), 100)
+        self.assertEqual(first, again)
+        self.assertIsNot(first[0], again[0])
+
     def test_build_overlap_with_both_sources(self) -> None:
         paths = INDEX.Paths(self.card, None)
         games = {s.directory: [] for s in CATALOG.SYSTEMS}
