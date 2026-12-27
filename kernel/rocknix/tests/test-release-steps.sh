@@ -189,4 +189,12 @@ release e system system || fail 'the system step'
 [[ $(grep -n '^stage boot-test$' "$CALLS" | cut -d: -f1) -lt $(grep -n ' parts$' "$CALLS" | cut -d: -f1) ]] ||
     fail 'the parts came before the checks of the whole one'
 [[ -s $work/e/system-parts.log || -e $work/e/system-parts.log ]] || fail 'its log'
+# A fast build may sign beside the checks of SYSTEM. Whatever else happens, a failed check is said
+# before the run ends. A release build waits for them as ever.
+! ( export BIRD_CHECKS_AFTER=1 FAIL=system-multilib-test; release e system sign ) || fail 'failed checks passed'
+grep -q "FAILED: the checks of SYSTEM" "$work/said" || fail 'nobody said that the checks failed'
+touch "$work/keys/release"; mkdir -p "$work/keys/public"
+! ( export BIRD_CHECKS_AFTER=1 FAIL=system-multilib-test; release e system sign ) || fail 'a release passed'
+! grep -q '^stage system-multilib parts$' "$CALLS" || fail 'a release went on before its checks'
+rm -r "$work/keys/release" "$work/keys/public"
 echo 'release steps: PASS'

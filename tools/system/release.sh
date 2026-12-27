@@ -35,9 +35,10 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 # BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time.
+# BIRD_CHECKS_AFTER=1 signs beside the guest checks of SYSTEM; a failed one marks the file .failed.
 # BIRD_KEEP=1 keeps boot, apps, providers and dsperate where nothing they read has changed.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,38s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,39s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -99,6 +100,16 @@ join() {
     for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || bad=1; done
     pids=()
     [[ $bad = 0 ]] || { echo 'FAILED: a step that ran side by side, see above'; exit 1; }
+}
+checks=
+verdict() {
+    local pid=$checks
+    checks=
+    [[ -n $pid ]] || return 0
+    if wait "$pid"; then echo 'the checks of SYSTEM passed'; return 0; fi
+    echo "FAILED: the checks of SYSTEM, see $out/system-multilib-test.log. Don't hand this build on."
+    [[ -z ${file:-} || ! -f $file ]] || mv "$file" "$file.failed"
+    return 1
 }
 on=
 step() {
@@ -312,7 +323,13 @@ if step system; then
     rm -f "$out/check-ppsspp"
     BIRD_PPSSPP_PROBE=$out/check-ppsspp run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
-    wait "$checks"
+    # A fast build is signed beside them and hears the verdict at its end. Never a release build,
+    # and only when this run signs.
+    if [[ -n ${BIRD_CHECKS_AFTER:-} && $last = sign && ! -f $keys/release ]]; then
+        trap 'code=$?; verdict || code=1; exit $code' EXIT
+    else
+        wait "$checks"; checks=
+    fi
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib-alpha-parts
     LOG=system-parts BIRD_ALPHA_PARTS=1 run system-multilib
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work:ro" -v "$here:/recipe:ro" \
@@ -384,11 +401,15 @@ PY
     done
     # The parts files themselves, started before they count as a build: PID 1 is
     # compiled for parts, so the whole build's start says nothing about it.
+    # Its PPSSPP probe is built early in the checks of SYSTEM, which may still run.
+    while [[ -n $checks && ! -f $out/check-ppsspp ]] && kill -0 "$checks" 2>/dev/null; do sleep 5; done
+    started=$SECONDS
     "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
         "$out/check-ppsspp" >"$out/parts-guest.log" 2>&1 || {
         rm -rf "${out:?}/scratch/signed"
         echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
         tail -25 "$out/parts-guest.log"; exit 1; }
+    echo "parts-guest $((SECONDS - started)) s" | tee -a "$out/times.txt"
     # What turns a crash log's addresses back into names stays here, never on a card. It has to
     # be of this very KERNEL (docs/CRASH_LOG.md#names-for-the-addresses).
     rm -rf "${out:?}/names-b$number"
@@ -430,4 +451,5 @@ PY
             --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"
     fi
 fi
+verdict || exit 1
 echo "done $(date +%T)"

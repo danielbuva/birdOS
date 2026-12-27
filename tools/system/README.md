@@ -276,6 +276,12 @@ container is left at work. It needs memory for all three, and no build on the Ma
 output was made. A changed emulator also counts for `apps`, whose checks start the emulators. It is
 for fast builds: a published release builds its steps.
 
+**Checks beside the signing.** `BIRD_CHECKS_AFTER=1`, in a run that goes from `system` to `sign`,
+goes on to make and sign the build while the guest checks of the whole SYSTEM still run. The starts in
+the guest are still waited for. The run ends with the checks' verdict, and a failed one renames the
+update file to `.failed`, so a build is installed only once the run has ended well. A release build
+waits as before.
+
 **Ahead of a release.** [prebuild.sh](prebuild.sh) builds changed emulators on the Mac while it
 is quiet, one at a time, into the volume pair named with `prebuild.sh use`. It stops when the Mac
 is used, and `release.sh` ends it at once and takes over. `install VOLUME` starts it every 15
