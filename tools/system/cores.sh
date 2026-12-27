@@ -140,7 +140,8 @@ cores_prepare_source() {
             light mgba-jump
             light mgba-change
             light mgba-flags
-            light mgba-multiply ;;
+            light mgba-multiply
+            light mgba-blocks ;;
         # Code that a game replaces while the second thread still translates it, and return addresses left out.
         pcsx_rearmed)
             recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
