@@ -10,6 +10,7 @@
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
   --linux-dog     Linux finds and takes the watchdog as in an ordinary start, and nobody feeds it from here
+  --keep          leave the trial's file on the card, for a caller that takes it away itself
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
@@ -393,6 +394,7 @@ def main():
                              "START of --spare, or the card's own loader after the watchdog")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
     parser.add_argument("--linux-dog", action="store_true", help="leave the watchdog to Linux, as in an ordinary start")
+    parser.add_argument("--keep", action="store_true", help="leave the trial's file on the card, the caller takes it away")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     parser.add_argument("--installed", action="store_true", help="an exact bird-boot starts the card's own build")
     parser.add_argument("--times", type=int, default=1, help="how often, with --installed or --start and --way-back")
@@ -509,8 +511,8 @@ def main():
         # The firmware's reset shortens the watchdog without reloading it, so with
         # the timer still running it can miss and hang there: stop it first.
         # Seen once on A, 2026-12-23. This order has not run on a unit.
-        # With --linux-dog Linux's driver has it, and the restart is an ordinary one.
-        ssh(("" if args.linux_dog else "devmem 0x030090b8 32 0 && ") + "systemctl --no-block start reboot.target", check=False)
+        # With --linux-dog too: a program that died while it held the watchdog leaves it running.
+        ssh("devmem 0x030090b8 32 0 && [ $(($(devmem 0x030090b8 32) & 1)) = 0 ] && systemctl --no-block start reboot.target", check=False)
         wait(trial, 90)
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
@@ -518,7 +520,8 @@ def main():
     left = ssh(f"cat {os.path.dirname(IMAGE)}/trial-ended 2>/dev/null; rm -f {os.path.dirname(IMAGE)}/trial-ended", check=False)
     if left:
         print(left)
-    ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
+    if not args.keep:
+        ssh(f"rm -f {IMAGE}; rmdir {os.path.dirname(IMAGE)} 2>/dev/null; sync", check=False)
     return 0 if args.hang or good else 1
 
 
