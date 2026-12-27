@@ -64,8 +64,9 @@ estimates above use the counters off.
 | Short | 31,022,235 | 262,799,089 | 7,543,827 | 8.47 | 24.32% |
 
 Use the [profiled control](README.md#repeat-with-a-fresh-compiler-profile)
-and compare all 3,600 rows with an ordinary render. The SHA-256 of the
-short picture rows starts with `a00188835161dcc4`. The census line at
+and compare all 3,600 rows with the standalone renderer from the
+[new build](README.md#build-two-versions). The SHA-256 of the short
+picture rows starts with `a00188835161dcc4`. The census line at
 the end of the control file is excluded.
 
 ```sh
@@ -75,9 +76,9 @@ the end of the control file is excluded.
     export DS_HOST_CORES=1 DS_GX_THREAD=0
     DS_PROFILE=2 qemu-aarch64 "$out/state-arrays-pgo/build/tests/drawing" raster 3600 short >"$out/census"
     test "$(wc -l <"$out/census")" = 3601
-    tail -1 "$out/census"
-    head -3600 "$out/census" >"$out/short.control"
-    qemu-aarch64 "$out/new/build/tests/drawing" raster 3600 short >"$out/short.new"
+    tail -n 1 "$out/census"
+    head -n 3600 "$out/census" >"$out/short.control"
+    qemu-aarch64 "$out/new/build/tests/raster_cost" 3600 short >"$out/short.new"
     cmp "$out/short.control" "$out/short.new"
     sha256sum "$out/short.control"
 )
