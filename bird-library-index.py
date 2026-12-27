@@ -351,6 +351,9 @@ class SecondCard:
         self.row = source and source.with_suffix(".txt")
         self.trouble = [] if facts.get("readable", True) else [
             "everything: only exFAT, FAT32 and ext4 cards can be read"]
+        self.facts = facts
+        self.own_games: list[tuple] = []        # for other_saves.py
+        self.addressed: list[tuple] = []        # for other_lists.py
         self.found = []
         for root, directory, label, path, only in self.roots:
             kinds = CATALOG.SYSTEMS if root == "ROMS" else CATALOG.MEDIA_KINDS
@@ -431,6 +434,9 @@ class SecondCard:
                         continue
                     if name in first:
                         if self.same_game(f"{root}/{directory}/{name}", first[name], path):
+                            if root == "ROMS":
+                                self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
+                                self.addressed.append((directory, path, first[name], inside))
                             continue
                         if by_name:
                             self.unlisted.append(f"{label}/{rest} (another game on the first card has its name)")
@@ -439,6 +445,10 @@ class SecondCard:
                     self.unlisted.append(f"{label}/{rest!a} (can't be read)")
                     continue
                 second.add(name)
+                if root == "ROMS" and name not in first:
+                    self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
+                if root == "ROMS":
+                    self.addressed.append((directory, path, None, inside))
                 self.listed += 1
                 yield path, inside, name in first
 
@@ -1002,6 +1012,22 @@ def es_address(paths: Paths, folders: list[AsFolder], directory: str, system: st
     return None
 
 
+def add_lines(path: pathlib.Path, addresses: list[str]) -> int | None:
+    """Add to a list a person keeps what it lacks. None: it changed each time."""
+    wanted = [a.encode("utf-8", "surrogateescape") for a in addresses]
+    for _ in range(3):
+        data = path.read_bytes() if path.is_file() else None
+        have = set((data or b"").split(b"\n"))
+        new = [line for line in wanted if line not in have]
+        if not new:
+            return 0
+        joined = data + b"\n" if data and not data.endswith(b"\n") else data or b""
+        # Only over the list as it was read: the menu writes it too.
+        if CATALOG.write_atomic(path, joined + b"".join(line + b"\n" for line in new), data):
+            return len(new)
+    return None
+
+
 def import_es_favorites(paths: Paths, folders: list[AsFolder], games_moved: bool) -> int:
     """Add ES-DE's favorites to the first player's, each once: one taken off
     here stays off. A gamelist is read again only when it or a folder changed."""
@@ -1035,19 +1061,8 @@ def import_es_favorites(paths: Paths, folders: list[AsFolder], games_moved: bool
     if found:
         favorites = paths.data_root / "Bird/state/favorites.txt"
         favorites.parent.mkdir(parents=True, exist_ok=True)
-        wanted = [a.encode("utf-8", "surrogateescape") for a in found]
-        for _ in range(3):
-            data = favorites.read_bytes() if favorites.is_file() else None
-            have = set((data or b"").split(b"\n"))
-            new = [line for line in wanted if line not in have]
-            if not new:
-                break
-            joined = data + b"\n" if data and not data.endswith(b"\n") else data or b""
-            # Only over the list as it was read: the menu writes it too.
-            if CATALOG.write_atomic(favorites, joined + b"".join(line + b"\n" for line in new), data):
-                added = len(new)
-                break
-        else:
+        added = add_lines(favorites, found)
+        if added is None:
             return 0    # nothing is noted, so the next run tries again
     if (lists or seen) and (found or lists != seen):
         store.parent.mkdir(parents=True, exist_ok=True)
@@ -1062,13 +1077,13 @@ def menu_name(name: str) -> str:
     return shown[:30].strip() or "?"
 
 
-def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE) -> bool:
+def tell_menu(name: str, notice: pathlib.Path = NOTICE_FILE, kind: str = "unknown-folder") -> bool:
     """bird_notice (bird-notice.h) from here: one line, and a word to the menu."""
     try:
         if notice.exists() and notice.read_bytes()[:1] == b"w":
             return False    # a warning nobody has read yet stays
         temp = notice.with_name(f"{notice.name}.{os.getpid()}")
-        temp.write_text(f"notice 6000 unknown-folder {menu_name(name)}\n", encoding="ascii")
+        temp.write_text(f"notice 6000 {kind} {menu_name(name)}\n", encoding="ascii")
         temp.replace(notice)
     except OSError:
         return False
@@ -1632,6 +1647,100 @@ def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
     CATALOG.write_atomic(paths.report, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
+BLOCKS = pathlib.Path("/sys/dev/block")
+
+
+def card_there(facts: dict) -> bool:
+    """Is the second card, as it was when facts were read, still in? A pulled card's folders
+    stay mounted for a moment and only fail to be read, and another card can take its number."""
+    try:
+        now = json.loads(SECOND_CARD.read_text(encoding="utf-8"))
+        if (now["id"], now.get("seq")) != (facts["id"], facts.get("seq")):
+            return False
+        for top in facts["tops"]:
+            device = os.stat(top).st_dev
+            if "seq" in facts:
+                block = (BLOCKS / f"{os.major(device)}:{os.minor(device)}").resolve(strict=True)
+                disk = block if (block / "diskseq").exists() else block.parent
+                if (disk / "diskseq").read_text().strip() != facts["seq"]:
+                    return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+# In SYSTEM, as every start reads and checks what lies in bird/.
+OTHER_SAVES = pathlib.Path("/usr/lib/bird-saves/other_saves.py")
+
+
+def other_saves(second: SecondCard, paths: Paths):
+    """The saves another system left on the second card, when that card or what is on it is
+    new (docs/SECOND_CARD.md). None otherwise, and for anybody but the first player,
+    whose card it is taken to be."""
+    if not second.id or not second.facts.get("tops") or os.path.lexists("/run/bird/player") or not OTHER_SAVES.is_file():
+        return None
+    try:
+        sys.path.insert(0, str(OTHER_SAVES.parent))
+        import other_saves as module
+
+        finder = module.Finder(sys.modules[__name__], paths.data_root, second.facts)
+        return finder if finder.look(second.names()) else None
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: saves on the second card: {error}")
+        return None
+
+
+def take_saves(finder, second: SecondCard, gate, until: float | None = None) -> bool:
+    """True once there is nothing left to do. Whatever goes wrong, the menu gets its list."""
+    try:
+        if until is not None:
+            finder.plan(second.own_games)
+        done = finder.copy(gate.wait, until)
+        if not done:
+            return False
+        finder.note(CATALOG.write_atomic)
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: saves on the second card: {error}")
+        with contextlib.suppress(OSError):
+            finder.note(CATALOG.write_atomic, done=False)
+    if finder.copied:
+        print(f"library index took over {finder.copied} saves from the second card")
+        tell_menu(finder.system_name(), kind="saves-copied")
+    return True
+
+
+def other_lists(second: SecondCard, paths: Paths):
+    """The same for its favorites, collections and box art."""
+    if not second.id or not second.facts.get("tops") or os.path.lexists("/run/bird/player") or not OTHER_SAVES.is_file():
+        return None
+    try:
+        sys.path.insert(0, str(OTHER_SAVES.parent))
+        import other_lists as module
+
+        lists = module.Lists(sys.modules[__name__], paths.data_root, second.facts)
+        return lists if lists.look(second.names()) else None
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: lists on the second card: {error}")
+        return None
+
+
+def take_lists(lists, second: SecondCard, paths: Paths) -> None:
+    done = False
+    try:
+        lists.know(second.addressed, paths.roms)
+        lists.add()
+        lists.art()
+        done = lists.whole
+    except Exception as error:      # noqa: BLE001 a strange card must not cost the list
+        print(f"library index: lists on the second card: {error}")
+    try:
+        lists.note(done)
+    except OSError as error:
+        print(f"library index: lists on the second card: {error}")
+    if lists.count:
+        print(f"library index added {lists.count} rows to lists from the second card")
+
+
 def acquire_lock(paths: Paths, wait: bool = False):
     import fcntl
 
@@ -1705,6 +1814,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if second_file is None and args.data_root == DEVICE_DATA:
         second_file = SECOND_CARD
     second = SecondCard(second_file, state, gate, started_ns)
+    finder = other_saves(second, paths) if args.data_root == DEVICE_DATA and not args.dry_run else None
+    lists = other_lists(second, paths) if args.data_root == DEVICE_DATA and not args.dry_run else None
     previous = read_catalog_summary(paths.catalog)
     files = None
     twice_named: list[str] = []
@@ -1716,7 +1827,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # A recheck of a recent timestamp or a file outside the list need
     # not rebuild the catalog. Keep all checks that compare file contents.
     if (previous and state.get("catalog_id") == previous[0].hex()
-            and not inventory_missing and not args.header_output
+            and not inventory_missing and not args.header_output and not finder and not lists
             and state.get("same_names") and state.get("cart_cores")
             and (not folders_changed or (not second.found and not as_sources
                                          and "ROMS/NDS" not in scanner.new and scanner.same_files()))
@@ -1738,7 +1849,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         except SystemExit as error:
             if not second.id:
                 raise
-            second.found = []
+            second.found, second.own_games, second.addressed = [], [], []
             second.unlisted = [f"everything: both cards together are too much ({error})"]
             twice_named.clear()
             systems, categories = build_model(paths, *first, second, as_files, twice_named)
@@ -1775,11 +1886,17 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                     if (root, directory) == ("ROMS", "NDS") for path in found}
         one_each |= {path.relative_to(paths.roms / "NDS").as_posix().casefold(): path for path in files[0]["NDS"]}
         same_names(paths, list(one_each.values()), gate)
+    # Before the menu lists the games, so that nobody starts one over. A card with very many
+    # saves doesn't hold the list up for longer than this.
+    if finder and take_saves(finder, second, gate, time.monotonic() + 2):
+        finder = None
     gate.wait()
     note_es_media(paths)
     # Before the catalogue: the menu reads the lists again with a new one.
     if imported := import_es_favorites(paths, as_shown, scanner.new != scanner.old):
         print(f"library index added {imported} favorites from ES-DE")
+    if lists:
+        take_lists(lists, second, paths)
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
@@ -1789,6 +1906,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
+    if finder:
+        take_saves(finder, second, gate)
     # After the catalogue: new games never wait for the Game Boy headers to be read.
     seeded = cart_cores(paths, systems, gate) if files else True
     # Before the folder state: an interrupted run looks for the files again.

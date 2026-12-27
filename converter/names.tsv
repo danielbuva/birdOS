@@ -350,3 +350,47 @@ core	beetlevb		mednafenvb
 core	fbneo		finalburnneo
 core	gw		gamewatch
 core	gw		gameandwatch
+plays	mgba	GB GBC SGB GBA	
+plays	gpsp	GBA	
+plays	vbanext	GBA	
+plays	vbam	GB GBC GBA	
+plays	gambatte	GB GBC	
+plays	tgbdual	GB GBC	
+plays	sameboy	GB GBC	
+plays	gearboy	GB GBC	
+plays	fceumm	FC	
+plays	nestopia	FC	
+plays	quicknes	FC	
+plays	mesen	FC	
+plays	snes9x	SNES	
+plays	snes9x2002	SNES	
+plays	snes9x2005	SNES	
+plays	snes9x2005plus	SNES	
+plays	snes9x2010	SNES	
+plays	genesisplusgx	MD MS GG	
+plays	picodrive	MD MS GG 32X	
+plays	gearsystem	MS GG	
+plays	pcsxrearmed	PS	
+plays	swanstation	PS	
+plays	beetlepsx	PS	
+plays	mupen64plusnext	N64	
+plays	paralleln64	N64	
+plays	beetlepce	PCE PCECD	
+plays	beetlepcefast	PCE PCECD	
+fits	GB	2048 8192 32768 65536 131072	
+fits	GBC	2048 8192 32768 65536 131072	
+fits	SGB	2048 8192 32768 65536 131072	
+fits	GBA	512 8192 32768 65536 131072	
+fits	SNES	2048 4096 8192 16384 32768 65536 131072	
+fits	FC	8192	
+fits	MS	8192 16384 32768	
+fits	GG	8192 16384 32768	
+fits	N64	296960	
+fits	PS	131072	MC
+fits	PCE	2048	HUBM
+fits	PCECD	2048	HUBM
+only	32X	.srm	
+only	NGP	.flash	
+only	POKEMINI	.eep	
+only	VB	.srm	
+only	WS	.srm	

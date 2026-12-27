@@ -46,7 +46,8 @@ a single open that finds nothing.
 
 `Bird/state/collections/NAME.txt` (another [player](PLAYERS.md)'s under `Bird/players/ID/collections/`), one [address](MENU.md#addresses) a line, as in `favorites.txt`. The file's name is the
 collection's: up to 63 bytes, none of `" * / : < > ? \ |`, no leading dot. The menu shows it in capitals, and `?` for a
-letter its font lacks. Up to 32 are read. The [converter](CONVERTER.md) writes the same files.
+letter its font lacks. Up to 32 are read. The [converter](CONVERTER.md) writes the same files, and a
+[second card's old system](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system) adds to them.
 
 A line the card can't resolve stays in the file and comes back with its game. Every change writes a new file beside the
 old one, flushes it and renames it over.

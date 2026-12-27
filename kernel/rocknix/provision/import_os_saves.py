@@ -45,6 +45,26 @@ CORE_ALIASES = {
 SYSTEM_ALIASES = {"famicom": "FC", "wonderswancolor": "WS", "pcenginecd": "PCECD",
                   "zxspectrum": "ZXS", "virtualboy": "VB", "atarilynx": "LYNX"}
 
+# What a file has to be so that this handheld's usual emulator reads it, whichever wrote it
+# (docs/DATA_V1.md, "When nobody says which emulator it was"). Sizes in KB: the cartridge's
+# whole memory and nothing after it, such as a clock.
+CARTRIDGE = {"GB": (2, 8, 32, 64, 128), "GBC": (2, 8, 32, 64, 128), "SGB": (2, 8, 32, 64, 128),
+             "GBA": (.5, 8, 32, 64, 128), "SNES": (2, 4, 8, 16, 32, 64, 128), "FC": (8,),
+             "MS": (8, 16, 32), "GG": (8, 16, 32), "N64": (290,), "PS": (128,), "PCE": (2,), "PCECD": (2,)}
+HEAD = {"PS": b"MC", "PCE": b"HUBM", "PCECD": b"HUBM"}
+# RetroArch has one emulator for these, and only its saves have this ending.
+ONLY_ONE = {("NGP", ".flash"), ("WS", ".srm"), ("VB", ".srm"), ("POKEMINI", ".eep"), ("32X", ".srm")}
+
+# Which consoles an emulator that isn't ours plays. Its saves count when the file proves itself (readable).
+PLAYS = {
+    "mgba": "GB GBC SGB GBA", "gpsp": "GBA", "vbanext": "GBA", "vbam": "GB GBC GBA", "gambatte": "GB GBC",
+    "tgbdual": "GB GBC", "sameboy": "GB GBC", "gearboy": "GB GBC", "fceumm": "FC", "nestopia": "FC", "quicknes": "FC",
+    "mesen": "FC", "snes9x": "SNES", "snes9x2002": "SNES", "snes9x2005": "SNES", "snes9x2005plus": "SNES",
+    "snes9x2010": "SNES", "genesisplusgx": "MD MS GG", "picodrive": "MD MS GG 32X", "gearsystem": "MS GG",
+    "pcsxrearmed": "PS", "swanstation": "PS", "beetlepsx": "PS", "mupen64plusnext": "N64", "paralleln64": "N64",
+    "beetlepce": "PCE PCECD", "beetlepcefast": "PCE PCECD",
+}
+
 
 def norm(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -91,6 +111,42 @@ def read_routes(path):
               and all(re.fullmatch("[0-9a-f]{64}", d) for d in (binary, info)), "bad route row")
         routes[folder] = (core, f"{core}_p2")
     return routes
+
+
+def mega_drive_memory(game):
+    """Does the cartridge say that it has plain battery memory? One with a memory chip, which
+    each emulator stores in its own way, or a game that can't be read doesn't."""
+    import zipfile
+
+    try:
+        if game.suffix.lower() == ".zip":
+            with zipfile.ZipFile(game) as archive:
+                name, = (i for i in archive.infolist() if i.filename.lower().endswith((".md", ".gen", ".bin")))
+                with archive.open(name) as rom:
+                    head = rom.read(0x200)
+        elif game.suffix.lower() in (".md", ".gen", ".bin"):
+            with game.open("rb") as rom:
+                head = rom.read(0x200)
+        else:
+            return False
+    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile):
+        return False
+    return len(head) == 0x200 and head[0x100:0x104] == b"SEGA" and head[0x1B0:0x1B2] == b"RA" and head[0x1B2] != 0xE8
+
+
+def readable(folder, suffix, save, game):
+    """Whichever emulator wrote it: is this a file that ours reads as it is?"""
+    if (folder, suffix) in ONLY_ONE:
+        return True
+    size = save.stat().st_size
+    if suffix != ".srm":
+        return False
+    if folder == "MD":
+        return size <= 65536 and mega_drive_memory(game)
+    if size not in [kb*1024 for kb in CARTRIDGE.get(folder, ())]:
+        return False
+    with save.open("rb") as file:
+        return file.read(4).startswith(HEAD.get(folder, b""))
 
 
 @dataclass
@@ -215,7 +271,7 @@ class Library:
     second = Path("/run/bird/second-card.json")
 
     def __init__(self, data, index):
-        self.data, self.index, self.cache = data, index, {}
+        self.data, self.index, self.cache, self.places = data, index, {}, {}
         self.extensions = {s.directory: s.extensions for s in index.CATALOG.SYSTEMS}
 
     def folder_for(self, system):
@@ -233,6 +289,7 @@ class Library:
                 for path in walk(top):
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
+                        self.places[rel] = path
                         table.setdefault(nfc(path.stem), []).append(rel)
             # Folders that keep their own names, whose games go by the
             # system's folder (docs/LIBRARY_INDEX.md).
@@ -244,6 +301,7 @@ class Library:
                 for path in walk(other):
                     rel = f"{folder}/{path.relative_to(other).as_posix()}"
                     if path.suffix.lower() in listed and rel not in table.get(nfc(path.stem), ()):
+                        self.places[rel] = path
                         table.setdefault(nfc(path.stem), []).append(rel)
             try:
                 roots = json.loads(self.second.read_text())["roots"]
@@ -256,9 +314,23 @@ class Library:
                 for path in files:
                     rel = f"{folder}/{path.relative_to(place).as_posix()}"
                     if path.suffix.lower() in (only or exts) and rel not in table.get(nfc(path.stem), ()):
+                        self.places[rel] = path
                         table.setdefault(nfc(path.stem), []).append(rel)
             self.cache[folder] = table
         return self.cache[folder]
+
+    def file(self, title):
+        return self.places[title]
+
+
+def which(files):
+    """(source, written by our own emulator?) of one game's saves: the ones to take, all the
+    same, the ones to leave, and every sum. Of different ones, our own emulator's."""
+    sums = {f: digest(f) for f, _ in files}
+    for some in ([f for f, _ in files], [f for f, ours in files if ours]):
+        if some and len({sums[f] for f in some}) == 1:
+            return some, [f for f in sums if f not in some], sums
+    return [], list(sums), sums
 
 
 def choose(titles, rel):
@@ -284,7 +356,8 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
         for item in scan(root, kind, report):
             if kind == "muos":
                 core = canonical(item.system)
-                folders = sorted(f for f, (c, _) in routes.items() if canonical(c) == core)
+                folders = sorted(f for f, (c, _) in routes.items()
+                                 if canonical(c) == core or f in PLAYS.get(core, "").split())
                 if not folders:
                     report.add("review", item.source,
                                f"written by {item.system}, which this system doesn't use for any system")
@@ -312,29 +385,31 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
                 continue
             folder = title.split("/")[0]
             dest_core = routes[folder][0]
+            said = item.system
             if kind != "muos":
                 rom = title.rsplit("/", 1)[-1]
                 said = (games.get((item.system.lower(), nfc(rom)))
                         or source_cores.get(item.system.lower()) or systems.get(item.system.lower()))
+            ours = said is not None and canonical(said) == canonical(dest_core)
+            if not ours and not readable(folder, item.suffix, item.source, library.file(title)):
                 if said is None:
                     report.add("review", item.source,
                                f"the old card doesn't record which {item.system} core wrote it; "
                                f"this handheld uses {dest_core} (--source-core {item.system}={dest_core} "
                                f"if that is the core you used)",
                                system=item.system, core=dest_core, unrecorded=True)
-                    continue
-                if canonical(said) != canonical(dest_core):
+                else:
                     report.add("review", item.source, f"written by {said}, this handheld uses {dest_core}")
-                    continue
+                continue
             rom_stem = Path(title).stem
             dest = f"Saves/{managed[folder]}/{title}/{rom_stem}{item.suffix}"
-            wanted.setdefault(dest, []).append(item.source)
+            wanted.setdefault(dest, []).append((item.source, ours))
     imports = []
     for dest, files in sorted(wanted.items()):
-        sums = {f: digest(f) for f in files}
-        if len(set(sums.values())) > 1:
-            for f in files:
-                report.add("conflict", f, "two different saves on the old card(s) for one game", dest)
+        files, others, sums = which(files)
+        for f in others:
+            report.add("conflict", f, "two different saves on the old card(s) for one game", dest)
+        if not files:
             continue
         source, sha = files[0], sums[files[0]]
         for extra in files[1:]:

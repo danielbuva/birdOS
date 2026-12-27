@@ -4595,6 +4595,22 @@ static int run_art_table_tests(void) {
                     "a silent scraper completion left a missing cover in the cache");
         close_art();
     }
+    /* Saves taken over from a second card: once, with where from. Not for kids, and not
+     * with the notes off. */
+    for (u32 k = 0U; k < 3U; k++) {
+        const char copied[] = "notice 6000 saves-copied KNULLI\n";
+        const struct fake_read_step read[] = {{sizeof(copied) - 1U, copied}, {k == 1U ? 4U : 3U, k == 1U ? "off\n" : "on\n"}};
+        const long awake[] = {FAKE_FD, -ENOENT};
+        menu_lock = k == 2U ? MENU_LOCK_KIDS : 0U;
+        toast_now.kind = 0U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        set_fake_open_script(awake, 2U);
+        set_fake_read_script(read, 2U);
+        toast_receive();
+        ok &= check(k ? !toast_now.kind : toast_now.kind && strstr(toast_now.text, "KNULLI") && strstr(toast_now.text, "SAVES"),
+                    "the line about saves from another system");
+    }
+    toast_now.kind = 0U;
     menu_lock = lock;
     view = old_view;
     active_system = old_system;

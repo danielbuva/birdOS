@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -560,15 +561,78 @@ func (p *planner) readConfig(s source) error {
 	return nil
 }
 
+// readable is the rule of the same name in import_os_saves.py: a file that birdOS's emulator
+// reads as it is, whichever wrote it.
+func (p *planner) readable(system, suffix string, s source, game Move) bool {
+	if onlyOne[system] == suffix {
+		return true
+	}
+	if suffix != ".srm" {
+		return false
+	}
+	if system == "MD" {
+		return s.f.Size <= 65536 && megaDriveMemory(game)
+	}
+	want := fitting[system]
+	if !slices.Contains(want.sizes, fmt.Sprint(s.f.Size)) {
+		return false
+	}
+	head := make([]byte, len(want.head))
+	_, err := io.ReadFull(s.f.open(p.card), head)
+	return err == nil && string(head) == want.head
+}
+
+// megaDriveMemory: does the cartridge say that it has plain battery memory, not a memory chip?
+func megaDriveMemory(game Move) bool {
+	rom := game.open()
+	cartridge := func(name string) bool {
+		return slices.Contains([]string{".md", ".gen", ".bin"}, strings.ToLower(path.Ext(name)))
+	}
+	if strings.EqualFold(path.Ext(game.To), ".zip") {
+		at, ok := rom.(io.ReaderAt)
+		if !ok {
+			return false
+		}
+		archive, err := zip.NewReader(at, game.size) // its list and one header, not the game
+		if err != nil {
+			return false
+		}
+		rom = nil
+		for _, f := range archive.File {
+			if !cartridge(f.Name) {
+				continue
+			}
+			in, err := f.Open()
+			if err != nil || rom != nil {
+				return false
+			}
+			defer in.Close()
+			rom = in
+		}
+		if rom == nil {
+			return false
+		}
+	} else if !cartridge(game.To) {
+		return false
+	}
+	head := make([]byte, 0x200)
+	_, err := io.ReadFull(rom, head)
+	return err == nil && string(head[0x100:0x104]) == "SEGA" && string(head[0x1B0:0x1B2]) == "RA" && head[0x1B2] != 0xE8
+}
+
 // progress places battery saves by the rules of import_os_saves.py: exactly
-// one game of that name, and written by the emulator birdOS uses for it.
+// one game of that name, and written by the emulator birdOS uses for it or readable by it.
 func (p *planner) progress() {
-	ask := map[string]int{}
+	type one struct {
+		source
+		ours bool // written by birdOS's own emulator
+	}
+	ask, wanted := map[string]int{}, map[string][]one{}
 	for _, f := range p.saves {
 		var in []string
 		if f.core != "" {
 			for _, system := range sortedKeys(p.base.cores) {
-				if coreName(p.base.cores[system]) == coreName(f.core) {
+				if coreName(p.base.cores[system]) == coreName(f.core) || slices.Contains(plays[coreName(f.core)], system) {
 					in = append(in, system)
 				}
 			}
@@ -611,11 +675,18 @@ func (p *planner) progress() {
 		title := strings.TrimPrefix(p.Moves[games[0]].To, "ROMS/")
 		system, file, _ := strings.Cut(title, "/")
 		core := p.base.cores[system]
-		if f.core == "" {
-			said := p.config[strings.ToLower(f.system)+"/"+path.Base(file)]
-			if said == "" {
-				said = p.config[strings.ToLower(f.system)+"/"]
-			}
+		suffix := f.suffix
+		if suffix == ".sav" {
+			suffix = ".srm"
+		}
+		said := f.core
+		if said == "" {
+			said = p.config[strings.ToLower(f.system)+"/"+path.Base(file)]
+		}
+		if said == "" {
+			said = p.config[strings.ToLower(f.system)+"/"]
+		}
+		if !p.readable(system, suffix, f.source, p.Moves[games[0]]) {
 			if said != "" && coreName(said) != coreName(core) {
 				p.keep(f.source, "Saved with "+said+", birdOS uses "+core)
 				continue
@@ -628,12 +699,34 @@ func (p *planner) progress() {
 				}
 			}
 		}
-		suffix := f.suffix
-		if suffix == ".sav" {
-			suffix = ".srm"
-		}
 		name := path.Base(title)
-		p.move("saves", f.source, "Saves/"+core+"_p2/"+title+"/"+strings.TrimSuffix(name, path.Ext(name))+suffix)
+		to := "Saves/" + core + "_p2/" + title + "/" + strings.TrimSuffix(name, path.Ext(name)) + suffix
+		ours := said == "" && p.answers.Cores[system] || said != "" && coreName(said) == coreName(core)
+		wanted[to] = append(wanted[to], one{f.source, ours})
+	}
+	for _, to := range sortedKeys(wanted) {
+		alike := func(all []one) bool {
+			return len(all) < 2 || !slices.ContainsFunc(all[1:], func(o one) bool {
+				return !same(all[0].f.open(p.card), o.f.open(p.card), all[0].f.Size == o.f.Size)
+			})
+		}
+		all := wanted[to]
+		if !alike(all) {
+			// Our own emulator's goes on, as if the others weren't there. Else nobody can say which.
+			ours := slices.DeleteFunc(slices.Clone(all), func(o one) bool { return !o.ours })
+			if !alike(ours) {
+				ours = nil
+			}
+			for _, o := range all {
+				if !slices.Contains(ours, o) {
+					p.keep(o.source, "Two different saves for this game")
+				}
+			}
+			all = ours
+		}
+		for _, o := range all {
+			p.move("saves", o.source, to)
+		}
 	}
 	for _, system := range sortedKeys(ask) {
 		q := Question{Key: system, Kind: "core", Core: p.base.cores[system], Count: ask[system]}
