@@ -57,14 +57,20 @@ static const char *pl_cased(const char *text, u32 letters, char *out, u32 size, 
     int first = 1, small = 0;
     if (pl_coded(text)) return text;
     for (const char *at = text; *at; at++)
-        if (*at >= 'a' && *at <= 'z') small = 1;
+        if (*at >= 'a' && *at <= 'z' && !look_marked(text)) small = 1;
     if (name && small && !letters) return text;
-    for (; text[length] && length + 1U < size; length++) {
-        char c = text[length];
+    int marked = !name && look_marked(text);
+    for (u32 at = 0U; text[at] && length + 2U < size; at++) {
+        char c = text[at];
+        if (marked && look_accented(c, letters == 1U || (letters != 2U && first), out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (letters == 1U && c >= 'a' && c <= 'z') c = (char)(c - 32);
         if ((letters == 2U || (letters != 1U && !first && !small)) && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '(' || c == '-';
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     if (letters == 1U || letters == 2U || small) return out;

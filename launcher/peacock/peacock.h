@@ -392,9 +392,15 @@ static const char *pk_title(const char *label, char *out, u32 size) {
     int first = 1;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (u32 at = 0U; label[at] && length + 1U < size; at++) {
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
         char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '(' || c == '-';
         if (label[at] == '-' && at && label[at - 1U] == 'I') first = 0;
@@ -418,10 +424,16 @@ static const char *pk_sentence(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, !length, out + length)) {
+            length += 2U;
+            continue;
+        }
         out[length] = length && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        length++;
     }
     out[length] = 0;
     return out;

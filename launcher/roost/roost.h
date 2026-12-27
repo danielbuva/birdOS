@@ -216,9 +216,15 @@ static u32 roost_item_shape(u32 item) {
 static const char *roost_sentence(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (roost_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, !length, out + length)) {
+            length += 2U;
+            continue;
+        }
         out[length] = length && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        length++;
     }
     out[length] = 0;
     return out;
