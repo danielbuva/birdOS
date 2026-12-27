@@ -431,7 +431,7 @@ install -m644 /import/import_os_saves.py /import/other_saves.py /import/other_li
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
+    -I/contract -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -640,7 +640,7 @@ mkdir -p usr/lib/bird
 } >usr/lib/bird/first-game
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
-sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
+sed -nE 's|^([A-Za-z0-9_+-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
     while read -r file; do [[ $file == /storage/* || -e .$file || -L .$file ]]; done
 # No build holds a file of DraStic: the person adds their own copy (docs/DSPERATE.md).
 python3 -B /recipe/check-no-drastic.py .

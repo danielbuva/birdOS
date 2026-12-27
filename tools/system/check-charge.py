@@ -31,7 +31,8 @@ def launch(*args):
         os.chroot(root)
         os.chdir("/")
 
-    return subprocess.Popen(["/power", *args], preexec_fn=enter, cwd=root)
+    with open(log, "a") as lines:  # as bird-init does
+        return subprocess.Popen(["/power", *args], preexec_fn=enter, cwd=root, stdout=lines)
 
 
 def stop():
@@ -58,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="bird-power.") as directory:
     ready = root / "run/bird-powerstate/charge-ready"
     unit = root / "storage/.config/system.d/bird-charge-limit.service"
     active = root / "run/bird/content-session.pid"
-    log = root / "storage/bird-data/Bird/log/powerstate-latest.log"
+    log = root / "run/bird/log/powerstate"
     cpu = root / "sys/devices/system/cpu/cpufreq/policy0/scaling_governor"
     battery = root / "sys/class/power_supply/battery"
     usb = battery.parent / "axp20x-usb"

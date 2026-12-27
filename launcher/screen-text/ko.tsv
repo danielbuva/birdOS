@@ -1169,3 +1169,7 @@ A CHOOSE CONSOLE   B BACK	A 콘솔 선택   B 뒤로
 WHICH CONSOLE IS %.20s?	%.20s 는 어떤 콘솔인가요?
 COULD NOT SAVE	저장할 수 없음
 Hello there!	환영합니다!
+SAVES MAY BE LOST	세이브가 사라질 수 있음
+The card failed to save something. Copy your saves to a computer, then use a new card.	카드에 저장되지 않은 데이터가 있습니다. 세이브를 컴퓨터에 복사한 뒤 새 카드를 사용하세요.
+Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	카드의 파일이 손상되어 저장할 수 없습니다. 세이브를 컴퓨터에 복사한 뒤 컴퓨터에서 카드를 복구하세요. 다시 발생하면 새 카드를 사용하세요.
+PLAY ANYWAY	그래도 플레이

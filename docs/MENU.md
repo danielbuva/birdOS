@@ -172,10 +172,12 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected`, `box-art-finished`, `save-not-on-card` and, with a name after it, `unknown-folder` and
+  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost` and, with a name after it, `unknown-folder` and
   `saves-copied`; a new one is a word in
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
+- **A card that did not store what it was given:** "Card problem: saves may be lost" for ten seconds, once a start. It can't be turned off
+  either. Before the next game a screen says more ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
 - **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
   full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a

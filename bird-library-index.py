@@ -352,6 +352,7 @@ class SecondCard:
         self.trouble = [] if facts.get("readable", True) else [
             "everything: only exFAT, FAT32 and ext4 cards can be read"]
         self.facts = facts
+        self.unread = False                     # a game could not be read: it, or the whole card?
         self.own_games: list[tuple] = []        # for other_saves.py
         self.addressed: list[tuple] = []        # for other_lists.py
         self.found = []
@@ -441,7 +442,8 @@ class SecondCard:
                         if by_name:
                             self.unlisted.append(f"{label}/{rest} (another game on the first card has its name)")
                             continue
-                except (OSError, UnicodeError, SystemExit):
+                except (OSError, UnicodeError, SystemExit) as error:
+                    self.unread |= isinstance(error, OSError)
                     self.unlisted.append(f"{label}/{rest!a} (can't be read)")
                     continue
                 second.add(name)
@@ -1695,6 +1697,7 @@ def take_saves(finder, second: SecondCard, gate, until: float | None = None) -> 
     try:
         if until is not None:
             finder.plan(second.own_games)
+            finder.doubt |= second.unread
         done = finder.copy(gate.wait, until)
         if not done:
             return False
@@ -1729,6 +1732,7 @@ def take_lists(lists, second: SecondCard, paths: Paths) -> bool:
     done = False
     try:
         lists.know(second.addressed, paths.roms)
+        lists.doubt = second.unread
         lists.add()
         lists.art()
         done = lists.whole

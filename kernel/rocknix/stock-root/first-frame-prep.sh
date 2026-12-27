@@ -21,4 +21,5 @@ observe_panel() {
 	printf 'Bird first-frame preparation ready uptime=%s\n' "$NOW"
 }
 
-observe_panel >/storage/bird-data/Bird/log/first-frame-prep-latest.log 2>&1
+# In memory: a write to the card would hold up what the start still reads from it.
+observe_panel >/run/bird/log/first-frame-prep 2>&1 || :

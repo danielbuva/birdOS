@@ -73,7 +73,6 @@ typedef signed long s64;
 #define RATE_PATH BATTERY_STATE "/battery-rate"
 #define RATE_NEW BATTERY_STATE "/battery-rate.new"
 #define SLEPT_PATH "/run/bird/slept"
-#define POWER_LOG "/storage/bird-data/Bird/log/powerstate-latest.log"
 
 struct timespec {
     s64 sec;
@@ -98,7 +97,6 @@ struct sockaddr_nl {
     u32 groups;
 };
 
-static int log_fd = -1;
 static int event_fd = -1;
 static int timer_fd = -1;
 static int discharging = -1;
@@ -213,10 +211,11 @@ static void write_all(int fd, const char *buffer, u64 length) {
     }
 }
 
+/* bird-init keeps these lines in memory, as /run/bird/log/powerstate. A copy on the card
+ * would be the start's first write there, before applications are ready, and wake the card
+ * in the menu at each percent. */
 static void log_text(const char *text) {
-    u64 length = string_length(text);
-    write_all(1, text, length);
-    if (log_fd >= 0) write_all(log_fd, text, length);
+    write_all(1, text, string_length(text));
 }
 
 static void log_number(u64 value) {
@@ -1073,7 +1072,6 @@ static void run(u64 *stack) {
                              "--charge-policy") && local_policy_absent();
     int nfds = native ? COUNT : SETTINGS;
 
-    log_fd = (int)sys_open(POWER_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
     log_text("Bird fixed powerstate start capacity_check_s=40\n");
 
     event_fd = (int)open_power_events();

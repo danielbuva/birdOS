@@ -71,7 +71,7 @@ sh -n "$FIRST_FRAME"
 	cd "$tmp"
 	sed -e 's|/sys/class/backlight/backlight|panel|g' \
 		-e 's|/proc/uptime|uptime|g' \
-		-e 's|/storage/bird-data/Bird/log/first-frame-prep-latest.log|observed|g' \
+		-e 's|/run/bird/log/first-frame-prep|observed|g' \
 		"$FIRST_FRAME" >observe
 	mkdir panel
 	printf '3.75 7.00\n' >uptime

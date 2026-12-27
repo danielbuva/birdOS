@@ -4,7 +4,7 @@
 
     check-storage-list.py OLD NEW [CHAINS [FIRST]]
 
-OLD and NEW are AArch64 Linux images without and with the patch (EXT4_FS, VIRTIO_BLK, VIRTIO_MMIO,
+Also for ext4-late-super.patch. OLD and NEW are AArch64 Linux images without and with the patch (EXT4_FS, VIRTIO_BLK, VIRTIO_MMIO,
 MAGIC_SYSRQ). One volume goes through several sessions, each with either kernel. A session deletes and
 shortens open files, also on a full volume, and ends with a clean close, a cut, a freeze, a turn to
 read-only, the emergency read-only of SysRq, or an ext4 error. All its writes are recorded. The power is then cut at

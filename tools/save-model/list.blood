@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// ext4's list of files that are deleted but open, on /storage: in a file of its own (orphan_file) and in the superblock.
 /// Linux with ext4-closed-list.patch and without, in any order, with cuts, repairs, a freeze and ext4 errors.
-/// What the card has changes only by whole commits, and by the two writes of the superblock at opening and closing.
+/// What the card has changes only by whole commits, and by the writes of the superblock, which carry the mark "needs recovery":
+/// at opening, or with ext4-late-super.patch before the first change, and at closing.
 namespace saves
 
 /// Two files. In `gone` is one that is deleted and still has its space, in `there` one that a folder names.
@@ -23,13 +24,17 @@ pub struct ExtSt {
     /// It read the file, and so uses it.
     pub uses: bool,
     pub held: u8,
+    /// The mark is in memory and not on the card yet.
+    pub due: bool,
+    /// 1: frozen, 2: turned to read-only.
+    pub still: u8,
     /// Something else brought an error in: an ext4 error, or a repair that left the list as it was.
     pub hurt: bool,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Ext { Open { patched: bool }, Make { f: u8 }, Delete { f: u8, full: bool }, Let { f: u8 }, Commit, Freeze, Readonly, Close, Cut, Fault, Repair, Half }
+pub enum Ext { Open { patched: bool }, Make { f: u8 }, Delete { f: u8, full: bool }, Let { f: u8 }, Commit, Mark, Refused, Freeze, Readonly, Back, Close, Cut, Fault, Repair, Half }
 
 @derive(Copy)
 pub struct ListRules {
@@ -39,6 +44,10 @@ pub struct ListRules {
     pub marks: bool = true,
     /// Closing takes the mark away only after the last commit.
     pub last: bool = true,
+    /// The patched Linux leaves the mark of a closed volume for later.
+    pub late: bool = false,
+    /// Whoever changes something first waits until the card has the mark.
+    pub first: bool = true,
 }
 
 fn bare(v: u8, f: u8) -> u8 { if (v & f) != 0u8 { v - f } else { v } }
@@ -71,11 +80,21 @@ fn tidy(s: ExtSt) -> ExtSt {
     t
 }
 
+/// ext4_write_late_super()
+fn mark_now(s: ExtSt) -> ExtSt {
+    let t = s
+    if s.due { t.card.flag = true }
+    t.due = false
+    t
+}
+
 fn shut(s: ExtSt) -> ExtSt {
     let t = s
     t.up = false
     t.uses = false
     t.held = 0u8
+    t.due = false
+    t.still = 0u8
     t.mem = Vol { there: 0u8, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
     t
 }
@@ -98,7 +117,10 @@ impl verify.Named<Ext> for ListRules {
             Ext.Delete { f, full } => if full { "file ${f} is deleted while open, the file with the list is full" } else { "file ${f} is deleted while open" },
             Ext.Let { f } => "file ${f} is closed",
             Ext.Commit => "commit",
-            Ext.Freeze => "a freeze, and the power goes",
+            Ext.Mark => "the mark comes by itself",
+            Ext.Refused => "the card refuses the mark",
+            Ext.Freeze => "a freeze",
+            Ext.Back => "it is writable again",
             Ext.Readonly => "forced to read-only with files open",
             Ext.Close => "clean close",
             Ext.Cut => "power cut",
@@ -112,7 +134,7 @@ impl verify.Named<Ext> for ListRules {
 impl verify.Model<ExtSt, Ext> for ListRules {
     fn init(_m: Self, mut out: Vec<ExtSt>) {
         let v = Vol { there: 0u8, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
-        out.push(ExtSt { card: v, mem: v, up: false, uses: false, held: 0u8, hurt: false, bad: 0u8 })
+        out.push(ExtSt { card: v, mem: v, up: false, uses: false, held: 0u8, due: false, still: 0u8, hurt: false, bad: 0u8 })
     }
 
     fn actions(_m: Self, s: ExtSt, mut out: Vec<Ext>) {
@@ -123,6 +145,16 @@ impl verify.Model<ExtSt, Ext> for ListRules {
             out.push(Ext.Repair)
             if s.card.flag { out.push(Ext.Half) }
             return
+        }
+        if s.still != 0u8 {
+            out.push(Ext.Cut)
+            // Not while a deleted file still waits: ext4 asks for a new mount then.
+            if s.still == 1u8 || s.held == 0u8 { out.push(Ext.Back) }
+            return
+        }
+        if s.due {
+            out.push(Ext.Mark)
+            out.push(Ext.Refused)
         }
         for f: u8 in 1..3 {
             if (s.held & f) != 0u8 { out.push(Ext.Let { f }) }
@@ -140,7 +172,10 @@ impl verify.Model<ExtSt, Ext> for ListRules {
         out.push(Ext.Fault)
     }
 
-    fn step(m: Self, s: ExtSt, a: Ext) -> Option<ExtSt> {
+    fn step(m: Self, was: ExtSt, a: Ext) -> Option<ExtSt> {
+        // ext4_journal_check_start() and update_super_work().
+        let changes = a is Ext.Make { .. } || a is Ext.Delete { .. } || a is Ext.Let { .. } || a is Ext.Fault
+        let s = if changes && m.first { mark_now(was) } else { was }
         let t = s
         match (a) {
             Ext.Open { patched } => {
@@ -152,7 +187,8 @@ impl verify.Model<ExtSt, Ext> for ListRules {
                 // A commit carries the superblock only when something in it changed.
                 if m.marks {
                     t.mem.flag = true
-                    t.card.flag = true
+                    t.due = m.late && patched && closed
+                    if !t.due { t.card.flag = true }
                 }
                 t = tidy(t)
             },
@@ -165,21 +201,37 @@ impl verify.Model<ExtSt, Ext> for ListRules {
             },
             Ext.Let { f } => { t = let_file(s, f) },
             Ext.Commit => {
-                t.card = s.mem
+                // Without the mark, the next Linux throws away what the journal holds.
+                let new = s.mem.there != s.card.there || s.mem.gone != s.card.gone || s.mem.list != s.card.list || s.mem.head != s.card.head
+                if new && !s.card.flag { t.bad = 3u8 }
+                if !s.due { t.card = s.mem }
+            },
+            Ext.Mark => { t = mark_now(s) },
+            Ext.Refused => {
+                // Whoever comes next tries the mark again. The error is only in memory.
+                t.mem.err = true
+                t.hurt = true
             },
             Ext.Freeze => {
-                t.card = s.mem
-                t.card.flag = s.uses && s.mem.list != 0u8
-                t = shut(t)
+                t.mem.flag = s.uses && s.mem.list != 0u8
+                t.card = t.mem
+                t.still = 1u8
+            },
+            Ext.Back => {
+                t.mem.flag = true
+                // ext4_unfreeze() and __ext4_remount() write it at once.
+                t.card.flag = true
+                if s.still == 2u8 { t.due = false }
+                t.still = 0u8
             },
             Ext.Readonly => {
-                t.card = s.mem
                 if s.uses && s.mem.list != 0u8 {
                     // "Orphan file not empty on read-only fs"
-                    t.card.err = true
+                    t.mem.err = true
                     t.hurt = true
-                } else { t.card.flag = false }
-                t = shut(t)
+                } else { t.mem.flag = false }
+                t.card = t.mem
+                t.still = 2u8
             },
             Ext.Close => {
                 t = let_file(let_file(s, s.held & 1u8), s.held & 2u8)
@@ -214,6 +266,7 @@ impl verify.Model<ExtSt, Ext> for ListRules {
     fn check(_m: Self, s: ExtSt, mut broken: Vec<verify.FailureId>) {
         if s.bad == 1u8 { broken.push(verify.FailureId.invariant("space", verify.FailureKind.Custom("the space of a deleted file is lost"))) }
         if s.bad == 2u8 { broken.push(verify.FailureId.invariant("error", verify.FailureKind.Custom("ext4 finds an error that nothing brought in"))) }
+        if s.bad == 3u8 { broken.push(verify.FailureId.invariant("thrown", verify.FailureKind.Custom("a commit on a volume that says that it is closed"))) }
         if (s.mem.there & s.mem.gone) != 0u8 { broken.push(verify.FailureId.invariant("both", verify.FailureKind.Custom("a file is there and deleted"))) }
         if !s.up && !s.hurt && !s.card.flag && s.card.list != 0u8 {
             broken.push(verify.FailureId.invariant("mark", verify.FailureKind.Custom("the volume says that the list is empty, and it is not")))

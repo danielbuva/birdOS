@@ -41,6 +41,7 @@ MODELS = {
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "ext4-closed-list.patch": ("a", ""),
+        SYSTEM + "ext4-late-super.patch": ("a", ""),
         SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
             select_shutdown_mode finish_saves use_start_look close_game request_reboot request_poweroff player_enter player_may_start
