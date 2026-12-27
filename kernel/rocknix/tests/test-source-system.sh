@@ -246,6 +246,7 @@ grep -Fq '+			if (!kref_get_unless_zero(&mapping->refcount))' "$dir/panfrost-gon
 grep -Fq 'recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq 'recipe_patch "$recipe/cpu-first-volts.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq '+	queue_work(system_dfl_wq, &first_volts);' "$dir/cpu-first-volts.patch"
+grep -Fq '+	if (!policy->governor || strcmp(policy->governor->name, "performance"))' "$dir/cpu-first-volts.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
