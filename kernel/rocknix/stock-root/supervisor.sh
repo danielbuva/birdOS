@@ -275,6 +275,7 @@ card_work() {
 # game's group, which comes back in other starts, so the start is in the name too.
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
+SAVE_ROOM=${KEPT_SAVES%/*}/room-for-saves
 claim_settled() {
 	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
 	who=${who:-$PLAYER}
@@ -286,12 +287,15 @@ claim_settled() {
 		# shellcheck disable=SC2016
 		card_work "$KEPT_LIMIT" /bin/sh -c '
 			[ ! -d "$2/$3" ] || exit 0
-			rm -rf "$2/new-$3"
-			mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
-				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
-				mv "$2/new-$3" "$2/$3" && exit 0
-			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
+			while :; do
+				rm -rf "$2/new-$3"
+				mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
+					{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
+					mv "$2/new-$3" "$2/$3" && exit 0
+				rm -rf "$2/new-$3"
+				# A full card has 64 MB held back for this (bird-room.h).
+				[ -e "$5" ] && rm -f "$5" || exit 1
+			done' keep "$1" "$KEPT_SAVES" "$id" "$who" "$SAVE_ROOM" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done

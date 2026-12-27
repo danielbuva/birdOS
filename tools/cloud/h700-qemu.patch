@@ -10,7 +10,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,537 @@
+@@ -0,0 +1,539 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -247,11 +247,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    case 0x3001000 ... 0x30010fc:
 +        if (w & (1u << 31)) w |= 1u << 28;
 +        break;
-+    /* port data: pulled up, except the card-detect PF6 */
++    /* port data: pulled up, except for a card: PF6, and PE22 with a drive at index 2 */
 +    case 0x300b010: case 0x300b034: case 0x300b058: case 0x300b07c:
 +    case 0x300b0a0: case 0x300b0c4: case 0x300b0e8: case 0x300b10c:
 +        w = 0xffffffff;
 +        if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
++        if ((a & ~3ULL) == 0x300b0a0 && drive_get(IF_SD, 0, 2)) w &= ~(1u << 22);
 +        break;
 +    case PI_DAT: w = pan_read(); break;
 +    /* IOMMU self-clearing bits */
@@ -516,7 +517,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +
 +    for (i = 0; i < 3; i++) {
 +        DriveInfo *di = drive_get(IF_SD, 0, i);
-+        d = qdev_new(TYPE_AW_SDHOST_SUN50I_A64);
++        /* The tree calls the second slot's an eMMC controller: 8 KiB for each piece of a transfer, not 64. */
++        d = qdev_new(i == 2 ? TYPE_AW_SDHOST_SUN50I_A64_EMMC : TYPE_AW_SDHOST_SUN50I_A64);
 +        object_property_set_link(OBJECT(d), "dma-memory", OBJECT(sys), &error_fatal);
 +        sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
 +        sysbus_mmio_map(SYS_BUS_DEVICE(d), 0, mmc[i]);

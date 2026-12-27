@@ -1,26 +1,40 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: b48 split sp save build20 player exits. By name only: button scene port closing. No restart, no kernel start. Nothing is installed.
+# Steps in order: b48 split sp save build20 player exits. By name only: button scene port closing systems. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # B48=0 leaves only the browsing of the first step. EXITS='both|time' leaves more games than the first two.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
-L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
+L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; DEV=/storage/bird-data/Bird/dev; mkdir -p $O
 steps=${*:-b48 split sp save build20 player exits}
 say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
+card() { [ -d $DEV ] || { mkdir $DEV && touch $L/dev-made; }; rm -rf $L/dev; cp -a $DEV $L/dev && touch $L/dev/$1 && mount --bind $L/dev $DEV || stop "$DEV"; }
 scope() { local pm; case $1 in   # another bird-scope and PortMaster file over the build's, from the folder new-scope/
     new) mount --bind new-scope/bird-scope /usr/bin/bird-scope || stop "bird-scope"; python3 -B inns.py on || stop "exit program"; for pm in /storage/roms/Ports /storage/.config; do [ ! -f $pm/PortMaster/control.txt ] || mount --bind new-scope/portmaster-control.txt $pm/PortMaster/control.txt || stop "control.txt"; done ;;
     first) # the menu first (docs/RETURN_PATH.md): new-scope/ also has bird-gain, bird-standby, bird-kiosk and supervisor.sh. drive.py's "recent" starts the menu with them
         for pm in /usr/bin/bird-scope /usr/bin/bird-gain /usr/bin/bird-standby /flash/bird/bird-kiosk /flash/bird/supervisor.sh; do mount --bind new-scope/${pm##*/} $pm || stop "$pm"; done
         for pm in /storage/roms/Ports /storage/.config; do [ ! -f $pm/PortMaster/control.txt ] || mount --bind new-scope/portmaster-control.txt $pm/PortMaster/control.txt || stop "control.txt"; done
-        python3 -B inns.py on bird-scope bird-gain || stop "exit program"; touch /run/bird/menu-first ;;
-    *) python3 -B inns.py off bird-scope bird-gain; had=; [ ! -e /run/bird/menu-first ] || had=1; rm -f /run/bird/menu-first
+        # A PSP game and RetroArch only do it on a card with Bird/dev/menu-first: here a copy of that folder in memory has the file.
+        card menu-first; python3 -B inns.py on bird-scope bird-gain || stop "exit program"; touch /run/bird/menu-first ;;
+    build) ;;   # from 24 on the build does it by itself, so nothing is laid over: build | waits, the card says no | asks, for DS and RetroArch
+    waits) card menu-waits ;;
+    asks) card menu-first ;;
+    *) ! mountpoint -q $DEV || umount $DEV; [ ! -e $L/dev-made ] || { rmdir $DEV; rm $L/dev-made; }
+        python3 -B inns.py off bird-scope bird-gain; had=; [ ! -e /run/bird/menu-first ] || had=1; rm -f /run/bird/menu-first
         for pm in /usr/bin/bird-gain /usr/bin/bird-standby /flash/bird/bird-kiosk /flash/bird/supervisor.sh /usr/bin/bird-scope /storage/roms/Ports/PortMaster/control.txt /storage/.config/PortMaster/control.txt; do ! mountpoint -q $pm || umount $pm 2>/dev/null || umount -l $pm; done
         [ -z "$had" ] || systemctl restart essway ;; esac; }
+# The new systems' test programs (ROMS/ of trial-new-systems) lie on the card only while the step runs. A file that is there already stops it, and only what it copied goes away again.
+kit() { local f; case $1 in
+    on) (cd ROMS && find . -type f) | sed 's/^..//' >$O/kit-files; while read -r f; do [ ! -e "/storage/roms/$f" ] || { : >$O/kit-files; stop "on the card already: $f"; }; done <$O/kit-files; [ ! -e $O/stopped ] || exit 1
+        (cd ROMS && find . -mindepth 1 -type d) | sed 's/^..//' | sort | while read -r f; do [ -d "/storage/roms/$f" ] || { mkdir "/storage/roms/$f" && echo "$f"; }; done >$O/kit-folders
+        while read -r f; do cp "ROMS/$f" "/storage/roms/$f" || stop "no room for $f"; done <$O/kit-files; [ ! -e $O/stopped ] || exit 1 ;;
+    off) [ -e $O/kit-files ] || return 0; while read -r f; do rm -f "/storage/roms/$f"; done <$O/kit-files
+        [ ! -e $O/kit-folders ] || sort -r $O/kit-folders | while read -r f; do rmdir "/storage/roms/$f" 2>/dev/null || say "left /storage/roms/$f"; done; rm -f $O/kit-files $O/kit-folders ;; esac; }
 end() { [ ! -f closing.py ] || { scope old; python3 -B closing.py away; }; sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
+    kit off
     for p in /storage/roms/*/ZZTEST-*.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
     bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
@@ -81,14 +95,15 @@ split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_
 for i in range(12):
     if i in (0, 6): [os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED) for f in ("/usr/bin/retroarch", "/flash/SYSTEM")]
     t = time.monotonic(); sp.run(["/usr/bin/retroarch", "--version"], stdout=sp.DEVNULL, stderr=sp.DEVNULL); print("cold" if i in (0, 6) else "warm", round((time.monotonic()-t)*1000, 1), "ms")' > $O/link.txt ;;
-port) # PORT='PORTS/Name.sh' [N=5] [PLAY=15]: how long closing it takes, and whom it waited for
+port) # PORT='PORTS/Name.sh' [N=5] [PLAY=15], or a PSP or DS game (DS: a copy under its own name, its save lies beside it): how long closing it takes, and whom it waited for
     [ -f "/storage/roms/${PORT:?}" ] || stop "MISSING $PORT"
     python3 -B drive.py recent "$PORT" && python3 -B drive.py port $O/port.jsonl ${N:-5} "$PORT" ${PLAY:-15} || stop "port" ;;
-closing) # ../ports: is a save made in a port's last second whole, with the build's bird-scope and with new-scope's. ARMS='new first first new': the menu first. Then REAL='ports/A.sh|ports/B.sh' (small letters, as the menu's list has it), as port does
+closing) # ../ports: is a save made in a port's last second whole, with the build's bird-scope and with new-scope's. ARMS='new first first new': the menu first. Then REAL='ports/A.sh|ports/B.sh' (small letters, as the menu's list has it), as port does. A PSP game too, or one in RetroArch: KIND=none ARMS='old first first old' REAL='PSP/Name.iso'. From 24 on ARMS='waits build build waits'
     python3 -B closing.py make && python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "closing"
-    for arm in ${ARMS:-old new new old}; do scope $arm; for kind in ${KIND:-tee map1 map2}; do say "closing $arm $kind"
+    for arm in ${ARMS:-old new new old}; do scope $arm; for kind in ${KIND:-tee map1 map2}; do [ $kind != none ] || continue; say "closing $arm $kind"
             python3 -B drive.py recent "ports/ZZTEST-$kind.sh" </dev/null || stop "menu"; python3 -B closing.py run $O/closing.jsonl $kind $arm ${N:-3} </dev/null || say "FAILED closing $arm $kind"; done
-        [ $arm != first ] || python3 -B closing.py while $O/while.jsonl $kind </dev/null || say "FAILED while it closes"   # what a person does meanwhile
+        [ $arm != first -a $arm != build ] || [ $kind = none ] || [ -n "${LOOP:-}" ] || python3 -B closing.py while $O/while.jsonl $kind </dev/null || say "FAILED while it closes"   # what a person does meanwhile
+        [ -z "${LOOP:-}" ] || python3 -B closing.py loop $O/loop.jsonl $kind </dev/null || say "FAILED with a loop"   # LOOP=1: a sound thread that never sleeps
         printf '%s' "${REAL:-}" | tr '|' '\n' | while read -r rel || [ -n "$rel" ]; do say "closing $arm $rel"
             python3 -B drive.py recent "$rel" </dev/null && python3 -B drive.py port $O/port.jsonl ${N:-3} "$arm $rel" ${PLAY:-15} </dev/null || say "FAILED port $arm $rel"; done
         scope old; done ;;
@@ -127,6 +142,10 @@ scene) games 'both|fit' | while read -r core rel; do   # SECONDS_EACH: ten minut
             say "scene $rel $arm"; python3 -B drive.py scene $O/scene.jsonl ${SECONDS_EACH:-120} "$rel $arm" "$rel" </dev/null || say "FAILED scene $rel $arm"
             [ $arm = RetroArch ] || sh small-player/trial.sh off; done; n=$((n+1)); look $n scene </dev/null
     done ;;
+systems) # needs a build that has them (23) and their folders chosen. PICK='X1 PET' for some of them. The pictures in out/systems.jsonl.d have to be looked at
+    [ -d ROMS ] || stop "copy ROMS/ of trial-new-systems here"; kit on
+    python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "index"
+    python3 -B systems.py $O/systems.jsonl ${PICK:-} </dev/null 2>&1 | tee -a $O/run.log; kit off ;;
 *) say "no such step $s" ;;
 esac; done
 [ ! -e $O/stopped ] || exit 1; say "done"

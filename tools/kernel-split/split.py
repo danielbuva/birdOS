@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Take the late code out of a kernel that order.py linked, and put it behind the early archive.
+"""Pack the late code of a kernel that order.py linked, and put it behind the early archive.
 
-    split.py LINKED [ARCHIVE] OUT   LINKED has vmlinux and Image. OUT gets Image, KERNEL and late-code,
+    split.py LINKED [ARCHIVE] OUT   LINKED has vmlinux, Image and late. OUT gets Image, KERNEL and late-code,
                                     and with ARCHIVE bird-initramfs.cpio.gz. Needs pyelftools and zstd.
     split.py --halves BROTLI_TGZ LINKED [ARCHIVE] OUT   KERNEL as two Brotli halves, for a kernel
                                     with held-core.patch too (kernel/bird-boot/pair.py)
@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
+TABLES, TABLE = 5, 2 << 20                      # as in map_kernel.c: Linux's first page tables, one for each 2 MB
 HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
 MAGIC = bytes.fromhex('37a430ec')               # of a dictionary made by zstd itself, which this must not look like
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
@@ -41,19 +42,29 @@ def pack(data, *more):
     return zstd(data, '-19', f'--stream-size={len(data)}', *more)
 
 
+def fits(start, end, blocks):
+    """Linux can hold a late part from START to END. One that is too large would stop at its very start, without a word."""
+    tables = (end - 1) // TABLE - start // TABLE + 1
+    if blocks > BLOCKS or tables > TABLES:
+        sys.exit(f'The late part is too large for this kernel: {(end - start) >> 10} KB in {blocks} blocks (at most {BLOCKS}), {tables} page tables '
+                 f'(at most {TABLES}). Put more in front, or raise BLOCKS in bird-late.c, EARLY_SEGMENT_EXTRA_PAGES and the numbers here together.')
+
+
 def split(linked):
-    """The front of the Image, and the late code."""
+    """The Image with its table of the blocks, and the blocks."""
     from elftools.elf.elffile import ELFFile    # not needed to join
-    image = (linked / 'Image').read_bytes()
+    image, behind = (linked / 'Image').read_bytes(), (linked / 'late').read_bytes()
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
               if s.name in NAMES}
     start, end, table, fixed, fixed_end, soon = (at[name] - at['_text'] for name in NAMES[1:])
     assert start < end and not (start | end) % PAGE and not at['_text'] % BLOCK
+    assert table < len(image) <= start and len(behind) == end - start
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
-    assert len(cuts) - 1 <= BLOCKS
+    fits(start, end, len(cuts) - 1)
     assert not any(image[table:table + 16 + 16 * BLOCKS])
-    changed = branch['change'](image, 1)
+    whole = image + bytes(start - len(image)) + behind      # with what Linux clears, as calls are packed by place
+    changed = branch['change'](whole, 1)
     # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).
     # The blocks behind what a start runs next may also refer to that: it is in place before them.
     known, first = changed[fixed:fixed_end], next((i for i, cut in enumerate(cuts) if cut >= soon), len(cuts) - 1)
@@ -67,15 +78,13 @@ def split(linked):
         frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', '-D', against[i]), range(len(against))))
         # Linux checks the packed bytes only, so here is where the finished code is compared.
         plain = b''.join(pool.map(lambda i: zstd(frames[i], '-d', '-D', against[i]), range(len(against))))
-    assert branch['change'](changed[:start] + plain + changed[end:], -1) == image
+    assert branch['change'](changed[:start] + plain, -1) == whole
     rows, place = [], 0
     for frame in frames:
         rows.append(struct.pack('<2IQ', place, len(frame), xxh64(frame)))
         place += len(frame)
     words = struct.pack('<2IQ', place, len(frames), xxh64(known)) + b''.join(rows)
-    front = image[:start] + bytes(end - start) + image[end:]
-    front = front[:table] + words + front[table + len(words):]
-    return front, b''.join(frames)
+    return image[:table] + words + image[table + len(words):], b''.join(frames)
 
 
 def named(kernel, late):

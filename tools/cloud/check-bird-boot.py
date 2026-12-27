@@ -25,6 +25,7 @@ With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are by
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
+With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import gzip
@@ -284,6 +285,19 @@ def two_parts(start, damaged, unchecked, update, dies):
     )
 
 
+def card_session(files, ran):
+    """Linux goes on with the loader's card session (card-kept.patch). The emulated card's address is 4567.
+    files and ran: of a case in which Linux starts well."""
+    first, second, refused = r'\] +mmcblk0: p1\n', r'\] +mmcblk1: p1\n', "can't be taken over"
+    return tuple((f'the card taken over{name}', files, {**ran, 'session': 0x4567, **options}, 'bird-boot', 0) for name, options in (
+        ('', {'lines': (first,), 'never': (refused,), 'reset': False}),
+        (', but under another address', {'session': 0x1234, 'lines': (first, refused), 'reset': True}),
+        # Linux resets the card before its sixth and last try of a read. That has to find the same one again.
+        (', its first sector unreadable five times', {'bad': 'crc@0x5', 'lines': (first,), 'never': (refused,), 'reset': True}),
+        (', and one in the second slot', {'two cards': True, 'lines': (first, second), 'never': (refused,)}),
+    ))
+
+
 def late_code(linked, late, work):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
@@ -345,23 +359,25 @@ def out_of_time(trace):
     return 8000 < bite - first < 15000      # a program that hangs meets the 16 s watchdog
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
     guest = subprocess.Popen(
-        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
+        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
+         *(('-drive', f'if=sd,index=2,format=raw,file={second}') if second else ()),
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
          '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
          '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / stage},cpu-num=0'],
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
-            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
+            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
+            **({'H700_CARD_BAD': bad} if bad else {})})
     try:
         end, text = time.monotonic() + patience, ''
-        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
+        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text or not all(re.search(line, text) for line in lines)):
             time.sleep(0.1)
             text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
         off = [] if guest.poll() is None else ['switched off']
@@ -520,12 +536,14 @@ def main():
                 ('sizes of the halves damaged', spoiled(24), {}, None, 2),
                 ('the cut damaged', spoiled(21), {}, None, 2),
             )
+        session = late, {'count': ran, 'late': True, 'held': HALVES}
         if os.environ.get('SPLIT'):
             # The emulated card is ten times slower than a real one, Linux's limit of 3 s is not.
             (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
             archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
+            session = cases[0][1:3]
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
@@ -534,6 +552,8 @@ def main():
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
+        if os.environ.get('SESSION'):
+            cases += card_session(*session)
         if HALVES:      # U-Boot starts what START does not know
             cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
                           for name, change, options, who, restarts in cases)
@@ -570,13 +590,22 @@ def main():
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
+            # What card-session.patch leaves in the first stage, and START tells Linux.
+            note = struct.pack('<5I', 0x31534342, 7, 0xc0ff8000, options.get('session', 0), 0x900)
+            (work / 'sram').write_bytes(sram[:0xa0] + note + sram[0xa0 + len(note):] if options.get('session') else sram)
+            second = work / 'tf2' if options.get('two cards') else None
+            if second:
+                with open(second, 'wb') as file:
+                    file.truncate(64 << 20)
+                run('sfdisk', '-q', second, input=b'2048,,c\n', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             stage = 'stage'
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
+                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
+                                  options.get('lines', ()), options.get('bad'), second)
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
@@ -645,6 +674,12 @@ def main():
                 bad.append('restarted by the loader\'s watchdog')
             for line in re.findall(r'bird-late: (?:all|test).*', text) if options.get('split') else ():
                 print('   ' + line)
+            bad += [f'no line {line!r}' for line in options.get('lines', ()) if not re.search(line, text)]
+            bad += [f'a line {line!r}' for line in options.get('never', ()) if re.search(line, text)]
+            if 'reset' in options:      # Linux's first command to a card that it takes over is 13
+                asked = next((i for i, line in enumerate(said) if 'CMD13' in line), len(said))
+                if any('CMD00' in line for line in said[asked:]) != options['reset']:
+                    bad.append('a reset of the card, or none')
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.

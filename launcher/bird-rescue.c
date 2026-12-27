@@ -125,7 +125,9 @@ static int kind(const char *path, u64 *size) {
 }
 static u64 free_bytes(const char *path) {
     struct statvfs s;
-    if (getenv("BIRD_RESCUE_FREE")) return strtoull(getenv("BIRD_RESCUE_FREE"), 0, 10);
+    const char *room = getenv("BIRD_RESCUE_ROOM");  /* Its bytes are free once it is gone. */
+    if (getenv("BIRD_RESCUE_FREE"))
+        return strtoull(getenv("BIRD_RESCUE_FREE"), 0, 10) + (room && access(room, F_OK) ? 64u << 20 : 0);
     return statvfs(path, &s) ? 0 : (u64)s.f_bavail * s.f_frsize;
 }
 static int each_entry(const char *path, entry_fn visit, void *context) {
@@ -786,6 +788,16 @@ static __attribute__((noinline)) int erase(const char *path, int folder) {
 /* One reserved name, if a power cut left it. */
 static __attribute__((noinline)) int drop(const char *path) { return !kind(path, 0) || (erase(path, 0) && let_go()); }
 
+/* Is there room on BIRD-DATA? As offline.give_room: the space held back for saves
+ * (bird-room.h) goes when it is all that is missing. */
+static int room_for(u64 need) {
+    char path[PATH_BYTES];
+    u64 room = 0, left = free_bytes(data);
+    if (left >= need) return 1;
+    return join(path, data, "/Bird/room-for-saves", 0, 0) && kind(path, &room) == ENTRY_FILE &&
+           room >= need - left && drop(path) && free_bytes(data) >= need;
+}
+
 static int lost_file(void *context, const char *name) {
     static const char pattern[] = "fsck0000.rec";
     char path[PATH_BYTES];
@@ -1135,7 +1147,7 @@ static int repair(const char *release) {
         join(path, root, i ? "/" GAP : "/" SCRATCH, 0, 0);
         if (!drop(path)) return broken("could not write ", root);
     }
-    if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
+    if (need[0] && !room_for(need[0] + MARGIN)) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
 
     if (changes) screen("REPAIRING", release, "KEEP THE DEVICE ON", 0);

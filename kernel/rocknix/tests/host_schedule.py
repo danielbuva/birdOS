@@ -49,7 +49,7 @@ patches-job play-trace played playlog playtime port-notice port-ready portmaster
 portmaster-provider-manifest provision psp-ready quail3d ram-retention recipe-mounts refresh-look
 release-inputs release-launcher-headers release-launcher release-license-inventory
 release-pack-assets release-verify relocate retention retired-imports retroarch-local-commands
-rom-facts saturn-sound save-adoption save-carry save-count save-guest-contract save-queue
+rom-facts saturn-sound save-adoption save-carry save-count save-guest-contract save-queue save-room
 scope-collect scraper screen-name screen-words selection sleep-trial small-tree smaller-kernel
 song-launch sound-late source-archives source-bundle source-offer-plan source-release-inventory
 start-code start-cost start-order start-part start-picture state-formats state-slots
