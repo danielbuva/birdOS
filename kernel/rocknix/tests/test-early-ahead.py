@@ -193,6 +193,10 @@ for name, size in FILES.items():
     assert mine[0][0] == 0 and all(a+n == b for (a, n), (b, _) in zip(mine, mine[1:])) and sum(mine[-1]) >= size
 assert (release / "KERNEL").stat().st_ino not in {x[1] for x in seen}
 assert [x for x in seen if x[1] in (one, two)] == [x for x in watch(tmp / "ahead", tmp / "mark5", tmp / "no-release", bird, data) if x[1] in (one, two)]
+# For a kernel that reads the map of free space later: the same, without the map.
+run("cc", *WARN, "-DMAP_LATER=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "ahead-later")
+later = watch(tmp / "ahead-later", tmp / "mark7", release, bird, tmp / "nothing", data)
+assert [x for x in seen if x[0] != "mark" and x[2:] != (heap(2), 125)] == [x for x in later if x[0] != "mark"]
 print(f"ok - {len(same)} reads and requests like the check's own, {len(got)} for the exFAT mount, nothing written")
 
 # Without a card it gives up soon, without a mark, and /init goes on alone.
@@ -239,5 +243,7 @@ assert body.index("small_blocks(bird)") < body.index("small_blocks(data)") < bod
     body.index("release(argv[2])") < body.index("stay()")
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert re.search(r"^early_ahead=[01]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
+switches = [re.findall(r"^map_later=([01])$", x, re.M) for x in (recipe, (ROOT / "tools/system/kernel.sh").read_text())]
+assert len(switches[0]) == 1 and switches[0] == switches[1], switches
 shutil.rmtree(tmp)
 print("ok - it asks only after its mark")

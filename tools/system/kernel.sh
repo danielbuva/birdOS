@@ -204,6 +204,10 @@ one_piece=0
 # inside: docs/SD_CARD.md#a-folder-read-only-to-count-it. Off, not tried on a handheld.
 folder_links=0
 [ "$folder_links" = 0 ] || recipe_patch "$recipe/exfat-folder-links.patch" -p1 --fuzz=0
+# The data partition's map of free space is read when somebody writes, not when the card is opened:
+# docs/SD_CARD.md#the-map-of-free-space. The same switch stands in early.sh. Off, not tried on a handheld.
+map_later=0
+[ "$map_later" = 0 ] || recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0

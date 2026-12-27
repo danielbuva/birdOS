@@ -521,7 +521,8 @@ static long kes_offset(long utc) {
 }
 
 /* The Clock app's zone and 12 or 24 hours, and how full the card is: asked once,
- * when the card is there. fstatfs answers from what the mount already counted. */
+ * when the card is there. fstatfs may read the card's map of free space for it
+ * (docs/SD_CARD.md), once. */
 static void kes_read_card(void) {
     char text[1024];
     long count;

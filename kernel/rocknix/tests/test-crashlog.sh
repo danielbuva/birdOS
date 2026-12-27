@@ -292,6 +292,7 @@ cat >"$tmp/card.h" <<'EOF'
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 static int is(const char *how) { return !strcmp(getenv("CARD") ? getenv("CARD") : "", how); }
 static int bad_fsync(int fd)
@@ -305,8 +306,16 @@ static ssize_t old_data(int fd, void *to, size_t size, off_t at)
     if (is("silent") && n > 20) ((char *)to)[20] ^= 1;
     return n;
 }
+static int bad_volume(const char *path, struct statvfs *fs)
+{
+    if (is("no map")) { errno = EIO; return -1; }
+    int result = statvfs(path, fs);
+    fs->f_flag = is("closed") ? ST_RDONLY : 0;
+    return result;
+}
 #define fsync bad_fsync
 #define pread old_data
+#define statvfs(path, fs) bad_volume(path, fs)
 #undef O_DIRECT
 #define O_DIRECT 0
 EOF
@@ -314,7 +323,7 @@ EOF
     -DCARD_REFUSES="\"$tmp/refuses\"" -o "$tmp/badcard" "$here/tools/system/bird-crashlog.c"
 NOTICE=$tmp/notice REFUSES=$tmp/refuses
 export CARD
-for CARD in good full read-only error silent; do
+for CARD in good full read-only error silent closed 'no map'; do
     for before in "" "running 11111111-2222-3333-4444-555555555555 v0"; do
         fresh
         mkdir -p "$log"
@@ -333,4 +342,4 @@ done
 rm "$REFUSES"
 "$tmp/badcard" refused
 [ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ]
-echo "ok - a card that drops what is written is said once, and an error is no such card"
+echo "ok - a card that drops what is written and a closed BIRD-DATA are said once, and an error is no such card"

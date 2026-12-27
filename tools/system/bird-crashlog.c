@@ -23,7 +23,9 @@
  * the card itself. When that gives something else, the menu says that saves may be lost
  * (bird-refuses.h). bird-crashlog refused says the same: bird-init runs it when the kernel
  * gives up on a write. An error here is no such sign: a damaged file system gives EIO and
- * EROFS on a healthy card too, and the next start repairs BIRD.
+ * EROFS on a healthy card too, and the next start repairs BIRD. Nothing repairs BIRD-DATA:
+ * when Linux takes no more writes for it, or can't read which of it is free, nothing new is
+ * saved in this start, and the menu says the same.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -214,6 +216,19 @@ static int write_note(const char *path, const char *boot, const char *release)
         card_refuses();
     }
     return 0;
+}
+
+/* Once this program is done, whatever it found. Linux reads the map of BIRD-DATA's free space no
+ * later than here (docs/SD_CARD.md, "The map of free space"), behind everything else. */
+static void data_closed(void)
+{
+    struct statvfs fs;
+    char path[256];
+    at(path, sizeof path, DATA);
+    if (statvfs(path, &fs) ? errno == EIO : fs.f_flag & ST_RDONLY) {
+        fprintf(stderr, "bird-crashlog: nothing can be written to BIRD-DATA\n");
+        card_refuses();
+    }
 }
 
 static void remove_tree(const char *dir)
@@ -921,6 +936,7 @@ int main(int argc, char **argv)
     if (argc == 2)
         strcpy(root, argv[1]);
 
+    atexit(data_closed);
     started();
     power_key();
 

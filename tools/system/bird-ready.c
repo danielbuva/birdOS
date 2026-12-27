@@ -33,6 +33,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <sys/sysinfo.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -592,16 +593,32 @@ static bool same_place(const char *a, const char *b)
            x.st_dev == y.st_dev && x.st_ino == y.st_ino;
 }
 
+/* Whether a view, or what it shows, is read-only or takes no programs. statvfs says it too, but
+ * also counts what is free, and for that Linux may first have to read the card's whole map of free
+ * space (docs/SD_CARD.md). statmount is newer than the C library, so its answer is read by words. */
+static bool restricted(const char *name)
+{
+    enum { STATMOUNT = 457, BASICS = 3 };
+    unsigned long long which[3] = { 24, 0, BASICS }, answer[80];
+    struct statvfs view;
+    struct statx at;
+    if (!statx(AT_FDCWD, name, 0, STATX_MNT_ID_UNIQUE, &at) && at.stx_mask & STATX_MNT_ID_UNIQUE) {
+        which[1] = at.stx_mnt_id;
+        if (!syscall(STATMOUNT, which, answer, sizeof answer, 0) && (answer[1] & BASICS) == BASICS)
+            return answer[4] & ST_RDONLY || answer[8] & (ST_RDONLY | ST_NOEXEC);
+    }
+    return statvfs(name, &view) || view.f_flag & (ST_RDONLY | ST_NOEXEC);
+}
+
 /* The early start mounts both views. Linux reports each view's own read-only
  * and no-programs state here, as /proc/mounts does for the script. */
 static void storage(void)
 {
-    struct statvfs view;
     struct stat st;
     if (!stat(path(DATA "Bird/log"), &st) && S_ISDIR(st.st_mode) &&
         !stat(path("/run/bird"), &st) && S_ISDIR(st.st_mode) &&
         same_place("/storage/roms", DATA "ROMS") && same_place("/storage/media", DATA "MEDIA") &&
-        !statvfs(path("/storage/roms"), &view) && !(view.f_flag & (ST_RDONLY | ST_NOEXEC))) {
+        !restricted(path("/storage/roms"))) {
         step("storage");
         return;
     }

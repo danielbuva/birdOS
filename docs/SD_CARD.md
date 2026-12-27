@@ -148,6 +148,50 @@ folder no longer hides the whole folder, only what comes behind it.
   both give freed space back at a fixed moment. As they are, Linux gives it back a little later, by the clock, so on a full volume with clusters of 512 bytes
   one of 40 rounds had files in other places. All of them were whole and `fsck.exfat` found nothing.
 
+### The map of free space
+
+**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)), on no handheld yet.** exFAT keeps one bit for
+each cluster of the card, used or free. Linux reads all of it when the card is opened, and the start waits. So the start grows with the card, though nothing has to know
+what is free before something is stored:
+
+| Card, clusters of 128 KB | The map | At the 23.8 MB/s of A's card |
+| --- | ---: | ---: |
+| 32 GB | 31 KB | 1.3 ms |
+| 128 GB | 122 KB | 5 ms |
+| 512 GB | 488 KB | 20 ms |
+| 1 TB | 954 KB | 40 ms |
+
+[exfat-map-later.patch](../tools/system/exfat-map-later.patch) reads the map for the first one who takes or frees a cluster or asks how much is free. In a start that is
+`supervisor.sh` when it keeps the last start's logs, after applications are ready. Some of our own programs had needed it earlier, and no longer do:
+
+- `bird-ready` called `statvfs` to learn whether the games are mounted read-only. The answer also holds the free space. `statmount` says only what was asked.
+- `bird-ahead` asks for what the mount is about to read. With the switch on it leaves the map out.
+- `bird-powerstate` emptied and wrote a log on the card. The same lines are in memory, as `/run/bird/log/powerstate`, so the copy is gone. That also
+  spares a write at each percent of battery while the menu waits.
+- `supervisor.sh` began with a line about the screen's brightness, which is in memory now too, and emptied two logs eight seconds before it filled them. When the
+  data partition is read-only that first line could not be written, and the script ended there, so no game could be started.
+
+| Emulated card of 512 GB at the speed of A's | Before | After |
+| --- | ---: | ---: |
+| Open the data partition | 528 KB, 43 ms | 16 KB, 10 ms |
+| `/storage` ready in a complete start, SYSTEM of build 18, median of six by turns | 295 ms (287 to 303) | 267 ms (260 to 287) |
+| Applications ready | 563 ms (523 to 587) | 530 ms (510 to 567) |
+
+A's own card has a small map, so A can show that nothing broke, but hardly the gain.
+
+**A damaged map.** Linux checks when it reads the map that the map's own clusters are marked as used. If they aren't, or if the card can't give it, the card was not opened
+at all until now: the start stopped with "Could not mount" and the handheld went off. With the change it starts, games
+and saves can be read, and the first attempt to store something makes the data partition read-only. So `bird-crashlog`, which runs at every start once applications are ready, asks for
+the free space at its end. If there is no answer, or the data partition is read-only for whatever reason, the menu says that [saves may be lost](#a-card-that-refuses-writes)
+and the next game asks first.
+
+- [check-exfat-map.py](../tools/cloud/check-exfat-map.py): what opening reads, eight ways to need the map first, four programs at once among them, each time the right free space, whole files and a
+  clean `fsck.exfat`, and three damaged maps with the real `bird-crashlog`. Also passed with Linux's own lock checker built in.
+- A complete emulated start with a damaged map: applications ready, the menu says that saves may be lost, and the mark for the next game is there.
+- [check-exfat-replace.py](../tools/cloud/check-exfat-replace.py), saves replaced while power is cut: 11,820 cards, no save lost.
+- [check-folder-writes.py](../tools/cloud/check-folder-writes.py), the same work with both kernels, freed space given back at a fixed moment: 47 of 48 rounds end the same byte for byte, but for times.
+  In the other one the old kernel does not repeat itself either: twice in three times it ended with files in other places than before.
+
 ## The FAT read for nothing
 
 **Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows
@@ -314,7 +358,8 @@ The advice is the same for both: copy the saves to a computer, then use a new ca
 - A full card is no such card, and neither is one that was pulled out.
 - **Neither is a damaged file system.** After pulled power Linux may find one, on BIRD for example, and make the partition read-only. Programs
   then get the same errors, EROFS and EIO, from a healthy card, and the next start checks and repairs BIRD. So an error in a program says
-  nothing here. Only what the card itself refused is counted, and only what it gives back wrong.
+  nothing here. Only what the card itself refused is counted, and only what it gives back wrong. One case is told all the same, because nothing repairs it at a
+  start and every save would be refused: the data partition itself is read-only, or its [map of free space](#the-map-of-free-space) can't be read.
 - **The second card is not watched.** Nothing a person would lose is only there: games run from it [read-only](SECOND_CARD.md), and all saves
   are on the first card. The one program that writes on it is the [backup app](../apps/backup/README.md). It reads each file back from
   the card before the file takes its name. On a card that refuses or drops writes the older copy there stays as it was, the app lists the
