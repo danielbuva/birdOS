@@ -357,7 +357,7 @@ index 9b4be67..1f4a089 100644
 +    return bird_bor_write(BOR_CUSTOM, path, data, strlen(data), paramCount <= 3) ? S_OK : E_FAIL;
  }
 diff --git a/sdl/control.c b/sdl/control.c
-index 110e264..8d85905 100644
+index 110e264..7592162 100644
 --- a/sdl/control.c
 +++ b/sdl/control.c
 @@ -16,2 +16,4 @@
@@ -365,7 +365,7 @@ index 110e264..8d85905 100644
 +#include "../bird-openbor.h"
 +#include <errno.h>
  #include "List.h"
-@@ -1176,21 +1178,17 @@ bool control_loadmappings(const char *filename)
+@@ -1176,33 +1178,29 @@ bool control_loadmappings(const char *filename)
      if (!fp)
 -    {
 -        return false;
@@ -397,11 +397,12 @@ index 110e264..8d85905 100644
 +            fread(&sentinel, sizeof(int), 1, fp) != 1 ||
 +            sentinel != MAPPINGS_FILE_SENTINEL)
          {
-@@ -1198,11 +1196,10 @@ bool control_loadmappings(const char *filename)
++            bool unread = !mapping || ferror(fp);
+             free(mapping);
              fclose(fp);
 -            return false;
 +            clear_saved_mappings();
-+            return bird_bor_protect(BOR_KEYS);
++            return unread ? bird_bor_protect(BOR_KEYS) : bird_bor_useless(BOR_KEYS);
          }
 -
 -        name[sizeof(name)-1] = '\0'; // just in case
@@ -414,7 +415,7 @@ index 110e264..8d85905 100644
 +    if (fclose(fp))
 +        return bird_bor_protect(BOR_KEYS);
 
-@@ -1231,16 +1228,16 @@ bool control_savemappings(const char *filename)
+@@ -1231,16 +1229,16 @@ bool control_savemappings(const char *filename)
 
 -    FILE *fp = fopen(filename, "wb");
 +    char *data = NULL;
@@ -442,13 +443,13 @@ index 110e264..8d85905 100644
 +        int *mapping = List_Retrieve(&savedMappings);
 +        const int sentinel = MAPPINGS_FILE_SENTINEL;
          if (fwrite(name, 1, sizeof(name), fp) != sizeof(name) ||
-@@ -1250,3 +1247,4 @@ bool control_savemappings(const char *filename)
+@@ -1250,3 +1248,4 @@ bool control_savemappings(const char *filename)
              fclose(fp);
 -            return false;
 +            free(data);
 +            return bird_bor_error(filename);
          }
-@@ -1256,4 +1254,11 @@ bool control_savemappings(const char *filename)
+@@ -1256,4 +1255,11 @@ bool control_savemappings(const char *filename)
 
 -    fclose(fp);
 -    return true;

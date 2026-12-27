@@ -119,7 +119,7 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/package.mk, sha256:604b462e3d5c8f93211181db833b49a3786d50dc24c436824a1a1aa01c8be38e",
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/patches/openbor-02-addplatform.patch, sha256:194ca1b6a4553ed7020046799c7fc4db9f56b91a174a719d77b2c82221d61b70",
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/config/master.cfg, sha256:9c6f63cffaca7a733b7c84ba66f532954be461750e726db271254cc2d30d9c46",
-      "tools/system/openbor.patch, sha256:ecff435feabb83225d190ba5c177f5583a6b17d7b257461195e7b3f901e55609",
+      "tools/system/openbor.patch, sha256:778d4d4a616cf4d9ad6beeb41ec1186d680d074c213f11c3eec59e982a804951",
       "After upstream patch and -Werror removal, intermediate engine/Makefile SHA-256 a848d2a5b5fd0970bc3d35ce62b81daa6b5f2055483a4141997423d9c442c525 matches recipe; local git apply passed; no target build or version script execution",
       "Archive also contains separate non-Linux engine/dc/menu/menu.pak and engine/xbox/data/menu.pak and tools; no redistribution claim for these files or a corresponding complete tool source bundle",
       "providers/openbor.tgz:LICENSE, sha256:b8f3916944f0b5aee216ef7a494820d17ae658336a4680992dc244ebedecf3ea",
@@ -133,7 +133,7 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/standalone/openbor/patches/openbor-02-addplatform.patch (normal patch replay, first hunk fuzz 1 and offsets)",
       "tools/system/providers.sh: remove -Werror from engine/Makefile; exact intermediate digest matched",
       "tools/system/openbor.patch (git apply replay passed)",
-      "tools/system/providers.sh: copy bird-openbor.c/h, bird-save.h, bird-close.h; version generation (not run)"
+      "tools/system/providers.sh: copy bird-openbor.c/h, bird-save.h, bird-close.h, bird-aside.h; version generation (not run)"
     ],
     "restriction": "unknown",
     "sha256": "8a21e40b31bf04fd5212d1bb86452f1843fcd0e8a54d073e474e51f4fc130973"

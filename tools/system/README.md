@@ -1509,7 +1509,11 @@ until both names changed. Failure before the level rename restores the
 companion. When the game or the power ends in between, the next start of
 that title does so before the engine reads anything: one lookup when
 nothing was left. `check-openbor-pair.c` ends and fails every step.
-Incompatible progress stays protected. Empty control
+A level, score, settings or button file that is cut off or of
+another version of the engine gives way to the next one, and a copy stays beside it as
+`NAME.damaged`, then `.damaged2` and so on ([bird-aside.h](bird-aside.h)). A level's scripts
+are kept with it. A file that the card can't read is never replaced: what the
+game saves then waits in RAM, and the menu says so after the game. Empty control
 lists are valid. Unchanged small settings and scores skip publication
 unless a sync is still outstanding.
 

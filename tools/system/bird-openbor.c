@@ -5,6 +5,7 @@
 #define BIRD_SAVE_EMPTY
 #include "bird-save.h"
 #include "bird-close.h"
+#include "bird-aside.h"
 #include "bird-openbor.h"
 #include <signal.h>
 #include <sys/prctl.h>
@@ -191,7 +192,10 @@ struct retry {
 static struct retry *pending;
 static unsigned serial;
 static int claimed;
-static bool blocked[BOR_FILES];
+/* UNREAD: the card didn't give the file back, so it may be a good one, and this
+ * session writes none of its kind. USELESS: it was read, and is cut off or of
+ * another version of the engine. A copy of it stays when the next one is written. */
+static enum { USABLE, UNREAD, USELESS } found_as[BOR_FILES];
 
 static struct retry **lookup(const char *path)
 {
@@ -270,8 +274,33 @@ static int incomplete(enum bird_bor_file type, const char *path, const void *dat
 
 int bird_bor_protect(enum bird_bor_file type)
 {
-    blocked[type] = true;
+    found_as[type] = UNREAD;
     return 0;
+}
+
+int bird_bor_useless(enum bird_bor_file type)
+{
+    found_as[type] = USELESS;
+    return 0;
+}
+
+/* A level's scripts hold the other half of the progress. The first new pair replaces
+ * one of them, so they stay with it, under the same number. */
+static bool make_room(enum bird_bor_file type, const char *path)
+{
+    int number = 1;
+    if (found_as[type] == USELESS && bird_set_aside(path, &number)) {
+        char script[sizeof(bird_bor_title) + 16];
+        for (int set = 0; type == BOR_GAME && set < 100; set++) {
+            int same = number;
+            snprintf(script, sizeof(script), "Saves/%s.s%02d", bird_bor_title, set);
+            if (!bird_set_aside(script, &same))
+                return false;
+        }
+        fprintf(stderr, "OpenBOR: kept what could not be used of %s\n", path);
+        found_as[type] = USABLE;
+    }
+    return found_as[type] == USABLE;
 }
 
 int bird_bor_read(enum bird_bor_file type, const char *path, void *data, size_t size,
@@ -286,37 +315,38 @@ int bird_bor_read(enum bird_bor_file type, const char *path, void *data, size_t 
         return errno == ENOENT ? 0 : bird_bor_protect(type);
     struct stat st;
     size_t pos = 0;
-    if (size >= sizeof(version) && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
-        (uint64_t)st.st_size == size) {
-        while (pos < size) {
-            ssize_t n = read(fd, (char *)data + pos, size - pos);
-            if (n < 0 && errno == EINTR)
-                continue;
-            if (n <= 0)
-                break;
-            pos += n;
-        }
+    bool regular = size >= sizeof(version) && !fstat(fd, &st) && S_ISREG(st.st_mode);
+    bool fits = regular && (uint64_t)st.st_size == size;
+    while (fits && pos < size) {
+        ssize_t n = read(fd, (char *)data + pos, size - pos);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        pos += n;
     }
     unsigned found = 0;
     if (pos >= sizeof(found))
         memcpy(&found, data, sizeof(found));
-    if (close(fd) || !pos || pos != size || (found != version && (type != BOR_GAME || found)))
+    if (close(fd) || !regular || (fits && pos != size))
         return bird_bor_protect(type);
-    blocked[type] = false;
+    if (!fits || (found != version && (type != BOR_GAME || found)))
+        return bird_bor_useless(type);
+    found_as[type] = USABLE;
     return 1;
 }
 
 static struct bird_save *stage(enum bird_bor_file type, const char *path,
                                const void *data, size_t length, int newline)
 {
-    if (blocked[type] || (!length && !newline && type != BOR_KEYS && type != BOR_CUSTOM))
+    if (found_as[type] == UNREAD || (!length && !newline && type != BOR_KEYS && type != BOR_CUSTOM))
         return NULL;
     struct bird_save *out = bird_save_begin(path, false);
     if (!out)
         return NULL;
     /* Only preferences have an established shared destination. Reject
      * progress aliases instead of writing through them to another title. */
-    if ((out->resolved && type != BOR_CONFIG) ||
+    if ((out->resolved && type != BOR_CONFIG) || !make_room(type, out->target) ||
         (length && !bird_save_chunk(out, data, length)) ||
         (newline && !bird_save_chunk(out, "\r\n", 2))) {
         bird_save_end(out, false, NULL);
@@ -356,7 +386,7 @@ int bird_bor_write(enum bird_bor_file type, const char *path, const void *data,
 {
     if (type == BOR_GAME && needs_companion(NULL))
         return 0;
-    if (!blocked[type] && (type == BOR_KEYS || type == BOR_CONFIG ||
+    if (found_as[type] == USABLE && (type == BOR_KEYS || type == BOR_CONFIG ||
         type == BOR_DEFAULT || type == BOR_SCORE) && unchanged(path, data, length))
         return 1;
     if (!claim())

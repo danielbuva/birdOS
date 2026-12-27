@@ -141,12 +141,26 @@ static void progress(void)
     pid_t rejected = fork();
     assert(rejected >= 0);
     if (!rejected) {
-        unsetenv("INVOCATION_ID");
-        _exit(saveGameFile() || bird_bor_status(0) != 74);
+        /* Not the card's fault but the file's: the next one is written, and the old stays. */
+        savelevel[1].times_completed = 3;
+        int fails = !saveGameFile() || bird_bor_status(0);
+        expect(game, savelevel, bytes);
+        _exit(fails);
     }
     int status;
     assert(waitpid(rejected, &status, 0) == rejected && WIFEXITED(status) && !WEXITSTATUS(status));
-    expect(game, old, bytes);
+    expect("Saves/Test.sav.damaged", old, bytes);
+    expect("Saves/Test.s00.damaged", "void main() {\n}\n", 16);
+    assert(loadGameFile() && bonus == 3 && !unlink(game) && !mkdir(game, 0755));
+    /* What can't be read at all is left alone. */
+    rejected = fork();
+    assert(rejected >= 0);
+    if (!rejected) {
+        unsetenv("INVOCATION_ID");
+        _exit(loadGameFile() || saveGameFile() || bird_bor_status(0) != 74);
+    }
+    assert(waitpid(rejected, &status, 0) == rejected && WIFEXITED(status) && !WEXITSTATUS(status));
+    assert(!rmdir(game) && access("Saves/Test.sav.damaged2", F_OK));
     old[0].compatibleversion = CV_SAVED_GAME;
     put(game, old, bytes);
     assert(loadGameFile() && saveGameFile() && bonus == 7);
@@ -189,6 +203,12 @@ static void progress(void)
     assert(saveHighScoreFile());
     savescore.highsc[2] = 0;
     assert(loadHighScoreFile() && savescore.highsc[2] == 99);
+    assert(!truncate("Saves/Test.hi", 9) && !loadHighScoreFile() && !savescore.highsc[2]);
+    savescore.highsc[2] = 98;
+    assert(saveHighScoreFile() && !bird_bor_status(0));
+    assert(!stat("Saves/Test.hi.damaged", &st) && st.st_size == 9);
+    savescore.highsc[2] = 0;
+    assert(loadHighScoreFile() && savescore.highsc[2] == 98);
     assert(!symlink("../master.cfg", "Saves/Test.cfg"));
     clearsettings();
     savesettings();
@@ -196,6 +216,17 @@ static void progress(void)
     expect("master.cfg", &savedata, sizeof(savedata));
     assert(!lstat("Saves/Test.cfg", &st) && S_ISLNK(st.st_mode));
     expect("Saves/Test.controls", "", 0);
+    /* Damaged buttons and shared settings: the copy lies beside the real file. */
+    put("Saves/Test.controls", "cut", 3);
+    put("master.cfg", "cut off", 7);
+    loadsettings();
+    savesettings();
+    assert(!bird_bor_status(0));
+    expect("master.cfg", &savedata, sizeof(savedata));
+    expect("master.cfg.damaged", "cut off", 7);
+    expect("Saves/Test.controls", "", 0);
+    expect("Saves/Test.controls.damaged", "cut", 3);
+    assert(!lstat("Saves/Test.cfg", &st) && S_ISLNK(st.st_mode) && access("Saves/Test.cfg.damaged", F_OK));
     int before = syncs;
     for (int i = 0; i < 10; i++) {
         savesettings();
