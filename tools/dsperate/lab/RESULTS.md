@@ -300,3 +300,21 @@ and all four short pictures. The unmodified random picture 3 ends in
   12,357,367 short and 6,411,253 versus 6,422,161 long in the isolated
   non-LTO staging test. Keeping the bounds avoids resolve work on dead
   fringes.
+* Direct edges changed where a vertex is first needed. Repeating the
+  vertex experiment with direct edges and block staging still ruled out
+  dropping all constancy checks. Comparing just the live endpoints took
+  12,470,927 / 6,256,107 instead of 12,365,204 / 6,207,222 short / long.
+  Comparing four vertices with independent vector loads in the same
+  isolated setup test took 11,789,772 / 6,030,238. The split build
+  exchanged only the shader setup function.
+* Treating an empty decoded-texture pointer as proof that the coordinator
+  had already checked both contiguous VRAM ranges saved 30,314 instructions
+  on short picture 2. The cost went up from 12,365,204 to 12,376,033
+  short and down from 6,207,222 to 6,203,798 long. With vector vertex
+  loads the extra saving was only 13,799 / 32,028 cycles. Keep each
+  worker's range checks independent of that assumption.
+* Replacing just the two X and Z products by scalar increments in the
+  direct edge loop took 12,420,781 / 6,218,220 against 12,395,057 /
+  6,218,450. Pairing only the two sets of texture coordinates in one
+  vector cost 12,418,060 / 6,220,020. These screens use the split
+  non-LTO build with unchanged gather and resolve functions.
