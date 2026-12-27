@@ -1,0 +1,59 @@
+Keep D-Bus out of the sound server and its clients
+
+module-rt asks RTKit over D-Bus when it may not raise a thread itself, and the
+Pulse server takes a name on the session bus. SYSTEM has no RTKit, no session
+bus and runs both as root, so neither ever happens. Linking the library still
+makes the sound server and every PipeWire client, RetroArch among them, load it
+at the first game's start. Bluetooth (libspa-bluez5) keeps its own D-Bus.
+
+diff --git a/src/modules/meson.build b/src/modules/meson.build
+index 59f46ae..4422fe6 100644
+--- a/src/modules/meson.build
++++ b/src/modules/meson.build
+@@ -193,7 +193,7 @@ pipewire_module_rt = shared_library('pipewire-module-rt', [ 'module-rt.c' ],
+   install : true,
+   install_dir : modules_install_dir,
+   install_rpath: modules_install_dir,
+-  dependencies : [dbus_dep, mathlib, dl_lib, pipewire_dep],
++  dependencies : [mathlib, dl_lib, pipewire_dep],
+ )
+ 
+ build_module_rtkit = dbus_dep.found() and (get_option('legacy-rtkit') == true)
+@@ -361,13 +361,6 @@ if snap_dep.found() and glib2_snap_dep.found() and gio2_snap_dep.found() and app
+   pipewire_module_protocol_pulse_deps += snap_deps
+ endif
+ 
+-if dbus_dep.found()
+-  pipewire_module_protocol_pulse_sources += [
+-    'module-protocol-pulse/dbus-name.c',
+-  ]
+-  pipewire_module_protocol_pulse_deps += dbus_dep
+-endif
+-
+ if avahi_dep.found()
+   pipewire_module_protocol_pulse_sources += [
+     'module-protocol-pulse/modules/module-zeroconf-publish.c',
+diff --git a/src/modules/module-protocol-pulse/pulse-server.c b/src/modules/module-protocol-pulse/pulse-server.c
+index 8321fe7..5dd5ab1 100644
+--- a/src/modules/module-protocol-pulse/pulse-server.c
++++ b/src/modules/module-protocol-pulse/pulse-server.c
+@@ -3,6 +3,7 @@
+ /* SPDX-License-Identifier: MIT */
+ 
+ #include "config.h"
++#undef HAVE_DBUS
+ 
+ #include <errno.h>
+ #include <stdio.h>
+diff --git a/src/modules/module-rt.c b/src/modules/module-rt.c
+index a090bfd..3bd92b7 100644
+--- a/src/modules/module-rt.c
++++ b/src/modules/module-rt.c
+@@ -27,6 +27,7 @@
+ ***/
+ 
+ #include "config.h"
++#undef HAVE_DBUS
+ 
+ #include <stdlib.h>
+ #include <stdbool.h>

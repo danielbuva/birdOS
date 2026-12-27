@@ -186,6 +186,24 @@ From the press to the menu on the panel, A with build 24, before and now, ms (10
 60 presses with another button, or held for 600 ms, opened nothing and left no program behind, and the game drew as many pictures
 late as before. With a frame or the performance display nothing changes: 123 to 140 ms.
 
+## The flash at the first opening
+
+The owner saw the picture behind the menu flash when it opened over a Game Boy Advance game (build 24). Read on A at every refresh, 30 openings
+and 30 closings: the game's own picture never changes. The display engine's registers show it instead. It takes a plane's
+size and place as they are written, but the address of its picture only with the next refresh. At the first opening after a start the plane still
+held address 0, and for one refresh the menu's box showed whatever that gives. In the 19 openings after it the menu's memory lay at the
+same address as before, so nothing was wrong. The address is also a new one in the first opening of a game after another game, and between
+the menu and the guide's page, which show different corners of the same memory.
+
+The kernel now changes such a plane only once its new address counts ([h700-plane-address.patch](../tools/system/h700-plane-address.patch)), and waits only when
+the address is a new one. It holds for frames, the performance display and the video window too, which use the same plane. The first right
+picture comes no later than before. A program that changes several planes at once hears that its old pictures are free only when all of them are
+written. Tested against a small display engine in `test-plane-address.py`.
+
+On A with build 24, the kernel started from memory: with 24's own kernel 4 of 4 first openings at a new address put size and address on the panel in the
+same step, which is the flash. With the change 8 of 8 have the address first and the menu one refresh later. Later openings take the same time as
+before, and games on RetroArch and DS keep their pace. Not tried: opening the lid with the menu open.
+
 ## Tested
 
 | Where | What |

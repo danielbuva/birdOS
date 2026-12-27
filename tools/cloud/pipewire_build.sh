@@ -77,7 +77,7 @@ systemd=libsystemd
 if [ "$pw" = 1.2.8 ]; then
     systemd=systemd
 else
-    for patch in "$recipe"/pipewire-{alloca,midi,tables}.patch; do patch -d "pipewire-$pw" -p1 --fuzz=0 <"$patch"; done
+    for patch in "$recipe"/pipewire-{alloca,midi,tables,no-bus}.patch; do patch -d "pipewire-$pw" -p1 --fuzz=0 <"$patch"; done
 fi
 cross "$sdk" >cross.txt
 mapfile -t unused < <(off docs man tests examples installed_tests gstreamer systemd-user-service vulkan \

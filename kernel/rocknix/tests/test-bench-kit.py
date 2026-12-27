@@ -37,7 +37,7 @@ class Kit(unittest.TestCase):
         for shell in self.shells:
             out = self.kit(shell, "mem")
             self.assertIn("in_use_kb 360", out)
-            self.assertIn("70 12 menu", out)
+            self.assertIn("70 5 12 menu", out)
             self.assertIn("pss_total_kb 70", out)
 
     def test_memory_without_the_kit(self):

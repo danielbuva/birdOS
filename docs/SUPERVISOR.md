@@ -588,9 +588,9 @@ trials need the Mac.
     `/run/systemd/system`, so libsystemd's `sd_booted()` returns true;
     nothing on the C install misbehaved for it, but it is checked, not
     reviewed per caller.
-  - 25 binaries still link `libsystemd.so.0`, including `bird-scope`,
-    `libdbus`, `libseat`, PipeWire's protocol modules, `bluetoothd` and
-    NetworkManager. The library stays in SYSTEM; nothing needs PID 1 to be
-    systemd.
+  - 25 binaries linked `libsystemd.so.0`. In the build after 25 those of a
+    game's start and of its sound (`bird-scope`, `libdbus`, `libseat`, Pulse's
+    client library) no longer do. `bluetoothd` and NetworkManager still do, so
+    the library stays in SYSTEM. Nothing needs PID 1 to be systemd.
 - Which accessory hwdb entries do SDL and libinput actually consult for
   USB and Bluetooth pads?
