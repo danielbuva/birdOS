@@ -16,7 +16,7 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
 | Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
-| Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
+| Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. Up to build 26 it opens RetroArch's own menu as well |
 | Menu + R2 | Fast forward, and back to normal speed. Also a row in the menu, from build 24 |
 | Menu + R1, Menu + L1 | Save and load a state |
 | Menu + Select, Start, volume, L2, A | As before: other game, quit, brightness, rewind, pause |
@@ -54,7 +54,8 @@ about 30 ms of play, since the menu's own Select and Start need that long to com
 If no request comes within half a second, the game goes on as before. The [small player](../apps/player/README.md) does the same.
 Host test only, in no build yet. On a unit: Quit in a Game Boy and a PlayStation game, filmed or by the panel's planes, and the save after it.
 
-Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
+Menu + Y showed RetroArch's speed before. With this menu that has a row of its own. Up to build 26 the handheld's own buttons still did both:
+RetroArch binds them without reading a file, and only files went by our rules for hotkeys (`bird_pad_bound` in [bird-session.h](../tools/system/bird-session.h)).
 
 ## How it works
 
