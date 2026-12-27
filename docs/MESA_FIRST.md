@@ -39,6 +39,25 @@ The tools are in [tools/cloud/frame-path](../tools/cloud/frame-path): `mesa-shad
 handed to the driver and prints what each costs, `mesa-all-builtins.c` calls every built-in function with some 90 kinds of
 arguments and prints what the driver makes of it.
 
+## Do kept programs stop the stutter in play?
+
+No (B, build 23, December 26, 24 runs of two to three minutes, the order none, all, all, none). *None* starts with an empty
+cache, *all* with every program that the game needed in the run before. Pictures that took more than 50 ms:
+
+| Game | None kept | All kept | First picture, none and all kept (second round) |
+| --- | --- | --- | --- |
+| PSP 1 | 5, 4 | 4, 3 | 1.06 s, 0.97 s |
+| PSP 2 | 2, 0 | 0, 0 | 0.98 s, 0.90 s |
+| PSP 3 | 20, 4 | 2, 2 | 0.75 s, 0.65 s |
+| Dreamcast 1 | 38, 38 | 36, 38 | 0.91 s, 0.86 s |
+| Dreamcast 2 | 3, 3 | 3, 3 | 0.91 s, 0.83 s |
+| Dreamcast 3 | 12, 12 | 13, 12 | 0.96 s, 0.91 s |
+
+Of all the pictures over 50 ms only two fell together with a program being made, one of them among the 20 of PSP 3's very first run. A
+Nintendo 64 game says the same: 3 % between a full and an empty cache
+([the translator is the cause](../tools/a53/gaming-trial/PARALLEL.md#pauses-while-a-game-is-translated)). What programs kept
+beforehand do save is about 0.1 s before the first picture.
+
 ## Compiled with the build
 
 **On for build 24, in no build yet.** `mesa_ready=1` in [compose.sh](../tools/system/compose.sh) puts
