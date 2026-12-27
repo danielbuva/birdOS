@@ -68,6 +68,16 @@ Mutable memory is additional to that figure.
   endpoints. The two tests needing both edges run in the fill decision.
   A flat polygon still initializes both dummy edges together.
 
+## Fault checks
+
+Each change below was made only to a temporary test build. Compare
+`render3d_scenes 1 5` with the original redraw. The first unmodified
+picture is `5e0edf50c8466137`.
+
+| Patch | Planted fault | Pictures changed out of 30 | First changed picture |
+| --- | --- | ---: | --- |
+| edge-cache | Use current Z for the next left endpoint | 25 | 0, `42435c4835502cfb` |
+
 ## Tried and dropped
 
 * Deferring all AArch64 perspective factors until after the depth test

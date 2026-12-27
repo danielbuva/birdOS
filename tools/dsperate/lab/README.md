@@ -51,6 +51,16 @@ for mode in plain pgo; do
 done
 ```
 
+To reproduce all columns at once, give [table.py](table.py) the paths
+without the `-plain` and `-pgo` suffixes. It checks the build flags,
+training output, profile files and every picture against the first
+version. It reports mean cycles per marked interval and the executable's
+section sizes. Use [count.py](count.py) for the individual measurements.
+
+```sh
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" raster "$out/state-arrays" "$out/edge-cache"
+```
+
 The four subcommands are `raster`, `geometry`, `layers` and `display`.
 They take the same arguments as the standalone cost programs below.
 [train.sh](train.sh) runs them without the plug-in, using separate
@@ -63,7 +73,10 @@ uses `-fprofile-use`, `-fprofile-correction` and
 `-fprofile-partial-training` as in
 [the recipe](../../system/dsperate.sh). Both configurations use the
 same source and object paths. The build checks the compiler fingerprint,
-records hashes of the counts, and rejects missing or mismatched counts.
+records hashes of the counts, and rejects mismatches and missing counts
+for linked files. GCC will also request counts when compiling archive
+members the linker never uses, such as the PC sampler. The lab checks
+those warnings against `build/drawing.map`.
 Keep `use.log`, the profile directory and `training.out` with each
 measurement. Do not ship this lab profile.
 
@@ -160,6 +173,12 @@ the final pixels and **all** raw PCM against the corresponding control.
 QEMU=qemu-aarch64 "$lab/programs.sh" "$out/base/build" "$out/base-play"
 QEMU=qemu-aarch64 "$lab/programs.sh" "$out/new/build" "$out/new-play" "$out/base-play"
 ```
+
+The existing program checker also reports whether JIT sound matches
+interpreter sound within a build. The two modes already differ on the
+control's audio program. The extra `cmp` in [programs.sh](programs.sh)
+compares each mode with that **same mode** on the control. A single
+changed byte fails the run.
 
 Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing

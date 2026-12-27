@@ -8,3 +8,8 @@ foreach(prog raster_cost geometry_cost layers_cost display_cost)
     add_executable(${prog} "${source}")
     target_link_libraries(${prog} PRIVATE dsperate_core)
 endforeach()
+
+# GCC asks for counts even for objects the static linker never selects.
+if(DSPERATE_PGO STREQUAL "use")
+    target_link_options(drawing PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/drawing.map")
+endif()

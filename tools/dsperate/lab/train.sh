@@ -46,8 +46,21 @@ done
     find . -name '*.gcda' -type f -print0 | sort -z | xargs -0 sha256sum
 ) > profile/MANIFEST
 cmake -S src -B build -DDSPERATE_PGO=use -DDSPERATE_PGO_STRICT=ON
-ninja -C build -j"${JOBS:-3}" drawing 2>&1 | tee use.log
-if grep -E 'coverage-mismatch|control flow of function|profile count data file not found' use.log; then
-    echo "Rejected or missing profile data" >&2
+LC_ALL=C ninja -C build -j"${JOBS:-3}" drawing 2>&1 | tee use.log
+if grep -E 'coverage-mismatch|control flow of function' use.log; then
+    echo "Rejected profile data" >&2
     exit 1
 fi
+# Generating counts only visits archive members linked into the lab.
+# GCC also compiles the unused ones during the use build (e.g. pc_sampler).
+# Fail if *any* linked object lacks a profile. The map keeps the names of
+# the original archive members even when the compiler uses LTO.
+grep -Fq 'libdsperate_core.a(render3d.cpp.o)' build/drawing.map
+while IFS= read -r warning; do
+    member=$(sed -n 's@.*[#/]\([^#/]*\)\.gcda.*profile count data file not found.*@\1.o@p' <<< "$warning")
+    if [[ -z $member || $member == *cost.cpp.o || $member == drawing.cpp.o ]] ||
+       grep -Fq "libdsperate_core.a($member)" build/drawing.map; then
+        echo "Missing counts for a linked file: $warning" >&2
+        exit 1
+    fi
+done < <(grep 'profile count data file not found' use.log)
