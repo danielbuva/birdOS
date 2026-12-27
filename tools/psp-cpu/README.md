@@ -8,6 +8,51 @@ submodules. See the [A53 review](../../docs/PPSSPP_2_0_2_A53_REVIEW.md).
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
+## GLES control
+
+**No handheld speedup has been measured.** These are executed AArch64
+instructions in PPSSPP under QEMU and host CPU milliseconds on the
+emulation thread. Instruction counts have no fixed conversion to A53
+cycles. The softpipe render thread is excluded from every total.
+
+The control used GCC 14.2.0, QEMU 10.0.2, Mesa 25.0.7 softpipe and
+`SkipGPUReadbackMode=1`. Each timing cell gives **mean / slowest** across
+three runs without the plugin. For pictures 2–16 that is 45 observations.
+The number in parentheses identifies the picture. The instruction peak
+and the slowest picture can differ. The largest measured emulation-thread
+sample was 539.94 ms on picture 1 of calls. Among pictures 2–16 it was
+112.98 ms on picture 15 of skin.
+
+| Load | Compile calls on 1 | Instructions on 1 | Mean on 2–16 | Most on 2–16 | Host CPU ms on 1 | Host CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|---:|
+| integer | 47 | 3,952,534 | 1,395,294 | 2,478,325 (#2) | 192.86 / 224.73 | 6.63 / 45.55 (#12) |
+| vector | 51 | 6,441,675 | 3,559,934 | 6,378,938 (#12) | 139.69 / 187.20 | 15.45 / 35.36 (#12) |
+| skin | 127 | 6,466,272 | 1,667,998 | 2,715,914 (#2) | 162.39 / 178.77 | 40.43 / 112.98 (#15) |
+| draws | 40 | 5,674,290 | 3,396,961 | 6,156,972 (#12) | 108.09 / 119.65 | 18.40 / 47.84 (#2) |
+| textures | 53 | 14,226,590 | 12,549,111 | 13,353,096 (#16) | 217.22 / 266.15 | 42.63 / 83.41 (#2) |
+| sas | 48 | 4,349,898 | 1,848,725 | 2,970,360 (#2) | 114.49 / 142.06 | 6.07 / 27.06 (#2) |
+| calls | 562 | 14,384,027 | 665,166 | 1,797,175 (#2) | 457.87 / 539.94 | 10.95 / 41.97 (#2) |
+
+All seven loads made three additional compiler calls on picture 2 and
+none on 3–16. These counts begin at display enable. The calls load
+reached 2,078 HLE dispatches per picture, including 2,048 explicit
+thread queries. SAS ran one mix with 32 voices. Textures made 256
+texture applications and 257 palette calls. See the [work by area,
+memory counts, wall times and repeated profiles](COUNTS.md).
+
+### Exactness
+
+Two independent runs matched on all 112 pictures per renderer. That is
+2,240 comparisons across ten captured buffers, seven loads, 16 swaps and
+two renderers. Each load had 16 different pictures and 16 different
+audio buffers. All 20 one-bit injections (ten per renderer) were
+detected only on picture 3 and only in the intended buffer. Omitting
+the readback setting also stopped the capture as expected.
+
+Compare each build against the control on the **same renderer**. Across
+GLES and software, RAM, scratchpad, sound and CPU state agreed, while
+pixels and VRAM differed.
+
 ## Reference results
 
 The provider-patched control and the same build with `--probe --egl` both
@@ -30,6 +75,42 @@ The following 14 reference mismatches remain failures in both runs.
 
 Matching the control establishes equivalence for the checked outputs.
 The reference failures prevent a claim of full PSP conformance.
+
+## What did not help
+
+* Combining picture 1 with later pictures obscured the time spent
+  translating. The calls load alone executed 12,397,640 instructions
+  inside the compiler on picture 1 and 76,412 across all 15 later pictures.
+* Counting softpipe included billions of instructions for a host GL
+  implementation. Its entire thread is excluded. Even without a plugin,
+  wall time still includes waiting for it.
+* The ELF loader enables Media Engine emulation for homebrew. In 2.0.2
+  this lets code anywhere access kernel addresses, and the IR frontend
+  sends quad vector memory operations through the interpreter. A diagnostic
+  run of the seven software-rendered loads with the existing
+  `--me-core=false` flag changed the RAM digest on **112/112** pictures.
+  The boot paths differ even before drawing, including allocation of a
+  kernel event handler by `MeCore::KernelInit`. The other nine buffers
+  matched. This fails the memory check. The flag is **not** used by the
+  runner and no bytes are masked out.
+
+## What the handheld still needs to measure
+
+Use an anonymized thread profile to decide which work to change. Keep the
+first picture separate. Distinguish generated blocks, dispatch and helpers,
+interpreter calls, translation, vertex decoding, draw setup, textures,
+driver work, audio mixing and waits. The homebrew boot path, deliberately
+chosen operation frequencies and software GL driver limit extrapolation.
+There is no ATRAC workload here.
+
+For each candidate, compare matched runs with instrumentation off and
+one switch changed. Hold clocks, display mode, inputs, sound settings and
+starting thermal state fixed. Count unique pictures and emulation speed.
+Measure thread CPU per unique picture, cycles, retired instructions,
+branch and cache misses, GPU waits, worst picture and its index, and
+the distribution across repeated runs. Check input-to-display latency,
+audio underruns and throttling. A change that saves instructions can
+still cost cycles or delay a picture on an in-order A53.
 
 ## Build the control
 

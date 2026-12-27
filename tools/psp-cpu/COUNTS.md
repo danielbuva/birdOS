@@ -1,0 +1,73 @@
+# GLES control measurements
+
+[Setup, loads and correctness checks](README.md). The tables use the
+same seven 16-picture captures, with no optimization enabled. The two
+sets of timings come from different processes.
+
+## Memory instructions and elapsed time
+
+Memory counts include pairs as one instruction and include prefetch.
+Wall times are **mean / slowest** in ms with no profiler or capture
+readbacks. They include waits for a software GL driver under emulation.
+The largest elapsed sample was 16,683.97 ms on integer picture 2.
+These waits make elapsed time a poor guide to CPU work on a handheld.
+
+| Load | Memory instructions on 1 | Mean on 2–16 | Wall ms on 1 | Wall ms on 2–16 | Largest absolute repeat difference in instructions on 2–16 |
+|---|---:|---:|---:|---:|---:|
+| integer | 977,346 | 271,304 | 303.00 / 486.96 | 1892.12 / 16683.97 (#2) | 5,257 |
+| vector | 1,589,540 | 783,175 | 154.09 / 215.32 | 941.93 / 8204.91 (#2) | 49 |
+| skin | 1,747,241 | 361,924 | 174.05 / 195.23 | 1281.19 / 3310.25 (#2) | 300 |
+| draws | 1,890,683 | 1,294,309 | 116.10 / 129.02 | 1154.18 / 6876.68 (#3) | 493 |
+| textures | 5,186,897 | 5,051,597 | 226.95 / 273.62 | 1323.02 / 3717.74 (#2) | 8,073 |
+| sas | 1,402,379 | 722,575 | 124.38 / 153.75 | 1159.55 / 11744.32 (#2) | 417 |
+| calls | 4,370,794 | 218,459 | 477.45 / 569.74 | 1354.43 / 13143.86 (#3) | 411 |
+
+The last column compares individual pictures between two profiles of the
+same executable. The largest picture 1 difference was 13 instructions.
+Translated block, fixed code, dot, compile, vertex, mixer and SAS counts
+repeated exactly on all pictures. There was variation in draw, state,
+texture, HLE and unscoped counts. A small change there needs a matched
+repeat before it can be attributed to a patch.
+
+## Work on the emulation thread
+
+Each cell gives **mean AArch64 instructions / mean host thread CPU ms
+per picture** from one instrumented profile. The host time here includes
+QEMU block translation, the counting callbacks and thread clock reads.
+It cannot be added to the independent timings in the README. Columns
+are exclusive, rounded separately and shown in execution categories.
+The more detailed `report.py --threads` tables keep the categories
+separate inside each group.
+
+### Picture 1
+
+| Load | Blocks + dot | Dispatch + helpers | Translate | Vertex | Draw + state | Texture + palette | Audio + SAS | HLE dispatch | Remaining |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1,139,169 / 43.672 | 3,643 / 9.168 | 1,345,391 / 45.139 | 540 / 0.217 | 1,402,599 / 106.182 | 1 / 0.001 | 12,892 / 0.397 | 19,000 / 2.231 | 29,299 / 7.396 |
+| vector | 853,291 / 47.458 | 190,083 / 18.092 | 1,810,157 / 45.775 | 540 / 1.558 | 1,401,038 / 71.948 | 1 / 0.001 | 13,891 / 0.302 | 19,086 / 1.867 | 2,153,588 / 31.298 |
+| skin | 200,654 / 30.384 | 28,483 / 18.207 | 3,492,551 / 36.497 | 562,684 / 24.091 | 1,940,825 / 88.262 | 1 / 0.001 | 8,960 / 0.258 | 11,927 / 1.363 | 220,187 / 6.917 |
+| draws | 301,759 / 17.275 | 64,856 / 5.167 | 1,216,227 / 23.855 | 30,780 / 0.586 | 3,253,622 / 144.379 | 1 / 0.000 | 13,891 / 0.306 | 614,402 / 10.618 | 178,752 / 6.580 |
+| textures | 147,221 / 20.594 | 34,001 / 12.586 | 1,596,813 / 36.325 | 24,380 / 2.581 | 2,060,896 / 126.383 | 9,937,427 / 170.125 | 13,843 / 1.360 | 311,732 / 12.953 | 100,277 / 8.172 |
+| sas | 6,167 / 13.469 | 3,641 / 6.382 | 1,270,555 / 11.509 | 540 / 0.248 | 1,403,271 / 75.814 | 1 / 0.001 | 1,614,451 / 7.544 | 20,781 / 5.172 | 30,491 / 5.500 |
+| calls | 230,815 / 264.573 | 72,559 / 73.063 | 12,397,640 / 239.996 | 540 / 0.243 | 1,402,999 / 123.305 | 1 / 0.001 | 13,891 / 0.430 | 197,156 / 5.084 | 68,426 / 8.455 |
+
+### Pictures 2–16
+
+| Load | Blocks + dot | Dispatch + helpers | Translate | Vertex | Draw + state | Texture + palette | Audio + SAS | HLE dispatch | Remaining |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1,213,428 / 6.110 | 2,038 / 0.692 | 6,926 / 0.072 | 540 / 0.016 | 113,510 / 1.955 | 1 / 0.001 | 13,837 / 0.213 | 18,512 / 0.768 | 26,502 / 1.549 |
+| vector | 906,972 / 53.864 | 200,774 / 20.239 | 13,554 / 0.227 | 540 / 0.021 | 113,610 / 2.679 | 1 / 0.001 | 13,891 / 0.050 | 18,648 / 0.453 | 2,291,944 / 31.276 |
+| skin | 192,700 / 6.804 | 23,261 / 2.866 | 3,059 / 0.064 | 562,684 / 31.699 | 650,573 / 5.924 | 1 / 0.001 | 13,891 / 0.126 | 12,001 / 1.144 | 209,828 / 4.047 |
+| draws | 320,494 / 5.876 | 67,665 / 4.746 | 4,142 / 0.032 | 32,828 / 0.444 | 2,117,736 / 32.692 | 1 / 0.001 | 13,811 / 0.050 | 654,569 / 9.407 | 185,716 / 4.464 |
+| textures | 147,216 / 5.357 | 32,216 / 2.598 | 4,297 / 0.118 | 24,380 / 0.501 | 820,103 / 13.168 | 11,087,841 / 70.714 | 13,843 / 0.038 | 312,070 / 5.502 | 107,145 / 2.844 |
+| sas | 6,155 / 1.891 | 2,059 / 0.416 | 4,405 / 0.064 | 540 / 0.007 | 113,422 / 2.140 | 1 / 0.001 | 1,673,276 / 6.196 | 20,909 / 1.212 | 27,958 / 2.661 |
+| calls | 231,056 / 9.026 | 55,256 / 3.800 | 5,094 / 0.358 | 540 / 0.009 | 113,595 / 2.658 | 1 / 0.008 | 13,891 / 0.060 | 196,812 / 2.775 | 48,919 / 4.383 |
+
+### Other threads
+
+The softpipe render thread was removed in full before aggregation.
+One other worker registered unscoped work during textures on pictures
+2–16, with 13,510,346 instructions, 5,238,681 memory instructions and
+45.098 ms of instrumented host thread CPU in total. Its maximum was
+12,649,347 instructions in one picture. It is separate from the emulation
+thread above. No other non-render worker registered work in this profile.
