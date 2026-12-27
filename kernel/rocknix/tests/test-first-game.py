@@ -199,8 +199,8 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         taken("journal", status=3, apps="use\tplaytime\tplay-log\n")
         lines = (tmp / "journal/state/play-log").read_text().split("\n")
         assert [line.split(" ")[0] for line in lines] == ["", "g", "", "e", ""], lines
-        assert re.fullmatch(r"g 0badcafe \d+\.\d\d \d+ /storage/roms/GB/a\.gb", lines[1]), lines
-        assert re.fullmatch(r"e 0badcafe \d+\.\d\d \d+ 3", lines[3]), lines
+        assert re.fullmatch(r"g 0badcafe \d+ \d+ /storage/roms/GB/a\.gb", lines[1]), lines
+        assert re.fullmatch(r"e 0badcafe \d+ \d+ 3", lines[3]), lines
         assert (tmp / "journal/playing").read_text() == ""
         assert not (tmp / "waits/state/play-log").exists()
 
