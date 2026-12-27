@@ -454,11 +454,20 @@ static void picture_moved(void)
 #ifndef RADIO_SLOT
 #define RADIO_SLOT "/4021000.mmc/"
 #endif
-static bool radio_can_wait(const char *buf)
+static bool before_first_run(void)
 {
     char path[512];
     at(path, sizeof path, "/run/udev/control", NULL);
-    return strstr(buf, RADIO_SLOT) && access(path, F_OK);
+    return access(path, F_OK);
+}
+
+/* So can what "bird-dev hosts" makes by itself: the drivers, which no rule is about, and
+ * each port's own hub ("usb1") with its one part ("1-0:1.0"). udevd with its rules and its
+ * library is 1.5 MB from the card. The coldplug asks for USB too. */
+static bool own_hub(const char *syspath, const char *subsystem)
+{
+    const char *name = strrchr(syspath, '/');
+    return name && !strcmp(subsystem, "usb") && (!strncmp(name, "/usb", 4) || strstr(name, "-0:"));
 }
 
 /* Quiet time, not counting battery reports, before udevd stops. */
@@ -555,7 +564,8 @@ static int watch(void)
                 second_card();
             continue;
         }
-        if (radio_can_wait(buf)) continue;
+        bool first = before_first_run();
+        if (first && (strstr(buf, RADIO_SLOT) || !strcmp(subsystem, "drivers"))) continue;
         bool replay = *uevent_value(buf, (size_t)n, "SYNTH_UUID");
         bool stopped = !up && !udevd_active();
         if (!stopped && (replay || (up && !behind))) {
@@ -575,6 +585,8 @@ static int watch(void)
             continue;
         }
         if (add) remember(syspath);
+        /* Remembered, for a device at this port that comes before the coldplug. */
+        if (first && !up && add && own_hub(syspath, subsystem)) continue;
         /* When someone else (the deferred coldplug) is starting it, this waits
          * for its answer. */
         if (!up && !(stopped ? wake_udevd(syspath) : start_udevd())) continue;
