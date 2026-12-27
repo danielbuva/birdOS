@@ -266,6 +266,28 @@ The other price measures reuse. A texture that changes on every picture
 pays the first cost each time. In both cases the processor cache model
 starts cold at the measurement marker.
 
+### Check compressed textures
+
+The [texture cases](texture_cases.cpp) use a 32 × 32 map crossing a
+16 KiB page and an 8 × 8 map. They check all four compression modes
+against known colours, a second lookup without an edit, and edits to
+the palette, mode and texel selectors in turn. Both colour-zero settings
+must still have separate keys. The test checks every texel, the
+transparency grid, cache identities, versions and decode counts.
+On AArch64 it also compares the renderer's actual gather function with
+independent coordinate wrapping for all nine S and T combinations.
+
+```sh
+ninja -C "$out/new/build" texture_cases
+DS_TEXCACHE_VERIFY=1 qemu-aarch64 "$out/new/build/tests/texture_cases"
+```
+
+Expect `texture cases passed`. In temporary test builds, shifting a
+selector by one bit corrupted the decoded words. Reusing a packed row
+or leaving the packed copy stale after a palette change failed the
+gather comparison. Excluding mode 1 from transparent blocks failed the
+grid comparison. Each fault by itself caused exit 1.
+
 ## Compare
 
 ```sh
@@ -282,7 +304,7 @@ Only the scenes exercise the full raster split. For a native run omit
 `--qemu`. Compare builds with the same target and compiler.
 
 Add `--extra` to check the kernel tests, the geometry thread test,
-list order and vertex values, both 2D engines, and the display register
+list order and vertex values, the texture cases, both 2D engines and the display register
 journal. It also compares all 32 bits of every dot of 48 additional
 pictures in each mode. [varied_cost.cpp](varied_cost.cpp) mixes triangles
 and quads, reverses the winding and moves the top and bottom corners

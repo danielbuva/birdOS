@@ -23,6 +23,8 @@ def run(args, build, mode, command, lines, redraw=False):
     env.update({k: str(v) for k, v in MODES[mode].items()})
     if redraw:
         env["DS_3D_KEEP"] = "0"
+    if command[0] == "texture_cases":
+        env["DS_TEXCACHE_VERIFY"] = "1"
     process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
                              env=env, stdout=subprocess.PIPE, check=True)
     pixels = command[-1] == "--pixels"
@@ -67,6 +69,7 @@ def main():
         extra = [
             (("test_gpu3d",), 2),
             (("test_kernels",), 1),
+            (("texture_cases",), 1),
             (("geometry_cost", 4, "short"), 4),
             (("geometry_cost", 4, "long"), 4),
             (("geometry_cost", 4, "strip"), 4),
