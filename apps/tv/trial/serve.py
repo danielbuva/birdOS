@@ -5,8 +5,8 @@
     python3 serve.py MEDIA [PORT]        (8931, and HTTPS on the next one)
 
 /list.m3u is the channel list; its addresses follow the one you asked it under. The HTTPS
-channel is there when openssl is: its certificate is made at the start and no program should
-trust it, so it shows what decrypting costs, not that certificates are checked.
+channel is there when openssl is, under a certificate made at the start: it shows what
+decrypting costs.
 
 A bad network, for every stream at once, while the address is opened in any browser or curl:
 

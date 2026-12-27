@@ -19,7 +19,7 @@ Test channels served from a computer on the handheld's network, and the app's ow
 | 4 | endless MPEG-TS, 720p30 H.264 |
 | 5 | endless MPEG-TS, 576p25 MPEG-2 |
 | 6 | endless MPEG-TS, 720p50 H.264 |
-| 7 | HLS 720p over HTTPS, under a certificate nobody should trust (there when the computer has openssl) |
+| 7 | HLS 720p over HTTPS, under a certificate made at the start (there when the computer has openssl) |
 
 The lines of `times.txt` follow that order twice: lines 1 to 7 are first visits, 8 to 14 second
 visits. `player_cpu_ms` over `held_ms` is the cores busy. `picture_ms=-1` means the channel never
