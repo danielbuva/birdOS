@@ -167,7 +167,7 @@ codec=sound/soc/sunxi/sun4i-codec.c
 sed -n '/if (scodec->clk_request != clk_freq/,/^\t}$/p' "$codec" >"$checks/codec-rate.inc"
 cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-codec.c" -o "$checks/check-codec"
 "$checks/check-codec"
-! grep -Eq '[mu]sleep|[mu]delay' "$codec"
+if grep -E '[mu]sleep|[mu]delay' "$codec"; then exit 1; fi    # "set -e" passes over a command behind "!"
 sed -n '/^static size_t sun6i_get_chan_size(/,/^}/p' drivers/dma/sun6i-dma.c >"$checks/dma-position.inc"
 cc -std=c11 -Wall -Wextra -Werror -I"$checks" "$recipe/check-dma.c" -o "$checks/check-dma"
 "$checks/check-dma"
@@ -630,7 +630,9 @@ if [ "$unused_parts_off" = 1 ]; then
     cp .config .config.before
     scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-unused.config
     make olddefconfig
-    ! grep -E "^($(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' /integration/trim/bird-unused.config | paste -sd'|'))=" .config
+    if grep -E "^($(sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/\1/p' /integration/trim/bird-unused.config | paste -sd'|'))=" .config; then
+        exit 1
+    fi
     # Nothing else may go with them. on_demand has taken some already, so only names count.
     scripts/diffconfig .config.before .config | sed -E 's/^[-+ ]([^ ]+) .*/\1/' | LC_ALL=C sort |
         LC_ALL=C comm -23 - <(grep -v '^#' /integration/trim/expected/unused-parts.txt) >.config.other
@@ -654,7 +656,7 @@ if [ "$trial_watchdog" != 0 ]; then
     grep -qx CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y .config
     grep -qx CONFIG_DEVMEM=y .config
     for option in WATCHDOG_NOWAYOUT IO_STRICT_DEVMEM; do
-        ! grep -qx "CONFIG_$option=y" .config
+        if grep -x "CONFIG_$option=y" .config; then exit 1; fi
     done
 fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
