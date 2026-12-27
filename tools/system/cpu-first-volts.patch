@@ -1,0 +1,62 @@
+cpufreq: give the processor its voltage when the speed driver starts
+
+The loader leaves the processor at 1416 MHz and Linux begins with "performance", which asks for just that. The
+core sees nothing to change and returns, so the loader's voltage stays until the first change of speed. That is
+bird-ready's "ondemand", and it leaves "performance" on when a game is already starting. dev_pm_opp_set_rate()
+sets the voltage at its first call also when the speed is right, and before the clock, so call it once for the
+present speed. It runs on another core: the menu doesn't wait for the power chip.
+
+--- a/drivers/cpufreq/cpufreq-dt.c
++++ b/drivers/cpufreq/cpufreq-dt.c
+@@ -21,6 +21,7 @@
+ #include <linux/regulator/consumer.h>
+ #include <linux/slab.h>
+ #include <linux/thermal.h>
++#include <linux/workqueue.h>
+ 
+ #include "cpufreq-dt.h"
+ 
+@@ -57,6 +58,27 @@
+ }
+ 
+ /*
++ * The loader leaves the processor at the speed "performance" asks for, so the
++ * core changes nothing and the loader's voltage would stay. Set the voltage of
++ * the present speed once, beside the start, which doesn't wait for the power chip.
++ */
++static void dt_cpufreq_first_volts(struct work_struct *work)
++{
++	struct cpufreq_policy *policy __free(put_cpufreq_policy) = cpufreq_cpu_get(0);
++	struct private_data *priv;
++
++	if (!policy)
++		return;
++
++	guard(cpufreq_policy_write)(policy);
++	priv = policy->driver_data;
++	if (priv && policy->cur &&
++	    dev_pm_opp_set_rate(priv->cpu_dev, policy->cur * 1000UL))
++		pr_warn("first voltage not set\n");
++}
++static DECLARE_WORK(first_volts, dt_cpufreq_first_volts);
++
++/*
+  * An earlier version of opp-v1 bindings used to name the regulator
+  * "cpu0-supply", we still need to handle that for backwards compatibility.
+  */
+@@ -308,6 +330,7 @@
+ 		goto err;
+ 	}
+ 
++	queue_work(system_dfl_wq, &first_volts);
+ 	return 0;
+ err:
+ 	dt_cpufreq_release();
+@@ -316,6 +339,7 @@
+ 
+ static void dt_cpufreq_remove(struct platform_device *pdev)
+ {
++	cancel_work_sync(&first_volts);
+ 	cpufreq_unregister_driver(&dt_cpufreq_driver);
+ 	dt_cpufreq_release();
+ }
