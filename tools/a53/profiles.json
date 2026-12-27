@@ -296,6 +296,12 @@
     "scope": "Software raster through span-runs. QEMU 10.1 estimates on generated scenes only.",
     "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
   },
+  "dsperate-drawing-shade-vertices": {
+    "sha256": "bf5becf1d7d37f6d64853a012470a169507ac2674f8f12dcfa1a5f5d11f2539f",
+    "recipe": "THROUGH=shade-vertices tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through shade-vertices. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
   "ppsspp-native": {
     "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
     "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",

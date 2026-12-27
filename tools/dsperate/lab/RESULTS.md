@@ -140,6 +140,7 @@ separately below.
 | edge-cache | 16,489,081 | 7,355,215 | 16,964,183 | 7,454,455 | +4,536 | 0 |
 | fixed-sides | 14,270,543 | 6,882,608 | 14,574,532 | 6,958,595 | +11,072 | 0 |
 | span-runs | 12,454,131 | 6,300,586 | 12,754,490 | 6,377,089 | +628 | 0 |
+| shade-vertices | 11,929,866 | 6,155,899 | 12,226,509 | 6,230,206 | −3,928 | 0 |
 
 | GCC 14.4 profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -147,6 +148,7 @@ separately below.
 | edge-cache | 15,409,968 | 7,164,285 | 15,859,341 | 7,261,574 | −7,752 | 0 |
 | fixed-sides | 13,796,284 | 6,885,735 | 14,095,738 | 6,960,887 | +3,232 | 0 |
 | span-runs | 12,173,097 | 6,392,440 | 12,467,754 | 6,471,913 | +5,336 | 0 |
+| shade-vertices | 11,344,134 | 6,141,092 | 11,635,761 | 6,217,121 | −1,216 | 0 |
 
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
@@ -200,6 +202,16 @@ separately below.
   value. No renderer or per-thread allocation grew. Plain data shrank
   16 bytes and BSS grew 16. See [factor rounding](#integer-perspective-factors)
   and the [fault results](#checking-the-wider-path).
+
+* [shade-vertices](../shade-vertices.patch) (`DS_NO_SHADE_VERTICES`)
+  compares the three or four vertices in parallel once per polygon.
+  The vector load includes the vertex's Y coordinate. The equality
+  check discards that word and uses all bits of the three color
+  channels. A pair of signed texture coordinates takes a separate
+  32-bit comparison. Larger polygons keep the old loop. There is no
+  expanded vertex list and no new storage. The profiled fit falls
+  to 738 cycles per line plus 67.9 per dot. On the flat pictures the
+  profiled mean falls to 19,594,120 and the plain mean to 20,629,728.
 
 ### Can the fixed sides cross?
 
@@ -294,7 +306,7 @@ resolve code.
 | Direct sides including triangles | 14,270,543 | 6,882,608 | 13,796,284 | 6,885,735 | 994 | 71.2 |
 | Wide staging and vertex checks | 11,929,866 | 6,155,899 | 11,344,134 | 6,141,092 | 738 | 67.9 |
 
-All three profiled versions produced the same 94 training outputs
+All profiled versions produced the same 94 training outputs
 from separate counters. The two new steps together took 17.8% off
 short and 10.8% off long versus direct sides alone. Here is where
 the remaining cycles went on picture 2 of that last build. GCC
@@ -437,8 +449,9 @@ batch 257, job 2, x = 91.
 A separate change to the first depth pass byte altered 6 of the 30
 random pictures. Picture 3 changed to `a075f9b9d1421d64`. It also
 changed 47 of 90 reuse pictures and all four short pictures. Forcing
-the constant-color path on every polygon changed 28 of 30 random
-pictures and **none** of the 90 reuse pictures. A clean reuse test
+the constant-color path on triangles and quads changed 28 of 30 random
+pictures, starting with `33ee67d7d6d4a7a8`. It changed **none** of
+the 90 reuse pictures or four calibrated short pictures. A clean reuse test
 alone would have missed that fault.
 
 For comparison, these are the first 16 hex digits of SHA-256 over
