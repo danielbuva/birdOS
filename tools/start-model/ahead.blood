@@ -32,7 +32,7 @@ pub enum Aa { Opens, GivesUp, Claims, LetsGo, Marks, Closes, Looks, Clean, Repai
 
 @derive(Copy)
 pub struct AheadRules {
-    /// check_disks ends a reader that has no mark yet.
+    /// check_disks ends a reader that has no mark yet. It gives it a moment first, which only takes some of the ways here away.
     pub looks: bool = true,
     pub marks_last: bool = true,
     /// bird_ahead_end waits until the reader is gone.
