@@ -63,3 +63,29 @@ cd tools/converter-model
 blood pkg lock
 blood test --show-output --timeout=400
 ```
+
+## Replay the Go installer
+
+```sh
+python3 replay.py --runs 1000 --seed 1
+```
+
+[order_test.go](../../converter/order_test.go) calls the real installer and restore code
+on disposable image files. Its card wrapper can tear a write, simulate a pull or fail after
+publication. It checks verification and the host record at the mark and checks for
+read-back before publication. A stand-in for first start changes the loader, then writes
+a setup flag. No release downloads, devices, mounts, window or handheld are involved.
+
+Each operation logs eight letters, starting at `a` for zero. They describe the command,
+result, interruption point, whole-card byte comparison, sector mark, old backup, host
+receipt and backup of the initialized card. Go reopens and verifies the files before
+logging. [replay.blood](replay.blood) uses the same `verify.Model.step` as the proof.
+It advances to the observed interruption point, cuts or pulls and reinserts, then
+compares the durable state before accepting the next operation. The Python driver
+generates the tests in a temporary directory. It also requires rejection of a log
+with a missing mark, a lost receipt or a false success.
+
+On 2026-12-27 all **11,494 operations** from the 1,000 seeds above matched. There
+were 2,129 cuts, 2,035 pulls and 5,914 refused commands. Both cuts and pulls hit
+every one of the eleven interruption points. This checks the implementation on
+those runs. The exhaustive result is about the model.
