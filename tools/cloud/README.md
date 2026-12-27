@@ -546,6 +546,14 @@ To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
 register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
 the power chip.
 
+`H700_CARD=onn` (or `kioxia`, `sdu1`) gives the board's card the waits measured on our three cards, and
+`H700_CARD_BAD=stop@SECTOR` a fault. Both are off by default
+([what is in it, how far off it is](../../docs/EMULATED_CARD.md)). After a change to the card in the patch:
+
+```sh
+python3 tools/cloud/check-card.py QEMU
+```
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
