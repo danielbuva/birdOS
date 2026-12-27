@@ -185,8 +185,13 @@ waited for the daemon. Now only the probe waits:
    connected to it, so nothing the dummy output or a key did meanwhile can make
    the first sample louder.
 4. `application-contract-ready` no longer waits for sound at all. A launch
-   starts and waits for `pipewire` itself (`bird-run.h`), and the boot volume
-   worker waits for the server and then the speaker.
+   starts and waits for `pipewire` itself (`bird-run.h`). The quick start
+   (`bird-ready`) has no volume worker of its own any more: the session has set the
+   saved volume before the first sample, so that worker found nothing to write and
+   only read Pulse's libraries beside the first game. A first start or a repair,
+   which run the scripts, still have it. Each game checks volume, mute and route
+   again. A game that opens while the start still reads ahead does so when that
+   reading is over, 4 s later at most.
 
 The boot no longer loads Pulse's `module-switch-on-connect`. With the server up
 before the card, it would record the speaker as the chosen output, and a TV
