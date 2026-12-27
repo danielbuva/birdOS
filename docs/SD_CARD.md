@@ -184,7 +184,8 @@ A's own card has a small map, so A can show that nothing broke, but hardly the g
 at all until now: the start stopped with "Could not mount" and the handheld went off. With the change it starts, games
 and saves can be read, and the first attempt to store something makes the data partition read-only. So `bird-crashlog`, which runs at every start once applications are ready, asks for
 the free space at its end. If there is no answer, or the data partition is read-only for whatever reason, the menu says that [saves may be lost](#a-card-that-refuses-writes)
-and the next game asks first.
+and the next game asks first. Whether that is a worn card or a good one with damaged files is told by the count of refused writes, so the build
+refuses `map_later` without `write_errors`.
 
 - [check-exfat-map.py](../tools/cloud/check-exfat-map.py): what opening reads, eight ways to need the map first, four programs at once among them, each time the right free space, whole files and a
   clean `fsck.exfat`, and three damaged maps with the real `bird-crashlog`. Also passed with Linux's own lock checker built in.

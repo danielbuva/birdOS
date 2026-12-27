@@ -204,10 +204,6 @@ one_piece=0
 # inside: docs/SD_CARD.md#a-folder-read-only-to-count-it. Off, not tried on a handheld.
 folder_links=0
 [ "$folder_links" = 0 ] || recipe_patch "$recipe/exfat-folder-links.patch" -p1 --fuzz=0
-# The data partition's map of free space is read when somebody writes, not when the card is opened:
-# docs/SD_CARD.md#the-map-of-free-space. The same switch stands in early.sh. Off, not tried on a handheld.
-map_later=0
-[ "$map_later" = 0 ] || recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
@@ -215,6 +211,11 @@ loop_read_only=1
 # menu: docs/SD_CARD.md#a-card-that-refuses-writes.
 write_errors=1
 [ "$write_errors" = 0 ] || recipe_patch "$recipe/card-write-errors.patch" -p1 --fuzz=0
+# The data partition's map of free space is read when somebody writes, not when the card is opened:
+# docs/SD_CARD.md#the-map-of-free-space. The same switch stands in early.sh. Only with
+# write_errors: a write refused for want of the map is told from a worn card by that count. Off, not tried on a handheld.
+map_later=0
+[ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
