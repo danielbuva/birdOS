@@ -88,7 +88,7 @@ those warnings against `build/drawing.map`.
 Keep `use.log`, the profile directory and `training.out` with each
 measurement. Do not ship this lab profile.
 
-The table reader also compares three separately linked drivers. It
+The table reader also compares separately linked drivers. It
 checks the profile directory in CMake, compiler fingerprint, counts
 and training output before pricing each pair. Every timed picture
 must match across versions and compiler modes.
@@ -102,6 +102,8 @@ must match across versions and compiler modes.
   pictures 2–4. Set `TRAIN_POOL=1` for both builds of every version.
   The workers run, and the output check waits for them outside the
   measured interval. Their own cycles are absent from this table.
+* `workers` counts each worker in a [replay](#count-the-three-workers)
+  of the submitted bins. Use the same pool builds.
 
 For example, to check how the two calibrated shapes transfer to the
 mixed scenes, keep the same builds and link one additional driver.
@@ -384,6 +386,36 @@ done
 
 Make the two `control-pool` folders with the first two commands and
 `THROUGH=state-arrays` (or the preceding patch) before comparing.
+
+### Count the three workers
+
+The [worker test](workers.cpp) first draws each picture with the real
+pool. It saves the eight bin boundaries and replays the final picture
+on the caller. Worker 0 draws bins 0, 3 and 6, worker 1 draws 1, 4 and 7,
+and worker 2 draws 2 and 5. This fixes the distribution for repeatable
+comparisons. It exercises the production setup, overlap, seeding and
+raster paths for all three workers. The replay starts with every bit of
+every output pixel inverted and must match all 49,152 original pixels.
+The table also checks every picture hash and bin boundary across builds.
+
+```sh
+for version in control-pool pool; do
+    for mode in plain pgo; do
+        ninja -C "$out/$version-$mode/build" workers
+    done
+done
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" workers "$out/control-pool" "$out/pool"
+```
+
+Each invocation measures one worker, starting with a cold model cache.
+The reader sums the three means. Submission, claims and synchronization
+are outside the markers. A device can distribute those bins differently,
+share cache lines and run the threads simultaneously. Use the sum to
+compare processor work. Measure elapsed time and deadlines on the device.
+
+Set `DS_LAB_WORKER_FAULT=1` when invoking `workers 2 short 0` directly
+with `DS_GX_THREAD=0 DS_HOST_CORES=3 DS_R3D_BANDS=3`. It omits bin 0.
+Expect exit 1 and a mismatch at (0,0).
 
 ## Button to picture
 

@@ -13,7 +13,7 @@ import count
 
 # Separate links keep the holdout executable out of training. The two
 # optional training drivers have their own maps and missing-count gates.
-DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch"}
+DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch", "workers": "workers"}
 
 
 def workload(suite):
@@ -39,6 +39,10 @@ def workload(suite):
     elif suite in ("mixed", "submit"):
         for shape in ("short", "long"):
             yield None, shape, range(2, 10 if suite == "mixed" else 5)
+    elif suite == "workers":
+        for shape in ("short", "long"):
+            for worker in range(3):
+                yield None, f"{shape} {worker}", (2, 3, 4)
 
 
 def check(path, trained, driver="drawing"):
@@ -60,9 +64,10 @@ def check(path, trained, driver="drawing"):
             digest, file = entry.split(maxsplit=1)
             if hashlib.sha256((profile / file).read_bytes()).hexdigest() != digest:
                 raise SystemExit(f"changed training data in {path} for {file}")
-        if driver in ("dispatch", "texture_cost") and not any(
-                e.endswith(driver + ".cpp.gcda") for e in entries):
-            raise SystemExit(f"{driver} was not trained in {profile}")
+        training_driver = "dispatch" if driver == "workers" else driver
+        if training_driver in ("dispatch", "texture_cost") and not any(
+                e.endswith(training_driver + ".cpp.gcda") for e in entries):
+            raise SystemExit(f"{training_driver} was not trained in {profile}")
     return build / "tests" / driver
 
 
@@ -132,6 +137,7 @@ def main():
             size = subprocess.check_output([args.size, binary], text=True).splitlines()[-1].split()
             print(label, "text data bss", *size[:3])
             totals = {}
+            shares = {}
             for bins, case, pictures in workload(args.suite):
                 args.bins = bins
                 costs = []
@@ -141,7 +147,8 @@ def main():
                     if driver != "drawing" and len(output.splitlines()) != n:
                         raise SystemExit(f"{binary} did not render all {n} pictures")
                     # Bin order and compiler options must not affect a picture.
-                    if expected.setdefault(tuple(cmd), output) != output:
+                    key = tuple(cmd[:-1] if driver == "workers" else cmd)
+                    if expected.setdefault(key, output) != output:
                         raise SystemExit(f"output differs in {version} {label} {bins} {cmd}")
                     costs.append(result["cycles"])
                 if args.fit and bins is None and case in ("short", "long"):
@@ -153,6 +160,11 @@ def main():
                     print(case, "totals for 2–4", data[0], "lines", data[1], "dots", data[2], "hidden")
                 print(f"{bins or 'whole':<6} {case or 'all':<6} {mean(costs):11,.0f}",
                       "for", *pictures, flush=True)
+                if driver == "workers":
+                    shape = case.split()[0]
+                    shares[shape] = shares.get(shape, 0) + mean(costs)
+            for shape, total in shares.items():
+                print(f"Three workers {shape} sum {total:,.0f} cycles", flush=True)
             if args.fit:
                 line, dot = fit(work, totals)
                 print(f"Fitted cycles per line {line:,.1f} and per dot {dot:.2f}", flush=True)
