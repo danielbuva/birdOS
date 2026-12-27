@@ -85,7 +85,7 @@ assert "bird-unused.config" in step and "expected/unused-parts.txt" in step
 off = re.findall(r"^# CONFIG_(\w+) is not set$", (TRIM / "bird-unused.config").read_text(), re.M)
 listed = [line for line in (TRIM / "expected/unused-parts.txt").read_text().splitlines() if not line.startswith("#")]
 assert listed == sorted(set(listed)) and set(off) <= set(listed) and len(off) == len(set(off))
-for stays in ("USB_CONFIGFS_NCM", "USB_CONFIGFS_MASS_STORAGE", "USB_F_NCM", "USB_F_MASS_STORAGE", "GPIO_CDEV", "IOMMU_IO_PGTABLE_LPAE",
+for stays in ("USB_CONFIGFS_NCM", "USB_CONFIGFS_MASS_STORAGE", "USB_F_NCM", "USB_F_MASS_STORAGE", "GPIO_CDEV", "IOMMU_IO_PGTABLE_LPAE", "SUN50I_IOMMU",
               "PWM_SUN20I", "BACKLIGHT_PWM", "LEDS_GPIO", "LEDS_USER", "MMC_SUNXI", "PWRSEQ_SIMPLE", "NET_SCHED", "INOTIFY_USER", "PERF_EVENTS",
               "DRM_DW_HDMI", "SND_SOC_HDMI_CODEC", "VT", "SECCOMP"):
     assert stays not in listed, stays
