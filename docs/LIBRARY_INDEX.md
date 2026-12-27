@@ -139,11 +139,12 @@ content folder and re-lists only new or changed folders. It rechecks a folder
 modified within 2 s of the scan on the next run to account for filesystem
 timestamp granularity. The two top-level folders are listed each time, for loose files and new folders.
 
-On a single card with standard folders and no DS folder, a folder time
-can change without changing the list. For example, someone may have added
-a text file beside the games. The indexer checks the folder, updates the
-cache and keeps the existing catalog when all the names still match.
-A file that changed can still help identify a renamed favorite.
+A folder time can change without changing the list. For example, someone
+may have added a text file beside the games. With standard folders and
+no DS folder, the indexer can update the folder time and keep the catalog
+when the names and any matches between cards still agree. With two cards,
+it still checks cartridge headers if a Game Boy folder changed. A file
+that changed can still help identify a renamed favorite.
 
 When the catalog needs rebuilding, the indexer works out each folder's
 relative path once. It reuses the names it already read if it needs to

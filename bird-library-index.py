@@ -889,13 +889,18 @@ class Scanner:
 
         return ScannedFiles(found, self.gate)
 
-    def same_files(self) -> bool:
+    def same_files(self, two_cards: bool = False) -> bool:
         """Compare the folders and their names without their timestamps."""
         if self.old.keys() != self.new.keys():
             return False
         for key, current in self.new.items():
             previous = self.old[key]
             if not isinstance(previous, list) or previous[1:] != current[1:]:
+                return False
+            # A changed Game Boy folder on two cards has always prompted
+            # a cartridge header check, even if the file names still match.
+            if (two_cards and current[0] != previous[0]
+                    and (key + "/").startswith(("ROMS/GB/", "ROMS/GBC/"))):
                 return False
         return True
 
@@ -2034,16 +2039,19 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                        or not all(isinstance(note, str) for note in conflicts))
     # A rename search or list edit that did not finish last time.
     folders_changed = folders_changed or bool(state.get("lists_pending"))
-    same_second = (not folders_changed or not second.found) and second.unchanged(paths)
     # A recheck of a recent timestamp or a file outside the list need
     # not rebuild the catalog. Keep all checks that compare file contents.
+    same_names_in_folders = not folders_changed or (
+        previous is not None and not as_sources and "ROMS/NDS" not in scanner.new
+        and scanner.same_files(two_cards=bool(second.found)))
+    same_second = (same_names_in_folders or not second.found) and second.unchanged(paths)
     if (previous and state.get("catalog_id") == previous[0].hex()
             and not inventory_missing and not args.header_output and not finder and not lists
             and state.get("same_names") and state.get("cart_cores")
-            and (not folders_changed or (not second.found and not as_sources
-                                         and "ROMS/NDS" not in scanner.new and scanner.same_files()))
-            and same_second):
+            and same_names_in_folders and same_second):
         new_id, system_count, games, media = previous
+        # A new folder timestamp may need writing even without a new model.
+        second.twins = second.compared
         changed = False
     else:
         # The same names can supply the model, a retry with only one card

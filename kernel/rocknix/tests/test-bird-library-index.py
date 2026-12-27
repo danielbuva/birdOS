@@ -782,6 +782,48 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(favorites.read_bytes(),
                          b"/storage/roms/GBA/One first.gba\n/storage/roms/GBA/Two first.gba\n")
 
+    def test_two_cards_keep_their_comparisons_after_a_folder_time_change(self) -> None:
+        games = self.card / "ROMS/GBA"
+        other = self.card.parent / "other"
+        touch(games / "Both.gba")
+        touch(other / "GBA/Both.gba")
+        touch(other / "GBA/Extra.gba")
+        args = self.second_card(other), str(self.card)
+        age_tree(self.card)
+        run_index(*args)
+        before = self.catalog.read_bytes()
+        cache = self.card / "Bird/library/index-state.json"
+        pairs = json.loads(cache.read_bytes())["second"]["compared"]
+        self.assertEqual(len(pairs), 1)
+        touch(games / "Info.txt")
+        os.utime(games, (OLD + 30,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")), \
+             patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")):
+            run_index(*args)
+            with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+                run_index(*args)
+        self.assertEqual(self.catalog.read_bytes(), before)
+        self.assertEqual(json.loads(cache.read_bytes())["second"]["compared"], pairs)
+        # An edit after that short scan still has to change the menu.
+        (games / "Both.gba").write_bytes(b"different")
+        run_index(*args)
+        self.assertEqual(self.said(), "files 2")
+        self.assertIn(b"BOTH (CARD 2)", self.catalog.read_bytes())
+
+    def test_two_cards_still_check_a_changed_cartridge_header(self) -> None:
+        other = self.card.parent / "other"
+        touch(other / "GBA/Extra.gba")
+        cart = self.card / "ROMS/GB/Set/Sample.gb"
+        touch(cart)
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        cart.write_bytes(bytes(0x147) + b"\x22")
+        os.utime(cart.parent, (OLD + 30,) * 2)
+        with patch.object(INDEX, "tilt_cartridge", wraps=INDEX.tilt_cartridge) as read:
+            run_index(*args)
+        read.assert_called_once_with(cart)
+
     def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
         games = self.card / "ROMS/GBA"
         other = self.card.parent / "other"
