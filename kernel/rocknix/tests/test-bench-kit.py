@@ -40,6 +40,32 @@ class Kit(unittest.TestCase):
             self.assertIn("70 12 menu", out)
             self.assertIn("pss_total_kb 70", out)
 
+    def test_processor_time(self):
+        proc = self.root / "proc"
+        (self.root / "sys/devices/system/cpu/cpu0/cpufreq").mkdir(parents=True)
+        (self.root / "sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").write_text("1000000\n")
+        (proc / "stat").write_text("cpu  100 0 50 900 0 0 0 0\n")
+        (proc / "12" / "task" / "13").mkdir(parents=True)
+        def stat(path, pid, ticks):
+            path.write_text(f"{pid} (my (game)) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 10 0 0\n")
+        stat(proc / "12" / "stat", 12, 100)
+        stat(proc / "12" / "task" / "13" / "stat", 13, 40)
+        tools = self.root / "bin"
+        tools.mkdir()
+        # The kit's one sleep is where the second passes.
+        (tools / "sleep").write_text(
+            "#!/bin/sh\n"
+            f"sed -i 's/ 100 10 0 0$/ 150 10 0 0/' {proc}/12/stat\n"
+            f"sed -i 's/ 40 10 0 0$/ 70 10 0 0/' {proc}/12/task/13/stat\n"
+            f"echo 'cpu  160 0 60 970 0 0 0 0' > {proc}/stat\n")
+        (tools / "sleep").chmod(0o755)
+        (tools / "getconf").write_text("#!/bin/sh\necho 100\n")
+        (tools / "getconf").chmod(0o755)
+        out = self.kit(["sh"], "cpu", "1", PATH=f"{tools}:{os.environ['PATH']}")
+        self.assertIn("all_busy_ms 700", out)
+        self.assertIn("500 500 12 my (game)", out)
+        self.assertIn("300 300 13 my (game)", out)
+
     def test_press(self):
         for shell in self.shells:
             for bits, layout in (("64", "<qqHHi"), ("32", "<iiHHi")):

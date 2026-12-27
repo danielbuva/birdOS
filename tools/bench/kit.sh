@@ -7,6 +7,9 @@
 #   kit.sh mem                      memory in use, and the biggest processes
 #   kit.sh storage [dir...]         size and use of each mounted card directory
 #   kit.sh watch SECONDS            clocks, temperature and processor use, 1/s
+#   kit.sh cpu SECONDS [NAME]       processor time of every process over that long,
+#                                   and of each thread of NAME (default: the
+#                                   busiest process)
 #   kit.sh press DEV CODE [MS]      press a key (evdev code) for MS, default 80
 #   kit.sh script DEV FILE          lines of "wait MS", "tap CODE", "down CODE",
 #                                   "up CODE"; prints /proc/uptime at each press
@@ -16,6 +19,21 @@ SYS=${KIT_SYS:-/sys}
 
 now() { read -r up _ < "$PROC/uptime"; echo "$up"; }
 pause() { sleep "$(awk -v ms="$1" 'BEGIN { printf "%.3f", ms / 1000 }')"; }
+
+# Ticks used so far: "pid ticks name" for each process (its ended threads
+# included), or for each thread of one process.
+ticks() { # files
+	cat "$@" 2>/dev/null | awk '{ id = $1; name = $0; sub(/^[0-9]+ \(/, "", name); sub(/\)[^)]*$/, "", name)
+		rest = $0; sub(/^.*\) /, "", rest); split(rest, f, " "); print id, f[12] + f[13], name }'
+}
+busy() { awk '/^cpu / { print $2 + $3 + $4 + $7 + $8 + $9 }' "$PROC/stat"; }
+khz() { cat "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq" 2>/dev/null || echo 0; }
+spent() { # before after hz khz: "ms mcycles id name", most first
+	awk -v hz="$3" -v khz="$4" 'NR == FNR { was[$1] = $2; next }
+		{ d = $2 - was[$1]; if (d <= 0) next
+		  id = $1; sub(/^[0-9]+ [0-9]+ /, ""); ms = d * 1000 / hz
+		  printf "%d %d %s %s\n", ms, ms * khz / 1000000, id, $0 }' "$1" "$2" | sort -rn
+}
 
 # struct input_event starts with two longs of the writing program's own width.
 time_bytes() {
@@ -77,6 +95,38 @@ watch)
 		last_busy=$2 last_all=$3 n=$((n + 1))
 		[ "$n" -le "$1" ] && sleep 1
 	done
+	;;
+cpu)
+	hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
+	t=${TMPDIR:-/tmp}/kit.$$
+	mkdir -p "$t"
+	ticks "$PROC"/[0-9]*/stat > "$t/p0"
+	ticks "$PROC"/[0-9]*/task/*/stat > "$t/t0"
+	b0=$(busy) start=$(now) sum=0 n=0
+	while [ "$n" -lt "$1" ]; do
+		sleep 1
+		sum=$((sum + $(khz))) n=$((n + 1))
+	done
+	ticks "$PROC"/[0-9]*/stat > "$t/p1"
+	ticks "$PROC"/[0-9]*/task/*/stat > "$t/t1"
+	b1=$(busy) end=$(now) mean=$((n ? sum / n : 0))
+	awk -v a="$start" -v b="$end" 'BEGIN { printf "seconds %.2f\n", b - a }'
+	echo "cpu_khz_mean $mean"
+	# All four cores, kernel threads and interrupts included.
+	echo "all_busy_ms $(( (b1 - b0) * 1000 / hz ))"
+	echo "-- process: ms mcycles_at_mean_clock pid name"
+	spent "$t/p0" "$t/p1" "$hz" "$mean" > "$t/p"
+	head -n 20 "$t/p"
+	pid=$(awk -v want="${2:-}" '{ id = $3; name = $0; sub(/^[0-9]+ [0-9]+ [0-9]+ /, "", name)
+		if (want == "" || name == want) { print id; exit } }' "$t/p")
+	if [ -n "$pid" ] && [ -d "$PROC/$pid" ]; then
+		echo "-- threads of $pid: ms mcycles_at_mean_clock tid name"
+		ls "$PROC/$pid/task" > "$t/ids"
+		awk 'NR == FNR { mine[$1] = 1; next } $1 in mine' "$t/ids" "$t/t0" > "$t/a"
+		awk 'NR == FNR { mine[$1] = 1; next } $1 in mine' "$t/ids" "$t/t1" > "$t/b"
+		spent "$t/a" "$t/b" "$hz" "$mean"
+	fi
+	rm -rf "$t"
 	;;
 press)
 	TIME_BYTES=$(time_bytes)
