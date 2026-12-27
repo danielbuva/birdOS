@@ -235,9 +235,10 @@ end	4
   app is removed, that line waits, as for a missing game. Apps under Settings are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
-- At most 16 KB, 128 rows and 128 apps. Themes count too, one row each. What is already listed stays in. Of new packages,
-  each that still fits comes in, and a line `left	N` counts those that did not; the menu then says so under
-  Settings > Appearance > Layout and Settings > Applications.
+- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each. Each package that fits is listed, and a line
+  `left	N` counts those that did not; the menu then says so under Settings > Appearance > Layout and Settings >
+  Applications. When not all fit, `bird-store index` takes the chosen theme first, then apps that do something by
+  themselves (an `on`, `use` or `opens` line), then what the list had already, then the rest, each by the alphabet.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 

@@ -48,14 +48,14 @@ enum { PL_WANT_PLAY = 1, PL_WANT_BATTERY = 2 };
 
 static inline int pl_wanted(void)
 {
-    /* The installed list is at most 16 KB (docs/APPS.md). */
+    /* The installed list is at most 8 KB (docs/APPS.md). */
     static const char *const want[] = {"\tplay-log\n", "\tbattery-log\n"};
-    char list[16385];
+    char list[8193];
     long size = 0, n;
     int fd = PL_OPEN(PL_APPS, 0 /* O_RDONLY */), found = 0;
     if (fd < 0)
         return 0;
-    while (size < (long)sizeof(list) && (n = PL_READ(fd, list + size, sizeof(list) - size)) > 0)
+    while (size < 8192 && (n = PL_READ(fd, list + size, 8192 - size)) > 0)
         size += n;
     PL_CLOSE(fd);
     for (long i = 0; i < size; i++)

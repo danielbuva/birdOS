@@ -26,6 +26,9 @@ typedef unsigned long long u64;
 
 #define STORE_MARGIN (16ull << 20)  /* always left free on the games drive */
 #define STORE_PARTIAL ".get-"
+#ifndef STORE_SELECTOR
+#define STORE_SELECTOR "/flash/extlinux/extlinux.conf"
+#endif
 #define STORE_CACHE STORAGE "/.cache/bird-store"
 #define STORE_CATALOGUE STORE_CACHE "/apps.tsv"
 #define STORE_CATALOGUE_TEXT (256 << 10)
@@ -326,7 +329,7 @@ static bool store_name(const char *name, char id[APP_ID + 1], unsigned long *num
 
 /* ---- the list ---- */
 /* at, len: its lines, once it is in the list. */
-struct store_found { char id[APP_ID + 1]; unsigned long number; size_t at, len; };
+struct store_found { char id[APP_ID + 1]; unsigned long number; size_t at, len; int rank; };
 
 static int store_order(const void *a, const void *b)
 {
@@ -421,14 +424,60 @@ static void store_unmount(const char *id, unsigned long number)
         rmdir(path);
 }
 
+/* The look the next start shows, from the line of the boot selector that names
+ * its file (themes.py writes it), or nothing. The two made themes are drawn by
+ * an app each. */
+static void store_chosen(char id[APP_ID + 1])
+{
+    static char text[4096];
+    const char *at, *end;
+    *id = 0;
+    if (app_load(STORE_SELECTOR, text, sizeof(text)) <= 0 || !(at = strstr(text, "/bird-menu/")) ||
+        !(at = strchr(at + strlen("/bird-menu/"), '/')) || !(end = strstr(++at, ".cpio.gz")))
+        return;
+    while (end > at && end[-1] >= '0' && end[-1] <= '9')
+        end--;
+    if (end - at < 2 || end[-1] != '-' || end - at > APP_ID + 1)
+        return;
+    snprintf(id, APP_ID + 1, "%.*s", (int)(end - at - 1), at);
+    if (!strcmp(id, "own-theme"))
+        strcpy(id, "plumage");
+    else if (!strcmp(id, "own-theme-made"))
+        strcpy(id, "wren");
+}
+
+/* Who gets a place first when not all fit: the chosen look, then apps that do
+ * something by themselves (an "on", "use" or "opens" line), then what the list
+ * had already, then the rest. */
+static int store_rank(const struct store_found *f, const char *old, const char *chosen, struct app_package *p)
+{
+    static const char *const does[] = { "on", "use", "opens" };
+    char path[512], line[600], *field[APP_FIELDS];
+    unsigned long number;
+    uint64_t bytes;
+    if (!strcmp(f->id, chosen))
+        return 0;
+    app_file(path, sizeof(path), f->id, f->number);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    bool read = fd >= 0 && app_read(fd, p);
+    if (fd >= 0)
+        close(fd);
+    for (size_t i = 0; read && i < sizeof(does) / sizeof(*does); i++) {
+        const char *at = p->text;
+        if (app_line(&at, does[i], line, sizeof(line), field))
+            return 1;
+    }
+    return *old && app_find(old, f->id, &number, &bytes) ? 2 : 3;
+}
+
 /* Make the list agree with the packages, and finish what a cut left behind.
- * What is listed stays listed. Of the others, each that still fits comes in, in
- * the alphabet's order, and a "left" line counts those that did not. */
+ * Each package that fits is listed, by rank and then the alphabet, and a
+ * "left" line counts those that did not. */
 static const char *store_index(void)
 {
     static struct app_package p;
     static char old[APP_LIST_TEXT + 1], lines_text[APP_LIST_TEXT + 1], text[APP_LIST_TEXT + 1];
-    struct store_found found[APP_MOST * 3];
+    static struct store_found found[512]; /* a card can hold far more than are listed, and two versions of each */
     size_t count = 0, used = strlen("bird-apps 1\n");
     int lines = 0, rows = 0, apps = 0, left = 0;
     char path[512];
@@ -447,14 +496,19 @@ static const char *store_index(void)
         }
     closedir(dir);
     qsort(found, count, sizeof(*found), store_order);
-    for (int pass = 0; pass < 2; pass++) { /* 0: what is listed, 1: the rest */
+    char chosen[APP_ID + 1];
+    store_chosen(chosen);
+    for (size_t i = 0; i < count; i++) /* one rank for all of a name, so the newest is tried first */
+        found[i].rank = i && !strcmp(found[i].id, found[i - 1].id) ? found[i - 1].rank
+                                                                  : store_rank(&found[i], old, chosen, &p);
+    for (int pass = 0; pass < 4; pass++) {
         const char *done = "", *full = "";
         for (size_t i = 0; i < count; i++) {
             struct store_app a;
             unsigned long number = 0;
             uint64_t bytes = 0;
             bool listed = *old && app_find(old, found[i].id, &number, &bytes);
-            if (listed != !pass || !strcmp(found[i].id, done))
+            if (found[i].rank != pass || !strcmp(found[i].id, done))
                 continue;  /* or older than one that is whole */
             app_file(path, sizeof(path), found[i].id, found[i].number);
             int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);

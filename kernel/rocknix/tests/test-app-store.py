@@ -94,7 +94,7 @@ class Store(unittest.TestCase):
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
                        STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request",
-                       FOLDER_CHANGED=cls.at/"library-changed")
+                       FOLDER_CHANGED=cls.at/"library-changed", STORE_SELECTOR=cls.at/"selector")
         cls.tool = cls.at/"bird-store"
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-DSTORE_TEST",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
@@ -227,11 +227,11 @@ class Store(unittest.TestCase):
     def test_too_many(self):
         rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
         more = lambda i: self.package(f"many{i:02}", 1, more=rows, size=1000)
-        for i in range(16):  # eight rows each: 128 rows
+        for i in range(8):  # eight rows each: 64 rows
             self.assertEqual(self.run_tool("add", self.copy(more(i))), 0, self.said)
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
         self.assertEqual(self.said, "TOO MANY APPS AND THEMES. REMOVE SOME")
-        self.assertEqual(len(self.installed()), 16)
+        self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
         # Laid there by hand: what is listed stays, and the list counts what is left.
         before = self.installed()
@@ -241,25 +241,41 @@ class Store(unittest.TestCase):
         self.assertEqual(self.installed(), before)
         self.assertIn("\nleft\t1\nend\t", (self.apps/"installed.tsv").read_text())
         # It comes in once there is room.
-        self.assertEqual(self.run_tool("remove", "many15"), 0, self.said)
+        self.assertEqual(self.run_tool("remove", "many07"), 0, self.said)
         self.assertEqual(self.run_tool("index"), 0, self.said)
         self.assertIn("clock", self.installed())
         self.assertNotIn("\nleft\t", (self.apps/"installed.tsv").read_text())
 
-    def test_as_many_new_ones_as_fit(self):
-        rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
-        for i in range(15):  # 120 rows: room for eight more
-            self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i:02}", 1, more=rows, size=1000))),
-                             0, self.said)
-        # By the alphabet: one that fits, one too big for what is then left, one that still fits.
-        big = self.package("big", 1, more=rows, size=1000)  # eight rows
-        for package in (self.package("alone", 1, size=1000), big, self.package("small", 1, size=1000)):
-            shutil.copy(package, self.apps/package.name)
+    def lay(self, name, more=""):
+        """A theme of one row, put there by hand."""
+        package = self.package(name, 1, more=more, size=100)
+        self.apps.mkdir(parents=True, exist_ok=True)
+        shutil.copy(package, self.apps/package.name)
+
+    def test_what_fits_first(self):
+        for i in range(100):
+            self.lay(f"t{i:03}")
+        selector = self.at/"selector"
+        selector.write_text("  INITRD /bird-menu/rel1/t098-1.cpio.gz\n")
         self.assertEqual(self.run_tool("index"), 1)
-        installed = self.installed()
-        self.assertEqual((len(installed), "alone" in installed, "small" in installed, "big" in installed),
-                         (17, True, True, False))
-        self.assertIn("\nleft\t1\nend\t", (self.apps/"installed.tsv").read_text())
+        first = set(self.installed())  # two rows each, so half of 64
+        self.assertEqual(len(first), 32)
+        self.assertIn("t098", first)
+        self.assertIn("t000", first)
+        self.assertNotIn("t099", first)
+        text = (self.apps/"installed.tsv").read_bytes()
+        self.assertLessEqual(len(text), 8192)
+        self.assertLessEqual(text.count(b"\nrow\t"), 64)
+        self.assertIn(f"\nleft\t{100 - len(first)}\nend\t".encode(), text)
+        # An app that does something by itself comes in before what is listed.
+        self.lay("zz-hook", more="on\tfetch\t-\tbin/x\n")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertLessEqual({"zz-hook", "t098"}, set(self.installed()))
+        # With another look chosen it takes its place.
+        selector.write_text("  INITRD /bird-menu/rel1/t099-1.cpio.gz\n")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertLessEqual({"zz-hook", "t099"}, set(self.installed()))
+        self.assertNotIn("t098", self.installed())  # listed, but last by the alphabet
 
     def cuts(self, start, action, states, finish):
         """Stop at every change. What is left must be one of `states`, and doing

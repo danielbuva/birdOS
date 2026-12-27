@@ -29,8 +29,8 @@
 #define APP_ID 24
 #define APP_ADDRESS 40
 #define APP_TEXT 16384
-#define APP_LIST_TEXT 16384
-#define APP_MOST 128 /* apps and themes, and rows: MAX_APPS in generate-launcher-menu.py */
+#define APP_LIST_TEXT 8192
+#define APP_MOST 64 /* apps and themes, and rows: MAX_APPS in generate-launcher-menu.py */
 #define APP_FOOTER 32
 #define APP_FIELDS 12
 

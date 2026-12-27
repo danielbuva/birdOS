@@ -383,7 +383,7 @@ func (b *Build) texts(p *cardPlan) (chosen []string, texts map[*[2]int64]string,
 		}
 	}
 	full := errors.New("too many apps and looks for one card")
-	if max(rows, apps) > 128 {
+	if max(rows, apps) > 64 {
 		return nil, nil, full
 	}
 	if p.List[1] > 0 {

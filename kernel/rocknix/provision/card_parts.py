@@ -15,7 +15,7 @@ Bird/state/home-tiles. The browser fills the last two, so they must be there as
 spaces and a newline, 4096 and 128 bytes. Beside home-tiles lie home-style, button-layout and
 button-style, 16 such bytes for one word each. With apps, Bird/state/start-look is 32 such bytes
 for the id of the look to start with. APPS_DIRECTORY is Bird/apps with every app the
-page may offer as ID-NUMBER.birdapp and an installed.tsv of 16384 such bytes. An app is cut
+page may offer as ID-NUMBER.birdapp and an installed.tsv of 8192 such bytes. An app is cut
 like a pack, and the browser writes the list (docs/APPS.md). Reads regular files only. OUT must not exist.
 """
 import gzip

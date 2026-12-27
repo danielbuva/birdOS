@@ -353,7 +353,7 @@ A card takes only what it has:
 tar -C OUT/along/apps -cf - . | bird-usb.sh run 'tar -C /storage/bird-data/Bird/apps -xf - && bird-store index'
 ```
 
-A card holds at most 128 apps and looks together. Name some files instead of `.` to put only those on.
+A card holds at most 64 apps and looks together. Name some files instead of `.` to put only those on.
 
 `release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
 `generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
