@@ -145,7 +145,15 @@ if step fetch; then
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
-if step cores; then clear cores cores; run cores; built cores "$commit"; fi
+if step cores; then
+    # Each emulator has a folder of its own. If only switches of one have changed since the others were built, it alone runs again.
+    before=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" bash -c 'cat /work/built/cores 2>/dev/null || true')
+    one=
+    if [[ -n $before ]]; then one=$(python3 -B "$here/changed-steps.py" --one-core "$before" "$commit"); fi
+    if [[ -n $one ]]; then clear cores "cores/core-${one//_/-}"; LOG=cores-one run cores "$one"
+    else clear cores cores; run cores; fi
+    built cores "$commit"
+fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
 # A step of its own: its patches change more often than the other programs.

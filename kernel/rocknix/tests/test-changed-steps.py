@@ -90,6 +90,36 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     third = steps.at("HEAD").commit
     found = steps.changed(second, third)
     assert set(found) == {"boot", "providers"} and S+"brand-new.patch" in found["boot"], found
+    # One emulator alone: only when nothing but its own switches differ.
+    recipe = steps.ROOT/S/"cores.sh"
+    plain = recipe.read_text()
+    def core_after(text, more=None):
+        recipe.write_text(text)
+        if more:
+            more.write_text(more.read_text()+"\n")
+        git("commit", "-qam", "switch")
+        found = steps.one_core(third, "HEAD")
+        git("reset", "-q", "--hard", third)
+        return found
+    def flip(text, *names):
+        for name in names:
+            assert text.count(f"\n{name}=0\n") == 1, name
+            text = text.replace(f"\n{name}=0\n", f"\n{name}=1\n")
+        return text
+    assert core_after(flip(plain, "n64_corner", "n64_translate")) == "mupen64plus_next"
+    assert core_after(flip(plain, "mgba_rest")) == "mgba"
+    assert core_after(flip(plain, "saturn_draw")) == "yabasanshiro"
+    assert core_after(flip(plain, "n64_corner", "mgba_rest")) is None
+    assert core_after(flip(plain, "n64_corner"), core) is None
+    assert core_after(flip(plain, "n64_corner")+"\n") is None
+    assert core_after(flip(plain, "n64_corner").replace("--fuzz=0", "--fuzz=1", 1)) is None
+    assert steps.one_core(third, third) is None
+    # A switch that two emulators ask for, and one outside the list of patches.
+    ask = "            if (( n64_corner )); then recipe_patch"
+    assert plain.count(ask) == 1
+    for other in (plain.replace("        snes9x)\n", "        snes9x)\n            (( n64_corner )) || true\n", 1),
+                  plain+"\necho $n64_corner\n"):
+        assert other != plain and steps.switched_core(other, flip(other, "n64_corner")) is None
     # What release.sh asks before it packs a system.
     quiet = open(os.devnull, "w")
     out, sys.stdout = sys.stdout, quiet
