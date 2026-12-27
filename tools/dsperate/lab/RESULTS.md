@@ -10,34 +10,34 @@ whether a scanline was late or when a button press reached the screen.
 The [lab instructions](README.md) reproduce the tests. The control is
 6e87946d with save-writer and the [series](../series) through state-arrays,
 including small-polygons. The cross compiler here was AArch64 GCC 14.2.0
-at `-O3 -mcpu=cortex-a53`, without a profile. The [cycle
+at `-O3 -mcpu=cortex-a53` with LTO. The [cycle
 model](../../a53/README.md) ran in QEMU 10.1.0. Only the caller is counted.
 The picture before each measurement establishes ordinary texture and
 geometry state. The model starts each marked region with cold caches.
 
-These counts come from `raster_cost 2 short` and `raster_cost 2 long`
-with link-time optimization, using `--families 16`. Each column covers
+These counts come from `drawing raster 2 short` and `drawing raster 2 long`
+without PGO, using `--families 16`. Each column covers
 one complete raster from texture setup to output. Template variants share
 a row. Inlined code belongs to its caller, notably the edge walk in
 `render_band`. A compiler can move that work between rows.
 
 | Function | Short cycles | Long cycles |
 | --- | ---: | ---: |
-| render_band | 3,908,391 | 1,076,386 |
-| resolve_batch_vec | 2,943,064 | 1,302,104 |
-| stage_line | 2,068,383 | 803,968 |
-| span_stage | 1,364,417 | 670,683 |
-| setup_shade | 1,095,530 | 366,906 |
-| gatherN_impl | 1,087,938 | 1,020,044 |
-| span_attrs | 1,014,402 | 568,382 |
-| flush_batch | 968,208 | 602,540 |
-| setup_left_edge + setup_right_edge | 700,646 | 195,744 |
-| refresh_edge_state | 236,712 | 62,231 |
-| **All functions** | **16,627,087** | **7,247,852** |
+| render_band | 3,955,488 | 1,098,161 |
+| resolve_batch_vec | 2,993,332 | 1,322,305 |
+| stage_line | 2,025,024 | 770,877 |
+| span_stage | 1,498,987 | 711,178 |
+| setup_shade | 1,144,432 | 377,986 |
+| span_attrs | 1,093,582 | 598,616 |
+| gatherN_impl | 1,085,518 | 1,014,945 |
+| flush_batch | 954,867 | 596,425 |
+| setup_left_edge + setup_right_edge | 704,491 | 191,569 |
+| refresh_edge_state | 222,107 | 56,564 |
+| **All functions** | **16,936,074** | **7,317,240** |
 
 The band walk and the two line stages account for 44.2% on short spans
-and 35.2% on long spans. Texture reads are almost the same absolute cost
-on both. They account for 6.5% and 14.1% respectively.
+and 35.3% on long spans. Texture reads are almost the same absolute cost
+on both. They account for 6.4% and 13.9% respectively.
 
 ## Changes in series order
 
@@ -50,15 +50,18 @@ from instructions and read-only data.
 
 Counts below are **mean cycles per picture** for the same three pictures
 (2, 3 and 4, measured separately). Fwd draws the same eight bins on a
-single renderer. The previous row is the before count for each change.
+single renderer. The previous row in each build is the before count.
+Use the same virtual address reservation and the same executable name
+in QEMU for both sides. Each PGO version trains independently on the
+same generated scenes. Both builds have to improve for a change to stay.
 Δ text is the change in bytes from GNU size on the linked AArch64
-`raster_cost`, including read-only data. It varies with link order.
+`drawing`, including read-only data. It varies with link order.
 Mutable memory is additional to that figure.
 
-| Through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| Plain build through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| state-arrays | 16,503,298 | 7,380,741 | 17,025,583 | 7,458,742 | — | — |
-| edge-cache | 16,289,167 | 7,288,195 | 16,769,366 | 7,403,154 | +2,280 | 0 |
+| state-arrays | 16,859,186 | 7,470,233 | 17,369,171 | 7,578,260 | — | — |
+| edge-cache | 16,500,978 | 7,331,527 | 16,992,166 | 7,435,497 | −4,104 | 0 |
 
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
@@ -69,10 +72,13 @@ Mutable memory is additional to that figure.
 
 * Deferring all AArch64 perspective factors until after the depth test
   seemed to help a non-LTO build. By itself on top of edge-cache with
-  LTO it increased the three-picture means from 16,289,167 to 16,434,474
-  short and from 7,288,195 to 7,335,094 long. Both binned means rose too.
-  These exploratory runs used ordinary QEMU placement. The extra branch
-  and the separate call for visible attributes were still there.
+  LTO in the standalone `raster_cost` it increased the three-picture means
+  from 16,304,185 to 16,419,752 short and 7,307,180 to 7,324,548 long.
+  The extra branch and separate call for visible attributes remained.
+* Extracting the first and last depth hits from eight result bytes at a
+  time on top of deferred factors reduced linked code by 2,988 bytes.
+  It still raised costs to 16,472,595 short and 7,352,102 long. Both
+  binned means also rose for each of these two changes.
 * Two bytes per polygon for the top and distance from the bottom let
   workers test eight intervals at a time. In a preliminary non-LTO run
   this visited every interval every six lines, even for the shortest
