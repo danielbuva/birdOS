@@ -2,18 +2,20 @@
 /* A game's start as seen from beside it: its pictures on the panel, its sound, and what
  * RetroArch was doing meanwhile. Laboratory only: no build contains it.
  *
- *   game-start SECONDS [stop PROGRAM WORD] >FILE
+ *   game-start SECONDS [stop PROGRAM WORD | watch PROGRAM...] >FILE
  *   aarch64-linux-gnu-gcc -O2 -static -pthread tools/bench/game-start.c -o game-start
  *
  * Start it before the game, for instance from the end of a trial's early archive. Every time
  * is in ms since Linux began, as /proc/uptime. Lines:
  *   picture AT FB plain|drawn     the panel shows another buffer, seen at the refresh after it
  *   sound AT RUNNING              the card's stream changed its state
- *   retroarch AT                  the process is there; core AT PATH, game AT PATH: opened by it
- *   work AT ran R waited W blocked B faults F read K
+ *   retroarch AT                  the process is there; core AT PATH, game AT PATH: opened by it.
+ *                                 With "watch ppsspp bird-kiosk" each of these instead, and the first is the one followed
+ *   work AT ran R waited W blocked B faults F read K card C
  *        every 50 ms: its main thread's ms on a processor and waiting for one, samples of 2 ms
  *        in which it slept in an uninterruptible wait, most of them for the card, all the
- *        process's page faults that had to wait for the card, and KB it read from there
+ *        process's page faults that had to wait for the card, KB it read from there, and KB that anybody
+ *        read since Linux began. Our kernel keeps no W and no K, and R only in steps of 10 ms: then W is 0 and K is 0
  *   stopped AT PID                with "stop bird-ready unpack": the program with that first argument got TERM once a game was asked for
  *                                 (/run/bird/content-runner-*.state), to see what sharing the card costs
  * The sampler takes about 3 % of one core, the same in every arm. */
@@ -24,6 +26,7 @@
 #include <glob.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -204,13 +207,17 @@ static void look(pid_t pid, int *core, int *game)
 int main(int argc, char **argv)
 {
     pthread_t a, b;
-    if (argc != 2 && !(argc == 5 && !strcmp(argv[2], "stop")))
+    bool stops = argc == 5 && !strcmp(argv[2], "stop"), watches = argc > 3 && argc < 12 && !strcmp(argv[2], "watch");
+    if (argc != 2 && !stops && !watches)
         return 2;
+    const char *names[9] = { "retroarch" };    /* ends with NULL */
+    for (int i = 3; watches && i < argc; i++)
+        names[i - 3] = argv[i];
     setvbuf(stdout, NULL, _IOLBF, 0);
     until = now() + atof(argv[1]) * 1e3;
     pthread_create(&a, NULL, panel, NULL);
     pthread_create(&b, NULL, sound, NULL);
-    const char *victim = argc == 5 ? argv[3] : NULL;
+    const char *victim = stops ? argv[3] : NULL;
     pid_t pid = 0;
     int core = 0, game = 0, blocked = 0;
     double next = 0;
@@ -224,11 +231,17 @@ int main(int argc, char **argv)
             victim = NULL;
             globfree(&g);
         }
-        if (!pid) {
-            if (turn % 5 == 0 && (pid = find("retroarch", NULL)))
-                printf("retroarch %.1f\n", now());
-            continue;
+        for (int i = 0; turn % 5 == 0 && i < 8; i++) {
+            pid_t one = names[i] && *names[i] ? find(names[i], NULL) : 0;
+            if (!one)
+                continue;
+            printf("%s %.1f\n", names[i], now());
+            names[i] = "";
+            if (!i)
+                pid = one;
         }
+        if (!pid)
+            continue;
         char path[64], text[1024], *at;
         unsigned long faults = 0;
         snprintf(path, sizeof path, "/proc/%d/stat", pid);
@@ -243,15 +256,22 @@ int main(int argc, char **argv)
         next = now() + 50;
         if (at)
             sscanf(at + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %lu", &faults);
-        unsigned long long ran = 0, waited = 0, bytes = 0;
+        unsigned long long ran = 0, waited = 0, bytes = 0, sectors = 0;
+        unsigned long user = 0, kernel = 0;
+        if (at)
+            sscanf(at + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &kernel);
         snprintf(path, sizeof path, "/proc/%d/task/%d/schedstat", pid, pid);
         if (slurp(path, text, sizeof text))
             sscanf(text, "%llu %llu", &ran, &waited);
+        else
+            ran = (user + kernel) * 10000000ull;
         snprintf(path, sizeof path, "/proc/%d/io", pid);
         if (slurp(path, text, sizeof text) && (at = strstr(text, "\nread_bytes: ")))
             bytes = strtoull(at + 13, NULL, 10);
-        printf("work %.1f ran %.1f waited %.1f blocked %d faults %lu read %llu\n",
-               now(), ran / 1e6, waited / 1e6, blocked, faults, bytes >> 10);
+        if (slurp("/sys/block/mmcblk0/stat", text, sizeof text))
+            sscanf(text, "%*u %*u %llu", &sectors);
+        printf("work %.1f ran %.1f waited %.1f blocked %d faults %lu read %llu card %llu\n",
+               now(), ran / 1e6, waited / 1e6, blocked, faults, bytes >> 10, sectors / 2);
     }
     pthread_join(a, NULL);
     pthread_join(b, NULL);
