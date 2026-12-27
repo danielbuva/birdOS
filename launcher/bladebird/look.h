@@ -5,6 +5,8 @@
 #define LOOK_CODE "bladebird/bladebird.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 1
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "SILVER", "GRAPHITE", "STEEL"
 /* "full" draws pages and tabs anew, "wave" only the words over the kept copy. */
 #define LOOK_FILM_COST(wave) ((wave) ? (void)0 : (void)(blade_kept_for = 0U), blade_compose())
 /* The quick panel in the look's own drawing. */
