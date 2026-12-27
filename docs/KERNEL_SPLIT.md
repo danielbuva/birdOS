@@ -204,39 +204,42 @@ recording kernel each, build 26 is the median of ten.
 
 ### The card's driver before the last byte
 
-2026-12-27. The late code now has three parts: up to `bird_soon_end` what a start runs before the first mount, up to `bird_driver_end` everything that any recorded start ran, all of the card's driver and what
-it calls, two calls deep, and whatever an interrupt or a timer runs, and then the rest. **START reads only the archive and the first two parts, 22 of 54 blocks. When they are there and right the card's driver begins,** and Linux reads the
+2026-12-27. The late code now has three parts: up to `bird_soon_end` what C ran before its card was in use, up to `bird_driver_end` what it ran until its applications were ready, all of the card's driver and what a button's
+event goes through, and then the rest. **START reads only the archive and the first two parts, 14 of 53 blocks. When they are there and right the card's driver begins,** and Linux reads the
 rest itself. So no read is ever stopped.
 
 - **KERNEL says how much START leaves,** in the last eight of its first 64 bytes. A START that doesn't know them reads everything, and then the driver waits for all of it as before. The new one does that too if the first stage didn't
   keep the boot ROM's session with the card, or if the card doesn't count in sectors: Linux couldn't read it either.
 - **Between that read and the driver** Linux has the controller as START left it, set up for the card. A core that needs more reads it that way. While START's own read still runs, it waits.
-- **What an interrupt needs is there before the driver begins,** because in the few milliseconds in which the driver sets up the card nobody can read, and an interrupt's core can't do anything else. `order.py` takes every
-  function that a source hands over for an interrupt line, a timer, another core's call or an interrupt controller, and follows all calls from there, but not into the slow ways of memory, files, the network and messages. That
-  is 93 KB more in the second part. A call through a pointer isn't seen that way: for those there are the records of a handheld.
+- **A core can read what it needs at any moment,** whatever it holds or has interrupted. So the order of the late code decides how long somebody waits, not whether a start is right.
+- **While the driver sets the card up it leaves the controller alone.** It would reset it and speak to the card for some 5 ms, and in that time nobody else could read. But the card is set up already, by START, at the speed and width that
+  Linux would choose. So the driver takes its interrupt, clocks and pins, and asks the few things it has to know (is the card there, its number, its modes) through the code that also reads what is missing. The card tells its number only while
+  it isn't selected, so that is one step with all interrupts off: let go, ask, select again. Then the driver takes the controller, with a few registers and no reset, and from then on a core reads in between its commands.
+- **Between two halves of a command** a read would change its meaning: after CMD55 the card takes the next command for one of another kind. A core that reads just then sends a harmless command first, and CMD55 once more behind its read.
 - **When nobody wants the card for 2 ms** the thread reads the next piece, 32 KB. If the card is never idle, it begins after 5 s.
 - **A core that needs some of it sooner reads it itself,** in the exception, interrupts off: `bird_card_read()` in [kernel-split.patch](../tools/system/kernel-split.patch). It waits until the driver's own request
   is over, keeps the result for the driver, reads its block with a command and a list of its own, and leaves the controller as it was. The driver then finds its interrupt pending as if nothing had been in between.
-- **While Linux sets up the card nobody can read there,** some 5 ms on C (E). `mmc_add_card()` says when that is over, long before the first partition is looked up. A program that needs missing code just then sleeps, as in any page
-  fault. One that must not sleep waits, and if the driver needs that very core or thread, the start ends after 3 s and U-Boot is next. Nothing is mounted by then.
 - **A read that fails is repeated.** After more than five for the same core the start ends and U-Boot, which reads everything itself, is next, as with a damaged block before. Someone may have
   mounted storage by then, so for the card that is like a pulled battery. It takes a card that can't read the same place six times and a start that needs just that code.
   `/init` clears the loader's count of unfinished starts when applications are ready, and some code may still be on the card then. So the restart writes that count itself, or the same kernel would begin again and again.
 - **Sleep, switching off and a card that Linux switches off or resets** first read all that is missing. If that takes more than 5 s, there is no sleep. Printing an error about the card may itself need missing code, so the driver's own messages come after its commands.
 - **Whoever writes to the place of that code waits until it is read.** A new start archive takes the old one's name, and then its place on the card belongs to anyone. The driver looks at each write's address,
   and an erase waits before its first command, because the card forgets the area when something else comes in between.
-- **One gap is left.** After a read that failed the driver's thread sends a stop command. If an interrupt on that very core needs missing code in those microseconds, nobody goes on and the start ends after 3 s. Storage may be mounted then.
+- **After a read that failed** the driver's thread tells the card to stop, now with interrupts off, so nobody can find that half sent.
+- **A slow card may take its time.** Whoever waits gives up when the card has sent nothing new for 3 s, not 3 s after the beginning. The loader's watchdog ends a start after 16 s in all.
 - **If a sum is wrong,** all of the block is read again.
-- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has 27 functions that come before the driver and 576 later ones, in C's order.
+- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has the 7,635 late functions that C used in ten seconds, in its order. Two starts differ in eleven of them. 5,100 were used before applications
+  were ready, 1.4 MB. The kernel before this one had 2.3 MB of functions in front of the driver.
 - **Two threads put blocks in place,** both only on cores with nothing else to do. One of them fell up to 26 ms behind the card.
 - **zstd fetches ahead.** The blocks refer to up to 2.5 MB of other code, far more than the cache holds. Told to ask for each piece eight steps early, it needs 2.1 ms for a block of 128 KB instead of 2.7 (M, C at the menu,
   every block faster). SYSTEM's own blocks don't change, they refer to nothing outside themselves.
 - **[audit-settled.py](../tools/kernel-split/audit-settled.py) follows every direct call** from where a core in missing code begins: 90 functions, all in front. One late function there would end every start that needs it.
 
-The emulated cases: 25 as before, and 23 with code still on the card. Late code is needed from a task, an interrupt, with a lock held, on four cores at once, at the end of the driver's own request and seven
+The emulated cases: 25 as before, and 26 with code still on the card. Late code is needed from a task, an interrupt, with a lock held, on four cores at once, at the end of the driver's own request and seven
 times at a moment of chance, while one program reads the card and another writes to it, and both compare. Then the same while a read of it arrives damaged, unanswered, cut off or 0.3 s late, four times each.
 Then 300 more reads at any moment on any core, a card under another address, one that Linux resets in between, one that can't be read at all, a file written over the code, sleep and switching off.
-And right before the driver begins: by three threads of which two must not sleep, the same with four damaged reads, by core 0 with its interrupts off and by the thread that begins the driver. The last two end in U-Boot's start.
+And right before the driver begins: by three threads of which two must not sleep, the same with four damaged reads, by core 0 with its interrupts off and by the thread that begins the driver. At every step and every command with which the driver sets the card up, by the core that sends it or by the one that takes the card's interrupts. And at no
+particular moment meanwhile, by timers on all four cores. The kernel before this one fails the last four.
 The same three threads and core 0 while START's read still runs, and when it is over and the driver isn't due yet, also with damaged reads. And a start whose first stage had to set up the card itself.
 And code that can't be read after `/init` has cleared the loader's count, and when Linux wants to sleep.
 
@@ -368,7 +371,7 @@ and the archive's place allows 32 MB. What the prototype has to keep to:
 - Archive and late code lie in one run of sectors. `bird-boot` waits for any other file as before, so the updater has to place this one in one piece too.
 - Unpacking 7.4 MB takes about 73 ms on one core (E, at the optimizer's 102 MB/s). It fits beside the 129 ms of arrival only if it goes along piece by piece.
 - The mark in each piece finds data that never came, not damaged data. The late code needs its own checksum, checked before its pages are switched on. One per piece lets early pieces be used early.
-- A waiting fault uses the same 3 s limit as the archive and ends in the same restart.
+- A waiting fault uses the same limit as the archive, 3 s in which nothing new arrived, and ends in the same restart.
 - Data and instruction caches are cleared for the late region before anything in it runs.
 
 ### Has anyone done it?
