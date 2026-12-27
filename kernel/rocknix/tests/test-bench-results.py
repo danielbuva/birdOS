@@ -42,6 +42,25 @@ class Results(unittest.TestCase):
                            check=True, capture_output=True)
             self.assertIn("Kept free on purpose", (tmp / "g/memory-light.svg").read_text())
 
+    def test_clocks_beside_the_speed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "c.txt").write_text("governor ondemand\ncpu_max_khz 1416000\ncpu_khz_sampled 600000\n"
+                                       "cpu_khz_resident 480000\ngpu_hz_mean 432000000\nbattery_mw 900\n")
+            out = tmp / "one.json"
+            subprocess.run([sys.executable, "-B", BENCH / "results.py", out, "--system", "One", "--version",
+                            "1", "--unit", "C", "--clocks", tmp / "c.txt"], check=True, capture_output=True)
+            data = json.loads(out.read_text())
+            rows = {r["metric"]: r["value"] for r in data["rows"]}
+            self.assertEqual(data["governor"], "ondemand")
+            self.assertEqual(rows, {"menu_cpu_khz": 480000, "menu_gpu_mhz": 432, "menu_power_mw": 900,
+                                    "cpu_max_khz": 1416000})
+            subprocess.run([sys.executable, "-B", BENCH / "chart.py", "--join", tmp / "b.json", out],
+                           check=True, capture_output=True)
+            subprocess.run([sys.executable, "-B", BENCH / "chart.py", tmp / "b.json", "-o", tmp / "g"],
+                           check=True, capture_output=True)
+            self.assertIn("One: ondemand", (tmp / "g/clocks-light.svg").read_text())
+
     def test_from_measurements_to_graphs(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

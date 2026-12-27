@@ -451,7 +451,7 @@ if [[ $cmd = fetch* ]]; then
     docker build --platform linux/arm64 -t "$image" "$here"
     network=bridge
 fi
-docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
+docker run --platform linux/arm64 --rm --pull never --network "$network" --init ${BIRD_PREBUILD:+--label bird.prebuild} \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
     -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \

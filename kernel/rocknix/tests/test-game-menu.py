@@ -79,7 +79,8 @@ def build(work, guide):
     program = work / ("with-guide" if guide else "without-guide")
     more = [ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
-                    ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"', *more, ROOT / "apps/kit/bird-kit.c",
+                    ROOT / "apps/game-menu/game-menu.c", f"-I{ROOT}/tools/system", f'-DBIRD_MUSIC_RUN="{work}/run"',
+                    f'-DBIRD_PERF_ROOT="{work}/perf"', f'-DBIRD_RUN="{work}/perf/run"', *more, ROOT / "apps/kit/bird-kit.c",
                     ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
                     ROOT / "apps/patches/patches.c", "-lm"], check=True)
     return program
@@ -316,6 +317,73 @@ class Menu(unittest.TestCase):
         host.press("a")
         self.assertEqual(host.hear(), ["pick", "reset"])
         host.end()
+
+    def test_power_mode(self):
+        """Changed in the running game at once, and kept in this game's line."""
+        root = PROGRAMS[self.guide].parent / "perf"
+        shutil.rmtree(root, ignore_errors=True)
+        cpu = root / "sys/devices/system/cpu/cpufreq/policy0"
+        gpu = root / "sys/devices/platform/soc/1800000.gpu/devfreq/1800000.gpu/governor"
+        state = root / "storage/bird-data/Bird/state"
+        for folder in (cpu, gpu.parent, state, root / "run"):
+            folder.mkdir(parents=True)
+        (cpu / "scaling_max_freq").write_text("1416000\n")
+        (cpu / "cpuinfo_max_freq").write_text("1416000\n")
+        (cpu / "scaling_available_frequencies").write_text("480000 720000 1008000 1104000 1200000 1320000 1416000 \n")
+        gpu.write_text("simple_ondemand\n")
+        game = "/storage/roms/GB/Tetris.gb"
+        choices = state / "play-choices"
+        others = "system:GB\t-\tbalanced\n/storage/roms/GB/Other.gb\tmgba\tsaver\textras\n"
+        choices.write_text(others + f"{game}\tmgba\t-\tfastest\n")
+        host = Host(PROGRAMS[self.guide], game=game)
+        host.environment.update(BIRD_PERF_CHOICE="balanced", BIRD_PROVIDER_CORE="gambatte")
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press(*["down"] * (len(ROWS) + 1))
+        for button, mode, top in (("right", "performance", "1416000"), ("a", "saver", "1008000"),
+                                  ("right", "balanced", "1416000"), ("left", "saver", "1008000"),
+                                  ("left", "performance", "1416000")):
+            before = host.pixels()
+            host.press(button)
+            want = others + f"{game}\tmgba\t{mode}\tfastest\n"
+            for _ in range(100):
+                if choices.read_text() == want and host.pixels() != before:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(choices.read_text(), want)
+            self.assertEqual((cpu / "scaling_max_freq").read_text().split("\n")[0], top)
+            self.assertEqual(gpu.read_text(), "simple_ondemand\n")     # not while the menu is up
+            self.assertNotEqual(host.pixels(), before)
+        self.assertEqual((root / "run/perf.state").read_text(), "version=1 cpu=1 gpu=simple_ondemand live=1\n")
+        host.press("b")
+        word = host.hear()
+        while word[:1] == ["show"]:
+            word = host.hear()
+        self.assertEqual(word, [])
+        self.assertEqual(host.end(), 0)
+        for _ in range(200):    # the game goes on: now the graphics
+            if gpu.read_text().startswith("performance"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(gpu.read_text().split("\n")[0], "performance")
+
+        # A game with no line yet, and a heavy one: no Saver to offer.
+        choices.unlink()
+        host = Host(PROGRAMS[self.guide], game=game)
+        host.environment.update(BIRD_PERF_CHOICE="", BIRD_PROVIDER_CORE="mupen64plus_next")
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press(*["down"] * (len(ROWS) + 1))
+        for button, mode in (("right", "performance"), ("right", "balanced"), ("left", "performance")):
+            host.press(button)
+            for _ in range(100):
+                if choices.exists() and choices.read_text() == f"{game}\t-\t{mode}\n":
+                    break
+                time.sleep(0.02)
+            self.assertEqual(choices.read_text(), f"{game}\t-\t{mode}\n")
+        self.assertEqual(host.end(), 0)
 
     def test_dpad_as_stick(self):
         """The row is ours: it writes the pad's mode itself and the menu stays."""

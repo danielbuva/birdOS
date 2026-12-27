@@ -3,7 +3,7 @@
 
 usage: changed-steps.py BUILT [NOW]
        changed-steps.py --check NOW STEP=BUILT ...
-       changed-steps.py --one-core BUILT NOW
+       changed-steps.py --core-keys COMMIT BASE
 
 No step after the base notices that a recipe changed since its output was made: the system
 step packs whatever is in the volume (docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
@@ -16,11 +16,14 @@ mounted file the names in the recipes are followed, from script to patch to head
 commits. A mounted file that no recipe names counts as read by every step that uses its mount. The system
 and sign steps always run, so files only they read are not listed.
 
---one-core prints the emulator to build again if switches of that one, such as n64_corner=1, are
-all that changed for the emulators since BUILT, comments aside, and nothing otherwise.
+--core-keys prints every emulator with a key over all that goes into it at COMMIT, BASE
+being the commit of the base it is compiled with. release.sh keeps an emulator whose key is
+the one it was built with.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
+import hashlib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -215,40 +218,44 @@ def changed(built, now):
     return result
 
 
-def switched_core(old, new):
-    """The one emulator whose switches are the only difference between two cores.sh, or None."""
-    lines = [text.splitlines() for text in (old, new)]
-    if len(lines[0]) != len(lines[1]):
-        return None
-    switches = set()
-    for a, b in zip(*lines):
-        # A comment beside the switch says why it is on. It reaches no compiler.
-        if a != b and not (a.startswith("# ") and b.startswith("# ")):
-            one, two = (re.fullmatch(r"(\w+)=[01]", x) for x in (a, b))
-            if not one or not two or one[1] != two[1]:
-                return None
-            switches.add(one[1])
-    cores, label, inside = set(), None, False
-    for line in lines[1]:
-        if re.match(r"\w+\(\)", line):
-            inside, label = line.startswith("cores_prepare_source()"), None
-        elif line == "}":
-            inside = False
-        elif found := re.match(r" {8}([\w|]+)\)", line):
-            label = found[1] if inside else None
-        if line.lstrip().startswith("#") or re.fullmatch(r"\w+=[01]", line):
-            continue
-        if any(re.search(rf"\b{name}\b", line) for name in switches):
-            named = re.search(r"\[\[ \$core = (\w+) \]\] && \(\(", line)
-            cores.add(named[1] if named else label)
-    core = cores.pop() if len(cores) == 1 else None
-    return core if core and "|" not in core else None
+def core_keys(commit, base, files=None):
+    """{emulator: a hash of all that goes into it}, with BASE naming the compiler and libraries.
 
-
-def one_core(built, now):
-    if changed(built, now).get("cores") != [SYSTEM+"cores.sh"]:
-        return None
-    return switched_core(at(built).text(SYSTEM+"cores.sh"), at(now).text(SYSTEM+"cores.sh"))
+    A kept emulator with the same key is the one a build would make now. Its key holds what
+    cores.sh is to it (core-recipe.py), its sources' rows of the lock file, and every file
+    that this text names, followed as for the steps. A file that no recipe names counts for
+    no emulator, unlike for a step (test-core-recipe.py holds each one's programs to its key).
+    """
+    tree = at(commit)
+    spec = importlib.util.spec_from_file_location("core_recipe", Path(__file__).with_name("core-recipe.py"))
+    slicer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(slicer)
+    ids = dict(row.split("\t", 1)[::-1] for row in git("ls-tree", "-r", tree.commit, text=True).splitlines())
+    script, lock = SYSTEM+"cores.sh", SYSTEM+"cores.lock"
+    text, rows = tree.text(script), [row.split() for row in tree.text(lock).splitlines()]
+    # The whole script would bring every emulator's patches back. The lock counts by its rows,
+    # and the slicer by what it prints.
+    apart = {script, lock, SYSTEM+"core-"+"recipe.py"}
+    files, keys = {} if files is None else files, {}
+    for core in (row[1] for row in rows if row[3] == "."):
+        own = slicer.recipe(text, core)
+        named = re.sub(r"\$\{core\}|\$core\b", core, own)
+        reached, open_ = set(), (tree.named(script, named) | EVERY) - apart
+        while open_:
+            name = open_.pop()
+            reached.add(name)
+            if name not in EVERY:
+                if name not in tree.words:
+                    tree.words[name] = tree.named(name, tree.texts[name]) - EVERY
+                open_ |= tree.words[name] - reached - apart
+        # The disc code is read as a whole.
+        if any(n.startswith(SYSTEM+"disc/") for n in reached):
+            reached |= {n for n in tree.seen if n.startswith(SYSTEM+"disc/")}
+        parts = [base, own, *(" ".join(row) for row in rows if row[1] == core),
+                 *(f"{name} {ids[name]}" for name in sorted(reached | {SYSTEM+"Dockerfile"}))]
+        files[core] = reached
+        keys[core] = hashlib.sha256("\0".join(parts).encode()).hexdigest()
+    return keys
 
 
 def main(args):
@@ -260,8 +267,9 @@ def main(args):
                 print(f"{step} is out of date: {files[0]}" + (f" and {len(files)-1} more" if files[1:] else ""))
                 stale = 1
         return stale
-    if args[:1] == ["--one-core"] and len(args) == 3:
-        print(one_core(*args[1:]) or "")
+    if args[:1] == ["--core-keys"] and len(args) == 3:
+        for core, key in core_keys(*args[1:]).items():
+            print(core, key)
         return 0
     if len(args) not in (1, 2) or args[0].startswith("-"):
         sys.exit(__doc__.split("\n\n")[1])

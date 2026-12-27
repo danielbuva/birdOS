@@ -385,32 +385,40 @@ cores_build_source_edits() {
             echo '53c6c56a7374f323a7085f73faf7ff12935b039e060a1ec4087160bc27aeb547  core/rend/gles/postprocess.cpp' | sha256sum -c - ;;
     esac
 }
-# The source-preparation audit can source these exact functions without
-# entering the production build or touching its paths.
-if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
-export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
-arch=aarch64
-prefix=aarch64-birdos-linux-gnu-
-export CC=${prefix}gcc CXX=${prefix}g++ AR=${prefix}ar RANLIB=${prefix}ranlib STRIP=${prefix}strip
-export CFLAGS="-mcpu=cortex-a53 -O2" CXXFLAGS="-mcpu=cortex-a53 -O2"
-export BUILD_SYSROOT=$("$CC" -print-sysroot)
-base=/work/cores
-mkdir -p "$base"
-work=$(mktemp -d "$base/build.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-cd "$work"
-cores_vendor_inputs /inputs
-mkdir info
-tar --strip-components=1 -xf /inputs/info.tgz -C info
-# The ELF export list cannot detect an unresolved call inside the core.
-# Reuse the optimizer's metadata probe with only the new target libraries.
-tar -xf /inputs/source.tgz --strip-components=3 --wildcards '*/libretro-common/include/libretro.h'
-"$CC" -I. -O2 /tools/a53/core-probe.c -ldl -o probe
-"$CC" -I. -O2 /tools/a53/core-observe.c -ldl -o observe
-"$CC" -I. -O2 /recipe/check-tilt.c -ldl -o tilt
-python3 -B /tools/a53/frame_roms.py games
-lib=/work/root/target/usr/lib
-loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib")
+setup() {
+    export PATH=/work/root/host/bin:$PATH SOURCE_DATE_EPOCH=1794939800
+    arch=aarch64
+    prefix=aarch64-birdos-linux-gnu-
+    export CC=${prefix}gcc CXX=${prefix}g++ AR=${prefix}ar RANLIB=${prefix}ranlib STRIP=${prefix}strip
+    export CFLAGS="-mcpu=cortex-a53 -O2" CXXFLAGS="-mcpu=cortex-a53 -O2"
+    export BUILD_SYSROOT=$("$CC" -print-sysroot)
+    base=/work/cores
+    mkdir -p "$base"
+    # Always the same folder, so that a path which ends up in a program can't make two
+    # builds of one emulator differ. One build at a time therefore.
+    exec 9>"$base/build.lock"
+    flock -n 9 || { echo "another build of emulators works in $base" >&2; exit 1; }
+    work=$base/build
+    rm -rf "$work"
+    mkdir "$work"
+    trap 'rm -rf "$work"' EXIT
+    cd "$work"
+    cores_vendor_inputs /inputs
+    mkdir info
+    tar --strip-components=1 -xf /inputs/info.tgz -C info
+    # The ELF export list cannot detect an unresolved call inside the core.
+    # Reuse the optimizer's metadata probe with only the new target libraries.
+    tar -xf /inputs/source.tgz --strip-components=3 --wildcards '*/libretro-common/include/libretro.h'
+    "$CC" -I. -O2 /tools/a53/core-probe.c -ldl -o probe
+    "$CC" -I. -O2 /tools/a53/core-observe.c -ldl -o observe
+    "$CC" -I. -O2 /recipe/check-tilt.c -ldl -o tilt
+    python3 -B /tools/a53/frame_roms.py games
+    lib=/work/root/target/usr/lib
+    loader=("$lib/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$lib")
+    # The toolchain file takes a Release build's -O3 away (opt-check.py).
+    export CMAKE_EXPORT_COMPILE_COMMANDS=ON
+    o3=(-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG")
+}
 check_load() {
     local file=$1
     "${loader[@]}" --list "$file" >"$work/imports"
@@ -501,9 +509,6 @@ train() {
     build "-fprofile-use=$counts -fprofile-partial-training -Wno-missing-profile"
     play "$@" | cmp "$counts.first" -
 }
-# The toolchain file takes a Release build's -O3 away (opt-check.py).
-export CMAKE_EXPORT_COMPILE_COMMANDS=ON
-o3=(-DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG")
 
 # What EasyRPG needs and the system doesn't have, built into the core. The rest
 # (pixman, expat, PNG, zlib, FreeType, libsndfile) is the system's own.
@@ -829,10 +834,29 @@ one() (
     mv -T pack "$target"
     rm -rf "$work/src-$core"
 )
+# The source-preparation audit, and the loop below, can source these exact
+# functions without entering the production build or touching its paths.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 if [[ $# = 0 ]]; then
     set -- $(awk '$4 == "." {print $2}' /recipe/cores.lock)
 fi
 for name in "$@"; do
     [[ $name =~ ^[a-z0-9_]+$ ]] || exit 2
-    one "$name"
+done
+# Each emulator is built by this script as it alone sees it (core-recipe.py), and by
+# nothing else of it: that text is what release.sh keys a kept build on.
+setup
+slices=$work/slices
+mkdir "$slices"
+for name in "$@"; do
+    python3 -B /recipe/core-recipe.py /recipe/cores.sh "$name" >"$slices/$name.sh"
+    # Whoever built it last, its key no longer says what it is.
+    rm -f "/work/core-keys/$name"
+    start=$SECONDS
+    (
+        unset -f $(compgen -A function)
+        . "$slices/$name.sh"
+        one "$name"
+    )
+    echo "emulator $name: $((SECONDS - start)) s"
 done

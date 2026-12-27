@@ -68,6 +68,17 @@ cd "$repo"
 git fetch -q origin main
 git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
 commit=$(git rev-parse HEAD)
+# The builds that prebuild.sh makes while the Mac is quiet end as soon as a release is
+# built here. What they finished is kept.
+if [[ -z ${BIRD_PREBUILD:-} ]]; then
+    early=$(git rev-parse --git-common-dir)/bird-prebuild
+    while [[ -d $early ]] && kill -0 "$(cat "$early/pid" 2>/dev/null)" 2>/dev/null; do
+        : >"$early/stop"
+        ids=$(docker ps -q --filter label=bird.prebuild)
+        [[ -z $ids ]] || docker kill $ids >/dev/null 2>&1 || true
+        sleep 1
+    done
+fi
 if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
@@ -145,14 +156,101 @@ if step fetch; then
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
+# Each emulator has a folder of its own in cores, and in core-keys the key it was built with:
+# a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
+cores_volume() {
+    docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
+}
+cores() {
+    local base wanted plan name total kept=0 names=() gone=() prove=() ok=1
+    base=$(echo | cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
+    # A volume whose base has no record: nothing says what its emulators are.
+    if [[ -z $base ]]; then clear cores cores; run cores; return; fi
+    wanted=$(python3 -B "$here/changed-steps.py" --core-keys "$commit" "$base")
+    total=$(grep -c . <<<"$wanted")
+    # BIRD_CORES_BUILD, for a fast build, says which emulators changed: those are built, and every
+    # other one that is there is taken as it is and gets this commit's key. Nothing proves it.
+    if [[ -n ${BIRD_CORES_BUILD+set} ]]; then
+        for name in ${BIRD_CORES_BUILD}; do
+            grep -q "^$name " <<<"$wanted" || { echo "BIRD_CORES_BUILD: there is no emulator $name"; return 1; }
+        done
+    fi
+    plan=$(cores_volume :ro 'shopt -s nullglob
+        ours=" "
+        while read -r name key; do
+            [[ -n $name ]] || continue
+            dir=core-${name//_/-}; ours="$ours$dir "
+            if [[ $1 = set && -d /work/cores/$dir && " $2 " != *" $name "* ]]; then echo "kept $name"
+            elif [[ $1 != set && -d /work/cores/$dir && $(cat "/work/core-keys/$name" 2>/dev/null) = "$key" ]]; then echo "kept $name"
+            else echo "build $name"; if [[ -e /work/cores/$dir ]]; then echo "gone $dir"; fi; fi
+        done
+        for path in /work/cores/*; do
+            [[ ${path##*/} = build.lock || $ours = *" ${path##*/} "* ]] || echo "gone ${path##*/}"
+        done' "${BIRD_CORES_BUILD+set}" "$(echo ${BIRD_CORES_BUILD-})" <<<"$wanted")
+    while read -r what name; do
+        case $what in
+            build) names+=("$name") ;;
+            gone) gone+=("cores/$name") ;;
+            kept)
+                # BIRD_CORES_FRESH builds them all again. BIRD_CORES_PROVE, a list of names
+                # or all, also compares what it builds with what would have been kept.
+                if [[ " ${BIRD_CORES_PROVE:-} " = *" $name "* || ${BIRD_CORES_PROVE:-} = all ]]; then
+                    prove+=("$name"); names+=("$name"); gone+=("cores/core-${name//_/-}")
+                elif [[ -n ${BIRD_CORES_FRESH:-} ]]; then
+                    names+=("$name"); gone+=("cores/core-${name//_/-}")
+                else kept=$((kept + 1)); fi ;;
+        esac
+    done <<<"$plan"
+    # An emulator that is built anew loses its key first: what a failed build leaves is never kept.
+    if [[ ${#names[@]} -gt 0 ]]; then
+        echo | cores_volume '' 'for name; do rm -f "/work/core-keys/$name"; done' "${names[@]}"
+    fi
+    if [[ -n ${BIRD_CORES_BUILD+set} ]]; then
+        printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
+            building=" $* "
+            while read -r name key; do
+                if [[ -n $name && $building != *" $name "* && -d /work/cores/core-${name//_/-} ]]; then echo "$key" >"/work/core-keys/$name"; fi
+            done' "${names[@]}"
+    fi
+    echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
+    # BIRD_CORES_MAX builds no more than that many of them, and leaves the rest as it is.
+    if [[ -n ${BIRD_CORES_MAX:-} && ${#names[@]} -gt 0 ]]; then
+        [[ ${#names[@]} -le $BIRD_CORES_MAX ]] || partial=1
+        names=("${names[@]:0:$BIRD_CORES_MAX}")
+        gone=()
+        for name in "${names[@]}"; do gone+=("cores/core-${name//_/-}"); done
+    fi
+    if [[ ${#prove[@]} -gt 0 ]]; then
+        echo | cores_volume '' 'rm -rf /work/core-proof; mkdir /work/core-proof
+            for name; do cp -a "/work/cores/core-${name//_/-}" /work/core-proof/; done' "${prove[@]}"
+    fi
+    if [[ ${#gone[@]} -gt 0 ]]; then clear cores "${gone[@]}"; else built cores; fi
+    [[ ${#names[@]} -gt 0 ]] || return 0
+    # Without names, the recipe builds them all.
+    if [[ ${#names[@]} = "$total" ]]; then run cores || ok=; else run cores "${names[@]}" || ok=; fi
+    # Those that are there passed their checks, also when a later one failed.
+    printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
+        built=" $* "
+        while read -r name key; do
+            if [[ -n $name && $built = *" $name "* && -d /work/cores/core-${name//_/-} ]]; then echo "$key" >"/work/core-keys/$name"; fi
+        done' "${names[@]}"
+    [[ -n $ok ]] || return 1
+    if [[ ${#prove[@]} -gt 0 ]]; then
+        echo | cores_volume '' 'bad=0
+            for name; do
+                dir=core-${name//_/-}
+                if diff -rq --no-dereference "/work/core-proof/$dir" "/work/cores/$dir"; then echo "$name: the same"; else bad=1; fi
+            done
+            [[ $bad = 1 ]] || rm -rf /work/core-proof
+            exit $bad' "${prove[@]}" >"$out/cores-proof.txt" 2>&1 || {
+            echo "FAILED: a fresh build differs from the kept one, see $out/cores-proof.txt; the kept ones are in core-proof"
+            return 1; }
+    fi
+}
 if step cores; then
-    # Each emulator has a folder of its own. If only switches of one have changed since the others were built, it alone runs again.
-    before=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" bash -c 'cat /work/built/cores 2>/dev/null || true')
-    one=
-    if [[ -n $before ]]; then one=$(python3 -B "$here/changed-steps.py" --one-core "$before" "$commit"); fi
-    if [[ -n $one ]]; then clear cores "cores/core-${one//_/-}"; LOG=cores-one run cores "$one"
-    else clear cores cores; run cores; fi
-    built cores "$commit"
+    partial=
+    cores
+    [[ -n $partial ]] || built cores "$commit"
 fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
