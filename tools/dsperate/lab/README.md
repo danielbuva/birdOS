@@ -96,7 +96,8 @@ must match across versions and compiler modes.
 * `mixed` measures pictures 2–9 of each held-out scene. Link
   `varied_cost` in the plain build and after training in the PGO build.
   Only the emulator code in that driver has a profile.
-* `texture` compares pictures 2–4 of each size and format. Set
+* `texture` compares pictures 2–4 of each size and format, plus the
+  first decode of format 5. Set
   `TRAIN_TEXELS=1` for both builds of every version.
 * `submit` compares the caller's work to start three workers on
   pictures 2–4. Set `TRAIN_POOL=1` for both builds of every version.
@@ -126,6 +127,44 @@ The training check for the linked drawing workload runs first.
 ninja -C "$out/edge-cache-pgo/build" render3d_scenes again_scenes test_gpu raster_cost \
     fixed_cases span_cases footprint
 ```
+
+### Check a rollback in the complete series
+
+First measure successive patches with `THROUGH`. A later change can
+make an earlier one less useful. To see what a patch still buys in the
+combined build, leave `THROUGH` unset and disable just that patch.
+This example trains on all three drivers. It uses 150 lines of training
+output per build. Keep the enabled pair and use a new prefix for each
+further rollback.
+
+```sh
+(
+    set -e
+    unset THROUGH
+    export TRAIN_TEXELS=1 TRAIN_POOL=1 DRAWING_ONLY=1
+    for version in no-fixed enabled; do
+        flags=
+        if [ "$version" = no-fixed ]; then flags=-DDS_NO_FIXED_SIDES; fi
+        "$lab/build.sh" "$out/$name" "$out/$version-plain" "-DCMAKE_CXX_FLAGS=$flags"
+        "$lab/profile.sh" "$out/$name" "$out/$version-pgo" "-DCMAKE_CXX_FLAGS=$flags"
+        for mode in plain pgo; do
+            ninja -j"${JOBS:-2}" -C "$out/$version-$mode/build" render3d_scenes again_scenes test_gpu \
+                raster_cost varied_cost workers footprint
+        done
+    done
+)
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" --fit raster "$out/no-fixed" "$out/enabled"
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" mixed "$out/no-fixed" "$out/enabled"
+python3 -B "$lab/compare.py" "$out/base/build" "$out/no-fixed-pgo/build" \
+    "$out/enabled-pgo/build" --qemu qemu-aarch64
+```
+
+The last command compares both sides with a full redraw from the
+original series. For bin changes run `submit` and `workers` as well.
+Use `texture`, `geometry`, `layers` or `display` to measure changes to
+those stages. Keep the same training recipe across both sides of a
+comparison. Changing which drivers train the core can change the
+compiler's inlining decisions even for an unchanged function.
 
 ## Measure the work
 
