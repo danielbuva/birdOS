@@ -25,7 +25,7 @@ grep -Fq '#define PANEL_OUTPUT "DSI-1"' "$SOURCE"
 grep -Fq '#define WAYLAND_SOCKET "wayland-1"' "$SOURCE"
 grep -Fq '#define READY_PATH "/run/bird/kiosk-ready"' "$SOURCE"
 grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
-grep -Fq 'wlr_xwayland_create(kiosk.display, kiosk.compositor, true)' "$SOURCE"
+! grep -Fqi 'xwayland' "$SOURCE" # its libraries cost every PSP, DS and port start (docs/COMPONENTS.md#ports-that-open-an-x-display)
 grep -Fq 'wlr_presentation_create(kiosk.display, kiosk.backend, 1)' "$SOURCE"
 # Clients may connect only after the panel exists.
 python3 - "$SOURCE" <<'PY'
@@ -36,8 +36,7 @@ assert main.index("wlr_backend_start") < main.index("listen_display(") \
     < main.index("publish_ready(&kiosk)")
 for listener, owner in (
         ("new_toplevel", "wl_display_destroy("), ("new_popup", "wl_display_destroy("),
-        ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy"),
-        ("xwayland_ready", "wlr_xwayland_destroy"), ("new_xwayland_surface", "wlr_xwayland_destroy")):
+        ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy")):
     assert main.index("wl_display_destroy_clients") < main.index(
         f"wl_list_remove(&kiosk.{listener}.link)") < main.index(owner)
 # Latest-moment commit (docs/FRAME_LATENCY.md): while the kiosk waits, the

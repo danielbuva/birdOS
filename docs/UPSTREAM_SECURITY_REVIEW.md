@@ -25,13 +25,13 @@ The separate [boot lock](../tools/system/boot.sources) and
 | Mesa | 24.0.9 | Both ABIs select Panfrost/KMSRO and EGL/GLES. [Later upstream Panfrost notes](https://docs.mesa3d.org/relnotes/26.2.6.html) show correctness and resource fixes, but the notes checked here do not establish security applicability for the selected drivers. Keep unresolved; don't treat a generic Mesa result or an unbuilt driver as evidence about this path. |
 | SDL2 | 2.30.12 | Both ABIs select SDL2 with KMSDRM and X11. [Upstream 2.32.10](https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10) records an audio correctness fix, not a security advisory. [GHSA-rvfg-86cr-5r6p](https://github.com/FreeRDP/FreeRDP/security/advisories/GHSA-rvfg-86cr-5r6p) applies to FreeRDP's SDL frontend, not the SDL2 library itself. No SDL2-specific post-pin advisory was confirmed in this first pass; not a clearance. |
 | PipeWire | 1.6.12 with three patches | [CVE-2026-5674](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/5xxx/CVE-2026-5674.json) covers the PulseAudio compatibility service and lists patched downstream builds. CVE-2026-14330 (unbounded stack use in the Pulse server) is in no 1.6 release either, 1.6.12 included. [pipewire-alloca.patch](../tools/system/pipewire-alloca.patch) fixes it. [pipewire-midi.patch](../tools/system/pipewire-midi.patch) stops a write to freed memory when Bluetooth goes off. [What changed](AUDIO_SESSION.md#pipewire-1612). |
-| wlroots | 0.19.3 (birdOS Buildroot overlay) | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2, and ARM64 selects Xwayland support. Prioritize owner review of patch and configuration before deciding between a scoped backport and an ABI-changing upgrade. The ARMHF defconfig does not select wlroots. |
+| wlroots | 0.19.3 (birdOS Buildroot overlay) | [CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) lists versions before 0.20.2. The fault is in the X window manager, which is not compiled since build 24 (no Xwayland). The ARMHF defconfig does not select wlroots. |
 
 Next: compare actual source manifests and staged binaries with this ledger,
 trace candidate fixes only into supported configurations, and review stable
 Linux and the remaining project branches beyond this sample. Preserve
 offline/recovery operation, peripheral and accessibility support, and the
-native audio and Xwayland compatibility paths. Do not change pins or trust
+native audio paths. Do not change pins or trust
 settings based solely on this source matrix.
 
 ## Taken for the build after 20
@@ -46,7 +46,7 @@ pins of builds up to 20.
 | Change | What it is | How it was checked (**host**) |
 | --- | --- | --- |
 | Buildroot 2025.02.21 | OpenSSL 3.5.10, GnuTLS 3.8.14, Expat 2.11.0, zstd 1.6.0, glibc 2.41-194 (see below), three OpenSSH backports, Linux 6.12.119 userspace headers | Signature of key 18C7DF28…E540, which also signed 2025.02.20. New archive locks in `compose.sh`, computed by a method that first gave both old locks exactly |
-| wlroots | [wlroots-class.patch](../tools/system/wlroots-class.patch), the one line of CVE-2026-121604, taken from wlroots 0.20.2 | Applies with zero fuzz to the pinned 0.19.3 archive |
+| wlroots | Builds up to 23 carry the one line of CVE-2026-121604 from wlroots 0.20.2 | From 24 on that file is not compiled: no Xwayland, no patch |
 | FFmpeg 6.1.7 | In `buildroot.patch`, with Buildroot's patches 0001, 0005, 0006 and 0007 dropped: 6.1.7 has 0005 to 0007, and 0001 is for x86 only | Release signature of key FCF986EA…58D8, which also signed 6.1.5. The other two patches and [the decoder patch](VIDEO_DECODE.md) apply. [check-movie.c](../tools/system/check-movie.c) gives the same frame counts as with 6.1.5 (x86-64, its own build) |
 | curl 8.24.0 | Buildroot's f0cda000bc in `buildroot.patch`: 14 CVEs, two of them use-after-frees in the OpenSSL backend (CVE-2026-111878, -111952). NTLM is gone, nothing of ours uses it | The same version the scraper and Moonlight already pin |
 | glibc 2.41-194 | Buildroot's e6cc93e60b: CVE-2026-121757, -136270, -145112, -146837, -148716. Each needs a hostile setting or a failed allocation, taken because the volumes are rebuilt anyway | `elf/dynamic-link.h` is unchanged, our relocation patch applies |
@@ -200,7 +200,7 @@ of an unpatched installed vulnerability.
 | Mesa 24.0.9 | **Needs owner:** published evidence reviewed here does not resolve the selected graphics paths. | Match Mesa's built feature inventory to driver-specific fixes; do not infer coverage from the upstream version alone. |
 | SDL2 2.30.12 | **Needs owner:** no direct post-pin advisory confirmed in this pass. | Separate SDL2 from FreeRDP's SDL frontend, SDL add-on libraries and SDL3 compatibility code in future checks. |
 | PipeWire 1.6.12 | **Updated in source.** The Pulse server runs inside the audio process, for local root clients only. | Check the first full build with it ([how](AUDIO_SESSION.md#pipewire-1612)). |
-| wlroots 0.19.3 | **Applies at source selection level** on ARM64: the published affected range includes this pin and Xwayland is selected. Not selected on ARMHF. | Confirm the staged version and patch provenance, then test native Wayland and the Xwayland path with the candidate fix. |
+| wlroots 0.19.3 | **Not compiled** since build 24: the fault needs Xwayland. Not selected on ARMHF. | Nothing, as long as Xwayland stays out |
 
 This completes the board's per-pin disposition review. Keep the listed
 owner follow-ups open; no pins or installed state changed.
@@ -215,13 +215,13 @@ supported source routes, not observations of an installed handheld.
 | Advisory | Disposition |
 | --- | --- |
 | [PipeWire CVE-2026-5674](https://security-tracker.debian.org/tracker/CVE-2026-5674) | **Fixed by the [update to 1.6.12](AUDIO_SESSION.md#pipewire-1612).** Neither this nor CVE-2026-14330 crosses a boundary on birdOS, so 1.2.8 was not an emergency. The Pulse server listens on one Unix socket in `/run/0-runtime-dir` (mode 0700, root), and `pipewire-0` is writable by root only; an unprivileged user was refused on both in the audio guest, and no network socket is open. Games, ports and emulators run as root, so they can connect, but could already do anything the audio process can. The daemons with their own users (dbus, resolved, timesyncd) are refused. Text a media file supplies, such as a title, reaches the server only as a stream's name, which the unbounded code uses only for a client with no application name. This changes if ports ever run as another user, or if a network audio module is loaded. Its five upstream commits did not apply to 1.2.8, so the update takes the supported 1.6 series instead. |
-| [wlroots CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) | **Reachable for X11 clients; fix applies cleanly.** ARM64 enables wlroots Xwayland; Buildroot selects the Xwayland binary. bird-kiosk creates it in lazy mode, so native Wayland without a connecting X11 client does not start the server. The [two upstream references](https://gitlab.freedesktop.org/wlroots/wlroots/-/commit/4412992469540b1d578cb94a5cd4e6e5829812dc) have the same stable patch ID; each independently passes on wlroots 0.19.3. Use one, not both. |
+| [wlroots CVE-2026-121604](https://github.com/CVEProject/cvelistV5/blob/main/cves/2026/121xxx/CVE-2026-121604.json) | **Gone with build 24, which has no Xwayland.** Up to 23: reachable for X11 clients, fixed by a patch. The [two upstream references](https://gitlab.freedesktop.org/wlroots/wlroots/-/commit/4412992469540b1d578cb94a5cd4e6e5829812dc) have the same stable patch ID; each independently passes on wlroots 0.19.3. Use one, not both. |
 
 The pinned Buildroot base recipe says wlroots 0.18.2, but
 `tools/system/buildroot.patch` changes both the version and archive digest
 to 0.19.3; the apply check used that archive. PipeWire has since moved to 1.6.12. For
 acceptance, the owner should verify the staged package and policy, then run
-ordinary PulseAudio/ALSA and native Wayland/Xwayland application checks
+ordinary PulseAudio/ALSA and native Wayland application checks
 on the selected fix. No package versions, policies, or releases changed.
 
 ## Media dependencies: follow-up source review (task 79)
