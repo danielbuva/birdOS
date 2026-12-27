@@ -1,0 +1,193 @@
+--- a/Core/MIPS/IR/IRJit.cpp
++++ b/Core/MIPS/IR/IRJit.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <unordered_map>
++#include "bird-probe.h"
+ #include "ppsspp_config.h"
+ #include <set>
+@@ -362,4 +363,5 @@
+ 
+ void IRJit::Compile(u32 em_address) {
++	BirdScope<BirdCompile> birdScope;
+ 	_dbg_assert_(compilerEnabled_);
+ 
+--- a/Core/MIPS/ARM64/Arm64IRAsm.cpp
++++ b/Core/MIPS/ARM64/Arm64IRAsm.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ // In other words, PPSSPP_ARCH(ARM64) || DISASM_ALL.
+ #if PPSSPP_ARCH(ARM64) || (PPSSPP_PLATFORM(WINDOWS) && !defined(__LIBRETRO__))
+@@ -353,4 +354,6 @@
+ 	AlignCodePage();
+ 	jitStartOffset_ = (int)(GetCodePtr() - start);
++	birdMark(1, (long)GetBasePtr(), (long)GetCodePtr(), (long)GetBasePtr() + GetRegionSize());
++	birdMark(3, (long)vfpuDotSpecial_, (long)vfpuMultiDot_[2]);
+ 	// Don't forget to zap the instruction cache! This must stay at the end of this function.
+ 	FlushIcache();
+--- a/GPU/Common/VertexDecoderCommon.cpp
++++ b/GPU/Common/VertexDecoderCommon.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ 
+ #include <algorithm>
+@@ -1448,4 +1449,5 @@
+ 
+ void VertexDecoder::DecodeVerts(u8 *decodedptr, const u8 *startPtr, const UVScale *uvScaleOffset, int count) const {
++	BirdScope<BirdVertex> birdScope;
+ 	// Decode the vertices within the found bounds, once each
+ 	// decoded_ and ptr_ are used in the steps, so can't be turned into locals for speed.
+--- a/GPU/Software/TransformUnit.cpp
++++ b/GPU/Software/TransformUnit.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ 
+ #include <atomic>
+@@ -882,4 +883,5 @@
+ // (gpu/probe exp108). Overwrites what the vertex decoder skinned in float.
+ static void ApplyGESkinning(u8 *decoded, const VertexDecoder &dec, const u8 *raw, int count) {
++	BirdScope<BirdSkin> birdScope;
+ 	const DecVtxFormat &fmt = dec.GetDecVtxFmt();
+ 	const int nweights = dec.nweights;
+@@ -1312,4 +1314,5 @@
+ // A chunk of a run: what a draw would do with its vertices, from skinning to ReadVertex.
+ void TransformUnit::TransformRunChunk(int chunk, const VertexDecoder &vdecoder, const u8 *raw, const TransformState &state, const VertexCarry &carry) {
++	BirdScope<BirdTransform> birdScope;
+ 	const int first = chunk * RUN_CHUNK;
+ 	const int count = std::min(RUN_CHUNK, runCount_ - first);
+@@ -1332,4 +1335,5 @@
+ void TransformUnit::SubmitPrimitive(const void* vertices, const void* indices, GEPrimitiveType prim_type, int vertex_count, u32 vertex_type, int *bytesRead, SoftwareDrawEngine *drawEngine, int runCount)
+ {
++	BirdScope<BirdTransform> birdScope;
+ 	VertexDecoder &vdecoder = *drawEngine->FindVertexDecoder(vertex_type);
+ 
+--- a/GPU/Software/SoftGpu.cpp
++++ b/GPU/Software/SoftGpu.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <set>
++#include "bird-probe.h"
+ 
+ #include "Common/System/Display.h"
+@@ -823,4 +824,5 @@
+ 
+ void SoftGPU::FastRunLoop(DisplayList &list) {
++	BirdScope<BirdDraw> birdScope;
+ 	const auto *cmdInfo = softgpuCmdInfo;
+ 	int dc = downcount;
+--- a/GPU/GPUCommonHW.cpp
++++ b/GPU/GPUCommonHW.cpp
+@@ -1,3 +1,4 @@
+ #include "Common/Profiler/Profiler.h"
++#include "bird-probe.h"
+ 
+ #include "Common/GPU/thin3d.h"
+@@ -816,4 +817,5 @@
+ 
+ void GPUCommonHW::FastRunLoop(DisplayList &list) {
++	BirdScope<BirdDraw> birdScope;
+ 	PROFILE_THIS_SCOPE("gpuloop");
+ 
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <algorithm>
++#include "bird-probe.h"
+ 
+ #include "Common/LogReporting.h"
+@@ -231,4 +232,5 @@
+ 
+ void DrawEngineGLES::Flush() {
++	BirdScope<BirdDraw> birdScope;
+ 	if (!numDrawVerts_) {
+ 		return;
+--- a/GPU/GLES/StateMappingGLES.cpp
++++ b/GPU/GLES/StateMappingGLES.cpp
+@@ -21,4 +21,5 @@
+ 
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ #include "GPU/GLES/StateMappingGLES.h"
+ #include "Common/Profiler/Profiler.h"
+@@ -117,4 +118,5 @@
+ 
+ void DrawEngineGLES::ApplyDrawState(int prim) {
++	BirdScope<BirdState> birdScope;
+ 	GLRenderManager *renderManager = (GLRenderManager *)draw_->GetNativeObject(Draw::NativeObject::RENDER_MANAGER);
+ 
+@@ -289,4 +291,5 @@
+ 
+ void DrawEngineGLES::ApplyDrawStateLate(bool setStencilValue, int stencilValue) {
++	BirdScope<BirdState> birdScope;
+ 	if (setStencilValue) {
+ 		// NOTE: The write mask goes in the writeMask slot, not the enabled slot - see the clear-mode call above.
+--- a/Common/GPU/OpenGL/GLRenderManager.cpp
++++ b/Common/GPU/OpenGL/GLRenderManager.cpp
+@@ -1,3 +1,4 @@
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ #include "GLRenderManager.h"
+ #include "Common/GPU/OpenGL/GLFeatures.h"
+@@ -461,4 +462,5 @@
+ // Render thread. Returns true if the caller should handle a swap.
+ bool GLRenderManager::Run(GLRRenderThreadTask &task) {
++	BirdScope<BirdRender> birdScope;
+ 	_dbg_assert_(task.frame >= 0);
+ 
+--- a/GPU/Software/BinManager.cpp
++++ b/GPU/Software/BinManager.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <atomic>
++#include "bird-probe.h"
+ #include <mutex>
+ #include <condition_variable>
+@@ -815,4 +816,5 @@
+ 
+ bool BinManager::ProcessTiles(int start) {
++	BirdScope<BirdRender> birdScope;
+ 	bool any = false;
+ 	bool found;
+--- a/Core/HLE/__sceAudio.cpp
++++ b/Core/HLE/__sceAudio.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <atomic>
++#include "bird-probe.h"
+ #include <mutex>
+ #include <algorithm>
+@@ -705,4 +706,5 @@
+ // Mix samples from the various audio channels into a single sample queue, managed by the backend implementation.
+ void __AudioUpdate(bool resetRecording) {
++	BirdScope<BirdMix> birdScope;
+ 	// AUDIO throttle doesn't really work on the PSP since the mixing intervals are so closely tied
+ 	// to the CPU. Much better to throttle the frame rate on frame display and just throw away audio
+@@ -728,4 +730,6 @@
+ 	}
+ 	audioMixing = false;
++	extern void birdSamples(const s32 *, int);
++	birdSamples(mixBuffer, hwBlockSize);
+ 
+ 	if (g_Config.bEnableSound) {
+--- a/Core/HLE/sceDisplay.cpp
++++ b/Core/HLE/sceDisplay.cpp
+@@ -66,4 +66,6 @@
+ #include "GPU/Common/PostShader.h"
+ #include "GPU/Debugger/Record.h"
++#include "bird-probe.h"
++#include "bird-capture.h"
+ 
+ #if PPSSPP_PLATFORM(SWITCH)
+@@ -1280,4 +1282,5 @@
+ 	}
+ 
++	BirdCapture::present(mips, topaddr, linesize, pixelformat);
+ 	__DisplaySetFramebuf(topaddr, linesize, pixelformat, sync);
+ 

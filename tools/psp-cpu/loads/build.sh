@@ -11,7 +11,8 @@ cp "$here"/{Makefile,probe.h} .
 sed -e '/^#include <pspuser.h>/a #include "probe.h"' \
     -e '/^[[:space:]]*SetupCallbacks();$/a\	signal_init();' \
     -e 's/for(;;)/for(; val < PICTURES;)/' \
-    -e '/^[[:space:]]*sceGuSwapBuffers();/i\		signal_frame(val, val * 157);' \
+    -e '/for(; val < PICTURES;)/,$ { /sceDisplayWaitVblankStart();/i\		signal_frame(val, val * 157);
+    }' \
     "$sample" > skin.c
 for load in integer vector skin draws; do
     if [[ $load != skin ]]; then cp "$here/load.c" "$load.c"; fi
