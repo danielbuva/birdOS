@@ -29,6 +29,10 @@ Use `-to muos` for [muOS 2612 Supernova](https://github.com/MustardOS/release/re
 
 Use `-to knulli` for [Knulli Scarab](https://github.com/knulli-cfw/knulli-linux/releases/tag/20260511). The RG34XX SP image is a gzip archive. Knulli sets up SHARE at first start.
 
+Use `-to rocknix-ddr3` for [ROCKNIX H700 DDR3](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR3.
+
+Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR4. Both variants need the [RG34XX SP device tree](https://rocknix.org/configure/h700-installation/) copied to `dtb.img` on ROCKNIX before the first start.
+
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.

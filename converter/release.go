@@ -40,6 +40,12 @@ var releases = []release{
 	{"knulli", "https://github.com/knulli-cfw/knulli-linux/releases/tag/20260511",
 		"knulli-h700-rg34xx-sp-scarab-20260511.img.gz", "1bf72be0de75cbf7f0055272f7d1b4b474cffb4e42bc431cac62f448001caf4c", 1964951898, 0,
 		"Start Knulli once to set up SHARE. Shut it down from its menu."},
+	{"rocknix-ddr3", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
+		"ROCKNIX-H700.aarch64-20261201-DDR3.img.gz", "9cd432c0453ac163167c6a3ff84951d13a9e00081b47617fef2e6469b5d88fa0", 1277661033, 0,
+		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+	{"rocknix-ddr4", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
+		"ROCKNIX-H700.aarch64-20261201-DDR4.img.gz", "c6b340df5ccfaf9ca3f9c822ed73c984a743d8f37b4266694ccebd43e8a89f91", 1277660992, 0,
+		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
 }
 
 func published(target string) (release, error) {
