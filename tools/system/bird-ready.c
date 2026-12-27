@@ -923,7 +923,7 @@ static void unpack(const char *list)
         }
         at += n + !!at[n];
     }
-    if (folder)
+    if (folder && (!kiosk || !there))
         own_files(list, game, folder, kiosk);
 }
 

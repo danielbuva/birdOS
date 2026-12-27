@@ -250,14 +250,18 @@ class Ready(unittest.TestCase):
                 self.assertEqual(self.run_tool("warm").returncode, 0)
                 self.assertEqual(state(), before)
 
-    @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
-    def opened(self, way):
-        """The files it could open, each once, in this order."""
+    def opens(self, way):
+        """The files it opens or tries to, in this order."""
         trace = self.root/"trace"
         subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, way],
                        env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
-        return list(dict.fromkeys(re.findall(r'openat\(AT_FDCWD, "([^"]+)".* = \d', trace.read_text())))
+        return re.findall(r'openat\(AT_FDCWD, "([^"]+)"', trace.read_text())
 
+    def opened(self, way):
+        """Those that are there, each once."""
+        return list(dict.fromkeys(x for x in self.opens(way) if Path(x).exists()))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
     def test_first_and_last_game_in_memory(self):
         """Every 128 KiB of the listed files, then the last game and its core. A bad list does no harm."""
         libc = ctypes.CDLL(None, use_errno=True)
@@ -440,13 +444,11 @@ class Ready(unittest.TestCase):
             away = psp.with_suffix(".away")
             psp.rename(away)
             request.write_text("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso\n")
-            trace = self.root/"trace"
-            subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, "unpack"],
-                           env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
-            tried = [Path(x) for x in re.findall(r'openat\(AT_FDCWD, "([^"]+)"', trace.read_text())]
-            tried = [x for x, _ in itertools.groupby(x for x in tried if x in (psp, one, two, iso))]
+            tried = [x for x, _ in itertools.groupby(Path(x) for x in self.opens("unpack") if Path(x) in (psp, one, two, iso))]
             self.assertEqual(tried, [psp, iso, one, psp, two, psp, iso])
             away.rename(psp)
+            tried = [Path(x) for x in self.opens("unpack") if Path(x) in (psp, one, two, iso)]
+            self.assertEqual(tried, [psp, psp, iso, one, two])    # its two lines of the list, and nothing twice
             request.unlink()
         # Without the game running, the list alone says nothing.
         recent.write_text(ours)
