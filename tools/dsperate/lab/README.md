@@ -191,6 +191,29 @@ Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing
 the capture count the blend test requires.
 
+## Workers across a state load
+
+Run [dispatch](dispatch.cpp) with the geometry thread disabled so the
+test can check the context for an unclaimed bin just after publication.
+Leave `DS_HOST_CORES` and `DS_R3D_BANDS` unset. The program sets core
+counts directly. It compares the entire saved output chunk against inline
+drawing for each picture, including a write, a read and another write
+after one, two or three short pictures. Two further runs request two
+workers followed by three, once through lag selection and once through
+the host core setting. Individual cases take `load`, `lag` or `cores`.
+
+```sh
+DS_GX_THREAD=0 qemu-aarch64 "$bin/dispatch"
+```
+
+On the control, all three cases report a stale context on frame 2.
+Restoring the output used to reset the renderer's generation while the
+worker pool kept its generation. Growing a pinned pool restarted its
+counter while the renderer remembered the preceding one. A thread
+taking extra work could read the other slot's list and bin boundaries.
+The check exits before making a claim on stale data. It also catches
+a repeated generation even when slot contents happen to agree.
+
 ## Button to picture
 
 [response.py](response.py) builds an original [test scene](response.c)

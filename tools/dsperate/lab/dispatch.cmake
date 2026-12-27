@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# The lab alone needs access to the pending bin context and worker count.
+add_executable(dispatch "${CMAKE_CURRENT_LIST_DIR}/dispatch.cpp")
+target_compile_options(dispatch PRIVATE -fno-access-control)
+target_link_libraries(dispatch PRIVATE dsperate_core)
