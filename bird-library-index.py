@@ -1302,7 +1302,7 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
 
 
 def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_files=None,
-                twice_named: list | None = None):
+                twice_named: dict | None = None):
     # Keep names for comparison only where another folder can overlap.
     other = {(root, directory) for root, directory, *_ in second.found}
     aliases: dict = {}
@@ -1339,7 +1339,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                 folded = rest.casefold()
                 if folded in names:
                     if twice_named is not None:
-                        twice_named.append(f"ROMS/{name}/{rest} (also in ROMS/{names[folded]})")
+                        twice_named[directory, path] = f"ROMS/{name}/{rest} (also in ROMS/{names[folded]})"
                     continue
                 names[folded] = name
                 if compare:
@@ -1393,7 +1393,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                 folded = rest.casefold()
                 if folded in names:
                     if twice_named is not None:
-                        twice_named.append(f"MEDIA/{name}/{rest} (also in MEDIA/{names[folded]})")
+                        twice_named[directory, path] = f"MEDIA/{name}/{rest} (also in MEDIA/{names[folded]})"
                     continue
                 names[folded] = name
                 if compare:
@@ -1507,7 +1507,8 @@ def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
     return digest.hexdigest()
 
 
-def renamed_files(paths: Paths, missing: dict, files, gate: ContentGate) -> Iterator[tuple[str, str]]:
+def renamed_files(paths: Paths, missing: dict, files, gate: ContentGate,
+                  unlisted: dict) -> Iterator[tuple[str, str]]:
     """Match every missing address in a single pass over each root.
 
     A folder can be a walk we can read only once. Group the missing files
@@ -1534,8 +1535,9 @@ def renamed_files(paths: Paths, missing: dict, files, gate: ContentGate) -> Iter
                 matches = wanted[size]
                 if digest not in matches:
                     continue
-                if matches[digest] is not None:
-                    # A second match rules out this content for every list.
+                # A second match rules out this content. So does a file
+                # whose address is hidden by a folder listed ahead of it.
+                if matches[digest] is not None or (isinstance(key, tuple) and (key[1], path) in unlisted):
                     del matches[digest]
                     if not matches:
                         del wanted[size]
@@ -1571,7 +1573,7 @@ def with_new_names(data: bytes, moved: dict[bytes, bytes], log: bool = False) ->
     return b"\n".join(lines)
 
 
-def follow_renames(paths: Paths, files, gate: ContentGate) -> int | None:
+def follow_renames(paths: Paths, files, gate: ContentGate, unlisted: dict) -> int | None:
     """Lists keep a file's path, so a file renamed on a computer would drop out
     of them. Each listed file's size and digest are noted while it is there;
     when it is gone, the one file that matches takes over its lines. `files`
@@ -1637,7 +1639,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int | None:
                 missing[address] = mark
     if missing:
         try:
-            for address, target in renamed_files(paths, missing, files, gate):
+            for address, target in renamed_files(paths, missing, files, gate, unlisted):
                 moved[address.encode("utf-8")] = target.encode("utf-8")
                 del marks[address]
                 marks.setdefault(target, missing[address])
@@ -1746,8 +1748,8 @@ def cart_cores(paths: Paths, systems, gate: ContentGate) -> bool:
     return True
 
 
-def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
-                 changed: bool, unlisted: list[str] = (), twice_named: list[str] = ()) -> None:
+def write_report(paths: Paths, normalizer: Normalizer | None, summary: str, changed: bool,
+                 unlisted: typing.Collection[str] = (), twice_named: typing.Collection[str] = ()) -> None:
     lines = [summary]
     if twice_named:
         lines += ["", "Not listed, a file of the same name is listed:", *(f"  {line}" for line in twice_named)]
@@ -1952,7 +1954,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     lists = other_lists(second, paths) if args.data_root == DEVICE_DATA and not args.dry_run else None
     previous = read_catalog_summary(paths.catalog)
     files = None
-    twice_named: list[str] = []
+    twice_named: dict[tuple[str, pathlib.Path], str] = {}
     # Comparing the complete folder set also catches deleted roots. The
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
@@ -2037,7 +2039,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # Replacing the catalog tells the menu to reload every list, so finish
     # their edits first. An edit or a search that could not finish still
     # publishes the catalog, and the next scan looks again.
-    renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate)
+    renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate, twice_named)
     pending = renamed is None
     if pending:
         print("library index will retry the lists on the next scan")
@@ -2074,7 +2076,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         # Known by their files, if not by their names.
         read = {f"{folder.root}/{folder.name}/" for folder in as_shown}
         normalizer.unsorted = [line for line in normalizer.unsorted if line not in read]
-    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named)
+    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named.values())
     tell_unknown(paths, unknown, NOTICE_FILE if args.data_root == DEVICE_DATA else None)
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)

@@ -950,12 +950,12 @@ index["main"](["--no-normalize", str(card)])
         second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
         second.found = [("ROMS", "GBA", "slot", other, other.glob("*.gba")),
                         ("MEDIA", "LISTEN", "songs", other, other.glob("*.mp3"))]
-        ignored = []
+        ignored = {}
         model = INDEX.build_model(paths, games, media, second,
                                   {("ROMS", "GBA", "alternate"): list(alias.glob("*.gba")),
                                    ("MEDIA", "LISTEN", "Music"): list(songs.glob("*.mp3"))}, ignored)
-        self.assertEqual(ignored, ["ROMS/alternate/First.gba (also in ROMS/GBA)",
-                                   "MEDIA/Music/track.mp3 (also in MEDIA/LISTEN)"])
+        self.assertEqual(list(ignored.values()), ["ROMS/alternate/First.gba (also in ROMS/GBA)",
+                                                  "MEDIA/Music/track.mp3 (also in MEDIA/LISTEN)"])
         self.assertEqual(second.listed, 3)
         plain = [(next(s for s in CATALOG.SYSTEMS if s.directory == "GBA"), [
             (name, "/storage/roms/GBA/" + rest, "GBA/" + rest) for name, rest in (
@@ -1038,6 +1038,33 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(len(stats), len(candidates))
         self.assertCountEqual(stats, candidates.keys())
         self.assertCountEqual([call.args[0] for call in digest.call_args_list], reads)
+
+    def test_lists_do_not_follow_a_file_hidden_by_another_folder(self) -> None:
+        favorites = self.card / "Bird/state/favorites.txt"
+        touch(favorites)
+        old = b"/storage/roms/MD/Old.md\n/storage/media/LISTEN/Old.mp3\n"
+        favorites.write_bytes(old)
+        paths = []
+        for root, folder, alias, suffix in (("ROMS", "MD", "megadrive", "md"),
+                                            ("MEDIA", "LISTEN", "Music", "mp3")):
+            original = self.card / root / folder / f"Old.{suffix}"
+            other = original.with_name(f"Match.{suffix}")
+            renamed = self.card / root / alias / other.name
+            touch(original)
+            other.write_bytes(b"unrelated")
+            renamed.parent.mkdir()
+            paths.append((original, other, renamed))
+        run_index(str(self.card))
+        for original, other, renamed in paths:
+            original.rename(renamed)
+        run_index(str(self.card))
+        self.assertNotIn(b"/.as/", self.catalog.read_bytes())
+        self.assertEqual(favorites.read_bytes(), old)
+        for original, other, renamed in paths:
+            other.rename(other.with_name("Other" + other.suffix))
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(), b"/storage/roms/MD/.as/megadrive/Match.md\n"
+                         b"/storage/media/LISTEN/.as/Music/Match.mp3\n")
 
     def test_unreadable_copy_cannot_make_a_rename_unique(self) -> None:
         old = b"/storage/roms/GBA/Before.gba\n"
