@@ -1,6 +1,7 @@
 # Plover
 
-A theme for the menu as a small planet. Every row is a place on it, a house, a tower, a tree or a hall
+A theme for the menu as a small planet. It opens on your games (Settings > Appearance > Home can put
+the whole menu there instead), each standing on it as its cover on a board. Every other row is a place, a house, a tower, a tree or a hall
 with the row's sign on a round plate; a press turns the world until the next one stands on top. Its name is in the sky
 with what is inside it, and for a game a billboard holds the picture, system, year, genre, maker and
 players, as far as they are known. A plover is a small round bird that runs, stops and looks.
@@ -18,7 +19,8 @@ ends; Home goes all the way round from seven tiles up. At rest nothing moves.
 
 The sky and the planet are painted once and kept. A frame copies them, draws the ground, the places
 and the words over them, and writes the lines that differ. Everything is flat shapes drawn by the
-look itself; there are no pictures.
+look itself; the only pictures are the games' covers, read one at a time when no button waits (about 0.9 MB
+for nine).
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |

@@ -3,6 +3,7 @@
 #define LOOK_NAME "magpie"
 #define LOOK_CODE "magpie/magpie.h"
 #define LOOK_PICTURES 1
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the games are what is found on the island */
 #define LOOK_MOVES 1
 #define LOOK_FILM_COST(wave) ((void)(wave), mp_redraw())
 /* The quick panel in the look's own drawing. */

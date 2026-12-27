@@ -122,6 +122,38 @@ static int sw_slot_of(u32 item) {
     return oldest;
 }
 
+/* Above and below a wide cover the card carries on in the cover's own
+ * colours, taken from its top and bottom rows and darkened away from it, with a
+ * soft shade where the two meet. pt_art still holds the picture. */
+static void sw_ground(u32 *face, u32 item, u32 aw, u32 ah, int down) {
+    int high = (int)(ah * SW_FACE_W / aw);
+    const char *console = catalog_system_name(catalog_entry_system(item));
+    for (int side = 0; side < 2; side++) {
+        const u32 *row = pt_art + (side ? (ah - 1U - ah / 12U) : ah / 12U) * aw;
+        u32 tone[9]; /* eight stretches across, run into each other */
+        for (u32 k = 0U; k < 9U; k++) {
+            u32 r = 0U, g = 0U, b = 0U;
+            for (u32 i = 0U; i < 8U; i++) {
+                u32 x = (k * 8U + i) * aw / 72U, p = row[x < aw ? x : aw - 1U];
+                r += p >> 16 & 255U, g += p >> 8 & 255U, b += p & 255U;
+            }
+            tone[k] = (r / 8U) << 16 | (g / 8U) << 8 | b / 8U;
+        }
+        int from = side ? down + high : 0, to = side ? SW_FACE_H : down;
+        for (int y = from; y < to; y++) {
+            int away = side ? y - from : to - 1 - y;
+            u32 dark = 60U + (u32)away * 2U + (away < 10 ? (u32)(10 - away) * 10U : 0U);
+            for (int x = 0; x < SW_FACE_W; x++) {
+                u32 at = (u32)x * 8U * 256U / SW_FACE_W, k = at >> 8;
+                face[y * SW_FACE_W + x] =
+                    pt_mix(pt_mix(tone[k], tone[k + 1U], at & 255U), 0x0b1216U,
+                           dark > 230U ? 230U : dark);
+            }
+        }
+    }
+    pt_centred(PT_SMALL, SW_FACE_W / 2, SW_FACE_H - 30, console, SW_FACE_W - 16, PT_INK);
+}
+
 /* The box art takes the made-up cover's place; where it does not fill the card,
  * the name stays below it. */
 static void sw_read_face(int slot) {
@@ -137,16 +169,16 @@ static void sw_read_face(int slot) {
     if (below >= 56) {
         /* A wide cover stands in the middle of its card, on its console's
          * colour, the console named under it. The name is under the shelf. */
-        const char *console = catalog_system_name(catalog_entry_system(item));
         pt_fill(0, 0, SW_FACE_W, SW_FACE_H, pt_mix(pt_colour(item), 0U, 150U));
         down = (below - 36) / 2;
-        pt_centred(PT_SMALL, SW_FACE_W / 2, SW_FACE_H - 30, console, SW_FACE_W - 16, PT_QUIET);
     } else {
         pt_fill(0, 0, SW_FACE_W, SW_FACE_H, 0x0b1216U);
         high = SW_FACE_H;
     }
-    if (pt_picture(item, 0, 0, down, SW_FACE_W, high)) sw_slot[slot].state = SW_ART;
-    else sw_paint_face(sw_face[slot], item);
+    if (pt_picture(item, 0, 0, down, SW_FACE_W, high)) {
+        sw_slot[slot].state = SW_ART;
+        if (below >= 56) sw_ground(sw_face[slot], item, aw, ah, down);
+    } else sw_paint_face(sw_face[slot], item);
     pt_into_screen();
     sw.pictures++;
 }
