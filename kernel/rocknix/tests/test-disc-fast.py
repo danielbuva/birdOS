@@ -78,6 +78,15 @@ with tempfile.TemporaryDirectory() as folder:
     text = (tree / "lzma-a53.s").read_text()
     macros = set(re.findall(r"^\s*\.macro\s+(\w+)", text, re.M))
     assert "shl" in macros and macros == set(re.findall(r"^\.purgem (\w+)$", text, re.M))
+    # A newer libchdr has the loop in a function that can also go on in the middle.
+    files["libchdr_chd.c"] = reader.replace("uint16_t crc16(", "static uint16_t crc16_update(uint16_t crc, ").replace(
+        "\tuint16_t crc = 0xffff;\n", "") + (
+        "uint16_t crc16(const void *data, uint32_t length)\n{\n\treturn crc16_update(0xffff, data, length);\n}\n")
+    assert run().stdout == done.stdout
+    assert "if (crc == 0xffff && length >= 16)\n\t{\n" in (tree / "libchdr_chd.c").read_text()
+    files["libchdr_chd.c"] = reader
+    run()
+    assert "\tif (length >= 16)\n\t{\n" in (tree / "libchdr_chd.c").read_text()
     for name, old, new in (("libchdr_cdrom.c", "void ecc_generate", "int ecc_generate"),
                            ("libchdr_chd.c", "^ *src++", "^ src[0]"), ("LzmaDec.c", "DecodeReal_3", "DecodeReal_4")):
         keep = files[name]
