@@ -103,6 +103,16 @@ transcript (normalized SHA-256
 `e96fec33fc70b29b690e55372233877ea673b6173bb19c4b79a87e9b8ee0ffe9`).
 These cases are additional to the 74 above.
 
+### GLES screenshots
+
+The EGL and detailed controls produced the same 13 distinct 512×272
+RGBA8 screenshots from the release PRXs. Five test texture matrices,
+including normals as a coordinate source. The rest exercise vertex
+formats, commands and primitive types. The extra width includes padding
+beyond the visible 480 pixels. This comparison uses the entire PNG,
+including alpha, with the same encoder. It compares builds against one
+another and makes no claim that the control agrees with a PSP.
+
 ## What did not help
 
 * Combining picture 1 with later pictures obscured the time spent
@@ -232,6 +242,7 @@ ninja -C build PPSSPPHeadless PPSSPPUnitTest
 python3 -B "$lab/test.py"
 python3 -B "$lab/upstream.py" base build instrumented --control unmodified
 python3 -B "$lab/upstream.py" base build branch-check --branches-only --control branch-control
+python3 -B "$lab/screens.py" base build screens-control
 ```
 
 Use QEMU 10 Linux user mode with plugin support, AArch64 binutils, the matching
@@ -280,7 +291,11 @@ does not establish redistribution permission.
 
 Use `--control control --out candidate` on a candidate build. For software
 rendering use `--graphics software --control software` and another fresh
-output directory. Compare only within one renderer. Run
+output directory. For the extra GLES cases, run
+`python3 -B "$lab/screens.py" base build screens-candidate --control screens-control`.
+Missing, repeated or corrupt screenshots fail the check. The host test
+also changes one alpha bit in a fixture and requires detection.
+Compare only within one renderer. Run
 `python3 -B "$lab/report.py" control candidate --threads` for every thread
 of both builds. The report checks the ELF, settings, capture logs and
 timing records before comparing. It rejects a directory that mixes

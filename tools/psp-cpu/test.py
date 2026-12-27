@@ -2,12 +2,15 @@
 """Fast checks for the readers. The executable also injects faults into real captures."""
 import copy
 import configparser
+import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from copy_report import read_sites, summarize
 from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
+from screens import check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
 
@@ -20,6 +23,27 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_screenshots(self):
+        def chunk(name, data):
+            return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+        def screenshot(alpha):
+            rows = bytearray((512 * 4 + 1) * 272)
+            rows[4] = alpha
+            header = bytes.fromhex("00000200 00000110 08 06 00 00 00")
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
+                    chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+        before, after = screenshot(255), screenshot(254)
+        check_png(before)
+        check_png(after)
+        compare({"case": before}, {"case": before})
+        with self.assertRaises(ValueError):
+            compare({"case": before}, {"case": after})
+        for bad in (before[:-1], before.replace(b"IDAT", b"IEND"), before[:16]):
+            with self.assertRaises(ValueError):
+                check_png(bad)
+
     def test_copies(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "calls.csv"
