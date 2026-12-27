@@ -27,6 +27,7 @@ The collector names one kind per boot:
 | Kind | Evidence | Kept |
 | --- | --- | --- |
 | `kernel-panic` | A dmesg record whose tail has `Kernel panic - not syncing` | All records |
+| `hang` | The same, with `bird-hang` behind it: a core hung in a game ([HANG_GUARD](HANG_GUARD.md), off) | All records |
 | `kernel-oops` | A dmesg record without a panic line, or `kernel-oops.txt` on the card | All records |
 | `clean-restart` | The console ring ends with `reboot: Restarting system` or `reboot: Power down`, or the card note says `clean` | Summary only |
 | `sysrq-reset` | The console ring ends with `sysrq: Resetting` (bird-reset-origin, emergency resets) | All records |

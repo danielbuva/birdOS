@@ -1,0 +1,186 @@
+Answer ARM loads and stores in work RAM, and reads of the cartridge, inside the loop. Needs mgba-arm-hold and mgba-near.h.
+
+--- a/src/arm/isa-arm.c
++++ b/src/arm/isa-arm.c
+@@ -8,6 +8,7 @@
+ #include <mgba/internal/arm/arm.h>
+ #include <mgba/internal/arm/emitter-arm.h>
+ #include <mgba/internal/arm/isa-inlines.h>
++#include <mgba/internal/arm/near.h>
+ 
+ #include <limits.h>
+ 
+@@ -367,6 +368,7 @@ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ 		DECLARE_ARM_EMITTER_BLOCK(op)
+ 	};
+ 	uint32_t opcode, pc, first, second, mask;
++	uint32_t moveAddress, moveRegister, moveValue;
+ 	const uint32_t* code;
+ 	int32_t cycles, limit;
+ 	int fetchCycles;
+@@ -471,7 +473,129 @@ dispatch:
+ 	DEFINE_MULTIPLY_INSTRUCTION_2_EX_ARM(NAME, BODY, , SIGNED, WAIT) \
+ 	DEFINE_MULTIPLY_INSTRUCTION_2_EX_ARM(NAME ## S, BODY, S_BODY, SIGNED, WAIT)
+ 
++// The shared ends below do the access itself. Each of the many forms only works out its address.
+ #define DEFINE_LOAD_STORE_INSTRUCTION_EX_ARM(NAME, ADDRESS, WRITEBACK, LS, BODY) \
++	DEFINE_ ## LS ## _FORM_ARM(NAME, ADDRESS, WRITEBACK, sizeof(#WRITEBACK) > 1, BODY)
++
++#define DEFINE_LOAD_FORM_ARM(NAME, ADDRESS, WRITEBACK, WRITES, BODY) DEFINE_OUTSIDE_FORM_ARM(NAME, ADDRESS, WRITEBACK, LOAD, BODY)
++#define DEFINE_STORE_FORM_ARM(NAME, ADDRESS, WRITEBACK, WRITES, BODY) DEFINE_OUTSIDE_FORM_ARM(NAME, ADDRESS, WRITEBACK, STORE, BODY)
++
++// A base of r15 that is written back jumps before a load and after a store
++#define DEFINE_NEAR_LOAD_FORM_ARM(NAME, ADDRESS, WRITEBACK, WRITES, KIND) \
++	op ## NAME: { \
++		int rn = (opcode >> 16) & 0xF; \
++		int rm = opcode & 0xF; \
++		UNUSED(rm); \
++		uint32_t address = ADDRESS; \
++		moveRegister = (opcode >> 12) & 0xF; \
++		if (WRITES && UNLIKELY(rn == ARM_PC)) { \
++			int rd = moveRegister; \
++			ARM_LEAVE; \
++			int currentCycles = ARM_PREFETCH_CYCLES; \
++			WRITEBACK; \
++			cpu->gprs[rd] = ARM_OUTSIDE_ ## KIND; \
++			ARM_LOAD_POST_BODY; \
++			cpu->cycles += currentCycles; \
++			ARM_RETURN; \
++			goto next; \
++		} \
++		int currentCycles = 0; \
++		WRITEBACK; \
++		UNUSED(currentCycles); \
++		moveAddress = address; \
++		goto KIND; \
++	}
++
++#define DEFINE_NEAR_STORE_FORM_ARM(NAME, ADDRESS, WRITEBACK, WRITES, KIND) \
++	op ## NAME: { \
++		int rn = (opcode >> 16) & 0xF; \
++		int rm = opcode & 0xF; \
++		UNUSED(rm); \
++		uint32_t address = ADDRESS; \
++		moveRegister = (opcode >> 12) & 0xF; \
++		moveValue = cpu->gprs[moveRegister]; \
++		if (UNLIKELY(moveRegister == ARM_PC)) { \
++			moveValue += WORD_SIZE_ARM; \
++		} \
++		if (WRITES && UNLIKELY(rn == ARM_PC)) { \
++			ARM_LEAVE; \
++			int currentCycles = ARM_PREFETCH_CYCLES; \
++			cpu->memory.KIND(cpu, address, moveValue, &currentCycles); \
++			ARM_STORE_POST_BODY; \
++			WRITEBACK; \
++			cpu->cycles += currentCycles; \
++			ARM_RETURN; \
++			goto next; \
++		} \
++		int currentCycles = 0; \
++		WRITEBACK; \
++		UNUSED(currentCycles); \
++		moveAddress = address; \
++		goto KIND; \
++	}
++
++#define ARM_OUTSIDE_load32 cpu->memory.load32(cpu, address, &currentCycles)
++#define ARM_OUTSIDE_load16 cpu->memory.load16(cpu, address, &currentCycles)
++#define ARM_OUTSIDE_load8 cpu->memory.load8(cpu, address, &currentCycles)
++#define ARM_OUTSIDE_loadS16 address & 1 ? ARM_SXT_8(cpu->memory.load16(cpu, address, &currentCycles)) : ARM_SXT_16(cpu->memory.load16(cpu, address, &currentCycles))
++#define ARM_OUTSIDE_loadS8 ARM_SXT_8(cpu->memory.load8(cpu, address, &currentCycles))
++
++#define ARM_LOAD_END(KIND, BITS, VALUE) \
++	KIND: { \
++		uint32_t address = moveAddress; \
++		struct GBA* gba = (struct GBA*) cpu->master; \
++		int currentCycles = fetchCycles; \
++		int wait = 2; \
++		uint32_t value; \
++		uint8_t* data = ARMWorkRAM(gba, address, BITS / 8, &wait); \
++		if (LIKELY(data)) { \
++			wait = ARMWorkStall(cpu, gba, pc, wait); \
++		} else { \
++			data = ARMCartridge(gba, address, BITS / 8, &wait); \
++		} \
++		if (LIKELY(data)) { \
++			uint##BITS##_t read; \
++			LOAD_##BITS(read, 0, data); \
++			value = ROR((uint32_t) read, ((address & (BITS / 8 - 1)) << 3)); \
++			value = VALUE; \
++			currentCycles += wait; \
++		} else { \
++			ARM_LEAVE; \
++			value = ARM_OUTSIDE_ ## KIND; \
++			ARM_RETURN; \
++		} \
++		cpu->gprs[moveRegister] = value; \
++		currentCycles += cpu->memory.activeNonseqCycles32 - cpu->memory.activeSeqCycles32; \
++		if (UNLIKELY(moveRegister == ARM_PC)) { \
++			ARM_JUMP(value); \
++		} \
++		cycles += currentCycles; \
++		goto next; \
++	}
++
++#define ARM_STORE_END(KIND, BITS) \
++	KIND: { \
++		uint32_t address = moveAddress; \
++		struct GBA* gba = (struct GBA*) cpu->master; \
++		int currentCycles = fetchCycles; \
++		int wait = 1; \
++		uint8_t* data = ARMWorkRAM(gba, address, BITS / 8, &wait); \
++		if (LIKELY(data)) { \
++			STORE_##BITS(moveValue, 0, data); \
++			currentCycles += ARMWorkStall(cpu, gba, pc, wait); \
++		} else { \
++			ARM_LEAVE; \
++			cpu->memory.KIND(cpu, address, moveValue, &currentCycles); \
++			ARM_RETURN; \
++		} \
++		currentCycles += cpu->memory.activeNonseqCycles32 - cpu->memory.activeSeqCycles32; \
++		cycles += currentCycles; \
++		goto next; \
++	}
++#define LOAD_8(DEST, ADDR, ARR) DEST = ((const uint8_t*) (ARR))[ADDR]
++#define STORE_8(SRC, ADDR, ARR) ((uint8_t*) (ARR))[ADDR] = SRC
++
++#define DEFINE_OUTSIDE_FORM_ARM(NAME, ADDRESS, WRITEBACK, LS, BODY) \
+ 	DEFINE_OUTSIDE_INSTRUCTION_ARM(NAME, \
+ 		uint32_t address; \
+ 		int rn = (opcode >> 16) & 0xF; \
+@@ -671,14 +795,14 @@ DEFINE_MULTIPLY_INSTRUCTION_2_ARM(UMULL,
+ 
+ // Begin load/store definitions
+ 
+-DEFINE_LOAD_STORE_INSTRUCTION_ARM(LDR, LOAD, cpu->gprs[rd] = cpu->memory.load32(cpu, address, &currentCycles); ARM_LOAD_POST_BODY;)
+-DEFINE_LOAD_STORE_INSTRUCTION_ARM(LDRB, LOAD, cpu->gprs[rd] = cpu->memory.load8(cpu, address, &currentCycles); ARM_LOAD_POST_BODY;)
+-DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRH, LOAD, cpu->gprs[rd] = cpu->memory.load16(cpu, address, &currentCycles); ARM_LOAD_POST_BODY;)
+-DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRSB, LOAD, cpu->gprs[rd] = ARM_SXT_8(cpu->memory.load8(cpu, address, &currentCycles)); ARM_LOAD_POST_BODY;)
+-DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRSH, LOAD, cpu->gprs[rd] = address & 1 ? ARM_SXT_8(cpu->memory.load16(cpu, address, &currentCycles)) : ARM_SXT_16(cpu->memory.load16(cpu, address, &currentCycles)); ARM_LOAD_POST_BODY;)
+-DEFINE_LOAD_STORE_INSTRUCTION_ARM(STR, STORE, cpu->memory.store32(cpu, address, d, &currentCycles); ARM_STORE_POST_BODY;)
+-DEFINE_LOAD_STORE_INSTRUCTION_ARM(STRB, STORE, cpu->memory.store8(cpu, address, d, &currentCycles); ARM_STORE_POST_BODY;)
+-DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(STRH, STORE, cpu->memory.store16(cpu, address, d, &currentCycles); ARM_STORE_POST_BODY;)
++DEFINE_LOAD_STORE_INSTRUCTION_ARM(LDR, NEAR_LOAD, load32)
++DEFINE_LOAD_STORE_INSTRUCTION_ARM(LDRB, NEAR_LOAD, load8)
++DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRH, NEAR_LOAD, load16)
++DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRSB, NEAR_LOAD, loadS8)
++DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(LDRSH, NEAR_LOAD, loadS16)
++DEFINE_LOAD_STORE_INSTRUCTION_ARM(STR, NEAR_STORE, store32)
++DEFINE_LOAD_STORE_INSTRUCTION_ARM(STRB, NEAR_STORE, store8)
++DEFINE_LOAD_STORE_MODE_3_INSTRUCTION_ARM(STRH, NEAR_STORE, store16)
+ 
+ DEFINE_LOAD_STORE_T_INSTRUCTION_ARM(LDRBT, LOAD,
+ 	enum PrivilegeMode priv = cpu->privilegeMode;
+@@ -895,4 +1019,12 @@ DEFINE_OUTSIDE_INSTRUCTION_ARM(MSRRI,
+ 
+ DEFINE_OUTSIDE_INSTRUCTION_ARM(SWI, cpu->irqh.swi32(cpu, opcode & 0xFFFFFF))
+ 
++ARM_LOAD_END(load32, 32, value)
++ARM_LOAD_END(load16, 16, value)
++ARM_LOAD_END(load8, 8, value)
++ARM_LOAD_END(loadS16, 16, address & 1 ? ARM_SXT_8(value) : ARM_SXT_16(value))
++ARM_LOAD_END(loadS8, 8, ARM_SXT_8(value))
++ARM_STORE_END(store32, 32)
++ARM_STORE_END(store16, 16)
++ARM_STORE_END(store8, 8)
+ }

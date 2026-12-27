@@ -103,17 +103,17 @@ grep -Fqx 'sentinel' "$TMP/sentinel"
 cmp "$TMP/first.bmp" "$TMP/symlink.bmp"
 [ "$(wc -c <"$TMP/first.bmp" | tr -d ' ')" -eq 1036938 ]
 [ "$(shasum -a 256 "$TMP/first.bmp" | awk '{print $1}')" = \
-	2e3c6b4839e45bf0b95b65be7c6a9ed20d17e425a4856f6e9882ecb36732f859 ]
+	0b8a6f8757124244e78e467fdc62d93d1e557046330a35f538c3c28aa782aa15 ]
 [ "$(wc -c <"$TMP/first.xrgb" | tr -d ' ')" -eq 1382400 ]
 [ "$(shasum -a 256 "$TMP/first.xrgb" | awk '{print $1}')" = \
-	f4bc4cfe6f4838dfff677009ff68deb105b85a8b3ffd09c402c927a05787c940 ]
+	d285cc5e2802654f00fadbe770428ee36abfec44ad628017ca0fd64c944c69eb ]
 [ "$(wc -c <"$TMP/first.static.xrgb" | tr -d ' ')" -eq 852848 ]
 [ "$(shasum -a 256 "$TMP/first.static.xrgb" | awk '{print $1}')" = \
-	20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a ]
+	017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d ]
 grep -Fqx 'schema	bird-boot-frame-v4' "$TMP/first.contract"
-grep -Fqx 'backdrop-sha256	44917093129322a1e286ab824947cd336bccaddf7e38afbc93788275dd856d4a' "$TMP/first.contract"
-grep -Fqx 'visible-hash-a	29699fd5579acf60' "$TMP/first.contract"
-grep -Fqx 'visible-hash-b	c4c85b93a6b6cc01' "$TMP/first.contract"
+grep -Fqx 'backdrop-sha256	f93534128f21ae786c273c70992289dc35d94a8ac5b7d4e50a2886d5e40fc85e' "$TMP/first.contract"
+grep -Fqx 'visible-hash-a	842c5af723111629' "$TMP/first.contract"
+grep -Fqx 'visible-hash-b	678b43e39f3ccf5c' "$TMP/first.contract"
 grep -Fqx 'logical-pixels	345600' "$TMP/first.contract"
 grep -Fqx 'visible-framebuffer-bytes	1036800' "$TMP/first.contract"
 grep -Fqx 'framebuffer-pages	1' "$TMP/first.contract"
@@ -128,7 +128,7 @@ grep -Fqx 'raw-subtracted-regions	top-bar,menu-container,menu-shadow' "$TMP/firs
 grep -Fqx 'static-base-layout	fixed-visible-regions-v1' "$TMP/first.contract"
 grep -Fqx 'early-static-asset-bytes	0' "$TMP/first.contract"
 grep -Fqx 'final-root-static-asset-bytes	852848' "$TMP/first.contract"
-grep -Fqx 'final-root-static-asset-sha256	20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a' "$TMP/first.contract"
+grep -Fqx 'final-root-static-asset-sha256	017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d' "$TMP/first.contract"
 
 # The early builder supplies both development assets. Verify the bytes the
 # development tool accepts, including rejection of a full-page replacement.

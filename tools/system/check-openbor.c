@@ -42,7 +42,7 @@ extern int __real_rename(const char *, const char *);
 ssize_t __wrap_write(int fd, const void *data, size_t len)
 {
     if (write_fault && !--write_fault) {
-        errno = ENOSPC;
+        errno = EIO;     /* a full card may give the room that is held (bird-save.h) */
         return -1;
     }
     return __real_write(fd, data, len);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// The first game (bird-first.h, off): `bird-scope first` and supervisor.sh both see
+/// The first game (bird-first.h): `bird-scope first` and supervisor.sh both see
 /// the early menu end with a game, and one file name says who starts it. Copied by
 /// hand from bird-first.h, run_game() and recover() in bird-run.h, and from
 /// supervisor.sh: its first lines, first_game, join_first_game, run_content,

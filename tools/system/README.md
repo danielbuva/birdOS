@@ -265,7 +265,8 @@ Bluetooth and shared configuration blobs and their license.
 
 In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
-A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
+A damaged file stops the build. Since build 26 it knows only a kernel in [two halves](../../kernel/bird-boot/README.md#two-halves-on-two-cores) (`halves=1` in start.sh, `held_core=1` in kernel.sh, both or none).
+kernel.sh writes that file to `linux/names/KERNEL`. `Image.zst` beside it is for comparison. `bird.unfinished=1`
 in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
 
 ### Early tools
@@ -538,6 +539,13 @@ provokes it on a handheld.
 chip itself. The loader's way could leave the handheld dark
 ([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
 
+### The menu's first picture
+
+[h700-plane-address.patch](h700-plane-address.patch): a plane of the display engine that appears, or changes its
+shape, waits a refresh for its picture's address, but only when that address is a new one. Without it the in-game menu showed something else for one
+refresh at its first opening after a start ([how it was found](../../docs/GAME_MENU.md#the-flash-at-the-first-opening)).
+Test: `test-plane-address.py`. For build 27.
+
 ### The idle graphics clock
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
@@ -557,6 +565,11 @@ worked for it, the chip's fault handler could take up a buffer that was already 
 damage any memory. It came up once, on handheld A on 2026-12-26, with test pictures that ran over the half second a job may take
 ("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
 From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
+
+### A core that hangs in a game
+
+[hang-guard.patch](hang-guard.patch), off (`hang_guard=0`): the handheld restarts by itself and the crash log keeps the
+reason. See [HANG_GUARD](../../docs/HANG_GUARD.md).
 
 ### H700 gamepad
 
@@ -859,10 +872,23 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > BATTERY LIGHT. The charge
 alone decides, on the cable or off it, with one percent of slack on the way
-back to green. It is steady, as on the Game Boy Advance SP. Until the charging
-thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
+back to green. It is steady, as on the Game Boy Advance SP.
+
+Settings > Power & sleep has a row for each color: POWER LIGHT
+(`Bird/state/power-light`) for the green one and BATTERY LIGHT
+(`Bird/state/low-light`: a level, or `off`) for the red one. Both are on by
+default. With both off no light comes on. They take effect once
+`bird-powerstate` runs, after storage, so the light is on during the start.
+Failure blinks and the screen time warning still blink. The charging light is
+not driven by birdOS.
+
+At the red light's level (35% when that light is off) "Battery low. Plug in."
+also shows, once until the cable comes: by RetroArch in its games, by
+`bird-kiosk` for DS, PSP and ports, else as the menu's toast. It is sent from
+the battery check there already is, and takes no button. Apps that draw the
+screen themselves don't show it; the menu does when you're back.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
 standby can't save a color that changed under it. The next battery check after

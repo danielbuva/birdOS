@@ -178,7 +178,36 @@ class Rescue(fixtures.BuildFixture):
         self.refused("missing or damaged in the bundle: KERNEL")
         self.offer_bundle()
         self.refused("not enough free space", BIRD_RESCUE_FREE="4300000")
+        # Not even the space held back for saves would do: it stays.
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, 1000)
+        self.refused("not enough free space", BIRD_RESCUE_FREE="4000000")
         self.refused("unknown running build", "repair", "../v1")
+
+    def test_a_full_card_gives_up_the_space_for_saves(self):
+        """And only when it needs it, and never a folder or a link of that name."""
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, 64 << 20)
+        full = dict(BIRD_RESCUE_FREE="1000000", BIRD_RESCUE_ROOM=room)
+        self.damage()
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assertTrue(room.is_file())
+        self.damage()
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1", **full), DONE, self.log)
+        self.assertFalse(room.exists())
+        self.assert_repaired()
+        room.mkdir()
+        self.damage()
+        self.offer_bundle()
+        self.refused("not enough free space", **full)
+        room.rmdir()
+        room.symlink_to(__file__)
+        self.assertEqual(self.run_tool("repair", "v1", **full), REFUSED, self.log)
+        self.assertTrue(room.is_symlink())
 
     def test_the_offline_spare_repairs_too(self):
         for name in u.BUILD_MEMBERS:

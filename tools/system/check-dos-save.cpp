@@ -2,12 +2,16 @@
 // Writes one round of a DOS game's saves with dos-save.h, for test-dos-save.py.
 // check FILE open|kill|full|fail|read|lost N NAME=SIZE:SEED...  At the Nth change to the card it is killed,
 // from then on the card is full, or that one call fails. read, lost: the Nth opening or reading fails, or all
-// from there. N 0: nothing happens.
+// from there. N 0: nothing happens. With HELD in the environment that file holds room on the card, and once it
+// has gone the card isn't full any more.
 #define BIRD_DOS_BIG 20000u
 #define BIRD_DOS_HELD 3000u
 #define BIRD_DOS_PIECE 4096u
 static unsigned room;
 #define BIRD_DOS_ROOM room
+static const char *held_file = "/nowhere/held", *given_file = "/nowhere/given";
+#define BIRD_SAVE_ROOM held_file
+#define BIRD_SAVE_GIVEN given_file
 #include "dos-save.h"
 #include <vector>
 #include <sys/types.h>
@@ -43,7 +47,7 @@ static bool stops(bool grows)
 	step++;
 	if (how == 'k' && step == at)
 		_exit(9);
-	if (how == 'f' && grows && at && step >= at) {
+	if (how == 'f' && grows && at && step >= at && !(getenv("HELD") && access(held_file, F_OK))) {
 		errno = ENOSPC;
 		return true;
 	}
@@ -80,6 +84,8 @@ int main(int argc, char **argv)
 {
 	bird_dos_save save;
 	room = getenv("NO_ROOM") ? ~0u : 0;
+	if (getenv("HELD"))
+		held_file = getenv("HELD");
 	how = strchr("krl", argv[2][0]) ? argv[2][0] : argv[2][1] == 'u' ? 'f' : 'e';
 	at = atoi(argv[3]);
 	save.Open(argv[1]);

@@ -45,6 +45,7 @@
 
 #include "bird-loaders.h"
 #include "bird-refuses.h"
+#include "bird-room.h"
 #include "bird-report.h"
 #include "bird-unfinished.h"
 
@@ -239,7 +240,8 @@ static void data_closed(void)
             close(fd);
         }
         card_refuses(refused == '0' ? BAD_FILES : BAD_CARD);
-    }
+    } else
+        room_look(path, false);
 }
 
 static void remove_tree(const char *dir)
@@ -968,7 +970,7 @@ int main(int argc, char **argv)
     /* Records the previous boot left. */
     char names[MAX_RECORDS][64];
     int damaged[MAX_RECORDS] = {0};
-    int records = 0, dmesg = 0, panic = 0, console = 0, notice = 0, lost = 0;
+    int records = 0, dmesg = 0, panic = 0, hang = 0, console = 0, notice = 0, lost = 0;
     DIR *d = opendir(pstore);
     struct dirent *e;
     while (d && (e = readdir(d)) && records < MAX_RECORDS) {
@@ -982,6 +984,7 @@ int main(int argc, char **argv)
         if (!strncmp(e->d_name, "dmesg-", 6)) {
             int panicked = has(path, "Kernel panic - not syncing");
             panic |= panicked;
+            hang |= has(path, "Kernel panic - not syncing: bird-hang: "); /* docs/HANG_GUARD.md */
             known = panicked || has(path, "Internal error: ");
             dmesg += known || intact;
         } else if (!strncmp(e->d_name, "console-", 8)) {
@@ -1033,7 +1036,7 @@ int main(int argc, char **argv)
      * ending does not outrank a clean note: its last lines can be missing. */
     const char *kind;
     if (dmesg)
-        kind = panic ? "kernel-panic" : "kernel-oops";
+        kind = hang ? "hang" : panic ? "kernel-panic" : "kernel-oops";
     else if (oops)
         kind = "kernel-oops";
     else if (notice == 1)

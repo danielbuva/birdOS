@@ -16,7 +16,7 @@ SYSTEMS = {"gb": "gambatte", "gba": "mgba", "nes": "nestopia", "snes": "snes9x",
 # The accuracy suite has its own options and checks the reference palette too.
 EXTRA = {
     "gb": "stereo.gb",
-    "gba": "switch.gba tiles.gba waits.gba work.gba",
+    "gba": "switch.gba tiles.gba waits.gba work.gba game.gba",
     "nes": "sprites.nes",
     "snes": "voices.sfc math.sfc add.sfc second.sfc",
     "md": "layers.md envelopes.md",

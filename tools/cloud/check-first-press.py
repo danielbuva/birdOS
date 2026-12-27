@@ -12,9 +12,11 @@ The stand-in counts how often its game was played, so a lost save shows.
 
   menu     two starts without a press, the card's first and an ordinary one, which
            says when storage and the shell are there
-  without  Recent and A as soon as storage is there: the shell starts the game. Exit
+  without  Recent and A as soon as the shell is there, which starts the game. Exit
            chord, the menu is on the same row, A plays on with the save, exit chord,
            power off
+  soon     the same as soon as storage is there. If A comes before PID 1 has come to
+           bird-first-game, bird-scope starts the game, otherwise the shell
   with     a start with the note that power off in a game leaves (Resume Game): the
            menu asks for the game itself, and bird-scope starts it before the shell
            is there. Then the same, by way of Recent
@@ -36,6 +38,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -185,6 +188,28 @@ def unpack(data):
     return found
 
 
+def linux(packed):
+    """The Image in a build's KERNEL, which QEMU starts itself: a zstd frame, or two halves (kernel/bird-boot/pair.py)."""
+    if packed[:4] == b"\x28\xb5\x2f\xfd":
+        return run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout
+    pair = runpy.run_path(str(ROOT/"kernel/bird-boot/pair.py"))
+    if not packed.startswith(pair["MARK"]):
+        return packed
+    need(pair["known"](packed), "KERNEL is not whole")
+    size, cut, *sizes = struct.unpack_from("<4I", packed, 16)
+    turn, body, parts = pair["TURN"], packed[64:], [b"", b""]
+    turned = min(sizes)//turn*2*turn    # the two take turns so far, then come the first one's rest and the second's
+    for at in range(0, turned, turn):
+        parts[at//turn % 2] += body[at:at+turn]
+    rest = turned+sizes[0]-len(parts[0])
+    parts = parts[0]+body[turned:rest], parts[1]+body[rest:]
+    with tempfile.TemporaryDirectory() as work:
+        unpack = pair["encoder"](ROOT/"kernel/work/composition/boot/brotli.tgz", Path(work))[1]
+        image = unpack(parts[0], cut)+unpack(parts[1], size-cut)
+    need(len(image) == size, "KERNEL's halves are not a kernel")
+    return runpy.run_path(str(ROOT/"kernel/bird-boot/branch.py"))["change"](image, -1)
+
+
 class Bench:
     more = {}  # further files of the new card's data partition, by path
 
@@ -193,8 +218,7 @@ class Bench:
         self.release = json.loads((options.build/"build.json").read_bytes())["release"]
         boot = options.build/"boot"
         with (work/"Image").open("wb") as f:
-            packed = (boot/"KERNEL").read_bytes()
-            f.write(run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout if packed[:4] == b"\x28\xb5\x2f\xfd" else packed)
+            f.write(linux((boot/"KERNEL").read_bytes()))
         self.tree()
         line, = re.findall(r"^\s*APPEND (.*)$", (boot/"extlinux/extlinux.conf").read_text(), re.M)
         self.line = line+" rdinit=/check/begin console=ttyS0,115200"
@@ -363,12 +387,12 @@ def fine(text, end="END"):
 
 
 def early_game(text, there):
-    """Who started the first game, and when."""
+    """Who started the first game, and when. THERE says whether bird-scope has to, None that either may."""
     asked = number(r"launch_request .*boot_ms=(\d+)", text, "game asked for by the menu") if there else \
         number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
     ran = number(rf"^GUEST +(\d+) game {GAME} ", text, "start of a game")
     owner = re.search(r"bird first game owner=(\d+) began=([\d.]+) joined uptime=([\d.]+)", text)
-    if there:
+    if there or there is None and owner:
         need(owner, "the shell started the game, so the note did not work or the early game left it alone")
         took, joined = float(owner[2])*1e3, float(owner[3])*1e3
         return f"asked for at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
@@ -379,7 +403,7 @@ def early_game(text, there):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", type=Path, metavar="DIR", help="work there, and leave the cards and consoles")
-    parser.add_argument("--only", default="without,with,cut,early")
+    parser.add_argument("--only", default="without,soon,with,cut,early")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64", help="a QEMU with the virt machine, if QEMU has none")
     for name in ("qemu", "kernel", "busybox", "build", "storage"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
@@ -416,7 +440,10 @@ def main():
             return at, UP, at+30, UP, at+60, UP, at+90, A, at+130, A
 
         def whole(name, there):
-            text = bench.start(name, work/f"card-{name}", name, () if there else press(int(when["storage"])+10))
+            if there is None:
+                bench.copy("without", name)
+            text = bench.start(name, work/f"card-{name}", name,
+                               () if there else press(int(when["storage" if there is None else "shell"])+10))
             fine(text)
             found = early_game(text, there)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
@@ -440,7 +467,7 @@ def main():
 
         if case("menu", menu):
             # First what needs the cards untouched.
-            for name, check in (("cut", cut), ("early", early), ("without", lambda: whole("without", False)),
+            for name, check in (("cut", cut), ("early", early), ("soon", lambda: whole("soon", None)), ("without", lambda: whole("without", False)),
                                 ("with", lambda: whole("with", True))):
                 if name in wanted:
                     case(name, check)

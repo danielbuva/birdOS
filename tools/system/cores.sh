@@ -11,15 +11,12 @@ recipe_patch() {
     patch "$@" <"$file"
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
-# nuubOS's three patches for the Saturn and our own for its waiting loops
-# (docs/SATURN.md, "Saturn games at speed").
-saturn_nuub=0
-# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
-# needs 15 to 19% less. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
-saturn_sh2=0
-# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
-# less of the game's thread. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
-saturn_draw=0
+# The faster Saturn (docs/SATURN.md): nuubOS's three patches, our translator, tiles and sprites,
+# twelve smaller ones and the waiting loops. They were compared with the old emulator as one set, so they go on together, in this order.
+# Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
+saturn_fast=0
+saturn_changes="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle sh2 draw \
+    scroll slots dsp-run effects musashi-bus scu-rest transfer decode block-bases high read map01 wait-loop"
 # Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
 # Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
 # (docs/HANDHELD_CHECKS.md, "N64 repairs, one at a time"). Any mix applies (tools/cloud/check-n64-switches.py).
@@ -57,16 +54,17 @@ n64_corner=1
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
 # Less work in the six light cores, the same pictures, sound and states bit for bit. Each name is a patch.
-# Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld"). Off, because no program shows a gain
-# yet: snes9x-half pce-wave mgba-wram.
+# Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld").
 light_changes="gambatte-palette gambatte-steps nestopia-sprites genesis-envelopes genesis-planes \
-pce-io pce-rows pce-ram snes9x-backdrop snes9x-voices snes9x-palette \
-mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region"
+pce-io pce-rows pce-ram pce-wave snes9x-backdrop snes9x-voices snes9x-palette snes9x-half \
+mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region \
+mgba-jump mgba-change mgba-flags mgba-multiply mgba-blocks mgba-thumb-hold mgba-thumb-ram mgba-arm-hold mgba-arm-ram"
 light() {
     [[ " $light_changes " = *" $1 "* ]] || return 0
     case "$1" in
         nestopia-sprites) sed -i 's/\r$//' source/core/NstPpu.[ch]pp ;;
         genesis-envelopes) sed -i 's/\r$//' core/sound/ym2612.c ;;
+        mgba-multiply|mgba-thumb-ram|mgba-arm-ram) cp "$recipe/mgba-near.h" include/mgba/internal/arm/near.h ;;
     esac
     recipe_patch "$recipe/$1.patch" -p1 --fuzz=0
 }
@@ -98,13 +96,9 @@ cores_prepare_source() {
     [[ -n $package && -n $sha ]]
     for patch in "$vendor/$package"/patches/{,"$arch"/}*.patch; do
         if [[ -f $patch ]]; then
-            # PCSX renamed the option label and moved it. Match only the
-            # GPU option block so another default cannot be changed.
+            # The PlayStation core has another drawing thread now, and pcsx-options.patch turns it on.
             if [[ $patch = */pcsx_rearmed-patch-enable-threaded-rendering.patch ]]; then
-                printf 'Applying recipe transformation for patch: %s\n' "$patch" >&2
-                file=frontend/libretro_core_options.h
-                sed -i '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/s/^      "disabled",$/      "sync",/' "$file"
-                sed -n '/"pcsx_rearmed_gpu_thread_rendering",/,/^   },$/p' "$file" | grep -qx '      "sync",'
+                printf 'Not needed any more: %s\n' "$patch" >&2
             else
                 recipe_patch_label "$patch"
                 sed 's/@DEVICE@/H700/g' "$patch" | patch -p1 --fuzz=0
@@ -135,14 +129,31 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             light mgba-stall
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
-            light mgba-wram
+            recipe_patch "$recipe/mgba-lists.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
             light mgba-region
-            recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0 ;;
-        # Code that a game replaces while the second thread still translates it, and return addresses left out.
+            recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0
+            # Black until a game shows its first line, not the white of a display that is still off.
+            recipe_patch "$recipe/mgba-first.patch" -p1 --fuzz=0
+            light mgba-jump
+            light mgba-change
+            light mgba-flags
+            light mgba-multiply
+            light mgba-blocks
+            light mgba-thumb-hold
+            light mgba-thumb-ram
+            light mgba-arm-hold
+            light mgba-arm-ram ;;
+        # One memory card, no message over the game, and both helper threads. Then the picture after a
+        # load, and BIOS files of other regions left alone.
         pcsx_rearmed)
-            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/pcsx-return.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pcsx-options.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-still.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-bios.patch" -p1 --fuzz=0
+            # The project's repairs of December 2026, then code that a game replaces while
+            # the second thread still translates it.
+            recipe_patch "$recipe/pcsx-fixes.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0 ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -150,6 +161,15 @@ cores_prepare_source() {
         # cores while the driver asks for them, and unscramble the graphics on four.
         fbneo)
             recipe_patch "$recipe/fbneo-start.patch" -p1 --fuzz=0
+            # The Z80 without the Spectrum's bookkeeping, two FM voices after a load, and the
+            # SH-2 of November 2026 (Street Fighter III) with states and transfers as before.
+            recipe_patch "$recipe/fbneo-z80.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-pan.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-sh2.patch" -p1 --fuzz=0
+            # Cave's later shooters: the project's faster SH-3 and drawing of December 2026.
+            # With saved positions of half the size.
+            recipe_patch "$recipe/fbneo-cv1k.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/fbneo-vram.patch" -p1 --fuzz=0
             python3 -B "$recipe/fbneo-names.py" src/dep/generated/driverlist.h ;;
         # Say so when a state was refused. Then keep the sound still on its way and
         # what no register tells, and don't let saving move the machine.
@@ -206,7 +226,9 @@ cores_prepare_source() {
             light pce-rows
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
             light pce-ram
-            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0
+            # Later repairs of the project's own: lists of discs, a line buffer that was too short.
+            recipe_patch "$recipe/pce-discs.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             light snes9x-backdrop
@@ -215,7 +237,10 @@ cores_prepare_source() {
             recipe_patch "$recipe/snes9x-pixels.patch" -p1 --fuzz=0
             light snes9x-palette
             light snes9x-half
-            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/snes9x-start.patch" -p1 --fuzz=0
+            # Later repairs of the project's own to the SuperFX and Top Gear 3000's chip.
+            recipe_patch "$recipe/snes9x-chips.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/snes9x-cpu.patch" -p1 --fuzz=0 ;;
         # Load a state right after saving one, as undo does. Tell the driver each
         # draw's vertex range. Unpack large disc reads beside the game, at a steady
         # pace, which pays for the pictures the range adds: they belong together. The
@@ -325,16 +350,9 @@ cores_prepare_source() {
             sed -i 's/\r$//' yabause/src/yabause.c
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0
-            if (( saturn_nuub )); then
-                for patch in atlas dirty-bitmap scsp-idle; do
-                    recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
-                done
-                recipe_patch "$recipe/saturn-wait-loop.patch" -p1 --fuzz=0
-                if (( saturn_sh2 )); then recipe_patch "$recipe/saturn-sh2.patch" -p1 --fuzz=0; fi
-            fi
-            if (( saturn_draw )); then
-                sed -i 's/\r$//' yabause/src/vidogl.c
-                recipe_patch "$recipe/saturn-draw.patch" -p1 --fuzz=0
+            if (( saturn_fast )); then
+                sed -i 's/\r$//' yabause/src/vidogl.c yabause/src/scu.c
+                for patch in $saturn_changes; do recipe_patch "$recipe/saturn-$patch.patch" -p1 --batch --fuzz=0; done
             fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.
@@ -625,7 +643,8 @@ one() (
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
-            args=(-f Makefile.libretro)
+            # Its own Ogg reader, whatever the SDK has.
+            args=(-f Makefile.libretro PLATFORM_TREMOR=1)
             export CFLAGS="$CFLAGS -Wno-error=incompatible-pointer-types" ;;
         potator) args=(-C platform/libretro platform=unix "GIT_VERSION=\" ${sha:0:7}\"") ;;
         stella) args=(-C src/os/libretro platform=aarch64) ;;
@@ -786,6 +805,7 @@ one() (
     fi
     if [[ $core = pcsx_rearmed ]]; then
         "$CC" -O2 -I"$work" /recipe/ps-bench.c -ldl -o "$work/ps-bench"
+        python3 -B /recipe/check-pcsx.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
         python3 -B /recipe/check-pcsx-code.py "$dest/pcsx_rearmed_libretro.so" "${loader[@]}" "$work/ps-bench"
     fi
     if [[ $core = nestopia || $core = fmsx || $core = snes9x ]]; then

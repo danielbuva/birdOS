@@ -451,7 +451,16 @@ exit {status}
         with patch.object(w.shutil, "disk_usage", lambda path: full):
             self.failed("the card is full")
         self.assertEqual((self.folder(), self.ranges(path)), ([], []))
-        self.assertEqual(self.job(), 0, self.said)
+        # With the space held back for saves there is enough: it goes with the download, not with the question.
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, 2*h.SPARE)
+        usage = shutil.disk_usage(self.data)
+        with patch.object(w.shutil, "disk_usage", lambda path: full if room.exists() else usage):
+            self.assertIn("IT DOWNLOADS", self.press(True, True)[1][-1])
+            self.assertTrue(room.exists())
+            self.assertEqual(self.job(), 0, self.said)
+        self.assertFalse(room.exists())
         put(self.root, "power/capacity", b"25\n")  # Downloading is the runner's floor. Installing needs more.
         status, shown = self.press(True)
         self.assertEqual((status, self.active()), (1, "v1"), shown)

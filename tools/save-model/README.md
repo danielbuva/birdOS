@@ -98,6 +98,18 @@ the game was killed right after a state saved at an interval. Such a state now w
 All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
 power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
 
+## A full card with room held back
+
+A full card keeps [64 MB for saves](../../docs/DATA_V1.md#room-for-saves). The random runs above have it too: when a save takes that room, everything from there on
+has to be as on a card that was free all along, for battery saves, states on their way out and in the background, slots, kills and both players. 800 runs agree
+(2026-12-27, on a PC). When the save doesn't try again after taking the room, 152 of 200 runs with slots and 15 of 200 without disagree, and a packed state
+that doesn't look for room before it begins is found at once.
+
+[room.blood](room.blood): two saves at once, somebody who fills the card, and the look behind the menu, in every order (1,047 states). As long as nobody else fills the card
+after the room was given, neither save is refused. It needs four rules, each found when left out: try again, take a missing file for room that another save has
+just made, wait until its blocks are free, and hold the room again only with plenty free. Assumed: 10 ms are enough for that wait. Linux frees the blocks in the same call that
+removes the name, and [exfat-deleted-name.patch](../system/exfat-deleted-name.patch) puts them on the card for whoever needs them, however long the card takes.
+
 ## Two games of one name on two cards
 
 [names.blood](names.blood) follows [bird-owner.h](../system/bird-owner.h) with a card that comes and goes, a game that leaves the first card and

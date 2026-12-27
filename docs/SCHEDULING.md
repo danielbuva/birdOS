@@ -166,8 +166,32 @@ it would hit the game's sound thread after one slow piece, and end the game with
 **Why not SDL's own switches.** `SDL_THREAD_FORCE_REALTIME_TIME_CRITICAL` asks a service we don't ship and leaves the
 thread at nice 0, which is worse than before.
 
-**Later:** PPSSPP could speak to PipeWire directly, in the sound server's own rhythm: no holes in 78 s and 4 ms sooner on a
-computer. But a program that the Menu button freezes then stops everybody's sound, so it needs a buffer in between first.
+**Without the Pulse server between them** (from 27). PPSSPP speaks to PipeWire itself:
+[sdl3-pipewire.patch](../tools/system/sdl3-pipewire.patch) and one variable in `bird-run.h`. Two wakeups instead of
+five are left, both on a thread of round-robin 5, and the sound process does no copying at normal priority. The old
+objection is gone: SDL doesn't ask for `PW_STREAM_FLAG_RT_PROCESS`, so PipeWire 1.6 runs the stream asynchronously and
+waits for no program that the Menu button has stopped. If the sound process ends while a game opens its sound, the
+game goes on without: SDL waited for it forever, until our patch (upstream has since set the same limit of 2 s).
+
+On a computer, PipeWire 1.6.12, pieces of 128 at 44,100 Hz:
+
+| | Through the Pulse server | PipeWire itself |
+| --- | --- | --- |
+| Processor time a second, program and sound process | 17.3 + 15.6 ms | 4.9 + 8.0 ms |
+| A sound the program makes is out after (middle, latest) | 9.5, 11.8 ms | 6.0, 8.3 ms |
+| SDL's sound set up, and closed at the end | 14 ms, 19 ms | 5 ms, 1 ms |
+| Another program's sound while this one is stopped for 2 s | whole | whole |
+
+On C, build 26's PPSSPP with this SDL laid over it, two runs of 50 s each, no holes in any of them:
+
+| | Through the Pulse server | PipeWire itself |
+| --- | --- | --- |
+| Sound's share of a core in a heavy fight, all its threads and the sound process | 21.9, 23.1% | 10.1, 10.2% |
+| The same in a race | 25.1, 25.2% | 11.0, 11.1% |
+| Sound open after the start | 479 to 481 ms | 477 to 488 ms |
+| Sound back after the Menu button, ten times | 50 ms | 40 to 50 ms |
+
+First picture, volume, fast-forward and leaving are as before. Not tried this way: headphones, a TV, a Bluetooth headset.
 
 ## Work that spins
 

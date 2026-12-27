@@ -53,6 +53,12 @@ static const char *const offers[6] = {
     "480000 720000 1008000 1104000 1200000 1320000 1416000 1512000",
 };
 
+/* Is there something for settle() to do? */
+static bool owed(void)
+{
+    return bird_perf.cap_khz || bird_perf.hold;
+}
+
 static void fresh(void)
 {
     put(CPU_MAX, "1416000\n");
@@ -80,7 +86,7 @@ int main(void)
     /* Balanced, the default: nothing is written and no record exists. */
     fresh();
     bird_perf_begin("gambatte", false);
-    assert(bird_perf_wait() == -1 && !exists(PERF_RECORD));
+    assert(!owed() && !exists(PERF_RECORD));
     expect(PERF_GPU, "simple_ondemand");
     put(PERF_MODE, "balanced\n");
     bird_perf_begin("mupen64plus_next", false);
@@ -97,12 +103,12 @@ int main(void)
     bird_perf_begin("mupen64plus_next", false);
     expect(PERF_RECORD, "version=1 cpu=0 gpu=simple_ondemand");
     expect(PERF_GPU, "simple_ondemand");
-    assert(bird_perf_wait() == PERF_SETTLE_MS);
+    assert(owed());
     bird_perf_settle();
     expect(PERF_GPU, "performance");
-    assert(bird_perf_wait() == -1);
+    assert(!owed());
     bird_perf_end();
-    assert(bird_perf_wait() == -1);
+    assert(!owed());
     expect(PERF_GPU, "simple_ondemand");
     expect(CPU_MAX, "1416000");
     assert(!exists(PERF_RECORD));
@@ -114,11 +120,11 @@ int main(void)
     expect(PERF_RECORD, "version=1 cpu=1 gpu=");
     expect(CPU_MAX, "1416000");
     expect(PERF_GPU, "simple_ondemand");
-    assert(bird_perf_wait() == PERF_SETTLE_MS);
+    assert(owed());
     bird_perf_settle();
     expect(CPU_MAX, "1008000");
     expect(PERF_GPU, "simple_ondemand");
-    assert(bird_perf_wait() == -1);
+    assert(!owed());
     /* Heat lowered the effective limit meanwhile. The menu gets the top. */
     put(CPU_MAX, "1008000\n");
     bird_perf_end();
@@ -130,11 +136,11 @@ int main(void)
     put(PERF_MODE, "saver\n");
     bird_perf_begin("flycast", false);
     bird_perf_begin("mupen64plus_next", false);
-    assert(!exists(PERF_RECORD) && bird_perf_wait() == -1);
+    assert(!exists(PERF_RECORD) && !owed());
     bird_perf_begin("koreader", true);
-    assert(exists(PERF_RECORD) && bird_perf_wait() == PERF_SETTLE_MS);
+    assert(exists(PERF_RECORD) && owed());
     bird_perf_end();
-    assert(bird_perf_wait() == -1);                                /* exit before settle */
+    assert(!owed());                                /* exit before settle */
     expect(CPU_MAX, "1416000");
 
     /* An unknown bin keeps full speed but still records and restores. */
@@ -142,7 +148,7 @@ int main(void)
     put(PERF_MODE, "saver\n");
     put(OFFER, "480000 999000 1416000\n");
     bird_perf_begin("snes9x", false);
-    assert(bird_perf_wait() == -1 && exists(PERF_RECORD));
+    assert(!owed() && exists(PERF_RECORD));
     bird_perf_end();
     assert(!exists(PERF_RECORD));
 

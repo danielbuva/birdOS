@@ -58,7 +58,8 @@ Pulse clients. The Pulse code also runs in the daemon, so its security fixes
 matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
 keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
-one that is asked to end stays off, because the supervisor only brings back what crashed.
+up to build 26 one that is asked to end stays off, because the supervisor only brings back what crashed. On `main` it comes back too, except after
+`systemctl stop` and during a power off (tests on a computer, on no handheld yet).
 
 ## Guest results
 
@@ -242,8 +243,40 @@ PSP, DS, ports, films and books wait as before.
 
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
 when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
-to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
-sink.
+to a game's sound path. Host-tested against a PulseAudio null sink.
+
+It has two streams, because [the smallest request wins](#every-buffer-on-the-way) and the sound process then wakes that often for everybody:
+
+| Stream | Written ahead | Turn it asks for | When it runs |
+| --- | --- | --- | --- |
+| Our tune | 1 s, half of it at a time | 21 ms (1,024 frames), or 43 ms (2,048) without clicks | While the menu may play music |
+| Clicks | Nothing. A press is written where the sound process reads next (`PA_SEEK_RELATIVE_ON_READ`) | 5 ms (256 frames) | From a press until 8 s after the last one. Then it pauses beside the tune, or ends without it |
+
+Up to build 26 one stream carried both, 40 ms long and filled 10 ms at a time. Measured on a computer with PipeWire 1.6.12 and
+a null sink (2026-12-27); the first column gives the same wakes as C with builds 23 and 25:
+
+| Menu sound on Both, volume up | One stream | Two streams |
+| --- | ---: | ---: |
+| Wakes a second at rest, `bird-chime` and PipeWire | 563 | 98 |
+| With music only | 563 | 50 |
+| Processor time a second at rest, that computer | 15.2 ms | 3.6 ms |
+| Press to its first sample at the card, middle of 60 | 40 ms | 13 ms |
+| The first press after a rest, middle of 25 | 39 ms | 20 ms |
+
+What the sink got was compared with the tune sample by sample, over 46 s with 40 presses and with eight busy programs beside it: nothing
+missing, nothing twice, also where the turns change their length. No press was timed on a handheld yet.
+
+A handheld with build 24, idle menu, the tune at a volume of 1%, 60 s each in the order old, new, new, old (2026-12-27):
+
+| Share of one core | Sound off | One stream | Two streams |
+| --- | ---: | ---: | ---: |
+| Whole system | 2.3% | 10.2% | 5.4 and 6.3% |
+| `bird-chime` | | 2.7% | 0.4% |
+| PipeWire | | 4.0% | 1.4% |
+| Wakes a second, `bird-chime` and PipeWire | | 563 | 99 |
+
+The processor stood at its lowest clock for 59.6 of the 60 s with one stream and for 58.5 with two: the longer turns lift it to 720 MHz for about a
+second altogether. Muted, both programs have no stream and don't wake.
 
 Until build 24 the press that starts a game could leave its stream behind. With no stream open, the press asks for one, and the
 menu goes while the sound process is still making it. Pulse refuses to end such a stream, so it stayed there, silent, until the

@@ -2430,8 +2430,14 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-battery-indicator",
+    "name": "Power light",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-battery-light",
-    "name": "Red light at",
+    "name": "Battery light",
     "root": "manage",
     "depth": 1
    },

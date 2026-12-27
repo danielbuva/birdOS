@@ -87,7 +87,7 @@ BIRD_EMERGENCY_PS=$BIN/ps \
 	"$HELPER"
 
 LOG=$(find "$LOG_ROOT" -type f -name 'emergency-recovery-*.log')
-[ -n "$LOG" ] && [ -f "$LOG" ]
+[ -n "$LOG" ] && [ -f "$LOG" ] || false
 grep -Fq 'Bird emergency recovery version=1' "$LOG"
 grep -Fq 'snapshot_complete=1' "$LOG"
 grep -Fq 'foreground_exit_status=0' "$LOG"

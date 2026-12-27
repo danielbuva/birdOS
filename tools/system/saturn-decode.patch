@@ -1,0 +1,38 @@
+Build the SH-2 instruction table by rule and use it for delay slots
+
+Each rule gives the fixed bits. Fill all combinations of the others,
+keeping the first match and the original unknown entry. The delay
+slot can use the same lookup as the instruction before it.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+@@ -754,8 +754,18 @@
+ void CompileBlocks::BuildInstructionList()
+ {
+-  u32 optest;
+-  memset(dsh2_instructions, 0, sizeof(u8)*MAX_INSTSIZE);
+-  for (optest = 0; optest <= 0xFFFF; optest++) {
+-    FindOpCode(optest, &dsh2_instructions[optest]);
++  // Every word starts at the final entry, for an unknown instruction.
++  // Fill in each rule from last to first so the first match wins.
++  const int other = sizeof(opcode_list) / sizeof(opcode_list[0]) - 1;
++  static_assert(other <= 255, "An SH-2 instruction index must fit in one byte");
++  memset(dsh2_instructions, other, sizeof(dsh2_instructions));
++  for (int i = other - 1; i >= 0; --i) {
++    const u32 bits = opcode_list[i].bits;
++    const u32 variables = 0xffffu ^ opcode_list[i].mask;
++    if (bits & variables) continue;  // This rule can never match.
++    // Visit every subset of the bits that the mask leaves open.
++    for (u32 part = variables; ; part = (part - 1) & variables) {
++      dsh2_instructions[bits | part] = (u8)i;
++      if (!part) break;
++    }
+   }
+ }
+--- a/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
+@@ -703,1 +703,1 @@
+-			const int j = c.opcodeIndex(s.slot);
++			const int j = c.dsh2_instructions[s.slot];

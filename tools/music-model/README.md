@@ -47,6 +47,11 @@ A stream takes a moment to be made, and the sound process refuses to end one bef
 could leave one behind so. A handheld showed it, not this model: its sound process always obeyed. Now it refuses too, the model counts
 the streams that are left, and the program before the repair disagrees in 78 of 300 runs.
 
+The tune and the clicks have a stream each since d3e2c238a, and the clicks' one pauses while the tune goes on. The comparison also checks
+that the tune goes on where it was, and that a timer runs whenever the clicks' stream is open. It found one small fault: a click that waited
+more than 8 s for a sound process that was gone opened its stream when the timer had already run, so it sounded late and the stream never rested.
+Now such a click is dropped.
+
 Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
 once. Repaired before kept music came to `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent
 and only its clicks stay. The program before that disagrees in 169 of 300 runs.

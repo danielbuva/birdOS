@@ -189,11 +189,217 @@ work_end:
     return source[:start] + setup + loop + source[end:]
 
 
+def _game(source):
+    # What a game's own code looks like: small Thumb functions in the cartridge that
+    # save registers and call each other, objects in the large work RAM, a sound mixer
+    # and a block copy in ARM code in the small one, divisions by the BIOS, and a rest
+    # until the next picture. Every 16th picture unpacks data byte by byte: the slowest.
+    start = source.index("\tldr r0, =idle+1")
+    end = source.index("irq:\tpush", start)
+    program = """	ldr r0, =0x03000800		@ the ARM part goes to the small work RAM
+	adr r1, fast
+	mov r2, #(fast_end-fast)/4
+1:	ldr r3, [r1], #4
+	str r3, [r0], #4
+	subs r2, r2, #1
+	bne 1b
+	ldr r0, =game+1
+	bx r0
+	.pool
+fast:	push {r4-r11, lr}		@ mix four voices of 176 samples: r0 voices, r1 out
+	mov r2, #0
+voice:	ldmia r0!, {r3, r4, r5, r6}	@ start, position, step, volume
+	mov r7, r1
+	mov r8, #176
+1:	add lr, r3, r4, lsr #8
+	ldrsb r9, [lr]
+	add r4, r4, r5
+	bic r4, r4, #0x00200000
+	cmp r2, #0
+	ldrneh r10, [r7]
+	moveq r10, #0
+	mla r11, r9, r6, r10
+	movs r9, r11, asr #6
+	mvnmi r9, r9
+	strh r11, [r7], #2
+	subs r8, r8, #1
+	bne 1b
+	str r4, [r0, #-12]
+	add r2, r2, #1
+	cmp r2, #4
+	bne voice
+	mov r8, #16			@ then copy 512 bytes in the large work RAM
+	ldr r0, copy_from
+	add r1, r0, #0x1000
+2:	ldmia r0!, {r2-r7, r9, r10}
+	stmia r1!, {r2-r7, r9, r10}
+	subs r8, r8, #1
+	bne 2b
+	pop {r4-r11, lr}
+	bx lr
+copy_from:	.word 0x02004000
+fast_end:
+	.thumb
+game:	ldr r7, =0x02008000		@ 40 objects of 16 bytes
+	mov r6, #0
+1:	lsl r0, r6, #4
+	add r0, r0, r7
+	mov r1, r6
+	mul r1, r6
+	strh r1, [r0]
+	strh r6, [r0, #2]
+	mov r1, #3
+	and r1, r6
+	sub r1, #1
+	strh r1, [r0, #4]
+	strb r6, [r0, #6]
+	str r7, [r0, #8]
+	add r6, #1
+	cmp r6, #40
+	bne 1b
+	ldr r0, =0x03001000		@ the voices
+	ldr r1, =samples
+	mov r2, #0
+2:	str r1, [r0]
+	lsl r3, r2, #9
+	str r3, [r0, #4]
+	mov r3, #200
+	add r3, r3, r2
+	str r3, [r0, #8]
+	str r2, [r0, #12]
+	add r0, #16
+	add r2, #1
+	cmp r2, #4
+	bne 2b
+picture:	ldr r4, =0x03001080	@ one round for each picture
+	ldr r0, [r4]
+	add r0, #1
+	str r0, [r4]
+	mov r5, #0
+	ldr r6, =0x02008000
+3:	mov r0, r6
+	mov r1, r5
+	bl object
+	add r6, #16
+	add r5, #1
+	cmp r5, #40
+	bne 3b
+	ldr r0, =0x03001000
+	ldr r1, =0x03001100
+	ldr r2, =0x03000800
+	bl call_r2
+	mov r5, #6
+4:	ldr r0, [r4]
+	lsl r0, r0, #7
+	add r0, r5
+	mov r1, r5
+	add r1, #3
+	swi 6
+	ldr r2, [r4, #4]
+	eor r2, r0
+	add r2, r1
+	str r2, [r4, #4]
+	sub r5, #1
+	bne 4b
+	ldr r0, [r4]
+	lsl r0, r0, #28
+	bne 5f
+	bl unpack
+5:	ldr r0, [r4, #4]
+	ldr r1, =0x05000002
+	strh r0, [r1]
+	swi 5
+	b picture
+call_r2:	bx r2
+object:	push {r4-r7, lr}		@ move one object and write its sprite
+	mov r7, r8
+	push {r7}
+	mov r4, r0
+	mov r8, r1
+	ldrh r5, [r4]
+	mov r0, #4
+	ldrsh r6, [r4, r0]
+	add r5, r5, r6
+	mov r0, r5
+	ldr r1, =0x000001ff
+	bl limit
+	strh r0, [r4]
+	cmp r0, r5
+	beq 6f
+	neg r6, r6
+	strh r6, [r4, #4]
+6:	ldrb r0, [r4, #6]
+	add r0, #1
+	cmp r0, #48
+	blo 7f
+	mov r0, #0
+	ldrh r1, [r4, #2]
+	add r1, #7
+	strh r1, [r4, #2]
+7:	strb r0, [r4, #6]
+	lsr r0, r0, #4
+	lsl r0, r0, #2
+	ldrh r2, [r4, #2]
+	mov r1, #0x7f
+	and r2, r1
+	mov r7, r8
+	lsl r7, r7, #3
+	ldr r1, =0x03001600
+	add r1, r1, r7
+	strh r2, [r1]
+	strh r5, [r1, #2]
+	strh r0, [r1, #4]
+	ldr r2, [r4, #8]
+	ror r2, r0
+	adc r2, r5
+	str r2, [r4, #8]
+	pop {r3}
+	mov r8, r3
+	pop {r4-r7, pc}
+limit:	cmp r0, r1
+	bls 8f
+	mov r0, r1
+8:	cmp r0, #0
+	bge 9f
+	mov r0, #0
+9:	bx lr
+	.pool
+unpack:	push {r4-r6, lr}		@ 6,000 bytes from the cartridge, some repeated
+	ldr r0, =samples
+	ldr r1, =0x02010000
+	ldr r2, =6000
+	mov r4, #0
+10:	ldrb r3, [r0]
+	add r0, #1
+	lsr r5, r3, #6
+	bcs 11f
+	strb r3, [r1]
+	add r1, #1
+	add r4, r4, r3
+	b 12f
+11:	sub r6, r1, #3
+	ldrb r6, [r6]
+	eor r6, r3
+	strb r6, [r1]
+	add r1, #1
+12:	sub r2, #1
+	bne 10b
+	ldr r0, =0x03001084
+	ldr r1, [r0]
+	add r1, r1, r4
+	str r1, [r0]
+	pop {r4-r6, pc}
+	.pool
+	.arm
+"""
+    return source[:start] + program + source[end:]
+
+
 def variants(name, source):
     """Return z80asm or GNU as source for each named variant."""
     if name == "gb":
         return {"stereo": _stereo(source)}
     if name == "gba":
         return {"switch": _switch(source), "tiles": _tiles(source),
-                "waits": _arm(source, False), "work": _arm(source, True)}
+                "waits": _arm(source, False), "work": _arm(source, True), "game": _game(source)}
     raise ValueError(f"Unknown system {name!r}")

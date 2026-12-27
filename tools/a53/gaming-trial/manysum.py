@@ -10,6 +10,8 @@ def ppm(name, w, h, rows): open(name, 'wb').write(b'P6\n%d %d\n255\n' % (w, h)+b
 def rgb(row): o = bytearray(len(row)//4*3); o[0::3], o[1::3], o[2::3] = row[2::4], row[1::4], row[0::4]; return bytes(o)
 def plain(p): return max(p[0::4])-min(p[0::4]) < 24 and max(p[1::4])-min(p[1::4]) < 24 and max(p[2::4])-min(p[2::4]) < 24
 def shots(d): n = ''.join(c for c in os.path.basename(d['game']).rsplit('.', 1)[0] if c.isalnum() or c == '_')[:24]+'-'+d['arm']; return n, [f for s in ((2, 6, 12, 20, 30, 44, 62) if 'scene' in d else (12, 24, 40, 50, 54, 70, 74, 84, 90, 104, 'again')) for f in [f'{D}/shots/{n}-{s}.gz'] if os.path.exists(f)]
+def work(d):   # the emulator's processor time in play, own and the kernel's, in hundredths of one core. Only comparable at one fixed clock
+    b = [x for x in d.get('busy') or [] if x[0] > 25]; return f'{(b[-1][1]+b[-1][2]-b[0][1]-b[0][2])/(b[-1][0]-b[0][0]):.1f}' if len(b) > 1 else '?'
 for g, arms in G.items():
     line, rows = [], []
     for a, d in sorted(arms.items(), key=lambda x: x[0] != 'old'):
@@ -17,7 +19,7 @@ for g, arms in G.items():
         if d.get('alive') is False: bad.append('not alive after coming back')
         if d.get('resumed') is False: bad.append('position not used')
         if pics and all(plain(p) for _, _, p in pics): bad.append('only plain pictures')
-        line.append(f"{a}: speed {S.median(v) if v else '?'} low {S.quantiles(v, n=10)[0]:.0f}" if len(v) > 1 else f'{a}: speed ?'); line[-1] += f" pictures {S.median(d['pictures']) if d.get('pictures') else '?'} breaks {d.get('breaks', {}).get('n')} of {d.get('breaks', {}).get('ms')} ms, in play {(lambda q: f"{len(q)} of {sum(q):.0f} ms, longest {max(q, default=0):.0f}")([k for t, k in d.get('breaks', {}).get('at', []) if t > (4 if 'scene' in d else 75 if g.startswith('PSP/') else 55)])} card_xrun_ms {(d.get('dry', '')+'xrun_ms": ?,').split('xrun_ms": ')[1].split(',')[0]} start {d.get('start')} leave {d.get('leave')}"+(' '+str({k: d.get(k, True) for k in bad}) if bad else '')+(' KERNEL '+str(d['kernel'][:1]) if d.get('kernel') else '')
+        line.append(f"{a}: speed {S.median(v) if v else '?'} low {S.quantiles(v, n=10)[0]:.0f}" if len(v) > 1 else f'{a}: speed ?'); line[-1] += f" pictures {S.median(d['pictures']) if d.get('pictures') else '?'} breaks {d.get('breaks', {}).get('n')} of {d.get('breaks', {}).get('ms')} ms, in play {(lambda q: f"{len(q)} of {sum(q):.0f} ms, longest {max(q, default=0):.0f}")([k for t, k in d.get('breaks', {}).get('at', []) if t > (4 if 'scene' in d else 75 if g.startswith('PSP/') else 55)])} card_xrun_ms {(d.get('dry', '')+'xrun_ms": ?,').split('xrun_ms": ')[1].split(',')[0]} work {work(d)} start {d.get('start')} leave {d.get('leave')}"+(' '+str({k: d.get(k, True) for k in bad}) if bad else '')+(' KERNEL '+str(d['kernel'][:1]) if d.get('kernel') else '')
         c = f'{D}/shots/{n}-speed.gz'
         if os.path.exists(c):   # PPSSPP's own: whole run, then only the part with the stick
             q = pspspeed.read(c); play = [x for x in q[3 if 'scene' in d else 38:] if x]; k = [x for x in q if x]; low = [x for x in k if x[2] < 97]

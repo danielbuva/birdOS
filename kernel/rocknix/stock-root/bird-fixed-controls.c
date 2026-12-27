@@ -116,6 +116,7 @@ typedef signed long s64;
 #define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
 #define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
+#define MENU_NOW_SOCKET "bird-menu-now" /* tools/system/bird-menu.h */
 #define ASK_SOCKET "bird-controls-volume" /* the menu's Volume row asks here (launcher/bird-quick.h) */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
@@ -202,6 +203,7 @@ struct control_state {
     int switch_latched; /* one switch for each hold of Menu */
     int menu_alone;     /* nothing else was pressed since Menu went down */
     s64 menu_at_us;     /* when that was */
+    int menu_ready;     /* the game's program was told, and draws the menu */
     s64 twice_until_us; /* a press before this is a second tap */
     int clip_wanted;    /* the last seconds are there to be kept */
     int all_buttons;    /* the pad should report every button */
@@ -686,7 +688,8 @@ static char *append(char *to, const char *text) {
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
 #define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
-_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1, "the address holds both");
+_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1 && sizeof(MENU_NOW_SOCKET) <= sizeof(KIOSK_SOCKET) + 1,
+               "the address holds each");
 struct player {
     char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
@@ -763,6 +766,47 @@ static int show_level(const char *label, u64 level) {
     if (player.family != AF_INET) *end++ = '\n';
     tell_player(&player, text, end);
     return found;
+}
+
+/* Menu went down alone. RetroArch draws its menu already, unseen, while the game goes
+ * on (docs/GAME_MENU.md, "Ready before the release"). */
+static int menu_ready(void) {
+    struct player player;
+    char text[24];
+
+    if (!find_player(&player) || player.family != AF_INET) return 0;
+    tell_player(&player, text, append(text, "BIRD_MENU ready"));
+    return 1;
+}
+
+/* It was for something else. Before what the other button does. */
+static void menu_not_alone(struct control_state *state) {
+    struct player player;
+    char text[24];
+
+    state->menu_alone = 0;
+    if (!state->menu_ready) return;
+    state->menu_ready = 0;
+    if (find_player(&player) && player.family == AF_INET)
+        tell_player(&player, text, append(text, "BIRD_MENU no"));
+}
+
+/* Let go: a thread of RetroArch waits for this, and shows the menu before the main loop
+ * has heard of it. */
+static void menu_now(struct control_state *state) {
+    static const char text[] = "now";
+    struct player player;
+    u64 index;
+
+    if (!state->menu_ready) return;
+    state->menu_ready = 0;
+    for (index = 0; index < sizeof(player.address); index++)
+        player.address[index] = 0;
+    player.family = AF_UNIX;
+    player.address[0] = AF_UNIX;
+    append(player.address + 3, MENU_NOW_SOCKET);
+    player.address_size = 2 + 1 + sizeof(MENU_NOW_SOCKET) - 1;
+    tell_player(&player, text, text + sizeof(text) - 1);
 }
 
 /* The program that shows the game pauses it and starts the menu. */
@@ -1212,7 +1256,7 @@ static void clear_gamepad_state(struct control_state *state) {
     state->exit_latched = 0;
     state->emergency_latched = 0;
     state->switch_latched = 0;
-    state->menu_alone = 0;
+    menu_not_alone(state);
     state->twice_until_us = 0;
     state->all_buttons = 0;
 }
@@ -1331,11 +1375,13 @@ static void handle_menu(const struct input_event *event,
             state->menu_alone = 0;
         }
         state->twice_until_us = 0;
+        state->menu_ready = state->menu_alone && menu_ready();
     } else if (event->value == 0) {
-        if (state->menu_alone &&
-            at - state->menu_at_us <= MENU_TAP_US && open_menu(0))
-            state->twice_until_us = at + MENU_TWICE_US;
-        state->menu_alone = 0;
+        if (state->menu_alone && at - state->menu_at_us <= MENU_TAP_US) {
+            menu_now(state);
+            if (open_menu(0)) state->twice_until_us = at + MENU_TWICE_US;
+        }
+        menu_not_alone(state);
         state->all_buttons = 0;
     }
 }
@@ -1386,7 +1432,7 @@ static void move_video(void) {
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
-    state->menu_alone = 0;
+    menu_not_alone(state);
     send_zoom(event->code);
     if (event->code == BTN_X)
         change_dpad();
@@ -1419,7 +1465,7 @@ static void handle_gamepad(const struct input_event *event,
         handle_with_menu(event, state);
         return;
     }
-    if (pressed && event->code != BTN_MODE) state->menu_alone = 0;
+    if (pressed && event->code != BTN_MODE) menu_not_alone(state);
     if (!state->menu_held)
         state->switch_latched = 0;
     else if (event->code == BTN_SELECT && event->value == 1 &&
@@ -1474,7 +1520,7 @@ static void handle_volume(const struct input_event *event,
         state->volume_down_held = event->value != 0;
 
     if (event->value == 1) {
-        state->menu_alone = 0;
+        menu_not_alone(state);
         light_menu();
         if (menu_down(state)) {
             state->repeat_direction = 0;
@@ -1602,7 +1648,7 @@ static int process_source(struct input_source *source, int source_index,
         if (bytes <= 0) break;
         count = (int)(bytes / (long)sizeof(events[0]));
         /* Standby lets Menu up when the lid or Power comes. That is no tap. */
-        if (source_index >= SOURCE_POWER) state->menu_alone = 0;
+        if (source_index >= SOURCE_POWER) menu_not_alone(state);
         for (index = 0; index < count; index++) {
             if (source_index == SOURCE_GAMEPAD)
                 handle_gamepad(&events[index], state);

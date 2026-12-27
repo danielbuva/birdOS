@@ -19,7 +19,7 @@ BIOS, source payload of a demo or game, or compiled emulator is committed.
 | Dreamcast | Held | No cleared fixed standalone artifact and verified matching runner. |
 | Saturn | Held | Disc rights and workload availability not established. |
 | PSP | Held | Source and embedded asset/music rights unverified; no native host runner established. |
-| DS | Held | Original DSMA graphics archive verified and initial native load; inherited state size guard prevents a full frame trace, owner decision needed for opt-in picture-only observation. |
+| DS | Held | Original DSMA archive verified; approved video-only path completes two matching traces of solid white pictures, no moving scene. See batch 3 follow-up. |
 | GBC | GDMA Guy 1.0 | Matched two cold runs; 3,899 settled changes; exact 32-frame recurrence. |
 | 32X | Held | See below. |
 | PCE | Held | See below. |
@@ -81,8 +81,9 @@ Neither initial loading nor mere matching static output qualifies.
 The nine holds are unresolved evidence gaps, not bans on researching or
 using a legitimately available program later. In particular, legal
 artifact availability is independent of whether an emulator is capable
-of loading it. The DS artifact is ready for a follow-up if the owner
-approves the existing frontend's small optional video callback.
+of loading it. The DS artifact now completes video-only host observation,
+but remains held because the actual output is blank. A compatible runner
+and moving scene still need to be demonstrated.
 
 ## Device handoff
 

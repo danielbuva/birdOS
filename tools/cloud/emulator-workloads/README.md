@@ -90,9 +90,15 @@ python3 -B tools/cloud/emulator-workloads/replay.py /path/to/core_libretro.so \
 cmp /tmp/gb-first.json /tmp/gb-second.json
 ```
 
-The existing frontend checkpoint also serializes state every frame; this is
-**not a performance harness**. Do not report its timing or memory as a game
-benchmark. Its only purpose is to verify input-free reproducible pictures.
+The default frontend checkpoint also serializes state every frame. For
+picture/PCM observation without a state or RAM request, explicitly add
+`--video-only` to both replay commands. This is independent of the
+state-review and restore checks, which retain their default behavior and
+8 MiB guard. Both modes are **not performance harnesses**. Do not report
+their timing or memory as a game benchmark. Their only purpose is to
+verify input-free reproducible pictures and PCM. The DS follow-up in
+[batch 3](BATCH3.md#approved-video-only-follow-up-host) shows why identical
+blank output still fails to qualify.
 Measure real CPU use separately with the identical artifact and matched
 emulator options, pacing, content interval, and device clocks. For this
 software-only replay, GPU hardware-based cores are explicitly unverified.

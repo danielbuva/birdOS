@@ -24,6 +24,7 @@
 #include <sys/mman.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -37,8 +38,9 @@ enum { START, PLAY, IN_GAME, LEAVE, LEAVE_SYNC, CRASH, WRITE_OK, WRITE_FAIL, FIL
 enum { S_START = 100, S_PLAY, S_SAVE, S_PERIOD, S_KEEP, S_LOAD, S_UNDO, S_LEAVE, S_KILL, S_FREE, S_FULL, S_NO_LOAD, S_BACK };
 
 /* ---- The card: too full for a state (1) or for anything (2). A cut ends the
- * process at one of its steps, as a kill does. ---- */
-static struct { int full, cut, stuck; } *sim;
+ * process at one of its steps, as a kill does. A full card may still hold the
+ * room for saves (bird-room.h). Whoever takes it makes the card free: `took`. ---- */
+static struct { int full, cut, stuck, took; } *sim;
 static int settling = -1, go = -1;
 
 static void step(void)
@@ -67,9 +69,25 @@ static ssize_t sim_write(int fd, const void *data, size_t n)
    return write(fd, data, n);
 }
 static int sim_rename(const char *a, const char *b) { step(); return rename(a, b); }
-static int sim_unlink(const char *a) { step(); return unlink(a); }
+static int sim_unlink(const char *a)
+{
+   bool room = strstr(a, "/room-for-saves");
+   step();
+   if (unlink(a))
+      return -1;
+   if (room && sim->full)
+      sim->full = 0, sim->took = 1;
+   return 0;
+}
+static int sim_free(struct statvfs *fs)
+{
+   memset(fs, 0, sizeof(*fs));
+   fs->f_frsize = 1 << 20;
+   fs->f_bavail = sim->full ? 0 : 1000;
+   return 0;
+}
 static int sim_fsync(int fd) { (void)fd; step(); return 0; }
-/* Only bird_state_settle() sleeps: let the writer have its turn, unless it is stuck. */
+/* bird_state_settle() sleeps, and a save that took the room: let the writer have its turn, unless it is stuck. */
 static int sim_usleep(unsigned us)
 {
    char c = 'w';
@@ -84,6 +102,12 @@ static int sim_usleep(unsigned us)
 #define unlink sim_unlink
 #define fsync sim_fsync
 #define usleep sim_usleep
+#define fstatvfs(fd, fs) sim_free(fs)
+#define statvfs(path, fs) sim_free(fs)
+#define BIRD_SAVE_ROOM "card/Bird/room-for-saves"
+#define BIRD_SAVE_GIVEN "given"
+#define ROOM_GIVEN "given"
+#define SAVE_DATA "card"
 
 #define PATH_MAX_LENGTH 4096
 #define BIRD_SAVE_RUN "run"
@@ -447,6 +471,8 @@ static bool slot_open(bool undo)
 #undef unlink
 #undef fsync
 #undef usleep
+#undef fstatvfs
+#undef statvfs
 
 static void play(int in, int out)
 {
@@ -576,8 +602,29 @@ static int battery_now(void)
    return mark;
 }
 
+/* A new line. A save that took the room did it on a card that a person might as well have made free
+ * just before: from there on nothing may be different. So the model is told exactly that. */
+static void line(int freed, char *text)
+{
+   static char last[400] = "";
+   if (sim->took)
+      printf("%d%s", freed, last);
+   sim->took = 0;
+   fputs(text, stdout);
+   strcpy(last, strchr(text, ' '));
+}
+
+/* The card gets full, or free. At times the room is still held, as on a card that had plenty before. */
+static void fill_card(int how, bool room)
+{
+   sim->full = how;
+   if (how && room)
+      close(open(BIRD_SAVE_ROOM, O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+}
+
 static void say(int what)
 {
+   char text[400];
    struct claim list[8];
    struct dirent *e;
    int n = claims(list), ver, bat, slot = 0, i;
@@ -593,10 +640,11 @@ static void say(int what)
             slot = v;
       }
    closedir(dir);
-   printf("%d %d %d %d %d %d %d", what, file, ver, bat, battery_now(), slot, n);
+   int at = sprintf(text, "%d %d %d %d %d %d %d", what, file, ver, bat, battery_now(), slot, n);
    for (i = 0; i < 2; i++)
-      printf(" %d %d %d", i < n ? list[i].st : 0, i < n ? list[i].ver : 0, i < n ? list[i].bat : 0);
-   printf(" %d %d %d\n", running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0);
+      at += sprintf(text + at, " %d %d %d", i < n ? list[i].st : 0, i < n ? list[i].ver : 0, i < n ? list[i].bat : 0);
+   sprintf(text + at, " %d %d %d\n", running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0);
+   line(FILL_0, text);
 }
 
 /* The oldest waiting state goes to the card. `cut` ends the writer on the way. */
@@ -684,13 +732,15 @@ static void clear(bool all)
 
 static void say_slots(int what)
 {
+   char text[400];
    void *data = NULL;
    int64_t n;
    int ver, bat;
    bool file = look(game, &ver, &bat), slot = rzipstream_read_file(slot_file, &data, &n);
-   printf("%d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
+   sprintf(text, "%d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
           slot ? ((struct state*)data)->body[0] : 0, slot && ram_in_state ? ((struct state*)data)->body[1024] : 0,
           running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1));
+   line(S_FREE - S_START, text);
    free(data);
 }
 
@@ -725,10 +775,10 @@ static void slots(unsigned seed, int steps)
          break;
       what = pick < 20 ? S_PLAY : pick < 34 ? S_SAVE : pick < 50 ? S_PERIOD : pick < 60 ? S_KEEP : pick < 72 ? S_LOAD : pick < 78 ? S_UNDO :
              pick < 90 ? S_LEAVE : pick < 94 ? S_KILL : sim->full ? S_FREE : S_FULL;
-      if ((sim->full && (what == S_KEEP || what == S_LEAVE)) || (what == S_LOAD && access(slot_file, F_OK)) || (what == S_UNDO && !undo))
+      if ((sim->full && access(BIRD_SAVE_ROOM, F_OK) && (what == S_KEEP || what == S_LEAVE)) || (what == S_LOAD && access(slot_file, F_OK)) || (what == S_UNDO && !undo))
          continue;
       if (what == S_FREE || what == S_FULL)
-         sim->full = what == S_FULL ? 2 : 0;
+         fill_card(what == S_FULL ? 2 : 0, !(rand_r(&seed) % 3));
       else if (what == S_LEAVE)
       {
          tell(rand_r(&seed) % 2 ? LEAVE : LEAVE_SYNC, 0);
@@ -756,7 +806,7 @@ int main(int argc, char **argv)
    unsigned seed = (unsigned)atoi(argv[1]) * 2654435761u;
    int steps = atoi(argv[2]), made = 0, n = 0;
    shared = memfd_create("sim", MFD_CLOEXEC);
-   assert(!ftruncate(shared, sizeof(*sim)) && !mkdir("run", 0700) && !mkdir("card", 0700));
+   assert(!ftruncate(shared, sizeof(*sim)) && !mkdir("run", 0700) && !mkdir("card", 0700) && !mkdir("card/Bird", 0700));
    share(shared);
    for (int i = 0; i < 9; i++)
       rand_r(&seed); /* near seeds start alike */
@@ -792,7 +842,7 @@ int main(int argc, char **argv)
          int how = rand_r(&seed) % (trouble + 1);
          if (how == sim->full)
             continue;
-         sim->full = how;
+         fill_card(how, !(rand_r(&seed) % 3));
          say(FILL_0 + how);
          continue;
       }

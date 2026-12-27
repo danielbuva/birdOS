@@ -57,7 +57,6 @@
 #define KIOSK_LOCK BIRD_RUN "/kiosk.lock"
 #define MENU_FIRST BIRD_RUN "/menu-first" /* the game in front may close behind the menu */
 #define MENU_WAITS DATA "/Bird/dev/menu-waits" /* on this card they never do */
-#define MENU_FIRST_ASKED DATA "/Bird/dev/menu-first" /* and on this one RetroArch's games too */
 #ifndef DISPLAY_CARD
 #define DISPLAY_CARD "/dev/dri/card1"
 #endif
@@ -909,13 +908,12 @@ static bool audio_ready(struct scope *s, int cancel)
     }
 }
 
-/* A port and a PSP game close behind the menu (bird-behind.h), unless the card says no. A game in
- * RetroArch only on a card that asks for it, until a handheld has shown that it's safe. */
+/* Ports, PSP and DS games and RetroArch's close behind the menu (bird-behind.h), unless the card says no. */
 static void menu_may_come_first(const struct game *g)
 {
     char text[sizeof("panel\n\n") + sizeof(g->path)] = "";
-    bool may = g->app == PORT || g->app == PSP ? access(MENU_WAITS, F_OK) != 0 :
-               !g->app && !*g->song && !small_player(g) && !access(MENU_FIRST_ASKED, F_OK);
+    bool may = (g->app == PORT || g->app == PSP || g->app == DS || (!g->app && !*g->song && !small_player(g))) &&
+               access(MENU_WAITS, F_OK);
     if (may && !kiosk(g))
         snprintf(text, sizeof(text), "panel\n%s\n", g->path);
     if (!may || !store(MENU_FIRST, text))
@@ -1291,6 +1289,8 @@ static void child(struct game *g, int gate)
         *more++ = SDL_OWN_SEARCH;
     for (int i = 1; !g->app && i < 7; i++)
         *more++ = extra[i];
+    if (g->app == PSP) /* its own SDL (sdl3-pipewire.patch); SDL3 asks this name before SDL_AUDIODRIVER */
+        *more++ = "SDL_AUDIO_DRIVER=pipewire,pulseaudio";
     /* start_saves() will finish what it leaves in its claim. */
     if ((!g->app || g->app == PSP) && native)
         *more++ = *g->song ? song : "BIRD_SAVE_WRITER=1"; /* a song leaves nothing */
@@ -1456,6 +1456,31 @@ static void let_go(struct game *g, pid_t clip)
     }
 }
 
+/* A core that hangs in a game restarts the handheld (docs/HANG_GUARD.md): from
+ * ten seconds after it has settled, which its start doesn't pay for, until it
+ * ends. A kernel without the guard has no such file. */
+#define HANG_GUARD BIRD_PERF_ROOT "/sys/kernel/bird_hang/game"
+#define HANG_AFTER_MS 10000
+
+static int hang_guard = -1;
+
+static void hang_guard_on(void)
+{
+    hang_guard = open(HANG_GUARD, O_WRONLY | O_CLOEXEC);
+    if (hang_guard >= 0 && write(hang_guard, "1\n", 2) != 2)
+        puts("Bird hang guard unavailable");
+}
+
+static void hang_guard_off(void)
+{
+    if (hang_guard < 0)
+        return;
+    if (pwrite(hang_guard, "0\n", 2, 0) != 2)
+        puts("Bird hang guard stays on");
+    close(hang_guard);
+    hang_guard = -1;
+}
+
 static int play(struct game *g, struct scope *s)
 {
     char hex[SD_ID128_STRING_MAX], *group = NULL, text[512];
@@ -1530,16 +1555,24 @@ static int play(struct game *g, struct scope *s)
     if (early && shown)
         stage("kiosk-ready");
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
-    /* A power mode's CPU cap waits until the game has started. */
-    int wait = shown ? bird_perf_wait() : 0, ready_fds;
-    while ((ready_fds = poll(p, 2, wait)) <= 0) {
+    /* A power mode's CPU cap waits until the game has started, and so does the look at the
+     * card, whose first answer may take 40 ms of reading. The hang guard comes ten seconds later. */
+    int wait = shown ? PERF_SETTLE_MS : 0, guard = shown && !g->app ? HANG_AFTER_MS : -1, ready_fds;
+    while ((ready_fds = poll(p, 2, wait < 0 ? guard : wait)) <= 0) {
         if (ready_fds < 0 && errno == EINTR)
             continue;
-        if (ready_fds || wait <= 0)
+        if (ready_fds || !wait)
             break;
-        bird_perf_settle();
-        wait = -1;
+        if (wait > 0) {
+            bird_perf_settle();
+            room_for_game(SAVE_DATA);
+            wait = -1;
+        } else {
+            hang_guard_on();
+            guard = -1;
+        }
     }
+    hang_guard_off();
     stopped = p[1].revents ? interrupted(g, 0) : 0;
     if (stopped == LET_GO) {
         let_go(g, clip);
@@ -1685,6 +1718,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
+    if (!g->app)
+        room_for_folders(SAVE_DATA, g->saves, g->states);
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
         result = TOLD;
@@ -2085,6 +2120,8 @@ static int recover(void)
             close(lock);
         }
         bird_perf_end();
+        hang_guard = open(HANG_GUARD, O_WRONLY | O_CLOEXEC);
+        hang_guard_off();
         unlink(APP_OPEN);
         unlink(path);
         died = true;

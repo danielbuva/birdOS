@@ -1,0 +1,25 @@
+VDP2: skip the software renderer's scroll table on OpenGL
+
+Only vidsoft.c uses cell_scroll_data. The GL renderer reads vertical
+scroll from VDP2 RAM directly. Keep each line of registers and the
+original reads for any other renderer.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/vdp2.cpp
++++ b/yabause/src/vdp2.cpp
+@@ -782,7 +782,11 @@
+     Vdp2Regs->TVSTAT &= ~0x0004;
+-    u32 cell_scroll_table_start_addr = (Vdp2Regs->VCSTA.all & 0x7FFFE) << 1;
+     memcpy(Vdp2Lines + yabsys.LineCount, Vdp2Regs, sizeof(Vdp2));
+-    for (i = 0; i < 88; i++)
++    // Only the software renderer reads this second copy.
++#ifdef VIDCORE_OGL
++    if (!VIDCore || VIDCore->id != VIDCORE_OGL)
++#endif
+     {
+-      cell_scroll_data[yabsys.LineCount].data[i] = Vdp2RamReadLong(cell_scroll_table_start_addr + i * 4);
++      u32 cell_scroll_table_start_addr = (Vdp2Regs->VCSTA.all & 0x7FFFE) << 1;
++      for (i = 0; i < 88; i++)
++        cell_scroll_data[yabsys.LineCount].data[i] = Vdp2RamReadLong(cell_scroll_table_start_addr + i * 4);
+     }

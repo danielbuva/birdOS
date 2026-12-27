@@ -8,7 +8,7 @@ copyrighted music for missing workloads.
 | --- | --- | --- |
 | Saturn | Held | No qualifying independently licensed original input-free artifact found. |
 | PSP | Held | Cornell-Box has an exact author release but the source and complete embedded asset terms cannot be verified. No native runner located in the existing signed package index. |
-| Nintendo DS | Held (actual initial load) | DSMA stress test is a promising licensed original. The shared replay frontend stops at its state-size guard, before completing even one recorded frame. |
+| Nintendo DS | Held (actual blank output) | DSMA stress test is a promising licensed original. The default state-review guard still stops it; opt-in video-only replay now completes but produces solid white pictures. |
 | Game Boy Color | Selected | GDMA Guy 1.0 uses CGB double-speed mode and a 2 KiB general DMA transfer outside VBlank per animation update. Silent, intentionally challenging hardware timing; not an entire game. |
 
 ## Verified CGB workload
@@ -79,16 +79,53 @@ It loaded this original in default software rasterizer mode without
 external BIOS, but the first call to the inherited state checkpoint
 stopped with "invalid state review size" from its 8 MiB limit. This is
 a frontend witness limitation after actual content load, not a proven
-emulator fidelity issue. No completed trace, scene period, or verified
-60-second run is claimed. No DeSmuME optimization or birdOS product
-change. This candidate is deliberately not in the selectable manifest.
+emulator fidelity issue.
 
-Question for the board: may an opt-in video-only observation callback be
-added to the existing core-accuracy frontend, keeping its default state
-review and 8 MiB guard unchanged? The current checkpoint combines video
-with mandatory state serialization, which this workload does not need.
-The replay frontend should not be duplicated or have its safety guard
-relaxed to obtain these hashes.
+### Approved video-only follow-up (host)
+
+The owner approved independent picture/PCM observation, with the existing
+state-review and restore guards intact. The existing frontend now exposes
+an optional post-frame video callback which does not request serialized
+state or system RAM. The workload wrapper uses it only with
+`--video-only`; default observation still uses the original state
+checkpoint. The following actual results use the same verified archive,
+member, library and package hashes above.
+
+* Default replay still exits 1 at "invalid state review size" and writes
+  no trace. The opt-in path now records complete pictures and PCM.
+* Two independent no-input 4,200-frame opt-in runs of stress_test.nds
+  complete and match byte-for-byte, full JSON SHA-256
+  `f1e57b2d21f35878b53fbf9bf41a6f46c70cc62dd45138118f12069d7c55fdd3`.
+  However, every 256 x 384 RGB565 picture is solid white: the raw picture
+  hash `c1f7d702a80ae5e7dc52d62ef2577cbbb25c045d6dda3a49a872130518f48cc0`
+  equals that of 196,608 bytes all set to 0xff. There are zero picture
+  transitions, zero nonzero PCM intervals, and no rendered animated
+  scene. Matching blank output is not a successful workload.
+* As a bounded control, the same archive's original basic_model.nds
+  (266,240 bytes, SHA-256
+  `06959fe27d2366399442bfb043ee23bcda69e9a45287c3ad601088cebcd5b27f`)
+  also yields precisely this white picture and silence in all 120 calls.
+  This is a host runner/workload compatibility gap, not a demonstrated
+  device or core root cause. No special core settings or firmware were
+  added. No DeSmuME optimization or birdOS product changes.
+
+### Existing moving-input regression (host)
+
+The original GB 10 PRINT and native-CGB GDMA Guy were fetched by the
+ordinary locked manifest command and replayed with the same signed
+Gambatte library as their prior reviews. One default plus one explicit
+video-only cold process per workload, 4,200 calls each (16,800 total).
+All full traces, including PCM, exactly match each other and their
+original recorded hashes:
+
+| Workload | Default, video-only and prior trace SHA-256 |
+| --- | --- |
+| 10 PRINT | `3b6af1755a1221ca795096c5c45d871fd9f461d3d7dcc8f0fe5f6952baf93bdd` |
+| GDMA Guy | `1c15f2dd9529cbff07e2a361ab9a8b6d87bc66faaf4ccf5fcb0e485358f4129d` |
+
+The original DS candidate remains **held** and absent from the selectable
+manifest. We established that the observer's state size was an earlier
+separate blocker, not the reason for the white pictures.
 
 ## Other screened candidates (analysis only)
 

@@ -26,12 +26,21 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 
 ## Build notes
 
-- Upstream's compiler profiles match exact compilers: GCC 10.5, 12.4, 13.3 and
-  15.1. Our SDK is 14.4, so a birdOS build gets **none** until we train one
-  with `tools/pgo_refresh.sh`. Configuring with `DSPERATE_PGO=use` stops on the
-  mismatch.
+- The compiler gets counts of what real games use most
+  ([profile.tar.xz](../tools/dsperate/profile.tar.xz)), so it puts that code
+  together and lays the rest aside. They hold how often each line of DSperate
+  ran and nothing of a game: six games on a handheld, 45 seconds each by itself
+  and 75 with a fixed list of presses, and a seventh by itself. Measured on B
+  against the same source without them, pictures and sound the same: a picture
+  takes 7.1% less time in Mario Kart, 4.3% in Black 2 and 4.7% in Dogz, which
+  was not counted. The program is 280 KB larger.
+- Counts fit one compiler version, one set of flags and one folder. The recipe
+  stops when more than 20 functions refuse theirs. A function that changes loses
+  only its own, so count again after larger changes: `DSPERATE_COUNT=1` makes
+  [the recipe](../tools/system/dsperate.sh) build the counting program. Upstream's
+  own counts are for other compilers and are not used.
 - Upstream builds for generic AArch64 and measures on a Cortex-A55. The test
-  below includes a Cortex-A53 build that reuses the counts.
+  below includes a Cortex-A53 build that reuses upstream's counts.
 - The built-in analog stick codes for about 200 games come from a source
   with no license. Our build has none (`no-stick-codes`), and a person can still put
   a file of their own beside the games.

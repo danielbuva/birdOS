@@ -58,7 +58,7 @@ cards as `vmu0/`; keep a copy on the host.
 
 | Program | Measures |
 | --- | --- |
-| `many-arms.sh`, then `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s |
+| `many-arms.sh` (or `cores-arms.sh`: every core in `fix/cores/`), then `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s |
 | `drv.sh DRIVER LABEL START SECONDS COMMAND...` with `thr.py` | One run with another Mesa driver laid over the installed one, and each thread's share of a core, its waits and the memory meanwhile. Not yet tried on a unit |
 | `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
@@ -91,6 +91,10 @@ cards as `vmu0/`; keep a copy on the host.
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `dc.sh CORE LABEL STEP...` | A Dreamcast game from power-on with presses by the game's own clock, for loading times |
 | `psppr.py OUT old\|new SECONDS COUNT [ROM]` | PR1 and PR2: starts and leaves a PSP game, with and without the resume point |
+| `psp-state.py FILE...` | What a PSP resume point or position says about sound: who made it, timers, channels, voices, who waits. For one that comes back silent. Runs on the computer, prints none of the game's memory |
+| `menu-path.c`, `plane-first.c`, `plane-regs.c` | The in-game menu from the tap to the panel: RetroArch's steps, how its display plane appears, and when the display engine's registers change. Lab libraries, never in a build |
+| `wonderswan.py OUT.ws` | A cartridge of our own that runs at 75.47 pictures a second |
+| `ports/zznet.cs` | A stand-in for a port on .NET, for `closing.py`, as `zzgame` is for the others |
 | `midsave.sh CORE.so save`, then `load N LABEL` | Soulcalibur saved while a disc read is under way, and started again in either core |
 | `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |
 | [flycast-ahead.patch](../../system/flycast-ahead.patch) | The fix for the stalls in Soulcalibur's intro, measured below |
