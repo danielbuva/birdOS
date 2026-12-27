@@ -144,13 +144,6 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
   to 71.2. Plain builds went from 1,362 to 1,068 per line. In these
   comparisons both edge-cache and fixed-sides are active together.
 
-  To test the picture comparison itself, a disposable AArch64 build with
-  block staging assigned zero to the left Z in the fixed-side loop.
-  The intact version matched a full redraw. Breaking the left Z changed
-  7 of the first 30 `render3d_scenes` pictures (first at seed 1, picture
-  3), 81 of 90 `again_scenes` pictures and all four short pictures.
-  Both tests ran with one host core and synchronous geometry.
-
 ## Separating the line costs
 
 A first experiment limited direct edges to four vertices with both
@@ -209,6 +202,24 @@ the handheld before extrapolating any percentage. Restarting a block at
 each eligible line could recover only 1,161 of the mixed short lines
 and 108 of the mixed long lines. The first exceptional row therefore
 hands the rest of the visit to the general path.
+
+### Mixed geometry
+
+Each number below is a mean of **eight** independently measured
+pictures, 2–9 from `varied_cost`. Each includes the work of drawing
+the entire raster in one piece on the caller. Both GCC 14.4 PGO
+builds trained on the standard 94 outputs. The compiler saw no
+mixed pictures during training. Every measured output matched.
+
+| Build through | Plain short | Plain long | Profiled short | Profiled long |
+| --- | ---: | ---: | ---: | ---: |
+| state-arrays | 30,914,287 | 11,269,340 | 31,598,480 | 11,693,556 |
+| fixed-sides | 30,625,737 | 11,224,187 | 31,013,402 | 11,561,495 |
+
+The two edge changes together save 1.85% and 1.13% with PGO here,
+compared with 12.87% and 5.65% on the calibrated pictures. The PGO
+control itself costs more than the plain control on these scenes.
+Use the same profile recipe on both sides of a change.
 
 ## Fault checks
 
