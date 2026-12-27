@@ -98,6 +98,9 @@ For large files the samples cover only part of the file.
 If two folders on the second card have the same game, the first folder
 checked supplies the menu entry. The indexer compares their order as
 well as their contents before reusing that choice.
+For DS and OpenBOR, several folders on the first card can have games
+with the same file name. A match with any of them counts when the
+indexer reports whether the first card already has the game.
 
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.

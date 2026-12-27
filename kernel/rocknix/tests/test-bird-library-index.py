@@ -348,6 +348,47 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_second_card_can_match_any_first_card_copy_by_name(self) -> None:
+        other = self.card.parent / "other"
+        games = [self.card / f"ROMS/OPENBOR/Set{i:02}/Signal.pak" for i in range(12)]
+        copy = other / "OPENBOR/Extra/Signal.pak"
+        for i, game in enumerate(games):
+            touch(game)
+            game.write_bytes(bytes([i]))
+        touch(copy)
+        copy.write_bytes(games[6].read_bytes())
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        catalog = self.catalog.read_bytes()
+        self.assertEqual(catalog.count(b"/Signal.pak"), len(games))
+        self.assertNotIn(b".sd2/", catalog)
+        with patch.object(INDEX, "fingerprint", side_effect=AssertionError("sampled again")):
+            run_index(*args)
+        games[6].write_bytes(b"x")
+        os.utime(games[6], (OLD, OLD))
+        run_index(*args)
+        self.assertEqual(self.said(), "some 0")
+        self.assertIn("another game on the first card", (self.card / "Bird/library/report.txt").read_text())
+        self.assertEqual(self.catalog.read_bytes(), catalog)
+        # A newly added folder can supply the matching copy too.
+        new = games[0].parent.parent / "More/Signal.pak"
+        touch(new)
+        new.write_bytes(copy.read_bytes())
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        # Several copies on each card should not compare every possible pair.
+        for i in range(12):
+            extra = other / f"OPENBOR/More{i}/Signal.pak"
+            touch(extra)
+            extra.write_bytes(b"y")
+        with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+            run_index("--force", *args)
+        self.assertGreater(read.call_count, 0)
+        self.assertLessEqual(read.call_count, len(games) + 2)
+        self.assertIn("this card has it twice", (self.card / "Bird/library/report.txt").read_text())
+
     def test_card_overlap_tracks_changed_files_without_folder_changes(self) -> None:
         other = self.card.parent / "other"
         first = self.card / "ROMS"

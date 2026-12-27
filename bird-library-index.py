@@ -435,18 +435,21 @@ class SecondCard:
             marks.append([name, None, None] if status is None else [name, status.st_size, status.st_mtime_ns])
         return marks
 
-    @staticmethod
-    def current(pair, first: pathlib.Path, other: pathlib.Path, rest: str,
-                mine: str | None = None) -> bool:
+    def current(self, pair, first: pathlib.Path, other: pathlib.Path, rest: str,
+                by_name: bool = False) -> bool:
         # Older caches lack the original spelling and the disc tracks. Compare
         # those pairs once more, even if the folders still have the same names.
         if not (isinstance(pair, list) and len(pair) == 3 and isinstance(pair[2], bool)):
             return False
-        for files, top, expected in ((pair[0], first, mine), (pair[1], other, rest)):
-            # The file itself, then at most four candidates at each of two levels.
-            if not isinstance(files, list) or not 1 <= len(files) <= 9:
+        for files, top, expected, group in ((pair[0], first, None, by_name), (pair[1], other, rest, False)):
+            # Either the files with one name or a disc and up to four
+            # candidates at each of two levels.
+            limit = CATALOG.CATALOG_ENTRY_INDEX_CAPACITY if group else 9
+            if not isinstance(files, list) or not 1 <= len(files) <= limit:
                 return False
             for i, mark in enumerate(files):
+                if i and i % 256 == 0:
+                    self.gate.wait()
                 if not isinstance(mark, list) or len(mark) != 3:
                     return False
                 name, size, stamp = mark
@@ -455,7 +458,7 @@ class SecondCard:
                 if i == 0 and expected is not None and name != expected:
                     return False
                 try:
-                    if i and size is None and stamp is None:
+                    if i and not group and size is None and stamp is None:
                         if (top / name).is_file():
                             return False
                         continue
@@ -467,26 +470,40 @@ class SecondCard:
         return True
 
     def same_game(self, key: str, first: pathlib.Path, other: pathlib.Path,
-                  mine: pathlib.Path, theirs: pathlib.Path) -> bool:
+                  mine: pathlib.Path | list[pathlib.Path], theirs: pathlib.Path) -> bool:
+        group = isinstance(mine, list)
         old = self.compared.get(key)
         if old:
-            name = mine.relative_to(first).as_posix()
             if self.stale is None:
-                current = self.current(old, first, other, theirs.relative_to(other).as_posix(), name)
+                current = self.current(old, first, other, theirs.relative_to(other).as_posix(), group)
             else:
-                # The folder lists matched and unchanged() already checked
-                # the files. Confirm the first card still supplies this path.
-                current = key not in self.stale and old[0][0][0] == name
+                current = key not in self.stale
+            if current:
+                # Another folder can now supply a copy under the same name.
+                if group:
+                    current = len(old[0]) == len(mine) and all(
+                        m[0] == p.relative_to(first).as_posix() for m, p in zip(old[0], mine))
+                else:
+                    current = old[0][0][0] == mine.relative_to(first).as_posix()
             if current:
                 self.twins[key] = old
                 return old[2]
         self.gate.wait()
         # An interrupted read must leave the pair due for another check.
         self.twins[key] = []
-        a, b = os.stat(mine), os.stat(theirs)
-        left, right = [(mine, a)], [(theirs, b)]
-        same = (a.st_size == b.st_size and
-                fingerprint(mine, tracks=left) == fingerprint(theirs, tracks=right))
+        b = os.stat(theirs)
+        left, right = [], [(theirs, b)]
+        sample = None
+        same = False
+        for i, path in enumerate(mine if group else (mine,)):
+            if i and i % 256 == 0:
+                self.gate.wait()
+            a = os.stat(path)
+            left.append((path, a))
+            if not same and a.st_size == b.st_size:
+                if sample is None:
+                    sample = fingerprint(theirs, tracks=right)
+                same = fingerprint(path, tracks=left) == sample
         self.twins[key] = [self.marks(first, left), self.marks(other, right), same]
         return same
 
@@ -510,7 +527,8 @@ class SecondCard:
                 parts = key.split("/", 3)
                 top = roots.get(tuple(parts[:3]))
                 first = paths.roms if parts[0] == "ROMS" else paths.media
-                if len(parts) != 4 or top is None or not self.current(pair, first, top, parts[3]):
+                if (len(parts) != 4 or top is None
+                        or not self.current(pair, first, top, parts[3], parts[1] in BY_NAME)):
                     self.stale.add(key)
             return not self.stale
         return True
@@ -533,7 +551,7 @@ class SecondCard:
         return {self.key(rest, by_name) for top, files in other for _, rest in relative_files(files, top)}
 
     def files(self, root: str, directory: str, first_root: pathlib.Path,
-              first: dict[str, pathlib.Path], by_name: bool = False):
+              first: dict[str, pathlib.Path | list[pathlib.Path]], by_name: bool = False):
         """(file, path inside the birdOS folder). A game that is on both cards
         is there once. by_name: this system's saves go by file name alone."""
 
@@ -551,6 +569,10 @@ class SecondCard:
                         self.unlisted.append(f"{label}/{rest} (this card has it twice)")
                         continue
                     if name in first:
+                        if by_name:
+                            # Only the first folder on this card can claim
+                            # the name. Compare that game with each local copy.
+                            second.add(name)
                         pair = f"{root}/{directory}/{label}/{rest}"
                         if self.same_game(pair, first_root, top, first[name], path):
                             if root == "ROMS":
@@ -1396,7 +1418,10 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
             if compare:
                 key = second.key(rest, by_name)
                 if possible is None or key in possible:
-                    taken[key] = path
+                    if by_name:
+                        taken.setdefault(key, []).append(path)
+                    else:
+                        taken[key] = path
             if shown:
                 names[rest.casefold()] = directory
             relative = f"{directory}/{rest}"
@@ -1418,7 +1443,10 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                 if compare:
                     key = second.key(rest, by_name) if by_name else folded
                     if possible is None or key in possible:
-                        taken[key] = path
+                        if by_name:
+                            taken.setdefault(key, []).append(path)
+                        else:
+                            taken[key] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 entries.append((CATALOG.display_name(path),
                                 CATALOG.checked_catalog_path(f"/storage/roms/{relative}",
