@@ -238,6 +238,19 @@ static inline bool BirdParts(std::string &text, std::string &folder, std::vector
     return true;
 }
 
+// A note that isn't whole. It was cut while it was written, when nothing had moved
+// and the old save is whole, or it is done. Or it was damaged later, when it may be all that
+// is left of a save: that one stays as .bird-save-lost, unless there is one already.
+static inline void BirdPassNote(const std::string &saves, const std::string &text, size_t size) {
+    const std::string note = saves + BIRD_SAVE_NOTE, lost = saves + BIRD_SAVE_LOST;
+    BirdNote head{};
+    if (size > sizeof(head))
+        memcpy(&head, text.data(), sizeof(head));
+    const bool cut = !*head.tag || (!memcmp(head.tag, "BIRDSET1", 8) && size - sizeof(head) < head.size);
+    if (cut || !bird_absent(lost.c_str()) || rename(note.c_str(), lost.c_str()))
+        unlink(note.c_str());
+}
+
 // Finish what was interrupted. `saves` holds all the folders. false: that isn't
 // possible now. The note stays, and until then no save may be written. `half` is
 // then the folder that may hold two halves, or empty when even that is unknown.
@@ -263,8 +276,10 @@ static inline bool BirdFinishSave(const std::string &saves, std::string *half = 
         return !rename(note.c_str(), (saves + BIRD_SAVE_LOST).c_str());
     }
     std::vector<BirdPart> parts;
-    if (!BirdParts(text, name, parts)) {    // Nothing had moved, and the old save is whole.
-        unlink(note.c_str());
+    const std::string start = text.substr(0, sizeof(BirdNote) + 1);     // BirdParts takes it off
+    const size_t size = text.size();
+    if (!BirdParts(text, name, parts)) {
+        BirdPassNote(saves, start, size);
         return true;
     }
     if (half)

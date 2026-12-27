@@ -157,7 +157,9 @@ static void foreign() {
     };
     assert(!mkdir("out", 0755) && !mkdir((top + "/out").c_str(), 0755));
     auto nothing = [] {
-        assert(BirdFinishSave(top) && !left(top) && read() == expected("three", 3));
+        assert(BirdFinishSave(top) && read() == expected("three", 3));
+        // It may have been one of ours that was damaged, so it stays once, under a name that nothing reads.
+        assert(left(top) == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
         assert(!rmdir("out") && !rmdir((top + "/out").c_str()) && access((top + "/DATA.BIN").c_str(), F_OK) && access("DATA.BIN", F_OK));
         assert(!mkdir("out", 0755) && !mkdir((top + "/out").c_str(), 0755));
     };
@@ -270,7 +272,9 @@ int main() {
                 continue;
             fd = open((top + BIRD_SAVE_NOTE).c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
             assert(::write(fd, torn.data(), torn.size()) == (ssize_t)torn.size() && !close(fd));
-            assert(BirdFinishSave(top) && !left(top) && read() == expected("three", 3));
+            assert(BirdFinishSave(top) && read() == expected("three", 3));
+            // As long as it says, it may have been damaged later, and stays once.
+            assert(left(top) == !unlink((top + BIRD_SAVE_LOST).c_str()) && !left(top));
         }
     }
     // While the card refuses, the caller hears which save is the half one.
