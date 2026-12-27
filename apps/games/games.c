@@ -128,9 +128,11 @@ static void busy(const char *title, const char *line)
     kit_show();
 }
 
-/* Named notes keep the reported failures apart from the generic fallback. */
-static const char wifi_failed[] = "Couldn't join Wi-Fi";
-static const char wifi_off[] = "Wi-Fi is off";
+/* Named notes keep the reported failures apart from the generic fallback, by
+ * address. Not const: clang gives a const array and an equal literal one
+ * address, and the fallback would then point to Wi-Fi settings too. */
+static char wifi_failed[] = "Couldn't join Wi-Fi";
+static char wifi_off[] = "Wi-Fi is off";
 
 /* Joins once, on the first download. NULL: online. Else what to tell. */
 static const char *online(void)
