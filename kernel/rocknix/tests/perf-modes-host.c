@@ -12,7 +12,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/wait.h>
-#include <sys/syscall.h>
 static void settling(void);
 #define PERF_SETTLE_HOOK() settling()
 #include "bird-perf.h"
@@ -86,7 +85,8 @@ static void begin_other(void (*does)(void))
     assert(other >= 0);
     if (!other) {
         /* A real one is another program: it has none of the lock's descriptors. */
-        syscall(SYS_close_range, 3u, ~0u, 0);
+        for (int fd = 3; fd < 64; fd++)
+            close(fd);
         does();
         _exit(0);
     }
