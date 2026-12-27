@@ -22,3 +22,14 @@ for label in control candidate; do
     shift
 done
 cmp "$dir/control.bin" "$dir/candidate.bin"
+# Flip the low bit of the first lane, before reduction to a cull decision.
+python3 - "$dir/candidate.bin" "$dir/fault" <<'PY'
+from pathlib import Path
+import sys
+data = bytearray(Path(sys.argv[1]).read_bytes())
+data[0] ^= 1
+Path(sys.argv[2]).write_bytes(data)
+PY
+status=0
+cmp "$dir/control.bin" "$dir/fault" || status=$?
+test "$status" = 1

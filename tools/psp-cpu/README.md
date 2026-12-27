@@ -333,8 +333,10 @@ Use `--control control --out candidate` on a candidate build. For software
 rendering use `--graphics software --control software` and another fresh
 output directory. For the extra GLES cases, run
 `python3 -B "$lab/screens.py" base build screens-candidate --control screens-control`.
-Missing, repeated or corrupt screenshots fail the check. The host test
-also changes one alpha bit in a fixture and requires detection.
+Missing, repeated or corrupt screenshots fail the check. For each matched
+screenshot the reader flips the top bit of the last pixel's alpha in a
+private copy. The original and changed rows are compressed the same way,
+and both must parse as valid PNGs. The comparison must flag that image.
 Compare only within one renderer. Run
 `python3 -B "$lab/report.py" control candidate --threads` for every thread
 of both builds. The report checks the ELF, settings, capture logs and
@@ -377,6 +379,8 @@ at each return, before the cull test can hide a difference. The script
 compares all 8,001,120 bytes. It also counts instructions in the scan
 function itself. This test assumes the pinned AArch64 calling convention,
 layout and non-inlined functions. Missing scans or incomplete output fail it.
+The comparator also flipped the first accumulator's low bit in a private
+copy and detected the change at byte one.
 
 For the direct transform and vertex decoder tests add `--vertices` to
 both `enable.sh` invocations. This adds two `PPSSPPUnitTest` commands.

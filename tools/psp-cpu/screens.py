@@ -39,6 +39,20 @@ def check_png(frame):
     rows = zlib.decompress(b"".join(chunk for _, chunk in chunks[1:-1]))
     stride = 1 + 512 * 4
     require(len(rows) == stride * 272 and max(rows[::stride]) <= 4, "invalid RGBA data")
+    return rows
+
+
+def alpha_fault(frame):
+    # Recompress both with identical settings. PNG filters add the predictor
+    # modulo 256. Flipping bit 7 of the last filtered byte flips just bit 7
+    # of the last alpha, with no later samples that depend on that pixel.
+    rows = check_png(frame)
+    def encode(data):
+        stream = zlib.compress(data)
+        chunk = b"IDAT" + stream
+        return (frame[:33] + struct.pack(">I", len(stream)) + chunk +
+                struct.pack(">I", zlib.crc32(chunk)) + frame[-12:])
+    return encode(rows), encode(rows[:-1] + bytes([rows[-1] ^ 128]))
 
 
 def images(folder, cases):
@@ -57,6 +71,19 @@ def compare(original, actual):
     require(actual.keys() == original.keys(), "different screenshot set")
     failures = [name for name, frame in actual.items() if frame != original[name]]
     require(not failures, f"changed GLES images {failures}")
+
+
+def check_faults(frames):
+    for name, frame in frames.items():
+        before, after = alpha_fault(frame)
+        check_png(before)
+        check_png(after)
+        try:
+            compare({name: before}, {name: after})
+        except ValueError as e:
+            require(str(e) == f"changed GLES images {[name]}", "wrong screenshot failed")
+        else:
+            raise ValueError("missed changed alpha in " + name)
 
 
 def main():
@@ -95,7 +122,9 @@ def main():
     if args.control:
         original = images(args.control, cases)
         compare(original, actual)
+        check_faults(actual)
         print(f"{len(actual)} byte-identical RGBA screenshots")
+        print(f"{len(actual)} isolated alpha faults detected")
     else:
         print(f"{len(actual)} GLES screenshots, {len(set(actual.values()))} distinct")
 

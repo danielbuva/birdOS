@@ -14,7 +14,7 @@ from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
 from report import GROUPS, INTERVALS, changes, exclude_renderer, timing, totals
-from screens import check_png, compare
+from screens import alpha_fault, check_faults, check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
 from window import read_window
@@ -86,6 +86,11 @@ class Readers(unittest.TestCase):
         check_png(before)
         check_png(after)
         compare({"case": before}, {"case": before})
+        encoded, changed = alpha_fault(before)
+        raw = check_png(before)
+        self.assertEqual(check_png(encoded), raw)
+        self.assertEqual(check_png(changed), raw[:-1] + bytes([raw[-1] ^ 128]))
+        check_faults({"case": before})
         with self.assertRaises(ValueError):
             compare({"case": before}, {"case": after})
         for bad in (before[:-1], before.replace(b"IDAT", b"IEND"), before[:16]):
