@@ -242,6 +242,33 @@ with tempfile.TemporaryDirectory() as temporary:
         settled(0, "no press for a while", seconds=4)
         volume(100)
         settled(1, "the music with the clicks", seconds=1)
+
+        # The tune is written far ahead, so the program sleeps. A press has a stream of its own, which only
+        # rests afterward, and the tune goes on under it.
+        def turns():
+            text = pathlib.Path(f"/proc/{chime.pid}/status").read_text()
+            return sum(int(line.split()[1]) for line in text.splitlines() if "ctxt_switches" in line)
+
+        def resting():
+            return ask("list", "sink-inputs").count("Corked: yes")
+
+        time.sleep(1)
+        before = turns()
+        time.sleep(3)
+        assert turns() - before < 30, f"woke {turns() - before} times in 3 s at rest"
+        for press in ("a press over the music", "a press after a rest"):
+            assert loudest(0.5, lambda: tell("s")) > 3500, press
+            settled(2, press, seconds=1)
+            assert not resting(), press
+            end = time.time() + 4
+            while not resting():
+                assert time.time() < end, "the clicks don't rest"
+                time.sleep(0.05)
+            stays(2, "the clicks rest, the music goes on", 0.3)
+            assert loudest(1.5, lambda: None) > 800, "no music while the clicks rest"
+        tell("s")
+        tell("g")
+        settled(0, "a game starts over both", seconds=1)
         chime.kill()
         process_wait(chime, "killed chime fixture exit")
 
