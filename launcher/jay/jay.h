@@ -249,8 +249,10 @@ static void jy_front(void) {
         node = menu_row[i];
         at = &menu_node[node];
         u32 ink = lit ? JRED : row_is_muted(i) ? INK_SOFT : INK_TEXT;
-        (void)jy_centre(lead ? &jy_mast : &jy_head, x + w / 2, y + (lead ? 26 : 17),
-                        ink_title(at->label, words, sizeof(words)), ink, w - 10);
+        const struct ink_font *heading = lead ? &jy_mast : &jy_head;
+        const char *title = ink_title(at->label, words, sizeof(words));
+        if (ink_width(heading, title) > w - 10) heading = &jy_text; /* a long word, whole */
+        (void)jy_centre(heading, x + w / 2, y + (lead ? 26 : 17), title, ink, w - 10);
         int top = y + (lead ? 58 : 36);
         if (lit) look_chosen(y, top);
         jy_rule(x + w / 2 - 20, x + w / 2 + 20, top - 4, 1);

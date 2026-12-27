@@ -95,6 +95,7 @@ static void sw_paint_face(u32 *face, u32 item) {
     /* The name low on the cover, on a band dark enough to read on. Smaller
      * letters where a word would not fit on a line. */
     u32 size = pt_longest_word(PT_TITLE, name) <= SW_FACE_W - 20 ? PT_TITLE : PT_ROW;
+    if (pt_longest_word(size, name) > SW_FACE_W - 20) size = PT_SMALL;
     int pitch = size == PT_TITLE ? 36 : 26;
     u32 lines = pt_wrapped(size, SW_FACE_W / 2, 0, name, SW_FACE_W - 20, 3U, pitch, 0xff000000U, 1);
     int top = SW_FACE_H - (int)lines * pitch - 22;
@@ -478,7 +479,10 @@ static void sw_show(void) {
     u32 code = view_code(), count = current_count();
     int moving = look_may_animate() && SW_TURN_MS != 0U;
     /* The card's library has taken over: the same numbers are other games. */
-    if (pt_library != catalog.pool) {
+    static const char *words;
+    if (pt_library != catalog.pool || words != menu_node[MENU_NODE_PLAY].label) {
+        /* another library, or the menu's words in another language */
+        words = menu_node[MENU_NODE_PLAY].label;
         pt_library = catalog.pool;
         for (int i = 0; i < SW_FACES; i++) sw_slot[i].item = 0U, sw_slot[i].used = 0U;
         pt_about_of = sw.about_tried = ITEM_NONE;

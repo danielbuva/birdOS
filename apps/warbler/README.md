@@ -3,6 +3,8 @@
 birdOS as a classic music player: three stacked metal windows, green digits, a running title and
 a spectrum, with a small yellow warbler on them. Two parts, each usable without the other:
 
+It opens on your games as the list, and a window beside the player shows the chosen one's cover (Settings > Appearance > Home brings the places back). Covers are read one at a time, when no button waits.
+
 | Part | What |
 | --- | --- |
 | **Warbler**, this folder | The menu theme ([look](../../launcher/warbler/warbler.h)): player window on top, the shut equalizer's bar saying where you are, the menu's rows in the list window |
@@ -14,8 +16,8 @@ State: in the source, **on no unit**. Host runs only.
 
 Every button does what it does in the plain menu. The green digits are the time of day in the
 Clock app's zone. The running title is the lit row: its number, name, value and note, or what is
-queued. The slider shows how far down the list you are. A game's picture stands in a small window
-over the list. **The bars here are not sound:** they jump at a press and fall back.
+queued. The slider shows how far down the list you are. The chosen game's cover stands in a window
+of its own beside the player. **The bars here are not sound:** they jump at a press and fall back.
 
 ## The player
 
