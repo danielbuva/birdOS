@@ -19,25 +19,17 @@ import zlib
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
-# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
-LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
-LOADER_BYTES = 474_169
-# Every loader a card may hold: SHA-256 and length. Nothing here writes one.
-LOADERS = {LOADER: LOADER_BYTES,
-           # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
-           # (docs/FIRST_STAGE_RESULTS.md).
-           "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
-           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
-           # next-b, on A since 2026-12-24: bird-boot in U-Boot's place and U-Boot at
-           # sector 384 of the card (kernel/bird-boot/README.md).
-           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072,
-           # The one after it: the card session under the watchdog, kernels in
-           # two halves, U-Boot at sector 1024. Read for A, on no card yet.
-           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616,
-           # The locked part apart from START, on A since 2026-12-27.
-           "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008,
-           # The same, and a card that reports a damaged last command keeps its session.
-           "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41": 939_008}
+# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LOADER_LOCK.md).
+LOADER = "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41"
+LOADER_BYTES = 939_008
+# Every loader a card may hold: SHA-256 and length. Nothing here writes one. Since
+# build 26 KERNEL is two halves for two cores (held_core in tools/system/kernel.sh).
+# The loaders before these can't read it, so no such build may name them.
+LOADERS = {
+    LOADER: LOADER_BYTES,
+    # The one before it, which reads the same builds.
+    "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008,
+}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
