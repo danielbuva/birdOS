@@ -3,6 +3,7 @@
 
 usage: changed-steps.py BUILT [NOW]
        changed-steps.py --check NOW STEP=BUILT ...
+       changed-steps.py --one-core BUILT NOW
 
 No step after the base notices that a recipe changed since its output was made: the system
 step packs whatever is in the volume (docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
@@ -14,6 +15,9 @@ A container sees only what build.sh mounts, so other files can't matter to a ste
 mounted file the names in the recipes are followed, from script to patch to header, in both
 commits. A mounted file that no recipe names counts as read by every step that uses its mount. The system
 and sign steps always run, so files only they read are not listed.
+
+--one-core prints the emulator to build again if switches of that one, such as n64_corner=1, are
+all that changed for the emulators since BUILT, and nothing otherwise.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
@@ -44,10 +48,10 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh",
+    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"check-start-lists\.py",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
-    re.escape(STOCK)+r"(?:supervisor\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
+    re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
     r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))
 
 
@@ -211,6 +215,41 @@ def changed(built, now):
     return result
 
 
+def switched_core(old, new):
+    """The one emulator whose switches are the only difference between two cores.sh, or None."""
+    lines = [text.splitlines() for text in (old, new)]
+    if len(lines[0]) != len(lines[1]):
+        return None
+    switches = set()
+    for a, b in zip(*lines):
+        if a != b:
+            one, two = (re.fullmatch(r"(\w+)=[01]", x) for x in (a, b))
+            if not one or not two or one[1] != two[1]:
+                return None
+            switches.add(one[1])
+    cores, label, inside = set(), None, False
+    for line in lines[1]:
+        if re.match(r"\w+\(\)", line):
+            inside, label = line.startswith("cores_prepare_source()"), None
+        elif line == "}":
+            inside = False
+        elif found := re.match(r" {8}([\w|]+)\)", line):
+            label = found[1] if inside else None
+        if line.lstrip().startswith("#") or re.fullmatch(r"\w+=[01]", line):
+            continue
+        if any(re.search(rf"\b{name}\b", line) for name in switches):
+            named = re.search(r"\[\[ \$core = (\w+) \]\] && \(\(", line)
+            cores.add(named[1] if named else label)
+    core = cores.pop() if len(cores) == 1 else None
+    return core if core and "|" not in core else None
+
+
+def one_core(built, now):
+    if changed(built, now).get("cores") != [SYSTEM+"cores.sh"]:
+        return None
+    return switched_core(at(built).text(SYSTEM+"cores.sh"), at(now).text(SYSTEM+"cores.sh"))
+
+
 def main(args):
     if args[:1] == ["--check"] and len(args) > 2:
         stale = 0
@@ -220,6 +259,9 @@ def main(args):
                 print(f"{step} is out of date: {files[0]}" + (f" and {len(files)-1} more" if files[1:] else ""))
                 stale = 1
         return stale
+    if args[:1] == ["--one-core"] and len(args) == 3:
+        print(one_core(*args[1:]) or "")
+        return 0
     if len(args) not in (1, 2) or args[0].startswith("-"):
         sys.exit(__doc__.split("\n\n")[1])
     result = changed(args[0], args[1] if args[1:] else "HEAD")
