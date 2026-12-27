@@ -214,8 +214,8 @@ write_errors=1
 [ "$write_errors" = 0 ] || recipe_patch "$recipe/card-write-errors.patch" -p1 --fuzz=0
 # The data partition's map of free space is read when somebody writes, not when the card is opened:
 # docs/SD_CARD.md#the-map-of-free-space. The same switch stands in early.sh. Only with
-# write_errors: a write refused for want of the map is told from a worn card by that count. Off, not tried on a handheld.
-map_later=0
+# write_errors: a write refused for want of the map is told from a worn card by that count. On for build 25.
+map_later=1
 [ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
@@ -367,15 +367,14 @@ quiet_retry=1
 [ "$quiet_retry" = 0 ] || recipe_patch "$recipe/quiet-retry.patch" -p1 --fuzz=0
 # Drivers that missed the pin controller are tried again beside the other initcalls, on another
 # core, and not after them all while the boot core waits (docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
-retry_early=0
+retry_early=1
 [ "$retry_early" = 0 ] || recipe_patch "$recipe/retry-early.patch" -p1 --fuzz=0
 # Four longer reads of the power chip instead of 24 short ones, while the boot core waits for it
 # (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
-power_chip_blocks=0
+power_chip_blocks=1
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
-# Six pieces, on for build 23 after complete starts in the emulator, except files_later, which waits until
-# the others have run on a handheld (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
-# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
+# Six pieces, on for build 23 after complete starts in the emulator, files_later for build 25
+# (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
 # not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
 # A driver and a device without a string in common are told apart by one test. Four in ten names in
 # /sys are made 100 ms after /init has started, and bird-init waits for them. Atomics and device
@@ -383,7 +382,7 @@ power_chip_blocks=0
 nodes_beside=1
 start_names=1
 driver_bits=1
-files_later=0
+files_later=1
 a53_plain=1
 drop_unreached=1
 [ "$nodes_beside" = 0 ] || recipe_patch "$recipe/nodes-beside.patch" -p1 --fuzz=0
@@ -407,8 +406,8 @@ held_core=0
 # from memory can't try it.
 drivers_beside=1
 # The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
-# Off until A has run it; driver_async_probe= with this list tries it on any kernel.
-graphics_beside=0
+# On for build 25. driver_async_probe= with the list above goes back on any kernel.
+graphics_beside=1
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
@@ -623,11 +622,11 @@ if [ "$on_demand" = 1 ]; then
     scripts/diffconfig .config.before .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
         diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
 fi
-# Parts that nothing on this handheld can use: hardware the board doesn't have and doors no program opens. Off, see
-# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu. Before it goes on, a unit has to show that the picture stays for
+# Parts that nothing on this handheld can use: hardware the board doesn't have and doors no program opens. See
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu. On for build 25, whose first starts have to show that the picture stays for
 # some minutes and over standby: without the address translator's driver Linux may switch off that block's clock, and
 # the display's reads pass through the block.
-unused_parts_off=0
+unused_parts_off=1
 if [ "$unused_parts_off" = 1 ]; then
     cp .config .config.before
     scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-unused.config

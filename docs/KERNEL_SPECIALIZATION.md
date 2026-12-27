@@ -530,7 +530,7 @@ Owed: the complete guest, then eight starts each way from memory on A, a game's 
 ## Bytes before the menu
 
 Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
-2026-12-26, four switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` and `unused_parts_off` are off. Each needs the modules of its
+2026-12-26, four switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are on since build 23, `unused_parts_off` is **on for build 25, on no unit yet**, `on_demand` is off. Each needs the modules of its
 own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
 
 | Kernel | Packed bytes | Less | Card time (E) |
@@ -575,7 +575,7 @@ lists them, and hashes for programs, because the early check of a release asks t
 bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
 **`unused_parts_off`** ([list](../kernel/rocknix/trim/bird-unused.config), [every option it changes](../kernel/rocknix/trim/expected/unused-parts.txt)), written
-2026-12-26, off, for the build after 23. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
+2026-12-26, on for build 25. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
 4,022,223 bytes: **159,522 less, 6.7 ms (E)**, and 0.4 MB of RAM. No module goes. What each cut takes away, looked for in build 18's 9,374 system files, our own programs and the board's
 device tree:
 
