@@ -13,8 +13,15 @@ In scene 2 with all pictures drawn, software transform, bounding boxes
 and the command loop accounted for 13.0%, 7.2% and 7.0% of the emulation
 thread. Generated code was spread over thousands of sampled regions.
 This points to repeated work across draws and common block operations.
-The profile has a single sample run per condition, an overlay that
-inflated drawing costs and no trustworthy timing of short audio threads.
+The first profile had a single sample run per condition, an overlay
+that inflated drawing costs and no trustworthy timing of short audio
+threads.
+
+In scene 1 the [caller recording](COPIES.md#scene-1-on-the-handheld)
+attributes 7.35% of emulation samples to straight block transfers and
+1.85% to four returns in `DrawEngineGLES::Flush`. On the separate
+drawing thread, 19.88% returned into the driver. Its API and buffer
+type remain unconfirmed. The profile has no libc build ID.
 
 [Opt-in patches and paired measurements](EXPERIMENTS.md) show the work
 saved and the regressions. Each switch is independent and defaults off.
@@ -202,7 +209,8 @@ another and makes no claim that the control agrees with a PSP.
 * Batching texture insertions shifted far fewer bytes during uploads.
   The later [sparse queries](RANGES.md) cost 9.8% more instructions
   with batching alone and 1.9% more with both index changes. The
-  [copy trace](COPIES.md) cannot identify the handheld's libc hot spot.
+  [caller recording](COPIES.md) puts block transfers ahead of index
+  work for scene 1.
 * Skipping empty depth groups helped long diagonal strips but added
   9.6% to the instruction count on small or degenerate triangles.
   The [depth worker](DEPTH.md) runs independently. Saving work there
@@ -254,8 +262,8 @@ reporting percentiles.
 | Handheld question | Evidence needed |
 |---|---|
 | What required software transformation? | Reason per draw, vertex count, normal and lighting use, cycles per transformed vertex and per bounds scan. Check the compiler still emits lane operations. |
-| What made the copies? | Resolve the libc symbol and its callers on the board. Count bytes, index insertions, invalidation queries, palette changes and empty flushes. |
-| How often do the ARM64 changes apply? | Nearby and indirect exits, recompilations, helper calls, emitted bytes, branch misses and instruction-cache misses. Count five- to eight-weight vertices separately. |
+| How much work can the two threads avoid? | Count transfers by size, alignment, memory region and stride. Identify the driver API and buffer type at the sampled return. Measure upload bytes, map and unmap time, GPU stalls and any driver-side copies. |
+| How often do the ARM64 changes apply? | Count exits by distance, timeouts, shadow hits, recompilations, helper calls, emitted bytes, branch misses and instruction-cache misses. Count five- to eight-weight vertices separately. |
 | What affects other threads? | Thread CPU across the run, depth coverage and energy, plus audio buffer deadlines. Short wakeups can be missed by sampling. |
 
 ## Build the control
