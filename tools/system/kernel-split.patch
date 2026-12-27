@@ -315,7 +315,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,747 @@
+@@ -0,0 +1,750 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -326,8 +326,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * arrives. When all are there the card's driver may start. A second thread brings in what
 + * was checked. It unpacks each block in memory of its own with interrupts on, because the
 + * start often waits for an answer from every core, and has them off only to put it in place.
-+ * The first blocks hold what a start runs next, in that order, and they go before
-+ * everything else. The others wait until a core has nothing else to do.
++ * The first blocks hold what a start runs next, in that order. That thread only gets
++ * a core that has nothing else to do, and in a start one of them always has.
 + * The blocks are packed against the functions in front that Linux never patches, so what
 + * those have in common with late code isn't sent twice. The later ones are also packed against
 + * what the first ones brought. So the first ones stand on their own, and the others need those.
@@ -961,7 +961,6 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +/* Who needs a block before its turn unpacks it, and that core has better things to do. */
 +static int bird_late_fill(void *unused)
 +{
-+	static const struct sched_param none;
 +	unsigned int i;
 +
 +	/* The card is still at the archive. */
@@ -969,8 +968,6 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	test_fill();
 +	/* Looked up once a turn: a core in missing code may finish the last one at any time. */
 +	while ((i = find_first_zero_bit(done, table.blocks)) < table.blocks) {
-+		if (i >= soon && current->policy != SCHED_IDLE)
-+			sched_setscheduler_nocheck(current, SCHED_IDLE, &none);
 +		if (i < smp_load_acquire(&checked_blocks))
 +			bird_late_next(i);
 +		else
@@ -1043,6 +1040,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static int __init bird_late_begin(void)
 +{
++	static const struct sched_param none __initconst;
 +	static struct cpumask others __initdata;
 +	struct task_struct *task[2];
 +	int i;
@@ -1053,8 +1051,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	task[1] = kthread_create(bird_late_fill, NULL, "bird-late-fill");
 +	if (IS_ERR(task[0]) || IS_ERR(task[1]))
 +		panic("bird-late: no thread");
++	sched_set_fifo_low(task[0]);
++	/*
++	 * This one has 100 ms of work, and other threads have some that only this core may do. With a real-time
++	 * priority it held up the first of them, and with it the whole start, until its first blocks were in place: 26 ms on C.
++	 */
++	sched_setscheduler_nocheck(task[1], SCHED_IDLE, &none);
 +	for (i = 0; i < 2; i++) {
-+		sched_set_fifo_low(task[i]);
 +		/* Core 0 has the start's own work and the devices' interrupts. */
 +		if (cpumask_andnot(&others, cpu_online_mask, cpumask_of(0)))
 +			kthread_bind_mask(task[i], &others);
