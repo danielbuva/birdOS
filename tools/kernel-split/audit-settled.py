@@ -4,6 +4,7 @@
 
 Checks the linked records, not merely the order.py input object classification.
 No runtime or mapping changes; an empty, missing or malformed table fails.
+Nothing may be patched in bird_fixed either: Linux unpacks the late code with what stands there.
 """
 import argparse
 import struct
@@ -50,6 +51,9 @@ def audit(path):
         low, high = syms["bird_late"], syms["bird_late_end"]
         if low >= high or (low | high) & 4095:
             raise ValueError("late range must be nonempty and page-aligned")
+        fixed, fixed_end = syms["bird_fixed"], syms["bird_fixed_end"]
+        if fixed >= fixed_end or (fixed | fixed_end) & 3 or overlap(fixed, fixed_end - fixed, low, high):
+            raise ValueError("the fixed range must be nonempty and in front")
 
         def read(a, b):
             for section in elf.iter_sections():
@@ -64,6 +68,10 @@ def audit(path):
             if syms[start] >= syms[end] or overlap(syms[start], syms[end] - syms[start], low, high):
                 raise ValueError(f"entry code is late or empty: {start}")
         print("entry code: in front")
+        # What brings the late code in can't wait for itself.
+        own = [name for name, at in syms.items() if name.startswith("bird_late_") and name != "bird_late_end" and low <= at < high]
+        if own:
+            raise ValueError(f"late code of bird-late.c itself: {', '.join(own)}")
 
         tables = [("alternatives", "__alt_instructions", "__alt_instructions_end"),
                   ("switches", "__start___jump_table", "__stop___jump_table")]
@@ -88,6 +96,8 @@ def audit(path):
                 if overlap(target, size, low, high):
                     hits[group] += 1
                     print(f"LATE {group}: {target:#x} +{size}")
+                if overlap(target, size, fixed, fixed_end):
+                    raise ValueError(f"{group}: {target:#x} +{size} is patched in the fixed range")
         for group in totals:
             print(f"{group}: {hits[group]} late / {totals[group]} total")
         if not all(totals.values()) or any(hits.values()):

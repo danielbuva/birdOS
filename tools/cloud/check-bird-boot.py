@@ -290,7 +290,7 @@ def late_code(linked, late, work):
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
-    front, both = split['split'](Path(linked), archive)
+    front, late_part = split['split'](Path(linked))
     two = os.environ.get('BROTLI_TGZ')
     if two:
         (work / 'front').write_bytes(front)
@@ -298,7 +298,8 @@ def late_code(linked, late, work):
         kernel = (work / 'front-two').read_bytes()
     else:
         kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
-    first = len(archive) + -len(archive) % 4096
+    both = split['join'](archive, split['named'](kernel, late_part))
+    first = len(both) - len(late_part)
 
     def files(words='', data=both):
         return {'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode()), 'KERNEL': kernel,
