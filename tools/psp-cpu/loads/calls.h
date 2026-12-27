@@ -27,6 +27,17 @@ ALL(GEN)
 #define PTR(r,c) fn##r##c,
 static unsigned (*const targets[])(unsigned) = { ALL(PTR) };
 
+#ifdef LATE_CALLS
+// Compile a second indirect call site after translating the first 6,144
+// functions. It has the same target order as the last quarter of SPREAD.
+static __attribute__((noinline)) unsigned last_quarter(unsigned epoch, unsigned x) {
+    enum { mask = sizeof(targets) / sizeof(targets[0]) - 1 };
+    for (unsigned i = 6144; i < 8192; ++i)
+        x = targets[(i * (2*epoch + 17) + epoch) & mask](x);
+    return x;
+}
+#endif
+
 static unsigned step(unsigned frame) {
     enum { mask = sizeof(targets) / sizeof(targets[0]) - 1 };
 #ifdef RECOMPILE
@@ -42,6 +53,10 @@ static unsigned step(unsigned frame) {
     // with 8192. Change the permutation after each complete traversal.
     const unsigned epoch = frame >> 2;
     const unsigned first = (frame & 3) * 2048;
+#ifdef LATE_CALLS
+    if (first == 6144)
+        return last_quarter(epoch, x);
+#endif
     for (unsigned i = first; i < first + 2048; i++)
         x = targets[(i * (2*epoch + 17) + epoch) & mask](x);
 #else

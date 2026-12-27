@@ -69,14 +69,16 @@ class Readers(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "flow.csv"
             raw = ",".join(PATHS + WORDS) + "\n" + "".join(
-                f"{i},12,4,3,1,2,0,1,3,1,2,2,1,1,2," + ",".join(["0"] * 63) + "\n" for i in FRAMES)
+                f"{i},12,4,3,1,2,0,1,3,1,2,2,1,1,0,1,2," + ",".join(["0"] * 63) + "\n" for i in FRAMES)
             path.write_text(raw)
             rows = read_flow(path)
             self.assertEqual(flow_summary(rows, INTERVALS[1])["middle"], 30)
+            self.assertEqual(flow_summary(rows, INTERVALS[1])["c16_stub"], 15)
             self.assertEqual(flow_summary(rows, INTERVALS[0])["load0"], 2)
             for change in (raw.replace("12,4", "8,4"), raw.replace("3,1,2,0", "3,1,3,0"),
                            raw.replace("3,1,2,2", "3,2,2,2"), raw.replace("12,4", "12,2"),
-                           raw.replace("2,1,1,2", "2,1,1,5"), raw + raw.splitlines()[1] + "\n"):
+                           raw.replace("2,1,1,0,1,2", "2,1,1,0,1,5"),
+                           raw.replace("2,1,1,0,1,2", "2,1,1,1,1,2"), raw + raw.splitlines()[1] + "\n"):
                 path.write_text(change)
                 with self.assertRaises(ValueError):
                     read_flow(path)

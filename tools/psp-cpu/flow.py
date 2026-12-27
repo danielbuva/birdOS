@@ -9,7 +9,8 @@ from report import INTERVALS, collect, totals
 from run import CHOICES, CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
 
 
-PATHS = "picture insns b checked near middle far br16 t25 t25_jump t25_next c16 c16_jump c16_next".split()
+PATHS = ("picture insns b checked near middle far br16 t25 t25_jump t25_next "
+         "c16 c16_jump c16_next c16_fixed c16_stub").split()
 WORDS = [f"{direction}{i}" for direction in ("load", "store") for i in range(32)]
 
 
@@ -26,6 +27,8 @@ def read(path):
                     "invalid link reach counts")
             for key in ("t25", "c16"):
                 require(r[key + "_jump"] + r[key + "_next"] <= r[key], "inconsistent branch outcomes")
+            require(r["c16_fixed"] + r["c16_stub"] <= r["c16_jump"] and r["c16_stub"] <= r["b"],
+                    "invalid CBZ destinations")
             branches = r["b"] + r["t25"] + r["c16"] + r["br16"]
             require(sum(r[k] for k in WORDS) <= 2 * (r["insns"] - branches), "impossible register traffic")
             rows.append(r)
@@ -68,10 +71,11 @@ def main():
             lines.append(f'| {name} | {label} | {t["insns"]:,} | {delta:+,} | '
                          f'{t["near"]:,} / {t["middle"]:,} / {t["far"]:,} | '
                          f'{t["t25_jump"]:,} / {t["t25_next"]:,} | '
-                         f'{t["c16_jump"]:,} / {t["c16_next"]:,} | {t["br16"]:,} | {regs} |')
+                         f'{t["c16_jump"]:,} / {t["c16_next"]:,} | '
+                         f'{t["c16_fixed"]:,} / {t["c16_stub"]:,} | {t["br16"]:,} | {regs} |')
     print("| Load | Pictures | Blocks | Repeat difference | Linked B by reach | W25 jump / next | "
-          "W16 jump / next | BR X16 | Top three GPR words read/written |")
-    print("|---|---|---:|---:|---:|---:|---:|---:|---|")
+          "W16 jump / next | CBZ fixed / stub | BR X16 | Top three GPR words read/written |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---|")
     print("\n".join(lines))
 
 

@@ -481,3 +481,39 @@ warmed interval alone. The time samples are variable, including a
 worse maximum after startup for 1,024 targets. Measure branch misses,
 cycles and instruction-cache refills on the A53 before drawing a
 performance conclusion.
+
+## Reach of the indirect lookup
+
+A large code cache can put some block entries far away while a
+single hot function pointer call stays near the dispatcher. To test
+a late call site, build `"$lab/loads/build.sh" late --late`, run
+`--loads late --only calls` on the software renderer and feed that
+control to `flow.py`. Rebuild `flow.so` with `profile/build.sh`
+for the extra columns. Both this and `--spread` visit the same
+8,192 targets in the same order. Only the new variant first enters
+a second, non-inlined call loop on picture 4, after 6,144 targets.
+
+The counter follows the executed successor of CBZ W16. `c16_fixed`
+counts a jump into the fixed-code interval. `c16_stub` counts a jump
+12 bytes forward to one B whose destination is in that interval.
+Both are subsets of W16 taken, which also includes CBNZ. The
+control tests for a hit with CBNZ, so neither CBZ path is expected.
+Replaying the blocks agreed with the independent instruction count
+on each picture.
+
+| Input | Pictures | Block instructions | With fixed code | Compiler | W16 taken | CBZ fixed | CBZ via B | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | 1 | 242,655 | 443,070 | 97,544,576 | 2,074 | 0 | 0 | 880.54 / 953.55 (#1) |
+| Original | 2–16 | 3,665,227 | 5,146,900 | 287,240,269 | 55,902 | 0 | 0 | 260.08 / 982.02 (#2) |
+| Original | 4 | 242,673 | 441,367 | 96,631,874 | 2,089 | 0 | 0 | 895.16 / 963.96 (#4) |
+| Original | 5–16 | 2,937,053 | 3,822,515 | 0 | 49,636 | 0 | 0 | 101.57 / 324.11 (#6) |
+| Late | 1 | 244,702 | 445,088 | 97,568,810 | 2,073 | 0 | 0 | 541.59 / 791.92 (#1) |
+| Late | 2–16 | 3,663,078 | 5,144,957 | 287,359,592 | 55,904 | 0 | 0 | 128.55 / 708.36 (#2) |
+| Late | 4 | 236,578 | 435,497 | 96,740,478 | 2,087 | 0 | 0 | 376.24 / 384.66 (#4) |
+| Late | 5–16 | 2,936,961 | 3,822,397 | 0 | 49,641 | 0 | 0 | 50.82 / 162.72 (#8) |
+
+The old control has one call site for this traversal. The new one
+has two. Tests across the two inputs change the guest program. Only
+compare emulator switches within one input. The late-call control
+also passed all 160 checks with the external reader, which caught
+ten individual faults.

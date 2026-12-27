@@ -15,14 +15,15 @@ if [[ $# == 2 && ($2 == --transfer || $2 == --upload || $2 == --queued) ]]; then
     make TARGET="$load" MODE="${load^^}" "$load.elf"
     exit 0
 fi
-if [[ $# == 2 && ($2 == --wide || $2 == --recompile || $2 == --spread) ]]; then
+if [[ $# == 2 && ($2 == --wide || $2 == --recompile || $2 == --spread || $2 == --late) ]]; then
     # Alternative calls.elf inputs. Always keep each in a new directory.
     mkdir "$1"
     cd "$1"
     cp "$here"/{Makefile,probe.h,calls.h} .
     {
         echo '#define WIDE_CALLS 1'
-        if [[ $2 == --spread ]]; then echo '#define SPREAD_CALLS 1'; fi
+        if [[ $2 == --spread || $2 == --late ]]; then echo '#define SPREAD_CALLS 1'; fi
+        if [[ $2 == --late ]]; then echo '#define LATE_CALLS 1'; fi
         if [[ $2 == --recompile ]]; then echo '#define RECOMPILE 1'; fi
         cat "$here/load.c"
     } >calls.c
@@ -33,7 +34,7 @@ import re
 import subprocess
 import sys
 symbols = subprocess.check_output(["psp-nm", "calls.elf"], text=True)
-count = 8192 if sys.argv[1] == "--spread" else 1024
+count = 8192 if sys.argv[1] in ("--spread", "--late") else 1024
 functions = {int(n, 16): int(a, 16) for a, n in
              re.findall(r"^([0-9a-f]+) t fn([0-9a-f]{3,4})$", symbols, re.M)}
 if functions.keys() != set(range(count)) or len(set(functions.values())) != count:
@@ -48,7 +49,7 @@ PY
     exit 0
 fi
 if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm|--transfer|--upload|--queued]" >&2
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--late|--pcm|--transfer|--upload|--queued]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"

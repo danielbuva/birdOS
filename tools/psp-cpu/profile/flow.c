@@ -20,6 +20,7 @@ enum { Direct, Time, Hit, Indirect, Other };
 struct Block {
     uint64_t pc, last, target, entry;
     unsigned kind, length, words;
+    unsigned cbz16, to_fixed;
     struct Block *next;
     uint8_t regs[];
 };
@@ -29,6 +30,7 @@ static const struct Block *previous;
 struct Stats {
     uint64_t insns, jumps, checks, near, middle, far, returns;
     uint64_t time[3], hit[3];
+    uint64_t fixed, stub;
     uint64_t words[64];
 };
 static struct Stats stats[Frames];
@@ -86,9 +88,15 @@ static void visit(unsigned cpu, void *data) {
     }
     if ((p->kind == Time || p->kind == Hit) && p->target != p->last + 4) {
         uint64_t *outcomes = p->kind == Time ? s->time : s->hit;
-        if (b->pc == p->target)
+        if (b->pc == p->target) {
             ++outcomes[1];
-        else if (b->pc == p->last + 4)
+            // CBZ W16 directly into fixed code, or over ADD and BR
+            // into a single B to fixed code. Count executed edges only.
+            if (p->cbz16 && !b->length)
+                ++s->fixed;
+            if (p->cbz16 && b->pc == p->last + 12 && b->length == 1 && b->to_fixed)
+                ++s->stub;
+        } else if (b->pc == p->last + 4)
             ++outcomes[2];
     }
 }
@@ -142,12 +150,14 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
     if ((op & 0xfc000000) == 0x14000000) {
         b->kind = Direct;
         b->target = dest(b->last, op, 26);
+        b->to_fixed = b->target >= ranges[r].fixed && b->target < ranges[r].start;
     } else if ((op & 0xfef8001f) == 0x36f80019) {  // TBZ/TBNZ W25, #31
         b->kind = Time;
         b->target = dest(b->last, op >> 5, 14);
     } else if ((op & 0xfe00001f) == 0x34000010) {  // CBZ/CBNZ W16
         b->kind = Hit;
         b->target = dest(b->last, op >> 5, 19);
+        b->cbz16 = (op & (1u << 24)) == 0;
     } else if (op == 0xd61f0200) {  // BR X16
         b->kind = Indirect;
     }
@@ -159,7 +169,7 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
 static void finish(qemu_plugin_id_t id, void *unused) {
     if (frame || pictures != Frames)
         abort();
-    fprintf(out, "picture,insns,b,checked,near,middle,far,br16,t25,t25_jump,t25_next,c16,c16_jump,c16_next");
+    fprintf(out, "picture,insns,b,checked,near,middle,far,br16,t25,t25_jump,t25_next,c16,c16_jump,c16_next,c16_fixed,c16_stub");
     for (unsigned j = 0; j < 64; ++j)
         fprintf(out, ",%s%u", j < 32 ? "load" : "store", j % 32);
     for (unsigned i = 0; i < Frames; ++i) {
@@ -170,6 +180,7 @@ static void finish(qemu_plugin_id_t id, void *unused) {
             fprintf(out, ",%" PRIu64, s->time[j]);
         for (unsigned j = 0; j < 3; ++j)
             fprintf(out, ",%" PRIu64, s->hit[j]);
+        fprintf(out, ",%" PRIu64 ",%" PRIu64, s->fixed, s->stub);
         for (unsigned j = 0; j < 64; ++j)
             fprintf(out, ",%" PRIu64, s->words[j]);
     }
