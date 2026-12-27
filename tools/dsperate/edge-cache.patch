@@ -1,0 +1,111 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 9d6a3cb..b9f1366 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -743,7 +743,18 @@ void Renderer3D::setup_left_edge(Edge& e, s32 y) const {
+   }
+   const Vertex &a = gx_->vertex(p.vtx[e.cur_vl]), &b = gx_->vertex(p.vtx[e.next_vl]);
+   e.xl = e.left.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vl], p.w[e.next_vl], y, p.wbuffer);
++#ifdef DS_NO_EDGE_CACHE
+   refresh_edge_state(e);
++#else
++  e.vcl = &a; e.vnl = &b;
++  e.wcl = p.w[e.cur_vl]; e.wnl = p.w[e.next_vl];
++  e.zcl = p.z[e.cur_vl]; e.znl = p.z[e.next_vl];
++  e.l_incr0 = e.left.increment == 0;
++  e.lxm = e.left.xmajor;
++  e.px_l = !e.left.negative && e.lxm;
++  e.nx_l = !e.px_l;
++  e.lneg_xm = e.left.negative && e.lxm;
++#endif
+ }
+
+ void Renderer3D::setup_right_edge(Edge& e, s32 y) const {
+@@ -755,7 +766,17 @@ void Renderer3D::setup_right_edge(Edge& e, s32 y) const {
+   }
+   const Vertex &a = gx_->vertex(p.vtx[e.cur_vr]), &b = gx_->vertex(p.vtx[e.next_vr]);
+   e.xr = e.right.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vr], p.w[e.next_vr], y, p.wbuffer);
++#ifdef DS_NO_EDGE_CACHE
+   refresh_edge_state(e);
++#else
++  e.vcr = &a; e.vnr = &b;
++  e.wcr = p.w[e.cur_vr]; e.wnr = p.w[e.next_vr];
++  e.zcr = p.z[e.cur_vr]; e.znr = p.z[e.next_vr];
++  e.r_incr0 = e.right.increment == 0;
++  e.rxm = e.right.xmajor;
++  e.px_r = !e.right.negative && e.rxm;
++  e.nx_r = !e.px_r;
++#endif
+ }
+
+ // Reset a polygon's edge cursors to its top line (as setup_polygon leaves
+@@ -786,6 +807,9 @@ void Renderer3D::rewind_edge(Edge& e) {
+   } else {
+     setup_left_edge(e, p.ytop);
+     setup_right_edge(e, p.ytop);
++#ifndef DS_NO_EDGE_CACHE
++    return;
++#endif
+   }
+   refresh_edge_state(e);
+ }
+@@ -820,6 +844,9 @@ void Renderer3D::init_edges(Edge& e, const Polygon& p) {
+   } else {
+     setup_left_edge(e, p.ytop);
+     setup_right_edge(e, p.ytop);
++#ifndef DS_NO_EDGE_CACHE
++    return;
++#endif
+   }
+   refresh_edge_state(e);
+ }
+@@ -1943,7 +1970,15 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+     // Everything below that is not a function of y comes out of the Edge; only
+     // the bottom-line test and the edge_params (which walk dx) are per scanline.
+     const bool ybot_line = y == ybot1;
++#ifdef DS_NO_EDGE_CACHE
+     const bool bottom_fill = ybot_line && e.next_sx_differ;
++    const bool same_incr = e.same_incr;
++#else
++    // Only these two predicates need both sides. Compute them at the
++    // consumer so starting one side never reads an unfinished other side.
++    const bool bottom_fill = !always_fill && ybot_line && e.vnl->sx != e.vnr->sx;
++    const bool same_incr = e.left.increment == e.right.increment;
++#endif
+     if (xstart > xend) {
+       // Swapped edges: hardware walks them backwards, breaking X-major edge lengths/AA in a specific way.
+       astart = 1;
+@@ -1963,7 +1998,7 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+       if (always_fill) { l_fill = r_fill = true; }
+       else {
+         l_fill = e.nx_l || (bottom_fill && e.lxm) ||
+-                 (e.same_incr && (xstart + l_len == xend + 1));
++                 (same_incr && (xstart + l_len == xend + 1));
+         r_fill = e.px_r || e.r_incr0 || (bottom_fill && e.rxm);
+       }
+     }
+@@ -2082,7 +2117,15 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+     // Everything below that is not a function of y comes out of the Edge; only
+     // the bottom-line test and the edge_params (which walk dx) are per scanline.
+     const bool ybot_line = y == ybot1;
++#ifdef DS_NO_EDGE_CACHE
+     const bool bottom_fill = ybot_line && e.next_sx_differ;
++    const bool same_incr = e.same_incr;
++#else
++    // Only these two predicates need both sides. Compute them at the
++    // consumer so starting one side never reads an unfinished other side.
++    const bool bottom_fill = !always_fill && ybot_line && e.vnl->sx != e.vnr->sx;
++    const bool same_incr = e.left.increment == e.right.increment;
++#endif
+     if (xstart > xend) {
+       vlcur = e.vcr; vlnext = e.vnr;
+       vrcur = e.vcl; vrnext = e.vnl;
+@@ -2104,7 +2147,7 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+       if (always_fill) { l_fill = r_fill = true; }
+       else {
+         l_fill = e.nx_l || (bottom_fill && e.lxm) ||
+-                 (e.same_incr && (xstart + l_len == xend + 1));
++                 (same_incr && (xstart + l_len == xend + 1));
+         r_fill = e.px_r || e.r_incr0 || (bottom_fill && e.rxm);
+       }
+     }

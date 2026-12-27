@@ -45,3 +45,22 @@ Rebuild with the listed C++ definition to disable a change. Compare
 like builds. Code sizes are particularly sensitive to inlining and
 alignment. The memory notes distinguish storage per renderer or thread
 from instructions and read-only data.
+
+### Software raster
+
+Counts below are **mean cycles per picture** for the same three pictures
+(2, 3 and 4, measured separately). Fwd draws the same eight bins on a
+single renderer. The previous row is the before count for each change.
+Δ text is the change in bytes from GNU size on the linked AArch64
+`raster_cost`, including read-only data. It varies with link order.
+Mutable memory is additional to that figure.
+
+| Through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| state-arrays | 16,503,298 | 7,380,741 | 17,025,583 | 7,458,742 | — | — |
+| edge-cache | 16,289,167 | 7,288,195 | 16,769,366 | 7,403,154 | +2,280 | 0 |
+
+* `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
+  edge crosses a vertex. Otherwise only the changed edge reloads its
+  endpoints. The two tests needing both edges run in the fill decision.
+  A flat polygon still initializes both dummy edges together.
