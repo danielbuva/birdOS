@@ -112,6 +112,39 @@ The slowest host CPU sample got worse. Both builds made 256 texture
 applications per picture. The separately counted hash work was unchanged
 at 667,904 / 10,018,560 instructions.
 
+## Generated skinning decoder
+
+[`--bones`](patches/bones.patch) uses the end pointer left by the
+post-indexed stores of matrices five to eight. A single SUB rewinds a
+copy at each vertex. X9 is private to this generated leaf, while W4 can
+be overwritten by packed color conversion. The first four matrices
+remain in vector registers. The matrix instructions and order of
+operations are unchanged.
+
+The [direct decoder comparison](profile/compare-decode.sh) found all
+707,904 bytes identical and caught the bit flip at byte 17. Each cell
+below sums **nine generated functions** at the stated weight count.
+It includes call overhead and excludes compilation. These rows are
+standalone tests, independent of the picture counters.
+
+| Weights | Single vertex off | Single vertex on | 257 vertices off | 257 vertices on | Memory operations for 257, both |
+|---|---:|---:|---:|---:|---:|
+| 1 | 675 | 675 | 79,011 | 79,011 | 20,961 |
+| 2 | 783 | 783 | 88,335 | 88,335 | 20,970 |
+| 3 | 891 | 891 | 97,659 | 97,659 | 20,979 |
+| 4 | 999 | 999 | 106,983 | 106,983 | 20,988 |
+| 5 | 1,158 | 1,149 | 129,414 | 127,101 | 25,632 |
+| 6 | 1,311 | 1,302 | 141,087 | 138,774 | 27,963 |
+| 7 | 1,425 | 1,416 | 151,953 | 149,640 | 29,523 |
+| 8 | 1,542 | 1,533 | 163,590 | 161,277 | 31,854 |
+
+The first attempt copied the pointer before the stores. For five
+weights the extra setup instruction crossed a 16-byte alignment boundary
+before the loop. The nine singletons cost 1,185 instructions. Reusing
+the end pointer removed that regression. The saving of one instruction
+per vertex for five to eight weights depends on the address sequence
+emitted in this build. The software renderer performs its own skinning.
+
 ## Separate depth thread
 
 [`--depth`](DEPTH.md) tries skipping empty prefixes only on the existing
