@@ -172,7 +172,7 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost` and, with a name after it, `unknown-folder` and
+  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost`, `battery-low` (from `bird-powerstate`) and, with a name after it, `unknown-folder` and
   `saves-copied`; a new one is a word in
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.

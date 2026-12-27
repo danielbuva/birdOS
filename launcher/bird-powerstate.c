@@ -45,8 +45,9 @@ typedef signed long s64;
 #define NETLINK_KOBJECT_UEVENT 15
 #define CLOCK_BOOTTIME 7
 
-/* The power light is green, and red at or below this charge, unless the
- * menu's POWER LIGHT row turned it off. */
+/* The power light is green, and red at or below this charge. The menu's POWER
+ * LIGHT row turns off the green and BATTERY LIGHT the red. A message says
+ * the battery is low either way, once until the cable comes. */
 #define LOW_PERCENT 35
 #define CAPACITY_SECONDS 40
 
@@ -76,6 +77,10 @@ typedef signed long s64;
 #define RATE_PATH BATTERY_STATE "/battery-rate"
 #define RATE_NEW BATTERY_STATE "/battery-rate.new"
 #define SLEPT_PATH "/run/bird/slept"
+/* Who shows the game, and the menu's waiting notice. */
+#define OSD_TARGET "/run/bird/osd-target"
+#define NOTICE_PATH "/run/bird/menu-notice"
+#define NOTICE_NEW "/run/bird/menu-notice.battery"
 
 struct timespec {
     s64 sec;
@@ -105,7 +110,8 @@ static int timer_fd = -1;
 static int discharging = -1;
 static int capacity = -1;
 static int low_state;
-static int lights_off;
+static int green_off, red_off;
+static int low_said;
 
 static long syscall6(long number, long a0, long a1, long a2,
                      long a3, long a4, long a5) {
@@ -337,10 +343,10 @@ static int low_percent(void) {
     return value >= 1 && value <= 99 ? value : LOW_PERCENT;
 }
 
-/* The menu's POWER LIGHT row: the word off, or no file. */
-static int light_turned_off(void) {
+/* A light's row: the word off turns it off. */
+static int light_turned_off(const char *path) {
     char value[8];
-    long count = read_text(POWER_LIGHT_PATH, value, sizeof(value));
+    long count = read_text(path, value, sizeof(value));
     return count > 0 && string_equal_bounded(value, (u64)count, "off");
 }
 
@@ -353,9 +359,11 @@ static void write_led(const char *path, int value) {
  * next check after the wake corrects them. */
 static void show_light(void) {
     if (path_exists(STANDBY_STATE)) return;
-    write_led(GREEN_LED, !lights_off && !low_state);
-    write_led(RED_LED, !lights_off && low_state);
+    int red = low_state && !red_off;
+    write_led(GREEN_LED, !green_off && !red);
+    write_led(RED_LED, red);
 }
+
 
 static void log_power_state(const char *reason) {
     log_text(reason);
@@ -385,6 +393,57 @@ static void replace_file(const char *temp, const char *path, const char *text) {
     sys_close((int)fd);
     if (written == (long)length)
         syscall6(38 /* renameat */, AT_FDCWD, (long)temp, AT_FDCWD, (long)path, 0, 0);
+}
+
+/* RetroArch shows the words over its game, as for the screen limits. */
+static void say_in_retroarch(void) {
+    static const char words[] = "SHOW_MSG Battery low. Plug in.\n";
+    static const struct { u16 family; unsigned char port[2], address[4], zero[8]; } to =
+        {2 /* AF_INET */, {55355 >> 8, 55355 & 255}, {127, 0, 0, 1}, {0}};
+    long fd = sys_socket(2, SOCK_DGRAM, 0);
+    if (fd < 0) return;
+    syscall6(206 /* sendto */, fd, (long)words, sizeof(words) - 1, 0, (long)&to, sizeof(to));
+    sys_close((int)fd);
+}
+
+/* One datagram to an abstract name: a zero, then its bytes without an end.
+ * 0 when nobody has that name. */
+static int say_to(const char *name, const char *words) {
+    struct { u16 family; char path[24]; } to = {1 /* AF_UNIX */, {0}};
+    u64 length = string_length(name);
+    for (u64 i = 0; i < length; i++) to.path[i + 1] = name[i];
+    long fd = sys_socket(1, SOCK_DGRAM | O_NONBLOCK, 0);
+    if (fd < 0) return 0;
+    long sent = syscall6(206 /* sendto */, fd, (long)words, (long)string_length(words), 0,
+                         (long)&to, (long)(sizeof(to.family) + 1 + length));
+    sys_close((int)fd);
+    return sent > 0;
+}
+
+/* To whoever has the screen, as for the volume bar (bird-fixed-controls):
+ * RetroArch, the kiosk that shows DS, PSP and ports, or else the menu. The
+ * menu's toast waits in its file if the menu isn't on the screen
+ * (bird-notice.h; "warning" is not pushed out by a notice). */
+static void say_low(void) {
+    char target[12];
+    long n = read_text(OSD_TARGET, target, sizeof(target));
+    if (n > 0 && string_equal_bounded(target, (u64)n, "retroarch")) {
+        say_in_retroarch();
+        return;
+    }
+    if (n > 0 && string_equal_bounded(target, (u64)n, "kiosk") &&
+        say_to("bird-kiosk-osd", "WARN BATTERY LOW. PLUG IN.\n"))
+        return;
+    replace_file(NOTICE_NEW, NOTICE_PATH, "warning 5000 battery-low\n");
+    say_to("bird-menu-level", "Notice");
+}
+
+/* Not while asleep: it is said at the first look after the wake. */
+static void tell_low(void) {
+    if (!discharging) low_said = 0;
+    if (discharging != 1 || !low_state || low_said || path_exists(STANDBY_STATE)) return;
+    low_said = 1;
+    say_low();
 }
 
 static char *put_number(char *end, unsigned value) {
@@ -512,17 +571,6 @@ static struct battery_empty battery_empty;
 static const char *const empty_argv[] = {"/flash/bird/bird-suspend.sh", "power", "empty", 0};
 static const char *const empty_envp[] = {"PATH=/usr/bin:/bin", 0};
 
-/* RetroArch shows the words over its game, as for the screen limits. */
-static void warn_empty(void) {
-    static const char words[] = "SHOW_MSG Battery low. Plug in.\n";
-    static const struct { u16 family; unsigned char port[2], address[4], zero[8]; } to =
-        {2 /* AF_INET */, {55355 >> 8, 55355 & 255}, {127, 0, 0, 1}, {0}};
-    long fd = sys_socket(2, SOCK_DGRAM, 0);
-    if (fd < 0) return;
-    syscall6(206 /* sendto */, fd, (long)words, sizeof(words) - 1, 0, (long)&to, sizeof(to));
-    sys_close((int)fd);
-}
-
 static void say_empty(void) {
     /* The file first: bird-standby removes it when it does not switch off. */
     long fd = sys_open(EMPTY_ASKED, O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
@@ -564,7 +612,7 @@ static void look_for_empty(void) {
     end_guard();
     switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
     case EMPTY_WARN:
-        if (!path_exists(STANDBY_STATE)) warn_empty();
+        if (!path_exists(STANDBY_STATE)) say_in_retroarch();
         break;
     case EMPTY_NOW: say_empty(); break;
     default: break;
@@ -587,8 +635,10 @@ static void refresh_power_state(int log_mode) {
      * a gauge that wavers at the limit doesn't switch the light. An
      * unreadable gauge leaves it as it was. */
     if (capacity >= 0) low_state = capacity <= limit + low_state;
-    lights_off = light_turned_off();
+    green_off = light_turned_off(POWER_LIGHT_PATH);
+    red_off = light_turned_off(LOW_LIGHT_PATH); /* the level is then the default */
     show_light();
+    tell_low();
     refresh_time_left();
     look_for_empty();
 
