@@ -68,6 +68,17 @@ cd "$repo"
 git fetch -q origin main
 git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
 commit=$(git rev-parse HEAD)
+# The builds that prebuild.sh makes while the Mac is quiet end as soon as a release is
+# built here. What they finished is kept.
+if [[ -z ${BIRD_PREBUILD:-} ]]; then
+    early=$(git rev-parse --git-common-dir)/bird-prebuild
+    while [[ -d $early ]] && kill -0 "$(cat "$early/pid" 2>/dev/null)" 2>/dev/null; do
+        : >"$early/stop"
+        ids=$(docker ps -q --filter label=bird.prebuild)
+        [[ -z $ids ]] || docker kill $ids >/dev/null 2>&1 || true
+        sleep 1
+    done
+fi
 if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
@@ -151,11 +162,12 @@ cores_volume() {
     docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
 }
 cores() {
-    local base wanted plan name kept=0 names=() gone=() prove=() ok=1
+    local base wanted plan name total kept=0 names=() gone=() prove=() ok=1
     base=$(echo | cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
     # A volume whose base has no record: nothing says what its emulators are.
     if [[ -z $base ]]; then clear cores cores; run cores; return; fi
     wanted=$(python3 -B "$here/changed-steps.py" --core-keys "$commit" "$base")
+    total=$(grep -c . <<<"$wanted")
     plan=$(cores_volume :ro 'shopt -s nullglob
         ours=" "
         while read -r name key; do
@@ -182,6 +194,13 @@ cores() {
         esac
     done <<<"$plan"
     echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
+    # BIRD_CORES_MAX builds no more than that many of them, and leaves the rest as it is.
+    if [[ -n ${BIRD_CORES_MAX:-} && ${#names[@]} -gt 0 ]]; then
+        [[ ${#names[@]} -le $BIRD_CORES_MAX ]] || partial=1
+        names=("${names[@]:0:$BIRD_CORES_MAX}")
+        gone=()
+        for name in "${names[@]}"; do gone+=("cores/core-${name//_/-}"); done
+    fi
     if [[ ${#prove[@]} -gt 0 ]]; then
         echo | cores_volume '' 'rm -rf /work/core-proof; mkdir /work/core-proof
             for name; do cp -a "/work/cores/core-${name//_/-}" /work/core-proof/; done' "${prove[@]}"
@@ -189,7 +208,7 @@ cores() {
     if [[ ${#gone[@]} -gt 0 ]]; then clear cores "${gone[@]}"; else built cores; fi
     [[ ${#names[@]} -gt 0 ]] || return 0
     # Without names, the recipe builds them all.
-    if [[ $kept = 0 ]]; then run cores || ok=; else run cores "${names[@]}" || ok=; fi
+    if [[ ${#names[@]} = "$total" ]]; then run cores || ok=; else run cores "${names[@]}" || ok=; fi
     # Those that are there passed their checks, also when a later one failed.
     printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
         built=" $* "
@@ -210,8 +229,9 @@ cores() {
     fi
 }
 if step cores; then
+    partial=
     cores
-    built cores "$commit"
+    [[ -n $partial ]] || built cores "$commit"
 fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
