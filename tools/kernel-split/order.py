@@ -10,10 +10,15 @@ the Image. Nothing that starts comes out of it. Needs pyelftools, zstd, ld.
 
     none      nothing late: the kernel to compare with
     dirs      Dot's first rule: arch, kernel, mm, lib and other core folders stay in front
-    settled   what ran, what a waiting CPU could need, and every function Linux patches
-    replayed  as settled, but processor choices are settled when the code arrives
-    least     as replayed, with only the unpacker and patcher themselves for the waiting CPU
+    whole     what ran in a whole start, what a waiting CPU could need, and every function Linux patches
+    settled   the same, but of what ran only what comes before the first mount. Until then the card
+              brings the late code, and nothing can be mounted before all of it is there. What the start
+              uses later comes first in the late code. This is the one to build
+
+The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
+split.py packs the late code against them, and Linux unpacks it with what it has there.
 """
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -32,12 +37,11 @@ CARD = 23800  # bytes a millisecond, measured on A
 DIRS = ('arch/', 'kernel/', 'mm/', 'lib/', 'init/', 'certs/', 'security/', 'crypto/', 'drivers/irqchip/',
         'drivers/clocksource/', 'drivers/watchdog/', 'drivers/power/reset/', 'drivers/firmware/', 'drivers/base/')
 ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|startup|exit|fixup)(?:\.|$))[A-Za-z0-9_][\w.]*')
-# The one who waits unpacks, checks, patches and publishes. Every call these make is followed.
+# The one who waits unpacks, checks and publishes. Every call these make is followed, function by function:
+# the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
-                    r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|_*sha256\w*|'
-                    r'__apply_alternatives|patch_alternative|get_alt_insn|alt_cb_patch_nops|clean_dcache_range_nopatch|'
-                    r'aarch64_(?:insn|set_branch)\w*|bird_late_\w*|spectre_v4_patch\w*|smccc_patch\w*|kvm_\w*patch\w*|mem(?:cpy|set|move|cmp))')
-OWN = re.compile(r'bird_late|ZSTD|FSE|HUF|zstd|xxh|_*sha256|mem|alt_cb|patch_|get_alt|__apply|aarch64_')
+                    r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
+                    r'bird_late_(?:serve|miss|restart|has)|mem(?:cpy|set|move|cmp))')
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
@@ -48,29 +52,38 @@ def base(name):
 
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    seen = {base(x) for entry in ('ran.txt', 'verbose-ran.txt')
-            for x in (HERE / entry).read_text().splitlines() if x and x[0] != '#'}
+    whole, missed, soon = ({base(x) for x in (HERE / entry).read_text().splitlines() if x and x[0] != '#'}
+                           for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt'))
     with (tree / 'vmlinux.o').open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
         symbols = list(elf.get_section_by_name('.symtab').iter_symbols())
         code = {i for i, s in enumerate(sections) if s['sh_flags'] & 6 == 6}
-        names, count = defaultdict(list), Counter()
+        names, count, inside = defaultdict(list), Counter(), defaultdict(lambda: defaultdict(list))
         for s in symbols:
             if s['st_info']['type'] == 'STT_FUNC' and isinstance(s['st_shndx'], int):
                 names[s['st_shndx']].append(base(s.name))
+                inside[s['st_shndx']][s['st_value']].append(base(s.name))
                 count[base(s.name)] += 1
+        starts = {i: sorted(inside[i]) for i in code}
+
+        def function(i, offset):
+            """The section, and where in it the function around offset begins."""
+            n = bisect_right(starts[i], offset)
+            return i, starts[i][n - 1] if n else 0
+
         calls, sites = defaultdict(set), defaultdict(Counter)
         for table in sections:
             if table['sh_type'] != 'SHT_RELA' or not sections[table['sh_info']]['sh_flags'] & 2:
                 continue
             source = sections[table['sh_info']].name
-            for offset, info, _ in struct.iter_unpack('<QQq', table.data()):
-                target = symbols[info >> 32]['st_shndx']
+            for offset, info, more in struct.iter_unpack('<QQq', table.data()):
+                symbol = symbols[info >> 32]
+                target = symbol['st_shndx']
                 if target not in code:
                     continue
                 if table['sh_info'] in code and info & 0xffffffff in CALLS:
-                    calls[table['sh_info']].add(target)
+                    calls[function(table['sh_info'], offset)].add(function(target, symbol['st_value'] + more))
                 elif source.startswith('.altinstructions') and offset % 12 == 0:
                     sites['alternatives'][target] += 1
                 elif source.startswith('__jump_table') and offset % 16 == 0:
@@ -88,27 +101,29 @@ def fronts(tree):
             with path.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
                     core.update(s.name for s in ELFFile(f).iter_sections())
-    waiter = {i for i in code if any(map(WAITER.fullmatch, names[i]))}
-    own, todo = {i for i in waiter if any(map(OWN.match, names[i]))}, list(waiter)
+    waiter = {(i, at) for i in code for at in inside[i] if any(map(WAITER.fullmatch, inside[i][at]))}
+    todo = list(waiter)
     while todo:
-        for i in calls[todo.pop()] - waiter:
-            if not any(map(REPORTS.fullmatch, names[i])):
-                waiter.add(i)
-                todo.append(i)
-    # A name used twice, or none, can't be told apart from one that ran.
-    ran = {i for i in plain if not names[i] or any(n in seen or count[n] != 1 for n in names[i])}
-    never = {i for i in sites['runtime constants'] if i in plain - ran}
-    print('runtime constants in never-run functions:', sum(size[i] for i in never), 'bytes',
-          [n for i in never for n in names[i]])
-    must = ran | set(sites['runtime constants'])
-    patched, switched = set(sites['alternatives']), set(sites['switches'])
-    late = {'none': set(), 'dirs': {i for i in plain - must if section[i] not in core},
-            'settled': plain - must - waiter - patched - switched, 'replayed': plain - must - waiter - switched,
-            'least': plain - must - own - switched}
+        for one in calls[todo.pop()] - waiter:
+            if not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+                waiter.add(one)
+                todo.append(one)
+    waiter = {i for i, _ in waiter}
+    def ran(seen):
+        """A name used twice, or none, can't be told apart from one that ran."""
+        return {i for i in plain if not names[i] or any(n in seen or count[n] != 1 and n in every for n in names[i])}
+
+    every = whole | missed | soon
+    needed = waiter.union(*sites.values())      # Linux patches the places in sites
+    used = ran(every)
+    late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
+            'whole': plain - used - needed, 'settled': plain - ran(missed | soon) - needed}
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
-    return {name: ([section[i] for i in sorted(plain - some)], spread([section[i] for i in sorted(some)]))
+    patched = set().union(*sites.values())
+    return {name: ([section[i] for i in sorted((plain - some) & patched)], [section[i] for i in sorted(plain - some - patched)],
+                   spread([section[i] for i in sorted(some, key=lambda i: (i not in used, i))]))
             for name, some in late.items()}
 
 
@@ -145,20 +160,22 @@ def names(tree, out, linked):
     raise SystemExit('the list of names never fits')
 
 
-def link(tree, out, name, early, late):
+def link(tree, out, name, patched, fixed, late):
     out = out / name
     out.mkdir(parents=True)
     script = (tree / 'arch/arm64/kernel/vmlinux.lds').read_text()
     rest = re.search(r'\*\(\.text \.text\.\[_0-9.*?\.text\.fixup\)', script).group(0)
-    script = script.replace(rest, '*(.text .text.fixup)\n' + ''.join(f'*({s})\n' for s in early), 1)
+    script = script.replace(rest, '*(.text .text.fixup)\n' + ''.join(f'*({s})\n' for s in patched)
+                            + 'bird_fixed = .;\n' + ''.join(f'*({s})\n' for s in fixed) + 'bird_fixed_end = .;', 1)
     script = script.replace('*(.gnu.warning)', '*(.gnu.warning) . = ALIGN(4096); bird_late = .;\n' + ''.join(
         f'*({s})\n' for s in late) + f'. = ALIGN(4096); bird_late_end = .; {rest} bird_rest_end = .;', 1)
     (out / 'vmlinux.lds').write_text(script)
+    drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
         subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
-                        '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', '-o', to,
+                        '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', *drop, '-o', to,
                         '-T', out / 'vmlinux.lds', '--whole-archive', 'vmlinux.o', *objects, '--no-whole-archive', *more],
                        cwd=tree, check=True)
     if not names(tree, out, linked):

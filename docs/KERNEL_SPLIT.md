@@ -3,7 +3,7 @@
 An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
 afterward.
 
-**State, 2026-12-25: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a). An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split the owner asked for,
+**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part), so far only in the emulator. An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
@@ -109,6 +109,28 @@ In the emulator, with the split kernel's card held back 0.9 s, the old helper ta
   arrives after the jump can show it.
 - No missing function in the 15 starts without `card_find`. With it one start missed `gpio_keys_gpio_isr`, a button's interrupt, in front since. The other miss was the trial's own recorder.
 
+### The smaller first part
+
+2026-12-27, emulator only. In front now stands what a start runs **before the first mount**, not everything that a whole start runs. Until the first mount
+nothing depends on the card, and nothing is mounted before all late code is there. A function that is needed after that and is late costs nothing: it has arrived.
+
+| Two halves, bytes (M) | Read before Linux | After the jump |
+| --- | ---: | ---: |
+| Build 26, in one piece | 3.44 MB | the archive |
+| Split, what a whole start runs in front | 2.58 MB | 2.57 MB and the archive |
+| Split, what runs before the first mount | 1,477,486 | 2,531,181 and the archive |
+| **The same, late code packed against the front** | **1,481,542** | **2,264,570** and the archive |
+
+- **The front ends about 80 ms sooner** than build 26's kernel (E, at 23,800 bytes a millisecond). By Linux's clock the menu should come as before, as in the last trials.
+- **Late code is packed against the 1.98 MB in front that Linux never patches** (`bird_fixed` to `bird_fixed_end`), so what both have in common isn't sent twice: 264 KB, 11 ms of reading (E). Linux makes the
+  same bytes from its own code and checks their sum first. A front from another build is refused there. Each block still stands on its own.
+- **A second thread puts blocks in place while the others are still arriving,** only when a core has nothing else to do. The first one checks the sums and lets the card's driver go, as before.
+- **The lists:** `needed.py` had left out functions that the linker calls weak, and gave their page to the one before. And the start for the list has to use **the exact words of a card's selector**:
+  with the emulator's usual `console=ttyS0` nobody saw that a card's start needs `vt_console_setup`. With the list as it is now four complete starts, two of them with a card's words, had no miss.
+  Only a handheld shows what its own chips need sooner, so the first start there is one of the kernel that writes it down (`BIRD_LATE_RECORD`).
+- All 20 emulated cases pass with it: late, missing, short and damaged code, through bird-boot and U-Boot. So does a complete start from memory as `trial.py --late` does it.
+- What decides now is the last byte. Storage waits for it, about 125 ms after Linux begins (E).
+
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
@@ -145,8 +167,12 @@ Other programs run on for the half second until the watchdog bites, so this is l
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
 older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
 
-**Before it may go on a card:** kernel and archive belong together now. If the late code is missing, belongs to another kernel or is damaged on the card itself, U-Boot starts the same two
-files and the unit restarts for ever (emulator: every 3 s). So the build and the updater have to check the pair, by its table and sums, before the card selects it.
+**Kernel and archive belong together now.** If the late code is missing, belongs to another kernel or is damaged on the card itself, U-Boot starts the same two
+files and the unit restarts for ever (emulator: every 3 s). So 64 bytes in front of the late code name its KERNEL and hold its sum, and the updater looks at them before it accepts a build
+(`apart()` in [offline.py](../kernel/rocknix/provision/offline.py)). A start archive that the handheld makes itself, for a theme, a picture or Home, gets the build's late code behind it again.
+
+- **Builds up to 26 refuse an update with late code,** before anything is written: their check knows only gzip. So the first build with the split has to come from a computer, or after one that has this check.
+- A KERNEL that needs late code, with an archive that has none, isn't seen by this check. The release's own emulated start sees it.
 
 **Limits.** The emulator has no caches, so only a unit decides. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.

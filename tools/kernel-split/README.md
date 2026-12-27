@@ -31,8 +31,8 @@ returns one path, possibly through a table or a conservative root.
 `*` expands to the remaining intervals. A wildcard is an absence of
 proof. Never turn this inventory into a linker script.
 
-`ran.txt` lists the names of the functions that ran in the boot audit's whole start.
-It is the starting list for the split by function, where a miss waits instead of crashing.
+`ran.txt` lists the names of the functions that ran in whole starts, `before-mount.txt` those before the first mount.
+They are the lists for the split by function, where a miss waits instead of crashing.
 `order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
 ## Build version A
@@ -55,8 +55,10 @@ The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. 
 ```sh
 gcc -O2 -shared -fPIC -I"$Q/include/qemu" $(pkg-config --cflags glib-2.0) $S/first.c -o "$D/first.so"
 qemu-system-aarch64 ... -plugin "$D/first.so,out=$D/first"
-python3 -B $S/needed.py LINKED/settled/vmlinux "$D/first" >> $S/verbose-ran.txt
+python3 -B $S/needed.py LINKED/settled/vmlinux "$D/first" >> $S/before-mount.txt
 ```
+
+With `--all` it prints the functions in front too. That is how a list for a new kernel begins.
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/settled python3 -B tools/cloud/check-bird-boot.py ...`.
 `test_split.py` and `test_audit_settled.py` check the tools.
