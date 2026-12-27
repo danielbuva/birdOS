@@ -125,7 +125,7 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
 
 ## Questioned and left
 
-- **A faster card mode:** needs 1.8 V signalling, which this board can't switch ([SD_CARD](SD_CARD.md#the-bus-is-at-its-limit)). Clocks beyond the card's rating would risk saves.
+- **A faster card mode:** needs 1.8 V signalling, which could leave the boot ROM without a readable card after a hang ([SD_CARD](SD_CARD.md#the-bus-is-at-its-limit)). Clocks beyond the card's rating would risk saves.
 - **Going on with the ROM's card session:** no longer left. [Written and replayed](BOOT_ROM.md#written-splcard-session),
   in no loader: about 10 ms (estimate). It takes the place of idea 6 and the reason for idea 5.
 - **Loading a saved picture of a started system** instead of starting: more bytes than kernel and archive together (estimate), and bytes are what costs.

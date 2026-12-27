@@ -164,7 +164,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 | --- | ---: | --- |
 | RAM set up once instead of four times | about 16 ms (E) | decided 2026-12-25 |
 | Card set-up, or a read into on-chip memory, beside RAM training | 1 ms and up to 5 (E) | It changes what goes on while RAM is trained. A bad result is not a failed start but wrong data later. Today's rule excludes it, and I would keep the rule |
-| Faster card clock, 1.8 V modes | large | The owner, and the board can't switch the voltage |
+| Faster card clock, 1.8 V modes | large | The owner. A card in 1.8 V mode may be unreadable to the boot ROM after a hang |
 | [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) | none any more | The kept card session leaves out the commands it sped up. Both together don't fit |
 | A record of the files' places on the card | 2 to 3 ms (E) | A second truth about which build starts. After a power cut or a change on a computer it can name the old one. Reading the folders costs less than one such mistake |
 | Kernel's read started before BL31 | 0.6 ms (R: BL31 has 177,000 instructions and 0.2 ms of waits left) | Needs the record above |
