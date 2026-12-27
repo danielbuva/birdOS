@@ -2,7 +2,7 @@
 
 A model of how PanVK (Mesa 26.3.3, the coming Vulkan add-on's driver, not on `main` yet) hands work to the Mali-G31, checked over every
 order of events with [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no birdOS build or test
-depends on it, and nothing in Blood ships.** Written by hand from the source, compared with no real run yet.
+depends on it, and nothing in Blood ships.** Written by hand from the source. The handover was compared with [a real chip](#the-handover-on-a-real-chip).
 
 - [handover.blood](handover.blood): one recording given to the chip three times. The processor clears the job headers and
   puts the tiler's descriptors back, flushes its cache and submits. The chip reads a header, works, writes "done" into it.
@@ -32,7 +32,7 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
   `SIMULTANEOUS_USE`. All others pay nothing. A program that does use it loses the overlap, so for events alone
   0040 stays the better one. Written as patch 0041, which waits once for each submit of such a recording. That is enough:
   every job waits for the one before it, so the queue's last fence covers the whole last run.
-- A wait *after* the clearing doesn't help. So as a trial on the chip it tells this fault from one in the caches.
+- A wait *after* the clearing isn't enough. So as a trial on the chip it tells this fault from one in the caches.
 - Set, wait and reset in the queue's order are right, also repeated: a wait always finds a fence, and "set" is never told early.
 - **"Reset" is told early:** the event reads as reset as soon as the command is submitted, while the work before it still runs.
   A program that takes "reset" as "that work is over" is misled. Upstream too. No program that does this is known.
@@ -41,6 +41,22 @@ depends on it, and nothing in Blood ships.** Written by hand from the source, co
 
 Needed, each found when taken out: the flush after the clearing, each submit waiting for the queue's last fence (all pictures
 of a program share one tiler heap), and the job holding the memory of a header of its own.
+
+### The handover on a real chip
+
+Mali-G31 of an RG34XX-SP (A, 2026-12-27), a recording sent again while it still runs, 20 runs of each. "Fault line" is the kernel's `DATA_INVALID_FAULT`.
+
+| The recording holds | Upstream | With patches 0040 and 0041 | Wait before the clearing | Wait after the clearing |
+| --- | --- | --- | --- | --- |
+| Events alone | Right, fault line in 19 | Right, no line | Right, no line | Right, fault line in 20 |
+| Compute jobs | **Wrong** and a fault line in 20 | Right, no line | Right, no line | **Wrong** and a fault line in 20 |
+| A picture | **Wrong** and a fault line in 20 | Right, no line | Right, no line | Right, no line |
+
+- **The model's order is confirmed:** the wait has to come before the clearing. Without cached mappings upstream's result is the same, so the
+  processor's cache isn't the cause.
+- **In one place the chip was kinder than the model:** a picture with the late wait. The model finds a fault there when the clearing falls into the
+  short time in which the first run still fills its tiles. The 20 runs never showed it. Whether that is luck of timing or a mistake in the model
+  isn't known, so the late wait still counts as wrong.
 
 ### One pixel's depth and stencil
 
@@ -107,7 +123,6 @@ By the driver's reading both are right. On a real Mali-G31 (B, 2026-12-26, rando
 
 ## What it leaves out
 
-- Whether "done" in a header is what the chip calls a fault. The trial of 0040 on a handheld has to say that.
 - Wrong contents of a job, shaders, page faults, the chip's own caches, a fault and the restart after it.
 - What is in descriptor tables. That "suppress prefetch" does what its name says is taken from the driver's use of it.
 - More than one recording between two runs of the same one, and other programs on the chip. The kernel gives each
