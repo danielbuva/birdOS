@@ -1,0 +1,47 @@
+# DSperate drawing costs
+
+These are Cortex-A53 **estimates** for generated scenes. They measure the
+work of drawing a picture. The three threads can overlap with each other,
+the game and the 2D engines. Only a handheld can measure the elapsed time,
+whether a scanline was late or when a button press reached the screen.
+
+## Control
+
+The [lab instructions](README.md) reproduce the tests. The control is
+6e87946d with save-writer and the [series](../series) through state-arrays,
+including small-polygons. The cross compiler here was AArch64 GCC 14.2.0
+at `-O3 -mcpu=cortex-a53`, without a profile. The [cycle
+model](../../a53/README.md) ran in QEMU 10.1.0. Only the caller is counted.
+The picture before each measurement establishes ordinary texture and
+geometry state. The model starts each marked region with cold caches.
+
+These counts come from `raster_cost 2 short` and `raster_cost 2 long`
+with link-time optimization, using `--families 16`. Each column covers
+one complete raster from texture setup to output. Template variants share
+a row. Inlined code belongs to its caller, notably the edge walk in
+`render_band`. A compiler can move that work between rows.
+
+| Function | Short cycles | Long cycles |
+| --- | ---: | ---: |
+| render_band | 3,908,391 | 1,076,386 |
+| resolve_batch_vec | 2,943,064 | 1,302,104 |
+| stage_line | 2,068,383 | 803,968 |
+| span_stage | 1,364,417 | 670,683 |
+| setup_shade | 1,095,530 | 366,906 |
+| gatherN_impl | 1,087,938 | 1,020,044 |
+| span_attrs | 1,014,402 | 568,382 |
+| flush_batch | 968,208 | 602,540 |
+| setup_left_edge + setup_right_edge | 700,646 | 195,744 |
+| refresh_edge_state | 236,712 | 62,231 |
+| **All functions** | **16,627,087** | **7,247,852** |
+
+The band walk and the two line stages account for 44.2% on short spans
+and 35.2% on long spans. Texture reads are almost the same absolute cost
+on both. They account for 6.5% and 14.1% respectively.
+
+## Changes in series order
+
+Rebuild with the listed C++ definition to disable a change. Compare
+like builds. Code sizes are particularly sensitive to inlining and
+alignment. The memory notes distinguish storage per renderer or thread
+from instructions and read-only data.

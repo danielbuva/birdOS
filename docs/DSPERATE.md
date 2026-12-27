@@ -42,7 +42,9 @@ The [drawing lab](../tools/dsperate/lab/README.md) builds the patched core,
 generates scenes with many short polygon lines or fewer long ones, and
 compares every picture across builds and worker counts. It measures
 geometry, software 3D and both 2D engines separately in the Cortex-A53
-model. A handheld still has to measure time and button response.
+model. The [measurements and switches](../tools/dsperate/lab/RESULTS.md)
+cover each change after state-arrays. A handheld still has to measure
+time and button response.
 
 ## Our speed patches
 

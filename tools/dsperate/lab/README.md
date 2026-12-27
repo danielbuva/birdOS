@@ -35,7 +35,7 @@ for the host's scalar renderer, useful with sanitizers.
 bin=$out/new/build/tests
 for shape in short long town race flat; do
     DS_PROFILE=2 DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/raster_cost" 32 "$shape"
-    python3 -B "$lab/count.py" --plugin "$out/cycles.so" --top 15 "$bin/raster_cost" 2 "$shape"
+    python3 -B "$lab/count.py" --plugin "$out/cycles.so" --families 16 "$bin/raster_cost" 2 "$shape"
 done
 python3 -B "$lab/count.py" --plugin "$out/cycles.so" --bins fwd "$bin/raster_cost" 2 short
 python3 -B "$lab/count.py" --plugin "$out/cycles.so" "$bin/geometry_cost" 2 short
