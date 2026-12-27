@@ -103,7 +103,7 @@ another menu may be chosen, the power may be cut. A game starts beside the write
 
 ### The reader ahead
 
-Off, in no build. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
+On for build 24, in no build yet. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
 and closes a partition was read in 7.0.11's `block/`).
 
 - **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.

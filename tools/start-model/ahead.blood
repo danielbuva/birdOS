@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// The reader ahead (tools/system/early-ahead.c, off): it opens both partitions while /init gets ready, and /init ends it.
+/// The reader ahead (tools/system/early-ahead.c): it opens both partitions while /init gets ready, and /init ends it.
 /// By hand from ahead and small_blocks there, and from /init's lines in build-stock-root-early-initramfs.sh.
 /// Linux 7.0.11, read in block/ioctl.c and block/bdev.c: setting a block size claims the partition for that moment, and a
 /// mount is refused then. What a repair left in memory is written when the last program closes the partition.
