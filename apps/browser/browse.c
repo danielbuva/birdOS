@@ -11,6 +11,7 @@
  * Runs inside the jail that starter.c builds. */
 #define _GNU_SOURCE
 #include "bird-kit.h"
+#include "network-words.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -632,16 +633,6 @@ static char *address_of(const char *typed)
     return result;
 }
 
-static const char *net_words(void)
-{
-    switch (net_code) {
-    case 69: return "This card has no Wi-Fi part. Add it in Settings > Applications.";
-    case 78: return "No Wi-Fi network is saved yet. Connect in Settings > Network > Wi-Fi.";
-    case 75: return "Couldn't connect to the saved Wi-Fi network. Make sure it's in range and turned on.";
-    }
-    return "Wi-Fi stopped working. Exit the browser and open it again.";
-}
-
 static void go(const char *uri)
 {
     char *to = g_strdup(uri);
@@ -655,7 +646,8 @@ static void go(const char *uri)
     } else {
         g_free(due.say), g_free(due.title);
         due.title = g_strdup("NO WI-FI");
-        due.say = g_strdup(net_words());
+        char message[512];
+        due.say = g_strdup(browser_net_words(net_code, message, sizeof(message)));
     }
     g_free(to);
 }
