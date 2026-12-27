@@ -321,6 +321,30 @@ compared with 12.87% and 5.65% on the calibrated pictures. The PGO
 control itself costs more than the plain control on these scenes.
 Use the same profile recipe on both sides of a change.
 
+### Which edge change to measure first
+
+Ranked by cycles saved on the short pictures with compiler training.
+The individual steps use the GCC 14.2 profiled table above, each
+relative to the preceding build. Use [independent
+profiles](README.md#check-a-rollback-in-the-complete-series) when
+testing either switch in the full build.
+
+| Priority | Change | Short / long saving | Main risk | First device check |
+| ---: | --- | ---: | --- | --- |
+| 1 | fixed-sides | 11.26% / 4.24% | Few qualifying sides on slanted or clipped lists. Endpoint rounding affects a whole side. | Three workers, short and mixed short, then compare with inline. Check every picture, CPU sum and elapsed p99. |
+| 2 | edge-cache | 1.90% / 1.55% | Little work left on directly evaluated sides. A stale endpoint can affect another bin. | Disable only this change. Repeat mixed short and mixed long with frequent side transitions. |
+
+To put the combined **GCC 14.4** result on the handheld's scale,
+multiply cycles per picture by 60 and divide by 1,416,000. The result
+is milliseconds of one core per second at 1,416 MHz, assuming 60 new
+rasters. The single-caller model goes from 671.0 to 584.6 short and
+309.2 to 291.8 long. The corresponding savings on mixed pictures held out
+of training are 24.8 and 5.6 ms/s. These estimates omit pool coordination
+and use generated geometry. They cannot be subtracted from the measured
+713 and 365 ms/s for three live threads. Use the
+[device test](README.md#measure-on-the-handheld) for the actual CPU sum
+and the [input test](README.md#button-to-picture) for response timing.
+
 ## Fault checks
 
 Each change below was made only to a temporary test build. Compare
