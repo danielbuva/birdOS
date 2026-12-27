@@ -122,13 +122,14 @@ func add(spans []Span, off, n int64) []Span {
 
 // File is one file or folder found on a card.
 type File struct {
-	Path  string
-	Dir   bool
-	Size  int64
-	Time  time.Time
-	Spans []Span
-	Data  []byte // small files some file systems keep inside their records
-	Odd   string // why it can't be carried over: a link, a damaged file
+	record int // FAT32 short entry or exFAT set, in bytes from the start of its folder
+	Path   string
+	Dir    bool
+	Size   int64
+	Time   time.Time
+	Spans  []Span
+	Data   []byte // small files some file systems keep inside their records
+	Odd    string // why it can't be carried over: a link, a damaged file
 }
 
 type spanReader struct {

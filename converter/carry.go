@@ -62,7 +62,7 @@ func initialized(c *Contents, target string) (*Volume, error) {
 }
 
 // The planner has resolved saves from the source with its usual rule.
-// Existing destination files are never candidates for replacement. In
+// Only a recognized game list can grow. Never replace existing saves. In
 // particular, don't attach progress to a different ROM with the same name.
 func (p *Plan) additions(r io.ReaderAt, v *Volume) error {
 	existing := map[string]*File{}
@@ -84,7 +84,15 @@ func (p *Plan) additions(r io.ReaderAt, v *Volume) error {
 			case m.Kind == "saves":
 				why = "Two different saves for this game. The card already has " + m.To
 			default:
-				why = "A different file already uses " + m.To
+				ok, err := p.combine(&m, r, f)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					why = "A different file already uses " + m.To
+				} else if !m.combine {
+					why = "These entries are already on the card in " + m.To
+				}
 			}
 		} else if p.Target == "muos" && (m.Kind == "checksums" && existing[strings.TrimSuffix(key, ".sum")] != nil || m.Kind == "saves" && existing[key+".sum"] != nil) {
 			why = "This Pickles save or its checksum is already on the card"

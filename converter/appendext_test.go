@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func extFixture(t *testing.T, target string) imageCard {
+func extFixture(t *testing.T, target string, extra ...map[string]string) imageCard {
 	t.Helper()
 	for _, tool := range []string{"mke2fs", "e2fsck", "debugfs"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -23,6 +23,13 @@ func extFixture(t *testing.T, target string) imageCard {
 		p := filepath.Join(root, name)
 		must(t, os.MkdirAll(filepath.Dir(p), 0755))
 		must(t, os.WriteFile(p, []byte("present"), 0644))
+	}
+	for _, files := range extra {
+		for name, data := range files {
+			p := filepath.Join(root, name)
+			must(t, os.MkdirAll(filepath.Dir(p), 0755))
+			must(t, os.WriteFile(p, []byte(data), 0644))
+		}
 	}
 	must(t, os.Symlink("manual.txt", filepath.Join(root, "link")))
 	part := filepath.Join(dir, "share.img")

@@ -109,7 +109,10 @@ bird-converter carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup
 Use the same targets as above. The second pass verifies the original backup and makes
 and verifies another backup of the initialized card. A retry needs both. Go back with
 INITIALIZED to undo the transfer alone or OLD to undo the installation. The transfer
-preserves existing files. A different game using the same path stops the transfer.
+keeps existing games and saves. A different game using the same path stops the transfer.
+The preview names the lists that can gain entries. Recognized EmulationStation game lists,
+RetroArch favorites and plain path lists keep the existing entries and labels. The installer
+leaves unrecognized lists alone and reports the incoming entries it cannot add.
 The report beside INITIALIZED lists what remains in OLD and why.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user

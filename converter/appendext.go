@@ -52,6 +52,12 @@ func extScript(dir string, v *Volume, moves []Move) (string, error) {
 			}
 			name := strings.Join(parts[:j+1], "/")
 			if isDir, ok := have[name]; ok {
+				if m.combine && !isDir && j == len(parts)-1 {
+					// Only inside the temporary copy. debugfs write needs a
+					// free name for the list containing both sets of entries.
+					fmt.Fprintf(&script, "rm \"/%s\"\n", name)
+					continue
+				}
 				if !isDir || j == len(parts)-1 {
 					return "", fmt.Errorf("cannot add a file at or under %s", name)
 				}
@@ -186,7 +192,11 @@ func (t *transfer) appendExt(r io.ReaderAt) error {
 	for i := range after.Files {
 		found[after.Files[i].Path] = &after.Files[i]
 	}
+	combined := map[string]bool{}
 	for _, m := range t.Moves {
+		if m.combine {
+			combined[m.To] = true
+		}
 		got := found[m.To]
 		if got == nil || got.Dir || got.Odd != "" || !same(m.open(), got.open(f), got.Size == m.size) {
 			return fmt.Errorf("could not add %s to the temporary ext4 copy. Check space and folder names", m.To)
@@ -194,7 +204,7 @@ func (t *transfer) appendExt(r io.ReaderAt) error {
 	}
 	for _, prev := range v.Files {
 		got := found[prev.Path]
-		if got == nil || got.Dir != prev.Dir || got.Size != prev.Size || got.Odd != prev.Odd {
+		if got == nil || got.Dir != prev.Dir || !prev.Dir && !combined[prev.Path] && got.Size != prev.Size || got.Odd != prev.Odd {
 			return fmt.Errorf("ext4 lost %s while adding files", path.Base(prev.Path))
 		}
 	}

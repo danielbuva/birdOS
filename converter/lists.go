@@ -37,10 +37,11 @@ func (p *planner) targetGame(title string) (system, rest, to string) {
 // Knulli and ROCKNIX store the favorite on a game in the system's
 // gamelist.xml. Use relative paths, also for pictures next to the game.
 type esGame struct {
-	Path     string `xml:"path"`
-	Name     string `xml:"name"`
-	Favorite bool   `xml:"favorite,omitempty"`
-	Image    string `xml:"image,omitempty"`
+	XMLName  xml.Name `xml:"game"`
+	Path     string   `xml:"path"`
+	Name     string   `xml:"name"`
+	Favorite bool     `xml:"favorite,omitempty"`
+	Image    string   `xml:"image,omitempty"`
 }
 type esList struct {
 	XMLName xml.Name `xml:"gameList"`

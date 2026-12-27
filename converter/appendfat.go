@@ -10,7 +10,7 @@ import (
 	"unicode/utf16"
 )
 
-// Only add to initialized data partitions. Keep existing files, attributes,
+// Add to initialized data partitions. Only recognized lists can grow. Keep
 // short names, boot records and geometry in place. All reads are from the
 // verified pre-transfer backup, including on a second run after a cut.
 type fatEdit struct {
@@ -21,6 +21,7 @@ type fatEdit struct {
 	fatAt, fatLen     int64
 	bitSpans, root    []Span
 	existing          map[string]*File
+	combine           map[string]bool
 	nextFree, free    uint32
 	out               changes
 }
@@ -249,6 +250,75 @@ func growRecord(b []byte, n *node) error {
 	return errors.New("could not extend the exFAT folder " + n.name)
 }
 
+func (e *fatEdit) links(spans []Span) {
+	var prev uint32
+	for _, s := range spans {
+		for at := s.Off; at < s.end(); at += e.size {
+			n := e.number(at)
+			if prev != 0 {
+				e.link(prev, n)
+			}
+			prev = n
+		}
+	}
+	e.link(prev, 0xffffffff)
+}
+
+// Grow a single list. Retain its directory record, long and short names,
+// attributes and existing clusters. A cut can be retried from the verified
+// pre-transfer copy just like any other change to a folder.
+func (e *fatEdit) extendList(dir []byte, n *node, f *File) error {
+	bad := fmt.Errorf("cannot extend the list at %s", f.Path)
+	if n.size < f.Size || n.size <= 0 || n.size > listLimit || f.record < 0 || f.record > len(dir)-32 {
+		return bad
+	}
+	b := dir[f.record:]
+	var first uint32
+	if len(f.Spans) > 0 {
+		first = e.number(f.Spans[0].Off)
+	}
+	used := total(f.Spans)
+	if used != ((f.Size+e.size-1)/e.size)*e.size {
+		return bad
+	}
+	for _, s := range f.Spans {
+		if s.Off < e.heap || (s.Off-e.heap)%e.size != 0 || s.Len%e.size != 0 {
+			return bad
+		}
+	}
+	spans := f.Spans
+	if n.size > used {
+		extra, err := e.allocate(n.size - used)
+		if err != nil {
+			return err
+		}
+		spans = append(spans[:len(spans):len(spans)], extra...)
+	}
+	n.first = e.number(spans[0].Off)
+	if e.ex {
+		length := 32 * (1 + int(b[1]))
+		if b[0] != 0x85 || length < 96 || length > len(b) || b[4]&0x11 != 0 || le.Uint32(b[52:]) != first ||
+			le.Uint64(b[40:]) != uint64(f.Size) || le.Uint64(b[56:]) != uint64(f.Size) || le.Uint16(b[2:]) != setSum(b[:length]) {
+			return bad
+		}
+		b[33] = 1
+		le.PutUint64(b[40:], uint64(n.size))
+		le.PutUint32(b[52:], n.first)
+		le.PutUint64(b[56:], uint64(n.size))
+		le.PutUint16(b[2:], setSum(b[:length]))
+	} else {
+		if b[0] == 0 || b[0] == 0xe5 || b[11]&0x19 != 0 || uint32(le.Uint16(b[20:]))<<16|uint32(le.Uint16(b[26:])) != first || int64(le.Uint32(b[28:])) != f.Size {
+			return bad
+		}
+		le.PutUint16(b[20:], uint16(n.first>>16))
+		le.PutUint16(b[26:], uint16(n.first))
+		le.PutUint32(b[28:], uint32(n.size))
+	}
+	e.links(spans)
+	e.out = append(e.out, addition{spans, n.size, n.open})
+	return nil
+}
+
 // Reserve space in a folder first so that its children know where '..' is.
 func (e *fatEdit) folder(dir *node, prefix string, spans []Span, up uint32) error {
 	root := prefix == ""
@@ -273,6 +343,9 @@ func (e *fatEdit) folder(dir *node, prefix string, spans []Span, up uint32) erro
 	children := dir.sorted()
 	for _, n := range children {
 		if f := e.existing[e.key(prefix+n.name)]; f != nil {
+			if e.combine[e.key(f.Path)] && !f.Dir && !n.dir() {
+				continue
+			}
 			if !f.Dir || !n.dir() || len(f.Spans) == 0 {
 				return fmt.Errorf("%s already exists on the card", f.Path)
 			}
@@ -298,17 +371,7 @@ func (e *fatEdit) folder(dir *node, prefix string, spans []Span, up uint32) erro
 			return err
 		}
 		spans = append(spans, more...)
-		var prev uint32
-		for _, s := range spans {
-			for at := s.Off; at < s.end(); at += e.size {
-				n := e.number(at)
-				if prev != 0 {
-					e.link(prev, n)
-				}
-				prev = n
-			}
-		}
-		e.link(prev, 0xffffffff)
+		e.links(spans)
 		data = append(data, make([]byte, total(more))...)
 	}
 	dir.size = total(spans)
@@ -326,6 +389,12 @@ func (e *fatEdit) folder(dir *node, prefix string, spans []Span, up uint32) erro
 	for _, n := range children {
 		name := prefix + n.name
 		if f := e.existing[e.key(name)]; f != nil {
+			if e.combine[e.key(name)] {
+				if err := e.extendList(data[:start], n, f); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := e.folder(n, name+"/", f.Spans, parent); err != nil {
 				return err
 			}
@@ -380,7 +449,11 @@ func appendFAT(r io.ReaderAt, v *Volume, moves []Move) (changes, error) {
 	if err != nil {
 		return nil, err
 	}
+	e.combine = map[string]bool{}
 	for _, m := range moves {
+		if m.combine {
+			e.combine[e.key(m.To)] = true
+		}
 		if err := e.tree.put(m.To, m.time, m.size, m.open); err != nil {
 			return nil, fmt.Errorf("%s: %w", m.To, err)
 		}

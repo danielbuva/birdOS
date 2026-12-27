@@ -888,7 +888,11 @@ func writeReport(name string, b *Backup, p *Plan) error {
 	}
 	fmt.Fprintf(&s, "\r\nOn the new card (%d):\r\n", len(p.Moves))
 	for _, m := range p.Moves {
-		fmt.Fprintf(&s, "  %s\t%s\r\n", m.From, m.To)
+		if m.combine {
+			fmt.Fprintf(&s, "  %s\t%s (combined with existing entries)\r\n", m.From, m.To)
+		} else {
+			fmt.Fprintf(&s, "  %s\t%s\r\n", m.From, m.To)
+		}
 	}
 	if p.Next != "" {
 		fmt.Fprintf(&s, "\r\nAfter installing %s, %s\r\n", p.Target, p.Next)

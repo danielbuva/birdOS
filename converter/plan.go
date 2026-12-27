@@ -43,6 +43,7 @@ type Move struct {
 	size    int64
 	time    time.Time
 	open    func() io.Reader
+	combine bool     // extend this generated list in the initialized volume
 	entries []string // individual entries to report if a generated list cannot be placed
 }
 
@@ -55,6 +56,7 @@ type Kept struct {
 }
 
 type Plan struct {
+	Combined  []string       `json:"combined,omitempty"`
 	Original  string         `json:"original,omitempty"`
 	Details   []Kept         `json:"details,omitempty"`
 	States    []Question     `json:"states,omitempty"`

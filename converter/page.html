@@ -156,8 +156,9 @@
   <div id="asks"></div>
   <h2 id="comes">Comes along</h2>
   <div class="panel"><dl id="counts"></dl><p id="nothing" class="muted" hidden></p></div>
+  <details id="combined" hidden><summary>Lists that will gain entries</summary><p class="small">Your entries and labels stay in place. The new backup keeps the original lists.</p><ul class="small"></ul></details>
   <div class="panel" id="left" hidden></div>
-  <details id="kept"><summary></summary><p class="muted">Nothing is lost: these are saved in your backup, and a list is written beside it.</p><div></div></details>
+  <details id="kept"><summary></summary><p class="muted">These files stay in your backup. A list is written beside it.</p><div></div></details>
   <h2 id="installname">birdOS</h2>
   <div class="panel"><div class="line"><div id="bird"></div><button id="pickbird">Choose a file</button></div><div id="birdnote"></div></div>
   <label class="check ask" id="stockwarning" hidden><input type="checkbox" id="nochecksum"><span>Anbernic provides no checksum. I got this RG34XX SP image from Anbernic and understand the installer cannot verify its source.</span></label>
@@ -215,7 +216,7 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
 const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
 const systemOf = s => named[s] || begin.names[s] || 'your old system';
-const untried = ['minui', 'paperplane', 'plorpos'];
+const untried = ['plorpos'];
 const kinds = {lists: 'Game lists', checksums: 'Save checksums', states: 'Save states', games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
   listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
 const stages = {
@@ -413,7 +414,7 @@ function moreBackups(id, select) {
 }
 function files() {
   show('files');
-  $('bringwhere').textContent = 'Bring compatible files to ' + destination() + '. Your original backup and the files on this card stay in place.';
+  $('bringwhere').textContent = 'Bring compatible files to ' + destination() + '. The installer keeps existing games and saves and can add entries to compatible lists.';
   $('nextuicheck').hidden = target !== 'baseos';
   $('hasnextui').checked = false;
   answers.fresh = false;
@@ -477,7 +478,10 @@ const again = async () => { $('convert').disabled = true; await preview(image); 
 function draw() {
   const p = plan, half = seen.half, r = release(), name = destination(), frontend = target === 'nextui';
   $('keepnote').textContent = 'Bring compatible files to ' + name + '.';
-  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name), ...(r && (!canCarry() || answers.fresh) ? [el('div', 'This step writes the system image. Keep your backup and choose “Bring files after first start” when the new system is set up.', 'small')] : []));
+  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name));
+  if (r && (!canCarry() || answers.fresh)) $('direction').firstElementChild.append(el('div', target === 'baseos' ?
+    'Keep the original backup. Add NextUI after starting BaseOS, then bring your files after starting NextUI.' :
+    'This step writes the system image. Keep your backup and choose “Bring files after first start” when the new system is set up.', 'small'));
   $('switch').hidden = half;
   $('installname').hidden = $('bird').closest('.panel').hidden = bringing;
   $('backuphead').textContent = bringing || frontend ? 'Backup of the initialized card' : 'Backup of your old card';
@@ -490,14 +494,14 @@ function draw() {
   }
   if (bringing) {
     $('title').textContent = 'Bring files to ' + name;
-    $('direction').firstElementChild.replaceChildren(el('strong', file(sourcePath)), el('div', 'From ' + systemOf(p.system) + '. Existing files on the card stay in place.', 'small'));
+    $('direction').firstElementChild.replaceChildren(el('strong', file(sourcePath)), el('div', 'From ' + systemOf(p.system) + '. Existing games and saves stay in place.', 'small'));
   }
   if (!bringing && untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
   $('sizes').textContent = size(seen.size) + ' card, ' + size(p.used) + ' in use.';
   const rows = Object.keys(kinds).filter(k => p.counts[k]);
   $('counts').replaceChildren(...rows.flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
   $('nothing').hidden = rows.length > 0;
-  $('nothing').textContent = bringing ? 'No compatible new files with these choices.' : 'There are no games or media on this card. It becomes a fresh birdOS card.';
+  $('nothing').textContent = bringing ? 'No compatible new files with these choices.' : 'With these choices no games or media will move to ' + name + '.';
   const skip = !frontend && answers.fresh && !half && $('unsaved').checked;
   $('skip').hidden = frontend || !answers.fresh || half;
   $('backuphead').hidden = $('backuppanel').hidden = skip;
@@ -506,6 +510,8 @@ function draw() {
   $('how').hidden = bringing || !canCarry() || half || seen.cut || seen.blank;
   $('comes').hidden = $('counts').parentNode.hidden = !bringing && (!canCarry() || answers.fresh || !any);
   if (!bringing && !r && !any && !half) $('sizes').textContent += seen.cut ? ' The installer was stopped last time. Start it again, and it becomes a fresh birdOS card.' : seen.blank ? ' Nothing on it can be read. It becomes a fresh birdOS card.' : ' There are no games on it, so it becomes a fresh birdOS card.';
+  $('combined').hidden = !bringing || !p.combined?.length;
+  $('combined').lastElementChild.replaceChildren(...(p.combined || []).map(name => el('li', name)));
   drawAsks(p); drawKept(p);
   $('kept').firstElementChild.textContent = skip ? 'What will be erased' : 'Everything that stays only in the backup';
   $('kept').querySelector('p').textContent = skip ? 'You chose to erase these files without a backup.' : 'These files stay in your backup. The installer writes a list beside it.';
@@ -612,7 +618,11 @@ function drawKept(p) {
     const ul = el('ul', null, 'small'); ul.append(...list.slice(0, 30).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
     if (list.length > 30) {
       const more = el('button', 'Show all ' + list.length.toLocaleString(), 'link small');
-      more.onclick = () => more.replaceWith(...list.slice(30).map(k => el('li', k.path)));
+      more.onclick = () => {
+        const rest = document.createDocumentFragment();
+        for (let i = 30; i < list.length; i++) rest.append(el('li', list[i].path));
+        more.replaceWith(rest);
+      };
       ul.append(more);
     }
     return [el('p', why + ' (' + count(list).toLocaleString() + ')', 'why'), ul];
@@ -720,7 +730,8 @@ function done(mode, r) {
   if (r.copy) steps.push('The installer changed the file ' + r.copy + '.', 'Write that file to a memory card before using it.');
   if ((forth || moved) && r.next) steps.push(r.next);
   else steps.push('Put the card in slot TF1 of your RG34XX SP and turn it on.' + (forth ? ' The first start takes a little longer.' : ''));
-  if (forth && target !== 'baseos' && !canCarry() && r.backup) steps.push('After first start, open the installer again and choose “Bring files after first start”. Use the original backup below.');
+  if (forth && !['baseos', 'nextui'].includes(target) && !canCarry() && r.backup) steps.push('After first start, open the installer again and choose “Bring files after first start”. Use the original backup below.');
+  if (forth && target === 'nextui') steps.push('After starting NextUI, choose “Bring files after first start”. Use the backup from before installing BaseOS.');
   $('next').replaceChildren(...steps.map(t => el('li', t)));
   const box = $('donetext'); box.replaceChildren();
   if (moved) {
@@ -733,7 +744,6 @@ function done(mode, r) {
   if (r.report) box.append(el('p', 'File list', 'why'), el('div', r.report));
   if (r.warning) box.append(el('p', r.warning));
   if (forth && !r.backup) box.append(el('p', 'You chose to start fresh. No backup was made.'));
-  if (forth && target === 'nextui') box.append(el('p', 'To bring games and saves, use the backup from before installing BaseOS.'));
   if (forth && target === 'baseos') box.append(asLink('NextUI base package', begin.nextui.page));
   box.hidden = !box.childNodes.length;
 }
