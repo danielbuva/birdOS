@@ -55,17 +55,30 @@ The GLES geometry load issued 22 software transforms per picture. Flat
 depth selected this path 21 times, and through mode once. It is important
 to keep the original choice of where to transform and clip.
 
-[`--normals`](patches/normals.patch) moves the draw's lighting and UV mode
-tests out of the vertex loop. Lighting and environment mapping still get
-the normalized world-space normal. Texture matrices still get the source
-normal, including reversal. Skip the normal work only when unused.
+[`--normals`](patches/normals.patch) selects the fields for this
+draw's vertex reader once. Lighting and environment mapping still get
+the normalized world-space normal. A texture matrix can require the
+source normal, including reversal and optional normalization. Otherwise
+this reader ignores the field. The decoded bytes, offsets, stride and
+decoder key stay unchanged. The reader uses the format fields directly.
+The loop now reads a required normal just before using it.
+
+The first version put another test inside the loop. On the direct
+transform test it helped unlit draws but raised the lit total from
+62,232,112 to 63,258,160 instructions. The [revised
+version](#interaction-between-transform-changes) used 61,906,864
+with lighting on. Its function in the AArch64 object occupied 5,376
+bytes, compared to 5,392 for the control and 5,512 for the first version.
+
+These earlier **instrumented** runs show why the geometry load alone
+did not expose the lit case.
 
 | Load and build | Software instructions | Software memory | Total instructions | CPU ms on 1 | CPU ms on 2–16 |
 |---|---:|---:|---:|---:|---:|
 | geometry off | 551,981 / 8,172,435 | 217,185 / 3,214,575 | 4,993,310 / 19,285,560 | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
-| geometry normals | 460,990 / 6,809,730 | 179,739 / 2,654,325 | 4,902,319 / 17,923,867 | 255.14 / 287.55 | 39.15 / 134.25 (#3) |
+| geometry first version | 460,990 / 6,809,730 | 179,739 / 2,654,325 | 4,902,319 / 17,923,867 | 255.14 / 287.55 | 39.15 / 134.25 (#3) |
 | draws off | 70,347 / 1,125,349 | 35,906 / 574,430 | 5,679,198 / 51,042,329 | 166.90 / 180.88 | 19.53 / 50.77 (#2) |
-| draws normals | 67,782 / 1,084,314 | 34,880 / 558,016 | 5,676,633 / 50,995,518 | 274.91 / 358.66 | 31.28 / 101.33 (#12) |
+| draws first version | 67,782 / 1,084,314 | 34,880 / 558,016 | 5,676,633 / 50,995,518 | 274.91 / 358.66 | 31.28 / 101.33 (#12) |
 
 Just skipping the normal calculation in an earlier build left two extra
 memory instructions per through draw. That raised the later software
@@ -135,15 +148,23 @@ varies color source in the order material, RGBA bytes and float.
 | Switches | Instructions unlit | Lit | All | Memory unlit | Lit | All |
 |---|---:|---:|---:|---:|---:|---:|
 | Off | 29,666,387 | 62,232,112 | 91,898,499 | 9,964,222 | 23,257,201 | 33,221,423 |
-| normals | 26,579,795 | 63,258,160 | 89,837,955 | 8,882,878 | 24,108,145 | 32,991,023 |
-| normals + positions | 24,862,739 | 60,812,464 | 85,675,203 | 8,727,742 | 23,205,361 | 31,933,103 |
-| normals + positions + colors | 24,558,611 | 60,508,336 | 85,066,947 | 8,727,742 | 23,205,361 | 31,933,103 |
+| normals | 26,291,411 | 61,906,864 | 88,198,275 | 8,698,846 | 22,879,729 | 31,578,575 |
+| normals + positions | 24,164,723 | 59,732,656 | 83,897,379 | 8,203,390 | 22,336,753 | 30,540,143 |
+| normals + positions + colors | 23,860,595 | 59,428,528 | 83,289,123 | 8,203,390 | 22,336,753 | 30,540,143 |
 
-The normal shortcut alone raised both counts with lighting on. The
-combination used fewer instructions than the control in all twelve
-groups. Groups without input normals still used 1,312 more memory
-instructions per group with lighting off and 1,824 more with it on.
-The savings from individual changes do not add linearly.
+Every row below the control used fewer instructions and fewer memory
+instructions in all twelve groups. The three changes together removed
+8,609,376 instructions and 2,681,280 memory instructions. The savings
+from individual changes do not add linearly. In the first version the
+same combination used 85,066,947 and 31,933,103 respectively. Groups
+without input normals then needed extra memory instructions.
+
+One alternative also skipped the world normal calculation when only
+the texture matrix needed the original normal. It used 87,739,587
+instructions alone, slightly fewer than the retained version. It cost
+more on lit draws and reached 84,295,491 instructions and 31,357,967
+memory instructions with the other two changes. The retained version
+avoids that extra condition in the vertex loop.
 
 ## Bounding boxes
 
