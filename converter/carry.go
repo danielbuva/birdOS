@@ -276,7 +276,11 @@ func (j Job) carryOn(card Card, say func(string) Progress) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = say("write")(0, 1); err != nil {
+	stage := "write"
+	if half {
+		stage = "recover"
+	}
+	if err = say(stage)(0, 1); err != nil {
 		return nil, err
 	}
 	if err = mark(card, b.ID); err != nil {
@@ -310,5 +314,5 @@ func restoreData(card Card, b *Backup, v *Volume, say func(string) Progress) err
 	if err = a.write(w); err != nil {
 		return err
 	}
-	return w.check(say("check"))
+	return w.check(say("recover"))
 }

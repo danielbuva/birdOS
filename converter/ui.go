@@ -109,21 +109,23 @@ func (s *server) release() {
 
 // Seen is what the page shows about an open card.
 type Seen struct {
-	Target    string  `json:"target,omitempty"` // on a retry
-	Returning bool    `json:"returning,omitempty"`
-	Card      string  `json:"card"`
-	Size      int64   `json:"size"`
-	Copy      bool    `json:"copy"` // a file, not a card
-	System    string  `json:"system"`
-	Half      bool    `json:"half"`
-	Backups   []About `json:"backups"` // files this card can go back with, the last one first
-	Saved     *About  `json:"saved"`   // half done: what the card held before, saved by going back
-	Missing   string  `json:"missing"` // half done: where the backup it needs was
-	Rate      int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
-	Suggest   string  `json:"suggest"` // a new backup of it
-	Blank     bool    `json:"blank"`   // nothing on it can be read
-	Cut       bool    `json:"cut"`     // half done without a backup: it can only start again
-	Birds     bool    `json:"birds"`   // it was made by this program
+	Initialized string  `json:"initialized,omitempty"`
+	Source      string  `json:"source,omitempty"` // original backup on an interrupted transfer
+	Target      string  `json:"target,omitempty"` // on a retry
+	Returning   bool    `json:"returning,omitempty"`
+	Card        string  `json:"card"`
+	Size        int64   `json:"size"`
+	Copy        bool    `json:"copy"` // a file, not a card
+	System      string  `json:"system"`
+	Half        bool    `json:"half"`
+	Backups     []About `json:"backups"` // files this card can go back with, the last one first
+	Saved       *About  `json:"saved"`   // half done: what the card held before, saved by going back
+	Missing     string  `json:"missing"` // half done: where the backup it needs was
+	Rate        int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
+	Suggest     string  `json:"suggest"` // a new backup of it
+	Blank       bool    `json:"blank"`   // nothing on it can be read
+	Cut         bool    `json:"cut"`     // half done without a backup: it can only start again
+	Birds       bool    `json:"birds"`   // it was made by this program
 }
 
 func (s *server) open(name string) (any, error) {
@@ -157,6 +159,12 @@ func (s *server) open(name string) (any, error) {
 	}
 	if !seen.half {
 		out.System = detect(seen.c)
+		target := dataSystem(out.System)
+		if destinations[target] != nil {
+			if _, e := initialized(seen.c, target); e == nil {
+				out.Initialized = target
+			}
+		}
 	}
 	out.Backups = history(seen.id)
 	if seen.id == "" && !seen.half {
@@ -165,6 +173,9 @@ func (s *server) open(name string) (any, error) {
 	if seen.half {
 		r := recorded(seen.id)
 		out.Target, out.Returning = r.Target, r.Returning
+		if r.SourceID != "" && !r.Returning {
+			out.Source = r.Source
+		}
 		out.Saved = kept(seen.id)
 		if len(out.Backups) == 0 {
 			out.Missing = recorded(seen.id).Path
@@ -628,6 +639,7 @@ func (s *server) handler() http.Handler {
 		}
 		s.mu.Lock()
 		card, seen, busy := s.card, s.seen, s.busy
+		j.Card = s.name
 		s.mu.Unlock()
 		if card == nil || busy {
 			return nil, errors.New("choose the card again")
@@ -639,7 +651,14 @@ func (s *server) handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return true, s.start("convert", "look", func() (any, error) {
+		mode := "convert"
+		if j.Source != "" {
+			if j.Unsaved || j.Image != "" || !filepath.IsAbs(j.Source) {
+				return nil, errors.New("choose the original backup to bring files")
+			}
+			mode = "carry"
+		}
+		return true, s.start(mode, "look", func() (any, error) {
 			defer awake()()
 			card, seen, name, err := s.held()
 			if err != nil {
@@ -650,10 +669,14 @@ func (s *server) handler() http.Handler {
 			s.target = j.Target
 			s.saves, s.unsaved = !seen.half && !j.Unsaved, j.Unsaved
 			s.mu.Unlock()
-			if err = apart(name, j.Backup, j.Image); err != nil {
+			if err = apart(name, j.Backup, j.Image, j.Source); err != nil {
 				return nil, err
 			}
-			if j.foreign() {
+			if mode == "carry" {
+				if !seen.half && dataSystem(detect(seen.c)) != dataSystem(j.Target) {
+					return nil, errors.New("choose the initialized card again")
+				}
+			} else if j.foreign() {
 				r, e := published(j.Target)
 				if e != nil {
 					return nil, e
@@ -699,7 +722,7 @@ func (s *server) handler() http.Handler {
 				}
 				return nil, err
 			}
-			return map[string]any{"target": j.Target, "next": plan.Next, "warning": plan.Warning, "report": plan.Report, "counts": plan.Counts, "kept": len(plan.Kept), "backup": j.Backup, "saved": before(seen), "copy": copyOfCard(card, name)}, nil
+			return map[string]any{"target": j.Target, "source": j.Source, "added": len(plan.Moves), "next": plan.Next, "warning": plan.Warning, "report": plan.Report, "counts": plan.Counts, "kept": len(plan.Kept) + len(plan.Details), "backup": j.Backup, "saved": before(seen), "copy": copyOfCard(card, name)}, nil
 		})
 	})
 	api("back", func(d *json.Decoder) (any, error) {
