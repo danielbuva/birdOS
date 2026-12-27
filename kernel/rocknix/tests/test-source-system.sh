@@ -244,6 +244,9 @@ grep -Fq '+	pctl->chip->request = sunxi_pinctrl_gpio_request;' "$dir/sunxi-pin-r
 grep -Fq 'recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq '+			if (!kref_get_unless_zero(&mapping->refcount))' "$dir/panfrost-gone-buffer.patch"
 grep -Fq 'recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq 'recipe_patch "$recipe/cpu-first-volts.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	queue_work(system_dfl_wq, &first_volts);' "$dir/cpu-first-volts.patch"
+grep -Fq '+	if (!policy->governor || strcmp(policy->governor->name, "performance"))' "$dir/cpu-first-volts.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
@@ -534,6 +537,8 @@ static const char *const bird_ratios[] = {"4/3", "16/9", "", "", "", "", "", "",
 EOF
     cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -I"$OLDPWD/apps/achievements/emulator" "$OLDPWD/$dir/check-session.c" -o session
     ./session
+    # The handheld's own buttons are bound without a file. They follow the same rules.
+    grep -Pzoq '\+         bird_bind_pad\(port\);\n\+         bird_pad_bound\(port\);\n' "$OLDPWD/$dir/h700-pad.patch"
     sed -n '/^+enum bird_resume_phase$/,/^+}$/s/^+//p' "$OLDPWD/$dir/bird-resume.patch" >resume-api.h
     sed -n '/^+enum bird_pair_result$/,/^+void bird_slot_end/s/^+//p' "$OLDPWD/$dir/bird-pair.patch" >pair-api.h
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-resume.c" -o resume
