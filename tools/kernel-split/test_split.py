@@ -57,6 +57,14 @@ class Split(unittest.TestCase):
         self.assertEqual(split['xxh64'](bytes(range(40))), 0xf5da40f1b11741e9)
         self.assertEqual(split['xxh64'](bytes(64)), 0x257b09a147b82a19)
 
+    def test_a_late_part_that_is_too_large(self):
+        fits = self.split()['fits']
+        fits(0x3f0000, 0xa8a000, 54)
+        fits(0x3f0000, 0xc00000, 64)
+        for much in ((0x3f0000, 0xc01000, 64), (0x400000, 0xc00000, 65)):
+            with self.assertRaisesRegex(SystemExit, 'too large for this kernel'):
+                fits(*much)
+
     def test_as_in_the_kernel(self):
         patch = (HERE.parent / 'system/kernel-split.patch').read_text()
         tool = (HERE / 'split.py').read_text()
@@ -64,6 +72,9 @@ class Split(unittest.TestCase):
         self.assertTrue(re.search(r'\+#define BLOCKS\s+64\n', patch))
         self.assertTrue(re.search(r'\+#define HEAD\s+64\s', patch))
         self.assertIn('BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096', tool)
+        self.assertIn('TABLES, TABLE = 5, 2 << 20', tool)
+        self.assertIn('+#define EARLY_SEGMENT_EXTRA_PAGES (KERNEL_SEGMENT_COUNT + 7) /* 5: late code */', patch)
+        self.assertIn('(at >> PMD_SHIFT) + 1 > 5)', patch)
         self.assertIn('HEAD, NAME = 64, ', tool)
         # A probe that order.py would follow would come to the front and test nothing.
         self.assertTrue(re.search(r'REPORTS = .*bird_probe_', (HERE / 'order.py').read_text()))

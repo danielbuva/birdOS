@@ -408,9 +408,11 @@
       "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-fast.patch",
+      "tools/system/mgba-first.patch",
       "tools/system/mgba-rest.patch",
       "tools/system/mgba-settle.patch",
       "tools/system/mgba-small-save.patch",
+      "tools/system/mgba-lists.patch",
       "tools/system/mgba-tilt.patch"
     ],
     "restriction": "none-recorded",

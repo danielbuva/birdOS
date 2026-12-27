@@ -1593,7 +1593,7 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
+	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|SAVE_ROOM|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
 	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
@@ -1669,6 +1669,22 @@ run_shutdown_case keep_saves >"$TMP/out"
 [ ! -s "$EVENTS" ] && diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/kept/deadbeef-1111/0.data" ] || exit 1
 rm -rf "$TMP/kept"; : >"$TMP/kept"
 ! run_shutdown_case keep_saves >"$TMP/out" 2>&1 && [ -e "$CLAIM/0.data" ] && [ ! -s "$EVENTS" ] || exit 1
+# A full card: the room held for saves (bird-room.h) goes, and the copy is whole. A card that
+# takes it at once keeps its room.
+rm -rf "$TMP/kept" "$TMP/unsaved-1111"
+: >"$TMP/room-for-saves"
+run_shutdown_case keep_saves >"$TMP/out"
+diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/room-for-saves" ] || exit 1
+rm -r "$TMP/kept"
+cat >"$FAKE_BIN/cp" <<FAKE
+#!/bin/sh
+/bin/cp "\$@"
+[ ! -e "$TMP/room-for-saves" ]
+FAKE
+chmod +x "$FAKE_BIN/cp"
+run_shutdown_case keep_saves >"$TMP/out"
+diff -r "$CLAIM" "$KEPT" && [ "$(ls -A "$TMP/kept")" = "${KEPT##*/}" ] && [ ! -e "$TMP/room-for-saves" ] || exit 1
+rm "$FAKE_BIN/cp"
 rm -rf "$TMP/kept" "$CLAIM" "$TMP/unsaved-1111"
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4

@@ -128,7 +128,7 @@ stays, and Shutdown, Restart and the sleep timer's power off refuse until the bu
 | --- | --- |
 | Nothing, the usual case | The game's owner removes it once the game's group is empty, or whoever cleans up after a dead owner. The request also passes over it |
 | A state that is complete, with its `job` | Written to the card as always, before power off |
-| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/START-ID` on the data partition, then power off goes on. START is the start's first eight digits: an ID alone comes back in other starts. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole |
+| Anything else: a state or battery save the card refused, or one cut short by the kill | Copied whole to `Bird/unsaved/START-ID` on the data partition, then power off goes on. START is the start's first eight digits: an ID alone comes back in other starts. `0.path` names the save it belongs to. It never replaces one by itself, as nobody knows which is newer or whole. On a full card the [room held for saves](DATA_V1.md#room-for-saves) is given up for it |
 | The same, and the card won't take the copy | The screen names the saves and why, and the menu returns. The next request goes on. Holding the button would lose the same |
 
 **A card that no longer answers** (for build 20): no unwritten save holds the request up. A program stuck in the card's driver can't be

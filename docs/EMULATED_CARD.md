@@ -20,6 +20,8 @@ The processor's speed is not part of it. An emulated processor is slower than ou
 A command and its answer take the time their bits need at the clock the registers set, and so do the bytes. "In a row" is a read that starts
 where the last one ended.
 
+**A card in the second slot (TF2)** is a drive at `if=sd,index=2`. Its controller takes 8 KB for each piece of a transfer, like the one that Linux's tree names there. With 64 KB Linux's memory was overwritten.
+
 `H700_CARD_BAD=WHAT@SECTOR`, with or without `H700_CARD`: reads over that sector go wrong once. `x3` behind it means three times, `x0` always.
 
 | WHAT | What happens |

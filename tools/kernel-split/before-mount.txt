@@ -6269,6 +6269,10 @@ drm_kms_helper_poll_enable
 arch_sync_dma_for_device
 add_hash_entries
 xa_store_range
+mmc_attach_sd_kept
+mmc_sd_kept_cid
+mmc_sd_kept_end
+mmc_deselect_cards
 mmc_attach_sd
 sun8i_ce_run_task
 mmc_send_app_op_cond
@@ -6522,6 +6526,8 @@ drm_gem_create_mmap_offset
 drm_vma_offset_add
 mmc_set_bus_width
 dapm_power_widgets
+thermal_thresholds_handle
+step_wise_manage
 mmc_add_card
 dapm_widget_power_check
 dapm_generic_check_power
@@ -6545,6 +6551,8 @@ mmc_blk_alloc_req
 sd_cache_enabled
 mmc_init_queue
 dapm_seq_run
+dapm_seq_check_event
+snd_soc_component_seq_notifier
 dapm_async_complete.isra.0
 snd_soc_component_async_complete
 regmap_async_complete
@@ -7256,6 +7264,7 @@ on_each_cpu_cond_mask
 __hwmon_device_register
 drm_atomic_helper_commit_encoder_bridge_pre_enable
 strpbrk
+hwmon_device_unregister
 truncate_inode_pages
 drm_atomic_bridge_chain_pre_enable
 truncate_inode_pages_range
@@ -7786,6 +7795,7 @@ usb_hcd_flush_endpoint
 wait_for_xmitr
 serial_port_out_sync.constprop.0
 gic_eoimode1_mask_irq
+irq_thread_fn
 univ8250_setup_timer
 uart_change_line_settings
 uart_port_lock_irq
@@ -8628,6 +8638,10 @@ devkmsg_release
 do_page_cache_ra
 input_dev_poller_work
 kernfs_seq_next
+kobj_ns_ops
+sk_filter
+__netlink_sendskb
+skb_queue_tail
 kernfs_seq_stop
 bdev_statx
 __arm64_sys_pipe2
@@ -8675,6 +8689,8 @@ anon_pipe_put_page
 sock_poll
 datagram_poll
 datagram_poll_queue
+sock_rfree
+scm_recv
 unix_dgram_poll
 pipe_release
 pipe_poll
@@ -8728,6 +8744,14 @@ mounts_release
 put_mnt_ns
 seq_release_private
 __arm64_sys_nanosleep
+part_uevent
+mmc_bus_uevent
+platform_uevent
+of_device_uevent_modalias
+__arm64_sys_inotify_add_watch
+fsnotify_find_mark
+fsnotify_add_mark_locked
+fsnotify_mark_destroy_workfn
 hrtimer_nanosleep
 do_nanosleep
 __arm64_sys_exit_group
@@ -8739,6 +8763,7 @@ d_invalidate
 shrink_dcache_tree
 d_walk
 select_collect
+blk_try_merge
 to_shrink_list
 d_lru_del
 list_lru_del_obj

@@ -52,6 +52,8 @@ pub struct Unit {
     /// The first that restarts, and its watchdog running.
     pub begun: u8,
     pub timer: bool,
+    /// Linux's own driver for the watchdog has set 16 s in place of the half second. It does so once, as it begins.
+    pub lost: bool,
     pub own: bool,
     /// The card's driver is registered, the extra stacks are given back.
     pub driver: bool,
@@ -64,13 +66,18 @@ pub enum Ev {
     Miss { c: u8, b: u8 }, Take { c: u8 }, Go { c: u8 }, Own { c: u8 }, Back { c: u8 }, Late { c: u8 }, Print { needs: bool },
     Sends { good: bool }, Lands, Ends, Stops, Driver, Frees, Fires, Rest,
     Look { c: u8 }, Archive, Quiets, Kicks,
-    Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
+    Loses, Bites, Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
 }
 
 @derive(Copy)
 pub struct Built {
     pub n: u8 = 3u8,
     pub blocks: u8 = 2u8,
+    /// The blocks behind these first ones are packed against what those brought. `asks_soon`: so they wait for them.
+    pub soon: u8 = 1u8,
+    pub asks_soon: bool = true,
+    /// Whoever gave up looks at the watchdog again and again.
+    pub watches: bool = true,
     /// A piece counts when the one after it is finished.
     pub next_too: bool = true,
     /// Whether all was sent is asked before the block is read.
@@ -121,9 +128,12 @@ fn counts(m: Built, u: Unit, b: u8) -> bool {
     if u.quiet || b < u.chk { true } else if !m.next_too { u.sent > b } else if b + 1u8 < m.blocks { u.sent > b + 1u8 } else { u.fin }
 }
 
+/// Everything is in place that this block was packed against.
+fn stands(m: Built, u: Unit, b: u8) -> bool { b < m.soon || u.mapped & ((1u8 << m.soon) - 1u8) == (1u8 << m.soon) - 1u8 }
+
 /// The block that a step of this core brings in, plus one.
 fn choice(m: Built, u: Unit, x: Core) -> u8 {
-    if x.want != 0u8 && !has(u.mapped, x.want - 1u8) && counts(m, u, x.want - 1u8) { return x.want }
+    if x.want != 0u8 && !has(u.mapped, x.want - 1u8) && counts(m, u, x.want - 1u8) && (!m.asks_soon || stands(m, u, x.want - 1u8)) { return x.want }
     for b: u8 in 0..m.blocks {
         if !has(u.mapped, b) { return if counts(m, u, b) { b + 1u8 } else { 0u8 } }
     }
@@ -175,6 +185,8 @@ impl verify.Named<Ev> for Built {
             Ev.Archive => "the archive's wait takes a step",
             Ev.Quiets => "the thread says that nothing is coming any more",
             Ev.Kicks => "every core has answered",
+            Ev.Loses => "Linux's own driver sets the watchdog to 16 s",
+            Ev.Bites => "a core that gave up sets the half second again",
             Ev.Reads => "the first thread begins to check a block",
             Ev.Checked { c } => "the first thread on cpu${c} is through with it",
             Ev.Begins => "the second thread begins a block",
@@ -188,7 +200,7 @@ impl verify.Named<Ev> for Built {
 impl verify.Model<Unit, Ev> for Built {
     fn init(_m: Self, mut out: Vec<Unit>) {
         out.push(Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
-            flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: false })
+            flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: false })
     }
 
     fn actions(m: Self, u: Unit, mut out: Vec<Ev>) {
@@ -231,11 +243,13 @@ impl verify.Model<Unit, Ev> for Built {
         let out_of_it = u.begun == 0u8 && u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8
         if u.ph == 1u8 && (out_of_it || !m.kicks_first) { out.push(Ev.Kicks) }
         if runs && u.th == 2u8 && m.looks_again && has(u.mapped, u.tblk) { out.push(Ev.Drops) }
-        if u.begun != 0u8 && !u.timer && !core(u, u.begun - 1u8).still {
+        if u.begun != 0u8 && !u.timer && !u.lost && !core(u, u.begun - 1u8).still {
             out.push(Ev.Print { needs: false })
             if !everything(m, u) { out.push(Ev.Print { needs: true }) }
         }
         if u.timer { out.push(Ev.Fires) }
+        if u.timer && u.driver && !u.lost { out.push(Ev.Loses) }
+        if m.watches && u.begun != 0u8 && !u.timer && (u.lost || u.a.still || u.b.still || u.c.still) { out.push(Ev.Bites) }
         if !u.stalled {
             if u.sent < m.blocks && u.land == u.sent {
                 out.push(Ev.Sends { good: true })
@@ -276,6 +290,10 @@ impl verify.Model<Unit, Ev> for Built {
                 t.ph = 1u8
                 t.quiet = m.quiets },
             Ev.Kicks => { t.ph = 2u8 },
+            Ev.Loses => {
+                t.timer = false
+                t.lost = true },
+            Ev.Bites => { t.timer = true },
             Ev.Reads => {
                 t.ck = true
                 t.clast = u.fin },
@@ -329,6 +347,8 @@ impl verify.Model<Unit, Ev> for Built {
                     t.th = 0u8
                     return Option.Some { value: t }
                 }
+                // Its bytes are right, so there is no second try.
+                if !stands(m, u, x.blk) { return Option.Some { value: restarts(m, t, c) } }
                 let wrong = x.junk
                 let sure = if !m.tries_again { true } else if m.asks_first { x.last } else { u.fin }
                 if wrong && sure { return Option.Some { value: restarts(m, t, c) } }
@@ -361,7 +381,7 @@ impl verify.Model<Unit, Ev> for Built {
             Ev.Frees => { t.freed = true },
             Ev.Fires => {
                 t = Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
-                    flag: 0u8, begun: 0u8, timer: false, own: false, driver: false, freed: false, over: true } },
+                    flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: true } },
             Ev.Rest => {},
         }
         Option.Some { value: t }
@@ -410,6 +430,7 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
             Ev.Ends => Option.Some(Push.Card),
             Ev.Fires => Option.Some(Push.Fires),
             Ev.Print { .. } => Option.Some(Push.Says),
+            Ev.Bites => Option.Some(Push.Says),
             Ev.Driver => Option.Some(Push.After),
             Ev.Frees => Option.Some(Push.After),
             _ => Option<Push>.None,

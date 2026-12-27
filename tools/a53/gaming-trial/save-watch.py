@@ -20,8 +20,8 @@ EVENTS = {0x2: "written", 0x8: "closed", 0x40: "renamed from", 0x80: "renamed to
 
 def card(folder):
     """Kilobytes written so far to the disk under this folder, None when it isn't on one."""
-    dev = os.stat(folder).st_dev
     try:
+        dev = os.stat(folder).st_dev
         with open(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}/stat") as stat:
             return int(stat.read().split()[6]) // 2
     except OSError:
@@ -45,8 +45,8 @@ def main():
     while (left := start + seconds - time.monotonic()) > 0:
         ready = select.select([fd], [], [], min(left, 0.01))[0]
         now = card(folders[0])
-        if now != written:
-            say(f"card    {now - written} KB")
+        if now is not None and now != written:     # none while a cover is being taken off the folder
+            say(f"card    {now - (written or now)} KB")
             written, last = now, None
         if not ready:
             continue

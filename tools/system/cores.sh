@@ -133,9 +133,12 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             light mgba-stall
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/mgba-lists.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
             light mgba-region
             recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0
+            # Black until a game shows its first line, not the white of a display that is still off.
+            recipe_patch "$recipe/mgba-first.patch" -p1 --fuzz=0
             light mgba-jump
             light mgba-change
             light mgba-flags

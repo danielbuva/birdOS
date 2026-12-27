@@ -135,22 +135,25 @@ The changes go on together or not at all. "Old" is the core of build 20.
 
 | # | What has to pass | Games | Time on B | State |
 | --- | --- | --- | --- | --- |
-| 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Panzer Dragoon Saga (first disc) and up to six more | 10 to 15 min a game | queued |
-| 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | queued |
-| 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | queued |
+| 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Dragon Force, Guardian Heroes, Panzer Dragoon Saga (first disc), Panzer Dragoon Zwei, Radiant Silvergun, Vampire Savior, Virtua Cop | 12 min a game | **passed 12-27**: 165 sums and 150 pictures a game, 0 different |
+| 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | **passed 12-27**: 70 million drawn both ways, 0 different |
+| 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | **passed 12-27**: the positions are the same to the byte, 0 different after them |
 | 4 | The same between build 20's core and the new one with all changes, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
 | 5 | Out of the game and in again through birdOS, three times each way between the two cores; the picture goes on where it was | the same three | 35 min | queued |
-| 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | queued |
+| 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | **the same in all 11** (four of them never wrote to it) |
 | 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |
-| 8 | Pictures of old and new side by side, looked at one by one | all | none | after 1 |
+| 8 | Pictures of old and new side by side, looked at one by one | all | none | not needed: 1 compares every 60th picture to the bit |
 | 9 | Speed no lower than the old core in any game of 1, with the driver of the build it goes into | all | 5 min a game | after 1 |
 | 10 | Somebody listens: music and effects in three games, two minutes each, and after going on from a position | three | 15 min | needs the owner |
 
-1 to 7 take about three hours and run by themselves. A single difference in 1, 3 or 6 is a fault to find first, not a
-matter of taste. The console's sound chip runs [in batches](#saturns-sound-chip-in-batches) for 1 to 4, because only
-then does a game repeat itself exactly. The old core plays its first game twice to show that it does. 5, 7 and 9 use
-the ordinary sound path. In the emulator, with a program of our own: two runs of the old core, one of the new and one of
-build 20's give the same memory and the same position to the byte, and a position of each goes on in the others the same way.
+A single difference in 1, 3 or 6 is a fault to find first, not a matter of taste.
+
+**A game first has to repeat itself.** With the emulator as it is, no game does: Virtua Fighter 2 went another way from picture
+960 on with the same emulator twice, and in NiGHTS and Sega Rally the saved positions differed. Two causes: memory the emulator never sets
+(the picture chip's registers, for one), and the sound chip's own interrupt to the game, which a free running thread delivers a
+little sooner or later. So for 1 to 4 both emulators begin with all their memory at zero, and the sound chip runs up to the
+moment at each tick of the game's thread. With that, the old emulator played NiGHTS, Virtua Fighter 2 and Sega Rally twice with
+0 of 165 sums and 0 of 150 pictures different. 5, 7 and 9 use the ordinary emulators.
 
 ## Saturn's sound chip in batches
 

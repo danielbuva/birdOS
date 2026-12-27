@@ -1,0 +1,206 @@
+Linux 7.0.11, birdOS's own patch. SPDX-License-Identifier: GPL-2.0
+Linux goes on with the card session that the loader has. After its last read
+the card is awake, selected, on four lines and at full speed, and bird-boot says
+in the tree under which address (bird,spl-card). Linux sent it back to nothing
+and began again: 17 ms on C with card-find.patch, and since the late code comes
+behind the jump the whole start waits for that. Now it asks the card who it is
+and in which state, reads its number, size and modes as before and sets the
+modes as before. A card that answers anything else, or another loader, gets
+the full way.
+Needs card-find.patch. docs/BOOT_STAGES.md.
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -2333,6 +2333,11 @@
+ 		goto out;
+ 	}
+ 
++	if (!mmc_attach_sd_kept(host)) {
++		mmc_release_host(host);
++		goto out;
++	}
++
+ 	for (i = mmc_rescan_quickly(host) ? 0 : ARRAY_SIZE(freqs); i < ARRAY_SIZE(freqs); i++) {
+ 		unsigned int freq = freqs[i];
+ 		if (freq > host->f_max) {
+--- a/drivers/mmc/core/core.h
++++ b/drivers/mmc/core/core.h
+@@ -85,6 +85,7 @@
+ 
+ int mmc_attach_mmc(struct mmc_host *host);
+ int mmc_attach_sd(struct mmc_host *host);
++int mmc_attach_sd_kept(struct mmc_host *host);
+ int mmc_attach_sdio(struct mmc_host *host);
+ int mmc_attach_sd_uhs2(struct mmc_host *host);
+ 
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -8,6 +8,7 @@
+  */
+ 
+ #include <linux/err.h>
++#include <linux/of.h>
+ #include <linux/sizes.h>
+ #include <linux/slab.h>
+ #include <linux/stat.h>
+@@ -1411,6 +1412,63 @@
+ }
+ 
+ /*
++ * birdOS: the loader has read TF1's card just now. It leaves it selected, with four lines, and says under
++ * which address (bird,spl-card, kernel/uboot-fast/jump/patches/card-session.patch). The card answers here
++ * for itself, by its number, its size and its modes, and Linux sets those modes once more. Only the way from
++ * "no card" to "selected" isn't gone again. Anything unexpected ends in Linux's own full way, which
++ * begins with a reset of the card.
++ * This holds for that slot and until Linux has the card's modes. A reset after that, because of a bad
++ * read for example, goes the full way, and so does the other slot, whose card may come at the same moment.
++ */
++#define KEPT_TAKEN	7		/* BIRD_CARD_TAKEN: the address is the card's */
++#define KEPT_OCR	(MMC_CARD_BUSY | SD_OCR_CCS)
++#define KEPT_ASKED	0xfff99f08	/* of its status, as the loader does: errors, state, ready */
++#define KEPT_ANSWER	(R1_STATE_TRAN << 9 | R1_READY_FOR_DATA)
++
++static struct mmc_host *kept_by;	/* the slot, as long as this lasts */
++static u32 kept_rca, kept_ocr;
++static unsigned int kept_delay, kept_f_init;
++
++static bool mmc_sd_kept(struct mmc_host *host)
++{
++	return READ_ONCE(kept_by) == host;
++}
++
++static void mmc_sd_kept_end(struct mmc_host *host)
++{
++	if (!mmc_sd_kept(host))
++		return;
++	WRITE_ONCE(kept_by, NULL);
++	host->f_init = kept_f_init;
++	host->ios.power_delay_ms = kept_delay;
++}
++
++static int mmc_sd_kept_cid(struct mmc_host *host, u32 *cid)
++{
++	struct mmc_command status = {}, number = {};
++	int err;
++
++	status.opcode = MMC_SEND_STATUS;
++	status.arg = kept_rca << 16;
++	status.flags = MMC_RSP_R1 | MMC_CMD_AC;
++	/* The first answer may still tell of an earlier command. */
++	err = mmc_wait_for_cmd(host, &status, 0) ?: mmc_wait_for_cmd(host, &status, 0);
++	if (err)
++		return err;
++	if ((status.resp[0] & KEPT_ASKED) != KEPT_ANSWER)
++		return -EIO;
++	err = mmc_deselect_cards(host);
++	if (err)
++		return err;
++	number.opcode = MMC_SEND_CID;
++	number.arg = kept_rca << 16;
++	number.flags = MMC_RSP_R2 | MMC_CMD_AC;
++	err = mmc_wait_for_cmd(host, &number, 0);
++	memcpy(cid, number.resp, sizeof(number.resp));
++	return err;
++}
++
++/*
+  * Handle the detection and initialisation of a card.
+  *
+  * In the case of a resume, "oldcard" will contain the card
+@@ -1427,7 +1485,12 @@
+ 
+ 	WARN_ON(!host->claimed);
+ retry:
+-	err = mmc_sd_get_cid(host, ocr, cid, &rocr);
++	if (mmc_sd_kept(host)) {
++		rocr = kept_ocr;
++		err = mmc_sd_kept_cid(host, cid);
++	} else {
++		err = mmc_sd_get_cid(host, ocr, cid, &rocr);
++	}
+ 	if (err)
+ 		return err;
+ 
+@@ -1461,7 +1524,9 @@
+ 	/*
+ 	 * For native busses:  get card RCA and quit open drain mode.
+ 	 */
+-	if (!mmc_host_is_spi(host)) {
++	if (mmc_sd_kept(host)) {
++		card->rca = kept_rca;
++	} else if (!mmc_host_is_spi(host)) {
+ 		err = mmc_send_relative_addr(host, &card->rca);
+ 		if (err)
+ 			goto free_card;
+@@ -1493,6 +1558,8 @@
+ 		if (err)
+ 			goto free_card;
+ 	}
++	if (mmc_sd_kept(host))
++		mmc_set_bus_width(host, MMC_BUS_WIDTH_4);
+ 
+ 	/* Apply quirks prior to card setup */
+ 	mmc_fixup_device(card, mmc_sd_fixups);
+@@ -1512,6 +1579,7 @@
+ 		if (mmc_host_set_uhs_voltage(host) ||
+ 		    mmc_sd_init_uhs_card(card)) {
+ 			v18_fixup_failed = true;
++			mmc_sd_kept_end(host);
+ 			mmc_power_cycle(host, ocr);
+ 			if (!oldcard)
+ 				mmc_remove_card(card);
+@@ -1858,7 +1926,8 @@
+ 
+ 	WARN_ON(!host->claimed);
+ 
+-	err = mmc_send_app_op_cond(host, 0, &ocr);
++	ocr = kept_ocr;
++	err = mmc_sd_kept(host) ? 0 : mmc_send_app_op_cond(host, 0, &ocr);
+ 	if (err)
+ 		return err;
+ 
+@@ -1897,6 +1966,8 @@
+ 	 * Detect and init the card.
+ 	 */
+ 	err = mmc_sd_init_card(host, rocr, NULL);
++	/* Before anybody reads from it. */
++	mmc_sd_kept_end(host);
+ 	if (err)
+ 		goto err;
+ 
+@@ -1920,3 +1991,36 @@
+ 
+ 	return err;
+ }
++
++/* TF1's card as the loader left it. Once, and any error leaves everything to the full way. */
++int mmc_attach_sd_kept(struct mmc_host *host)
++{
++	static bool asked;
++	u32 note[4];
++	int err;
++
++	if (host->index != 0 || asked)
++		return -ENOENT;
++	asked = true;
++	if (of_property_read_u32_array(of_chosen, "bird,spl-card", note, ARRAY_SIZE(note)) ||
++	    note[0] != KEPT_TAKEN || (note[1] & KEPT_OCR) != KEPT_OCR || !(note[2] & 0xffff))
++		return -ENOENT;
++	/* No voltage switch: the loader asked for none. */
++	kept_ocr = note[1] & ~SD_ROCR_S18A;
++	kept_rca = note[2] & 0xffff;
++	kept_delay = host->ios.power_delay_ms;
++	kept_f_init = host->f_init;
++	WRITE_ONCE(kept_by, host);
++	/* Its supply was never off, and a card answers at this speed whichever timing it has. */
++	host->ios.power_delay_ms = 0;
++	host->f_init = 25000000;
++	mmc_power_up(host, host->ocr_avail);
++	mmc_set_clock(host, host->f_init);
++	err = mmc_attach_sd(host);
++	mmc_sd_kept_end(host);
++	if (err) {
++		pr_warn("%s: the loader's card can't be taken over: %d\n", mmc_hostname(host), err);
++		mmc_power_off(host);
++	}
++	return err;
++}
