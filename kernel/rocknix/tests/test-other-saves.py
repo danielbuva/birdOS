@@ -114,6 +114,8 @@ with tempfile.TemporaryDirectory() as tmp:
     put(store/"Gambatte/Same.srm", full(8*KB))                          # which of the two?
     put(store/"mGBA/Golden Sun.srm", full(64*KB))
     put(store/"gpSP/Wars.srm", full(128*KB))                            # another emulator, the same memory
+    put(card/"ROMS/GBA/Two.gba")
+    put(store/"gpSP/Two.srm", full(128*KB)), put(store/"mGBA/Two.srm", full(128*KB, b"ours"))
     put(store/"PCSX-ReARMed/Disc.srm", b"MC" + full(128*KB - 2))
     put(store/"Genesis Plus GX/Sonic.srm", full(700))                   # cut off at its end: not ours
     put(store/"mGBA/Nothing.srm", full(32*KB))
@@ -123,7 +125,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert set(saves()) == {
         "Saves/gambatte_p2/GB/Tetris.gb/Tetris.srm", "Saves/gambatte_p2/GBC/Crystal.gbc/Crystal.srm",
         "Saves/gambatte_p2/GBC/Crystal.gbc/Crystal.rtc", "Saves/mgba_p2/GBA/RPG/Golden Sun.gba/Golden Sun.srm",
-        "Saves/mgba_p2/GBA/Wars.gba/Wars.srm", "Saves/pcsx_rearmed_p2/PS/Disc.cue/Disc.srm", "ROMS/NDS/Mario.dsv"}, saves().keys()
+        "Saves/mgba_p2/GBA/Wars.gba/Wars.srm", "Saves/mgba_p2/GBA/Two.gba/Two.srm", "Saves/pcsx_rearmed_p2/PS/Disc.cue/Disc.srm", "ROMS/NDS/Mario.dsv"}, saves().keys()
+    assert saves()["Saves/mgba_p2/GBA/Two.gba/Two.srm"].startswith(b"ours") and "gpSP/Two.srm  (two different" in said()
     assert "Same.srm  (more than one game has this name)" in said() and "Sonic.srm  (written by genesisplusgx" in said()
     assert "Nothing.srm  (no game" in said() and "copied    MUOS/save/file/Gambatte/Tetris.srm -> " in said()
     # The game starts under its own name, with no copy for anybody else.

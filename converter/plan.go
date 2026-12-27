@@ -4,7 +4,6 @@ package main
 
 import (
 	"archive/zip"
-	"bytes"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -590,11 +589,11 @@ func megaDriveMemory(game Move) bool {
 		return slices.Contains([]string{".md", ".gen", ".bin"}, strings.ToLower(path.Ext(name)))
 	}
 	if strings.EqualFold(path.Ext(game.To), ".zip") {
-		b, err := io.ReadAll(io.LimitReader(rom, 32<<20))
-		if err != nil {
+		at, ok := rom.(io.ReaderAt)
+		if !ok {
 			return false
 		}
-		archive, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+		archive, err := zip.NewReader(at, game.size) // its list and one header, not the game
 		if err != nil {
 			return false
 		}
@@ -624,7 +623,11 @@ func megaDriveMemory(game Move) bool {
 // progress places battery saves by the rules of import_os_saves.py: exactly
 // one game of that name, and written by the emulator birdOS uses for it or readable by it.
 func (p *planner) progress() {
-	ask := map[string]int{}
+	type one struct {
+		source
+		ours bool // written by birdOS's own emulator
+	}
+	ask, wanted := map[string]int{}, map[string][]one{}
 	for _, f := range p.saves {
 		var in []string
 		if f.core != "" {
@@ -697,7 +700,33 @@ func (p *planner) progress() {
 			}
 		}
 		name := path.Base(title)
-		p.move("saves", f.source, "Saves/"+core+"_p2/"+title+"/"+strings.TrimSuffix(name, path.Ext(name))+suffix)
+		to := "Saves/" + core + "_p2/" + title + "/" + strings.TrimSuffix(name, path.Ext(name)) + suffix
+		ours := said == "" && p.answers.Cores[system] || said != "" && coreName(said) == coreName(core)
+		wanted[to] = append(wanted[to], one{f.source, ours})
+	}
+	for _, to := range sortedKeys(wanted) {
+		alike := func(all []one) bool {
+			return !slices.ContainsFunc(all, func(o one) bool {
+				return !same(all[0].f.open(p.card), o.f.open(p.card), all[0].f.Size == o.f.Size)
+			})
+		}
+		all := wanted[to]
+		if !alike(all) {
+			// Our own emulator's goes on, as if the others weren't there. Else nobody can say which.
+			ours := slices.DeleteFunc(slices.Clone(all), func(o one) bool { return !o.ours })
+			if !alike(ours) {
+				ours = nil
+			}
+			for _, o := range all {
+				if !slices.Contains(ours, o) {
+					p.keep(o.source, "Two different saves for this game")
+				}
+			}
+			all = ours
+		}
+		for _, o := range all {
+			p.move("saves", o.source, to)
+		}
 	}
 	for _, system := range sortedKeys(ask) {
 		q := Question{Key: system, Kind: "core", Core: p.base.cores[system], Count: ask[system]}

@@ -323,6 +323,16 @@ class Library:
         return self.places[title]
 
 
+def which(files):
+    """(source, written by our own emulator?) of one game's saves: the ones to take, all the
+    same, the ones to leave, and every sum. Of different ones, our own emulator's."""
+    sums = {f: digest(f) for f, _ in files}
+    for some in ([f for f, _ in files], [f for f, ours in files if ours]):
+        if some and len({sums[f] for f in some}) == 1:
+            return some, [f for f in sums if f not in some], sums
+    return [], list(sums), sums
+
+
 def choose(titles, rel):
     if len(titles) == 1:
         return titles[0]
@@ -393,13 +403,13 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
                 continue
             rom_stem = Path(title).stem
             dest = f"Saves/{managed[folder]}/{title}/{rom_stem}{item.suffix}"
-            wanted.setdefault(dest, []).append(item.source)
+            wanted.setdefault(dest, []).append((item.source, ours))
     imports = []
     for dest, files in sorted(wanted.items()):
-        sums = {f: digest(f) for f in files}
-        if len(set(sums.values())) > 1:
-            for f in files:
-                report.add("conflict", f, "two different saves on the old card(s) for one game", dest)
+        files, others, sums = which(files)
+        for f in others:
+            report.add("conflict", f, "two different saves on the old card(s) for one game", dest)
+        if not files:
             continue
         source, sha = files[0], sums[files[0]]
         for extra in files[1:]:

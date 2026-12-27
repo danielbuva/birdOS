@@ -54,7 +54,7 @@ def cut(name):
 class Save:
     def __init__(self, path, stem, suffix, core=None, system=None, sub=None, beside=None):
         self.path, self.stem, self.suffix = path, ios.nfc(stem).casefold(), suffix
-        self.core, self.system, self.sub, self.beside = core, system, sub, beside
+        self.core, self.system, self.sub, self.beside, self.ours = core, system, sub, beside, False
         status = path.stat()
         self.size, self.facts = status.st_size, [str(path), status.st_size, status.st_mtime_ns]
 
@@ -215,26 +215,26 @@ class Finder:
                 if not same and not ios.readable(game.directory, suffix, save.path, game.path):
                     self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
                     continue
+                save.ours = same
                 wanted.setdefault((game.address, suffix), (game, []))[1].append(save)
         for (_address, suffix), (game, saves) in sorted(wanted.items(), key=lambda item: item[0]):
             try:
-                sums = {digest(save.path) for save in saves}
-                blank = ios.blank(saves[0].path)
+                at = {save.path: save for save in saves}
+                good, others, sums = ios.which([(save.path, save.ours) for save in saves])
+                blank = good and ios.blank(good[0])
                 ios.safe(self.data, f"Saves/{game.title}")
             except (OSError, ValueError) as error:
                 for save in saves:
                     self.left(save, f"can't be taken over: {error}")
                 continue
-            if len(sums) > 1:
-                for save in saves:
-                    self.left(save, "two different saves of one game")
-                continue
-            if blank:
+            for path in others:
+                self.left(at[path], "two different saves of one game")
+            if not good or blank:
                 continue
             stem = Path(game.title).stem
             dest = (f"ROMS/NDS/{stem}.dsv" if suffix == ".dsv" else
                     f"Saves/{routes[game.directory][1]}/{game.title}/{stem}{suffix}")
-            self.todo.append((game, saves[0], sums.pop(), dest))
+            self.todo.append((game, at[good[0]], sums[good[0]], dest))
         # A clock is worth nothing without its save, and must not go to another one.
         batteries = {game.address for game, save, _, dest in self.todo if not dest.endswith(".rtc")}
         self.todo = [item for item in self.todo if not item[3].endswith(".rtc") or item[0].address in batteries]

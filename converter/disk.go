@@ -146,6 +146,22 @@ func (s *spanReader) Read(p []byte) (int, error) {
 	return 0, io.EOF
 }
 
+// ReadAt is for a file nobody has read from yet, such as a zip whose list stands at its end.
+func (s *spanReader) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 || off >= s.left {
+		return 0, io.EOF
+	}
+	t := &spanReader{s.r, s.spans, off, s.left - off}
+	for len(t.spans) > 0 && t.at >= t.spans[0].Len {
+		t.spans, t.at = t.spans[1:], t.at-t.spans[0].Len
+	}
+	n, err := io.ReadFull(t, p)
+	if err == io.ErrUnexpectedEOF && t.left == 0 {
+		err = io.EOF
+	}
+	return n, err
+}
+
 func (f *File) open(r io.ReaderAt) io.Reader {
 	if f.Data != nil {
 		return &spanReader{bytesAt(f.Data), []Span{{0, int64(len(f.Data))}}, 0, f.Size}

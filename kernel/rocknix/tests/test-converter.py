@@ -151,6 +151,12 @@ def muos(work, card, extra=None):
         # Files that say themselves that any emulator reads them, and some that don't.
         "ROMS/snes/Luigi.sfc": b"luigi", "MUOS/save/file/Snes9x 2005/Luigi.srm": SAVE["red"][:8192],
         "ROMS/gba/Wars.gba": b"wars", "MUOS/save/file/gpSP/Wars.srm": SAVE["red"]*4,
+        # Two different saves of one game: our own emulator's, wherever it stands, else neither. Two alike are one.
+        "ROMS/gba/Two.gba": b"two", "MUOS/save/file/gpSP/Two.srm": SAVE["red"]*4, "MUOS/save/file/mGBA/Two.srm": SAVE["zelda"]*4,
+        "ROMS/snes/Doubt.sfc": b"doubt", "MUOS/save/file/Snes9x 2005/Doubt.srm": SAVE["red"][:8192],
+        "MUOS/save/file/Snes9x 2010/Doubt.srm": SAVE["zelda"][:8192],
+        "ROMS/snes/Alike.sfc": b"alike", "MUOS/save/file/Snes9x 2005/Alike.srm": SAVE["red"][:8192],
+        "MUOS/save/file/Snes9x 2010/Alike.srm": SAVE["red"][:8192],
         "ROMS/megadrive/Plain.md": MEGA % b"\xf8", "MUOS/save/file/PicoDrive/Plain.srm": SAVE["red"][:700],
         "ROMS/megadrive/Chip.md": MEGA % b"\xe8", "MUOS/save/file/PicoDrive/Chip.srm": SAVE["red"][:512],
         "ROMS/megadrive/Zip.zip": zipped, "MUOS/save/file/PicoDrive/Zip.srm": SAVE["red"][:8192],
@@ -175,6 +181,8 @@ def muos(work, card, extra=None):
         "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"],
         "ROMS/SNES/Luigi.sfc": b"luigi", "Saves/snes9x_p2/SNES/Luigi.sfc/Luigi.srm": SAVE["red"][:8192],
         "ROMS/GBA/Wars.gba": b"wars", "Saves/mgba_p2/GBA/Wars.gba/Wars.srm": SAVE["red"]*4,
+        "ROMS/GBA/Two.gba": b"two", "Saves/mgba_p2/GBA/Two.gba/Two.srm": SAVE["zelda"]*4, "ROMS/SNES/Doubt.sfc": b"doubt",
+        "ROMS/SNES/Alike.sfc": b"alike", "Saves/snes9x_p2/SNES/Alike.sfc/Alike.srm": SAVE["red"][:8192],
         "ROMS/MD/Plain.md": MEGA % b"\xf8", "Saves/genesis_plus_gx_p2/MD/Plain.md/Plain.srm": SAVE["red"][:700],
         "ROMS/MD/Zip.zip": zipped, "Saves/genesis_plus_gx_p2/MD/Zip.zip/Zip.srm": SAVE["red"][:8192],
         "ROMS/MD/Chip.md": MEGA % b"\xe8", "Saves/pcsx_rearmed_p2/PS/Disc/Disc.cue/Disc.srm": b"no card" + SAVE["red"]*4,
@@ -183,7 +191,8 @@ def muos(work, card, extra=None):
         "MEDIA/LISTEN/Music/Album/01 Söng.mp3": SONG,
         "MEDIA/LISTEN/Music/mix.m3u": "#EXTM3U\nAlbum/01 Söng.mp3\nAlbum/01 Söng.mp3\ngone.mp3\n".encode(),
         "MEDIA/READ/Books/Story.epub": BOOK,
-    }, {"3:ROMS/Homebrew/thing.xyz", "3:MUOS/save/file/Snes9x 2005/Mario.srm", "3:MUOS/save/file/PicoDrive/Chip.srm", "3:MUOS/save/state/Gambatte/Red (USA).state1",
+    }, {"3:ROMS/Homebrew/thing.xyz", "3:MUOS/save/file/Snes9x 2005/Mario.srm", "3:MUOS/save/file/PicoDrive/Chip.srm", "3:MUOS/save/file/gpSP/Two.srm",
+        "3:MUOS/save/file/Snes9x 2005/Doubt.srm", "3:MUOS/save/file/Snes9x 2010/Doubt.srm", "3:MUOS/save/state/Gambatte/Red (USA).state1",
         "3:MUOS/info/catalogue/Nintendo Game Boy/box/Gone.png", "3:MUOS/theme/active.txt", "3:note.txt", "1: 1 file", "2: all 3 files",
         "3:MUOS/info/collection/Lost-22222222.cfg > /mnt/mmc/ROMS/snes/Lost.sfc", "3:Music/mix.m3u > gone.mp3"},
         {("folder", "Homebrew")}, [])

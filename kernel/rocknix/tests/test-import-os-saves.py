@@ -129,6 +129,10 @@ class Import(unittest.TestCase):
         put(self.muos/"MUOS/save/file/gpSP/Advance Wars.srm", b"g" * 131072)
         report, imports = self.run_plan(self.muos)
         self.assertIn(("import", "Advance Wars.srm"), self.statuses(report))
+        put(self.muos/"MUOS/save/file/mGBA/Advance Wars.srm", b"m" * 131072)
+        report, imports = self.run_plan(self.muos)         # our own emulator's, and the other is named
+        self.assertIn(self.muos/"MUOS/save/file/mGBA/Advance Wars.srm", [source for source, _, _ in imports])
+        self.assertEqual([i["source"].split("/")[-2] for i in report.items["conflict"]], ["gpSP"])
         for size, want in ((8192, "import"), (8193, "review"), (8240, "review")):
             put(self.knulli/"saves/snes/Chrono.srm", b"s" * size)
             for config in (b"", b"snes.core=snes9x2010\n"):
