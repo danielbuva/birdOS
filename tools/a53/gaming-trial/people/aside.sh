@@ -32,6 +32,7 @@ on) grep -q "bird-shadow.* /storage/bird-data/Saves " /proc/self/mountinfo && gr
             case ${g,,} in *.dsv|*.sav|*.srm|*.dst|*.ds[0-9]) cp -p "$g" "$d/" || stop "copy $g" ;; *) : > "$d/${g##*/}"; hold "$g" "$d/${g##*/}" ;; esac; done; [ ! -f $f ] || cp $f $d/
         mount --rbind $d /storage/roms/$n && echo /storage/roms/$n >> $S/over || stop "$n"; done
     if [ -n "${PORT:-}" ]; then g=/storage/roms/ports/$PORT; [ -d "$g" ] || stop "no folder $g"
+        g=$(cd "$g" && pwd -P)   # Ports or ports: umount only knows the spelling that the kernel shows
         d=$S/games/ports/$PORT; python3 - "$g" "$d" > $S/port-large <<'END' || stop "copy $PORT"
 import os, shutil, sys
 a, b = sys.argv[1:]; small = 0
