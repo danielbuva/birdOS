@@ -83,6 +83,8 @@ def read_by_people(string):
     bare = string.strip("\"'` \n")
     if "=" in bare and not re.search(r"<\w", bare):
         return False  # log lines and key=value
+    if "/" in bare and not re.search(r"\s", bare):
+        return False  # a path, which another system may spell its own way
     return " " in bare or bare[:1].isupper() or bare == "colourful"
 
 

@@ -12,6 +12,7 @@ assert american.american("Colour, FAVOURITES and a grey centred licence") == "Co
 assert american.american("An optimist cancels a programmed analysis") == "An optimist cancels a programmed analysis"
 assert american.rewritten("a.md", "A colour in `colour.h`, [colour](colour.md)") == "A color in `colour.h`, [color](colour.md)"
 assert american.rewritten("apps/a/a.c", '/* colour */ f("colour", "THE COLOUR");') == '/* colour */ f("colour", "THE COLOR");'
+assert american.rewritten("apps/a/a.py", 'A = "MUOS/info/catalogue", "The catalogue / list"') == 'A = "MUOS/info/catalogue", "The catalog / list"'
 assert american.rewritten("site/a.json", '{"licence": "A licence"}') == '{"licence": "A license"}'
 
 run = subprocess.run([sys.executable, "-B", root / "tools/american.py"], capture_output=True, text=True)
