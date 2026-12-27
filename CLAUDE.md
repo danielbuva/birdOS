@@ -163,6 +163,7 @@ only what the task needs:
 | The emulated board's card with the waits and faults of real ones, and how far off it is | [EMULATED_CARD](docs/EMULATED_CARD.md) |
 | The memory card at 1.8 V, two to three times the bus speed: the switch, the way back, what only a handheld can show (off, emulator only) | [CARD_1V8](docs/CARD_1V8.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
+| A core that hangs in a game restarts the handheld (off): when it doesn't, what it costs, the trial | [HANG_GUARD](docs/HANG_GUARD.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | Radio and Listen playing on after they are left: the setting, its controls, the program | [MUSIC](docs/MUSIC.md) |
 | A small video over a game (picture in picture): buttons, which games, the plane | [PIP](docs/PIP.md) |

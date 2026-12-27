@@ -4,10 +4,17 @@
  * and "BIRD_MENU guide" for Menu and Y. The core isn't called while the menu is open:
  * the main thread waits here, between two frames, where the hotkeys act too.
  *
- * In play this is one comparison a frame. */
+ * In play this is one comparison a frame.
+ *
+ * "BIRD_MENU ready" comes when Menu goes down and "BIRD_MENU no" when it turns out to be
+ * for something else (docs/GAME_MENU.md, "Ready before the release"). */
 #ifndef BIRD_MENU_H
 #define BIRD_MENU_H
+#include <pthread.h>
+#include <signal.h>
+#include <stddef.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #define MENU_HOST
 #include "bird-game-menu.h"
@@ -19,6 +26,7 @@
 /* drm_ctx.c */
 int bird_menu_panel_open(void);
 bool bird_menu_panel_show(int x, int y, int w, int h);
+bool bird_menu_panel_free(void);
 void bird_menu_panel_close(void);
 #if __has_include("bird-pip.h")
 #include <spawn.h>
@@ -38,7 +46,7 @@ void bird_pip_wake(void);   /* bird-frame.h, in drm_ctx.c */
  * SETTINGS there. The first look tells, so an ordinary game asks once and never again. */
 #define BIRD_MENU_WISH "BIRD_ALL_SETTINGS"
 enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MENU_SETTINGS, BIRD_MENU_PIP,
-   BIRD_MENU_WATCH /* a video window's player runs (docs/PIP.md) */ };
+   BIRD_MENU_WATCH /* a video window's player runs (docs/PIP.md) */, BIRD_MENU_READY };
 static int bird_menu_wanted = BIRD_MENU_FIRST;
 /* ALL SETTINGS was opened from our menu, so B on its first page leads back to it. */
 static bool bird_menu_from;
@@ -47,9 +55,24 @@ bool bird_menu_fast;
 /* The row the menu opens on, or NULL for the first. */
 static const char *bird_menu_at;
 
+static void bird_menu_drop(void);
+
 bool command_bird_menu(command_t *cmd, const char *arg)
 {
    (void)cmd;
+   if (!strcmp(arg, "ready"))
+   {
+      if (!bird_menu_wanted)
+         bird_menu_wanted = BIRD_MENU_READY;
+      return true;
+   }
+   if (!strcmp(arg, "no"))
+   {
+      if (bird_menu_wanted == BIRD_MENU_READY)
+         bird_menu_wanted = BIRD_MENU_NOT;
+      bird_menu_drop();
+      return true;
+   }
    bird_menu_wanted = !strcmp(arg, "guide") ? BIRD_MENU_GUIDE :
          !strcmp(arg, "pip") ? BIRD_MENU_PIP : BIRD_MENU_GAME;
    return true;
@@ -305,34 +328,90 @@ static void bird_menu_pick(const char *id)
 #endif
 }
 
-/* False: no picture for it, or no program. */
-static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, bool guide)
+/* ---- Ready before the release ----
+ *
+ * When Menu goes down, the menu's program starts and draws while the game goes on. A
+ * thread waits here for the release, which bird-fixed-controls says to BIRD_MENU_NOW, and
+ * puts the menu on the panel at once: the main loop may have to end a frame first. The
+ * thread is there only while Menu is held. */
+#ifndef BIRD_MENU_NOW
+#define BIRD_MENU_NOW "bird-menu-now"      /* an abstract name */
+#endif
+static struct
 {
    struct menu_host m;
-   char text[MENU_MESSAGE], picked[16] = "", *id;
-   const char *content = path_get(RARCH_PATH_CONTENT);
-   int panel, i;
-   bool audio, ok, ending, quit = false, seen = false;
-   /* The other thread may still be at the last picture, and at its frame's plane. */
-   video_thread_wait_idle();
-#ifdef BIRD_STATS
-   bird_stats_hide();
-#endif
-   if ((panel = bird_menu_panel_open()) < 0)
-      return false;
-   ok = menu_start(&m, panel);
-   close(panel);
-   if (!ok)
+   pthread_t thread;
+   int now, part[4];
+   bool on, told, drawn, seen, gone;
+} bird_menu_early;
+
+static void *bird_menu_waits(void *unused)
+{
+   char text[MENU_MESSAGE], *id;
+   (void)unused;
+   while (!bird_menu_early.seen && !bird_menu_early.gone)
    {
-      bird_menu_panel_close();
-      return false;
+      struct pollfd p[2] = { { bird_menu_early.now, POLLIN, 0 },
+         { bird_menu_early.drawn ? -1 : bird_menu_early.m.socket, POLLIN, 0 } };
+      if (poll(p, 2, -1) < 0)
+         break;
+      if (p[0].revents)
+      {
+         if (recv(bird_menu_early.now, text, sizeof(text), 0) <= 0)
+            break;                         /* bird_menu_early_end */
+         menu_send(&bird_menu_early.m, "now");
+         bird_menu_early.told = true;
+      }
+      if (p[1].revents)
+      {
+         bird_menu_early.drawn = menu_hear(&bird_menu_early.m, text, sizeof(text), &id)
+               && !strcmp(text, "show") && menu_part(id, bird_menu_early.part);
+         bird_menu_early.gone  = !bird_menu_early.drawn;
+      }
+      if (bird_menu_early.told && bird_menu_early.drawn)
+      {
+         int *part = bird_menu_early.part;
+         menu_hold(true);
+         bird_menu_early.seen = bird_menu_panel_show(part[0], part[1], part[2], part[3]);
+         bird_menu_early.gone = !bird_menu_early.seen;
+      }
    }
-#ifdef BIRD_PIP_H
-   if (bird_pip_open_now())
-      bird_pip_window->covered = 1;
-#endif
-   command_event(CMD_EVENT_RUMBLE_STOP, NULL);
-   audio = command_event(CMD_EVENT_AUDIO_STOP, NULL);
+   return NULL;
+}
+
+/* From here on only this thread has to do with it. */
+static void bird_menu_early_end(void)
+{
+   shutdown(bird_menu_early.now, SHUT_RDWR);
+   pthread_join(bird_menu_early.thread, NULL);
+   close(bird_menu_early.now);
+   bird_menu_early.on = false;
+}
+
+/* The menu isn't wanted after all. Its program has taken nothing yet, so it needn't be asked. */
+static void bird_menu_early_forget(void)
+{
+   int status;
+   close(bird_menu_early.m.socket);
+   kill(bird_menu_early.m.pid, SIGKILL);
+   waitpid(bird_menu_early.m.pid, &status, 0);
+   if (bird_menu_early.seen)
+      menu_hold(false);
+   bird_menu_panel_close();
+}
+
+static void bird_menu_drop(void)
+{
+   if (!bird_menu_early.on)
+      return;
+   bird_menu_early_end();
+   bird_menu_early_forget();
+}
+
+static void bird_menu_game(const struct menu_host *m)
+{
+   char text[MENU_MESSAGE];
+   const char *content = path_get(RARCH_PATH_CONTENT);
    if (content && *content)
    {
       /* A game inside an archive goes by the archive's name. */
@@ -340,9 +419,128 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
       if (n > 0 && n < (int)sizeof(text))
       {
          text[strcspn(text, "#")] = '\0';
-         menu_send(&m, text);
+         menu_send(m, text);
       }
    }
+}
+
+/* Only where a tap would open the menu, and where the game has nothing on its plane. */
+static bool bird_menu_early_can(runloop_state_t *runloop_st)
+{
+   if (  !(runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING) || (runloop_st->flags & RUNLOOP_FLAG_SHUTDOWN_INITIATED)
+       || runloop_st->current_core_type == CORE_TYPE_DUMMY || (menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE)
+       || bird_resume_waiting() || bird_recap_on() || bird_song_on() || frontend_driver_get_signal_handler_state()
+       || !bird_menu_panel_free())
+      return false;
+#ifdef HAVE_NETWORKING
+   if (!netplay_driver_ctl(RARCH_NETPLAY_CTL_ALLOW_PAUSE, NULL))
+      return false;
+#endif
+#ifdef BIRD_PIP_H
+   if (bird_pip_child > 0)
+      return false;
+#endif
+#ifdef BIRD_STATS
+   if (bird_stats_level(path_get(RARCH_PATH_CONTENT)))
+      return false;
+#endif
+   return true;
+}
+
+static void bird_menu_prepare(runloop_state_t *runloop_st, settings_t *settings)
+{
+   struct sockaddr_un name = { .sun_family = AF_UNIX };
+   sigset_t all, before;
+   int panel;
+   bool ok;
+   bird_menu_drop();
+   if (!bird_menu_early_can(runloop_st) || (panel = bird_menu_panel_open()) < 0)
+      return;
+   memset(&bird_menu_early, 0, sizeof(bird_menu_early));
+   ok = menu_start(&bird_menu_early.m, panel);
+   close(panel);
+   if (!ok)
+   {
+      bird_menu_panel_close();
+      return;
+   }
+   menu_send(&bird_menu_early.m, "wait");
+   bird_menu_game(&bird_menu_early.m);
+   bird_menu_rows(&bird_menu_early.m, settings);
+   memcpy(name.sun_path + 1, BIRD_MENU_NOW, sizeof(BIRD_MENU_NOW) - 1);
+   bird_menu_early.now = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+   /* A request to end is for the main thread, which may be asleep in a poll. */
+   sigfillset(&all);
+   pthread_sigmask(SIG_SETMASK, &all, &before);
+   bird_menu_early.on = bird_menu_early.now >= 0
+         && !bind(bird_menu_early.now, (struct sockaddr*)&name,
+               (socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(BIRD_MENU_NOW)))
+         && !pthread_create(&bird_menu_early.thread, NULL, bird_menu_waits, NULL);
+   pthread_sigmask(SIG_SETMASK, &before, NULL);
+   if (bird_menu_early.on)
+      return;
+   if (bird_menu_early.now >= 0)
+      close(bird_menu_early.now);
+   bird_menu_early_forget();
+}
+
+/* Nothing happened between the press and here that changes what the menu says. The release
+ * may have come before the program had drawn: the rest is as always then. */
+static bool bird_menu_early_take(struct menu_host *m, bool guide)
+{
+   if (!bird_menu_early.on)
+      return false;
+   bird_menu_early_end();
+   if (guide || bird_menu_at || bird_menu_early.gone)
+   {
+      bird_menu_early_forget();
+      return false;
+   }
+   *m = bird_menu_early.m;
+   if (!bird_menu_early.told)
+      menu_send(m, "now");
+   return true;
+}
+
+/* False: no picture for it, or no program. */
+static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, bool guide)
+{
+   struct menu_host m;
+   char text[MENU_MESSAGE], picked[16] = "", *id;
+   int panel, i, part[4];
+   bool audio, ok, ending, unseen = false, quit = false, seen = false, early = bird_menu_early_take(&m, guide);
+   if (early && !(seen = bird_menu_early.seen) && bird_menu_early.drawn)
+   {
+      memcpy(part, bird_menu_early.part, sizeof(part));
+      menu_hold(true);
+      seen   = bird_menu_panel_show(part[0], part[1], part[2], part[3]);
+      unseen = !seen;
+   }
+   /* The other thread may still be at the last picture, and at its frame's plane. */
+   video_thread_wait_idle();
+#ifdef BIRD_STATS
+   bird_stats_hide();
+#endif
+   if (!early)
+   {
+      if ((panel = bird_menu_panel_open()) < 0)
+         return false;
+      ok = menu_start(&m, panel);
+      close(panel);
+      if (!ok)
+      {
+         bird_menu_panel_close();
+         return false;
+      }
+   }
+#ifdef BIRD_PIP_H
+   if (bird_pip_open_now())
+      bird_pip_window->covered = 1;
+#endif
+   command_event(CMD_EVENT_RUMBLE_STOP, NULL);
+   audio = command_event(CMD_EVENT_AUDIO_STOP, NULL);
+   if (!early)
+      bird_menu_game(&m);
    if (guide)
       menu_send(&m, "guide");
    if (bird_menu_at)
@@ -353,8 +551,9 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
       /* RetroArch's own menu is still the picture behind ours. */
       bird_menu_redraw();
    }
-   bird_menu_rows(&m, settings);
-   for (;;)
+   if (!early)
+      bird_menu_rows(&m, settings);
+   while (!unseen)
    {
       struct pollfd p = { m.socket, POLLIN, 0 };
       /* A power off or Select+Start ends the game from outside. The time limit is
@@ -367,7 +566,6 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
          break;
       if (!strcmp(text, "show"))
       {
-         int part[4];
          if (!seen)
             menu_hold(true);
          if (menu_part(id, part) && bird_menu_panel_show(part[0], part[1], part[2], part[3]))
@@ -489,8 +687,17 @@ static void bird_menu_asked(runloop_state_t *runloop_st, settings_t *settings)
 /* At the top of the main loop, only when it was asked for or a video window's player runs. */
 static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
 {
-   if (bird_menu_wanted != BIRD_MENU_WATCH)
+   if (bird_menu_wanted == BIRD_MENU_READY)
+   {
+      bird_menu_wanted = BIRD_MENU_NOT;
+      bird_menu_prepare(runloop_st, settings);
+   }
+   else if (bird_menu_wanted != BIRD_MENU_WATCH)
+   {
       bird_menu_asked(runloop_st, settings);
+      /* It didn't open after all. */
+      bird_menu_drop();
+   }
 #ifdef BIRD_PIP_H
    bird_pip_reap();
    if (!bird_menu_wanted && bird_pip_child > 0)

@@ -53,7 +53,7 @@ ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|start
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|sleep|restart|has|take_card|part)|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:serve|miss|sleep|restart|has|take_card|part)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')

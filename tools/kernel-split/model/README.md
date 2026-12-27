@@ -26,38 +26,63 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at da20474da, off) where it differs from the design. Up to 3 cores
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 902a70d9d, off) where it differs from the design,
+up to the moment when the card's driver begins. [What comes after](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
 
 - Code runs only when it is complete and right, and no restart comes without a fault.
-- **There are two threads now.** The first checks the packed bytes as they arrive. The second gives way to everything and puts checked
+- **There are two kinds of threads now.** The first checks the packed bytes as they arrive. The second, two in the code and one in the model, gives way to everything and puts checked
   blocks in place meanwhile. It takes only what the first has checked. Otherwise it could stand still in the middle of a look at the controller
   while the card's driver begins, which is found when that rule is left out. Nobody waits for it: when it never gets a turn, the drivers
-  come all the same, and only the spare memory isn't given back (532,000 states). So it may come as late as it likes.
+  come all the same, and only the spare memory isn't given back (528,000 states). So it may come as late as it likes.
 - **Later blocks are packed against what the first ones brought,** so whoever needs a later one brings the first ones in before it. Unpacking without that wait ends
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
-- **The drivers start when all packed bytes are checked, before the code is in place.** Three things have to come first, in this order, each found when left out:
-  the archive's own wait is over (it can sleep between two looks, so the call doesn't cover it), `coming` is 0, and every core has answered a call. Then nobody
-  reads the controller or stops the card any more. Since checked blocks need no look at the controller, `coming` only still matters to a restart, which would stop the card itself.
+- **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
+  thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
+  reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
 - **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card, and the other cores
   run on for the watchdog's half second, so to the card it is a pulled battery (271ffc345 tries it in the emulator). Only `order.py` rules it out, by keeping all of the step in
-  front. Without that fault no restart comes after the drivers (204,000 states).
+  front. Without that fault no restart comes after the drivers (201,000 states).
 - **The second thread unpacks without the flag and with interrupts on**, so a core in missing code may bring in the same block meanwhile. That is safe
   because of two rules, each found when left out: it has memory of its own, and with the flag it looks again whether the block is there
   already. Otherwise it would write over code that runs.
 - Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
 - The other rules left out are found too: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
   "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer (harmless as long as somebody looks at the watchdog), drivers at once,
-  no limit for the thread that checks, stacks given back without the second call.
-- **The first call has a second job:** a core that begins a restart never answers it, so nothing is mounted in the watchdog's last half second.
+  no limit for the thread that checks, stacks given back without a call to every core.
 
 A core that needs missing code while it waits for some restarts too, and neither thread runs on core 0. Read, not modeled: the held drivers
 register in the order of their calls, the stacks may go only because every core is up before the threads start, and
 two may write what the blocks were packed against at once, since both write the same. Assumed: checked bytes stay right in memory and
 unpack (`split.py` tries that), and a core that waits gets the flag within its 3 s, since whoever has it has interrupts off and does one block.
+
+## The card while code is still on it
+
+[card.blood](card.blood): the driver begins while the last two blocks are still on the card. Cores that need one, the thread, the driver's own requests, a write over that place and a
+reset of the card, in every order, with up to two faults (234,000 states) or a card that brings nothing right any more (71,000).
+
+**One fault found, 2026-12-27.** If the loader's read has just ended by itself, the thread still takes the card at once, before it has checked the last blocks. If one of them is damaged,
+the start then ends **with storage mounted**, and Linux couldn't read that block again either. It takes a damaged block and a driver that comes late, so it is rare. The cure: take the card early only while the
+read still goes on, otherwise check the rest first. With that rule every restart after the mount needs a card that can't be read, or the gap below.
+
+| Rule | Without it |
+| --- | --- |
+| Nobody reads the card himself while the driver sets it up, or while its thread sends the stop command | Two use the controller |
+| The driver's own request ends first | The same |
+| Then the controller is asked for one more interrupt | The driver never hears that its request is over |
+| A reader sends the stop for the driver's thread | That thread's core waits for the code, and the restart hits mounted storage |
+| Who writes to the place of that code waits until it is read | The code is gone |
+| Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
+| Who may, sleeps while the card is set up | The setup and the core wait for each other |
+
+That a core waiting for a block gets it before the card is taken is no matter of safety: without it more starts end, but before the mount.
+The gap that [the page](../../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) names is found too: an interrupt that needs missing code beside the driver's stop command.
+
+Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), and the rule that all of the driver and what it calls is in front.
+A write to the place of a block that the loader brought does not wait. It would matter only if that block turned out damaged later.
 
 ## How progress is judged
 
@@ -68,11 +93,11 @@ state with no action still shows. All results above are with it; adding it chang
 
 ## Run it
 
-Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
+Two runs of a million states and more need the longer time limit. Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
 
 ```sh
 blood pkg lock
-blood test --show-output --timeout='ks.design, 4 cpus everything=600'
+blood test --show-output --timeout=600
 ```
 
 `Expect.Unsafe` and `Expect.Hangs` are runs that have to fail.

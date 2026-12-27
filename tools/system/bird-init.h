@@ -163,7 +163,9 @@ static const struct service services[] = {
      * shell, BusyBox's because it is smaller than bash, becomes the daemon.
      * Its module waits for that child before it probes the card
      * (bird-audio.c). The Pulse socket does not wait: a client that comes
-     * first plays on a dummy output until the speaker appears. */
+     * first plays on a dummy output until the speaker appears.
+     * It ends with 0 on a stray TERM, and without it there is no sound until
+     * the next start. So it comes back whatever ended it. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
                    /* bird-click, with menu clicks on, already holds it. So does the small
@@ -175,7 +177,7 @@ static const struct service services[] = {
                    "$l aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
                    "export BIRD_CODEC_JOB=$h; "
                    "exec /usr/bin/pipewire -c bird.conf"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
+      .restart = ALWAYS, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
       .restart = ALWAYS, .restart_ms = 1000 },

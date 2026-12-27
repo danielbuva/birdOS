@@ -439,6 +439,15 @@ grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
 # (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
 trial_watchdog=0
 [ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
+# A core that hangs while a game runs restarts the handheld (docs/HANG_GUARD.md). Off: no
+# handheld has tried it. hang_guard_test=1, for that trial only, adds a file that hangs a core.
+hang_guard=0
+hang_guard_test=0
+[ "$hang_guard" = 0 ] || recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0
+if [ "$hang_guard_test" != 0 ]; then
+    [ "$hang_guard" != 0 ]
+    echo 'CFLAGS_bird-hang.o += -DBIRD_HANG_TEST' >>kernel/Makefile
+fi
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -548,6 +557,9 @@ scripts/config --set-str EXTRA_FIRMWARE \
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
 [ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
+[ "$hang_guard" = 0 ] || scripts/config --enable SOFTLOCKUP_DETECTOR --disable SOFTLOCKUP_DETECTOR_INTR_STORM \
+    --set-val BOOTPARAM_SOFTLOCKUP_PANIC 0 --enable HARDLOCKUP_DETECTOR --enable HARDLOCKUP_DETECTOR_PREFER_BUDDY \
+    --disable BOOTPARAM_HARDLOCKUP_PANIC --disable DETECT_HUNG_TASK
 scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 # Keep the kernel's last words across a restart. The RAM backend is a module
 # that the deferred device replay loads, never on the way to the menu.
@@ -672,6 +684,11 @@ if [ "$trial_watchdog" != 0 ]; then
     for option in WATCHDOG_NOWAYOUT IO_STRICT_DEVMEM; do
         if grep -x "CONFIG_$option=y" .config; then exit 1; fi
     done
+fi
+if [ "$hang_guard" != 0 ]; then
+    grep -qx CONFIG_SOFTLOCKUP_DETECTOR=y .config
+    grep -qx CONFIG_HARDLOCKUP_DETECTOR_BUDDY=y .config
+    if grep -Ex 'CONFIG_(SOFTLOCKUP_DETECTOR_INTR_STORM|BOOTPARAM_HARDLOCKUP_PANIC|DETECT_HUNG_TASK)=y' .config; then exit 1; fi
 fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask

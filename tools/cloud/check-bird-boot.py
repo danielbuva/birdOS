@@ -315,7 +315,7 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
     /* With code still on the card, sleep or switch off. */
     klogctl(3, log, sizeof log - 1);
-    if (strstr(log, "bird.late_wait=")) {
+    if (strstr(log, "bird.late_wait=") && !strstr(log, "bird.late_wait=3")) {
         for (int i = 0; i < 1000 && !strstr(log, "test: code stays"); i++) usleep(10000), klogctl(3, log, sizeof log - 1);
     }
     if (strstr(log, "bird.late_wait=1")) {
@@ -433,6 +433,8 @@ def rest_of_code(files, place, ran):
         # Early, or /init has already told the loader that this start went well, and the next one isn't U-Boot's.
         ('code still on the card, and it can\'t be read', files('bird.late_gap=1 '), {
             'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+        ("code still on the card, and it can't be read after the loader's count is cleared", files('bird.late_wait=3 '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
         # Between the loader's read and the driver's first one nobody can read the card.
         case(', needed right before the driver begins', 'bird.late_gap=1 ', lines=(gap('7'), 'bird-late: Linux read on from sector')),
         case(', needed right before the driver begins, and a read of it damaged four times', 'bird.late_gap=1 ',
@@ -444,6 +446,8 @@ def rest_of_code(files, place, ran):
         case(', and Linux resets the card in between', bad='crc@0x5', reset=True),
         case(', and all of it is overwritten', 'bird.late_over=1 ', lines=(r'test: \d{4} KB overwritten, (\d+) of \1 right, 0 wrong',)),
         case(', and Linux sleeps', 'bird.late_wait=1 ', lines=('test: all code is there before 3', 'slept=6', 'then=524288', 'bird-late: all'), reset=True),
+        case(', and it can\'t be read when Linux wants to sleep', 'bird.late_wait=1 ', **bad('crc', 14, 5),
+             lines=('slept=-1', 'then=524288', 'Linux read on.* 14 errors')),
         case(', and Linux switches off', 'bird.late_wait=2 ', lines=('test: all code is there before 3', 'reboot: Power down')),
     )
 
