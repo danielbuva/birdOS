@@ -8,11 +8,19 @@ PSP_MODULE_INFO("CPU probe", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER | PSP_THREAD_ATTR_VFPU);
 
 static unsigned list[65536] __attribute__((aligned(64)));
-#ifndef DRAWS
+#if defined(INTEGER) || defined(VECTOR)
 static unsigned data[4096] __attribute__((aligned(64)));
 #endif
 
-#if defined(INTEGER)
+#ifdef TEXTURES
+#include "textures.h"
+#endif
+
+#if defined(SAS)
+#include "sas.h"
+#elif defined(CALLS)
+#include "calls.h"
+#elif defined(INTEGER)
 // Mix shifts, field extraction, indexed loads and stores across a 16 KiB table.
 static unsigned step(unsigned frame) {
     unsigned x = frame + 1;
@@ -69,11 +77,14 @@ static void draw(unsigned frame, unsigned seed) {
     sceGuScissor(0, 0, 480, 272);
     sceGuClearColor(0xff000000 | (seed & 0xffffff));
     sceGuClear(GU_COLOR_BUFFER_BIT);
-#ifdef DRAWS
+#ifdef TEXTURES
+    textured_grid(frame);
+#elif defined(DRAWS)
     int n = frame == 11 ? 1024 : 512;
 #else
     int n = 8;
 #endif
+#ifndef TEXTURES
     for (int i = 0; i < n; i++) {
         Vertex *p = sceGuGetMemory(2*sizeof(Vertex));
         int x = (i*17 + frame) % 466, y = (i*29 + frame*7) % 258;
@@ -87,12 +98,18 @@ static void draw(unsigned frame, unsigned seed) {
                        GU_TRANSFORM_2D, 2, 0, p);
     }
     sceGuPixelMask(0);
+#endif
     sceGuFinish();
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 }
 
 int main(void) {
     signal_init();
+#ifdef SAS
+    voices_init();
+#elif defined(TEXTURES)
+    images_init();
+#endif
     sceGuInit();
     sceGuStart(GU_DIRECT, list);
     sceGuDrawBuffer(GU_PSM_8888, (void *)0, 512);

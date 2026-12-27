@@ -29,16 +29,27 @@ def totals(rows, key, emu=True, part=None):
     return values
 
 
-def timing(runs, column):
-    samples = [(row[column], i) for run in runs for i, row in zip(FRAMES, run)]
+def exclude_renderer(rows, graphics):
+    if graphics != "gles":
+        return rows
+    # Exclude the whole softpipe thread, including its unscoped work.
+    render = {r["thread"] for r in rows if r["part"] == "render"}
+    require(render and not any(r["emu"] and r["thread"] in render for r in rows),
+            "cannot isolate the GLES render thread")
+    return [r for r in rows if r["thread"] not in render]
+
+
+def timing(runs, column, pictures=FRAMES):
+    samples = [(row[column], i) for run in runs for i, row in zip(FRAMES, run) if i in pictures]
     worst, picture = max(samples)
     return f"{mean(n for n, _ in samples)/1e6:.2f} / {worst/1e6:.2f} (#{picture})"
 
 
-def threads(rows):
+def threads(rows, pictures):
     by_thread = defaultdict(list)
     for r in rows:
-        by_thread[r["thread"]].append(r)
+        if r["picture"] in pictures:
+            by_thread[r["thread"]].append(r)
     for thread, group in sorted(by_thread.items()):
         label = "emu" if group[0]["emu"] else "worker"
         for part in PARTS:
@@ -60,9 +71,6 @@ def main():
     args = parser.parse_args()
     for name in args.only:
         print(f"\n## {name}\n")
-        print("| Build | Emu instructions | Mean | Peak | Emu memory ops | All threads | "
-              "Wall ms | Emu CPU ms | Process CPU ms |")
-        print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
         builds = {}
         for folder in args.folders:
             data, rows = validated(folder, name)
@@ -73,28 +81,37 @@ def main():
             require(len(ref["times"]) == len(data["times"]), "unmatched repetitions")
             diff = differences(ref["check"], data["check"])
             require(not diff, f"{folder} {name}: {diff[:10]}")
-            builds[folder.name] = rows
-            counts = totals(rows, "insns")
-            peak = counts.index(max(counts)) + 1
-            timings = " | ".join(timing(data["times"], c) for c in range(3))
-            print(f"| {folder.name} | {sum(counts):,} | {mean(counts):,.1f} | {max(counts):,} (#{peak}) | "
-                  f"{sum(totals(rows, 'mem_ops')):,} | {sum(totals(rows, 'insns', False)):,} | {timings} |")
+            builds[folder.name] = data, exclude_renderer(rows, data["inputs"]["graphics"])
         signature = hashlib.sha256(json.dumps(ref["check"], sort_keys=True).encode()).hexdigest()
-        print(f"\n{len(ref['times'])} timing runs per build. Matching capture SHA-256 "
+        print(f"{len(ref['times'])} timing runs per build. Capture SHA-256 "
               f"over all 16 pictures and associated samples and state is `{signature}`.\n")
-        print("| Emulation thread | " + " | ".join(builds) + " |")
-        print("|---|" + "---:|" * len(builds))
-        for part in PARTS:
-            counts = [sum(totals(rows, "insns", part=part)) for rows in builds.values()]
-            if any(counts):
-                print(f"| {part} | " + " | ".join(f"{n:,}" for n in counts) + " |")
-        for label, rows in builds.items():
-            print(f"\n### {label} by thread\n")
-            print("| Thread | Part | Scope entries | Instructions | Peak per picture | Memory ops | Profile CPU ms |")
-            print("|---|---|---:|---:|---:|---:|---:|")
-            threads(rows)
-            if not args.threads:
-                break
+        for pictures in ((1,), range(2, 17)):
+            print("### Picture 1\n" if len(pictures) == 1 else "### Pictures 2–16\n")
+            print("| Build | Emu instructions | Mean | Peak | Emu memory ops | Wall ms | Emu CPU ms |")
+            print("|---|---:|---:|---:|---:|---:|---:|")
+            selected = {}
+            for label, (data, rows) in builds.items():
+                selected[label] = [r for r in rows if r["picture"] in pictures]
+                counts = [totals(rows, "insns")[i-1] for i in pictures]
+                peak = pictures[counts.index(max(counts))]
+                timings = " | ".join(timing(data["times"], c, pictures) for c in range(2))
+                mem = sum(totals(selected[label], "mem_ops"))
+                print(f"| {label} | {sum(counts):,} | {mean(counts):,.1f} | "
+                      f"{max(counts):,} (#{peak}) | {mem:,} | {timings} |")
+            print("\n| Emulation thread | " + " | ".join(builds) + " |")
+            print("|---|" + "---:|" * len(builds))
+            for part in PARTS:
+                counts = [sum(totals(rows, "insns", part=part)) for rows in selected.values()]
+                if any(counts):
+                    print(f"| {part} | " + " | ".join(f"{n:,}" for n in counts) + " |")
+            for label, rows in selected.items():
+                print(f"\n#### {label} by thread\n")
+                print("| Thread | Part | Scope entries | Instructions | Peak per picture | Memory ops | Profile CPU ms |")
+                print("|---|---|---:|---:|---:|---:|---:|")
+                threads(rows, pictures)
+                print()
+                if not args.threads:
+                    break
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from report import timing, totals
+from report import exclude_renderer, timing, totals
 from run import FIELDS, FRAMES, read_checks, read_counts, read_times, differences
 
 
@@ -33,9 +33,12 @@ class Readers(unittest.TestCase):
                 read_checks(broken)
 
     def test_timings(self):
-        trace = "\n".join(f"BIRD_TIME {i} {1000000 * i} 9 10" for i in FRAMES)
+        trace = "\n".join(f"BIRD_TIME {i} {1000000 * i} 9" for i in FRAMES)
         rows = read_times(trace)
         self.assertEqual(timing([rows], 0), "8.50 / 16.00 (#16)")
+        rows[0][0] = 1000000000
+        self.assertEqual(timing([rows], 0, (1,)), "1000.00 / 1000.00 (#1)")
+        self.assertEqual(timing([rows], 0, range(2, 17)), "9.00 / 16.00 (#16)")
         with self.assertRaises(ValueError):
             read_times(trace.replace("TIME 15 ", "TIME 16 "))
 
@@ -47,10 +50,17 @@ class Readers(unittest.TestCase):
                 for part in ("block", "compile", "draw", "vertex", "mix"):
                     raw += f"{i},1,17,1,{part},20,8,100,1\n"
                 raw += f"{i},2,23,0,render,60,4,80,1\n"
+                raw += f"{i},2,23,0,other,70,6,70,1\n"
+                raw += f"{i},3,25,0,voice,15,2,3,1\n"
             path.write_text(raw)
             rows = read_counts(path)
             self.assertEqual(totals(rows, "insns"), [100] * 16)
-            self.assertEqual(totals(rows, "insns", False), [160] * 16)
+            self.assertEqual(totals(exclude_renderer(rows, "software"), "insns", False), [245] * 16)
+            filtered = exclude_renderer(rows, "gles")
+            self.assertEqual(totals(filtered, "insns", False), [115] * 16)
+            self.assertEqual(totals(filtered, "insns"), [100] * 16)
+            with self.assertRaises(ValueError):
+                exclude_renderer(filtered, "gles")
             for broken in (raw.replace("block", "other"), raw + raw.splitlines()[-1] + "\n"):
                 path.write_text(broken)
                 with self.assertRaises(ValueError):

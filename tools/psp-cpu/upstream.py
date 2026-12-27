@@ -31,6 +31,7 @@ def main():
     p.add_argument("out", type=Path)
     p.add_argument("--qemu", default="qemu-aarch64")
     args = p.parse_args()
+    config = Path(__file__).resolve().with_name("bird.ini")
     root = args.src.resolve() / "pspautotests"
     build = args.build.resolve()
     out = args.out.resolve()
@@ -48,7 +49,7 @@ def main():
     results = out / "tests.tsv"
     with (out / "tests.log").open("xb") as log, tempfile.TemporaryDirectory(dir=out) as stick:
         suite = subprocess.run([*prefix, build / "PPSSPPHeadless", "--cpu=jit", "--graphics=software",
-                                "--compare", "--max-mse=0", "--timeout-emulated=15",
+                                f"--appendconfig={config}", "--compare", "--max-mse=0", "--timeout-emulated=15",
                                 f"--root={root}", f"--memstick={stick}", f"--results={results}", *cases],
                                cwd=build, stdout=log, stderr=subprocess.STDOUT, timeout=3600)
     rows = [line.split("\t") for line in results.read_text().splitlines()]

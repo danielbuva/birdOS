@@ -16,6 +16,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 static const char *const names[BirdParts] = {
     "other", "block", "fixed", "compile", "vertex", "skin", "transform",
     "draw", "state", "mix", "render", "dot", "multi",
+    "texture", "palette", "sas", "voice", "syscall",
 };
 enum { Frames = 16, Threads = 256 };
 typedef struct {
@@ -29,7 +30,12 @@ typedef struct {
 } Thread;
 static Thread threads[Threads];
 static _Atomic unsigned frame, owner;
-static _Atomic uint64_t base, start, limit, dot, multi;
+// The main CPU and Media Engine each install a JIT. Publish both ranges.
+// A load runs in one process, and registers its regions serially at startup.
+static struct Region {
+    uint64_t base, start, limit, dot, multi;
+} jit[8];
+static _Atomic unsigned regions;
 static FILE *output;
 
 static uint64_t cpu_time(void) {
@@ -98,8 +104,15 @@ static void attach(struct qemu_plugin_insn *first, unsigned n, unsigned mem,
 static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
     uint64_t pc = qemu_plugin_tb_vaddr(tb);
     unsigned part = BirdOther;
-    if (pc < limit && pc >= base)
-        part = pc >= start ? BirdBlock : pc >= multi ? BirdMulti : pc >= dot ? BirdDot : BirdFixed;
+    unsigned count = atomic_load(&regions);
+    for (unsigned i = 0; i < count; ++i) {
+        const struct Region *r = &jit[i];
+        if (pc >= r->base && pc < r->limit) {
+            part = pc >= r->start ? BirdBlock : pc >= r->multi ? BirdMulti :
+                   pc >= r->dot ? BirdDot : BirdFixed;
+            break;
+        }
+    }
     struct qemu_plugin_insn *first = NULL;
     unsigned n = 0, mem = 0, tag = 0;
     for (size_t i = 0; i < qemu_plugin_tb_n_insns(tb); ++i) {
@@ -131,12 +144,15 @@ static void mark(qemu_plugin_id_t id, unsigned cpu, int64_t nr, uint64_t magic,
     if (nr != 172 || magic != BIRD_MAGIC)  // AArch64 Linux getpid
         return;
     if (op == 1) {
-        base = a;
-        start = b;
-        limit = c;
+        if (regions >= 8 || !(a < b && b < c))
+            abort();
+        jit[regions] = (struct Region){.base = a, .start = b, .limit = c};
     } else if (op == 3) {
-        dot = a;
-        multi = b;
+        if (regions >= 8 || !(jit[regions].base < a && a < b && b < jit[regions].start))
+            abort();
+        jit[regions].dot = a;
+        jit[regions].multi = b;
+        ++regions;
     } else if (op == 2) {
         if (a > Frames)
             abort();

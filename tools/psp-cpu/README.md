@@ -31,7 +31,7 @@ Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20
 (`pspdev-debian-latest.tar.gz`, SHA-256
 `63ace3d6269e5ab213dcb787237f4904ffc01a91c5dbedbc83cf616cf4ec892b`).
 Export `PSPDEV` pointing to its extracted directory and put `$PSPDEV/bin`
-on PATH. Run `"$lab/loads/build.sh" loads`. Only the four resulting ELF
+on PATH. Run `"$lab/loads/build.sh" loads`. Only the seven resulting ELF
 files are run. No downloaded art, music, user input or card data is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
@@ -41,9 +41,18 @@ files are run. No downloaded art, music, user input or card data is needed.
   Svennevid and Renaldas Zioma locally, with a fixed stop and stereo probe.
   Four indexed cylinders use eight weights per vertex and moving bones.
 * **draws** changes scissor, pixel mask and shading around 512 small sprites.
+* **textures** draws a grid of 256 sprites per picture from 128 distinct
+  indexed 64×64 images. Each sprite reloads a 256-color palette from 64
+  banks. The image and palette pairs change between pictures.
+* **sas** feeds the PSP SAS mixer 32 looping mono PCM sources with independent
+  loop points, pitches and channel volumes. It checks that all voices are
+  still playing and queues the actual stereo mix. This does not test ATRAC.
+* **calls** makes 2,048 indirect calls per picture across 256 short functions
+  in changing order. Every target queries the kernel for thread ID or
+  priority. Its result contributes to RAM, pixels and samples.
 
-All run for 16 buffer swaps. Picture 12 doubles the loop count in the
-three original homebrew programs. All four queue 704 stereo sample pairs
+All run for 16 buffer swaps. Picture 12 doubles the loop count in integer,
+vector and draws. Each load queues 704 stereo sample pairs
 per picture. The build checks the sample source before editing a private
 copy. Neither its source nor any SDK/test binaries are redistributed here.
 
@@ -82,7 +91,10 @@ run_psp_loads --out software --graphics software
 python3 -B "$lab/report.py" control
 ```
 
-Each invocation gets a new empty memory stick. Use a fresh output directory
+Both runners append [bird.ini](bird.ini) after the headless defaults.
+The capture and measurement paths reject any effective
+`SkipGPUReadbackMode` other than 1. Explicit test readbacks run only in
+the separate correctness pass. Each invocation gets a new empty memory stick. Use a fresh output directory
 for each build. `upstream.py` requires all 54 shipped PRXs, the corresponding
 reference files and successful comparisons, plus Arm64Emitter, VertexJit,
 IRPassSimplify, strict CPUEquivalence, CPURoundingMode and VFPUDotJit.
@@ -111,13 +123,19 @@ does not establish redistribution permission.
    to an inner scope. `draw` includes GE command handling and submission,
    `state` covers GLES state application, `vertex` includes the generated
    decoder, `skin` and `transform` separate software work, and `render`
-   includes the GL queue or software tiles. `other` retains the remainder.
+   includes the GL queue or software tiles. The `texture` and `palette`
+   scopes cover texture application and CLUT loads. `sas` and `voice`
+   separate the SAS mix from its per-voice work, and `syscall` counts the
+   two HLE dispatch wrappers. `other` retains the remainder.
    A counter at the start of each straight-line segment assumes completion
    without a mid-block fault. A worker can be processing an earlier submission
    when the emulation thread swaps. Its row counts work during the interval.
-4. Three further runs without the plugin or readbacks give wall, emulation
-   thread and process CPU time. The same measurement build retains no-op
-   markers and timer calls. Report the mean and **largest individual sample**
-   with its picture number, keeping cold frames and spikes. The CSV retains
-   thread detail. Plugin CPU time includes QEMU compilation and instrumentation.
+4. Three further runs without the plugin or readbacks give wall time and emulation
+   thread CPU time. The same measurement build retains no-op
+   markers and timer calls. The tables separate picture 1 from pictures
+   2–16. Timing cells give the mean and **largest individual sample** with
+   its picture number. Totals count only the emulation thread. The GLES
+   report excludes the entire softpipe render thread, including its
+   unscoped work. Wall time can still include waiting for it. The local CSV
+   retains thread detail. Plugin CPU time includes QEMU compilation and instrumentation.
    None of these times measure A53 cycles or physical presentation latency.

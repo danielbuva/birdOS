@@ -16,7 +16,7 @@ static const bool check = getenv("BIRD_CHECK") != nullptr;
 static const bool measure = getenv("BIRD_MEASURE") != nullptr;
 static std::vector<s32> audio;
 static unsigned index;
-static uint64_t wall, cpu, process;
+static uint64_t wall, cpu;
 
 static uint64_t now(clockid_t id) {
     timespec t;
@@ -77,6 +77,10 @@ static void snapshot(MIPSState *mips, u32 address) {
 static void present(MIPSState *mips, u32 address, int stride, int format) {
     if ((!measure && !check) || !address)
         return;
+    if (g_Config.iSkipGPUReadbackMode != 1) {
+        fprintf(stderr, "Expected SkipGPUReadbackMode=1 (use --appendconfig)\n");
+        abort();
+    }
     if (index > 16 || stride != 512 || format != GE_FORMAT_8888)
         abort();
     // The initial sceGuDisplay sets the back buffer, before any measured work.
@@ -85,16 +89,14 @@ static void present(MIPSState *mips, u32 address, int stride, int format) {
         if (measure) {
             uint64_t w = now(CLOCK_MONOTONIC) - wall;
             uint64_t c = now(CLOCK_THREAD_CPUTIME_ID) - cpu;
-            uint64_t p = now(CLOCK_PROCESS_CPUTIME_ID) - process;
-            fprintf(stderr, "BIRD_TIME %u %llu %llu %llu\n", index,
-                    (unsigned long long)w, (unsigned long long)c, (unsigned long long)p);
+            fprintf(stderr, "BIRD_TIME %u %llu %llu\n", index,
+                    (unsigned long long)w, (unsigned long long)c);
         }
         if (check)
             snapshot(mips, address);
     }
     audio.clear();
     if (++index <= 16) {
-        process = now(CLOCK_PROCESS_CPUTIME_ID);
         cpu = now(CLOCK_THREAD_CPUTIME_ID);
         wall = now(CLOCK_MONOTONIC);
         birdMark(2, index);

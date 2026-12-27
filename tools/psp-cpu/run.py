@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run the four known homebrew loads in private headless processes."""
+"""Run the seven known homebrew loads in private headless processes."""
 import argparse
 import csv
 import hashlib
@@ -11,10 +11,12 @@ import re
 import subprocess
 import tempfile
 
-LOADS = ("integer", "vector", "skin", "draws")
+LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
-PARTS = ("other", "block", "fixed", "compile", "vertex", "skin", "transform", "draw", "state", "mix", "render", "dot", "multi")
+PARTS = ("other", "block", "fixed", "compile", "vertex", "skin", "transform", "draw", "state", "mix", "render", "dot", "multi",
+         "texture", "palette", "sas", "voice", "syscall")
+CONFIG = Path(__file__).resolve().with_name("bird.ini")
 
 
 def require(test, reason):
@@ -55,7 +57,7 @@ def read_times(log):
     rows = [[int(v) for v in line.split()[1:]] for line in log.splitlines()
             if line.startswith("BIRD_TIME ")]
     require([r[0] for r in rows] == list(FRAMES), "missing or duplicate picture time")
-    require(all(len(r) == 4 and min(r[1:]) > 0 for r in rows), "bad time")
+    require(all(len(r) == 3 and min(r[1:]) > 0 for r in rows), "bad time")
     return [r[1:] for r in rows]
 
 
@@ -92,7 +94,7 @@ def invoke(args, name, label, files, flags=(), plugin=None, **env):
         settings = {k: v for k, v in os.environ.items() if not k.startswith("BIRD_")}
         settings.update(env, HOME=stick, XDG_CONFIG_HOME=stick, XDG_CACHE_HOME=stick)
         command = [*prefix, args.binary, "--cpu=jit", "--graphics=" + args.graphics,
-                   "--memstick=" + stick, "--timeout-emulated=10", *flags, *files]
+                   f"--appendconfig={CONFIG}", "--memstick=" + stick, "--timeout-emulated=10", *flags, *files]
         print(name, label, flush=True)
         result = subprocess.run(command, env=settings, cwd=args.binary.parent,
                                 stdout=log, stderr=subprocess.STDOUT, timeout=1800)
@@ -102,7 +104,7 @@ def invoke(args, name, label, files, flags=(), plugin=None, **env):
 
 def run(args, name):
     files = [args.loads / (name + ".elf")]
-    inputs = {"elf": sha(files[0]), "graphics": args.graphics}
+    inputs = {"elf": sha(files[0]), "graphics": args.graphics, "config": sha(CONFIG)}
     check = read_checks(invoke(args, name, "check", files, BIRD_CHECK="1"))
     if args.control:
         prev = json.loads((args.control / (name + ".json")).read_text())
@@ -116,7 +118,16 @@ def run(args, name):
             require(diff == [(3, fault)], f"fault {fault}: {diff[:10]}")
     counts = args.out / (name + ".csv")
     read_times(invoke(args, name, "profile", files, plugin=counts, BIRD_MEASURE="1"))
-    read_counts(counts)
+    rows = read_counts(counts)
+    for i in FRAMES:
+        calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
+                 for k in ("sas", "voice", "syscall", "texture", "palette")}
+        if name == "sas":
+            require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
+        if name == "textures" and args.graphics == "gles":
+            require(min(calls["texture"], calls["palette"]) >= 256, f"missing texture switches {i}: {calls}")
+        if name == "calls":
+            require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
     times = [read_times(invoke(args, name, f"time{n}", files, BIRD_MEASURE="1"))
              for n in range(args.repeat)]
     result = dict(inputs=inputs, binary=sha(args.binary), check=check, times=times)

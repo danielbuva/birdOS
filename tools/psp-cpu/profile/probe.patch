@@ -1,3 +1,63 @@
+--- a/Core/HLE/HLE.cpp
++++ b/Core/HLE/HLE.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <cstdarg>
++#include "bird-probe.h"
+ #include <map>
+ #include <vector>
+@@ -1167,4 +1168,5 @@
+ 
+ static void CallSyscallWithFlags(MIPSState *mips, const HLEFunction *info) {
++	BirdScope<BirdSyscall> birdScope;
+ 	// _dbg_assert_(g_stackSize == 0);
+ 	g_stackSize = 0;
+@@ -1207,4 +1209,5 @@
+ 
+ static void CallSyscallWithoutFlags(MIPSState *mips, const HLEFunction *info) {
++	BirdScope<BirdSyscall> birdScope;
+ 	// _dbg_assert_(g_stackSize == 0);
+ 	g_stackSize = 0;
+--- a/Core/HW/SasAudio.cpp
++++ b/Core/HW/SasAudio.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <algorithm>
++#include "bird-probe.h"
+ 
+ #include "Common/Profiler/Profiler.h"
+@@ -582,4 +583,5 @@
+ 
+ void SasInstance::MixVoice(SasVoice &voice) {
++	BirdScope<BirdVoice> birdScope;
+ 	switch (voice.type) {
+ 	case VOICETYPE_VAG:
+@@ -682,4 +684,5 @@
+ 
+ void SasInstance::Mix(u32 outAddr, u32 inAddr, int leftVol, int rightVol, bool mute) {
++	BirdScope<BirdSas> birdScope;
+ 	for (int v = 0; v < PSP_SAS_VOICES_MAX; v++) {
+ 		SasVoice &voice = voices[v];
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include "ppsspp_config.h"
++#include "bird-probe.h"
+ 
+ #include <algorithm>
+@@ -558,4 +559,5 @@
+ 
+ TextureApplyResult TextureCacheCommon::ApplyTexture(bool doBind) {
++	BirdScope<BirdTexture> birdScope;
+ 	u8 level = 0;
+ 	if (IsFakeMipmapChange()) {
+@@ -1592,4 +1594,5 @@
+ 
+ void TextureCacheCommon::LoadClut(u32 clutAddr, u32 loadBytes, GPURecord::Recorder *recorder) {
++	BirdScope<BirdPalette> birdScope;
+ 	if (loadBytes == 0) {
+ 		// Don't accidentally overwrite clutTotalBytes_ with a zero.
 --- a/Core/MIPS/IR/IRJit.cpp
 +++ b/Core/MIPS/IR/IRJit.cpp
 @@ -17,4 +17,5 @@
