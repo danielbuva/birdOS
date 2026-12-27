@@ -7,6 +7,10 @@ memory use, reads and writes for each step.
 
 ## What the Mac measured
 
+These are the figures of the `codex/huge-library-2` branch, taken before its
+merge. The branch's two changes to games matched by file name are not in this
+count, and what review changed was not measured again on a Mac.
+
 The arrows go from main at `8d7e9b6cf` to `6770bbc68`. M means millions
 of instructions for the whole index command. Peak memory is for the first
 scan. The two-card column changes only the time of one folder.
