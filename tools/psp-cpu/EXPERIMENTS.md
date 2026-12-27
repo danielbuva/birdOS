@@ -91,6 +91,36 @@ before reduction (SHA-256
 The host timing got worse. Check load stalls and cycles per scanned
 vertex on the board.
 
+## Draw setup
+
+[`--flush`](patches/flush.patch) guards the virtual flush in
+`GPUCommonHW::FastRunLoop` with the existing `HasQueuedDraws()` test.
+This includes engines with `alwaysFlush_`. The command comparison,
+dirty flags and order of changes stay the same. In the uninstrumented
+GLES executable, the empty path allocated a 432-byte stack frame and
+saved six register pairs before it even checked the vertex count.
+
+| Load and build | Empty flushes | Nonempty flushes | Draw instructions | Total instructions | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|---:|
+| draws off | 2,949 / 47,209 | 513 / 8,207 | 2,034,891 / 14,220,558 | 5,679,198 / 51,042,329 | 166.90 / 180.88 | 19.53 / 50.77 (#2) |
+| draws flush | 1,028 / 16,444 | 513 / 8,207 | 1,996,984 / 13,613,406 | 5,641,339 / 50,434,663 | 220.72 / 235.91 | 28.64 / 68.02 (#2) |
+| geometry off | 205 / 3,015 | 44 / 660 | 1,270,915 / 2,137,974 | 4,993,310 / 19,285,560 | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
+| geometry flush | 53 / 810 | 44 / 660 | 1,267,929 / 2,094,729 | 4,990,324 / 19,241,905 | 273.95 / 321.92 | 40.91 / 115.56 (#8) |
+
+The draw area excludes the body of nonempty flushes and other nested
+scopes. The extra test costs work when the engine has a queued draw.
+It also grew the AArch64 command loop from 676 to 712 bytes. Timings
+above got worse on the host.
+
+Counting empty calls could itself change the result. On draws, removing
+`--work` left 5,674,290 / 50,954,417 instructions off and
+5,636,199 / 50,349,683 on. With **all source probes removed** and the
+[provider link order](WINDOWS.md), an independent run gave
+5,666,710 / 50,839,210 off and 5,629,606 / 50,228,337 on.
+The post-startup peaks were 6,142,782 and 6,066,117, both on picture 12.
+The corresponding memory instruction counts for that run were
+1,885,161 / 19,327,626 and 1,856,478 / 18,865,279.
+
 ## Texture range index
 
 The [copy trace](COPIES.md) located repeated shifts of the sorted texture
