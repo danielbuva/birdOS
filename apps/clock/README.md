@@ -60,8 +60,9 @@ during standby, the app refreshes the list when it checks that alarm.
   `bird-standby.c`, on main since build 16 was frozen, so in the build after it.
 - More than 10 minutes late counts as missed, for example after the handheld was off.
 
-**Waking a switched-off handheld:** the kernel can set the chip's alarm, and its driver has a wake setting, but nothing shows that
-the power chip of this handheld turns on from it. [Check K3](#on-a-handheld) decides. Until then nothing promises it.
+**Waking a switched-off handheld works:** with the chip's alarm set 60 seconds ahead (`/sys/class/rtc/rtc0/wakealarm`) and an ordinary power off, the
+handheld came on by itself, twice of two on one unit, on the cable. Not tried: on the battery alone, and hours ahead. The app doesn't use it yet, and until
+it does nothing promises an alarm while the handheld is off.
 
 `zones.h` is made by `zones.py` from tzdata's `zone1970.tab`.
 
@@ -70,7 +71,7 @@ the power chip of this handheld turns on from it. [Check K3](#on-a-handheld) dec
 - **K1** The clock opens and all four pages work. Time from A in the menu to the first picture.
 - **K2** Start a one-minute timer, then a game with RetroArch, then a port: the sound is over the game, the line is readable, and the volume key
   stops it without changing the volume. Again in the menu.
-- **K3** Read-only for the card: `echo +120 > /sys/class/rtc/rtc0/wakealarm`, then power off. Does it turn on?
+- **K3** Done with the cable in (above). Open: the same without the cable, and with the alarm eight hours ahead.
 - **K4** With the standby change: a 20-minute timer, lid closed. It rings, and opening the lid stops it. Battery level before and after eight
   hours asleep with an alarm set, unplugged.
 - **K5** Set the date, switch off, wait a minute, start without Wi-Fi: is it still right?
