@@ -165,17 +165,26 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not favorites() and INDEX.read_catalog_summary(STATE/"library.catalog")[2] == 1
 
     # A list that can't be read is left. With the card out nothing counts as seen, and the rest comes when it is back.
-    other_lists.PULLED = 0
-    for out in (False, True):
+    # Whether the card is out can take the kernel a moment to say. The menu's list doesn't wait for that.
+    waited = []
+    def wait(seconds):
+        waited.append(seconds)
+        assert (STATE/"library.catalog").is_file(), "the list waited"
+        assert not json.loads((STATE/"other-lists.json").read_text())["cards"], "noted before it was sure"
+        if out == "late":
+            card.rename(tmp/"pulled")
+    other_lists.time = type("Time", (), {"sleep": staticmethod(wait)})
+    for out in (False, True, "late"):
+        waited.clear()
         fresh()
         put(card/"snes/A.sfc"), put(card/"snes/gamelist.xml", ES % game("./A.sfc"))
         for name in ("One", "Two"):
             put(card/f"Collections/{name}.txt", "/Roms/snes/A.sfc\n")
         read, count = other_lists.Path.read_text, []
         def bad(path, *args, **more):
-            if path.name == "Two.txt" or (count and out and str(path).startswith(str(card))):
+            if path.name == "Two.txt" or (count and out is True and str(path).startswith(str(card))):
                 count.append(1)
-                if out and card.exists():
+                if out is True and card.exists():
                     card.rename(tmp/"pulled")
                 raise OSError(5, "Input/output error")
             return read(path, *args, **more)
@@ -185,6 +194,7 @@ with tempfile.TemporaryDirectory() as tmp:
         finally:
             type(card).read_text = read
         cards = json.loads((STATE/"other-lists.json").read_text())["cards"]
+        assert waited == ([] if out is True else [other_lists.PULLED])
         if not out:
             assert set(collections()) == {"One"} and len(favorites()) == 1 and cards, said()
             continue

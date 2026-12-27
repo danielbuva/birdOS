@@ -83,7 +83,7 @@ class Lists:
             dict.items(self.ledger["cards"])
         except (FileNotFoundError, ValueError, KeyError, TypeError):
             self.ledger, self.added = {"cards": {}}, set()
-        self.said, self.count, self.whole = [], 0, True
+        self.said, self.count, self.whole, self.doubt = [], 0, True, False
 
     @staticmethod
     def folders(top):
@@ -142,7 +142,7 @@ class Lists:
 
     def wanted(self):
         """The lists' names and their games, in the old lists' order."""
-        lists, unread = {}, False
+        lists = {}
         for what, path, where in self.found:
             shown = self.on_card(path)
             try:
@@ -152,7 +152,7 @@ class Lists:
                 text = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
             except OSError:
                 self.there()
-                unread = True
+                self.doubt = True
                 self.said.append(f"left      {shown}  (can't be read)")
                 continue
             lines = [line.strip() for line in text.split("\n") if line.strip()]
@@ -172,8 +172,6 @@ class Lists:
                     self.said.append(f"left      {shown} > {line}  (no such game in the list)")
                 elif "\n" not in address and address not in lists.setdefault(name, []):
                     lists[name].append(address)
-        if unread:
-            time.sleep(PULLED)
         self.there()
         return lists
 
@@ -181,6 +179,12 @@ class Lists:
         """One list that can't be read is left. Once the card is out, nothing may count as seen."""
         if not self.index.card_there(self.second):
             raise OSError("the second card was taken out")
+
+    def settle(self):
+        """After the menu's list, when something couldn't be read: was it only that file?"""
+        time.sleep(PULLED)
+        self.there()
+        self.note()
 
     def add(self):
         lists = self.wanted()

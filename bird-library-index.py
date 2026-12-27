@@ -1724,7 +1724,8 @@ def other_lists(second: SecondCard, paths: Paths):
         return None
 
 
-def take_lists(lists, second: SecondCard, paths: Paths) -> None:
+def take_lists(lists, second: SecondCard, paths: Paths) -> bool:
+    """True when it still has to settle whether the card is done with."""
     done = False
     try:
         lists.know(second.addressed, paths.roms)
@@ -1734,11 +1735,12 @@ def take_lists(lists, second: SecondCard, paths: Paths) -> None:
     except Exception as error:      # noqa: BLE001 a strange card must not cost the list
         print(f"library index: lists on the second card: {error}")
     try:
-        lists.note(done)
+        lists.note(done and not lists.doubt)
     except OSError as error:
         print(f"library index: lists on the second card: {error}")
     if lists.count:
         print(f"library index added {lists.count} rows to lists from the second card")
+    return done and lists.doubt
 
 
 def acquire_lock(paths: Paths, wait: bool = False):
@@ -1895,8 +1897,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # Before the catalogue: the menu reads the lists again with a new one.
     if imported := import_es_favorites(paths, as_shown, scanner.new != scanner.old):
         print(f"library index added {imported} favorites from ES-DE")
-    if lists:
-        take_lists(lists, second, paths)
+    if lists and not take_lists(lists, second, paths):
+        lists = None
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
@@ -1938,6 +1940,11 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)
     second.tell()
+    if lists:                       # last, as it waits
+        try:
+            lists.settle()
+        except OSError as error:    # the next look tries again
+            print(f"library index: lists on the second card: {error}")
     if args.header_output:
         args.header_output.write_text(
             CATALOG.render(systems, categories), encoding="utf-8", newline="\n"
