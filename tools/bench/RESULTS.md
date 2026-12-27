@@ -1,6 +1,6 @@
 # Results file: one JSON per system
 
-The film reader, the kit, the graphs and the write-up meet in this file. One file per system run,
+The [film reader](FILM.md), the kit, the graphs and the write-up meet in this file. One file per system run,
 `results/<name>.json`, kept outside the repository until published. Example with made-up numbers:
 [results-example.json](results-example.json). `"format": 1`; fields are only added, never renamed.
 
@@ -21,6 +21,7 @@ A row plus the file's `system`, `version` and `unit` is one line of the run log 
 | --- | --- |
 | `metric`, `value`, `of` | name below, number, `ms`, `%`, `MB`, `/s`, `kHz` |
 | `source` | `film` (seen), `log` (the system's own marks), `shell` (read from outside) |
+| `uncertainty_ms` | For a film measure, the full range allowed by the two frame gaps |
 | `take` | 1, 2, ... one row per take; readers use the median and show lowest and highest |
 | `method` | film file or command |
 | `console`, `emulator`, `game` | for game measures, else left out |
