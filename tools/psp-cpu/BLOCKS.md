@@ -80,3 +80,34 @@ separate run of the **same** skin executable, the two totals were
 Differences of that scale require comparing individual instruction
 forms, generated code size and repetitions before attributing them
 to a change.
+
+## Branch changes across the ten loads
+
+These are signed differences from the table above. [`--link`](patches/link.patch)
+and [`--indirect`](patches/indirect.patch) ran separately. Each pair is
+**picture 1 / pictures 2–16**. B and TBZ changes are for `--link`.
+For `--indirect`, the change in block instructions exactly equaled
+the change in MOV W in every row. There was no change in the number
+of indirect BR instructions. Both runs reproduced their own `count.so`
+block totals in all ten cases.
+
+| Load | Link instructions | Link bytes | B | TBZ | Indirect instructions | Indirect bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| integer | -33,575 / -536,791 | -116 / -164 | -33,579 / -536,839 | +4 / +48 | -41 / -615 | -40 / -40 |
+| vector | -3,883 / -60,723 | -136 / -180 | -3,883 / -60,725 | +0 / +2 | -41 / -615 | -40 / -40 |
+| skin | -6,077 / -88,287 | -316 / -352 | -6,077 / -88,288 | 0 / +1 | -406 / -5,775 | -156 / -136 |
+| draws | -6,861 / -109,401 | -108 / -140 | -6,863 / -109,417 | +2 / +16 | -2,057 / -32,903 | -40 / -40 |
+| textures | -3,794 / -57,329 | -124 / -192 | -3,794 / -57,329 | 0 / 0 | -784 / -11,760 | -68 / -68 |
+| sas | -116 / -2,099 | -120 / -172 | -116 / -2,099 | 0 / 0 | -41 / -615 | -40 / -40 |
+| calls | -3,304 / -49,935 | -104 / -140 | -3,304 / -49,942 | 0 / +7 | -4,137 / -62,055 | -1,072 / -1,072 |
+| geometry | -2,033 / -31,244 | -216 / -284 | -2,033 / -31,244 | 0 / 0 | -182 / -2,730 | -80 / -80 |
+| vag | -116 / -2,099 | -120 / -172 | -116 / -2,099 | 0 / 0 | -41 / -615 | -40 / -40 |
+| atrac | -1,312 / -20,084 | -128 / -184 | -1,312 / -20,084 | 0 / 0 | -41 / -615 | -40 / -40 |
+
+In `--link` the extra downcount tests are the cost of taking the slow
+path. The reductions in unconditional branches dominate here. None of
+these columns counts the work of the compiler or of the fixed dispatcher.
+See [the paired comparisons](EXPERIMENTS.md#arm64-branches) for compiler
+cost, memory instructions and the larger number of code regions touched
+on calls. Measure both prediction and instruction-cache behavior on the
+device.
