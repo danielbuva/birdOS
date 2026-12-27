@@ -113,14 +113,5 @@ kiosk /usr/lib/libpixman-1.so.0
 kiosk /usr/lib/libseat.so.1
 kiosk /usr/lib/libdisplay-info.so.2
 kiosk /usr/lib/libinput.so.10
-kiosk /usr/lib/libxcb.so.1
-kiosk /usr/lib/libxcb-composite.so.0
-kiosk /usr/lib/libxcb-ewmh.so.2
-kiosk /usr/lib/libxcb-icccm.so.4
-kiosk /usr/lib/libxcb-render.so.0
-kiosk /usr/lib/libxcb-res.so.0
-kiosk /usr/lib/libxcb-xfixes.so.0
 kiosk /usr/lib/libmtdev.so.1
 kiosk /usr/lib/libevdev.so.2
-kiosk /usr/lib/libXau.so.6
-kiosk /usr/lib/libXdmcp.so.6

@@ -356,9 +356,21 @@ static struct cd_slot *cd_row(u32 row, u32 hue, int front, int home) {
 
 /* ---- the room ---- */
 
+/* The room the person chose (Settings > Appearance > Theme): 0 night, 1 snow,
+ * 2 a warm wooden cabin. Each is the sky at the top, at the horizon, the
+ * floor, the light on its boards, and the words written on the sky. */
+struct cd_look { u32 top, low, floor, line, text, soft, slip; u16 top_hue, low_hue, floor_hue; };
+static const struct cd_look cd_looks[] = {
+    {0x17101fU, 0x2b1c33U, 0x100b14U, CCREAM, INK_TEXT, INK_SOFT, INK_BACK, 36, 120, 26},
+    {0xc9d8efU, 0xf4f2faU, 0xfdfdffU, 0x6c7c9cU, 0x1d2233U, 0x545c74U, 0xdfe6f4U, 26, 44, 12},
+    {0x1c0f08U, 0x8a5428U, 0x35200fU, 0xffd9a0U, 0xfff0d8U, 0xe0c29cU, 0x24150bU, 16, 48, 14},
+};
+#define CD_LOOK (cd_looks[look_theme < 3U ? look_theme : 0U])
+#define CD_HAZE(hue) ink_mix(CD_LOOK.low, hue, CD_LOOK.low_hue)
+
 static void cd_room(u32 hue) {
-    u32 sky_top = ink_mix(0x17101fU, hue, 36U), sky_low = ink_mix(0x2b1c33U, hue, 120U);
-    u32 floor = ink_mix(0x100b14U, hue, 26U);
+    u32 sky_top = ink_mix(CD_LOOK.top, hue, CD_LOOK.top_hue), sky_low = CD_HAZE(hue);
+    u32 floor = ink_mix(CD_LOOK.floor, hue, CD_LOOK.floor_hue);
     for (int y = 0; y < INK_FOOT; y++) {
         u32 tone = y < CHORIZON ? ink_mix(sky_top, sky_low, (u32)y * 256U / CHORIZON)
                                 : ink_mix(sky_low, floor, y < CHORIZON + 40 ? (u32)(y - CHORIZON) * 256U / 40U : 256U);
@@ -367,7 +379,7 @@ static void cd_room(u32 hue) {
         for (int i = 0; i < INK_SW / 2; i++) out[i] = two;
     }
     /* Boards of the floor, running to the far end. */
-    u32 line = ink_mix(floor, CCREAM, 20U);
+    u32 line = ink_mix(floor, CD_LOOK.line, 20U);
     for (int y = CHORIZON + 8; y < INK_FOOT; y++) {
         int depth = y - CHORIZON;
         u32 share = depth < 60 ? (u32)depth * 256U / 60U : 256U;
@@ -541,7 +553,7 @@ static void cd_bird(float x, float y, int lift) {
  * arrive: how much of a new set has arrived, 256: all. */
 static void cd_flight(u32 hue, int home, int off, int arrive) {
     u32 count = current_count();
-    u32 haze = ink_mix(0x2b1c33U, hue, 120U); /* the sky's colour low down */
+    u32 haze = CD_HAZE(hue); /* the sky's colour low down */
     int rough = off != 0 || arrive != 256;
     if (!count) return;
     int deep = count > (u32)CDEEP ? CDEEP : (int)count - 1;
@@ -603,15 +615,16 @@ static void cd_list(u32 hue, int home) {
         if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));
         else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, small, sizeof(small));
         else name = ink_system(name, small, sizeof(small));
-        ink_box(18, y, lit ? 372 : 356, y + 36, 9, lit ? CCREAM : INK_BACK);
+        ink_box(18, y, lit ? 372 : 356, y + 36, 9,
+                lit ? (look_theme == 1U ? 0xffffffU : CCREAM) : CD_LOOK.slip);
         ink_box(18, y, 30, y + 36, 5, band);
-        (void)cd_text(&ink_mid, 42, y + 18, name, lit ? 0x201820U : INK_TEXT, 302);
+        (void)cd_text(&ink_mid, 42, y + 18, name, lit ? 0x201820U : CD_LOOK.text, 302);
     }
     u32 *screen = ink_to;
     struct cd_slot *slot = cd_row(selection, hue, 1, home);
     ink_into(screen, INK_SW, INK_FOOT);
     if (!slot) return;
-    u32 haze = ink_mix(0x2b1c33U, hue, 120U);
+    u32 haze = CD_HAZE(hue);
     cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 1, 0); /* its reflection */
     cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 0, 0);
 }
@@ -619,25 +632,25 @@ static void cd_list(u32 hue, int home) {
 static void cd_header(u32 root, u32 level, u32 hue) {
     char words[96], crumb[64];
     u32 count = current_count(), length;
-    (void)ink_status(INK_SW - 16, 24, INK_TEXT);
+    (void)ink_status(INK_SW - 16, 24, CD_LOOK.text);
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)cd_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
+        (void)cd_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), CD_LOOK.text, 200);
     } else {
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
             ink_box(18, 8, 30, 20, 3, hue);
-            (void)cd_text(&ink_small, 38, 14, s, INK_SOFT, 220);
+            (void)cd_text(&ink_small, 38, 14, s, CD_LOOK.soft, 220);
         }
         (void)cd_text(&ink_big, 18, level > 1U ? 42 : 30, ink_place(root, words, sizeof(words)),
-                       INK_TEXT, 260);
+                       CD_LOOK.text, 260);
     }
     if (count > 1U) {
         length = append_number(words, 0U, selection + 1U);
         words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
         length = append_number(words, length, count);
         words[length] = 0;
-        (void)cd_text(&ink_small, 18, level > 1U ? 74 : 62, words, INK_SOFT, 120);
+        (void)cd_text(&ink_small, 18, level > 1U ? 74 : 62, words, CD_LOOK.soft, 120);
     }
 }
 
@@ -673,7 +686,7 @@ static void cd_compose(int off, int arrive) {
         if (!current_count() && view != VIEW_MENU) {
             char words[48];
             (void)cd_text(&ink_mid, 120, 240, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
-                           INK_SOFT, 300);
+                           CD_LOOK.soft, 300);
         }
         const char *note = selected_note();
         if (note) {

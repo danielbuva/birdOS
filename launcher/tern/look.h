@@ -5,6 +5,8 @@
 #define LOOK_CODE "tern/tern.h"
 #define LOOK_OWNS_LEFT_RIGHT 1
 #define LOOK_PICTURES 1
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "SLATE", "PAPER", "EMBER"
 /* "full" composes every column and the whole screen anew, "wave" one glide frame. */
 #define LOOK_FILM_COST(wave) ((wave) ? tern_blit(tern_at.pos) : (tern_forget(), tern_compose()))
 /* The quick panel in the look's own drawing. */

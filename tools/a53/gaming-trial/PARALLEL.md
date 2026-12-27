@@ -508,9 +508,12 @@ The same pauses picture by picture (the shorter of both rounds, the longest paus
 In all six games together 160 pictures of more than 40 ms became shorter by more than 4 ms, 5.3 s altogether, 19 became longer, 0.2 s. The speed between the pauses
 stays. What is left has other causes: RS shows one scene at a picture every 117 ms because it is that slow, and MT
 stands still four times when a match begins ([textures](#textures-larger-than-what-is-drawn)). The new one always ran after the old one,
-so a part of the difference could be the order. The memory of the six games says less: only WD leaves the same memory
-twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
-**Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
+so a part of the difference could be the order.
+
+The memory of all six games is the same with both (B, December 26): 77 looks up to picture 4,200, each in pieces of 64 KB, 10,759 sums a run.
+Today's translator ran twice and the new one once, with the saves put back before each run. Without that, five of the games differ from themselves.
+The new emulator of that run also held the quicker textures that were dropped since.
+**Owed:** the pictures on C.
 
 ## Textures larger than what is drawn
 
@@ -523,20 +526,23 @@ dots for such a strip. A side is only ever halved, so a coordinate divides to th
 (8,192 dots) stay as they are, and so do those of triangles, which use a tile more than once.
 [check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backward, with one and two textures. 300 pictures are the
 same to the last bit as with the corner just past the rectangle, and as today's core (emulated). A second rectangle and
-triangles then read more of the same tile. A build that leaves out the filter's next dot fails. **Owed:** the four pauses on B, then C's pictures.
+triangles then read more of the same tile. A build that leaves out the filter's next dot fails.
 
-Two quicker ways to make the large ones came first. Copying the first repeat of a small tile that repeats gained nothing in MT and is not on main. Turning
-16-bit textures for the driver eight dots at a time (Mesa) did, only there:
+Measured on B (December 26, build 23), three rounds by turns, 5,400 pictures each, the middle one of the three:
 
-| MT, picture | Before | Repeats copied | Both |
+| MT, picture | Before | After | Forecast |
 | --- | --- | --- | --- |
-| 3251 | 163 ms | 168 ms | 133 ms |
-| 3255 | 161 ms | 166 ms | 132 ms |
-| 3267 | 246 ms | 253 ms | 205 ms |
-| 3271 | 246 ms | 255 ms | 207 ms |
+| 3251 | 162 ms | **29 ms** | 30 ms |
+| 3255 | 162 ms | **27 ms** | 30 ms |
+| 3267 | 246 ms | **58 ms** | 55 ms |
+| 3271 | 247 ms | **59 ms** | 55 ms |
 
-Over 5,400 pictures all three lose the same time (17.4 to 17.8 s beyond 25 ms a picture), which hid the difference at first: pauses
-have to be compared picture by picture.
+No picture of the match's start takes longer than 64 ms any more, and the game loses 16.7 s instead of 17.8 s beyond 25 ms a picture. KC and WD stay
+as fast as they were, one round each. BN showed another scene in each run, so its times say nothing. **Owed:** C's pictures.
+
+Two quicker ways to make the large textures came first and are not on main. Copying the first repeat of a small tile gained nothing in MT. Turning
+16-bit textures for the driver eight dots at a time (Mesa) took 18 % off the same four pauses, and nothing more once the textures are small. Over
+5,400 pictures all of that hardly shows in the sum: pauses have to be compared picture by picture.
 
 ## Leaving in the middle of a picture
 

@@ -32,16 +32,27 @@ int fsync(int fd)
     char now[8] = "none";
     if (slot) { if (!fgets(now, sizeof(now), slot)) *now = 0; fclose(slot); }
     printf("%s %s\n", strrchr(path, '/') + 1, now);
-    if (getenv("REFUSES")) { errno = EIO; return -1; }
+    /* Linux tells of refused data once. */
+    static int told;
+    if (getenv("REFUSES") && !told++) { errno = EIO; return -1; }
     return (int)syscall(SYS_fsync, fd);
 }
 int main(int argc, char **argv)
 {
     (void)argc;
-    FILE *f = fopen(argv[1], "wb");
-    if (!f || fputs("new", f) < 0 || fclose(f)) return 2;
-    int result = rename(argv[1], argv[2]);
-    printf("result %d %d\n", result, result ? errno : 0);
+    /* DraStic deletes the slot when it can't have the name, and asks again. */
+    int (*gone)(const char *) = getenv("UNLINK") ? unlink : remove;
+    for (int save = getenv("TWICE") ? 0 : 1; save < 2; save++) {
+        FILE *f = fopen(argv[1], "wb");
+        if (!f || fputs(save ? "new" : "lost", f) < 0 || fclose(f)) return 2;
+        int result = rename(argv[1], argv[2]);
+        printf("result %d %d\n", result, result ? errno : 0);
+        if (!result) continue;
+        gone(argv[2]);
+        result = rename(argv[1], argv[2]);
+        printf("again %d %d\n", result, result ? errno : 0);
+    }
+    if (getenv("DELETE")) printf("deleted %d\n", gone(argv[2]));
     return 0;
 }
 """
@@ -62,11 +73,16 @@ with tempfile.TemporaryDirectory() as name:
     slot.write_text("old")
     assert play(stage, "nds/Game_0.dss") == ["_savestate_temp.dss old", "nds new", "result 0 0"]
     assert slot.read_text() == "new"
-    # The card refuses the data: what was there stays.
-    slot.write_text("old")
-    assert play(stage, "nds/Game_0.dss", REFUSES="1") == ["_savestate_temp.dss old", "result -1 5"]
-    assert slot.read_text() == "old"
+    # The card refuses the data: what was there stays, also when DraStic deletes it and asks again.
+    for more in ({}, {"UNLINK": "1"}):
+        slot.write_text("old")
+        assert play(stage, "nds/Game_0.dss", REFUSES="1", **more) == ["_savestate_temp.dss old", "result -1 5", "again -1 5"]
+        assert slot.read_text() == "old"
+        # The next save is a new one, and a slot can be deleted again.
+        assert play(stage, "nds/Game_0.dss", REFUSES="1", TWICE="1", DELETE="1", **more) == [
+            "_savestate_temp.dss old", "result -1 5", "again -1 5", "_savestate_temp.dss old", "nds new", "result 0 0", "deleted 0"]
+        assert not slot.exists()
     # Everything else is as it was, also what can't work.
     assert play("nds/a.tmp", "nds/a.cfg") == ["result 0 0"]
-    assert play(stage, "none/Game_0.dss") == ["_savestate_temp.dss old", "result -1 2"]
+    assert play(stage, "none/Game_0.dss") == ["_savestate_temp.dss none", "result -1 2", "_savestate_temp.dss none", "again -1 2"]
 print("DS slots reach the card in order: PASS")
