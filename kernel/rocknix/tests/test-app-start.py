@@ -132,7 +132,7 @@ class Start(unittest.TestCase):
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I/tmp",
                         f"-I{ROOT}/tools/system", '-DJOBS_BATTERY="/tmp/battery"', "-DJOBS_STALL=3",
                         '-DPART_SCREEN="/tmp/screen"', '-DAPP_PHONE="/tmp/phone"', '-DSAVE_VOLUMES="/tmp"',
-                        "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c", "-lsystemd"], check=True)
+                        "-DBIRD_NO_SYSTEMD", "-o", SCOPE, f"{ROOT}/tools/system/bird-scope.c"], check=True)
         script(Path("/tmp/screen"), '#!/bin/sh\nprintf "%s|" "$@" >>/tmp/said\n')
         script(Path("/tmp/phone"), PHONE)
         Path("/tmp/battery").mkdir(exist_ok=True)
