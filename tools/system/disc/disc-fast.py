@@ -34,13 +34,17 @@ void ecc_generate(uint8_t *sector)
 
 
 def crc(path, text):
-    head = re.search(r"^(?:static )?uint16_t crc16\(const void \*data, uint32_t length\)\n\{\n", text, re.M)
+    # A newer libchdr counts on from an earlier part. Ours only starts at the beginning.
+    head = re.search(r"^(?:static )?uint16_t crc16(?:_update\(uint16_t crc, |\()const void \*data, uint32_t length\)\n\{\n",
+                     text, re.M)
     loop = re.search(r"^\s+while \(length-- != 0\)\n\s+crc = \(crc << 8\) \^ s_table\[\(crc >> 8\) \^ \*src\+\+\];\n",
                      text, re.M)
     if not head or not loop or loop.start() < head.start():
         raise SystemExit(f"disc-fast: {path}: crc16 looks different")
-    return (text[:head.start()] + f'#include "{HERE}/cd-neon.h"\n' + text[head.start():loop.start()] + """\
-	if (length >= 16)
+    first = "crc == 0xffff && " if "crc16_update" in head[0] else ""
+    return (text[:head.start()] + f'#include "{HERE}/cd-neon.h"\n' + text[head.start():loop.start()] + f"""\
+	if ({first}length >= 16)
+""" + """\
 	{
 		uint8_t left[16];
 		uint32_t done = cd_fold(src, length, left);
