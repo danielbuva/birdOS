@@ -234,7 +234,16 @@ Then 300 more reads at any moment on any core, a card under another address, one
 And right before the driver begins: by three threads of which two must not sleep, the same with four damaged reads, by core 0 with its interrupts off and by the thread that begins the driver. The last two end in U-Boot's start.
 And code that can't be read after `/init` has cleared the loader's count, and when Linux wants to sleep.
 
-**Not measured yet.** By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E). The next record on C has to show it.
+**The first start on C did not come up (M, 2026-12-27).** From memory, one start of the recording kernel. C restarted by itself into its installed build, with its card and its saves as before.
+Nobody knows yet where it ended. The emulated card shows neither how the real controller takes the stop in the middle of a read nor what only a handheld needs in the moments without a card.
+
+So a recording kernel now leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
+the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. When all of the code came, the start
+empties the crash record and has the same lines in its own log. The clock's words stay as they are. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+
+`bird_card_read()` no longer asks for one bit of the controller, "a piece has been received". The loader never used it, and nobody has seen whether it is set while its interrupt is off.
+
+By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E).
 
 ### Against the two-half kernel
 
