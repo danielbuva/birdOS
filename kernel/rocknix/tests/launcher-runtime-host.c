@@ -6285,6 +6285,69 @@ static int run_help_width_tests(void) {
     return ok;
 }
 
+/* The widest glyph can use 24 rows even when the current language after
+ * a selection or a language switch has no wide glyphs. The footer's cached
+ * background must include all those rows after the wallpaper is released. */
+static int run_footer_wide_restore_tests(void) {
+    static u8 glyph[25]; /* one full 12 by 12 wide glyph */
+    const u8 *old_glyphs = menu_glyphs;
+    u32 old_wide = menu_wide_glyphs;
+    struct launcher_palette palette;
+    struct navigation_batch batch;
+    int ok = 1;
+    for (u32 row = 0U; row < 12U; row++) {
+        glyph[1U + row * 2U] = 0xffU;
+        glyph[2U + row * 2U] = 0x0fU;
+    }
+
+    setup_navigation_test(&batch, VIEW_MENU);
+    load_launcher_palette(&palette);
+    for (u32 mode = 0U; mode < 2U; mode++) {
+#ifndef BIRD_TEST_STATIC_BASE_XRGB
+        if (mode) break;
+#else
+        static_base = mode ? fake_static_base : 0;
+        static_base_read = 0U;
+#endif
+        setup_test_framebuffer(1U, fake_framebuffer);
+        footer_background_captured = 0;
+        note_above = 0U;
+        menu_glyphs = 0;
+        menu_wide_glyphs = 0U;
+        draw_static_base(&palette);
+        capture_footer_background();
+#ifdef BIRD_TEST_STATIC_BASE_XRGB
+        if (mode) {
+            release_static_base();
+            ok &= check(!static_base && footer_background_captured,
+                        "wide footer test did not release the backdrop");
+        }
+#endif
+        draw_help(&palette);
+        memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+        menu_glyphs = glyph;
+        menu_wide_glyphs = 1U;
+        draw_language_glyph(350, MENU_NOTE2_Y, 1U, 2, 2, 0xfa19efU, 0);
+        draw_language_glyph(350, MENU_NOTE2_Y, 0x80U, 2, 2, 0xfa19efU, 0);
+        draw_language_glyph(350, MENU_HELP_Y, 1U, 2, 2, 0xfa19efU, 0);
+        draw_language_glyph(350, MENU_HELP_Y, 0x80U, 2, 2, 0xfa19efU, 0);
+        ok &= check(memcmp(fake_framebuffer, fake_framebuffer_reference,
+                          RG34XX_FB_BYTES) != 0, "wide footer test drew no ink");
+        /* A wide-to-Latin change cannot choose restoration from the new pack. */
+        menu_glyphs = 0;
+        menu_wide_glyphs = 0U;
+        clear_note();
+        redraw_help_region(&palette);
+        ok &= check(memcmp(fake_framebuffer, fake_framebuffer_reference,
+                          RG34XX_FB_BYTES) == 0,
+                    "wide footer ink remained after restoring note and help");
+    }
+    menu_glyphs = old_glyphs;
+    menu_wide_glyphs = old_wide;
+    footer_background_captured = 0;
+    return ok;
+}
+
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "SETTINGS", "QUIT"};
@@ -8359,6 +8422,7 @@ int main(void) {
     ok &= run_resume_diagnostic_tests();
     ok &= run_menu_tree_tests();
     ok &= run_help_width_tests();
+    ok &= run_footer_wide_restore_tests();
     ok &= run_back_and_handoff_tests();
     ok &= run_storage_handoff_tests();
     ok &= run_event_driven_input_discovery_tests();
