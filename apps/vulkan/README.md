@@ -17,7 +17,7 @@ In no build and not in the store's list.
 
 | File | What |
 | --- | --- |
-| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [48 patches](upstream.tsv) |
+| `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [49 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
 | `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
@@ -33,7 +33,8 @@ the pin here with it.
   after binding them. Upstream offers no such lists on v7, because there every draw has a table of
   its own. Ours keeps all descriptors in one 2 MB heap that shaders index. A program that doesn't
   ask for such lists gets no heap. The limits: 65,534 descriptors in all, none in push
-  descriptor sets, and 256 texel buffers and writable images in one shader (30).
+  descriptor sets, and 256 writable images and short lists of texel buffers together in one shader (30). Lists of
+  more than 64 read-only texel buffers don't count, because shaders read those from the program's own list (52).
 - **Tables filled by the processor (21).** Upstream runs a job on the graphics chip before each
   draw that uses textures or uniform buffers. On the handheld, 4,000 draws with texture lists went
   from 23 to 30 ms to 13 to 18 ms, and plain ones from 100.6 to 92.7 ms (three runs each).
@@ -117,9 +118,10 @@ tried one step at a time. 6 also times 4,000 draws.
 1. The package itself: opened from Tools, left with B, and its hook with a port of each kind.
 2. Ordinary ports with the app installed: they get its SDL too.
 3. A recomp with a game.
-4. Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md) with patch 30. On a handheld, 3,000 cases with
+4. Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md) with patch 52. On a handheld, 3,000 cases with
    patches 1 to 29: 1,652 passed, 1,344 asked for something the driver doesn't offer, 4 failed, no crash. The
    four ask for 712 texel buffers in one list. The chip can number 256, so their reads went to address 0 and
-   the chip was restarted each time. Patch 30 keeps such reads inside the list and answers "not supported"
-   when a program asks beforehand. One more case, `synchronization2.basic.event.none_set_reset`, passes but leaves
+   the chip was restarted each time. With patch 30 the reads
+   stayed inside the list, but its last entry was empty, and the chip was restarted again. Patch 52 reads such lists
+   without the chip's table; so far that ran only in emulation, which can't judge the picture. One more case, `synchronization2.basic.event.none_set_reset`, passes but leaves
    a fault line of the chip in the kernel log, with an unpatched Mesa 26.3.3 as well.
