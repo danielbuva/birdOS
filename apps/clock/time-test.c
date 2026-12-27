@@ -36,11 +36,6 @@ static void check(const char *name, int64_t expected, int64_t actual)
     if (ok) passed++; else failed++;
 }
 
-static void observe(const char *name, int64_t actual)
-{
-    printf("%s\tpolicy needed\t%" PRId64 "\tOBSERVE\n", name, actual);
-}
-
 static void at(int64_t seconds, int64_t since)
 {
     real_ms = seconds * 1000;
@@ -219,11 +214,79 @@ static void zones(void)
     struct alarm a = { true, 7, 0, 127, 0 };
     check("Berlin autumn day 07:00", utc(2026, 10, 25, 6, 0, 0),
           clock_alarm_next(&a, utc(2026, 10, 24, 12, 0, 0)));
-    struct alarm missing = { true, 2, 30, 127, 0 };
-    observe("Berlin spring nonexistent 02:30", clock_alarm_next(&missing, now));
-    observe("Berlin autumn repeated 02:30 before", clock_alarm_next(&missing, utc(2026, 10, 24, 12, 0, 0)));
-    observe("Berlin autumn repeated 02:30 between", clock_alarm_next(&missing, utc(2026, 10, 25, 1, 0, 0)));
-    observe("Berlin autumn repeated 02:30 after", clock_alarm_next(&missing, utc(2026, 10, 25, 2, 0, 0)));
+
+}
+
+/* A daily alarm is armed before each change, then polled on both sides of
+ * the clock change. UTC moves forward throughout; only local time jumps. */
+static void daylight_alarms(void)
+{
+    clock_zone("Europe/Berlin");
+    const int64_t spring = utc(2026, 3, 29, 1, 30, 0);
+    const int64_t spring_start = utc(2026, 3, 29, 0, 30, 0);
+    const int64_t spring_next = utc(2026, 3, 30, 0, 30, 0);
+    int64_t when = -1;
+    at(spring_start, 1000000);
+    struct clock_data d = alarm_data(2, 30, 127);
+    check("Berlin spring missing 02:30 due at 03:30", spring, d.alarm[0].due);
+    at(utc(2026, 3, 29, 0, 59, 59), 2799000);
+    check("Berlin spring before jump", 0, clock_take(&d, &when));
+    at(utc(2026, 3, 29, 1, 0, 0), 2800000);
+    check("Berlin spring after jump", 1800000, clock_next(&d));
+    check("Berlin spring no ring at jump", 0, clock_take(&d, &when));
+    at(spring - 1, 4599000);
+    check("Berlin spring one second before due", 1000, clock_next(&d));
+    check("Berlin spring no early ring", 0, clock_take(&d, &when));
+    at(spring, 4600000);
+    check("Berlin spring rings at 03:30", RING_ALARM, clock_take(&d, &when));
+    check("Berlin spring ring date", spring, when);
+    check("Berlin spring rings once", 0, clock_take(&d, &when));
+    check("Berlin spring next day due", spring_next, d.alarm[0].due);
+    at(spring_next, 1000000 + (spring_next - spring_start) * 1000);
+    check("Berlin spring next day rings", RING_ALARM, clock_take(&d, &when));
+    check("Berlin spring next day ring date", spring_next, when);
+    check("Berlin spring next day once", 0, clock_take(&d, &when));
+
+    const int64_t autumn_start = utc(2026, 10, 24, 12, 0, 0);
+    const int64_t first = utc(2026, 10, 25, 0, 30, 0);
+    const int64_t second = utc(2026, 10, 25, 1, 30, 0);
+    const int64_t next = utc(2026, 10, 26, 1, 30, 0);
+    at(autumn_start, 1000000);
+    d = alarm_data(2, 30, 127);
+    int64_t due = d.alarm[0].due;
+    /* The policy requires one ring, not a particular choice of occurrence. */
+    check("Berlin autumn valid occurrence", 1, due == first || due == second);
+    const struct { const char *label; int64_t t; } polls[] = {
+        {"before first 02:30", first - 1}, {"first 02:30", first},
+        {"after first 02:30", first + 1}, {"before backward jump", second - 1801},
+        {"after backward jump", second - 1800}, {"before repeated 02:30", second - 1},
+        {"repeated 02:30", second}, {"after repeated 02:30", second + 1},
+    };
+    int rings = 0;
+    for (size_t i = 0; i < sizeof(polls) / sizeof(*polls); i++) {
+        char label[100];
+        int64_t t = polls[i].t;
+        at(t, 1000000 + (t - autumn_start) * 1000);
+        int64_t target = t <= due ? due : next;
+        snprintf(label, sizeof(label), "Berlin autumn %s remaining", polls[i].label);
+        check(label, (target - t) * 1000, clock_next(&d));
+        enum ring ring = clock_take(&d, &when);
+        rings += ring == RING_ALARM;
+        snprintf(label, sizeof(label), "Berlin autumn %s ring", polls[i].label);
+        check(label, t == due ? RING_ALARM : 0, ring);
+        if (t == due) {
+            check("Berlin autumn ring date", due, when);
+            check("Berlin autumn same instant once", 0, clock_take(&d, &when));
+        }
+    }
+    check("Berlin autumn both occurrences total rings", 1, rings);
+    check("Berlin autumn next day due", next, d.alarm[0].due);
+    at(next - 1, 1000000 + (next - 1 - autumn_start) * 1000);
+    check("Berlin autumn next day before", 0, clock_take(&d, &when));
+    at(next, 1000000 + (next - autumn_start) * 1000);
+    check("Berlin autumn next day rings", RING_ALARM, clock_take(&d, &when));
+    check("Berlin autumn next day ring date", next, when);
+    check("Berlin autumn next day once", 0, clock_take(&d, &when));
 }
 
 int main(void)
@@ -243,6 +306,7 @@ int main(void)
     }
     walls();
     zones();
+    daylight_alarms();
     printf("%d passed, %d failed\n", passed, failed);
     return failed != 0;
 }
