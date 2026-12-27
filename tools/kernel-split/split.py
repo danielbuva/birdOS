@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
+TABLES, TABLE = 5, 2 << 20                      # as in map_kernel.c: Linux's first page tables, one for each 2 MB
 HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
 MAGIC = bytes.fromhex('37a430ec')               # of a dictionary made by zstd itself, which this must not look like
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
@@ -41,6 +42,14 @@ def pack(data, *more):
     return zstd(data, '-19', f'--stream-size={len(data)}', *more)
 
 
+def fits(start, end, blocks):
+    """Linux can hold a late part from START to END. One that is too large would stop at its very start, without a word."""
+    tables = (end - 1) // TABLE - start // TABLE + 1
+    if blocks > BLOCKS or tables > TABLES:
+        sys.exit(f'The late part is too large for this kernel: {(end - start) >> 10} KB in {blocks} blocks (at most {BLOCKS}), {tables} page tables '
+                 f'(at most {TABLES}). Put more in front, or raise BLOCKS in bird-late.c, EARLY_SEGMENT_EXTRA_PAGES and the numbers here together.')
+
+
 def split(linked):
     """The Image with its table of the blocks, and the blocks."""
     from elftools.elf.elffile import ELFFile    # not needed to join
@@ -52,7 +61,7 @@ def split(linked):
     assert start < end and not (start | end) % PAGE and not at['_text'] % BLOCK
     assert table < len(image) <= start and len(behind) == end - start
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
-    assert len(cuts) - 1 <= BLOCKS
+    fits(start, end, len(cuts) - 1)
     assert not any(image[table:table + 16 + 16 * BLOCKS])
     whole = image + bytes(start - len(image)) + behind      # with what Linux clears, as calls are packed by place
     changed = branch['change'](whole, 1)
