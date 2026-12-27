@@ -343,6 +343,7 @@ static void on_idle(pa_mainloop_api *a, pa_time_event *e, const struct timeval *
 {
     (void)a, (void)e, (void)tv, (void)unused;
     unheard = unheard || quiet;
+    click.at = click.length = 0; /* one that still waits for the sound process comes too late */
     if (may_play()) {
         pause_presses(true); /* the sound device stays open anyway */
     } else {

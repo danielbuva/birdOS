@@ -9,7 +9,7 @@
 /* ---- the sound process ---- */
 static pa_context_state_t line = PA_CONTEXT_CONNECTING;
 /* What it has of ours. It refuses to end a stream that it is still making. */
-static struct a_stream { bool there, made; pa_stream_notify_cb_t told; } streams[64];
+static struct a_stream { bool there, made, corked; pa_stream_notify_cb_t told; } streams[128];
 static int asked_for;
 static char a_context, an_event, an_operation;
 static pa_sink_info_cb_t question; /* about the volume */
@@ -67,8 +67,28 @@ static void make_streams(void)
 void pa_stream_unref(pa_stream *s) { (void)s; }
 int pa_stream_connect_playback(pa_stream *s, const char *d, const pa_buffer_attr *b, pa_stream_flags_t f, const pa_cvolume *v, pa_stream *o)
 { (void)s, (void)d, (void)b, (void)f, (void)v, (void)o; return 0; }
+int pa_stream_begin_write(pa_stream *s, void **data, size_t *n)
+{
+    static int16_t room[32768];
+    (void)s;
+    *data = room;
+    *n = *n < sizeof(room) ? *n : sizeof(room);
+    return 0;
+}
+/* Only a stream that is made takes samples. */
 int pa_stream_write(pa_stream *s, const void *d, size_t n, pa_free_cb_t f, int64_t o, pa_seek_mode_t m)
-{ (void)s, (void)d, (void)n, (void)f, (void)o, (void)m; return 0; }
+{
+    (void)d, (void)n, (void)f, (void)o, (void)m;
+    if (pa_stream_get_state(s) != PA_STREAM_READY)
+        exit(2);
+    return 0;
+}
+pa_operation *pa_stream_cork(pa_stream *s, int b, pa_stream_success_cb_t f, void *u)
+{
+    (void)f, (void)u;
+    ((struct a_stream *)s)->corked = b;
+    return (pa_operation *)&an_operation;
+}
 struct timeval *pa_gettimeofday(struct timeval *t) { gettimeofday(t, NULL); return t; }
 struct timeval *pa_timeval_add(struct timeval *t, pa_usec_t v) { (void)v; return t; }
 pa_mainloop *pa_mainloop_new(void) { return NULL; }
@@ -125,7 +145,12 @@ static void answer(void)
 static void see(void)
 {
     answer();
-    printf("    assert c.stream == %s && streams(c) == %du8 && c.player == %s\n", yes(stream), there_are(), yes(player && !kill(player, 0)));
+    printf("    assert c.song == %s && c.presses == %s && streams(c) == %du8 && c.player == %s\n", yes(song), yes(presses), there_are(),
+           yes(player && !kill(player, 0)));
+    printf("    assert c.paused == %s && c.click == %s\n", yes(presses && ((struct a_stream *)presses)->corked), yes(click.at < click.length));
+    /* The clicks' stream is open: the timer that rests it must be running. */
+    if (presses && !pausing && !idle_set)
+        exit(3);
     /* Volume 0 with music still on: the timer that ends it must be running. */
     if (music && quiet && !unheard && !idle_set)
         exit(2);
@@ -155,6 +180,7 @@ static void run(int number)
     connect_sound();
     take_socket();
     see();
+    struct tune before = tune;
     for (int i = 0; i < 30; i++) {
         switch (one_of(18)) {
         case 0: menu_there(true); say(out, 'h'); puts("    c = step(c, .Here)"); break;
@@ -197,12 +223,8 @@ static void run(int number)
             }
             break;
         case 10: case 11:
-            if (up && one_of(3)) {
-                if (stream)
-                    on_room(stream, 48000 * 4, NULL);
-                puts("    c = step(c, .Rendered)");
-                break;
-            }
+            if (up && one_of(3))
+                continue;
             up = !up;
             line = up ? PA_CONTEXT_READY : PA_CONTEXT_FAILED;
             if (!up)
@@ -231,12 +253,14 @@ static void run(int number)
             printf("    c = step(c, .Songs(%s))\n", yes(songs));
         }
         see();
-        /* The tune's own samples move only while it is heard. */
-        if (stream) {
-            struct tune before = tune;
-            on_room(stream, 4, NULL);
-            bool heard_tune = memcmp(&before, &tune, sizeof(tune)) != 0;
-            printf("    assert tune(c) == %s\n", yes(heard_tune));
+        /* The tune goes on where it was, whatever happened to its stream. */
+        if (memcmp(&before, &tune, sizeof(tune)))
+            exit(4);
+        if (song && pa_stream_get_state(song) == PA_STREAM_READY) {
+            on_song_room(song, 4096, NULL);
+            if (!memcmp(&before, &tune, sizeof(tune)))
+                exit(4);
+            before = tune;
         }
     }
     puts("}");
@@ -258,8 +282,11 @@ int main(int argc, char **argv)
             run(i);
             _exit(0);
         }
-        if (waitpid(pid, &status, 0) != pid || status)
+        if (waitpid(pid, &status, 0) != pid || status) {
+            fprintf(stderr, "run %d: %s\n", i, !WIFEXITED(status) ? "killed" : WEXITSTATUS(status) == 3 ? "the clicks' stream would never rest" :
+                    WEXITSTATUS(status) == 4 ? "the tune's place" : "stopped");
             return 1;
+        }
     }
     return 0;
 }
