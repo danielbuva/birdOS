@@ -337,6 +337,17 @@ static void charging(int t) {
     if (t == 600) { assert(red()); put(BATTERY_CAPACITY, "60\n"); }
     if (t == 900) { assert(green()); finish(); }
 }
+/* The menu's POWER LIGHT row: dark at any level, at once, and back. */
+static void dark(void) { put(POWER_LIGHT_PATH, "off\n"); }
+static void turned_off(int t) {
+    if (t == 2) { assert(is(RED_LED, "0") && is(GREEN_LED, "0")); led_writes = 0; }
+    if (t == 3) put(BATTERY_CAPACITY, "60\n");
+    if (t == 900) {
+        assert(is(RED_LED, "0") && is(GREEN_LED, "0") && !led_writes);
+        drop(POWER_LIGHT_PATH);
+    }
+    if (t == 1300) { assert(green()); finish(); }
+}
 /* Standby keeps them dark and puts back what it found. */
 static void asleep(int t) {
     if (t == 2) { sleep_worker(1); led_writes = 0; put(BATTERY_CAPACITY, "60\n"); }
@@ -516,6 +527,7 @@ int main(int argc, char **argv) {
         {"red below the default", 1, awake, unplugged},
         {"crossing the level", 1, crossing, healthy},
         {"the menu's level", 1, stays_green, chosen},
+        {"the power light turned off", 1, turned_off, dark},
         {"an odd level file", 1, stays_red, odd},
         {"charging while red", 1, charging, unplugged},
         {"standby", 1, asleep, unplugged},
