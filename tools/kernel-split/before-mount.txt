@@ -7002,6 +7002,9 @@ mmc_blk_mq_complete_rq
 blk_update_request
 cpufreq_frequency_table_cpuinfo
 cpufreq_boost_enabled
+dt_cpufreq_first_volts
+cpufreq_cpu_get
+cpufreq_cpu_put
 blk_account_io_completion.part.0
 packet_init
 packet_net_init
