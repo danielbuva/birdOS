@@ -215,12 +215,12 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         /* One line per datagram, also from a detached process. */
         static const unsigned char udp[16] = {2, 0, 55355 >> 8, 55355 & 255, 127, 0, 0, 1};
         static const char name[] = "\1\0\0bird-kiosk-osd";
-        static const char menu[] = "\1\0\0bird-menu-level";
+        static const char menu[] = "\1\0\0bird-menu-level", now[] = "\1\0\0bird-menu-now";
         char path[128], line[64];
         int length, fd;
         int to_menu = fake_family == 1 && a5 == 18 && !memcmp((void *)a4, menu, 18);
         int known = fake_family == 2 ? a5 == 16 && !memcmp((void *)a4, udp, 16)
-                                     : to_menu || (a5 == 17 && !memcmp((void *)a4, name, 17));
+                                     : to_menu || (a5 == 16 && !memcmp((void *)a4, now, 16)) || (a5 == 17 && !memcmp((void *)a4, name, 17));
         if (!known || a3 != MSG_DONTWAIT) return -EBADF_LINUX;
         length = snprintf(line, sizeof(line), "%d<%s%.*s>", fake_family, to_menu ? "menu " : "",
                           (int)a2, (char *)a1);
@@ -1015,9 +1015,29 @@ int main(int argc, char **argv) {
             put_text(OSD_TARGET, "retroarch\n");
             pad_at(&menu, 1000, BTN_MODE, 1);
             ok &= check(fake_keys_let_through == 128, "Menu held does not see the other buttons");
+            ok &= check(shown("2<BIRD_MENU ready>"), "RetroArch does not draw its menu ahead");
             pad_at(&menu, 1100, BTN_MODE, 0);
-            ok &= check(shown("2<BIRD_MENU game>") && fake_keys_let_through == 3,
+            ok &= check(shown("1<now>2<BIRD_MENU game>") && fake_keys_let_through == 3,
                         "a tap on Menu in RetroArch");
+            /* Whatever else is pressed, it hears that before, and only once. */
+            pad_at(&menu, 1460, BTN_MODE, 1);
+            pad_at(&menu, 1470, BTN_Y, 1);
+            pad_at(&menu, 1480, BTN_B, 1);
+            pad_at(&menu, 1490, BTN_MODE, 0);
+            ok &= check(shown("2<BIRD_MENU ready>2<BIRD_MENU no>2<BIRD_MENU guide>"), "Menu and Y in RetroArch");
+            pad_at(&menu, 1495, BTN_MODE, 1);
+            pad_at(&menu, 1996, BTN_MODE, 0);
+            ok &= check(shown("2<BIRD_MENU ready>2<BIRD_MENU no>"), "Menu held for long in RetroArch");
+            pad_at(&menu, 1996, BTN_MODE, 1);
+            pad_at(&menu, 1996, BTN_SELECT, 1);
+            pad_at(&menu, 1996, BTN_SELECT, 0);
+            pad_at(&menu, 1996, BTN_MODE, 0);
+            ok &= check(shown("2<BIRD_MENU ready>2<BIRD_MENU no>"), "Menu with Select in RetroArch");
+            pad_at(&menu, 1997, BTN_SELECT, 1);
+            pad_at(&menu, 1997, BTN_MODE, 1);
+            pad_at(&menu, 1997, BTN_MODE, 0);
+            pad_at(&menu, 1997, BTN_SELECT, 0);
+            ok &= check(shown(""), "Select and then Menu in RetroArch");
             put_text(OSD_TARGET, "kiosk\n");
             pad_at(&menu, 1999, BTN_MODE, 1);
             pad_at(&menu, 2400, BTN_MODE, 0);
@@ -1072,7 +1092,7 @@ int main(int argc, char **argv) {
             pad_at(&menu, 12000, BTN_MODE, 1);
             pad_at(&menu, 12100, BTN_X, 1);
             pad_at(&menu, 12150, BTN_X, 0);
-            ok &= check(shown("2<SHOW_MSG D-PAD: LEFT STICK>") && read_number(DPAD_STICK, &stick) && stick == 1,
+            ok &= check(shown("2<BIRD_MENU ready>2<BIRD_MENU no>2<SHOW_MSG D-PAD: LEFT STICK>") && read_number(DPAD_STICK, &stick) && stick == 1,
                         "Menu and X in RetroArch");
             put_text(OSD_TARGET, "kiosk\n");
             pad_at(&menu, 12200, BTN_X, 1);

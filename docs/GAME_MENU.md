@@ -154,6 +154,38 @@ The Show stats row, Keep this song and undo are RetroArch's only.
 DSperate, the open emulator for DS (an optional part), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, fast forward, restart, all settings.
 
+## Ready before the release
+
+The Menu button opens the menu when it is let go, because held down it belongs to other buttons. In RetroArch most of the time after that was
+waiting. Measured on A with build 24, middle of 5 to 10 openings, Menu held for 40 ms, in ms after it went down:
+
+| | Game Boy | GBA | PlayStation |
+| --- | --- | --- | --- |
+| Memory for the menu's picture: RetroArch heard the button at its next look at the pad, ended that frame, and waited for the picture thread | 66 | 79 | 86 |
+| The menu's program has drawn | 75 | 88 | 95 |
+| The menu is on the panel, by the end of the call that puts it there | 82 | 111 | 119 |
+
+So all of it that can be done before now is. **When Menu goes down alone**, `bird-fixed-controls` says `BIRD_MENU ready`. RetroArch makes the memory
+and starts the menu's program between two frames. The program draws, takes no button and shows nothing, and the game goes on.
+**When Menu is let go**, a thread of RetroArch that waited for this puts the menu on the panel at once. The program drops the presses from before and
+takes the buttons. The main loop hears of it as always, at its next look at the pad, ends its frame and only then stops the sound.
+**With another button** the word is `BIRD_MENU no`: program and memory go, before that button does what it does.
+
+* It is not done where Menu wouldn't open this menu, and not with a frame or the performance display on: those lie on the same plane.
+* If the menu isn't drawn yet at the release, or the thread missed the word, the main loop shows it as before.
+* It costs nothing in play. Each press of Menu costs the game's thread about 3 ms, and another core 10.
+* PSP, DS and ports do without: bird-kiosk needs no look at a pad and shows the menu 17 to 47 ms after the release.
+
+From the press to the menu on the panel, A with build 24, before and now, ms (10 to 20 openings each, 5 in each start):
+
+| | Game Boy | GBA | PlayStation |
+| --- | --- | --- | --- |
+| Menu held for 40 ms | 74 to 90, 56 to 72 | 111 to 119, 58 to 73 | 99 to 123, 58 to 74 |
+| Menu held for 100 ms | 134 to 150, 119 to 129 | 168 to 179, 120 to 133 | 165 to 181, 117 to 131 |
+
+60 presses with another button, or held for 600 ms, opened nothing and left no program behind, and the game drew as many pictures
+late as before. With a frame or the performance display nothing changes: 123 to 140 ms.
+
 ## Tested
 
 | Where | What |

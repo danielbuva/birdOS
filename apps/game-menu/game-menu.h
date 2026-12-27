@@ -6,6 +6,8 @@
  * The host starts MENU_PROGRAM with two files, MENU_PANEL_FD (720 x 480 pixels
  * of XRGB8888, no padding) and MENU_SOCKET_FD, then sends:
  *
+ *   wait                                first of all: the person may be about to open the menu. Draw
+ *                                       it, but take no button and start no clock before "now"
  *   game <path>                         the file under ROMS that is open
  *   guide                               go straight to the guide
  *   at <id>                             the row to open on, else the first
@@ -13,6 +15,7 @@
  *                                       the menu ends, also if the host is gone by then
  *   row <id> <label> <value> <flags> <note>
  *   go                                  that was all, draw it
+ *   now                                 after "wait": the menu is open. Buttons from before don't count
  *
  * A note that begins with MENU_KEYS_NOTE says which buttons do what: "|" starts its
  * second line, the words M, R3 and L3 are drawn as buttons and dpad as a D-pad.
