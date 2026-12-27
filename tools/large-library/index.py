@@ -4,6 +4,8 @@
 
 Run python3 -B tools/large-library/index.py on an Apple silicon Mac with clang.
 The Mac counts instructions in main() after imports, including kernel work.
+With --whole-process it counts the actual command from startup to exit,
+including Python and imports. Elapsed time includes the time command.
 Peak RSS is for the fresh process. A separate pass counts Python file
 operations under both test cards, before buffering, OS caches and filesystem
 bookkeeping. Empty reads are separate from data transfers. All fixtures stay
@@ -25,6 +27,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 import cards
 
@@ -126,9 +129,32 @@ def worker(source, card, counter, *extra):
     print(json.dumps(result))
 
 
+def whole_process(source, card, env, extra):
+    """Measure the unmodified command, without importing this driver in the child."""
+    command = ["/usr/bin/time", "-l", sys.executable, "-B", source, card, *extra]
+    start = time.perf_counter_ns()
+    run = subprocess.run(command, env=env, text=True, capture_output=True, check=True)
+    elapsed = time.perf_counter_ns() - start
+    if "games=" not in run.stdout:
+        raise RuntimeError(run.stdout + run.stderr)
+
+    def value(label):
+        for line in run.stderr.splitlines():
+            fields = line.strip().split(None, 1)
+            if len(fields) == 2 and fields[1] == label and int(fields[0]) > 0:
+                return int(fields[0])
+        raise RuntimeError(f"The Mac did not report {label}\n{run.stderr}")
+
+    return dict(instructions=value("instructions retired"), peak_bytes=value("maximum resident set size"),
+                elapsed_ns=elapsed)
+
+
 def invoke(source, card, counter, *extra):
+    env = dict(os.environ, PYTHONHASHSEED="1")
+    if counter == "whole":
+        return whole_process(source, card, env, extra)
     command = [sys.executable, "-B", __file__, "--worker", source, card, counter, *extra]
-    return json.loads(subprocess.check_output(command, env=dict(os.environ, PYTHONHASHSEED="1")))
+    return json.loads(subprocess.check_output(command, env=env))
 
 
 def version(folder, ref):
@@ -239,7 +265,7 @@ def check_two(card, roms, names, source, counter):
     return results
 
 
-def run(work, n, sources, rounds):
+def run(work, n, sources, rounds, whole):
     base = work / str(n)
     cards.create(base, n)
     roms = base / "ROMS"
@@ -248,9 +274,10 @@ def run(work, n, sources, rounds):
     measurements = {key: [] for key in sources}
     io_results = {}
     identities = {}
+    instrument = "whole" if whole else work / "counter.dylib"
     for number in range(rounds + 1):
         for key in list(sources)[::(-1 if number % 2 else 1)]:
-            counter = work / "counter.dylib" if number < rounds else "io"
+            counter = instrument if number < rounds else "io"
             results = trial(base / f"{key}-{number}", roms, names, sources[key], counter)
             results.update(check_two(base / f"two-{key}-{number}", roms, names, sources[key], counter))
             for phase, result in results.items():
@@ -264,9 +291,9 @@ def run(work, n, sources, rounds):
     for phase in PHASES + TWO:
         for key in sources:
             samples = measurements[key]
-            metrics = {field: [sample[phase][field] for sample in samples]
-                       for field in ("instructions", "peak_bytes")}
-            record = dict(n=n, phase=phase, version=key, **io_results[key][phase], **metrics)
+            metrics = {field: [sample[phase][field] for sample in samples] for field in samples[0][phase]}
+            record = dict(n=n, phase=phase, version=key, scope="process" if whole else "main",
+                          **io_results[key][phase], **metrics)
             record.update({field + "_median": statistics.median(values) for field, values in metrics.items()})
             print(json.dumps(record), flush=True)
 
@@ -276,16 +303,18 @@ def main():
     parser.add_argument("--before", default=BASE, help="commit containing the two index scripts")
     parser.add_argument("--after", default="working", help="commit or working")
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--whole-process", action="store_true", help="include Python startup and imports")
     parser.add_argument("--sizes", type=int, nargs="+", choices=cards.SIZES, default=cards.SIZES)
     args = parser.parse_args()
     if sys.platform != "darwin" or args.rounds < 1:
         parser.error("use a Mac, at least one round and at least 100 files")
     work = Path(tempfile.mkdtemp(prefix="bird-library-"))
     print(f"Temporary benchmark files in {work}", file=sys.stderr)
-    compile_counter(work)
+    if not args.whole_process:
+        compile_counter(work)
     sources = {"old": version(work / "old", args.before), "new": version(work / "new", args.after)}
     for n in sorted(args.sizes):
-        run(work, n, sources, args.rounds)
+        run(work, n, sources, args.rounds, args.whole_process)
 
 
 if __name__ == "__main__":
