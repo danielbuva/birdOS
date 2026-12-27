@@ -206,12 +206,18 @@ static const char *rb_title_case(const char *name, char *out, u32 size) {
     int first = 1;
     if (rb_coded(name)) return name;
     for (const char *at = name; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return name;
-    for (; name[length] && length + 1U < size; length++) {
-        char c = name[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(name)) return name;
+    int marked = look_marked(name);
+    for (u32 at = 0U; name[at] && length + 2U < size; at++) {
+        char c = name[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '-' || c == '(';
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     /* Roman numerals stay capitals. */

@@ -176,11 +176,17 @@ static const char *blade_case(const char *label, char *out, u32 size, int senten
     u32 length = 0U;
     int first = 1;
     if (blade_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -564,8 +570,14 @@ static void blade_turned(int cx, int y, const char *text, u32 tone, u32 alpha) {
 static const char *blade_lower(const char *label, char *out, u32 size) {
     u32 n = 0U;
     if (blade_coded(label)) return label;
-    for (; label[n] && n + 1U < size; n++)
-        out[n] = label[n] >= 'A' && label[n] <= 'Z' ? (char)(label[n] + 32) : label[n];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && n + 2U < size; at++) {
+        if (marked && look_accented(label[at], 0, out + n)) {
+            n += 2U;
+            continue;
+        }
+        out[n++] = label[at] >= 'A' && label[at] <= 'Z' ? (char)(label[at] + 32) : label[at];
+    }
     out[n] = 0;
     return out;
 }
