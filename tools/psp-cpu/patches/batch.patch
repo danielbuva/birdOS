@@ -27,12 +27,11 @@
  	auto overlaps = [&](const Range &r) {
 --- a/GPU/Common/TextureCacheCommon.cpp
 +++ b/GPU/Common/TextureCacheCommon.cpp
-@@ -3050,4 +3050,5 @@
+@@ -3050,3 +3050,4 @@
  	map_.clear();
  	ranges_.clear();
 +	pending_.clear();
  	bigRanges_.clear();
- }
 @@ -3068,9 +3069,38 @@
  		return;
  	}
