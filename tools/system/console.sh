@@ -406,6 +406,9 @@ menu_flags=(/kit/apps/guide/guide.c -lm)
     -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
     -o usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so /recipe/bird-audio.c -lpipewire-0.3
 install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
+# A client (RetroArch, ALSA programs) has no use for D-Bus either, and would load it at each start.
+sed -i 's/^context\.properties = {$/&\n    support.dbus     = false/' usr/share/pipewire/client.conf
+[ "$(grep -c '^    support\.dbus     = false$' usr/share/pipewire/client.conf)" = 1 ]
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
