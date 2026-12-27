@@ -64,3 +64,19 @@ Mutable memory is additional to that figure.
   edge crosses a vertex. Otherwise only the changed edge reloads its
   endpoints. The two tests needing both edges run in the fill decision.
   A flat polygon still initializes both dummy edges together.
+
+## Tried and dropped
+
+* Deferring all AArch64 perspective factors until after the depth test
+  seemed to help a non-LTO build. By itself on top of edge-cache with
+  LTO it increased the three-picture means from 16,289,167 to 16,434,474
+  short and from 7,288,195 to 7,335,094 long. Both binned means rose too.
+  These exploratory runs used ordinary QEMU placement. The extra branch
+  and the separate call for visible attributes were still there.
+* Two bytes per polygon for the top and distance from the bottom let
+  workers test eight intervals at a time. In a preliminary non-LTO run
+  this visited every interval every six lines, even for the shortest
+  polygons. The whole-frame counts went from 17.45M to 17.66M short.
+  Combining adjacent six-line masks to accommodate arbitrary bins also
+  put the short picture above 17.65M. Repeating a test this way would
+  need to save more than a scan and a sort.

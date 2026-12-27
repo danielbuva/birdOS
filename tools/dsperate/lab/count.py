@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+from statistics import mean
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,47 @@ def families(prefix, total, count):
         print(f"{cost:>11,} {cost / total:>6.1%} {name}")
 
 
+def measure(args, binary, arguments):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
+    env.update(DS_HOST_CORES="1", DS_GX_THREAD="0")
+    if args.bins:
+        env["DS_DEBUG_R3D_BINS"] = args.bins
+    with tempfile.TemporaryDirectory() as folder:
+        prefix = Path(folder) / "run"
+        # The A53 predictor indexes by address. Reserve a fixed guest
+        # address space large enough for both 16 GiB fastmem mappings.
+        cmd = [args.qemu, "-R", "256G", "-0", binary.name, "-plugin",
+               f"{args.plugin.resolve()},out={prefix},window=on",
+               binary.resolve(), *arguments]
+        output = subprocess.check_output(cmd, env=env)
+        result = json.loads(prefix.with_suffix(".json").read_text())
+        if result.get("window_markers") != 2 or not result["instructions"] or not output:
+            raise SystemExit(f"missing measurement or witness for {binary} {arguments}")
+        if args.top:
+            cycles.report(prefix, args.top)
+        if args.families:
+            families(prefix, result["cycles"], args.families)
+        return result, output
+
+
+def compare(args, first, last):
+    before, after = [], []
+    for n in range(first, last + 1):
+        case = [str(n), *args.arguments[1:]]
+        a, expected = measure(args, args.against, case)
+        b, actual = measure(args, args.binary, case)
+        if expected != actual:
+            raise SystemExit(f"output differs for {case}\n{expected!r}\n{actual!r}")
+        before.append(a)
+        after.append(b)
+        print(f"{n:4d} {a['cycles']:12,} -> {b['cycles']:12,}", flush=True)
+    print("Mean per marked region")
+    for field in ("cycles", "instructions", "l1i_misses", "l1d_misses", "l2_misses"):
+        old, new = (mean(r[field] for r in runs) for runs in (before, after))
+        delta = f"{new / old - 1:+8.2%}" if old else ""
+        print(f"{field:<16} {old:12,.0f} -> {new:12,.0f} {delta}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plugin", required=True, type=Path)
@@ -40,25 +82,26 @@ def main():
     parser.add_argument("--bins", choices=["fwd", "each"])
     parser.add_argument("--top", type=int, default=0)
     parser.add_argument("--families", type=int, default=0, help="top functions, combining template variants")
+    parser.add_argument("--against", type=Path, help="compare outputs and counts with this reference binary")
+    parser.add_argument("--through", type=int, help="last value of the first binary argument, inclusive")
     parser.add_argument("binary", type=Path)
     parser.add_argument("arguments", nargs="+")
     args = parser.parse_args()
-    env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
-    env.update(DS_HOST_CORES="1", DS_GX_THREAD="0")
-    if args.bins:
-        env["DS_DEBUG_R3D_BINS"] = args.bins
-    with tempfile.TemporaryDirectory() as folder:
-        prefix = Path(folder) / "run"
-        cmd = [args.qemu, "-plugin", f"{args.plugin.resolve()},out={prefix},window=on",
-               args.binary.resolve(), *args.arguments]
-        subprocess.run(cmd, env=env, check=True)
-        result = json.loads(prefix.with_suffix(".json").read_text())
-        if result.get("window_markers") != 2 or not result["instructions"]:
-            raise SystemExit("missing or empty measurement")
-        if args.top:
-            cycles.report(prefix, args.top)
-        if args.families:
-            families(prefix, result["cycles"], args.families)
+    if args.against:
+        try:
+            first = int(args.arguments[0])
+        except ValueError:
+            parser.error("expected a picture or batch count")
+        last = first if args.through is None else args.through
+        if not 1 <= first <= last:
+            parser.error("use positive counts in ascending order")
+        compare(args, first, last)
+    else:
+        if args.through is not None:
+            parser.error("--through requires --against")
+        result, output = measure(args, args.binary, args.arguments)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(output)
         print(json.dumps(result, sort_keys=True))
 
 

@@ -42,6 +42,20 @@ python3 -B "$lab/count.py" --plugin "$out/cycles.so" "$bin/geometry_cost" 2 shor
 python3 -B "$lab/count.py" --plugin "$out/cycles.so" "$bin/layers_cost" 4
 ```
 
+To reproduce a mean in [the results](RESULTS.md), run the exact same
+pictures through both versions. The comparison fails on different output
+or a missing marker. It prints the two counts for each picture and the
+means for cycles, instructions and cache misses. QEMU reserves 256 GiB
+of **virtual address space** for this test. That fits both 16 GiB fastmem
+views and stabilizes code addresses for the model's branch predictor.
+Use a 64-bit host. The handheld needs no extra RAM. Repeat with `long`,
+`--bins fwd` or the two `geometry_cost` executables as needed.
+
+```sh
+python3 -B "$lab/count.py" --plugin "$out/cycles.so" \
+    --against "$out/base/build/tests/raster_cost" --through 4 "$bin/raster_cost" 2 short
+```
+
 [shapes.h](shapes.h) sends perspective quads with sloping edges,
 textures, random palettes, varying color, alpha and depth through the DS
 command port. The two calibrated scenes vary sizes, counts and where
