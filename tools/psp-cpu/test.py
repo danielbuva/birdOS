@@ -15,6 +15,7 @@ from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
 from screens import check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
+from window import read_window
 
 
 def sample():
@@ -25,6 +26,20 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "frames.csv"
+            header = "picture,instructions,memory,cpu_ns,wall_ns\n"
+            for mode, sample, expected in (("count", "4,1,0,0", [4, 1]), ("time", "0,0,10,20", [10, 20])):
+                raw = header + "".join(f"{i},{sample}\n" for i in FRAMES)
+                path.write_text(raw)
+                self.assertEqual(read_window(path, mode), [expected] * 16)
+                for broken in (raw.replace("16,", "15,"), raw.replace(sample, "4,1,10,20"),
+                               raw.replace(sample, "0,0,0,0"), raw + f"17,{sample}\n"):
+                    path.write_text(broken)
+                    with self.assertRaises(ValueError):
+                        read_window(path, mode)
+
     def test_build_flags(self):
         source = "Arm64IRJit.cpp"
         flags = "c++ -O2 -mcpu=cortex-a53 -DNDEBUG -DUSING_GLES2 -ffp-contract=off"

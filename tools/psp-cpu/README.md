@@ -192,6 +192,11 @@ set its paths and keep both compilers at `-mcpu=cortex-a53`. This uses the relea
 The SDL window, board sysroot, provider link order and physical GPU are
 outside this test.
 
+For an additional comparison with the provider's link order, see
+[whole pictures without source probes](WINDOWS.md). That mode also
+checks that a change in code around an instrumentation marker has
+not accounted for the apparent savings.
+
 ## Inputs
 
 Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20261203)

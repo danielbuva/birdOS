@@ -22,7 +22,21 @@ static void visit(long base) {
 
 static unsigned char source[128], dest[128];
 
+// Between successive entries to testSwap there are exactly four
+// instructions, including one load and one branch with link.
+extern "C" void swaps();
+asm(".text\n.p2align 2\n.global testSwap\n.type testSwap, %function\n"
+    "testSwap:\nret\n.size testSwap, .-testSwap\n"
+    "swaps:\nstp x29, x30, [sp, #-16]!\n"
+    "mov x1, #0x100\nmov x2, #512\nmov x3, #3\nbl testSwap\n"
+    ".rept 16\neor x1, x1, #0x80\nldr xzr, [sp]\nbl testSwap\n.endr\n"
+    "ldp x29, x30, [sp], #16\nret\n");
+
 int main(int argc, char **) {
+    if (argc == 3) {
+        swaps();
+        return 0;
+    }
     if (argc == 2) {
         for (int i = 1; i <= 16; ++i) {
             birdMark(2, i);

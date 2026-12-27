@@ -3,13 +3,14 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work]] [--egl] [--vertices] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work]] [--egl] [--vertices] [--layout] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
 patches=()
 probe=0
 vertices=0
+layout=0
 extras=()
 changes=()
 for option in "$@"; do
@@ -18,6 +19,7 @@ for option in "$@"; do
         --callouts|--work) extras+=("$lab/profile/${option#--}.patch") ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
+        --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
         --normals|--bounds|--depth) changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac
@@ -30,6 +32,19 @@ patches+=("${extras[@]}" "${changes[@]}")
 if (( ${#patches[@]} )); then
     # Check the combined diff, since two probes can touch the same file.
     cat "${patches[@]}" | git apply --check --whitespace=error-all -
+    if (( layout )); then
+        # Use the target linker's own script just as the provider does.
+        recipe="$lab/../system"
+        test ! -e start.ld
+        script=$(mktemp ./start.ld.XXXXXXXX)
+        trap 'rm -f -- "$script"' EXIT
+        echo 'int main(void) { return 0; }' |
+            "${CXX:-aarch64-linux-gnu-g++}" -xc++ - -Wl,--verbose -o /dev/null |
+            awk -f "$recipe/start-order.awk" "$recipe/psp-start.txt" - >"$script"
+        mv -n "$script" start.ld
+        test ! -e "$script"
+        trap - EXIT
+    fi
     cat "${patches[@]}" | git apply --whitespace=error-all -
 fi
 if (( probe )); then

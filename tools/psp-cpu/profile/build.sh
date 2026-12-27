@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies; do
+for name in count scan copies window; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -43,3 +43,17 @@ if sorted(observed) != expected:
     raise SystemExit("unexpected copy counts")
 print("32 in-frame copies matched")
 PY
+entry=$(aarch64-linux-gnu-nm smoke | awk '$3 == "_start" {print $1}')
+swap=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testSwap" {print $1}')
+for mode in count time; do
+    "$qemu" -cpu cortex-a53 -d plugin -D /dev/null \
+        -plugin "$PWD/window.so,entry=$entry,swap=$swap,mode=$mode,out=$dir/$mode.csv" ./smoke test swap
+    awk -F, -v mode="$mode" '
+        NR == 1 { next }
+        $1 != NR - 1 { exit 1 }
+        mode == "count" && ($2 != 4 || $3 != 1 || $4 || $5) { exit 1 }
+        mode == "time" && ($2 || $3 || $4 <= 0 || $5 <= 0) { exit 1 }
+        END { if (NR != 17) exit 1 }
+    ' "$dir/$mode.csv"
+done
+echo "16 swap intervals matched"
