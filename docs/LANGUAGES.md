@@ -35,7 +35,7 @@ languages' files.
 `Bird/state/language` holds the chosen code, such as `es`; absent or all spaces is English. The configurator
 fills a fixed-size file in the image, so trailing spaces don't count.
 
-**Use in games** (the row under Language, on by default): a game whose console has a language setting of its own
+**Settings > Games > Game language** (on by default): a game whose console has a language setting of its own
 follows. `Bird/state/game-language` holds `off` when it is switched off and is absent when on. Which systems
 follow is the emulator side's job.
 
@@ -82,7 +82,7 @@ Its `.tsv` files, a line for it under `language` in `menu.tsv`, and any new lett
 launcher's font. Without a line in
 `menu.tsv` its texts are checked like the others and no card gets a file. **One that nobody who reads it has checked
 is marked so** (2026-12-26): French, German, Italian, Russian, Chinese (simplified), Japanese and Korean say
-`NOT CHECKED BY A READER YET` under the menu's row and on the Language screen. Spanish and Brazilian Portuguese carry
+`NOT CHECKED BY A NATIVE SPEAKER YET` under the menu's row. The Language screen also marks these languages. Spanish and Brazilian Portuguese carry
 no mark, though no native speaker has read them either. The names of the four that don't use our letters are written
 in English, because a language's glyphs are only there once it is in use. The Language screen shows their own name
 beside it as well, as a small picture built into that program (`tools/language-names.py`), so nothing is loaded and
