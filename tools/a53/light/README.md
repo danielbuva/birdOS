@@ -6,6 +6,7 @@ diagnostics. Leave the system and save directories empty.
 
 See the [per-program counts and checks](RESULTS.md) and the
 [top ten functions for each core](PROFILES.md).
+Nine later GBA switches have [their own page](GBA.md).
 
 ## Build
 
@@ -92,7 +93,7 @@ python3 -B "$src/check.py" "$lab/compare" "$lab/old" "$lab/new" "$lab/full" \
 ```
 
 This repeats the six training comparisons and adds 3,600 frames per
-program. The 17 extra scenes include a two-way reload. The 18 distinct
+program. The 18 extra scenes include a two-way reload. The 18 distinct
 diagnostics run straight through with the core defaults. Some stop at
 a silent result screen. Compare every frame even then. The separate
 accuracy run checks the expected answers, including both palette settings
@@ -195,6 +196,7 @@ from the same sources with changes in memory. None is used for training.
 | Game Boy | stereo.gb | Fast wave and noise, silence and midframe channel swaps |
 | Game Boy Advance | switch.gba, tiles.gba | ARM and Thumb interworking, odd addresses, overlapping sprites and two palette sizes |
 | Game Boy Advance | waits.gba, work.gba | ARM code jumps through three ROM wait regions or between the two work RAMs, with conditional instructions, unaligned accesses and open bus reads |
+| Game Boy Advance | game.gba | Small Thumb functions that call each other, objects in work RAM, an ARM mixer and block copy, BIOS divisions and a slow picture in every 16 |
 | NES | sprites.nes | Sprite priority and overflow, left edge masks and x = 255 |
 | SNES | voices.sfc, math.sfc | Eight voices, noise, pitch modulation and echo, then half subtraction and two background modes |
 | SNES | add.sfc, second.sfc | Fixed half addition, then an alternating sum and difference with the second screen |
@@ -212,6 +214,10 @@ mkdir "$lab/stereo"
 ```
 
 ## Check ARM, Thumb and GBA memory
+
+These tests cover the first six GBA switches. The [later ones](GBA.md) go
+around the small bus used here, so [check-gba-steps.py](check-gba-steps.py)
+tests them in the whole core. Leave them off for this section.
 
 These tests use the prepared source trees. The interpreter test uses a
 small bus that records each access. Build each library against its own

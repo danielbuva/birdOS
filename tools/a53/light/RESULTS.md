@@ -7,6 +7,9 @@ a Cortex-A53. A count says how many instructions ran. It cannot tell
 which frame took the most time, how long the panel waited or how much
 power the handheld used.
 
+Nine more GBA switches came later. `all` now selects them too. Their
+counts are on [their own page](GBA.md), and this page does not include them.
+
 The branch started at `c6799c7a67c4fc2dd1fe051b26390835dd5e9223` and
 merged `683446854cae27700798492e2268676f0c636852` in `e383d993a`.
 **Old** uses that merged main revision, including its GBA tilt patch.
