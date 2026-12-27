@@ -12,7 +12,9 @@ start = owner.index("/* A start straight into a game")
 end = owner.index("#ifndef ASK", start)
 run = (ROOT / "tools/system/bird-run.h").read_text()
 # The arming and the two ends stay where they matter.
-assert '!access(BIRD_RUN "/bird-black-ready", F_OK)' in run
+assert run.index("bool black = limit_wanted();") < run.index("second_ready(g.path)) {") < run.index("if (black)\n        limit_start();")
+straight = (ROOT / "launcher/bird-straight.h").read_text()
+assert "fixed_unlink(STRAIGHT_BLACK_MARKER);" in straight[straight.index("static void straight_menu("):]
 assert run.index("limit_stop();\n        result = limit_ran_out") < run.index("play(g, s) : 1;\n    }")
 
 program = r"""
@@ -29,6 +31,7 @@ program = r"""
 #include <time.h>
 #include <unistd.h>
 #define LIMIT_SECONDS 1
+#define BIRD_RUN "."
 """ + owner[start:end] + r"""
 static int fired(int fd, int ms)
 {
@@ -44,6 +47,29 @@ int main(void)
     sigaddset(&set, SIGTERM);
     sigprocmask(SIG_BLOCK, &set, NULL);
     int fd = signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
+#define MARK(name) do { FILE *f = fopen("./" name, "w"); CHECK(f); fclose(f); } while (0)
+    /* A menu start: no mark, no limit. */
+    CHECK(!limit_wanted());
+    /* Black start, its game, a menu, then a second game after that menu removed its
+     * first-frame mark: only the first has the limit. */
+    MARK("bird-black-ready");
+    CHECK(limit_wanted());
+    MARK("bird-first-frame-ready");
+    unlink("./bird-first-frame-ready");
+    CHECK(!limit_wanted());
+    /* Black, a button, the menu (which takes the mark away: straight_menu), a tool,
+     * the menu again, then a game: no limit. */
+    MARK("bird-black-ready");
+    MARK("bird-first-frame-ready");
+    unlink("./bird-black-ready");
+    unlink("./bird-first-frame-ready");
+    CHECK(!limit_wanted());
+    /* A tool before any game reads the mark too: one black start, one reading. */
+    MARK("bird-black-ready");
+    MARK("bird-first-frame-ready");
+    CHECK(!limit_wanted());
+    unlink("./bird-first-frame-ready");
+    CHECK(!limit_wanted());
     /* In time: no signal, ever. */
     limit_start();
     limit_stop();
@@ -82,5 +108,5 @@ with tempfile.TemporaryDirectory() as tmp:
     source = pathlib.Path(tmp, "limit.c")
     source.write_text(program)
     subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-o", tmp + "/limit", str(source), "-lrt"], check=True)
-    subprocess.run([tmp + "/limit"], check=True)
+    subprocess.run([tmp + "/limit"], check=True, cwd=tmp)
 print("ok")

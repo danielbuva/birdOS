@@ -184,9 +184,11 @@ early menu shows its menu as before.
   draws, the picture stays until its program ends and the menu starts again.
 - **The limit.** After a black start the game's starter ([bird-owner.h](../tools/system/bird-owner.h)) has 10 s to
   reach the emulator. Time on a screen that waits for the person doesn't count. Then its own TERM ends the waits, the
-  game is not started and the menu comes. It leaves `/run/bird/bird-black-timeout`, and the menu then keeps the mark
+  game is not started and the menu comes. Only the game of a black start has it: the starter takes the mark
+  `bird-black-ready` away as it reads it, and so does a black start that ends in the menu. It leaves `/run/bird/bird-black-timeout`, and the menu then keeps the mark
   by which RESUME GAME: LAST doesn't open that game again. Never KILL: saves are settled on the way. It can't end a read
-  that hangs in Linux itself, or a shell that never reaches the starter.
+  that hangs in Linux itself, a shell that never reaches the starter, or a wait for the save lock: `flock` doesn't see
+  the TERM, so while a long copy holds it the picture stays until that ends.
 - **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
   accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
 

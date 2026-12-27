@@ -264,6 +264,15 @@ static timer_t limit_timer;
 static struct itimerspec limit_left;
 static bool limit_on, limit_ran_out;
 
+/* Whether this game is the one a black start goes into: no menu was drawn for it. The
+ * mark is taken away as it is read. Every later menu removes the first-frame mark when
+ * it leaves for a game, so a mark left here would give each of those games the limit. */
+static bool limit_wanted(void)
+{
+    bool black = !unlink(BIRD_RUN "/bird-black-ready");
+    return black && access(BIRD_RUN "/bird-first-frame-ready", F_OK);
+}
+
 /* Only with the signals held back and watched (own_signals). */
 static void limit_start(void)
 {

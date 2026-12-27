@@ -88,6 +88,8 @@ __attribute__((noinline, minsize)) static void straight_menu(const char *why) {
     fb = straight_screen;
     straight_screen = 0;
     mark_first_frame();
+    /* This start has its menu: no game from it gets the black start's limit (bird-owner.h). */
+    fixed_unlink(STRAIGHT_BLACK_MARKER);
     log_text("first_frame_visible boot_ms=");
     log_number(boot_ms());
     log_text(" input_ready=1 render=after-black reason=");

@@ -1763,6 +1763,8 @@ static int run_game(const char *request)
     char text[256];
     struct timespec t;
     bool wanted = requested(&g, request);
+    /* Read once for every start, also one that ends before its game. */
+    bool black = limit_wanted();
     if (wanted && !second_ready(g.path)) {
         unlink(request);
         return TOLD;
@@ -1801,7 +1803,7 @@ static int run_game(const char *request)
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
     /* Still black, with no menu drawn: nobody else would end a wait. */
-    if (!access(BIRD_RUN "/bird-black-ready", F_OK) && access(BIRD_RUN "/bird-first-frame-ready", F_OK))
+    if (black)
         limit_start();
     int display = g.app ? -1 : hold_display();
     dpad_begin(g.path);
