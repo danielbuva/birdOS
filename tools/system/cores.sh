@@ -136,7 +136,8 @@ cores_prepare_source() {
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
             light mgba-region
             recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0
-            light mgba-jump ;;
+            light mgba-jump
+            light mgba-change ;;
         # Code that a game replaces while the second thread still translates it, and return addresses left out.
         pcsx_rearmed)
             recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0
