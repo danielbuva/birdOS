@@ -439,3 +439,45 @@ Times cover three host QEMU runs without counting. Translation
 continues through picture 4, so use 5–16 for the warmed case.
 The 160 captured buffers have combined report digest
 `086c1b0595c1700e1ecab4ffa4fce1ec4de8509d1e22dc194f2397fc08fef993`.
+
+## Fall through at a checked entry
+
+[`--entry`](patches/entry.patch) places the timeout sequence immediately
+before the checked entry. A linked block tests the sign bit of W25
+and falls into the normal entry while time remains. On timeout it
+branches back to the same PC setup and outer loop. The normal entry
+and the total length stay put. Back-jump mode, debug PC recording
+and profiling keep the original sequence. This switch stands alone.
+With `--link` it only affects trips that still reach a checked entry.
+
+These runs use the controls, flow counter and timings described above.
+W25 and W16 count taken branches of the respective encodings. The
+software runs matched all ten capture fields for every picture of
+the ten inputs (plain samples for `sas`) and all three call variants.
+
+| Targets and build | Pictures | Block instructions | With fixed code | Compiler | W25 taken | W16 taken | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1,024 off | 1 | 241,574 | 379,519 | 47,983,782 | 9,047 | 3,098 | 630.72 / 731.37 (#1) |
+| 1,024 off | 2–16 | 3,638,748 | 4,745,557 | 76,465 | 136,105 | 62,051 | 5.77 / 13.05 (#2) |
+| 1,024 entry | 1 | 241,574 | 379,519 | 48,045,038 | 4,137 | 3,098 | 436.29 / 641.95 (#1) |
+| 1,024 entry | 2–16 | 3,638,748 | 4,745,557 | 76,517 | 62,053 | 62,051 | 4.26 / 14.82 (#16) |
+| Recompile off | 1 | 243,657 | 381,566 | 47,979,714 | 9,047 | 3,098 | 676.25 / 719.70 (#1) |
+| Recompile off | 2–16 | 3,669,981 | 4,780,122 | 2,419,126 | 136,089 | 61,999 | 11.47 / 101.68 (#9) |
+| Recompile entry | 1 | 243,657 | 381,566 | 47,964,982 | 4,137 | 3,098 | 513.79 / 624.43 (#1) |
+| Recompile entry | 2–16 | 3,669,981 | 4,780,122 | 2,418,370 | 62,052 | 61,999 | 9.03 / 81.23 (#9) |
+| 8,192 off | 1 | 242,655 | 443,070 | 97,544,576 | 9,046 | 2,074 | 880.54 / 953.55 (#1) |
+| 8,192 off | 2–16 | 3,665,227 | 5,146,900 | 287,240,269 | 136,098 | 55,902 | 260.08 / 982.02 (#2) |
+| 8,192 off | 2–4 | 728,174 | 1,324,385 | 287,240,269 | 27,220 | 6,266 | 894.09 / 982.02 (#2) |
+| 8,192 off | 5–16 | 2,937,053 | 3,822,515 | 0 | 108,878 | 49,636 | 101.57 / 324.11 (#6) |
+| 8,192 entry | 1 | 242,655 | 443,070 | 97,515,514 | 4,136 | 2,074 | 618.54 / 891.66 (#1) |
+| 8,192 entry | 2–16 | 3,665,227 | 5,146,900 | 287,155,202 | 62,048 | 55,902 | 147.42 / 796.05 (#2) |
+| 8,192 entry | 2–4 | 728,174 | 1,324,385 | 287,155,202 | 12,410 | 6,266 | 508.09 / 796.05 (#2) |
+| 8,192 entry | 5–16 | 2,937,053 | 3,822,515 | 0 | 49,638 | 49,636 | 57.25 / 286.56 (#8) |
+
+The change saved **no instructions** in the translated blocks or
+fixed code here. With 1,024 targets it removed 74,052 taken branches
+on pictures 2–16. With 8,192 targets it removed 59,240 in the fully
+warmed interval alone. The time samples are variable, including a
+worse maximum after startup for 1,024 targets. Measure branch misses,
+cycles and instruction-cache refills on the A53 before drawing a
+performance conclusion.
