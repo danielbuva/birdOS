@@ -202,7 +202,9 @@ def condition(film, event):
             return float(np.percentile(excess, 98)) >= level
         return colored
     if kind == "match":
-        (_, frame), = film.decode([film.reference(event)], rect)
+        # One reference picture can serve every film taken from an unmoved stand.
+        source = Film(event["ref_film"], film.slow) if "ref_film" in event else film
+        (_, frame), = source.decode([source.reference(event)], rect)
         reference = small(frame)
         if reference.std() < 3:
             raise Review("Reference has too little detail to identify the picture")
@@ -342,9 +344,15 @@ def locate(film, event, previous, moved):
         sounds = [when for when, _ in film.sounds if start <= when < end]
         if not sounds:
             raise Review("No click in the search window")
-        if len(sounds) != 1:
+        # "nth" of "of": the takes follow one script, so a press is known by
+        # its place. Any other number of clicks in the window needs a look.
+        if ("nth" in event) != ("of" in event):
+            raise ValueError("nth and of go together")
+        if "nth" in event and len(sounds) == event["of"] and 1 <= event["nth"] <= len(sounds):
+            sounds = [sounds[event["nth"] - 1]]
+        elif len(sounds) != 1 or "nth" in event:
             candidates = [film.index(s) for s in sounds if s <= film.times[-1]]
-            raise Review("Multiple clicks in the search window", candidates)
+            raise Review(f"Multiple clicks in the search window ({len(sounds)})", candidates)
         index = film.index(sounds[0])
         if not 0 < index < len(film.times) or film.times[index] >= end:
             raise Review("No video frames bracketing the click in this window")
@@ -354,7 +362,8 @@ def locate(film, event, previous, moved):
     if moved:
         # A shift before the match can make a correct menu look late.
         if any(moved[film.index(start):index + event.get("hold", 3)]) or (
-                event["kind"] == "match" and moved[film.reference(event)]):
+                event["kind"] == "match" and "ref_film" not in event
+                and moved[film.reference(event)]):
             raise Review("Handheld moved relative to the anchor", [index])
     return index, None
 
@@ -535,6 +544,9 @@ def report(args):
         spec = json.load(source)
     if not spec["events"]:
         raise ValueError("spec needs at least one event")
+    for event in spec["events"]:
+        if "ref_film" in event:  # written beside the spec
+            event["ref_film"] = str(Path(args.spec).parent / event["ref_film"])
     if args.log and "run" not in spec:
         raise ValueError('--log needs a "run" entry in the spec')
     sheet_path = args.sheet or Path(args.out or Path(args.film).name).with_suffix(".frames.png")
