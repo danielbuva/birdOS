@@ -259,7 +259,7 @@ static const struct mp_font mp_small = {mp_small_glyphs, mp_small_bits, MP_SMALL
  * only its own letters know. */
 static int mp_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

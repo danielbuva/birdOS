@@ -182,7 +182,7 @@ static const struct wb_font wb_small = {wb_small_glyphs, wb_small_bits, WB_SMALL
  * only its own letters know. */
 static int wb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

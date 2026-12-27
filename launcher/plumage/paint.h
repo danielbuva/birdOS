@@ -361,7 +361,7 @@ static const struct pl_font *pl_font_of(int id) {
  * only its own letters know. */
 static int pl_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 static int pl_old_scale(const struct pl_font *font) { return font->px >= 34 ? 4 : font->px >= 24 ? 3 : font->px >= 14 ? 2 : 1; }

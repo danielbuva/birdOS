@@ -447,7 +447,7 @@ static const struct nj_font nj_small = {nj_small_glyphs, nj_small_bits, NJ_SMALL
  * only its own letters know. */
 static int nj_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

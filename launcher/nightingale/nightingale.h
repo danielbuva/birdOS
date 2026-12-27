@@ -283,7 +283,7 @@ static const struct ng_font ng_note = {ng_note_glyphs, ng_note_bits, NG_NOTE_MID
  * only its own letters know. */
 static int ng_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

@@ -4758,6 +4758,12 @@ static __attribute__((noinline, minsize)) void draw_mark(
  * 1 up. A wide one is two: a byte above the narrow ones and below a space,
  * which only waits, and one from 0x80 up, which draws over both cells. Names
  * from the card hold no byte below a space, so theirs from 0x80 up stay blank. */
+#ifdef BIRD_LOOK
+static u8 look_drew; /* a look's frame is on screen, not the plain menu */
+#else
+#define look_drew 0
+#endif
+
 static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
     int x, int y, u8 c, int scale_x, int scale_y, u32 value, int turned) {
     static u32 lead; /* 1 + the wide glyph's number / 128, while one waits */
@@ -4801,6 +4807,7 @@ static __attribute__((noinline, minsize, cold)) void draw_language_glyph(
          * than the line: under the list it starts at the footer's edge, clear
          * of the help line. */
         top = scale_y > 2 ? y + (7 * scale_y - 12 * dot) / 2 :
+              look_drew ? y - 5 : /* a look places its own lines */
               y >= MENU_HELP_Y ? y - 1 :
               y >= MENU_NOTE2_Y ? MENU_NOTE2_TOP :
               y >= MENU_FOOTER_Y ? MENU_FOOTER_Y : y - 5;
@@ -6046,7 +6053,7 @@ static void show_behind(void);
 
 static void draw_screen(void) {
     struct launcher_palette palette;
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     draw_static_base(&palette);
     capture_footer_background();
@@ -6068,7 +6075,7 @@ static void leave_pictures(void);
 static void draw_interactive_screen(void) {
     struct launcher_palette palette;
     if (pictures_installed && !view_takes_pictures()) leave_pictures();
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     /* The surrounding backdrop is already authoritative while the launcher
      * owns the framebuffer. Repaint only the fixed opaque chrome and dynamic
@@ -6101,7 +6108,7 @@ static void draw_startup_base(void) {
 #ifdef LOOK_VIEWS
     (void)look_read_view(LOOK_VIEW_KEPT);
 #endif
-    LOOK(if (look_startup()) return;)
+    LOOK(if ((look_drew = (u8)look_startup())) return;)
     load_launcher_palette(&palette);
     footer_background_captured = 0;
     draw_static_base(&palette);
@@ -6113,7 +6120,7 @@ static void draw_startup_base(void) {
 
 static void draw_startup_menu_overlay(void) {
     struct launcher_palette palette;
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     capture_footer_background();
     draw_header(&palette);
@@ -6165,7 +6172,7 @@ static void draw_recovery_update(void) {
     struct launcher_palette palette;
     volatile u8 *display = fb;
     volatile xrgb_quad *out = (volatile xrgb_quad *)display;
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     framebuffer_path = FRAMEBUFFER_PATH_RETURN;
     fb = (volatile u8 *)return_strip;
@@ -6225,7 +6232,7 @@ __attribute__((noinline, minsize)) static void release_static_base(void) {
 
 static void draw_status_update(void) {
     struct launcher_palette palette;
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -6237,7 +6244,7 @@ static void draw_status_update(void) {
 static void draw_battery_update(void) {
     struct launcher_palette palette;
     displayed_marks = menu_marks; /* a look draws them itself */
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     if (pending_render_invalid & RENDER_INVALID_CONTENT)
         redraw_content_region(&palette);
@@ -6251,7 +6258,7 @@ static void draw_battery_update(void) {
 
 static void draw_content_and_status_update(void) {
     struct launcher_palette palette;
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
     redraw_content_region(&palette);
     redraw_invalid_footer(&palette);
@@ -6262,7 +6269,7 @@ static void draw_content_and_status_update(void) {
 static void draw_selection_update(u32 old_selection, u32 old_first) {
     struct launcher_palette palette;
     u32 new_first = viewport_first(view, selection);
-    LOOK(if (look_frame()) return;)
+    LOOK(if ((look_drew = (u8)look_frame())) return;)
     load_launcher_palette(&palette);
 
     if ((pending_render_invalid & RENDER_INVALID_CONTENT) ||
@@ -9549,7 +9556,7 @@ static void probe_storage(void) {
         apply_menu_lock();
     }
     refresh_menu();
-    LOOK((void)look_frame();)
+    LOOK(look_drew = (u8)look_frame();)
     /* This menu is the start's own, or it follows a game or a tool: then
      * the handheld got through. */
     if (STORAGE_READY_SIGNAL[0]) {

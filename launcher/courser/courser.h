@@ -189,7 +189,7 @@ static const struct cr_font cr_badge_font = {cr_badge_glyphs, cr_badge_bits, CR_
  * only its own letters know. */
 static int cr_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

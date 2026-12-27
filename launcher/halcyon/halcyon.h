@@ -246,7 +246,7 @@ static const struct hy_font hy_small = {hy_small_glyphs, hy_small_bits, HY_SMALL
  * only its own letters know. */
 static int hy_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

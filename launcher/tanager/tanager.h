@@ -232,7 +232,7 @@ static const struct tn_font tn_small = {tn_small_glyphs, tn_small_bits, TN_SMALL
  * only its own letters know. */
 static int tn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

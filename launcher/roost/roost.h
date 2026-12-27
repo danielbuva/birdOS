@@ -70,7 +70,7 @@ static const struct roost_font roost_small = {roost_small_glyphs, roost_small_bi
 /* A text in another language than English is in the menu's own codes. */
 static int roost_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

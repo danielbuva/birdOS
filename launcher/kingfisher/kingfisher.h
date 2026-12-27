@@ -373,7 +373,7 @@ static const struct kf_font kf_small = {kf_small_glyphs, kf_small_bits, KF_SMALL
  * only its own letters know. */
 static int kf_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

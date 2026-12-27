@@ -117,7 +117,7 @@ static const struct tern_font tern_small = {xmb_small_glyphs, xmb_small_bits, XM
  * only its own letters know. */
 static int tern_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

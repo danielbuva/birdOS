@@ -20,6 +20,11 @@ static inline int look_marked(const char *text) {
     return capitals > small || (yes && capitals == 1 && small == 1);
 }
 
+/* Whether a byte says this text is in the menu's own letters: every one of the
+ * menu's words has a byte from 1 to 31, a narrow letter or the first of two.
+ * Higher bytes alone are a look's own UTF-8, an arrow or a middle dot. */
+static inline int look_menu_byte(char c) { return menu_glyphs && (u8)(c - 1) < 31U; }
+
 /* A translation writes its accented capitals as a to y (ACCENTED in
  * generate-launcher-menu.py). Writes the letter a look shows for one, as UTF-8:
  * a capital at the start of a word, else small. 0: c is not one. */

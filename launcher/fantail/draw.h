@@ -62,7 +62,7 @@ static const struct ink_font ink_small = {xmb_small_glyphs, xmb_small_bits, XMB_
  * only its own letters know. */
 static int ink_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

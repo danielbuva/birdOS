@@ -155,7 +155,7 @@ static const struct ch_font ch_tiny = {ch_tiny_glyphs, ch_tiny_bits, CH_TINY_ASC
  * only its own letters know. */
 static int ch_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

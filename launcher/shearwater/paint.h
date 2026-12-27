@@ -101,7 +101,8 @@ static void pt_mark(u32 size, int x, int y, int wide, u8 second, u32 colour) {
 static int pt_advance(u32 size, u8 c) {
     if (language_byte((char)c)) {
         if (c < 0x20U) return c > menu_glyphs[0] ? 0 : (int)(pt_cap[size] / 7U) * 6;
-        return (int)(pt_cap[size] / 7U) * 11;
+        int dot = (int)pt_cap[size] / 10; /* as pt_put draws a two-byte letter */
+        return (dot ? dot : 1) * 13;
     }
     if (c < 32U || c > 126U) return (int)pt_cap[size] / 3;
     int advance = pt_glyphs[size][c - 32U].advance;
@@ -109,7 +110,13 @@ static int pt_advance(u32 size, u8 c) {
 }
 
 /* One byte's advance: a marked capital takes its room at its first byte. */
+/* 0xc3 is also what the second byte of one of the menu's wide letters can be. */
+static int pt_trail(const char *text, u32 i) {
+    return menu_glyphs && i && (u8)text[i - 1U] < 0x20U && (u8)text[i - 1U] > menu_glyphs[0];
+}
+
 static int pt_byte(u32 size, const char *text, u32 i) {
+    if (pt_trail(text, i)) return pt_advance(size, (u8)text[i]);
     if ((u8)text[i] == 0xc3U && text[i + 1U]) return pt_advance(size, pt_base((u8)text[i + 1U]));
     if (i && (u8)text[i - 1U] == 0xc3U) return 0;
     return pt_advance(size, (u8)text[i]);
@@ -126,7 +133,7 @@ static int pt_put(u32 size, int x, int y, const char *text, u32 length, u32 colo
     u32 lead = 0U;
     for (u32 i = 0U; i < length; i++) {
         u8 c = (u8)text[i], marked = 0U;
-        if (c == 0xc3U && i + 1U < length) {
+        if (c == 0xc3U && !lead && i + 1U < length) {
             marked = (u8)text[++i];
             c = pt_base(marked);
             pt_mark(size, x, y, pt_advance(size, c), marked, colour);
@@ -144,7 +151,7 @@ static int pt_put(u32 size, int x, int y, const char *text, u32 length, u32 colo
                 lead = 0U;
                 if (glyph < menu_wide_glyphs)
                     dots = menu_glyphs + 1U + menu_glyphs[0] * 8U + glyph * 24U,
-                    wide = 12, tall = 12, dot = (int)pt_cap[size] / 10;
+                    wide = 12, tall = 12, dot = (int)pt_cap[size] / 10, dot += !dot;
             }
             for (int row = 0; dots && row < tall; row++) {
                 u32 bits = wide == 5 ? dots[row] : (u32)(dots[row * 2] | dots[row * 2 + 1] << 8);
