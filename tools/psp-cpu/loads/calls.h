@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Expand to 256 or 1,024 distinct short targets. Perform a PSP kernel query on each
+// Expand to 256, 1,024 or 8,192 distinct short targets. Perform a PSP kernel query on each
 // visit and consume its result. Indirect order changes between pictures.
 #define ROW(m,r) m(r,0) m(r,1) m(r,2) m(r,3) m(r,4) m(r,5) m(r,6) m(r,7) \
                  m(r,8) m(r,9) m(r,a) m(r,b) m(r,c) m(r,d) m(r,e) m(r,f)
@@ -7,7 +7,13 @@
                   ROW(m,s##4) ROW(m,s##5) ROW(m,s##6) ROW(m,s##7) \
                   ROW(m,s##8) ROW(m,s##9) ROW(m,s##a) ROW(m,s##b) \
                   ROW(m,s##c) ROW(m,s##d) ROW(m,s##e) ROW(m,s##f)
-#ifdef WIDE_CALLS
+#ifdef SPREAD_CALLS
+#define GROUP(m,s) BANK(m,s##0) BANK(m,s##1) BANK(m,s##2) BANK(m,s##3) \
+                   BANK(m,s##4) BANK(m,s##5) BANK(m,s##6) BANK(m,s##7) \
+                   BANK(m,s##8) BANK(m,s##9) BANK(m,s##a) BANK(m,s##b) \
+                   BANK(m,s##c) BANK(m,s##d) BANK(m,s##e) BANK(m,s##f)
+#define ALL(m) GROUP(m,0) GROUP(m,1)
+#elif defined(WIDE_CALLS)
 #define ALL(m) BANK(m,0) BANK(m,1) BANK(m,2) BANK(m,3)
 #else
 #define ALL(m) BANK(m,)
@@ -31,7 +37,16 @@ static unsigned step(unsigned frame) {
         sceKernelIcacheInvalidateRange(targets[mask / 2], 4096);
 #endif
     unsigned x = frame + 1;
+#ifdef SPREAD_CALLS
+    // One permutation over four pictures. Every odd stride is coprime
+    // with 8192. Change the permutation after each complete traversal.
+    const unsigned epoch = frame >> 2;
+    const unsigned first = (frame & 3) * 2048;
+    for (unsigned i = first; i < first + 2048; i++)
+        x = targets[(i * (2*epoch + 17) + epoch) & mask](x);
+#else
     for (unsigned i = 0; i < 2048; i++)
         x = targets[(i * (2*frame + 17) + frame) & mask](x);
+#endif
     return x;
 }

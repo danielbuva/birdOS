@@ -316,8 +316,9 @@ files are run. No downloaded art, music, user input or card data is needed.
 * **calls** makes 2,048 indirect calls per picture across 256 short functions
   in changing order. Every target queries the kernel for thread ID or
   priority. Its result contributes to RAM, pixels and samples.
-  Two [optional variants](BLOCKS.md#more-call-targets) spread those calls
-  across 1,024 targets. One also invalidates code on picture 9.
+  Two [optional variants](BLOCKS.md#more-call-targets) use 1,024 targets.
+  One also invalidates code on picture 9. A [third](BLOCKS.md#longer-branch-distances)
+  visits 8,192 targets over four pictures.
 * **geometry** submits 48 moving 3D meshes. It alternates flat and varied
   depth, indexed and non-indexed positions, triangles crossing the near
   plane and objects outside the frustum. Every other group of four uses

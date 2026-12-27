@@ -408,3 +408,34 @@ report. Call helpers in fixed code are excluded. The smoke test
 takes both outcomes on every picture. The plugin recovered 32
 checked entries and 128 register words and ignored the out-of-window
 visits.
+
+### Longer branch distances
+
+Build `"$lab/loads/build.sh" spread --spread`. Use `--only calls
+--loads spread` for the three passes above with separate result
+directories. The only change to the guest is the set and order of
+call targets. Each four-picture permutation visits 8,192 distinct
+functions, 2,048 per picture. The builder checks that the linked
+addresses are distinct. Each function still queries the kernel.
+
+In the software control (`--egl --vertices --layout --probe --work
+--bytes`), picture 1 touched 9,548 regions, 6,839 accounting for 90%
+of the block instructions. Pictures 2–16 touched 37,622, with 26,148
+covering 90%. Both independent passes reproduced the dynamic block
+counts. 19,060 checked links after picture 1 could not reach their
+normal entry with a single B.cond. These are dynamic executions, not
+distinct sites. This input deliberately stresses code reach. The
+handheld sample does not give a distribution of link distances.
+
+| Pictures | Compilations | Translation instructions | Block instructions | Fixed instructions | Far links | Emulation thread ms mean / slowest |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 4,146 | 97,544,576 | 242,655 | 200,415 | 0 | 880.54 / 953.55 (#1) |
+| 2–16 | 12,291 | 287,240,269 | 3,665,227 | 1,481,673 | 19,060 | 260.08 / 982.02 (#2) |
+| 2–4 | 12,291 | 287,240,269 | 728,174 | 596,211 | 4,765 | 894.09 / 982.02 (#2) |
+| 5–16 | 0 | 0 | 2,937,053 | 885,462 | 14,295 | 101.57 / 324.11 (#6) |
+
+The last two rows split the second. Instruction counts are sums.
+Times cover three host QEMU runs without counting. Translation
+continues through picture 4, so use 5–16 for the warmed case.
+The 160 captured buffers have combined report digest
+`086c1b0595c1700e1ecab4ffa4fce1ec4de8509d1e22dc194f2397fc08fef993`.

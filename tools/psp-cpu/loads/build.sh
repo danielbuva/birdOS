@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-if [[ $# == 2 && ($2 == --wide || $2 == --recompile) ]]; then
+if [[ $# == 2 && ($2 == --wide || $2 == --recompile || $2 == --spread) ]]; then
     # Alternative calls.elf inputs. Always keep each in a new directory.
     mkdir "$1"
     cd "$1"
     cp "$here"/{Makefile,probe.h,calls.h} .
     {
         echo '#define WIDE_CALLS 1'
+        if [[ $2 == --spread ]]; then echo '#define SPREAD_CALLS 1'; fi
         if [[ $2 == --recompile ]]; then echo '#define RECOMPILE 1'; fi
         cat "$here/load.c"
     } >calls.c
@@ -19,10 +20,11 @@ import re
 import subprocess
 import sys
 symbols = subprocess.check_output(["psp-nm", "calls.elf"], text=True)
+count = 8192 if sys.argv[1] == "--spread" else 1024
 functions = {int(n, 16): int(a, 16) for a, n in
-             re.findall(r"^([0-9a-f]+) t fn([0-9a-f]{3})$", symbols, re.M)}
-if functions.keys() != set(range(1024)):
-    raise SystemExit("expected 1,024 short functions")
+             re.findall(r"^([0-9a-f]+) t fn([0-9a-f]{3,4})$", symbols, re.M)}
+if functions.keys() != set(range(count)) or len(set(functions.values())) != count:
+    raise SystemExit(f"expected {count:,} unique short functions")
 if sys.argv[1] == "--recompile":
     start = functions[1023 // 2]
     hits = sum(start <= pc < start + 4096 for pc in functions.values())
@@ -33,7 +35,7 @@ PY
     exit 0
 fi
 if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile|--pcm]" >&2
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"
