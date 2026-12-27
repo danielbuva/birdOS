@@ -31,6 +31,13 @@ scene() {
     scene layers 6 100
     scene layers 12 101 7319
     scene display 4
+    if [[ ${TRAIN_TEXELS:-0} == 1 ]]; then
+        for kind in short long; do
+            for fmt in 2 3 4 5; do
+                "${runner[@]}" build/tests/texture_cost 5 "$kind" "$fmt" 98033
+            done
+        done
+    fi
     if [[ ${TRAIN_POOL:-0} == 1 ]]; then
         export DS_HOST_CORES=3 DS_R3D_BANDS=3 DS_LAB_SEED=24971
         for kind in short long; do "${runner[@]}" build/tests/dispatch 8 "$kind"; done
@@ -52,6 +59,10 @@ done
 cmake -S src -B build -DDSPERATE_PGO=use -DDSPERATE_PGO_STRICT=ON
 targets=(drawing)
 maps=(build/drawing.map)
+if [[ ${TRAIN_TEXELS:-0} == 1 ]]; then
+    targets+=(texture_cost)
+    maps+=(build/texture.map)
+fi
 if [[ ${TRAIN_POOL:-0} == 1 ]]; then
     targets+=(dispatch)
     maps+=(build/dispatch.map)

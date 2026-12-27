@@ -150,6 +150,38 @@ Each run uses one caller. `--bins fwd` draws eight bins on one renderer,
 `--bins each` initializes the worker for each bin. Neither measures
 scheduling, cache sharing or time waiting on the handheld.
 
+## Isolate the texture reads
+
+[texture_cost](texture_cost.cpp) sends identical triangles and quads
+with 128 × 128 textures in four formats. It alternates horizontal and
+rotated reads, and varies clamp, repeat and flip. Formats 2, 3 and 4
+read 4, 16 and 256 colors directly from the palette. Format 5 uses
+the decoded cache for the DS's 4 × 4 compressed blocks. The first
+picture warms that cache. With `DS_PROFILE=2`, the control reported
+32 decodes on picture 1 and 32 cache hits with zero decodes on each
+of pictures 2 and 3 in both sizes. The other formats reported zero
+lookups. One lookup can serve many polygons within the picture.
+
+Set `TRAIN_TEXELS=1` on both the control and the candidate to add
+40 texture pictures to the profile. Use new output directories. The
+first two commands below are for the candidate. Repeat them with
+`THROUGH=state-arrays` and the `tex-base` prefix for the control.
+
+```sh
+TRAIN_TEXELS=1 DRAWING_ONLY=1 "$lab/build.sh" "$out/$name" "$out/tex-plain"
+TRAIN_TEXELS=1 "$lab/profile.sh" "$out/$name" "$out/tex-pgo"
+cmp "$out/tex-base-pgo/training.out" "$out/tex-pgo/training.out"
+for mode in plain pgo; do
+    for fmt in 2 3 4 5; do
+        for shape in short long; do
+            python3 -B "$lab/count.py" --plugin "$out/cycles.so" --through 4 \
+                --against "$out/tex-base-$mode/build/tests/texture_cost" \
+                "$out/tex-$mode/build/tests/texture_cost" 2 "$shape" "$fmt"
+        done
+    done
+done
+```
+
 ## Compare
 
 ```sh
