@@ -104,8 +104,8 @@ Instruction cache misses are for all 24.
 | `work.gba` | 5,463,392 | 5,157,249 | 4,510,883 | -17.4% | 478,291 → 380,925 → 244,842 |
 | `game.gba` | 2,628,953 | 2,578,786 | 2,263,352 | -13.9% | 184,085 → 230,202 → 153,972 |
 
-`switch.gba` gains the least for its count because it misses the
-instruction cache more often. The Thumb loop grew from 6 KB to 15 KB and
+On `switch.gba` the instruction cache misses rise by 45% against today, the
+case to watch. The Thumb loop grew from 6 KB to 15 KB and
 the ARM loop from 161 KB to 176 KB. The model does not know what
 `mrs nzcv` costs on a Cortex-A53, which `mgba-flags` runs after every sum.
 Time that switch before believing it.
@@ -169,12 +169,24 @@ python3 -B "$src/check.py" "$lab/compare" "$lab/host-old" "$lab/host-new" "$lab/
     --system gba --extra "$lab/extra"
 ```
 
+Then count. `ASSETS` holds the four programs that the
+[accuracy suite](../../cloud/core-accuracy/) fetches.
+
+```sh
+gcc -O3 -shared -fPIC -I"$HEADERS" $(pkg-config --cflags glib-2.0) \
+    tools/a53/ahead/line-count.c -o "$lab/count.so"
+aarch64-linux-gnu-gcc-14 -O2 -mcpu=cortex-a53 -rdynamic -I"$header" "$src/play.c" -ldl -o "$lab/play"
+export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
+for side in old six new; do
+    python3 -B "$src/frames.py" "$QEMU" "$lab/count.so" "$lab/play" "$lab/$side" \
+        "$lab/games" "$lab/extra" "$ASSETS" "$lab/count-$side" --system gba
+done
+```
+
 Name one switch and what it needs in `LIGHT_CHANGES` to test it alone.
 Set `CC="aarch64-linux-gnu-gcc-14 -mcpu=cortex-a53"` and
 `RUN="$QEMU -L /usr/aarch64-linux-gnu"` for the instruction check to run
-AArch64 code. The counts use `frames.py` with `--system gba` and the cross
-compiled `old`, `six` and `new`. The accuracy programs come from the
-[accuracy suite](../../cloud/core-accuracy/).
+AArch64 code.
 
 GCC 14.3.0 and QEMU 10.0.9 on Ubuntu 26.04 gave these numbers. *Today* and
 *six* agree with the earlier counts to within 0.6% on every program.
