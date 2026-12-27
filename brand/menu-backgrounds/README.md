@@ -1,14 +1,17 @@
 # Menu backgrounds with the quails
 
-Two pictures for behind our own menu, 720x480 plain RGB. Each is a whole scene, 360x240 pixels drawn 2x2, that runs on
-under the menu. **Neither is in a build yet, and neither has been seen on a handheld.** The build's picture is still
-`firmware/assets/bird-launcher-backdrop.png` ([themes](../../themes/README.md)).
+Pictures for behind our own menu, 720x480 plain RGB. The new ones are whole scenes, 360x240 pixels drawn 2x2, that run
+on under the menu. The build's picture is `firmware/assets/bird-launcher-backdrop.png` ([themes](../../themes/README.md)).
 
-- **[the-huddle.png](the-huddle.png), meant as the default** (the owner's choice, 2026-12-27): nine quails, nine of the
-  ten color sets, shoulder to shoulder on a fallen trunk in an autumn wood, all looking straight at you. Leaves fall from
-  the trees behind them.
-- **[tangi-stares.png](tangi-stares.png), the second choice:** a rainy street at night with a lit train and a noodle cart.
-  Tangi looks straight at you from under an umbrella. The marks on the signs are made up.
+- **[the-huddle.png](the-huddle.png), the default** (the owner's choice, 2026-12-27): nine quails, nine of the ten color
+  sets, shoulder to shoulder on a fallen trunk in an autumn wood, all looking straight at you. Leaves fall from the trees
+  behind them. The build's picture is a copy of this file. Not yet seen on a handheld.
+- **[tangi-stares.png](tangi-stares.png), the second choice, in no build:** a rainy street at night with a lit train and a
+  noodle cart. Tangi looks straight at you from under an umbrella. The marks on the signs are made up.
+- **[quail-night.png](quail-night.png), the default before the huddle, in no build:** Tangi and two sleeping chicks under
+  a crescent moon ([brand set](../brand_set.py), `svg/start-picture.svg`). SHA-256
+  `44917093129322a1e286ab824947cd336bccaddf7e38afbc93788275dd856d4a`, static base
+  `20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a`.
 
 ## Drawing them
 
@@ -36,7 +39,7 @@ What [generate-launcher-bootlogo.py](../../firmware/generate-launcher-bootlogo.p
 | Visible hash A, B | `842c5af723111629`, `678b43e39f3ccf5c` | `98ff654910dc6b6b`, `31d05c9b84da5225` |
 | Static base, `gzip -9` | 22,729 bytes | 25,471 bytes |
 
-The night sky it would replace takes 15,207 bytes the same way. At the loader's 21.8 MB/s that is about 0.3 ms more for
+The night sky it replaced takes 15,207 bytes the same way. At the loader's 21.8 MB/s that is about 0.3 ms more for
 the huddle and 0.5 ms for Tangi stares, calculated and not timed.
 
 The menu's help lines stand at x 160 to 560 and y 404 to 480. The cream text has a contrast of at least 7.8 to 1 against

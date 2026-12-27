@@ -33,7 +33,7 @@ spec.loader.exec_module(bootlogo)
 
 WIDTH, HEIGHT = t.SCREEN
 BIRDOS = ROOT/"firmware/assets/bird-launcher-backdrop.png"
-STATIC_SHA256 = "20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a"
+STATIC_SHA256 = "017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d"
 
 
 def backdrop():
