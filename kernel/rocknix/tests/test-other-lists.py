@@ -203,6 +203,27 @@ with tempfile.TemporaryDirectory() as tmp:
         look()
         assert set(collections()) == {"One", "Two"} and len(favorites()) == 1, said()
 
+    # The same when it is the game that can't be read, as one on both cards is while they are compared.
+    whole = INDEX.fingerprint
+    def broken(path, *_):
+        raise OSError(5, "Input/output error")
+    for out in (False, "late"):
+        waited.clear()
+        fresh()
+        put(data/"ROMS/SNES/A.sfc", "the same"), put(card/"snes/A.sfc", "the same")
+        put(card/"snes/gamelist.xml", ES % game("./A.sfc"))
+        INDEX.fingerprint = broken
+        facts_of(card)
+        assert INDEX.main([str(data)]) == 0
+        cards = json.loads((STATE/"other-lists.json").read_text())["cards"]
+        assert waited == [other_lists.PULLED] and not favorites() and bool(cards) is not bool(out), (out, said())
+        if out:
+            (tmp/"pulled").rename(card)
+            INDEX.fingerprint = whole
+        look()                                  # still in and still broken: not looked through again
+        assert len(waited) == 1 and favorites() == (["/storage/roms/SNES/A.sfc"] if out else []), (out, said())
+        INDEX.fingerprint = whole
+
     # Stopped at any write: the next look finishes, and nothing is there twice.
     for cut in range(1, 60):
         fresh()

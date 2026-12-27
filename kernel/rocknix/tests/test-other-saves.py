@@ -339,6 +339,33 @@ with tempfile.TemporaryDirectory() as tmp:
             look()
             assert len(saves()) == 3, (how, kind, saves().keys(), said())
 
+    # The same when a game on both cards can't be read while they are compared: the kernel says it a moment later.
+    whole, clock = INDEX.fingerprint, other_saves.time
+    def broken(path, *_):
+        raise OSError(5, "Input/output error")
+    for out in (False, True):
+        fresh()
+        put(roms/"GBA/A.gba"), put(card/"gba/A.gba"), put(card/"gba/A.srm", full(32*KB))
+        waited = []
+        def wait(seconds):
+            waited.append(seconds)
+            assert (data/"Bird/state/library.catalog").is_file(), "the list waited"
+            if out:
+                card.rename(tmp/"pulled")
+        other_saves.time = type("Time", (), {"sleep": staticmethod(wait), "monotonic": staticmethod(clock.monotonic)})
+        INDEX.fingerprint = broken
+        attach()
+        assert INDEX.main([str(data)]) == 0
+        cards = json.loads((data/"Bird/state/other-saves.json").read_text())["cards"]
+        assert len(waited) == 1 and not saves() and bool(cards) is not out, (out, said())
+        if out:
+            (tmp/"pulled").rename(card)
+            INDEX.fingerprint = whole
+        look()                                  # still in and still broken: not looked through again
+        assert len(waited) == 1 and len(saves()) == out, (out, said())
+        INDEX.fingerprint = whole
+    other_saves.time = clock
+
     # What the kernel says of a card that was pulled: its folders are still there.
     blocks, seq = tmp/"blocks", tmp/"blocks/mmcblk1/diskseq"
     number = os.stat(card).st_dev
