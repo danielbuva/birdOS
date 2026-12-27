@@ -147,7 +147,7 @@ static char *av_up(char *s) {
     for (char *p = s; *p; p++)
         if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 32);
         else if ((u8)p[0] == 0xc3 && (u8)p[1] >= 0xa0 && (u8)p[1] <= 0xbe)
-            *++p = (char)((u8)*p - 32); /* an accented letter already in UTF-8 */
+            p++, *p = (char)((u8)*p - 32); /* an accented letter already in UTF-8 */
     return s;
 }
 
