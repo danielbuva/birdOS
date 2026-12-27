@@ -24,6 +24,7 @@ use the `rg34xx-sp` file. For all the releases with checksums below, you can cho
 or a local unpacked `.img`. The installer checks the archive against the maker's SHA-256 and the
 image against the SHA-256 derived from that exact verified archive. `-sha256` can add a check,
 never replace one. The pins are in [release.go](../converter/release.go).
+Before downloading, the window checks the card against the known unpacked size or the larger setup requirement.
 The optional `get` command uses that same release and checks a cached file again.
 
 ```sh

@@ -688,6 +688,9 @@ func (s *server) handler() http.Handler {
 				if e != nil {
 					return nil, e
 				}
+				if err = r.fits(card.Size()); err != nil {
+					return nil, err
+				}
 				if j.Image == "" {
 					if j.Image, err = r.download(filepath.Dir(j.Backup), s.say("get")); err != nil {
 						return nil, err

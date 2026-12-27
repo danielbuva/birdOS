@@ -439,3 +439,42 @@ func TestBirdTail(t *testing.T) {
 		t.Fatal("cleared the wrong bytes")
 	}
 }
+
+func TestCapacityBeforeDownload(t *testing.T) {
+	useTempRecords(t)
+	prev := downloadClient.Transport
+	defer func() { downloadClient.Transport = prev }()
+	downloadClient.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+		t.Error("requested an image for a card that cannot hold it")
+		return nil, errFull
+	})
+	for _, r := range releases {
+		if r.Digest == "" {
+			continue
+		} // stock needs the user's local file
+		t.Run(r.Target, func(t *testing.T) {
+			if r.Minimum < r.Bytes {
+				t.Fatal("missing the capacity bound")
+			}
+			dir := t.TempDir()
+			j := Job{Target: r.Target, Backup: filepath.Join(dir, "old.birdbackup")}
+			if _, err := j.openBase(r.Minimum - sector); !errors.Is(err, errFull) {
+				t.Fatal("checked file first", err)
+			}
+			card := filepath.Join(dir, "small.img")
+			must(t, os.WriteFile(card, make([]byte, 2*mib), 0600))
+			p := person{t, &server{secret: "test", host: "localhost"}}
+			defer p.s.release()
+			p.look(card)
+			if bad := p.ask("convert", j, nil); bad != "" {
+				t.Fatal(bad)
+			}
+			if s := p.wait(""); s.Touched || !strings.Contains(s.Failed, "needs at least") {
+				t.Fatal(s)
+			}
+			if _, err := os.Stat(j.Backup); !os.IsNotExist(err) {
+				t.Fatal("saved a card too small")
+			}
+		})
+	}
+}
