@@ -282,3 +282,69 @@ cp "$log/session.txt" "$tmp/note"
 if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; exit 1; fi
 cmp "$tmp/note" "$log/session.txt"
 echo "ok - a damaged note is replaced and an unreported one stays"
+
+# A card that takes nothing without a word is said once a start, in the menu and before the next
+# game (bird-refuses.h). The note of a healthy card reads back. An error says nothing here: the
+# card may be full or its file system damaged, and a write it refused is counted by the kernel.
+cat >"$tmp/card.h" <<'EOF'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+static int is(const char *how) { return !strcmp(getenv("CARD") ? getenv("CARD") : "", how); }
+static int bad_fsync(int fd)
+{
+    errno = is("full") ? ENOSPC : is("read-only") ? EROFS : EIO;
+    return is("full") || is("read-only") || is("error") ? -1 : fsync(fd);
+}
+static ssize_t old_data(int fd, void *to, size_t size, off_t at)
+{
+    ssize_t n = pread(fd, to, size, at);
+    if (is("silent") && n > 20) ((char *)to)[20] ^= 1;
+    return n;
+}
+static int bad_volume(const char *path, struct statvfs *fs)
+{
+    if (is("no map")) { errno = EIO; return -1; }
+    int result = statvfs(path, fs);
+    fs->f_flag = is("closed") || is("worn") ? ST_RDONLY : 0;
+    return result;
+}
+#define fsync bad_fsync
+#define pread old_data
+#define statvfs(path, fs) bad_volume(path, fs)
+#undef O_DIRECT
+#define O_DIRECT 0
+EOF
+"$CC" -std=gnu11 -Os -Wall -Wextra -Werror -include "$tmp/card.h" -DBIRD_NOTICE_FILE="\"$tmp/notice\"" \
+    -DCARD_REFUSES="\"$tmp/refuses\"" -o "$tmp/badcard" "$here/tools/system/bird-crashlog.c"
+NOTICE=$tmp/notice REFUSES=$tmp/refuses
+export CARD
+errors=$root/sys/block/mmcblk0/write_errors
+for CARD in good full read-only error silent closed 'no map' worn; do
+    for before in "" "running 11111111-2222-3333-4444-555555555555 v0"; do
+        fresh
+        mkdir -p "$log"
+        [ -z "$before" ] || note running
+        rm -f "$NOTICE" "$REFUSES" "$errors"
+        mkdir -p "${errors%/*}"
+        case $CARD in worn) echo 12 >"$errors" ;; closed) echo 0 >"$errors" ;; esac
+        "$tmp/badcard" "$root" >/dev/null 2>"$tmp/err" || [ "$CARD" != good ]
+        case $CARD in
+            good|full|read-only|error) [ ! -e "$NOTICE" ] && [ ! -e "$REFUSES" ] || { echo "$CARD: a notice" >&2; exit 1; } ;;
+            *) [ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ] && [ -e "$REFUSES" ] || { echo "$CARD: no notice" >&2; exit 1; }
+                case $CARD in closed|'no map') why=files ;; *) why= ;; esac
+                [ "$(cat "$REFUSES")" = "$why" ] || { echo "$CARD: the wrong advice" >&2; exit 1; }
+                rm "$NOTICE"
+                "$tmp/badcard" refused
+                [ ! -e "$NOTICE" ] && [ ! -s "$REFUSES" ] ;;    # now it is the card
+        esac
+    done
+done
+rm "$REFUSES"
+"$tmp/badcard" refused
+[ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ]
+echo "ok - a card that drops what is written and a closed BIRD-DATA are said once, a good card with damaged files is told apart, and an error is no such card"

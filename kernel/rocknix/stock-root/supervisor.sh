@@ -483,6 +483,21 @@ battery_may_start() {
 	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
 	return 1
 }
+# The card did not store something it was given (tools/system/bird-refuses.h).
+# Asked until the answer is to play, then not again in this start. Without an
+# answer, such as from a kit that can't draw, the game starts.
+CARD_ASKED=
+card_may_start() {
+	local what= say='The card failed to save something. Copy your saves to a computer, then use a new card.'
+	case "$1" in [1-5]|--portmaster) ;; *) return 0 ;; esac
+	[ -z "$CARD_ASKED" ] || return 0
+	{ read -r what <"${CARD_REFUSES:-/run/bird/card-refuses}"; } 2>/dev/null || :
+	# The card is good, only what is on it is damaged, as after pulled power.
+	[ "$what" != files ] || say='Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.'
+	"$GAME_NOTICE_PROGRAM" confirm "SAVES MAY BE LOST" "$say" \
+		'PLAY ANYWAY' 'BACK' >/dev/null || [ "$?" -ne 1 ] || return 1
+	CARD_ASKED=1
+}
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
 APPS_TEXT=
@@ -1237,6 +1252,7 @@ run_content() {
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
 	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${CARD_REFUSES:-/run/bird/card-refuses}" ] || card_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0
@@ -2184,8 +2200,10 @@ start_save_adoption() {
 	(
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
+		# Not sooner: the start's first write to the card holds up its reads.
+		exec >"$LOG_DIR/save-adoption.log" 2>&1 || exit 0
 		exec nice -n 19 "$CONTENT_CLIENT" adopt
-	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+	) >/dev/null 2>&1 </dev/null &
 	ADOPTION_PID=$!
 }
 # A copy that is cut off is made again by the next pass.
@@ -2203,6 +2221,7 @@ start_library_index() {
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
 		while library_index_content_running; do sleep 5; done
+		exec >"$LIBRARY_INDEX_LOG" 2>&1 || exit 0
 		nice -n 19 python3 "$LIBRARY_INDEX" \
 			--pause-while "$CONTENT_STATE_DIR/content-runner-*.state" \
 			/storage/bird-data
@@ -2216,7 +2235,7 @@ start_library_index() {
 		library_index_content_running && exit 0
 		# It runs as SCHED_IDLE, which also makes its card access idle.
 		exec nice -n 19 python3 /flash/bird/bird-log-prune.py
-	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
+	) >/dev/null 2>&1 </dev/null &
 }
 
 # An installed app's own work: an alarm to set again, a timer to wait for. A

@@ -1,0 +1,354 @@
+Linux 7.0.11. exFAT gives every folder a link count: two and one for each folder inside. To know it, Linux reads a folder from
+its first entry to its last when the folder is first looked up, though nothing asked what is in it: 44 KB for a full log folder at
+every start, 500 KB for 3,000 games at the first game. Nothing uses the number. Here every folder has the count 1, which says
+that it is not known, as on btrfs and overlayfs. That walk also found a chain of clusters that runs in a circle. Whoever walks a
+folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only to count it". SPDX-License-Identifier: GPL-2.0-only
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -66,6 +66,34 @@ static int exfat_get_uniname_from_ext_en
+ 	return 0;
+ }
+ 
++/*
++ * The next cluster of a folder, by the FAT. @off is its place in the folder. A
++ * cluster that is there twice belongs to a chain that runs in a circle, which
++ * would never end. Remembering one place, moved on at every power of two, finds
++ * that within a few rounds and reads nothing for it.
++ */
++int exfat_next_dir_cluster(struct super_block *sb, struct exfat_hint *mark,
++		unsigned int *clu, unsigned int off)
++{
++	if (exfat_get_next_cluster(sb, clu))
++		return -EIO;
++
++	/* The end is no cluster, and at another place once the folder has grown. */
++	if (*clu == EXFAT_EOF_CLUSTER)
++		return 0;
++
++	if (*clu == mark->clu && off != mark->off) {
++		exfat_fs_error(sb, "The cluster chain of a directory has a loop");
++		return -EIO;
++	}
++
++	if (is_power_of_2(off)) {
++		mark->clu = *clu;
++		mark->off = off;
++	}
++	return 0;
++}
++
+ /* read a directory entry from the opened directory */
+ static int exfat_readdir(struct inode *inode, loff_t *cpos, struct exfat_dir_entry *dir_entry)
+ {
+@@ -106,10 +134,10 @@ static int exfat_readdir(struct inode *i
+ 		}
+ 
+ 		while (clu_offset > 0 && clu.dir != EXFAT_EOF_CLUSTER) {
+-			if (exfat_get_next_cluster(sb, &(clu.dir)))
+-				return -EIO;
+-
+ 			clu_offset--;
++			if (exfat_next_dir_cluster(sb, &ei->dir_mark, &clu.dir,
++					EXFAT_DEN_TO_CLU(dentry, sbi) - clu_offset))
++				return -EIO;
+ 		}
+ 	}
+ 
+@@ -167,7 +195,8 @@ static int exfat_readdir(struct inode *i
+ 			else
+ 				clu.dir = EXFAT_EOF_CLUSTER;
+ 		} else {
+-			if (exfat_get_next_cluster(sb, &(clu.dir)))
++			if (exfat_next_dir_cluster(sb, &ei->dir_mark, &clu.dir,
++						EXFAT_DEN_TO_CLU(dentry, sbi)))
+ 				return -EIO;
+ 		}
+ 	}
+@@ -1026,7 +1055,6 @@ int exfat_find_dir_entry(struct super_bl
+ 	struct exfat_hint_femp candi_empty;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	int num_entries = exfat_calc_num_entries(p_uniname);
+-	unsigned int clu_count = 0;
+ 
+ 	if (num_entries < 0)
+ 		return num_entries;
+@@ -1162,12 +1190,9 @@ rewind:
+ 			else
+ 				clu.dir = EXFAT_EOF_CLUSTER;
+ 		} else {
+-			if (exfat_get_next_cluster(sb, &clu.dir))
++			if (exfat_next_dir_cluster(sb, &ei->dir_mark, &clu.dir,
++						EXFAT_DEN_TO_CLU(dentry, sbi)))
+ 				return -EIO;
+-
+-			/* break if the cluster chain includes a loop */
+-			if (unlikely(++clu_count > EXFAT_DATA_CLUSTER_COUNT(sbi)))
+-				goto not_found;
+ 		}
+ 	}
+ 
+@@ -1225,56 +1250,6 @@ found:
+ 	return dentry - num_ext;
+ }
+ 
+-int exfat_count_dir_entries(struct super_block *sb, struct exfat_chain *p_dir)
+-{
+-	int i, count = 0;
+-	int dentries_per_clu;
+-	unsigned int entry_type;
+-	unsigned int clu_count = 0;
+-	struct exfat_chain clu;
+-	struct exfat_dentry *ep;
+-	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+-	struct buffer_head *bh;
+-
+-	dentries_per_clu = sbi->dentries_per_clu;
+-
+-	exfat_chain_dup(&clu, p_dir);
+-
+-	while (clu.dir != EXFAT_EOF_CLUSTER) {
+-		for (i = 0; i < dentries_per_clu; i++) {
+-			ep = exfat_get_dentry(sb, &clu, i, &bh);
+-			if (!ep)
+-				return -EIO;
+-			entry_type = exfat_get_entry_type(ep);
+-			brelse(bh);
+-
+-			if (entry_type == TYPE_UNUSED)
+-				return count;
+-			if (entry_type != TYPE_DIR)
+-				continue;
+-			count++;
+-		}
+-
+-		if (clu.flags == ALLOC_NO_FAT_CHAIN) {
+-			if (--clu.size > 0)
+-				clu.dir++;
+-			else
+-				clu.dir = EXFAT_EOF_CLUSTER;
+-		} else {
+-			if (exfat_get_next_cluster(sb, &(clu.dir)))
+-				return -EIO;
+-
+-			if (unlikely(++clu_count > sbi->used_clusters)) {
+-				exfat_fs_error(sb, "FAT or bitmap is corrupted");
+-				return -EIO;
+-			}
+-
+-		}
+-	}
+-
+-	return count;
+-}
+-
+ static int exfat_get_volume_label_dentry(struct super_block *sb,
+ 		struct exfat_entry_set_cache *es)
+ {
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -78,7 +78,12 @@ enum {
+ #define MAX_VFSNAME_BUF_SIZE	((MAX_NAME_LENGTH + 1) * MAX_CHARSET_SIZE)
+ 
+ #define EXFAT_HINT_NONE		-1
+-#define EXFAT_MIN_SUBDIR	2
++/*
++ * The link count of every folder. 1 means that it is not known how many folders
++ * are inside, as overlayfs and btrfs say it. The real count would cost a walk
++ * through the whole folder at its first lookup.
++ */
++#define EXFAT_DIR_NLINK		1
+ 
+ /*
+  * helpers for cluster size to byte conversion.
+@@ -212,7 +217,6 @@ struct exfat_dir_entry {
+ 	unsigned short attr;
+ 	loff_t size;
+ 	loff_t valid_size;
+-	unsigned int num_subdirs;
+ 	struct timespec64 atime;
+ 	struct timespec64 mtime;
+ 	struct timespec64 crtime;
+@@ -317,6 +321,8 @@ struct exfat_inode_info {
+ 	struct exfat_hint hint_stat;
+ 	/* hint for first empty entry */
+ 	struct exfat_hint_femp hint_femp;
++	/* a cluster of this folder and its place, to find a chain with a loop */
++	struct exfat_hint dir_mark;
+ 
+ 	spinlock_t cache_lru_lock;
+ 	struct list_head cache_lru;
+@@ -522,6 +528,8 @@ int exfat_calc_num_entries(struct exfat_
+ int exfat_find_dir_entry(struct super_block *sb, struct exfat_inode_info *ei,
+ 		struct exfat_chain *p_dir, struct exfat_uni_name *p_uniname,
+ 		struct exfat_hint *hint_opt);
++int exfat_next_dir_cluster(struct super_block *sb, struct exfat_hint *mark,
++		unsigned int *clu, unsigned int off);
+ int exfat_alloc_new_dir(struct inode *inode, struct exfat_chain *clu);
+ struct exfat_dentry *exfat_get_dentry(struct super_block *sb,
+ 		struct exfat_chain *p_dir, int entry, struct buffer_head **bh);
+@@ -536,7 +544,6 @@ int exfat_get_empty_dentry_set(struct ex
+ 		struct super_block *sb, struct exfat_chain *p_dir, int entry,
+ 		unsigned int num_entries);
+ int exfat_put_dentry_set(struct exfat_entry_set_cache *es, int sync);
+-int exfat_count_dir_entries(struct super_block *sb, struct exfat_chain *p_dir);
+ int exfat_read_volume_label(struct super_block *sb,
+ 			    struct exfat_uni_name *label_out);
+ int exfat_write_volume_label(struct super_block *sb,
+--- a/fs/exfat/inode.c
++++ b/fs/exfat/inode.c
+@@ -624,6 +624,7 @@ static int exfat_fill_inode(struct inode
+ 	ei->hint_stat.eidx = 0;
+ 	ei->hint_stat.clu = info->start_clu;
+ 	ei->hint_femp.eidx = EXFAT_HINT_NONE;
++	ei->dir_mark = (struct exfat_hint){ };
+ 	ei->hint_bmap.off = EXFAT_EOF_CLUSTER;
+ 	ei->i_pos = 0;
+ 
+@@ -637,7 +638,7 @@ static int exfat_fill_inode(struct inode
+ 		inode->i_mode = exfat_make_mode(sbi, info->attr, 0777);
+ 		inode->i_op = &exfat_dir_inode_operations;
+ 		inode->i_fop = &exfat_dir_operations;
+-		set_nlink(inode, info->num_subdirs);
++		set_nlink(inode, EXFAT_DIR_NLINK);
+ 	} else { /* regular file */
+ 		inode->i_generation |= 1;
+ 		inode->i_mode = exfat_make_mode(sbi, info->attr, 0777);
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -527,7 +527,6 @@ static int exfat_add_entry(struct inode
+ 		info->attr = EXFAT_ATTR_ARCHIVE;
+ 		info->start_clu = EXFAT_EOF_CLUSTER;
+ 		info->size = 0;
+-		info->num_subdirs = 0;
+ 	} else {
+ 		info->attr = EXFAT_ATTR_SUBDIR;
+ 		if (sbi->options.zero_size_dir)
+@@ -535,7 +534,6 @@ static int exfat_add_entry(struct inode
+ 		else
+ 			info->start_clu = start_clu;
+ 		info->size = clu_size;
+-		info->num_subdirs = EXFAT_MIN_SUBDIR;
+ 	}
+ 	info->valid_size = info->size;
+ 
+@@ -594,7 +592,7 @@ unlock:
+ static int exfat_find(struct inode *dir, const struct qstr *qname,
+ 		struct exfat_dir_entry *info)
+ {
+-	int ret, dentry, count;
++	int ret, dentry;
+ 	struct exfat_chain cdir;
+ 	struct exfat_uni_name uni_name;
+ 	struct super_block *sb = dir->i_sb;
+@@ -637,7 +635,6 @@ static int exfat_find(struct inode *dir,
+ 
+ 	info->dir = cdir;
+ 	info->entry = dentry;
+-	info->num_subdirs = 0;
+ 
+ 	if (exfat_get_dentry_set(&es, sb, &cdir, dentry, ES_2_ENTRIES))
+ 		return -EIO;
+@@ -703,15 +700,6 @@ static int exfat_find(struct inode *dir,
+ 		return -EIO;
+ 	}
+ 
+-	if (info->type == TYPE_DIR) {
+-		exfat_chain_set(&cdir, info->start_clu,
+-				EXFAT_B_TO_CLU(info->size, sbi), info->flags);
+-		count = exfat_count_dir_entries(sb, &cdir);
+-		if (count < 0)
+-			return -EIO;
+-
+-		info->num_subdirs = count + EXFAT_MIN_SUBDIR;
+-	}
+ 	return 0;
+ }
+ 
+@@ -873,7 +861,6 @@ static struct dentry *exfat_mkdir(struct
+ 		exfat_sync_inode(dir);
+ 	else
+ 		mark_inode_dirty(dir);
+-	inc_nlink(dir);
+ 
+ 	i_pos = exfat_make_i_pos(&info);
+ 	inode = exfat_build_inode(sb, &info, i_pos);
+@@ -898,7 +885,8 @@ static int exfat_check_dir_empty(struct
+ {
+ 	int i, dentries_per_clu;
+ 	unsigned int type;
+-	unsigned int clu_count = 0;
++	unsigned int off = 0;
++	struct exfat_hint mark = { };
+ 	struct exfat_chain clu;
+ 	struct exfat_dentry *ep;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+@@ -933,12 +921,8 @@ static int exfat_check_dir_empty(struct
+ 			else
+ 				clu.dir = EXFAT_EOF_CLUSTER;
+ 		} else {
+-			if (exfat_get_next_cluster(sb, &(clu.dir)))
++			if (exfat_next_dir_cluster(sb, &mark, &clu.dir, ++off))
+ 				return -EIO;
+-
+-			/* break if the cluster chain includes a loop */
+-			if (unlikely(++clu_count > EXFAT_DATA_CLUSTER_COUNT(sbi)))
+-				break;
+ 		}
+ 	}
+ 
+@@ -1000,7 +984,6 @@ static int exfat_rmdir(struct inode *dir
+ 		exfat_sync_inode(dir);
+ 	else
+ 		mark_inode_dirty(dir);
+-	drop_nlink(dir);
+ 
+ 	clear_nlink(inode);
+ 	simple_inode_init_ts(inode);
+@@ -1359,12 +1342,6 @@ static int exfat_rename(struct mnt_idmap
+ 	else
+ 		mark_inode_dirty(old_inode);
+ 
+-	if (S_ISDIR(old_inode->i_mode) && old_dir != new_dir) {
+-		drop_nlink(old_dir);
+-		if (!new_inode)
+-			inc_nlink(new_dir);
+-	}
+-
+ 	inode_inc_iversion(old_dir);
+ 	if (new_dir != old_dir)
+ 		mark_inode_dirty(old_dir);
+@@ -1375,8 +1352,6 @@ static int exfat_rename(struct mnt_idmap
+ 		/* skip drop_nlink if new_inode already has been dropped */
+ 		if (new_inode->i_nlink) {
+ 			drop_nlink(new_inode);
+-			if (S_ISDIR(new_inode->i_mode))
+-				drop_nlink(new_inode);
+ 		} else {
+ 			exfat_warn(sb, "abnormal access to an inode dropped");
+ 			WARN_ON(new_inode->i_nlink == 0);
+--- a/fs/exfat/super.c
++++ b/fs/exfat/super.c
+@@ -369,7 +369,6 @@ static int exfat_read_root(struct inode
+ 	struct super_block *sb = inode->i_sb;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	struct exfat_inode_info *ei = EXFAT_I(inode);
+-	int num_subdirs;
+ 
+ 	exfat_chain_set(&ei->dir, sbi->root_dir, 0, ALLOC_FAT_CHAIN);
+ 	ei->entry = -1;
+@@ -381,13 +380,11 @@ static int exfat_read_root(struct inode
+ 	ei->hint_stat.eidx = 0;
+ 	ei->hint_stat.clu = sbi->root_dir;
+ 	ei->hint_femp.eidx = EXFAT_HINT_NONE;
++	ei->dir_mark = (struct exfat_hint){ };
+ 
+ 	i_size_write(inode, EXFAT_CLU_TO_B(root_clu->size, sbi));
+ 
+-	num_subdirs = exfat_count_dir_entries(sb, root_clu);
+-	if (num_subdirs < 0)
+-		return -EIO;
+-	set_nlink(inode, num_subdirs + EXFAT_MIN_SUBDIR);
++	set_nlink(inode, EXFAT_DIR_NLINK);
+ 
+ 	inode->i_uid = sbi->options.fs_uid;
+ 	inode->i_gid = sbi->options.fs_gid;

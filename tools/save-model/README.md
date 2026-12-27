@@ -207,8 +207,10 @@ again with the 7.0.11 one birdOS builds, with the same result.
 ## Files deleted while open, on `/storage`
 
 [list.blood](list.blood): ext4's list of them, in a file and in the superblock, with [ext4-closed-list.patch](../system/ext4-closed-list.patch) and without in any order, cuts, a freeze,
-errors and repairs. No space is lost and no error appears that nothing brought in (2,724 states). Never reading the list, writing its mark late
-and taking the mark away early are each found. The real code: [STORAGE.md](../../docs/STORAGE.md#storage-without-orphan_file).
+errors and repairs. No space is lost and no error appears that nothing brought in (3,057 states). Never reading the list, never writing the mark
+and taking it away early are each found. The same holds when the mark comes later, with [ext4-late-super.patch](../system/ext4-late-super.patch) (3,682 states): it is on the card
+before the first commit, also after a card that refused it. Without the wait of whoever changes something first, the model finds a commit that the next start would throw away.
+The real code: [STORAGE.md](../../docs/STORAGE.md#storage-without-orphan_file).
 
 ## Run it
 

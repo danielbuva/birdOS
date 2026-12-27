@@ -182,6 +182,35 @@ error on the volume. Nothing of ours runs it on a used card. On a computer use `
 Limits: the cuts are at random writes, not at every one, and the volume lay on the emulated card itself, not in a file on exFAT as on ours.
 What A still has to show: the mount reads no block of the list after a clean power off.
 
+## `/storage` without a write when it opens
+
+`late_super` in [kernel.sh](../tools/system/kernel.sh), 2026-12-27, **on for build 25**, tried on A from memory. When ext4 opens a volume to write on it, it first puts
+a mark in its superblock, `needs_recovery`, and waits until the card has it. On A opening `/storage` takes 13 ms, and in 4 of 24
+starts 28 to 60 ms more. In a complete emulated start this is the only write between the menu and ready applications, and a
+card that writes also holds up every read behind it.
+
+The mark matters only once the journal is used: without it, Linux throws away what the journal holds. So
+[ext4-late-super.patch](../tools/system/ext4-late-super.patch) writes it **two seconds after opening, or before the first change, whichever comes first**.
+Whoever makes that first change waits for the card then, as the start does today.
+
+- Only for a volume that was closed cleanly. After a power cut everything is as before.
+- ext4 also notes in the superblock where it was last mounted, at the first file that is opened. That note now waits for a real change.
+- Turning the volume from read-only back to writable writes the mark at once, as before. The [model](../tools/save-model/list.blood) found
+  that an error in the same moment could otherwise leave it without one.
+- **What it takes away:** a card that can still be read but fails every write no longer stops the start with the notice. Two
+  seconds later the failed mark is reported as an error of the file system, and nothing is committed without it. So it is not to go on
+  without `write_errors`, with which [the menu tells the person](SD_CARD.md#a-card-that-refuses-writes). A card that says itself that it is read-only still stops the start.
+
+| Check | Result |
+| --- | --- |
+| Complete emulated start with a real SYSTEM | No block is written between the menu and ready applications. The mark came 2.1 s after opening, by itself: nobody changes `/storage` earlier |
+| [check-storage-mark.py](../tools/cloud/check-storage-mark.py): the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once. With a disk that fails every write the volume opens, whoever waits at `errors_count` is woken, and a new file is refused |
+| [check-storage-list.py](../tools/cloud/check-storage-list.py): power cuts with writes missing, repairs, errors, kernels with and without the patch in turn | 0 faults: 60 volumes, 8,302 cut cards opened, 3,085 deleted or shortened files left to free |
+
+**On A** (2026-12-27, 12 starts with and 12 without, by turns, build 23 from memory): opening takes 10.3 to 10.6 ms instead of 12.9 to 13.2, and `/storage` is ready at 160.5
+instead of 163.0. No error, no recovery after a restart, the saves equal to their copy. The rare slow openings came in neither kind that day, so whether they are gone is open.
+Owed: a full power off with it.
+
 ## Fresh-account audit
 
 The Tier 1 SYSTEM symlinks /etc/shadow to STORAGE. Although sshd.service

@@ -121,6 +121,82 @@ at a time for about 40 ms, which the kernel fix does not, so that should gain mo
 [check-folder-writes.py](../tools/cloud/check-folder-writes.py) does the same work with both kernels on copies of one card: folders that grow and get holes,
 full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 60 rounds both ended the same byte for byte, but for times.
 
+### A folder read only to count it
+
+**On for build 25 (`folder_links` in [kernel.sh](../tools/system/kernel.sh)).** On A, eight starts with it and eight without, by turns: `bird-ready` has the
+storage 9.5 ms sooner and is done with the applications 10.4 ms sooner (medians, 378 to 368 ms). That kernel lacked the repair for folders that grow, named
+below, so the first starts of build 25 have to cover it. Every folder has a link count, two and one more
+for each folder inside. exFAT does not keep that number, so Linux reads the folder from its first to its last entry when somebody first
+looks it up, though nobody asked what is in it. At every start that is `Bird/log`, which
+grows to 220 files: 44 KB, while applications wait. In front of a first game it is the folder with that system's games.
+
+[exfat-folder-links.patch](../tools/system/exfat-folder-links.patch) gives every folder the count 1. It means that the number is not known, as on btrfs and overlayfs, and
+programs such as `find` then look for themselves. Nothing of ours reads it.
+
+| Read from the card (clusters of 4 KB, emulator) | Before | After |
+| --- | ---: | ---: |
+| Open a folder of 220 files | 36 KB | 4 KB, which are its parent's |
+| Open a folder of 3,000 games | 484 KB | 4 KB |
+| Find the last of 3,000 games | 484 KB | 488 KB: here every name has to be read |
+
+**What the walk also did:** a damaged folder whose clusters run in a circle was refused as soon as it was looked up. Now it opens, and whoever lists it, looks
+for a name in it, makes one or removes it gets the same error, within a few rounds of the circle and without reading more. One bad place in a
+folder no longer hides the whole folder, only what comes behind it.
+
+- [check-exfat-links.py](../tools/cloud/check-exfat-links.py): folders made, moved, replaced and removed, `fsck.exfat` clean, and folders with three kinds of circles, each ended in
+  under 3 s for all of it together. A folder that grows after it was walked to its end must not be taken for a circle: with clusters of 512 bytes one long name is
+  enough to show it, and the first version of the patch failed there and made the card read-only.
+- [check-exfat-replace.py](../tools/cloud/check-exfat-replace.py), saves replaced while power is cut: passes with it.
+- [check-folder-writes.py](../tools/cloud/check-folder-writes.py), the same work with both kernels: 48 of 48 rounds end the same byte for byte, but for times, once
+  both give freed space back at a fixed moment. As they are, Linux gives it back a little later, by the clock, so on a full volume with clusters of 512 bytes
+  one of 40 rounds had files in other places. All of them were whole and `fsck.exfat` found nothing.
+
+### The map of free space
+
+**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
+ran well and gained less than the spread. It waits for a measurement on a large card. exFAT keeps one bit for
+each cluster of the card, used or free. Linux reads all of it when the card is opened, and the start waits. So the start grows with the card, though nothing has to know
+what is free before something is stored:
+
+| Card, clusters of 128 KB | The map | At the 23.8 MB/s of A's card |
+| --- | ---: | ---: |
+| 32 GB | 31 KB | 1.3 ms |
+| 128 GB | 122 KB | 5 ms |
+| 512 GB | 488 KB | 20 ms |
+| 1 TB | 954 KB | 40 ms |
+
+[exfat-map-later.patch](../tools/system/exfat-map-later.patch) reads the map for the first one who takes or frees a cluster or asks how much is free. In a start that is
+`supervisor.sh` when it keeps the last start's logs, after applications are ready. Some of our own programs had needed it earlier, and no longer do:
+
+- `bird-ready` called `statvfs` to learn whether the games are mounted read-only. The answer also holds the free space. `statmount` says only what was asked.
+- `bird-ahead` asks for what the mount is about to read. With the switch on it leaves the map out.
+- `bird-powerstate` emptied and wrote a log on the card. The same lines are in memory, as `/run/bird/log/powerstate`, so the copy is gone. That also
+  spares a write at each percent of battery while the menu waits.
+- `supervisor.sh` began with a line about the screen's brightness, which is in memory now too, and emptied two logs eight seconds before it filled them. When the
+  data partition is read-only that first line could not be written, and the script ended there, so no game could be started.
+
+| Emulated card of 512 GB at the speed of A's | Before | After |
+| --- | ---: | ---: |
+| Open the data partition | 528 KB, 43 ms | 16 KB, 10 ms |
+| `/storage` ready in a complete start, SYSTEM of build 18, median of six by turns | 295 ms (287 to 303) | 267 ms (260 to 287) |
+| Applications ready | 563 ms (523 to 587) | 530 ms (510 to 567) |
+
+A's own card has a small map, so A can show that nothing broke, but hardly the gain.
+
+**A damaged map.** Linux checks when it reads the map that the map's own clusters are marked as used. If they aren't, or if the card can't give it, the card was not opened
+at all until now: the start stopped with "Could not mount" and the handheld went off. With the change it starts, games
+and saves can be read, and the first attempt to store something makes the data partition read-only. So `bird-crashlog`, which runs at every start once applications are ready, asks for
+the free space at its end. If there is no answer, or the data partition is read-only for whatever reason, the menu says that [saves may be lost](#a-card-that-refuses-writes)
+and the next game asks first. Whether that is a worn card or a good one with damaged files is told by the count of refused writes, so the build
+refuses `map_later` without `write_errors`.
+
+- [check-exfat-map.py](../tools/cloud/check-exfat-map.py): what opening reads, eight ways to need the map first, four programs at once among them, each time the right free space, whole files and a
+  clean `fsck.exfat`, and three damaged maps with the real `bird-crashlog`. Also passed with Linux's own lock checker built in.
+- A complete emulated start with a damaged map: applications ready, the menu says that saves may be lost, and the mark for the next game is there.
+- [check-exfat-replace.py](../tools/cloud/check-exfat-replace.py), saves replaced while power is cut: 11,820 cards, no save lost.
+- [check-folder-writes.py](../tools/cloud/check-folder-writes.py), the same work with both kernels, freed space given back at a fixed moment: 47 of 48 rounds end the same byte for byte, but for times.
+  In the other one the old kernel does not repeat itself either: twice in three times it ended with files in other places than before.
+
 ## The FAT read for nothing
 
 **Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows
@@ -265,6 +341,52 @@ one build only.
 
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
+
+## A card that refuses writes
+
+At the end of its life a card can still be read but stores nothing more. Some cards say so at every write, others
+answer as if all were well and later give back what was there before. Until 2026-12-27 only the log knew: games ran, and
+no save was kept. Now the menu says "Card problem: saves may be lost" for ten seconds as soon as it is known, or when the game is
+left, and before the next game a screen asks once whether to play anyway. In no build yet.
+
+One refused write is enough. It can also be a single bad place while other saves still arrive, so no text says that nothing is saved.
+The advice is the same for both: copy the saves to a computer, then use a new card.
+A good card whose files are damaged gets [other advice](#good-card-damaged-files).
+
+| The card | Who notices | When |
+| --- | --- | --- |
+| Refuses a write | [card-write-errors.patch](../tools/system/card-write-errors.patch) counts it in `/sys/block/mmcblk0/write_errors` when the last try has failed. bird-init sleeps on that file and is woken | At once, for whatever program wrote |
+| Drops writes and says nothing | `bird-crashlog` writes its note at each start and reads it back from the card itself, past Linux's memory | At each start, after applications are ready |
+
+- Nobody looks again and again, and nothing waits for it. bird-init opens the file only when applications are ready.
+- Both leave the mark `/run/bird/card-refuses` ([bird-refuses.h](../tools/system/bird-refuses.h)) and
+  tell the menu once a start. `supervisor.sh` asks before the next game; after "Play anyway" not again until the next start.
+- A full card is no such card, and neither is one that was pulled out.
+- **Neither is a damaged file system.** After pulled power Linux may find one, on BIRD for example, and make the partition read-only. Programs
+  then get the same errors, EROFS and EIO, from a healthy card, and the next start checks and repairs BIRD. So an error in a program says
+  nothing here. Only what the card itself refused is counted, and only what it gives back wrong. One case is told all the same, because nothing repairs it at a
+  start and every save would be refused: the data partition itself is read-only, or its [map of free space](#the-map-of-free-space) can't be read.
+- <a id="good-card-damaged-files"></a>**A good card with damaged files needs no new card.** When the data partition is closed and the kernel counted no refused write, the mark holds the
+  word `files`, and the screen before the next game says that nothing can be saved, to copy the saves to a computer and repair the card there, and to use a new card only if this happens again.
+  If the card itself then refuses or drops a write, the mark becomes empty and the advice is a new card.
+- **The second card is not watched.** Nothing a person would lose is only there: games run from it [read-only](SECOND_CARD.md), and all saves
+  are on the first card. The one program that writes on it is the [backup app](../apps/backup/README.md). It reads each file back from
+  the card before the file takes its name. On a card that refuses or drops writes the older copy there stays as it was, the app lists the
+  save under "Didn't work", and the save on the first card is not touched. A backup in the background after a game notes it in its log only.
+- **Known limit:** a card that begins to drop writes in the middle of a session, without a word, is found at the next start.
+- With `late_super=0` a card that refuses from the first write on stops the start before the menu can say anything: `/storage`
+  can't be opened, a line says that switching off and on should help, and the handheld goes off after 30 seconds. With
+  [late_super](STORAGE.md#storage-without-a-write-when-it-opens) it starts, tells, and the saves can be copied away.
+
+| Emulated complete start with a real SYSTEM | Applications ready | The mark |
+| --- | --- | --- |
+| A good card | after 0.47 s, with this and without it (medians of four) | never |
+| Refuses everything from power-on (`late_super=1`) | 0.2 s later: Linux tries each refused write several times | 0.1 s after applications are ready |
+| Drops everything from power-on | as before | when `bird-crashlog` reads its note back |
+| Begins to refuse later | as before | 17 ms after the write began, retries included |
+
+Power off takes 0.23 s with the refusing card and 0.18 s with the good one there. [check-card-refuses.py](../tools/cloud/check-card-refuses.py) repeats
+the four cards with the kernel and the real `bird-crashlog` in 20 s. Not tried with a real worn-out card.
 
 ## Needs C
 

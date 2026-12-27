@@ -737,7 +737,7 @@ static long gos_offset(long utc, int *known) {
 
 /* The card's size and the Clock app's zone, asked once. Not before applications
  * are ready, so that nothing is read from the card on the way there; the marker
- * is in memory. fstatfs answers from what the mount already counted. */
+ * is in memory. fstatfs may read its map of free space (docs/SD_CARD.md), once. */
 static void gos_read_card(void) {
     char text[1024];
     long fd, count;

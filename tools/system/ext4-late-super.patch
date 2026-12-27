@@ -1,0 +1,151 @@
+Linux 7.0.11, on top of ext4-closed-list.patch. A writable ext4 mount writes its superblock and waits until the card has
+it. On A that is part of 13 ms, in some starts 60 more, and the only write between the menu and ready applications. What it
+has to say, needs_recovery, matters only once the journal is used. So a volume that was closed cleanly is marked two seconds
+after it was opened, or before the first transaction starts, by whoever starts it. Any other volume is marked at once, as
+before. "Last mounted on" is no reason to write earlier.
+docs/STORAGE.md, "/storage without a write when it opens". SPDX-License-Identifier: GPL-2.0-only
+--- a/fs/ext4/ext4.h
++++ b/fs/ext4/ext4.h
+@@ -1538,6 +1538,8 @@ struct ext4_sb_info {
+ 	unsigned int s_cluster_bits;	/* log2 of s_cluster_ratio */
+ 	loff_t s_bitmap_maxbytes;	/* max bytes for bitmap files */
+ 	struct buffer_head * s_sbh;	/* Buffer containing the super block */
++	bool s_late_super;		/* It is written before the first transaction */
++	struct delayed_work s_late_work;	/* or a moment later by itself */
+ 	struct ext4_super_block *s_es;	/* Pointer to the super block in the buffer */
+ 	/* Array of bh's for the block group descriptors */
+ 	struct buffer_head * __rcu *s_group_desc;
+@@ -3192,6 +3194,7 @@ extern int ext4_read_bh(struct buffer_he
+ extern int ext4_read_bh_lock(struct buffer_head *bh, blk_opf_t op_flags, bool wait);
+ extern void ext4_sb_breadahead_unmovable(struct super_block *sb, sector_t block);
+ extern int ext4_seq_options_show(struct seq_file *seq, void *offset);
++extern int ext4_write_late_super(struct super_block *sb);
+ extern int ext4_calculate_overhead(struct super_block *sb);
+ extern __le32 ext4_superblock_csum(struct ext4_super_block *es);
+ extern void ext4_superblock_csum_set(struct super_block *sb);
+--- a/fs/ext4/ext4_jbd2.c
++++ b/fs/ext4/ext4_jbd2.c
+@@ -86,6 +86,8 @@ static int ext4_journal_check_start(stru
+ 		ext4_abort(sb, -journal->j_errno, "Detected aborted journal");
+ 		return -EROFS;
+ 	}
++	if (unlikely(smp_load_acquire(&EXT4_SB(sb)->s_late_super)))
++		return ext4_write_late_super(sb);
+ 	return 0;
+ }
+ 
+--- a/fs/ext4/file.c
++++ b/fs/ext4/file.c
+@@ -843,6 +843,10 @@ static int ext4_sample_last_mounted(stru
+ 	if (likely(ext4_test_mount_flag(sb, EXT4_MF_MNTDIR_SAMPLED)))
+ 		return 0;
+ 
++	/* No reason to write to a file system that nobody has changed yet. */
++	if (READ_ONCE(sbi->s_late_super))
++		return 0;
++
+ 	if (ext4_emergency_state(sb) || sb_rdonly(sb) ||
+ 	    !sb_start_intwrite_trylock(sb))
+ 		return 0;
+--- a/fs/ext4/super.c
++++ b/fs/ext4/super.c
+@@ -762,6 +762,8 @@ static void update_super_work(struct wor
+ 		struct buffer_head *sbh = sbi->s_sbh;
+ 		bool call_notify_err = false;
+ 
++		if (ext4_write_late_super(sbi->s_sb))
++			goto write_directly;
+ 		handle = jbd2_journal_start(journal, 1);
+ 		if (IS_ERR(handle))
+ 			goto write_directly;
+@@ -1291,6 +1293,7 @@ static void ext4_put_super(struct super_
+ 	 * BUG_ON.
+ 	 */
+ 	ext4_unregister_sysfs(sb);
++	cancel_delayed_work_sync(&sbi->s_late_work);
+ 
+ 	if (___ratelimit(&ext4_mount_msg_ratelimit, "EXT4-fs unmount"))
+ 		ext4_msg(sb, KERN_INFO, "unmounting filesystem %pU.",
+@@ -3093,6 +3096,45 @@ int ext4_seq_options_show(struct seq_fil
+ 	return rc;
+ }
+ 
++/*
++ * Closed cleanly, and nothing has changed since: the superblock with its mark
++ * needs_recovery is written now, before the first transaction starts. Whoever
++ * comes meanwhile waits here, and a failed write is tried again by the next.
++ * Most of the time ext4_late_work() was here first, and nobody has to wait.
++ */
++int ext4_write_late_super(struct super_block *sb)
++{
++	static DEFINE_MUTEX(writing);
++	struct ext4_sb_info *sbi = EXT4_SB(sb);
++	int err = 0;
++
++	mutex_lock(&writing);
++	if (sbi->s_late_super) {
++		err = ext4_commit_super(sb);
++		if (!err)
++			smp_store_release(&sbi->s_late_super, false);
++	}
++	mutex_unlock(&writing);
++	return err;
++}
++
++static void ext4_late_work(struct work_struct *work)
++{
++	struct ext4_sb_info *sbi = container_of(to_delayed_work(work),
++						struct ext4_sb_info, s_late_work);
++	struct super_block *sb = sbi->s_sb;
++	int err = 0;
++
++	/* A frozen file system is marked when it goes on. */
++	if (!sb_start_intwrite_trylock(sb))
++		return;
++	if (!sb_rdonly(sb))
++		err = ext4_write_late_super(sb);
++	if (err)
++		ext4_error_err(sb, -err, "needs_recovery can't be written");
++	sb_end_intwrite(sb);
++}
++
+ static int ext4_setup_super(struct super_block *sb, struct ext4_super_block *es,
+ 			    int read_only)
+ {
+@@ -3138,7 +3180,8 @@ static int ext4_setup_super(struct super
+ 			ext4_set_feature_orphan_present(sb);
+ 	}
+ 
+-	err = ext4_commit_super(sb);
++	if (!sbi->s_late_super)
++		err = ext4_commit_super(sb);
+ done:
+ 	if (test_opt(sb, DEBUG))
+ 		printk(KERN_INFO "[EXT4 FS bs=%lu, gc=%u, "
+@@ -5610,6 +5653,8 @@ static int __ext4_fill_super(struct fs_c
+ 		goto failed_mount4;
+ 	}
+ 
++	INIT_DELAYED_WORK(&sbi->s_late_work, ext4_late_work);
++	sbi->s_late_super = closed && sbi->s_journal && !sb_rdonly(sb);
+ 	err = ext4_setup_super(sb, es, sb_rdonly(sb));
+ 	if (err == -EROFS) {
+ 		sb->s_flags |= SB_RDONLY;
+@@ -5739,6 +5784,8 @@ static int __ext4_fill_super(struct fs_c
+ 	if (err)
+ 		goto failed_mount9;
+ 
++	if (sbi->s_late_super)
++		schedule_delayed_work(&sbi->s_late_work, 2 * HZ);
+ 	return 0;
+ 
+ failed_mount9:
+@@ -6761,6 +6808,8 @@ static int __ext4_remount(struct fs_cont
+ 			sbi->s_mount_state = (le16_to_cpu(es->s_state) &
+ 					      ~EXT4_FC_REPLAY);
+ 
++			/* From here on it is written at once, not late. */
++			sbi->s_late_super = false;
+ 			err = ext4_setup_super(sb, es, 0);
+ 			if (err)
+ 				goto restore_opts;

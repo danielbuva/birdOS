@@ -295,6 +295,12 @@ static const struct service services[] = {
      * (docs/CRASH_LOG.md). */
     { .name = "bird-crashlog", .kind = ONESHOT, .after = "bird-coldplug", .nice = 19,
       .if_exists = "/storage/bird-data/Bird", .argv = ARGV("/usr/bin/bird-crashlog") },
+    /* The card gave up on a write (card-write-errors.patch): the menu says so. Looked at
+     * once applications are ready, so it costs the start nothing. The log above finds a
+     * card that drops what it is given without a word (docs/SD_CARD.md). */
+    { .name = "bird-card-refuses", .kind = ONESHOT, .on_demand = true, .after = "rocknix-autostart",
+      .ignore_failure = true, .counts = "/sys/block/mmcblk0/write_errors",
+      .argv = ARGV("/usr/bin/bird-crashlog", "refused") },
     /* Bluetooth, from rocknix-bluetooth enable. The audio session has no
      * Bluetooth or bus, so headsets get a WirePlumber instance of their own
      * (audio.sh), which lives and stops with bluetoothd. */

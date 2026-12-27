@@ -200,13 +200,31 @@ chain_ahead=0
 # the updater places SYSTEM itself, which also helps with an update installed under an older kernel.
 one_piece=0
 [ "$one_piece" = 0 ] || recipe_patch "$recipe/exfat-one-piece.patch" -p1 --fuzz=0
+# A folder on the data partition is opened without a walk through all of it, which only counted the folders
+# inside: docs/SD_CARD.md#a-folder-read-only-to-count-it. On for build 25: 16 starts on A by turns,
+# bird-ready 9.5 ms sooner at the storage and applications done 10.4 ms sooner.
+folder_links=1
+[ "$folder_links" = 0 ] || recipe_patch "$recipe/exfat-folder-links.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
+# Counts the writes that the SD card refused for good, and wakes bird-init, which says so in the
+# menu: docs/SD_CARD.md#a-card-that-refuses-writes.
+write_errors=1
+[ "$write_errors" = 0 ] || recipe_patch "$recipe/card-write-errors.patch" -p1 --fuzz=0
+# The data partition's map of free space is read when somebody writes, not when the card is opened:
+# docs/SD_CARD.md#the-map-of-free-space. The same switch stands in early.sh. Only with
+# write_errors: a write refused for want of the map is told from a worn card by that count. Off, not tried on a handheld.
+map_later=0
+[ "$map_later" = 0 ] || { [ "$write_errors" = 1 ]; recipe_patch "$recipe/exfat-map-later.patch" -p1 --fuzz=0; }
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
+# And without a write that it waits for: docs/STORAGE.md#storage-without-a-write-when-it-opens.
+# On for build 25: 24 starts on A by turns, /storage 2.6 ms sooner. Goes on and off with write_errors.
+late_super=1
+[ "$late_super" = 0 ] || { [ "$closed_list$write_errors" = 11 ]; recipe_patch "$recipe/ext4-late-super.patch" -p1 --fuzz=0; }
 # Drivers that start side by side counted the users of a pin bank's supply wrong.
 recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
 # A pin asked for before the pin driver was ready was given back without having been taken.

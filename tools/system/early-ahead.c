@@ -44,6 +44,9 @@
 #define TRIES 2000              /* for a card that answers later than /init starts: 0.5 s, as bird-wait-tf1 */
 #define FIRST 4096u             /* of a folder: 40 to 60 names */
 #define MOST_MAP (1u << 20)     /* of the map of free space */
+#ifndef MAP_LATER               /* 1 for a kernel that reads that map only when it needs it (map_later in kernel.sh) */
+#define MAP_LATER 0
+#endif
 #define MOST_FILE (1u << 20)
 #define PIECE (128u << 10)      /* Linux may cut a longer request short. */
 
@@ -108,7 +111,7 @@ static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next,
         const u8 *e = names + at;
         u32 first = le32(e + 20);
         u64 bytes = le64(e + 24);
-        if (e[0] == 0x81 || e[0] == 0x82) { /* The map of free space, the capital letters */
+        if ((e[0] == 0x81 && !MAP_LATER) || e[0] == 0x82) { /* The map of free space, the capital letters */
             if (inside(v, first)) ask(fd, place(v, first), bytes < MOST_MAP ? bytes : MOST_MAP);
         } else if (e[0] == 0x85 && (e[4] & 0x10) && at + 96 <= size && e[32] == 0xc0 && e[64] == 0xc1) {
             first = le32(e + 32 + 20);

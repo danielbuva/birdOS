@@ -375,6 +375,23 @@ class Ready(unittest.TestCase):
             with self.subTest(text):
                 recent.write_text(text)
                 check("last", kiosk, *loaded)
+        # What a program needs later comes after all that its start needs, the kiosk among it.
+        film = made("usr/lib/film", 3 << 17)
+        files.append(film)
+        kept = order.read_text()
+        order.write_text(kept + "\nPSP+ /usr/lib/film\n")
+        iso = made("storage/roms/PSP/A game.iso", 1 << 20)
+        for played, wanted in (("PSP/A game.iso", [psp, kiosk, iso, film]), ("GB/Sub (E)/A game.gb", [core, game, kiosk])):
+            recent.write_text(f"/storage/roms/{played}\n")
+            check("last", *wanted)
+            if shutil.which("strace"):
+                trace = self.root/"trace"
+                subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, "last"],
+                               env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
+                opened = re.findall(r'openat\(AT_FDCWD, "([^"]+)".* = \d', trace.read_text())
+                self.assertEqual(list(dict.fromkeys(x for x in opened if Path(x) in wanted)), [str(x) for x in wanted])
+        order.write_text(kept)
+        files.remove(film)
         # A game that starts needs the card for itself. What every game shares goes on.
         lease = self.root/"run/bird/content-runner-1-2.state"
         lease.parent.mkdir(parents=True, exist_ok=True)

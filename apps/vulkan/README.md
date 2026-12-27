@@ -7,7 +7,7 @@ port opens.
 
 **State.** On a handheld (build 20, kernel 7.0.11) the driver passed all five checks of
 [check.c](check.c), the page ran in a window at 60 pictures a second, and RT64's shaders compiled:
-the first time 5.3 s for the general one and 0.5 s for the common ones, afterwards 15 and 7 ms,
+the first time 5.3 s for the general one and 0.5 s for the common ones, afterward 15 and 7 ms,
 because they are kept. The start screen of Zelda 64: Recompiled 1.2.2 stood there for two minutes
 (215 MB while its shaders were compiled, 53 MB with kept ones). With build 23 ports find the
 app too, see [below](#shown-on-a-handheld). In no build and not in the store's list.

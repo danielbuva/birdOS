@@ -18,6 +18,14 @@
  * settings, this log and the latest kernel messages, nothing private
  * (bird-report.h), and prints what the screen then says: its name on the card
  * and the lines it begins with. It runs only when asked.
+ *
+ * Its note is also the first thing each start writes to the card, so it is read back from
+ * the card itself. When that gives something else, the menu says that saves may be lost
+ * (bird-refuses.h). bird-crashlog refused says the same: bird-init runs it when the kernel
+ * gives up on a write. An error here is no such sign: a damaged file system gives EIO and
+ * EROFS on a healthy card too, and the next start repairs BIRD. Nothing repairs BIRD-DATA:
+ * when Linux takes no more writes for it, or can't read which of it is free, nothing new is
+ * saved in this start, and the menu says the same.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -36,6 +44,7 @@
 #include <unistd.h>
 
 #include "bird-loaders.h"
+#include "bird-refuses.h"
 #include "bird-report.h"
 #include "bird-unfinished.h"
 
@@ -46,6 +55,8 @@
 #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
+/* Writes the card refused in this start (card-write-errors.patch). */
+#define WRITE_ERRORS "/sys/block/mmcblk0/write_errors"
 #define DATA "/storage/bird-data"
 #define LOG DATA "/Bird/log"
 #define LAST_RESTART LOG "/last-restart.txt"
@@ -175,6 +186,19 @@ static int write_file(const char *path, const char *text, int sync)
     return 0;
 }
 
+/* What the card itself has there, past Linux's copy in memory. Some cards stop storing
+ * and report no error. True only when it was read and is something else. */
+static int not_kept(const char *path, const char *note)
+{
+    static char sector[4096] __attribute__((aligned(4096)));
+    int fd = open(path, O_RDONLY | O_DIRECT | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    ssize_t n = pread(fd, sector, sizeof sector, 0);
+    close(fd);
+    return n >= NOTE_SIZE && memcmp(sector, note, NOTE_SIZE);
+}
+
 /* Overwrite the note in place: after its first boot this is one data sector,
  * with no allocation or rename for a power cut to tear. */
 static int write_note(const char *path, const char *boot, const char *release)
@@ -187,7 +211,35 @@ static int write_note(const char *path, const char *boot, const char *release)
     if (fd < 0)
         return -1;
     int ok = pwrite(fd, note, NOTE_SIZE, 0) == NOTE_SIZE && !fsync(fd) ? 0 : -1;
-    return close(fd) ? -1 : ok;
+    if (close(fd) || ok)
+        return -1;
+    if (not_kept(path, note)) {
+        fprintf(stderr, "bird-crashlog: the card gives back something else\n");
+        card_refuses(BAD_CARD);
+    }
+    return 0;
+}
+
+/* Once this program is done, whatever it found. Linux reads the map of BIRD-DATA's free space no
+ * later than here (docs/SD_CARD.md, "The map of free space"), behind everything else. A card that
+ * refused no write is taken for a good one with damaged files. */
+static void data_closed(void)
+{
+    struct statvfs fs;
+    char path[256];
+    at(path, sizeof path, DATA);
+    if (statvfs(path, &fs) ? errno == EIO : fs.f_flag & ST_RDONLY) {
+        char refused = '0';
+        fprintf(stderr, "bird-crashlog: nothing can be written to BIRD-DATA\n");
+        at(path, sizeof path, WRITE_ERRORS);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            if (read(fd, &refused, 1) != 1)
+                refused = '0';
+            close(fd);
+        }
+        card_refuses(refused == '0' ? BAD_FILES : BAD_CARD);
+    }
 }
 
 static void remove_tree(const char *dir)
@@ -886,6 +938,8 @@ int main(int argc, char **argv)
             strcpy(root, argv[2]);
         return report_main();
     }
+    if (argc == 2 && !strcmp(argv[1], "refused"))
+        return card_refuses(BAD_CARD) ? 1 : 0;
     if (argc > 2 || (argc == 2 && strlen(argv[1]) >= sizeof root)) {
         fprintf(stderr, "usage: bird-crashlog [ROOT]\n");
         return 2;
@@ -893,6 +947,7 @@ int main(int argc, char **argv)
     if (argc == 2)
         strcpy(root, argv[1]);
 
+    atexit(data_closed);
     started();
     power_key();
 

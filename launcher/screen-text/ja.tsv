@@ -1169,3 +1169,7 @@ A CHOOSE CONSOLE   B BACK	A 本体を選ぶ   B 戻る
 WHICH CONSOLE IS %.20s?	%.20s はどの本体ですか?
 COULD NOT SAVE	保存できません
 Hello there!	ようこそ！
+SAVES MAY BE LOST	セーブが失われることがあります
+The card failed to save something. Copy your saves to a computer, then use a new card.	カードに保存できなかったデータがあります。セーブをパソコンにコピーしてから、新しいカードを使ってください。
+Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	カードのファイルが壊れているため、保存できません。セーブをパソコンにコピーして、パソコンでカードを修復してください。また起きたら、新しいカードを使ってください。
+PLAY ANYWAY	それでもプレイ

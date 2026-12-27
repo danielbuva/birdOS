@@ -1169,3 +1169,7 @@ A CHOOSE CONSOLE   B BACK	A ВЫБРАТЬ КОНСОЛЬ   B НАЗАД
 WHICH CONSOLE IS %.20s?	КАКАЯ КОНСОЛЬ У %.20s?
 COULD NOT SAVE	НЕ УДАЛОСЬ СОХРАНИТЬ
 Hello there!	ДОБРО ПОЖАЛОВАТЬ!
+SAVES MAY BE LOST	СОХРАНЕНИЯ МОГУТ ПРОПАСТЬ
+The card failed to save something. Copy your saves to a computer, then use a new card.	КАРТА ЧТО-ТО НЕ СОХРАНИЛА. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР, ЗАТЕМ ВСТАВЬТЕ НОВУЮ КАРТУ.
+Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	НИЧЕГО НЕЛЬЗЯ СОХРАНИТЬ: ФАЙЛЫ НА КАРТЕ ПОВРЕЖДЕНЫ. СКОПИРУЙТЕ СОХРАНЕНИЯ НА КОМПЬЮТЕР И ИСПРАВЬТЕ КАРТУ ТАМ. ЕСЛИ ЭТО ПОВТОРИТСЯ, ВСТАВЬТЕ НОВУЮ КАРТУ.
+PLAY ANYWAY	ВСЕ РАВНО ИГРАТЬ

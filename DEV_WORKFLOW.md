@@ -339,7 +339,7 @@ launcher PID from `/run/bird/initramfs-launcher.pid` and use the
 `adopted persistent initramfs launcher` line. An already completed menu
 action follows the separate `initramfs handoff action` path. The supervisor
 reads the inherited panel brightness itself and logs it to
-`Bird/log/first-frame-prep-latest.log`.
+`/run/bird/log/first-frame-prep`, in memory.
 
 `init_crng_ready` is the time from Linux start until the kernel reports
 its random number generator initialized. Compare it with D-Bus activation

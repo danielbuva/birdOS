@@ -72,6 +72,7 @@ struct service {
     const char *const *env;     /* added to the common environment */
     const char *ready_path;     /* SIMPLE: up once this exists, not at fork */
     const char *ready_bus;      /* SIMPLE: up once this name is on the system bus */
+    const char *counts;         /* on demand: starts once this kernel file no longer says 0 */
 };
 
 #ifdef BIRD_INIT_TABLE
@@ -111,6 +112,7 @@ static struct {
     long long started, ready;
     bool requested;             /* asked for on the socket: an on-demand start */
     bool start_after_stop;      /* a start arrived while stopping: queue it, as systemd */
+    int counts_fd;              /* 1 + the open file of .counts, -1 once that has been settled */
 } run[N];
 
 static const char *root = "";
@@ -429,6 +431,41 @@ static void schedule(void)
             }
             again = true;
         }
+    }
+}
+
+/* A counter of the kernel's that wakes its poll() when it goes up. It is opened once what
+ * the service comes after has run, and closed when it says more than 0 or its device is
+ * gone: once is enough. */
+static void counted(int i)
+{
+    int fd = run[i].counts_fd - 1;
+    char first;
+    lseek(fd, 0, SEEK_SET);
+    ssize_t n = read(fd, &first, 1);
+    if (n == 1 && first == '0')
+        return;
+    epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
+    close(fd);
+    run[i].counts_fd = -1;
+    if (n == 1) {
+        say("%s: %s", SVC(i).name, SVC(i).counts);
+        pull(i);
+    }
+}
+
+static void watch_counts(void)
+{
+    for (size_t i = 0; i < TABLE_N; i++) {
+        if (!SVC(i).counts || run[i].counts_fd || !each(SVC(i).after, settled))
+            continue;
+        int fd = open(path(SVC(i).counts), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        struct epoll_event e = { .events = EPOLLPRI, .data.fd = fd };
+        run[i].counts_fd = fd < 0 ? -1 : fd + 1;
+        if (fd < 0)
+            continue;
+        epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &e);
+        counted((int)i); /* after a read, it wakes for what comes later */
     }
 }
 
@@ -2132,8 +2169,13 @@ int main(int argc, char **argv)
                 timer();
             } else if (fd == ctlfd) {
                 control();
+            } else {
+                for (size_t i = 0; i < TABLE_N; i++)
+                    if (run[i].counts_fd == fd + 1)
+                        counted((int)i);
             }
         }
+        watch_counts();
         schedule();
         if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck(FIRST_CARD)))
             finish_shutdown();
