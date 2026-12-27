@@ -128,6 +128,38 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     row = next(x for x in (steps.ROOT/S/"cores.lock").read_text().splitlines() if x.split()[1] == "stella")
     assert rebuilt(edit(S+"cores.lock", row, row[:-1]+("0" if row[-1] != "0" else "1"))) == {"stella"}
     assert steps.core_keys(third, "another base")["stella"] != before["stella"]
+    # A line of build.sh that is one command's arm counts for that step alone, a label for none.
+    def steps_after(change):
+        change()
+        git("add", "-A")
+        git("commit", "-qm", "one change")
+        found = set(steps.changed(third, "HEAD"))
+        git("reset", "-q", "--hard", third)
+        return found
+    arm = '    dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;\n'
+    every = steps_after(edit(S+"build.sh", "set -euo pipefail\n", "set -euo pipefail\ntrue\n"))
+    assert {"boot", "cores", "apps", "providers", "dsperate"} <= every, every
+    assert steps_after(edit(S+"build.sh", arm, arm.replace("dsperate:ro", "dsperate:rw"))) == {"dsperate"}
+    assert steps_after(edit(S+"build.sh", arm, arm+"    saves) extra+=(-e X=1) ;;\n")) == {"apps"}
+    assert steps_after(edit(S+"build.sh", arm, arm+"    system) extra+=(-e X=1) ;;\n")) == set()
+    assert steps_after(edit(S+"build.sh", arm, arm+"    other) extra+=(-e X=1) ;;\n")) == every
+    assert steps_after(edit(S+"build.sh", "${BIRD_PREBUILD:+--label bird.prebuild} ", "")) == set()
+    assert steps_after(edit(S+"prebuild.sh")) == set()
+    # The three parts of the providers step, each alone where the others' files changed.
+    def parts_after(name):
+        edit(name)()
+        git("commit", "-qam", "one change")
+        found = {part for part in steps.PARTS if steps.part_changed(part, third, "HEAD")}
+        git("reset", "-q", "--hard", third)
+        return found
+    assert parts_after(S+"reader.sh") == {"reader"}
+    assert parts_after(S+"reader.sources") == {"reader"}
+    assert parts_after(S+"port-libs.sh") == {"port-libs"}
+    assert parts_after(S+"providers.sh") == {"providers"}
+    assert parts_after(S+"compat.lock") == {"port-libs"}
+    assert parts_after(S+"providers.sources") == {"providers", "port-libs"}
+    assert parts_after(S+"apps.sh") == set()
+    assert parts_after(S+"sources") == set(steps.PARTS)
     # What release.sh asks before it packs a system.
     quiet = open(os.devnull, "w")
     out, sys.stdout = sys.stdout, quiet

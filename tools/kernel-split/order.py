@@ -53,14 +53,33 @@ ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|start
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|sleep|restart|has|take_card|part)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:serve|miss|sleep|restart|has|part|read|stuck|command|ask|take|taken)|sunxi_mmc_(?:take|set_up)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt
-ITSELF = '# From here on Linux may have to read them itself.'    # in handheld-ran.txt
+STORAGE = '# From here on the card is in use.'       # in handheld-ran.txt, and the next one too
+ITSELF = '# From here on Linux may have to read them itself.'
 CARD = 'drivers/mmc/', 'arch/arm64/mm/bird-late.o'      # nothing of these may still be on the card
+# Who gives Linux a function that an interrupt runs, and which argument that is. Then the fields that hold one.
+REGISTERS = {
+    **dict.fromkeys(('set_handle_irq', 'IRQ_WORK_INIT', 'IRQ_WORK_INIT_HARD', 'IRQ_WORK_INIT_LAZY', 'smp_call_function', 'on_each_cpu'), 0),
+    **dict.fromkeys(('request_irq', 'request_threaded_irq', 'request_any_context_irq', 'request_percpu_irq', '__request_percpu_irq', 'timer_setup',
+                     'timer_setup_on_stack', 'DEFINE_TIMER', 'hrtimer_setup', 'hrtimer_setup_on_stack', 'tasklet_setup', 'tasklet_init',
+                     'DECLARE_TASKLET', 'open_softirq', 'irq_set_chained_handler', 'irq_set_chained_handler_and_data', 'irq_set_handler',
+                     '__irq_set_handler', 'irq_set_handler_locked', 'init_irq_work', 'DEFINE_IRQ_WORK', 'INIT_CSD', 'smp_call_function_single',
+                     'smp_call_function_many', 'smp_call_function_any', 'on_each_cpu_mask', 'on_each_cpu_cond_mask', 'call_rcu', 'call_rcu_hurry'), 1),
+    **dict.fromkeys(('devm_request_irq', 'devm_request_threaded_irq', 'devm_request_any_context_irq', 'irq_set_chip_and_handler', 'call_srcu'), 2),
+    'irq_domain_set_info': 4}
+REGISTER = re.compile(r'\b(' + '|'.join(REGISTERS) + r')\s*\(')
+# What a button's event goes through. The rest of that way is in use as soon as somebody listens.
+PRESS = re.compile(r'\.(?:events?|filter)\s*=\s*&?(\w+)\s*[,;}]')
+FIELD = re.compile(r'(?:\.|->)(?:irq_(?!domain|flags|base)\w+|(?:event_)?handler|func(?:tion)?|callback|set_next_\w+|set_state_\w+|tick_resume)\s*=\s*&?(\w+)\s*[,;}]')
+# Tables of other power chips. The code that a start uses only names them. (Those of TV modes it reads: is a panel's mode one of them?)
+UNREAD = re.compile(r'\.rodata\.axp(?!717|20x_i2c)\w+_(?:regulators|regmap_\w+|cells)(?:\.\d+)?')
+# An interrupt doesn't get into the slow ways of these, or only to report something.
+ASIDE = 'mm/', 'net/', 'fs/', 'drivers/net/', 'kernel/printk/', 'lib/vsprintf.o', 'lib/dump_stack.o'
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
 
@@ -68,15 +87,32 @@ def base(name):
     return re.sub(r'(?:\.(?:constprop|isra|part|cold)(?:\.[0-9a-f]+)?)+$', '', name)
 
 
+def handlers(text):
+    """The functions that a source hands over for interrupts, timers and the like."""
+    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+    found = set(FIELD.findall(text))
+    for match in REGISTER.finditer(text):
+        depth, some = 0, ['']
+        for c in text[match.end():match.end() + 1000]:
+            depth += (c in '([{') - (c in ')]}')
+            if depth < 0:
+                break
+            some.append('') if c == ',' and not depth else some.append(some.pop() + c)
+        name = re.fullmatch(r'\s*(?:\([\w\s*]+\))?\s*&?(\w+)\s*', some[REGISTERS[match[1]]]) if len(some) > REGISTERS[match[1]] else None
+        if name:
+            found.add(name[1])
+    return found
+
+
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, ITSELF) or x and x[0] != '#']
+    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
     first = set(missed + soon[:turn[ARRIVES]])
-    itself = unit.index(ITSELF)
+    storage, itself = unit.index(STORAGE), unit.index(ITSELF)
     whole, missed, soon = set(whole + unit[:itself]), set(missed), set(soon)
-    later = {name: n for n, name in reversed(list(enumerate(unit[itself + 1:])))}
+    there = {name: n for n, name in reversed(list(enumerate(unit)))}
     with (tree / 'vmlinux.o').open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
@@ -122,14 +158,23 @@ def fronts(tree):
                     sites['runtime constants'][target] += 1
         section = {i: sections[i].name for i in code | tables}
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
-    core, moment, driver = set(), set(), set()
+    core, moment, driver, aside, handed, press = set(), set(), set(), Counter(), set(), set()
     for path in tree.rglob('*.o'):
         command = path.with_name(f'.{path.name}.cmd')
-        if path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)) and command.exists() \
-                and '\nsource_' in command.read_text(errors='replace'):
+        source = re.search(r'^source_\S+ := (\S+)$', command.read_text(errors='replace'), re.M) if command.exists() else None
+        if source:
+            away = path.relative_to(tree).as_posix().startswith(ASIDE)
+            if not away and (tree / source[1]).exists():
+                text = (tree / source[1]).read_text(errors='replace')
+                handed |= handlers(text)
+                if source[1].startswith(('drivers/input/', 'drivers/tty/')):
+                    press |= set(PRESS.findall(text))
             with path.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
                     own = {s.name for s in ELFFile(f).iter_sections()}
+                    aside.update({name: 1 if away else -1000 for name in own})
+                    if not path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)):
+                        continue
                     if path.relative_to(tree).as_posix().startswith(CARD):
                         driver |= own
                         continue
@@ -137,11 +182,11 @@ def fronts(tree):
                     if MOMENT.fullmatch(path.relative_to(tree).as_posix()):
                         moment |= own
     waiter = {(i, at) for i in code for at in inside[i] if any(map(WAITER.fullmatch, inside[i][at]))}
-    # bird_late_sleep() lets others run. What that takes is in use long before.
+    # bird_late_sleep() lets others run, and so does bird_late_take() before it has the flag. What that takes is in use long before.
     todo = [(i, at) for i, at in waiter if 'bird_late_sleep' not in inside[i][at]]
     while todo:
         for one in calls[todo.pop()] - waiter:
-            if not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+            if not any(REPORTS.fullmatch(n) or n.startswith('usleep_range') for n in inside[one[0]][one[1]]):
                 waiter.add(one)
                 todo.append(one)
     waiter = {i for i, _ in waiter}
@@ -155,17 +200,6 @@ def fronts(tree):
     every = whole | missed | soon
     needed = waiter.union(*sites.values())      # Linux patches the places in sites
     used, before = ran(every), ran(missed | soon)
-    # Which turn of a start each of them has. A name that is not in the list, or was there before, has none.
-    when = {i: min(turn.get(n, 0) for n in names[i]) if names[i] else 0 for i in before}
-    direct = {}
-    for i in before:
-        for one in points[i]:
-            direct[one] = min(when[i], direct.get(one, when[i]))
-    near = dict(direct)
-    for (caller, _), some in calls.items():
-        for i, _ in some if caller in direct else ():
-            near[i] = min(direct[caller], near.get(i, direct[caller]))
-    last = max(turn.values()) + 1
     # What stands in front may call one of these sooner than any recorded start did, and that one another
     front = ran(first) | needed
     todo = front
@@ -178,34 +212,52 @@ def fronts(tree):
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
     patched = set().union(*sites.values())
-    # What a unit was seen to use early calls more than the one function of a page that it shows.
-    seen = {i for i in code if any(n in unit[:itself] for n in names[i])}
-    # While the driver begins nobody can read the card. So what it may call goes with it, and what that calls.
-    own = {i for i in plain if section[i] in driver}
-    with_driver = used | own | called(seen) | called(own | called(own))
+
+    def follows(some):
+        """These functions and all that they call directly, but for reports and slow ways."""
+        todo = [(i, at) for i in plain for at in inside[i] if some.intersection(inside[i][at])]
+        found = set(todo)
+        while todo:
+            for one in calls[todo.pop()] - found:
+                if aside[section[one[0]]] <= 0 and not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+                    found.add(one)
+                    todo.append(one)
+        return {i for i, _ in found} & plain
+
+    # A core reads what is missing at any moment, so the order only decides how long somebody waits. What a unit used until its
+    # applications were ready comes first, in that order, and before the card's driver begins. A button doesn't wait either.
+    pressed, sure = follows(press), follows(handed)
 
     def turn_of(i):
-        """Before the card's driver, or later, in the order of a unit."""
-        return -1 if i in with_driver else min((later.get(n, len(later)) for n in names[i]), default=len(later))
+        unit_used = min((there[n] for n in names[i] if n in there), default=None)
+        if unit_used is not None and unit_used < itself:
+            return 0, unit_used
+        if i in pressed or section[i] in driver:
+            return 1, 0
+        if unit_used is not None:
+            return 2, unit_used
+        # No start of a unit used these. An interrupt may, or a start that goes another way.
+        return (3, 0) if i in sure else (4, min(turn.get(n, 0) for n in names[i])) if i in before else (5, 0) if i in used else (6, 0)
 
     def arrive(some):
-        """These functions and what only they read, in order. Then the last one that a start uses before the first mount, and
-        the last one before the card's driver."""
-        place = {i: (when.get(i, near.get(i, last)), turn_of(i), i) for i in some}
+        """These functions and what only they read, in order. Then the last one that a unit uses before its card is in use, and
+        the last one before the card's driver begins."""
+        place = {i: (*turn_of(i), i) for i in some}
         data = set(readers)
         while alien := {i for i in data if not all(one in some or one in data for one in readers[i])}:
             data -= alien
         todo = data
         while todo:         # a table may be read through another one
-            todo = {i for i in todo if any(one in place and (*place[one], i) < place.get(i, (last + 1,)) for one in readers[i])}
+            todo = {i for i in todo if any(one in place and (*place[one], i) < place.get(i, (9,)) for one in readers[i])}
             place.update({i: min((*place[one], i) for one in readers[i] if one in place) for i in todo})
             todo = {i for i in data if readers[i] & todo}
+        place.update({i: (6, 0, i) for i in place if UNREAD.fullmatch(section[i])})
         order = sorted(place, key=place.get)
         def end(first):
             return next((section[i] for i in reversed(order) if place[i] < first), None)
 
-        before = end((last, 0))
-        return spread([section[i] for i in order], before), end((last,)), before
+        driven = end((2,))
+        return spread([section[i] for i in order], driven), end((0, storage)), driven
 
     return {name: ([section[i] for i in sorted((plain - some) & patched)], [section[i] for i in sorted(plain - some - patched)],
                    *arrive(some)) for name, some in late.items()}

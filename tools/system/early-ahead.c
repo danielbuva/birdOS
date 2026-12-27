@@ -18,8 +18,10 @@
  * fsck.vfat will read (the same function), then what the exFAT mount and the
  * way to SYSTEM read, and keeps both partitions open, so that all of it is
  * still in memory when the real readers come. When /init has mounted BIRD, it
- * asks for the files in RELEASE, the release's folder there. It judges nothing, writes
- * nothing and mounts nothing. Each reader still checks what it gets, and a
+ * asks for the files in RELEASE, the release's folder there. The folders that a
+ * start opens later come behind those: each is 0.75 ms on the card, and the check
+ * of the release waits for its files. Folders that no start opens are left out. It
+ * judges nothing, writes nothing and mounts nothing. Each reader still checks what it gets, and a
  * start without this program is only slower.
  *
  * Both file systems use blocks of 512 bytes. Linux empties a device's cache
@@ -102,10 +104,20 @@ static int called(const u8 *entry, const char *name, u32 length) {
     return 1;
 }
 
-/* Ask for the first piece of every folder in this one. Returns where NEXT is, 0 without it. */
-static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, u32 length) {
+/* What else a start opens on the data partition lies in these. */
+static const char *const beside[] = { "ROMS", "state", "dev", "log", "apps" };
+
+static int is(const u8 *entry, const char *name) {
+    u32 length = 0;
+    while (name[length]) length++;
+    return length <= 15 && entry[32 + 3] == length && called(entry + 64, name, length);
+}
+
+/* Ask for the first piece of NEXT in this folder, or of each folder in it if NEXT is empty. Returns where NEXT is, 0 without it.
+ * With LATER: of those in the list above instead. */
+static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next, int later) {
     u8 names[FIRST];
-    u32 at, found = 0, size = v->cluster < FIRST ? v->cluster : FIRST;
+    u32 at, i, found = 0, size = v->cluster < FIRST ? v->cluster : FIRST;
     if (!inside(v, cluster) || !read_all(fd, names, size, place(v, cluster))) return 0;
     for (at = 0; at + 32 <= size && names[at]; at += 32) {
         const u8 *e = names + at;
@@ -116,18 +128,20 @@ static u32 folder(long fd, const struct exfat *v, u32 cluster, const char *next,
         } else if (e[0] == 0x85 && (e[4] & 0x10) && at + 96 <= size && e[32] == 0xc0 && e[64] == 0xc1) {
             first = le32(e + 32 + 20);
             if (!inside(v, first)) continue;
-            ask(fd, place(v, first), size);
-            if (e[32 + 3] == length && length <= 15 && called(e + 64, next, length)) found = first;
+            if (*next && is(e, next)) found = first;
+            for (i = 0; later && i < sizeof beside / sizeof *beside && !is(e, beside[i]); i++) {}
+            if (later ? i < sizeof beside / sizeof *beside : found == first || !*next) ask(fd, place(v, first), size);
         }
     }
     return found;
 }
 
-static void exfat(long fd) {
+/* The mount and the way to SYSTEM and /storage. With LATER what a start opens beside that way. */
+static void exfat(long fd, int later) {
     static const char name[] = "EXFAT   ";
     struct exfat v;
     u8 boot[SECTOR];
-    u32 i, root;
+    u32 i, root, bird, muos;
     u64 table;
     ask(fd, 0, 12 * SECTOR); /* All of these are read and summed up by the mount. */
     if (!read_all(fd, boot, SECTOR, 0)) return;
@@ -142,10 +156,13 @@ static void exfat(long fd) {
     root = le32(boot + 96);
     if (!inside(&v, root)) return;
     ask(fd, table + (u64)root * 4 / PAGE * PAGE, PAGE);
-    /* /Bird/runtime/RELEASE/ROCKNIX-SYSTEM, and what lies beside that way. */
-    root = folder(fd, &v, root, "Bird", 4);
-    if (root) root = folder(fd, &v, root, "runtime", 7);
-    if (root) folder(fd, &v, root, "", 0);
+    /* /Bird/runtime/RELEASE/ROCKNIX-SYSTEM and /MUOS/runtime/ROCKNIX-STORAGE */
+    bird = folder(fd, &v, root, "Bird", later);
+    if (bird) bird = folder(fd, &v, bird, "runtime", later);
+    if (later) return;
+    if (bird) folder(fd, &v, bird, "", 0);
+    muos = folder(fd, &v, root, "MUOS", 0);
+    if (muos) folder(fd, &v, muos, "runtime", 0);
 }
 
 /* Ask for the files the release check reads. BIRD is mounted by /init in its own time. */
@@ -176,8 +193,9 @@ static int ahead(int argc, char **argv) {
     for (i = 4; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
     if (bird < 0 || data < 0 || !small_blocks(bird) || !small_blocks(data) || !mark(argv[1])) return 1;
     measure(bird, &d, map, 0);
-    exfat(data);
+    exfat(data, 0);
     release(argv[2]);
+    exfat(data, 1);
     stay();
     return 0;
 }

@@ -257,7 +257,7 @@ static void hook(void)
 
 		setup(&unused, &m, run != 2, 1);
 		chip = &m;
-		config[0] = config[1] = data = 0;
+		config[0] = config[1] = data = driven = 0;
 		m.reset_ms = run == 1 ? 10 : 1; m.init_ms = run == 1 ? 50 : 10;
 		memset(&panel, 0, sizeof(panel)); memset(stats, 0, sizeof(stats));
 		bird_safe = run == 4;
