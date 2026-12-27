@@ -82,6 +82,7 @@ single option.
 | geometry colors | 542,930 / 8,038,830 | 217,185 / 3,214,575 | 4,984,211 / 19,151,034 | 314.54 / 396.02 | 46.79 / 137.21 (#2) |
 | draws off | 70,347 / 1,125,349 | 35,906 / 574,430 | 5,679,198 / 51,042,329 | 166.90 / 180.88 | 19.53 / 50.77 (#2) |
 | draws first version | 67,782 / 1,084,314 | 34,880 / 558,016 | 5,676,633 / 50,995,518 | 274.91 / 358.66 | 31.28 / 101.33 (#12) |
+| draws normals | 67,269 / 1,076,107 | 34,367 / 549,809 | 5,676,683 / 50,995,359 | 249.96 / 309.92 | 34.07 / 81.96 (#13) |
 
 Just skipping the normal calculation in an earlier build left two extra
 memory instructions per through draw. That raised the later software
@@ -172,6 +173,16 @@ more on lit draws and reached 84,295,491 instructions and 31,357,967
 memory instructions with the other two changes. The retained version
 avoids that extra condition in the vertex loop.
 
+With **all twelve** switches on, the GLES geometry run still called
+the software transform 22 times per picture. This comparison includes
+the other nine changes outside that transform. The CPU samples were
+collected while several other QEMU processes were running.
+
+| Build | Transform instructions | Transform memory | Emulation thread instructions | Peak on 2–16 | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|---:|
+| Off | 551,981 / 8,172,435 | 217,185 / 3,214,575 | 4,993,310 / 19,285,560 | 2,355,897 (#2) | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
+| All | 377,802 / 5,582,070 | 152,427 / 2,251,125 | 4,817,357 / 16,551,782 | 2,173,312 (#2) | 360.62 / 532.65 | 47.08 / 252.10 (#3) |
+
 ## Bounding boxes
 
 In the linked AArch64 scan GCC 14.2 hoisted twelve lane broadcasts for
@@ -260,6 +271,15 @@ instructions. The corresponding 4,096 inserts grew from 13,708,130 to
 13,724,515. See [the direct check](RANGES.md) for the other layouts
 and the interaction with `--batch`. The effect on a draw depends on
 whether it issues any invalidations.
+
+| Build | Texture instructions | Texture memory | Total on textures | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|
+| off | 9,216,419 / 155,527,787 | 3,680,404 / 64,964,667 | 14,226,413 / 188,271,581 | 170.02 / 174.33 | 63.17 / 178.29 (#16) |
+| extent | 9,216,932 / 155,451,031 | 3,680,404 / 64,943,657 | 14,227,023 / 188,199,369 | 393.02 / 489.72 | 125.63 / 296.77 (#3) |
+
+On the textures load the thread used 610 more instructions on picture 1
+and 72,212 fewer across 2–16. The later peak changed by just 3,335
+instructions. This does little of the scanning exercised by the direct test.
 
 ## ARM64 branches
 
