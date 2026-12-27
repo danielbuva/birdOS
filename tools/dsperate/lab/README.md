@@ -191,6 +191,26 @@ Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing
 the capture count the blend test requires.
 
+## Check every field of a line
+
+The standalone [fixed_cases](fixed_cases.cpp) test compares two edge
+slots on the same polygons. One goes through normal initialization.
+The other stays on the original walker. Only the test can access private
+fields. The test compares coverage, fill, depth, color, texture, W and
+clipping at every row, including a restart in a bin and a rewind.
+It reuses both slots across triangles, quads, flat and crossed polygons,
+both windings and inconsistent bottom vertices from saved lists.
+
+```sh
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/fixed_cases"
+```
+
+Expect 4,280 polygons and 185,880 matching lines. Builds without the
+direct path report zero fixed cases. On ARM64 with fixed sides enabled,
+add `DS_LAB_EDGE_FAULT=1` to change a one-row connector's coverage.
+The test must report a line mismatch and exit 2. Exit 3 means the fault
+was never caught. Exit 1 means a polygon bypassed a required check.
+
 ## Workers across a state load
 
 Run [dispatch](dispatch.cpp) with the geometry thread disabled so the
