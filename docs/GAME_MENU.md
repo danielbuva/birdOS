@@ -16,7 +16,7 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + Y | The game's [guide](../apps/guide/README.md), and back to the game |
 | Menu + B | Keeps the last 30 seconds, while they are recorded. Needs no menu |
 | Menu + R3, Menu + L3, Menu + D-pad | [Zoom](ZOOM.md) in, out, and moves the zoomed picture |
-| Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. In no build yet: until then it opens RetroArch's menu |
+| Menu + X | [The D-pad as the left stick](DPAD_STICK.md), and back. Up to build 26 it opens RetroArch's own menu as well |
 | Menu + R2 | Fast forward, and back to normal speed. Also a row in the menu, from build 24 |
 | Menu + R1, Menu + L1 | Save and load a state |
 | Menu + Select, Start, volume, L2, A | As before: other game, quit, brightness, rewind, pause |
@@ -54,7 +54,8 @@ about 30 ms of play, since the menu's own Select and Start need that long to com
 If no request comes within half a second, the game goes on as before. The [small player](../apps/player/README.md) does the same.
 Host test only, in no build yet. On a unit: Quit in a Game Boy and a PlayStation game, filmed or by the panel's planes, and the save after it.
 
-Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
+Menu + Y showed RetroArch's speed before. With this menu that has a row of its own. Up to build 26 the handheld's own buttons still did both:
+RetroArch binds them without reading a file, and only files went by our rules for hotkeys (`bird_pad_bound` in [bird-session.h](../tools/system/bird-session.h)).
 
 ## How it works
 
@@ -153,6 +154,56 @@ The Show stats row, Keep this song and undo are RetroArch's only.
 
 DSperate, the open emulator for DS (an optional part), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, fast forward, restart, all settings.
+
+## Ready before the release
+
+The Menu button opens the menu when it is let go, because held down it belongs to other buttons. In RetroArch most of the time after that was
+waiting. Measured on A with build 24, middle of 5 to 10 openings, Menu held for 40 ms, in ms after it went down:
+
+| | Game Boy | GBA | PlayStation |
+| --- | --- | --- | --- |
+| Memory for the menu's picture: RetroArch heard the button at its next look at the pad, ended that frame, and waited for the picture thread | 66 | 79 | 86 |
+| The menu's program has drawn | 75 | 88 | 95 |
+| The menu is on the panel, by the end of the call that puts it there | 82 | 111 | 119 |
+
+So all of it that can be done before now is. **When Menu goes down alone**, `bird-fixed-controls` says `BIRD_MENU ready`. RetroArch makes the memory
+and starts the menu's program between two frames. The program draws, takes no button and shows nothing, and the game goes on.
+**When Menu is let go**, a thread of RetroArch that waited for this puts the menu on the panel at once. The program drops the presses from before and
+takes the buttons. The main loop hears of it as always, at its next look at the pad, ends its frame and only then stops the sound.
+**With another button** the word is `BIRD_MENU no`: program and memory go, before that button does what it does.
+
+* It is not done where Menu wouldn't open this menu, and not with a frame or the performance display on: those lie on the same plane.
+* If the menu isn't drawn yet at the release, or the thread missed the word, the main loop shows it as before.
+* It costs nothing in play. Each press of Menu costs the game's thread about 3 ms, and another core 10.
+* PSP, DS and ports do without: bird-kiosk needs no look at a pad and shows the menu 17 to 47 ms after the release.
+
+From the press to the menu on the panel, A with build 24, before and now, ms (10 to 20 openings each, 5 in each start):
+
+| | Game Boy | GBA | PlayStation |
+| --- | --- | --- | --- |
+| Menu held for 40 ms | 74 to 90, 56 to 72 | 111 to 119, 58 to 73 | 99 to 123, 58 to 74 |
+| Menu held for 100 ms | 134 to 150, 119 to 129 | 168 to 179, 120 to 133 | 165 to 181, 117 to 131 |
+
+60 presses with another button, or held for 600 ms, opened nothing and left no program behind, and the game drew as many pictures
+late as before. With a frame or the performance display nothing changes: 123 to 140 ms.
+
+## The flash at the first opening
+
+The owner saw the picture behind the menu flash when it opened over a Game Boy Advance game (build 24). Read on A at every refresh, 30 openings
+and 30 closings: the game's own picture never changes. The display engine's registers show it instead. It takes a plane's
+size and place as they are written, but the address of its picture only with the next refresh. At the first opening after a start the plane still
+held address 0, and for one refresh the menu's box showed whatever that gives. In the 19 openings after it the menu's memory lay at the
+same address as before, so nothing was wrong. The address is also a new one in the first opening of a game after another game, and between
+the menu and the guide's page, which show different corners of the same memory.
+
+The kernel now changes such a plane only once its new address counts ([h700-plane-address.patch](../tools/system/h700-plane-address.patch)), and waits only when
+the address is a new one. It holds for frames, the performance display and the video window too, which use the same plane. The first right
+picture comes no later than before. A program that changes several planes at once hears that its old pictures are free only when all of them are
+written. Tested against a small display engine in `test-plane-address.py`.
+
+On A with build 24, the kernel started from memory: with 24's own kernel 4 of 4 first openings at a new address put size and address on the panel in the
+same step, which is the flash. With the change 8 of 8 have the address first and the menu one refresh later. Later openings take the same time as
+before, and games on RetroArch and DS keep their pace. Not tried: opening the lid with the menu open.
 
 ## Tested
 

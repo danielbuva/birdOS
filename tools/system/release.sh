@@ -168,17 +168,25 @@ cores() {
     if [[ -z $base ]]; then clear cores cores; run cores; return; fi
     wanted=$(python3 -B "$here/changed-steps.py" --core-keys "$commit" "$base")
     total=$(grep -c . <<<"$wanted")
+    # BIRD_CORES_BUILD, for a fast build, says which emulators changed: those are built, and every
+    # other one that is there is taken as it is and gets this commit's key. Nothing proves it.
+    if [[ -n ${BIRD_CORES_BUILD+set} ]]; then
+        for name in ${BIRD_CORES_BUILD}; do
+            grep -q "^$name " <<<"$wanted" || { echo "BIRD_CORES_BUILD: there is no emulator $name"; return 1; }
+        done
+    fi
     plan=$(cores_volume :ro 'shopt -s nullglob
         ours=" "
         while read -r name key; do
             [[ -n $name ]] || continue
             dir=core-${name//_/-}; ours="$ours$dir "
-            if [[ -d /work/cores/$dir && $(cat "/work/core-keys/$name" 2>/dev/null) = "$key" ]]; then echo "kept $name"
+            if [[ $1 = set && -d /work/cores/$dir && " $2 " != *" $name "* ]]; then echo "kept $name"
+            elif [[ $1 != set && -d /work/cores/$dir && $(cat "/work/core-keys/$name" 2>/dev/null) = "$key" ]]; then echo "kept $name"
             else echo "build $name"; if [[ -e /work/cores/$dir ]]; then echo "gone $dir"; fi; fi
         done
         for path in /work/cores/*; do
             [[ ${path##*/} = build.lock || $ours = *" ${path##*/} "* ]] || echo "gone ${path##*/}"
-        done' <<<"$wanted")
+        done' "${BIRD_CORES_BUILD+set}" "$(echo ${BIRD_CORES_BUILD-})" <<<"$wanted")
     while read -r what name; do
         case $what in
             build) names+=("$name") ;;
@@ -193,6 +201,17 @@ cores() {
                 else kept=$((kept + 1)); fi ;;
         esac
     done <<<"$plan"
+    # An emulator that is built anew loses its key first: what a failed build leaves is never kept.
+    if [[ ${#names[@]} -gt 0 ]]; then
+        echo | cores_volume '' 'for name; do rm -f "/work/core-keys/$name"; done' "${names[@]}"
+    fi
+    if [[ -n ${BIRD_CORES_BUILD+set} ]]; then
+        printf '%s\n' "$wanted" | cores_volume '' 'mkdir -p /work/core-keys
+            building=" $* "
+            while read -r name key; do
+                if [[ -n $name && $building != *" $name "* && -d /work/cores/core-${name//_/-} ]]; then echo "$key" >"/work/core-keys/$name"; fi
+            done' "${names[@]}"
+    fi
     echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
     # BIRD_CORES_MAX builds no more than that many of them, and leaves the rest as it is.
     if [[ -n ${BIRD_CORES_MAX:-} && ${#names[@]} -gt 0 ]]; then

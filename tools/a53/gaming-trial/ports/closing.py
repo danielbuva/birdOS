@@ -1,16 +1,21 @@
 """On the unit, from /run/bird-lab, shadow.sh on (run.sh's step "closing" does all of this).
-  closing.py make                 three ports of our own, ZZTEST, that differ in what runs beside the game, as PortMaster's do
+  closing.py make                 three ports of our own, ZZTEST, that differ in what runs beside the game, as PortMaster's do. A fourth, net,
+                                  runs on PortMaster's .NET if zznet.dll and zznet.runtimeconfig.json lie here (dotnet build -c Release -o OUT)
   closing.py run OUT KIND ARM N   N times: start it, leave with Select + Start, and look whether its save, the script's own
                                   last steps, its log and the mounts are whole, and how long the menu took
   closing.py while OUT            the menu first, on the port the menu stands on: what a person does while it still closes. The same port chosen at once, the
                                   buttons pressed again, the lid closed, the program that waits for it killed, and a port that hangs
+  closing.py loop OUT KIND        the port that the menu stands on has a sound thread that never sleeps, on the first core and then on the third: the lid,
+                                  Select + Start and the save. The thread ends by itself after a minute
   closing.py away                 their folder and scripts are gone"""
 import os, shutil, sys
 
 PORTS = '/storage/roms/Ports/'
 HOME = PORTS + 'zztest/'
 # map1 and map2 start gptokeyb and gptokeyb2, but are not called so: PortMaster's own ending kills everything with gptokeyb in its command line, this test too.
-KINDS = {'tee': '', 'map1': '$GPTOKEYB "zzgame" -c "$GAMEDIR/keys.gptk" &', 'map2': '$GPTOKEYB2 "zzgame" -c "$GAMEDIR/keys.gptk" > /dev/null 2>&1 &'}
+KINDS = {'tee': '', 'map1': '$GPTOKEYB "zzgame" -c "$GAMEDIR/keys.gptk" &', 'map2': '$GPTOKEYB2 "zzgame" -c "$GAMEDIR/keys.gptk" > /dev/null 2>&1 &',
+         'net': 'mkdir -p /tmp/zztest-net; mount $controlfolder/libs/dotnet-8.0.12.squashfs /tmp/zztest-net; export PATH="/tmp/zztest-net:$PATH"\n$GPTOKEYB "dotnet" -c "$GAMEDIR/keys.gptk" &'}
+NET = 'zznet.dll', 'zznet.runtimeconfig.json'
 SCRIPT = '''#!/bin/bash
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 if [ -d "/opt/system/Tools/PortMaster/" ]; then controlfolder="/opt/system/Tools/PortMaster"
@@ -25,9 +30,10 @@ cd "$GAMEDIR"
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 mkdir -p /tmp/zztest-mount; mount -t tmpfs zztest /tmp/zztest-mount
 MAPPER
-./zzgame "$(cat number)"
+GAME "$(cat number)"
 cp save.bin copied.bin
 umount /tmp/zztest-mount
+[ ! -d /tmp/zztest-net ] || umount /tmp/zztest-net
 echo "script ended" >> notes.txt
 pm_finish
 '''
@@ -35,17 +41,24 @@ pm_finish
 
 def make():
     os.makedirs(HOME, exist_ok=True)
-    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'zzgame'), HOME)
+    here = os.path.dirname(os.path.abspath(__file__)) + '/'
+    shutil.copy(here + 'zzgame', HOME)
+    net = all(os.path.exists(here + name) for name in NET)
+    for name in NET if net else ():
+        shutil.copy(here + name, HOME)
     open(HOME + 'keys.gptk', 'w').write('back = esc\nstart = enter\na = z\nb = x\n')
     open(HOME + 'number', 'w').write('0')
     open(HOME + 'pieces', 'w').write('10')
     for kind, mapper in KINDS.items():
-        open(f'{PORTS}ZZTEST-{kind}.sh', 'w').write(SCRIPT.replace('MAPPER', mapper))
+        if kind == 'net' and not net:
+            continue
+        game = 'dotnet zznet.dll' if kind == 'net' else './zzgame'
+        open(f'{PORTS}ZZTEST-{kind}.sh', 'w').write(SCRIPT.replace('MAPPER', mapper).replace('GAME "', game + ' "'))
         os.chmod(f'{PORTS}ZZTEST-{kind}.sh', 0o755)
 
 
 def away():
-    os.system('umount /tmp/zztest-mount 2>/dev/null')
+    os.system('umount /tmp/zztest-mount 2>/dev/null; umount /tmp/zztest-net 2>/dev/null')
     for kind in KINDS:
         if os.path.exists(f'{PORTS}ZZTEST-{kind}.sh'):
             os.unlink(f'{PORTS}ZZTEST-{kind}.sh')
@@ -70,7 +83,7 @@ def drive_py():
 CLOSING = '/run/bird/content-runner-closing.state'
 
 
-def meanwhile(out, kind='tee'):
+def meanwhile(out, kind='tee', loop=False):
     import json, subprocess, time
     drive = drive_py()
     wait, busy, claims, menu, now, key, tap = (drive[k] for k in ('wait', 'busy', 'claims', 'menu', 'now', 'key', 'tap'))
@@ -104,6 +117,39 @@ def meanwhile(out, kind='tee'):
         print(json.dumps(row), file=open(out, 'a'), flush=True)
         print(json.dumps(row), flush=True)
 
+    def lid(t, seconds):  # its program and not the switch, watched meanwhile
+        shut, seen = subprocess.Popen(['/usr/bin/bird-standby', 'native', 'lid', 'close']), []
+        while now() - t < seconds:
+            row = (open(power).read().strip(), open('/sys/devices/system/cpu/online').read().strip(), os.path.exists(CLOSING))
+            if not seen or seen[-1][1:] != list(row):
+                seen.append([round((now() - t) * 1000), *row])
+            time.sleep(.01)
+        subprocess.run(['/usr/bin/bird-standby', 'native', 'lid', 'open'], timeout=20)
+        shut.wait(20)
+        return seen
+
+    if loop:
+        ticks = lambda pid: max(sum(map(int, open(f'/proc/{pid}/task/{t}/stat').read().rsplit(')', 1)[1].split()[11:13])) for t in os.listdir(f'/proc/{pid}/task'))
+        try:
+            for core in (0, 2):
+                open(HOME + 'loop', 'w').write(str(core))
+                begin(f'loop-{core}', 10)
+                pid = int(text('notes.txt').split()[-1])
+                before, t = ticks(pid), now()
+                time.sleep(2)
+                takes = round((ticks(pid) - before) / (now() - t))   # ticks are 10 ms, so this is percent of a core
+                seen = lid(now(), 4)
+                time.sleep(1)
+                lit = open(power).read().strip()
+                old = marker(); t = chord(); wait(lambda: menu() and marker() > old, 40, 'no menu')
+                usable = round((marker() / 1e9 - time.time() + now() - t) * 1000); behind = os.path.exists(CLOSING)
+                wait(lambda: not busy() and not claims(), 60, 'the port stayed')
+                say(f'a sound thread that never sleeps, core {core}', takes=takes, lid=seen, lit_after=lit, menu_ms=usable, behind=behind,
+                    gone_ms=round((now() - t) * 1000), save_whole=whole(f'loop-{core}', 10))
+                time.sleep(3)
+        finally:
+            os.unlink(HOME + 'loop')
+        return
     # 1. The same port at once. It has to wait for the save, and then find it.
     begin('one', 20)
     t, usable = left(20)
@@ -122,15 +168,7 @@ def meanwhile(out, kind='tee'):
     # 3. The lid, by its program and not by the switch.
     begin('three', 30)
     t, usable = left(30)
-    lid = subprocess.Popen(['/usr/bin/bird-standby', 'native', 'lid', 'close'])
-    seen = []
-    while now() - t < 9:
-        row = (open(power).read().strip(), open('/sys/devices/system/cpu/online').read().strip(), os.path.exists(CLOSING))
-        if not seen or seen[-1][1:] != list(row):
-            seen.append([round((now() - t) * 1000), *row])
-        time.sleep(.01)
-    subprocess.run(['/usr/bin/bird-standby', 'native', 'lid', 'open'], timeout=10)
-    lid.wait(10)
+    seen = lid(t, 9)
     say('the lid', menu_ms=usable, screen_cores_closing=seen, save_whole=whole('three', 30), after=[open(power).read().strip(), open('/sys/devices/system/cpu/online').read().strip()])
     time.sleep(3)
     # 4. Whoever waits for it dies. The next choice takes over.
@@ -200,6 +238,7 @@ def main_run(out, kind, arm, n):
 
 if sys.argv[1] == 'make': make()
 elif sys.argv[1] == 'away': away()
+elif sys.argv[1] == 'loop': meanwhile(*sys.argv[2:], loop=True)
 elif sys.argv[1] == 'while':
     try: meanwhile(*sys.argv[2:])
     finally: open(HOME + 'pieces', 'w').write('10')   # also when a part fails: the runs after it count on ten

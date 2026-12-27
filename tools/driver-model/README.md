@@ -23,7 +23,7 @@ one needs. [Blood](https://github.com/anomalyco/blood) then walks every order, a
 | [boot-order.patch](../system/boot-order.patch) with one wait instead of its two | USB is still right. **`/init` can run before the screen's controller is there** |
 | A wait for the list alone, as Linux does it without that patch | **Buttons get other numbers** |
 | Linux not trying again when a supplier came up meanwhile, with one wait | **Buttons get other numbers.** The second wait hides this one too |
-| [retry-early.patch](../system/retry-early.patch) (off): ports, sound, buttons and USB, panel, display bus | Right in every order. The whole screen at once is over 30 million states, so it is in parts |
+| [retry-early.patch](../system/retry-early.patch) (on for build 25): ports, sound, buttons and USB, panel, display bus | Right in every order. The whole screen at once is over 30 million states, so it is in parts |
 
 So the second wait is needed, and none of the pieces can go.
 

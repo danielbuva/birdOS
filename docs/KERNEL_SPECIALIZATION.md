@@ -530,7 +530,7 @@ Owed: the complete guest, then eight starts each way from memory on A, a game's 
 ## Bytes before the menu
 
 Every start reads the whole kernel before the menu: 42 ms for each packed MB at 23.8 MB/s. Written on
-2026-12-26, four switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are **on for build 23, on no unit yet**, `on_demand` and `unused_parts_off` are off. Each needs the modules of its
+2026-12-26, four switches in [kernel.sh](../tools/system/kernel.sh). `a53_plain` and `drop_unreached` are on since build 23, `unused_parts_off` is **on for build 25, on no unit yet**, `on_demand` is off. Each needs the modules of its
 own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `only_a53`, packed with `branch.py` and zstd 19:
 
 | Kernel | Packed bytes | Less | Card time (E) |
@@ -575,7 +575,7 @@ lists them, and hashes for programs, because the early check of a release asks t
 bluetoothd ask the kernel for: AES, GHASH, MD4 and ciphers for programs (12 KB packed, 0.5 ms). A Wi-Fi login must not wait for a module.
 
 **`unused_parts_off`** ([list](../kernel/rocknix/trim/bird-unused.config), [every option it changes](../kernel/rocknix/trim/expected/unused-parts.txt)), written
-2026-12-26, off, for the build after 23. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
+2026-12-26, on for build 25. It leaves out for good what nothing on this handheld can use. On build 23's kernel the card's file goes from 4,181,745 to
 4,022,223 bytes: **159,522 less, 6.7 ms (E)**, and 0.4 MB of RAM. No module goes. What each cut takes away, looked for in build 18's 9,374 system files, our own programs and the board's
 device tree:
 
@@ -587,7 +587,7 @@ device tree:
 | The TV's remote over HDMI (CEC). Our HDMI driver is built without it already | [Left out on purpose](HDMI.md#left-out-on-purpose) |
 | What the handheld can look like to a **computer** at the other end of its cable: three more kinds of network card (ECM, EEM, RNDIS) and a device a program makes up (FunctionFS) | Nobody: the cable link is NCM and card mode a drive, and both stay. **What a person plugs into the handheld is not touched:** every USB network adapter, pad, drive and sound card has a module of its own, and the list of modules is the same with and without this |
 | Watching a whole file system (fanotify) | Nobody. inotify stays |
-| The chip's own address translator, and the page tables of 32-bit ones | No device of our tree is behind it. The graphics chip has its own, which stays. **To be shown on a unit first:** the display's reads pass through this block, and without a driver Linux may switch its clock off, so the picture has to stay for some minutes and over standby |
+| The page tables of 32-bit address translators | No part here has one. The driver of the chip's own translator stays, though no device is behind it: the display's reads pass through that block, and without a driver Linux may switch its clock off. It costs about 0.1 ms |
 | Drivers for chips on other boards: EEPROMs, switches for signals, another PWM block, the message box to a second processor, SPMI, eMMC helpers, an LED behind a regulator, a backlight on a pin | Hardware nobody can plug in |
 | Ten ways for a light to blink by itself (network, processor, pattern and so on). Steady, `timer`, `heartbeat` and the card's own stay | Nobody: ours only switch the two lights on and off |
 | Reading a sensor as a stream, a processor trace, turning the text console around, the penguin | Nobody |

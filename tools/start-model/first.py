@@ -47,6 +47,7 @@ C = r'''
 #define pidfd_open(pid, flags) (int)syscall(434, pid, flags)
 #define GOVERNOR "governor"
 #define SECOND_MARK "/.sd2/"
+#define DECLINED 75
 #define LEASE BIRD_RUN "/content-runner-%s.state"
 HELPERS
 static int ms(const char *name) { const char *v = getenv(name); return v ? atoi(v) : 0; }
@@ -73,7 +74,7 @@ static int play(const char *request, bool script)
     if (!script) {
         usleep(ms("PREPARE") * 1000);
         if (ms("DECLINE"))
-            return 75;
+            return DECLINED;
     }
     sigset_t set;
     sigemptyset(&set);
@@ -205,17 +206,30 @@ def build(at, plant):
     (at / "bird-first.h").write_text(first)
     (at / "all.c").write_text(C.replace("HELPERS", helpers))
     subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wno-format-truncation", "-o", at / "all", at / "all.c", f"-I{at}",
-                    '-DBIRD_RUN="run/bird"', '-DFIRST_PID="run/bird/initramfs-launcher.pid"', '-DFIRST_APPS="apps"',
-                    '-DFIRST_LAUNCHER="' + f'{at}/bird-launcher"', '-DFIRST_STATE="state"', '-DFIRST_PSP="psp"'], check=True)
+                    '-DBIRD_RUN="run/bird"', '-DFIRST_PID="run/bird/initramfs-launcher.pid"', '-DFIRST_APPS="storage/bird-data/Bird/apps/installed.tsv"',
+                    '-DFIRST_LAUNCHER="' + f'{at}/bird-launcher"', '-DFIRST_STATE="storage/bird-data/Bird/state"', '-DFIRST_PSP="psp"'], check=True)
     os.link(at / "all", at / "bird-launcher")    # the early menu
     return shell
+
+
+def journal(path, played, faults):
+    """What is wrong with the playtime lines, as the readers of them take them (load_journal in playtime.c)."""
+    lines = [line for line in path.read_text().split("\n") if line] if path.exists() else []
+    if not all(re.fullmatch(r"[geq] [0-9a-f]{8} \d+ \d+( .*)?", line) for line in lines):
+        return "a playtime line that Playtime can't read"
+    letters = "".join(line[0] for line in lines).replace("q", "")
+    if "gg" in letters or letters.count("g") > 1 or lines and not played:
+        return "the game is in the playtime journal twice"
+    if played and not faults and letters != "ge":
+        return "the game is not whole in the playtime journal"
+    return None
 
 
 def one(tmp, shell, number, seed):
     pick = random.Random(f"{seed}/{number}")
     home = tmp / f"r{number}"
     for folder in ("run/bird/log", "flash/bird", "storage/bird-data/Bird/log", "storage/bird-data/Bird/state",
-                   "state", "bin"):
+                   "storage/bird-data/Bird/apps", "bin"):
         (home / folder).mkdir(parents=True)
     for path in ("flash/bird/bird-launcher", "flash/bird/bird-pidwait", "flash/bird/run-content.sh", "bin/bird-scope"):
         os.link(tmp / "all", home / path)
@@ -227,6 +241,10 @@ def one(tmp, shell, number, seed):
     for tool in ("usleep", "systemctl"):
         (home / "bin" / tool).chmod(0o755)
     (home / "governor").touch()
+    # The playtime app: whoever starts the game writes a line before it and one after it.
+    played = pick.random() < .5
+    if played:
+        (home / "storage/bird-data/Bird/apps/installed.tsv").write_text("use\tplaytime\tplay-log\n")
     env = dict(PATH=f"{home}/bin:{os.environ['PATH']}", HOME_DIR=str(home), BIRD_CONTENT_CLIENT=f"{home}/bin/bird-scope",
                BIRD_CPU_GOVERNOR_PATH=f"{home}/governor", BIRD_PERFORMANCE_PROGRAM="/bin/true",
                CHOSEN=str(pick.choice((0, 20, 60, 120, 200))), PREPARE=str(pick.choice((0, 5, 40, 400))), LATE=str(pick.choice((0, 500, 1500, 3000, 6000))),
@@ -332,6 +350,8 @@ def one(tmp, shell, number, seed):
         elif now - began > 15:
             why = "no menu came back"
         time.sleep(.003)
+    if why.startswith("ok"):
+        why = journal(home / "storage/bird-data/Bird/state/play-log", played, faults) or why
     text = (home / "out").read_text() + "".join(p.read_text() for p in home.glob("run/bird/*.log"))
     for process in (supervisor, first, early):
         if process:

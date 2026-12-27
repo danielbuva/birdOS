@@ -37,6 +37,7 @@ static void (*script)(int tenth);
 static jmp_buf done;
 static int led_writes, polls, refused;
 static int warnings, spawned;
+static int notices, kiosk_says, no_kiosk;
 /* The clone's child side, and what it did before and at its exec. */
 static int as_child, execs, unblocked;
 static char sent_words[64];
@@ -148,7 +149,15 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         return 0;
     }
     case 198: return 11;
-    case 206: snprintf(sent_words, sizeof(sent_words), "%.*s", (int)a2, (const char *)a1); warnings++; return a2;
+    case 206:
+        if (a2 == 6 && !memcmp((void *)a1, "Notice", 6)) { notices++; return a2; }
+        if (!memcmp((void *)a1, "WARN ", 5)) {
+            if (no_kiosk) return -111;
+            kiosk_says++;
+        } else
+            warnings++;
+        snprintf(sent_words, sizeof(sent_words), "%.*s", (int)a2, (const char *)a1);
+        return a2;
     case 220: spawned++; return as_child ? 0 : 42;
     case 221: execs++; return -2; /* the program is not there */
     case 207:
@@ -193,10 +202,11 @@ static void simulate(const char *label, int native, void (*steps)(int),
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
     warnings = spawned = execs = unblocked = 0;
+    notices = kiosk_says = 0;
 #if BIRD_BATTERY_EMPTY
     battery_empty = (struct battery_empty){0};
 #endif
-    low_state = 0;
+    low_state = low_said = green_off = red_off = 0;
     left = (struct bird_left){.percent = -1};
     left_shown = -2;
     restore_owed = 1;
@@ -337,6 +347,42 @@ static void charging(int t) {
     if (t == 600) { assert(red()); put(BATTERY_CAPACITY, "60\n"); }
     if (t == 900) { assert(green()); finish(); }
 }
+/* POWER LIGHT off: no green. The red one has its own row. */
+static void dark(void) { unplugged(); put(POWER_LIGHT_PATH, "off\n"); }
+static void green_turned_off(int t) {
+    if (t == 2) { assert(red()); put(BATTERY_CAPACITY, "60\n"); }
+    if (t == 420) { assert(is(RED_LED, "0") && is(GREEN_LED, "0")); put(LOW_LIGHT_PATH, "off\n"); put(BATTERY_CAPACITY, "30\n"); }
+    if (t == 840) { assert(is(RED_LED, "0") && is(GREEN_LED, "0")); drop(POWER_LIGHT_PATH); }
+    if (t == 1260) { assert(green()); finish(); }
+}
+/* BATTERY LIGHT off: green all the way down, and still the message. */
+static void no_red(void) { unplugged(); put(LOW_LIGHT_PATH, "off\n"); }
+static void stays_green_and_says(int t) {
+    if (t == 2) { assert(green()); assert(notices == 1); assert(!warnings); }
+    if (t == 1000) { assert(green() && notices == 1 && is("/run/bird/menu-notice", "warning 5000 battery-low")); finish(); }
+}
+/* Once until the cable comes, to whoever has the screen, never while asleep. */
+static void in_retroarch(void) { unplugged(); put(OSD_TARGET, "retroarch\n"); put(BATTERY_CAPACITY, "36\n"); }
+static void said_once(int t) {
+    if (t == 2) { assert(!warnings && !notices); put(BATTERY_CAPACITY, "35\n"); }
+    if (t == 420) { assert(warnings == 1 && !notices && !strcmp(sent_words, "SHOW_MSG Battery low. Plug in.\n")); }
+    if (t == 1260) { assert(warnings == 1); put(ONLINE, "1\n"); put(STATUS, "Charging\n"); event("axp20x-usb", "1"); }
+    if (t == 1300) { assert(warnings == 1); put(ONLINE, "0\n"); put(STATUS, "Discharging\n"); event("axp20x-usb", "0"); }
+    if (t == 1400) { assert(warnings == 2); finish(); }
+}
+/* A warning about saves that waits for the menu is not replaced. */
+static void save_waits(void) { unplugged(); put("/run/bird/menu-notice", "warning 10000 saves-may-be-lost\n"); }
+static void waits_its_turn(int t) {
+    if (t == 420) {
+        assert(!notices && is("/run/bird/menu-notice", "warning 10000 saves-may-be-lost"));
+        drop("/run/bird/menu-notice"); /* the menu has shown it */
+    }
+    if (t == 1260) { assert(notices == 1 && is("/run/bird/menu-notice", "warning 5000 battery-low")); finish(); }
+}
+static void on_kiosk(void) { unplugged(); no_kiosk = 0; put(OSD_TARGET, "kiosk\n"); }
+static void said_on_kiosk(int t) { if (t == 5) { assert(kiosk_says == 1 && !notices && !warnings); finish(); } }
+static void kiosk_gone(void) { on_kiosk(); no_kiosk = 1; }
+static void said_in_menu(int t) { if (t == 5) { assert(!kiosk_says && notices == 1); no_kiosk = 0; finish(); } }
 /* Standby keeps them dark and puts back what it found. */
 static void asleep(int t) {
     if (t == 2) { sleep_worker(1); led_writes = 0; put(BATTERY_CAPACITY, "60\n"); }
@@ -516,6 +562,12 @@ int main(int argc, char **argv) {
         {"red below the default", 1, awake, unplugged},
         {"crossing the level", 1, crossing, healthy},
         {"the menu's level", 1, stays_green, chosen},
+        {"the power light turned off", 1, green_turned_off, dark},
+        {"the low battery light turned off", 1, stays_green_and_says, no_red},
+        {"low is said once until the cable", 1, said_once, in_retroarch},
+        {"low waits behind a warning about saves", 1, waits_its_turn, save_waits},
+        {"low is said on the kiosk", 1, said_on_kiosk, on_kiosk},
+        {"no kiosk: the menu says it", 1, said_in_menu, kiosk_gone},
         {"an odd level file", 1, stays_red, odd},
         {"charging while red", 1, charging, unplugged},
         {"standby", 1, asleep, unplugged},

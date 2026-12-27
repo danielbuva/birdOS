@@ -1,12 +1,16 @@
 # Instruction counts for six console cores
 
-**Sixteen of the 19 changes are on in the system recipe**, after [times on a
-handheld](#on-a-handheld). `snes9x-half`, `pce-wave` and `mgba-wram` are off.
+**Eighteen of the 19 changes are on in the system recipe**, after [times on a
+handheld](#on-a-handheld). `mgba-wram` brought nothing there and is gone. Build 25 has
+the first sixteen, `snes9x-half` and `pce-wave` came after it.
 Everything below that section was counted in [the AArch64 lab](README.md)
 before those times. With all switches on, the largest count
 fell on each of 41 programs. A count says how many instructions ran. It cannot tell
 which frame took the most time, how long the panel waited or how much
 power the handheld used.
+
+Nine more GBA switches came later and are [on too](#nine-more-for-the-game-boy-advance).
+Their counts are on [their own page](GBA.md), and the totals here do not include them.
 
 The branch started at `c6799c7a67c4fc2dd1fe051b26390835dd5e9223` and
 merged `683446854cae27700798492e2268676f0c636852` in `e383d993a`.
@@ -55,24 +59,62 @@ half a percent are noise.
 | `snes9x-voices` | -5.6, -1.4 | on |
 | `snes9x-palette` | -2.7, +0.3 | on |
 | `snes9x-backdrop` | -0.3, -2.3 | on |
-| `snes9x-half` | -0.4, +1.2 | off |
+| `snes9x-half` | -0.4, +1.2, see below | on |
 | `genesis-planes` | -4.2, -4.0, -3.2 | on |
 | `genesis-envelopes` | -2.3, -0.3, -1.8 | on |
 | `pce-io` | -0.5, -0.8, -11.9, -0.3 | on |
 | `pce-ram` | -11.3, -0.2, -1.6, -0.4 | on |
 | `pce-rows` | -4.2, -0.8, -0.2, -0.8 | on |
-| `pce-wave` | -0.4, +0.4, +0.1, +0.6 | off |
+| `pce-wave` | -0.4, +0.4, +0.1, +0.6, see below | on |
 | `mgba-thumb` | -7.2, -0.4, -0.4, -1.5 | on |
 | `mgba-arm` | +0.7, -3.0, -4.7, -8.2 | on |
 | `mgba-stall` | -4.2, -0.1, +0.2, -1.7 | on |
 | `mgba-objects` | -0.2, -3.5, -0.4, -0.3 | on |
 | `mgba-region` | -0.3, -0.6, -4.8, -1.0 | on |
-| `mgba-wram` | -0.4, -0.3, -0.4, +0.2 | off |
+| `mgba-wram` | -0.4, -0.3, -0.4, +0.2, see below | removed |
 
-The three that are off showed nothing on these programs. In the lab they help a kind of
-program that was not among them, so they are timed again on such ones. The time
-of a whole game under RetroArch, with its picture and sound, was not measured.
-Neither was the battery.
+Three showed nothing on these programs. In the lab they help a kind of program that
+was not among them, so they ran again on our own test programs of that kind, the same
+day and in the same way, 12 comparisons without a difference:
+
+| Switch | Percent |
+| --- | --- |
+| `snes9x-half` | `add.sfc` -24.0, `math.sfc` -24.1, `second.sfc` +0.2, `Frame.sfc` -0.2 |
+| `pce-wave` | `modulation.pce` -11.0, `noise.pce` -10.9, `layers.pce` -0.3, `Frame.pce` -0.3 |
+| `mgba-wram` | `switch.gba` +2.4, `waits.gba` +0.1, `work.gba` -0.9, `Frame.gba` -0.8 |
+
+### Nine more for the Game Boy Advance
+
+2026-12-27, B with build 24, the emulator of build 25 without and with the
+[nine switches of GBA.md](GBA.md#the-nine-switches), measured the same way. Percent
+of processor time a picture, all nine on. Every picture, sound sample, saved position
+and the console's memory were the same.
+
+| | Percent |
+| --- | --- |
+| Three real games, A, B and C | -10.7, -28.6, -17.6 |
+| `Frame`, `game`, `switch`, `tiles`, `waits`, `work` | -26.6, -11.7, -12.9, -17.0, -9.1, -8.9 |
+
+The slowest picture of game A went from 10.7 to 8.6 ms.
+
+Then all nine against all nine **without** one group. A plus is what a picture costs more
+without it, so what the group is worth where it stands. Three rounds, 110 runs, all the same
+bit for bit.
+
+| Left out | Game A | Game B | Game C | Mean of the six programs | Range of the six |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `mgba-jump`, `mgba-change` | +1.9 | +21.1 | +7.7 | +2.6 | -3.6 to +11.4 |
+| `mgba-arm-hold`, `mgba-arm-ram` | +1.7 | +17.6 | +7.8 | +2.5 | -1.3 to +7.9 |
+| `mgba-flags` | +0.5 | +9.2 | +2.4 | +2.1 | +0.4 to +4.3 |
+| `mgba-blocks` | +2.7 | -0.1 | +1.5 | +0.9 | -1.3 to +3.9 |
+| `mgba-multiply` | +0.4 | -2.3 | -1.0 | +2.8 | -0.2 to +8.5 |
+
+`mgba-multiply` is the closest call: it helps programs that multiply in a tight loop and
+brings nothing in these three games: the slowest picture is 2% shorter in C and 1% longer in A.
+It stays for the games that do multiply. The two Thumb switches were timed alone only, on top of the older ones: +0.1 to -12.4%.
+
+The time of a whole game under RetroArch, with its picture and sound, was not
+measured. Neither was the battery.
 
 ## Which changes to time first
 
@@ -99,7 +141,7 @@ games. Peaks can move. Savings from separate switches need not add up.
 | 12 | [`pce-ram`](../../system/pce-ram.patch) `b9712ee1e` | Read and write the four work RAM mirrors directly. | 183,335 / 183,541 | `banks.pce` | 191,115 / 191,333 |
 | 13 | [`pce-rows`](../../system/pce-rows.patch) `4d92b7e20` | Limit the sprite search to entries that can reach each group of 16 lines. | 115,171 / 115,296 | `layers.pce` | 105,209 / 141,326 |
 | 14 | [`genesis-planes`](../../system/genesis-planes.patch) `3b7dc2c0f` | Select 16 background pixels without large priority lookups. | 189,457 / 20,220 | `layers.md` | 163,552 / 137,430 |
-| 15 | [`mgba-wram`](../../system/mgba-wram.patch) `130a7d77d` | Use fixed waits for timed word accesses to internal RAM. | 104,894 / 105,067 | `work.gba` | 51,547 / 51,645 |
+| 15 | `mgba-wram` `130a7d77d` | Use fixed waits for timed word accesses to internal RAM. | 104,894 / 105,067 | `work.gba` | 51,547 / 51,645 |
 | 16 | [`mgba-region`](../../system/mgba-region.patch) `5675a4b5e` | Group tests for jumps in the same region. | 69,309 / 69,364 | `waits.gba` | 7,974 / 14,424 |
 | 17 | [`genesis-envelopes`](../../system/genesis-envelopes.patch) `7bfa97f18` | Check once per batch for special FM envelopes. | 57,322 / 57,470 | `envelopes.md` | 14,146 / 57,470 |
 | 18 | [`gambatte-palette`](../../system/gambatte-palette.patch) `322136dd9` | Look up eight colors together in a four-color palette. | 42,176 / 42,112 | `cgb-acid2.gbc` | 44,290 / 44,462 |

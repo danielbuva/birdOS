@@ -15,6 +15,7 @@ release page, and the start picture behind the menu (`firmware/assets/`, for the
   lids, no face patch. From the front the beak is a plain oval that opens as an O.
 - **In three dimensions** it stands only in the welcome of a new card: big blocks, large hard pixels, drawn live by
   [quail3d.h](../apps/welcome/quail3d.h) (the owner picked the blockiest of three, 2026-12-25).
+- **As pixel art**, in whole scenes, it stands in the two [menu backgrounds](menu-backgrounds/README.md), in no build yet.
 - The outline is even and dark. On dark grounds the quail gets a pale edge around it.
 
 ```sh
@@ -30,7 +31,7 @@ heavier line and larger eyes. The start picture leaves the area of the menu free
 
 `brand_set.py` also writes the release page's `site/logo.svg`, which follows a light or a dark page by itself, and
 `site/icon.svg`. Where the PNGs in use come from: `site/social.png` is `svg/social.svg`, `firmware/assets/bird-launcher-backdrop.png`
-is `svg/start-picture.svg` at its own size as plain RGB. A new start picture needs its checksum in the files that
+is a copy of [menu-backgrounds/the-huddle.png](menu-backgrounds/README.md). The picture before it, `svg/start-picture.svg`, is kept beside it. A new start picture needs its checksum in the files that
 `git grep` finds for the old one.
 
 Owed before the first release ([M18](../docs/ALPHA.md)): a look at the EU and WIPO trademark registers (the US one is done for birdOS), the name Tangi in all three registers and on the web, and a reverse-image search by eye (a text search found

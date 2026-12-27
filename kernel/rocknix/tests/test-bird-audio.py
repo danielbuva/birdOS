@@ -33,7 +33,7 @@ for key in ("req", "frag", "quantum"):
     assert re.search(rf"pulse\.min\.{key}\s*=\s*128/48000", conf), key
 # The fixes no release has, and the smaller tables, must reach the build and its fingerprint.
 compose = (SYSTEM / "compose.sh").read_text()
-for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pulse-thread.patch"):
+for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pipewire-no-bus.patch", "pulse-thread.patch"):
     assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
 # Both ends of a Pulse program's sound run at one priority (docs/SCHEDULING.md#sound-under-load).
 ends = [re.findall(p, (SYSTEM / name).read_text()) for name, p in (
@@ -85,6 +85,12 @@ assert 'spa_streq(card->name, BIRD_CODEC_CARD)' in (SYSTEM / "bird-audio.c").rea
 console = (SYSTEM / "console.sh").read_text()
 assert "/recipe/bird-audio.c" in console and "/recipe/bird-pipewire.conf" in console
 assert "usr/share/pipewire/bird.conf" in console
+# No sound program loads D-Bus, GLib or libsystemd at a game's start (docs/AUDIO_SESSION.md).
+assert "support.dbus     = false" in conf and "support.dbus     = false/' usr/share/pipewire/client.conf" in console
+recipe = (SYSTEM / "buildroot.patch").read_text()
+for line in ("-Dgsettings=disabled", "--disable-systemd", "PULSEAUDIO_CONF_OPTS += -Dsystemd=disabled",
+             "PULSEAUDIO_CONF_OPTS += -Ddbus=disabled", "SEATD_CONF_OPTS += -Dlibseat-logind=disabled"):
+    assert re.search(rf"^\+\s*{re.escape(line)}", recipe, re.M), line
 
 # One audio process. bird-init starts the daemon with this config beside the
 # job that powers the codec up, and calls it ready at the Pulse socket. The
@@ -95,6 +101,8 @@ assert len(services) == table.count('{ .name = "'), sorted(services)
 pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
 assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
+# It ends with 0 on a stray TERM, and nothing else would bring the sound back.
+assert ".restart = ALWAYS, .restart_ms = 1000" in pipewire, pipewire
 command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
 assert re.search(r"/dev/null & h=\$!; \}; export BIRD_CODEC_JOB=\$h; .*exec /usr/bin/pipewire", command), command
 assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()

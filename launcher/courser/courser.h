@@ -226,6 +226,10 @@ static int cr_width(const struct cr_font *font, const char *text) {
     return width;
 }
 
+/* While a wrapped note is being drawn, keep the previous line's possible
+ * bottom and any extra spacing. Other words keep their original positions. */
+static int cr_note_bottom, cr_note_shift;
+
 /* One line of letters, its middle at y, no wider than limit. Returns its end. */
 static int cr_text(const struct cr_font *font, int x, int y, const char *text, u32 tone,
                    int limit) {
@@ -241,7 +245,10 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
         int cut = width > (int)fits * 6 * font->old_scale;
         if (cut) width = (int)fits * 6 * font->old_scale;
         if (width > CW) width = CW;
-        for (u32 i = 0U; i < CW * CLINE; i++) cr_line_of_text[i] = 0U;
+        /* Only the part of the scratch picture read below needs clearing. */
+        for (int row = 0; row < height; row++)
+            for (int column = 0; column < width; column++)
+                cr_line_of_text[row * CW + column] = 0U;
         fb = (volatile u8 *)cr_line_of_text;
         if (cut && fits >= 3U) {
             u32 prefix = fits - 3U;
@@ -252,6 +259,29 @@ static int cr_text(const struct cr_font *font, int x, int y, const char *text, u
                       "...", font->old_scale, 1U);
         } else draw_text_limited(0, 3 * font->old_scale, text, font->old_scale, 1U, fits);
         fb = display;
+        if (cr_note_bottom > y - 13 * font->old_scale / 2) {
+            /* A 24-pixel wide glyph can meet its preceding line at 20-pixel
+             * spacing. Keep the spacing unless actual solid ink intersects. */
+            int start = y - 13 * font->old_scale / 2;
+            int extra = 0;
+            for (; extra < 4; extra += 2) {
+                int overlap = 0;
+                for (int row = 0; row < height && start + row + extra < cr_note_bottom; row++) {
+                    int at = start + row + extra;
+                    if (at < 0 || at >= cr_h) continue;
+                    for (int column = 0; column < width; column++)
+                        if (cr_line_of_text[row * CW + column] &&
+                            cr_to[at * cr_stride + x + column] == tone) {
+                            overlap = 1;
+                            break;
+                        }
+                    if (overlap) break;
+                }
+                if (!overlap) break;
+            }
+            y += extra;
+            cr_note_shift += extra;
+        }
         for (int row = 0; row < height; row++)
             for (int column = 0; column < width; column++)
                 if (cr_line_of_text[row * CW + column])
@@ -286,6 +316,8 @@ static void cr_text_middle(const struct cr_font *font, int cx, int y, const char
 static int cr_wrapped(const struct cr_font *font, int x, int y, const char *text, u32 tone,
                       int limit, int lines, int gap) {
     int used = 0;
+    int note = font == &cr_small && gap == 20 && tone == CSOFT;
+    if (note) cr_note_bottom = cr_note_shift = 0;
     while (*text && used < lines) {
         char part[96];
         u32 length = 0U, fit = 0U;
@@ -299,11 +331,13 @@ static int cr_wrapped(const struct cr_font *font, int x, int y, const char *text
         if (fit >= sizeof(part)) fit = sizeof(part) - 1U;
         for (u32 i = 0U; i < fit; i++) part[i] = text[i];
         part[fit] = 0;
-        (void)cr_text(font, x, y + used * gap, part, tone, limit);
+        (void)cr_text(font, x, y + used * gap + cr_note_shift, part, tone, limit);
+        if (note) cr_note_bottom = y + used * gap + cr_note_shift + 15;
         used++;
         text += fit;
         while (*text == ' ') text++;
     }
+    if (note) cr_note_bottom = cr_note_shift = 0;
     return used;
 }
 

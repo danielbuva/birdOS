@@ -31,7 +31,7 @@ VARIABLES = {
     '$([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS)': "",
     '"$sdk/usr/include/spa-0.2"': "/sdk/spa-0.2", '"$sdk/usr/include/pipewire-0.3"': "/sdk/pipewire-0.3",
     '"$sdk/usr/include/dbus-1.0"': "/sdk/dbus-1.0", '"$sdk/usr/lib/dbus-1.0/include"': "/sdk/dbus-arch",
-    '"$early_warm"': "2", '"$map_later"': "0",
+    '"$early_warm"': "2", '"$map_later"': "1",
 }
 # tools/system/alone.sh: what `alone` adds (musl there, glibc's headers here).
 ALONE = "-mcpu=cortex-a53 -std=gnu11 -Wall -Wextra -Werror -Wno-missing-field-initializers " \

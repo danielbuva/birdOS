@@ -47,6 +47,12 @@ grep -qx 'records console-ramoops-0 dmesg-ramoops-0\|records dmesg-ramoops-0 con
 echo "ok - panic kept with both records"
 
 fresh
+printf 'Panic#1 Part1\n<0>bird-hang: core 1 takes no interrupts, running game (77), card at rest\n<0>Kernel panic - not syncing: bird-hang: core 1 hung in a game\n' \
+    >"$root/sys/fs/pstore/dmesg-ramoops-0"
+expect hang
+echo "ok - a restart after a hang says so"
+
+fresh
 printf 'Oops#1 Part1\n<4>Unable to handle kernel NULL pointer dereference\n' \
     >"$root/sys/fs/pstore/dmesg-ramoops-0"
 expect kernel-oops
@@ -94,7 +100,7 @@ done
 console 'nothing'
 expect reset-without-notice
 [ "$(ls "$log/crash" | wc -l | tr -d ' ')" = 8 ]
-[ ! -e "$log/crash/old-1" ] && [ ! -e "$log/crash/old-2" ] && [ -d "$log/crash/old-9" ]
+[ ! -e "$log/crash/old-1" ] && [ ! -e "$log/crash/old-2" ] && [ -d "$log/crash/old-9" ] || false
 [ -d "$log/crash/0123abcd-0000-4000-8000-000000000001-reset-without-notice" ]
 echo "ok - keeps the newest eight"
 
@@ -119,7 +125,7 @@ echo 128 >"$key"
 chmod 0444 "$key"
 touch -d 2020-01-01 "$key"
 "$tmp/crashlog" "$root" 2>"$tmp/err" >/dev/null
-[ ! -s "$tmp/err" ] && [ "$(date -r "$key" +%Y)" = 2020 ]
+[ ! -s "$tmp/err" ] && [ "$(date -r "$key" +%Y)" = 2020 ] || false
 echo "ok - the power key hold is set once"
 
 # The loader's count of unfinished starts: cleared, and nothing beside it.
@@ -340,7 +346,7 @@ for CARD in good full read-only error silent closed 'no map' worn; do
                 [ "$(cat "$REFUSES")" = "$why" ] || { echo "$CARD: the wrong advice" >&2; exit 1; }
                 rm "$NOTICE"
                 "$tmp/badcard" refused
-                [ ! -e "$NOTICE" ] && [ ! -s "$REFUSES" ] ;;    # now it is the card
+                [ ! -e "$NOTICE" ] && [ ! -s "$REFUSES" ] || false ;;    # now it is the card
         esac
     done
 done

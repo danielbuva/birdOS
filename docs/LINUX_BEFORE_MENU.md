@@ -27,12 +27,12 @@ A: use them to compare two variants, not as a forecast.
 | 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
 | 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
 | 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
-| 12 | Four in ten names in `/sys` after the menu. **Written, off** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
+| 12 | Four in ten names in `/sys` after the menu. **On for build 25** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
 | 13 | Files in `/dev` beside the start. **On for build 23** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
 | 14 | No error line for a driver that is only early. **On for build 23** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
-| 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
-| 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
-| 17 | Four longer reads of the power chip in place of 24 short ones. **Written, off** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
+| 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
+| 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
+| 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -218,7 +218,7 @@ Three standbys and wake-ups with the power chip's bus in its new order passed, s
 
 ## What a start does with names
 
-Written on 2026-12-26, on no unit yet. On for build 23, except `files_later`. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
+Written on 2026-12-26, on no unit yet. On for build 23, `files_later` for build 25. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
 which runs the whole of Linux's start on one core and adds up what every instruction costs. Medians of three, milliseconds are estimates (E):
 
 | Kernel | Linux's start | Million instructions |

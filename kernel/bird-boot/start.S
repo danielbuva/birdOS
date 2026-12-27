@@ -10,7 +10,7 @@
 _start:
 #ifdef START_FILE
 /* A build's own part of two. build.sh fills in the checksum. */
-	.long	START_MAGIC, 0, AGREED_VERSION, image_bytes
+	.long	START_MAGIC, 0, START_NEEDS, image_bytes
 	.quad	enter
 	.long	START_FLAGS
 	.fill	9, 4, 0
@@ -79,7 +79,7 @@ swept:
 	/* 1 GiB of devices, then 2 GiB of RAM, mapped where they are. */
 	ldr	x0, =0xff00			/* 0: device nGnRnE, 1: write-back */
 	msr	mair_el2, x0
-	ldr	x0, =0x80813519			/* 39 bits, 4 KiB, write-back walks, 36 bits out */
+	ldr	x0, =0x80813520			/* 32 bits, 4 KiB, write-back walks, 36 bits out */
 	msr	tcr_el2, x0
 	adr	x0, map
 	msr	ttbr0_el2, x0
@@ -122,7 +122,7 @@ second:
 	isb
 	ldr	x0, =0xff00
 	msr	mair_el2, x0
-	ldr	x0, =0x80813519
+	ldr	x0, =0x80813520
 	msr	tcr_el2, x0
 	msr	ttbr0_el2, x2
 	isb

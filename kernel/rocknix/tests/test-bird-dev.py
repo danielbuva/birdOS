@@ -118,7 +118,8 @@ def check_missed(binary, env, root, log):
     soc = "/devices/platform/soc"
     radio, usb, net, light = (f"{soc}/4021000.mmc/mmc_host/mmc2/mmc2:0001/mmc2:0001:1", f"{soc}/5100000.usb/gadget.0",
                               f"{soc}/5100000.usb/gadget.0/net/usb0", f"{soc}/leds/red")
-    for path in radio, net, light:
+    hub = f"{soc}/5101000.usb/usb1"
+    for path in radio, net, light, hub:
         (root / f"sys{path}").mkdir(parents=True)
     add = "udevadm trigger --action=add"
     calls = lambda: [c for c in log.read_text().splitlines()  # noqa: E731
@@ -145,6 +146,10 @@ def check_missed(binary, env, root, log):
             time.sleep(0.3)
             log.write_text("")
             event("add", radio, "sdio")
+            # The USB ports' drivers and their own hubs wait too. A device at one doesn't.
+            event("add", "/bus/platform/drivers/ehci-platform", "drivers")
+            event("add", hub, "usb", "DEVTYPE=usb_device")
+            event("add", f"{hub}/1-0:1.0", "usb", "DEVTYPE=usb_interface")
             time.sleep(0.4)
             assert calls() == [], calls()
             # udevd listens 0.2 s after its start. What comes until then is replayed once,
@@ -156,12 +161,34 @@ def check_missed(binary, env, root, log):
             event("add", "/bus/platform/drivers/x", "drivers")
             event("add", f"{soc}/other", "leds", "SYNTH_UUID=0")
             event("add", light, "leds")
-            both = f"{add} --parent-match=/sys{usb} --parent-match=/sys{light}"
+            both = f"{add} --parent-match=/sys{hub} --parent-match=/sys{usb} --parent-match=/sys{light}"
             assert settle(2) == ["systemctl start systemd-udevd", both], calls()
             # From then on udevd hears everything itself.
             event("add", light, "leds")
             event("add", radio, "sdio")
             assert settle(2) == ["systemctl start systemd-udevd", both], calls()
+    finally:
+        watcher.kill()
+        process_wait(watcher, "killed device watcher exit")
+    # A pad that was plugged in all along, seen before the coldplug: with its hub, once.
+    subprocess.run(["systemctl", "stop", "systemd-udevd"], env=env, check=True)
+    (root / "run/udev/control").unlink()
+    log.write_text("")
+    watcher = subprocess.Popen([binary, "watch"], env=env)
+    try:
+        with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15) as kernel:
+            while not log.read_text():
+                time.sleep(0.02)
+            time.sleep(0.3)
+            log.write_text("")
+            for path in hub, f"{hub}/1-0:1.0", f"{hub}/1-1", f"{hub}/1-1/1-1:1.0":
+                kernel.sendto(f"add@{path}\0ACTION=add\0DEVPATH={path}\0SUBSYSTEM=usb\0".encode(), (0, 1))
+            end = time.monotonic() + 20
+            while len(calls()) < 2:
+                assert time.monotonic() < end, calls()
+                time.sleep(0.02)
+            time.sleep(0.4)
+            assert calls() == ["systemctl start systemd-udevd", f"{add} --parent-match=/sys{hub}"], calls()
     finally:
         watcher.kill()
         process_wait(watcher, "killed device watcher exit")

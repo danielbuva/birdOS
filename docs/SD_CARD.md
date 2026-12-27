@@ -29,6 +29,13 @@ Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind w
   2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
   play order those 0.06 to 0.09 s are the most there is to win from the card.
 
+**Another card, C's Kioxia** (same program, build 25, 2026-12-27, two runs): 333, 1,219, 3,156 and 5,870 µs in a row, 425, 1,225, 3,185 and 5,897
+elsewhere. Its first byte comes sooner, after 0.13 and 0.22 ms. But it pauses once in every read of 16 KB and more, for about 0.24 ms in a row and
+0.16 elsewhere. So it is quicker at 4 KB and slower at 16, and from 64 KB on the two are within 3%.
+
+**B's card, "SDU1"** (in A, build 24, same day, two runs): 376, 868, 2,921 and 5,664 µs in a row, 478, 987, 3,033 and 5,761 elsewhere. First byte after
+0.15 to 0.18 and 0.27 ms, no pauses. From 16 KB on it is the quickest of the three. It wakes slowest from off.
+
 The guest results below assumed 0.15 and 0.5 ms for a request. The real ones are 0.22 to 0.27 and 0.38 to 0.43 ms: an emulated card charges too
 little for reads in a row and too much for the others.
 
@@ -85,9 +92,13 @@ Reads of 1 MiB do not change.
 
 The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 [measured in the loader](../kernel/uboot-fast/README.md). Faster modes need
-1.8 V signalling. The board tree has no switchable supply for it: `vcc-pf`
-(the card's pins) is `cldo3`, the same 3.3 V rail that powers the card and
-pin banks H and I. No driver or device tree option changes that. What is
+1.8 V signalling. **The chip could give it** (read, never tried): the H616 manual
+says this card controller makes 1.8 V from 3.3 V by itself, and the vendor's
+kernel switches it with bit 0 of `0x0300b350`. The vendor's device tree forbids it
+for this slot, and so do we. A card leaves the 1.8 V mode only when its power
+goes, and its rail, `cldo3`, also feeds most other pins and stays on in every
+restart. After a hang the boot ROM would meet such a card at 3.3 V, and nobody
+knows that it can read it. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
 ## Folders on the data partition
@@ -153,8 +164,8 @@ folder no longer hides the whole folder, only what comes behind it.
 
 ### The map of free space
 
-**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
-ran well and gained less than the spread. It waits for a measurement on a large card. exFAT keeps one bit for
+**Found on 2026-12-27, on for build 25 (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
+ran well and gained less than the spread. Its gain on a large card is an estimate until one is measured. exFAT keeps one bit for
 each cluster of the card, used or free. Linux reads all of it when the card is opened, and the start waits. So the start grows with the card, though nothing has to know
 what is free before something is stored:
 

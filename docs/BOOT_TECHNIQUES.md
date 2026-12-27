@@ -111,7 +111,7 @@ Unpacking takes 1.5 times zstd's instructions and six times its wrong branch gue
 The pieces have to be equal **packed**, not unpacked: with uneven ones a PC waited 26 ms after the read, with equal ones 0.7. Brotli's built-in word list
 (123 KB) isn't needed, so the loader stays small.
 
-**On A (M),** [unpack-race.c](../tools/a53/unpack-race.c) with the bytes arriving at the card's speed, ms:
+**On A (M),** a [first form of race.c](../tools/a53/unpack-race/race.c) with the bytes arriving at the card's speed, ms:
 
 | | From the first byte to a whole kernel | of that after the last byte |
 | --- | ---: | ---: |
@@ -158,6 +158,38 @@ These sums, and the table above, leave out the 15 to 20 ms between the hand-over
 own code tables won another 0.3%, ten minutes of trying its other 14 settings 0.2%. Not taken either, all on one half of the code:
 a list of common instructions with 16-bit numbers in their place (1.0% less, new loader code), call targets by number (0), the bytes or fields of an instruction
 in seven other orders (all larger). LZMA would be 6% smaller, but has to decode bit by bit.
+
+### More than two parts
+
+2026-12-27. A card at 1.8 V would send 48 or 71 MB/s instead of 23.8, faster than two cores unpack Brotli. Do four parts on four cores pay for a new format?
+Timed on B (M, build 24, 1,416 MHz, medians of 18, 204 of 204 rows the right Image) with [race.c](../tools/a53/unpack-race/race.c): the bytes arrive by the clock, no card, no loader.
+From the first byte to the last word of the Image, ms. "Fast loops" are those of our Linux ([zstd-registers.patch](../tools/system/zstd-registers.patch)), which the loader's zstd doesn't have yet.
+
+| Build 26's kernel, 10.6 MB | Bytes | 24 MB/s | 48 MB/s | 71 MB/s |
+| --- | ---: | ---: | ---: | ---: |
+| **Two Brotli halves, as today** | 3,443,077 | **147** | 107 | 107 |
+| Four Brotli parts | 3,496,297 | 148 | 76 to 78 | 59 |
+| Two zstd halves | 3,786,449 | 160 | 89 | 84 |
+| Two zstd halves, fast loops | 3,786,449 | 159 | 83 | 72 |
+| Four zstd parts, fast loops | 3,842,539 | 161 | 82 | 58 |
+
+| The [split's](KERNEL_SPLIT.md) smaller front | Bytes | 24 MB/s | 48 MB/s | 71 MB/s |
+| --- | ---: | ---: | ---: | ---: |
+| Two Brotli halves | 1,494,147 | 69 | 58 | 58 |
+| Four Brotli parts | 1,517,386 | 70 | 43 | 35 to 37 |
+| One zstd piece, fast loops, one core | 1,611,208 | 72 | 53 | 52 |
+| Two zstd halves | 1,631,640 | 70 | 44 | 41 |
+| **Two zstd halves, fast loops** | 1,631,640 | **70** | **40** | **35** |
+| Four zstd parts, fast loops | 1,653,464 | 69 | 38 | 30 |
+
+- **No four-part format.** In front of the split two zstd halves do what four Brotli parts would, without a third and a fourth core to switch on, hand over and take back.
+  Only for a whole kernel from a faster card would four parts win, 7 to 14 ms, and the split is the better way there.
+- **For the split two zstd halves are the better file.** At today's speed they cost less than 1 ms, on a faster card they win 18 to 22. bird-boot's halves know only Brotli so far.
+- **For today's whole kernel Brotli stays:** 12 ms sooner than zstd at 24 MB/s.
+- **Four cores share the cache and the memory:** each needs 16% more cycles than alone, two need 8% more. A count of each part by itself misses that.
+- The front's second Brotli half ends 7 ms after the last byte: its Image is four times as large as the first half's, most of it the zeros where the late code goes. The cut only looks at packed bytes.
+
+Codex wrote a four-part program with its own format, tests and fuzzing. It works and stays on the branch `codex/four-part-unpack`.
 
 ### The power chip
 
@@ -236,7 +268,7 @@ range flushes, hardware access flags, SVE, SME, memory tags. Today every functio
 | Read ahead what the last start read | Done | [SD_CARD](SD_CARD.md) |
 | One packed file, two lines after the menu | Written, waits for A | [BIRD_PACK](BIRD_PACK.md), [APPS_READY_PATH](APPS_READY_PATH.md) |
 | Menu or background before Linux | No | [MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md) |
-| 1.8 V card modes | The board can't | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
+| 1.8 V card modes | The chip could, but after a hang the boot ROM may not be able to read the card | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
 | No early archive | Loses the menu that works without a card | [BOOT_STAGES](BOOT_STAGES.md) |
 | systemd, udev and SELinux tuning, service order | We have none of them on this path | [SUPERVISOR](SUPERVISOR.md) |
 

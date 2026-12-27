@@ -1,0 +1,106 @@
+Move a GBA block to or from work RAM one listed register at a time.
+
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -1760,7 +1760,61 @@ void GBAPatch8(struct ARMCore* cpu, uint32_t address, int8_t value, int8_t* old)
+ 		} \
+ 	}
+ 
++// Registers to and from work RAM: one step for each register in the list, not for each of the
++// sixteen that could be. An empty list and a block over the end of a mirror go the long way.
++static uint32_t* _blockInWorkRAM(struct GBAMemory* memory, uint32_t first, unsigned count, int* wait) {
++	unsigned region = first >> BASE_OFFSET;
++	uint32_t* block;
++	if (region == GBA_REGION_IWRAM) {
++		uint32_t offset = first & (GBA_SIZE_IWRAM - 4);
++		if (offset + count * 4 > GBA_SIZE_IWRAM) {
++			return NULL;
++		}
++		block = &memory->iwram[offset >> 2];
++	} else if (region == GBA_REGION_EWRAM) {
++		uint32_t offset = first & (GBA_SIZE_EWRAM - 4);
++		if (offset + count * 4 > GBA_SIZE_EWRAM) {
++			return NULL;
++		}
++		block = &memory->wram[offset >> 2];
++	} else {
++		return NULL;
++	}
++	*wait = memory->waitstatesSeq32[region] - memory->waitstatesNonseq32[region];
++	*wait += count * (1 + (region == GBA_REGION_EWRAM ? memory->waitstatesSeq32[region] : 0));
++	return block;
++}
++
++static ATTRIBUTE_NOINLINE uint32_t _loadBlock(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter);
+ uint32_t GBALoadMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter) {
++	unsigned count = popcount32(mask);
++	uint32_t first = address;
++	uint32_t after = address + count * 4;
++	if (direction & LSM_D) {
++		after = address - count * 4;
++		first = after + 4;
++	}
++	if (direction & LSM_B) {
++		first += direction & LSM_D ? -4 : 4;
++	}
++	int wait;
++	const uint32_t* block = _blockInWorkRAM(&((struct GBA*) cpu->master)->memory, first, count, &wait);
++	if (UNLIKELY(!block || !mask || !cycleCounter)) {
++		return _loadBlock(cpu, address, mask, direction, cycleCounter);
++	}
++	unsigned left = mask;
++	do {
++		uint32_t value;
++		LOAD_32(value, 0, block);
++		cpu->gprs[__builtin_ctz(left)] = value;
++		++block;
++		left &= left - 1;
++	} while (left);
++	*cycleCounter += _memoryStall(cpu, wait + 1);
++	return after;
++}
++
++static ATTRIBUTE_NOINLINE uint32_t _loadBlock(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter) {
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	uint32_t value;
+@@ -1881,7 +1935,39 @@ uint32_t GBALoadMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum L
+ 		} \
+ 	}
+ 
++static ATTRIBUTE_NOINLINE uint32_t _storeBlock(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter);
+ uint32_t GBAStoreMultiple(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter) {
++	unsigned count = popcount32(mask);
++	uint32_t first = address;
++	uint32_t after = address + count * 4;
++	if (direction & LSM_D) {
++		after = address - count * 4;
++		first = after + 4;
++	}
++	if (direction & LSM_B) {
++		first += direction & LSM_D ? -4 : 4;
++	}
++	int wait;
++	uint32_t* block = _blockInWorkRAM(&((struct GBA*) cpu->master)->memory, first, count, &wait);
++	if (UNLIKELY(!block || !mask || !cycleCounter)) {
++		return _storeBlock(cpu, address, mask, direction, cycleCounter);
++	}
++	unsigned left = mask & ~(1 << ARM_PC);
++	while (left) {
++		uint32_t value = cpu->gprs[__builtin_ctz(left)];
++		STORE_32(value, 0, block);
++		++block;
++		left &= left - 1;
++	}
++	if (UNLIKELY(mask & (1 << ARM_PC))) {
++		uint32_t value = cpu->gprs[ARM_PC] + WORD_SIZE_ARM;
++		STORE_32(value, 0, block);
++	}
++	*cycleCounter += _memoryStall(cpu, wait);
++	return after;
++}
++
++static ATTRIBUTE_NOINLINE uint32_t _storeBlock(struct ARMCore* cpu, uint32_t address, int mask, enum LSMDirection direction, int* cycleCounter) {
+ 	struct GBA* gba = (struct GBA*) cpu->master;
+ 	struct GBAMemory* memory = &gba->memory;
+ 	uint32_t value;

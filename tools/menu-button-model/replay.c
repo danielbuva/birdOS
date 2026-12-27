@@ -13,6 +13,7 @@
 #undef timespec
 
 static const char *asked;       /* the last request, as the model names it */
+static const char *told;        /* the word about the menu that is drawn ahead. The request has to come after it */
 static int trial, recording, retro, writing, choosers;
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4, long a5) {
@@ -41,7 +42,14 @@ static void tell_player(const struct player *player, const char *text, const cha
         {"BIRD_MENU game", "Menu"}, {"MENU\n", "Menu"}, {"BIRD_MENU guide", "Guide"}, {"GUIDE\n", "Guide"},
         {"BIRD_ZOOM in", "ZoomIn"}, {"BIRD_ZOOM out", "ZoomOut"}, {"BIRD_ZOOM up", "PanUp"},
         {"BIRD_ZOOM down", "PanDown"}, {"BIRD_ZOOM left", "PanLeft"}, {"BIRD_ZOOM right", "PanRight"}};
-    (void)player;
+    static const struct { const char *text, *name; } early[] = {{"BIRD_MENU ready", "Ready"}, {"BIRD_MENU no", "No"}, {"now", "Now"}};
+    size_t size = (size_t)(end - text);
+    for (unsigned i = 0; i < sizeof(early) / sizeof(early[0]); i++)
+        if (strlen(early[i].text) == size && !memcmp(text, early[i].text, size)) {
+            int thread = player->family == AF_UNIX && !memcmp(player->address + 3, MENU_NOW_SOCKET, sizeof(MENU_NOW_SOCKET) - 1);
+            told = strcmp(told, "None") ? "Twice" : strcmp(asked, "None") ? "Late" : thread != (i == 2) ? "Astray" : early[i].name;
+            return;
+        }
     for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); i++)
         if (strlen(words[i].text) == (size_t)(end - text) && !strncmp(text, words[i].text, (size_t)(end - text)))
             asked = words[i].name;
@@ -81,6 +89,7 @@ int main(int argc, char **argv) {
             event.value = !held[k];
             held[k] = !held[k];
             asked = "None";
+            told = "None";
             choosers = 0;
             if (k == 3 || k == 4) handle_volume(&event, &state);
             else handle_gamepad(&event, &state);
@@ -91,8 +100,9 @@ int main(int argc, char **argv) {
             if (!strcmp(asked, "None") && k == 2 && event.value && state.menu_held && retro) asked = "QuitHotkey";
             printf("    assert s.request == .%s && s.writing == %s && s.latched == %s\n", asked, writing ? "true" : "false",
                    state.switch_latched ? "true" : "false");
+            printf("    assert s.told == .%s && (s.press == .Prepared) == %s\n", told, state.menu_ready ? "true" : "false");
             printf("    assert (s.latched && !was.latched) == %s\n", choosers ? "true" : "false");
-            printf("    assert s.exit_sent == %s && s.recovery_sent == %s && (s.press == .Alone) == %s\n",
+            printf("    assert s.exit_sent == %s && s.recovery_sent == %s && (s.press == .Alone || s.press == .Prepared) == %s\n",
                    state.exit_latched ? "true" : "false", state.emergency_latched ? "true" : "false",
                    state.menu_alone ? "true" : "false");
         }

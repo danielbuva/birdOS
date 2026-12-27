@@ -32,6 +32,8 @@ int main(int argc, char **argv)
 END
 clang -I"$ROOT" -o "$TMP/look" "$TMP/look.c"
 "$TMP/look" "$TMP/theme/look"
+clang -std=gnu11 -O2 -w -o "$TMP/peek" "$ROOT/launcher/condor/peek-test.c"
+"$TMP/peek"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" condor "$TMP/out" >"$TMP/log"
 grep -q 'frame .* 18-quit' "$TMP/log"

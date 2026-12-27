@@ -95,7 +95,7 @@ grep -q '^cp -f ' "$BUSYBOX_EVENTS"
 run_policy
 [ ! -s "$EVENTS" ]
 [ "$(grep -c '^cmp -s ' "$BUSYBOX_EVENTS")" -eq 1 ]
-! grep -Eq '^(cp|chmod|mv|rm) ' "$BUSYBOX_EVENTS"
+! grep -Eq '^(cp|chmod|mv|rm) ' "$BUSYBOX_EVENTS" || false
 
 BIRD_SUSPEND_TEST_STATUS=37
 export BIRD_SUSPEND_TEST_STATUS

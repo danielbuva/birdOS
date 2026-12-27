@@ -414,14 +414,14 @@ diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
 # Exercise the exact generated handoff.
 (
 cd "$PAYLOAD"
-! grep -q '/proc/mounts | grep\|^for i in ' "$PAYLOAD/init"
+! grep -q '/proc/mounts | grep\|^for i in ' "$PAYLOAD/init" || false
 sed -n '/^BACKUP_FILE=/,$p' "$PAYLOAD/init" |
     sed -e '/^exec .* switch_root /d' -e '/bird-handoff mark=switch-root/d' \
         -e 's|/sysroot/|sysroot/|g' >tail.sh
 mkdir -p sysroot/storage sysroot/dev
 touch sysroot/dev/init.log sysroot/storage/init.log
 [ -z "$(sh tail.sh)" ]
-[ ! -e sysroot/dev/init.log ] && [ ! -e sysroot/storage/init.log ]
+[ ! -e sysroot/dev/init.log ] && [ ! -e sysroot/storage/init.log ] || false
 first=sysroot/storage/.restore/20261211123456.tar
 mkdir sysroot/storage/.restore
 touch "$first" sysroot/storage/.restore/20261211123457.tar

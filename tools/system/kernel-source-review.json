@@ -1,4 +1,17 @@
 {
+  "boot/brotli.tgz": {
+    "evidence": [
+      "kernel/bird-boot/build.sh: the decoder in START, which unpacks the kernel's two halves",
+      "kernel/bird-boot/pair.py: encoder and decoder, run once in the build",
+      "boot/brotli.tgz:LICENSE, sha256:3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    ],
+    "license": "MIT",
+    "patches": [
+      "kernel/bird-boot/brotli.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff"
+  },
   "boot/linux.tar.xz": {
     "evidence": [
       "tools/system/kernel.sh: pinned archive, patch order, generated configuration and both DTBs",
@@ -72,17 +85,21 @@
       "tools/system/h700-pwm-lock.patch",
       "tools/system/sunxi-pin-ready.patch",
       "tools/system/panfrost-gone-buffer.patch",
+      "tools/system/hang-guard.patch",
+      "tools/system/cpu-first-volts.patch",
       "tools/system/h700-uart.patch",
       "tools/system/uart-number.patch",
       "tools/system/module-place.patch",
       "tools/system/bluetooth-index-list.patch",
       "tools/system/rtw88-sdio-tx-padding.patch",
+      "tools/system/dma-pool-flag.patch",
       "tools/system/axp717-reason.patch",
       "tools/system/axp717-power-key.patch",
       "tools/system/small-tables.patch",
       "tools/system/rodata-blocks.patch",
       "tools/system/h700-retime.patch",
       "tools/system/h700-panel-id.patch",
+      "tools/system/h700-plane-address.patch",
       "tools/system/h700-panel-light.patch (conditional panel_light=1, currently disabled)",
       "tools/system/h700-tv.patch (conditional tv_out=1, currently disabled; its audio hub driver is from github.com/baf93/nuubOS at 7be237d, GPL-2.0-or-later)",
       "kernel/rocknix/trim/exfat-dir-plug.patch",
@@ -104,7 +121,8 @@
       "tools/system/crashlog.dtso",
       "tools/system/vdd-dram.dtso",
       "tools/system/uart1-pull.dtso",
-      "tools/system/cpu-cooling.dtso"
+      "tools/system/cpu-cooling.dtso",
+      "tools/system/cpu-volts.dtso"
     ],
     "restriction": "none-recorded",
     "sha256": "e56c8356dda01136a6041c6ef832bd0ec99bd2d35dff97832aa5ec10ed014304"

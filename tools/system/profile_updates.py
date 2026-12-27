@@ -233,7 +233,7 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
             (work / "route.sh").write_bytes(route)
         else:
             require(runner == (source / "fixture/card/bird/run-content.sh").read_bytes(), "unexpected runner")
-        archive = (card / "bird-initramfs.cpio.gz").read_bytes()
+        archive, _ = self.offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())
         base = (source / "early/base.cpio.gz").read_bytes()
         prefix = base + bytes(-len(base) % 512)
         require(archive.startswith(prefix), "unexpected early archive")

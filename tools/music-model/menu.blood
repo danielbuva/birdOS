@@ -21,8 +21,6 @@ pub enum Event {
     SoundUp, SoundGone,
     /// It has made the streams it was asked for. Until then it refuses to end them.
     Made,
-    /// It asks for more samples than a click has.
-    Rendered,
     Songs(bool),
 }
 
@@ -39,35 +37,43 @@ pub struct Chime {
     /// The volume is 0. It has been for a while, or isn't known yet: the music rests.
     pub quiet: bool = false,
     pub unheard: bool = true,
-    /// A click not yet heard.
+    /// A click not yet sent.
     pub click: bool = false,
     pub player: bool = false,
-    /// The program's own stream: clicks, the built-in tune.
-    pub stream: bool = false,
-    pub made: bool = false,
+    /// The built-in tune has a stream of its own, and the clicks have one. `paused`: that one waits for the next press.
+    pub song: bool = false,
+    pub song_made: bool = false,
+    pub presses: bool = false,
+    pub presses_made: bool = false,
+    pub paused: bool = false,
     /// Streams let go while they were still being made. Silent, but they cost as much as one that plays.
     pub left: u8 = 0u8,
 }
 
 /// What the sound process has of ours.
-pub fn streams(c: Chime) -> u8 { if c.stream { c.left + 1u8 } else { c.left } }
+pub fn streams(c: Chime) -> u8 {
+    let n = c.left
+    if c.song { n = n + 1u8 }
+    if c.presses { n = n + 1u8 }
+    n
+}
+
+pub fn may_play(c: Chime) -> bool { c.music && !c.kept && !c.unheard }
 
 fn settle(c: Chime) -> Chime {
     let t = c
     if !c.menu || c.asleep {
         t.player = false
-        t.stream = false
+        t.song = false
+        t.presses = false
+        t.paused = false
         t.click = false
         return t
     }
-    let ours = c.music && !c.kept && !c.unheard
-    t.player = ours && (c.player || c.songs && !c.failed)
-    if ours && !t.player { t.stream = c.stream || c.ready }
-    else if !c.clicks { t.stream = false }
+    t.player = may_play(c) && (c.player || c.songs && !c.failed)
+    t.song = may_play(c) && !t.player && c.ready
     t
 }
-
-pub fn tune(c: Chime) -> bool { c.stream && c.music && !c.kept && !c.unheard && !c.player }
 
 pub fn begin(clicks: bool, music: bool, menu: bool, asleep: bool, kept: bool, songs: bool) -> Chime {
     settle(.{ clicks: clicks, music: music, menu: menu, asleep: asleep, kept: kept, songs: songs })
@@ -81,8 +87,10 @@ fn decide(c: Chime, e: Event) -> Chime {
         .Press => {
             let t = settle(Chime { menu: true, ..c })
             if c.clicks && !c.asleep {
-                t.click = true
-                t.stream = t.stream || c.ready
+                // Sent at once, or when the stream is made.
+                t.click = !c.presses_made
+                t.presses = c.ready
+                t.paused = false
             }
             t
         },
@@ -94,8 +102,15 @@ fn decide(c: Chime, e: Event) -> Chime {
         .KeptEnds => settle(Chime { kept: false, ..c }),
         .Idle => {
             let t = Chime { unheard: c.unheard || c.quiet, ..c }
-            if t.unheard { t.player = false }
-            if !c.music || c.kept || t.unheard { t.stream = false }
+            // Eight seconds late nobody wants it any more.
+            t.click = false
+            if may_play(t) { t.paused = t.presses }
+            else {
+                t.player = false
+                t.song = false
+                t.presses = false
+                t.paused = false
+            }
             t
         },
         .Level(nothing) => {
@@ -106,12 +121,11 @@ fn decide(c: Chime, e: Event) -> Chime {
         .PlayerEnds => if c.player { settle(Chime { player: false, failed: true, ..c }) } else { c },
         .SoundUp => {
             let t = settle(Chime { ready: true, ..c })
-            t.stream = t.stream || t.click
+            t.presses = t.click
             t
         },
-        .SoundGone => Chime { ready: false, stream: false, ..c },
-        .Made => c,
-        .Rendered => if c.stream { Chime { click: false, ..c } } else { c },
+        .SoundGone => Chime { ready: false, song: false, presses: false, paused: false, ..c },
+        .Made => if c.presses { Chime { click: false, ..c } } else { c },
         .Songs(there) => Chime { songs: there, ..c },
     }
 }
@@ -119,10 +133,11 @@ fn decide(c: Chime, e: Event) -> Chime {
 /// `ends`: a stream that was let go is ended once it is made.
 pub fn step_as(c: Chime, e: Event, ends: bool) -> Chime {
     let t = decide(c, e)
-    if e == Event.SoundGone { t.left = 0u8 }
-    else if c.stream && !t.stream && !c.made { t.left = c.left + 1u8 }
-    else if e == Event.Made && ends { t.left = 0u8 }
-    t.made = t.stream && c.stream && (c.made || e == Event.Made)
+    if c.song && !t.song && !c.song_made { t.left = t.left + 1u8 }
+    if c.presses && !t.presses && !c.presses_made { t.left = t.left + 1u8 }
+    if e == Event.SoundGone || e == Event.Made && ends { t.left = 0u8 }
+    t.song_made = t.song && c.song && (c.song_made || e == Event.Made)
+    t.presses_made = t.presses && c.presses && (c.presses_made || e == Event.Made)
     t
 }
 pub fn step(c: Chime, e: Event) -> Chime { step_as(c, e, true) }

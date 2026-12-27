@@ -474,7 +474,7 @@ once, and the picture stands still for 0.1 to 0.5 seconds. Measured on B (Decemb
 such pause. Graphics programs that aren't in the cache yet are not the cause: a full cache against an empty one changes 3 %.
 
 Upstream's translator goes over each piece about ten times, and at every step looks through the 29 registers one after the other, often once
-for each of them. [parallel-translate.patch](../../system/parallel-translate.patch) (`n64_translate=0`, **off on main**) asks one question about
+for each of them. [parallel-translate.patch](../../system/parallel-translate.patch) (`n64_translate=1`, on since build 25) asks one question about
 all 29 at once: which of them hold this, which are the same in both lists. `regmaps.h`, new in the patch, has the six questions. The code that comes
 out is the same, instruction for instruction, over four pieces of made-up program (emulated). The work for it goes from
 7,407 to 1,597 million instructions (counted).
@@ -513,7 +513,7 @@ so a part of the difference could be the order.
 The memory of all six games is the same with both (B, December 26): 77 looks up to picture 4,200, each in pieces of 64 KB, 10,759 sums a run.
 Today's translator ran twice and the new one once, with the saves put back before each run. Without that, five of the games differ from themselves.
 The new emulator of that run also held the quicker textures that were dropped since.
-**Owed:** the pictures on C.
+C's pictures, together with the smaller textures: [below](#textures-larger-than-what-is-drawn).
 
 ## Textures larger than what is drawn
 
@@ -521,7 +521,7 @@ MT stands still four times when a match begins. Picture by picture the cause is 
 256 dots, 3.3 ms to decode and 3.2 ms in the driver (B, December 26, build 23). What the game draws are strips of 274 by 3 dots. It leaves each
 strip's far corner at the limit, 1023 and 255, and GLideN64 took it at its word.
 
-[parallel-corner.patch](../../system/parallel-corner.patch) (`n64_corner=0`, **off on main**) makes only the part that a rectangle reads: 512 by 8
+[parallel-corner.patch](../../system/parallel-corner.patch) (`n64_corner=1`, on since build 25) makes only the part that a rectangle reads: 512 by 8
 dots for such a strip. A side is only ever halved, so a coordinate divides to the same bits. Textures that texture memory could hold
 (8,192 dots) stay as they are, and so do those of triangles, which use a tile more than once.
 [check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backward, with one and two textures. 300 pictures are the
@@ -538,7 +538,14 @@ Measured on B (December 26, build 23), three rounds by turns, 5,400 pictures eac
 | 3271 | 247 ms | **59 ms** | 55 ms |
 
 No picture of the match's start takes longer than 64 ms any more, and the game loses 16.7 s instead of 17.8 s beyond 25 ms a picture. KC and WD stay
-as fast as they were, one round each. BN showed another scene in each run, so its times say nothing. **Owed:** C's pictures.
+as fast as they were, one round each. BN showed another scene in each run, so its times say nothing.
+
+C, 2026-12-27, build 24's driver, both changes against neither, from the same positions, pictures side by side: MT's match start, court, score board
+with the players' pictures and two menu pages, BN's text, logos and a flight. Nothing is missing or shifted. Longest picture in the first 10 s after loading:
+MT 285 to 397 ms before, 168 to 238 after (three runs each), BN's text 293 and 64, its logos 168 and 79 (one run each). Speed between the pauses and the sound stay
+as they were. The same in KC's first level (84 and
+39 ms), a race in WD (125 and 67), BN's first level (110 and 63) and MT after a point (231 and 133), one run each. Positions open both ways. In both
+emulators MT now and then leaves out the far base line of the court.
 
 Two quicker ways to make the large textures came first and are not on main. Copying the first repeat of a small tile gained nothing in MT. Turning
 16-bit textures for the driver eight dots at a time (Mesa) took 18 % off the same four pauses, and nothing more once the textures are small. Over
@@ -783,7 +790,7 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 
 Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
 written after it has a switch each in
-[cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
+[cores.sh](../../system/cores.sh), off unless named otherwise below: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
 `n64_shorter`, `n64_translate` and `n64_corner`. One goes on per build, when C has played the games it changes beside the day's build
 (which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.

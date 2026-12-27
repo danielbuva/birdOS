@@ -1,0 +1,90 @@
+SCU: copy a slice from work RAM to video RAM without routing each word
+
+Only the copy path in SucDmaExec changes. Both processors still see the
+same bytes after each slice. Count the same ticks, round odd lengths up
+like the old loop, retain the descriptor's high bits, and let the caller
+finish the transfer and raise interrupts. Keep the original loop for
+crossings, sound requests, other increments and non-RAM handlers.
+Normalize scu.c to LF first.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -594,6 +594,38 @@
+ }
+
+ //////////////////////////////////////////////////////////////////////////////
++
++// A contiguous B-bus transfer fits in one mapping on each side. Match
++// the handlers themselves so a breakpoint or another mapping still runs.
++// One 64 KiB page also fits in one VDP2 bank. The last ordinary write
++// marks it or resets VDP1's clock before the SH-2s see the transfer.
++int MappedMemoryVideoCopy(u32 src, u32 dst, u32 bytes)
++{
++#if defined(YAB_ASYNC_RENDERING) || VRAM_WRITE_CHECK
++   return 0;
++#else
++   if ((dst >> 30) || ((src | dst | bytes) & 1) || bytes < 16 ||
++       bytes > 0x10000 - (src & 0xffff) || bytes > 0x10000 - (dst & 0xffff))
++      return 0;
++
++   readwordfunc read = ReadWordList[(src >> 16) & 0xfff];
++   writewordfunc write = WriteWordList[(dst >> 16) & 0xfff];
++   u8 *from, *to;
++   if (read == HighWramMemoryReadWord) from = HighWram;
++   else if (read == LowWramMemoryReadWord) from = LowWram;
++   else return 0;
++   if (write == Vdp1RamWriteWord) to = Vdp1Ram;
++   else if (write == Vdp2RamWriteWord) to = Vdp2Ram;
++   else return 0;
++
++   from += src & 0xfffff;
++   to += dst & 0x7ffff;
++   for (u32 i = 0; i < bytes - 2; i += 2)
++      T1WriteWord(to, i, T2ReadWord(from, i));
++   write(dst + bytes - 2, T2ReadWord(from, bytes - 2));
++   return 1;
++#endif
++}
+
+ void MappedMemoryInit()
+ {
+--- a/yabause/src/memory.h
++++ b/yabause/src/memory.h
+@@ -361,6 +361,7 @@
+   static INLINE void DummyWriteWord(Dummy UNUSED * d, u32 UNUSED a, u16 UNUSED v) {}
+   static INLINE void DummyWriteLong(Dummy UNUSED * d, u32 UNUSED a, u32 UNUSED v) {}
+
++  int MappedMemoryVideoCopy(u32 src, u32 dst, u32 bytes);
+   void MappedMemoryInit(void);
+   u8 FASTCALL MappedMemoryReadByte(u32 addr, u32 * cycle);
+   u16 FASTCALL MappedMemoryReadWord(u32 addr, u32 * cycle);
+--- a/yabause/src/scu.c
++++ b/yabause/src/scu.c
+@@ -1181,6 +1181,25 @@
+       // Copy in 16-bit units, avoiding misaligned accesses.
+       u32 counter = 0;
+       u32 start = dma->WriteAddress;
++      // An armed sound request can run ScuDmaProc on another thread.
++      // Keep those requests on the original path. Here one word takes
++      // one tick. The mapped cycle estimate in this loop is never used.
++      if (dma->WriteAdd == 2 && *time > 0 && dma->TransferNumber > 0 &&
++          !((ScuRegs->D0EN & 0x100) && (ScuRegs->D0MD & 7) == 5) &&
++          !((ScuRegs->D1EN & 0x100) && (ScuRegs->D1MD & 7) == 5) &&
++          !((ScuRegs->D2EN & 0x100) && (ScuRegs->D2MD & 7) == 5)) {
++        u32 words = ((u32)dma->TransferNumber + 1) / 2;
++        if (words > (u32)*time) words = *time;
++        u32 bytes = words * 2;
++        if (MappedMemoryVideoCopy(dma->ReadAddress & 0x0fffffff, start, bytes)) {
++          *time -= (int)words;
++          dma->WriteAddress += bytes;
++          dma->ReadAddress += bytes;
++          dma->TransferNumber -= (int)bytes;
++          SH2WriteNotify(start, bytes);
++          return;
++        }
++      }
+       while (*time > 0) {
+         *time -= 1;
+         u16 tmp = MappedMemoryReadWord((dma->ReadAddress & 0x0FFFFFFF), &cycle);

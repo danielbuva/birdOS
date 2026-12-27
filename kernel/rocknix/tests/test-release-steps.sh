@@ -131,6 +131,23 @@ env $keys BIRD_CORES_FRESH=1 bash "$work/repo/tools/system/release.sh" "$work/k"
 grep -q 'one: the same' "$work/k/cores-proof.txt" && [[ $(built_now) = 'stage cores one' ]] || fail 'the proof'
 ! ( export $keys BIRD_CORES_PROVE=one MADE=other; release k cores cores ) || fail 'another build passed the proof'
 grep -q 'differs from the kept one' "$work/said" && [[ -e $VOLUMES/test-pair/core-proof/core-one ]] || fail 'what differs'
+# A fast build names what changed. The others are taken as they are, also from a volume that
+# holds no keys yet, and keep this commit's key from then on.
+rm -rf "$VOLUMES/test-pair/core-keys" "$VOLUMES/test-pair/core-proof"
+( export KEY_one=k9 KEY_three=k9 KEY_two_b=k9 BIRD_CORES_BUILD=two_b; release k cores cores ) || fail 'named'
+[[ $(built_now) = 'stage cores two_b' && $(kept) = 'cores/core-one cores/core-three cores/core-two-b' ]] || fail 'not the named one alone'
+KEY_one=k9 KEY_three=k9 KEY_two_b=k9 release k cores cores || fail 'after the named one'
+[[ -z $(built_now) ]] || fail 'the keys were not written'
+# One that is not there is built too, and a name no emulator has stops the step.
+rm -rf "$VOLUMES/test-pair/cores/core-one"
+( export KEY_one=k10 KEY_three=k10 KEY_two_b=k10 BIRD_CORES_BUILD=; release k cores cores ) || fail 'none named'
+[[ $(built_now) = 'stage cores one' ]] || fail 'the missing one'
+! ( export BIRD_CORES_BUILD=tow_b; release k cores cores ) || fail 'a name no emulator has passed'
+grep -q 'there is no emulator tow_b' "$work/said" && [[ -z $(built_now) ]] || fail 'what was wrong'
+# A named one that fails is built again next time, never taken for the old one.
+! ( export KEY_one=k10 KEY_three=k10 KEY_two_b=k10 BIRD_CORES_BUILD=three FAIL_AT=three; release k cores cores ) || fail 'a failed named one passed'
+KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'after the failed named one'
+[[ $(built_now) = 'stage cores three' ]] || fail 'the failed named one was kept'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 # Nothing is packed from an output that is out of date.

@@ -16,13 +16,21 @@ With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, a
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
 tested too.
+With START_FILE, the START that a build ships, that one is used instead of one from this source.
+With HALVES, a directory that keeps the packed kernels, every case has a kernel in two halves, as builds have
+it since 26, and START knows no other. Needs TWO_PARTS, BROTLI_TGZ and a U-Boot with the item small-kernel.
+With LOCKED, a directory with bird-boot.bin, bird-boot.dtb and bird-boot.elf of a finished loader file, that locked
+part is used instead of one from this source.
 With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
+With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
+import functools
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import random
@@ -50,9 +58,10 @@ SELECTOR = f'''LABEL BIRD
   FDT {RELEASE}/dtb.img
   APPEND {shared['APPEND']}
 '''
-TWO = bool(os.environ.get('TWO_PARTS'))
-if TWO:     # a build with a START has a Linux that says when it runs
-    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 ')
+TWO, HALVES = bool(os.environ.get('TWO_PARTS')), os.environ.get('HALVES')
+AGREED = int(re.search(r'^#define AGREED_VERSION\t(\d+)$', (BOOT / 'agreement.h').read_text(), re.M)[1])
+if TWO:     # a build with a START has a Linux that says when it runs, and may wait for its archive
+    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 bird.archive=late ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
@@ -105,6 +114,15 @@ def card(work, files, scattered):
     return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
+def halves(work, image):
+    """This Image as pair.py packs it. That takes minutes, so HALVES keeps the file."""
+    made = Path(HALVES) / hashlib.sha256(Path(image).read_bytes()).hexdigest()
+    if not made.exists():
+        run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'packed', stdout=subprocess.DEVNULL)
+        made.write_bytes((work / 'packed').read_bytes())
+    return made.read_bytes()
+
+
 def hanging(work, image, always=False):
     """A kernel that never begins when bird-boot starts it, or never at all. The watchdog bites half a second later, U-Boot's start goes on."""
     cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-')
@@ -135,6 +153,8 @@ _start: ldr     x9, =0x07000118
     data[at:at + len(code)] = code
     struct.pack_into('<I', data, 4, 5 << 26 | (at - 4) // 4)
     (work / 'hang').write_bytes(data)
+    if HALVES:
+        return halves(work, work / 'hang')
     run('zstd', '-q', '-f', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
     return (work / 'hang.zst').read_bytes()
 
@@ -173,10 +193,11 @@ def trial(work, image, files, lab, form='lab', spare=None):
     (work / 'payload').write_bytes(payload)
 
 
-def signed(start, flags=0, version=1, at=None, instruction=0):
+def signed(start, flags=0, version=None, at=None, instruction=0):
     """START with other words in its head, or one other instruction, and the right checksum."""
     data = bytearray(start)
-    struct.pack_into('<I', data, 8, version)
+    if version is not None:
+        struct.pack_into('<I', data, 8, version)
     struct.pack_into('<I', data, 24, flags)
     if at is not None:
         struct.pack_into('<I', data, at, instruction)
@@ -184,7 +205,7 @@ def signed(start, flags=0, version=1, at=None, instruction=0):
     return bytes(data)
 
 
-def two_parts(start, damaged, lz4, update, dies):
+def two_parts(start, damaged, unchecked, update, dies):
     """START missing, damaged, refused, hanging, and one whose kernel U-Boot can't start."""
     def spoiled(at):
         data = bytearray(start)
@@ -204,18 +225,18 @@ def two_parts(start, damaged, lz4, update, dies):
         ('START is cut off', {'START': start[:-1]}, {}, theirs, 0),
         ('START goes on', {'START': start + b'\0'}, {}, theirs, 0),
         ('START is empty', {'START': b'x'}, {}, theirs, 0),
-        ('START is for a later loader', {'START': signed(start, version=2)}, {}, theirs, 0),
+        ('START is for a later loader', {'START': signed(start, version=AGREED + 1)}, {}, theirs, 0),
         ('START never arrives', {}, {'lost': 'START'}, theirs, 1),
         ('the card stops in START', {}, {'fault': 'START'}, theirs, 1),
         ('START in pieces', {'START': start}, {'scattered': True}, ours, 0),
         ('START hangs', {'START': hangs}, {}, theirs, 1),
-        # U-Boot must never be asked: it finds an LZ4 kernel here that it could start.
+        # U-Boot must never be asked. A kernel without a checksum is one that only it starts.
         ('only START can start it', {'START': signed(start, alone)}, {}, ours, 0),
         ('only START can, after an unfinished start', {'START': signed(start, alone)}, {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         ('only START can, after two', {'START': signed(start, alone)}, {'unfinished': 2, 'count': 0x42534603}, ours, 0),
-        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': lz4}, {'unfinished': 3}, theirs, 0),
-        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': lz4}, {}, theirs, 3),
-        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {}, theirs, 3),
+        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': unchecked}, {'unfinished': 3}, theirs, 0),
+        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': unchecked}, {}, theirs, 3),
+        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': unchecked}, {}, theirs, 3),
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
         # The new build's folder has no START.
@@ -240,9 +261,9 @@ def two_parts(start, damaged, lz4, update, dies):
         # A build that was never tried is no spare.
         ('START is damaged, with a new build', {'START': None, **spared, 'spare': None, 'second': other}, {'unfinished': 1}, theirs, 0),
         ('a new build on trial has no START, with a spare', {**update, **spared, 'second': other, 'new/START': None}, {'trial': ARMED, 'after': FAILED}, ours, 1),
-        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': lz4, **spared},
+        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': unchecked, **spared},
          {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
-        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': lz4, **spared, 'new/START': hangs},
+        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': unchecked, **spared, 'new/START': hangs},
          {'unfinished': 3}, theirs, 1),     # nobody reads START again, so U-Boot is asked
         # Whoever starts it, this Linux ends before it says that it runs. U-Boot cleared the count before it, for ever.
         ('Linux ends early every time', {'KERNEL': dies}, {'stops': True}, None, 5),
@@ -265,13 +286,65 @@ def two_parts(start, damaged, lz4, update, dies):
     )
 
 
+def card_session(files, ran):
+    """Linux goes on with the loader's card session (card-kept.patch). The emulated card's address is 4567.
+    files and ran: of a case in which Linux starts well."""
+    first, second, refused = r'\] +mmcblk0: p1\n', r'\] +mmcblk1: p1\n', "can't be taken over"
+    return tuple((f'the card taken over{name}', files, {**ran, 'session': 0x4567, **options}, 'bird-boot', 0) for name, options in (
+        ('', {'lines': (first,), 'never': (refused,), 'reset': False}),
+        (', but under another address', {'session': 0x1234, 'lines': (first, refused), 'reset': True}),
+        # Linux resets the card before its sixth and last try of a read. That has to find the same one again.
+        (', its first sector unreadable five times', {'bad': 'crc@0x5', 'lines': (first,), 'never': (refused,), 'reset': True}),
+        (', and one in the second slot', {'two cards': True, 'lines': (first, second), 'never': (refused,)}),
+    ))
+
+
+# What /init says besides (INIT in check-loader-start.py), and what some tests of late code want of it.
+MORE = r"""    property("loader", T "chosen/bird,boot-loader");
+    printf("supply=%02x\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));
+    property("spl", T "chosen/bird,spl-ticks");
+    property("held", T "chosen/bird,held-core");
+    property("rounds", T "chosen/bird,two-cores");
+    property("cores", "/sys/devices/system/cpu/online");
+    int mem = open("/dev/mem", O_RDONLY | O_SYNC);
+    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);
+    printf("count=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
+    printf("trial=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);
+    property("args", T "chosen/bootargs");
+    clear_unfinished("");
+    printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
+    /* With code still on the card, sleep or switch off. */
+    klogctl(3, log, sizeof log - 1);
+    if (strstr(log, "bird.late_wait=") && !strstr(log, "bird.late_wait=3")) {
+        for (int i = 0; i < 1000 && !strstr(log, "test: code stays"); i++) usleep(10000), klogctl(3, log, sizeof log - 1);
+    }
+    if (strstr(log, "bird.late_wait=1")) {
+        int f = open("/sys/power/state", O_WRONLY);
+        printf("slept=%d\n", (int)write(f, "freeze", 6));
+        f = open("/dev/mmcblk0", O_RDONLY);
+        lseek(f, 3 << 20, SEEK_SET);
+        printf("then=%d\n", (int)read(f, log, 1 << 19));
+    }
+    /* Linux reads the rest of its code when it likes. */
+    for (int i = 0; i < 6000 && klogctl(3, log, sizeof log - 1) > 0 && strstr(log, "bird.late_") && !strstr(log, "bird.late_wait=2") && !strstr(log, "bird-late: all"); i++) usleep(10000);
+"""
+THEN = r"""    if (strstr(log, "bird.late_wait=2")) klogctl(8, 0, 8), reboot(RB_POWER_OFF);
+"""
+
+
+@functools.cache
+def divided(linked):
+    """What split.py makes of a kernel that order.py linked: the front, and the packed blocks."""
+    return runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['split'](Path(linked))
+
+
 def late_code(linked, late, work):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
-    front, both = split['split'](Path(linked), archive)
+    front, late_part = divided(linked)
     two = os.environ.get('BROTLI_TGZ')
     if two:
         (work / 'front').write_bytes(front)
@@ -279,7 +352,8 @@ def late_code(linked, late, work):
         kernel = (work / 'front-two').read_bytes()
     else:
         kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
-    first = len(archive) + -len(archive) % 4096
+    both = split['join'](archive, split['named'](kernel, late_part))
+    first = len(both) - len(late_part)
 
     def files(words='', data=both):
         return {'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode()), 'KERNEL': kernel,
@@ -318,23 +392,85 @@ def late_code(linked, late, work):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
+def out_of_time(trace):
+    """bird-boot gives the card 8 s in all (BUDGET in card.c) and restarts half a second later. The emulated
+    card is ten times slower than a real one, and time goes on while a busy computer runs something else."""
+    first, bite = (float(re.search(f'^([0-9.]+) {what}', trace, re.M)[1]) for what in ('', 'watchdog'))
+    return 8000 < bite - first < 15000      # a program that hangs meets the 16 s watchdog
+
+
+def code_place(linked, length, name):
+    """In a file of that length, the middle of the packed block with that function (tools/kernel-split/split.py)."""
+    at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
+    front = divided(linked)[0]
+    table = at['bird_late_table'] - at['_text']
+    packed, block = struct.unpack_from('<I', front, table)[0], (at[name] >> 17) - (at['bird_late'] >> 17)
+    start, size = struct.unpack_from('<2I', front, table + 16 + 16 * block)
+    return length - packed + start + size // 2
+
+
+def rest_of_code(files, place, ran):
+    """The card's driver begins while late code is still on the card. Linux reads that itself, and a core that needs some of it
+    in between the driver's own commands. files: of a kernel with BIRD_LATE_TEST. place: where in the archive's file the
+    code of a probe is."""
+    right = r'bird-late: rest test fff, \d+ misses, \d+ reads, \d+ writes, 0 wrong'
+    rounds = r'bird-late: rest rounds: (\d+) of \1 right'
+    gap = 'gap test {}, [1-9]\\d* slept'.format
+    slow = 16       # with 10 all of it may be there before the card's driver is due, with 25 it may take more than its 3 s
+
+    def case(name, words='bird.late_rest=7 ', who='bird-boot', restarts=0, **options):
+        return (f'code still on the card{name}', files(words), {**ran, 'split': False, 'session': 0x4567, 'slow': slow, 'reset': False, 'lines': (right, 'bird-late: Linux read on from sector'),
+                                                               **options}, who, restarts)
+
+    def bad(what, times, probe=2):
+        return {'spoiled': (what, 'bird-initramfs.cpio.gz', place(f'bird_probe_rest_{probe}'), times)}
+    return (
+        case(', needed at any moment'),
+        case(', needed at any moment, and 300 reads more', 'bird.late_rest=7 bird.late_rounds=300 ', lines=(right, rounds)),
+        *(case(f', and a read of it {how}', **bad(what, 4)) for what, how in (
+            ('crc', 'damaged four times'), ('none', 'not answered four times'), ('stop', 'cut off four times'), ('late:300', '0.3 s late four times'))),
+        case(', and one that nobody waits for is damaged four times', **bad('crc', 4, 1)),
+        # Early, or /init has already told the loader that this start went well, and the next one isn't U-Boot's.
+        ('code still on the card, and it can\'t be read', files('bird.late_gap=1 '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+        ("code still on the card, and it can't be read after the loader's count is cleared", files('bird.late_wait=3 '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+        # Between the loader's read and the driver's first one nobody can read the card.
+        case(', needed right before the driver begins', 'bird.late_gap=1 ', lines=(gap('7'), 'bird-late: Linux read on from sector')),
+        case(', needed right before the driver begins, and a read of it damaged four times', 'bird.late_gap=1 ',
+             lines=(gap('7'), 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
+        *((f'code still on the card, needed right before the driver begins, {who}', files(f'bird.late_gap={gap} '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': why}, 'U-Boot', 1) for gap, who, why in (
+                (2, 'on core 0 with interrupts off', 'missing code did not arrive in time'), (3, 'by the thread that begins it', 'nobody could read the card'))),
+        case(', and the card is not the one that the loader names', session=0x1234, reset=True),
+        case(', and Linux resets the card in between', bad='crc@0x5', reset=True),
+        case(', and all of it is overwritten', 'bird.late_over=1 ', lines=(r'test: \d{4} KB overwritten, (\d+) of \1 right, 0 wrong',)),
+        case(', and Linux sleeps', 'bird.late_wait=1 ', lines=('test: all code is there before 3', 'slept=6', 'then=524288', 'bird-late: all'), reset=True),
+        case(', and it can\'t be read when Linux wants to sleep', 'bird.late_wait=1 ', **bad('crc', 14, 5),
+             lines=('slept=-1', 'then=524288', 'Linux read on.* 14 errors')),
+        case(', and Linux switches off', 'bird.late_wait=2 ', lines=('test: all code is there before 3', 'reboot: Power down')),
+    )
+
+
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
     guest = subprocess.Popen(
-        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
+        [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none', *(('-trace', 'sdcard_normal_command') if lines else ()),
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
+         *(('-drive', f'if=sd,index=2,format=raw,file={second}') if second else ()),
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
          '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
          '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / stage},cpu-num=0'],
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
-            **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
+            **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': str(slow),
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
-            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
+            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
+            **({'H700_CARD_BAD': bad} if bad else {})})
     try:
         end, text = time.monotonic() + patience, ''
-        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
+        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text or not all(re.search(line, text) for line in lines)):
             time.sleep(0.1)
             text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
         off = [] if guest.poll() is None else ['switched off']
@@ -350,10 +486,12 @@ def main():
         sys.exit(__doc__)
     qemu, folder, archive, image, dtb, revised = sys.argv[1:]
     folder = Path(folder)
+    if HALVES:
+        os.environ['HALVES_ONLY'] = '1'
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = f'#include <sys/mman.h>\n#include "{BOOT.parents[1] / "tools/system/bird-unfinished.h"}"\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    printf("trial=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);\n    property("args", T "chosen/bootargs");\n    clear_unfinished("");\n    printf("cleared=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
+        source = f'#include <sys/mman.h>\n#include <sys/reboot.h>\n#include "{BOOT.parents[1] / "tools/system/bird-unfinished.h"}"\n' + shared['INIT'].replace('    int n = klog', MORE + '    int n = klog').replace('    pause();', THEN + '    pause();')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -364,7 +502,8 @@ def main():
         run('zstd', '-q', '-19', '--no-check', image, '-o', work / 'unchecked')
         run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
         run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
-        run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
+        if not HALVES:
+            run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
         sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
         struct.pack_into('<I', sram, 0x24, 2048)
         struct.pack_into('<7Q', sram, 0x68, *MARKS, 0x31535042)    # what the first stage leaves
@@ -373,22 +512,23 @@ def main():
         (work / 'proper').write_bytes(proper)
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
-        loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
+        locked = Path(os.environ.get('LOCKED') or work / 'build')
+        loader = b''.join((locked / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
         if os.environ.get('LOADER') and (loader.rstrip(b'\0') not in Path(os.environ['LOADER']).read_bytes() or proper not in Path(os.environ['LOADER']).read_bytes()):
             sys.exit('FAIL not the bird-boot or the U-Boot of that file')
         symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
-            'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
+            'aarch64-linux-gnu-nm', '--defined-only', locked / 'bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
         symbols['spare'] = symbols.get('spare_take')
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
         build_stage('stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        kernel = (work / 'zstd').read_bytes()
+        kernel = halves(work, image) if HALVES else (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
         if TWO:
-            good['START'] = (work / 'build/START').read_bytes()
+            good['START'] = Path(os.environ.get('START_FILE') or work / 'build/START').read_bytes()
         damaged = bytearray(kernel)
         damaged[len(kernel) // 2] ^= 1
         ours, theirs = 'bird-boot', 'U-Boot'
@@ -419,7 +559,8 @@ def main():
             ('the FAT never arrives', {}, {'lost': 'FAT'}, theirs, 1),
             ('the selector never arrives', {}, {'lost': 'selector'}, theirs, 1),
             ('the tree never arrives', {}, {'lost': 'dtb.img'}, theirs, 1),
-            ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz'}, theirs, 1),
+            # START leaves it to a Linux that may wait, which restarts by itself.
+            ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz', **({'again': True} if TWO else {})}, theirs, 0 if TWO else 1),
             ('a kernel without a checksum', {'KERNEL': (work / 'unchecked').read_bytes()}, {}, theirs, 0),
             ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
             # A new build's one try (kernel/bird-boot/README.md). ARMED, TRIED and FAILED are boot.h's.
@@ -442,7 +583,7 @@ def main():
                                                  'KERNEL-new': kernel}, {}, theirs, 0),
             ('a try with a selector of zeros', {**update, 'second': bytes(300)}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
-            ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
+            *(() if HALVES else (('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),)),   # no build has one now
             ('a selector in another form', {'selector': ('# by hand\n' + SELECTOR).encode()}, {}, theirs, 0),
             ('a tree without a panel we know', {'dtb.img': good['dtb.img'].replace(b'anbernic,rg34xx-sp-panel', b'anbernic,rg34xx-sp-other')},
              {'strange': True}, ours, 0),
@@ -453,8 +594,11 @@ def main():
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
         if os.environ.get('BROTLI_TGZ') and not os.environ.get('SPLIT'):
-            run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
-            pair = (work / 'pair').read_bytes()
+            if HALVES:
+                pair = kernel
+            else:
+                run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
+                pair = (work / 'pair').read_bytes()
 
             def spoiled(at):
                 data = bytearray(pair)
@@ -469,7 +613,9 @@ def main():
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
                 ('two halves from memory', two, {'held': True, 'lab': 'files'}, ours, 0),
-                ('two halves again and again', two, {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
+                # It reads the kernel anew each round, so the card may not be sending the archive meanwhile.
+                ('two halves again and again', {**two, 'selector': SELECTOR.replace('bird.archive=late ', '').encode()},
+                 {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
                 ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
                 # Its first instruction becomes an endless loop, or it finds its half taken.
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
@@ -483,12 +629,20 @@ def main():
                 ('sizes of the halves damaged', spoiled(24), {}, None, 2),
                 ('the cut damaged', spoiled(21), {}, None, 2),
             )
+        session = late, {'count': ran, 'late': True, 'held': HALVES}
         if os.environ.get('SPLIT'):
             # The emulated card is ten times slower than a real one, Linux's limit of 3 s is not.
             (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
             archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
+            session = cases[0][1:3]
+
+            def late_files(words):
+                return {**session[0], 'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode())}
+
+            def late_place(name):
+                return code_place(os.environ['SPLIT'], len(session[0]['bird-initramfs.cpio.gz']), name)
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
@@ -496,7 +650,14 @@ def main():
                 ('from memory, START is damaged, with a spare', {'START': bytes(good['START'][:-1]) + b'?'},
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
-                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update, hanging(work, image, True))
+                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
+        if os.environ.get('SESSION'):
+            cases += card_session(*session)
+            if os.environ.get('SPLIT'):
+                cases += rest_of_code(late_files, late_place, session[1])
+        if HALVES:      # U-Boot starts what START does not know
+            cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
+                          for name, change, options, who, restarts in cases)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -527,16 +688,33 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            # The loader's read comes over that place too, and is ended before it gets there.
+            what, file, at, times = options.get('spoiled', (None,) * 4)
+            spoilt = what and f'{what}@{start[file] + at // 512}+1x{times}'
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
+            # What card-session.patch leaves in the first stage, and START tells Linux.
+            note = struct.pack('<5I', 0x31534342, 7, 0xc0ff8000, options.get('session', 0), 0x900)
+            (work / 'sram').write_bytes(sram[:0xa0] + note + sram[0xa0 + len(note):] if options.get('session') else sram)
+            second = work / 'tf2' if options.get('two cards') else None
+            if second:
+                with open(second, 'wb') as file:
+                    file.truncate(64 << 20)
+                run('sfdisk', '-q', second, input=b'2048,,c\n', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             stage = 'stage'
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                              options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
-            found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
+            for turn in range(3):
+                text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
+                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10))
+                if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
+                    break
+                print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
+            # Of the last start: one that Linux ends itself may have got as far as this too.
+            found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
@@ -548,7 +726,8 @@ def main():
                 bad.append('did not stop')
             if options.get('stops') and 'switched off' not in said:
                 bad.append('stayed on')
-            if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
+            # Every kernel of this run but the ones that U-Boot starts is two halves.
+            if who and (bool(found['held']) != bool(options.get('held', HALVES and who == ours)) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
             rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
             if (rounds[:3] + rounds[6:7] != (ROUNDS, 0, 0, 0)) if options.get('stress') else rounds:
@@ -595,11 +774,17 @@ def main():
             if options.get('split') and (not re.search(r'bird-late: test f, 4 cores', text) or 'bird-late: all' not in text):
                 bad.append('late code')
             # The kernel ends such a start itself, long before the loader's 16 s are over.
-            ready = re.search(r'bird-late: all \d+ blocks at (\d+) ms', text)
+            ready = re.search(r'bird-late: all \d+ blocks in place at (\d+) ms', text)
             if options.get('again') and options.get('split') and ready and int(ready[1]) > 15000:
                 bad.append('restarted by the loader\'s watchdog')
             for line in re.findall(r'bird-late: (?:all|test).*', text) if options.get('split') else ():
                 print('   ' + line)
+            bad += [f'no line {line!r}' for line in options.get('lines', ()) if not re.search(line, text)]
+            bad += [f'a line {line!r}' for line in options.get('never', ()) if re.search(line, text)]
+            if 'reset' in options:      # Linux's first command to a card that it takes over is 13
+                asked = next((i for i, line in enumerate(said) if 'CMD13' in line), len(said))
+                if any('CMD00' in line for line in said[asked:]) != options['reset']:
+                    bad.append('a reset of the card, or none')
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.

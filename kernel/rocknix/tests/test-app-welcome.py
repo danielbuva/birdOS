@@ -70,23 +70,31 @@ with tempfile.TemporaryDirectory() as folder:
         status = app.end()
         return None if running else status, app.process.stdout.read(), screens
 
-    # MENU tried, then on with A: nine lines on a bare card with no list of games yet.
-    path = ["a", "menu"] + ["a"] * 7
+    # MENU tried and its box closed, then on with A: nine lines on a bare card with no list of
+    # games yet.
+    path = ["a", "menu", "b"] + ["a"] * 7
     status, said, screens = run([], path)
     assert status == 0 and said == "" and len(set(screens[:-1])) == len(path), status
     assert run([], path[:-1])[0] is None
     # MENU left alone is one line shorter.
     later = run([], ["a", "a"])[2]
-    assert later[2] == screens[3] and later[2] != screens[2]
+    assert later[2] == screens[4] and later[2] != screens[3]
     # B goes back one line.
-    back = run([], ["a", "menu", "b"])[2]
+    back = run([], ["a", "a", "b"])[2]
     assert back[3] == screens[1]
+    # MENU never counts as next: its box opens, A does nothing there, and MENU or B closes it.
+    box = run([], ["a", "menu", "a", "down", "menu"])[2]
+    assert box[2] == screens[2] == box[3] != box[4] and box[5] == screens[3]
+    # On any other line it comes back to that line.
+    again_here = run([], ["menu", "b"])[2]
+    assert again_here[1] != again_here[0] == again_here[2]
+    assert run([], ["menu", "skip"])[:2] == (0, "")
     to_save = path[:-2]
     # With Wi-Fi and its screen the quail asks, its one question. Yes runs the screen and hears how
     # it went, No does not run it.
     ran = folder / "ran"
     wifi = ["--has", "wifi", "--wifi-screen"]
-    to_wifi = ["a", "menu", "a", "a", "a", "a"]
+    to_wifi = ["a", "menu", "b", "a", "a", "a", "a"]
     yes = run([*wifi, f"touch {ran}"], to_wifi + ["a"])[2]
     assert ran.exists()
     ran.unlink()
@@ -112,8 +120,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert run(["--has", "store"], path)[0] is None
     stored = run(["--has", "store"], path + ["a"])
     assert stored[0] == 0
-    with_wifi = run(["--has", "store,wifi"], path[:6])[2]
-    assert stored[2][6] != screens[6] and stored[2][6] != with_wifi[6]
+    with_wifi = run(["--has", "store,wifi"], path[:7])[2]
+    assert stored[2][7] != screens[7] and stored[2][7] != with_wifi[7]
     # The games: the quail looks in the menu's own list of them. No list yet: not a word (above).
     # Empty: the steps, all on one screen, with File sharing's way only on a card that has it
     # and Wi-Fi. Games there: one line.
@@ -156,7 +164,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert run([], ["start", "select"])[0] is None
     # A part the card lacks is never mentioned.
     full = run(["--has", "wifi,books"], path)[2]
-    assert [a != b for a, b in zip(full[:-1], screens[:-1])].count(True) == 1
+    # Here: the media line, and the box's Wi-Fi row.
+    assert [a != b for a, b in zip(full[:-1], screens[:-1])].count(True) == 2
     # Read again: the two full lists, B on the first one leaves.
     status, said, again = run(["--again", "--language"], ["a"])
     assert status is None and said == "" and again[0] != again[1]
@@ -175,7 +184,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert screens[1] != screens[0] and screens[2] != screens[1] and status is None
     samples = memoryview(sound.read_bytes()).cast("h")
     assert 0 < max(samples) <= 7000 and min(samples) >= -7000, (max(samples), min(samples))
-    assert run([], ["a", "menu", "a", "b", "a"])[0] is None
+    assert run([], ["a", "menu", "b", "a", "b", "a"])[0] is None
     assert run([], ["skip"])[0] == 0
     env["WELCOME_STILL"] = "1"
     # A card without a language file has nothing to ask.

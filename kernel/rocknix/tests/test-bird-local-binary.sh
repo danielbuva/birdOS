@@ -90,7 +90,7 @@ grep -Fq 'final-launcher-compile' "$TMP/profile.contract" &&
 		"$TMP/profile.contract" || fail 'profile launcher contract changed'
 BIRD_REUSE_UBOOT_FRAME=1 sh "$HELPER" --contract early \
 	>"$TMP/reuse.contract"
-grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL' \
+grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x0b8a6f8757124244UL' \
 	"$TMP/reuse.contract" || fail 'verified frame-reuse contract changed'
 if grep -Fq 'BIRD_STATIC_BASE_PATH' "$TMP/reuse.contract"; then
 	fail 'verified frame-reuse contract retained the early static base'
@@ -126,7 +126,7 @@ legacy_launcher() {
 		-ffreestanding -ffunction-sections -fdata-sections \
 		-fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
-		-nostdlib -Wall -Wextra -Werror -Wno-unused-function \
+		-nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT \
 		'-DROM_ROOT="/storage/roms"' \
 		'-DLIVE_STORAGE_ROOT="/storage"' \
 		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \

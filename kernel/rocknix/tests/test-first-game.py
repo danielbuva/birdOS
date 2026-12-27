@@ -48,8 +48,10 @@ SOURCE = r'''
 #define FIRST_HOMES "./homes"
 #define FIRST_STATE "./state"
 #define FIRST_PSP "./psp"
+#define FIRST_BOOT_ID "./boot-id"
 #define GOVERNOR BIRD_RUN "/governor"
 ''' + helpers + r'''
+#define DECLINED 75
 #define SECOND_MARK "/.sd2/"
 /* The game: says that it ran, with the governor it found. */
 static int run_game(const char *request)
@@ -132,6 +134,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         if claim is not None:
             (run / "first-game").write_text(claim)
         (run / "governor").write_text("ondemand\n")
+        (run / "boot-id").write_text("0badcafe-1111-2222-3333-444455556666\n")
         if action is not None:
             (run / "bird-launch-action").write_text(action)
         (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n{game}\n")
@@ -186,6 +189,21 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         assert not ran and record == (more["claim"].split() if "claim" in more else None), (name, ran, record)
         return took
 
+    # An app that keeps playtime gets the shell's two lines; without one, none.
+    def declined():
+        taken("declined", status=75, apps="use\tplaytime\tplay-log\n")
+        lines = (tmp / "declined/state/play-log").read_text().split("\n")
+        assert [line.split(" ")[0] for line in lines] == ["", "g", ""], lines
+
+    def journal():
+        taken("journal", status=3, apps="use\tplaytime\tplay-log\n")
+        lines = (tmp / "journal/state/play-log").read_text().split("\n")
+        assert [line.split(" ")[0] for line in lines] == ["", "g", "", "e", ""], lines
+        assert re.fullmatch(r"g 0badcafe \d+ \d+ /storage/roms/GB/a\.gb", lines[1]), lines
+        assert re.fullmatch(r"e 0badcafe \d+ \d+ 3", lines[3]), lines
+        assert (tmp / "journal/playing").read_text() == ""
+        assert not (tmp / "waits/state/play-log").exists()
+
     jobs = [
         # Chosen while we wait, chosen before we were there, and a menu that is long gone.
         lambda: taken("waits"), lambda: taken("status", status=75), lambda: taken("gone", pid="4194303\n"),
@@ -194,12 +212,12 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
         lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
         *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
-            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty", "card-refuses")),
+            "state/player", "state/play-limit", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty", "card-refuses")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
         # A start straight into a game never drew a menu.
         lambda: taken("black", frame=None, black=""),
-        lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
+        lambda: left("theme", frame="carousel\n"), lambda: journal(), declined,
         lambda: left("sync", apps="bird-apps 1\non\tnone\tafter-game\tauto\tx\non\tsync\tafter-game\tauto\tx\n",
                              there="homes/sync/auto"),
         # Its app isn't set up, or the line is from before flags.
@@ -232,6 +250,30 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     (run / "first-game").write_text("4194303 5 0.57\n")
     result = subprocess.run([bash, tmp / "shell.sh"], env=dict(os.environ, RUN=str(run)), capture_output=True, text=True, timeout=60)
     assert result.returncode == 137 and not (run / "ran").exists() and not result.stderr, result
+
+    # The shell ends the line of a first game that nobody else ends: a declined one, which it
+    # then plays itself, and one whose owner was killed. Its own code, with the rest standing in.
+    real = "".join(re.search(rf"^{name}\(\) {{\n.*?^}}\n", shell, re.M | re.S)[0]
+                   for name in ("play_enabled", "play_note", "run_content"))
+    (tmp / "content.sh").write_text("""set -u
+PLAYER= PLAYER_LOST= REQUEST=$RUN/request CONTENT_DECLINED=75 CONTENT_CLIENT=$RUN/none AFTER_GAME=
+LIBRARY_CHANGED=$RUN/none CLIP_SAVED=$RUN/none PLAY_LOG=$RUN/play-log PLAYING=$RUN/playing BOOT_ID=0badcafe
+APPS_TEXT=$'\\tplay-log\\n'
+for stub in read_apps art_stop transition_boost wait_content_cleanup dpad_reset play_limit_end classify_exit_status \
+        uptime_now save_notice game_notice port_notice; do eval "$stub() { :; }"; done
+CONTENT_EXIT_CLASS=
+join_first_game() { return "$JOINED"; }
+runner() { return 4; }
+RUNNER=runner
+""" + real + 'run_content "$REQUEST" first\n')
+    for joined, ends in ((75, "4"), (137, "137"), (0, None), (3, None)):
+        run = tmp / f"ends{joined}"
+        run.mkdir()
+        done = subprocess.run([bash, tmp / "content.sh"], env=dict(os.environ, RUN=str(run), JOINED=str(joined)),
+                              capture_output=True, text=True, timeout=60)
+        assert not done.stderr, done
+        log = (run / "play-log").read_text().split() if (run / "play-log").exists() else []
+        assert (log[:1], log[-1:]) == ((["e"], [ends]) if ends else ([], [])), (joined, log)
 
     # The rest of the shell's life with a game that is on record. `owner` runs for
     # `seconds`, then its lease goes; its result comes only from itself.

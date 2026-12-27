@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* The end of /init in one small program, in two calls:
  *
- *   bird-hand-over /sysroot                     the menu's owner is alive, /dev, /proc,
- *                                               /sys and /run move, link for modules
+ *   bird-hand-over /sysroot                     the menu is alive or has left what comes
+ *                                               next, /dev, /proc, /sys and /run move,
+ *                                               link for modules
  *   exec bird-hand-over /sysroot PID1 [ARG...]  what BusyBox's switch_root does
  *
  * The first replaces six programs, a second read of bird-early.sh and a
@@ -49,6 +50,9 @@ static long call6(long n, long a, long b, long c, long d, long e)
 
 #ifndef PID_FILE
 #define PID_FILE "/run/bird/initramfs-launcher.pid"
+#endif
+#ifndef ACTION_FILE
+#define ACTION_FILE "/run/bird/bird-launch-action"
 #endif
 #define BASE "/usr/lib/kernel-overlays/base/lib"
 #ifndef KERNEL
@@ -150,6 +154,16 @@ static int menu_alive(void)
     return pid > 0 && text[0] != '0' && i == n - 1 && text[i] == '\n' && call(SYS_kill, pid, 0, 0, 0, 0) >= 0;
 }
 
+static unsigned long device(const char *path, unsigned kind);
+
+/* A start straight into a game, or somebody quicker than the card: the menu has ended, and said
+ * with this file, whole from its first moment, what is to be done. A menu that ended without a
+ * word goes through bird-early.sh, which writes that down. */
+static int menu_done(void)
+{
+    return device(ACTION_FILE, FILE) != 0;
+}
+
 static long marks;
 #define mark(name) call(SYS_write, marks, "bird-handoff mark=" name "\n", sizeof("bird-handoff mark=" name "\n") - 1, 0, 0)
 
@@ -157,7 +171,7 @@ static int hand_over(const char *sysroot)
 {
     static const char *const moved[] = { "/dev", "/proc", "/sys", "/run" };
     long target = folder(HERE, sysroot, O_PATHONLY, NO_LINKS);
-    if (target < 0 || !menu_alive())
+    if (target < 0 || (!menu_alive() && !menu_done()))
         return 2;
     marks = call(SYS_openat, HERE, "/dev/kmsg", O_WR | O_CLOSE, 0, 0);
     mark("before-moves");

@@ -48,7 +48,7 @@ def program(text):
 def unpacked(archive, into):
     """As Linux sees it: every part over the one before."""
     into.mkdir()
-    for _, body in t.pieces(archive):
+    for _, body in t.pieces(u.apart(archive)[0]):
         subprocess.run(["cpio", "-idmu", "--quiet"], cwd=into, input=body, check=True, stderr=subprocess.DEVNULL)
     return {p.relative_to(into).as_posix(): (p.read_bytes(), p.stat().st_mode & 0o777)
             for p in into.rglob("*") if p.is_file()}
@@ -117,7 +117,10 @@ class Themes(console.Handheld):
         self.assertEqual(u.installed_build(self.flash, self.data, self.trusted)["release"], release)
         text = (self.flash/u.SELECTOR).read_text()
         path, = [line.split()[1] for line in text.splitlines() if line.split()[0] == "INITRD"]
-        archive = (self.flash/path[1:]).read_bytes()
+        archive, late = u.apart((self.flash/path[1:]).read_bytes())
+        # Linux finds its late part from the end of this file, whatever the start holds.
+        self.assertEqual(late, u.apart((self.flash/f"bird-releases/{release}"/t.ARCHIVE).read_bytes())[1])
+        self.assertEqual(late is not None, release == "v1")
         whole = {name: body for part in t.pieces(archive) for name, body in t.entries(part[1])}
         self.assertIn("init", whole)
         self.assertIn(t.MENU, whole)
@@ -146,7 +149,7 @@ class Themes(console.Handheld):
             ours.pop(name)
         self.assertEqual(now, ours)
         # The tools' part is the build's, byte for byte.
-        first = t.pieces(signed)[0][0]
+        first = t.pieces(u.apart(signed)[0])[0][0]
         self.assertTrue((self.flash/"bird-menu/v1/plain-1.cpio.gz").read_bytes().startswith(first))
         self.assertEqual((boot/t.ARCHIVE).read_bytes(), signed)
         text = (self.flash/u.SELECTOR).read_bytes()
@@ -653,7 +656,7 @@ class Themes(console.Handheld):
 
     def in_the_start(self, release="v1"):
         name = "-".join(self.started(release))
-        body = t.pieces((self.flash/f"bird-menu/{release}/{name}.cpio.gz").read_bytes())[-1][1]
+        body = t.pieces(t.start_archive(self.flash/f"bird-menu/{release}/{name}.cpio.gz"))[-1][1]
         with tempfile.TemporaryDirectory() as folder:
             files = unpacked(t.gzip.compress(body), Path(folder)/"x")
         return {k.rsplit("/", 1)[1]: v[0] for k, v in files.items()}
@@ -742,8 +745,11 @@ class Themes(console.Handheld):
 
     def test_a_converted_theme_that_is_refused(self):
         self.own()
+        body = (self.data/t.OWN_FILE).read_bytes()
+        put(self.data, t.OWN_FILE, os.urandom(2*u.LATE_PAGE))
         with patch.object(t, "PICTURE_ROOM", 0):
             self.refused("too big", t.OWN)  # It may take what a start picture may, no more.
+        put(self.data, t.OWN_FILE, body)
         with patch.object(t, "TRY_SECONDS", 1):
             for code, why in (("exit 1", "not a converted"), ("exit 2", "draws too much"), ("exit 3", "can not be tried"),
                               ("kill -SEGV $$", "would stop the menu"), ("exec sleep 30", "would stop the menu")):
@@ -825,16 +831,16 @@ class Themes(console.Handheld):
 
     def test_homes_style_in_the_start(self):
         """Games or Systems first, or tiles of one's own: the start archive carries a note."""
-        before, signed = u.inventory(self.flash), (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        before, signed = u.inventory(self.flash), t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
         setting = self.data/t.HOME_SETTING
         follow = lambda release="v1": t.follow_home(self.flash, self.data, release, self.root/"run")
         self.assertFalse(follow())  # No file: nothing is written.
         put(self.data, t.HOME_SETTING, b"games")
         self.assertTrue(follow())
         self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
-        archive = next((self.flash/"bird-menu/v1").iterdir()).read_bytes()
+        archive = t.start_archive(next((self.flash/"bird-menu/v1").iterdir()))
         self.assertTrue(archive.startswith(signed))  # Our menu, byte for byte.
-        self.assertLess(len(archive) - len(signed), 1024)
+        self.assertLess(len(archive) - len(signed), 1024 + u.LATE_PAGE)
         self.assertFalse(follow())
         setting.write_bytes(b"systems\n")
         self.assertTrue(follow())

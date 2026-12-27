@@ -142,8 +142,9 @@ void cpu_clock(void);
 #define CPU_REPORT	48
 void cpu_report(void *to);
 
-/* unpack.c */
 #define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
+#ifndef HALVES_ONLY
+/* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
 void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);
 /* Unpack what has arrived, but start nothing that would outlast to_come. */
@@ -152,5 +153,13 @@ void unpack(u64 arrived, u64 to_come);
 void unpack_behind(u64 to_come);
 /* Bytes unpacked, or 0 when the frame is not one, is damaged or is cut off. */
 u64 unpack_end(void);
+#else
+/* START of a build whose kernel is pair.py's. Any other is one it does not know. */
+static inline int unpack_kind(const void *start) { return 0; }
+static inline void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked) { }
+static inline void unpack(u64 arrived, u64 to_come) { }
+static inline void unpack_behind(u64 to_come) { }
+static inline u64 unpack_end(void) { return 0; }
+#endif
 
 #endif

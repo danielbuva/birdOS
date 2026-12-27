@@ -1,0 +1,28 @@
+SCU: leave an idle slice before calling the three DMA channels
+
+Only the active path (OLD_DMA=0) is built. Use the same conditions as
+ScuTimer1Exec's caller, SucDmaCheck and the DSP loop. A timer that can
+start DMA still runs before the channel checks.
+Normalize scu.c to LF first.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/scu.c
++++ b/yabause/src/scu.c
+@@ -1307,6 +1307,16 @@
+ //////////////////////////////////////////////////////////////////////////////
+ void ScuExec(u32 timing) {
+    int i;
++
++#if !OLD_DMA
++   // With no timer, DMA transfer or DSP program in flight, this
++   // slice changes no SCU state. An interrupt can arm work for the next
++   // slice, so check the real registers each time.
++   if (!(ScuRegs->T1MD & 1) && ScuRegs->dma0.TransferNumber <= 0 &&
++       ScuRegs->dma1.TransferNumber <= 0 && ScuRegs->dma2.TransferNumber <= 0 &&
++       !ScuDsp->ProgControlPort.part.EX)
++      return;
++#endif
+
+    if ( ScuRegs->T1MD & 0x1 ){
+      if (ScuRegs->T1MD & 0x80 == 0) {

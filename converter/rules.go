@@ -56,6 +56,9 @@ func table(text string, fields int, use func([]string)) {
 
 func init() {
 	table(layoutsText, 3, func(f []string) {
+		if outputRow(f[0], f[1], f[2]) {
+			return
+		}
 		rules = append(rules, rule{f[0], f[1], strings.Split(f[2], "/")})
 		if f[1] == "is" {
 			rules[len(rules)-1].path = strings.Split(f[2], ",")

@@ -142,7 +142,7 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 # and the menu no later (docs/APPS_READY_PATH.md, 12).
 early_ahead=1
 # As in kernel.sh: with 1 the data partition's map of free space is not asked for, because nobody waits for it.
-map_later=0
+map_later=1
 if [ "$early_ahead" = 1 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \

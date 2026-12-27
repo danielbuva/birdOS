@@ -189,7 +189,7 @@ early menu shows its menu as before.
   by which RESUME GAME: LAST doesn't open that game again. Never KILL: saves are settled on the way. It can't end a read
   that hangs in Linux itself, a shell that never reaches the starter, or a wait for the save lock: `flock` doesn't see
   the TERM, so while a long copy holds it the picture stays until that ends.
-- **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
+- **The early first game** ([bird-first.h](../tools/system/bird-first.h)) takes a black start's game too: it
   accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
 
 Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.

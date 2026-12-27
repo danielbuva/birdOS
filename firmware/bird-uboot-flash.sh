@@ -65,6 +65,9 @@ prepare_dev() {
 		case $DEV in /dev/rdisk*) ;; *) fail "use the raw device /dev/rdiskN on macOS" ;; esac
 		diskutil unmountDisk "${DEV#/dev/r}" >/dev/null 2>&1 || diskutil unmountDisk "/dev/${DEV#/dev/r}" >/dev/null
 	fi
+	# macOS looks at the card anew after every writer that closes it, and refuses the next one
+	# meanwhile ("Resource busy"). While this stays open, no dd is the last to close.
+	[ "$(uname)" != Darwin ] || [ "$ACTION" = backup ] || exec 9<>"$DEV" || fail "$DEV is busy or write protected; nothing written"
 	P1=$(first_partition_sector "$DEV")
 	[ "$P1" -ge $((OFFSET_SECTORS + AREA_SECTORS)) ] || \
 		fail "first partition starts at sector $P1, inside the U-Boot window"
@@ -107,8 +110,15 @@ put() {
 	# FILE FIRST COUNT, in sectors from the start of the area
 	skip=$2
 	[ "$1" != /dev/zero ] || skip=0
-	dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv="$CONV" 2>/dev/null || \
-		fail "write failed; restore with: $0 restore $DEV $BACKUP"
+	tries=1
+	# The same bytes to the same place: a try that got half way does no harm.
+	until dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv="$CONV" 2>"$TMP/dd"; do
+		say "write at sector $((OFFSET_SECTORS + $2)): $(grep -v records "$TMP/dd" | head -n 1)"
+		[ "$(uname)" = Darwin ] && [ $tries -lt 20 ] || \
+			fail "write failed; restore with: $0 restore $DEV $BACKUP"
+		tries=$((tries + 1))
+		sleep 1
+	done
 	flush
 }
 

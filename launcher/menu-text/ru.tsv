@@ -59,7 +59,8 @@ LANGUAGE	ЯЗЫК
 IMPORT SAVES	ИМПОРТ
 CHARGE LIMIT	ЗАРЯД ДО
 BYPASS CHARGE	ПИТАНИЕ USB
-RED LIGHT AT	КРАСНЫЙ С
+POWER LIGHT	ИНДИКАТОР
+BATTERY LIGHT	СИГНАЛ АКБ
 POWER	РЕЖИМ
 OFF AFTER	АВТОВЫКЛ
 RESUME GAME	ПРОДОЛЖАТЬ
@@ -107,6 +108,10 @@ APPLIES TO THE NEXT GAME YOU OPEN	СО СЛЕДУЮЩЕЙ ИГРЫ
 FASTEST GRAPHICS. APPLIES TO THE NEXT GAME	МАКС. ГРАФИКА, ПОТОМ
 LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME	ДОЛЬШЕ БАТАРЕЯ, ПОТОМ
 LIGHT TURNS RED AT THIS LEVEL	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
+THE GREEN LIGHT SHOWS WHILE ON	ЗЕЛЕНЫЙ ИНДИКАТОР ГОРИТ
+THE GREEN LIGHT STAYS OFF	ЗЕЛЕНЫЙ ИНДИКАТОР НЕ ГОРИТ
+NO RED LIGHT. A MESSAGE STILL SHOWS	КРАСНЫЙ НЕ ГОРИТ, НО БУДЕТ СООБЩЕНИЕ
+BATTERY LOW. PLUG IN	БАТАРЕЯ РАЗРЯЖЕНА. ЗАРЯДИТЕ
 AUTO SLEEP IS OFF	МЕНЮ НЕ ЗАСЫПАЕТ
 SLEEPS AFTER THIS LONG WHEN UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ
 SAVES AND TURNS OFF AFTER THIS LONG ASLEEP	СОН, ПОТОМ СОХРАНИТ И ВЫКЛ
@@ -285,6 +290,7 @@ DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
 WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
 BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
 A SAVE IS NOT ON THE CARD	СОХРАНЕНИЕ НЕ ЗАПИСАНО НА КАРТУ
+CARD ALMOST FULL. MAKE ROOM	КАРТА ПОЧТИ ЗАПОЛНЕНА. ОСВОБОДИТЕ МЕСТО
 CARD PROBLEM: SAVES MAY BE LOST	ОШИБКА КАРТЫ: СОХРАНЕНИЯ МОГУТ ПРОПАСТЬ
 HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ
 HOW MUCH ONE PRESS CHANGES THE VOLUME	ШАГ ГРОМКОСТИ

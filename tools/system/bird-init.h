@@ -163,7 +163,9 @@ static const struct service services[] = {
      * shell, BusyBox's because it is smaller than bash, becomes the daemon.
      * Its module waits for that child before it probes the card
      * (bird-audio.c). The Pulse socket does not wait: a client that comes
-     * first plays on a dummy output until the speaker appears. */
+     * first plays on a dummy output until the speaker appears.
+     * It ends with 0 on a stray TERM, and without it there is no sound until
+     * the next start. So it comes back whatever ended it. */
     { .name = "pipewire", .kind = SIMPLE, .after = "bird-mounts bird-dev",
       .argv = ARGV("/usr/bin/busybox", "sh", "-c",
                    /* bird-click, with menu clicks on, already holds it. So does the small
@@ -175,7 +177,7 @@ static const struct service services[] = {
                    "$l aplay -N -q -D hw:Codec,0 -t raw -c 2 -f S16_LE -r 48000 -B 20000 -F 5000 /dev/null & h=$!; }; "
                    "export BIRD_CODEC_JOB=$h; "
                    "exec /usr/bin/pipewire -c bird.conf"),
-      .restart = ON_FAILURE, .restart_ms = 1000, .env = PW_ENV,
+      .restart = ALWAYS, .restart_ms = 1000, .env = PW_ENV,
       .ready_path = "/var/run/0-runtime-dir/pulse/native" },
     { .name = "seatd", .kind = SIMPLE, .argv = ARGV("/usr/bin/seatd", "-u", "root"),
       .restart = ALWAYS, .restart_ms = 1000 },
@@ -219,12 +221,15 @@ static const struct service services[] = {
     { .name = "bird-parts", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
       .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
 #endif
-    /* A game chosen before the shell (essway) is there (bird-first.h). Off until
-     * it is measured on a unit: only a card with this file starts it. It stands
-     * below bird-ready, which then never waits for the look at that file. */
+    /* A game chosen before the shell (essway) is there (bird-first.h): a start
+     * straight into the last game, whose menu has ended by now and left this
+     * file. On B 0.1 s to the game's picture with /init's quick hand-over
+     * (docs/APPS_READY_PATH.md). The same if somebody chose a game before PID 1
+     * comes to this line. In any other start the file isn't there yet,
+     * no program runs for it, and the shell starts the game. */
     { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
       /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
-      .if_exists = "/storage/bird-data/Bird/dev/first-game", .stop_ms = 18000,
+      .if_exists = "/run/bird/bird-launch-action", .stop_ms = 18000,
       .argv = ARGV("/usr/bin/bird-scope", "first") },
     /* A game may start now, and would wait at about 200 places for the card
      * and the unpacking. Bring RetroArch, its libraries and the driver into

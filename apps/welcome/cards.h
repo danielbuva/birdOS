@@ -24,6 +24,7 @@ static const struct card_line foot_lines[] = {
 #define TRAIL_STORE "SETTINGS > APPLICATIONS"
 #define SAY_HELLO "Oh, hi! I'm %s, and this is birdOS."
 #define SAY_TRY "Press (M) for a second. I'll wait."
+#define SAY_PANEL "These work after our chat."
 #define SAY_SEEN "See? The quick stuff lives there."
 #define SAY_HOME "In a game, Select and Start bring you back to me."
 #define SAY_OFF "Done playing? Just switch me off. I'll remember where you were."

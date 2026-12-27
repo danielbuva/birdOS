@@ -84,9 +84,10 @@ static void checkPoint() {
     assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to));
     // A refused one goes to the last slot, the next beside the slots.
     for (const char *kept : { "game_1.ppst", "game_kept.ppst" }) {
-        std::ofstream(to) << "refused";
+        // Two refused points of the same bytes within 10 ms count as one that was copied already.
+        std::ofstream(to) << kept;
         leave(3, true);
-        assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to) && readState(kept) == "refused");
+        assert(!CChunkFileReader::BirdWriteSave(id.c_str()) && holds(to) && readState(kept) == kept);
     }
     assert(access("game_0.ppst", F_OK) && CChunkFileReader::BirdWriteSave("../../etc"));
 }
