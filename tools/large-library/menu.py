@@ -89,6 +89,12 @@ def fixture(folder, size, old, new):
     legacy[64:81] = bytes(17)
     legacy[64:80] = hashlib.sha256(legacy).digest()[:16]
     (folder / "legacy.catalog").write_bytes(legacy)
+    # Another name with no ASCII letters sorts before the selected result.
+    relative = "GB/Names/一.gb"
+    extra = new["display_name"](Path(relative)), f"/storage/roms/{relative}", relative
+    gb, items = systems[0]
+    grown = [(gb, sorted([*items, extra])), *systems[1:]]
+    (folder / "grown.catalog").write_bytes(new["render_binary"](grown, []))
     first = 0
     for system, entries in systems:
         addresses = [p for _, p, _ in entries]

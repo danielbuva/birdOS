@@ -350,6 +350,37 @@ static void pictures(void) {
     close_art();
 }
 
+static void change_list(u32 count) {
+    const char *original = catalog_file;
+    char kept[CATALOG_PATH_MAX_BYTES + 1U];
+    view = VIEW_SEARCH;
+    type_text("UNTITLED");
+    assert(search_count == 4U);
+    selection = search_count - 1U;
+    u32 game = item_on_row(selection);
+    assert(catalog_entry_system(game) == 0 && !strcmp(catalog_entry_name(game), "UNTITLED"));
+    strcpy(kept, catalog_entry_path(game));
+    show_view();
+    catalog_file = "grown.catalog";
+    begin();
+    refresh_card_catalog();
+    report("search-reload");
+    assert(catalog.entry_count == count + 1U && !io.writes);
+    assert(view == VIEW_SEARCH && search_count == 5U && selection == 4U);
+    assert(item_on_row(selection) == game + 1U && !strcmp(catalog_entry_path(game + 1U), kept));
+
+    view = VIEW_GAMES;
+    active_system = 0;
+    selection = game + 1U - catalog_system_first(0);
+    show_view();
+    catalog_file = original;
+    begin();
+    refresh_card_catalog();
+    report("list-reload");
+    assert(catalog.entry_count == count && !io.writes);
+    assert(view == VIEW_GAMES && item_on_row(selection) == game && !strcmp(catalog_entry_path(game), kept));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     u32 count = (u32)atoi(argv[1]);
@@ -376,6 +407,7 @@ int main(int argc, char **argv) {
     navigation(count < 20000 ? count / 2 : 10000);
     lists();
     pictures();
+    change_list(count);
     for (u32 i = 0; i < count; i++) {
         const char *path = catalog_entry_path(i);
         assert(catalog_find_entry_by_path(path, (u32)strlen(path)) == i);
