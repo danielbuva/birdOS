@@ -24,7 +24,7 @@ fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkb
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
-    fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+    fingerprint+=$(sha256sum /recipe/sdl2-{gamepad,pipewire}.patch)
 fi
 # The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
 # On, the base needs a fresh volume. Off, nothing here changes.
@@ -142,6 +142,14 @@ if [[ ! -f prepared ]]; then
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
     else
         cp /recipe/sdl2-gamepad.patch fresh/package/sdl2/0001-wait-gamepad.patch
+        # A second way to the sound process, without Pulse between, for a program whose SDL_AUDIODRIVER names it (bird-run.h).
+        # Everything else goes on through Pulse, SDL's first choice. PipeWire is built first now, so it does without the
+        # example program that wanted SDL2.
+        cp /recipe/sdl2-pipewire.patch fresh/package/sdl2/0004-bird-pipewire.patch
+        sed -i 's/^$(eval $(autotools-package))$/SDL2_CONF_OPTS += --enable-pipewire\nSDL2_DEPENDENCIES += pipewire\n\n&/' fresh/package/sdl2/sdl2.mk
+        sed -i 's/^ifeq ($(BR2_PACKAGE_SDL2),y)$/ifeq (,y)/' fresh/package/pipewire/pipewire.mk
+        [[ $(grep -cx 'SDL2_DEPENDENCIES += pipewire' fresh/package/sdl2/sdl2.mk) = 1 ]]
+        [[ $(grep -cx 'ifeq (,y)' fresh/package/pipewire/pipewire.mk) = 1 ]]
     fi
     make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
     echo "$fingerprint" >prepared

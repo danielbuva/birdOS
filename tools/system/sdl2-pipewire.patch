@@ -1,0 +1,187 @@
+--- a/src/audio/pipewire/SDL_pipewire.c
++++ b/src/audio/pipewire/SDL_pipewire.c
+@@ -32,6 +32,8 @@
+ #include <spa/param/audio/format-utils.h>
+ #include <spa/utils/json.h>
+ 
++#include <sched.h>
++
+ /*
+  * The following keys are defined for compatability when building against older versions of Pipewire
+  * prior to their introduction and can be removed if the minimum required Pipewire build version is
+@@ -97,6 +99,7 @@
+ static void (*PIPEWIRE_pw_thread_loop_unlock)(struct pw_thread_loop *);
+ static void (*PIPEWIRE_pw_thread_loop_signal)(struct pw_thread_loop *, bool);
+ static void (*PIPEWIRE_pw_thread_loop_wait)(struct pw_thread_loop *);
++static int (*PIPEWIRE_pw_thread_loop_timed_wait)(struct pw_thread_loop *, int);
+ static int (*PIPEWIRE_pw_thread_loop_start)(struct pw_thread_loop *);
+ static struct pw_context *(*PIPEWIRE_pw_context_new)(struct pw_loop *, struct pw_properties *, size_t);
+ static void (*PIPEWIRE_pw_context_destroy)(struct pw_context *);
+@@ -184,6 +187,7 @@
+     SDL_PIPEWIRE_SYM(pw_thread_loop_unlock);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_signal);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_wait);
++    SDL_PIPEWIRE_SYM(pw_thread_loop_timed_wait);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_start);
+     SDL_PIPEWIRE_SYM(pw_context_new);
+     SDL_PIPEWIRE_SYM(pw_context_destroy);
+@@ -278,6 +282,11 @@
+     char buf[]; /* Buffer to hold the name and path strings. */
+ };
+ 
++/* birdOS has one sound process, and its audio session picks the output and the microphone and
++ * moves a stream when they change. So SDL knows one default device each way and names none: no
++ * second connection and thread to list them, no program silent because the list was still empty. */
++static const SDL_bool one_output = SDL_TRUE;
++
+ /* The global hotplug thread and associated objects. */
+ static struct pw_thread_loop *hotplug_loop;
+ static struct pw_core *hotplug_core;
+@@ -590,7 +599,7 @@
+ 
+         /* Need to parse the parameters to get the sample rate */
+         for (i = 0; i < info->n_params; ++i) {
+-            pw_node_enum_params(node->proxy, 0, info->params[i].id, 0, 0, NULL);
++            pw_node_enum_params((struct pw_node *)node->proxy, 0, info->params[i].id, 0, 0, NULL);
+         }
+ 
+         hotplug_core_sync(node);
+@@ -971,6 +980,16 @@
+         return;
+     }
+ 
++    /* birdOS: the program makes its sound on this thread. At normal priority it waits behind a
++     * busy game's threads for longer than a piece lasts, and the sound breaks. Pulse's threads
++     * have the same priority (pulse-thread.patch). Not allowed to: as before. */
++    if (!this->hidden->ahead) {
++        const struct sched_param param = { .sched_priority = 5 };
++
++        this->hidden->ahead = SDL_TRUE;
++        (void)sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param);
++    }
++
+     /*
+      * If the device is disabled, write silence to the stream buffer
+      * and run the callback with the work buffer to keep the callback
+@@ -1104,7 +1123,7 @@
+         this->hidden->stream_init_status |= PW_READY_FLAG_STREAM_READY;
+     }
+ 
+-    if (state == PW_STREAM_STATE_STREAMING || state == PW_STREAM_STATE_ERROR) {
++    if (state == PW_STREAM_STATE_STREAMING || state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) {
+         PIPEWIRE_pw_thread_loop_signal(this->hidden->loop, false);
+     }
+ }
+@@ -1139,6 +1158,8 @@
+     const char *app_name, *stream_name, *stream_role, *error;
+     Uint32 node_id = !this->handle ? PW_ID_ANY : PW_HANDLE_TO_ID(this->handle);
+     SDL_bool iscapture = this->iscapture;
++    SDL_bool late = SDL_FALSE, ready;
++    enum pw_stream_state state;
+     int res;
+ 
+     /* Clamp the period size to sane values */
+@@ -1216,7 +1237,11 @@
+     PIPEWIRE_pw_properties_set(props, PW_KEY_APP_NAME, app_name);
+     PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_NAME, stream_name);
+     PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_DESCRIPTION, stream_name);
+-    PIPEWIRE_pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%u/%i", this->spec.samples, this->spec.freq);
++    /* birdOS: the program is asked for its next piece one cycle before the last one ends. Half a
++     * piece leaves it as long to compute as the Pulse server did, and the sound is out no later;
++     * a whole one costs up to 16 ms more. PIPEWIRE_LATENCY still wins over this. */
++    PIPEWIRE_pw_properties_setf(props, PW_KEY_NODE_LATENCY, "%u/%i",
++                                iscapture ? this->spec.samples : SDL_max(this->spec.samples / 2, min_period), this->spec.freq);
+     PIPEWIRE_pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%u", this->spec.freq);
+     PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_ALWAYS_PROCESS, "true");
+ 
+@@ -1259,16 +1284,23 @@
+         return SDL_SetError("Pipewire: Failed to start stream loop");
+     }
+ 
+-    /* Wait until all init flags are set or the stream has failed. */
++    /* Wait until all init flags are set or the stream has failed.
++     * birdOS: "unconnected" says that the sound process ended. The limit is SDL3's own, from after 3.4:
++     * a stream that nothing plays never gets further, and the program would never start. */
+     PIPEWIRE_pw_thread_loop_lock(priv->loop);
+-    while (priv->stream_init_status != PW_READY_FLAG_ALL_BITS &&
+-           PIPEWIRE_pw_stream_get_state(priv->stream, NULL) != PW_STREAM_STATE_ERROR) {
+-        PIPEWIRE_pw_thread_loop_wait(priv->loop);
++    while ((state = PIPEWIRE_pw_stream_get_state(priv->stream, &error)) != PW_STREAM_STATE_ERROR &&
++           state != PW_STREAM_STATE_UNCONNECTED && !late && priv->stream_init_status != PW_READY_FLAG_ALL_BITS) {
++        late = PIPEWIRE_pw_thread_loop_timed_wait(priv->loop, 2) != 0;
++    }
++    ready = state != PW_STREAM_STATE_ERROR && state != PW_STREAM_STATE_UNCONNECTED &&
++            priv->stream_init_status == PW_READY_FLAG_ALL_BITS;
++    if (!ready) {
++        SDL_SetError("Pipewire: %s", late ? "No output played the stream" : error ? error : "The sound process ended");
+     }
+     PIPEWIRE_pw_thread_loop_unlock(priv->loop);
+ 
+-    if (PIPEWIRE_pw_stream_get_state(priv->stream, &error) == PW_STREAM_STATE_ERROR) {
+-        return SDL_SetError("Pipewire: Stream error: %s", error);
++    if (!ready) {
++        return -1;
+     }
+ 
+     /* If this is a capture stream, make sure the intermediate buffer was successfully allocated. */
+@@ -1310,6 +1342,17 @@
+     char *target;
+     int ret = 0;
+ 
++    if (one_output) {
++        SDL_zerop(spec);
++        spec->freq = 48000;
++        spec->format = AUDIO_F32SYS;
++        spec->channels = 2;
++        if (name) {
++            *name = SDL_strdup(iscapture ? "Microphone" : "Sound");
++        }
++        return 0;
++    }
++
+     PIPEWIRE_pw_thread_loop_lock(hotplug_loop);
+ 
+     if (iscapture) {
+@@ -1345,7 +1388,9 @@
+ static void PIPEWIRE_Deinitialize(void)
+ {
+     if (pipewire_initialized) {
+-        hotplug_loop_destroy();
++        if (!one_output) {
++            hotplug_loop_destroy();
++        }
+         deinit_pipewire_library();
+         pipewire_initialized = SDL_FALSE;
+     }
+@@ -1360,14 +1405,19 @@
+ 
+         pipewire_initialized = SDL_TRUE;
+ 
+-        if (hotplug_loop_init() < 0) {
++        if (!one_output && hotplug_loop_init() < 0) {
+             PIPEWIRE_Deinitialize();
+             return SDL_FALSE;
+         }
+     }
+ 
+     /* Set the function pointers */
+-    impl->DetectDevices = PIPEWIRE_DetectDevices;
++    if (one_output) {
++        impl->OnlyHasDefaultOutputDevice = SDL_TRUE;
++        impl->OnlyHasDefaultCaptureDevice = SDL_TRUE;
++    } else {
++        impl->DetectDevices = PIPEWIRE_DetectDevices;
++    }
+     impl->OpenDevice = PIPEWIRE_OpenDevice;
+     impl->CloseDevice = PIPEWIRE_CloseDevice;
+     impl->Deinitialize = PIPEWIRE_Deinitialize;
+--- a/src/audio/pipewire/SDL_pipewire.h
++++ b/src/audio/pipewire/SDL_pipewire.h
+@@ -40,6 +40,7 @@
+     size_t input_buffer_packet_size;
+     Sint32 stride; /* Bytes-per-frame */
+     int stream_init_status;
++    SDL_bool ahead; /* the thread that makes the sound is ahead of the game's */
+ };
+ 
+ #endif /* SDL_pipewire_h_ */
