@@ -235,6 +235,32 @@ with tempfile.TemporaryDirectory() as tmp:
     other_saves.ios.saves_still = still
     assert not saves(), saves().keys()
 
+    # One that can't be read stays there, and the others go on. This card is done with, too.
+    class Bad(type(Path())):
+        """Fails from the n-th time on that it is opened."""
+        def open(self, *args, **more):
+            if self.name in bad and str(self).startswith(str(card)):
+                bad[self.name] -= 1
+                if bad[self.name] < 0:
+                    raise OSError(5, "Input/output error", str(self))
+            return super().open(*args, **more)
+    for fail in range(8):
+        fresh()
+        put(card/"system/batocera.conf", b"x.core=y\n")
+        for name in "ABC":
+            put(card/f"roms/gba/{name}.gba"), put(card/f"saves/gba/{name}.srm", full(32*KB))
+            put(card/f"roms/nds/{name}.nds"), put(card/f"saves/nds/{name}.dsv", full(9*KB) + FOOTER)
+        bad = {"B.srm": fail, "B.dsv": fail}
+        real, other_saves.Path, other_saves.ios.Path = other_saves.Path, Bad, Bad
+        look()
+        other_saves.Path = other_saves.ios.Path = real
+        want = {f"Saves/mgba_p2/GBA/{n}.gba/{n}.srm" for n in "AC"} | {f"ROMS/NDS/{n}.dsv" for n in "AC"}
+        got = set(saves())
+        assert want <= got and len(json.loads((data/"Bird/state/other-saves.json").read_text())["cards"]) == 1, (fail, got, said())
+        assert bad["B.srm"] >= 0 or "B.srm  (can't be read)" in said(), (fail, said())
+        assert bad["B.dsv"] >= 0 or "B.dsv  (can't be read)" in said(), (fail, said())
+    assert bad["B.srm"] >= 0 and len(got) == 6, (bad, got)
+
     # ---- somebody else plays, a game runs, the card is full or strange ----
     fresh()
     put(card/"gba/Metroid.gba"), put(card/"gba/Metroid.srm", full(32*KB))

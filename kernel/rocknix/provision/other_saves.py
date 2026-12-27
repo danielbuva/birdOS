@@ -125,7 +125,10 @@ def config(tops):
     systems, games = {}, {}
     for top in tops:
         for name in CONFIGS:
-            more = ios.read_config(Path(top)/name)
+            try:
+                more = ios.read_config(Path(top)/name)
+            except OSError:                 # as with a card that has no settings
+                continue
             systems.update(more[0])
             games.update(more[1])
     return systems, games
@@ -200,31 +203,38 @@ class Finder:
             if not found:
                 self.left(save, "no game on the card that it surely belongs to")
             for game in found:
-                if game.directory == "NDS":
-                    if save.suffix != ".dsv" or not self.drastic(save.path):
-                        self.left(save, "not a save of DraStic")
-                    else:
-                        wanted.setdefault((game.address, ".dsv"), (game, []))[1].append(save)
-                    continue
-                if game.directory not in routes:
-                    self.left(save, f"saves of {game.directory} games can't be taken over")
-                    continue
-                # By the folder's own name only: genesis and megadrive have settings of their own.
-                said = core or by_game.get((save.called, ios.nfc(game.path.name))) or systems.get(save.called)
-                suffix = ".srm" if save.suffix == ".sav" else save.suffix
-                same = said is not None and ios.canonical(said) == usual[game.directory] and save.suffix != ".sav"
-                if not same and not ios.readable(game.directory, suffix, save.path, game.path):
-                    self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
-                    continue
-                save.ours = same
-                wanted.setdefault((game.address, suffix), (game, []))[1].append(save)
+                try:
+                    if game.directory == "NDS":
+                        if save.suffix != ".dsv" or not self.drastic(save.path):
+                            self.left(save, "not a save of DraStic")
+                        else:
+                            wanted.setdefault((game.address, ".dsv"), (game, []))[1].append(save)
+                        continue
+                    if game.directory not in routes:
+                        self.left(save, f"saves of {game.directory} games can't be taken over")
+                        continue
+                    # By the folder's own name only: genesis and megadrive have settings of their own.
+                    said = core or by_game.get((save.called, ios.nfc(game.path.name))) or systems.get(save.called)
+                    suffix = ".srm" if save.suffix == ".sav" else save.suffix
+                    same = said is not None and ios.canonical(said) == usual[game.directory] and save.suffix != ".sav"
+                    if not same and not ios.readable(game.directory, suffix, save.path, game.path):
+                        self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
+                        continue
+                    save.ours = same
+                    wanted.setdefault((game.address, suffix), (game, []))[1].append(save)
+                except OSError:             # only this one: the others go on
+                    self.left(save, "can't be read")
         for (_address, suffix), (game, saves) in sorted(wanted.items(), key=lambda item: item[0]):
             try:
                 at = {save.path: save for save in saves}
                 good, others, sums = ios.which([(save.path, save.ours) for save in saves])
                 blank = good and ios.blank(good[0])
                 ios.safe(self.data, f"Saves/{game.title}")
-            except (OSError, ValueError) as error:
+            except OSError:
+                for save in saves:
+                    self.left(save, "can't be read")
+                continue
+            except ValueError as error:
                 for save in saves:
                     self.left(save, f"can't be taken over: {error}")
                 continue
@@ -309,7 +319,14 @@ class Finder:
                     self.todo.pop(0)
                     continue
                 check(shutil.disk_usage(self.data).free > save.size + (8 << 20), "the first card is full")
-                done = ios.apply_one(self.data, save.path, sha, dest, report, lambda: None)
+                try:
+                    done = ios.apply_one(self.data, save.path, sha, dest, report, lambda: None)
+                except (OSError, ValueError):
+                    if self.same(save.path, sha):
+                        raise               # it is the first card's fault, and the others' too
+                    self.said.append(f"left      {where}  (can't be read)")
+                    self.todo.pop(0)
+                    continue
             self.todo.pop(0)
             if done:
                 before = game.address
@@ -319,6 +336,13 @@ class Finder:
             else:
                 self.said.append(f"left      {where}  (this game has a save here)")
         return True
+
+    @staticmethod
+    def same(path, sha):
+        try:
+            return digest(path) == sha
+        except OSError:
+            return False
 
     def there(self, dest):
         target = self.data/dest
