@@ -274,7 +274,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,341 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -294,6 +294,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *   mute=N         after a switch the card misses its next N resets (command 0)
 + *   low=N          the same, and it holds its lines low until then
 + *   deaf33=1       a card at 1.8 V hears nothing from 3.3 V pins
++ *   turns=N        the same, but only from its Nth transfer with 3.3 V pins on
 + *   pins=stuck     the supply's switch does nothing
 + *        blind     it works, and the value register doesn't say so
 + *   eye=C:W        a fast answer can be read W percent of a clock wide around C percent
@@ -313,7 +314,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +#define STEP_PS 70          /* one of the 64 delay steps. Nobody has measured it. */
 +
 +static struct {
-+    bool on, card18, moving, low, offered, once_fast;
++    bool turned, on, card18, moving, low, offered, once_fast;
 +    AwSdHostState *host;
 +    uint32_t (*reg)(hwaddr);
 +    FILE *log;
@@ -324,7 +325,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    uint32_t old[4];
 +    bool clock;
 +    int eye_c, eye_w, eye2_c, eye2_w;
-+    unsigned eye2_at, fail_at, moved, fits, after;
++    unsigned eye2_at, fail_at, moved, fits, after, mixed;
 +    const char *fail;
 +} v;
 +
@@ -558,7 +559,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        return V18_LOST;
 +    }
 +    if (v.low || v.card18 != rail18()) {
-+        if (!v.card18 || v.low || number("deaf33", 0)) return V18_LOST;
++        if (!v.card18 || v.low || number("deaf33", 0) || v.turned) return V18_LOST;
 +        if (hz > 50000000) { bad(8, "over 50 MHz with a card at 1.8 and pins at 3.3 V"); return V18_CRC; }
 +    }
 +    if (hz > most[v.mode]) { bad(9, "a clock over what the card's mode allows"); return V18_CRC; }
@@ -589,6 +590,11 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        say("fault: the card restarts after the way back, sector %u", s->command_arg);
 +        sdbus_do_command(&s->sdbus, &reset, answer);
 +        v.card18 = false;
++        return V18_CRC;
++    }
++    if (v.card18 && !rail18() && ++v.mixed == number("turns", 0)) {
++        say("fault: 3.3 V pins don't reach the card any more");
++        v.turned = true;
 +        return V18_CRC;
 +    }
 +    if (!fast() || hertz(s) <= 50000000) return V18_FINE;

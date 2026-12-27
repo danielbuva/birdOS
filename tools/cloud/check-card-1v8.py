@@ -60,6 +60,13 @@ CASES = {
                                  DOWN + "followed" + STAYS, switch="done", board="supply 3.3"),
     "follow after an error": case("fail=rcrc@20", "mount,load,switch:sdr50,more:20,switch:follow,more:5,stop,check,state",
                                   DOWN + "error" + STAYS, switch="done"),
+    # A card at 1.8 V hears 3.3 V pins until a reset of its own doesn't bring it back: both voltages have to be tried.
+    "not asked, and the pins stop reaching it": case("card=18,turns=40", "mount,load,more:20,stop,check,state", DOWN + "-" + STAYS,
+                                                     board="supply 1.8"),
+    "the same after a restart": case("turns=60", "mount,load,switch:sdr104,more:5,restart,load,more:20,stop,check,state",
+                                     DOWN + "-" + STAYS, starts=2),
+    "the same in a sleep": case("turns=1", "mount,switch:sdr104,load,more:5,sleep:freeze,more:10,stop,check,state", DOWN + "asked" + STAYS),
+    "the same after a switch that seemed refused": case("cmd11=noirq,turns=60", WORK.format("sdr104"), DOWN + "refused" + STAYS),
     "sdr104 on a slower card": case("modes=7", WORK.format("sdr104"), UP["sdr50"], switch="done"),
     # Three points wide at 150 MHz: it would work today and not when the handheld is warm.
     "sdr104 with a narrow window": case("eye=62:12", WORK.format("sdr104"), DOWN + "tuning" + STAYS, board="supply 1.8"),

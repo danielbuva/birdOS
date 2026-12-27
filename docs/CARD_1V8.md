@@ -59,7 +59,7 @@ round, 3.3 V first and every fourth try at 1.8 V.
 | The card can't do 1.8 V | It says so before anything changes |
 | Sleep, power off, restart | Back to 3.3 V first. After waking somebody has to ask again |
 | Crash, watchdog | The card stays at 1.8 V, the pins do not. The next start begins at 3.3 V pins, as every start, until somebody writes `follow` or a speed |
-| The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins |
+| The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins. Also if this Linux never asked for 1.8 V but the card's own list says that it is there |
 | A card with a cache of its own (A2) | The cache is off while at 1.8 V: the way back resets the card, and what the card had accepted and not yet stored could be lost |
 
 ## A restart with the card still at 1.8 V
@@ -105,9 +105,10 @@ outside it, and `fsck.exfat` checks the partition.
 | In use, under load: bad checksums on reads, on writes, silence, a controller that never ends, a reading window that moves | 1.8 V pins, 50 MHz, the request done again |
 | In use: a card that restarts by itself, and so is at 3.3 V again | 3.3 V, 50 MHz, the request done again |
 | The same, and the card restarts by itself some time after the way back | 3.3 V, 50 MHz, the request done again |
+| A card at 1.8 V that this Linux didn't put there (a restart, a sleep, a switch taken for refused), and 3.3 V pins stop reaching it | 1.8 V pins, 50 MHz, the request done again |
 | Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
 
-69 of 69 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back and before command 11 became an ordinary command, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+73 of 73 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back and before command 11 became an ordinary command, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
 
 [check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well. The patches apply together with [card-kept.patch](../tools/system/card-kept.patch), but no kernel with both has run.
 

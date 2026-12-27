@@ -226,7 +226,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		err = sd_enable_cache(card);
  		if (err)
  			goto free_card;
-@@ -1610,11 +1627,275 @@
+@@ -1610,11 +1627,281 @@
  }
  
  /*
@@ -287,6 +287,12 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +		host->v18_pins = host->v18_card ? i % 2 == 0 : i % 4 == 3;
 +		mmc_power_cycle(host, host->card->ocr);
 +		err = mmc_sd_init_card(host, host->card->ocr, host->card);
++		if (!err && host->v18_card && host->v18_pins && !mmc_sd_card_using_v18(host->card)) {
++			/* It answers, but as a card at 3.3 V does: it has restarted. Give it those pins. */
++			host->v18_card = false;
++			i = -1;
++			continue;
++		}
 +		if (!err || time_after(jiffies, end))
 +			break;
 +		msleep(min(20 * (i + 1), 500));
@@ -503,7 +509,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  }
  
  /*
-@@ -1634,6 +1915,7 @@
+@@ -1634,6 +1921,7 @@
  	mmc_put_card(host->card, NULL);
  
  	if (err) {
@@ -511,7 +517,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		mmc_remove_card(host->card);
  		host->card = NULL;
  
-@@ -1720,6 +2002,9 @@
+@@ -1720,6 +2008,9 @@
  	if (mmc_card_suspended(card))
  		goto out;
  
@@ -521,7 +527,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	if (sd_can_poweroff_notify(card))
  		err = sd_poweroff_notify(card);
  	else if (!mmc_host_is_spi(host))
-@@ -1727,6 +2012,11 @@
+@@ -1727,6 +2018,11 @@
  
  	if (!err) {
  		mmc_power_off(host);
@@ -533,7 +539,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		mmc_card_set_suspended(card);
  	}
  
-@@ -1740,6 +2030,7 @@
+@@ -1740,6 +2036,7 @@
   */
  static void mmc_sd_remove(struct mmc_host *host)
  {
@@ -541,14 +547,28 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	get_device(&host->card->dev);
  	mmc_remove_card(host->card);
  
-@@ -1830,6 +2121,12 @@
+@@ -1779,6 +2076,9 @@
+ 
+ 	mmc_power_up(host, host->card->ocr);
+ 	err = mmc_sd_init_card(host, host->card->ocr, host->card);
++	/* It slept at 1.8 V, if it kept its power, and the pins are at 3.3 V again. */
++	if (err && host->v18_caps && (host->v18_card || mmc_sd_card_using_v18(host->card)))
++		err = mmc_sd_v18_back(host);
+ 	mmc_card_clr_suspended(host->card);
+ 
+ out:
+@@ -1830,6 +2130,16 @@
  
  static int mmc_sd_hw_reset(struct mmc_host *host)
  {
 +	if (host->v18_on)
 +		return mmc_sd_v18_leave(host->card, "reset");
-+	/* The way back may have ended at 1.8 V pins, and now that doesn't work any more. */
-+	if (host->v18_card)
++	/*
++	 * The way back may have ended at 1.8 V pins, and now that doesn't work any more. Or
++	 * the card is at 1.8 V and this Linux never asked for it: a restart left it there, or
++	 * a switch passed for refused. Both voltages are tried then.
++	 */
++	if (host->v18_caps && (host->v18_card || mmc_sd_card_using_v18(host->card)))
 +		return mmc_sd_v18_back(host);
 +
  	mmc_power_cycle(host, host->card->ocr);
