@@ -743,7 +743,17 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 			return nil, err
 		}
 	}
-	if err = rememberBackup(b, j.Target, loader); err != nil {
+	target := j.Target
+	if target == "" {
+		target = "birdos"
+	}
+	if _, half := whose(card, card.Size()); half {
+		r := recorded(b.ID)
+		if r.Returning || r.Target != "" && r.Target != target {
+			return nil, errors.New("finish the interrupted operation or put its backup back first")
+		}
+	}
+	if err = rememberBackup(b, target, loader); err != nil {
 		return nil, err
 	}
 	if err = writeReport(j.Backup+".txt", b, plan); err != nil {
@@ -901,10 +911,11 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 			return err
 		}
 	}
-	if recorded(b.ID).Path == "" {
-		if err = rememberBackup(b, "", ""); err != nil {
-			return err
-		}
+	// Update the recorded path even if the person moved the file.
+	rec := recorded(b.ID)
+	rec.Returning = true
+	if err = recordBackup(b, rec); err != nil {
+		return err
 	}
 	return putBack(card, b, say)
 }

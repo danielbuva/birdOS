@@ -20,11 +20,12 @@ import (
 // During a write the sector supplies the exact ID. After first start the
 // loader can suggest several backups. It never proves ownership.
 type receipt struct {
-	ID     string
-	Path   string
-	Target string
-	Loader string
-	Size   int64
+	Returning bool
+	ID        string
+	Path      string
+	Target    string
+	Loader    string
+	Size      int64
 }
 
 var backupID = regexp.MustCompile("^[0-9a-f]{16}$")
@@ -48,6 +49,10 @@ func loaderKey(r io.ReaderAt, size int64) (string, error) {
 }
 
 func rememberBackup(b *Backup, target, loader string) error {
+	return recordBackup(b, receipt{Target: target, Loader: loader})
+}
+
+func recordBackup(b *Backup, rec receipt) error {
 	dir, err := recordsDir()
 	if err != nil {
 		return err
@@ -59,7 +64,7 @@ func rememberBackup(b *Backup, target, loader string) error {
 	if err != nil {
 		return err
 	}
-	rec := receipt{b.ID, path, target, loader, b.Size}
+	rec.ID, rec.Path, rec.Size = b.ID, path, b.Size
 	if !backupID.MatchString(rec.ID) {
 		return errDamaged
 	}
