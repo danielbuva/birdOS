@@ -97,7 +97,8 @@ are on the handhelds, but most have not been opened there.
   from your computer.
 - **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
-- **The installer** can write a published PaperPlane image after saving the old card. [File tests only](docs/CONVERTER.md).
+- **The installer** can choose birdOS, PaperPlane, muOS, Knulli, ROCKNIX,
+  BaseOS or Anbernic stock, and put back a saved card. [File tests only](docs/CONVERTER.md).
 - **Choose what goes on your card** with a
   [configurator](configurator/README.md) on the release page.
 - **A public release** once updates, recovery and other units and cards are

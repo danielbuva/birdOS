@@ -13,6 +13,11 @@ Nothing is published.
 
 ## Installing a published image (experimental, file tests only)
 
+The window begins with **What goes on your card?** Choose a system or **Go back**, then choose
+the card or a copy of it. Local image files work offline. The release link and required first-start
+steps appear before installing. For ROCKNIX choose the memory type explicitly. The final screen
+says that the write was checked. Starting the new system is still up to the handheld.
+
 The command line also takes the original RG34XX SP archive from the publisher.
 For [PaperPlane 0.2.0](https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0)
 use the `rg34xx-sp` file. For all the releases with checksums below, you can choose a local archive
@@ -45,9 +50,9 @@ Keep RG34XXSP in the image name. Use `-to stock -no-checksum` only after checkin
 An optional `-sha256` checks a local copy. The report records its SHA-256.
 
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
-Beyond the image it clears only stale headers, including the old backup GPT. It checks those writes
-and leaves the rest alone. This is not a secure erase. First start creates GAMES.
-The window can't choose another system yet.
+What the card held behind the image stays there, as with any program that writes images. Only the places where an old file system or
+partition table could be taken for a new one are cleared: the start of each partition the image leaves out, the first 8 MiB behind the last one and
+the very end. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user
@@ -58,7 +63,7 @@ Keep both the backup and this computer's records. Moving a file needs manual sel
 
 ## One installer (2026-12-26, tried with made-up cards)
 
-dani wants a single download that fetches the person's own birdOS. The window is now called **birdOS Installer** and begins with "Which birdOS is yours?".
+Choosing **birdOS** in the installer opens "Which birdOS is yours?".
 Choosing stays on the website, so it works on a phone. The link holds every choice, so no server keeps anything.
 
 | From the website to the installer | State |
@@ -188,7 +193,9 @@ The app says so before anything happens. The answers, best first:
 
 One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with Go and the BSD-licensed [XZ reader](https://github.com/ulikunitz/xz) for compressed releases. It has
 its own small readers for FAT, exFAT and ext4, because macOS and Windows can't open ext4. The window answers only
-on this computer and only to the link it opened. It fetches birdOS from the release page and sends nothing about the card or the person.
+on this computer and only to the link it opened. It fetches images from the respective release pages and sends nothing about the card or the person.
+The FAT32 data writer shares its file tree with exFAT. `TestMakeFAT32` also checks a made-up volume
+using `fsck.fat` and mtools when installed.
 The page's side of that is `catalog.json` and `card/card.json`; `BIRD_PAGE` points to another address for a test.
 
 `converter/package.py OUT VERSION` makes the four files people would download: a Mac app for both kinds of Mac, a Windows program, and Linux for
