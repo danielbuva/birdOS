@@ -6,6 +6,10 @@ points mean nothing. A warning covered the top of the picture for about half of 
 Function names come from the program's symbols. The looks came at a rate the kernel adjusts by itself. That is fine for
 threads that work all the time, and wrong for ones that wake briefly, so PPSSPP's own sound threads are left out here.
 
+Scenes 1 and 2 were measured again later the same day with a fixed sampling period and exact cycle counts. Every line of the
+table of work came out within half a point. PPSSPP's sound threads together took 9 to 11 % of a core. In scene 1 with automatic
+skipping, sound voices take 5.3 % and ATRAC 2.7 % of the emulation thread, the rest is close to column 1.
+
 Scenes: **1** a fight with several enemies, **2** a race that stays below full speed when every picture is drawn, **3** a race at full speed.
 
 | Thread, % of one core | 1, all pictures | 2, all | 3, all | 2, automatic skipping |
