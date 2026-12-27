@@ -19,6 +19,7 @@
 enum { STATE_DIR = 32 };
 static FILE *files[STATE_DIR];
 static int edit_fd, file_synced, renamed, dir_synced;
+static int bytes_left = -1, discarded;
 static const char *catalog_file;
 static struct { u64 opens, reads, bytes, writes, written; } io;
 static u64 clock_ticks;
@@ -30,7 +31,10 @@ static long open_card(const char *path) {
     io.opens++;
     if (!strcmp(path, LIBRARY_CATALOG_PATH)) name = catalog_file;
     else if (!strcmp(path, FAVORITES_PATH)) name = "favorites.txt";
-    else if (!strcmp(path, FAVORITES_TEMP)) name = "edited.tmp", mode = "wb";
+    else if (!strcmp(path, FAVORITES_TEMP)) {
+        name = bytes_left < 0 ? "edited.tmp" : "partial.tmp";
+        mode = "wb";
+    }
     else if (!strcmp(path, "/storage/bird-data/Bird/state/.")) return STATE_DIR;
     else if (!strcmp(path, RECENT_PATH)) name = "recent.txt";
     else if (!strcmp(path, COLLECTIONS_PATH "/Trip.txt")) name = "Trip.txt";
@@ -58,6 +62,11 @@ long bird_test_syscall6(long n, long fd, long a1, long a2, long a3, long a4, lon
         struct timespec *t = (void *)a1;
         t->sec = 10;
         t->nsec = (long)(++clock_ticks * 1009U % 1000000000U);
+        return 0;
+    }
+    if (n == 35 && bytes_left == 0) {
+        assert(!strcmp((const char *)a1, FAVORITES_TEMP) && !files[edit_fd]);
+        discarded = 1;
         return 0;
     }
     if (n == 38) {  /* keep the fixture the same for the next process */
@@ -97,8 +106,11 @@ long bird_test_syscall6(long n, long fd, long a1, long a2, long a3, long a4, lon
     }
     if (n == 64) {
         assert(fd == edit_fd && !file_synced);
+        if (!bytes_left) return -28;  /* Linux ENOSPC */
+        if (bytes_left > 0 && a2 > bytes_left) a2 = bytes_left;
         size_t put = fwrite((const void *)a1, 1, (size_t)a2, f);
         assert(put == (size_t)a2);
+        if (bytes_left > 0) bytes_left -= (int)put;
         io.writes += put != 0;
         io.written += put;
         return (long)put;
@@ -381,6 +393,22 @@ static void change_list(u32 count) {
     assert(view == VIEW_GAMES && item_on_row(selection) == game && !strcmp(catalog_entry_path(game), kept));
 }
 
+static void almost_full(void) {
+    /* The reload read the nine original stars. Leave just enough room
+     * for part of the first address in the replacement file. */
+    view = VIEW_FAVORITES;
+    selection = 2U;
+    show_view();
+    u32 game = item_on_row(selection);
+    assert(favorites_loaded && favorite_count == 9U && is_favorite(game));
+    file_synced = renamed = dir_synced = 0;
+    bytes_left = 3;
+    toggle_current_favorite();
+    assert(!bytes_left && discarded && !file_synced && !renamed && !dir_synced);
+    assert(favorite_count == 9U && is_favorite(game));
+    assert(selection == 2U && item_on_row(selection) == game);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     u32 count = (u32)atoi(argv[1]);
@@ -408,6 +436,7 @@ int main(int argc, char **argv) {
     lists();
     pictures();
     change_list(count);
+    almost_full();
     for (u32 i = 0; i < count; i++) {
         const char *path = catalog_entry_path(i);
         assert(catalog_find_entry_by_path(path, (u32)strlen(path)) == i);

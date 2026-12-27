@@ -115,7 +115,8 @@ def run(work, size, generators, samples, raw, result):
     folder = work / str(size)
     paths = fixture(folder, size, *generators)
     trip_bytes = (folder / "Trip.txt").stat().st_size
-    starred = "".join(p + "\n" for p in paths[:9] + [paths[10]]).encode()
+    original = "".join(p + "\n" for p in paths[:9]).encode()
+    starred = original + (paths[10] + "\n").encode()
     exe = {version: work / f"menu-{version}" for version in ("before", "after")}
     # Each version must also work with the other one's files.
     for version, catalog in (("before", "new"), ("after", "old"), ("after", "legacy")):
@@ -126,6 +127,8 @@ def run(work, size, generators, samples, raw, result):
             name = "old" if version == "before" else "new"
             output = subprocess.check_output([exe[version], str(size), name], cwd=folder, text=True)
             assert (folder / "edited.tmp").read_bytes() == starred
+            assert (folder / "partial.tmp").stat().st_size == 3
+            assert (folder / "favorites.txt").read_bytes() == original
             for line in output.splitlines():
                 phase, *values = line.split()
                 values = tuple(map(int, values))
