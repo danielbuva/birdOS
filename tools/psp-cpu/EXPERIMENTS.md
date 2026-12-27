@@ -218,6 +218,31 @@ dispatcher before executing BR. Host branch prediction still matters.
 The extra branch and cache tests, including the unaligned jump case,
 matched the baseline transcript.
 
+## Vector dot product
+
+[`--dot`](patches/dot.patch) removes one DUP in the ARM64 helper.
+The first UMAXP uses the same input twice. Its four lanes are the two
+pair maxima repeated. The next UMAXP takes those four lanes twice and
+leaves the same unsigned maximum in every lane. UMOV only reads lane
+zero. Broadcasting that lane again cannot change the bits. The special
+value handling, product rounding and summation are unchanged.
+
+| Vector with software rendering | Off | With dot |
+|---|---:|---:|
+| Shared dot helper instructions | 589,824 / 9,437,184 | 581,632 / 9,306,112 |
+| Helper memory instructions | 8,192 / 131,072 | 8,192 / 131,072 |
+| Whole emulation thread | 5,260,099 / 60,512,860 | 5,252,487 / 63,540,752 |
+| Host CPU ms on 1 | 135.25 / 192.17 | 158.21 / 198.03 |
+| Host CPU ms on 2–16 | 20.85 / 50.08 (#2) | 27.36 / 96.11 (#12) |
+
+This path took 71 instead of 72 instructions per helper invocation.
+The software-rendered total increased after picture 1. Software tiles
+can move between this thread and workers even [in identical
+runs](WINDOWS.md). The much larger [cost of quad memory operations
+on these ELFs](COUNTS.md#separating-interpreter-calls) remains.
+See the RAM mismatch in the README for the reason the Media Engine
+setting stayed unchanged.
+
 ## Generated skinning decoder
 
 [`--bones`](patches/bones.patch) uses the end pointer left by the
