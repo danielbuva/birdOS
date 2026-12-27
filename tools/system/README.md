@@ -265,7 +265,8 @@ Bluetooth and shared configuration blobs and their license.
 
 In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
-A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
+A damaged file stops the build. Since build 26 it knows only a kernel in [two halves](../../kernel/bird-boot/README.md#two-halves-on-two-cores) (`halves=1` in start.sh, `held_core=1` in kernel.sh, both or none).
+kernel.sh writes that file to `linux/names/KERNEL`. `Image.zst` beside it is for comparison. `bird.unfinished=1`
 in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
 
 ### Early tools

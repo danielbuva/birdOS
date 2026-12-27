@@ -214,7 +214,8 @@ Its time on a unit is unknown.
 `pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of about equal packed size. Main's kernel falls from
 5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,724,010. Brotli needs 1.5 times zstd's instructions, more than one core can
 hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
-(2026-12-25). Off, in no loader file.**
+(2026-12-25). On for build 26,** whose kernel falls from 4,011,475 to 3,443,600 bytes: 24 ms less reading (estimate). [kernel.sh](../../tools/system/kernel.sh) (`held_core=1`)
+packs it, unpacks it again and compares. The loaders before `87feeab5` can't start it, so offline.py names none of them in such a build.
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
@@ -224,7 +225,8 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
   than 1 ms more, even with a cut of their own, and need another loader file. It counts only when Linux doesn't wait for the archive.
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
-  zstd starts with the same loader.
+  zstd starts with the same loader. A build whose own kernel is two halves needs no zstd: `HALVES_ONLY=1` leaves it out of `START`, 70 instead of 117 KB
+  ([start.sh](../../tools/system/start.sh), `halves=1`). card.py refuses a `START` and a `KERNEL` of different kinds.
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
@@ -295,7 +297,8 @@ print(\"rounds %d, wrong in the caches %d, wrong in RAM %d, wait %d to %d ticks,
 raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
 ```
 
-- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`.
+- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`. The selector may not say `bird.archive=late`: the card would
+  be sending the archive when a round asks it for the kernel, and the first round would end in a restart.
 - 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
 - **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
 - It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
@@ -361,15 +364,16 @@ a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's w
 
 ## In two parts
 
-Off, emulator only, in no loader file: `TWO_PARTS=1 build.sh ...`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
+`TWO_PARTS=1 build.sh ...`, in the loaders from `87feeab5` on. Builds since 22 bring a `START`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
 
 - **`bird-boot.bin`, 20.7 KB,** is [lock.c](lock.c): it counts, reads the selector's `LINUX` line and `START` beside that kernel, checks it, and has U-Boot and the restart. [step.c](step.c) decides.
-- **`START`, 120 KB,** is [boot.c](boot.c) with everything that knows a build. It belongs to a build like its kernel.
+- **`START`, 70 KB with the unpacker for two halves alone,** is [boot.c](boot.c) with everything that knows a build. It belongs to a build like its kernel.
 - **In one part it is the same source,** and `lock.c` calls `boot.c`. So today's starts and those with a file go the same way.
 - `START_ALONE=1` marks a `START` whose kernel U-Boot can't start.
 
 [check-bird-boot.py](../../tools/cloud/check-bird-boot.py) with `TWO_PARTS=1` runs every case above and 20 more: `START` missing, damaged in its head, middle and last byte, too short, too long, for a later
-loader, in pieces, never arriving, hanging, and one that U-Boot can't replace, after one, two and three unfinished starts.
+loader, in pieces, never arriving, hanging, and one that U-Boot can't replace, after one, two and three unfinished starts. With `HALVES=DIRECTORY` too, every
+case has a kernel in two halves and a `START` that knows no other, as in a build since 26.
 
 ## Before a unit
 

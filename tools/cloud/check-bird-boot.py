@@ -496,7 +496,9 @@ def main():
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
                 ('two halves from memory', two, {'held': True, 'lab': 'files'}, ours, 0),
-                ('two halves again and again', two, {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
+                # It reads the kernel anew each round, so the card may not be sending the archive meanwhile.
+                ('two halves again and again', {**two, 'selector': SELECTOR.replace('bird.archive=late ', '').encode()},
+                 {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
                 ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
                 # Its first instruction becomes an endless loop, or it finds its half taken.
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
