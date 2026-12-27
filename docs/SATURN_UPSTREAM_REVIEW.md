@@ -1,6 +1,6 @@
 # Saturn independent upstream patch review (experimental)
 
-Board #5 item B6. The recipe takes the three patches only with `saturn_nuub=1`, which is
+Board #5 item B6. The recipe takes the three patches only with `saturn_fast=1`, which is
 off. Together they are measured on B: [SATURN](SATURN.md#saturn-games-at-speed).
 Each applies separately after the locked YabaSanshiro source
 `39535a6abcad5abf9f71c8b2a7975f005ee12ed6`, archive SHA-256

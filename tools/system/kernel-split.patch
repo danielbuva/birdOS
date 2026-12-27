@@ -364,7 +364,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,681 @@
+@@ -0,0 +1,693 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -662,9 +662,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * For a unit, in no build: which late code does a start run there, and when? Every page
 + * of it stays closed until the first use, which is written down. Ten seconds later
 + * the log has all of them. A page tells only its first function, so once those
-+ * are in front the next kernel may show others.
++ * are in front the next kernel may show others. The log also says when each block was
++ * there and when in place.
 + */
 +static struct { u32 at, us; } uses[2048];
++static u32 came[BLOCKS], placed[BLOCKS];
 +static atomic_t used = ATOMIC_INIT(0);
 +static u64 use_begin;
 +
@@ -685,6 +687,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return true;
 +}
 +
++static void record_time(u32 *when)
++{
++	*when = (now() - use_begin) / 24;
++}
++
 +static void record_say(void)
 +{
 +	unsigned int i, n;
@@ -694,8 +701,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	pr_info("%u uses\n", atomic_read(&used));
 +	for (i = 0; i < n; i++)
 +		pr_info("use %#x at %u us\n", uses[i].at, uses[i].us);
++	for (i = 0; i < table.blocks; i++)
++		pr_info("block %u there at %u us, in place at %u\n", i, came[i], placed[i]);
 +}
 +#else
++#define record_time(when) do { } while (0)
 +static __always_inline bool record_use(unsigned long address) { return false; }
 +static __always_inline void record_say(void) { }
 +#endif
@@ -800,6 +810,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	else if (!unpack(i, workspace, code))
 +		return;
 +	publish(start, start + size);
++	record_time(&placed[i]);
 +	smp_mb__before_atomic();
 +	set_bit(i, done);
 +}
@@ -978,9 +989,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	for (i = 0; i < table.blocks; ) {
 +		if (now() > limit)
 +			bird_late_restart("it did not arrive in time");
-+		if (checked(i))
++		if (checked(i)) {
++			record_time(&came[i]);
 +			smp_store_release(&checked_blocks, ++i);
-+		else
++		} else
 +			usleep_range(200, 400);
 +	}
 +	there = ms();

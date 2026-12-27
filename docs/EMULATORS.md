@@ -12,7 +12,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
 | Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
-| Nintendo DS | | [DSPERATE](DSPERATE.md) |
+| Nintendo DS | [A start on black](#ds-games-start-on-black) | [DSPERATE](DSPERATE.md) |
 | Saturn | | [SATURN](SATURN.md) |
 
 ## What a RetroArch start leaves out
@@ -127,6 +127,16 @@ Without a zip, those Pokémon headers wait for the sum that tells a hack from th
 whose size is no power of two (mGBA copies it), and one pirate cartridge starts again when its sum shows
 what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
 instead of 752.
+
+### DS games start on black
+
+In no build yet. DraStic shows a screen that the game has not switched on as white: 784 ms of it
+at the start of one game on C, from 572 ms after the press. The library beside DraStic now leaves both screens black until one of them shows
+anything but white ([drastic-first.h](../tools/system/drastic-first.h)). It sees only the pictures DraStic hands to SDL. From the first
+one on it no longer looks at them.
+
+On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
+moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
 
 ## Arcade games: names, files and graphics
 

@@ -11,15 +11,12 @@ recipe_patch() {
     patch "$@" <"$file"
 }
 cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed picodrive puae2021 yabasanshiro"
-# nuubOS's three patches for the Saturn and our own for its waiting loops
-# (docs/SATURN.md, "Saturn games at speed").
-saturn_nuub=0
-# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
-# needs 15 to 19% less. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
-saturn_sh2=0
-# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
-# less of the game's thread. Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
-saturn_draw=0
+# The faster Saturn (docs/SATURN.md): nuubOS's three patches, ours for the waiting loops, the translator, tiles and sprites,
+# then twelve smaller ones. They were compared with the old emulator as one set, so they go on together, in this order.
+# Off until docs/SATURN.md, "Before the Saturn changes go on", has passed.
+saturn_fast=0
+saturn_changes="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle wait-loop sh2 draw \
+    scroll slots dsp-run effects musashi-bus scu-rest transfer decode block-bases high read map01"
 # Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
 # Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
 # (docs/HANDHELD_CHECKS.md, "N64 repairs, one at a time"). Any mix applies (tools/cloud/check-n64-switches.py).
@@ -334,16 +331,9 @@ cores_prepare_source() {
             sed -i 's/\r$//' yabause/src/yabause.c
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0
-            if (( saturn_nuub )); then
-                for patch in atlas dirty-bitmap scsp-idle; do
-                    recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
-                done
-                recipe_patch "$recipe/saturn-wait-loop.patch" -p1 --fuzz=0
-                if (( saturn_sh2 )); then recipe_patch "$recipe/saturn-sh2.patch" -p1 --fuzz=0; fi
-            fi
-            if (( saturn_draw )); then
-                sed -i 's/\r$//' yabause/src/vidogl.c
-                recipe_patch "$recipe/saturn-draw.patch" -p1 --fuzz=0
+            if (( saturn_fast )); then
+                sed -i 's/\r$//' yabause/src/vidogl.c yabause/src/scu.c
+                for patch in $saturn_changes; do recipe_patch "$recipe/saturn-$patch.patch" -p1 --batch --fuzz=0; done
             fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.

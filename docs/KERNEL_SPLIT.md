@@ -120,6 +120,7 @@ nothing depends on the card, and nothing is mounted before all late code is ther
 | Split, what a whole start runs in front | 2.58 MB | 2.57 MB and the archive |
 | Split, what runs before the first mount | 1,477,486 | 2,531,181 and the archive |
 | **The same, late code packed against the front** | **1,481,542** | **2,264,570** and the archive |
+| **With what C needed sooner** | **1,493,263** | **2,249,419** and the archive |
 
 - **The front ends about 80 ms sooner** than build 26's kernel (E, at 23,800 bytes a millisecond). By Linux's clock the menu should come as before, as in the last trials.
 - **Late code is packed against the 1.98 MB in front that Linux never patches** (`bird_fixed` to `bird_fixed_end`), so what both have in common isn't sent twice: 264 KB, 11 ms of reading (E). Linux makes the
@@ -128,6 +129,13 @@ nothing depends on the card, and nothing is mounted before all late code is ther
 - **The lists:** `needed.py` had left out functions that the linker calls weak, and gave their page to the one before. And the start for the list has to use **the exact words of a card's selector**:
   with the emulator's usual `console=ttyS0` nobody saw that a card's start needs `vt_console_setup`. With the list as it is now four complete starts, two of them with a card's words, had no miss.
   Only a handheld shows what its own chips need sooner, so the first start there is one of the kernel that writes it down (`BIRD_LATE_RECORD`).
+- **On C from memory, two starts of the recording kernel, 2026-12-27:** both clean, C went back to its installed build by itself. Six functions weren't in the list, the same six in both, and the longest wait was 36 ms: a clock's
+  fractional rate, the chip's name, a pin's interrupt, and what udev needs so early. They and everything they and the other early ones call are in front now, 140 functions, 28 KB, 11.7 KB packed.
+  The last late byte was there about 101 ms after Linux began, and all of it in place 56 ms later.
+- **Then a rule instead of single functions.** Two more starts on C with that front were clean too, but one missed one function and the other two: a power domain's switch and the thread of an interrupt,
+  up to 4 ms. Others may come up in any start, because Linux calls them only through a pointer. So the late code now begins with everything that the functions of an early start take the address of (interrupt
+  handlers, timers, work, a driver's operations) and what those call: 1,545 functions, 309 KB, there about 5 ms after the first late byte (E). In front all this would cost every start about 4 ms (E), at the
+  beginning of the late code it costs nothing. The second thread then has it in place long before C asked for the first of them, at 46 ms (E, not on C yet).
 - All 20 emulated cases pass with it: late, missing, short and damaged code, through bird-boot and U-Boot. So does a complete start from memory as `trial.py --late` does it.
 - What decides now is the last byte. Storage waits for it, about 125 ms after Linux begins (E).
 

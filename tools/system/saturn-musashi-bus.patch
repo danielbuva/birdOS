@@ -1,0 +1,81 @@
+Sound CPU: connect Musashi directly to its memory handlers
+
+Every opcode and data access passed through a function pointer set once
+by ScspInit. Give the four existing handlers their Musashi names too.
+Keep both calls for a long access.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/m68kmusashi.h
++++ b/yabause/src/m68kmusashi.h
+@@ -23,4 +23,9 @@
+ #include "m68kcore.h"
+
++// This libretro build always connects Musashi to these four SCSP handlers.
++#if defined(__LIBRETRO__) && defined(__aarch64__) && defined(__ELF__) && defined(__GNUC__) && !defined(USE_SCSP2)
++#define MUSASHI_SCSP_BUS 1
++#endif
++
+ extern M68K_struct M68KMusashi;
+ void M68KMusashiStateRest(StateField field);
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -4851,4 +4851,13 @@
+ //////////////////////////////////////////////////////////////////////////////
+
++#ifdef MUSASHI_SCSP_BUS
++// Use the existing handlers for both instruction fetches and data. Keep
++// their address checks, byte order, register side effects and open bus.
++extern __typeof__(c68k_byte_read) m68k_read_memory_8 __attribute__((alias("c68k_byte_read")));
++extern __typeof__(c68k_word_read) m68k_read_memory_16 __attribute__((alias("c68k_word_read")));
++extern __typeof__(c68k_byte_write) m68k_write_memory_8 __attribute__((alias("c68k_byte_write")));
++extern __typeof__(c68k_word_write) m68k_write_memory_16 __attribute__((alias("c68k_word_write")));
++#endif
++
+ static void
+ c68k_interrupt_handler (u32 level)
+--- a/yabause/src/m68kmusashi.c
++++ b/yabause/src/m68kmusashi.c
+@@ -118,4 +118,10 @@
+ }
+
++#ifdef MUSASHI_SCSP_BUS
++#define READ_WORD m68k_read_memory_16
++#define WRITE_WORD m68k_write_memory_16
++#else
++#define READ_WORD rw_funcs.r_16
++#define WRITE_WORD rw_funcs.w_16
+ unsigned int  m68k_read_memory_8(unsigned int address)
+ {
+@@ -128,11 +134,15 @@
+ }
+
++#endif
++
++// Long accesses still make two ordered bus transactions, even across a boundary.
+ unsigned int  m68k_read_memory_32(unsigned int address)
+ {
+-   u16 val1 = rw_funcs.r_16(address);
+-
+-   return (val1 << 16 | rw_funcs.r_16(address + 2));
+-}
+-
++   u16 val1 = READ_WORD(address);
++
++   return ((u32)val1 << 16 | READ_WORD(address + 2));
++}
++
++#ifndef MUSASHI_SCSP_BUS
+ void m68k_write_memory_8(unsigned int address, unsigned int value)
+ {
+@@ -146,6 +156,8 @@
+
++#endif
++
+ void m68k_write_memory_32(unsigned int address, unsigned int value)
+ {
+-   rw_funcs.w_16(address, value >> 16 );
+-   rw_funcs.w_16(address + 2, value & 0xffff);
++   WRITE_WORD(address, value >> 16);
++   WRITE_WORD(address + 2, value & 0xffff);
+ }
