@@ -6,6 +6,7 @@ it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
 import ctypes
 import hashlib
+import itertools
 import os
 import re
 import shutil
@@ -434,6 +435,19 @@ class Ready(unittest.TestCase):
                         opened = self.opened("unpack")
                         self.assertEqual([x for x in opened if Path(x) in loaded], [str(x) for x in loaded])
             lease.unlink(missing_ok=True)
+        # Its program lies in a part of the build that is attached meanwhile: looked for between the shared files.
+        if shutil.which("strace"):
+            away = psp.with_suffix(".away")
+            psp.rename(away)
+            request.write_text("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso\n")
+            trace = self.root/"trace"
+            subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, "unpack"],
+                           env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
+            tried = [Path(x) for x in re.findall(r'openat\(AT_FDCWD, "([^"]+)"', trace.read_text())]
+            tried = [x for x, _ in itertools.groupby(x for x in tried if x in (psp, one, two, iso))]
+            self.assertEqual(tried, [psp, iso, one, psp, two, psp, iso])
+            away.rename(psp)
+            request.unlink()
         # Without the game running, the list alone says nothing.
         recent.write_text(ours)
         check("unpack", one, two)

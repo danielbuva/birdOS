@@ -796,7 +796,9 @@ static bool in_the_way(bool large)
 {
     if ((begun && !large) || !any("/run/bird", "content-runner-", ".state"))
         return false;
-    const char *game = playing && !large ? played(true) : NULL;
+    if (large || !playing)
+        return true;
+    const char *game = played(true);
     begun = game && !strcmp(game, playing);
     return !begun;
 }
@@ -831,9 +833,10 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
 }
 
 /* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
- * games, so they give way when one starts. */
-static void group(const char *list, const char *name, size_t length)
+ * games, so they give way when one starts. False while the first of them is not there. */
+static bool group(const char *list, const char *name, size_t length)
 {
+    bool there = true, first = true;
     for (size_t n; *list; list += n + !!list[n]) {
         char line[512], *parts = line;
         n = strcspn(list, "\n");
@@ -842,9 +845,12 @@ static void group(const char *list, const char *name, size_t length)
             /* One byte brings a whole block of SYSTEM, but from the card only the
              * pages around it: a file there is read in full. */
             const char *file = strsep(&parts, " ");
+            there = first ? !access(path(file), F_OK) : there;
+            first = false;
             in_memory(file, strncmp(file, "/storage/", 9) ? 1 : 128 << 10, true, parts);
         }
     }
+    return there;
 }
 
 /* RetroArch draws by itself. Every other program shows its picture with the kiosk. */
@@ -874,52 +880,51 @@ static const char *chosen(void)
 
 /* What one game needs on top: the program of its folder, the kiosk if it needs one, and the
  * game itself. One above 32 MB is a disc, which a core reads as it goes. */
-static void own_files(const char *list, const char *game, size_t folder, bool kiosk)
+static bool own_files(const char *list, const char *game, size_t folder, bool kiosk)
 {
     playing = game;
-    group(list, game + strlen(GAMES), folder);
+    bool there = group(list, game + strlen(GAMES), folder);
     if (kiosk)
         group(list, "kiosk", 5);
     most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
     in_memory(game, 128 << 10, true, NULL);
     most = DISC;
-    playing = NULL;
-    begun = false;
+    return there;
 }
 
 /* The files of any first game: the lines of the list that begin with a path. The blocks a
  * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). RetroArch needs
- * them, so a chosen game of another program has its own files first. Afterward the chosen
- * game's own files: for RetroArch its core. For the others it is a second look, as their
- * program may have been attached only now, and what is in memory costs nothing. */
+ * them, so a chosen game of another program has its own files first. That program may lie in
+ * a part of the build that is only being attached: then it is looked for between these files.
+ * RetroArch's core and game come after what all of them share. */
 static void unpack(const char *list)
 {
     static char game[4096];
     size_t folder = 0;
-    bool kiosk = false;
+    bool kiosk = false, there = true;
     const char *now;
     for (const char *at = list; *at; ) {
         char line[1024], *parts = line;
         size_t n = strcspn(at, "\n");
         snprintf(line, sizeof line, "%.*s", (int)n, at);
         if (*at == '/' && n < sizeof line) {
-            if (!ahead && !folder && (now = chosen()) && strlen(now) < sizeof game) {
+            if (!there)
+                there = group(list, game + strlen(GAMES), folder);
+            else if (!ahead && !folder && (now = chosen()) && strlen(now) < sizeof game) {
                 strcpy(game, now);
                 folder = strcspn(game + strlen(GAMES), "/");
                 kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
-                begun = true;
+                begun = folder;
                 if (kiosk)
-                    own_files(list, game, folder, kiosk);
+                    there = own_files(list, game, folder, kiosk);
             }
             const char *file = strsep(&parts, " ");
             in_memory(file, 1, ahead, parts);
         }
         at += n + !!at[n];
     }
-    if (folder) {
-        begun = true;
+    if (folder)
         own_files(list, game, folder, kiosk);
-    }
 }
 
 /* What the game played last needs. Then what is needed later in such a game ("PSP+"), and
@@ -933,6 +938,8 @@ static void last_game(const char *list)
     if (folder) {
         char later[32];
         own_files(list, game, folder, kiosk);
+        playing = NULL;    /* from here on nothing that it needs */
+        begun = false;
         if ((size_t)snprintf(later, sizeof later, "%.*s+", (int)folder, game + strlen(GAMES)) < sizeof later)
             group(list, later, folder + 1);
     }

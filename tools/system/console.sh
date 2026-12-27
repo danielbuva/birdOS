@@ -637,6 +637,10 @@ mkdir -p usr/lib/bird
 {
     python3 -B /recipe/start-blocks.py . </recipe/first-game.txt
     sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
+    # Not in every build. It draws by itself and needs little that RetroArch doesn't.
+    for file in usr/bin/dsperate usr/share/dsperate/birdos.ini; do
+        if [ -e "$file" ]; then echo "NDS /$file"; fi
+    done
 } >usr/lib/bird/first-game
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
