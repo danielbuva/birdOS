@@ -108,7 +108,7 @@ slot chosen for loading sent the next new state over the one after it. An older 
 the game was killed right after a state saved at an interval. Such a state now waits in RAM too, as a closing one does, until the older one is marked:
 `check-commit.c` kills a session at every step of its saves and goes on from the last one. The model has the same rule (`mid_copy`): without it a killed session goes back to the older state, with it none does. A battery file set aside for one that then had no room left no save under its name.
 All are repaired, for a build after 22, with `bird_absent` as the one question and `test-state-slots.py` and `test-app-player.py` for a card that says EIO. Still open: a
-power cut between setting a battery file aside and its successor leaves only the copy, `.bird-1`, beside it.
+power cut between setting aside a battery file that can't be read and its successor leaves only that file, as `.bird-1`. One that can be read is copied.
 
 ## A full card with room held back
 

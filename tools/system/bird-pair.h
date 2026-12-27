@@ -207,8 +207,9 @@ static bool bird_ram_read(const char *path, void **data, size_t *size)
    return true;
 }
 
-/* Rare path. Nothing is ever deleted or replaced to make room. */
-static bool bird_put_aside(const char *path, char *name, size_t room)
+/* Rare path. Nothing is ever deleted or replaced to make room. What can be read
+ * gets a copy, so a save is under its own name at every moment. */
+static bool bird_put_aside(const char *path, char *name, size_t room, bool copy)
 {
    struct stat st;
    unsigned i;
@@ -217,11 +218,15 @@ static bool bird_put_aside(const char *path, char *name, size_t room)
       if ((size_t)snprintf(name, room, "%s.bird-%u", path, i) >= room)
          return false;
       if (!lstat(name, &st))
+      {
+         if (copy && bird_save_same(path, name))
+            return true;   /* by a run that was cut */
          continue;
-      if (errno != ENOENT || rename(path, name))
+      }
+      if (errno != ENOENT || (copy ? !bird_save_copy(path, name, NULL) : rename(path, name)))
          return false;
-      int dir = bird_save_parent(name);
-      if (dir < 0 || !bird_save_sync(dir))
+      int dir = copy ? -1 : bird_save_parent(name);
+      if (!copy && (dir < 0 || !bird_save_sync(dir)))
       {
          rename(name, path);
          return false;
@@ -235,7 +240,7 @@ static bool bird_put_aside(const char *path, char *name, size_t room)
 static bool bird_set_aside(const char *path)
 {
    char name[PATH_MAX_LENGTH];
-   return bird_put_aside(path, name, sizeof(name));
+   return bird_put_aside(path, name, sizeof(name), false);
 }
 
 /* A periodic writer may have renamed successfully but failed to sync
@@ -404,17 +409,20 @@ static bool bird_keep_replaced(const char *path, const void *data, size_t size, 
 }
 
 /* Every battery write passes here. Skip identical bytes. Keep a file which
- * can't be read, or which holds more than this core would write back. */
+ * can't be read, which holds more than this core would write back, or less:
+ * that one was cut, or is of another size, and the core got only this part. */
 static bool bird_ram_write(const char *path, const void *data, size_t size,
       bool compress, char *old)
 {
    char aside[PATH_MAX_LENGTH];
+   struct stat st;
    void *disk = NULL;
    size_t length = 0;
    bool readable = bird_ram_read(path, &disk, &length);
    bool same = readable && length == size && !memcmp(disk, data, size);
    bool keep = !readable || (length > size &&
-         !bird_blank((uint8_t*)disk + size, length - size));
+         !bird_blank((uint8_t*)disk + size, length - size)) ||
+         (length < size && !bird_blank(disk, length));
    if (old && !same && readable)
       bird_sha256(old, (const uint8_t*)(disk ? disk : ""), length);
    /* What `keep` stands for is put aside whole, below. */
@@ -427,15 +435,21 @@ static bool bird_ram_write(const char *path, const void *data, size_t size,
    if (same)
       return bird_ram_confirm(path);
    __atomic_store_n(&bird_ram_wrote, true, __ATOMIC_RELAXED);
-   if (keep && !bird_put_aside(path, aside, sizeof(aside)))
+   readable = readable && keep && !lstat(path, &st) && S_ISREG(st.st_mode);
+   if (keep && !bird_put_aside(path, aside, sizeof(aside), readable))
       return false;
    {
       struct bird_save *out = bird_save_begin(path, compress);
       enum bird_publication result = bird_save_publish(out,
             bird_save_chunk(out, data, size), NULL);
       /* No room for the new one. The old one is the save again. */
-      if (keep && result == BIRD_UNCHANGED && bird_absent(path))
-         rename(aside, path);
+      if (keep && result == BIRD_UNCHANGED)
+      {
+         if (readable)
+            unlink(aside);
+         else if (bird_absent(path))
+            rename(aside, path);
+      }
       if (result == BIRD_VISIBLE)
          __atomic_store_n(&bird_ram_sync_uncertain, true, __ATOMIC_RELAXED);
       return result == BIRD_COMMITTED;

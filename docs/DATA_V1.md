@@ -167,7 +167,8 @@ writer inside each state. The frontend already uses that name:
   build's one in a slot.
 - A battery file or a state counts as missing only when the card says so. After
   any other answer the game tries to read it, and what can't be read is kept
-  and never replaced by an empty one.
+  and never replaced by an empty one. A battery file that is shorter than the
+  core's memory, because it was cut or comes from elsewhere, stays as `.bird-N`.
 - A new state with an automatic number takes the place after the newest one
   ([bird-slots.h](../tools/system/bird-slots.h)), whichever slot is chosen for
   loading. A state asked for while another one or its picture is still being
