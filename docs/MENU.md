@@ -178,7 +178,7 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   save each time.
 - **A card that did not store what it was given:** "Card problem: saves may be lost" for ten seconds, once a start. It can't be turned off
   either. Before the next game a screen says more ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
-- **A save that did not reach the card:** when the write behind the menu has failed twice, or a RetroArch game that closed behind the menu
+- **A save that did not reach the card:** when the write behind the menu has failed twice, or a RetroArch or DS game that closed behind the menu
   could not write its own save, most likely because the card is full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a
   power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
