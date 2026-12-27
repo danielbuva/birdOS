@@ -71,4 +71,4 @@ timeout 120 qemu-system-aarch64 "${machine[@]}" -icount shift=1,sleep=off -kerne
     -initrd "$out/root.cpio" -dtb "$out/guest.dtb" -append 'console=ttyAMA0 quiet panic=-1' |
     tr -d '\r' | tee "$out/log"
 grep -qx 'PASS gamepad guest' "$out/log"
-! grep -E 'WARNING|BUG:|INFO:|Call trace' "$out/log"
+! grep -E 'WARNING|BUG:|INFO:|Call trace' "$out/log" || false

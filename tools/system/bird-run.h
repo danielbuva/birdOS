@@ -1455,8 +1455,8 @@ static void let_go(struct game *g, pid_t clip)
 }
 
 /* A core that hangs in a game restarts the handheld (docs/HANG_GUARD.md): from
- * ten seconds in, which its start doesn't pay for, until it ends. A kernel
- * without the guard has no such file. */
+ * ten seconds after it has settled, which its start doesn't pay for, until it
+ * ends. A kernel without the guard has no such file. */
 #define HANG_GUARD BIRD_PERF_ROOT "/sys/kernel/bird_hang/game"
 #define HANG_AFTER_MS 10000
 
@@ -1553,8 +1553,9 @@ static int play(struct game *g, struct scope *s)
     if (early && shown)
         stage("kiosk-ready");
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
-    /* A power mode's CPU cap waits until the game has started. */
-    int wait = shown ? bird_perf_wait() : 0, guard = shown && !g->app ? HANG_AFTER_MS : -1, ready_fds;
+    /* A power mode's CPU cap waits until the game has started, and so does the look at the
+     * card, whose first answer may take 40 ms of reading. The hang guard comes ten seconds later. */
+    int wait = shown ? PERF_SETTLE_MS : 0, guard = shown && !g->app ? HANG_AFTER_MS : -1, ready_fds;
     while ((ready_fds = poll(p, 2, wait < 0 ? guard : wait)) <= 0) {
         if (ready_fds < 0 && errno == EINTR)
             continue;
@@ -1562,6 +1563,7 @@ static int play(struct game *g, struct scope *s)
             break;
         if (wait > 0) {
             bird_perf_settle();
+            room_for_game(SAVE_DATA);
             wait = -1;
         } else {
             hang_guard_on();
@@ -1714,6 +1716,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
+    if (!g->app)
+        room_for_folders(SAVE_DATA, g->saves, g->states);
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
         result = TOLD;

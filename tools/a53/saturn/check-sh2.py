@@ -35,6 +35,8 @@ FAULTS = {
     "ram": ("bird_sh2.h", "static void ram_read(", "addi(1, 1, 2);", "addi(1, 1, 3);", "load charge"),
     "owner": ("bird_sh2.h", "static void ram_read(", "Fix nested = jump(NE);",
               "Fix nested = jump(EQ);", "nested load"),
+    "round": ("bird_sh2.h", "static u32 wait_rounds(", "left / round + 1;", "left / round + 2;", "waiting loop"),
+    "charge": ("bird_sh2.h", "static u32 wait_rounds(", "* (rounds - 1);", "* rounds;", "waiting loop"),
 }
 
 
@@ -83,7 +85,7 @@ def main():
             subprocess.run([a.cxx, work / "host.o", translator, *objects, work / "console.o",
                             COMMON["WRAP"], "-lm", "-lpthread", "-lGLESv2", "-o", work / "edges"], check=True)
             r = subprocess.run([*shlex.split(a.runner), work / "edges"], capture_output=True, text=True, env=env, timeout=60)
-            if not fault and r.returncode == 0 and r.stdout.strip() == "69232 SH-2 checks passed":
+            if not fault and r.returncode == 0 and r.stdout.strip() == "84872 SH-2 checks passed":
                 print("original object" if fault is None else "rebuilt object", r.stdout.strip())
             elif fault and r.returncode == 1 and f"{assertion} got " in r.stderr:
                 print(f"caught {fault} at {assertion}")

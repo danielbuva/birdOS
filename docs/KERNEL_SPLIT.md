@@ -185,7 +185,65 @@ can end where the late code begins to arrive, not at the first mount.
   records. The record before, where that thread gave way, has no such gap. Most likely Linux waited for one of its ordinary threads on that core. So that thread gives way to everything again, from its first
   block on. Only the short one, which checks sums as they arrive, runs ahead.
 - **Linux went on with the card session of the loader** ([card-kept.patch](../tools/system/card-kept.patch)): 4 to 5 ms instead of 17 until TF1's card is there.
-- Neither repair nor new place has run on a handheld yet. The next record has to show that the gap is gone.
+- The next two records had neither the gap nor the 46 to 48 ms that the zeros took (M).
+
+### From the loader's first instruction
+
+2026-12-27, C from memory. Linux's clock starts at the jump, so a jump that comes sooner makes every later time by it look longer. These times count from the loader's first instruction, ms (M). Two single starts of the
+recording kernel each, build 26 is the median of ten.
+
+| | Jump | Last late byte | Menu | Storage | Applications |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Build 26 | 158 | | 219 | 305 | 373 |
+| Split, zeros in front | 94, 95 | | 193, 184 | 286 | 364, 354 |
+| Split, no zeros in front | 49, 48 | 192, 192 | 125, 136 | 269, 271 | 329, 338 |
+
+- **The menu came about 90 ms sooner, storage only 35.** The card's driver waited for the last late byte. 1.8 MB of the late code, 77 ms of reading, are functions that no recorded start ever ran.
+- **By its own clock Linux needed 16 to 28 ms more to the menu.** In one start the sound's driver stood still for 10 ms: C ran `dapm_seq_run_coalesced`, no emulated start did, so it lay far behind, and what
+  it was packed against had to be unpacked first. In both starts about five blocks were needed before their turn, up to 3.6 ms each.
+
+### The card's driver before the last byte
+
+2026-12-27, emulator only. The late code now has three parts: up to `bird_soon_end` what a start runs before the first mount, up to `bird_driver_end` everything that any recorded start ran, all of the card's driver and what
+it calls, two calls deep, and then the rest. **When the first two are there and right, 21 of 54 blocks, and the card's driver is waiting, the thread stops the loader's read in the middle and that driver begins.** Linux reads the
+rest itself.
+
+- **When nobody wants the card for 2 ms** the thread reads the next piece, 32 KB. If the card is never idle, it begins after 5 s.
+- **A core that needs some of it sooner reads it itself,** in the exception, interrupts off: `bird_card_read()` in [kernel-split.patch](../tools/system/kernel-split.patch). It waits until the driver's own request
+  is over, keeps the result for the driver, reads its block with a command and a list of its own, and leaves the controller as it was. The driver then finds its interrupt pending as if nothing had been in between.
+- **While Linux sets up the card nobody can read there,** some 5 ms on C (E). `mmc_add_card()` says when that is over, long before the first partition is looked up. A program that needs missing code just then sleeps, as in any page
+  fault. One that must not sleep waits, and if the driver needs that very core or thread, the start ends after 3 s and U-Boot is next. Nothing is mounted by then.
+- **A read that fails is repeated.** After more than five for the same core the start ends and U-Boot, which reads everything itself, is next, as with a damaged block before. Someone may have
+  mounted storage by then, so for the card that is like a pulled battery. It takes a card that can't read the same place six times and a start that needs just that code.
+  `/init` clears the loader's count of unfinished starts when applications are ready, and some code may still be on the card then. So the restart writes that count itself, or the same kernel would begin again and again.
+- **Sleep, switching off and a card that Linux switches off or resets** first read all that is missing. If that takes more than 5 s, there is no sleep. Printing an error about the card may itself need missing code, so the driver's own messages come after its commands.
+- **Whoever writes to the place of that code waits until it is read.** A new start archive takes the old one's name, and then its place on the card belongs to anyone. The driver looks at each write's address,
+  and an erase waits before its first command, because the card forgets the area when something else comes in between.
+- **One gap is left.** After a read that failed the driver's thread sends a stop command. If an interrupt on that very core needs missing code in those microseconds, nobody goes on and the start ends after 3 s. Storage may be mounted then.
+- **If a sum is wrong,** all of the block is read again.
+- **Only with the loader's card session.** If the first stage didn't leave a note that the card counts in sectors, the driver waits for the last byte as before.
+- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has 21 functions that come before the driver and 367 later ones, in C's order.
+- **Two threads put blocks in place,** both only on cores with nothing else to do. One of them fell up to 26 ms behind the card.
+- **zstd fetches ahead.** The blocks refer to up to 2.5 MB of other code, far more than the cache holds. Told to ask for each piece eight steps early, it needs 2.1 ms for a block of 128 KB instead of 2.7 (M, C at the menu,
+  every block faster). SYSTEM's own blocks don't change, they refer to nothing outside themselves.
+- **[audit-settled.py](../tools/kernel-split/audit-settled.py) follows every direct call** from where a core in missing code begins: 90 functions, all in front. One late function there would end every start that needs it.
+
+The emulated cases: 25 as before, and 19 with code still on the card. Late code is needed from a task, an interrupt, with a lock held, on four cores at once, at the end of the driver's own request and seven
+times at a moment of chance, while one program reads the card and another writes to it, and both compare. Then the same while a read of it arrives damaged, unanswered, cut off or 0.3 s late, four times each.
+Then 300 more reads at any moment on any core, a card under another address, one that Linux resets in between, one that can't be read at all, a file written over the code, sleep and switching off.
+And right before the driver begins: by three threads of which two must not sleep, the same with four damaged reads, by core 0 with its interrupts off and by the thread that begins the driver. The last two end in U-Boot's start.
+And code that can't be read after `/init` has cleared the loader's count, and when Linux wants to sleep.
+
+**The first start on C did not come up (M, 2026-12-27).** From memory, one start of the recording kernel. C restarted by itself into its installed build, with its card and its saves as before.
+Nobody knows yet where it ended. The emulated card shows neither how the real controller takes the stop in the middle of a read nor what only a handheld needs in the moments without a card.
+
+So a recording kernel now leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
+the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. When all of the code came, the start
+empties the crash record and has the same lines in its own log. The clock's words stay as they are. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+
+`bird_card_read()` no longer asks for one bit of the controller, "a piece has been received". The loader never used it, and nobody has seen whether it is set while its interrupt is off.
+
+By the records storage, applications and a first game should come 45 to 54 ms sooner than with the last kernel (E).
 
 ### Against the two-half kernel
 

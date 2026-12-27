@@ -21,7 +21,9 @@ test "built, no limit for the thread" { built("built, no limit for the thread", 
 test "built, one memory for both" { built("built, one memory for both", .{ own_memory: false }, Expect.Unsafe) }
 test "built, thread does not look again" { built("built, thread does not look again", .{ looks_again: false }, Expect.Unsafe) }
 test "built, still coming" { built("built, still coming", .{ quiets: false }, Expect.Unsafe) }
-test "built, no call before the drivers" { built("built, no call before the drivers", .{ kicks_first: false }, Expect.Unsafe) }
+test "built, card taken without the flag" { built("built, card taken without the flag", .{ takes_flag: false }, Expect.Unsafe) }
+// The flag alone is enough: whoever restarts keeps it, or is the thread itself.
+test "built, card taken in a restart" { built("built, card taken in a restart", .{ asks_begun: false }, Expect.Holds) }
 test "built, no wait for the archive" { built("built, no wait for the archive", .{ archive_first: false }, Expect.Unsafe) }
 test "built, second thread takes unchecked code" { built("built, second thread takes unchecked code", .{ only_checked: false }, Expect.Unsafe) }
 test "built, nobody watches the watchdog" { built("built, nobody watches the watchdog", .{ watches: false }, Expect.Hangs) }

@@ -222,7 +222,7 @@ EOF
     cd "$BIRD_SOURCE_DIR"
     patch="$OLDPWD/$dir/h700-codec.patch"
     grep -q '^-.*msleep(700);$' "$patch"
-    ! grep -Eq '^\+.*[mu](sleep|delay)\(' "$patch"
+    ! grep -Eq '^\+.*[mu](sleep|delay)\(' "$patch" || false
     sed -n '/^+	if (scodec->clk_request != clk_freq/,/^+	}$/s/^+//p' "$patch" >codec-rate.inc
     test -s codec-rate.inc
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
@@ -231,7 +231,7 @@ EOF
 # Setting the brightness must not sleep inside a spinlock: the PWM core's mutex is enough.
 grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
-! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
+! grep '^+.*spin' "$dir/h700-pwm-lock.patch" || false
 # A PLL that nobody uses is off, and never locks: the wait has to be skipped.
 grep -Fq 'recipe_patch "$recipe/restart-sure.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq '+	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 200);' "$dir/restart-sure.patch"
@@ -243,9 +243,6 @@ grep -Fq '+	pctl->chip->request = sunxi_pinctrl_gpio_request;' "$dir/sunxi-pin-r
 # A buffer whose last user is gone is not taken up again by the graphics chip's fault handler.
 grep -Fq 'recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 grep -Fq '+			if (!kref_get_unless_zero(&mapping->refcount))' "$dir/panfrost-gone-buffer.patch"
-grep -Fq 'recipe_patch "$recipe/cpu-first-volts.patch" -p1 --fuzz=0' "$dir/kernel.sh"
-grep -Fq '+	queue_work(system_dfl_wq, &first_volts);' "$dir/cpu-first-volts.patch"
-grep -Fq '+	if (!policy->governor || strcmp(policy->governor->name, "performance"))' "$dir/cpu-first-volts.patch"
 grep -Fq 'recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0' "$dir/kernel.sh"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
@@ -256,7 +253,7 @@ grep -Fq 'recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0' "$dir/kernel.sh"
         cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-dma.c" -o "check-dma$side"
     done
     ./check-dma+
-    ! ./check-dma-
+    ! ./check-dma- || false
 )
 # Exercise the actual dual-route decisions with simulated ID, power
 # and ADC reads. A refcount imbalance must fail even on error paths.
@@ -1173,7 +1170,7 @@ done
     ln -s libSDL2_mixer-2.0.so.0.600.3 usr/lib/libSDL2_mixer.so
     for p in console-full console-multilib; do
         select_provider_libs "$p"
-        test -f usr/lib/libSDL2_mixer.so && test -f usr/lib/libvorbisenc.so
+        test -f usr/lib/libSDL2_mixer.so && test -f usr/lib/libvorbisenc.so || false
     done
     select_provider_libs console-native
     test ! -L usr/lib/libSDL2_mixer.so

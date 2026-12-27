@@ -12,8 +12,8 @@ parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVI
 ## Saturn games at speed
 
 2026-12-24. **On main, off, in no build:** `saturn_fast=1` in
-[cores.sh](../tools/system/cores.sh) takes every change in its list `saturn_changes`. The first four are
-three patches from nuubOS and one of ours. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
+[cores.sh](../tools/system/cores.sh) takes every change in its list `saturn_changes`. The first three are
+from nuubOS, the waiting loop is ours and now the last. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
 keeps the parts of a picture in one large image, wrote it straight into the GPU's memory,
 and the driver read it back from there, which is slow memory without a cache.
 
@@ -22,7 +22,7 @@ and the driver read it back from there, which is slow memory without a cache.
 | [atlas](../tools/system/saturn-nuub-atlas.patch) | The image stays in ordinary memory. Four textures take turns, so an upload doesn't wait for the GPU |
 | [dirty bitmap](../tools/system/saturn-nuub-dirty-bitmap.patch) | A write to memory finds changed code by a bit, not a search |
 | [idle](../tools/system/saturn-nuub-scsp-idle.patch) | The sound thread sleeps 50 microseconds at a time when it has caught up, and no longer keeps a whole core busy |
-| [waiting loop](../tools/system/saturn-wait-loop.patch) (ours) | A loop that only waits for the other processor is skipped also when it reads a byte at an offset. Two entries of the core's table were swapped |
+| [waiting loop](../tools/system/saturn-wait-loop.patch) (ours) | A loop that only waits for the other processor is counted instead of run when it reads a byte at an offset, [to the cycle](#a-waiting-loop-to-the-cycle) |
 
 Measured on B from memory, build 19's RetroArch, the games playing their own openings,
 the same emulated frames. Medians of three starts for Virtua Fighter 2 (its last 3,000
@@ -106,6 +106,21 @@ of the same scenes, the translator and the four before it in both. Time of the g
 | Virtua Fighter 2 | 13.6 ms | 12.2 ms |
 | NiGHTS | 13.0 ms | 11.4 ms |
 
+### A waiting loop, to the cycle
+
+2026-12-27. The core skips a loop that jumps to itself and writes nothing by giving away the rest of the time slice. Its
+table takes `mov.b @(disp,Rm),R0` for a write, so Sega Rally's loop ran in full. The first version of our patch corrected the
+table. A slice's length is seldom a whole number of rounds, so with it the second processor stood up to a few cycles away
+from where running the loop leaves it. Measured on B, each build played twice: from the position at picture 1,200 on,
+one byte of that processor and one of the console's own differed from build 20's core, and after going on from a position 15 of 18
+memory sums did. Every picture was the same. The other changes of the list, tried one by one up to the waiting loop, changed nothing.
+
+The patch now counts the rounds that still fit into the slice and what each costs, and ends the slice in the round and on the
+cycle where running them ends it. It does so only when a round sets every register before it reads it, and only for work RAM and the
+processor's own capture flag, which nobody else changes during its slice. `check-sh2.py` compares it with the same loop that the
+translator doesn't know, for 17 lengths of a slice, five kinds of memory and both processors (emulated). The random programs
+now contain such loops too. Owed: all games of the list below on B, against build 20's core, and Sega Rally's time.
+
 ### Twelve smaller changes
 
 By Codex (branch `codex/saturn-speed`, 78b418e7c), checked again here and measured on B on 2026-12-27 with build 24:
@@ -138,7 +153,7 @@ The changes go on together or not at all. "Old" is the core of build 20.
 | 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Dragon Force, Guardian Heroes, Panzer Dragoon Saga (first disc), Panzer Dragoon Zwei, Radiant Silvergun, Vampire Savior, Virtua Cop | 12 min a game | **passed 12-27**: 165 sums and 150 pictures a game, 0 different |
 | 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | **passed 12-27**: 70 million drawn both ways, 0 different |
 | 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | **passed 12-27**: the positions are the same to the byte, 0 different after them |
-| 4 | The same between build 20's core and the new one with all changes, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
+| 4 | The same between build 20's core and the new one with all changes, so also across the waiting loop | all of 1 | 12 min a game | NiGHTS and Virtua Fighter 2 passed 12-27 with the first waiting loop, Sega Rally did not; all again with the exact one |
 | 5 | Out of the game and in again through birdOS, three times each way between the two cores; the picture goes on where it was | the same three | 35 min | queued |
 | 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | **the same in all 11** (four of them never wrote to it) |
 | 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |

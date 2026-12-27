@@ -495,6 +495,7 @@ python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
 python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 python3 tools/cloud/check-card-refuses.py QEMU IMAGE DTB    # a kernel with write_errors=1
+python3 tools/cloud/check-card-1v8.py QEMU IMAGE DTB        # a kernel with card_1v8=1, and QEMU with the patch below
 python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with folder_links=1
 python3 tools/cloud/check-exfat-map.py QEMU IMAGE DTB       # a kernel with map_later=1
 ```
@@ -512,6 +513,10 @@ memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once mor
 ```sh
 python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
 ```
+
+For the memory card at 1.8 V ([CARD_1V8](../../docs/CARD_1V8.md)) the QEMU source takes
+[h700-card-1v8.patch](h700-card-1v8.patch) after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
+plant. The list stands at the top of `hw/sd/h700-1v8.c`. Without the variable the board is as before.
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with
@@ -718,6 +723,7 @@ Linux 7.0.11, 2026-12-27; in brackets with every write in order):
 | As in the recipe | 364 | 0 | 0 | 0 |
 
 87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
 
 ## exFAT append check
 

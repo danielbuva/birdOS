@@ -19,7 +19,8 @@ Needs pyelftools, zstd, ld.
 The late code arrives in its order. In timed that is first the order of a start, up to the first mount: a function
 only has to be there when its turn comes. With it comes what a handheld may need at that moment without having
 shown it in a recorded start: whatever those functions take the address of (interrupt handlers, timers, work, a
-driver's operations) and what those call. Then what a start uses later, then the rest.
+driver's operations) and what those call. Then what a start uses later, and all of the card's driver. When that is there
+the driver begins, and Linux reads the rest itself: first what C has used after a start, then what nobody has.
 
 With late functions come the texts and tables that nothing else refers to. Whoever reads one too early waits like
 someone who calls a missing function. All of it lies behind the memory that Linux clears itself, at the kernel's
@@ -44,7 +45,7 @@ from elftools.elf.elffile import ELFFile
 
 HERE = Path(__file__).resolve().parent
 CROSS = os.getenv('CROSS_COMPILE', 'aarch64-linux-gnu-')
-CARD = 23800  # bytes a millisecond, measured on A
+SPEED = 23800  # bytes a millisecond of the card, measured on A
 DIRS = ('arch/', 'kernel/', 'mm/', 'lib/', 'init/', 'certs/', 'security/', 'crypto/', 'drivers/irqchip/',
         'drivers/clocksource/', 'drivers/watchdog/', 'drivers/power/reset/', 'drivers/firmware/', 'drivers/base/')
 ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|startup|exit|fixup)(?:\.|$))[A-Za-z0-9_][\w.]*')
@@ -52,12 +53,14 @@ ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|start
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|restart|has)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:serve|miss|sleep|restart|has|take_card|part)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt
+ITSELF = '# From here on Linux may have to read them itself.'    # in handheld-ran.txt
+CARD = 'drivers/mmc/', 'arch/arm64/mm/bird-late.o'      # nothing of these may still be on the card
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
 
@@ -67,11 +70,13 @@ def base(name):
 
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    whole, missed, soon = ([base(x) for x in (HERE / entry).read_text().splitlines() if x == ARRIVES or x and x[0] != '#']
-                           for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt'))
+    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, ITSELF) or x and x[0] != '#']
+                                 for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
     first = set(missed + soon[:turn[ARRIVES]])
-    whole, missed, soon = map(set, (whole, missed, soon))
+    itself = unit.index(ITSELF)
+    whole, missed, soon = set(whole + unit[:itself]), set(missed), set(soon)
+    later = {name: n for n, name in reversed(list(enumerate(unit[itself + 1:])))}
     with (tree / 'vmlinux.o').open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
@@ -117,18 +122,23 @@ def fronts(tree):
                     sites['runtime constants'][target] += 1
         section = {i: sections[i].name for i in code | tables}
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
-    core, moment = set(), set()
+    core, moment, driver = set(), set(), set()
     for path in tree.rglob('*.o'):
         command = path.with_name(f'.{path.name}.cmd')
-        if path.relative_to(tree).as_posix().startswith(DIRS) and command.exists() \
+        if path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)) and command.exists() \
                 and '\nsource_' in command.read_text(errors='replace'):
             with path.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
-                    core.update(own := {s.name for s in ELFFile(f).iter_sections()})
+                    own = {s.name for s in ELFFile(f).iter_sections()}
+                    if path.relative_to(tree).as_posix().startswith(CARD):
+                        driver |= own
+                        continue
+                    core |= own
                     if MOMENT.fullmatch(path.relative_to(tree).as_posix()):
                         moment |= own
     waiter = {(i, at) for i in code for at in inside[i] if any(map(WAITER.fullmatch, inside[i][at]))}
-    todo = list(waiter)
+    # bird_late_sleep() lets others run. What that takes is in use long before.
+    todo = [(i, at) for i, at in waiter if 'bird_late_sleep' not in inside[i][at]]
     while todo:
         for one in calls[todo.pop()] - waiter:
             if not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
@@ -138,6 +148,9 @@ def fronts(tree):
     def ran(seen):
         """A name used twice, or none, can't be told apart from one that ran."""
         return {i for i in plain if not names[i] or any(n in seen or count[n] != 1 and n in every for n in names[i])}
+
+    def called(some):
+        return {i for (caller, _), those in calls.items() if caller in some for i, _ in those}
 
     every = whole | missed | soon
     needed = waiter.union(*sites.values())      # Linux patches the places in sites
@@ -157,8 +170,7 @@ def fronts(tree):
     front = ran(first) | needed
     todo = front
     while todo:
-        called = {i for (caller, _), some in calls.items() if caller in todo for i, _ in some}.union(*(points[i] for i in todo))
-        todo = {i for i in (called & used) - front if section[i] in moment}
+        todo = {i for i in (called(todo).union(*(points[i] for i in todo)) & used) - front if section[i] in moment}
         front |= todo
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
             'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front}
@@ -166,10 +178,20 @@ def fronts(tree):
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
     patched = set().union(*sites.values())
+    # What a unit was seen to use early calls more than the one function of a page that it shows.
+    seen = {i for i in code if any(n in unit[:itself] for n in names[i])}
+    # While the driver begins nobody can read the card. So what it may call goes with it, and what that calls.
+    own = {i for i in plain if section[i] in driver}
+    with_driver = used | own | called(seen) | called(own | called(own))
+
+    def turn_of(i):
+        """Before the card's driver, or later, in the order of a unit."""
+        return -1 if i in with_driver else min((later.get(n, len(later)) for n in names[i]), default=len(later))
 
     def arrive(some):
-        """These functions and what only they read, in order, and the last one that a start uses before the first mount."""
-        place = {i: (when.get(i, near.get(i, last)), i not in used, i) for i in some}
+        """These functions and what only they read, in order. Then the last one that a start uses before the first mount, and
+        the last one before the card's driver."""
+        place = {i: (when.get(i, near.get(i, last)), turn_of(i), i) for i in some}
         data = set(readers)
         while alien := {i for i in data if not all(one in some or one in data for one in readers[i])}:
             data -= alien
@@ -179,18 +201,26 @@ def fronts(tree):
             place.update({i: min((*place[one], i) for one in readers[i] if one in place) for i in todo})
             todo = {i for i in data if readers[i] & todo}
         order = sorted(place, key=place.get)
-        return spread([section[i] for i in order]), next((section[i] for i in reversed(order) if place[i][0] < last), None)
+        def end(first):
+            return next((section[i] for i in reversed(order) if place[i] < first), None)
+
+        before = end((last, 0))
+        return spread([section[i] for i in order], before), end((last,)), before
 
     return {name: ([section[i] for i in sorted((plain - some) & patched)], [section[i] for i in sorted(plain - some - patched)],
                    *arrive(some)) for name, some in late.items()}
 
 
-def spread(names):
-    """The probes of a test kernel (bird-late-test.h) go to different blocks, the last one to the end."""
-    probes = [x for x in names if x.startswith('.text.bird_probe_')]
-    names = [x for x in names if x not in probes]
-    for i, probe in enumerate(reversed(probes)):
-        names.insert(len(names) - i * len(names) // (2 * len(probes)), probe)
+def spread(names, before):
+    """The probes of a test kernel (bird-late-test.h) go to different blocks, the last one to the end. Those that run while the
+    card's driver is at work go behind what comes before it."""
+    every = [x for x in names if x.startswith('.text.bird_probe_')]
+    names = [x for x in names if x not in every]
+    for own in (False, True):
+        probes = [x for x in every if x.startswith('.text.bird_probe_rest_') == own]
+        room = len(names) - names.index(before) - 1 if own and before else len(names) // 2
+        for i, probe in enumerate(reversed(probes)):
+            names.insert(len(names) - (2 * i + own) * room // (2 * len(probes)), probe)
     return names
 
 
@@ -218,7 +248,7 @@ def names(tree, out, linked):
     raise SystemExit('the list of names never fits')
 
 
-def apart(path, out, late, soon):
+def apart(path, out, late, soon, before):
     """A copy whose late sections are called by their place, or an earlier line of the linker script would take them.
 
     The linker would also keep one of several equal texts, or end a short one in a longer one, wherever that arrives."""
@@ -231,7 +261,8 @@ def apart(path, out, late, soon):
     data = bytearray(path.read_bytes())
     for i, (n, flags) in found.items():
         struct.pack_into('<I', data, table + i * each, len(texts))
-        texts += f'.bird_late.{int(n > place.get(soon, -1))}.{n:06}\0'.encode()
+        part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
+        texts += f'.bird_late.{part}.{n:06}\0'.encode()
         if flags & 0x30:                                                        # SHF_MERGE, SHF_STRINGS
             struct.pack_into('<Q', data, table + i * each + 8, flags & ~0x30)
             struct.pack_into('<Q', data, table + i * each + 56, 0)
@@ -239,7 +270,7 @@ def apart(path, out, late, soon):
     out.write_bytes(data + texts)
 
 
-def link(tree, out, name, patched, fixed, late, soon):
+def link(tree, out, name, patched, fixed, late, soon, before):
     out = out / name
     out.mkdir(parents=True)
     script = (tree / 'arch/arm64/kernel/vmlinux.lds').read_text()
@@ -254,6 +285,8 @@ def link(tree, out, name, patched, fixed, late, soon):
   *(SORT_BY_NAME(.bird_late.0.*))
   bird_soon_end = .;
   *(SORT_BY_NAME(.bird_late.1.*))
+  bird_driver_end = .;
+  *(SORT_BY_NAME(.bird_late.2.*))
   . = ALIGN(4096);
   bird_late_end = .;
  }
@@ -261,7 +294,7 @@ def link(tree, out, name, patched, fixed, late, soon):
 """ + end)
     (out / 'vmlinux.lds').write_text(script)
     drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
-    apart(tree / 'vmlinux.o', out / 'vmlinux.o', late, soon)
+    apart(tree / 'vmlinux.o', out / 'vmlinux.o', late, soon, before)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
@@ -290,7 +323,7 @@ def link(tree, out, name, patched, fixed, late, soon):
 
     front = packed(whole[:len(image)])
     tail = packed(whole[start:]) if behind else 0
-    return f'{name:9} late {len(behind):8} bytes, front {len(image):8}, packed front {front:8} = {front / CARD:5.1f} ms, late {tail:8} = {tail / CARD:5.1f} ms'
+    return f'{name:9} late {len(behind):8} bytes, front {len(image):8}, packed front {front:8} = {front / SPEED:5.1f} ms, late {tail:8} = {tail / SPEED:5.1f} ms'
 
 
 def main():

@@ -1,0 +1,153 @@
+# The memory card at 1.8 V
+
+**State: written and tested in an emulator. This code has run on no handheld. Off, in no build.** The switch is `card_1v8` in
+[kernel.sh](../tools/system/kernel.sh). With it on, a start is as before, and Linux changes the card's voltage only when a
+program writes to `/sys/block/mmcblk0/signal_1v8`. No program in birdOS does yet.
+
+The card runs at 50 MHz today and gives [24 MB/s](SD_CARD.md#the-bus-is-at-its-limit). The faster speeds of the SD standard need 1.8 V on
+the card's lines: SDR50 at 100 MHz and SDR104, here at no more than 150 MHz. In theory that is 50 and 75 MB/s. What a card really gives,
+nobody knows before a handheld has run it. birdOS starts at 3.3 V as always, and Linux would switch once the menu is up.
+
+## The one rule
+
+**The board cannot cut the card's power.** A card that went to 1.8 V stays there until the handheld is off, whatever Linux, a restart or a
+crash does. So every way out ends in the same place: 50 MHz, today's speed, and the request that failed done again. The pins stay at 1.8 V with a card that is there, and go to
+3.3 V with every other card and before every sleep, power off and restart. Nothing relies on a second try at a fast speed.
+
+## What the chip does
+
+| What | Where | How sure |
+| --- | --- | --- |
+| Port F's supply | `0x0300b350` bit 0: 1 is 3.3 V, 0 is 1.8 V | In Allwinner's own 4.9 and 5.4 kernels for this chip (`PIO_POW_CTL_REG`, `pf_power_source_switch`) |
+| What port F stands | `0x0300b340` bit 5: 1 is 1.8 V | The same kernels, and Linux's own pin driver writes it |
+| What port F measures | `0x0300b348` bit 5 | Named in the 4.9 kernel (`GPIO_POW_MODE_VAL`) and used nowhere there. We require it to say 1.8 V, or go back |
+| Command 11 | Bit 28 of the command register, also on every clock change until the switch is over | The vendor's card driver, and Linux's `dw_mmc` for the related controller |
+| Where answers are read | Phase in `NTSR` bits 5:4 and 9:8, delay in `SAMP_DL` bits 5:0 | The vendor's driver. How long one step of the delay is, is written nowhere |
+| How data leaves above 50 MHz | `DRV_DL`: commands half a clock early, data a quarter. A read waits until a whole block fits (`THLD`) | The vendor's driver |
+
+The vendor's device trees have 1.8 V switched off for this slot, so its code is no proof that it works on a board like ours.
+
+## How it works
+
+**The pins** ([card-1v8.patch](../tools/system/card-1v8.patch), in the pin driver). One function writes both registers under the driver's own lock. The pins
+never stand less than they get: down, the supply first, 2 ms, then the pins; up, the other way round. The vendor writes them in the opposite
+order going down. The pin driver writes `0x0300b340` too, from a regulator that knows nothing of this. For port F it now keeps the switch's choice, and for other
+ports it leaves the bit alone, as before.
+
+**The switch**, on writing `sdr50` or `sdr104`:
+
+1. Everything waiting to be written is written (`sync`).
+2. In the card's own queue, so that no request is under way and none starts: the card's cache is flushed, the card has to be idle, and 64 sectors are read at 3.3 V.
+3. Command 0, the question for 1.8 V, command 11, clock off, pins, clock on, the new speed. A card that is there already, after a restart, is
+   found by the speeds it offers, and only the pins and the clock change.
+4. The reading point is searched ([card-1v8-tuning.patch](../tools/system/card-1v8-tuning.patch)): 3 phases with 16 delays, one command 19 each. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken,
+   and its middle and both neighbours then have to work 16 times each. This runs at every switch. **The result is never kept**, because it moves with the card, the voltage and the warmth.
+5. The 64 sectors are read four times and compared.
+
+Reading the file gives the speed now and the reason for the last change, such as `sdr104 150000000 ready` or `off 50000000 tuning`.
+
+**The way back.** At 1.8 V the first error of any kind ends it: a bad checksum, no answer, or no interrupt within 5 s (Linux has no such limit at 3.3 V and would wait forever).
+The card finishes what it is storing at a slow clock, the controller restarts, the card is set up at 50 MHz, and the whole
+request is done again with all its usual tries. The fast speeds then stay off until the next start. If the card does not answer, Linux keeps trying for 10 s.
+
+The pins stay at 1.8 V on this way, because the card does. At 3.3 V they would read a card that drives 1.8 V close to the level where a one begins. If the card
+does not answer, every second try has the pins at 3.3 V: a card that restarted by itself is there again. A card that never got as far as 1.8 V is the other way
+round, 3.3 V first and every fourth try at 1.8 V.
+
+| Case | What happens |
+| --- | --- |
+| The card can't do 1.8 V | It says so before anything changes |
+| Sleep, power off, restart | Back to 3.3 V first. After waking somebody has to ask again |
+| Crash, watchdog | The card stays at 1.8 V, the pins do not. The next start runs at 3.3 V pins, as every start |
+| The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins |
+| A card with a cache of its own (A2) | The cache is off while at 1.8 V: the way back resets the card, and what the card had accepted and not yet stored could be lost |
+
+## What stays unsafe
+
+- **After a sleep, a restart or a crash the card still signals at 1.8 V** and the pins read it at 3.3 V. The standard asks for a power cut there, which the board can't do.
+  Each kind of card has to show that it is read well that way before it gets the switch.
+- **A card that falls silent in the middle of command 11** can stay silent until the power goes. What was not yet stored is then lost. That is why the switch
+  writes everything first, and why it belongs right after the menu and never in a game.
+- **Wrong data with a right checksum** is not noticed, as at 3.3 V. The search and the comparison are there to never come near it.
+
+## Tested, in the emulator only
+
+2026-12-27, Linux 7.0.11 from `kernel.sh` with `card_1v8=1`. The board is [h700-card-1v8.patch](../tools/cloud/h700-card-1v8.patch): a card, pins and a controller that behave as the
+SD standard and the vendor's kernel say. **It proves that the program does what is meant, not that a real card agrees**, and its times mean nothing for a handheld.
+Every case reads, writes and saves files on exFAT while the card is switched. Afterwards every byte that was reported as stored is compared in the guest and once more in the card's file
+outside it, and `fsck.exfat` checks the partition.
+
+| Planted | Both speeds end at |
+| --- | --- |
+| Nothing. A card left at 1.8 V. The controller says "voltage changed" in place of "command done" | SDR50, SDR104 |
+| 300 ms of quiet, in which the controller is switched off. Sleep. `off` and again. Restart. A crash | SDR50, SDR104 |
+| Pins of other ports are taken. The card's driver goes, another one takes a pin of port F, the card comes back | SDR50, SDR104 |
+| A card without 1.8 V | 3.3 V, 50 MHz |
+| A card with DDR50 only: it says so only once it is at 1.8 V | 1.8 V pins, 50 MHz |
+| Command 11: no answer, an answer and then nothing, no interrupt, lines that stay low, a card that misses its next three resets | 3.3 V, 50 MHz |
+| The supply's switch does nothing. The value register does not confirm it | 3.3 V, 50 MHz |
+| No point where the card can be read, a window that is too narrow | 1.8 V pins, 50 MHz |
+| In use, under load: bad checksums on reads, on writes, silence, a controller that never ends, a reading window that moves | 1.8 V pins, 50 MHz, the request done again |
+| In use: a card that restarts by itself, and so is at 3.3 V again | 3.3 V, 50 MHz, the request done again |
+| The same, and the card restarts by itself some time after the way back | 3.3 V, 50 MHz, the request done again |
+| Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
+
+62 of 62 cases pass. An earlier version, before the pins stayed at 1.8 V on the way back, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+
+[check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well. The patches apply together with [card-kept.patch](../tools/system/card-kept.patch), but no kernel with both has run.
+
+**The check finds faults.** Each of these kernels was broken on purpose, and its case failed:
+
+| Broken | What the check said |
+| --- | --- |
+| The pin driver may undo the switch | the pin driver undid the card's switch |
+| Pins before supply on the way down | 3.3 V on pins that stand 1.8 |
+| The failed write counts as done | wrong data in the guest and in the card's file |
+| No way back | reads fail, data can't be read |
+| No switch bit at clock changes | the controller hangs, the card is lost |
+| No 5 ms with the clock off | the clock came back before 5 ms |
+| Timing not set again after a quiet moment | an error, and back at 3.3 V |
+| No time limit for answers | never ends |
+| Any reading point will do | SDR104 at a window that is too narrow |
+| Fast timing left on after the way back | still set at an ordinary speed |
+
+Again:
+
+```sh
+# QEMU 8.2.2 with both patches (tools/cloud/README.md), a kernel with card_1v8=1
+patch -p1 < tools/cloud/h700-qemu.patch && patch -p1 < tools/cloud/h700-card-1v8.patch
+JOBS=3 LOG=logs python3 tools/cloud/check-card-1v8.py QEMU IMAGE sun50i-h700-bird-rg-sp.dtb           # about 8 minutes
+python3 tools/cloud/check-card-1v8.py QEMU IMAGE sun50i-h700-bird-rg-sp.dtb "sdr50 bad writes"       # one case
+```
+
+**Not tested:** our loader and the boot ROM with a card at 1.8 V, a card with a cache of its own (the emulated one has none), pulling the card at 1.8 V,
+the second slot at the same time, power use, and any speed.
+
+## What only a handheld can answer
+
+In this order. The first two can each end the idea.
+
+1. **Does a card at 1.8 V start again?** After `sdr50`: restart, a watchdog restart, and power off and on. If the boot ROM can't read it at 3.3 V, the handheld stays dark until its power goes. Only with a card whose data exists elsewhere.
+2. **Is the way back sound?** `sdr50`, then `off` at once, then read and compare a gigabyte at 50 MHz with 1.8 V pins.
+3. Does `0x0300b348` bit 5 say 1.8 V after the switch? If not, Linux always goes back (`refused`).
+4. Does the controller answer command 11, with which interrupt bit, and do the busy bits show the lines low?
+5. How fast does the supply fall? The patch waits 2 ms, a guess. A meter on the slot shows it.
+6. The reading window: the line `100 MHz: ffe0 3fff 001f, phase 1 delay 28` in the log. How wide is it on each handheld, with each card, cold and after an hour of a game?
+   How long is one delay step? Fewer than 4 of 16 points means that this speed is not for this handheld.
+7. Is phase 180° for commands and 90° for data right for writing at 100 and 150 MHz on this board?
+8. Hours of reading and writing with checksums, at each speed, in a warm handheld, with an empty battery and with the charger in. One error in a night is too many.
+9. What does it give: MB/s, a large game's first start, and the time the switch itself takes. In the emulator all of that is meaningless.
+10. Does the card draw more at 1.8 V, when idle and when reading? It keeps its limit of 200 mA.
+
+## Before it goes in a build
+
+- Someone has to write to the file after the menu is up, and again after waking. The place is one more row in [bird-init.h](../tools/system/bird-init.h) after `rocknix-autostart` and before
+  `bird-readahead`. It is not there on purpose: no unit gets an electrical experiment by itself.
+- **At a start it comes before the first write.** The driver stores everything first and lets no request through while it switches. What programs write in that moment waits in memory and would be lost
+  with a card that never answers again. At a start nothing has been played yet, so nothing of value waits. After waking that isn't so: a game's save must be on the card first, or the
+  handheld stays at 50 MHz until the next start.
+- **A card that fell silent is never asked again.** That can't be noted afterwards, because the card is gone. So the row writes the card's serial number to a file on the card first, stores it, switches,
+  and removes it when the driver says `ready`. A start that finds the number of its own card there leaves the card at 3.3 V for good. Any error later in use writes the same note, from the reason in
+  `signal_1v8`. Not written yet, because nobody asks for the switch yet.
+- Then it is a choice: a switch in the configurator, hidden until the ten questions have answers.
+- The reading point may never be noted.

@@ -13,13 +13,13 @@ atari800	1	-	650d41ce3e552f89c3b6263fcfaa3da1a05641689c7a9336d696615feed04978
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
 beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch,pce-discs.patch,pce-wave.patch,pce-io.patch,pce-rows.patch,pce-ram.patch	ae6bd4ee239656f4c30a472d62abd3b946d8c222ea92fad0f6ec49f00de9925a
 beetle_supergrafx	1	-	7b69441e5a4eb931009489b3b8fec1524db87e00cb3181d1cced12616626c6ef
-beetle_vb	1	-	0c3d2836e7d2993b5a8580ee144dc44b5975645f913974d44347cb2942fb3417
+beetle_vb	1	-	58f3d7575073aeab20ccdef0d0f11fe4671e10ddfbb21f138371a03de4466e9b
 beetle_wswan	1	-	9d431dbc6694732a299a27de02ad9d0f937237a90b7b5d0e3920e0fa3bdad2d0
 cap32	1	-	6582e2805dea3f14672e182e7c177b16b986a365dca5c7a1cb78801802cde471
 dosbox_pure	1	dosbox-saves.patch	1dbd0bad3c5add7495b9cdd96756bbd2ae28f87e112c83fed88cb9073ea8375a
 easyrpg	1	easyrpg-saves.patch,easyrpg-beside.patch	3ca8bb66a447a68ab9ed500b63341a37585639cfb4dd8000a01a6214726ef060
 fake08	1	-	1340e03d8c09d252ec18962efbad41a044fa61cb39fa64c9748a80d1b302aae8
-fbneo	1	fbneo-start.patch	436d55c35a230c630e3d8dbe47f4d7dba003059657b639486769653b3ebc061f
+fbneo	1	fbneo-start.patch,fbneo-z80.patch,fbneo-pan.patch,fbneo-sh2.patch,fbneo-cv1k.patch,fbneo-vram.patch	f3fff20095c1dc47b262844f592faadf52826f73f64ea99b9de9f78539d91b81
 flycast2021	1	flycast-lock.patch,flycast-range.patch,flycast-ahead.patch,flycast-language.patch,flycast-voices.patch,flycast-lists.patch	09ead16e02cc2cf3679b5b3912246ceee599b1e850c7d930713a0cdc424398f4
 fmsx	1	-	604695a92a77d27dd914efc194e038e86b14962b65e5e67c96961d70c70cfd97
 freechaf	1	-	b27d652244ba3a3d04298db0f4b12e2272c1fe579ef8e96f90b68bae58dae32d
@@ -40,8 +40,8 @@ neocd	1	-	3cdb9b654a8ea6dec0216c5ce4ca687898a39b3e8f8a7d795c495fc780141402
 nestopia	1	nestopia-state.patch,nestopia-pixels.patch,nestopia-start.patch,nestopia-sprites.patch	31393a11e33da58eedec5dae2aacaf2c048bd9aa2e7ba6ec9c669b7dea631844
 nxengine	1	-	09ff841e4463f3dfc47cea5e2aadd9ce627c815b5a4f0a4f00193f2e58214162
 o2em	1	-	d4c7de5be33aa38d408730d09a4e8a622922ad09558104d62a9da278ada26eda
-pcsx_rearmed	1	pcsx-thread.patch,pcsx-return.patch	4568507c9739993051e55a1eac4a93ee45b2c0932e26bb6e969519f99ac18728
-picodrive	1	-	2b85bc188d45f45032c91dc5a8364b9103a814b623a2ef183a2198f6358b2d7d
+pcsx_rearmed	1	pcsx-options.patch,pcsx-still.patch,pcsx-bios.patch,pcsx-fixes.patch,pcsx-thread.patch	eee80ce09007f4836d627a3de8368a0f4de5cceefc24eaf21aa0a25503bc5283
+picodrive	1	-	cccb067f9e7937f98f732e141271dd142e4797e8b2f3809ea847ba1913df2963
 pokemini	1	pokemini-battery.patch	d1a55167b2a2ba6d01e8011ea61d4a966a9f5aef0a8dbed135ff6c879eb3e798
 potator	1	potator-bounds.patch	d3e4f629d4d542204aa62255016a309d50f42664392562238253b6bab0f38b37
 prboom	1	-	a3c78c5396da90f1a5bf1e9c011b1e234520370e03ac50f90cb5e9775f28a3f5
@@ -59,7 +59,7 @@ vecx	1	-	7b063bb25a9f5f6c2d53db30714fb3c9d421412f277bd82d5d9cbbe5eba2f239
 vice_x64	1	vice-load.patch	aedc771c8c8a64e4882418a22f8c5a1583352f08698dad46209e3112075e1f69
 vircon32	1	-	b0b70b7178c8d2fa919a7dffed0b0827b4163b35ae924fc3d10bb8f58e608d28
 wasm4	1	-	88e9d8fa70770b34105421ad1090f8ecf2fd63e7039f260ae7400ebe0d3a6ceb
-yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-nuub-atlas.patch,saturn-nuub-dirty-bitmap.patch,saturn-nuub-scsp-idle.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch,saturn-scroll.patch,saturn-slots.patch,saturn-dsp-run.patch,saturn-effects.patch,saturn-musashi-bus.patch,saturn-scu-rest.patch,saturn-transfer.patch,saturn-decode.patch,saturn-block-bases.patch,saturn-high.patch,saturn-read.patch,saturn-map01.patch	c01cf3e921efa34746ce9a6aba992d56ef1a6213ca4fb869328663a2d1fdf7f8
+yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-nuub-atlas.patch,saturn-nuub-dirty-bitmap.patch,saturn-nuub-scsp-idle.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch,saturn-scroll.patch,saturn-slots.patch,saturn-dsp-run.patch,saturn-effects.patch,saturn-musashi-bus.patch,saturn-scu-rest.patch,saturn-transfer.patch,saturn-decode.patch,saturn-block-bases.patch,saturn-high.patch,saturn-read.patch,saturn-map01.patch	87df80234fab4b018ce1c95ae7215241e1f75f06ca7312827d3a567f9640d0be
 quasi88	1	-	703b67f2ef22b2b87d7c4eb72e45d9e09584b498ec80102eca11ee5292059429
 x1	1	-	e017119e09245e468f1bc4f7230cca41ccacbbbc22ee78c523083789b8c2cea1
 np2kai	1	np2kai-adpcm.patch,np2kai-pad-state.patch	e803df3b72770b0258f980e2a8644bd482e59fdaa8a9512c50eebb6462ce091c

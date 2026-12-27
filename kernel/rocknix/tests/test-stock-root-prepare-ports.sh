@@ -176,7 +176,7 @@ printf sum >"$PROVIDER/libs/godot.squashfs.md5"
 printf theme >"$PROVIDER/config/config.json"
 printf own >"$PROVIDER/player file"
 if prepare; then exit 1; fi
-[ "$(cat "$NOTICE")" = failed ] && [ "$(cat "$PROVIDER/player file")" = own ]
+[ "$(cat "$NOTICE")" = failed ] && [ "$(cat "$PROVIDER/player file")" = own ] || false
 [ ! -e "$PROVIDER-old" ]
 cat >"$VERIFIER" <<EOFVERIFY
 #!/bin/sh
@@ -186,18 +186,18 @@ EOFVERIFY
 printf '%s' "$PROVIDER/libs" >"$MOUNTED"
 rm "$NOTICE"
 if prepare; then exit 1; fi
-[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ]
+[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ] || false
 rm "$MOUNTED"
 mv "$PROVIDER" "$TMP/linked"
 ln -s "$TMP/linked" "$PROVIDER"
 if prepare; then exit 1; fi
-[ "$(cat "$NOTICE")" = kept ] && [ -L "$PROVIDER" ]
+[ "$(cat "$NOTICE")" = kept ] && [ -L "$PROVIDER" ] || false
 rm "$PROVIDER"
 mv "$TMP/linked" "$PROVIDER"
 # A mark that no birdOS build writes is kept too.
 printf 'bird-portmaster-v3:other\n' >"$PROVIDER/.bird-release-complete"
 if prepare; then exit 1; fi
-[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ]
+[ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ] || false
 # Another birdOS build's installation is ours: used where it is, with its own
 # mark, and nothing moved. The fixture has no PortMaster.sh, so it ends early.
 OTHER=bird-portmaster-v3:2026.01.02-0304:$(printf other | sha256sum | awk '{print $1}')
@@ -205,7 +205,7 @@ printf '%s\n' "$OTHER" >"$PROVIDER/.bird-release-complete"
 rm "$NOTICE" "$VERIFY_CALLED" 2>/dev/null || :
 prepare || :
 grep -Fq 'Bird Ports prepare start uptime=' "$TMP/foreign.out"
-[ ! -e "$NOTICE" ] && [ ! -e "$VERIFY_CALLED" ] && [ ! -e "$PROVIDER-old" ]
+[ ! -e "$NOTICE" ] && [ ! -e "$VERIFY_CALLED" ] && [ ! -e "$PROVIDER-old" ] || false
 [ "$(cat "$PROVIDER/.bird-release-complete")" = "$OTHER" ]
 [ "$(cat "$PROVIDER/player file")" = own ]
 rm "$PROVIDER/.bird-release-complete"
@@ -214,10 +214,10 @@ rm "$PROVIDER/.bird-release-complete"
 mkdir "$PROVIDER-old"
 prepare || :
 [ "$(cat "$NOTICE")" = 'replaced PortMaster-old2' ]
-[ "$(cat "$PROVIDER/.bird-release-complete")" = "$CHECKPOINT" ] && [ -f "$PROVIDER/pugwash" ]
+[ "$(cat "$PROVIDER/.bird-release-complete")" = "$CHECKPOINT" ] && [ -f "$PROVIDER/pugwash" ] || false
 [ "$(cat "$PROVIDER-old2/player file")" = own ]
 [ "$(cat "$PROVIDER-old2/config/config.json")" = theme ]
-[ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ] && [ -f "$PROVIDER/libs/godot.squashfs.md5" ]
+[ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ] && [ -f "$PROVIDER/libs/godot.squashfs.md5" ] || false
 # A runtime that is already there is not replaced.
 printf other >"$PROVIDER-old2/libs/godot.squashfs"
 prepare || :
@@ -236,7 +236,7 @@ chmod 755 "$TMP/commands/sync"
 rm -rf "$PROVIDER" "$NOTICE"
 : >"$TMP/sync-fails"
 if prepare; then exit 1; fi
-[ "$(cat "$NOTICE")" = failed ] && [ ! -e "$PROVIDER" ]
+[ "$(cat "$NOTICE")" = failed ] && [ ! -e "$PROVIDER" ] || false
 rm "$TMP/sync-fails" "$TMP/synced"
 prepare || :
 [ -f "$PROVIDER/.bird-release-complete" ]

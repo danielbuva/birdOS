@@ -664,7 +664,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      SD_RISR_CMD_COMPLETE    = (1 << 2),
      SD_RISR_NO_RESPONSE     = (1 << 1),
  };
-@@ -229,8 +233,269 @@
+@@ -229,8 +233,275 @@
      allwinner_sdhost_update_irq(s);
  }
  
@@ -682,8 +682,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 + * cards do. Without it nothing here changes a run. The table holds only what was
 + * measured on a handheld: docs/EMULATED_CARD.md has the sources and how far off it is.
 + *
-+ * H700_CARD_BAD=WHAT@SECTOR[xTIMES], with or without H700_CARD: the reads over SECTOR go wrong, once
-+ * unless TIMES says more (0: always).
++ * H700_CARD_BAD=WHAT@SECTOR[+GOOD][xTIMES], with or without H700_CARD: the reads over SECTOR go wrong, once
++ * unless TIMES says more (0: always), and after so many GOOD ones.
 + *   late:MS   the first byte comes that much later     none    no answer to the command
 + *   answer    the answer is damaged                    crc     the block at SECTOR is damaged
 + *   stop      nothing comes from SECTOR on
@@ -773,7 +773,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +static const char *card_bad(AwSdHostState *s, uint32_t *at)
 +{
 +    static char what[32];
-+    static unsigned sector, times;
++    static unsigned sector, good, times;
 +    static int state;
 +    uint32_t id = s->command & SD_CMDR_CMDID_MASK, sectors = MAX(s->byte_count / 512, 1);
 +    const char *text = getenv("H700_CARD_BAD");
@@ -781,8 +781,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    if (!state) {
 +        state = 1;
 +        times = 1;
-+        if (text && *text && sscanf(text, "%31[^@]@%ux%u", what, &sector, &times) < 2) {
-+            fprintf(stderr, "H700_CARD_BAD=%s: not WHAT@SECTOR[xTIMES]\n", text);
++        if (text && *text && sscanf(text, "%31[^@]@%u+%ux%u", what, &sector, &good, &times) < 3 && sscanf(text, "%31[^@]@%ux%u", what, &sector, &times) < 2) {
++            fprintf(stderr, "H700_CARD_BAD=%s: not WHAT@SECTOR[+GOOD][xTIMES]\n", text);
 +            exit(2);
 +        }
 +        if (*what && strncmp(what, "late:", 5) && strcmp(what, "none") && strcmp(what, "answer") && strcmp(what, "crc") && strcmp(what, "stop")) {
@@ -793,6 +793,10 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    }
 +    if (!*what || !times || (id != 17 && id != 18) || sector < s->command_arg || sector - s->command_arg >= sectors)
 +        return "";
++    if (good) {
++        good--;
++        return "";
++    }
 +    if (times != UINT_MAX) times--;
 +    *at = (sector - s->command_arg) * 512;
 +    fprintf(stderr, "card: %s at sector %u\n", what, sector);
@@ -890,6 +894,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    const char *bad;
 +
 +    if (!card_on(s) || s->command & SD_CMDR_CLKCHANGE) {
++        /* Told to stop in the middle of a read: nothing more arrives. */
++        if (id == 12 && !(s->command & SD_CMDR_CLKCHANGE)) timer_del(s->dma_timer);
 +        allwinner_sdhost_send(s, false);
 +        return;
 +    }
@@ -934,7 +940,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      SDRequest request;
      uint8_t resp[16];
      int rlen;
-@@ -246,7 +511,7 @@
+@@ -246,7 +517,7 @@
          request.arg = s->command_arg;
  
          /* Send request to SD bus */
@@ -943,7 +949,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
          if (rlen < 0) {
              goto error;
          }
-@@ -270,10 +535,11 @@
+@@ -270,10 +541,11 @@
  
      /* Set interrupt status bits */
      s->irq_status |= SD_RISR_CMD_COMPLETE;
@@ -956,7 +962,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static void allwinner_sdhost_auto_stop(AwSdHostState *s)
-@@ -293,7 +559,7 @@
+@@ -293,7 +565,7 @@
          s->command_arg = 0;
  
          /* Put the command on SD bus */
@@ -965,7 +971,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  
          /* Restore command values */
          s->command = saved_cmd;
-@@ -312,8 +578,9 @@
+@@ -312,8 +584,9 @@
                      MEMTXATTRS_UNSPECIFIED);
      desc->status = le32_to_cpu(desc_words[0]);
      desc->size = le32_to_cpu(desc_words[1]);
@@ -977,7 +983,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
-@@ -322,12 +589,16 @@
+@@ -322,12 +595,16 @@
      uint32_t desc_words[4];
      desc_words[0] = cpu_to_le32(desc->status);
      desc_words[1] = cpu_to_le32(desc->size);
@@ -996,7 +1002,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
                                                hwaddr desc_addr,
                                                TransferDescriptor *desc,
-@@ -354,6 +625,10 @@
+@@ -354,6 +631,10 @@
      trace_allwinner_sdhost_process_desc(desc_addr, desc->size,
                                          is_write, max_bytes);
  
@@ -1007,7 +1013,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      while (num_done < num_bytes) {
          /* Try to completely fill the local buffer */
          uint32_t buf_bytes = num_bytes - num_done;
-@@ -371,7 +646,7 @@
+@@ -371,7 +652,7 @@
          /* Read from SD bus */
          } else {
              sdbus_read_data(&s->sdbus, buf, buf_bytes);
@@ -1016,7 +1022,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
                               (desc->addr & DESC_SIZE_MASK) + num_done, buf,
                               buf_bytes, MEMTXATTRS_UNSPECIFIED);
          }
-@@ -385,12 +660,56 @@
+@@ -385,12 +666,56 @@
      return num_done;
  }
  
@@ -1076,7 +1082,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  
      /* Check if DMA can be performed */
      if (s->byte_count == 0 || s->block_size == 0 ||
-@@ -406,23 +725,50 @@
+@@ -406,23 +731,50 @@
          return;
      }
  
@@ -1141,7 +1147,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      }
  
      /* Raise IRQ to signal DMA is completed */
-@@ -436,6 +782,8 @@
+@@ -436,6 +788,8 @@
      } else {
          s->dmac_status |= SD_IDST_RECEIVE_IRQ;
      }
@@ -1150,7 +1156,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static uint32_t allwinner_sdhost_fifo_read(AwSdHostState *s)
-@@ -446,6 +794,8 @@
+@@ -446,6 +800,8 @@
          sdbus_read_data(&s->sdbus, &res, sizeof(uint32_t));
          le32_to_cpus(&res);
          allwinner_sdhost_update_transfer_cnt(s, sizeof(uint32_t));
@@ -1159,7 +1165,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
          allwinner_sdhost_auto_stop(s);
          allwinner_sdhost_update_irq(s);
      } else {
-@@ -464,6 +814,7 @@
+@@ -464,6 +820,7 @@
      bool out_of_bounds = false;
      uint32_t res = 0;
  
@@ -1167,7 +1173,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      switch (offset) {
      case REG_SD_GCTL:      /* Global Control */
          res = s->global_ctl;
-@@ -512,7 +863,7 @@
+@@ -512,7 +869,7 @@
          break;
      case REG_SD_STAR:      /* Status */
          res = s->status;
@@ -1176,15 +1182,16 @@ Configure with --target-list=aarch64-softmmu --without-default-features
              res |= SD_STAR_FIFO_LEVEL_1;
          } else {
              res |= SD_STAR_FIFO_EMPTY;
-@@ -622,6 +973,7 @@
+@@ -622,6 +979,8 @@
  
      switch (offset) {
      case REG_SD_GCTL:      /* Global Control */
 +        if (card_on(s) && value & SD_GCTL_SOFT_RST) card_stops(s);
++        if (value & (SD_GCTL_DMA_RST | SD_GCTL_SOFT_RST)) timer_del(s->dma_timer);
          s->global_ctl = value;
          s->global_ctl &= ~(SD_GCTL_DMA_RST | SD_GCTL_FIFO_RST |
                             SD_GCTL_SOFT_RST);
-@@ -648,7 +1000,8 @@
+@@ -648,7 +1007,8 @@
          if (value & SD_CMDR_LOAD) {
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
@@ -1194,7 +1201,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
          }
          allwinner_sdhost_update_irq(s);
          break;
-@@ -816,8 +1169,15 @@
+@@ -816,8 +1176,15 @@
  
  static void allwinner_sdhost_init(Object *obj)
  {
@@ -1210,7 +1217,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      qbus_init(&s->sdbus, sizeof(s->sdbus),
                TYPE_AW_SDHOST_BUS, DEVICE(s), "sd-bus");
  
-@@ -844,6 +1204,11 @@
+@@ -844,6 +1211,11 @@
      AwSdHostState *s = AW_SDHOST(dev);
      AwSdHostClass *sc = AW_SDHOST_GET_CLASS(s);
  

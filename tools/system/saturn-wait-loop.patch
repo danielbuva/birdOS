@@ -1,34 +1,159 @@
-SH-2 code: skip waiting loops that read a byte
+SH-2 code: count the rounds of a waiting loop instead of running them
 
-The translator passes over a small loop that jumps to itself and writes no
-memory: it can only wait for the other processor or a device. Three entries of
-the instruction table said the wrong thing about writing. mov.b @(disp,Rm),R0
-only reads, but counted as a write, so a loop with it was run in full. Sega
-Rally's second processor spends 56% of all SH-2 cycles in such a loop, waiting
-for its input capture flag. mov.b R0,@(disp,Rn) and mov.w Rm,@-Rn do write,
-but counted as none, so a loop with one of them could be skipped wrongly.
+A small loop that reads one byte with mov.b @(disp,Rm),R0, tests it and jumps
+back can only wait for the other processor. Sega Rally's second processor
+spends 56% of all SH-2 cycles in one, waiting for its input capture flag. The
+core skips such loops when they read a word or a longword, by giving away the
+rest of the time slice, but takes this load for a write and runs the loop in
+full. A slice's length is seldom a whole number of rounds, so giving it away
+moves the processor by a few cycles. Here the rounds that still fit are
+counted, with what each costs, and the slice ends in the round and on the
+cycle where running them ends it. Nobody else changes work RAM or the
+processor's own capture flag during its slice. Other addresses are left alone.
 
+License: GPL-2.0-or-later, as the core.
 Upstream-Status: Pending
 --- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
 +++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
-@@ -675,7 +675,7 @@
-   opdesc(MOVWP,0,1,0),  // 6005
-   opdesc(MOVLP,0,1,1),  // 6006
-   opdesc(MOVBM,0,1,1),  // 0x2004,
--  opdesc(MOVWM,0,1, 0),  // 0x2005,
-+  opdesc(MOVWM,0,1,1),  // 0x2005,
-   opdesc(MOVLM,0,1,1),  // 0x2006
-   opdesc(MOVBS0,0,1,1), // 0x0004
-   opdesc(MOVWS0,0,1,1), // 0x0005
-@@ -683,9 +683,9 @@
-   opdesc(MOVBL0,0,1, 0), // 0x000C
-   opdesc(MOVWL0,0,1, 0), // 0x000D 
-   opdesc(MOVLL0,0,1, 0), // 0x000E
--  opdesc(MOVBL4,0,1,1), // 0x8400
-+  opdesc(MOVBL4,0,1,0), // 0x8400
-   opdesc(MOVWL4,0,1, 0), // 0x8500
--  opdesc(MOVBS4,0,1, 0), // 0x8000
-+  opdesc(MOVBS4,0,1,1), // 0x8000
-   opdesc(MOVWS4,0,1,1), // 0x8100
-   opdesc(MOVLS4,0,1,1), // 0x1000
-   opdesc(MOVLL4,0,1, 0), // 0x5000 ,1
+@@ -1274,6 +1274,7 @@ DynarecSh2::DynarecSh2() : m_pDynaSh2(new tagSH2()), memcycle_(m_pDynaSh2->memcy
+   m_pDynaSh2->owner = this;
+   m_pDynaSh2->current = &CurrentContext;
+   m_pDynaSh2->getmembyte = (uintptr_t)memGetByte;
++  m_pDynaSh2->wait = (uintptr_t)bird::wait_rounds;
+   m_pDynaSh2->getmemword = (uintptr_t)memGetWord;
+   m_pDynaSh2->getmemlong = (uintptr_t)memGetLong;
+   m_pDynaSh2->setmembyte = (uintptr_t)memSetByte;
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
+@@ -129,6 +129,7 @@ struct tagSH2
+   void *table, *bits;       // for bird_sh2.h
+   u8 *high, *low;
+   void *owner, *current;  // this processor and the address of CurrentContext
++  uintptr_t wait;           // bird::wait_rounds
+ };
+ 
+ // Instruction
+--- a/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
+@@ -124,7 +124,7 @@ static inline void call(const u32 *to) { put(0x94000000 | ((to - out) & 0x3fffff
+ // ---- memory ----------------------------------------------------------------------------------
+ // The way through C++ for whatever is not work RAM stands behind the block
+ enum { BYTE, WORD, LONG };
+-static u32 *slow[2][3], *leave, *enter_at;
++static u32 *slow[2][3], *wait_at, *leave, *enter_at;
+ struct Slow { Fix from; u32 *back; u8 kind, size, addr, value; };
+ static Slow pending[512];
+ static int pendings;
+@@ -583,6 +583,81 @@ static void frame()
+ 		put(0xf9400000 | 96 / 8 << 10 | 31 << 5 | 30);
+ 		put(0xd65f03c0);
+ 	}
++	wait_at = out;                                         // w0 address, w1 cycles of a round; w0 back: what is left
++	put(0xf9000000 | 96 / 8 << 10 | 31 << 5 | 30);
++	mov(2, REM);
++	ldrx(3, CTX, offsetof(tagSH2, wait));
++	for (int i = 4; i < 14; i += 2) stpw(i, i + 1, 31, 104 + (i - 4) * 4);
++	put(0xd63f0060);                                       // blr x3
++	for (int i = 4; i < 14; i += 2) ldpw(i, i + 1, 31, 104 + (i - 4) * 4);
++	ldpx(TABLE, BITS, CTX, O_TABLE); ldrx(HIGH, CTX, O_HIGH);
++	put(0xf9400000 | 96 / 8 << 10 | 31 << 5 | 30);
++	put(0xd65f03c0);
++}
++
++// ---- a loop that waits ------------------------------------------------------------------------
++// mov.b @(disp,Rm),R0, a test, and back to the load while the byte says so. While this processor
++// has its time slice nobody else changes work RAM or its own capture flag, so every later round
++// reads the same and leaves the same registers. The rounds the slice still has room for are
++// counted instead of run, up to the one that would have ended it: the same cycles, to the last.
++// (The loops the core itself knows give the rest of the slice away, wherever in a round it ends.
++// This load counts as a write in its table, so it runs such a loop in full.)
++static u32 wait_rounds(u32 a, u32 round, u32 left)
++{
++	if ((a & 0xdff00000) != 0x06000000 && a != 0xfffffe11) return left;
++	const u32 rounds = left / round + 1;
++	u32 &charge = DynarecSh2::CurrentContext->memcycle_;
++	const u32 before = charge;
++	memGetByte(a);
++	charge += (charge - before) * (rounds - 1);
++	return left - rounds * round;                      // below zero: the slice is over
++}
++// Is it one, from step first to the branch at step last? Every register that a round changes must
++// be set in the round before it is read.
++static bool waits(int first, int last)
++{
++	const u32 IS_T = 1 << 16;
++	if ((steps[first].op & 0xff00) != 0x8400 || steps[last].label) return false;
++	u32 reads[16], writes[16], all = 1, known = 1;
++	const int n = last - first;
++	if (n > 15) return false;
++	for (int k = 1; k < n; k++)
++	{
++		const Step &s = steps[first + k];
++		if (s.label || (s.delay != 0 && s.delay != 0xff)) return false;
++		const u32 N = 1 << (s.op >> 8 & 15), M = 1 << (s.op >> 4 & 15);
++		u32 &r = reads[k], &w = writes[k];
++		switch (s.op >> 12)
++		{
++		case 0x0: if (s.op != 0x0009) return false; r = w = 0; break;
++		case 0x2:
++			r = N | M;
++			if ((s.op & 15) == 8) w = IS_T; else if ((s.op & 15) == 9) w = N; else return false;      // tst, and
++			break;
++		case 0x3: if (!(0xcd >> (s.op & 15) & 1)) return false; r = N | M; w = IS_T; break;           // cmp
++		case 0x4:
++			r = N;
++			switch (s.op & 0xff)
++			{
++			case 0x11: case 0x15: w = IS_T; break;                                                 // cmp/pz, cmp/pl
++			case 0x00: case 0x01: case 0x04: case 0x05: case 0x20: case 0x21: w = N | IS_T; break;    // by one bit
++			default: return false;
++			}
++			break;
++		case 0x6: if ((s.op & 15) != 3 && (s.op & 15) < 12) return false; r = M; w = N; break;        // mov, extu, exts
++		case 0x8: if ((s.op >> 8) != 0x88) return false; r = 1; w = IS_T; break;                     // cmp/eq
++		case 0xc:
++			r = 1;
++			if ((s.op >> 8) == 0xc8) w = IS_T; else if ((s.op >> 8) == 0xc9) w = 1; else return false; // tst, and
++			break;
++		case 0xe: r = 0; w = N; break;
++		default: return false;
++		}
++		all |= w;
++	}
++	if (all >> (steps[first].op >> 4 & 15) & 1) return false;                                     // the address
++	for (int k = 1; k < n; known |= writes[k++]) if (reads[k] & all & ~known) return false;
++	return !(all & IS_T) || (known & IS_T);
+ }
+ 
+ struct Stub { Fix from; u8 kind; u32 cost, pc, other; };
+@@ -814,9 +889,29 @@ static bool translate(CompileBlocks &c, Block *page)
+ 			if (s.target == 0) return false;
+ 			if (s.inside)
+ 			{
+-				subsi(REM, REM, owed + s.cost); owed = 0;
++				const u32 round = owed + s.cost;
++				subsi(REM, REM, round); owed = 0;
+ 				stub(jump(LT), EITHER, 0, when ? s.target : s.pc + 2, when ? s.pc + 2 : s.target);
+ 				const int to = steps_at(s.target);
++				if (waits(to, k))
++				{
++					Fix over = jump_zero(T, !when);
++					const u16 load = steps[to].op;
++					addi(0, R(load >> 4), load & 15);
++					lsr(1, 0, 24); logic(AND, 1, 1, 0xdf, 3);         // 06, 26, ff
++					subsi(ZR, 1, 6);
++					Fix ram = jump(EQ);
++					subsi(ZR, 1, 0xdf);
++					aim(jump(NE), place[to]);
++					land(ram);
++					movi(1, round);
++					call(wait_at);
++					subsi(REM, 0, 0);
++					stub(jump(LT), TO, 0, s.target);
++					go(place[to]);
++					land(over);
++					continue;
++				}
+ 				aim(jump_zero(T, when), place[to]);
+ 				continue;
+ 			}

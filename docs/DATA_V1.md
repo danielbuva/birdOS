@@ -53,17 +53,26 @@ SD speed result as a handheld identity.
 
 People fill a card to the last byte. Without room no game can store a save, and what is in memory is all there is.
 `Bird/room-for-saves` keeps 64 MB from games and pictures ([bird-room.h](../tools/system/bird-room.h)). exFAT gives a file its room
-at once, so nothing is written into it. For the build after 26, host-tested and with real exFAT in an emulator, not on a handheld yet.
+at once, so nothing is written into it. For the build after 26. What concerns games passed on a handheld with a full card on
+2026-12-27, but for a battery save that was refused alone. Updates, repair and power cuts passed in an emulator with real exFAT.
 
 - **Looked at** once a start by `bird-crashlog`, behind the menu, and after each game and app. It costs one question to Linux, and nobody waits.
 - **Less than 32 MB left:** the file goes, so the next game has at least 64 MB for its saves, and the menu says "Card almost full. Make room".
+- **The card was filled from the menu:** `bird-scope` looks once more, three seconds after a game or an app was started. Before the first start of a
+  game it looks at once: a card without any room can't even hold the folders for its saves, and then the game doesn't start.
+- **A save finds no room in the middle of a game**, for example because files come in over Wi-Fi: RetroArch, PPSSPP, DraStic and whatever else
+  saves with [bird-save.h](../tools/system/bird-save.h) takes the file and goes on writing, DOS games of any size included. Two saves in the same
+  moment, such as a battery save and a state, both get their room. The person notices nothing, and the menu says the same words after the game.
 - **A save finds no room behind the menu:** the file goes at once and the save is tried again. A power off that has to keep a save does the same.
 - **An update or a repair lacks just that much:** Updates and the rescue mode give the file up instead of asking the person to make room
   (`give_room` in offline.py, `room_for` in bird-rescue.c). Each leaves a margin of its own.
 - **256 MB free again:** the room is held again.
 - **A power cut:** the file's blocks are marked used on the card before its name leads to them, and freed after the name is gone, as for every synced file
   ([check](../tools/cloud/README.md#room-for-saves-check)). If a fault is found all the same, `card_map.py` moves the file aside and nothing deletes it.
-- **Not covered:** a card that a person fills again after that. Then a refused save waits in memory, as before.
+- **Not covered:** a card that a person fills again after that. Then a refused save waits in memory, as before. A battery save or a DS save that
+  waits there is not tried again by itself, and a DS game that is started again reads the card's older one: a power off copies it to `Bird/unsaved`.
+  After a game the screen "A save is not on the card" names it once. For a battery save alone the card is asked first: nothing is said if the same
+  bytes are there, and only a small message in the menu if a newer save is. A card that doesn't answer within three seconds isn't asked again.
 
 ### Standalone DS
 

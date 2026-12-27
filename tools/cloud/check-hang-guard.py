@@ -6,7 +6,7 @@
 QEMU is the emulated RG34XX-SP (README.md, h700-qemu.patch). IMAGE is a kernel built with hang_guard=1 and
 hang_guard_test=1 (kernel.sh), which can hang a core when asked, DTB the board's tree. Each case is a start of
 its own. NAME picks cases. The emulated chip's watchdog restarts the board as the real one does.
-Needs aarch64-linux-gnu-gcc and cpio. About seven minutes, three starts at a time.
+Needs aarch64-linux-gnu-gcc, cpio and mkfs.exfat. About seven minutes, three starts at a time.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -28,6 +28,7 @@ INIT = r'''
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -38,6 +39,22 @@ static int put(const char *path, const char *text)
     int fd = open(path, O_WRONLY), n = fd < 0 ? -1 : (int)write(fd, text, strlen(text));
     if (fd >= 0) close(fd);
     return n;
+}
+static void save(const char *path, char what, int size, int now)
+{
+    static char body[300000];
+    int f = open(path, O_WRONLY | O_CREAT, 0600);
+    memset(body, what, size);
+    if (write(f, body, size) != size || (now && fsync(f))) printf("REFUSED save\n");
+    close(f);
+}
+static void read_back(const char *path)
+{
+    static char body[400000];
+    int f = open(path, O_RDONLY), n = f < 0 ? 0 : (int)read(f, body, sizeof(body)), same = 1;
+    for (int i = 1; i < n; i++) same &= body[i] == body[0];
+    printf("HAS %s %c %d %s\n", path + 6, n ? body[0] : '-', n, same ? "whole" : "mixed");
+    if (f >= 0) close(f);
 }
 #define G "/sys/kernel/bird_hang/"
 static void *spin(void *unused) { double end = now() + 40; while (now() < end) {} return NULL; }
@@ -67,13 +84,18 @@ int main(void)
             if (put(G "test", text) < 0) printf("REFUSED\n");
         } else if (sscanf(w, "core%u", &a) == 1) {
             cpu_set_t s; CPU_ZERO(&s); CPU_SET(a, &s); sched_setaffinity(0, sizeof(s), &s);
-        } else if (!strcmp(w, "dirty")) {           /* what a save looks like before its fsync */
+        } else if (!strcmp(w, "card")) {
+            mkdir("/card", 0700);
+            if (mount("/dev/mmcblk0", "/card", "exfat", 0, 0)) printf("REFUSED card\n");
+        } else if (!strcmp(w, "old")) {             /* an earlier save, safe on the card */
+            save("/card/old.sav", 'o', 8192, 1);
+        } else if (!strcmp(w, "write")) {           /* an emulator that saves without an fsync: in place, and a new file */
             put("/proc/sys/vm/dirty_writeback_centisecs", "0");
-            fd = open("/dev/mmcblk0", O_RDWR); static char page[4096] = { 7 };
-            printf("dirty %zd\n", write(fd, page, sizeof(page)));
-        } else if (sscanf(w, "sync-after%u", &a) == 1) {
-            if (!fork()) { cpu_set_t s; CPU_ZERO(&s); CPU_SET(0, &s); sched_setaffinity(0, sizeof(s), &s);
-                sleep(a); fsync(fd); printf("SAVED %.1f\n", now()); _exit(0); }
+            save("/card/old.sav", 'n', 8192, 0); save("/card/new.sav", 'N', 300000, 0);
+        } else if (!strcmp(w, "read")) {
+            read_back("/card/old.sav"); read_back("/card/new.sav");
+        } else if (!strcmp(w, "load")) {            /* a game on all cores, as everybody else */
+            for (int i = 0; i < 6; i++) if (!fork()) for (;;) {}
         } else if (!strcmp(w, "busy")) {            /* a game that takes all it can, before everybody else */
             pthread_t t[4]; pthread_attr_t at; struct sched_param p = { 98 };
             put("/proc/sys/kernel/sched_rt_runtime_us", "-1");
@@ -94,6 +116,8 @@ int main(void)
     for (;;) pause();
 }
 '''
+# Two saves that no program has asked the card to keep, written on the core that hangs.
+SAVE = "card,old,game1,wait3,core3,write,core2,"
 SAID = r"core {} {}, running"
 # name: what to do, seconds of guest time at most, what the console has to say, what it must not, does it restart
 CASES = {
@@ -105,9 +129,14 @@ CASES = {
     "all-cores":   ("game1,wait3,hold-irqs-f-90,wait60", [], ["END", "bird-hang: core"], True),
     "slow":        ("game1,wait3,hold-irqs-2-9,wait12,hold-kernel-4-15,wait20,hold-kernel-f-8,wait12", ["END"], ["bird-hang: core"], False),
     "busy":        ("game1,wait3,busy,wait3", ["END"], ["bird-hang: core", "REFUSED"], False),
-    "saving":      ("game1,wait3,core3,dirty,core0,sync-after32,hold-irqs-8-90,wait60", ["card writes", "SAVED", "core 3 hung"], ["END"], True),
-    "stuck-save":  ("game1,wait3,dirty,hold-irqs-8-90,wait60", ["card writes", "core 3 hung"], ["END", "SAVED"], True),
-    "came-back":   ("game1,wait3,dirty,hold-irqs-8-26,wait50", ["card writes", "core 3 came back", "END"], ["hung in a game"], False),
+    "save-irqs":   (SAVE + "hold-irqs-8-90,wait60", ["the card has everything", "core 3 hung"], ["END"], True),
+    "save-kernel": (SAVE + "hold-kernel-8-90,wait60", ["the card has everything", "core 3 hung"], ["END"], True),
+    "save-busy-irqs": (SAVE + "load,hold-irqs-8-90,wait60", ["the card has everything", "core 3 hung"], ["END"], True),
+    "save-busy-kernel": (SAVE + "load,hold-kernel-8-90,wait60", ["the card has everything", "core 3 hung"], ["END"], True),
+    "save-goes-on": (SAVE + "shows-60-40,hold-irqs-8-90,wait80", ["the game goes on", "the card has everything", "core 3 hung"], ["END"], True),
+    "save-first-irqs": (SAVE + "hold-irqs-1-90,wait60", ["core 0 hung"], ["END"], True),
+    "save-first-kernel": (SAVE + "hold-kernel-1-90,wait60", ["core 0 hung"], ["END"], True),
+    "nobody-saves": (SAVE + "hold-kernel-f-90,wait60", ["hung in a game"], ["END", "the card has everything"], True),
     "asleep":      ("game1,wait3,asleep1,wait1,hold-irqs-2-40,wait45", ["END"], ["bird-hang: core"], False),
     "woken":       ("game1,wait3,asleep1,wait5,asleep0,wait1,hold-irqs-2-90,wait60", ["core 1 hung"], ["END"], True),
     "left":        ("game1,wait6,game0,wait1,hold-irqs-2-40,wait45", ["END"], ["bird-hang: core"], False),
@@ -122,10 +151,7 @@ CASES = {
 }
 
 
-def case(name, qemu, image, dtb, work):
-    todo, want, never, restarts = CASES[name]
-    out, card = work / f"{name}.log", work / f"{name}.card"
-    card.write_bytes(bytes(64 << 20))
+def start(name, qemu, image, dtb, work, todo, out, card):
     begun = time.monotonic()
     guest = subprocess.Popen(
         [qemu, "-M", "h700", "-m", "1G", "-display", "none", "-monitor", "none", "-serial", f"file:{out}", "-no-reboot",
@@ -141,10 +167,23 @@ def case(name, qemu, image, dtb, work):
     took = time.monotonic() - begun
     guest.kill()
     guest.wait()
+    return text, ended, took
+
+
+def case(name, qemu, image, dtb, work):
+    todo, want, never, restarts = CASES[name]
+    out, card = work / f"{name}.log", work / f"{name}.card"
+    subprocess.run(["truncate", "-s", "64M", card], check=True)
+    subprocess.run(["mkfs.exfat", "-q", card], check=True, stdout=subprocess.DEVNULL)
+    text, ended, took = start(name, qemu, image, dtb, work, todo, out, card)
+    kept = start(name, qemu, image, dtb, work, "card,read", work / f"{name}.after", card)[0] if name.startswith("save-") else ""
     card.unlink()
     wrong = [f"missing: {w}" for w in want if not re.search(w, text)] + [f"said: {n}" for n in never if n in text]
     if "GUARD there" not in text:
         wrong.append("no guard in this kernel")
+    if kept:
+        for want in ("HAS old.sav n 8192 whole", "HAS new.sav N 300000 whole"):
+            wrong += [] if want in kept else [f"after the restart {re.findall('HAS .*', kept)}"]
     if ended != restarts:
         wrong.append("it restarted" if ended else "it did not restart")
     return name, wrong, took, text

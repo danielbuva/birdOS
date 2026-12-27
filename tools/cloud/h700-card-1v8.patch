@@ -1,0 +1,696 @@
+QEMU 8.2.2 with h700-qemu.patch: a memory card that can do 1.8 V, its pins and the controller's reading point, with faults
+to plant (tools/cloud/README.md, docs/CARD_1V8.md). Off unless the variable H700_1V8 is set, but for two bytes of the tuning
+block that QEMU has wrong. Modelled on the SD standard and the chip maker's kernel, on no measurement.
+SPDX-License-Identifier: GPL-2.0-or-later
+--- a/hw/arm/h700.c
++++ b/hw/arm/h700.c
+@@ -19,6 +19,7 @@
+ #include "hw/i2c/allwinner-i2c.h"
+ #include "hw/sd/allwinner-sdhost.h"
+ #include "hw/sd/sd.h"
++#include "hw/sd/h700-1v8.h"
+ #include "hw/intc/arm_gic.h"
+ #include "hw/arm/boot.h"
+ #include "sysemu/sysemu.h"
+@@ -34,6 +35,7 @@
+ static qemu_irq spi_in[NSPI];
+ static struct arm_boot_info binfo;
+ static QEMUTimer *adc_timer;
++static AwSdHostState *card_host;
+ 
+ /*
+  * The panel's side of its bus: an NV3052C on port I, as much as its driver can
+@@ -242,6 +244,7 @@
+         if ((a & ~3ULL) == 0x300b0a0 && drive_get(IF_SD, 0, 2)) w &= ~(1u << 22);
+         break;
+     case PI_DAT: w = pan_read(); break;
++    case 0x300b348: if (v18_on(NULL)) w = v18_power_value(w); break;
+     /* IOMMU self-clearing bits */
+     case 0x30f0080: case 0x30f0090: case 0x30f0098: case 0x30f00a8:
+         w = 0; break;
+@@ -354,6 +357,10 @@
+             if (!*w) qemu_irq_lower(spi_in[0x12]);
+             return;
+         }
++        if (v18_on(NULL)) {
++            if (a == 0x300b340 || a == 0x300b350) v = v18_pins(a, *w, v);
++            if (a == 0x300184c && *w >> 16 & 1 && !(v >> 16 & 1)) allwinner_sdhost_board_reset(card_host);
++        }
+         *w = v;
+         if (a == 0x700000c) *w = 16000000u << 7 | (v & 3);  /* the RC oscillator, as measured */
+         if (a == 0x7000118 && !v) state_dump();
+@@ -433,8 +440,11 @@
+     R(0x3001500) = 0x03000001;
+     R(0x7000000) = 0x4000 | 1 | (1 << 8);
+     R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
++    if (getenv("H700_1V8")) { R(0x300b350) = 1; v18_restart(); }
+ }
+ 
++static uint32_t reg_value(hwaddr a) { return REG(a); }
++
+ static void h700_init(MachineState *m)
+ {
+     MemoryRegion *sys = get_system_memory(), *io = g_new0(MemoryRegion, 1), *sram = g_new0(MemoryRegion, 1);
+@@ -510,8 +520,13 @@
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
+         sysbus_mmio_map(SYS_BUS_DEVICE(d), 0, mmc[i]);
+         sysbus_connect_irq(SYS_BUS_DEVICE(d), 0, spi_in[0x23 + i]);
++        if (!i) {
++            card_host = AW_SDHOST(d);
++            v18_start(card_host, reg_value);
++        }
+         if (di) {
+             DeviceState *c = qdev_new(TYPE_SD_CARD);
++            if (v18_on(NULL)) qdev_prop_set_uint8(c, "spec_version", 3);
+             qdev_prop_set_drive_err(c, "drive", blk_by_legacy_dinfo(di), &error_fatal);
+             qdev_realize_and_unref(c, qdev_get_child_bus(d, "sd-bus"), &error_fatal);
+         }
+--- a/hw/sd/allwinner-sdhost.c
++++ b/hw/sd/allwinner-sdhost.c
+@@ -28,6 +28,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/irq.h"
+ #include "hw/sd/allwinner-sdhost.h"
++#include "hw/sd/h700-1v8.h"
+ #include "migration/vmstate.h"
+ #include "trace.h"
+ #include "qom/object.h"
+@@ -116,6 +117,8 @@
+     SD_RISR_RESP_CRC        = (1 << 6),
+     SD_RISR_CMD_COMPLETE    = (1 << 2),
+     SD_RISR_NO_RESPONSE     = (1 << 1),
++    SD_RISR_ANSWER_CRC      = (1 << 6),
++    SD_RISR_NO_ANSWER       = (1 << 8),
+ };
+ 
+ enum {
+@@ -504,7 +507,7 @@
+ {
+     SDRequest request;
+     uint8_t resp[16];
+-    int rlen;
++    int rlen, how = V18_FINE;
+ 
+     /* Auto clear load flag */
+     s->command &= ~SD_CMDR_LOAD;
+@@ -517,6 +520,13 @@
+         request.arg = s->command_arg;
+ 
+         /* Send request to SD bus */
++        if (v18_on(s)) {
++            how = v18_command(s, request.cmd);
++            if (how == V18_LOST) {
++                s->irq_status |= SD_RISR_NO_ANSWER | SD_RISR_CMD_COMPLETE;
++                return false;
++            }
++        }
+         rlen = allwinner_sdhost_dead(s) || lost ? -1 : sdbus_do_command(&s->sdbus, &request, resp);
+         if (rlen < 0) {
+             goto error;
+@@ -539,8 +549,13 @@
+         }
+     }
+ 
++    if (v18_on(s) && !(s->command & SD_CMDR_CLKCHANGE) && request.cmd == 11) {
++        s->irq_status |= v18_cmd11_irq();
++        return true;
++    }
++
+     /* Set interrupt status bits */
+-    s->irq_status |= SD_RISR_CMD_COMPLETE;
++    s->irq_status |= SD_RISR_CMD_COMPLETE | (how == V18_CRC ? SD_RISR_ANSWER_CRC : 0);
+     return true;
+ 
+ error:
+@@ -652,6 +667,7 @@
+         /* Read from SD bus */
+         } else {
+             sdbus_read_data(&s->sdbus, buf, buf_bytes);
++            if (s->fault == V18_WRONG) buf[buf_bytes / 2] ^= 0x10;
+             if (!losing) dma_memory_write(&s->dma_as,
+                              (desc->addr & DESC_SIZE_MASK) + num_done, buf,
+                              buf_bytes, MEMTXATTRS_UNSPECIFIED);
+@@ -735,6 +751,27 @@
+         return;
+     }
+     if (!is_write) allwinner_sdhost_lose(s);
++    s->fault = v18_on(s) ? v18_data(s, is_write) : V18_FINE;
++    if ((s->command & SD_CMDR_CMDID_MASK) == 19 && s->fault != V18_FINE) {
++        /* The card has sent its 64 bytes, and nobody could read them. */
++        for (int i = 0; i < 64; i++) sdbus_read_byte(&s->sdbus);
++        s->irq_status |= SD_RISR_DATA_CRC;
++        s->stalled = true;
++        return;
++    }
++    if (s->fault == V18_HANG) {
++        s->stalled = true;
++        return;
++    }
++    if (s->fault == V18_CRC && is_write) {
++        /* The card keeps the blocks before the bad one. */
++        s->byte_count = s->byte_count / 1024 * 512;
++        if (!s->byte_count) {
++            s->irq_status |= SD_RISR_DATA_CRC;
++            s->stalled = true;
++            return;
++        }
++    }
+     s->dma_next = desc_addr;
+     s->dma_done = 0;
+     if (card_on(s) && !is_write) {
+@@ -773,10 +810,15 @@
+             card_dma(s);
+             return;
+         }
+-        timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + bytes_done * 42ll * allwinner_sdhost_slow());
++        timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + bytes_done * (v18_on(s) ? v18_byte_ns(s) : 42ll) * allwinner_sdhost_slow());
+         return;
+     }
+ 
++    if (s->fault == V18_CRC) {
++        s->irq_status |= SD_RISR_DATA_CRC;
++        allwinner_sdhost_update_irq(s);
++        return;
++    }
+     /* Raise IRQ to signal DMA is completed */
+     s->irq_status |= SD_RISR_DATA_COMPLETE | SD_RISR_SDIO_INTR;
+ 
+@@ -868,7 +910,7 @@
+         res = s->irq_status;
+         break;
+     case REG_SD_STAR:      /* Status */
+-        res = s->status;
++        res = v18_on(s) ? v18_status(s->status) : s->status;
+         if (sdbus_data_ready(&s->sdbus) && card_has(s)) {
+             res |= SD_STAR_FIFO_LEVEL_1;
+         } else {
+@@ -937,6 +979,9 @@
+     case REG_SD_FIFO:      /* Read/Write FIFO */
+         res = allwinner_sdhost_fifo_read(s);
+         break;
++    case 0x140:           /* Drive delay */
++        if (v18_on(s)) res = *v18_drive(); else out_of_bounds = true;
++        break;
+     case REG_SD_SAMP_DL: /* Sample Delay */
+         if (sc->can_calibrate) {
+             res = s->sample_delay;
+@@ -1004,6 +1049,9 @@
+         break;
+     case REG_SD_CMDR:      /* Command */
+         s->command = value;
++        if (value & SD_CMDR_LOAD && value & SD_CMDR_CLKCHANGE && v18_on(s) && v18_clock(s)) {
++            break;              /* the load flag stays */
++        }
+         if (value & SD_CMDR_LOAD) {
+             allwinner_sdhost_send_command(s);
+             allwinner_sdhost_dma(s);
+@@ -1100,6 +1148,9 @@
+     case REG_SD_DATA0_CRC: /* CRC Data 0 from card/eMMC */
+     case REG_SD_CRC_STA:   /* CRC status from card/eMMC in write operation */
+         break;
++    case 0x140:           /* Drive delay */
++        if (v18_on(s)) *v18_drive() = value; else out_of_bounds = true;
++        break;
+     case REG_SD_SAMP_DL: /* Sample delay control */
+         if (sc->can_calibrate) {
+             s->sample_delay = value;
+@@ -1261,6 +1312,18 @@
+     }
+ }
+ 
++/* The clock unit's reset line. It is not the card's. */
++void allwinner_sdhost_board_reset(AwSdHostState *s)
++{
++    uint32_t status = s->status;
++
++    allwinner_sdhost_reset(DEVICE(s));
++    s->status = status;
++    s->stalled = false;
++    *v18_drive() = 0;
++    qemu_set_irq(s->irq, 0);
++}
++
+ static void allwinner_sdhost_bus_class_init(ObjectClass *klass, void *data)
+ {
+     SDBusClass *sbc = SD_BUS_CLASS(klass);
+--- /dev/null
++++ b/hw/sd/h700-1v8.c
+@@ -0,0 +1,310 @@
++/*
++ * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
++ * the chip maker's own kernel say is modelled; nothing here was measured on a card.
++ *
++ * H700_1V8 turns it on: a list of name=value with commas, or just "on".
++ *
++ *   log=FILE       a line for each step, and one that starts with BAD for each broken rule
++ *   card=33|18     what the card signals with at the start. 18: it was left there
++ *   offer=0        the card can't do 1.8 V
++ *   modes=BITS     the speeds it has at 1.8 V (0x1f: all, 7: SDR50 at most)
++ *   cmd11=refuse   no answer to command 11
++ *         nolow    an answer, and nothing happens
++ *         noirq    the card switches, and the controller never says so
++ *         done10   the controller says "voltage changed" (bit 10), not "command done"
++ *   mute=N         after a switch the card misses its next N resets (command 0)
++ *   low=N          the same, and it holds its lines low until then
++ *   deaf33=1       a card at 1.8 V hears nothing from 3.3 V pins
++ *   pins=stuck     the supply's switch does nothing
++ *        blind     it works, and the value register doesn't say so
++ *   eye=C:W        a fast answer can be read W percent of a clock wide around C percent
++ *   eye2=C:W@N     the same from the Nth transfer at 1.8 V on (heat)
++ *   fail=KIND@N    from the Nth fitting transfer at 1.8 V on, as long as it is fast:
++ *        rcrc wcrc a read, a write with a bad checksum
++ *        resp      no answer to anything
++ *        hang      the controller never ends a transfer
++ *        reset     the card restarts by itself, at 3.3 V
++ *        wrong     a read with a wrong byte that nobody reports
++ *   late=N         the card restarts by itself at the Nth transfer after the way back
++ */
++#include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "hw/sd/h700-1v8.h"
++
++#define STEP_PS 70          /* one of the 64 delay steps. Nobody has measured it. */
++
++static struct {
++    bool on, card18, moving, low, offered, once_fast;
++    AwSdHostState *host;
++    uint32_t (*reg)(hwaddr);
++    FILE *log;
++    char **words;
++    unsigned mode, mute, said;
++    uint32_t drive;
++    int64_t clock_off;
++    bool clock;
++    int eye_c, eye_w, eye2_c, eye2_w;
++    unsigned eye2_at, fail_at, moved, fits, after;
++    const char *fail;
++} v;
++
++static const char *word(const char *name)
++{
++    size_t n = strlen(name);
++
++    for (char **w = v.words; w && *w; w++)
++        if (!strncmp(*w, name, n) && (*w)[n] == '=') return *w + n + 1;
++    return NULL;
++}
++static bool is(const char *name, const char *value)
++{
++    const char *w = word(name);
++    return w && !strcmp(w, value);
++}
++static unsigned number(const char *name, unsigned other)
++{
++    const char *w = word(name);
++    return w ? strtoul(w, NULL, 0) : other;
++}
++
++static void say(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
++static void say(const char *fmt, ...)
++{
++    va_list ap;
++
++    if (!v.log) return;
++    fprintf(v.log, "%.3f ", qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e6);
++    va_start(ap, fmt); vfprintf(v.log, fmt, ap); va_end(ap);
++    fputc('\n', v.log);
++    fflush(v.log);
++}
++/* A broken rule once, not a million times. */
++static void bad(unsigned bit, const char *what)
++{
++    if (v.said & 1u << bit) return;
++    v.said |= 1u << bit;
++    say("BAD %s", what);
++}
++
++bool v18_on(AwSdHostState *s) { return v.on && (!s || s == v.host); }
++
++void v18_start(AwSdHostState *s, uint32_t (*reg)(hwaddr))
++{
++    const char *how = getenv("H700_1V8"), *w;
++
++    if (!how || !*how) return;
++    v.on = true;
++    v.host = s;
++    v.reg = reg;
++    v.words = g_strsplit(how, ",", 0);
++    if ((w = word("log"))) v.log = fopen(w, "w");
++    v.card18 = is("card", "18");
++    v.eye_c = 62; v.eye_w = 50;
++    if ((w = word("eye"))) sscanf(w, "%d:%d", &v.eye_c, &v.eye_w);
++    if ((w = word("eye2"))) sscanf(w, "%d:%d@%u", &v.eye2_c, &v.eye2_w, &v.eye2_at);
++    if ((w = word("fail"))) {
++        v.fail = w;
++        v.fail_at = strchr(w, '@') ? atoi(strchr(w, '@') + 1) : 1;
++    }
++}
++
++static bool failing(const char *kind)
++{
++    return v.fail && !strncmp(v.fail, kind, strlen(kind)) && v.fail[strlen(kind)] == '@';
++}
++
++/* ---- the board: 0x0300b340 what the pins stand, 0x0300b350 what they get */
++static bool rail18(void) { return !(v.reg(0x300b350) & 1); }
++static bool stand18(void) { return v.reg(0x300b340) >> 5 & 1; }
++
++uint32_t v18_pins(hwaddr a, uint32_t was, uint32_t is_)
++{
++    if (a == 0x300b350) {
++        if (is("pins", "stuck")) is_ = (is_ & ~1u) | (was & 1);
++        if ((was ^ is_) & 1) {
++            say("supply %s", is_ & 1 ? "3.3" : "1.8");
++            if (v.clock) bad(0, "the supply moved while the card's clock ran");
++            if (is_ & 1 && stand18()) bad(1, "3.3 V on pins that stand 1.8");
++            if (!(is_ & 1) && !v.card18 && !v.moving) bad(2, "1.8 V to a card that was not asked");
++        }
++    } else if (a == 0x300b340 && (was ^ is_) & 1 << 5) {
++        say("pins stand %s", is_ >> 5 & 1 ? "1.8" : "3.3");
++        if (is_ >> 5 & 1 && !rail18()) bad(1, "3.3 V on pins that stand 1.8");
++    }
++    return is_;
++}
++
++uint32_t v18_power_value(uint32_t w)
++{
++    w = v.reg(0x300b340) & ~(1u << 5);
++    return rail18() && !is("pins", "blind") ? w | 1u << 5 : w;
++}
++
++void v18_restart(void)
++{
++    v.drive = 0;
++    v.clock = v.moving = false;
++    say("the chip restarts, card %s", v.card18 ? "1.8" : "3.3");
++}
++
++/* ---- the clock the card gets */
++static uint32_t hertz(AwSdHostState *s)
++{
++    uint32_t w = v.reg(0x3001830), hz = (w >> 24 & 3) ? 1200000000 : 24000000;
++
++    hz = (hz >> (w >> 8 & 3)) / ((w & 15) + 1) / 2;
++    return hz / ((s->clock_ctl & 0xff) + 1);
++}
++static bool fast(void) { return v.mode == 2 || v.mode == 3; }
++
++int v18_byte_ns(AwSdHostState *s) { return 2100000000 / MAX(hertz(s), 400000); }
++
++/*
++ * A switch ends when the clock comes back. The card moves on its own once it has
++ * said yes to command 11, whatever the board does. That is why going back is hard.
++ */
++bool v18_clock(AwSdHostState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    bool on = s->clock_ctl >> 16 & 1;
++
++    if (v.moving && !(s->command >> 28 & 1)) {
++        bad(3, "a clock change without the switch bit while the card holds its lines low");
++        return true;
++    }
++    if (v.clock && !on) v.clock_off = now;
++    if (!v.clock && on) {
++        uint32_t hz = hertz(s), mode = v.mode;
++        if (v.moving) {
++            if (now - v.clock_off < 5000000) bad(4, "the clock came back before 5 ms");
++            v.moving = false;
++            v.card18 = true;
++            say("card at 1.8 V, clock off for %.1f ms", (now - v.clock_off) / 1e6);
++            v.mute = number("mute", 0);
++            if (number("low", 0)) { v.low = true; v.mute = number("low", 0); }
++        }
++        say("clock %u, mode %u, card %s, pins %s, NTSR %08x SAMP %08x DRV %08x", hz, mode,
++            v.card18 ? "1.8" : "3.3", rail18() ? "1.8" : "3.3", s->newtiming_set, s->sample_delay, v.drive);
++    }
++    v.clock = on;
++    return false;
++}
++
++/* ---- the card */
++void v18_cmd0(void)
++{
++    if (!v.on) return;
++    v.mode = 0;
++    v.moving = v.low = false;
++}
++uint32_t v18_s18a(uint32_t arg)
++{
++    if (!v.on) return 0;
++    v.offered = arg >> 24 & 1 && !v.card18 && number("offer", 1);
++    if (arg >> 24 & 1) say("asked for 1.8 V: %s", v.offered ? "yes" : v.card18 ? "is there already" : "no");
++    return v.offered ? 1u << 24 : 0;
++}
++bool v18_cmd11(void)
++{
++    if (!v.on || !v.offered || is("cmd11", "refuse")) { say("command 11: no"); return false; }
++    v.offered = false;
++    v.moving = !is("cmd11", "nolow");
++    say("command 11: yes");
++    return true;
++}
++uint8_t v18_modes(void) { return v.on && v.card18 ? number("modes", 0x1f) & 0x1f : 0x03; }
++bool v18_mode(unsigned mode)
++{
++    if (mode > 4 || !(v18_modes() >> mode & 1)) return false;
++    if (v.on && v.mode != mode) say("mode %u", mode);
++    v.mode = mode;
++    return true;
++}
++
++/* ---- the controller */
++uint32_t v18_status(uint32_t w)
++{
++    /* Bit 8 is the fourth data line, bit 9 the first one held low. */
++    return v.moving || v.low ? (w & ~(1u << 8)) | 1u << 9 : w;
++}
++uint32_t v18_cmd11_irq(void)
++{
++    return is("cmd11", "noirq") ? 0 : is("cmd11", "done10") ? 1u << 10 : 1u << 2;
++}
++uint32_t *v18_drive(void) { return &v.drive; }
++
++static bool readable(AwSdHostState *s, unsigned phase)
++{
++    int c = v.eye2_at && v.moved >= v.eye2_at ? v.eye2_c : v.eye_c;
++    int w = v.eye2_at && v.moved >= v.eye2_at ? v.eye2_w : v.eye_w;
++    int64_t period = 1000000000000 / hertz(s);
++    int64_t at = (phase == 3 ? 0 : phase + 1) * period / 4 + (s->sample_delay & 0x3f) * STEP_PS;
++
++    return w && llabs(at * 100 - c * period) * 2 <= w * period;
++}
++
++int v18_command(AwSdHostState *s, unsigned id)
++{
++    static const uint32_t most[] = { 25000000, 50000000, 100000000, 208000000, 50000000 };
++    uint32_t hz = hertz(s);
++
++    if (!v.clock) { bad(5, "a command without a clock"); return V18_LOST; }
++    if (v.moving) { bad(6, "a command while the card holds its lines low"); return V18_LOST; }
++    if (rail18() != stand18()) bad(7, "a command with the two pin registers apart");
++    if (v.mute && !rail18()) {
++        if (id == 0 && !--v.mute) { v.low = false; say("the card hears again"); }
++        return V18_LOST;
++    }
++    if (v.low || v.card18 != rail18()) {
++        if (!v.card18 || v.low || number("deaf33", 0)) return V18_LOST;
++        if (hz > 50000000) { bad(8, "over 50 MHz with a card at 1.8 and pins at 3.3 V"); return V18_CRC; }
++    }
++    if (hz > most[v.mode]) { bad(9, "a clock over what the card's mode allows"); return V18_CRC; }
++    if (hz > 150000000) { bad(10, "over 150 MHz"); return V18_CRC; }
++    if (fast() && hz > 50000000) {
++        v.once_fast = true;
++        if (failing("resp") && v.moved >= v.fail_at) return V18_LOST;
++        if (!(v.drive >> 16 & 1) || v.drive >> 17 & 1) bad(11, "commands or data leave at the wrong half of the clock");
++        if (!(s->newtiming_set >> 31)) bad(12, "the new timing mode is off");
++        if (!readable(s, s->newtiming_set >> 4 & 3)) return V18_CRC;
++    } else if (v.once_fast && !fast() &&
++               (s->newtiming_set & 0x330 || v.drive || s->sample_delay & 0x3f || s->card_threshold & 1)) {
++        bad(13, "the fast timing is still set at an ordinary speed");
++    }
++    return V18_FINE;
++}
++
++/* A transfer that the card has said yes to. */
++int v18_data(AwSdHostState *s, bool is_write)
++{
++    unsigned id = s->command & 0x3f;
++    bool fits;
++
++    if (v.once_fast && !fast() && (id == 17 || id == 18 || id == 24 || id == 25) &&
++        ++v.after == number("late", 0)) {
++        SDRequest reset = { .cmd = 0 };
++        uint8_t answer[16];
++        say("fault: the card restarts after the way back, sector %u", s->command_arg);
++        sdbus_do_command(&s->sdbus, &reset, answer);
++        v.card18 = false;
++        return V18_CRC;
++    }
++    if (!fast() || hertz(s) <= 50000000) return V18_FINE;
++    if (!is_write && s->card_threshold != (s->block_size << 16 | 1)) bad(14, "a fast read without the read threshold");
++    if (!is_write && !readable(s, s->newtiming_set >> 8 & 3)) return V18_CRC;
++    if (id != 17 && id != 18 && id != 24 && id != 25) return V18_FINE;
++    v.moved++;
++    fits = failing("rcrc") || failing("wrong") ? !is_write : failing("wcrc") ? is_write :
++           failing("hang") || failing("reset");
++    if (!fits || ++v.fits < v.fail_at) return V18_FINE;
++    if (v.fits == v.fail_at) say("fault: %s, sector %u", v.fail, s->command_arg);
++    if (failing("hang")) return V18_HANG;
++    if (failing("wrong")) return V18_WRONG;
++    if (failing("reset")) {
++        SDRequest reset = { .cmd = 0 };
++        uint8_t answer[16];
++        if (v.fits == v.fail_at) { sdbus_do_command(&s->sdbus, &reset, answer); v.card18 = false; }
++        return V18_HANG;
++    }
++    return V18_CRC;
++}
+--- a/hw/sd/meson.build
++++ b/hw/sd/meson.build
+@@ -8,6 +8,6 @@
+ system_ss.add(when: 'CONFIG_PXA2XX', if_true: files('pxa2xx_mmci.c'))
+ system_ss.add(when: 'CONFIG_RASPI', if_true: files('bcm2835_sdhost.c'))
+ system_ss.add(when: 'CONFIG_ASPEED_SOC', if_true: files('aspeed_sdhci.c'))
+-system_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-sdhost.c'))
++system_ss.add(when: 'CONFIG_ALLWINNER_H3', if_true: files('allwinner-sdhost.c', 'h700-1v8.c'))
+ system_ss.add(when: 'CONFIG_NPCM7XX', if_true: files('npcm7xx_sdhci.c'))
+ system_ss.add(when: 'CONFIG_CADENCE_SDHCI', if_true: files('cadence_sdhci.c'))
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -37,6 +37,7 @@
+ #include "hw/registerfields.h"
+ #include "sysemu/block-backend.h"
+ #include "hw/sd/sd.h"
++#include "hw/sd/h700-1v8.h"
+ #include "hw/sd/sdcard_legacy.h"
+ #include "migration/vmstate.h"
+ #include "qapi/error.h"
+@@ -137,6 +138,7 @@
+     uint8_t pwd[16];
+     uint32_t pwd_len;
+     uint8_t function_group[6];
++    uint32_t s18a;              /* h700-1v8.c */
+     uint8_t current_cmd;
+     /* True if we will handle the next command as an ACMD. Note that this does
+      * *not* track the APP_CMD status bit!
+@@ -564,7 +566,8 @@
+ 
+ static void sd_response_r3_make(SDState *sd, uint8_t *response)
+ {
+-    stl_be_p(response, sd->ocr & ACMD41_R3_MASK);
++    stl_be_p(response, (sd->ocr & ACMD41_R3_MASK) | sd->s18a);
++    sd->s18a = 0;
+ }
+ 
+ static void sd_response_r6_make(SDState *sd, uint8_t *response)
+@@ -956,11 +959,17 @@
+     sd->data[10] = 0x80;    /* Supported group 2 functions */
+     sd->data[11] = 0x43;
+     sd->data[12] = 0x80;    /* Supported group 1 functions */
+-    sd->data[13] = 0x03;
++    sd->data[13] = v18_modes();
+ 
+     memset(&sd->data[14], 0, 3);
+     for (i = 0; i < 6; i ++) {
+         new_func = (arg >> (i * 4)) & 0x0f;
++        if (i == 0 && new_func != 0x0f && !(v18_modes() >> new_func & 1)) {
++            new_func = 0x0f;    /* a function it has not */
++        }
++        if (i == 0 && mode && new_func != 0x0f) {
++            v18_mode(new_func);
++        }
+         if (mode && new_func != 0x0f)
+             sd->function_group[i] = new_func;
+         sd->data[16 - (i >> 1)] |= new_func << ((i % 2) * 4);
+@@ -1089,7 +1098,8 @@
+ {
+     if (sd->state != sd_inactive_state) {
+         sd->state = sd_idle_state;
+-        sd_reset(DEVICE(sd));
++        v18_cmd0();
++    sd_reset(DEVICE(sd));
+     }
+ 
+     return sd_is_spi(sd) ? sd_r1 : sd_r0;
+@@ -1321,6 +1331,12 @@
+         }
+         break;
+ 
++    case 11:  /* CMD11:  VOLTAGE_SWITCH */
++        if (sd->state == sd_ready_state && v18_cmd11()) {
++            return sd_r1;
++        }
++        break;
++
+     case 12:  /* CMD12:  STOP_TRANSMISSION */
+         switch (sd->state) {
+         case sd_sendingdata_state:
+@@ -1737,6 +1753,7 @@
+              * unless it's an enquiry ACMD41 (bits 23:0 == 0).
+              */
+             sd->state = sd_ready_state;
++            sd->s18a = v18_s18a(req.arg);
+         }
+ 
+         return sd_r3;
+@@ -2056,7 +2073,8 @@
+ 
+ static const uint8_t sd_tuning_block_pattern[SD_TUNING_BLOCK_SIZE] = {
+     /* See: Physical Layer Simplified Specification Version 3.01, Table 4-2 */
+-    0xff, 0x0f, 0xff, 0x00,         0x0f, 0xfc, 0xc3, 0xcc,
++    /* Bytes 5 and 6 as Linux and the standard have them. 8.2.2 has 0f fc there. */
++    0xff, 0x0f, 0xff, 0x00,         0xff, 0xcc, 0xc3, 0xcc,
+     0xc3, 0x3c, 0xcc, 0xff,         0xfe, 0xff, 0xfe, 0xef,
+     0xff, 0xdf, 0xff, 0xdd,         0xff, 0xfb, 0xff, 0xfb,
+     0xbf, 0xff, 0x7f, 0xff,         0x77, 0xf7, 0xbd, 0xef,
+--- a/include/hw/sd/allwinner-sdhost.h
++++ b/include/hw/sd/allwinner-sdhost.h
+@@ -124,6 +124,7 @@
+     uint32_t cut_error;
+     uint32_t next_sector;       /* a read that starts here is one in a row */
+     int64_t pause_ns;
++    int fault;                  /* h700-1v8.c */
+     uint32_t desc_base;         /**< Descriptor List Base Address */
+     uint32_t dmac_status;       /**< Internal DMA Controller Status */
+     uint32_t dmac_irq;          /**< Internal DMA Controller IRQ Enable */
+--- /dev/null
++++ b/include/hw/sd/h700-1v8.h
+@@ -0,0 +1,37 @@
++/*
++ * The memory card at 1.8 V on the h700 board: the card's side, the pins and the
++ * controller's reading point. Off unless H700_1V8 is set (tools/cloud/README.md).
++ */
++#ifndef HW_SD_H700_1V8_H
++#define HW_SD_H700_1V8_H
++
++#include "hw/sd/allwinner-sdhost.h"
++
++enum { V18_FINE, V18_LOST, V18_CRC, V18_HANG, V18_WRONG };
++
++bool v18_on(AwSdHostState *s);              /* s NULL: is the model on at all */
++void v18_start(AwSdHostState *s, uint32_t (*reg)(hwaddr));
++
++/* The board */
++uint32_t v18_pins(hwaddr a, uint32_t was, uint32_t is);
++uint32_t v18_power_value(uint32_t w);
++void v18_restart(void);                     /* the chip, not the card */
++
++/* The card */
++void v18_cmd0(void);
++uint32_t v18_s18a(uint32_t arg);
++bool v18_cmd11(void);
++uint8_t v18_modes(void);
++bool v18_mode(unsigned mode);
++
++/* The controller */
++int v18_command(AwSdHostState *s, unsigned id);
++int v18_data(AwSdHostState *s, bool is_write);
++bool v18_clock(AwSdHostState *s);           /* true: the controller waits for ever */
++uint32_t v18_status(uint32_t w);
++uint32_t v18_cmd11_irq(void);
++int v18_byte_ns(AwSdHostState *s);
++uint32_t *v18_drive(void);
++void allwinner_sdhost_board_reset(AwSdHostState *s);
++
++#endif

@@ -1,0 +1,147 @@
+Linux 7.0.11 on the H700, after card-1v8.patch. The point in the clock where the card's answers are read is searched with
+CMD19 at every switch, for SDR50 as well, and SDR104 at 150 MHz is allowed (docs/CARD_1V8.md). No point with working
+neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -368,7 +368,7 @@
+ }
+ 
+ /*
+- * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". Reads as what
++ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50", "sdr104" or "off". Reads as what
+  * the card runs at now and what the last change was for. Nothing in Linux writes here.
+  */
+ static ssize_t signal_1v8_show(struct device *dev, struct device_attribute *attr, char *buf)
+@@ -397,6 +397,8 @@
+ 		caps = 0;
+ 	else if (sysfs_streq(buf, "sdr50"))
+ 		caps = MMC_CAP_UHS_SDR50;
++	else if (sysfs_streq(buf, "sdr104"))
++		caps = MMC_CAP_UHS_SDR50 | MMC_CAP_UHS_SDR104;
+ 	else
+ 		return -EINVAL;
+ 
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -250,6 +250,20 @@
+ 
+ #define SUNXI_V18_MAX_HZ	150000000
+ 
++/*
++ * Where to read the card's answers is searched at every switch and never remembered:
++ * it moves with the card, the voltage and the temperature. Three phases times 16
++ * delays, 4 steps apart. A point needs neighbours on both sides that work as well.
++ */
++#define SUNXI_TUNE_PHASES	3
++#define SUNXI_TUNE_DELAYS	16
++#define SUNXI_TUNE_STEP		4
++#define SUNXI_TUNE_WIDTH	4	/* the narrowest window that is taken */
++#define SUNXI_TUNE_ALL		GENMASK(SUNXI_TUNE_DELAYS - 1, 0)
++#define SUNXI_TUNE_SURE		16	/* blocks at the point itself and beside it */
++/* 1 ms at 150 MHz. The register is 335 ms at 50 MHz otherwise, and most points fail. */
++#define SUNXI_TUNE_TMOUT	(150000 << 8 | 0xff)
++
+ /* How long an answer may take once 1.8 V was asked for, in ms. */
+ #define SUNXI_LIMIT_CMD11	1000
+ #define SUNXI_LIMIT_TUNING	20
+@@ -1115,6 +1129,83 @@
+ 	return ret;
+ }
+ 
++static bool sunxi_mmc_tune_point(struct sunxi_mmc_host *host, int phase, int step, int blocks)
++{
++	host->phase = phase;
++	host->delay = step * SUNXI_TUNE_STEP;
++	/* The clock has to stop for a new phase. */
++	sunxi_mmc_set_clk(host, &host->mmc->ios);
++	while (!host->ferror && blocks--)
++		if (mmc_send_tuning(host->mmc, MMC_SEND_TUNING_BLOCK, NULL))
++			return false;
++	return !host->ferror;
++}
++
++/* How many quarters of a clock a phase is away from the next one that has a bad point. */
++static int sunxi_mmc_tune_far(const u32 *seen, int phase)
++{
++	int other, apart, far = 3;
++
++	for (other = 0; other < SUNXI_TUNE_PHASES; other++) {
++		apart = abs(other - phase);
++		if (seen[other] != SUNXI_TUNE_ALL)
++			far = min(far, min(apart, 4 - apart));
++	}
++	return far;
++}
++
++static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
++{
++	/* The one in the middle first: when all is good, the quarter that can't be tried is farthest from it. */
++	static const u8 order[SUNXI_TUNE_PHASES] = { 1, 0, 2 };
++	struct sunxi_mmc_host *host = mmc_priv(mmc);
++	int width[SUNXI_TUNE_PHASES] = {}, first[SUNXI_TUNE_PHASES] = {};
++	int best, best_phase = 1, phase, step, run, middle, i;
++	u32 seen[SUNXI_TUNE_PHASES] = {};
++
++	/* The other hosts run without tuning, as before. */
++	if (!sunxi_mmc_fast(host, &mmc->ios) || opcode != MMC_SEND_TUNING_BLOCK)
++		return 0;
++
++	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
++	for (phase = 0; phase < SUNXI_TUNE_PHASES; phase++) {
++		for (step = run = 0; step < SUNXI_TUNE_DELAYS; step++) {
++			if (!sunxi_mmc_tune_point(host, phase, step, 1)) {
++				run = 0;
++				continue;
++			}
++			seen[phase] |= BIT(step);
++			if (++run > width[phase]) {
++				width[phase] = run;
++				first[phase] = step - run + 1;
++			}
++		}
++	}
++	for (i = 1; i < SUNXI_TUNE_PHASES; i++) {
++		phase = order[i];
++		if (width[phase] > width[best_phase] ||
++		    (width[phase] == width[best_phase] &&
++		     sunxi_mmc_tune_far(seen, phase) > sunxi_mmc_tune_far(seen, best_phase)))
++			best_phase = phase;
++	}
++	best = width[best_phase];
++	middle = first[best_phase] + best / 2;
++	dev_info(mmc_dev(mmc), "%d MHz: %04x %04x %04x, phase %d delay %d\n",
++		 mmc->actual_clock / 1000000, seen[0], seen[1], seen[2],
++		 best_phase, middle * SUNXI_TUNE_STEP);
++	/* One block says little. The point is good when both neighbours are good every time. */
++	for (i = -1; best >= SUNXI_TUNE_WIDTH && i <= 1; i++)
++		if (!sunxi_mmc_tune_point(host, best_phase, middle + i, SUNXI_TUNE_SURE))
++			best = 0;
++	if (best >= SUNXI_TUNE_WIDTH && sunxi_mmc_tune_point(host, best_phase, middle, 1)) {
++		mmc_writel(host, REG_TMOUT, 0xffffffff);
++		return 0;
++	}
++	mmc_writel(host, REG_TMOUT, 0xffffffff);
++	mmc->v18_why = "tuning";
++	return -EIO;
++}
++
+ static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
+ {
+ 	int ret;
+@@ -1307,6 +1398,7 @@
+ 	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
+ 	.card_hw_reset	 = sunxi_mmc_hw_reset,
+ 	.card_busy	 = sunxi_mmc_card_busy,
++	.execute_tuning	 = sunxi_mmc_execute_tuning,
+ };
+ 
+ static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
+@@ -1667,7 +1759,7 @@
+ 	 */
+ 	if (host->use_new_timings &&
+ 	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {
+-		mmc->v18_caps = MMC_CAP_UHS_SDR50;
++		mmc->v18_caps = MMC_CAP_UHS_SDR50 | MMC_CAP_UHS_SDR104;
+ 		mmc->f_max = min_t(unsigned int, mmc->f_max, SUNXI_V18_MAX_HZ);
+ 	}
+ 

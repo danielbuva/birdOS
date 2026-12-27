@@ -1,22 +1,22 @@
 A core that hangs while a game runs restarts the handheld (birdOS, docs/HANG_GUARD.md).
 
 Linux's detectors for a core that stands still, off until a game asks for them. Their timer also feeds the chip's
-watchdog, which is there for when no core is left. A game that still shows pictures is never ended, and what the card
-still has to write goes first. kernel/bird-hang.c says the rest.
+watchdog, which is there for when no core is left. A game that still shows pictures is never ended, and what is
+only in memory is written to the card first. kernel/bird-hang.c says the rest.
 
 Taken out of kernel/watchdog.c: its files in /sys/kernel and /proc/sys, which nobody here uses and every start would
 make, and the question to the hung core for its stack, which waits ten seconds for a core that can't answer.
 
 --- a/drivers/watchdog/sunxi_wdt.c
 +++ b/drivers/watchdog/sunxi_wdt.c
-@@ -9,6 +9,7 @@
-  *      (c) Copyright 2010 Novell, Inc.
-  */
- 
+@@ -21,6 +21,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/types.h>
+ #include <linux/watchdog.h>
 +#include <linux/bird_hang.h>
- #include <linux/clk.h>
- #include <linux/delay.h>
- #include <linux/err.h>
+ 
+ #define WDT_MAX_TIMEOUT         16
+ #define WDT_MIN_TIMEOUT         1
 @@ -208,6 +209,32 @@
  	.restart	= sunxi_wdt_restart,
  };
@@ -208,7 +208,7 @@ make, and the question to the hung core for its stack, which waits ten seconds f
  
 --- /dev/null
 +++ b/kernel/bird-hang.c
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,346 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * A core that hangs while a game runs restarts the handheld (birdOS,
@@ -224,11 +224,15 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 + * Off until a game says otherwise. Off counts at once; the rest is only asked
 + * for, so nobody waits for it.
 + *
-+ * A game that still shows pictures goes on, whatever hangs beside it.
++ * A game that still shows pictures goes on, whatever hangs beside it. Before a
++ * restart the memory's changed files are written, or tried for ten seconds.
 + */
 +#define pr_fmt(fmt) "bird-hang: " fmt
 +
 +#include <linux/bird_hang.h>
++#include <linux/cpumask.h>
++#include <linux/interrupt.h>
++#include <linux/irqnr.h>
 +#include <linux/kobject.h>
 +#include <linux/kstrtox.h>
 +#include <linux/kthread.h>
@@ -239,12 +243,13 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +#include <linux/sched.h>
 +#include <linux/spinlock.h>
 +#include <linux/suspend.h>
++#include <linux/syscalls.h>
 +#include <linux/sysfs.h>
 +#include <linux/timekeeping.h>
 +#include <linux/vmstat.h>
 +#include <linux/workqueue.h>
 +
-+/* What the card still has to write gets this long, if a core is left for it. */
++/* Writing to the card what is only in memory gets this long, if a core is left for it. */
 +#define GRACE_NS	(10 * NSEC_PER_SEC)
 +/* The files and notifiers come after the start, which doesn't pay for them. */
 +#define LATE		(5 * HZ)
@@ -257,8 +262,29 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +static bool on;			/* A hang restarts, and the chip's watchdog runs. */
 +
 +static atomic_t hung = ATOMIC_INIT(-1);
-+static u64 hung_since;
++static u64 since;		/* The game neither goes on nor shows anything. */
 +static bool told;
++
++/* What a game wrote and nobody has asked the card for yet: many save without an fsync. */
++static bool asked, saving;
++static void save(struct work_struct *work)
++{
++	cpumask_t others = *cpu_online_mask;
++	int cpu = atomic_read(&hung);
++	unsigned int irq;
++
++	/* The first core serves the card, and all other devices: another one takes over. */
++	if (cpu >= 0) {
++		cpumask_clear_cpu(cpu, &others);
++		for_each_irq_nr(irq)
++			if (irq_can_set_affinity(irq))
++				irq_set_affinity(irq, &others);
++	}
++	ksys_sync();
++	WRITE_ONCE(saving, false);
++	pr_emerg("the card has everything\n");
++}
++static DECLARE_WORK(save_work, save);
 +
 +static unsigned int pictures, pictures_then, pictures_lately;
 +static u64 looked;
@@ -267,6 +293,12 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +static bool wanted(void)
 +{
 +	return READ_ONCE(game) && !READ_ONCE(asleep) && !READ_ONCE(suspended) && !READ_ONCE(ending);
++}
++
++static void start_over(void)
++{
++	WRITE_ONCE(since, 0);
++	WRITE_ONCE(asked, false);
 +}
 +
 +static void set(bool want)
@@ -278,6 +310,7 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +	if (want) {
 +		atomic_set(&hung, -1);
 +		told = false;
++		start_over();
 +	}
 +	WRITE_ONCE(on, want);
 +	bird_dog_set(want);
@@ -325,7 +358,8 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +/* With what each core hasn't added up yet: a save is a few pages, and the core that hangs may hold them. */
 +static bool card_writes(void)
 +{
-+	long pages = global_node_page_state(NR_FILE_DIRTY) + global_node_page_state(NR_WRITEBACK);
++	/* Not global_node_page_state(): it makes 0 of a sum that is below without the cores' own. */
++	long pages = atomic_long_read(&vm_node_stat[NR_FILE_DIRTY]) + atomic_long_read(&vm_node_stat[NR_WRITEBACK]);
 +	struct pglist_data *node;
 +	int cpu;
 +
@@ -343,6 +377,7 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +void bird_hang_tick(void)
 +{
 +	int cpu = atomic_read(&hung);
++	u64 now;
 +
 +	bird_dog_feed();
 +	count_pictures();
@@ -351,9 +386,19 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +	if (READ_ONCE(pictures_lately) > GAME_SHOWS) {
 +		if (!xchg(&told, true))
 +			pr_emerg("the game goes on, no restart\n");
++		start_over();
 +		return;
 +	}
-+	if (card_writes() && ktime_get_mono_fast_ns() - READ_ONCE(hung_since) < GRACE_NS)
++	now = ktime_get_mono_fast_ns();
++	if (!READ_ONCE(since))
++		WRITE_ONCE(since, now);
++	/* From another core: what a hung one asks for may wait on itself. */
++	if (cpu != smp_processor_id() && !READ_ONCE(asked)) {
++		WRITE_ONCE(saving, true);
++		if (!xchg(&asked, true))
++			queue_work(system_dfl_wq, &save_work);
++	}
++	if ((!READ_ONCE(asked) || READ_ONCE(saving) || card_writes()) && now - READ_ONCE(since) < GRACE_NS)
 +		return;
 +	/* Nobody reads the five seconds that a panic otherwise waits. */
 +	panic_timeout = 1;
@@ -367,7 +412,6 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +
 +	if (atomic_read(&hung) >= 0)
 +		return;
-+	WRITE_ONCE(hung_since, ktime_get_mono_fast_ns());
 +	if (atomic_cmpxchg(&hung, -1, cpu) != -1)
 +		return;
 +	rcu_read_lock();
@@ -381,8 +425,10 @@ make, and the question to the hung core for its stack, which waits ten seconds f
 +/* The core runs what it is asked to again: it was only slow. */
 +void bird_hang_alive(int cpu)
 +{
-+	if (unlikely(atomic_read(&hung) == cpu) && atomic_cmpxchg(&hung, cpu, -1) == cpu)
++	if (unlikely(atomic_read(&hung) == cpu) && atomic_cmpxchg(&hung, cpu, -1) == cpu) {
++		start_over();
 +		pr_emerg("core %d came back\n", cpu);
++	}
 +}
 +
 +#define SWITCH(name)								\

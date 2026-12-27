@@ -1,6 +1,7 @@
 # Kernel functions that ran before the first mount from the card in whole emulated starts of the kernel of build 26
 # (needed.py --all). Input for order.py: down to the line about late code they stay in front, the others come after
 # the jump in this order. What is not here comes after those, and whoever needs it sooner waits.
+# dapm_seq_run_coalesced, netlink_compare and alloc_uevent_skb ran on C only (2026-12-27). Each stands where C needed it.
 # Seen in single starts, or on C on 2026-12-27 (with what each of those calls). Their turn is not known.
 ccu_sdm_helper_read_rate
 _genpd_power_on
@@ -6552,6 +6553,7 @@ sd_cache_enabled
 mmc_init_queue
 dapm_seq_run
 dapm_seq_check_event
+dapm_seq_run_coalesced
 snd_soc_component_seq_notifier
 dapm_async_complete.isra.0
 snd_soc_component_async_complete
@@ -8621,6 +8623,7 @@ netlink_realloc_groups
 devkmsg_open
 prb_first_valid_seq
 netlink_autobind.isra.0
+netlink_compare
 __netlink_lookup
 netlink_update_subscriptions
 netlink_update_listeners
@@ -8639,6 +8642,7 @@ do_page_cache_ra
 input_dev_poller_work
 kernfs_seq_next
 kobj_ns_ops
+alloc_uevent_skb
 sk_filter
 __netlink_sendskb
 skb_queue_tail

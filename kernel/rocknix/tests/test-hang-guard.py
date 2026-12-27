@@ -15,7 +15,7 @@ if not CC:
     sys.exit(77)
 source = (ROOT / "tools/system/bird-run.h").read_text()
 guard = re.search(r"^#define HANG_GUARD .*?^static void hang_guard_off.*?^}\n", source, re.M | re.S)[0]
-loop = re.search(r"^    int wait = shown \? bird_perf_wait.*?^    hang_guard_off\(\);\n", source, re.M | re.S)[0]
+loop = re.search(r"^    int wait = shown \? PERF_SETTLE_MS.*?^    hang_guard_off\(\);\n", source, re.M | re.S)[0]
 HOST = r'''
 #include <assert.h>
 #include <errno.h>
@@ -34,9 +34,11 @@ static int poll_(struct pollfd *p, int count, int ms)
     if (answer < 0) { errno = EINTR; return -1; }
     return answer;
 }
-static int perf;
-static int bird_perf_wait(void) { return perf; }
+static int room;
 static void bird_perf_settle(void) { settled++; }
+static void room_for_game(const char *where) { room += !strcmp(where, "saves"); }
+#define PERF_SETTLE_MS 3000
+#define SAVE_DATA "saves"
 #define poll poll_
 struct game { bool app; };
 ''' + guard + r'''
@@ -44,7 +46,7 @@ static void play(bool shown, bool app)
 {
     struct game one = { app }, *g = &one;
     struct pollfd p[2] = { 0 };
-    n = settled = 0;
+    n = settled = room = 0;
 ''' + loop + r'''
 }
 static const char *said(void)
@@ -58,28 +60,23 @@ static const char *said(void)
 }
 int main(void)
 {
-    perf = -1;
-    script = (int[]){ -1, 0, 1 };                       /* an ordinary game, with a signal in between */
+    script = (int[]){ 0, -1, 0, 1 };                    /* an ordinary game, with a signal in between */
     play(true, false);
-    assert(n == 3 && asked[0] == 10000 && asked[1] == 10000 && asked[2] == -1 && !settled);
+    assert(n == 4 && asked[0] == 3000 && asked[1] == 10000 && asked[2] == 10000 && asked[3] == -1 && settled == 1 && room == 1);
     assert(!strcmp(said(), "0\n") && hang_guard == -1);
     unlink(HANG_GUARD);
     play(true, false);                                  /* a kernel without the guard */
-    assert(n == 3 && asked[2] == -1 && access(HANG_GUARD, F_OK));
+    assert(n == 4 && asked[3] == -1 && access(HANG_GUARD, F_OK));
     close(open(HANG_GUARD, O_CREAT | O_WRONLY, 0600));
-    script = (int[]){ 1 };                              /* left before ten seconds: never asked */
+    script = (int[]){ 0, 1 };                           /* left before the guard's time: never asked */
     play(true, false);
-    assert(n == 1 && !*said());
+    assert(n == 2 && !*said());
     play(true, true);                                   /* a book or a film */
-    assert(n == 1 && asked[0] == -1 && !*said());
-    perf = 3000;
-    script = (int[]){ 0, 0, 1 };                        /* a power mode settles first */
-    play(true, false);
-    assert(n == 3 && asked[0] == 3000 && asked[1] == 10000 && asked[2] == -1 && settled == 1 && !strcmp(said(), "0\n"));
+    assert(n == 2 && asked[0] == 3000 && asked[1] == -1 && !*said());
     script = (int[]){ 0 };                              /* its compositor didn't come: no wait at all */
     play(false, false);
     assert(n == 1 && asked[0] == 0 && !settled);
-    puts("ok - from ten seconds in to the end, games only, nothing without the kernel's file");
+    puts("ok - from thirteen seconds in to the end, games only, nothing without the kernel's file");
 }
 '''
 with tempfile.TemporaryDirectory(prefix="bird-hang-") as tmp:
