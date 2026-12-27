@@ -68,6 +68,8 @@ def parts(body, work):
         return int(run("fdtget", "-t", "x", fit, f"/images/{image}", name, capture_output=True, text=True).stdout, 16)
 
     def data(image):
+        if run("fdtget", "-p", fit, f"/images/{image}", capture_output=True, text=True).stdout.split().count("data"):
+            return run("fdtget", "-t", "r", fit, f"/images/{image}", "data", capture_output=True).stdout[:-1]  # an older loader has them inside
         at = front+(size+3 & ~3)+value(image, "data-offset")
         return body[at:at+value(image, "data-size")]
     if value("uboot", "load") != 0x4a000000:
@@ -188,7 +190,7 @@ def main():
                                          env={**os.environ, "MTOOLS_SKIP_CHECK": "1"}).stdout
             for at in (0, COPY) if body[COPY+4:COPY+12] == b"eGON.BT0" else (0,):
                 sram, boot = parts(body[at:], work)
-                ours = b"bird-boot 1\0" in boot or has_start
+                ours = b"bird-boot 1\0" in boot or has_start and b"bird.start=1" in boot  # U-Boot alone passes over START
                 if at:
                     with copy.open("r+b") as f:
                         f.seek(16*512)
