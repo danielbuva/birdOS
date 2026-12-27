@@ -91,6 +91,27 @@ before reduction (SHA-256
 The host timing got worse. Check load stalls and cycles per scanned
 vertex on the board.
 
+## Texture range index
+
+The [copy trace](COPIES.md) located repeated shifts of the sorted texture
+array on palette uploads. [`--batch`](patches/batch.patch) keeps the
+append path for increasing addresses. It defers at most 128 out-of-order
+inserts until the next range lookup, removal or full batch. Stable sorting
+and merging from the end preserves the previous order of equal addresses.
+No texture contents, hashes, invalidation results or CLUTs are cached
+differently. The [direct index checks](RANGES.md) also cover sparse cases
+where the added checks cost instructions.
+
+| Build | Texture instructions | Texture memory | Total on textures | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|
+| off | 9,216,419 / 155,527,787 | 3,680,404 / 64,964,667 | 14,226,413 / 188,271,581 | 170.02 / 174.33 | 63.17 / 178.29 (#16) |
+| batch | 9,174,003 / 146,644,380 | 3,658,490 / 58,926,921 | 14,207,382 / 179,394,967 | 342.28 / 358.40 | 86.85 / 190.32 (#2) |
+
+The later instruction peak fell from 13,356,408 (#16) to 12,543,832 (#2).
+The slowest host CPU sample got worse. Both builds made 256 texture
+applications per picture. The separately counted hash work was unchanged
+at 667,904 / 10,018,560 instructions.
+
 ## Separate depth thread
 
 [`--depth`](DEPTH.md) tries skipping empty prefixes only on the existing

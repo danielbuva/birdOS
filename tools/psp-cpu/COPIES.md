@@ -32,6 +32,23 @@ samples includes the SAS copies. No audio code was changed.
   pictures 2–16 was 63,648 bytes. The [range index checks](RANGES.md)
   test the tradeoff between insertion, lookup and removal.
 
+## Batching palette uploads
+
+Repeating the textures trace on the detailed `--work` control gave the
+same byte totals and `AddRange` counts. With [`--batch`](patches/batch.patch)
+the total counts include range merging, sorting and vector growth.
+
+| Pictures | All direct copy bytes off | All direct copy bytes on | MergeRanges bytes / calls | Largest merge move |
+|---|---:|---:|---:|---:|
+| 1 | 1,341,825 | 1,098,737 | 192 / 4 | 48 |
+| 2–16 | 70,515,187 | 5,461,459 | 1,005,840 / 3,810 | 496 |
+
+The largest caller by bytes across 2–16 with batching was
+`TextureCacheGLES::BindTexture` (2,483,712 bytes in 84 calls, unchanged).
+The number of range moves stayed high, but each moved a shorter suffix.
+These results apply to the indexed grid. They do not identify the
+handheld libc symbol.
+
 ## Coverage
 
 [copy_report.py](copy_report.py) verifies the unstripped executable, ELF
