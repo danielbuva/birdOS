@@ -442,8 +442,50 @@ static void condor_peek(u32 index, int y) {
         u32 size = condor_has(CONDOR_S, value);
         int width = condor_width(size, value, (u32)string_length(value));
         name = condor_keep(label, (u32)string_length(label));
-        if (width > 300) width = 300;
-        (void)condor_line(size, end - width, y, value, width, tone, CONDOR_BLACK);
+        if (width > 300) {
+            width = 300;
+            u32 length = (u32)string_length(value);
+            u32 tail = length < 9U ? length / 3U : 9U;
+            int dots = condor_width(size, "...", 3U);
+            int suffix = condor_width(size, value + length - tail, tail);
+            if (suffix + dots > width) {
+                /* Keep the final whole glyphs that actually fit after the dots. */
+                while (tail && suffix + dots > width) {
+                    u32 start = length - tail;
+                    u8 c = (u8)value[start];
+                    tail--;
+                    if (tail && language_byte((char)c) && c < 0x20U &&
+                        c > menu_glyphs[0]) tail--;
+                    suffix = condor_width(size, value + length - tail, tail);
+                }
+                if (tail && length > tail && language_byte(value[length - tail - 1U]) &&
+                    (u8)value[length - tail - 1U] < 0x20U &&
+                    (u8)value[length - tail - 1U] > menu_glyphs[0]) {
+                    tail--;
+                    suffix = condor_width(size, value + length - tail, tail);
+                }
+                int prefix = 0;
+                u32 head = 0;
+                while (head + tail < length) {
+                    u8 c = (u8)value[head];
+                    u32 bytes = language_byte((char)c) && c < 0x20U && c > menu_glyphs[0] ? 2U : 1U;
+                    if (head + tail + bytes > length) break;
+                    int step = condor_width(size, value + head, bytes);
+                    if (prefix + step + dots + suffix > width) break;
+                    prefix += step;
+                    head += bytes;
+                }
+                while (head && value[head - 1U] == ' ') prefix -= condor_advance(size, ' '), head--;
+                (void)condor_put(size, end - width, y, value, head, tone, CONDOR_BLACK);
+                (void)condor_put(size, end - width + prefix, y, "...", 3U, tone, CONDOR_BLACK);
+                (void)condor_put(size, end - width + prefix + dots, y, value + length - tail,
+                                 tail, tone, CONDOR_BLACK);
+            } else {
+                (void)condor_line(size, end - width, y, value, width, tone, CONDOR_BLACK);
+            }
+        } else {
+            (void)condor_put(size, end - width, y, value, (u32)string_length(value), tone, CONDOR_BLACK);
+        }
         end -= width + 24;
     }
     (void)condor_line(CONDOR_S, CONDOR_LEFT, y, name, end - CONDOR_LEFT, tone, CONDOR_BLACK);

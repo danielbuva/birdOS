@@ -12,6 +12,7 @@
 
 #include "assets.generated.h"
 #include "../xmbird/zones.generated.h"
+#include "../bird-date.h"
 
 #define PW 720
 #define PH 480
@@ -313,8 +314,23 @@ static int pg_text(const struct pg_font *font, int x, int y, const char *text, u
     while (*text) {
         const struct pg_glyph *g = pg_next_glyph(font, &text);
         if (pen + g->advance > end) break;
-        pg_mask(pen + g->left, top + g->top, font->bits + g->at, g->width, g->height, g->width,
-                g->height, tone, 256U);
+        /* Native letter masks already have their final dimensions and
+         * opacity. Keep the exact clip and blend, without a scaling call. */
+        int x0 = pen + g->left, y0 = top + g->top;
+        int from = x0 < 0 ? -x0 : 0;
+        int to = x0 + g->width > PW ? PW - x0 : g->width;
+        int first = y0 < 0 ? -y0 : 0;
+        int last = y0 + g->height > PH ? PH - y0 : g->height;
+        const u8 *bits = font->bits + g->at;
+        if (from < to)
+            for (int row = first; row < last; row++) {
+                u32 *out = pg_back + (u32)(y0 + row) * PW;
+                const u8 *in = bits + row * g->width;
+                for (int column = from; column < to; column++) {
+                    u32 a = in[column];
+                    if (a) out[x0 + column] = pg_mix(out[x0 + column], tone, a);
+                }
+            }
         pen += g->advance;
     }
     if (cut) pen = pg_text(font, pen, y, "...", tone, limit);
@@ -738,8 +754,37 @@ static int pg_hint_left(int x, const char *button, const char *word) {
 /* The perch, the little bird on it, the time, the date and the battery. */
 BAR_PUT(pigeonholes_mark_put, pg_round((struct pg_rect){x, y, 1, 1}, 0, colour, colour, share))
 
-static void pg_foot(void) {
+/* The centered date uses only its own immutable glyph context. */
+static void pg_date_line(struct pg_date now) {
     static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    const struct bird_date_locale *locale = bird_date_selected();
+    char text[64];
+    u32 length = 0U;
+    if (locale && (length = bird_date_local(locale, text, now.year, now.month, now.day, now.weekday,
+                                            BIRD_DATE_NUMERIC | BIRD_DATE_WEEKDAY))) {
+        struct bird_date_glyph_context saved = bird_date_enter(locale);
+        if (locale->glyphs) {
+            int scale = !locale->wide && length * 12U <= 120U ? 2 : 1;
+            volatile u8 *display = fb;
+            fb = (volatile u8 *)pg_back;
+            draw_text(360 - (int)(length * 3U) * scale, 450 - 7 * scale / 2, text, scale, PG_FAINT);
+            fb = display;
+        } else {
+            pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+        }
+        bird_date_leave(saved);
+        return;
+    }
+    for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
+    text[length++] = ' ';
+    length = append_number(text, length, now.month);
+    text[length++] = '/';
+    length = append_number(text, length, now.day);
+    text[length] = 0;
+    pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+}
+
+static void pg_foot(void) {
     char text[24];
     long utc = pg_seconds();
     struct pg_date now = pg_date_of(utc + pg_offset(utc));
@@ -760,14 +805,7 @@ static void pg_foot(void) {
         pg_middle(&pg_small, 360, 419, told.what, PG_FAINT, 380);
     } else if (bar_clock())
         pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
-    length = 0U;
-    for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
-    text[length++] = ' ';
-    length = append_number(text, length, now.month);
-    text[length++] = '/';
-    length = append_number(text, length, now.day);
-    text[length] = 0;
-    if (bar_clock()) pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+    if (bar_clock()) pg_date_line(now);
     pg_minute = now.minute;
     int x = 696;
     if (battery_percent >= 0 && battery_percent <= 100) {

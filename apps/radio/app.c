@@ -26,7 +26,7 @@
 #define FRESH_SECONDS 86400
 
 enum { W_PLAYER, W_TIMER, W_FETCH, W_WIFI, W_CLICK, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF, NET_LOST };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -48,7 +48,9 @@ static struct {
 static struct {
     pid_t pid;
     int in, out;
-} wifi = { 0, -1, -1 };
+    char line[128];
+    size_t size;
+} wifi = { .in = -1, .out = -1 };
 
 static pid_t lookup;
 
@@ -80,6 +82,7 @@ static void status(void)
                  net == NET_JOINING ? "Joining Wi-Fi..." :
                  net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
+                 net == NET_LOST ? "NO WI-FI" :
                  net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
@@ -244,10 +247,22 @@ static void network_is(enum net now)
 static void wifi_ready(void)
 {
     char reply[128];
-    ssize_t n = read(wifi.out, reply, sizeof(reply) - 1);
+    ssize_t n = read(wifi.out, reply, sizeof(reply));
     if (n > 0) {
-        if (!strncmp(reply, "ready", 5))
-            network_is(NET_UP);
+        /* bird-phone already tells us when its address goes away, then
+         * sends ready again. Keep complete lines even if reads split them. */
+        for (ssize_t i = 0; i < n; i++) {
+            if (reply[i] != '\n') {
+                if (wifi.size < sizeof(wifi.line))
+                    wifi.line[wifi.size++] = reply[i];
+                continue;
+            }
+            if (wifi.size >= 6 && !memcmp(wifi.line, "ready ", 6))
+                network_is(NET_UP);
+            else if (wifi.size == 4 && !memcmp(wifi.line, "lost", 4))
+                network_is(NET_LOST);
+            wifi.size = 0;
+        }
         return;
     }
     /* It left. A birdOS without bird-phone may still be on a network. */
@@ -435,7 +450,22 @@ static const char *empty_text(void)
         return "This system has no Wi-Fi";
     if (net == NET_OFF)
         return "Wi-Fi is off";
+    if (net == NET_FAILED)
+        return "Couldn't join Wi-Fi";
+    if (net == NET_LOST)
+        return "NO WI-FI";
     return fetch.failed ? "Couldn't load. Press A to try again" : "Loading...";
+}
+
+/* A failed join or Wi-Fi turned off needs its own explanation, not a
+ * directory error. Both lines are existing translated kit texts. */
+static void empty_draw(void)
+{
+    if (net == NET_FAILED || net == NET_OFF || net == NET_LOST) {
+        kit_text_center(208, 2, KIT_QUIET, empty_text());
+        kit_text_center(234, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+    } else
+        kit_text_center(220, 2, KIT_QUIET, empty_text());
 }
 
 /* One station list. src is NULL for the favorites. */
@@ -452,8 +482,10 @@ static bool station_list(const char *title, const struct source *src)
                 list.selected = count ? count - 1 : 0;
             if (count)
                 kit_list_draw(&list);
+            else if (src)
+                empty_draw();
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it to Favorites");
+                kit_text_center(220, 2, KIT_QUIET, "Press Y on a station to add it to Favorites");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;
@@ -545,7 +577,7 @@ static bool choice_list(const char *title, enum radio_query q, const char *last_
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, empty_text());
+                empty_draw();
             status();
             kit_help("A OPEN   L1 R1 NEXT LETTER   X STOP   B BACK");
             redraw = false;
