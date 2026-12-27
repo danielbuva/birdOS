@@ -430,9 +430,9 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, [tried on C](#the-menu-first-on-c). Everything
-that runs in RetroArch does the same only on a card with the file `Bird/dev/menu-first`, and still owes most of its tries on C. A file `Bird/dev/menu-waits`
-turns it off for ports and PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, and for everything
+that runs in RetroArch from build 27, [tried on two handhelds](#the-menu-first-on-c). A file `Bird/dev/menu-waits`
+turns all of it off. The game's owner looks for it before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
 
 **Which games.** Leaving a PSP game takes 236 ms on C (build 22, ten exits each, medians), Dreamcast 268, N64 222, CPS-3 117, PlayStation 106, SNES 79, Game Boy 76, DS 67.
 Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
@@ -462,7 +462,7 @@ frame, a zoom or a message over it, all in one step. That waits two refreshes at
 gets the display back and the menu waits. A refused picture goes back to RetroArch's own surface ([bird-leave.patch](../tools/system/bird-leave.patch)): without that the
 fourth lost one ends RetroArch in the middle of its save. The handheld showed it with build 23, whose RetroArch doesn't have this yet: a game left in the moment
 in which a state of 16 MB or more was saved draws often enough for it, and lost its position 9 of 9 times (Nintendo 64, Dreamcast). So the menu may come first
-for RetroArch only with the RetroArch of 24. Songs and our small player keep the ordinary way.
+for RetroArch only with the RetroArch of 24 or later. Songs and our small player keep the ordinary way.
 
 **One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
 index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
@@ -540,6 +540,30 @@ worked went on from the position just left (3 of 3), its program 620 ms after St
 right after the exit the screen was off after 134 and 141 ms and the game gone after 223 and 244, everything whole; and a restart asked for as the menu came back lost nothing. That
 game had ended a quarter of a second before the restart began, so the waiting itself was only seen with ports.
 
+### RetroArch, the menu first
+
+2026-12-27, build 24 on two handhelds, as installed, on a card that asked for it. Five exits each way, medians in ms after Start goes down:
+
+| System | Menu, ordinary way | Menu first | The emulator is gone |
+| --- | ---: | ---: | ---: |
+| SNES | 77 | 29 | 69 |
+| PlayStation | 105 | 35 | 99 |
+| CPS-3 | 132 | 31 | 124 |
+| Dreamcast | 275 | 38 | 270 |
+| Nintendo 64 | 348 | 28 | 352 |
+
+With the menu first it took 21 to 52 ms over all 25. Each of the 50 exits wrote a new position, and each game opened again from it.
+
+- **Every system once**, 29 games on 25 systems, left and opened again: 23 systems wrote a new position and went on from it. Laserdisc and ONScripter write
+  none and began anew. Six programs that count and save (Game Boy, GBA, NES, SNES, Mega Drive, Master System) had their own save whole. No crash in a log.
+- **The panel** was never without a picture in 100 exits followed on the way (build 23). One frame around a game went with it. A Mega Drive game from Europe leaves
+  the panel at 60 Hz, so it can't show a refresh rate left behind; a 75 Hz game wasn't looked at.
+- **A state saved and the game left at once** (0.03 s later on one handheld): 23 of 23 states and positions whole, menu after 20 to 39 ms. A Nintendo 64
+  game's last save was on the card after about 1.1 s, a Dreamcast game's after 3.6.
+- **The same game chosen again** 33 to 58 ms after Start, 8 of 8: it waits for the old one and goes on from the position just left.
+- **A restart asked for while one closes** waits for it: Nintendo 64 twice, Dreamcast, SNES, PlayStation and CPS-3, the last two 2 ms after the menu's first
+  picture. Position and the game's own save were whole, for these two the same bytes as without a restart.
+
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
@@ -592,5 +616,5 @@ the real panel, a real controller file, how the menu feels beside a port that sa
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
 13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has it: ten exits, one port
     with .NET, one that saves for long, and while one still closes, Power off chosen in the menu, and another game chosen and taken back. If a byte is lost, it goes off again.
-    A PSP game, with the files in memory, has passed all of it. Then RetroArch, one game each of N64, Dreamcast, PlayStation, CPS-3, SNES and Game Boy: ten exits each way, position and the game's own save whole,
-    the panel never without a picture, a frame gone with the game, a game of 50 or 75 Hz followed by a menu at 60, the same game again at once, the lid, and a restart.
+    A PSP game, with the files in memory, has passed all of it, and RetroArch [most of it](#retroarch-the-menu-first). RetroArch still owes
+    a 75 Hz game (WonderSwan) followed by a menu at 60, and the lid.

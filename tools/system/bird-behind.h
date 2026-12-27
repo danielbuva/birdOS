@@ -14,8 +14,8 @@
  *
  * The owner holds a lock on the file for as long as it works. A free lock means that it
  * died: whoever needs the port gone takes over (`bird-scope closed`) and counts on from the
- * same request. The game's owner makes the file MENU_FIRST for a port and a PSP game (bird-run.h),
- * and for RetroArch on a card that asks. Without it all of this is one name that isn't there. */
+ * same request. The game's owner makes the file MENU_FIRST for a port, a PSP game and one in
+ * RetroArch (bird-run.h). Without it all of this is one name that isn't there. */
 #include <linux/fb.h>
 #include <linux/input.h>
 #include <sys/ioctl.h>

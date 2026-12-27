@@ -148,8 +148,8 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24. For games in RetroArch only on a card that asks for it; otherwise
-the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24, for games in RetroArch ([tried](RETURN_PATH.md#retroarch-the-menu-first)) from build 27.
+After a DS game the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that

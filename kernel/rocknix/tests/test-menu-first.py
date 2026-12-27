@@ -262,12 +262,9 @@ def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
         subprocess.run(["mount", "--bind", CHECK / "retroarch", RETROARCH], check=True)
     dev = Path("/storage/bird-data/Bird/dev")
     dev.mkdir(exist_ok=True)
-    itself = str(PORT) in request or str(PSP) in request
-    for name in ("menu-first", "menu-waits"):
-        (dev / name).unlink(missing_ok=True)
-    if itself != first:                 # RetroArch only on a card that asks, the others unless it says no
-        (dev / ("menu-waits" if itself else "menu-first")).touch()
+    (dev / "menu-waits").unlink(missing_ok=True)
     if not first:
+        (dev / "menu-waits").touch()    # the card says no
         (RUN / "menu-first").touch()    # a port before it left this
     (RUN / "request").write_text(request)
     owner = program("run", RUN / "request")
@@ -505,7 +502,7 @@ def retroarch(tools):
 
 
 def retroarch_waits(tools):
-    """Without the file that asks for it, and with a game that doesn't own the display."""
+    """On a card that says no, and with a game that doesn't own the display."""
     owner, group = start(tools, "", request=PANEL_GAME)
     (CHECK / "not-master").touch()
     leaving = program("exit")
@@ -514,7 +511,7 @@ def retroarch_waits(tools):
     assert owner.wait(5) == 0 and leaving.wait(2) == 0 and program("save").wait(5) == 0, log()
     assert point(SNES) == "1" and not leases()
     (CHECK / "not-master").unlink()
-    Path("/storage/bird-data/Bird/dev/menu-first").unlink()
+    Path("/storage/bird-data/Bird/dev/menu-waits").touch()
     owner, _ = psp_next(SNES)
     assert not (RUN / "menu-first").exists()
     leaving = program("exit")
