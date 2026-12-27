@@ -3,12 +3,13 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes]] [--egl] [--vertices] [--layout] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes] [--traffic]] [--egl] [--vertices] [--layout] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
 patches=()
 probe=0
+traffic=0
 vertices=0
 layout=0
 extras=()
@@ -17,6 +18,7 @@ for option in "$@"; do
     case "$option" in
         --probe) patches+=("$lab/profile/probe.patch"); probe=1 ;;
         --callouts|--work|--bytes) extras+=("$lab/profile/${option#--}.patch") ;;
+        --traffic) extras+=("$lab/profile/traffic.patch"); traffic=1 ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
@@ -52,6 +54,9 @@ if (( ${#patches[@]} )); then
 fi
 if (( probe )); then
     cp "$lab/profile/capture.h" bird-capture.h
+fi
+if (( traffic )); then
+    cp "$lab/profile/traffic.h" bird-traffic.h
 fi
 if (( probe || vertices )); then
     cp "$lab/profile/probe.h" bird-probe.h

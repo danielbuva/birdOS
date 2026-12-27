@@ -64,3 +64,47 @@ indirect calls, inline copies and calls made within shared libraries.
 Volumes can vary with queue growth and allocation. They measure neither
 time nor memory bus traffic. Use the uninstrumented timing pass for
 mean and slowest host pictures.
+
+## Counting calls at the loaded libc entry
+
+The [earlier pass](copy_report.py) counts branches from the executable
+to its PLT. `--probe --traffic` also covers register calls, transfers
+from shared libraries and `memset`. On a smoke test with two copies
+(one indirect), one move and one fill per picture, the direct copy
+pass can see 32 of the 64 operations. The [entry trace](profile/traffic.c)
+found all **64** with their exact lengths and ignored 16 extra copies
+outside the windows.
+
+The test binary publishes the actual function addresses resolved by
+its AArch64 dynamic loader once before picture 1. The plugin reads the
+byte count in X2 and uses X30 minus four to locate the calling instruction.
+The CSV contains only executable-relative sites, libc entry offsets
+and aggregates. Site zero groups all calls returning outside PPSSPP.
+A tail branch can identify the enclosing caller. When entries alias,
+report them together. Two different entries can also share an inner
+loop. The last column counts executed libc instructions from entry
+through the matching return on this leaf implementation. As in the
+block trace, it assumes straight-line QEMU blocks run to completion.
+A nested return with a different link register fails the pass.
+
+| GLES textures, emulation thread | Transfers on 1 / 2–16 | Bytes on 1 / 2–16 | Instructions on 1 / 2–16 |
+|---|---:|---:|---:|
+| `memmove` from `TexCacheMap::AddRange` | 234 / 3,805 | 249,440 / 66,146,928 | 37,686 / 9,346,524 |
+
+The two methods agree on this caller's byte totals. Of the later moves,
+1,640 moved at least 16 KiB each and accounted for 50,704,208 bytes.
+This observation is specific to the palette grid. It does not identify
+the location in the handheld profile.
+
+Use a fresh build with `--traffic` in addition to the control's options.
+The reader compares all ten fields across 16 pictures against the GLES
+reference first, then makes a separate counting run. It reports
+picture 1 and 2–16 separately, with the mean and worst host emulation
+CPU sample during tracing. The plugin assigns transfers to the interval
+of their entry. Softpipe is asynchronous and its rows stay separate.
+Never add that thread to the totals.
+
+```sh
+python3 -B "$lab/traffic.py" --binary traffic-build/PPSSPPHeadless \
+    --loads loads --plugin traffic.so --control reference-gl --only textures --out traffic-grid
+```

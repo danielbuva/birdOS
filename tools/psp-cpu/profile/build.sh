@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies window footprint scopes; do
+for name in count scan copies window footprint scopes traffic; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -18,7 +18,7 @@ if [[ -n ${2:-} ]]; then
         "$here/state.c" -o state.so
 fi
 "${CXX:-aarch64-linux-gnu-g++}" -mcpu=cortex-a53 -O2 -fno-builtin-memcpy -fno-builtin-memmove \
-    "$here/smoke.cpp" -o smoke
+    -fno-builtin-memset "$here/smoke.cpp" -ldl -o smoke
 dir=$(mktemp -d "$PWD/smoke.XXXXXXXX")
 "$qemu" -cpu cortex-a53 -plugin "$PWD/count.so,out=$dir/counts.csv" ./smoke
 # The no-op markers themselves are excluded. The three nested instructions
@@ -51,6 +51,7 @@ if sorted(observed) != expected:
     raise SystemExit("unexpected copy counts")
 print("32 in-frame copies matched")
 PY
+BIRD_TRAFFIC=1 "$qemu" -cpu cortex-a53 -plugin "$PWD/traffic.so,out=$dir/traffic.csv" ./smoke a b c d e
 entry=$(aarch64-linux-gnu-nm smoke | awk '$3 == "_start" {print $1}')
 swap=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testSwap" {print $1}')
 for mode in count time; do
@@ -97,6 +98,7 @@ echo "16 nested function counts and sizes matched"
 cd "$dir"
 PYTHONPATH="$here/.." python3 -B - "$dir/blocks.csv" <<'PY'
 from footprint import counts
+from traffic import read
 from pathlib import Path
 import sys
 
@@ -105,4 +107,17 @@ for args in (False, True):
         if run != (10 * visits, 40, 2, 2, visits, (2 if args else 1) * visits, visits, visits):
             raise SystemExit(f"unexpected branch or argument counts {run}")
 print("Two code regions and eight instruction forms matched")
+rows = read(Path(sys.argv[1]).with_name("traffic.csv"))
+for i in range(1, 17):
+    measured = [r for r in rows if r["picture"] == i]
+    if len(measured) != 4 or not all(r["calls"] == 1 and r["site"] != "0" for r in measured):
+        raise SystemExit("missing traffic site")
+    for r in measured:
+        size = r["bytes"] - i
+        mask = {256: 1, 16383: 1, 64: 2, 128: 4}[size]
+        if not r["mask"] & mask or r["large_calls"] != int(size == 16383):
+            raise SystemExit("unexpected traffic")
+    if sorted(r["bytes"] - i for r in measured) != [64, 128, 256, 16383]:
+        raise SystemExit("incorrect transfer sizes")
+print("64 in-frame libc transfers matched, including 16 indirect calls")
 PY

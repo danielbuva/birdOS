@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "probe.h"
+#include "traffic.h"
 #include <cstring>
 
 // Two stand-ins for the main and Media Engine JITs. Each range has four
@@ -50,6 +51,22 @@ asm(".text\n.p2align 6\n.space 56\n.global traceRange\n"
     "mov x9, x30\nbl 3f\n3: br x9\n");
 
 int main(int argc, char **) {
+    if (argc == 6) {
+        // Include a call through a register. The old PLT trace misses it.
+        static unsigned char a[32768], b[32768];
+        auto volatile copy = &std::memcpy;
+        BirdTraffic::publish();
+        for (int i = 1; i <= 16; ++i) {
+            birdMark(2, i);
+            std::memcpy(a, b, 256 + i);
+            copy(b, a, 16383 + i);
+            std::memmove(a + 1, a, 64 + i);
+            std::memset(b, 7, 128 + i);
+            birdMark(2, 0);
+            copy(a, b, 32768);
+        }
+        return 0;
+    }
     if (argc == 5) {
         calls();
         return 0;

@@ -35,7 +35,7 @@ def main():
     files = {"--" + p.stem: targets(p) for group in ("patches", "profile")
              for p in (LAB / group).glob("*.patch")}
     names = tuple(sorted("--" + p.stem for p in (LAB / "patches").glob("*.patch")))
-    probes = ("--probe", "--work", "--callouts", "--bytes", "--egl", "--vertices")
+    probes = ("--probe", "--work", "--callouts", "--bytes", "--traffic", "--egl", "--vertices")
     markers = {"bird-cheevos.h", "bird-psp.h"}
 
     def check(options):

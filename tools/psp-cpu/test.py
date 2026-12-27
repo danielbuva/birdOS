@@ -20,6 +20,7 @@ from footprint import counts as block_counts
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
+from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
 from window import SITES, direct_site, read_window
@@ -198,6 +199,25 @@ class Readers(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_sites(path)
 
+    def test_libc_traffic(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "traffic.csv"
+            raw = ",".join(COLUMNS) + "\n" + "".join(
+                f"{i},8,emu,1,a0,10,2,20000,17000,1,17000,5000\n"
+                f"{i},0,render,1,a0,0,1,80,80,0,0,10\n" for i in FRAMES)
+            path.write_text(raw)
+            rows = read_traffic(path)
+            result = dict(traffic_summary(rows, {"0": "outside", "10": "draw"}, INTERVALS[1]))
+            self.assertEqual(result[8, "emu", "memcpy", "draw"], [30, 300000, 17000, 15, 255000, 75000])
+            self.assertEqual(result[0, "render", "memcpy", "outside"], [15, 1200, 80, 0, 0, 150])
+            for invalid in (raw.replace("80,0,0", "80,1,80"), raw.replace("a0,10", "a4,10", 1),
+                            raw.replace(",0,render", ",8,render"), raw.replace("1,a0,0", "3,a0,0"),
+                            raw.replace("20000", "16000"), raw + raw.splitlines()[1] + "\n",
+                            raw.replace(",a0,10", ",a0,11"), "\n".join(raw.splitlines()[:-2])):
+                path.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    read_traffic(path)
+
     def test_switches_default_off(self):
         enable = CONFIG.with_name("enable.sh")
         with tempfile.TemporaryDirectory() as folder:
@@ -206,7 +226,7 @@ class Readers(unittest.TestCase):
                 (src / marker).touch()
             before = sorted(src.iterdir())
             for options, expected in [((), 0), (("--callouts",), 2), (("--work",), 2),
-                                      (("--bytes",), 2), (("--unknown",), 2)]:
+                                      (("--bytes",), 2), (("--traffic",), 2), (("--unknown",), 2)]:
                 outcome = subprocess.run([enable, src, *options], capture_output=True, text=True)
                 self.assertEqual(outcome.returncode, expected, outcome.stderr)
                 self.assertEqual(sorted(src.iterdir()), before)
