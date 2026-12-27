@@ -834,16 +834,36 @@ class IndexerTests(unittest.TestCase):
     def test_two_cards_still_check_a_changed_cartridge_header(self) -> None:
         other = self.card.parent / "other"
         touch(other / "GBA/Extra.gba")
+        games = self.card / "ROMS/GBA"
+        touch(games / "Local.gba")
+        touch(other / "GBA/Local.gba")
         cart = self.card / "ROMS/GB/Set/Sample.gb"
         touch(cart)
+        touch(self.card / "ROMS/GB/Both.gb")
+        touch(other / "GB/Both.gb")
+        touch(other / "GB/Second.gb")
+        link = self.card / "ROMS/GB/.sd2/gb"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(other / "GB", target_is_directory=True)
         age_tree(self.card)
         args = self.second_card(other), str(self.card)
         run_index(*args)
+        cache = self.card / "Bird/library/index-state.json"
+        before = json.loads(cache.read_bytes())["second"]
+        self.assertEqual(len(before["compared"]), 2)
         cart.write_bytes(bytes(0x147) + b"\x22")
-        os.utime(cart.parent, (OLD + 30,) * 2)
-        with patch.object(INDEX, "tilt_cartridge", wraps=INDEX.tilt_cartridge) as read:
+        (other / "GB/Second.gb").write_bytes(bytes(0x147) + b"\x22")
+        # An in-place edit leaves this folder time alone. The next
+        # change elsewhere on the card still prompts a cartridge check.
+        os.utime(games, (OLD + 30,) * 2)
+        with patch.object(INDEX, "tilt_cartridge", wraps=INDEX.tilt_cartridge) as read, \
+             patch.object(CATALOG, "render_binary", side_effect=AssertionError("rebuilt catalog")):
             run_index(*args)
-        read.assert_called_once_with(cart)
+        self.assertCountEqual([call.args[0] for call in read.call_args_list], [cart, link / "Second.gb"])
+        self.assertEqual(json.loads(cache.read_bytes())["second"], before)
+        choices = self.card / "Bird/state/play-choices"
+        self.assertEqual(choices.read_bytes(), b"/storage/roms/GB/Set/Sample.gb\tmgba\t-\n"
+                                             b"/storage/roms/GB/.sd2/gb/Second.gb\tmgba\t-\n")
 
     def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
         games = self.card / "ROMS/GBA"

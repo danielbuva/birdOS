@@ -886,18 +886,13 @@ class Scanner:
 
         return ScannedFiles(found, self.gate)
 
-    def same_files(self, two_cards: bool = False) -> bool:
+    def same_files(self) -> bool:
         """Compare the folders and their names without their timestamps."""
         if self.old.keys() != self.new.keys():
             return False
         for key, current in self.new.items():
             previous = self.old[key]
             if not isinstance(previous, list) or previous[1:] != current[1:]:
-                return False
-            # A changed Game Boy folder on two cards has always prompted
-            # a cartridge header check, even if the file names still match.
-            if (two_cards and current[0] != previous[0]
-                    and (key + "/").startswith(("ROMS/GB/", "ROMS/GBC/"))):
                 return False
         return True
 
@@ -1371,8 +1366,11 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
             CATALOG.write_atomic(folder / name, places)
 
 
+CART_SYSTEMS = ("GB", "GBC")
+
+
 def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_files=None,
-                twice_named: dict | None = None):
+                twice_named: dict | None = None, *, cartridges_only: bool = False):
     # Keep names for comparison only where another folder can overlap.
     other = {(root, directory) for root, directory, *_ in second.found}
     aliases: dict = {}
@@ -1381,6 +1379,8 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
     systems = []
     for system in CATALOG.SYSTEMS:
         directory = system.directory
+        if cartridges_only and directory not in CART_SYSTEMS:
+            continue
         root = paths.roms / directory
         destination = "ports" if directory == "Ports" else directory
         shown = aliases.get(("ROMS", directory), ())
@@ -1432,6 +1432,8 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
         if entries:
             systems.append((system, entries))
 
+    if cartridges_only:
+        return systems, []
     categories = []
     for kind in CATALOG.MEDIA_KINDS:
         directory = kind.directory
@@ -1766,6 +1768,26 @@ def tilt_cartridge(path: pathlib.Path) -> bool:
         return False
 
 
+def cartridge_rows(paths: Paths, sources, second: SecondCard):
+    """Keep the cartridge check after a folder time change on two cards.
+
+    A game could have changed in place in a different folder. Use the
+    same visible copies as the catalog without rebuilding other systems
+    or replacing the report and comparison records with a partial set.
+    """
+    from copy import copy
+
+    subset = copy(second)
+    subset.found = [] if second.said == "full" else [
+        item for item in second.found if item[0] == "ROMS" and item[1] in CART_SYSTEMS]
+    if not subset.found and not any(sources[0][name].count for name in CART_SYSTEMS):
+        return []
+    subset.twins, subset.unlisted = {}, []
+    # The copy must not add to what the save and list takeover goes by.
+    subset.own_games, subset.addressed = [], []
+    return build_model(paths, *sources, subset, cartridges_only=True)[0]
+
+
 def cart_cores(paths: Paths, systems, gate: ContentGate) -> bool:
     """The usual Game Boy emulator, Gambatte, can't run a cartridge with a
     tilt sensor. Such a game gets mGBA as its own choice (docs/MENU.md,
@@ -1781,7 +1803,7 @@ def cart_cores(paths: Paths, systems, gate: ContentGate) -> bool:
         old = {}
     known, chosen = dict(old), []
     for system, entries in systems:
-        if system.directory not in ("GB", "GBC"):
+        if system.directory not in CART_SYSTEMS:
             continue
         for _name, address, _relative in entries:
             # [size, time, whether mGBA was chosen for it]; a game once chosen is left alone.
@@ -2046,7 +2068,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # not rebuild the catalog. Keep all checks that compare file contents.
     same_names_in_folders = not folders_changed or (
         previous is not None and not as_sources and "ROMS/NDS" not in scanner.new
-        and scanner.same_files(two_cards=bool(second.found)))
+        and scanner.same_files())
     same_second = (same_names_in_folders or not second.found) and second.unchanged(paths)
     if (previous and state.get("catalog_id") == previous[0].hex()
             and not inventory_missing and not args.header_output and not finder and not lists
@@ -2139,7 +2161,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if finder:
         take_saves(finder, second, gate)
     # After the catalogue: new games never wait for the Game Boy headers to be read.
-    seeded = cart_cores(paths, systems, gate) if files else True
+    seeded = True
+    if files:
+        seeded = cart_cores(paths, systems, gate)
+    elif folders_changed and second.found:
+        if rows := cartridge_rows(paths, sources, second):
+            seeded = cart_cores(paths, rows, gate)
     if (changed or folders_changed or not same_second or pending != bool(state.get("lists_pending"))
             or state.get("catalog_id") != new_id.hex() or not state.get("same_names")
             or state.get("cart_cores") != seeded):

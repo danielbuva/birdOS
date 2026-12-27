@@ -143,8 +143,9 @@ A folder time can change without changing the list. For example, someone
 may have added a text file beside the games. With standard folders and
 no DS folder, the indexer can update the folder time and keep the catalog
 when the names and any matches between cards still agree. With two cards,
-it still checks cartridge headers if a Game Boy folder changed. A file
-that changed can still help identify a renamed favorite.
+a folder change still prompts a check for changed Game Boy and Game Boy
+Color cartridges. The indexer can do that without rebuilding the catalog.
+A file that changed can still help identify a renamed favorite.
 
 When the catalog needs rebuilding, the indexer works out each folder's
 relative path once. It reuses the names it already read if it needs to
