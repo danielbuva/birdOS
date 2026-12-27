@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,24 @@ static void *change(void *arg)
     return 0;
 }
 
+/* A card that takes no write. The volume opens, and whoever waits at errors_count is woken when the mark fails. */
+static void refused(void)
+{
+    char text[16] = "";
+    mkdir("/sys", 0755), mount("sys", "/sys", "sysfs", 0, 0);
+    if (mount("/dev/vda", "/m", "ext4", MS_NOATIME, "")) {
+        printf("REFUSED no mount: %s\n", strerror(errno));
+        return;
+    }
+    struct pollfd p = { .fd = open("/sys/fs/ext4/vda/errors_count", O_RDONLY), .events = POLLPRI };
+    long n = read(p.fd, text, sizeof text - 1);
+    int before = n > 0 ? atoi(text) : -1, woken = poll(&p, 1, 5000);
+    n = pread(p.fd, text, sizeof text - 1, 0);
+    text[n > 0 ? n : 0] = 0;
+    int fd = open("/m/new", O_WRONLY | O_CREAT, 0644), why = errno;
+    printf("REFUSED mounted, errors %d, woken %d, errors %d, a new file: %s\n", before, woken, atoi(text), fd < 0 ? strerror(why) : "opened");
+}
+
 int main(void)
 {
     char line[512] = "";
@@ -72,6 +91,10 @@ int main(void)
     if (read(fd, line, sizeof line - 1) < 0)
         line[0] = 0;
     close(fd);
+    if (strstr(line, "refused")) {
+        refused();
+        fflush(stdout), tcdrain(1), reboot(RB_POWER_OFF);
+    }
     char *at = strstr(line, "rounds=");
     int rounds = at ? atoi(at + 7) : 100, late = 0, alone = 0, counts[5] = {0};
     for (round_now = 0; round_now < rounds; round_now++) {
@@ -119,6 +142,8 @@ int main(void)
                 fault("marked while read-only");
             if (mount("/dev/vda", "/m", 0, MS_REMOUNT | MS_NOATIME, ""))
                 fault("not writable again");
+            if (mark() != 1)
+                fault("writable again, and the disk does not say so");
         }
         if (what >= 2) {
             for (long i = 0; i < CHANGERS; i++)

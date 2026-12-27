@@ -195,13 +195,16 @@ Whoever makes that first change waits for the card then, as the start does today
 
 - Only for a volume that was closed cleanly. After a power cut everything is as before.
 - ext4 also notes in the superblock where it was last mounted, at the first file that is opened. That note now waits for a real change.
-- **What it takes away:** a card that can still be read but fails every write is noticed two seconds later, by an error in the log, and no
-  longer stops the start with the notice. A card that says itself that it is read-only still stops it.
+- Turning the volume from read-only back to writable writes the mark at once, as before. The [model](../tools/save-model/list.blood) found
+  that an error in the same moment could otherwise leave it without one.
+- **What it takes away:** a card that can still be read but fails every write no longer stops the start with the notice. Two
+  seconds later the failed mark is reported as an error of the file system, and nothing is committed without it. It is not to go on
+  before [the menu tells the person](SD_CARD.md). A card that says itself that it is read-only still stops the start.
 
 | Check | Result |
 | --- | --- |
 | Complete emulated start with a real SYSTEM | No block is written between the menu and ready applications. The mark came 2.1 s after opening, by itself: nobody changes `/storage` earlier |
-| [check-storage-mark.py](../tools/cloud/check-storage-mark.py): the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once |
+| [check-storage-mark.py](../tools/cloud/check-storage-mark.py): the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once. With a disk that fails every write the volume opens, whoever waits at `errors_count` is woken, and a new file is refused |
 | [check-storage-list.py](../tools/cloud/check-storage-list.py): power cuts with writes missing, repairs, errors, kernels with and without the patch in turn | 0 faults: 60 volumes, 8,302 cut cards opened, 3,085 deleted or shortened files left to free |
 
 Owed: A, 24 starts by turns. Wanted: no start with the extra 60 ms, and applications ready some ms sooner in the others (estimate).
