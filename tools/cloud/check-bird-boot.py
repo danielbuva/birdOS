@@ -17,6 +17,10 @@ kernels of two halves for two cores (pair.py) are tested as well, with SPLIT ins
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
 tested too.
 With START_FILE, the START that a build ships, that one is used instead of one from this source.
+With HALVES, a directory that keeps the packed kernels, every case has a kernel in two halves, as builds have
+it since 26, and START knows no other. Needs TWO_PARTS, BROTLI_TGZ and a U-Boot with the item small-kernel.
+With LOCKED, a directory with bird-boot.bin, bird-boot.dtb and bird-boot.elf of a finished loader file, that locked
+part is used instead of one from this source.
 With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
@@ -24,6 +28,7 @@ then, and UBOOT_DIRECTORY needs the item small-kernel.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import random
@@ -51,7 +56,8 @@ SELECTOR = f'''LABEL BIRD
   FDT {RELEASE}/dtb.img
   APPEND {shared['APPEND']}
 '''
-TWO = bool(os.environ.get('TWO_PARTS'))
+TWO, HALVES = bool(os.environ.get('TWO_PARTS')), os.environ.get('HALVES')
+AGREED = int(re.search(r'^#define AGREED_VERSION\t(\d+)$', (BOOT / 'agreement.h').read_text(), re.M)[1])
 if TWO:     # a build with a START has a Linux that says when it runs, and may wait for its archive
     SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 bird.archive=late ')
 # start.S: the second core's first two instructions
@@ -106,6 +112,15 @@ def card(work, files, scattered):
     return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
+def halves(work, image):
+    """This Image as pair.py packs it. That takes minutes, so HALVES keeps the file."""
+    made = Path(HALVES) / hashlib.sha256(Path(image).read_bytes()).hexdigest()
+    if not made.exists():
+        run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'packed', stdout=subprocess.DEVNULL)
+        made.write_bytes((work / 'packed').read_bytes())
+    return made.read_bytes()
+
+
 def hanging(work, image, always=False):
     """A kernel that never begins when bird-boot starts it, or never at all. The watchdog bites half a second later, U-Boot's start goes on."""
     cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-')
@@ -136,6 +151,8 @@ _start: ldr     x9, =0x07000118
     data[at:at + len(code)] = code
     struct.pack_into('<I', data, 4, 5 << 26 | (at - 4) // 4)
     (work / 'hang').write_bytes(data)
+    if HALVES:
+        return halves(work, work / 'hang')
     run('zstd', '-q', '-f', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
     return (work / 'hang.zst').read_bytes()
 
@@ -174,10 +191,11 @@ def trial(work, image, files, lab, form='lab', spare=None):
     (work / 'payload').write_bytes(payload)
 
 
-def signed(start, flags=0, version=1, at=None, instruction=0):
+def signed(start, flags=0, version=None, at=None, instruction=0):
     """START with other words in its head, or one other instruction, and the right checksum."""
     data = bytearray(start)
-    struct.pack_into('<I', data, 8, version)
+    if version is not None:
+        struct.pack_into('<I', data, 8, version)
     struct.pack_into('<I', data, 24, flags)
     if at is not None:
         struct.pack_into('<I', data, at, instruction)
@@ -185,7 +203,7 @@ def signed(start, flags=0, version=1, at=None, instruction=0):
     return bytes(data)
 
 
-def two_parts(start, damaged, lz4, update, dies):
+def two_parts(start, damaged, unchecked, update, dies):
     """START missing, damaged, refused, hanging, and one whose kernel U-Boot can't start."""
     def spoiled(at):
         data = bytearray(start)
@@ -205,18 +223,18 @@ def two_parts(start, damaged, lz4, update, dies):
         ('START is cut off', {'START': start[:-1]}, {}, theirs, 0),
         ('START goes on', {'START': start + b'\0'}, {}, theirs, 0),
         ('START is empty', {'START': b'x'}, {}, theirs, 0),
-        ('START is for a later loader', {'START': signed(start, version=2)}, {}, theirs, 0),
+        ('START is for a later loader', {'START': signed(start, version=AGREED + 1)}, {}, theirs, 0),
         ('START never arrives', {}, {'lost': 'START'}, theirs, 1),
         ('the card stops in START', {}, {'fault': 'START'}, theirs, 1),
         ('START in pieces', {'START': start}, {'scattered': True}, ours, 0),
         ('START hangs', {'START': hangs}, {}, theirs, 1),
-        # U-Boot must never be asked: it finds an LZ4 kernel here that it could start.
+        # U-Boot must never be asked. A kernel without a checksum is one that only it starts.
         ('only START can start it', {'START': signed(start, alone)}, {}, ours, 0),
         ('only START can, after an unfinished start', {'START': signed(start, alone)}, {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         ('only START can, after two', {'START': signed(start, alone)}, {'unfinished': 2, 'count': 0x42534603}, ours, 0),
-        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': lz4}, {'unfinished': 3}, theirs, 0),
-        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': lz4}, {}, theirs, 3),
-        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {}, theirs, 3),
+        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': unchecked}, {'unfinished': 3}, theirs, 0),
+        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': unchecked}, {}, theirs, 3),
+        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': unchecked}, {}, theirs, 3),
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
         # The new build's folder has no START.
@@ -241,9 +259,9 @@ def two_parts(start, damaged, lz4, update, dies):
         # A build that was never tried is no spare.
         ('START is damaged, with a new build', {'START': None, **spared, 'spare': None, 'second': other}, {'unfinished': 1}, theirs, 0),
         ('a new build on trial has no START, with a spare', {**update, **spared, 'second': other, 'new/START': None}, {'trial': ARMED, 'after': FAILED}, ours, 1),
-        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': lz4, **spared},
+        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': unchecked, **spared},
          {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
-        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': lz4, **spared, 'new/START': hangs},
+        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': unchecked, **spared, 'new/START': hangs},
          {'unfinished': 3}, theirs, 1),     # nobody reads START again, so U-Boot is asked
         # Whoever starts it, this Linux ends before it says that it runs. U-Boot cleared the count before it, for ever.
         ('Linux ends early every time', {'KERNEL': dies}, {'stops': True}, None, 5),
@@ -351,6 +369,8 @@ def main():
         sys.exit(__doc__)
     qemu, folder, archive, image, dtb, revised = sys.argv[1:]
     folder = Path(folder)
+    if HALVES:
+        os.environ['HALVES_ONLY'] = '1'
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
@@ -365,7 +385,8 @@ def main():
         run('zstd', '-q', '-19', '--no-check', image, '-o', work / 'unchecked')
         run(sys.executable, '-B', BOOT / 'branch.py', image, work / 'arm64')
         run('zstd', '-q', '-19', '--check', work / 'arm64', '-o', work / 'arm64.zst')
-        run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
+        if not HALVES:
+            run('lz4', '-q', '-9', '-B7', '--content-size', image, work / 'lz4')
         sram = bytearray((folder / 'spl/sunxi-spl.bin').read_bytes())
         struct.pack_into('<I', sram, 0x24, 2048)
         struct.pack_into('<7Q', sram, 0x68, *MARKS, 0x31535042)    # what the first stage leaves
@@ -374,18 +395,19 @@ def main():
         (work / 'proper').write_bytes(proper)
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
-        loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
+        locked = Path(os.environ.get('LOCKED') or work / 'build')
+        loader = b''.join((locked / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
         if os.environ.get('LOADER') and (loader.rstrip(b'\0') not in Path(os.environ['LOADER']).read_bytes() or proper not in Path(os.environ['LOADER']).read_bytes()):
             sys.exit('FAIL not the bird-boot or the U-Boot of that file')
         symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
-            'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
+            'aarch64-linux-gnu-nm', '--defined-only', locked / 'bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
         symbols['spare'] = symbols.get('spare_take')
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
         build_stage('stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        kernel = (work / 'zstd').read_bytes()
+        kernel = halves(work, image) if HALVES else (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
         if TWO:
@@ -444,7 +466,7 @@ def main():
                                                  'KERNEL-new': kernel}, {}, theirs, 0),
             ('a try with a selector of zeros', {**update, 'second': bytes(300)}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
-            ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
+            *(() if HALVES else (('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),)),   # no build has one now
             ('a selector in another form', {'selector': ('# by hand\n' + SELECTOR).encode()}, {}, theirs, 0),
             ('a tree without a panel we know', {'dtb.img': good['dtb.img'].replace(b'anbernic,rg34xx-sp-panel', b'anbernic,rg34xx-sp-other')},
              {'strange': True}, ours, 0),
@@ -455,8 +477,11 @@ def main():
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
         if os.environ.get('BROTLI_TGZ') and not os.environ.get('SPLIT'):
-            run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
-            pair = (work / 'pair').read_bytes()
+            if HALVES:
+                pair = kernel
+            else:
+                run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
+                pair = (work / 'pair').read_bytes()
 
             def spoiled(at):
                 data = bytearray(pair)
@@ -498,7 +523,10 @@ def main():
                 ('from memory, START is damaged, with a spare', {'START': bytes(good['START'][:-1]) + b'?'},
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
-                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update, hanging(work, image, True))
+                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
+        if HALVES:      # U-Boot starts what START does not know
+            cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
+                          for name, change, options, who, restarts in cases)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -550,7 +578,8 @@ def main():
                 bad.append('did not stop')
             if options.get('stops') and 'switched off' not in said:
                 bad.append('stayed on')
-            if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
+            # Every kernel of this run but the ones that U-Boot starts is two halves.
+            if who and (bool(found['held']) != bool(options.get('held', HALVES and who == ours)) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
             rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
             if (rounds[:3] + rounds[6:7] != (ROUNDS, 0, 0, 0)) if options.get('stress') else rounds:

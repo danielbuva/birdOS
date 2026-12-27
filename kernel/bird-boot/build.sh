@@ -8,6 +8,7 @@
 # know, and UBOOT_SECTOR the card's sector where it will be. Writes bird-boot.bin,
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
 # BROTLI_TGZ, off: Brotli's v1.1.0 archive, for kernel files from pair.py (README.md).
+# HALVES_ONLY=1, off: START with it knows no other kernel and leaves zstd out. For a build whose own KERNEL is one.
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 # TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
 # is START, a file of the build itself (agreement.h). START_ALONE=1 marks a START whose kernel U-Boot can't start.
@@ -30,7 +31,7 @@ tar -xzf "$archive" -C "$out/source" --strip-components=1 \
 # compat.h stands in for all of these.
 for name in linux/kernel linux/stddef linux/math64 linux/printk linux/types linux/compiler linux/string \
     linux/errno linux/compat linux/module asm/unaligned asm/byteorder asm/io asm/system linux/libfdt \
-    bird_panel_hook bird_safe sunxi_gpio stdio stdlib string; do
+    bird_panel_hook bird_safe sunxi_gpio stdio stdlib string memory; do
     mkdir -p "$(dirname "$out/headers/$name.h")"
     : >"$out/headers/$name.h"
 done
@@ -53,7 +54,7 @@ flags="-std=gnu11 -O2 -ffreestanding -fno-builtin -fno-common -fno-pic -fno-stac
     -I$here -I$out/headers -I$s/include -I$s/scripts/dtc/libfdt -I$panel -include $here/compat.h"
 first="$here/lock.c $here/step.c"
 both="$here/go.c $here/card.c $here/files.c $here/choice.c $here/lib.c"
-rest="$here/boot.c $here/unpack.c $here/cpu.c $panel/bird-panel.c $panel/bird-panel-hook.c"
+rest="$here/boot.c $here/cpu.c $panel/bird-panel.c $panel/bird-panel-hook.c"
 if [ "$sector" = lab ]; then
     flags="$flags -include $here/check/lab.h"
     both="$both $here/check/lab.c"
@@ -61,6 +62,14 @@ if [ "$sector" = lab ]; then
 fi
 [ -z "${TWO_PARTS:-}" ] || flags="$flags -DTWO_PARTS"
 zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
+zstd_common="entropy_common error_private fse_decompress zstd_common"
+if [ -n "${HALVES_ONLY:-}" ]; then
+    [ -n "${BROTLI_TGZ:-}" ] && [ -n "${TWO_PARTS:-}" ] || { echo "HALVES_ONLY needs TWO_PARTS and BROTLI_TGZ" >&2; exit 2; }
+    flags="$flags -DHALVES_ONLY"
+    zstd='' zstd_common=''
+else
+    rest="$rest $here/unpack.c"
+fi
 objects=
 number=0
 build() { # FLAGS FILE
@@ -102,7 +111,7 @@ else
 fi
 own "$rest"
 for name in $zstd; do build "-Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/lib/zstd/decompress/$name.c"; done
-for name in entropy_common error_private fse_decompress zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
+for name in $zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
 build "" "$s/lib/xxhash.c"
 if [ -n "$pair" ]; then
     # It has its own words for two of ours, and pair.c gives it its memory. Its many copies of 16 bytes are
