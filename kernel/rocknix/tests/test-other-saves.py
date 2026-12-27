@@ -285,7 +285,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for cut in range(1, 60):
         fresh()
         put(card/"gba/Metroid.gba"), put(card/"gba/Metroid.srm", full(32*KB))
-        put(card/"gb/Tetris.gb"), put(card/"gb/Tetris.srm", full(8*KB))
+        put(card/"gb/Tetris.gb"), put(card/"gb/Tetris.srm", full(8*KB)), put(card/"gb/Tetris.rtc", b"clock")
+        put(card/"system/batocera.conf", b"gb.core=gambatte\n")
         attach()
         if not (child := os.fork()):
             left = [cut]
@@ -302,12 +303,34 @@ with tempfile.TemporaryDirectory() as tmp:
             os._exit(0)
         code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
         for name, value in saves().items():
-            assert value in (full(32*KB), full(8*KB)), (cut, name)
+            assert value in (full(32*KB), full(8*KB), b"clock"), (cut, name)
         look()
-        assert set(saves()) == {"Saves/mgba_p2/GBA/Metroid.gba/Metroid.srm", "Saves/gambatte_p2/GB/Tetris.gb/Tetris.srm"}, cut
+        assert set(saves()) == {"Saves/mgba_p2/GBA/Metroid.gba/Metroid.srm", "Saves/gambatte_p2/GB/Tetris.gb/Tetris.srm",
+                                "Saves/gambatte_p2/GB/Tetris.gb/Tetris.rtc"}, (cut, saves().keys(), said())
+        assert len(json.loads((data/"Bird/state/other-saves.json").read_text())["taken"]) == 3, cut
         if not code:
             break
     assert cut > 15 and not code, (cut, code)
+
+    # The clock follows also when the list's two seconds end between the two, but not once the game went on here.
+    for change in (None, "save", "state"):
+        fresh()
+        put(card/"gb/Tetris.gb"), put(card/"gb/Tetris.srm", full(8*KB)), put(card/"gb/Tetris.rtc", b"clock")
+        put(card/"system/batocera.conf", b"gb.core=gambatte\n")
+        attach()
+        finder = other_saves.Finder(INDEX, data, json.loads((run/"second-card.json").read_text()))
+        finder.look({})
+        finder.plan([("GB", ".sd2/gb/Tetris.gb", card/"gb/Tetris.gb", "Tetris.gb")])
+        now = other_saves.time.monotonic
+        other_saves.time.monotonic = lambda: 9 if saves() else 0
+        assert not finder.copy(lambda: None, 5) and len(saves()) == 1
+        other_saves.time.monotonic = now
+        if change == "save":
+            put(data/"Saves/gambatte_p2/GB/Tetris.gb/Tetris.srm", full(8*KB, b"played"))
+        elif change:
+            put(data/"States/gambatte_p2_s1/GB/Tetris.gb/Tetris.state.auto", b"played")
+        assert finder.copy(lambda: None) and finder.copied == 1
+        assert ("Saves/gambatte_p2/GB/Tetris.gb/Tetris.rtc" in saves()) == (change is None), change
 
     # Many saves don't hold up the menu's list: what is left follows it.
     fresh()

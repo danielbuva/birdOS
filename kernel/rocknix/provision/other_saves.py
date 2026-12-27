@@ -216,12 +216,13 @@ class Finder:
                 wanted.setdefault((game.address, suffix), (game, []))[1].append((save, said, ours))
         for (address, suffix), (game, saves) in sorted(wanted.items(), key=lambda item: (item[0][0], item[0][1] == ".rtc")):
             # A clock is worth nothing without its save.
-            if suffix == ".rtc" and not any(a == address and s != ".rtc" for a, s in wanted):
+            battery = wanted.get((address, ".srm"), (game, []))[1]
+            if suffix == ".rtc" and not battery:
                 continue
             stem = Path(game.title).stem
             dest = (f"ROMS/NDS/{stem}.dsv" if suffix == ".dsv" else
                     f"Saves/{routes[game.directory][1]}/{game.title}/{stem}{suffix}")
-            self.todo.append((game, saves, suffix, dest))
+            self.todo.append((game, saves, suffix, dest, battery))
 
     def pick(self, game, saves, suffix):
         """The save to take and its sum, or None with the reasons said. This opens the files,
@@ -279,17 +280,13 @@ class Finder:
         """Until the time is over or nothing is left. True: nothing is left."""
         profile(self.data)
         report = ios.Report()
-        before = None
         while self.todo:
             if until is not None and time.monotonic() >= until:
                 return False
             wait()
-            game, saves, suffix, dest = self.todo[0]
+            game, saves, suffix, dest, battery = self.todo[0]
             where = self.on_card(saves[0][0].path)
             clock = dest.endswith(".rtc")
-            if clock and before != game.address:
-                self.todo.pop(0)
-                continue
             # The last game is still being saved: the menu's list doesn't wait for that.
             if until is not None and ((self.run/"content-runner-closing.state").exists()
                                       or any(self.run.glob("unsaved-*/job"))):
@@ -301,8 +298,15 @@ class Finder:
                                  f"left      {where}  (copied {when}, and deleted here since)")
                 self.todo.pop(0)
                 continue
-            if here or (not clock and self.has_progress(game, dest)):
-                self.said.append(f"left      {where}  (this game has a save here)")
+            if here and self.has_same(game, saves, suffix, dest):
+                # A cut came between this copy and its note.
+                self.taken(dest, digest(self.data/dest), where)
+                self.said.append(f"copied    {where} -> {dest}")
+                self.todo.pop(0)
+                continue
+            if here or self.has_progress(game, dest):
+                for save, _, _ in saves:
+                    self.left(save, "this game has a save here")
                 self.todo.pop(0)
                 continue
             picked = self.pick(game, saves, suffix)
@@ -322,8 +326,14 @@ class Finder:
                 if any(self.run.glob("content-runner-*.state")):
                     continue
                 # Its state can have reached the card while this waited.
-                if not clock and self.has_progress(game, dest):
+                if self.has_progress(game, dest):
                     self.said.append(f"left      {where}  (this game has a save here)")
+                    self.todo.pop(0)
+                    continue
+                # A clock belongs to the save it came with, whether that was copied just now or
+                # before a cut. Once the game has gone on here, it has a clock of its own.
+                if clock and not self.has_same(game, battery, ".srm", dest.removesuffix(suffix) + ".srm"):
+                    self.left(save, "its save isn't the one here")
                     self.todo.pop(0)
                     continue
                 check(shutil.disk_usage(self.data).free > save.size + (8 << 20), "the first card is full")
@@ -337,13 +347,24 @@ class Finder:
                     continue
             self.todo.pop(0)
             if done:
-                before = game.address
                 self.copied += not clock
-                self.ledger["taken"][dest] = [sha.hex(), where, time.strftime("%Y-%m-%d")]
+                self.taken(dest, sha, where)
                 self.said.append(f"copied    {where} -> {dest}")
             else:
                 self.said.append(f"left      {where}  (this game has a save here)")
         return True
+
+    def taken(self, dest, sha, where):
+        self.ledger["taken"][dest] = [sha.hex(), where, time.strftime("%Y-%m-%d")]
+
+    def has_same(self, game, saves, suffix, dest):
+        """Is the save here the one that would be taken from the card?"""
+        target, n = self.data/dest, len(self.said)
+        if not target.is_file() or target.is_symlink() or target.stat().st_size not in {save.size for save, _, _ in saves}:
+            return False
+        picked = self.pick(game, saves, suffix)
+        del self.said[n:]
+        return picked is not None and self.same(target, picked[1])
 
     @staticmethod
     def same(path, sha):
