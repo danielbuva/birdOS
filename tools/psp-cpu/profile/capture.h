@@ -38,6 +38,17 @@ static void digest(const char *name, const void *data, size_t size) {
         copy[size / 2] ^= 1;
         data = copy.data();
     }
+#ifdef BIRD_CAPTURE_BYTES
+    // Independent full-byte comparison. Only the disposable ELF test
+    // processes receive a path. No snapshots in timing or counting runs.
+    if (const char *path = getenv("BIRD_BYTES")) {
+        bool first = index == 1 && !strcmp(name, "picture");
+        FILE *out = fopen(path, first ? "wbx" : "ab");
+        if (!out || fprintf(out, "%u %s %zu\n", index, name, size) < 0 ||
+            fwrite(data, 1, size, out) != size || fclose(out))
+            abort();
+    }
+#endif
     XXH128_hash_t hash = XXH3_128bits(data, size);
     fprintf(stderr, "BIRD_HASH %u %s %zu %016llx%016llx\n", index, name, size,
             (unsigned long long)hash.high64, (unsigned long long)hash.low64);

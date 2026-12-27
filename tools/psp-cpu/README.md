@@ -68,6 +68,23 @@ Compare each build against the control on the **same renderer**. Across
 GLES and software, RAM, scratchpad, sound and CPU state agreed, while
 pixels and VRAM differed.
 
+For a second check that reads every sample byte, enable `--probe --bytes`
+on two builds and use [compare.py](compare.py). It first checks both
+builds against the existing control. It then compares the full buffers
+in 1 MiB chunks, including RAM, VRAM, scratchpad, the complete stereo mix
+and all register groups. A missing header, wrong size or trailing byte
+fails. `--faults` requires the injected bit at its exact offset and
+rejects any other difference. The two raw captures are temporary and
+removed after each load. Allow about 2.1 GiB of scratch space. Use this
+only on the generated test ELFs, with disposable memory sticks.
+
+```sh
+python3 -B "$lab/compare.py" --loads loads --faults --control control --out bytes-gl \
+    --binaries off-build/PPSSPPHeadless on-build/PPSSPPHeadless
+python3 -B "$lab/compare.py" --loads loads --faults --graphics software --control software \
+    --out bytes-sw --binaries off-build/PPSSPPHeadless on-build/PPSSPPHeadless
+```
+
 ## Reference results
 
 The provider-patched control and the detailed `--probe --egl --work`

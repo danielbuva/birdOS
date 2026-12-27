@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from compare import compare_bytes
 from copy_report import read_sites, summarize
 from report import GROUPS, INTERVALS, changes, exclude_renderer, timing, totals
 from screens import check_png, compare
@@ -99,7 +100,8 @@ class Readers(unittest.TestCase):
             for marker in ("bird-cheevos.h", "bird-psp.h"):
                 (src / marker).touch()
             before = sorted(src.iterdir())
-            for options, expected in [((), 0), (("--callouts",), 2), (("--work",), 2), (("--unknown",), 2)]:
+            for options, expected in [((), 0), (("--callouts",), 2), (("--work",), 2),
+                                      (("--bytes",), 2), (("--unknown",), 2)]:
                 outcome = subprocess.run([enable, src, *options], capture_output=True, text=True)
                 self.assertEqual(outcome.returncode, expected, outcome.stderr)
                 self.assertEqual(sorted(src.iterdir()), before)
@@ -149,6 +151,40 @@ class Readers(unittest.TestCase):
                 changed = copy.deepcopy(original)
                 changed[10][field][1] = "a" * 32
                 self.assertEqual(differences(original, changed), [(11, field)])
+
+    def test_byte_comparison(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ref, new = (Path(folder) / f for f in ("ref", "new"))
+            sizes = {field: (7, "") for field in FIELDS}
+            # Exercise the chunk boundary without a large fixture.
+            samples = [{**sizes, "ram": ((2 << 20) if i == 3 else 9, "")} for i in FRAMES]
+            with ref.open("wb") as f:
+                for i in FRAMES:
+                    for name in FIELDS:
+                        size = samples[i-1][name][0]
+                        f.write(f"{i} {name} {size}\n".encode())
+                        if i == 3 and name == "ram":
+                            pos = f.tell() + size // 2
+                        f.write(bytes(size))
+            raw = ref.read_bytes()
+            new.write_bytes(raw)
+            total = sum(sample[field][0] for sample in samples for field in FIELDS)
+            self.assertEqual(compare_bytes(ref, new, samples), total)
+            with self.assertRaises(ValueError):
+                compare_bytes(ref, new, samples, "ram")
+            for bad in (raw[:-1], raw + b"x", b"0" + raw[1:]):
+                new.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    compare_bytes(ref, new, samples)
+            for mask in (1, 2):
+                new.write_bytes(raw[:pos] + bytes([mask]) + raw[pos+1:])
+                with self.assertRaises(ValueError):
+                    compare_bytes(ref, new, samples)
+                if mask == 1:
+                    self.assertEqual(compare_bytes(ref, new, samples, "ram"), total)
+                else:
+                    with self.assertRaises(ValueError):
+                        compare_bytes(ref, new, samples, "ram")
 
     def test_missing_duplicate_empty(self):
         data = sample()

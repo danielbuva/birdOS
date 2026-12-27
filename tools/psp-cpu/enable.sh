@@ -3,7 +3,7 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work]] [--egl] [--vertices] [--layout] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes]] [--egl] [--vertices] [--layout] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
@@ -16,7 +16,7 @@ changes=()
 for option in "$@"; do
     case "$option" in
         --probe) patches+=("$lab/profile/probe.patch"); probe=1 ;;
-        --callouts|--work) extras+=("$lab/profile/${option#--}.patch") ;;
+        --callouts|--work|--bytes) extras+=("$lab/profile/${option#--}.patch") ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
@@ -25,7 +25,7 @@ for option in "$@"; do
     esac
 done
 if (( ${#extras[@]} && !probe )); then
-    echo "Detailed counters require --probe" >&2
+    echo "Detailed counters and byte captures require --probe" >&2
     exit 2
 fi
 patches+=("${extras[@]}" "${changes[@]}")
