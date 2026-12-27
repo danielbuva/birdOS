@@ -171,8 +171,11 @@ class Graphs(unittest.TestCase):
             Unread=marks(first_stage=1, uboot=1, kernel_read=None, linux=2, menu=3),
             None_=start(100, 300, 900, 8000, 9000))
         words = self.words("boot", data)
-        self.assertIn("Split: chip reset to menu 6.00 s. Loader: 2.00 s. Linux: 3.00 s. Menu: 1.00 s.", words)
-        self.assertIn("Whole: chip reset to menu 4.00 s. Loader: 1.50 s.", words)
+        self.assertIn("Split: chip reset to menu 6.00 s. Loader: 2.00 s. Linux: 3.00 s. Menu: 1.00 s. "
+                      "First stage: 0.40 s. U-Boot: 1.00 s. Kernel read: 0.60 s.", words)
+        self.assertIn("Whole: chip reset to menu 4.00 s. Loader: 1.50 s. Linux: 2.00 s. Menu: 0.50 s. "
+                      "Loader not split.", words)
+        self.assertEqual(words.count("U-Boot"), 1)
         self.assertIn("No_menu: chip reset to menu not measured. Loader: 0.10 s. Linux: 0.20 s. "
                       "Menu: not measured.", words)
         for name in ("Half_loader", "Unread"):
@@ -186,6 +189,18 @@ class Graphs(unittest.TestCase):
         for item in unknown:
             self.assertAlmostEqual(float(item.get("x")) + float(item.get("width")), chart.RIGHT, delta=.2)
         self.refuses(bench(A=marks(firmware=5)), "unknown stage")
+
+    def test_split_loader_is_as_long_as_a_whole_one(self):
+        def pages(*loader):
+            rows = [row(f"start.stage.{name}", ms) for name, ms in (*loader, ("linux", 3000), ("menu", 1000))]
+            svg, = chart.SETS["boot"](self.load(bench(A=rows)), "light")
+            self.assertIn(">5.50 s<", svg)
+            return bars(svg)
+        whole = pages(("before_linux", 1500))
+        split = pages(("first_stage", 200), ("uboot", 900), ("dtb_early", 100), ("before_linux", 300))
+        self.assertEqual((len(whole), len(split)), (3, 6))
+        self.assertEqual(whole[1:], split[4:])  # Linux and menu stay where they were
+        self.assertAlmostEqual(sum(width + 2 for _, width in split[:4]), whole[0][1] + 2, delta=.5)
 
     def test_missing_measure_has_words_and_no_bar(self):
         data = bench(A=[row("mem_in_use", 100, "MB")], B=[row("mem_in_use", None, "MB")], C=[])

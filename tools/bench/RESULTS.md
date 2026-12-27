@@ -52,7 +52,7 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
 | Picture | Measures |
 | --- | --- |
 | `start` | `hold`, `start_light`, `start_first_picture`, `start`, `start_usable`: one bar cut at each mark |
-| `boot` | `start.stage.*` summed to loader (all before Linux), Linux, menu: the boot alone |
+| `boot` | `start.stage.*`: loader (all before Linux), Linux, menu. The loader is cut into its steps where a system has them |
 | `games` | `game_first`, `game_again`, `back`, `press`, for each console and game |
 | `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |
 | `memory` | `mem_in_use`, `storage_used`, `image_size` |
@@ -61,6 +61,7 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
   comes after the whole ones. A mark missing in between makes one gray part.
 - `boot` has a loader only with `before_linux`, or `first_stage` and `uboot`. Write `null` for a step the system
   has but nobody measured, such as `kernel_read`, or its boot looks shorter than it is.
+  `before_linux` alone is a loader that isn't split; beside other steps it is the rest.
 - Zero, a wrong unit of measure, marks out of order or two handhelds in one file stop the run.
 - One sample file makes the whole picture a sample, and it says so.
 - Measures on no graph are named when the graphs are drawn.

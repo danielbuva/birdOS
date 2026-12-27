@@ -194,9 +194,11 @@ TALLEST = 2480  # about one phone screen at full width
 THEMES = {
     "light": {"back": "#ffffff", "text": "#191919", "dim": "#5f5f5f", "line": "#c2c2c2",
               "gray": "#8a8a8a", "stages": ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"),
+              "steps": ("#84b9f3", "#519ced", "#257de0", "#1b64be", "#0e3d7e"),
               "sample": "#b3261e", "on_sample": "#ffffff"},
     "dark": {"back": "#191919", "text": "#efefef", "dim": "#a8a8a8", "line": "#5a5a5a",
              "gray": "#858585", "stages": ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"),
+             "steps": ("#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"),
              "sample": "#ffb4ab", "on_sample": "#191919"},
 }
 MISSING = "not measured"
@@ -208,10 +210,12 @@ STAGES = (
     ("start", "To full menu"),
     ("start_usable", "To menu reacting"),
 )
-# The boot alone, from the chip's reset. Systems split the part before Linux differently,
-# so that only its sum compares.
+# The boot alone, from the chip's reset. Systems split the part before Linux differently:
+# its sum is what compares, and its steps are named below it where a system has them.
+STEPS = {"first_stage": "First stage", "uboot": "U-Boot", "kernel_read": "Kernel read",
+         "initramfs": "Initramfs", "dtb_early": "Device tree", "before_linux": "Rest"}
 BOOT = (
-    ("Loader", ("first_stage", "uboot", "kernel_read", "initramfs", "dtb_early", "before_linux")),
+    ("Loader", tuple(STEPS)),
     ("Linux", ("linux",)),
     ("Menu", ("menu",)),
 )
@@ -458,8 +462,8 @@ def start_of(system):
             index, skipped = index - 1, False  # it reacts while the menu is still filling
         stages.append((None if skipped else index, last, at))
         last, before = at, index
-    return {"name": system["name"], "stages": stages, "end": last, "missing": [],
-            "whole": marks["start_usable"] is not None, "early": early}
+    return {"name": system["name"], "stages": stages, "end": last, "missing": [], "steps": [],
+            "one_part": False, "whole": marks["start_usable"] is not None, "early": early}
 
 
 def boot_of(system):
@@ -467,7 +471,7 @@ def boot_of(system):
     def one(name):
         return median(cells(system, f"start.stage.{name}").get(None))
 
-    stages, missing, last = [], [], 0.0
+    stages, missing, steps, last = [], [], [], 0.0
     for index, (_, names) in enumerate(BOOT):
         known = {name: one(name) for name in names if one(name) is not None}
         whole = bool(known) and not any(f"start.stage.{name}" in system["blank"] for name in names)
@@ -476,10 +480,16 @@ def boot_of(system):
         if not whole:
             missing.append(index)
             continue
+        if index == 0 and len(known) > 1:
+            at = last
+            for name, ms in known.items():
+                steps.append((name, at, at + ms))
+                at += ms
         stages.append((index, last, last + sum(known.values())))
         last = stages[-1][2]
     return {"name": system["name"], "stages": stages, "end": last, "whole": not missing,
-            "missing": missing if stages else [], "early": None}
+            "missing": missing if stages else [], "steps": steps, "early": None,
+            "one_part": not steps and 0 not in missing}
 
 
 def stacked_pages(data, theme, title, parts, found, what):
@@ -497,6 +507,23 @@ def stacked_pages(data, theme, title, parts, found, what):
     if any(not s["whole"] for s in found):
         legend.append(("url(#unknown)", "Not measured"))
 
+    def shade(step):
+        place = list(STEPS).index(step)
+        return color["steps"][place] if place < len(color["steps"]) else color["gray"]
+
+    def flow(page, entries):
+        """Dots with their values, on as many lines as they need."""
+        x = PAD
+        if entries:
+            page.y += 42
+        for fill, words in entries:
+            need = 32 + text_width(words, SMALL)
+            if x > PAD and x + need > RIGHT:
+                x, page.y = PAD, page.y + 42
+            page.out.append(f'<circle cx="{x + 10:.1f}" cy="{page.y - 11}" r="10" fill="{fill}"/>')
+            page.text(x + 30, words, SMALL)
+            x += need + 14
+
     def block(system):
         def draw_it(page):
             name, end = system["name"], system["end"]
@@ -509,8 +536,9 @@ def stacked_pages(data, theme, title, parts, found, what):
             page.named(name, "", HEAD, RIGHT - PAD - 240)
             page.y += 20
             wide, top = RIGHT - PAD, page.y
-            for stage, a, b in system["stages"]:
-                fill = color["gray"] if stage is None else color["stages"][stage]
+            cuts = [(color["gray"] if stage is None else color["stages"][stage], a, b)
+                    for stage, a, b in system["stages"] if not (system["steps"] and stage == 0)]
+            for fill, a, b in [(shade(step), a, b) for step, a, b in system["steps"]] + cuts:
                 x, width = PAD + wide * a / scale, wide * (b - a) / scale
                 # Two units of background part the stages.
                 if b > a:
@@ -522,21 +550,18 @@ def stacked_pages(data, theme, title, parts, found, what):
             page.y += 44
             told = [(stage, number(b - a, how) if b > a else "0 s") for stage, a, b in system["stages"]]
             told += [(stage, MISSING) for stage in system["missing"]]  # last, as on the bar
-            x = PAD
-            if told:
-                page.y += 42
-            for stage, words in told:
-                need = 32 + text_width(words, SMALL)
-                if x + need > RIGHT:
-                    x, page.y = PAD, page.y + 42
-                fill = color["gray"] if stage is None else color["stages"][stage]
-                page.out.append(f'<circle cx="{x + 10:.1f}" cy="{page.y - 11}" r="10" fill="{fill}"/>')
-                page.text(x + 30, words, SMALL)
-                x += need + 24
+            flow(page, [(color["gray"] if stage is None else color["stages"][stage], words)
+                        for stage, words in told])
+            steps = [(step, number(b - a, how)) for step, a, b in system["steps"]]
+            flow(page, [(shade(step), f"{STEPS[step]} {words}") for step, words in steps])
+            if system["one_part"]:
+                flow(page, [(color["stages"][0], "Loader not split")])
             if system["early"]:
                 page.paragraph(f"Full menu: {number(system['early'], how)}")
             page.said.append(f"{name}: {what} {total}. " + " ".join(
                 f"{'Not split' if stage is None else parts[stage]}: {words}." for stage, words in told)
+                + "".join(f" {STEPS[step]}: {words}." for step, words in steps)
+                + (" Loader not split." if system["one_part"] else "")
                 + ("" if system["whole"] or system["missing"] else " The rest: not measured."))
         return draw_it
 
