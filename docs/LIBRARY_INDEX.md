@@ -229,7 +229,10 @@ mkdir -p /tmp/none && ./generate-launcher-catalog.py --allow-empty --media-root 
 
 ## Unavailable favorites
 
-A renamed file is found again where it can be told apart: [renamed files](COLLECTIONS.md#renamed-files).
+If several [files were renamed](COLLECTIONS.md#renamed-files), the indexer
+looks for all of them in one pass over the games and one over the media.
+It reads a file only if its size matches a missing file it is still
+looking for. Two matches leave the old address in the list.
 
 Favorites v1 remains a newline-separated list of exact absolute catalog
 paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping

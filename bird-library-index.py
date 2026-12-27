@@ -1413,33 +1413,53 @@ def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
     return digest.hexdigest()
 
 
-def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate) -> str | None:
-    """The address of the one file that is what `address` was. None if no
-    file is, or more than one: a guess could open another game's save."""
-    prefix, root = next(pair for pair in ADDRESS_ROOTS if address.startswith(pair[0]))
-    top = getattr(paths, root)
-    found = []
-    # files: by birdOS folder, or (ROMS or MEDIA, folder, name) for a shown one.
-    listed = files[0 if root == "roms" else 1]
-    for key in listed:
-        # Where nothing was rebuilt a folder's files are still a walk that
-        # can be read once, and the next missing file reads it again.
-        folder = listed[key] = list(listed[key])
-        for path in folder:
-            try:
-                if path.stat().st_size != mark[0]:
+def renamed_files(paths: Paths, missing: dict, files, gate: ContentGate) -> Iterator[tuple[str, str]]:
+    """Match every missing address in a single pass over each root.
+
+    A folder can be a walk we can read only once. Group the missing files
+    before reading it. Only a unique match may take over a list entry.
+    """
+    for (prefix, root), folders in zip(ADDRESS_ROOTS, files):
+        wanted: dict[int, dict[str, str | None]] = {}
+        for address, (size, _, digest) in missing.items():
+            if address.startswith(prefix):
+                wanted.setdefault(size, {})[digest] = None
+        if not wanted:
+            continue
+        top = getattr(paths, root)
+        for key, folder in folders.items():
+            if not wanted:
+                break
+            for i, path in enumerate(folder):
+                if i % 256 == 0:
+                    gate.wait()
+                try:
+                    size = path.stat().st_size
+                    if size not in wanted:
+                        continue
+                    digest = file_digest(path, size, gate)
+                except OSError:
                     continue
-                if file_digest(path, mark[0], gate) != mark[2]:
+                matches = wanted[size]
+                if digest not in matches:
                     continue
-            except OSError:
-                continue
-            parts = list(path.relative_to(top).parts)
-            if isinstance(key, tuple):
-                parts = [key[1], AS_MARK, *parts]
-            if parts[0] == "Ports" and root == "roms":
-                parts[0] = "ports"
-            found.append(prefix + CATALOG.composed("/".join(parts)))
-    return found[0] if len(found) == 1 else None
+                if matches[digest] is not None:
+                    # A second match rules out this content for every list.
+                    del matches[digest]
+                    if not matches:
+                        del wanted[size]
+                        if not wanted:
+                            break
+                    continue
+                parts = list(path.relative_to(top).parts)
+                if isinstance(key, tuple):
+                    parts = [key[1], AS_MARK, *parts]
+                if parts[0] == "Ports" and root == "roms":
+                    parts[0] = "ports"
+                matches[digest] = prefix + CATALOG.composed("/".join(parts))
+        for address, (size, _, digest) in missing.items():
+            if address.startswith(prefix) and (target := wanted.get(size, {}).get(digest)):
+                yield address, target
 
 
 def with_new_names(data: bytes, moved: dict[bytes, bytes], log: bool = False) -> bytes:
@@ -1484,6 +1504,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
     except (OSError, ValueError, AssertionError):
         old = {}
     marks: dict = {}
+    missing: dict = {}
     moved: dict[bytes, bytes] = {}
     before: dict = {}
     for _path, data in lists:
@@ -1492,11 +1513,14 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                 address = line.rstrip(b"\r").decode("utf-8")
             except UnicodeError:
                 continue
+            if address in marks:
+                continue
             source = address_file(paths, address)
-            if source is None or address in marks or line.rstrip(b"\r") in moved:
+            if source is None:
                 continue
             mark = old.get(address)
-            if not (isinstance(mark, list) and len(mark) == 3):
+            if not (isinstance(mark, list) and len(mark) == 3
+                    and isinstance(mark[0], int) and isinstance(mark[2], str)):
                 mark = None
             try:
                 status = source.stat()
@@ -1513,14 +1537,15 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                 continue
             if mark is None:
                 continue
-            target = renamed_to(paths, address, mark, files, gate) if files else None
-            if target is None:
-                marks[address] = mark
-                continue
+            marks[address] = mark
+            if files:
+                missing[address] = mark
+    if missing:
+        for address, target in renamed_files(paths, missing, files, gate):
             moved[address.encode("utf-8")] = target.encode("utf-8")
-            marks[target] = mark
-            before[address] = mark
-    for path, data in lists:
+            before[address] = marks.pop(address)
+            marks.setdefault(target, missing[address])
+    for path, data in lists if moved else ():
         # Recent is a launch log, newest last. A collection called "recent" is
         # an ordinary list.
         log = path.name == "recent.txt" and path.parent.name != "collections"

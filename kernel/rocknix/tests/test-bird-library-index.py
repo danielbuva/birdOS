@@ -691,6 +691,76 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
 
+    def test_renames_scan_each_candidate_once(self) -> None:
+        # The same bytes can belong to both a song and a game. Look for
+        # each one separately to check the single pass through each root.
+        rng = random.Random(801)
+        roots = (("ROMS", "MD", "megadrive", "md"), ("MEDIA", "LISTEN", "Music", "mp3"))
+        old, candidates, reads = {}, {}, set()
+        favorites = self.card / "Bird/state/favorites.txt"
+        collection = favorites.parent / "collections/recent.txt"
+        recent = favorites.parent / "recent.txt"
+        collection.parent.mkdir(parents=True)
+
+        def contents(i):
+            return i.to_bytes(2, "little") + b"!" * (i % 3)
+
+        for root, folder, alias, suffix in roots:
+            top = self.card / root / folder / "old"
+            top.mkdir(parents=True)
+            for i in range(48):
+                path = top / f"item{i}.{suffix}"
+                path.write_bytes(contents(i))
+                old[f"/storage/{root.lower()}/{folder}/old/{path.name}"] = contents(i)
+        lines = "".join(f"{address}\r\n" for address in old).encode()
+        favorites.write_bytes(lines)
+        collection.write_bytes(lines * 2)
+        recent.write_bytes(lines * 2)
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        for root, folder, alias, suffix in roots:
+            top = self.card / root / folder
+            (top / "old").rename(self.card / f"outside-{folder}")
+            # Ensure a unique match in both folders, a pair, a triple and
+            # at least one missing file of each size. Randomize the rest.
+            numbers = [rng.randrange(4, 45) for _ in range(69)]
+            rng.shuffle(numbers)
+            for i, number in enumerate([0, 1, 2, 2, 3, 3, 3, *numbers, None]):
+                base = self.card / root / alias if i % 2 else top
+                path = base / f"group{rng.randrange(6)}" / f"new{i}.{suffix}"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                data = contents(number) if number is not None else b"irrelevant size"
+                path.write_bytes(data)
+                if number is not None:
+                    reads.add(path)
+                shown = f"{folder}/.as/{alias}" if i % 2 else folder
+                address = f"/storage/{root.lower()}/{shown}/{path.parent.name}/{path.name}"
+                candidates[path] = (address, data)
+
+        expected = []
+        for address, data in old.items():
+            matches = [other for other, content in candidates.values()
+                       if content == data and other.split("/")[2] == address.split("/")[2]]
+            expected.append(matches[0] if len(matches) == 1 else address)
+        updated = "".join(f"{address}\r\n" for address in expected).encode()
+        stats = []
+        stat = pathlib.Path.stat
+
+        def counted(path, *args, **kwargs):
+            if path in candidates:
+                stats.append(path)
+            return stat(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "stat", counted), \
+             patch.object(INDEX, "file_digest", wraps=INDEX.file_digest) as digest:
+            run_index("--no-normalize", str(self.card))
+        self.assertEqual(favorites.read_bytes(), updated)
+        self.assertEqual(collection.read_bytes(), updated)
+        self.assertEqual(recent.read_bytes(), updated * 2)
+        self.assertEqual(len(stats), len(candidates))
+        self.assertCountEqual(stats, candidates.keys())
+        self.assertCountEqual([call.args[0] for call in digest.call_args_list], reads)
+
     def test_tilt_cartridge_gets_mgba_once(self) -> None:
         def cartridge(kind: int) -> bytes:
             rom = bytearray(0x8000)
