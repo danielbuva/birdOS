@@ -134,13 +134,17 @@ static void co_menu(const struct fk *s) {
     co_plate();
     if (!s->count) return;
     int n = (int)s->count;
-    ink_top = 108, ink_end = 342;
+    /* Use the LCD rows themselves as the target. Both mask glyphs and the
+     * menu's coded glyphs then share the same physical clip. */
+    u32 *screen = ink_to;
+    int screen_width = ink_w, screen_height = ink_h;
+    ink_into(screen + 108 * screen_width, screen_width, 342 - 108);
     for (int k = -3; k <= 3; k++) {
         int i = (int)s->sel + k;
         if (s->home && n >= 7) i = ((i % n) + n) % n;
         else if (i < 0 || i >= n) continue;
         if (!fk_row((u32)i, &row)) continue;
-        int at = 224 + k * 57 - s->off * 57 / 256;
+        int at = 224 - 108 + k * 57 - s->off * 57 / 256;
         u32 tone = !k ? INK_TEXT : CO_DIM;
         int end = x + w - 14;
         if (row.star) ink_icon(end - 9, at, XI_STAR, 20, tone), end -= 28;
@@ -151,7 +155,7 @@ static void co_menu(const struct fk *s) {
         }
         (void)ink_text(!k ? &cormorant_big : &cormorant_text, x + 30, at, row.name, tone, end - x - 30);
     }
-    ink_top = 0, ink_end = FH;
+    ink_into(screen, screen_width, screen_height);
     if (!fk_row(s->sel, &row)) return;
     u32 found = fk_behind(s->sel, behind, 9U), length = 0U;
     for (u32 i = 0U; i < found; i++) {
