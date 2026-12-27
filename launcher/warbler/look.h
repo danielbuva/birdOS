@@ -5,7 +5,8 @@
 #define LOOK_NAME "warbler"
 #define LOOK_CODE "warbler/warbler.h"
 #define LOOK_PANEL_DRAWS 1
-#define LOOK_PICTURES 1
+#define LOOK_PICTURES 2
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the list is your games */
 /* What the film runner counts: the whole frame, or the player window alone. */
 #define LOOK_FILM_COST(part) ((part) ? wb_top() : wb_compose())
 /* bird-toast.h: the small message. Back, edge, letters. */

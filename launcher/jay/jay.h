@@ -42,6 +42,13 @@ static union {
     u32 art[288 * 272];
 } jy_scratch;
 
+/* Covers for the front page and the story, read when nothing is pressed. */
+#define CV_W 180
+#define CV_H 232
+#define CV_SLOTS 10U
+#define CV_SCRATCH jy_scratch.art
+#include "../flock/covers.h"
+
 static struct {
     int shown, flip;
     u32 view, page, place, level;
@@ -136,6 +143,72 @@ static void jy_date(int x, int y) {
     (void)jy_draw_text(&jy_note, x, y, text, INK_TEXT, 200);
 }
 
+/* A headline that must be read whole: two lines, in smaller type if need be.
+ * `lines` is how many it may take; returns how many it took. */
+static int jy_name(int x, int y, const char *text, u32 ink, int limit) {
+    char first[96];
+    const struct ink_font *font = &jy_text;
+    u32 n = 0U, cut;
+    for (; text[n] && n + 1U < sizeof(first); n++) first[n] = text[n];
+    first[n] = 0;
+    cut = cv_break(font, first, limit);
+    if (ink_width(font, text) > limit && (!cut || ink_width(font, first + cut + 1U) > limit)) {
+        font = &jy_note;
+        cut = cv_break(font, first, limit);
+    }
+    if (!cut) {
+        (void)jy_centre(font, x, y + 9, text, ink, limit);
+        return 1;
+    }
+    first[cut] = 0;
+    (void)jy_centre(font, x, y, first, ink, limit);
+    (void)jy_centre(font, x, y + 19, first + cut + 1U, ink, limit);
+    return 2;
+}
+
+/* A game on the front page: its cover as the story's photograph, the name under
+ * it, and in the lead beside it with what is known. */
+static void jy_game(u32 i, u32 item, const char *name, int lit) {
+    int x = jy_cell[i].x, y = jy_cell[i].y, w = jy_cell[i].w, h = jy_cell[i].h;
+    u32 ink = lit ? JRED : INK_TEXT;
+    const struct cv_cover *art = cv_get(item);
+    char words[96];
+    if (lit) look_chosen(y, y + h);
+    if (!i) {
+        int cx = x + 165 + (w - 165) / 2, at = y + 40;
+        char rest[96];
+        if (!cv_fit(art, x + 8, y + 8, 150, h - 16))
+            ink_fill(x + 8, y + 8, x + 158, y + h - 8, INK_BACK, 256U);
+        u32 n = 0U;
+        for (; name[n] && n + 1U < sizeof(rest); n++) rest[n] = name[n];
+        rest[n] = 0;
+        const char *line = rest;
+        for (int k = 0; k < 3; k++, at += 34) {
+            u32 cut = k < 2 ? cv_break(&jy_head, (char *)line, w - 172) : 0U;
+            if (cut) ((char *)line)[cut] = 0;
+            (void)jy_centre(&jy_head, cx, at, line, ink, w - 172);
+            if (!cut) break;
+            line += cut + 1U;
+        }
+        at += 30;
+        jy_rule(cx - 20, cx + 20, at - 14, 1);
+        (void)jy_centre(&jy_note, cx, at + 4,
+                        ink_system(catalog_system_name(catalog_entry_system(item)), words,
+                                   sizeof(words)), INK_TEXT, w - 172);
+        const struct game_facts *facts = cv_about(item);
+        if (facts) {
+            (void)join_facts(words, sizeof(words), facts->maker, ", ", facts->year);
+            if (at + 26 < y + h - 8) (void)jy_centre(&jy_note, cx, at + 26, words, INK_SOFT, w - 172);
+        }
+    } else {
+        if (!cv_fit(art, x + 4, y + 6, w - 8, h - 48))
+            ink_fill(x + w / 2 - (h - 48) * 3 / 8, y + 6, x + w / 2 + (h - 48) * 3 / 8, y + h - 42,
+                     INK_BACK, 256U);
+        (void)jy_name(x + w / 2, y + h - 33, name, ink, w - 8);
+    }
+    if (lit) jy_pencil(x + 2, y + 2, x + w - 3, y + h - 3);
+}
+
 static void jy_front(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
@@ -165,6 +238,12 @@ static void jy_front(void) {
         char words[64];
         if (i >= count) {
             jy_greek(x + 4, y + 8, w - 8, (h - 12) / 9, i * 31U + 3U);
+            continue;
+        }
+        u32 item = item_on_row(i);
+        if (item < ITEM_MEDIA) {
+            const char *name = item_name(item);
+            if (name) jy_game(i, item, ink_name(name, words, sizeof(words)), lit);
             continue;
         }
         node = menu_row[i];
@@ -205,28 +284,18 @@ static void jy_front(void) {
     }
 }
 
-/* The game's picture as a press would print it: black ink on the paper. */
-static void jy_print(int cx, int top, int room_w, int room_h) {
-    int wide = room_w, high = (int)picture_height * wide / (int)picture_width;
-    if (high > room_h) high = room_h, wide = (int)picture_width * high / (int)picture_height;
+/* The game's photograph in the story, in a thin frame. */
+static int jy_print(const struct cv_cover *art, int cx, int top, int room_w, int room_h) {
+    if (!art || !art->w) return 0;
+    int wide = room_w, high = art->h * wide / art->w;
+    if (high > room_h) high = room_h, wide = art->w * high / art->h;
     int px = cx - wide / 2;
-    art_draw(jy_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
-    u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
-    for (int y = 0; y < high; y++) {
-        const u32 *row = jy_scratch.art + (((u32)y * sy) >> 16) * picture_width;
-        u32 *out = ink_to + (top + y) * ink_w + px;
-        u32 screen = y & 1 ? 12U : 0U;     /* the faint lines of a printing screen */
-        for (int x = 0; x < wide; x++) {
-            u32 c = row[((u32)x * sx) >> 16];
-            u32 light = ((c >> 16 & 255U) * 77U + (c >> 8 & 255U) * 150U + (c & 255U) * 29U) >> 8;
-            light = light + (light >> 3) + screen;
-            out[x] = ink_mix(INK_TEXT, 0xf4efe2U, light > 256U ? 256U : light);
-        }
-    }
+    (void)cv_fit(art, px, top, wide, high);
     ink_fill(px - 4, top - 4, px + wide + 4, top - 3, JRULE, 256U);
     ink_fill(px - 4, top + high + 3, px + wide + 4, top + high + 4, JRULE, 256U);
     ink_fill(px - 4, top - 4, px - 3, top + high + 4, JRULE, 256U);
     ink_fill(px + wide + 3, top - 4, px + wide + 4, top + high + 4, JRULE, 256U);
+    return 1;
 }
 
 /* A headline on up to two lines, centred. Returns the line after it. */
@@ -270,9 +339,8 @@ static void jy_story(u32 item, const char *name) {
         (void)join_facts(what, sizeof(what), facts.genre, ". ",
                          facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
     }
-    if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
-        int room = 414 - y - (told ? 40 : 0);
-        jy_print(cx, y + 4, 260, room);
+    const struct cv_cover *art = item < ITEM_MEDIA ? cv_get(item) : 0;
+    if (jy_print(art, cx, y + 4, 260, 414 - y - (told ? 40 : 0))) {
         if (told) {
             (void)jy_centre(&jy_note, cx, 405, who, INK_TEXT, x1 - x0);
             (void)jy_centre(&jy_note, cx, 424, what, INK_SOFT, x1 - x0);
@@ -502,6 +570,7 @@ static int look_frame(void) {
     may = jy_at.shown && look_may_animate() && !saver && !menu_dim_level;
     same = jy_at.shown && view == jy_at.view && menu_page == jy_at.page && place == jy_at.place;
     jy_at.way = 0;
+    cv_want = ITEM_NONE; /* this frame says what it lacks */
     if (!same) {
         int sheet = view == VIEW_ADD || jy_at.view == VIEW_ADD || view == VIEW_CHOICES ||
                     jy_at.view == VIEW_CHOICES;
@@ -577,6 +646,7 @@ static int look_press(u32 code, int *redraw) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (jy_at.shown && !jy_at.way && lk_idle_wanted()) return 0U;
     if (!jy_at.way || saver || menu_dim_level) return timeout_ms;
     wait = jy_at.next > now ? jy_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -586,6 +656,11 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now); /* nothing moves by itself */
+    if (jy_at.shown && !jy_at.way && lk_idle_wanted() && look_screen()) {
+        lk_idle();
+        jy_frame_at(now);
+        return;
+    }
     if (!jy_at.way || saver || menu_dim_level || now < jy_at.next) return;
     jy_at.next = now + JFRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);

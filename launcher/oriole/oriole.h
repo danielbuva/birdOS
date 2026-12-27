@@ -40,14 +40,15 @@ static void or_drawer(void) {
     ink_box(30, 18, FW - 30, FH + 20, 9, OR_DEEP);
 }
 
-/* One card with its tab, `tab` of three places across. */
+/* One card with its tab, on the left or the right: cards next to each other
+ * never share a place, so no tab lies over another's name. */
 static void or_card(int y, int tab, const char *label) {
-    int x = 60 + tab * 198 - (720 - FW) * tab / 3;
+
     /* A tab is as wide as its name needs, and stays on its card. */
     int w = ink_width(&oriole_text, label) + 28;
     if (w < 186) w = 186;
-    if (w > 330) w = 330;
-    if (x + w > FW - 60) x = FW - 60 - w;
+    if (w > (FW - 126) / 2) w = (FW - 126) / 2;
+    int x = tab ? FW - 60 - w : 60;
     ink_box(x, y - 27, x + w, y + 9, 9, OR_TAB);
     (void)fk_text_c(&oriole_text, x + w / 2, y - 12, label, 0x3a2a1aU, w - 14);
     ink_fill(54, y + 5, FW - 54, FH, INK_PAPER, 256U);
@@ -112,6 +113,16 @@ static void or_face(const struct fk *s, int y) {
         }
     }
     int at = y + 103 + low;
+    if (is_game && !game.known) {
+        /* Home takes no pictures, so the card reads the details itself. */
+        const struct game_facts *f = cv_about(item_on_row(s->sel));
+        if (f) {
+            copy_fact(game.year, f->year, sizeof(f->year) - 1U);
+            copy_fact(game.maker, f->maker, sizeof(f->maker) - 1U);
+            copy_fact(game.genre, f->genre, sizeof(f->genre) - 1U);
+            copy_fact(game.players, f->players, sizeof(f->players) - 1U);
+        }
+    }
     if (is_game) {
         const char *players = game.players[0] ? ink_note(game.players, words + 40, sizeof(words) - 40) : "";
         const char *facts[5][2] = {{"System", game.system}, {"Year", game.year}, {"Kind", game.genre},
@@ -152,7 +163,7 @@ static void lk_draw(const struct fk *s) {
         else y = 96 + (d < 256 ? d * 270 / 256 : 270 + (d - 256) * 33 / 256);
         if (d < 0 && d > -256) y = 96 + d * 12 / 256;
         if (y > FH - 6 || y < 30 || !fk_row((u32)i, &row)) continue;
-        or_card(y, (i % 3 + 3) % 3, row.name);
+        or_card(y, i & 1, row.name);
         if (d > -128 && d < 128) or_face(s, y);
     }
 }
