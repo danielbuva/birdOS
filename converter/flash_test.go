@@ -109,7 +109,7 @@ func TestReleaseWrite(t *testing.T) {
 			img, packed := standIn(t, r, raw)
 			dir := t.TempDir()
 			job := Job{Card: filepath.Join(dir, "copy.img"), Backup: filepath.Join(dir, "before.birdbackup"), Image: img, Target: r.Target}
-			old := bytes.Repeat([]byte{0xaa}, 4*mib)
+			old := bytes.Repeat([]byte{0xaa}, 24*mib)
 			must(t, os.WriteFile(job.Card, old[:len(raw)-sector], 0600))
 			if _, err := job.run(quiet); !errors.Is(err, errFull) {
 				t.Fatal("too small", err)
@@ -132,7 +132,7 @@ func TestReleaseWrite(t *testing.T) {
 			must(t, os.WriteFile(img, packed, 0600))
 			p, err := job.preview()
 			must(t, err)
-			if p.Used != int64(len(old)) || p.Next == "" || p.Target != r.Target {
+			if p.Used == 0 || p.Next == "" || p.Target != r.Target {
 				t.Fatal(p)
 			}
 			card, err := openCardImage(job.Card, true)
@@ -172,7 +172,10 @@ func TestReleaseWrite(t *testing.T) {
 			if plan.Report == "" || len(plan.Kept) == 0 {
 				t.Fatal("no report")
 			}
-			want := append(bytes.Clone(raw), make([]byte, len(old)-len(raw))...)
+			// The rest is as it was, apart from where something old could be found.
+			want := append(bytes.Clone(raw), old[len(raw):]...)
+			clear(want[len(raw) : 11*mib+max(0, end(raw)-len(raw))])
+			clear(want[len(want)-mib:])
 			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
 				t.Fatal("image or zero tail changed")
 			}
@@ -193,6 +196,48 @@ func TestReleaseWrite(t *testing.T) {
 				t.Fatal("restore differs")
 			}
 		})
+	}
+}
+
+func end(raw []byte) (n int) {
+	parts, _ := partitions(bytesAt(raw), 1<<40)
+	for _, p := range parts {
+		n = max(n, int(p.span.end()))
+	}
+	return
+}
+
+// The box that nothing on the card is needed: no backup, and after a cut only a new start.
+func TestReleaseUnsaved(t *testing.T) {
+	useTempRecords(t)
+	r, err := published("paperplane")
+	must(t, err)
+	raw := fakeImage(r.Target)
+	img, _ := standIn(t, r, raw)
+	dir := t.TempDir()
+	job := Job{Card: filepath.Join(dir, "card.img"), Backup: filepath.Join(dir, "none"), Image: img, Target: r.Target, Unsaved: true}
+	must(t, os.WriteFile(job.Card, bytes.Repeat([]byte{0xaa}, 24*mib), 0600))
+	card, err := openCardImage(job.Card, true)
+	must(t, err)
+	defer card.Close()
+	if _, err = job.runOn(&cutCard{Card: card, left: 0}, quiet); err == nil || errors.Is(err, errCut) {
+		t.Fatal("went without a backup and without being told", err)
+	}
+	job.Answers.Fresh = true
+	if _, err = job.runOn(&cutCard{Card: card, left: 2}, quiet); !errors.Is(err, errCut) || !cutShort(card) {
+		t.Fatal(err)
+	}
+	_, err = job.runOn(card, quiet)
+	must(t, err)
+	if got, _ := os.ReadFile(job.Card); !bytes.Equal(got[:len(raw)], raw) {
+		t.Fatal("not the image")
+	}
+	if _, err := os.Lstat(job.Backup); err == nil {
+		t.Fatal("there is a backup")
+	}
+	must(t, mark(card, newID())) // half done with a backup: that one is still needed
+	if _, err = job.runOn(card, quiet); err == nil {
+		t.Fatal("went over a card whose backup is needed")
 	}
 }
 

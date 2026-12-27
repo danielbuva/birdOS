@@ -37,8 +37,9 @@ use the longer name that "look" prints for it.
   -no-checksum         stock only, accept the lack of an official checksum
   -keep FILE           back: first save the card as it is now
   -report FILE         back: then compare every file and write what is the same
-  -drop                back: automatically name the backup of this converted card
-  -other               back: automatically save even an unrelated card first
+  -erase               convert: nothing on the card is needed. No backup and no way back, so leave BACKUP out
+  -drop                back: what was played on birdOS may go
+  -other               back: everything on the card may go, also when it is not from this backup
 `
 
 func main() {
@@ -86,6 +87,7 @@ func command(args []string) error {
 	part, build := set.String("part", "", ""), set.String("build", "p=standard", "")
 	drop := set.Bool("drop", false, "")
 	other := set.Bool("other", false, "")
+	set.BoolVar(&job.Unsaved, "erase", false, "")
 	if err := set.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -95,6 +97,9 @@ func command(args []string) error {
 		}
 	}
 	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
+	if job.Unsaved {
+		known, need = args[0] == "convert", 2
+	}
 	if !known || set.NArg() != need {
 		set.Usage()
 		return fmt.Errorf("don't know what to do")
@@ -228,7 +233,12 @@ func command(args []string) error {
 	if job.Target == "stock" {
 		fmt.Fprintln(os.Stderr, noStockSum)
 	}
-	job.Card, job.Image, job.Backup = set.Arg(0), set.Arg(1), filepath.Clean(set.Arg(2))
+	job.Card, job.Image = set.Arg(0), set.Arg(1)
+	if job.Answers.Fresh = job.Unsaved; job.Unsaved {
+		job.Backup = filepath.Join(os.TempDir(), "none") // only its folder is used, to unpack
+	} else {
+		job.Backup = filepath.Clean(set.Arg(2))
+	}
 	if args[0] == "preview" {
 		p, err := job.preview()
 		if err != nil {

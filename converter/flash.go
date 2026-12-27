@@ -10,19 +10,6 @@ import (
 	"path/filepath"
 )
 
-// A complete backup covers even unallocated sectors. Keep the original
-// BIRDBAK1 format so older readers can restore these backups as well.
-func (b *Backup) complete() bool {
-	var off int64
-	for _, r := range b.rows {
-		if r.off != off {
-			return false
-		}
-		off += int64(r.length)
-	}
-	return off == b.Size && off >= sector
-}
-
 // A retry can reuse only this card's backup. Once marked, only the named
 // backup can stand in for the card.
 func snapshot(card Card, name string, say func(string) Progress) (*Backup, error) {
@@ -37,11 +24,11 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 		if err != nil {
 			return nil, err
 		}
-		need := card.Size()
+		need := total(c.Used)
 		if free := freeSpace(filepath.Dir(name)); free >= 0 && free < need+need/100+64*mib {
 			return nil, fmt.Errorf("the backup needs up to %s, and there is room for %s. Nothing was changed", human(need), human(free))
 		}
-		if err = makeBackup(card, []Span{{0, need}}, Header{System: detect(c), Size: need}, name, say("backup")); err != nil {
+		if err = makeBackup(card, c.Used, Header{System: detect(c), Size: card.Size()}, name, say("backup")); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
@@ -54,8 +41,6 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	switch {
 	case b.Size != card.Size() || half && id != b.ID:
 		err = errOtherBackup
-	case !b.complete() && !half:
-		err = errors.New("this backup does not cover the whole card. Choose a new backup file")
 	case !half && !created:
 		err = b.verify(card, say("compare"))
 	}
@@ -69,25 +54,50 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	return b, nil
 }
 
-// Only the first sector makes the image visible. Clear any previous contents
-// outside the release too, including an old GPT at the end of a larger card.
+// writeImage puts a published image on a card. Only the first sector makes it
+// visible. What lies behind it stays, as with every other program that writes
+// images, except where an old file system or partition table could be taken for
+// a new one: the start of all the image leaves out, and the very end.
 func writeImage(card Card, base *baseImage, id string, say func(string) Progress) error {
 	first, err := readAt(base.f, 0, sector)
 	if err != nil {
 		return err
 	}
+	parts, err := partitions(base.f, card.Size())
+	if err != nil {
+		return err
+	}
+	blank, end := []Span{{base.size, mib}, {card.Size() - mib, mib}}, base.size
+	for _, p := range parts {
+		if p.span.end() > base.size {
+			blank = append(blank, Span{max(p.span.Off, base.size), 4 * mib})
+		}
+		end = max(end, p.span.end())
+	}
+	blank = append(blank, Span{end, 8 * mib}) // where a first start makes its own
+	for i := range blank {
+		s := &blank[i]
+		s.Off = max(s.Off, base.size)
+		s.Len = min(s.Len, card.Size()-s.Off)
+	}
+	blank = merge(blank)
 	if err = say("write")(0, 1); err != nil {
 		return err
 	}
 	if err = mark(card, id); err != nil {
 		return err
 	}
-	w := &writer{card: card, at: sector, all: card.Size() - sector, progress: say("write"), buf: make([]byte, 0, piece)}
+	w := &writer{card: card, at: sector, all: base.size - sector + total(blank), progress: say("write"), buf: make([]byte, 0, piece)}
 	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
-	if _, err = io.CopyN(w, zeros{}, card.Size()-base.size); err != nil {
-		return err
+	for _, s := range blank {
+		if err = w.seek(s.Off); err != nil {
+			return err
+		}
+		if _, err = io.CopyN(w, zeros{}, s.Len); err != nil {
+			return err
+		}
 	}
 	if err = w.flush(); err != nil {
 		return err

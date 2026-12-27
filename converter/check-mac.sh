@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # The whole way on a Mac, on card images attached as drives. Never touches a
 # real card: the only drives it names are the ones it attached itself.
-#   check-mac.sh PROGRAM FOLDER     FOLDER holds birdos.img.gz and *.card.gz
+#   check-mac.sh PROGRAM FOLDER [IMAGE]     FOLDER holds birdos.img.gz and *.card.gz,
+#   IMAGE is PaperPlane's own published file, for the way there and back without a backup
 set -eu
-APP=$1 FROM=$2
+APP=$1 FROM=$2 PAPERPLANE=${3:-}
 export BIRD_TEST_IMAGES=1
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/bird-converter.XXXXXX")
 DISK=
@@ -48,4 +49,22 @@ for packed in "$FROM"/*.card.gz; do
 	rm -f "$WORK/b" "$WORK/b.txt" "$WORK/b.compare.txt" "$WORK/report" "$WORK/card.img"
 	say "ok - $name"
 done
+if [ -n "$PAPERPLANE" ]; then
+	say "== birdOS, PaperPlane, birdOS, nothing saved"
+	dd if=/dev/zero of="$WORK/card.img" bs=1048576 count=0 seek=4000 2>/dev/null
+	for step in birdos paperplane birdos; do
+		attach "$WORK/card.img" -nomount
+		CODE=$(code)
+		case $step in
+		birdos) "$APP" convert -erase "$CODE" "$FROM/birdos.img.gz" >/dev/null ;;
+		*) "$APP" convert -erase -to $step "$CODE" "$PAPERPLANE" >/dev/null ;;
+		esac
+		gone
+		attach "$WORK/card.img" -nomount
+		"$APP" look "$DISK" > "$WORK/look"
+		case $step in birdos) grep -q '^birdos' "$WORK/look" ;; *) grep -q SYSTEM-A "$WORK/look" ;; esac || fail "this is not $step"
+		release
+		say "ok - $step"
+	done
+fi
 say "ok - all"
