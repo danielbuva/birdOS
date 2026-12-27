@@ -99,3 +99,72 @@ func TestChangedLoader(t *testing.T) {
 		t.Fatal("a torn final sector was not recognized")
 	}
 }
+
+type oneReadFailure struct {
+	Card
+	seen bool
+}
+
+func (c *oneReadFailure) ReadAt(b []byte, off int64) (int, error) {
+	if off == 0 && !c.seen {
+		c.seen = true
+		return 0, io.ErrUnexpectedEOF
+	}
+	return c.Card.ReadAt(b, off)
+}
+
+func TestUnreadableMark(t *testing.T) {
+	useTempRecords(t)
+	old := sourceFixture(t, "knulli")
+	r, _ := published("knulli")
+	image, _ := standIn(t, r, fakeImage("knulli"))
+	card := fatFixture(t, sampleTree(t, exampleFiles("muos")), 64*mib)
+	id := newID()
+	must(t, mark(card, id))
+	blocked := &cutCard{Card: card}
+	fail := func() Card { return &oneReadFailure{Card: blocked} }
+	j := Job{Image: image, Card: card.Name(), Target: r.Target, Answers: Answers{Fresh: true}, Unsaved: true}
+	if _, err := j.runOn(fail(), quiet); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal("erase", err)
+	}
+	j.Unsaved = false
+	j.Backup = filepath.Join(t.TempDir(), "new.birdbackup")
+	if _, err := j.runOn(fail(), quiet); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal("install", err)
+	}
+	if err := goBackOn(fail(), old, "", loseAny, quiet); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal("restore", err)
+	}
+	if _, err := carryJob(t, card, old, "muos").runOn(fail(), quiet); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal("transfer", err)
+	}
+	if blocked.made != 0 {
+		t.Fatal("ignored failed recovery read")
+	}
+	if got, half := whose(card, card.Size()); got != id || !half {
+		t.Fatal("lost mark", got)
+	}
+	if err := goBackOn(blocked, old, "", loseAny, quiet); !errors.Is(err, errOtherBackup) {
+		t.Fatal(err)
+	}
+	_, err := card.WriteAt([]byte(unfinished+newID()), sector/2)
+	must(t, err)
+	if _, err := study(card); err == nil {
+		t.Fatal("accepted inconsistent recovery IDs")
+	}
+}
+
+func TestUnfinishedSnapshot(t *testing.T) {
+	useTempRecords(t)
+	card := fatFixture(t, sampleTree(t, exampleFiles("stock")), 64*mib)
+	head, err := readAt(card, 0, sector)
+	must(t, err)
+	must(t, mark(card, unsaved))
+	file := filepath.Join(t.TempDir(), "unfinished.birdbackup")
+	must(t, makeBackup(card, []Span{{0, card.Size()}}, Header{Size: card.Size()}, file, quiet("backup")))
+	must(t, finish(card, head))
+	blocked := &cutCard{Card: card}
+	if err := goBackOn(blocked, file, "", loseAny, quiet); err == nil || blocked.made != 0 {
+		t.Fatal("restored a snapshot of an incomplete installation", err)
+	}
+}

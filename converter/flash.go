@@ -14,7 +14,11 @@ import (
 // A retry can reuse only this card's backup. Once marked, only the named
 // backup can stand in for the card.
 func snapshot(card Card, name string, say func(string) Progress) (*Backup, error) {
-	id, half := whose(card, card.Size())
+	id, err := recoveryMark(card)
+	if err != nil {
+		return nil, err
+	}
+	half := id != "" && id != unsaved
 	created := false
 	if _, err := os.Lstat(name); os.IsNotExist(err) {
 		created = true

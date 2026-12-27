@@ -243,7 +243,11 @@ func (j Job) carryOn(card Card, say func(string) Progress) (*Plan, error) {
 	if old != nil {
 		defer old.Close()
 	}
-	id, half := whose(card, card.Size())
+	id, err := recoveryMark(card)
+	if err != nil {
+		return nil, err
+	}
+	half := id != "" && id != unsaved
 	if half {
 		if err = j.checkTransfer(id, old); err != nil {
 			return nil, err

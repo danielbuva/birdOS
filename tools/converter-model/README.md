@@ -23,6 +23,8 @@ The person can explicitly give up recovery with the fresh-install erase checkbox
 says there is no backup. A retry must start over. Seven negative tests each remove one
 rule and require Blood to find a counterexample.
 
+The Go writer stops on an unreadable first sector, conflicting recovery IDs or a backup of an unfinished card. The model treats a read failure as a stop.
+
 The model assumes successful syncs survive, sector writes are atomic and the person
 keeps the verified files and the installer's records. It checks reachability of a retry,
 not that power eventually stays on. The loader is only a hint. After it changes the

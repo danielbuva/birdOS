@@ -394,10 +394,31 @@ const unfinished = "birdOS converter: unfinished, backup "
 // unsaved stands where a backup's ID would, on a card that was not saved first.
 const unsaved = "none"
 
+// Read both copies before treating the card as whole. A transient read
+// error must never allow a different backup, target or erase operation.
+func recoveryMark(card io.ReaderAt) (string, error) {
+	b, err := readAt(card, 0, sector)
+	if err != nil {
+		return "", cardError{"read", 0, err}
+	}
+	var id string
+	for _, part := range [][]byte{b[:sector/2], b[sector/2:]} {
+		if !bytes.HasPrefix(part, []byte(unfinished)) {
+			continue
+		}
+		found := cString(part[len(unfinished):])
+		if found != unsaved && !backupID.MatchString(found) || id != "" && found != id {
+			return "", errors.New("the recovery mark is damaged. Cannot tell which backup this card needs")
+		}
+		id = found
+	}
+	return id, nil
+}
+
 // cutShort tells a half written card that has no backup: only a new start helps.
 func cutShort(card io.ReaderAt) bool {
-	b, err := readAt(card, 0, sector)
-	return err == nil && (cString(b) == unfinished+unsaved || cString(b[sector/2:]) == unfinished+unsaved)
+	id, err := recoveryMark(card)
+	return err == nil && id == unsaved
 }
 
 // mark replaces the partition table while the card is half written. So no
@@ -425,34 +446,14 @@ func mark(card Card, id string) error {
 	return nil
 }
 
-// whose tells which backup a card belongs to: "" when none.
+// Read-only hints for history and device labels may be unavailable.
+// Decisions to write must use study or recoveryMark and handle errors.
 func whose(card io.ReaderAt, size int64) (id string, half bool) {
-	if b, err := readAt(card, 0, sector); err == nil {
-		for _, part := range [][]byte{b, b[sector/2:]} {
-			if strings.HasPrefix(string(part), unfinished) {
-				id = cString(part[len(unfinished):])
-				if id == unsaved {
-					return "", false
-				}
-				return id, true
-			}
-		}
-	}
-	c, err := look(card, size)
+	s, err := inspect(card, size)
 	if err != nil {
 		return "", false
 	}
-	for _, v := range c.Volumes {
-		for i := range v.Files {
-			if f := &v.Files[i]; f.Path == notePath {
-				var n Note
-				if b, err := f.read(card, mib); err == nil && json.Unmarshal(b, &n) == nil {
-					return n.Backup, false
-				}
-			}
-		}
-	}
-	return "", false
+	return s.id, s.half
 }
 
 // finish writes the first sector, which makes the card whole.
@@ -658,19 +659,41 @@ type studied struct {
 	c    *Contents
 	id   string // the backup it belongs to
 	half bool
+	cut  bool // interrupted after explicitly skipping the backup
 }
 
 func study(card Card) (*studied, error) {
-	if _, err := readAt(card, 0, sector); err != nil {
-		return nil, cardError{"read", 0, err}
+	return inspect(card, card.Size())
+}
+
+func inspect(card io.ReaderAt, size int64) (*studied, error) {
+	mark, err := recoveryMark(card)
+	if err != nil {
+		return nil, err
 	}
-	s := &studied{}
-	if s.id, s.half = whose(card, card.Size()); s.half {
+	if mark != "" && mark != unsaved {
+		return &studied{id: mark, half: true}, nil
+	}
+	c, err := look(card, size)
+	if err != nil {
+		return nil, err
+	}
+	s := &studied{c: c, cut: mark == unsaved}
+	if s.cut {
 		return s, nil
 	}
-	var err error
-	s.c, err = look(card, card.Size())
-	return s, err
+	for _, v := range c.Volumes {
+		for i := range v.Files {
+			if f := &v.Files[i]; f.Path == notePath {
+				var n Note
+				if b, err := f.read(card, mib); err == nil && json.Unmarshal(b, &n) == nil {
+					s.id = n.Backup
+					return s, nil
+				}
+			}
+		}
+	}
+	return s, nil
 }
 
 // previewOn works without a birdOS image too: then nothing is known about room
@@ -757,7 +780,9 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 	}
 	defer base.Close()
 	if !j.foreign() || j.Target == "paperplane" && !j.Answers.Fresh {
-		if _, half := whose(card, card.Size()); !half {
+		if id, err := recoveryMark(card); err != nil {
+			return nil, err
+		} else if id == "" || id == unsaved {
 			c, err := look(card, card.Size())
 			if err != nil {
 				return nil, err
@@ -803,7 +828,12 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 	if target == "" {
 		target = "birdos"
 	}
-	if _, half := whose(card, card.Size()); half {
+	if id, err := recoveryMark(card); err != nil {
+		return nil, err
+	} else if id != "" && id != unsaved {
+		if id != b.ID {
+			return nil, errOtherBackup
+		}
 		r := recorded(b.ID)
 		if r.Returning || r.SourceID != "" || r.Target != "" && r.Target != target {
 			return nil, errors.New("finish the interrupted operation or put its backup back first")
@@ -835,7 +865,9 @@ func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
 	if err := apart(j.Card, j.Backup, j.Image); err != nil {
 		return nil, err
 	}
-	if _, half := whose(card, card.Size()); half {
+	if id, err := recoveryMark(card); err != nil {
+		return nil, err
+	} else if id != "" && id != unsaved {
 		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
 	}
 	base, err := j.openBase(card.Size())
@@ -957,7 +989,11 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 		return err
 	}
 	defer b.Close()
-	id, half := whose(card, card.Size())
+	s, err := study(card)
+	if err != nil {
+		return err
+	}
+	id, half := s.id, s.half
 	switch {
 	case half && id != b.ID:
 		return errOtherBackup
@@ -970,6 +1006,13 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 	}
 	if err := b.verify(nil, say("verify")); err != nil {
 		return err
+	}
+	// A snapshot taken after an interrupted, unsaved install can hold
+	// useful bytes, but publishing its mark would never finish a restore.
+	if id, err := recoveryMark(b); err != nil {
+		return err
+	} else if id != "" {
+		return errors.New("this backup holds an unfinished card. Choose a whole backup or start the installation again")
 	}
 	if keep != "" && !half {
 		if err := saveNow(card, keep, say); err != nil {

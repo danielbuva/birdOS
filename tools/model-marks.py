@@ -64,7 +64,7 @@ MODELS = {
             menu_dim_allowed dim_menu menu_dim_poll_timeout service_menu_dim note_menu_input"""),
     },
     "tools/converter-model": {
-        "converter/convert.go": ("g", "whose cutShort mark finish writeBird putBack runOn runUnsaved goBackOn saveNow"),
+        "converter/convert.go": ("g", "recoveryMark inspect whose cutShort mark finish writeBird putBack runOn runUnsaved goBackOn saveNow"),
         "converter/backup.go": ("g", "makeBackup verify"),
         "converter/flash.go": ("g", "snapshot writeImage"),
         "converter/carry.go": ("g", "carryOn checkTransfer restoreData"),

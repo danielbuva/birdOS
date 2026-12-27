@@ -161,24 +161,26 @@ func command(args []string) error {
 			return err
 		}
 		defer card.Close()
-		c, err := look(card, card.Size())
+		s, err := study(card)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%s, %s, %s in use\n", detect(c), human(c.Size), human(total(c.Used)))
-		if c.Table != "" {
-			fmt.Println(c.Table)
+		if c := s.c; c != nil {
+			fmt.Printf("%s, %s, %s in use\n", detect(c), human(c.Size), human(total(c.Used)))
+			if c.Table != "" {
+				fmt.Println(c.Table)
+			}
+			for _, v := range c.Volumes {
+				fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
+			}
 		}
-		for _, v := range c.Volumes {
-			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
-		}
-		if id, half := whose(card, card.Size()); half {
+		if id := s.id; s.half {
 			r := recorded(id)
 			fmt.Printf("Half converted. The backup is %s %s\n", id, r.Path)
 			if !r.Returning && r.SourceID != "" {
 				fmt.Printf("Bring files from %s %s to %s again, or put the backup back.\n", r.SourceID, r.Source, r.Target)
 			}
-		} else if cutShort(card) {
+		} else if s.cut {
 			fmt.Println("The write was interrupted without a backup. Start over to finish.")
 		} else if id == "" {
 			matches := suggestions(card)

@@ -151,7 +151,7 @@ func (s *server) open(name string) (any, error) {
 		return nil, err
 	}
 	_, real := card.(*deviceCard)
-	out := &Seen{Card: name, Copy: !real, Size: card.Size(), Half: seen.half, Cut: cutShort(card), Birds: seen.id != ""}
+	out := &Seen{Card: name, Copy: !real, Size: card.Size(), Half: seen.half, Cut: seen.cut, Birds: seen.id != ""}
 	if d, ok := card.(*deviceCard); ok {
 		if name, err = d.code(); err != nil {
 			card.Close()
