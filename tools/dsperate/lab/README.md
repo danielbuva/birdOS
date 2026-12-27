@@ -360,6 +360,24 @@ The difference between block and single-line counts is the number
 of eligible rows that follow an exceptional row in the same polygon
 visit. A build without a given shortcut reports zero for that path.
 
+## Check polygon order
+
+[order_cases](order_cases.cpp) compares every pointer in a sorted list
+with a stable partition and comparison sort. It includes 63, 64 and
+65 polygons, half-opaque lists around 128, a full bank of 2,048, ties,
+manual translucent order and nonstandard restored keys. It checks
+all four banks. Sorting tied polygons in a different order can change
+the picture even when the keys are correct.
+
+```sh
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/order_cases"
+```
+
+Expect 1,792 lists and 827,392 matching pointers. Set
+`DS_LAB_ORDER_FAULT=1` to swap two equal-key entries in the first
+list of 64. The test must report a difference at position 0 and exit
+2. Exit 3 means it missed the fault.
+
 ## Check every field of a line
 
 The standalone [fixed_cases](fixed_cases.cpp) test compares two edge
