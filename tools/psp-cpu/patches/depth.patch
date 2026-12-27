@@ -1,0 +1,43 @@
+--- a/GPU/Common/DepthRaster.cpp
++++ b/GPU/Common/DepthRaster.cpp
+@@ -213,4 +213,14 @@
+ 		Vec4S32 oneStepX01 = Vec4S32::Splat(stepX01[t]);
+ 		Vec4S32 oneStepY01 = Vec4S32::Splat(stepY01[t]);
++#if PPSSPP_ARCH(ARM64_NEON)
++		// Eight steps cannot wrap from negative to positive and back for
++		// the 16-bit slopes above. Fall back if a caller exceeds that range.
++		int prefixEnd = minXT - 1;
++		if (maxXT - minXT >= 8 * stepXSize) {
++			auto fits = [](int a) { return (u32)a + 32768 <= 65535; };
++			if (fits(A12[t]) && fits(A20[t]) && fits(A01[t]))
++				prefixEnd = maxXT - 8 * stepXSize;
++		}
++#endif
+ 		// Rasterize. The triangle is convex, so once a row has been entered and left, the rest of it is outside.
+ 		for (int y = minYT; y <= maxYT; y += stepYSize, w0_row += oneStepY12, w1_row += oneStepY20, w2_row += oneStepY01, zrow += zdeltaY) {
+@@ -223,6 +233,24 @@
+ 			uint16_t *rowPtr = depthBuf + stride * y;
+ 
++			int x = minXT;
++#if PPSSPP_ARCH(ARM64_NEON)
++			// Skip leading groups only. Each lane must be outside the
++			// same linear edge at both ends of its entire interval.
++			for (; x <= prefixEnd; x += 8 * stepXSize) {
++				Vec4S32 e0 = w0 + oneStepX12.Shl<3>();
++				Vec4S32 e1 = w1 + oneStepX20.Shl<3>();
++				Vec4S32 e2 = w2 + oneStepX01.Shl<3>();
++				if (AnyZeroSignBit((w0 & e0) | (w1 & e1) | (w2 & e2)))
++					break;
++				w0 = e0;
++				w1 = e1;
++				w2 = e2;
++				// Preserve rounding after each addition, even on empty pixels.
++				for (int i = 0; i < 8; ++i)
++					zs += zdeltaX;
++			}
++#endif
+ 			bool rowEntered = false;
+-			for (int x = minXT; x <= maxXT; x += stepXSize, w0 += oneStepX12, w1 += oneStepX20, w2 += oneStepX01, zs += zdeltaX) {
++			for (; x <= maxXT; x += stepXSize, w0 += oneStepX12, w1 += oneStepX20, w2 += oneStepX01, zs += zdeltaX) {
+ 				// If p is on or inside all edges for any pixels,
+ 				// render those pixels.

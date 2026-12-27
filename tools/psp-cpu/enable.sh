@@ -18,7 +18,7 @@ for option in "$@"; do
         --callouts|--work) extras+=("$lab/profile/${option#--}.patch") ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
-        --normals|--bounds) changes+=("$lab/patches/${option#--}.patch") ;;
+        --normals|--bounds|--depth) changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac
 done

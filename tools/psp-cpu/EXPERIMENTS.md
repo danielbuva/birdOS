@@ -90,3 +90,10 @@ before reduction (SHA-256
 `c41371f2d8b40e42a2411a00cb4982269f8e3f5de59bdf6711c4b71c23c64051`).
 The host timing got worse. Check load stalls and cycles per scanned
 vertex on the board.
+
+## Separate depth thread
+
+[`--depth`](DEPTH.md) tries skipping empty prefixes only on the existing
+compatibility path. It preserves the sequence of depth additions. See the
+six isolated comparisons for both regressions and savings. Any benefit
+would primarily affect power and contention with other threads.
