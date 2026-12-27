@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""From a film reading and the kit's output to a results file that the graphs take."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+BENCH = Path("tools/bench").resolve()
+
+
+class Results(unittest.TestCase):
+    def test_from_measurements_to_graphs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            spans = [{"metric": name, "status": "ok", "ms": ms, "uncertainty_ms": 8.3}
+                     for name, ms in (("start_light", 500), ("start_first_picture", 900),
+                                      ("start", 1500), ("start_usable", 1600))]
+            spans.append({"metric": "game_first", "status": "review", "reason": "two clicks"})
+            (tmp / "take1.json").write_text(json.dumps({"film": "IMG_1.MOV", "measures": spans}))
+            (tmp / "mem.txt").write_text("total_kb 1000000\nin_use_kb 102400\n")
+            (tmp / "cpu.txt").write_text(
+                "seconds 60.00\ncpu_khz_mean 1416000\nall_busy_ms 9000\n-- process: ms mcycles pid name\n"
+                "7200 10195 12 retroarch\n60 84 13 pipewire\n-- threads of 12: ms\n7000 9912 12 retroarch\n")
+            out = tmp / "results/one.json"
+
+            def add(*args):
+                subprocess.run([sys.executable, "-B", BENCH / "results.py", out, *args], check=True,
+                               capture_output=True)
+            add("--system", "One", "--version", "1", "--unit", "C")
+            for _ in range(2):  # the same film again adds nothing
+                add("--film", tmp / "take1.json")
+            add("--mem", tmp / "mem.txt", "--cpu", tmp / "cpu.txt", "--process", "retroarch",
+                "--pictures", "60", "--console", "GB", "--game", "2048", "--emulator", "x 1")
+            add("--row", "start.stage.linux=900", "--method", "dmesg")
+            rows = {r["metric"]: r for r in json.loads(out.read_text())["rows"]}
+            self.assertEqual(len(json.loads(out.read_text())["rows"]), 8)
+            self.assertEqual(rows["mem_in_use"]["value"], 100.0)
+            self.assertEqual(rows["emu_cpu_ms_per_picture"]["value"], 2.0)
+            self.assertEqual(rows["emu_cpu_ms_per_picture"]["console"], "GB")
+            self.assertNotIn("console", rows["start"])
+            joined = tmp / "bench.json"
+            chart = [sys.executable, "-B", BENCH / "chart.py"]
+            subprocess.run([*chart, "--join", joined, out], check=True, capture_output=True)
+            subprocess.run([*chart, joined, "-o", tmp / "graphs"], check=True, capture_output=True)
+            svg = (tmp / "graphs/start-light.svg").read_text()
+            self.assertIn("One", svg)
+            # No logo seen: no logo part, and no part called unsplit for want of it.
+            self.assertNotIn("To logo", svg)
+
+
+if __name__ == "__main__":
+    unittest.main()

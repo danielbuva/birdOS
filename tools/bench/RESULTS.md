@@ -40,6 +40,9 @@ A measure that wasn't taken has no row. Never write 0 or a guess for it.
 - Per console and emulator: `emu_cpu_ms_per_picture`, `sound_cpu_ms_per_s`, `display_cpu_ms_per_s`,
   `emu_speed` (%), `emu_pictures` (/s), `emu_mem`, `cpu_khz_mean`.
 
+[results.py](results.py) makes a system's file and adds to it: film readings (`film.py read -o`), `kit.sh mem`
+and `kit.sh cpu` outputs, and single numbers from logs.
+
 ## The graphs: every system in one file
 
 ```sh
@@ -52,7 +55,7 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
 
 | Picture | Measures |
 | --- | --- |
-| `start` | `hold`, `start_light`, `start_first_picture`, `start`, `start_usable`: one bar cut at each mark |
+| `start` | `hold`, `start_light`, `start_first_picture`, `start_logo` (only where there is one), `start`, `start_usable`: one bar cut at each mark |
 | `boot` | `start.stage.*`: loader (all before Linux), Linux, menu. The loader is cut into its steps where a system has them |
 | `games` | `game_first`, `game_again`, `back`, `press`, for each console and game |
 | `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |

@@ -286,7 +286,7 @@ class Graphs(unittest.TestCase):
         self.assertIn("A 2", self.words("memory", data))
 
     def test_join_and_draw(self):
-        real = bench(B=start(100, 300, 900, 2000, 2500) + [row("start_logo", 950)])["systems"][0]
+        real = bench(B=start(100, 300, 900, 2000, 2500) + [row("start_chime", 950)])["systems"][0]
         (self.root / "b.json").write_text(json.dumps(real))
         joined, out = self.root / "all.json", self.root / "out"
         chart.main(["--join", str(joined), str(BENCH / "results-example.json"), str(self.root / "b.json")])
@@ -296,7 +296,7 @@ class Graphs(unittest.TestCase):
         said = io.StringIO()
         with contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
             chart.main([str(joined), "-o", str(out)])
-        self.assertIn("not on any graph: start_logo (B)", said.getvalue())
+        self.assertIn("not on any graph: start_chime (B)", said.getvalue())
         self.assertEqual(len(list(out.glob("*.svg"))), 2 * len(chart.SETS))
         chart.main(["--join", str(joined), str(self.root / "b.json")])
         self.assertIs(json.loads(joined.read_text())["sample"], False)

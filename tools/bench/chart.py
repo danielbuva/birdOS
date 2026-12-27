@@ -193,11 +193,11 @@ RIGHT = WIDTH - PAD
 TALLEST = 2480  # about one phone screen at full width
 THEMES = {
     "light": {"back": "#ffffff", "text": "#191919", "dim": "#5f5f5f", "line": "#c2c2c2",
-              "gray": "#8a8a8a", "stages": ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"),
+              "gray": "#8a8a8a", "stages": ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#8b5cf6"),
               "steps": ("#84b9f3", "#519ced", "#257de0", "#1b64be", "#0e3d7e"),
               "sample": "#b3261e", "on_sample": "#ffffff"},
     "dark": {"back": "#191919", "text": "#efefef", "dim": "#a8a8a8", "line": "#5a5a5a",
-             "gray": "#858585", "stages": ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"),
+             "gray": "#858585", "stages": ("#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9b6ef3"),
              "steps": ("#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"),
              "sample": "#ffb4ab", "on_sample": "#191919"},
 }
@@ -207,6 +207,7 @@ STAGES = (
     ("hold", "Button held"),
     ("start_light", "To power light"),
     ("start_first_picture", "To first picture"),
+    ("start_logo", "To logo"),
     ("start", "To full menu"),
     ("start_usable", "To menu reacting"),
 )
@@ -444,6 +445,10 @@ class Page:
 
 # ---- The start ----
 
+# Not every system shows one: without the mark nothing is missing.
+OPTIONAL = {"start_logo"}
+
+
 def start_of(system):
     """[(stage, from, to)], the last mark reached, and whether that is a menu that reacts."""
     marks = {name: median(cells(system, name).get(None)) for name, _ in STAGES}
@@ -454,6 +459,8 @@ def start_of(system):
     for index, (name, _) in enumerate(STAGES):
         at = marks[name]
         if at is None:
+            if name in OPTIONAL:
+                before += before == index - 1
             continue
         if at < last:
             raise SystemExit(f"{system['name']}: {name} is at {at:g} ms, before the mark at {last:g} ms")
