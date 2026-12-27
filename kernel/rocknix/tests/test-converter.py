@@ -36,7 +36,7 @@ def skip(why):
 
 if not importlib.util.find_spec("FATtools"):
     skip("FATtools missing")
-for tool in ("go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk", "node"):
+for tool in ("mksquashfs", "go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk", "node"):
     if not shutil.which(tool):
         skip(f"{tool} missing")
 
@@ -44,6 +44,7 @@ from FATtools import Volume  # noqa: E402
 import card_parts  # noqa: E402
 import image  # noqa: E402
 from image import assemble_files, empty_data  # noqa: E402
+import packed  # noqa: E402
 from layout import Partition, geometry  # noqa: E402
 sys.path.insert(0, str(ROOT/"converter"))
 from names import load  # noqa: E402
@@ -347,10 +348,11 @@ def birdos(work, card, extra=None):
 
 
 def bird_image(work):
-    (work/"boot/bird-releases/v1/bird").mkdir(parents=True)
+    (work/"boot/bird-releases/v1").mkdir(parents=True)
     for name in ("mount-storage.sh", "SYSTEM"):
         (work/"boot"/name).touch()
-    shutil.copy(ROOT/"kernel/rocknix/stock-root/run-content.sh", work/"boot/bird-releases/v1/bird/run-content.sh")
+    # The small files in one, as every build since 19.
+    run("mksquashfs", ROOT/"kernel/rocknix/stock-root", work/"boot/bird-releases/v1/bird.sqfs", *packed.FLAGS)
     (work/"boot/bird-grow").write_text("x")
     (work/"uboot.bin").write_bytes(b"not a loader\n"*100)
     data = empty_data(work, "A")
