@@ -98,7 +98,7 @@ b5e5965fd8bf8ce8  tools/system/bird-save.h:bird_save_chunk
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
 2c11d5d85c606658  tools/system/ext4-late-super.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
-d8641fff4ebc81a1  tools/system/bird-run.h:recover
+990f01430320a810  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running
 674357fbccd9ec5b  kernel/rocknix/stock-root/supervisor.sh:card_work
 f1c6de30955f7462  kernel/rocknix/stock-root/supervisor.sh:claim_settled

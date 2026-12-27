@@ -12,6 +12,7 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
 [window.blood](window.blood): [the video window](#the-video-window) over a game, whose player may crash and whose lid may close.
+[ready.blood](ready.blood): [the in-game menu that is drawn before the release](#the-menu-that-is-drawn-before-the-release).
 [behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. On for PSP games from build 24, off for ports and RetroArch.
 
 ## Result, 2026-12-24 (host, on no handheld)
@@ -92,6 +93,22 @@ the old code, except the last, which only the model shows. It is in no build yet
 | With many of them, a button counted as held for good and the game never got the buttons back | The same, less often |
 | An in-game menu that could not open left the video standing still | Rare |
 | Closed and opened again while the first still saved its place: a video that nobody could see or close | A second or less |
+
+## The menu that is drawn before the release
+
+RetroArch draws the in-game menu while Menu is still down, and a thread shows it when Menu is let go ([GAME_MENU](../../docs/GAME_MENU.md#ready-before-the-release)).
+Three presses in a row, with the menu's program slow, gone by itself or its picture refused, in every order (5,835 states). No fault: the menu is on the panel and has the buttons only
+after a tap or Menu + Y, every tap opens it, and nothing stays behind. Each rule left out is found:
+
+| Rule | Without it |
+| --- | --- |
+| Another button, or too long a hold, says "no" | The prepared menu stays in memory |
+| The thread waits for the release and for the drawing | A menu nobody asked for, or an empty one |
+| The main loop ends the thread before it opens the menu | Both show it at once |
+| It passes the release on if the thread didn't hear of it | A menu that takes no button |
+| It drops what was prepared when it doesn't open the menu | The same as the first |
+
+Only read: a button program that starts again between press and release leaves the prepared menu, unseen, until the next press of Menu.
 
 ## Assumed or left out
 
