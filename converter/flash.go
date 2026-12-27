@@ -54,53 +54,80 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	return b, nil
 }
 
-// writeImage puts a published image on a card. Only the first sector makes it
-// visible. What lies behind it stays, as with every other program that writes
-// images, except where an old file system or partition table could be taken for
-// a new one: the start of all the image leaves out, and the very end.
-func writeImage(card Card, base *baseImage, id string, say func(string) Progress) error {
+// Outside the image only clear headers that can be mistaken for a live
+// filesystem or partition table. Never touch the publisher's own GPT, even
+// on a larger card. An unstarted image can still need a card-size backup.
+func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
+	var spans []Span
+	clear := func(off, n int64) {
+		start, end := max(base.size, off), min(size, off+n)
+		if start < end {
+			spans = append(spans, Span{start, end - start})
+		}
+	}
+	// Usual alternate GPT (128 entries and its header), including the case
+	// where the previous primary is unreadable.
+	clear(size-33*sector, 33*sector)
+	if h, err := readAt(old, sector, sector); err == nil && string(h[:8]) == "EFI PART" {
+		// A smaller image may have left another alternate inside this card.
+		if last := le.Uint64(h[32:]); last > 0 && last < uint64(size/sector) {
+			count, each := le.Uint32(h[80:]), le.Uint32(h[84:])
+			if count <= 1024 && each <= 4096 {
+				n := (int64(count)*int64(each)+sector-1)/sector + 1
+				clear((int64(last)+1-n)*sector, n*sector)
+			}
+		}
+	}
+	// Boot sectors and their copies (FAT32 and exFAT), ext superblocks
+	// and the Btrfs signature. Include starts omitted from short images.
+	for _, r := range []io.ReaderAt{old, base.f} {
+		parts, err := partitions(r, size)
+		if err != nil {
+			continue
+		}
+		for _, p := range parts {
+			clear(p.span.Off, min(p.span.Len, 24*sector))
+			if p.span.Len >= 68*1024 {
+				clear(p.span.Off+64*1024, 4096)
+			}
+		}
+	}
+	if base.release.Target == "paperplane" {
+		clear(paperGames*sector, 24*sector)
+	}
+	return merge(spans)
+}
+
+const paperGames = 4751360
+
+// Only the first sector makes the image visible.
+func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func(string) Progress) error {
+	spans := staleHeaders(old, base, card.Size())
 	first, err := readAt(base.f, 0, sector)
 	if err != nil {
 		return err
 	}
-	parts, err := partitions(base.f, card.Size())
-	if err != nil {
-		return err
-	}
-	blank, end := []Span{{base.size, mib}, {card.Size() - mib, mib}}, base.size
-	for _, p := range parts {
-		if p.span.end() > base.size {
-			blank = append(blank, Span{max(p.span.Off, base.size), 4 * mib})
-		}
-		end = max(end, p.span.end())
-	}
-	blank = append(blank, Span{end, 8 * mib}) // where a first start makes its own
-	for i := range blank {
-		s := &blank[i]
-		s.Off = max(s.Off, base.size)
-		s.Len = min(s.Len, card.Size()-s.Off)
-	}
-	blank = merge(blank)
 	if err = say("write")(0, 1); err != nil {
 		return err
 	}
 	if err = mark(card, id); err != nil {
 		return err
 	}
-	w := &writer{card: card, at: sector, all: base.size - sector + total(blank), progress: say("write"), buf: make([]byte, 0, piece)}
+	w := &writer{card: card, at: sector, all: base.size - sector + total(spans), progress: say("write"), buf: make([]byte, 0, piece)}
 	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
-	for _, s := range blank {
-		if err = w.seek(s.Off); err != nil {
-			return err
-		}
+	if err = w.flush(); err != nil {
+		return err
+	}
+	for _, s := range spans {
+		w.at = s.Off
 		if _, err = io.CopyN(w, zeros{}, s.Len); err != nil {
 			return err
 		}
-	}
-	if err = w.flush(); err != nil {
-		return err
+		if err = w.flush(); err != nil {
+			return err
+		}
 	}
 	if err = w.check(say("check")); err != nil {
 		return err

@@ -616,6 +616,9 @@ type studied struct {
 }
 
 func study(card Card) (*studied, error) {
+	if _, err := readAt(card, 0, sector); err != nil {
+		return nil, cardError{"read", 0, err}
+	}
 	s := &studied{}
 	if s.id, s.half = whose(card, card.Size()); s.half {
 		return s, nil
@@ -747,7 +750,7 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 		return nil, err
 	}
 	if j.foreign() {
-		err = writeImage(card, base, b.ID, say)
+		err = writeImage(card, base, b, b.ID, say)
 	} else {
 		err = writeBird(card, base, v, b.ID, say)
 	}
@@ -779,7 +782,7 @@ func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
 		return nil, err
 	}
 	if j.foreign() {
-		return plan, writeImage(card, base, unsaved, say)
+		return plan, writeImage(card, base, card, unsaved, say)
 	}
 	if err := fits(base, plan, card.Size()); err != nil {
 		return nil, err
