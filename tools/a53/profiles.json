@@ -272,6 +272,12 @@
     "scope": "Historical C/C 480 MHz, RAM, selection only. Superseded on independent roots by bird-standby. Retain the older root fallback.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider"
   },
+  "dsperate-drawing-state-arrays": {
+    "sha256": "680ad44cd8658318379345247cc6909ded6d44139af9d65d15ce2b41d5083cfc",
+    "recipe": "THROUGH=state-arrays tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software drawing control only. QEMU 10.1 cycle estimates, no device timing. The lab profile stays with this build.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#with-a-compiler-profile"
+  },
   "ppsspp-native": {
     "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
     "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",

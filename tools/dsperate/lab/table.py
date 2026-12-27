@@ -35,6 +35,10 @@ def workload(suite):
     elif suite == "texture":
         for fmt in (5, 3, 4, 2):
             for shape in ("short", "long"):
+                if fmt == 5:
+                    # Charged once for a cold map. Keep decode and any
+                    # auxiliary representation out of the steady mean.
+                    yield None, f"{shape} {fmt}", (1,)
                 yield None, f"{shape} {fmt}", (2, 3, 4)
     elif suite in ("mixed", "submit"):
         for shape in ("short", "long"):
@@ -134,6 +138,7 @@ def main():
         first = training
         print(version, flush=True)
         for label, binary in (("plain", plain), ("PGO", trained)):
+            print(label, "sha256", hashlib.sha256(binary.read_bytes()).hexdigest())
             size = subprocess.check_output([args.size, binary], text=True).splitlines()[-1].split()
             print(label, "text data bss", *size[:3])
             totals = {}

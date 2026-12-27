@@ -217,7 +217,15 @@ for mode in plain pgo; do
         done
     done
 done
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" texture "$out/tex-base" "$out/tex"
 ```
+
+For format 5 the table prices picture 1 on its own as well as the
+mean of pictures 2–4. The first price includes decoding the blocks,
+building any extra texture representation and using it to draw a picture.
+The other price measures reuse. A texture that changes on every picture
+pays the first cost each time. In both cases the processor cache model
+starts cold at the measurement marker.
 
 ## Compare
 
