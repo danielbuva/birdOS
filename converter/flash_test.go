@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -39,6 +40,13 @@ func standIn(t *testing.T, r release, raw []byte) (string, []byte) {
 	var w io.WriteCloser
 	var err error
 	switch {
+	case strings.HasSuffix(r.File, ".img.zip"):
+		z := zip.NewWriter(&buf)
+		g, e := z.Create("baseos.img")
+		must(t, e)
+		_, e = g.Write(raw)
+		must(t, e)
+		must(t, z.Close())
 	case strings.HasSuffix(r.File, ".xz"):
 		w, err = xz.NewWriter(&buf)
 	case strings.HasSuffix(r.File, ".gz"):
@@ -70,6 +78,19 @@ func standIn(t *testing.T, r release, raw []byte) (string, []byte) {
 func fakeImage(target string) []byte {
 	raw := make([]byte, 3*mib)
 	mbrEntry(raw, 1, 0xc, 2048, 2048)
+	if target == "baseos" {
+		mbrEntry(raw, 1, 0xee, 1, len(raw)/sector-1)
+		h := raw[sector:]
+		copy(h, "EFI PART")
+		le.PutUint64(h[72:], 2)
+		le.PutUint32(h[80:], 1)
+		le.PutUint32(h[84:], 128)
+		entry := raw[2*sector:]
+		entry[0] = 1
+		le.PutUint64(entry[32:], 2048)
+		le.PutUint64(entry[40:], 4095)
+		copy(raw[len(raw)-sector:], "EFI PART")
+	}
 	if target == "paperplane" { // both system partitions reach past EOF
 		mbrEntry(raw, 2, 0x83, 4096, 3072)
 		mbrEntry(raw, 4, 0x83, 7168, 512)

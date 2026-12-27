@@ -33,6 +33,8 @@ Use `-to rocknix-ddr3` for [ROCKNIX H700 DDR3](https://github.com/ROCKNIX/distri
 
 Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR4. Both variants need the [RG34XX SP device tree](https://rocknix.org/configure/h700-installation/) copied to `dtb.img` on ROCKNIX before the first start.
 
+Use `-to baseos` for [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2). Use the SP `.img.zip` and `get -to nextui FOLDER` for the separate [NextUI 6.15.0 package](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). [First start expands BASEOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide). Follow the instructions to add NextUI afterwards.
+
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.

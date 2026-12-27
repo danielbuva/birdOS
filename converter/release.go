@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -46,6 +47,33 @@ var releases = []release{
 	{"rocknix-ddr4", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
 		"ROCKNIX-H700.aarch64-20261201-DDR4.img.gz", "c6b340df5ccfaf9ca3f9c822ed73c984a743d8f37b4266694ccebd43e8a89f91", 1277660992, 0,
 		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+	{"baseos", "https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2",
+		"baseos-rg34xxsp-1.7.2.img.zip", "04ed28a5f021481e5a496cf564c49dc9862ce01be745009b198a3a09f48bb3eb", 101262945, 4000000000,
+		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Copy the contents of NextUI base to BASEOS, keeping MinUI.zip zipped. Start it again."},
+}
+
+var nextUI = release{"nextui", "https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0",
+	"NextUI-20261013-0-base.zip", "d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e", 130448580, 0,
+	"Copy the contents to BASEOS after first start. Leave MinUI.zip zipped."}
+
+func imageInZip(f *os.File, size int64) (io.ReadCloser, error) {
+	z, err := zip.NewReader(f, size)
+	if err != nil {
+		return nil, err
+	}
+	var image *zip.File
+	for _, entry := range z.File {
+		if entry.Mode().IsRegular() && strings.HasSuffix(strings.ToLower(entry.Name), ".img") {
+			if image != nil {
+				return nil, errors.New("the archive has more than one card image")
+			}
+			image = entry
+		}
+	}
+	if image == nil {
+		return nil, errors.New("this ZIP has no card image")
+	}
+	return image.Open()
 }
 
 func published(target string) (release, error) {
@@ -173,6 +201,13 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	}
 	var in io.Reader = src
 	switch {
+	case strings.HasSuffix(r.File, ".img.zip"):
+		var z io.ReadCloser
+		z, err = imageInZip(src, r.Bytes)
+		if err == nil {
+			defer z.Close()
+			in = z
+		}
 	case strings.HasSuffix(r.File, ".xz"):
 		in, err = xz.NewReader(src)
 	case strings.HasSuffix(r.File, ".gz"):
