@@ -21,6 +21,7 @@ from flow import PATHS, WORDS, read as read_flow, summary as flow_summary
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
+from streams import HEADER as STREAM_HEADER, compare as compare_streams, read as read_streams
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -35,6 +36,35 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_streams(self):
+        vertex = STREAM_HEADER.pack(0x8892, 0, 0, 0, 4) + b"abcd"
+        mapped = STREAM_HEADER.pack(0x8892, 0, 0, 1, 4) + b"abcd"
+        indices = STREAM_HEADER.pack(0x8893, 0, 0, 0, 6) + b"123456"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "uploads"
+
+            def read(payload):
+                path.write_bytes(payload)
+                return read_streams(path)
+
+            ref = read(vertex + indices)
+            match = compare_streams(ref, read(indices + mapped))
+            self.assertEqual(match["vertex"][0]["bytes"], 4)
+            self.assertEqual(match["vertex"][0]["mapped"], 1)
+            self.assertEqual(match["index"][0]["bytes"], 6)
+            for bad in (indices, vertex[:-1], b"x", vertex + indices[:-1],
+                        STREAM_HEADER.pack(0x8892, 0, 2, 1, 4) + b"abcd",
+                        STREAM_HEADER.pack(0x8892, 0, 0, 2, 4) + b"abcd",
+                        STREAM_HEADER.pack(0x8892, 0, 0, 1, 0),
+                        STREAM_HEADER.pack(0x8891, 0, 0, 0, 4) + b"abcd"):
+                with self.assertRaises(ValueError):
+                    read(bad)
+            for bad in (vertex, vertex + indices + vertex, mapped[:-1] + b"e" + indices,
+                        vertex + indices[:-1] + b"7", STREAM_HEADER.pack(0x8892, 1, 0, 1, 4) + b"abcd" + indices,
+                        STREAM_HEADER.pack(0x8892, 0, 1, 1, 4) + b"abcd" + indices):
+                with self.assertRaises(ValueError):
+                    compare_streams(ref, read(bad))
+
     def test_flow(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "flow.csv"

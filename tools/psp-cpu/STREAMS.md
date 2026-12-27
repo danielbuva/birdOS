@@ -72,3 +72,32 @@ Three host runs without the counting plugin gave emulation CPU
 mean / slowest of 77.56 / 79.12 ms on picture 1 and 50.31 / 145.63 ms
 on 2–16 (#12). These times include QEMU overhead. All emulation
 totals exclude the softpipe thread.
+
+## Check the GL contents before drawing
+
+Add `--probe --streams` to both GLES builds, keeping `--egl
+--vertices --layout` identical. Use a separate run for counts and
+timings. Reading the buffers back can stall the renderer. Here
+`upref-gl` is a checked control from `run.py` using the same ELF
+and configuration as above.
+
+```sh
+python3 -B "$lab/streams.py" --loads uploaddemo --only upload \
+  --control upref-gl --out stream-check \
+  --binaries stream-off/PPSSPPHeadless stream-on/PPSSPPHeadless
+```
+
+The probe saves lengths at flush, then reads the GL buffers after
+upload and unmap, before the corresponding draws. It restores the
+previous binding. Vertex and index buffers are independent. The check
+compares the order, in-flight slot, sync boundary and every used byte
+within each stream. Unused capacity is excluded. The control and
+repeat each produced 17 vertex buffers (25,520,508 bytes) and 16
+index buffers (819,168 bytes). Coverage went from no buffer readback
+to all 26,339,676 bytes per run. A one-bit change in each stream
+separately failed at the affected buffer. The script also repeats
+the normal ten-field check without the extra GL reads. It writes the
+sizes, hashes and binary identities to `stream-check/streams.json`.
+
+Use these checks only with a GLES 3 context. They are separate from
+the birdOS build and from its `SkipGPUReadbackMode=1` setting.

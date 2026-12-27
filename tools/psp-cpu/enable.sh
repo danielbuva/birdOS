@@ -3,7 +3,7 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes] [--traffic]] [--egl] [--vertices] [--layout] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes] [--traffic] [--streams]] [--egl] [--vertices] [--layout] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
@@ -17,7 +17,7 @@ changes=()
 for option in "$@"; do
     case "$option" in
         --probe) patches+=("$lab/profile/probe.patch"); probe=1 ;;
-        --callouts|--work|--bytes) extras+=("$lab/profile/${option#--}.patch") ;;
+        --callouts|--work|--bytes|--streams) extras+=("$lab/profile/${option#--}.patch") ;;
         --traffic) extras+=("$lab/profile/traffic.patch"); traffic=1 ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
