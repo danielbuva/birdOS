@@ -4,7 +4,7 @@ Measured on two RG34XX-SP handhelds on 2026-12-27, 30 s each at 1416 MHz, about 
 a thread's time. The program is PPSSPP 2.0.2 with birdOS's repairs, OpenGL. One run each, so differences of a few
 points mean nothing. A warning covered the top of the picture for about half of each run, so the drawing thread's shares are a little too high.
 Function names come from the program's symbols. The looks came at a rate the kernel adjusts by itself. That is fine for
-threads that work all the time, and wrong for ones that wake briefly, so the sound server's threads are left out here.
+threads that work all the time, and wrong for ones that wake briefly, so PPSSPP's own sound threads are left out here.
 
 Scenes: **1** a fight with several enemies, **2** a race that stays below full speed when every picture is drawn, **3** a race at full speed.
 
