@@ -385,7 +385,9 @@ def main():
     module = Path(os.environ.get("BIRDJUMP_KO", HERE / "birdjump.ko")).read_bytes()
     payload = args.payload.read_bytes()
     if args.installed:
-        if LBA in payload or b"bird-boot 1\0" not in payload:
+        # In two parts the name is in START, which lies beside the card's kernel: package.py's join.
+        # own_build still wants that name from every start.
+        if LBA in payload or (b"bird-boot 1\0" in payload) == (b"bird.start=1" in payload):
             raise SystemExit("not the bird-boot of a loader file")
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
