@@ -1289,6 +1289,8 @@ static void child(struct game *g, int gate)
         *more++ = SDL_OWN_SEARCH;
     for (int i = 1; !g->app && i < 7; i++)
         *more++ = extra[i];
+    if (g->app == PSP) /* its own SDL (sdl3-pipewire.patch); SDL3 asks this name before SDL_AUDIODRIVER */
+        *more++ = "SDL_AUDIO_DRIVER=pipewire,pulseaudio";
     /* start_saves() will finish what it leaves in its claim. */
     if ((!g->app || g->app == PSP) && native)
         *more++ = *g->song ? song : "BIRD_SAVE_WRITER=1"; /* a song leaves nothing */
