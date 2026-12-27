@@ -88,6 +88,33 @@ those warnings against `build/drawing.map`.
 Keep `use.log`, the profile directory and `training.out` with each
 measurement. Do not ship this lab profile.
 
+The table reader also compares three separately linked drivers. It
+checks the profile directory in CMake, compiler fingerprint, counts
+and training output before pricing each pair. Every timed picture
+must match across versions and compiler modes.
+
+* `mixed` measures pictures 2–9 of each held-out scene. Link
+  `varied_cost` in the plain build and after training in the PGO build.
+  Only the emulator code in that driver has a profile.
+* `texture` compares pictures 2–4 of each size and format. Set
+  `TRAIN_TEXELS=1` for both builds of every version.
+* `submit` compares the caller's work to start three workers on
+  pictures 2–4. Set `TRAIN_POOL=1` for both builds of every version.
+  The workers run, and the output check waits for them outside the
+  measured interval. Their own cycles are absent from this table.
+
+For example, to check how the two calibrated shapes transfer to the
+mixed scenes, keep the same builds and link one additional driver.
+
+```sh
+for version in state-arrays edge-cache; do
+    for mode in plain pgo; do
+        ninja -C "$out/$version-$mode/build" varied_cost
+    done
+done
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" mixed "$out/state-arrays" "$out/edge-cache"
+```
+
 To check the same compiled core after training, build the test drivers
 after `profile.sh` finishes. They do not contribute any counts. An
 untrained test translation unit can produce a missing-profile warning.

@@ -11,6 +11,11 @@ import subprocess
 import count
 
 
+# Separate links keep the holdout executable out of training. The two
+# optional training drivers have their own maps and missing-count gates.
+DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch"}
+
+
 def workload(suite):
     if suite == "raster":
         for bins, pictures in ((None, (2, 3, 4)), ("fwd", (2, 3, 4)), ("each", (2,))):
@@ -27,17 +32,27 @@ def workload(suite):
     elif suite == "display":
         for width in ("", "8", "16", "32"):
             yield None, width, (64,)
+    elif suite == "texture":
+        for fmt in (5, 3, 4, 2):
+            for shape in ("short", "long"):
+                yield None, f"{shape} {fmt}", (2, 3, 4)
+    elif suite in ("mixed", "submit"):
+        for shape in ("short", "long"):
+            yield None, shape, range(2, 10 if suite == "mixed" else 5)
 
 
-def check(path, trained):
+def check(path, trained, driver="drawing"):
     build = path / "build"
     mode = "use" if trained else "OFF"
     flags = (build / "build.ninja").read_text()
-    if (f"DSPERATE_PGO:STRING={mode}" not in (build / "CMakeCache.txt").read_text().splitlines()
+    config = (build / "CMakeCache.txt").read_text().splitlines()
+    if (f"DSPERATE_PGO:STRING={mode}" not in config
             or ("-fprofile-use=" in flags) != trained or "-flto" not in flags):
         raise SystemExit(f"{build} needs LTO and DSPERATE_PGO={mode}")
     if trained:
         profile = path / "profile"
+        if f"DSPERATE_PGO_DIR:PATH={profile.resolve()}" not in config:
+            raise SystemExit(f"{build} uses another build's profile")
         fingerprint, *entries = (profile / "MANIFEST").read_text().splitlines()
         if fingerprint != "fingerprint " + (build / "pgo-fingerprint").read_text().strip() or not entries:
             raise SystemExit(f"invalid compiler fingerprint or empty profile in {path}")
@@ -45,8 +60,10 @@ def check(path, trained):
             digest, file = entry.split(maxsplit=1)
             if hashlib.sha256((profile / file).read_bytes()).hexdigest() != digest:
                 raise SystemExit(f"changed training data in {path} for {file}")
-    return build / "tests" / "drawing"
-
+        if driver in ("dispatch", "texture_cost") and not any(
+                e.endswith(driver + ".cpp.gcda") for e in entries):
+            raise SystemExit(f"{driver} was not trained in {profile}")
+    return build / "tests" / driver
 
 
 def census(qemu, binary, case, expected):
@@ -87,7 +104,7 @@ def main():
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--size", default="aarch64-linux-gnu-size")
     p.add_argument("--fit", action="store_true", help="fit one cost per polygon line and per dot to the two whole rasters")
-    p.add_argument("suite", choices=["raster", "geometry", "layers", "display"])
+    p.add_argument("suite", choices=["raster", "geometry", "layers", "display", *DRIVERS])
     p.add_argument("versions", nargs="+", help="paths without the -plain or -pgo suffix")
     args = p.parse_args()
     if args.fit and args.suite != "raster":
@@ -98,10 +115,11 @@ def main():
     expected = {}
     first = None
     profiles = set()
+    driver = DRIVERS.get(args.suite, "drawing")
     for version in args.versions:
         dest = Path(version + "-pgo")
-        trained = check(dest, True)
-        plain = check(Path(version + "-plain"), False)
+        trained = check(dest, True, driver)
+        plain = check(Path(version + "-plain"), False, driver)
         if (dest / "profile").resolve() in profiles:
             raise SystemExit(f"reused profile directory in {dest}")
         profiles.add((dest / "profile").resolve())
@@ -118,8 +136,10 @@ def main():
                 args.bins = bins
                 costs = []
                 for n in pictures:
-                    cmd = [args.suite, str(n)] + ([case] if case else [])
+                    cmd = ([args.suite] if driver == "drawing" else []) + [str(n), *case.split()]
                     result, output = count.measure(args, binary, cmd)
+                    if driver != "drawing" and len(output.splitlines()) != n:
+                        raise SystemExit(f"{binary} did not render all {n} pictures")
                     # Bin order and compiler options must not affect a picture.
                     if expected.setdefault(tuple(cmd), output) != output:
                         raise SystemExit(f"output differs in {version} {label} {bins} {cmd}")
