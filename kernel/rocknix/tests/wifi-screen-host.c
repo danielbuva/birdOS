@@ -69,6 +69,8 @@ static const char *scan_answer;
 static int scan_status;
 static int join_status;
 static int join_count;
+static int stop_during_join; /* the next press lands while the join runs */
+static int stop_count;
 static int scan_count;
 static const char *saved_answer = "";
 static int forget_count;
@@ -80,6 +82,7 @@ static int want_count;
 static char stdin_seen[256];
 static int stdin_length;
 static char argv_seen[8][80];
+static char joined[8][80]; /* the arguments of the last join or switch */
 static const char *answer;
 static int answer_left;
 static int exit_status;
@@ -221,6 +224,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
+    if (number == 35) return 0;
     if (number == 215 || number == 57 || number == 134 || number == 24) return 0;
     if (number == 198) {
         if (!radio_present) return -97;
@@ -253,6 +257,17 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 63 && a0 == FD_EVENTS) {
         int n = radio_begin((u8 *)a1, 28, 0, NL80211_NEW_SCAN_RESULTS);
         return n;
+    }
+    if (number == 73 && a1 == 2 && ((struct bird_pollfd *)a0)[1].fd == FD_OUT_READ) {
+        /* The join runs: the pad and its answer. */
+        struct bird_pollfd *poll = (struct bird_pollfd *)a0;
+        if (stop_during_join && press_next < press_count) {
+            stop_during_join--;
+            poll[0].revents = POLLIN;
+        } else {
+            poll[1].revents = POLLIN;
+        }
+        return 1;
     }
     if (number == 73 && a1 == 2) {
         struct bird_pollfd *poll = (struct bird_pollfd *)a0;
@@ -301,6 +316,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         for (index = 0; index < 7 && wifi_argv[index]; index++)
             snprintf(argv_seen[index], sizeof(argv_seen[index]), "%s", wifi_argv[index]);
         argv_seen[index][0] = '\0';
+        if (!strcmp(wifi_argv[2], "wifi-stop-join")) {
+            stop_count++;
+            return PID;
+        }
         if (!strcmp(wifi_argv[2], "wifi-start")) {
             start_count++;
             start_picked = argv_seen[3][0] && !strcmp(argv_seen[3], "picked");
@@ -326,6 +345,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             exit_status = 0;
         } else {
             join_count++;
+            memcpy(joined, argv_seen, sizeof(joined));
             snprintf(last_action, sizeof(last_action), "%s", wifi_argv[2]);
             answer = join_status == 0 ? "connected\n" : "";
             exit_status = join_status;
@@ -374,6 +394,7 @@ static void script(const u16 *codes, int count) {
     press_next = 0;
     scan_count = 0;
     join_count = 0;
+    stop_during_join = stop_count = 0;
     stdin_length = 0;
     stdin_seen[0] = '\0';
     memset(press_after, 0, sizeof(press_after));
@@ -473,7 +494,7 @@ int main(void) {
             BIRD_BUTTON_B,                                      /* delete one */
             BIRD_BUTTON_A, BIRD_BUTTON_A,                       /* && */
             BTN_START,                                          /* join */
-            BIRD_BUTTON_A,                                      /* done */
+            BIRD_BUTTON_B,                                      /* leave the list */
         };
         scan_answer = three_networks;
         scan_status = 0;
@@ -481,12 +502,12 @@ int main(void) {
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         wifi_application(envp);
         ok &= check(scan_count == 1 && join_count == 1, "one scan and one join");
-        ok &= check(!strcmp(argv_seen[0], "bash") && !strcmp(argv_seen[1], WIFI_HELPER) &&
-                        !strcmp(argv_seen[2], "wifi-join") && !strcmp(argv_seen[3], "486F6D65") &&
-                        !strcmp(argv_seen[4], "psk") && argv_seen[5][0] == '\0',
+        ok &= check(!strcmp(joined[0], "bash") && !strcmp(joined[1], WIFI_HELPER) &&
+                        !strcmp(joined[2], "wifi-join") && !strcmp(joined[3], "486F6D65") &&
+                        !strcmp(joined[4], "psk") && joined[5][0] == '\0',
                     "join arguments are the name in hex and the kind");
         ok &= check(!strcmp(stdin_seen, "aA1 &&&&&\n"), "password on stdin");
-        ok &= check(press_next == press_count, "every press used, then exit on A");
+        ok &= check(press_next == press_count, "every press used, then exit on B");
         ok &= check(wifi_envp == envp, "the helper gets this process's environment");
     }
 
@@ -500,7 +521,6 @@ int main(void) {
             BTN_START,
             BIRD_BUTTON_A,                                      /* try again */
             BIRD_BUTTON_A, BTN_START,                           /* 9 chars */
-            BIRD_BUTTON_B,                                      /* back to list */
             BIRD_BUTTON_B,                                      /* leave */
         };
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
@@ -509,6 +529,21 @@ int main(void) {
         ok &= check(join_count == 2 && !strcmp(stdin_seen, "111111111\n"),
                     "second try keeps the first eight characters");
         ok &= check(press_next == press_count, "B leaves from the list");
+    }
+
+    /* B while it connects stops the join, on the page; the next B leaves. */
+    {
+        static const u16 codes[] = {
+            BTN_DPAD_DOWN, BTN_DPAD_DOWN, BIRD_BUTTON_A,        /* the open one */
+            BIRD_BUTTON_B,                                      /* stop */
+            BIRD_BUTTON_B,                                      /* leave */
+        };
+        script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
+        stop_during_join = 1;
+        join_status = 1;
+        wifi_application(envp);
+        ok &= check(join_count == 1 && stop_count == 1, "B stops the join, once");
+        ok &= check(press_next == press_count, "still on the page after stopping");
     }
 
     /* Open networks join without a keyboard; enterprise ones do nothing. */
@@ -521,7 +556,7 @@ int main(void) {
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 0;
         wifi_application(envp);
-        ok &= check(join_count == 1 && !strcmp(argv_seen[4], "open") && stdin_length == 0,
+        ok &= check(join_count == 1 && !strcmp(joined[4], "open") && stdin_length == 0,
                     "open join sends no password");
     }
 
@@ -568,7 +603,7 @@ int main(void) {
         join_status = 0;
         wifi_application(envp);
         ok &= check(scan_count == 0 && join_count == 1, "no helper scan when the kernel answers");
-        ok &= check(!strcmp(argv_seen[3], "5765616B"), "the highlight stayed on the first network");
+        ok &= check(!strcmp(joined[3], "5765616B"), "the highlight stayed on the first network");
         ok &= check(!strcmp(stdin_seen, "11111111\n"), "password typed for it");
         ok &= check(start_count == 1 && start_waited == 1, "services started once and waited for");
         ok &= check(start_picked, "a pick keeps the saved network from connecting first");
@@ -667,17 +702,17 @@ int main(void) {
     {
         static const u16 codes[] = {
             BIRD_BUTTON_A, BIRD_BUTTON_B,              /* connected: told, back */
-            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, /* saved: joins, done */
+            BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B, /* saved: joins, leave */
         };
         scan_answer = "1\t80\tpsk\t486F6D65\n0\t50\tpsk\t43616665\n";
         saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
         join_status = 0;
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         wifi_application(envp);
-        ok &= check(join_count == 1 && !strcmp(argv_seen[2], "wifi-connect") &&
-                        !strcmp(argv_seen[3], "43616665") && stdin_length == 0,
+        ok &= check(join_count == 1 && !strcmp(joined[2], "wifi-connect") &&
+                        !strcmp(joined[3], "43616665") && stdin_length == 0,
                     "a saved network connects without its password");
-        ok &= check(press_next == press_count, "told, back, joined, done");
+        ok &= check(press_next == press_count, "told, back, joined, left");
     }
 
     /* The page's rows, in a phone's order: the switch, the current network,
@@ -764,12 +799,12 @@ int main(void) {
                         join_count == 0 && press_next == press_count,
                     "a known network is forgotten while off");
         saved_answer = "0\t0\tpsk\t43616665\n";
-        static const u16 join[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A};
+        static const u16 join[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B};
         script(join, 3);
         join_status = 0;
         wifi_application(envp);
         ok &= check(join_count == 2 && !strcmp(last_action, "wifi-connect") &&
-                        !strcmp(argv_seen[3], "43616665") && press_next == press_count,
+                        !strcmp(joined[3], "43616665") && press_next == press_count,
                     "picked while off: on, then joined");
         saved_answer = "";
         marked_off = 0;
@@ -785,13 +820,13 @@ int main(void) {
             BIRD_BUTTON_A, BTN_START,                           /* too short */
             BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
             BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
-            BTN_START, BIRD_BUTTON_A,
+            BTN_START, BIRD_BUTTON_B,
         };
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 0;
         wifi_application(envp);
-        ok &= check(join_count == 1 && !strcmp(argv_seen[3], "3132") && !strcmp(argv_seen[4], "psk") &&
-                        !strcmp(argv_seen[5], "hidden") && !argv_seen[6][0], "joined by its name, marked hidden");
+        ok &= check(join_count == 1 && !strcmp(joined[3], "3132") && !strcmp(joined[4], "psk") &&
+                        !strcmp(joined[5], "hidden") && !joined[6][0], "joined by its name, marked hidden");
         ok &= check(!strcmp(stdin_seen, "11111111\n"), "its password on stdin");
     }
 
@@ -800,16 +835,16 @@ int main(void) {
     {
         static const u16 codes[] = {
             BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START, BTN_START,
-            BIRD_BUTTON_A, BIRD_BUTTON_B, BIRD_BUTTON_B,
+            BIRD_BUTTON_B,
         };
         scan_answer = "";
         saved_answer = "";
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 1;
         wifi_application(envp);
-        ok &= check(join_count == 1 && !strcmp(argv_seen[4], "open") && !strcmp(argv_seen[5], "hidden") &&
+        ok &= check(join_count == 1 && !strcmp(joined[4], "open") && !strcmp(joined[5], "hidden") &&
                         stdin_length == 0, "no password means open");
-        ok &= check(press_next == press_count, "back, then out");
+        ok &= check(press_next == press_count, "failed on its line, then out");
     }
 
     /* The list scrolls past the panel and wraps. */

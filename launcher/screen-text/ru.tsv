@@ -780,14 +780,10 @@ WI-FI DIDN'T START	WI-FI НЕ ЗАПУСТИЛСЯ
 COULDN'T LOOK FOR NETWORKS	НЕ УДАЛОСЬ ИСКАТЬ СЕТИ
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	ПОДРОБНОСТИ В BIRD/LOG/NETWORK-LATEST.LOG
 Y TRY AGAIN   B BACK	Y ЕЩЕ РАЗ   B НАЗАД
-CONNECTING TO	ПОДКЛЮЧАЕМСЯ К
-THIS CAN TAKE UP TO 30 SECONDS	ЭТО ЗАЙМЕТ ДО 30 СЕКУНД
 CONNECTED TO	ПОДКЛЮЧЕНО К
 A DONE	A ГОТОВО
 CLOSE THIS SCREEN AND OPEN IT AGAIN	ЗАКРОЙТЕ ЭТОТ ЭКРАН И ОТКРОЙТЕ СНОВА
-CAN'T FIND	НЕ ВИДНО:
 MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	ПОДОЙДИТЕ К РОУТЕРУ И ПОВТОРИТЕ
-COULDN'T CONNECT TO	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ К
 CHECK THE NAME AND THE PASSWORD	ПРОВЕРЬТЕ ИМЯ И ПАРОЛЬ
 THE NETWORK REJECTED THE CONNECTION	СЕТЬ НЕ ПУСТИЛА КОНСОЛЬ
 CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	ПРОВЕРЬТЕ ПАРОЛЬ ИЛИ ПОДОЙДИТЕ БЛИЖЕ
@@ -1094,7 +1090,6 @@ SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
 SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
 SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
 IF THE PASSWORD CHANGED, ENTER THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
-A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
 TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
 START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
@@ -1174,3 +1169,6 @@ PUT A CONTROLLER IN PAIRING MODE	ВКЛЮЧИТЕ СОПРЯЖЕНИЕ НА ГЕ
 A PAIR	A СОПРЯЧЬ
 PAIRING. B CANCELS	СОПРЯЖЕНИЕ. B ОТМЕНА
 A CONNECT   X FORGET   B BACK	A ВОЙТИ   X ЗАБЫТЬ   B НАЗАД
+STOPPING...	ОСТАНОВКА...
+A TRY AGAIN   X FORGET   B BACK	A ЕЩЁ РАЗ   X ЗАБЫТЬ   B НАЗАД
+A TYPE PASSWORD   X FORGET   B BACK	A ПАРОЛЬ   X ЗАБЫТЬ   B НАЗАД
