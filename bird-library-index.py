@@ -477,8 +477,14 @@ class SecondCard:
         return same
 
     def unchanged(self, paths: "Paths") -> bool:
-        if not self.same_id or self.names() != self.old:
+        now = self.scanner.new
+        if not self.same_id or not isinstance(self.old, dict) or len(now) != len(self.old):
             return False
+        # The first folder to supply a second-card name wins. Comparing
+        # dictionaries alone would miss a change in that order.
+        for (key, entry), (before, names) in zip(now.items(), self.old.items()):
+            if key != before or entry[1:] != names:
+                return False
         if self.compared:
             roots = {(root, directory, label): top for root, directory, label, top, _ in self.found}
             for i, (key, pair) in enumerate(self.compared.items()):

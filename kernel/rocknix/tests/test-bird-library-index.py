@@ -552,6 +552,26 @@ class IndexerTests(unittest.TestCase):
         run_index(second, str(self.card))
         self.assertEqual(self.said(), "empty")
 
+    def test_second_card_rechecks_which_folder_supplies_a_copy(self) -> None:
+        other = self.card.parent / "other"
+        touch(other / "ROMS/md/Item.md")
+        touch(other / "megadrive/Item.md")
+        run_index(self.second_card(other), str(self.card))
+        self.assertIn(b"MD/.sd2/md/Item.md", self.catalog.read_bytes())
+        # Both labels and both lists of names stay the same. The folder
+        # checked first changes when the two folders trade places.
+        (other / "ROMS/md").rename(other / "md")
+        (other / "megadrive").rename(other / "ROMS/megadrive")
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        warm = self.catalog.read_bytes()
+        self.assertIn(b"MD/.sd2/megadrive/Item.md", warm)
+        self.assertNotIn(b"MD/.sd2/md/Item.md", warm)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("built twice")):
+            run_index(*args)
+        run_index("--force", *args)
+        self.assertEqual(self.catalog.read_bytes(), warm)
+
     def test_second_card_writes_the_status_only_when_needed(self) -> None:
         touch(self.card / "ROMS/GBA/First.gba")
         other = self.card.parent / "other"

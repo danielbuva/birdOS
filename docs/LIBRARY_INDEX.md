@@ -88,6 +88,10 @@ A track path that goes up a folder
 with `..` is checked again each time. Shortening the path could hide a
 missing folder.
 
+If two folders on the second card have the same game, the first folder
+checked supplies the menu entry. The indexer compares their order as
+well as their contents before reusing that choice.
+
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.
 
