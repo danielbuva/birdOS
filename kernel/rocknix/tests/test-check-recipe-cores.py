@@ -209,7 +209,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
     (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
     (recipe / "parallel-area.patch").write_text(diff("area.txt", "", "applied\n"))
-    (recipe / "parallel-translate.patch").write_text(diff("translate.txt", "", "quicker\n"))
+    for name in ("translate", "corner"):
+        (recipe / f"parallel-{name}.patch").write_text(diff(f"{name}.txt", "", "quicker\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -316,9 +317,9 @@ with tempfile.TemporaryDirectory() as tmp:
     # Off: the repairs written after build 20, Boss's lists read by GLideN64, the picture in a position, and the
     # translator's shorter ways, and the quicker translator.
     later = ("second", "area", "sky", "mask", "nearer", "left", "boss")
-    assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined", "translate"))
+    assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined", "translate", "corner"))
     on = off
-    for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter", "n64_translate"):
+    for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter", "n64_translate", "n64_corner"):
         assert off.count(f"\n{switch}=0\n") == 1
         on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
     cores.write_text(on)
@@ -327,7 +328,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all((work / f"{name}.txt").read_text() == "applied\n" for name in later)
     assert (work / "page.txt").read_text() == "kept\n"
     assert all((work / f"{name}.txt").read_text() == "shorter\n" for name in ("interrupts", "joined"))
-    assert (work / "translate.txt").read_text() == "quicker\n"
+    assert all((work / f"{name}.txt").read_text() == "quicker\n" for name in ("translate", "corner"))
     assert (work / "notes.txt").read_text() == pixels
     cores.write_text(off)
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()

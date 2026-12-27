@@ -285,6 +285,7 @@ static const struct mp_glyph *mp_next_glyph(const struct mp_font *font, const ch
 static int mp_width(const struct mp_font *font, const char *text) {
     int width = 0;
     if (mp_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += mp_next_glyph(font, &text)->advance;
     return width;
 }
@@ -308,6 +309,7 @@ static int mp_text(const struct mp_font *font, int x, int y, const char *text,
         fb = screen;
         return x + mp_width(font, text);
     }
+    text = look_said(text);
     cut = mp_width(font, text) > limit;
     if (cut) end -= 2 * font->glyphs['.' - 32].advance;
     while (*text) {

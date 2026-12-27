@@ -174,10 +174,11 @@ static void pl_board(const struct pl_stand *s, const struct cv_cover *art, u32 r
     static const signed short shadow[8][2] = {{-40, 2}, {-22, -3}, {30, -3}, {58, 2},
                                               {52, 9},  {26, 12},  {-22, 12}, {-38, 8}};
     pl_shape(s, shadow, 8, PL_NIGHT, 60U);
-    /* The cover in the board's own measure: 84 by 92 at the most. */
+    /* The cover in the board's own measure: 84 by 82 at the most, clear of the
+     * words above. */
     int w = art && art->w ? art->w : 3, h = art && art->w ? art->h : 4;
     int bw = 84, bh = h * 84 / w;
-    if (bh > 92) bh = 92, bw = w * 92 / h;
+    if (bh > 82) bh = 82, bw = w * 82 / h;
     int low = -20, top = low - bh;
     pl_rect(s, -26, low, -18, 4, 0x8a5c3cU);
     pl_rect(s, 18, low, 26, 4, 0x6b4330U);

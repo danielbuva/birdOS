@@ -4,6 +4,7 @@
 #define LOOK_NAME "bowerbird"
 #define LOOK_CODE "bowerbird/bowerbird.h"
 #define LOOK_PICTURES 1
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the desktop holds your games */
 #define LOOK_MOVES 1
 #define LOOK_FILM_COST(wave) ((void)(wave), bw_redraw())
 /* The quick panel in the look's own drawing. */

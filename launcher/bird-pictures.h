@@ -268,30 +268,37 @@ static __attribute__((noinline, minsize)) void copy_fact(char *to, const char *f
     to[i] = 0;
 }
 
+/* One game's details as words, for a look that read them itself. 0: all empty. */
+static __attribute__((noinline, minsize)) int facts_words(const struct art_about *about,
+                                                          struct game_facts *facts) {
+    facts->year[0] = facts->maker[0] = facts->genre[0] = facts->players[0] = 0;
+    if (about->year) {
+        u32 left = about->year % 10000U;
+        for (u32 i = 4U; i--; left /= 10U) facts->year[i] = (char)('0' + left % 10U);
+        facts->year[4] = 0;
+    }
+    if (about->developer[0])
+        copy_fact(facts->maker, about->developer, sizeof(about->developer));
+    else
+        copy_fact(facts->maker, about->publisher, sizeof(about->publisher));
+    copy_fact(facts->genre, about->genre, sizeof(about->genre));
+    if (about->players) {
+        u32 length = append_number(facts->players, 0U, about->players);
+        const char *word = menu_word[about->players == 1U ? WORD_PLAYER : WORD_PLAYERS];
+        facts->players[length++] = ' ';
+        while (*word && length < sizeof(facts->players) - 1U) facts->players[length++] = *word++;
+        facts->players[length] = 0;
+    }
+    return facts->year[0] || facts->maker[0] || facts->genre[0] || facts->players[0];
+}
+
 /* 0: nothing is known about the chosen row, or it has not been read yet. */
 static __attribute__((noinline, minsize)) int look_facts(struct game_facts *facts) {
     facts->year[0] = facts->maker[0] = facts->genre[0] = facts->players[0] = 0;
     if (!view_takes_pictures() || !picture_has_about || picture_item != selected_game() ||
         picture_item >= ITEM_MEDIA)
         return 0;
-    if (picture_about.year) {
-        u32 left = picture_about.year % 10000U;
-        for (u32 i = 4U; i--; left /= 10U) facts->year[i] = (char)('0' + left % 10U);
-        facts->year[4] = 0;
-    }
-    if (picture_about.developer[0])
-        copy_fact(facts->maker, picture_about.developer, sizeof(picture_about.developer));
-    else
-        copy_fact(facts->maker, picture_about.publisher, sizeof(picture_about.publisher));
-    copy_fact(facts->genre, picture_about.genre, sizeof(picture_about.genre));
-    if (picture_about.players) {
-        u32 length = append_number(facts->players, 0U, picture_about.players);
-        const char *word = menu_word[picture_about.players == 1U ? WORD_PLAYER : WORD_PLAYERS];
-        facts->players[length++] = ' ';
-        while (*word && length < sizeof(facts->players) - 1U) facts->players[length++] = *word++;
-        facts->players[length] = 0;
-    }
-    return facts->year[0] || facts->maker[0] || facts->genre[0] || facts->players[0];
+    return facts_words(&picture_about, facts);
 }
 
 /* For a font or a style that has capitals only. */

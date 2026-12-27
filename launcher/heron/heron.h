@@ -114,7 +114,10 @@ static void he_plate(int cx, const char *title, int limit) {
     char name[96];
     u32 n = 0U;
     for (; title[n] && n + 1U < sizeof(name); n++)
-        name[n] = title[n] >= 'a' && title[n] <= 'z' ? (char)(title[n] - 32) : title[n];
+        name[n] = title[n] >= 'a' && title[n] <= 'z' ? (char)(title[n] - 32)
+                  /* the capital of a marked letter, in UTF-8 */
+                  : n && (u8)title[n - 1U] == 0xc3U && (u8)title[n] >= 0xa0U
+                      ? (char)((u8)title[n] - 32U) : title[n];
     name[n] = 0;
     int width = ink_width(&heron_text, name) + 28;
     u32 cut = cv_break(&heron_text, name, limit - 28);

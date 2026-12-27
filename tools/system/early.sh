@@ -138,8 +138,9 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
 # The reads of that check and of both mounts, asked for while /init still gets ready. A hint: /init
-# starts it when it is there, and nothing depends on it. Off until A has shown what it gives.
-early_ahead=0
+# starts it when it is there, and nothing depends on it. On A applications 50 ms sooner
+# and the menu no later (docs/APPS_READY_PATH.md, 12).
+early_ahead=1
 if [ "$early_ahead" = 1 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \

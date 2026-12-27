@@ -7,7 +7,8 @@
 #define LOOK_HOME_CAP 9U /* more are a page on */
 #define LOOK_OWNS_LEFT_RIGHT (view == VIEW_MENU && !menu_page)
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
-#define LOOK_PICTURES 1
+#define LOOK_PICTURES 2
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the front page is your games */
 #define LOOK_FILM_COST(wave) ((wave) ? (jy_at.way = 1, jy_fold(96)) : jy_compose(jy_back[0]))
 
 /* The panel on the Menu button, in this look's own character. */

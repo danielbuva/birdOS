@@ -3,6 +3,7 @@
 # tour on a computer, and what it draws piece by piece is the same, picture for
 # picture, as drawing everything anew (apps/jay/README.md).
 set -eu
+export BIRD_HOME_STYLE=everything # the tour walks the nine roots; the look itself opens on games
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 command -v clang >/dev/null && command -v ld.lld >/dev/null || { echo "SKIP: needs clang and lld"; exit 77; }
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ] ||

@@ -507,18 +507,36 @@ The same pauses picture by picture (the shorter of both rounds, the longest paus
 
 In all six games together 160 pictures of more than 40 ms became shorter by more than 4 ms, 5.3 s altogether, 19 became longer, 0.2 s. The speed between the pauses
 stays. What is left has other causes: RS shows one scene at a picture every 117 ms because it is that slow, and MT
-stands still four times for 300 to 450 ms when a match begins (not explained yet). The new one always ran after the old one,
+stands still four times when a match begins ([textures](#textures-larger-than-what-is-drawn)). The new one always ran after the old one,
 so a part of the difference could be the order. The memory of the six games says less: only WD leaves the same memory
 twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
 **Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
 
-## Quicker textures: no gain, dropped
+## Textures larger than what is drawn
 
-A small tile that repeats can be asked for as a texture of up to 1,024 dots a row, and each dot was looked up by itself. Copying the first repeat,
-and turning 16-bit textures for the driver eight dots at a time, gave the same textures (20,000 by dice, emulated), and nothing on B
-(December 26, build 23): MT three rounds of 5,400 pictures, 17.6 to 17.8 s beyond 25 ms a picture before, 17.7 to 17.8 with the first, 17.4 to 17.7 with both.
-Pictures over 60 ms 15 to 18 in every run, over 200 ms two in every run. Four other games once each: within 2 %. Textures are not what the
-remaining pauses are made of, so neither change is on main.
+MT stands still four times when a match begins. Picture by picture the cause is textures: 21 to 30 new ones in one picture, each of 1,024 by
+256 dots, 3.3 ms to decode and 3.2 ms in the driver (B, December 26, build 23). What the game draws are strips of 274 by 3 dots. It leaves each
+strip's far corner at the limit, 1023 and 255, and GLideN64 took it at its word.
+
+[parallel-corner.patch](../../system/parallel-corner.patch) (`n64_corner=0`, **off on main**) makes only the part that a rectangle reads: 512 by 8
+dots for such a strip. A side is only ever halved, so a coordinate divides to the same bits. Textures that texture memory could hold
+(8,192 dots) stay as they are, and so do those of triangles, which use a tile more than once.
+[check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backwards, with one and two textures. 300 pictures are the
+same to the last bit as with the corner just past the rectangle, and as today's core (emulated). A second rectangle and
+triangles then read more of the same tile. A build that leaves out the filter's next dot fails. **Owed:** the four pauses on B, then C's pictures.
+
+Two quicker ways to make the large ones came first. Copying the first repeat of a small tile that repeats gained nothing in MT and is not on main. Turning
+16-bit textures for the driver eight dots at a time (Mesa) did, only there:
+
+| MT, picture | Before | Repeats copied | Both |
+| --- | --- | --- | --- |
+| 3251 | 163 ms | 168 ms | 133 ms |
+| 3255 | 161 ms | 166 ms | 132 ms |
+| 3267 | 246 ms | 253 ms | 205 ms |
+| 3271 | 246 ms | 255 ms | 207 ms |
+
+Over 5,400 pictures all three lose the same time (17.4 to 17.8 s beyond 25 ms a picture), which hid the difference at first: pauses
+have to be compared picture by picture.
 
 ## Leaving in the middle of a picture
 
@@ -760,11 +778,11 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
 written after it has a switch each in
 [cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
-`n64_shorter` and `n64_translate`. One goes on per build, when C has played the games it changes beside the day's build
+`n64_shorter`, `n64_translate` and `n64_corner`. One goes on per build, when C has played the games it changes beside the day's build
 (which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
-[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 1,024 mixes apply, and with all off
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 2,048 mixes apply, and with all off
 the source is build 21's, byte for byte.
 
 ### A second picture with a byte for each point
