@@ -101,19 +101,19 @@ static void walls(void)
     at(base, 1000000);
     struct clock_data d = alarm_data(8, 0, 0);
     at(base - 3600, 1001000);
-    check("external wall backwards alarm remaining", 7200000, clock_next(&d));
-    check("external wall backwards alarm no ring", 0, clock_take(&d, &when));
+    check("external wall backward alarm remaining", 7200000, clock_next(&d));
+    check("external wall backward alarm no ring", 0, clock_take(&d, &when));
     at(base + 3900, 1002000);
-    check("external wall forwards alarm within limit", RING_ALARM, clock_take(&d, &when));
-    check("external wall forwards alarm original date", base + 3600, when);
-    check("external wall forwards alarm once", 0, clock_take(&d, &when));
+    check("external wall forward alarm within limit", RING_ALARM, clock_take(&d, &when));
+    check("external wall forward alarm original date", base + 3600, when);
+    check("external wall forward alarm once", 0, clock_take(&d, &when));
     at(base, 1003000);
     d = alarm_data(8, 0, 127);
     at(base + 4201, 1004000);
-    check("external wall forwards late alarm silent", 0, clock_take(&d, &when));
-    check("external wall forwards late alarm missed", 1, d.misses);
-    check("external wall forwards late alarm missed date", base + 3600, d.missed[0].when);
-    check("external wall forwards late alarm next day", base + 3600 + 86400, d.alarm[0].due);
+    check("external wall forward late alarm silent", 0, clock_take(&d, &when));
+    check("external wall forward late alarm missed", 1, d.misses);
+    check("external wall forward late alarm missed date", base + 3600, d.missed[0].when);
+    check("external wall forward late alarm next day", base + 3600 + 86400, d.alarm[0].due);
     at(base, 1005000);
     d = alarm_data(8, 0, 0);
     at(base + 3600 + LATE, 1006000);
@@ -122,10 +122,10 @@ static void walls(void)
     d = alarm_data(8, 0, 0);
     at(base - 3600, 1008000);
     clock_alarms_again(&d);
-    check("explicit wall backwards alarm next local hour", base + 3600, d.alarm[0].due);
+    check("explicit wall backward alarm next local hour", base + 3600, d.alarm[0].due);
     at(base + 7200, 1009000);
     clock_alarms_again(&d);
-    check("explicit wall forwards alarm next local day", base + 3600 + 86400, d.alarm[0].due);
+    check("explicit wall forward alarm next local day", base + 3600 + 86400, d.alarm[0].due);
 
     for (int i = 0; i < 2; i++) {
         const char *word = i ? "forward" : "backward";
