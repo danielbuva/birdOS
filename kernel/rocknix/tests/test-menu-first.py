@@ -775,7 +775,7 @@ def switches(tools):
     return "the next game was confirmed"
 
 
-CASES = [saves, psp, psp_again, psp_another, psp_full, ds, retroarch, retroarch_full, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
+CASES = [saves, psp, psp_again, psp_another, psp_full, psp_waits, ds, retroarch, retroarch_full, retroarch_waits, retroarch_closer_dies, off, silent, buttons, old_buttons, refuses, deaf, packs, closer_dies, nobody_closes, owner_dies,
          another_closes, switches]
 
 
