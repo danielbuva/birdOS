@@ -42,7 +42,7 @@ f71fec0a613da02e  kernel/rocknix/stock-root/supervisor.sh:switch_menu
 58837b2137289404  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
 e3e3b84b81d7f8b6  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
 ef9bab9e99ca5360  tools/system/bird-first.h
-69a3b23d5eaf3e9d  launcher/bird-launcher.c:probe_storage
+d8b04655d1d98ae1  launcher/bird-launcher.c:probe_storage
 d45073139cb18c9c  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
