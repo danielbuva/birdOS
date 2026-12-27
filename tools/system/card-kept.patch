@@ -42,7 +42,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  #include <linux/sizes.h>
  #include <linux/slab.h>
  #include <linux/stat.h>
-@@ -1411,6 +1412,63 @@
+@@ -1411,6 +1412,67 @@
  }
  
  /*
@@ -77,9 +77,9 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
 +	host->ios.power_delay_ms = kept_delay;
 +}
 +
-+static int mmc_sd_kept_cid(struct mmc_host *host, u32 *cid)
++static int mmc_sd_kept_there(struct mmc_host *host)
 +{
-+	struct mmc_command status = {}, number = {};
++	struct mmc_command status = {};
 +	int err;
 +
 +	status.opcode = MMC_SEND_STATUS;
@@ -87,10 +87,14 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
 +	status.flags = MMC_RSP_R1 | MMC_CMD_AC;
 +	/* The first answer may still tell of an earlier command. */
 +	err = mmc_wait_for_cmd(host, &status, 0) ?: mmc_wait_for_cmd(host, &status, 0);
-+	if (err)
-+		return err;
-+	if ((status.resp[0] & KEPT_ASKED) != KEPT_ANSWER)
-+		return -EIO;
++	return err ?: (status.resp[0] & KEPT_ASKED) != KEPT_ANSWER ? -EIO : 0;
++}
++
++static int mmc_sd_kept_cid(struct mmc_host *host, u32 *cid)
++{
++	struct mmc_command number = {};
++	int err;
++
 +	err = mmc_deselect_cards(host);
 +	if (err)
 +		return err;
@@ -106,7 +110,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
   * Handle the detection and initialisation of a card.
   *
   * In the case of a resume, "oldcard" will contain the card
-@@ -1427,7 +1485,12 @@
+@@ -1427,7 +1489,12 @@
  
  	WARN_ON(!host->claimed);
  retry:
@@ -120,7 +124,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  	if (err)
  		return err;
  
-@@ -1461,7 +1524,9 @@
+@@ -1461,7 +1528,9 @@
  	/*
  	 * For native busses:  get card RCA and quit open drain mode.
  	 */
@@ -131,7 +135,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  		err = mmc_send_relative_addr(host, &card->rca);
  		if (err)
  			goto free_card;
-@@ -1493,6 +1558,8 @@
+@@ -1493,6 +1562,8 @@
  		if (err)
  			goto free_card;
  	}
@@ -140,7 +144,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  
  	/* Apply quirks prior to card setup */
  	mmc_fixup_device(card, mmc_sd_fixups);
-@@ -1512,6 +1579,7 @@
+@@ -1512,6 +1583,7 @@
  		if (mmc_host_set_uhs_voltage(host) ||
  		    mmc_sd_init_uhs_card(card)) {
  			v18_fixup_failed = true;
@@ -148,7 +152,7 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  			mmc_power_cycle(host, ocr);
  			if (!oldcard)
  				mmc_remove_card(card);
-@@ -1858,7 +1926,8 @@
+@@ -1858,7 +1930,8 @@
  
  	WARN_ON(!host->claimed);
  
@@ -158,16 +162,19 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
  	if (err)
  		return err;
  
-@@ -1897,6 +1966,8 @@
+@@ -1897,6 +1970,11 @@
  	 * Detect and init the card.
  	 */
  	err = mmc_sd_init_card(host, rocr, NULL);
++	/* Before anybody says a word about it: what does that may still be on the card (sunxi_mmc_set_ios()). */
++	if (err && mmc_sd_kept(host))
++		mmc_power_off(host);
 +	/* Before anybody reads from it. */
 +	mmc_sd_kept_end(host);
  	if (err)
  		goto err;
  
-@@ -1920,3 +1991,36 @@
+@@ -1920,3 +1998,36 @@
  
  	return err;
  }
@@ -196,11 +203,11 @@ Needs card-find.patch. docs/BOOT_STAGES.md.
 +	host->f_init = 25000000;
 +	mmc_power_up(host, host->ocr_avail);
 +	mmc_set_clock(host, host->f_init);
-+	err = mmc_attach_sd(host);
++	err = mmc_sd_kept_there(host) ?: mmc_attach_sd(host);
 +	mmc_sd_kept_end(host);
 +	if (err) {
-+		pr_warn("%s: the loader's card can't be taken over: %d\n", mmc_hostname(host), err);
 +		mmc_power_off(host);
++		pr_warn("%s: the loader's card can't be taken over: %d\n", mmc_hostname(host), err);
 +	}
 +	return err;
 +}
