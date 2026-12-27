@@ -239,6 +239,7 @@ cpufreq_stats_record_transition
 topology_set_freq_scale
 # Of what brings the late code in.
 bird_late_call
+bird_late_last
 bird_archive_finish
 bird_archive_keep_clock
 sched_set_fifo_low
