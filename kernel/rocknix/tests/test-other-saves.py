@@ -341,7 +341,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # The same when a game on both cards can't be read while they are compared: the kernel says it a moment later.
     whole, clock = INDEX.fingerprint, other_saves.time
-    def broken(path, *_):
+    def broken(path, *_, **__):
         raise OSError(5, "Input/output error")
     for out in (False, True):
         fresh()

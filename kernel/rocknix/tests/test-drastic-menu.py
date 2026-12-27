@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """All settings in the in-game menu opens DraStic's own menu (docs/GAME_MENU.md), Menu with
-R2, R1 or L1 presses its controls, and a request to end reaches DraStic while that menu is open.
+R2, R1 or L1 presses its controls, and a request to end reaches DraStic while that menu is open,
+and waits for a slot that is still being written.
 Takes the lines of drastic-touch.patch and polls them as DraStic does: every
 waiting event first, and only then a look at which buttons are down."""
 import re
@@ -15,6 +16,7 @@ menu = added[added.index("static int menu_button"):added.index("static int opens
 part = added[added.index("static int opens_menu"):added.index("switch (event->type)")]
 
 HOST = r'''
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -40,6 +42,7 @@ static int real_SDL_PollEvent(SDL_Event *event)
     memmove(queue, queue + 1, --queued * sizeof(*queue));
     return 1;
 }
+bool drastic_slot_open; /* drastic-slot.h */
 @MENU@
 @PART@
         return 1;
@@ -123,6 +126,30 @@ static int asked_to_end(int pages)
         if (held && !before && pages)
             pages--;
         before = held;
+        nanosleep(&(struct timespec){ 0, 16000000 }, NULL);
+    }
+    return 0;
+}
+/* Asked to end once, with a slot open for so many pictures. Returns the picture that got the request. */
+static int ends_after(int slot, const char **buttons)
+{
+    static char text[16];
+    int n = 0;
+    ending = NOT_ASKED;
+    drastic_slot_open = slot > 0;
+    queue[queued++] = (SDL_Event){ .type = SDL_QUIT };
+    *buttons = text;
+    for (int i = 1; i < 300; i++) {
+        SDL_Event e;
+        text[n] = 0;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT)
+                return i;
+            text[n++] = (char)((e.type == SDL_JOYBUTTONDOWN ? 'A' : 'a') + e.jbutton.button);
+            text[n] = 0;
+        }
+        if (i == slot)
+            drastic_slot_open = false;
         nanosleep(&(struct timespec){ 0, 16000000 }, NULL);
     }
     return 0;
@@ -217,6 +244,25 @@ int main(void)
     sees(__LINE__, "HKAakh");
     bird_pick_send(menu_pick, "fast");
     sees(__LINE__, "Yy");
+    /* A slot takes a second beside the game, and DraStic ends without it. The request comes once it has its name. */
+    const char *buttons;
+    save_pressed.tv_sec = 0;
+    if (ends_after(0, &buttons) != 1 || ends_after(40, &buttons) != 41 || *buttons)
+        return 14;
+    /* Saved and left in one picture: DraStic sees the button first, and has time to open the file. */
+    pad(MENU, 1), pad(R1, 1), pad(R1, 0), pad(MENU, 0);
+    int picture_of_end = ends_after(0, &buttons);
+    if (strcmp(buttons, "KkZz") || picture_of_end < 9 || picture_of_end > 13) {
+        printf("saved and left: %s, ended at %d\n", buttons, picture_of_end);
+        return 15;
+    }
+    /* A slot that never comes to its end holds it for three seconds. */
+    save_pressed.tv_sec = 0;
+    picture_of_end = ends_after(1000, &buttons);
+    if (picture_of_end < 120 || picture_of_end > 190)
+        return 16;
+    ending = NOT_ASKED;
+    drastic_slot_open = false;
     opened = downs = ups = held = 0;
     close(creat(BIRD_LOCK, 0600));
     bird_pick_send(menu_pick, "fast");              /* a locked handheld keeps it */

@@ -164,9 +164,9 @@ it is in no build and has not run on a handheld.
 
 ## A start without the menu
 
-**In no build.** The menu program does this only when compiled with `-DBIRD_STRAIGHT`
-([bird-straight.h](../launcher/bird-straight.h)); without it the program is byte for byte as before. It costs the early
-menu 2.5 KB, so turning it on needs the size limit raised.
+The builds' menu programs are compiled with `-DBIRD_STRAIGHT` ([bird-straight.h](../launcher/bird-straight.h)), 2.7 KB
+more in the early menu. A card does it only with the file `Bird/dev/resume-picture`, until the checks below are done. A theme's
+early menu shows its menu as before.
 
 - **The word.** With `Bird/dev/resume-picture`, bird-standby writes it just before it asks for the power off, and clears it if that fails, when a game was left
   for the next start or RESUME GAME is LAST. It is [0x07000100](MENU.md#the-first-picture): half fixed, half from the release name.
@@ -181,10 +181,15 @@ menu 2.5 KB, so turning it on needs the size limit raised.
   opens from it when the card comes, as today). No game to open, or it can't be started: the menu. Otherwise the
   picture, or the game's name without one, and the hand-over.
 - **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
-  draws, the picture stays until its program ends and the menu starts again. There is no second time limit in the
-  menu program, which has ended by then: if applications never got ready, the picture would stay, as the menu
-  would after any press that early. A limit belongs to whoever starts the game.
-- **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
+  draws, the picture stays until its program ends and the menu starts again.
+- **The limit.** After a black start the game's starter ([bird-owner.h](../tools/system/bird-owner.h)) has 10 s to
+  reach the emulator. Time on a screen that waits for the person doesn't count. Then its own TERM ends the waits, the
+  game is not started and the menu comes. Only the game of a black start has it: the starter takes the mark
+  `bird-black-ready` away as it reads it, and so does a black start that ends in the menu. It leaves `/run/bird/bird-black-timeout`, and the menu then keeps the mark
+  by which RESUME GAME: LAST doesn't open that game again. Never KILL: saves are settled on the way. It can't end a read
+  that hangs in Linux itself, a shell that never reaches the starter, or a wait for the save lock: `flock` doesn't see
+  the TERM, so while a long copy holds it the picture stays until that ends.
+- **The early first game** ([bird-first.h](../tools/system/bird-first.h)) takes a black start's game too: it
   accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
 
 Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.

@@ -443,9 +443,10 @@ class Handheld(built.BuildFixture):
             put(folder, name, body)
         return folder
 
-    def store(self, *refused):
+    def store(self, *refused, full=0):
         """A bird-store that lists the newest look of each name and deletes the
-        others. Those refused it passes over and still says that all is well."""
+        others. Those refused it passes over and still says that all is well, unless
+        the card is full: then the list counts them and it ends with 1."""
         path = self.root/"bird-store"
         path.write_text(f"""#!{sys.executable}
 import os, re
@@ -454,10 +455,12 @@ found = sorted((m[1], int(m[2]), n) for n in os.listdir() if (m := re.fullmatch(
 open({str(self.root/"indexed")!r}, "w").write("".join(n+"\\n" for _, _, n in found))
 newest = {{i: (k, n) for i, k, n in found if n not in {list(refused)!r}}}
 rows = "".join(f"app\\t{{i}}\\t{{k}}\\t1.0\\t3\\tA LOOK\\n" for i, (k, n) in newest.items())
-open("installed.tsv", "w").write("bird-apps 1\\n"+rows+f"end\\t{{len(newest)}}\\n")
+more = "left\\t1\\n" * {full}
+open("installed.tsv", "w").write("bird-apps 1\\n"+rows+more+f"end\\t{{len(newest) + {full}}}\\n")
 for i, k, n in found:
     if i in newest and k < newest[i][0]:
         os.unlink(n)
+raise SystemExit({full})  # as bird-store when not all fit
 """)
         path.chmod(0o755)
         return patch.object(h, "STORE", str(path))
@@ -576,6 +579,25 @@ for i, k, n in found:
         self.copy("v3", 3, 1)
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.active(), "v3")
+
+    def test_an_update_on_a_card_whose_list_is_full(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        with self.store(full=1):  # All that came along is listed, others are left out.
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertFalse(any("WRITTEN" in x or "DID NOT" in x for x in shown), shown)
+        self.assertEqual([p.name for p in self.data.glob("*.birdapp")], [])
+        self.press(True)  # Keep it.
+        put(self.data/"Bird", "apps/installed.tsv", b"bird-apps 1\napp\tlinnet\t1\t1.0\t3\tLINNET\nend\t1\n")
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.beside("linnet-2.birdapp")
+        with self.store("linnet-2.birdapp", full=1):  # The one that came along is left out.
+            shown = self.press(True)[1]
+        self.assertIn(h.NOT_ALL_FIT, shown[-1])
+        self.assertFalse(any("WRITTEN" in x for x in shown), shown)
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"new")
 
     def test_a_copy_that_can_not_be_deleted_does_not_fail_the_update(self):
         put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")

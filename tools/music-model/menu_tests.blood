@@ -91,3 +91,21 @@ test "menu: at volume 0 a click still opens its stream, without the tune" {
 test "menu: muted during a game, the menu comes back without music" {
     assert silent(step(step(step(up(false, true, true), .Leaves), .Level(true)), .Here))
 }
+fn twenty_games(ends: bool) -> Chime {
+    let c = step(step(up(true, false, false), .Press), .Leaves)
+    for _ in 0..20 {
+        c = step_as(c, .Press, ends)
+        c = step_as(c, .Leaves, ends)
+        c = step_as(c, .Made, ends)
+    }
+    c
+}
+test "menu: the press that starts a game leaves no stream behind" {
+    let c = step(up(true, false, false), .Press)
+    assert streams(c) == 1u8 && !c.made && streams(step(c, .Leaves)) == 1u8
+    assert streams(step(step(c, .Leaves), .Made)) == 0u8
+    assert streams(step(step(c, .Made), .Leaves)) == 0u8
+    assert streams(step(step(c, .Leaves), .SoundGone)) == 0u8
+    assert streams(twenty_games(true)) == 0u8
+}
+test "planted: a stream still being made is let go and forgotten" { assert streams(twenty_games(false)) > 1u8 }

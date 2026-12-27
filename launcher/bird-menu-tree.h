@@ -48,7 +48,8 @@ static inline __attribute__((always_inline)) menu_mask hidden_bit(u32 bit) {
 static menu_mask menu_hidden;
 /* Rows of installed apps are the nodes after the fixed ones. */
 static u32 menu_node_count = MENU_NODE_COUNT;
-static char app_rows_text[8193];
+static char app_rows_text[8193]; /* APP_LIST_TEXT in tools/system/bird-app.h */
+static u8 app_rows_left; /* the card has more than the list holds */
 static u32 app_rows_tag; /* 0: none */
 static int app_rows_read;
 /* The node on each home tile, in reading order. */
@@ -469,6 +470,7 @@ static __attribute__((noinline, minsize)) void read_app_rows(void) {
         char *line = at;
         while (*at != '\n') at++; /* the last line has one too */
         *at++ = 0;
+        app_rows_left |= (u8)line_starts(line, (u32)(at - line) - 1U, "left\t");
         add_app_row(line, (u32)(at - line) - 1U);
     }
 }

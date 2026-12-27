@@ -56,10 +56,14 @@ esac
 exec >>"$LOG" 2>&1
 printf 'Bird network log shareability=private-raw path=%s\n' "$LOG"
 
+# --foreground: a command stays in its caller's process group, so what ends this
+# whole run ends it too. Without it a "connection up" outlived a PortMaster that
+# was left while Wi-Fi connected, held the network lock it had inherited, and
+# the menu waited up to 30 s for that lock (A, 2026-12-27).
 bounded_command() {
 	BOUND=$1
 	shift
-	"$TIMEOUT_PROGRAM" --signal=TERM --kill-after=1s "$BOUND" "$@"
+	"$TIMEOUT_PROGRAM" --foreground --signal=TERM --kill-after=1s "$BOUND" "$@"
 }
 
 find_wifi_device() {

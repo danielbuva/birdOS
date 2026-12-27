@@ -1,0 +1,74 @@
+[
+  {
+    "system": "gb",
+    "name": "10 PRINT Game Boy v0x02",
+    "author": "Sven Dahlstrand",
+    "license": "MIT",
+    "license_url": "https://github.com/svendahlstrand/10-print-game-boy/blob/v0x02/LICENSE",
+    "source_url": "https://github.com/svendahlstrand/10-print-game-boy/tree/v0x02",
+    "filename": "10-print.gb",
+    "url": "https://github.com/svendahlstrand/10-print-game-boy/releases/download/v0x02/10-print.gb",
+    "bytes": 32768,
+    "sha256": "5c1b2551355a39afc134bf09219fccee8bdf0b228b362efa0378d1d6a70334c0"
+  },
+  {
+    "system": "nes",
+    "name": "NES Ball Demo v1.0",
+    "author": "Michael Billington",
+    "license": "MIT",
+    "license_url": "https://github.com/mike42/nes-ball-demo/blob/v1.0/LICENSE",
+    "source_url": "https://github.com/mike42/nes-ball-demo/tree/8e3e6e87fa26581aaaeb419d38bf8b72d215185c",
+    "filename": "nes_ball_demo_v1.0.nes",
+    "url": "https://github.com/mike42/nes-ball-demo/releases/download/v1.0/nes_ball_demo_v1.0.nes",
+    "bytes": 40976,
+    "sha256": "bc43a96bc2e3d052079f1f46ae3205e4c7899afbd9c3f3ce66b32313ecbefbfe"
+  },
+  {
+    "system": "snes",
+    "name": "Dizworld (default Y / Flyer)",
+    "author": "Brad Smith; Sharm, KnoblePersona and bluecarrot16 (visual assets)",
+    "license": "CC BY 4.0 (program and two art sources); CC BY 3.0 (ocean art)",
+    "license_url": "https://github.com/bbbradsmith/SNES_stuff/blob/3143bc8cf2b56dc28c6ffad7fe42fbc0eccb8f85/dizworld/readme.md#license",
+    "source_url": "https://github.com/bbbradsmith/SNES_stuff/tree/3143bc8cf2b56dc28c6ffad7fe42fbc0eccb8f85/dizworld",
+    "filename": "dizworld.sfc",
+    "url": "https://raw.githubusercontent.com/bbbradsmith/SNES_stuff/3143bc8cf2b56dc28c6ffad7fe42fbc0eccb8f85/dizworld/dizworld.sfc",
+    "bytes": 262144,
+    "sha256": "a6dc92323fd7c574ba7235da141693ac791fe54b8f9c1eaf0fa8cfa63fc5a511"
+  },
+  {
+    "system": "gba",
+    "name": "ProcessingGBA Rotate v0.2 (limited)",
+    "author": "Umbalab",
+    "license": "GPL v3",
+    "license_url": "https://github.com/Umbalab/processingGBA/blob/f1d5227007d3c5bff4e73afed2259f6f9184b0cc/LICENSE",
+    "source_url": "https://github.com/Umbalab/processingGBA/tree/f1d5227007d3c5bff4e73afed2259f6f9184b0cc/Examples/BasicFunctions/Rotate",
+    "filename": "Rotate.gba",
+    "url": "https://raw.githubusercontent.com/Umbalab/processingGBA/f1d5227007d3c5bff4e73afed2259f6f9184b0cc/Examples/BasicFunctions/Rotate/Rotate.gba",
+    "bytes": 662432,
+    "sha256": "bb09ea9c0567ef367f58486c4e8ef1950cc85a742652a4d9dfb176c4f660ca15"
+  },
+  {
+    "system": "md",
+    "name": "SGDK Bitmap Particle Sample",
+    "author": "Stéphane Dallongeville",
+    "license": "MIT",
+    "license_url": "https://github.com/Stephane-D/SGDK/blob/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb/license.txt",
+    "source_url": "https://github.com/Stephane-D/SGDK/tree/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb/sample/bitmap/partic",
+    "filename": "sgdk-partic.bin",
+    "url": "https://raw.githubusercontent.com/Stephane-D/SGDK/d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb/sample/bitmap/partic/out/release/rom.bin",
+    "bytes": 131072,
+    "sha256": "da810abc7744f819568a2b729bc87599a835a4784d7bef2beb5138fba6b64549"
+  },
+  {
+    "system": "gbc",
+    "name": "GDMA Guy 1.0",
+    "author": "kkzero; Jeremy Oduber (credited font)",
+    "license": "ISC (program); font creator permits use and editing in GB projects",
+    "license_url": "https://github.com/kkzero241/gdma-guy/blob/1.0/license.txt",
+    "source_url": "https://github.com/kkzero241/gdma-guy/tree/1.0",
+    "filename": "gdma-guy.gb",
+    "url": "https://github.com/kkzero241/gdma-guy/releases/download/1.0/gdma-guy.gb",
+    "bytes": 32768,
+    "sha256": "cdcf2b9e0b43964e7679ab4e43d35b42876c66bf1e867d519fba831cc3d9a37c"
+  }
+]

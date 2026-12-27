@@ -266,6 +266,49 @@ class IndexerTests(unittest.TestCase):
             found = INDEX.named_file(folder / name, text)
             self.assertEqual(found and str(found.relative_to(folder)), want, (name, text))
 
+    def test_card_samples_read_each_offset_once(self) -> None:
+        """Keep all eight pieces, even when several start at the same byte."""
+        folder = self.card / "discs"
+        folder.mkdir(parents=True)
+        game = folder / "Part.bin"
+        reads = []
+
+        def counted(path, *args, **kwargs):
+            file = open(path, *args, **kwargs)
+            read = file.read
+
+            def sample(length):
+                reads.append((path, file.tell()))
+                return read(length)
+
+            file.read = sample
+            return file
+
+        def reference(data):
+            span = max(0, len(data) - 4096)
+            offsets = [span * i // 7 for i in range(8)]
+            return struct.pack("<Q", len(data)) + b"".join(data[i:i + 4096] for i in offsets)
+
+        with patch.object(INDEX, "open", counted, create=True):
+            for size in (0, 1, 4095, 4096, 4097, 4102, 4103, 9000, 72119):
+                data = (bytes(range(251)) * (size // 251 + 1))[:size]
+                game.write_bytes(data)
+                reads.clear()
+                self.assertEqual(INDEX.fingerprint(game), reference(data))
+                self.assertEqual(len(reads), min(8, max(1, size - 4095)))
+                self.assertEqual(len(reads), len(set(reads)))
+
+            files = [(folder / "Set.m3u", b"Disc.cue\n"),
+                     (folder / "Disc.cue", b'FILE "Part.bin" BINARY\n'), (game, b"part")]
+            for path, data in files:
+                path.write_bytes(data)
+            reads.clear()
+            tracks = []
+            self.assertEqual(INDEX.fingerprint(files[0][0], tracks=tracks),
+                             b"".join(reference(data) for _, data in files))
+            self.assertEqual(reads, [(path, 0) for path, _ in files])
+            self.assertEqual([path for path, _ in tracks], [path for path, _ in files[1:]])
+
     def test_game_on_both_cards(self) -> None:
         other = self.card.parent / "other"
         def game(path: pathlib.Path, content: bytes) -> None:
@@ -305,6 +348,238 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_card_overlap_tracks_changed_files_without_folder_changes(self) -> None:
+        other = self.card.parent / "other"
+        first = self.card / "ROMS"
+        pairs = []
+        for system in ("SNES", "GBA"):
+            left = first / system / "Set/Twin.zip"
+            right = other / system / "Set/twin.zip"
+            for game in (left, right):
+                touch(game)
+                game.write_bytes(b"left")
+                os.utime(game, (OLD, OLD))
+            pairs.append((left, right))
+        for i in range(120):
+            touch(first / f"GBA/Set/Only {i}.gba")
+        age_tree(first)
+        age_tree(other)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        original = self.catalog.read_bytes()
+
+        # Rechecking the same card reads no game and checks only the pairs.
+        checked = []
+        stat = os.stat
+
+        def counted(path, *args, **kwargs):
+            if str(path).endswith((".zip", ".gba")):
+                checked.append(pathlib.Path(path))
+            return stat(path, *args, **kwargs)
+
+        with patch.object(os, "stat", counted), \
+             patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")), \
+             patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+            run_index(second, str(self.card))
+        self.assertCountEqual(checked, [file for pair in pairs for file in pair])
+
+        # GBA comes first in the catalog. Discovering a change in SNES
+        # should not check both GBA games a second time on the rebuild.
+        checked.clear()
+        left, right = pairs[0]
+        right.write_bytes(b"next")
+        os.utime(right, (OLD + 20,) * 2)
+        self.assertEqual(right.parent.stat().st_mtime_ns, left.parent.stat().st_mtime_ns)
+        with patch.object(os, "stat", counted), \
+             patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+            run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertCountEqual([path for path in checked if path not in (left, right)], pairs[1])
+        self.assertLessEqual(len(checked), 6)
+        self.assertCountEqual([call.args[0] for call in read.call_args_list], [left, right])
+        self.assertIn(b"SNES/.sd2/", self.catalog.read_bytes())
+        self.assertNotIn(b"GBA/.sd2/", self.catalog.read_bytes())
+
+        left.write_bytes(b"next")
+        os.utime(left, (OLD + 40,) * 2)
+        run_index(second, str(self.card))
+        self.assertEqual(self.catalog.read_bytes(), original)
+        self.assertEqual(self.said(), "same")
+
+    def test_card_overlap_replaces_old_or_invalid_comparisons(self) -> None:
+        other = self.card.parent / "other"
+        game = other / "GBA/Item.gba"
+        touch(game)
+        touch(self.card / "ROMS/GBA/Item.gba")
+        age_tree(self.card)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        cache = self.card / "Bird/library/index-state.json"
+        original = json.loads(cache.read_text())
+        pairs = original["second"]["compared"]
+        key, = pairs
+        self.assertNotIn(str(self.card.parent), json.dumps(pairs))
+        outside = self.card / "outside"
+        stat = os.stat
+
+        def guarded(path, *args, **kwargs):
+            if str(path).endswith("outside"):
+                self.fail("used an untrusted path from the cache")
+            return stat(path, *args, **kwargs)
+
+        for bad in ({"ROMS/GBA/item.gba": [0, 0, 0, 0, True]},
+                    {key: [[[str(outside), 0, 0]], pairs[key][1], True]},
+                    {key: [[["../outside", 0, 0]], pairs[key][1], True]}):
+            edited = json.loads(cache.read_text())
+            edited["second"]["compared"] = bad
+            cache.write_text(json.dumps(edited))
+            with patch.object(os, "stat", guarded):
+                run_index(second, str(self.card))
+            self.assertEqual(json.loads(cache.read_text()), original)
+        game.rename(game.with_name("Only.gba"))
+        run_index(second, str(self.card))
+        self.assertEqual(json.loads(cache.read_text())["second"]["compared"], {})
+        with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+            run_index(second, str(self.card))
+
+    def test_old_cache_with_no_completed_comparison_gets_one_retry(self) -> None:
+        other = self.card.parent / "other"
+        game = other / "GBA/Item.gba"
+        touch(game)
+        touch(self.card / "ROMS/GBA/Item.gba")
+        age_tree(self.card)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        cache = self.card / "Bird/library/index-state.json"
+        state = json.loads(cache.read_text())
+        # An older run could omit a pair that failed to read altogether.
+        pair = state["second"]
+        state["second"] = dict(id=pair["id"], dirs=pair["dirs"], said="some 0",
+                               unlisted=["gba/'Item.gba' (can't be read)"], compared={})
+        cache.write_text(json.dumps(state))
+        game.write_bytes(b"different")
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertIn(b"GBA/.sd2/", self.catalog.read_bytes())
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt twice")):
+            run_index(second, str(self.card))
+
+    def test_card_overlap_tracks_a_changed_disc_behind_a_list(self) -> None:
+        other = self.card.parent / "other"
+        for root in (self.card / "ROMS/PS", other / "PS"):
+            root.mkdir(parents=True)
+            (root / "Set.m3u").write_bytes(b"Disc.cue\n")
+            (root / "Disc.cue").write_bytes(b'FILE "Part.bin" BINARY\n')
+            (root / "Part.bin").write_bytes(b"old")
+        age_tree(self.card)
+        age_tree(other)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        with patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")), \
+             patch.object(INDEX, "named_file", side_effect=AssertionError("reread list")):
+            run_index(second, str(self.card))
+        track = other / "PS/Part.bin"
+        track.write_bytes(b"new")
+        os.utime(track, (OLD + 60,) * 2)
+        run_index(second, str(self.card))
+        catalog = self.catalog.read_bytes()
+        self.assertIn(b"SET (CARD 2)", catalog)
+        self.assertIn(b"DISC (CARD 2)", catalog)
+
+    def test_card_overlap_checks_original_folders_and_retries_read_errors(self) -> None:
+        other = self.card.parent / "other"
+        pairs = ((self.card / "ROMS/megadrive/Item.md", other / "MD/Item.md"),
+                 (self.card / "MEDIA/Music/Sound.mp3", other / "music/Sound.mp3"))
+        for left, right in pairs:
+            for path in (left, right):
+                touch(path)
+                path.write_bytes(b"same")
+        age_tree(self.card)
+        age_tree(other)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        self.assertIn(b"MD/.as/megadrive/Item.md", self.catalog.read_bytes())
+        self.assertIn(b"LISTEN/.as/Music/Sound.mp3", self.catalog.read_bytes())
+
+        for i, (left, right) in enumerate(pairs):
+            left.write_bytes(b"edit")
+            os.utime(left, (OLD + 60,) * 2)
+            with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+                run_index(*args)
+            self.assertCountEqual([call.args[0] for call in read.call_args_list], [left, right])
+            self.assertEqual(self.said(), f"files {i + 1}")
+            warm = self.catalog.read_bytes()
+            run_index("--force", *args)
+            self.assertEqual(self.catalog.read_bytes(), warm)
+
+        # A failed sample is not a lasting decision about the two copies.
+        left, right = pairs[0]
+        right.write_bytes(b"more")
+        os.utime(right, (OLD + 120,) * 2)
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(errno.EIO, "read")):
+            run_index(*args)
+        self.assertEqual(self.said(), "some 1")
+        run_index(*args)
+        self.assertEqual(self.said(), "files 2")
+        self.assertEqual(self.catalog.read_bytes(), warm)
+
+    def test_card_overlap_notices_when_a_missing_track_arrives(self) -> None:
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback):
+                card = self.card / str(fallback)
+                other = self.card.parent / f"slot-{fallback}"
+                first, second = card / "ROMS/PS", other / "PS"
+                for folder in (first, second):
+                    folder.mkdir(parents=True)
+                    (folder / "Sheet.cue").write_bytes(b'FILE "Part.bin" BINARY\n')
+                    if fallback:
+                        (folder / "Sheet.bin").write_bytes(b"fallback")
+                age_tree(card)
+                age_tree(other)
+                args = self.second_card(other), str(card)
+                run_index(*args)
+                self.assertEqual(self.said(), "same")
+                for folder, status in ((second, "files 1"), (first, "same")):
+                    (folder / "Part.bin").write_bytes(b"new")
+                    os.utime(folder, (OLD, OLD))
+                    run_index(*args)
+                    self.assertEqual(self.said(), status)
+
+                # With both parts in place the fallback needs no more checks.
+                stat = os.stat
+                checked = []
+
+                def counted(path, *args, **kwargs):
+                    if str(path).endswith((".bin", ".img", ".iso")):
+                        checked.append(path)
+                    return stat(path, *args, **kwargs)
+
+                with patch.object(os, "stat", counted), \
+                     patch.object(INDEX, "fingerprint", side_effect=AssertionError("read again")):
+                    run_index(*args)
+                self.assertCountEqual(checked, [first / "Part.bin", second / "Part.bin"])
+
+    def test_card_overlap_keeps_the_path_a_cue_actually_follows(self) -> None:
+        other = self.card.parent / "other"
+        for folder in (self.card / "ROMS/PS", other / "PS"):
+            (folder / "Disc").mkdir(parents=True)
+            (folder / "List.cue").write_bytes(b'FILE "Disc/../Part.bin" BINARY\n')
+            (folder / "Part.bin").write_bytes(b"track")
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        # The final file still exists, but this cue can no longer reach it.
+        (other / "PS/Disc").rename(other / "PS/Else")
+        run_index(*args)
+        warm = self.catalog.read_bytes()
+        run_index("--force", *args)
+        self.assertIn(b"LIST (CARD 2)", self.catalog.read_bytes())
+        self.assertEqual(warm, self.catalog.read_bytes())
+
     def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
         touch(self.card / "ROMS/GBA/nested/Match.gba")
         other = self.card.parent / "other"
@@ -325,6 +600,26 @@ class IndexerTests(unittest.TestCase):
         (other / "gba/nested/Match.gba").rename(other / "gba/nested/Match.hidden")
         run_index(second, str(self.card))
         self.assertEqual(self.said(), "empty")
+
+    def test_second_card_rechecks_which_folder_supplies_a_copy(self) -> None:
+        other = self.card.parent / "other"
+        touch(other / "ROMS/md/Item.md")
+        touch(other / "megadrive/Item.md")
+        run_index(self.second_card(other), str(self.card))
+        self.assertIn(b"MD/.sd2/md/Item.md", self.catalog.read_bytes())
+        # Both labels and both lists of names stay the same. The folder
+        # checked first changes when the two folders trade places.
+        (other / "ROMS/md").rename(other / "md")
+        (other / "megadrive").rename(other / "ROMS/megadrive")
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        warm = self.catalog.read_bytes()
+        self.assertIn(b"MD/.sd2/megadrive/Item.md", warm)
+        self.assertNotIn(b"MD/.sd2/md/Item.md", warm)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("built twice")):
+            run_index(*args)
+        run_index("--force", *args)
+        self.assertEqual(self.catalog.read_bytes(), warm)
 
     def test_second_card_writes_the_status_only_when_needed(self) -> None:
         touch(self.card / "ROMS/GBA/First.gba")
@@ -389,6 +684,27 @@ class IndexerTests(unittest.TestCase):
             run_index(self.second_card(other), str(self.card))
         self.assertIn(b"A.sfc", self.catalog.read_bytes())
         self.assertNotIn(b".sd2", self.catalog.read_bytes())
+
+    def test_simple_scan_does_not_load_unused_modules(self) -> None:
+        touch(self.card / "ROMS/GBA/Sample.gba")
+        age_tree(self.card)
+        imported = set()
+        original = __import__
+
+        def record(name, scope=None, *args, **kwargs):
+            if scope and scope.get("__name__") == "plain_index":
+                imported.add(name)
+            return original(name, scope, *args, **kwargs)
+
+        # Count only the indexer's own imports. Python's other modules
+        # can have different dependencies on different hosts.
+        with patch("builtins.__import__", record), redirect_stdout(io.StringIO()):
+            plain = load("plain_index", ROOT / "bird-library-index.py")
+            self.assertEqual(plain.main([str(self.card)]), 0)
+            self.assertEqual(plain.main([str(self.card)]), 0)
+        self.assertIn(b"Sample.gba", self.catalog.read_bytes())
+        self.assertIn("json", imported)
+        self.assertFalse(imported.intersection(("html", "zipfile", "socket")))
 
     def test_unchanged_library_reuses_every_folder(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
@@ -486,6 +802,68 @@ class IndexerTests(unittest.TestCase):
                 run_index(str(self.card))
         self.assertEqual(favorites.read_bytes(),
                          b"/storage/roms/GBA/One first.gba\n/storage/roms/GBA/Two first.gba\n")
+
+    def test_two_cards_keep_their_comparisons_after_a_folder_time_change(self) -> None:
+        games = self.card / "ROMS/GBA"
+        other = self.card.parent / "other"
+        touch(games / "Both.gba")
+        touch(other / "GBA/Both.gba")
+        touch(other / "GBA/Extra.gba")
+        args = self.second_card(other), str(self.card)
+        age_tree(self.card)
+        run_index(*args)
+        before = self.catalog.read_bytes()
+        cache = self.card / "Bird/library/index-state.json"
+        pairs = json.loads(cache.read_bytes())["second"]["compared"]
+        self.assertEqual(len(pairs), 1)
+        touch(games / "Info.txt")
+        os.utime(games, (OLD + 30,) * 2)
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt catalog")), \
+             patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")):
+            run_index(*args)
+            with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+                run_index(*args)
+        self.assertEqual(self.catalog.read_bytes(), before)
+        self.assertEqual(json.loads(cache.read_bytes())["second"]["compared"], pairs)
+        # An edit after that short scan still has to change the menu.
+        (games / "Both.gba").write_bytes(b"different")
+        run_index(*args)
+        self.assertEqual(self.said(), "files 2")
+        self.assertIn(b"BOTH (CARD 2)", self.catalog.read_bytes())
+
+    def test_two_cards_still_check_a_changed_cartridge_header(self) -> None:
+        other = self.card.parent / "other"
+        touch(other / "GBA/Extra.gba")
+        games = self.card / "ROMS/GBA"
+        touch(games / "Local.gba")
+        touch(other / "GBA/Local.gba")
+        cart = self.card / "ROMS/GB/Set/Sample.gb"
+        touch(cart)
+        touch(self.card / "ROMS/GB/Both.gb")
+        touch(other / "GB/Both.gb")
+        touch(other / "GB/Second.gb")
+        link = self.card / "ROMS/GB/.sd2/gb"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(other / "GB", target_is_directory=True)
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        cache = self.card / "Bird/library/index-state.json"
+        before = json.loads(cache.read_bytes())["second"]
+        self.assertEqual(len(before["compared"]), 2)
+        cart.write_bytes(bytes(0x147) + b"\x22")
+        (other / "GB/Second.gb").write_bytes(bytes(0x147) + b"\x22")
+        # An in-place edit leaves this folder time alone. The next
+        # change elsewhere on the card still prompts a cartridge check.
+        os.utime(games, (OLD + 30,) * 2)
+        with patch.object(INDEX, "tilt_cartridge", wraps=INDEX.tilt_cartridge) as read, \
+             patch.object(CATALOG, "render_binary", side_effect=AssertionError("rebuilt catalog")):
+            run_index(*args)
+        self.assertCountEqual([call.args[0] for call in read.call_args_list], [cart, link / "Second.gb"])
+        self.assertEqual(json.loads(cache.read_bytes())["second"], before)
+        choices = self.card / "Bird/state/play-choices"
+        self.assertEqual(choices.read_bytes(), b"/storage/roms/GB/Set/Sample.gb\tmgba\t-\n"
+                                             b"/storage/roms/GB/.sd2/gb/Second.gb\tmgba\t-\n")
 
     def test_folder_time_change_can_mean_different_games_on_two_cards(self) -> None:
         games = self.card / "ROMS/GBA"
@@ -691,6 +1069,331 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
 
+    def test_build_each_path_once_without_overlap_maps(self) -> None:
+        rng = random.Random(721)
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        files = []
+        for i in range(128):
+            folder, suffix = rng.choice([("GBA", "gba"), ("GB", "gb"), ("Ports", "sh"),
+                                         ("LISTEN", "mp3"), ("READ", "epub")])
+            root, output = (paths.roms, games) if folder in games else (paths.media, media)
+            top = root / folder
+            if folder != "Ports":
+                for n in range(rng.randrange(5)):
+                    top /= f"level{n}"
+            path = top / f"Cafe\u0301 日 {i:03}.{suffix}"
+            touch(path)
+            output[folder].append(path)
+            files.append(path)
+
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        relative = pathlib.Path.relative_to
+        calls = []
+
+        def counted(path, *args, **kwargs):
+            calls.append(path)
+            return relative(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "relative_to", counted), \
+             patch.object(second, "files", wraps=second.files) as merge:
+            model = INDEX.build_model(paths, games, media, second)
+        self.assertCountEqual(calls, files)
+        merge.assert_not_called()
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+        self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(*plain))
+
+    def test_catalog_reuses_folder_names_without_remembering_every_path(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        gate = INDEX.ContentGate(None)
+        sources = (("ROMS/GBA", "gba"), ("ROMS/GBA/A/B", "gba"),
+                   ("ROMS/GB/夕空", "gb"), ("MEDIA/LISTEN/Day/Two", "flac"))
+        for directory, suffix in sources:
+            for i in range(50):
+                touch(self.card / directory / f"Sample {i}.{suffix}")
+        scan = INDEX.Scanner({}, gate, time.time_ns())
+        games, media = INDEX.scan_folders(paths, scan)
+        second = INDEX.SecondCard(None, {}, gate, time.time_ns())
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        relative, calls = pathlib.Path.relative_to, []
+
+        def counted(path, *args, **kwargs):
+            calls.append(path)
+            return relative(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "relative_to", counted):
+            model = INDEX.build_model(paths, games, media, second)
+        self.assertLessEqual(len(calls), len(sources))
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+        # The same walk has to work for a second attempt and a rename search.
+        with patch.object(INDEX, "list_dir", side_effect=AssertionError("read card twice")):
+            self.assertEqual(INDEX.build_model(paths, games, media, second), model)
+            first, again = list(games["GBA"]), list(games["GBA"])
+        self.assertEqual(len(first), 100)
+        self.assertEqual(first, again)
+        self.assertIsNot(first[0], again[0])
+
+    def test_sparse_second_card_keeps_only_possible_matches(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        other = self.card.parent / "other"
+        for prefix, suffix in (("ROMS/GBA", "gba"), ("MEDIA/LISTEN", "mp3")):
+            for i in range(200):
+                touch(self.card / prefix / f"Set/Item {i}.{suffix}")
+            folder = other / ("GBA" if suffix == "gba" else "Music")
+            touch(folder / f"Set/item 192.{suffix}")
+            touch(folder / f"Extra.{suffix}")
+        gate = INDEX.ContentGate(None)
+        scan = INDEX.Scanner({}, gate, time.time_ns())
+        card = pathlib.Path(self.second_card(other).split("=", 1)[1])
+        second = INDEX.SecondCard(card, {}, gate, time.time_ns())
+        with patch.object(second, "files", wraps=second.files) as merge:
+            model = INDEX.build_model(paths, *INDEX.scan_folders(paths, scan), second)
+        self.assertEqual(second.listed, 2)
+        self.assertEqual([len(call.args[3]) for call in merge.call_args_list], [1, 1])
+        catalog = CATALOG.render_binary(*model)
+        self.assertIn(b".sd2/gba/Extra.gba", catalog)
+        self.assertIn(b".sd2/music/Extra.mp3", catalog)
+        self.assertNotIn(b"item 192.", catalog)
+
+    def test_build_overlap_with_both_sources(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        alias = paths.roms / "alternate"
+        songs = paths.media / "Music"
+        other = self.card.parent / "other"
+        for path in (paths.roms / "GBA/First.gba", alias / "First.gba", alias / "Also.gba",
+                     other / "First.gba", other / "Also.gba", other / "Extra.gba",
+                     paths.media / "LISTEN/Track.mp3", other / "Track.mp3",
+                     songs / "track.mp3", songs / "Sound.mp3", other / "Sound.mp3"):
+            touch(path)
+        (other / "First.gba").write_bytes(b"other")
+        (other / "Track.mp3").write_bytes(b"other")
+        games["GBA"].append(paths.roms / "GBA/First.gba")
+        media["LISTEN"].append(paths.media / "LISTEN/Track.mp3")
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        second.found = [("ROMS", "GBA", "slot", other, other.glob("*.gba")),
+                        ("MEDIA", "LISTEN", "songs", other, other.glob("*.mp3"))]
+        ignored = {}
+        model = INDEX.build_model(paths, games, media, second,
+                                  {("ROMS", "GBA", "alternate"): list(alias.glob("*.gba")),
+                                   ("MEDIA", "LISTEN", "Music"): list(songs.glob("*.mp3"))}, ignored)
+        self.assertEqual(list(ignored.values()), ["ROMS/alternate/First.gba (also in ROMS/GBA)",
+                                                  "MEDIA/Music/track.mp3 (also in MEDIA/LISTEN)"])
+        self.assertEqual(second.listed, 3)
+        plain = [(next(s for s in CATALOG.SYSTEMS if s.directory == "GBA"), [
+            (name, "/storage/roms/GBA/" + rest, "GBA/" + rest) for name, rest in (
+                ("ALSO", ".as/alternate/Also.gba"), ("EXTRA", ".sd2/slot/Extra.gba"),
+                ("FIRST", "First.gba"), ("FIRST (CARD 2)", ".sd2/slot/First.gba"))])]
+        tracks = tuple(CATALOG.MediaEntry(name, "/storage/media/LISTEN/" + rest, "LISTEN/" + rest)
+                       for name, rest in (("SOUND", ".as/Music/Sound.mp3"), ("TRACK", "Track.mp3"),
+                                          ("TRACK (CARD 2)", ".sd2/songs/Track.mp3")))
+        listen = next(k for k in CATALOG.MEDIA_KINDS if k.directory == "LISTEN")
+        categories = [CATALOG.MediaCategory(listen, "ALL", tracks)]
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(plain, categories))
+        self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(plain, categories))
+
+    def test_composed_names_use_the_same_first_copy_on_both_cards(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        aliases, ignored = {}, {}
+        # Pass the spellings directly. A host file system may otherwise
+        # give both directories the same spelling when it lists them.
+        for root, folder, alias, suffix, files in (("ROMS", "MD", "megadrive", "md", games),
+                                                   ("MEDIA", "LISTEN", "Music", "mp3", media)):
+            first = self.card / root / folder / f"Cafe\u0301.{suffix}"
+            copy = self.card / root / alias / f"Caf\u00e9.{suffix}"
+            other = self.card.parent / "slot" / folder / copy.name
+            for path in first, copy, other:
+                touch(path)
+            copy.write_bytes(b"different")
+            files[folder].append(first)
+            aliases[root, folder, alias] = [copy]
+            second.found.append((root, folder, "slot", other.parent, [other]))
+        model = INDEX.build_model(paths, games, media, second, aliases, ignored)
+        self.assertEqual(len(ignored), 2)
+        self.assertEqual(second.listed, 0)
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+
+        age_tree(self.card)
+        run_index(str(self.card))
+        state = json.loads(paths.state.read_bytes())
+        del state["folder_conflicts"]
+        paths.state.write_text(json.dumps(state))
+        with patch.object(INDEX, "build_model", wraps=INDEX.build_model) as build:
+            run_index(str(self.card))
+            run_index(str(self.card))
+        build.assert_called_once()
+
+    def test_renames_scan_each_candidate_once(self) -> None:
+        # The same bytes can belong to both a song and a game. Look for
+        # each one separately to check the single pass through each root.
+        rng = random.Random(801)
+        roots = (("ROMS", "MD", "megadrive", "md"), ("MEDIA", "LISTEN", "Music", "mp3"))
+        old, candidates, reads = {}, {}, set()
+        favorites = self.card / "Bird/state/favorites.txt"
+        collection = favorites.parent / "collections/recent.txt"
+        recent = favorites.parent / "recent.txt"
+        collection.parent.mkdir(parents=True)
+
+        def contents(i):
+            return i.to_bytes(2, "little") + b"!" * (i % 3)
+
+        for root, folder, alias, suffix in roots:
+            top = self.card / root / folder / "old"
+            top.mkdir(parents=True)
+            for i in range(48):
+                path = top / f"item{i}.{suffix}"
+                path.write_bytes(contents(i))
+                old[f"/storage/{root.lower()}/{folder}/old/{path.name}"] = contents(i)
+        lines = "".join(f"{address}\r\n" for address in old).encode()
+        favorites.write_bytes(lines)
+        collection.write_bytes(lines * 2)
+        recent.write_bytes(lines * 2)
+        age_tree(self.card)
+        run_index("--no-normalize", str(self.card))
+        for root, folder, alias, suffix in roots:
+            top = self.card / root / folder
+            (top / "old").rename(self.card / f"outside-{folder}")
+            # Ensure a unique match in both folders, a pair, a triple and
+            # at least one missing file of each size. Randomize the rest.
+            numbers = [rng.randrange(4, 45) for _ in range(69)]
+            rng.shuffle(numbers)
+            for i, number in enumerate([0, 1, 2, 2, 3, 3, 3, *numbers, None]):
+                base = self.card / root / alias if i % 2 else top
+                path = base / f"group{rng.randrange(6)}" / f"new{i}.{suffix}"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                data = contents(number) if number is not None else b"irrelevant size"
+                path.write_bytes(data)
+                if number is not None:
+                    reads.add(path)
+                shown = f"{folder}/.as/{alias}" if i % 2 else folder
+                address = f"/storage/{root.lower()}/{shown}/{path.parent.name}/{path.name}"
+                candidates[path] = (address, data)
+
+        expected = []
+        for address, data in old.items():
+            matches = [other for other, content in candidates.values()
+                       if content == data and other.split("/")[2] == address.split("/")[2]]
+            expected.append(matches[0] if len(matches) == 1 else address)
+        updated = "".join(f"{address}\r\n" for address in expected).encode()
+        stats = []
+        stat = pathlib.Path.stat
+
+        def counted(path, *args, **kwargs):
+            if path in candidates:
+                stats.append(path)
+            return stat(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "stat", counted), \
+             patch.object(INDEX, "file_digest", wraps=INDEX.file_digest) as digest:
+            run_index("--no-normalize", str(self.card))
+        self.assertEqual(favorites.read_bytes(), updated)
+        self.assertEqual(collection.read_bytes(), updated)
+        self.assertEqual(recent.read_bytes(), updated * 2)
+        self.assertEqual(len(stats), len(candidates))
+        self.assertCountEqual(stats, candidates.keys())
+        self.assertCountEqual([call.args[0] for call in digest.call_args_list], reads)
+
+    def test_duplicate_report_survives_a_cached_scan(self) -> None:
+        for options in ([], ["--no-normalize"]):
+            with self.subTest(options=options):
+                card = self.card / str(len(options))
+                report = card / "Bird/library/report.txt"
+                extra = card / "ROMS/megadrive/Copy.md"
+                touch(card / "ROMS/MD/Copy.md")
+                age_tree(card)
+                run_index(*options, str(card))
+                touch(extra)
+                age_tree(card)
+                self.assertIn("catalog=unchanged", run_index(*options, str(card)))
+                first = report.read_bytes()
+                self.assertIn(b"ROMS/megadrive/Copy.md (also in ROMS/MD)", first)
+                with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("rewrote report")):
+                    run_index(*options, str(card))
+                self.assertEqual(report.read_bytes(), first)
+                report.rename(report.with_suffix(".old"))
+                run_index(*options, str(card))
+                self.assertEqual(report.read_bytes().splitlines()[1:], first.splitlines()[1:])
+                extra.rename(extra.with_suffix(".ignored"))
+                os.utime(extra.parent, (OLD + 60,) * 2)
+                self.assertIn("catalog=unchanged", run_index(*options, str(card)))
+                self.assertNotIn(b"Copy.md", report.read_bytes())
+
+    def test_lists_do_not_follow_a_file_hidden_by_another_folder(self) -> None:
+        favorites = self.card / "Bird/state/favorites.txt"
+        touch(favorites)
+        old = b"/storage/roms/MD/Old.md\n/storage/media/LISTEN/Old.mp3\n"
+        favorites.write_bytes(old)
+        paths = []
+        for root, folder, alias, suffix in (("ROMS", "MD", "megadrive", "md"),
+                                            ("MEDIA", "LISTEN", "Music", "mp3")):
+            original = self.card / root / folder / f"Old.{suffix}"
+            other = original.with_name(f"Match.{suffix}")
+            renamed = self.card / root / alias / other.name
+            touch(original)
+            other.write_bytes(b"unrelated")
+            renamed.parent.mkdir()
+            paths.append((original, other, renamed))
+        run_index(str(self.card))
+        for original, other, renamed in paths:
+            original.rename(renamed)
+        run_index(str(self.card))
+        self.assertNotIn(b"/.as/", self.catalog.read_bytes())
+        self.assertEqual(favorites.read_bytes(), old)
+        for original, other, renamed in paths:
+            other.rename(other.with_name("Other" + other.suffix))
+        run_index(str(self.card))
+        self.assertEqual(favorites.read_bytes(), b"/storage/roms/MD/.as/megadrive/Match.md\n"
+                         b"/storage/media/LISTEN/.as/Music/Match.mp3\n")
+
+    def test_unreadable_copy_cannot_make_a_rename_unique(self) -> None:
+        old = b"/storage/roms/GBA/Before.gba\n"
+        for fault in ("old address", "stat", "read", "short"):
+            with self.subTest(fault=fault):
+                card = self.card / fault
+                folder = card / "ROMS/GBA"
+                a, b = folder / "First.gba", folder / "Second.gba"
+                favorites = card / "Bird/state/favorites.txt"
+                touch(favorites)
+                favorites.write_bytes(old)
+                folder.mkdir(parents=True)
+                (folder / "Before.gba").write_bytes(b"copy")
+                age_tree(card)
+                run_index(str(card))
+                (folder / "Before.gba").rename(a)
+                b.write_bytes(b"copy")
+                os.utime(folder, (OLD + 60,) * 2)
+                stat, digest = pathlib.Path.stat, INDEX.file_digest
+
+                def measure(path, *args, **kwargs):
+                    if path == folder / "Before.gba" and fault == "old address":
+                        raise OSError(errno.EIO, "old address")
+                    if path == b and fault == "stat":
+                        raise OSError(errno.EIO, "stat")
+                    return stat(path, *args, **kwargs)
+
+                def sample(path, size, gate):
+                    if path == b:
+                        if fault == "read":
+                            raise OSError(errno.EIO, "read")
+                        if fault == "short":
+                            return digest(path, size + 1, gate)
+                    return digest(path, size, gate)
+
+                with patch.object(pathlib.Path, "stat", measure), patch.object(INDEX, "file_digest", sample):
+                    run_index(str(card))
+                self.assertEqual(favorites.read_bytes(), old)
+                # No folder timestamp changes before the retry.
+                b.write_bytes(b"else")
+                run_index(str(card))
+                self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/First.gba\n")
+
     def test_tilt_cartridge_gets_mgba_once(self) -> None:
         def cartridge(kind: int) -> bytes:
             rom = bytearray(0x8000)
@@ -726,13 +1429,17 @@ index["main"](["--no-normalize", str(card)])
         (snes / "Old.sfc").write_bytes(b"game")
         favorites = state / "favorites.txt"
         favorites.write_text("/storage/roms/SNES/Old.sfc\n")
+        age_tree(self.card)
         run_index(str(self.card))
         (snes / "Old.sfc").rename(snes / "New.sfc")
+        os.utime(snes, (OLD + 60,) * 2)
         flush, presses = os.fsync, []
+        temporary = state / ".favorites.txt.tmp"
 
         def press(fd) -> None:
             flush(fd)
-            if len(presses) < many and os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+            if (len(presses) < many and temporary.exists()
+                    and os.path.samestat(os.fstat(fd), temporary.stat())):
                 presses.append(f"system:S{len(presses)}\n")
                 favorites.write_text("/storage/roms/SNES/Old.sfc\n" + "".join(presses))
 
@@ -741,13 +1448,110 @@ index["main"](["--no-normalize", str(card)])
             run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:S0\nsystem:S1\nsystem:S2\n")
         self.assertEqual([p.name for p in state.glob(".favorites*")], [])
-        # The next change on the card follows it, one press later.
+        # Retry even if no folder changed. The fourth press gets through too.
         many = 4
-        (snes / "Another.sfc").write_bytes(b"another")
         with patch.object(os, "fsync", press):
             run_index(str(self.card))
         self.assertEqual(favorites.read_text(),
                          "/storage/roms/SNES/New.sfc\nsystem:S0\nsystem:S1\nsystem:S2\nsystem:S3\n")
+
+    def test_all_lists_are_ready_when_the_catalog_changes(self) -> None:
+        old = b"/storage/roms/MD/.as/megadrive/Before.md\r\n"
+        new = b"/storage/roms/MD/.as/megadrive/After.md\r\n"
+        extra = b"/storage/roms/MD/.as/megadrive/Other.md\n"
+        # Behind a running menu, which reads the lists again with a new catalog.
+        behind = ("--pause-while", str(self.card / "no-game-*"))
+        for fault in ("none", "list read", "marks read", "list write", "one launch", "busy"):
+            with self.subTest(fault=fault):
+                card = self.card / fault
+                games, state = card / "ROMS/megadrive", card / "Bird/state"
+                touch(games / "Before.md")
+                (games / "Other.md").write_bytes(b"different")
+                favorites, recent = state / "favorites.txt", state / "recent.txt"
+                group = card / "Bird/players/2/collections/Group.txt"
+                group.parent.mkdir(parents=True)
+                state.mkdir(parents=True)
+                favorites.write_bytes(old)
+                recent.write_bytes(old * 2)
+                group.write_bytes(old)
+                age_tree(card)
+                run_index(str(card))
+                catalog = state / "library.catalog"
+                cache = card / "Bird/library/index-state.json"
+                marks = card / "Bird/library/address-marks.json"
+                before = catalog.read_bytes(), cache.read_bytes(), marks.read_bytes()
+                (games / "Before.md").rename(games / "After.md")
+                os.utime(games, (OLD + 60,) * 2)
+                write, read, read_text = CATALOG.write_atomic, pathlib.Path.read_bytes, pathlib.Path.read_text
+                seen, launches = [], []
+
+                def read_list(path):
+                    if fault == "list read" and path == recent:
+                        raise OSError(errno.EIO, "read")
+                    return read(path)
+
+                def read_marks(path, *args, **kwargs):
+                    if fault == "marks read" and path == marks:
+                        raise OSError(errno.EIO, "read")
+                    return read_text(path, *args, **kwargs)
+
+                def observe(path, data, expected=None):
+                    if path == recent:
+                        self.assertEqual(expected, read(path))
+                        if fault == "list write":
+                            raise OSError(errno.ENOSPC, "write")
+                        if fault == "busy" or (fault == "one launch" and not launches):
+                            launches.append(extra)
+                            recent.write_bytes(expected + extra)
+                    result = write(path, data, expected)
+                    if path == catalog:
+                        seen.append((read(favorites), read(recent), read(group)))
+                    return result
+
+                with patch.object(pathlib.Path, "read_bytes", read_list), \
+                     patch.object(pathlib.Path, "read_text", read_marks), \
+                     patch.object(CATALOG, "write_atomic", observe):
+                    run_index(*behind, str(card))
+                    failed = fault not in ("none", "one launch")
+                    if failed:
+                        # New games don't wait for a list: the catalog is out,
+                        # and the next scan looks again.
+                        self.assertIn(new.rstrip(), catalog.read_bytes())
+                        self.assertTrue(json.loads(read(cache))["lists_pending"])
+                        self.assertEqual(read(marks), before[2])
+                        self.assertEqual(read(recent), old * 2 + b"".join(launches))
+                        if fault == "busy":
+                            self.assertEqual(len(launches), 3)
+                        fault = "none"
+                        run_index(*behind, str(card))
+                    run_index(*behind, str(card))
+                self.assertEqual((read(favorites), read(recent), read(group)),
+                                 (new, new * 2 + b"".join(launches), new))
+                self.assertNotIn("lists_pending", json.loads(read(cache)))
+                if not failed:
+                    self.assertEqual(seen, [(new, new * 2 + b"".join(launches), new)])
+                self.assertIn(new.rstrip(), catalog.read_bytes())
+
+    def test_a_run_the_menu_waits_for_publishes_before_the_search(self) -> None:
+        """It has a time limit: a search cut off must not cost the new list."""
+        games = self.card / "ROMS/GBA"
+        touch(self.card / "Bird/state/favorites.txt")
+        (self.card / "Bird/state/favorites.txt").write_bytes(b"/storage/roms/GBA/Before.gba\n")
+        games.mkdir(parents=True)
+        (games / "Before.gba").write_bytes(b"game")
+        age_tree(self.card)
+        run_index(str(self.card))
+        (games / "Before.gba").rename(games / "After.gba")
+        os.utime(games, (OLD + 60,) * 2)
+
+        class Cut(BaseException):
+            pass
+
+        with patch.object(INDEX, "renamed_files", side_effect=Cut), self.assertRaises(Cut):
+            run_index(str(self.card))
+        self.assertIn(b"After.gba", (self.card / "Bird/state/library.catalog").read_bytes())
+        run_index(str(self.card))
+        self.assertEqual((self.card / "Bird/state/favorites.txt").read_bytes(), b"/storage/roms/GBA/After.gba\n")
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

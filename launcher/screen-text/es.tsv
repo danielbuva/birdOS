@@ -665,7 +665,7 @@ THE FILE IS DAMAGED	EL ARCHIVO ESTÁ DAÑADO
 NOT SIGNED FOR THIS HANDHELD	SIN FIRMA PARA ESTE SISTEMA
 A NEWER VERSION IS ALREADY ADDED	HAY UNA MÁS NUEVA INSTALADA
 ALREADY ADDED	YA INSTALADA
-TOO MANY APPS	DEMASIADAS APPS
+TOO MANY APPS AND THEMES. REMOVE SOME	DEMASIADAS APPS Y TEMAS. QUITA ALGUNOS
 THE CONNECTION WAS LOST	SE PERDIÓ LA CONEXIÓN
 CHECKING	COMPROBANDO
 TRYING AGAIN	REINTENTANDO
@@ -1195,6 +1195,12 @@ SAVE IN THE GAME, AND KEEP A COPY	GUARDA EN EL JUEGO Y HAZ UNA COPIA
 Oh, hi! I'm %s, and this is birdOS.	¡Anda, hola! Soy %s, y esto es birdOS.
 Press (M) for a second. I'll wait.	Pulsa (M) un momento. Te espero.
 See? The quick stuff lives there.	¿Ves? Ahí tienes lo rápido.
+These work after our chat.	Esto funcionará tras la charla.
+MENU	MENÚ
+SEARCH	BUSCAR
+RANDOM GAME	JUEGO AL AZAR
+BRIGHTNESS	BRILLO
+SETTINGS	AJUSTES
 In a game, Select and Start bring you back to me.	En un juego, con Select y Start vuelves conmigo.
 Done playing? Just switch me off. I'll remember where you were.	¿Ya está? Apágame sin más. Me acuerdo de dónde ibas.
 I can do music, films and bedtime books, too.	También me sé música, pelis y libros en la cama.

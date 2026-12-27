@@ -75,8 +75,10 @@ boot)
 	for f in uptime cmdline version stat; do cat "$PROC/$f" > "$1/$f" 2>/dev/null || true; done
 	# The loader's stage marks, where it leaves them for Linux.
 	if [ -d "$PROC/device-tree/bootstage" ]; then
+		# Big-endian numbers, byte by byte: not every od can swap them.
+		number() { cat "$1" 2>/dev/null | od -An -tu1 | awk '{ for (i = 1; i <= NF; i++) v = v * 256 + $i } END { if (NR) printf "%.0f", v }'; }
 		for d in "$PROC"/device-tree/bootstage/*; do
-			[ -d "$d" ] && echo "${d##*/} $(tr -d '\000' < "$d/name") $(od -An -tu4 --endian=big "$d/mark" "$d/accum" 2>/dev/null | tr -s ' \n' ' ')"
+			[ -d "$d" ] && echo "${d##*/} $(tr -d '\000' < "$d/name") $(number "$d/mark") $(number "$d/accum")"
 		done > "$1/bootstage"
 	fi
 	# When each process began, in clock ticks after Linux started.
@@ -95,7 +97,11 @@ mem)
 	     /^(MemFree|Buffers|Cached|Shmem|Slab|CmaTotal|SwapTotal|SwapFree):/ { print }
 	     END { printf "total_kb %d\navailable_kb %d\nin_use_kb %d\n", total, avail, total - avail }' "$PROC/meminfo"
 	echo "-- pss_kb pid name"
+	# Not the kit's own processes: its shell, sort and awk hold a megabyte or two.
+	session() { sed 's/.*) //' "$1/stat" 2>/dev/null | awk '{ print $4 }'; }
+	own=$(session "$PROC/$$")
 	for d in "$PROC"/[0-9]*; do
+		[ -n "$own" ] && [ "$(session "$d")" = "$own" ] && continue
 		pss=$(awk '/^Pss:/ { print $2 }' "$d/smaps_rollup" 2>/dev/null) || continue
 		[ -n "$pss" ] && echo "$pss ${d##*/} $(cat "$d/comm" 2>/dev/null)"
 	done | sort -rn | awk '{ sum += $1 } NR <= 15 { print } END { print "pss_total_kb " sum }'

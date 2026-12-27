@@ -101,4 +101,15 @@ In the build it is `n64_ready` in [cores.sh](../tools/system/cores.sh), **off**,
 The maker, the stand-in and the check ran in the cloud with build 23's own driver: 0 of 2,076 entries were not found again.
 The whole step in the real builder is owed.
 
-Before it goes on: the first picture and the first minute of real games on B, with and without the file.
+**On B, December 27, 2026, six games, two starts each way, by turns.** The driver and a file made for it were laid over build 24.
+The driver found almost none of the programs in the file: a game left as many programs in the card's own cache with it as
+without. So these times say what such a file could bring at most, not what this one brings.
+
+| Start of a game | First picture, against an empty cache | Pauses in the first 600 pictures, time beyond 25 ms a picture |
+| --- | --- | --- |
+| Everything kept from the start before | 35 to 85 ms sooner in four games, about 0.1 s in one | up to 0.13 s less of 4.1 s in one game, no clear change in the others |
+| After an update: the game's list is there, its programs are not | 0.2 to 0.5 s later in four games | shorter by about as much |
+
+So programs made beforehand don't take the stutter out of a game. They could take 0.2 to 0.5 s from each game's first start after
+an update. Before that is worth the 2.6 MB, find out why the driver on the handheld looks for other names than the maker
+writes. The switch stays off.

@@ -7,6 +7,7 @@
 #define BIRD_SAVE_RAW
 #include "bird-save.h"
 #include "bird-close.h"
+#include "drastic-slot.h"
 
 #define FOOTER 122
 #define SNAPSHOT (2 * 256 * 192 * 2)
@@ -398,6 +399,9 @@ FILE *fopen(const char *path, const char *mode)
     struct stat st;
     if (!is_save(path, "/backup", ".dsv")) {
         file = next(path, mode);
+        const char *leaf = strrchr(path, '/');
+        if (file && *mode == 'w' && !strcmp(leaf ? leaf + 1 : path, DRASTIC_SLOT_BESIDE))
+            __atomic_store_n(&drastic_slot_open, true, __ATOMIC_RELEASE);
         if (file && game.path && !strcmp(mode, "rb") && is_save(path, "/savestates", ".dss") &&
             same_title(path) && !fstat(fileno(file), &st)) {
             memset(&slot, 0, sizeof(slot));

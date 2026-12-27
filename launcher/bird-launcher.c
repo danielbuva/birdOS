@@ -424,11 +424,13 @@ static int frame_x = FRAME_HOME_X;
  * second, next to the help line. */
 #define MENU_STATUS_Y 407
 #define MENU_NOTE2_Y 429
-#define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* Chinese, Japanese and Korean are the tallest */
+#define MENU_STATUS_H (11 * MENU_LABEL_SCALE) /* spacing between the note lines */
+#define MENU_STATUS_INK_H (12 * MENU_LABEL_SCALE) /* 12 rows of wide glyph dots */
 #define MENU_STATUS_TEXT_LIMIT 30U
 #define MENU_HELP_X_OFFSET 2
 #define BREADCRUMB_TEXT_LIMIT 23U
 #define MENU_HELP_Y 453
+#define MENU_HELP_TOP (MENU_HELP_Y - 1) /* wide letters start one pixel above the baseline */
 /* The note's two bands, each redrawn like the help line. The first is touched
  * only while a long note stands there. */
 #define MENU_NOTE2_TOP (MENU_FOOTER_Y + MENU_STATUS_H)
@@ -5994,7 +5996,7 @@ static void clear_note(void) {
         restore_footer_background(MENU_FOOTER_Y, MENU_STATUS_H);
         note_above = 0U;
     }
-    restore_footer_background(MENU_NOTE2_TOP, MENU_STATUS_H);
+    restore_footer_background(MENU_NOTE2_TOP, MENU_STATUS_INK_H);
 }
 
 static void redraw_pending_status_region(
@@ -6004,7 +6006,7 @@ static void redraw_pending_status_region(
 }
 
 static void redraw_help_region(const struct launcher_palette *palette) {
-    restore_footer_background(MENU_HELP_Y, MENU_STATUS_H);
+    restore_footer_background(MENU_HELP_TOP, MENU_STATUS_INK_H);
     draw_help(palette);
 }
 
@@ -6093,7 +6095,7 @@ static void draw_interactive_screen(void) {
     if (pending_launch.kind != PENDING_LAUNCH_NONE ||
         (pending_render_invalid & RENDER_INVALID_PENDING_STATUS))
         clear_note();
-    restore_footer_background(MENU_HELP_Y, MENU_STATUS_H);
+    restore_footer_background(MENU_HELP_TOP, MENU_STATUS_INK_H);
     draw_header(&palette);
     draw_content(&palette);
     draw_battery_status(palette.charging, palette.ink, palette.panel);
@@ -6169,9 +6171,9 @@ static void compose_return_strip(const struct launcher_palette *palette) {
                               MENU_ROW_SPACING);
     }
     /* The note under the list. Pending actions cannot produce a return record. */
-    if (return_y < MENU_NOTE2_TOP + MENU_STATUS_H && end > MENU_FOOTER_Y)
+    if (return_y < MENU_NOTE2_TOP + MENU_STATUS_INK_H && end > MENU_FOOTER_Y)
         draw_pending_status(palette);
-    if (return_y < MENU_HELP_Y + MENU_STATUS_H && end > MENU_HELP_Y)
+    if (return_y < MENU_HELP_TOP + MENU_STATUS_INK_H && end > MENU_HELP_TOP)
         draw_help(palette);
 }
 
@@ -6217,11 +6219,14 @@ static void discard_return_pages(void) {
  * after switch_root has deleted it. */
 __attribute__((noinline, minsize)) static void release_static_base(void) {
 #ifdef BIRD_STATIC_BASE_PATH
-    static const u8 strips[] = {0, MENU_NOTE2_TOP - MENU_FOOTER_Y,
-                                MENU_HELP_Y - MENU_FOOTER_Y};
+    /* Retain every row a later language can draw, including wide glyphs. */
+    static const u8 strips[][2] = {
+        {0, MENU_NOTE2_TOP - MENU_FOOTER_Y + MENU_STATUS_INK_H},
+        {MENU_HELP_TOP - MENU_FOOTER_Y, MENU_STATUS_INK_H}
+    };
     if (!static_base_is_available()) return;
-    for (u32 i = 0; i < sizeof(strips); i++) {
-        for (u32 row = strips[i]; row < strips[i] + MENU_STATUS_H; row++) {
+    for (u32 i = 0; i < sizeof(strips) / sizeof(strips[0]); i++) {
+        for (u32 row = strips[i][0]; row < strips[i][0] + strips[i][1]; row++) {
             const u64 *source = (const u64 *)(static_base +
                 THEME_RESTORE_FOOTER_OFFSET +
                 (u64)(MENU_FOOTER_Y + row - THEME_RESTORE_FOOTER_Y0) *
@@ -6974,6 +6979,12 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
+    /* Said where the themes and the apps are, while some are left out. */
+    if (app_rows_left && (menu_page == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
+                          menu_page == MENU_NODE_MANAGE_APPLICATIONS ||
+                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
+                          selected_node() == MENU_NODE_MANAGE_APPLICATIONS))
+        return menu_word[WORD_APPS_LEFT];
     /* A card that was read and holds no game: Play says where games go. */
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
         (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
@@ -9458,8 +9469,10 @@ static __attribute__((noinline, minsize)) void take_welcome(void) {
 #include "bird-straight.h"
 #define STRAIGHT(...) __VA_ARGS__
 #define STRAIGHT_BEGAN straight_began
+#define STRAIGHT_TIMED_OUT straight_timed_out()
 #else
 #define STRAIGHT(...)
+#define STRAIGHT_TIMED_OUT 0
 #define STRAIGHT_BEGAN 0
 #endif
 
@@ -9569,7 +9582,7 @@ static void probe_storage(void) {
     if (STORAGE_READY_SIGNAL[0]) {
         take_resume_note();
         take_welcome();
-    } else (void)fixed_unlink(RESUME_TRIED);
+    } else if (!STRAIGHT_TIMED_OUT) (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 

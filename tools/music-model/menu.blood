@@ -19,6 +19,8 @@ pub enum Event {
     PlayerEnds,
     /// The sound process.
     SoundUp, SoundGone,
+    /// It has made the streams it was asked for. Until then it refuses to end them.
+    Made,
     /// It asks for more samples than a click has.
     Rendered,
     Songs(bool),
@@ -42,7 +44,13 @@ pub struct Chime {
     pub player: bool = false,
     /// The program's own stream: clicks, the built-in tune.
     pub stream: bool = false,
+    pub made: bool = false,
+    /// Streams let go while they were still being made. Silent, but they cost as much as one that plays.
+    pub left: u8 = 0u8,
 }
+
+/// What the sound process has of ours.
+pub fn streams(c: Chime) -> u8 { if c.stream { c.left + 1u8 } else { c.left } }
 
 fn settle(c: Chime) -> Chime {
     let t = c
@@ -67,7 +75,7 @@ pub fn begin(clicks: bool, music: bool, menu: bool, asleep: bool, kept: bool, so
 
 fn leaves(c: Chime) -> Chime { settle(Chime { menu: false, failed: false, ..c }) }
 
-pub fn step(c: Chime, e: Event) -> Chime {
+fn decide(c: Chime, e: Event) -> Chime {
     match e {
         .Here => settle(Chime { menu: true, click: false, ..c }),
         .Press => {
@@ -102,7 +110,19 @@ pub fn step(c: Chime, e: Event) -> Chime {
             t
         },
         .SoundGone => Chime { ready: false, stream: false, ..c },
+        .Made => c,
         .Rendered => if c.stream { Chime { click: false, ..c } } else { c },
         .Songs(there) => Chime { songs: there, ..c },
     }
 }
+
+/// `ends`: a stream that was let go is ended once it is made.
+pub fn step_as(c: Chime, e: Event, ends: bool) -> Chime {
+    let t = decide(c, e)
+    if e == Event.SoundGone { t.left = 0u8 }
+    else if c.stream && !t.stream && !c.made { t.left = c.left + 1u8 }
+    else if e == Event.Made && ends { t.left = 0u8 }
+    t.made = t.stream && c.stream && (c.made || e == Event.Made)
+    t
+}
+pub fn step(c: Chime, e: Event) -> Chime { step_as(c, e, true) }

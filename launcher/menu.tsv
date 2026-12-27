@@ -280,6 +280,7 @@ erase	ERASE
 space	SPC
 search-hint	TYPE A NAME
 no-match	NO GAMES FOUND
+apps-left	NOT ALL FIT: REMOVE SOME THEMES
 emulator	EMULATOR
 power	POWER
 as-system	AS SYSTEM

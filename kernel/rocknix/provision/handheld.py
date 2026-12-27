@@ -724,6 +724,7 @@ def running_list(card):
 
 
 NOT_LISTED = "THE LIST OF APPS DID NOT TAKE THEM"
+NOT_ALL_FIT = "NOT ALL FIT: REMOVE SOME THEMES"
 
 
 def drop(paths):
@@ -739,6 +740,13 @@ def listed_look(card, name):
     look = PACKAGE.fullmatch(name)
     with contextlib.suppress(OSError):
         return f"\napp\t{look[1]}\t{look[2]}\t".encode() in (card.data/"Bird/apps/installed.tsv").read_bytes()
+    return False
+
+
+def list_is_full(card):
+    """The list of apps counts packages that it has no room for."""
+    with contextlib.suppress(OSError):
+        return b"\nleft\t" in (card.data/"Bird/apps/installed.tsv").read_bytes()
     return False
 
 
@@ -766,7 +774,9 @@ def bring(card, archive, files):
             # It names the new ones in the list of apps, then deletes the old.
             subprocess.run([STORE, "index"], check=True, timeout=100)
         except (OSError, subprocess.SubprocessError) as error:
-            missing.append(error)
+            # It ends with 1 too when not all fit. That is no failed write.
+            if not (isinstance(error, subprocess.CalledProcessError) and list_is_full(card)):
+                missing.append(error)
     # It passes over a look that it can't use, without a word. During an update it is
     # the old build's, which may not know the key of the new looks. Then the new build
     # lists it later, and the person's copy stays until it has.
@@ -778,7 +788,7 @@ def bring(card, archive, files):
     if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
         return "THE CARD IS FULL"
     if not missing:
-        return NOT_LISTED
+        return NOT_ALL_FIT if list_is_full(card) else NOT_LISTED
     whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
     return "THEY COULD NOT BE WRITTEN" if whole else DAMAGED
 

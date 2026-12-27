@@ -42,7 +42,7 @@ LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
-MAX_APPS = 64       # rows that installed apps and themes bring, on top of the fixed ones
+MAX_APPS = 64      # rows that installed apps and themes bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
@@ -460,6 +460,9 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]
+    # A node's number is one byte: the fixed ones, the apps', Home's tiles and its shelf.
+    if len(order) + MAX_APPS + HOME_MAX + 1 > 256:
+        sys.exit("menu.tsv: node numbers above 255: fewer rows, MAX_APPS or HOME_MAX")
     out += [f"#define MENU_NODE_COUNT {len(order)}U",
             f"#define MENU_APPS {MAX_APPS}U",
             f"#define MENU_PAGE_MAX {MAX_ROWS}U",

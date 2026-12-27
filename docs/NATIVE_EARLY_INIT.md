@@ -158,7 +158,7 @@ script at every start, and BusyBox's `switch_root`.
   or folder that isn't one, another kernel version, or something already at the link's place: SYSTEM's script does it, as before.
 - A start straight into a game: the menu has asked for it and ended before the card is ready. Its action file
   (`/run/bird/bird-launch-action`) is then as good as a menu that runs. Until 2026-12-27 it wasn't, and such a start took the
-  old lines: 161 to 169 ms on B between two marks (n = 2), against 1 to 2 with the menu alive.
+  old lines: 161 to 169 ms on B between two marks (n = 2), against 1 to 2 with the menu alive. With it 0.7 ms (n = 1).
 - No answer from the menu's record and no action, or a move that fails: all the old lines run. Without the program, or in doubt before the
   switch: BusyBox's `switch_root`.
 - **On A, 2026-12-24**, from memory with build 17's kernel and SYSTEM, alternating, n = 8 each, nothing left out. Median (range), ms:

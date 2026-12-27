@@ -12,11 +12,13 @@ The stand-in counts how often its game was played, so a lost save shows.
 
   menu     two starts without a press, the card's first and an ordinary one, which
            says when storage and the shell are there
-  without  Recent and A as soon as storage is there, without Bird/dev/first-game:
-           the shell starts the game. Exit chord, the menu is on the same row, A
-           plays on with the save, exit chord, power off
-  with     the same with that file: bird-scope starts it before the shell is there
-  cut      with that file, and power is lost in the early game. The next start has
+  without  Recent and A as soon as storage is there: the shell starts the game. Exit
+           chord, the menu is on the same row, A plays on with the save, exit chord,
+           power off
+  with     a start with the note that power off in a game leaves (Resume Game): the
+           menu asks for the game itself, and bird-scope starts it before the shell
+           is there. Then the same, by way of Recent
+  cut      with that note, and power is lost in the early game. The next start has
            the menu, the game and the save from before
   early    Recent and A before storage is there: one game or none, and the menu works
 
@@ -116,7 +118,7 @@ case $CASE in
 menu) # The list of this card's games is made behind the menu. Recent shows nothing without it.
 	wait_for 120 [ -s /storage/bird-data/Bird/state/library.catalog ] || end FAIL no list of games
 	menu || end FAIL no menu; end OK ;;
-arm) $B sleep 5; menu || end FAIL no menu; $B mkdir -p /storage/bird-data/Bird/dev; : >/storage/bird-data/Bird/dev/first-game; end OK ;;
+arm) $B sleep 5; menu || end FAIL no menu; echo /storage/roms/GB/GAME.gb >/storage/bird-data/Bird/state/resume; end OK ;;
 early)
 	$B sleep 8
 	if playing; then say an early press started the game
@@ -130,6 +132,7 @@ press LEAVE
 wait_for 60 over || end FAIL the game stayed
 wait_for 60 menu || end FAIL no menu after the game
 $B sleep 4
+[ $CASE != with ] || recent
 press PLAY
 wait_for 60 playing || end FAIL not on the same row
 $B sleep 3
@@ -140,7 +143,7 @@ $B sleep 4
 [ $($B pidof bird-launcher | $B wc -w) = 1 ] || end FAIL more than one menu
 end OK
 """.replace("BACK", B).replace("RISE", UP).replace(
-    "PLAY", A).replace("press LEAVE", f"press {LEAVE}")
+    "PLAY", A).replace("press LEAVE", f"press {LEAVE}").replace("/GAME.gb", f"/{GAME}.gb")
 
 
 def run(*args, **more):
@@ -361,15 +364,16 @@ def fine(text, end="END"):
 
 def early_game(text, there):
     """Who started the first game, and when."""
-    pressed = number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
+    asked = number(r"launch_request .*boot_ms=(\d+)", text, "game asked for by the menu") if there else \
+        number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
     ran = number(rf"^GUEST +(\d+) game {GAME} ", text, "start of a game")
     owner = re.search(r"bird first game owner=(\d+) began=([\d.]+) joined uptime=([\d.]+)", text)
     if there:
-        need(owner, "the shell started the game, so the press came too late or the early game left it alone")
+        need(owner, "the shell started the game, so the note did not work or the early game left it alone")
         took, joined = float(owner[2])*1e3, float(owner[3])*1e3
-        return f"A at {pressed:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
-    need(not owner, "an early game without its switch")
-    return f"A at {pressed:.0f}, the shell started the game, which ran at {ran:.0f} ms"
+        return f"asked for at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
+    need(not owner, "an early game, though the menu asked for none before the shell was there")
+    return f"A at {asked:.0f}, the shell started the game, which ran at {ran:.0f} ms"
 
 
 def main():
@@ -412,7 +416,7 @@ def main():
             return at, UP, at+30, UP, at+60, UP, at+90, A, at+130, A
 
         def whole(name, there):
-            text = bench.start(name, work/f"card-{name}", name, press(int(when["storage"])+10))
+            text = bench.start(name, work/f"card-{name}", name, () if there else press(int(when["storage"])+10))
             fine(text)
             found = early_game(text, there)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
@@ -420,7 +424,7 @@ def main():
 
         def cut():
             card = bench.copy("with", "cut")
-            text = bench.start("cut", card, "cut", press(int(when["storage"])+10))
+            text = bench.start("cut", card, "cut")
             fine(text, "CUT")
             early_game(text, True)
             text = bench.start("cut-next", card, "next")
@@ -429,7 +433,7 @@ def main():
             return "the next start has the menu, the game and the save from before"
 
         def early():
-            text = bench.start("early", bench.copy("with", "early"), "early", press(max(1, int(when["storage"])-100)))
+            text = bench.start("early", bench.copy("without", "early"), "early", press(max(1, int(when["storage"])-100)))
             fine(text)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
             return re.search(r"^CHECK \S+ (an early press .*)$", text, re.M)[1]+", and the menu and the game work"

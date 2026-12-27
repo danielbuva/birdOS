@@ -217,12 +217,22 @@ static void start_player(void)
 
 /* ---- our own samples ---- */
 
+static void on_made(pa_stream *s, void *unused)
+{
+    (void)unused;
+    if (pa_stream_get_state(s) == PA_STREAM_READY)
+        pa_stream_disconnect(s);
+}
+
+/* A stream that the sound process is still making can't be ended yet, and would stay there
+ * silent until we end. The press that starts a game is such a moment: ended once it is made. */
 static void close_stream(void)
 {
     if (!stream)
         return;
     pa_stream_set_write_callback(stream, NULL, NULL);
-    pa_stream_disconnect(stream);
+    if (pa_stream_disconnect(stream))
+        pa_stream_set_state_callback(stream, on_made, NULL);
     pa_stream_unref(stream);
     stream = NULL;
 }

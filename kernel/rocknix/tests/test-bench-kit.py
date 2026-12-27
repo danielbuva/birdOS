@@ -40,6 +40,20 @@ class Kit(unittest.TestCase):
             self.assertIn("70 12 menu", out)
             self.assertIn("pss_total_kb 70", out)
 
+    def test_memory_without_the_kit(self):
+        proc = self.root / "proc"
+        (proc / "12" / "stat").write_text("12 (menu) S 1 12 12 0\n")
+        (proc / "13").mkdir()
+        (proc / "13" / "smaps_rollup").write_text("Pss: 900 kB\n")
+        (proc / "13" / "stat").write_text("13 (sort) S 1 55 55 0\n")
+        for shell in self.shells:
+            # exec keeps the shell's number, so it finds itself in the made-up /proc.
+            start = f'mkdir -p {proc}/$$; echo "$$ (sh) S 1 55 55 0" > {proc}/$$/stat; exec "$@"'
+            out = subprocess.run(["sh", "-c", start, "-", *shell, str(KIT), "mem"], env=self.env,
+                                 check=True, capture_output=True, text=True).stdout
+            self.assertIn("pss_total_kb 70", out)
+            self.assertNotIn("900", out)
+
     def test_processor_time(self):
         proc = self.root / "proc"
         (self.root / "sys/devices/system/cpu/cpu0/cpufreq").mkdir(parents=True)
@@ -55,8 +69,8 @@ class Kit(unittest.TestCase):
         # The kit's one sleep is where the second passes.
         (tools / "sleep").write_text(
             "#!/bin/sh\n"
-            f"sed -i 's/ 100 10 0 0$/ 150 10 0 0/' {proc}/12/stat\n"
-            f"sed -i 's/ 40 10 0 0$/ 70 10 0 0/' {proc}/12/task/13/stat\n"
+            f"sed -i.was 's/ 100 10 0 0$/ 150 10 0 0/' {proc}/12/stat\n"
+            f"sed -i.was 's/ 40 10 0 0$/ 70 10 0 0/' {proc}/12/task/13/stat\n"
             f"echo 'cpu  160 0 60 970 0 0 0 0' > {proc}/stat\n")
         (tools / "sleep").chmod(0o755)
         (tools / "getconf").write_text("#!/bin/sh\necho 100\n")
