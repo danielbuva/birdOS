@@ -212,7 +212,9 @@ cores_prepare_source() {
             light pce-rows
             recipe_patch "$recipe/pce-pixels.patch" -p1 --fuzz=0
             light pce-ram
-            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/pce-start.patch" -p1 --fuzz=0
+            # Later repairs of the project's own: lists of discs, a line buffer that was too short.
+            recipe_patch "$recipe/pce-discs.patch" -p1 --fuzz=0 ;;
         # A game file may be refused, but never end the frontend. No fingerprints of the game.
         snes9x)
             light snes9x-backdrop

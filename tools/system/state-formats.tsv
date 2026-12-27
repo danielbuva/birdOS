@@ -11,7 +11,7 @@ arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.
 arduous	1	-	1bd22c0c288eb5aea751ba891d0eff57d82085afc3ce4ebb7b7a9669ec9f742a
 atari800	1	-	650d41ce3e552f89c3b6263fcfaa3da1a05641689c7a9336d696615feed04978
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
-beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch,pce-wave.patch,pce-io.patch,pce-rows.patch,pce-ram.patch	bba4378d3295af69684b56bc4a1a51b17d42b8d0e28e561b6f70b362c0e62bb4
+beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch,pce-discs.patch,pce-wave.patch,pce-io.patch,pce-rows.patch,pce-ram.patch	ae6bd4ee239656f4c30a472d62abd3b946d8c222ea92fad0f6ec49f00de9925a
 beetle_supergrafx	1	-	7b69441e5a4eb931009489b3b8fec1524db87e00cb3181d1cced12616626c6ef
 beetle_vb	1	-	0c3d2836e7d2993b5a8580ee144dc44b5975645f913974d44347cb2942fb3417
 beetle_wswan	1	-	9d431dbc6694732a299a27de02ad9d0f937237a90b7b5d0e3920e0fa3bdad2d0
