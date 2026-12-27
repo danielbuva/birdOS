@@ -66,7 +66,12 @@ A numbered state gets its slot's name about half a minute before Linux
 writes its data (C, 2026-12-26), so a power cut could take the new state
 and the one it replaced. From build 24 on
 [drastic-slot.c](../tools/system/drastic-slot.c) puts the data on the card
-first, then the name. Not tried with DraStic itself yet.
+first, then the name. On B (2026-12-27, DraStic itself, 0.9 MB) all of it was on
+the card before the slot had its name, 60 to 85 ms after the last byte.
+If the card refuses the data, the old slot stays. In build 24 it didn't: DraStic
+deletes the slot and asks for the name again, and Linux tells of refused data only
+once. The library now remembers what was refused (tried on B on a disk in memory).
+DraStic itself says nothing on the screen then.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game

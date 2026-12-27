@@ -10,8 +10,10 @@
 #include <fcntl.h>
 #include <libgen.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static int to_card(const char *path, int flags)
@@ -26,6 +28,35 @@ static int to_card(const char *path, int flags)
     return error ? -1 : 0;
 }
 
+static struct { char from[PATH_MAX], slot[PATH_MAX]; struct stat was; } refused;
+
+static bool still_refused(const char *slot)
+{
+    struct stat now;
+    return *refused.slot && !strcmp(refused.slot, slot) && !stat(refused.from, &now) &&
+           now.st_dev == refused.was.st_dev && now.st_ino == refused.was.st_ino && now.st_size == refused.was.st_size &&
+           now.st_mtim.tv_sec == refused.was.st_mtim.tv_sec && now.st_mtim.tv_nsec == refused.was.st_mtim.tv_nsec;
+}
+
+/* DraStic can call either, and the one in libc doesn't come back here for the other. */
+int unlink(const char *path)
+{
+    int (*next)(const char *) = dlsym(RTLD_NEXT, "unlink");
+    if (!still_refused(path))
+        return next(path);
+    errno = EIO;
+    return -1;
+}
+
+int remove(const char *path)
+{
+    int (*next)(const char *) = dlsym(RTLD_NEXT, "remove");
+    if (!still_refused(path))
+        return next(path);
+    errno = EIO;
+    return -1;
+}
+
 int rename(const char *from, const char *to)
 {
     int (*next)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
@@ -33,8 +64,19 @@ int rename(const char *from, const char *to)
     char folder[PATH_MAX];
     if (length < 4 || length >= sizeof(folder) || strcmp(to + length - 4, ".dss"))
         return next(from, to);
+    if (still_refused(to) && !strcmp(from, refused.from)) {
+        errno = EIO;
+        return -1;
+    }
+    *refused.slot = 0;
     if (to_card(from, 0)) {
+        int error = errno;
+        if (strlen(from) < sizeof(refused.from) && !stat(from, &refused.was)) {
+            strcpy(refused.from, from);
+            strcpy(refused.slot, to);
+        }
         fputs("DraStic could not save the state. Check the storage.\n", stderr);
+        errno = error;
         return -1;
     }
     int result = next(from, to);
