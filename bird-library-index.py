@@ -410,15 +410,15 @@ class SecondCard:
     def unchanged(self, state: dict) -> bool:
         return (state.get("second") or {}).get("id") == self.id and self.names() == self.old
 
-    def files(self, root: str, directory: str, taken: dict[str, pathlib.Path], by_name: bool = False):
+    @staticmethod
+    def key(name: str, by_name: bool = False) -> str:
+        name = unicodedata.normalize("NFC", name).casefold()
+        return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
+
+    def files(self, root: str, directory: str, first: dict[str, pathlib.Path], by_name: bool = False):
         """(file, path inside the birdOS folder). A game that is on both cards
         is there once. by_name: this system's saves go by file name alone."""
 
-        def key(name: str) -> str:
-            name = unicodedata.normalize("NFC", name).casefold()
-            return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
-
-        first = {key(name): path for name, path in taken.items()}
         prefix = f"/storage/{root.lower()}/{directory}/"
         second: set[str] = set()
         for at_root, at_directory, label, top, files in self.found:
@@ -426,7 +426,7 @@ class SecondCard:
                 continue
             for path in files:
                 rest = path.relative_to(top).as_posix()
-                name = key(rest)
+                name = self.key(rest, by_name)
                 inside = f".sd2/{label}/{rest}"
                 try:
                     CATALOG.checked_catalog_path(prefix + inside, "second card")
@@ -1222,93 +1222,101 @@ def same_names(paths: Paths, files: list[pathlib.Path], gate: ContentGate) -> No
 
 def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_files=None,
                 twice_named: list | None = None):
+    # Keep names for comparison only where another folder can overlap.
+    other = {(root, directory) for root, directory, *_ in second.found}
+    aliases: dict = {}
+    for (root, directory, name), files in (as_files or {}).items():
+        aliases.setdefault((root, directory), []).append((name, files))
     systems = []
     for system in CATALOG.SYSTEMS:
-        root = paths.roms / system.directory
+        directory = system.directory
+        root = paths.roms / directory
+        destination = "ports" if directory == "Ports" else directory
+        shown = aliases.get(("ROMS", directory), ())
+        compare = ("ROMS", directory) in other
+        by_name = directory in BY_NAME
         entries = []
-        taken = {}
-        for path in game_files[system.directory]:
-            taken[path.relative_to(root).as_posix()] = path
-            relative_path = pathlib.PurePosixPath(
-                CATALOG.composed(
-                    pathlib.PurePosixPath(system.directory, *path.relative_to(root).parts)
-                    .as_posix()
-                )
-            )
-            relative = relative_path.as_posix()
-            catalog_relative = relative
-            if system.directory == "Ports":
-                catalog_relative = pathlib.PurePosixPath(
-                    "ports", *relative_path.parts[1:]
-                ).as_posix()
+        taken, names = {}, {}
+        for path in game_files[directory]:
+            rest = path.relative_to(root).as_posix()
+            if compare:
+                taken[second.key(rest, by_name)] = path
+            if shown:
+                names[rest.casefold()] = directory
+            rest = CATALOG.composed(rest)
+            relative = f"{directory}/{rest}"
             catalog_path = CATALOG.checked_catalog_path(
-                f"/storage/roms/{catalog_relative}", f"game entry {relative!r}"
+                f"/storage/roms/{destination}/{rest}", f"game entry {relative!r}"
             )
             entries.append((CATALOG.display_name(path), catalog_path, relative))
         # A game under both folder names is listed once, from birdOS's own:
         # the two would share their saves.
-        names = {rest.casefold(): system.directory for rest in taken}
-        for (at_root, directory, name), files in (as_files or {}).items():
-            if (at_root, directory) != ("ROMS", system.directory):
-                continue
+        for name, files in shown:
             top = paths.roms / name
             for path in files:
                 rest = path.relative_to(top).as_posix()
-                if rest.casefold() in names:
+                folded = rest.casefold()
+                if folded in names:
                     if twice_named is not None:
-                        twice_named.append(f"ROMS/{name}/{rest} (also in ROMS/{names[rest.casefold()]})")
+                        twice_named.append(f"ROMS/{name}/{rest} (also in ROMS/{names[folded]})")
                     continue
-                names[rest.casefold()] = name
-                taken[rest] = path
+                names[folded] = name
+                if compare:
+                    taken[second.key(rest, by_name)] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 entries.append((CATALOG.display_name(path),
                                 CATALOG.checked_catalog_path(f"/storage/roms/{relative}",
                                                              f"game entry {relative!r}"),
                                 relative))
-        for path, inside, twice in second.files("ROMS", system.directory, taken, system.directory in BY_NAME):
-            relative = f"{system.directory}/{inside}"
-            entries.append((CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
-                            f"/storage/roms/{relative}", relative))
+        if compare:
+            for path, inside, twice in second.files("ROMS", directory, taken, by_name):
+                relative = f"{directory}/{inside}"
+                entries.append((CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
+                                f"/storage/roms/{relative}", relative))
         entries.sort(key=lambda entry: (entry[0], entry[1]))
         if entries:
             systems.append((system, entries))
 
     categories = []
     for kind in CATALOG.MEDIA_KINDS:
-        root = paths.media / kind.directory
+        directory = kind.directory
+        root = paths.media / directory
+        shown = aliases.get(("MEDIA", directory), ())
+        compare = ("MEDIA", directory) in other
         grouped: dict[str, list] = {}
-        taken = {}
-        for path in media_files[kind.directory]:
+        taken, names = {}, {}
+        for path in media_files[directory]:
             relative_to_kind = path.relative_to(root)
-            taken[relative_to_kind.as_posix()] = path
+            rest = relative_to_kind.as_posix()
+            if compare:
+                taken[second.key(rest)] = path
+            if shown:
+                names[rest.casefold()] = directory
             category_name = (
                 CATALOG.display_name(pathlib.Path(relative_to_kind.parts[0]))
                 if len(relative_to_kind.parts) > 1
                 else "ALL"
             )
-            relative = CATALOG.composed(
-                pathlib.PurePosixPath(kind.directory, *relative_to_kind.parts).as_posix()
-            )
+            relative = CATALOG.composed(f"{directory}/{rest}")
             catalog_path = CATALOG.checked_catalog_path(
                 f"/storage/media/{relative}", f"media entry {relative!r}"
             )
             grouped.setdefault(category_name, []).append(
                 CATALOG.MediaEntry(CATALOG.display_name(path), catalog_path, relative)
             )
-        names = {rest.casefold(): kind.directory for rest in taken}
-        for (at_root, directory, name), files in (as_files or {}).items():
-            if (at_root, directory) != ("MEDIA", kind.directory):
-                continue
+        for name, files in shown:
             top = paths.media / name
             for path in files:
                 inside = path.relative_to(top)
                 rest = inside.as_posix()
-                if rest.casefold() in names:
+                folded = rest.casefold()
+                if folded in names:
                     if twice_named is not None:
-                        twice_named.append(f"MEDIA/{name}/{rest} (also in MEDIA/{names[rest.casefold()]})")
+                        twice_named.append(f"MEDIA/{name}/{rest} (also in MEDIA/{names[folded]})")
                     continue
-                names[rest.casefold()] = name
-                taken[rest] = path
+                names[folded] = name
+                if compare:
+                    taken[second.key(rest)] = path
                 relative = CATALOG.composed(f"{directory}/{AS_MARK}/{name}/{rest}")
                 grouped.setdefault(
                     CATALOG.display_name(pathlib.Path(inside.parts[0])) if len(inside.parts) > 1 else "ALL", []
@@ -1316,13 +1324,14 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                     CATALOG.display_name(path),
                     CATALOG.checked_catalog_path(f"/storage/media/{relative}", f"media entry {relative!r}"),
                     relative))
-        for path, inside, twice in second.files("MEDIA", kind.directory, taken):
-            parts = inside.split("/")[2:]
-            relative = f"{kind.directory}/{inside}"
-            grouped.setdefault(
-                CATALOG.display_name(pathlib.Path(parts[0])) if len(parts) > 1 else "ALL", []
-            ).append(CATALOG.MediaEntry(CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
-                                        f"/storage/media/{relative}", relative))
+        if compare:
+            for path, inside, twice in second.files("MEDIA", directory, taken):
+                parts = inside.split("/")[2:]
+                relative = f"{directory}/{inside}"
+                grouped.setdefault(
+                    CATALOG.display_name(pathlib.Path(parts[0])) if len(parts) > 1 else "ALL", []
+                ).append(CATALOG.MediaEntry(CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
+                                            f"/storage/media/{relative}", relative))
         for category_name in sorted(grouped):
             entries = tuple(
                 sorted(grouped[category_name], key=lambda entry: (entry.name, entry.path))

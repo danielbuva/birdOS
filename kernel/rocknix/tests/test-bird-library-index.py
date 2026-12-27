@@ -691,6 +691,80 @@ index["main"](["--no-normalize", str(card)])
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
 
+    def test_build_each_path_once_without_overlap_maps(self) -> None:
+        rng = random.Random(721)
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        files = []
+        for i in range(128):
+            folder, suffix = rng.choice([("GBA", "gba"), ("GB", "gb"), ("Ports", "sh"),
+                                         ("LISTEN", "mp3"), ("READ", "epub")])
+            root, output = (paths.roms, games) if folder in games else (paths.media, media)
+            top = root / folder
+            if folder != "Ports":
+                for n in range(rng.randrange(5)):
+                    top /= f"level{n}"
+            path = top / f"Cafe\u0301 日 {i:03}.{suffix}"
+            touch(path)
+            output[folder].append(path)
+            files.append(path)
+
+        plain = CATALOG.discover(paths.roms, None), CATALOG.discover_media(paths.media)
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        relative = pathlib.Path.relative_to
+        calls = []
+
+        def counted(path, *args, **kwargs):
+            calls.append(path)
+            return relative(path, *args, **kwargs)
+
+        with patch.object(pathlib.Path, "relative_to", counted), \
+             patch.object(second, "files", wraps=second.files) as merge:
+            model = INDEX.build_model(paths, games, media, second)
+        self.assertCountEqual(calls, files)
+        merge.assert_not_called()
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(*plain))
+        self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(*plain))
+
+    def test_build_overlap_with_both_sources(self) -> None:
+        paths = INDEX.Paths(self.card, None)
+        games = {s.directory: [] for s in CATALOG.SYSTEMS}
+        media = {k.directory: [] for k in CATALOG.MEDIA_KINDS}
+        alias = paths.roms / "alternate"
+        songs = paths.media / "Music"
+        other = self.card.parent / "other"
+        for path in (paths.roms / "GBA/First.gba", alias / "First.gba", alias / "Also.gba",
+                     other / "First.gba", other / "Also.gba", other / "Extra.gba",
+                     paths.media / "LISTEN/Track.mp3", other / "Track.mp3",
+                     songs / "track.mp3", songs / "Sound.mp3", other / "Sound.mp3"):
+            touch(path)
+        (other / "First.gba").write_bytes(b"other")
+        (other / "Track.mp3").write_bytes(b"other")
+        games["GBA"].append(paths.roms / "GBA/First.gba")
+        media["LISTEN"].append(paths.media / "LISTEN/Track.mp3")
+        second = INDEX.SecondCard(None, {}, INDEX.ContentGate(None), time.time_ns())
+        second.found = [("ROMS", "GBA", "slot", other, other.glob("*.gba")),
+                        ("MEDIA", "LISTEN", "songs", other, other.glob("*.mp3"))]
+        ignored = []
+        model = INDEX.build_model(paths, games, media, second,
+                                  {("ROMS", "GBA", "alternate"): list(alias.glob("*.gba")),
+                                   ("MEDIA", "LISTEN", "Music"): list(songs.glob("*.mp3"))}, ignored)
+        self.assertEqual(ignored, ["ROMS/alternate/First.gba (also in ROMS/GBA)",
+                                   "MEDIA/Music/track.mp3 (also in MEDIA/LISTEN)"])
+        self.assertEqual(second.listed, 3)
+        plain = [(next(s for s in CATALOG.SYSTEMS if s.directory == "GBA"), [
+            (name, "/storage/roms/GBA/" + rest, "GBA/" + rest) for name, rest in (
+                ("ALSO", ".as/alternate/Also.gba"), ("EXTRA", ".sd2/slot/Extra.gba"),
+                ("FIRST", "First.gba"), ("FIRST (CARD 2)", ".sd2/slot/First.gba"))])]
+        tracks = tuple(CATALOG.MediaEntry(name, "/storage/media/LISTEN/" + rest, "LISTEN/" + rest)
+                       for name, rest in (("SOUND", ".as/Music/Sound.mp3"), ("TRACK", "Track.mp3"),
+                                          ("TRACK (CARD 2)", ".sd2/songs/Track.mp3")))
+        listen = next(k for k in CATALOG.MEDIA_KINDS if k.directory == "LISTEN")
+        categories = [CATALOG.MediaCategory(listen, "ALL", tracks)]
+        self.assertEqual(CATALOG.render_binary(*model), CATALOG.render_binary(plain, categories))
+        self.assertEqual(CATALOG.render_inventory(*model), CATALOG.render_inventory(plain, categories))
+
     def test_renames_scan_each_candidate_once(self) -> None:
         # The same bytes can belong to both a song and a game. Look for
         # each one separately to check the single pass through each root.

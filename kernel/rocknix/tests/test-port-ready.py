@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as name:
         return subprocess.run([tmp / "port", *words], cwd=tmp, check=True, capture_output=True, text=True).stdout.strip()
 
     # The spelling of the card's list comes from its own generator.
-    assert '"ports", *relative_path.parts[1:]' in (ROOT / "bird-library-index.py").read_text()
+    assert 'destination = "ports" if directory == "Ports" else directory' in (ROOT / "bird-library-index.py").read_text()
     for title, platform in (("ports/A.sh", "ports"), ("Ports/A.sh", "ports"), ("GB/a.gb", "gb"), ("PORTS/A.sh", "-"),
                             ("gb/a.gb", "-"), ("portsx/A.sh", "-"), ("ports", "-"), ("port/A.sh", "-")):
         assert ask(title) == platform, title
