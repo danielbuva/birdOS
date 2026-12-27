@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 from report import capture_digest, collect
-from run import CONFIG, FIELDS, FRAMES, LOADS, invoke, require, sha
+from run import CHOICES, CONFIG, FIELDS, FRAMES, LOADS, invoke, require, sha
 
 
 def locations(binary, prefix, state=False):
@@ -95,7 +95,7 @@ def verify_record(folder, binary, control, loads):
     record = json.loads(path.read_text())
     keys = list(record["faults"])
     require(record["binary"] == binary, f"different executable in {folder}")
-    require(set(loads) <= set(keys) <= set(LOADS), f"unverified loads in {folder}")
+    require(set(loads) <= set(keys) <= set(CHOICES), f"unverified loads in {folder}")
     results = collect([control], keys)
     require(capture_digest(results) == record["reference"], f"different reference in {folder}")
     for name, builds in results.items():
@@ -110,7 +110,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--qemu", default="qemu-aarch64")
     parser.add_argument("--prefix", default="aarch64-linux-gnu-")
-    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    parser.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     for key in ("binary", "plugin", "loads", "control", "out"):
         parser.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=True)
     args = parser.parse_args()

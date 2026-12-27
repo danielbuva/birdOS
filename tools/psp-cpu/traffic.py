@@ -10,7 +10,7 @@ import re
 import subprocess
 
 from report import INTERVALS, collect, timing
-from run import CONFIG, FRAMES, LOADS, differences, invoke, read_checks, read_times, require, sha
+from run import CHOICES, CONFIG, FRAMES, LOADS, differences, invoke, read_checks, read_times, require, sha
 
 NAMES = {1: "memcpy", 2: "memmove", 3: "memcpy/memmove", 4: "memset"}
 COLUMNS = "picture thread role mask entry site calls bytes largest large_calls large_bytes insns".split()
@@ -71,7 +71,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("binary", "plugin", "control", "loads", "out"):
         p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
-    p.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    p.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--prefix", default="aarch64-linux-gnu-")
     args = p.parse_args()

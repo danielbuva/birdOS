@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from run import CONFIG, FIELDS, FRAMES, LOADS, differences, invoke, read_checks, require, sha
+from run import CHOICES, CONFIG, FIELDS, FRAMES, LOADS, differences, invoke, read_checks, require, sha
 
 
 def compare_bytes(left, right, samples, fault=None):
@@ -82,7 +82,7 @@ def main():
     parser.add_argument("--binaries", nargs=2, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--graphics", choices=["gles", "software"], default="gles")
     parser.add_argument("--faults", action="store_true")
-    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    parser.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     args = parser.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
     require(not args.faults or "integer" in args.only, "--faults needs the integer load")

@@ -27,6 +27,8 @@ static unsigned data[4096] __attribute__((aligned(64)));
 #include "atrac.h"
 #elif defined(CALLS)
 #include "calls.h"
+#elif defined(TRANSFER)
+#include "transfer.h"
 #elif defined(INTEGER)
 // Mix shifts, field extraction, indexed loads and stores across a 16 KiB table.
 static unsigned step(unsigned frame) {
@@ -84,6 +86,9 @@ static void draw(unsigned frame, unsigned seed) {
     sceGuScissor(0, 0, 480, 272);
     sceGuClearColor(0xff000000 | (seed & 0xffffff));
     sceGuClear(GU_COLOR_BUFFER_BIT);
+#ifdef TRANSFER
+    transfer_images();
+#endif
 #ifdef TEXTURES
     textured_grid(frame);
 #elif defined(GEOMETRY)
@@ -122,6 +127,8 @@ int main(void) {
     images_init();
 #elif defined(GEOMETRY)
     mesh_init();
+#elif defined(TRANSFER)
+    transfer_init();
 #endif
     sceGuInit();
     sceGuStart(GU_DIRECT, list);

@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 from report import INTERVALS, validated
-from run import CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
+from run import CHOICES, CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
 
 
 def locations(binary, prefix):
@@ -62,7 +62,7 @@ def main():
         parser.add_argument("--" + arg, type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument("--qemu", default="qemu-aarch64")
     parser.add_argument("--prefix", default="aarch64-linux-gnu-", help="binutils prefix")
-    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    parser.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     args.plugin = f"{args.plugin},{locations(args.binary, args.prefix)}"

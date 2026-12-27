@@ -11,7 +11,7 @@ from statistics import mean
 import subprocess
 from audit import locations, verify_record
 from report import INTERVALS, collect, timing
-from run import CONFIG, FRAMES, LOADS, invoke, require, sha
+from run import CHOICES, CONFIG, FRAMES, LOADS, invoke, require, sha
 
 
 # Each symbol pair identifies a single direct BL in the pinned executable.
@@ -115,7 +115,7 @@ def main():
     run.add_argument("--qemu", default="qemu-aarch64")
     run.add_argument("--prefix", default="aarch64-linux-gnu-")
     run.add_argument("--repeat", type=int, default=2, help="timings per binary in alternating order")
-    run.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    run.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     run.add_argument("--call", choices=SITES, help="measure one direct call with site.so")
     for arg in ("loads", "plugin", "out"):
         run.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)

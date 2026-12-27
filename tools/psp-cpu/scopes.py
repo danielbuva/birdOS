@@ -23,10 +23,12 @@ FUNCTIONS = {
     "scan": "_Z15ScanBoundingBoxI",
     "transform": "_Z20RunSoftwareTransform",
     "run": "_ZN11GPUCommonHW11FastRunLoopE",
+    "transfer": "_ZN9GPUCommon15DoBlockTransferEj",
+    "flush": "_ZN14DrawEngineGLES5FlushEv",
 }
 
 
-def options(binary, prefix):
+def options(binary, prefix, copies=False):
     listing = subprocess.check_output([prefix + "nm", "-S", binary], text=True)
     require("birdSamples" not in listing, "use the executable without source probes")
     found = {key: [] for key in ("entry", *FUNCTIONS)}
@@ -45,7 +47,8 @@ def options(binary, prefix):
     for key, values in found.items():
         require(len(values) > 0 and (key == "scan" or len(values) == 1), f"check symbols for {key}")
     args = ["entry=" + found["entry"][0], f"limit={limit:x}"]
-    args.extend(f"{key}={pc}" for key in FUNCTIONS for pc in found[key])
+    args.extend(f"{key}={pc}" for key in FUNCTIONS if copies or key not in ("transfer", "flush")
+                for pc in found[key])
     return ",".join(args)
 
 
@@ -78,6 +81,8 @@ def read(path, load):
             require(min(work[k] for k in ("load", "palette", "texture")) >= 256, f"missing palette work at {i}")
         if load == "geometry":
             require(work["scan"] and work["transform"], f"missing geometry at {i}")
+        if load == "transfer":
+            require(work["transfer"] == 8 and work["flush"], f"expected eight block transfers at {i}")
     return rows
 
 
@@ -108,7 +113,8 @@ def main():
     run.add_argument("--qemu", default="qemu-aarch64")
     run.add_argument("--prefix", default="aarch64-linux-gnu-")
     inputs = ["geometry", "draws", "textures"]
-    run.add_argument("--only", choices=inputs, nargs="+", default=inputs)
+    run.add_argument("--only", choices=inputs + ["transfer", "skin"], nargs="+", default=inputs)
+    run.add_argument("--copies", action="store_true", help="also track block transfers and GLES flushes")
     for key in ("binary", "plugin", "control", "loads", "out", "audit"):
         run.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=key != "audit")
     sub.add_parser("report").add_argument("out", type=Path)
@@ -121,7 +127,7 @@ def main():
             manifest["audit"] = verify_record(args.audit, manifest["binary"], args.control, args.only)
         args.out.mkdir(parents=True)
         args.graphics = "gles"
-        args.plugin = f"{args.plugin},{options(args.binary, args.prefix)}"
+        args.plugin = f"{args.plugin},{options(args.binary, args.prefix, args.copies or 'transfer' in args.only)}"
         for name, builds in baseline.items():
             inputs = builds[args.control.name][0]["inputs"]
             elf = args.loads / (name + ".elf")

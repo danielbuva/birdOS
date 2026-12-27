@@ -142,3 +142,44 @@ Never add that thread to the totals.
 python3 -B "$lab/traffic.py" --binary traffic-build/PPSSPPHeadless \
     --loads loads --plugin traffic.so --control reference-gl --only textures --out traffic-grid
 ```
+
+## A separate block-transfer input
+
+Use `"$lab/loads/build.sh" transfer-load --transfer` and pass
+`--loads transfer-load --only transfer` to the runners. Leave the ten
+original inputs in their own directory. The new GE list sends four
+full-width rectangles with a 512-byte pitch. The heights are 209,
+301, 290 and 208 rows. This gives the four lengths in the caller
+recording. Choosing RAM, alternating 16- and 32-bit pixels and issuing
+one of each per picture are **test choices**. The samples give no
+frequencies or directions. Four more commands exercise a short
+transfer, a misaligned start, different width and pitch, and overlap.
+
+Each source changes. After synchronization the guest checks both ends
+of all four long copies on the next picture and uses the results in
+the next picture and signal. The full RAM comparison includes every
+destination on the final picture as well. Rebuilding the default ten
+ELFs gave ten byte-identical files.
+
+On the GLES control, the libc entry trace measured the following
+calls returning to `GPUCommon::DoBlockTransfer` on the emulation
+thread. These sizes are exact X2 arguments, independent of the sampled
+time shares above.
+
+| Pictures | memcpy calls | Bytes | Calls ≥16 KiB | Bytes ≥16 KiB | memcpy instructions | memmove calls / bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 10 | 523,136 | 4 | 516,096 | 65,468 | 3 / 1,536 |
+| 2–16 | 150 | 7,847,040 | 60 | 7,741,440 | 982,020 | 45 / 23,040 |
+
+The largest was 154,112 bytes throughout. The separate `--probe
+--work --bytes --egl --vertices --layout` run counted 9,719,714
+emulation instructions on picture 1 and a mean of 304,699 on 2–16,
+peaking at 1,601,990 on picture 2. Three QEMU host CPU timing passes
+without instruction counting gave 98.25 / 118.36 ms on picture 1 and
+2.66 / 17.28 ms on 2–16 (mean / slowest, #2). Use paired runs on a
+quiet system for any timing comparison.
+
+| Renderer | `report.py --only transfer --digest` |
+|---|---|
+| GLES | `b1ba64e305f24313a404a4e9d72c09ae493209829ea5b3ce6e8fe7dfe0fbddb1` |
+| Software | `d4d4e510cc9e7e138561778869bce3bc5fe93b09df7d9b0427a23cd2dbdddbf0` |

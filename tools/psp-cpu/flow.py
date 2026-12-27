@@ -6,7 +6,7 @@ import csv
 from pathlib import Path
 
 from report import INTERVALS, collect, totals
-from run import CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
+from run import CHOICES, CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
 
 
 PATHS = "picture insns b checked near middle far br16 t25 t25_jump t25_next c16 c16_jump c16_next".split()
@@ -42,7 +42,7 @@ def main():
     for arg in ("binary", "loads", "plugin", "control", "out"):
         parser.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--qemu", default="qemu-aarch64")
-    parser.add_argument("--only", nargs="+", choices=LOADS, default=LOADS)
+    parser.add_argument("--only", nargs="+", choices=CHOICES, default=LOADS)
     args = parser.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
     controls = collect([args.control], args.only)

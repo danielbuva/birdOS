@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from statistics import mean
-from run import EVENTS, FRAMES, LOADS, PARTS, check_activity, differences, read_counts, read_checks, read_times, require
+from run import CHOICES, EVENTS, FRAMES, LOADS, PARTS, check_activity, differences, read_counts, read_checks, read_times, require
 
 INTERVALS = ((1,), range(2, 17))
 GROUPS = {
@@ -181,7 +181,7 @@ def changes(results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+", help="control, then candidates")
-    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    parser.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--threads", action="store_true", help="show every thread for every build")
     group.add_argument("--summary", action="store_true", help="two emulation-thread tables for all loads")

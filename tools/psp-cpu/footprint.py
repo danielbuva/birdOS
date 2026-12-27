@@ -7,7 +7,7 @@ import csv
 from pathlib import Path
 
 from report import INTERVALS, collect, totals
-from run import CONFIG, LOADS, invoke, read_times, require, sha
+from run import CHOICES, CONFIG, LOADS, invoke, read_times, require, sha
 
 
 def counts(path, arguments=False):
@@ -52,7 +52,7 @@ def main():
         p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--arguments", action="store_true", help="show context moves, wide immediates, ADR/P and calls")
-    p.add_argument("--only", nargs="+", choices=LOADS, default=LOADS)
+    p.add_argument("--only", nargs="+", choices=CHOICES, default=LOADS)
     args = p.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
     controls = collect([args.control], args.only)

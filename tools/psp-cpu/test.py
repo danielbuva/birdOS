@@ -67,9 +67,14 @@ class Readers(unittest.TestCase):
                               records + [child.replace(",vs,", ",swap,")], records + ["1,run,vs,1,0,1,2,3"]):
                 with self.assertRaises(ValueError):
                     read(malformed)
-            for load in ("textures", "geometry"):
+            for load in ("textures", "geometry", "transfer"):
                 with self.assertRaises(ValueError):
                     read(records, load)
+            copies = [f"{i},transfer,run,8,0,75,16,10" for i in FRAMES]
+            flush = [f"{i},flush,run,1,0,8,4,6" for i in FRAMES]
+            read(records + copies + flush, "transfer")
+            with self.assertRaises(ValueError):
+                read(records + copies[:-1] + flush, "transfer")
 
     def test_external_state(self):
         original = read_checks(sample())

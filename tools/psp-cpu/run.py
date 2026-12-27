@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag", "atrac")
+CHOICES = LOADS + ("transfer",)
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
@@ -201,7 +202,7 @@ def main():
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--faults", action="store_true")
     p.add_argument("--check-only", action="store_true", help="only repeat captures against --control")
-    p.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    p.add_argument("--only", choices=CHOICES, nargs="+", default=LOADS)
     args = p.parse_args()
     require(args.repeat >= 1, "need a timing run")
     if args.check_only and not args.control:
