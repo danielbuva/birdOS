@@ -16,6 +16,7 @@
 #define INK_SOFT 0x6f6759U
 #define INK_BACK 0xe2dac7U
 #include "../fantail/draw.h"
+#include "../bird-date.h"
 #include "assets.generated.h"
 
 #ifndef JFOLD_MS
@@ -68,7 +69,7 @@ static const struct { short x, y, w, h; } jy_cell[9] = {
  * sampler's bilinear coordinates reduce to the exact source pixel. */
 static int jy_draw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
-    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    if (menu_glyphs && ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -147,12 +148,53 @@ static void jy_pencil(int x0, int y0, int x1, int y1) {
     ink_segment((float)(x0 + 1), (float)(y1 + 4), (float)(x0 - 1), (float)(y0 - 4), 1.7f, JRED);
 }
 
-static void jy_date(int x, int y) {
+static const u32 *jy_date_surface;
+static u64 jy_date_key;
+static u32 jy_date_language;
+
+/* The date on an unchanged front page is already drawn in the other page.
+ * Keep the exact date rectangle, not a second image or a timer. */
+static __attribute__((noinline)) void jy_date(int x, int y) {
     static const char months[12][10] = {"January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"};
     struct ink_date now = ink_now();
-    char text[40];
+    u64 key = (u64)now.year * 512U + now.month * 32U + now.day;
+    if (jy_date_surface && jy_date_surface != ink_to && jy_date_key == key &&
+        jy_date_language == language) {
+        for (int row = 63; row < 82; row++) {
+            u64 *to = (u64 *)(ink_to + row * INK_SW + 14);
+            const u64 *from = (const u64 *)(jy_date_surface + row * INK_SW + 14);
+            for (int i = 0; i < 102; i++) to[i] = from[i];
+        }
+        jy_date_surface = ink_to;
+        return;
+    }
+    jy_date_surface = ink_to, jy_date_key = key, jy_date_language = language;
+    const struct bird_date_locale *locale = bird_date_selected();
+    char text[64];
     u32 length = 0U;
+    if (locale && (length = bird_date_local(locale, text, now.year, now.month, now.day, 0U,
+                                            BIRD_DATE_YEAR | BIRD_DATE_FULL_MONTH))) {
+        struct bird_date_glyph_context saved = bird_date_enter(locale);
+        if (locale->glyphs) {
+            /* The masthead's two rules leave 19 pixels. The compact menu
+             * letters fit there, including the complete wide glyph. */
+            volatile u8 *screen = fb;
+            int scale = !locale->wide && length * 12U <= 200U ? 2 : 1;
+            fb = (volatile u8 *)ink_to;
+            draw_text(x, y - 3 * scale, text, scale, INK_TEXT);
+            fb = screen;
+        } else {
+            /* CLDR's abbreviated month keeps the full date in the masthead
+             * when the long form would hide the year. */
+            if (ink_width(&jy_note, text) > 200)
+                (void)bird_date_local(locale, text, now.year, now.month, now.day, 0U,
+                                      BIRD_DATE_YEAR);
+            (void)jy_draw_text(&jy_note, x, y, look_said(text), INK_TEXT, 200);
+        }
+        bird_date_leave(saved);
+        return;
+    }
     for (const char *m = months[(now.month - 1U) % 12U]; *m; m++) text[length++] = *m;
     text[length++] = ' ';
     length = append_number(text, length, now.day);
@@ -240,6 +282,7 @@ static void jy_front(void) {
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     if (storage_ready) jy_date(16, 72);
+    else jy_date_surface = 0;
     (void)ink_status(704, 72, INK_TEXT);
     (void)jy_centre(&jy_note, 320, 72, "One handheld, all the news", INK_SOFT, 240);
     jy_rule(361, 362, 90, 1);
@@ -461,6 +504,7 @@ static void jy_compose(u32 *to) {
         jy_front();
         return;
     }
+    jy_date_surface = 0;
     if (sheet) {
         ink_sheet(jy_scratch.sheet, 384, JRED);
         ink_into(to, INK_SW, INK_FOOT);
@@ -594,6 +638,7 @@ static int look_frame(void) {
     jy_at.way = 0;
     cv_want = ITEM_NONE; /* this frame says what it lacks */
     if (!same) {
+        jy_date_surface = 0;
         int sheet = view == VIEW_ADD || jy_at.view == VIEW_ADD || view == VIEW_CHOICES ||
                     jy_at.view == VIEW_CHOICES;
         if (may && !sheet && level != jy_at.level) {
