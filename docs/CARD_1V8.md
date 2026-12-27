@@ -84,7 +84,9 @@ outside it, and `fsck.exfat` checks the partition.
 | In use, under load: bad checksums on reads, on writes, silence, a controller that never ends, a card that restarts by itself, a reading window that moves | 3.3 V, 50 MHz, the request done again |
 | The same with a card that hears nothing at 3.3 V | 50 MHz with 1.8 V pins |
 
-60 of 60 cases pass. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+60 of 60 cases pass, and once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+
+[check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well.
 
 **The check finds faults.** Each of these kernels was broken on purpose, and its case failed:
 
