@@ -133,6 +133,46 @@ with tempfile.TemporaryDirectory() as folder:
         core_model.emit(folder / "core-model.S")
         subprocess.run([cc, "-O2", "-static", TOOLS / "core-model.c", folder / "core-model.S", "-o", model], check=True)
 
+        # Ignore setup and exit. A missing or extra marker must not give a count.
+        (folder / "window.c").write_text(r"""
+int main(int argc, char **argv) {
+    if (argc == 4) { __asm__ volatile("hint #42\nhint #42"); return 0; }
+    if (argc == 5) return 0;
+    if (argc == 3) __asm__ volatile("hint #42");
+    if (argc == 2) __asm__ volatile("hint #42");
+    else __asm__ volatile("hint #42\nnop\nnop\nhint #42");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "window.c", "-o", folder / "window"], check=True)
+        for extra in range(5):
+            path = folder / f"window{extra}"
+            run = subprocess.run([emulator, "-plugin", f"{plugin},out={path},window=on", folder / "window",
+                                  *(["extra"] * extra)], check=True, capture_output=True, text=True)
+            if extra:
+                assert not path.with_suffix(".json").exists() and "expected two markers" in run.stderr
+            else:
+                totals = json.loads(path.with_suffix(".json").read_text())
+                assert totals["window_markers"] == 2 and totals["instructions"] == 2
+
+        # Eight consecutive lines each of code and data. Only the code
+        # after the opening marker and the eight loads enter the caches.
+        (folder / "rows.c").write_text(r"""
+static char data[8 * 64] __attribute__((aligned(64)));
+int main(void) {
+    char *p = data;
+    __asm__ volatile(".balign 64\nhint #42\n.rept 8\nldr x9, [%0], #64\n.endr\n"
+                     ".rept 119\nnop\n.endr\nhint #42" : "+r"(p) : : "x9", "memory");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "rows.c", "-o", folder / "rows"], check=True)
+        subprocess.run([emulator, "-plugin", f"{plugin},out={folder / 'rows'},window=on", folder / "rows"], check=True)
+        row = json.loads((folder / "rows.json").read_text())
+        assert row["instructions"] == 127
+        assert (row["code_far"], row["code_next"]) == (5, 3), row
+        assert (row["data_far"], row["data_next"]) == (3, 5), row
+
         def rounds(only, name):
             command = [emulator, "-plugin", f"{plugin},out={folder / name}", model, "--marks", "1", "--only", only]
             text = subprocess.run(command, check=True, capture_output=True, text=True).stdout.split("\n")

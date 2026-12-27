@@ -53,6 +53,15 @@ or inconsistent tables. A reported FAIL is a test result, not an excuse
 to fix or change a production core. A launch alone, timeout, missing
 firmware or opaque frame never counts as a pass.
 
+Use `--identical` when a change must preserve the results. Each selected
+test must give the same verdict, evidence, settings, marker frame and final
+PNG bytes on both builds in both runs. The tool checks each picture against
+the size and pixel hash in its report. An unchanged FAIL counts as a match.
+Any difference, even a change from FAIL to PASS, or any incomplete result
+returns exit code 2. See `identity_errors` in `summary.json` for the affected
+cases. Run `python3 -B tools/cloud/core-accuracy/test-identical.py` to check
+the comparison with deliberate errors.
+
 ## Author diagnostics and licenses
 
 All fetched archives, extracted members and generated Mega Drive ROM

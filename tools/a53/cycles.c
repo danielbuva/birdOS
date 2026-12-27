@@ -7,6 +7,8 @@
  * Only the handheld decides.
  *
  *     qemu-aarch64 -plugin cycles.so,out=FILE PROGRAM...
+ * Add ,window=on to count only the instructions between two HINT #42 markers.
+ * This starts with empty model caches and excludes the markers themselves.
  *
  * FILE.json holds the totals by cause: whole cycles lost, and "alone_", the times an
  * instruction started without a partner because of the next one. FILE.lines holds, for
@@ -94,6 +96,8 @@ static struct { uint64_t tag, target; } indirect[256];
 static GHashTable *lines;
 static GPtrArray *replaced;
 static GArray *marks;
+static bool window;
+static unsigned boundaries;
 static char *out_name;
 static struct { uint64_t address, cycle, executed; } steps[4096];
 static unsigned n_steps;
@@ -620,7 +624,7 @@ static void step(struct insn *i, uint64_t next)
         core.fetch = core.fetch + 1 > room ? core.fetch + 1 : room;
         if (i->address % 64 < 8 || !core.second_half) {
             if (!hit(&l1i, i->place)) {
-                core.fetch += stop_at ? code_wait(i->place) : CODE_WAIT;
+                core.fetch += (stop_at || window) ? code_wait(i->place) : CODE_WAIT;
                 code_misses++;
             }
         }
@@ -682,7 +686,7 @@ static void step(struct insn *i, uint64_t next)
             bool far = !hit(&l2, last_memory);
             l2_misses += far;
             if (!i->store)
-                extra = !far ? L2_WAIT : stop_at ? data_wait(last_memory) : RAM_WAIT;
+                extra = !far ? L2_WAIT : (stop_at || window) ? data_wait(last_memory) : RAM_WAIT;
         }
     }
     if (i->store && last_has_memory) {
@@ -744,6 +748,8 @@ static void on_exit_(qemu_plugin_id_t id, void *user);
 static void on_memory(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t address, void *user)
 {
     (void)user;
+    if (window && (cpu || boundaries != 1))
+        return;
     if (stop_at) {
         struct qemu_plugin_hwaddr *where = qemu_plugin_get_hwaddr(info, address);
         if (cpu || (where && qemu_plugin_hwaddr_is_io(where)))
@@ -759,6 +765,18 @@ static void on_insn(unsigned cpu, void *user)
     struct insn *now = user;
     if (cpu || stopped)
         return;
+    if (window) {
+        if (now->mark) {
+            /* The next address settles the previous instruction, even at the end. */
+            if (last)
+                step(last, now->address);
+            last = NULL;
+            ++boundaries;
+            return;
+        }
+        if (boundaries != 1)
+            return;
+    }
     if (now->step && !steps[now->step].cycle) {
         steps[now->step].cycle = core.cycle;
         steps[now->step].executed = executed;
@@ -833,6 +851,10 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
     (void)id; (void)user;
     if (stopped)
         return;
+    if (window && (boundaries != 2 || !executed)) {
+        fprintf(stderr, "cycles: expected two markers with instructions between them\n");
+        return;
+    }
     g_autofree char *json = g_strconcat(out_name, ".json", NULL), *text = g_strconcat(out_name, ".lines", NULL);
     FILE *f = fopen(json, "w");
     if (!f)
@@ -844,9 +866,13 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
         fprintf(f, ",\"%s\":%" PRIu64, cause_names[c], totals[c]);
     for (int c = 1; c < CAUSES; c++)
         fprintf(f, ",\"alone_%s\":%" PRIu64, cause_names[c], halves[c]);
+    if (window)
+        fprintf(f, ",\"window_markers\":%u", boundaries);
+    if (stop_at || window)
+        fprintf(f, ",\"code_far\":%" PRIu64 ",\"code_next\":%" PRIu64 ",\"data_far\":%" PRIu64 ",\"data_next\":%" PRIu64,
+                code_far, code_next, data_far, data_next);
     if (stop_at) {
-        fprintf(f, ",\"code_far\":%" PRIu64 ",\"code_next\":%" PRIu64 ",\"data_far\":%" PRIu64 ",\"data_next\":%" PRIu64
-                ",\"steps\":[", code_far, code_next, data_far, data_next);
+        fputs(",\"steps\":[", f);
         for (unsigned k = 1; k <= n_steps; k++)
             fprintf(f, "%s[%" PRIu64 ",%" PRIu64 ",%" PRIu64 "]", k > 1 ? "," : "", steps[k].address, steps[k].cycle, steps[k].executed);
         fputs("]", f);
@@ -884,6 +910,8 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     for (int a = 0; a < argc; a++) {
         if (g_str_has_prefix(argv[a], "out="))
             out_name = g_strdup(argv[a] + 4);
+        if (!strcmp(argv[a], "window=on"))
+            window = true;
         if (g_str_has_prefix(argv[a], "stop="))
             stop_at = g_ascii_strtoull(argv[a] + 5, NULL, 16);
         if (g_str_has_prefix(argv[a], "at="))
@@ -903,7 +931,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
             fclose(f);
         }
     }
-    if (!out_name)
+    if (!out_name || (window && (stop_at || info->system_emulation)))
         return -1;
     struct cache *caches[] = { &l1d, &l1i, &l2 };
     for (unsigned c = 0; c < 3; c++) {
