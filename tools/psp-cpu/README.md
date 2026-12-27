@@ -163,6 +163,23 @@ another and makes no claim that the control agrees with a PSP.
 
 ## What did not help
 
+* The first normal shortcut helped the unlit geometry load but cost
+  1,026,048 extra instructions with lighting on in the [direct
+  test](EXPERIMENTS.md#interaction-between-transform-changes).
+  Skipping color conversion for byte colors also increased total work.
+  Both implementations were replaced.
+* On the [1,024-target call test](BLOCKS.md#more-call-targets), nearby
+  links saved a branch on common exits but cost more to compile on
+  picture 1. They touched more code regions. Both exit changes had a
+  worse slowest host sample after invalidation.
+* Batching texture insertions shifted far fewer bytes during uploads.
+  The later [sparse queries](RANGES.md) cost 9.8% more instructions
+  with batching alone and 1.9% more with both index changes. The
+  [copy trace](COPIES.md) cannot identify the handheld's libc hot spot.
+* Skipping empty depth groups helped long diagonal strips but added
+  9.6% to the instruction count on small or degenerate triangles.
+  The [depth worker](DEPTH.md) runs independently. Saving work there
+  may affect power without improving the rate of emulation.
 * Combining picture 1 with later pictures obscured the time spent
   translating. The calls load alone executed 12,397,640 instructions
   inside the compiler on picture 1 and 76,412 across all 15 later pictures.
@@ -197,6 +214,22 @@ branch and cache misses, GPU waits, worst picture and its index, and
 the distribution across repeated runs. Check input-to-display latency,
 audio underruns and throttling. A change that saves instructions can
 still cost cycles or delay a picture on an in-order A53.
+
+Use the normal birdOS SDL build and its own link order. For a test
+build only, apply one file in [patches](patches) after the provider
+patches and before compiling. Leave the [measurement patches](profile)
+out of the timed build. Alternate the order of control and candidate
+runs and take an unchanged pair to estimate run-to-run variation.
+Keep the actual GL queue, driver and depth thread separate in device
+measurements. Record the maximum and its picture number even when
+reporting percentiles.
+
+| Handheld question | Evidence needed |
+|---|---|
+| What required software transformation? | Reason per draw, vertex count, normal and lighting use, cycles per transformed vertex and per bounds scan. Check the compiler still emits lane operations. |
+| What made the copies? | Resolve the libc symbol and its callers on the board. Count bytes, index insertions, invalidation queries, palette changes and empty flushes. |
+| How often do the ARM64 changes apply? | Nearby and indirect exits, recompilations, helper calls, emitted bytes, branch misses and instruction-cache misses. Count five- to eight-weight vertices separately. |
+| What affects other threads? | Thread CPU across the run, depth coverage and energy, plus audio buffer deadlines. Short wakeups can be missed by sampling. |
 
 ## Build the control
 
