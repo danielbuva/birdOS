@@ -150,10 +150,10 @@ enum bird_panel_state bird_panel_step(struct bird_panel *panel)
 		panel->state = BIRD_PANEL_SENDING;
 		/* fall through */
 	case BIRD_PANEL_SENDING:
-		if (panel->sent < panel->size) {
+		/* In one go. One at each call put the wake 27 ms later: a caller that unpacks calls every 0.2 ms. */
+		while (panel->sent < panel->size) {
 			command(io, panel->commands + panel->sent + 1, panel->commands[panel->sent]);
 			panel->sent += 1 + panel->commands[panel->sent];
-			break;
 		}
 		command(io, wake, 1);
 		next(panel, BIRD_PANEL_WOKEN);
