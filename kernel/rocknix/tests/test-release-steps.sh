@@ -73,19 +73,58 @@ release i apps apps || fail 'a step again'
 [[ $(cd "$VOLUMES" && echo */*) = 'test-pair-armhf/built test-pair-armhf/cores test-pair-armhf/root test-pair/built test-pair/cores test-pair/root' ]] || {
     ls "$VOLUMES"/*; fail 'another output went, or an old one stayed'; }
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
-# One emulator alone, when the check names it, and all of them without a record or a name.
-cp "$work/bin/docker" "$work/docker-plain"; cp "$work/repo/tools/system/changed-steps.py" "$work/steps-plain"
-printf '[[ $* != *"cat /work/built/cores"* ]] || echo "${BUILT:-}"\n[[ $* != *" clear "* ]] || echo "cleared ${@: -1}" >>"$CALLS"\n' >>"$work/bin/docker"
-printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nprint(os.environ.get("ONE", ""))\n' >"$work/repo/tools/system/changed-steps.py"
-sed -i.bak 's/echo "stage $1/echo "stage $1${2:+ $2}/' "$work/repo/tools/system/build.sh"
-release j fetch fetch && BUILT=old ONE=mupen64plus_next release j cores cores || fail 'one emulator'
-grep -q '^--one-core old one$' "$CALLS" && grep -q '^stage cores mupen64plus_next$' "$CALLS" &&
-    grep -q '^cleared cores/core-mupen64plus-next$' "$CALLS" && ! grep -q '^cleared cores$' "$CALLS" || fail 'more than one emulator'
-for case in 'BUILT= ONE=mgba' 'BUILT=old ONE='; do
-    ( export $case; release j cores cores ) || fail "all emulators, $case"
-    grep -q '^stage cores$' "$CALLS" && grep -q '^cleared cores$' "$CALLS" || fail "not all emulators, $case"
+# An emulator is kept while its key is the one it was built with, and built again when not.
+cp "$work/bin/docker" "$work/docker-plain"
+cp "$work/repo/tools/system/changed-steps.py" "$work/steps-plain"
+cat >"$work/bin/docker" <<'STUB'
+#!/bin/bash
+[[ $1 != ps ]] || exit 0
+[[ $1 = run && $* = *' -ec '* ]] || exit 0
+for a; do case $a in *:/work) volume=${a%:/work} ;; *:/work:ro) volume=${a%:/work:ro} ;; *:/record:ro) record=${a%:/record:ro} ;; esac; done
+while [[ $1 != -ec ]]; do shift; done
+script=${2//\/record/$VOLUMES/${record:-none}}; shift 2
+bash -ec "${script//\/work/$VOLUMES/$volume}" "$@"
+STUB
+# The stand-in for build.sh makes the folders that the recipe would, up to the one in FAIL_AT.
+cat >"$work/repo/tools/system/build.sh" <<'STUB'
+#!/bin/bash
+echo "stage $*" >>"$CALLS"
+[[ $1 = cores ]] || exit 0
+shift
+[[ $# -gt 0 ]] || set -- one two_b three
+for name; do
+    [[ $name != "${FAIL_AT:-}" ]] || exit 1
+    dir=$VOLUMES/test-pair/cores/core-${name//_/-}
+    [[ ! -e $dir ]] || exit 1
+    mkdir -p "$dir"; rm -f "$VOLUMES/test-pair/core-keys/$name"; echo "${MADE:-same}" >"$dir/so"
 done
+STUB
+printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1"), sys.argv[3])\n' >"$work/repo/tools/system/changed-steps.py"
+rm -rf "$VOLUMES"; mkdir -p "$VOLUMES/test-pair/built" "$VOLUMES/test-pair-armhf/built" "$VOLUMES/test-pair/cores/core-dropped"
+echo test-pair >"$VOLUMES/test-pair/built/pair"; echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
+echo base1 >"$VOLUMES/test-pair/built/base"
+built_now() { grep '^stage cores' "$CALLS" || true; }
+kept() { (cd "$VOLUMES/test-pair" && echo cores/*); }
+release k fetch fetch && release k cores cores || fail 'the first emulators'
+[[ $(built_now) = 'stage cores' && $(kept) = 'cores/core-one cores/core-three cores/core-two-b' ]] || fail 'all of them, and no other'
+release k cores cores || fail 'nothing changed'
+[[ -z $(built_now) && $(cat "$VOLUMES/test-pair/built/cores") = one ]] || fail 'built again although nothing changed'
+KEY_two_b=k2 release k cores cores || fail 'one changed'
+[[ $(built_now) = 'stage cores two_b' ]] || fail 'not the changed one alone'
+# A failed build keeps what passed, and the next run builds the rest.
+! KEY_one=k3 KEY_three=k3 KEY_two_b=k2 FAIL_AT=three release k cores cores || fail 'a failed emulator passed'
+[[ ! -e $VOLUMES/test-pair/built/cores ]] || fail 'a failed step left a record'
+KEY_one=k3 KEY_three=k3 KEY_two_b=k2 release k cores cores || fail 'after a failure'
+[[ $(built_now) = 'stage cores three' ]] || fail 'what had passed was built again'
+keys='KEY_one=k3 KEY_three=k3 KEY_two_b=k2'
+env $keys BIRD_CORES_FRESH=1 bash "$work/repo/tools/system/release.sh" "$work/k" 21 15 "$work/keys" cores cores >"$work/said" 2>&1 || fail 'from nothing'
+: >"$CALLS"
+( export $keys BIRD_CORES_PROVE=one; release k cores cores ) || fail 'a proof'
+grep -q 'one: the same' "$work/k/cores-proof.txt" && [[ $(built_now) = 'stage cores one' ]] || fail 'the proof'
+! ( export $keys BIRD_CORES_PROVE=one MADE=other; release k cores cores ) || fail 'another build passed the proof'
+grep -q 'differs from the kept one' "$work/said" && [[ -e $VOLUMES/test-pair/core-proof/core-one ]] || fail 'what differs'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
+printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
 grep -q '^--check one base= boot= cores= apps= providers= dsperate=$' "$CALLS" || fail 'nobody asked how old the outputs are'

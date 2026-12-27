@@ -251,6 +251,17 @@ instead. `release.sh` starts the files it is about to sign both ways.
 
 `changed-steps.py BUILT [NOW]` says which steps of `release.sh` a later commit needs, and why.
 
+**Each emulator is built and kept on its own.** `cores.sh` builds every emulator with the text that
+[core-recipe.py](core-recipe.py) makes of it: the script without the other emulators' patches,
+switches and checks. `changed-steps.py --core-keys` hashes that text, the emulator's rows of
+`cores.lock`, every file the text names, the Dockerfile and the base's commit. The `cores` step of
+`release.sh` keeps an emulator whose key it was built with and builds the rest, so a changed patch
+of one emulator builds that one. A new pair of volumes, or a base built again, builds all of them.
+`BIRD_CORES_FRESH=1` builds them all again. `BIRD_CORES_PROVE=all`, or a list of names, also builds
+the ones that would have been kept and stops if a file differs (`cores-proof.txt`).
+[test-core-recipe.py](../../kernel/rocknix/tests/test-core-recipe.py) runs every emulator's steps
+with stand-ins, from the whole script and from its own, and holds what they read to its key.
+
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
 Keep the combined compiler output out of installers. The recipe normalizes
