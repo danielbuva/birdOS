@@ -67,6 +67,31 @@ The worst measured geometry picture after startup was slower on the host
 even though the work count fell. Measure the distribution of actual
 lighting and normal use before estimating a device benefit.
 
+### View and projection
+
+[`--positions`](patches/positions.patch) keeps view coordinates in a
+NEON register between the existing view and projection routines. The
+original AArch64 path unpacked three floats and formed another vector.
+Both routines read lanes 0, 1 and 2 and add their own translation.
+The input reads exactly three coordinates. Fog still uses view-space
+Z. The new path keeps the same product and addition order.
+
+The [direct test](profile/compare-vertices.sh) used `--count` with
+6,144 draws, split evenly between lighting on and off. These are totals
+for calls to the uninstrumented transform, including its callees. They
+exclude input generation. All 9,060,538 output bytes and all 24 counts
+of instructions and memory operations for each build repeated exactly.
+
+| Lighting | Instructions off | With positions | Memory off | With positions |
+|---|---:|---:|---:|---:|
+| Off | 29,666,387 | 27,706,451 | 9,964,222 | 9,334,462 |
+| On | 62,232,112 | 59,866,672 | 23,257,201 | 22,221,937 |
+| All | 91,898,499 | 87,573,123 | 33,221,423 | 31,556,399 |
+
+All twelve groups used fewer instructions. Count savings depend on
+how often the emulator transforms in software and on the compiler's
+register allocation.
+
 ## Bounding boxes
 
 In the linked AArch64 scan GCC 14.2 hoisted twelve lane broadcasts for
