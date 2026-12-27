@@ -76,7 +76,12 @@ Favorites collection. EmulationStation lists use relative game and image paths.
 For these five systems, install the published image first. Keep the original backup.
 After first start, shut down from the handheld menu and reconnect the card. For BaseOS
 finish installing NextUI first. The second pass checks for a matching, initialized
-games partition. It can add files on FAT32 and exFAT.
+games partition. It can add files on FAT32 and exFAT. For ext4, install
+`e2fsck` and `debugfs` from e2fsprogs on the computer's PATH. The installer checks a
+temporary copy of the used space with `e2fsck -fn`, adds the files to the copy, checks
+it again, reads every new file and writes the changed ranges. Neither tool is given the
+card. Allow temporary space for the used partition data and two copies of the incoming
+files. An unsupported layout or a missing tool stops the transfer before the card changes.
 
 ```sh
 bird-converter preview-carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup

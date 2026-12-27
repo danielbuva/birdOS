@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -133,6 +134,13 @@ func (j Job) planCarry(old *Backup, r io.ReaderAt, c *Contents) (*transfer, erro
 		return t, nil
 	}
 	switch v.Kind {
+	case "ext4":
+		if err = apart(j.Card, os.TempDir()); err == nil {
+			err = t.appendExt(r)
+		}
+		if err != nil {
+			t.Close()
+		}
 	case "FAT32", "exFAT":
 		t.add, err = appendFAT(r, v, p.Moves)
 	default:
