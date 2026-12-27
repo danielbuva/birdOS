@@ -398,6 +398,13 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
       bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
 }
 
+/* The handheld's own buttons are bound without a file (h700-pad.patch). */
+void bird_pad_bound(unsigned port)
+{
+   if (port < MAX_USERS)
+      bird_pad_hotkeys(input_autoconf_binds[port]);
+}
+
 /* The session owns these values only for the duration of the launch.
  * Do not persist a mounted path, a title's save directory or a cache
  * decision over a preference in the base file or an override. */
