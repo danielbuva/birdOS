@@ -1647,6 +1647,28 @@ def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
     CATALOG.write_atomic(paths.report, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
+BLOCKS = pathlib.Path("/sys/dev/block")
+
+
+def card_there(facts: dict) -> bool:
+    """Is the second card, as it was when facts were read, still in? A pulled card's folders
+    stay mounted for a moment and only fail to be read, and another card can take its number."""
+    try:
+        now = json.loads(SECOND_CARD.read_text(encoding="utf-8"))
+        if (now["id"], now.get("seq")) != (facts["id"], facts.get("seq")):
+            return False
+        for top in facts["tops"]:
+            device = os.stat(top).st_dev
+            if "seq" in facts:
+                block = (BLOCKS / f"{os.major(device)}:{os.minor(device)}").resolve(strict=True)
+                disk = block if (block / "diskseq").exists() else block.parent
+                if (disk / "diskseq").read_text().strip() != facts["seq"]:
+                    return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
 # In SYSTEM, as every start reads and checks what lies in bird/.
 OTHER_SAVES = pathlib.Path("/usr/lib/bird-saves/other_saves.py")
 

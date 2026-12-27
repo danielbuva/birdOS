@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     f'-DROMS="{roms}/"', '-DPART_SCREEN="/bin/false"', '-DASK="/bin/false"', f"-I{tmp}", "-o", client,
                     f'-DDS_PROFILE="{tmp}/drastic"', f'-DDS_PLAYERS="{tmp}/players/"', ROOT/"tools/system/bird-scope.c", *LIBS],
                    check=True)
+    other_saves.PULLED = 0
     other_saves.ROUTES = script[1]
     make = other_saves.Finder.__init__
     make.__defaults__ = (run, roms, script[1], client)
@@ -311,6 +312,45 @@ with tempfile.TemporaryDirectory() as tmp:
         if not code:
             break
     assert cut > 15 and not code, (cut, code)
+
+    # Pulled out partway, at once or while the last ones are looked at: back in, the rest arrives.
+    one = other_saves.ios.apply_one
+    for how in ("folder", "facts", "another"):
+        for kind in ("gba", "megadrive"):
+            fresh()
+            for n in range(3):
+                put(card/f"{kind}/Game {n}.{'gba' if kind == 'gba' else 'md'}", mega_drive())
+                put(card/f"{kind}/Game {n}.srm", full(32*KB))
+            def pulled(*args):
+                done = one(*args)
+                facts = json.loads((run/"second-card.json").read_text())
+                if how == "facts":
+                    (run/"second-card.json").unlink()
+                elif how == "another":
+                    (run/"second-card.json").write_text(json.dumps({**facts, "id": "two"}))
+                card.rename(tmp/"pulled")
+                return done
+            other_saves.ios.apply_one = pulled
+            attach()
+            assert INDEX.main([str(data)]) == 0
+            other_saves.ios.apply_one = one
+            assert len(saves()) == 1 and not json.loads((data/"Bird/state/other-saves.json").read_text())["cards"], (how, said())
+            (tmp/"pulled").rename(card)
+            look()
+            assert len(saves()) == 3, (how, kind, saves().keys(), said())
+
+    # What the kernel says of a card that was pulled: its folders are still there.
+    blocks, seq = tmp/"blocks", tmp/"blocks/mmcblk1/diskseq"
+    number = os.stat(card).st_dev
+    put(blocks/"mmcblk1/mmcblk1p1/partition", b"1"), put(seq, b"7\n")
+    (blocks/f"{os.major(number)}:{os.minor(number)}").symlink_to("mmcblk1/mmcblk1p1")
+    INDEX.BLOCKS, facts = blocks, {"id": "one", "seq": "7", "tops": [str(card)]}
+    (run/"second-card.json").write_text(json.dumps(facts))
+    assert INDEX.card_there(facts) and not INDEX.card_there({**facts, "seq": "6"})
+    seq.write_text("8\n")
+    assert not INDEX.card_there(facts)          # another one in the same slot
+    shutil.rmtree(blocks/"mmcblk1")
+    assert not INDEX.card_there(facts)
 
     # The clock follows also when the list's two seconds end between the two, but not once the game went on here.
     for change in (None, "save", "state"):

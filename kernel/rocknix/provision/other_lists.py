@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import unicodedata
 
 VERSION = 1                                 # raise it to have every card looked at again
@@ -18,6 +19,7 @@ LEDGER = "Bird/state/other-lists.json"      # what was added, and each card as i
 ART = "Bird/library/card-art"               # for the scraper: a system, a tab, a folder of pictures
 SPOKEN = "Bird/library/other-lists.txt"
 LIMIT = 16 << 20
+PULLED = 2                                  # seconds in which the kernel lets go of a card that was pulled
 MOST = 32                                   # collections the menu reads (docs/COLLECTIONS.md)
 
 GAMELISTS = ("system/configs/emulationstation/gamelists", ".config/emulationstation/gamelists")
@@ -140,7 +142,7 @@ class Lists:
 
     def wanted(self):
         """The lists' names and their games, in the old lists' order."""
-        lists = {}
+        lists, unread = {}, False
         for what, path, where in self.found:
             shown = self.on_card(path)
             try:
@@ -149,6 +151,8 @@ class Lists:
                     continue
                 text = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
             except OSError:
+                self.there()
+                unread = True
                 self.said.append(f"left      {shown}  (can't be read)")
                 continue
             lines = [line.strip() for line in text.split("\n") if line.strip()]
@@ -168,7 +172,15 @@ class Lists:
                     self.said.append(f"left      {shown} > {line}  (no such game in the list)")
                 elif "\n" not in address and address not in lists.setdefault(name, []):
                     lists[name].append(address)
+        if unread:
+            time.sleep(PULLED)
+        self.there()
         return lists
+
+    def there(self):
+        """One list that can't be read is left. Once the card is out, nothing may count as seen."""
+        if not self.index.card_there(self.second):
+            raise OSError("the second card was taken out")
 
     def add(self):
         lists = self.wanted()

@@ -198,6 +198,8 @@ B=$(printf 'Best \303\251')
 [ "$(cat "$D/Bird/state/collections/$B.txt")" = /storage/roms/GB/.sd2/gb/Red.gb ] || fail "a collection of muOS"
 [ -f "/run/bird/second/card1/MUOS/info/catalogue/GB x/box/Red.png" ] && grep -q "^GB.*/card1/MUOS/info/catalogue/GB x/box$" $D/Bird/library/card-art || fail "box art of muOS"
 rm "$D/Bird/state/collections/$B.txt"; : >$D/Bird/state/favorites.txt
+# With the card in, as the kernel tells it, both count it as looked through.
+for f in other-saves other-lists; do grep -q '"cards": {"' $D/Bird/state/$f.json || fail "$f did not finish: $(cat $D/Bird/state/$f.json)"; done
 echo "ok lists of muOS"
 for f in "SNES/.sd2/sfc/Shelf/Mario.sfc" "GB/.sd2/gb/Pokémon é.gb" "PS/.sd2/psx/Disc.cue"; do has "$f" || fail "no $f"; done
 has "Run.sh" && fail "a port of the second card"

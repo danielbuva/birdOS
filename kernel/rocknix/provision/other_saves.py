@@ -26,6 +26,7 @@ ROUTES = Path("/flash/bird/run-content.sh")
 SCOPE = "/usr/bin/bird-scope"
 SUFFIXES = (*ios.BATTERY, ".sav", ".dsv")
 FOOTER = b"|-DESMUME SAVE-|"                # ends DraStic's saves
+PULLED = 2                                  # seconds in which the kernel lets go of a card that was pulled
 LIMIT = 4 << 20                             # no battery save is larger
 
 # Where systems keep saves, by the emulator's name and by the console's.
@@ -120,7 +121,7 @@ class Game:
         self.names = {ios.nfc(self.path.stem).casefold(), ios.nfc(self.path.name).casefold()}
 
 
-def config(tops):
+def config(tops, unread):
     """The emulators the old system's own settings name, by console and by game."""
     systems, games = {}, {}
     for top in tops:
@@ -128,6 +129,7 @@ def config(tops):
             try:
                 more = ios.read_config(Path(top)/name)
             except OSError:                 # as with a card that has no settings
+                unread()
                 continue
             systems.update(more[0])
             games.update(more[1])
@@ -148,7 +150,7 @@ class Finder:
             check(isinstance(self.ledger["cards"], dict) and isinstance(self.ledger["taken"], dict), "ledger")
         except (FileNotFoundError, ValueError, KeyError, TypeError):
             self.ledger = {"cards": {}, "taken": {}}
-        self.todo, self.said, self.copied = [], [], 0
+        self.todo, self.said, self.copied, self.doubt = [], [], 0, False
 
     def look(self, names):
         """Is there anything new since this card was last seen? names: its games' folders."""
@@ -163,6 +165,12 @@ class Finder:
     def left(self, save, why):
         self.said.append(f"left      {self.on_card(save.path)}  ({why})")
 
+    def unread(self):
+        """Something on the card could not be read, or didn't say what it should: it, or the whole
+        card? Once the card is out, nothing may count as seen."""
+        self.doubt = True
+        check(self.index.card_there(self.second), "the second card was taken out")
+
     def on_card(self, path):
         top = next((t for t in self.tops if str(path).startswith(t + "/")), None)
         return os.path.relpath(path, top) if top else str(path)
@@ -171,7 +179,7 @@ class Finder:
         """Which saves could go to which game, by their names alone: no save is opened here."""
         routes = ios.read_routes(self.routes)
         usual = {place: ios.canonical(core) for place, (core, _owner) in routes.items()}
-        systems, by_game = config(self.tops)
+        systems, by_game = config(self.tops, self.unread)
         games = [Game(*game) for game in games]
         titles = {}
         for game in games:
@@ -239,7 +247,9 @@ class Finder:
                     good.append((save.path, ours))
                 else:
                     self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
+                    self.unread()           # the game is read for this too
             except OSError:                 # only this one: the others go on
+                self.unread()
                 self.left(save, "can't be read")
         at = {save.path: save for save, _, _ in saves}
         try:
@@ -247,6 +257,7 @@ class Finder:
             blank = take and ios.blank(take[0])
             ios.safe(self.data, f"Saves/{game.title}")
         except (OSError, ValueError) as error:
+            self.unread()
             for path, _ in good:
                 self.left(at[path], "can't be read" if isinstance(error, OSError) else f"can't be taken over: {error}")
             return None
@@ -317,6 +328,7 @@ class Finder:
             where = self.on_card(save.path)
             code = subprocess.run([self.scope, "claim", str(self.roms/game.address)], stdin=subprocess.DEVNULL).returncode
             if code:
+                self.unread()
                 self.said.append(f"left      {where}  (" + ("another game here has this name" if code == 3
                                                              else "the game can't be read") + ")")
                 self.todo.pop(0)
@@ -342,6 +354,7 @@ class Finder:
                 except (OSError, ValueError):
                     if self.same(save.path, sha):
                         raise               # it is the first card's fault, and the others' too
+                    self.unread()
                     self.said.append(f"left      {where}  (can't be read)")
                     self.todo.pop(0)
                     continue
@@ -352,6 +365,11 @@ class Finder:
                 self.said.append(f"copied    {where} -> {dest}")
             else:
                 self.said.append(f"left      {where}  (this game has a save here)")
+        if self.doubt:
+            if until is not None:
+                return False                # the menu's list doesn't wait for this
+            time.sleep(PULLED)
+        check(self.index.card_there(self.second), "the second card was taken out")
         return True
 
     def taken(self, dest, sha, where):
