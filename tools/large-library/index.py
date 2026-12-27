@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = "8d7e9b6cfe4d7089bf4aee9988cad87adbcd2e19"
 INDEX = "bird-library-index.py"
 PHASES = ("initial", "unchanged", "touch", "rename", "batch")
-TWO = ("two-initial", "two-unchanged", "remove", "reattach")
+TWO = ("two-initial", "two-unchanged", "two-touch", "remove", "reattach")
 SINGLE = {"GBA/Shelf 00/Beacon River 00000.gba": "GBA/Shelf 00/Azalea River 00000.gba"}
 BATCH = {cards.amber(i): f"GBA/Flat/Birch Track {i:05}.gba" for i in range(8)}
 
@@ -219,6 +219,8 @@ def check_two(card, roms, names, source, counter):
     both = first | {name.replace("/", "/.sd2/slot/", 1) for name in names - first}
     results = {}
     for phase in TWO:
+        if phase == "two-touch":
+            os.utime(roms / "GBA/Flat", (cards.STAMP + 30,) * 2)
         present = phase != "remove"
         args = ["--no-normalize"]
         if present:
@@ -228,9 +230,11 @@ def check_two(card, roms, names, source, counter):
         results[phase] = result
         if present:
             assert facts.with_suffix(".txt").read_text() == f"files {len(both) - len(first)}\n"
-    assert results["two-initial"]["id"] == results["two-unchanged"]["id"] == results["reattach"]["id"]
+    os.utime(roms / "GBA/Flat", (cards.STAMP,) * 2)
+    assert len({result["id"] for phase, result in results.items() if phase != "remove"}) == 1
     if counter == "io":
         assert not results["two-unchanged"]["write"]
+        assert results["two-touch"]["write"] == 1  # one folder cache
         assert results["two-initial"]["empty_reads"] == sum(name.endswith(".gb") for name in names)
     return results
 
