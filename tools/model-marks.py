@@ -38,7 +38,10 @@ MODELS = {
         "tools/apps/sync/sync_engine.py": ("p", """decide earlier older agree playing replace place settle finish unfinished begun
             set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
-        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue requeue_failed any_refused nobody_plays drain_saves"),
+        SYSTEM + "bird-save.h": ("f", "bird_save_room bird_save_begin bird_save_chunk"),
+        SYSTEM + "bird-room.h": ("a", ""),
+        SYSTEM + "exfat-deleted-name.patch": ("a", ""),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "ext4-closed-list.patch": ("a", ""),
         SYSTEM + "ext4-late-super.patch": ("a", ""),
