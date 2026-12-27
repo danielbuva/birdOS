@@ -5,6 +5,7 @@
   trial.py BOOT PAYLOAD OUT --hang   the same, but nobody feeds the watchdog
   --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
   --initrd FILE   start with FILE as the early archive, on the installed build too
+  --late FILE     and with this late code of --kernel behind the early archive (tools/kernel-split/split.py)
   --append TEXT   add kernel arguments, after the ones in the selector
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
@@ -43,11 +44,13 @@ after the card is mounted still ends in a hard restart.
 Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
 """
-import argparse, contextlib, gzip, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time, zlib
+import argparse, contextlib, gzip, hashlib, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "kernel/rocknix/provision"))
+import offline
 LBA = b"bird_fat_lba=11111111"
 UBOOT = b"bird_uboot_at=22222222"    # only in bird-boot's lab form
 IMAGE = "/run/bird-data/Bird/lab/trial.img"
@@ -101,7 +104,7 @@ def stays_on(archive):
         record("bird-early.sh", ours, 0o100755) + record("TRAILER!!!"), mtime=0)
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
     fed: Linux finds the watchdog and feeds it, as in every ordinary start.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
@@ -133,9 +136,14 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
     def row(name, first, size, kind=0x20):
         return struct.pack("<11sB8xH4xHI", name, kind, first >> 16, first & 0xffff, size)
 
-    early = (boot / "bird-initramfs.cpio.gz").read_bytes()
-    build = [(b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
-             (b"INITRD     ", initrd.read_bytes() if initrd else early if fed else stays_on(early)),
+    kernel = (kernel or boot / "KERNEL").read_bytes()
+    early, own = offline.apart((initrd or boot / "bird-initramfs.cpio.gz").read_bytes())
+    late = late or own
+    # Linux finds its late part from the end of the file, so whatever is added comes before it.
+    if late and late[16:48] != hashlib.sha256(kernel).digest():
+        raise SystemExit("this late code belongs to another kernel")
+    build = [(b"KERNEL     ", kernel),
+             (b"INITRD     ", offline.together(early if initrd or fed else stays_on(early), late)),
              (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
     rows, at = b"", 0
     if spare:
@@ -371,6 +379,7 @@ def main():
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
     parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
+    parser.add_argument("--late", type=Path, help="late code of --kernel, to put behind the early archive")
     parser.add_argument("--start", type=Path, help="the START of a bird-boot in two parts")
     parser.add_argument("--spare", type=Path, help="the START of a second build, which a damaged --start has to lead to")
     parser.add_argument("--ends", choices=("start", "uboot", "spare", "restart"), default="start",
@@ -392,7 +401,7 @@ def main():
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
     own = args.installed or args.way_back is not None
-    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.append and not args.start):
+    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.late or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
         raise SystemExit("--ends goes with --way-back and --start, and spare with --spare")
@@ -401,7 +410,8 @@ def main():
     release, disk, uboot_at = image(args.boot, args.kernel, args.append, args.initrd,
                                     args.way_back.read_bytes() if args.way_back else None,
                                     args.start.read_bytes() if args.start else None,
-                                    args.spare.read_bytes() if args.spare else None, own)
+                                    args.spare.read_bytes() if args.spare else None, own,
+                                    args.late.read_bytes() if args.late else None)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")

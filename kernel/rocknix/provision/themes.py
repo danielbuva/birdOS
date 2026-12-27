@@ -177,6 +177,11 @@ def packed(parts):
     return gzip.compress(body + bytes(-len(body) % 512), 9, mtime=0)
 
 
+def start_archive(path):
+    """The start archive in this file, without the kernel's late part."""
+    return u.apart(u.regular(path).read_bytes())[0]
+
+
 def with_theme(archive, files, growth=GROWTH_LIMIT):
     """The signed archive with files (name: bytes) of a theme for our menu's."""
     out, had = [], set()
@@ -615,7 +620,7 @@ def choice(data, theme):
 def built_choice(flash):
     """The digits in the archive the selector names, or None."""
     release, (theme, number) = u.selected(flash/u.SELECTOR), chosen(flash)
-    archive = u.regular(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz").read_bytes()
+    archive = start_archive(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz")
     for name, whole in entries(pieces(archive)[-1][1]):
         if name == f"{FILES}/choice":
             size = int(whole[54:62], 16)
@@ -654,7 +659,7 @@ def built_home(flash):
     if not now:
         return None
     release = u.selected(flash/u.SELECTOR)
-    archive = u.regular(flash/u.THEMES/release/f"{now[0]}-{now[1]}.cpio.gz").read_bytes()
+    archive = start_archive(flash/u.THEMES/release/f"{now[0]}-{now[1]}.cpio.gz")
     for name, whole in entries(pieces(archive)[-1][1]):
         if name == f"{FILES}/{HOME_FILE}":
             size = int(whole[54:62], 16)
@@ -728,18 +733,19 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     fit = fitting(flash, data, release, theme, work, folder)
     boot, desc, app, package, body, files, note, number = (
         fit.boot, fit.desc, fit.app, fit.package, fit.body, fit.files, fit.note, fit.number)
+    signed_archive, late = u.apart((boot/ARCHIVE).read_bytes())
     if theme == HOME:
-        app, content = None, with_home((boot/ARCHIVE).read_bytes(), note)
+        app, content = None, with_home(signed_archive, note)
     elif theme == PICTURE:
         base = u.regular(kept(data, number)).read_bytes()
         u.require(number_of(base) == number, "the picture is damaged")
-        content = with_picture((boot/ARCHIVE).read_bytes(), base)
-        u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
+        content = with_picture(signed_archive, base)
+        u.require(fits(signed_archive, content), "this picture has too much detail")
         if note:
             content = with_home(content, note)
     else:
-        signed_archive = (boot/ARCHIVE).read_bytes()
         content = with_theme(signed_archive, files, room(signed_archive) if body else GROWTH_LIMIT)
+    content = u.together(content, late)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
     u.check_selector_scratch(flash)
@@ -999,7 +1005,7 @@ def choose_picture(card, desc_boot):
     """Show each picture that can be chosen. A takes it, B shows the next."""
     console = card.console
     now = chosen_theme(card.flash)
-    signed_archive = (desc_boot/ARCHIVE).read_bytes()
+    signed_archive = start_archive(desc_boot/ARCHIVE)
     choices = []
     staged = card.data/STAGED
     if staged.is_file():
