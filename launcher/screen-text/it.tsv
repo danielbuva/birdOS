@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A CONNETTI  X DIMENTICA  B INDIETRO
 STOPPING...	ARRESTO...
 A TRY AGAIN   X FORGET   B BACK	A RIPROVA   X DIMENTICA   B INDIETRO
 A TYPE PASSWORD   X FORGET   B BACK	A PASSWORD   X DIMENTICA   B INDIETRO
+State saved	Stato salvato
+State saved to slot	Stato salvato nello slot
+State loaded	Stato caricato
+State loaded from slot	Stato caricato dallo slot
+Couldn't save the state	Impossibile salvare lo stato
+Couldn't load the state	Impossibile caricare lo stato
+Achievement unlocked	Obiettivo sbloccato
+Battery low. Plug in.	Batteria scarica. Collegala.
+The card couldn't be read. The state wasn't saved.	Scheda illeggibile. Lo stato non è stato salvato.
+The battery save couldn't be read. This session won't be saved.	Salvataggio del gioco illeggibile. Questa sessione non verrà salvata.

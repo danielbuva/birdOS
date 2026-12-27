@@ -210,12 +210,17 @@ RetroArch's small widget. Written, run on a computer in the real RetroArch with 
   letters; a longer one ends in three dots.
 - **One at a time.** RetroArch's own message queue decides which, and for how long: the most important first, the
   others wait. A message meant for a second or more stays at least two.
-- **The words are RetroArch's**, in its language. Accented Latin letters are drawn without the accent. A message with
-  another alphabet keeps RetroArch's own font.
+- **Our words for the common ones**, in the menu's language: a state saved or loaded (with its slot above 0), a state
+  that couldn't be saved or loaded, an achievement (its own name on the second line), a low battery, and a save that
+  couldn't be read ([bird-osd-words.h](../tools/system/bird-osd-words.h), translated in `launcher/screen-text`). No
+  "Saving state" on the way. Every other message keeps RetroArch's words, or the core's.
+- **Letters:** the menu's own, with accents, and its drawings of Russian, Chinese, Japanese and Korean where the
+  chosen language brings them. A message with a letter we can't draw keeps RetroArch's own font.
 - **As before:** the fast-forward and pause signs, achievement trackers and RetroArch's menu. The achievement popup
   became a message.
 - **Cost:** without a message one comparison a picture. A new text is painted in memory once; then each picture copies
-  the box into the screen's buffer in four pieces, with no shader and no blending. Not timed on a unit.
+  the box into the screen's buffer in four pieces, with no shader and no blending. The language's file is read
+  once, at a game's first message. Not timed on a unit.
 
 ## The top bar
 

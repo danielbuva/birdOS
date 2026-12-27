@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A VERBINDEN  X VERGESSEN  B ZURÜCK
 STOPPING...	WIRD GESTOPPT...
 A TRY AGAIN   X FORGET   B BACK	A NOCH MAL   X VERGESSEN   B ZURÜCK
 A TYPE PASSWORD   X FORGET   B BACK	A PASSWORT   X VERGESSEN   B ZURÜCK
+State saved	Spielstand gespeichert
+State saved to slot	Gespeichert in Platz
+State loaded	Spielstand geladen
+State loaded from slot	Geladen aus Platz
+Couldn't save the state	Speichern fehlgeschlagen
+Couldn't load the state	Laden fehlgeschlagen
+Achievement unlocked	Erfolg freigeschaltet
+Battery low. Plug in.	Akku schwach. Bitte laden.
+The card couldn't be read. The state wasn't saved.	Karte nicht lesbar. Der Spielstand wurde nicht gespeichert.
+The battery save couldn't be read. This session won't be saved.	Batteriespeicher nicht lesbar. Diese Sitzung wird nicht gespeichert.

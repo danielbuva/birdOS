@@ -1242,3 +1242,13 @@ A CONNECT   X FORGET   B BACK	A LIGAR   X ESQUECER   B VOLTAR
 STOPPING...	PARANDO...
 A TRY AGAIN   X FORGET   B BACK	A DE NOVO   X ESQUECER   B VOLTAR
 A TYPE PASSWORD   X FORGET   B BACK	A SENHA   X ESQUECER   B VOLTAR
+State saved	Estado salvo
+State saved to slot	Estado salvo no slot
+State loaded	Estado carregado
+State loaded from slot	Estado carregado do slot
+Couldn't save the state	Não foi possível salvar o estado
+Couldn't load the state	Não foi possível carregar o estado
+Achievement unlocked	Conquista desbloqueada
+Battery low. Plug in.	Bateria fraca. Conecte à tomada.
+The card couldn't be read. The state wasn't saved.	Não foi possível ler o cartão. O estado não foi salvo.
+The battery save couldn't be read. This session won't be saved.	Não foi possível ler o save do jogo. Esta sessão não será salva.

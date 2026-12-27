@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A 연결   X 삭제   B 뒤로
 STOPPING...	중지 중...
 A TRY AGAIN   X FORGET   B BACK	A 다시 시도   X 삭제   B 뒤로
 A TYPE PASSWORD   X FORGET   B BACK	A 비밀번호   X 삭제   B 뒤로
+State saved	상태를 저장했습니다
+State saved to slot	상태 저장: 슬롯
+State loaded	상태를 불러왔습니다
+State loaded from slot	상태 불러옴: 슬롯
+Couldn't save the state	상태를 저장할 수 없습니다
+Couldn't load the state	상태를 불러올 수 없습니다
+Achievement unlocked	도전 과제 달성
+Battery low. Plug in.	배터리가 부족합니다. 충전하세요.
+The card couldn't be read. The state wasn't saved.	카드를 읽을 수 없어 상태가 저장되지 않았습니다.
+The battery save couldn't be read. This session won't be saved.	게임 저장을 읽을 수 없어 이번 플레이는 저장되지 않습니다.

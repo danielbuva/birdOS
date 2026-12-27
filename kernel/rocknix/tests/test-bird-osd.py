@@ -2,9 +2,10 @@
 """RetroArch's messages drawn as ours (tools/system/bird-osd.h), with a pretend GL.
 
 Checked: which messages our letters can write, the lines they are broken into,
-that a box is painted once per text and copied four times a picture, and that it
+that our own messages come in the language chosen (with their accents), that a box is painted once per text and copied four times a picture, and that it
 slides up, stands and slides away. The drawing itself in a real RetroArch is not
 tested here."""
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -57,6 +58,7 @@ static void glBlitFramebuffer(int x0, int y0, int x1, int y1, int a, int b, int 
 static long long clock_us = 1000000;
 #define BIRD_OSD_CLOCK clock_us
 #include "bird-osd.h"
+#include "bird-osd-words.h"
 bool bird_osd_up;
 
 static void frame(const char *message)
@@ -65,23 +67,75 @@ static void frame(const char *message)
    bird_osd_gl(message, 720, 480);
 }
 
-int main(void)
+/* A line of the box, its characters above U+007F shown as their number. */
+static const char *line(const struct bird_osd_text *t, int i)
+{
+   static char out[256];
+   int j, n = 0;
+   for (j = 0; j < t->length[i]; j++)
+      n += sprintf(out + n, t->line[i][j] < 0x7f ? "%c" : "{%X}", t->line[i][j]);
+   out[n] = 0;
+   return out;
+}
+
+static const char *said(const char *message)
+{
+   static char out[512];
+   bird_osd_words();
+   bird_osd_said(message, out, sizeof(out));
+   return out;
+}
+
+/* German: our words, with a slot's number, and the name of an achievement kept. */
+static int german(void)
 {
    struct bird_osd_text t;
-   char plain[64];
-   assert(bird_osd_plain("Pok\xc3\xa9mon \xe2\x80\x9cred\xe2\x80\x9d\xe2\x80\xa6\n", plain, sizeof(plain)));
-   assert(!strcmp(plain, "Pokemon \"red\"... "));
-   assert(bird_osd_plain("100%: Saved state to slot: 0.", plain, sizeof(plain)));
-   assert(!strcmp(plain, "Saved state to slot: 0."));
-   assert(bird_osd_plain("40%: Saving state", plain, sizeof(plain)) && !strncmp(plain, "40%", 3));
-   assert(!bird_osd_draws("\xe3\x82\xbb\xe3\x83\xbc\xe3\x83\x96") && !bird_osd_draws("\xc3") && !bird_osd_draws(NULL));
+   assert(!strcmp(said("100%: State saved"), "Spielstand gespeichert"));
+   assert(!strcmp(said("State saved to slot 3"), "Gespeichert in Platz 3"));
+   assert(!strcmp(said("Achievement unlocked\nState saved"), "Erfolg freigeschaltet\nState saved"));
+   assert(!strcmp(said("Slot 3"), "Slot 3") && !strcmp(said("3"), "3"));
+   assert(bird_osd_break(BIRD_SAID_CARD_UNREAD, 34, &t) && t.lines == 2 && t.pitch == 32);
+   puts("ok de");
+   return 0;
+}
+
+/* Japanese: two cells a letter, broken without spaces, a taller line. */
+static int japanese(void)
+{
+   struct bird_osd_text t;
+   int i;
+   assert(bird_osd_draws(BIRD_SAID_CARD_UNREAD));
+   assert(bird_osd_break(BIRD_SAID_CARD_UNREAD, 34, &t));
+   assert(t.lines == 2 && t.pitch == 39 && t.height == 93);
+   for (i = 0; i < t.lines; i++)
+      assert(t.cells[i] <= 34 && t.line[i][0] >= 0x3000);
+   frame(BIRD_SAID_CARD_UNREAD);
+   assert(uploads == 1 && blits == 4);
+   puts("ok ja");
+   return 0;
+}
+
+int main(int argc, char **argv)
+{
+   struct bird_osd_text t;
+   if (argc > 1)
+      return !strcmp(argv[1], "de") ? german() : japanese();
+   /* English: nothing is translated, and accents stay. */
+   assert(!strcmp(said("100%: State saved"), "State saved"));
+   assert(bird_osd_break("Pok\xc3\xa9mon \xe2\x80\x9cred\xe2\x80\x9d\n", 34, &t));
+   assert(t.lines == 1 && !strcmp(line(&t, 0), "Pok{E9}mon {201C}red{201D}"));
+   assert(bird_osd_break("Achievement unlocked\nFirst Steps", 34, &t) && t.lines == 2);
+   assert(!strcmp(line(&t, 0), "Achievement unlocked") && !strcmp(line(&t, 1), "First Steps"));
+   /* A letter we have no drawing for: RetroArch's font shows the message. */
+   assert(!bird_osd_draws("\xe3\x82\xbb\xe3\x83\xbc") && !bird_osd_draws("\xc3") && !bird_osd_draws(NULL));
 
    assert(bird_osd_break("Battery low. Plug in.", 34, &t) && t.lines == 1 && t.height == 48 && t.width == 411);
    assert(bird_osd_break("one two three four five six seven eight nine ten", 20, &t) && t.lines == 3);
-   assert(!strcmp(t.line[0], "one two three four") && !strcmp(t.line[1], "five six seven eight"));
-   assert(!strcmp(t.line[2], "nine ten") && t.height == 112);
+   assert(!strcmp(line(&t, 0), "one two three four"));
+   assert(!strcmp(line(&t, 1), "five six seven eight"));
+   assert(!strcmp(line(&t, 2), "nine ten") && t.height == 112);
    assert(bird_osd_break("abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz", 10, &t));
-   assert(t.lines == 3 && !strcmp(t.line[2] + strlen(t.line[2]) - 3, "...") && t.columns == 10);
+   assert(t.lines == 3 && !strcmp(line(&t, 2) + strlen(line(&t, 2)) - 3, "...") && t.columns == 10);
    assert(!bird_osd_break("    ", 34, &t));
 
    /* Nothing to say: no work at all. */
@@ -125,10 +179,26 @@ int main(void)
 }
 '''
 
+spec = importlib.util.spec_from_file_location("menu", ROOT / "generate-launcher-menu.py")
+menu = importlib.util.module_from_spec(spec)
+sys.modules["menu"] = menu
+spec.loader.exec_module(menu)
+
 with tempfile.TemporaryDirectory() as tmp:
-    (Path(tmp) / "test.c").write_text(PROGRAM)
+    tmp = Path(tmp)
+    (tmp / "test.c").write_text(PROGRAM)
+    (tmp / "state").mkdir()
+    (tmp / "languages").mkdir()
     subprocess.run([compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
-                    "-fsanitize=address,undefined", "-I", ROOT / "tools/system", "-I", ROOT / "launcher",
-                    Path(tmp) / "test.c", "-o", Path(tmp) / "test"], check=True)
-    subprocess.run([Path(tmp) / "test"], check=True)
-print("PASS RetroArch messages drawn as ours: letters, lines, one painting a text, the slide")
+                    "-fsanitize=address,undefined", f'-DBIRD_OSD_DATA="{tmp}"',
+                    "-I", ROOT / "tools/system", "-I", ROOT / "launcher",
+                    tmp / "test.c", "-o", tmp / "test"], check=True)
+    # The words and the letters are read once and kept until the program ends.
+    env = os.environ | {"ASAN_OPTIONS": "detect_leaks=0"}
+    subprocess.run([tmp / "test"], check=True, env=env)
+    for code in ("de", "ja"):
+        (tmp / "state/language").write_text(code + "\n")
+        (tmp / "languages" / f"{code}.birdlang").write_bytes(
+            menu.language_file([1], ["A"], menu.screen_words(code)))
+        subprocess.run([tmp / "test", code], check=True, env=env)
+print("PASS RetroArch messages drawn as ours: letters, languages, lines, one painting a text, the slide")

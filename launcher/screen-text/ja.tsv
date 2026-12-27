@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A 接続   X 削除   B 戻る
 STOPPING...	停止中...
 A TRY AGAIN   X FORGET   B BACK	A もう一度   X 削除   B 戻る
 A TYPE PASSWORD   X FORGET   B BACK	A パスワード   X 削除   B 戻る
+State saved	ステートを保存しました
+State saved to slot	ステートを保存：スロット
+State loaded	ステートを読み込みました
+State loaded from slot	ステートを読込：スロット
+Couldn't save the state	ステートを保存できません
+Couldn't load the state	ステートを読み込めません
+Achievement unlocked	実績を解除しました
+Battery low. Plug in.	電池残量が少ないです。充電してください。
+The card couldn't be read. The state wasn't saved.	カードを読めません。ステートは保存されていません。
+The battery save couldn't be read. This session won't be saved.	セーブデータを読めません。今回のプレイは保存されません。

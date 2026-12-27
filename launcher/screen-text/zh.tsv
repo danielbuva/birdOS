@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A 连接   X 忘记   B 返回
 STOPPING...	正在停止...
 A TRY AGAIN   X FORGET   B BACK	A 重试   X 忘记   B 返回
 A TYPE PASSWORD   X FORGET   B BACK	A 输入密码   X 忘记   B 返回
+State saved	状态已保存
+State saved to slot	状态已保存到档位
+State loaded	状态已读取
+State loaded from slot	状态已从档位读取
+Couldn't save the state	无法保存状态
+Couldn't load the state	无法读取状态
+Achievement unlocked	成就已解锁
+Battery low. Plug in.	电量低，请充电。
+The card couldn't be read. The state wasn't saved.	无法读取存储卡，状态未保存。
+The battery save couldn't be read. This session won't be saved.	无法读取游戏存档，本次游戏不会保存。

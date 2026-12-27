@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* RetroArch's messages over a game, drawn as ours (docs/MENU.md, Messages over a
  * game): the in-game menu's letters in the level bar's box, sliding up from the
- * bottom edge. bird-message.patch keeps every message in RetroArch's own queue,
+ * bottom edge, with the person's language for the messages we word ourselves. bird-message.patch keeps every message in RetroArch's own queue,
  * which already decides what shows and for how long, and hands the text of the
  * moment to bird_osd_gl() instead of RetroArch's font.
  *
@@ -15,18 +15,22 @@
 #define BIRD_OSD_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "bird-level-draw.h"
 
 #define u8 uint8_t
+#define u16 uint16_t
 #define u32 uint32_t
 #define rectangle bird_osd_rectangle
 static void bird_osd_rectangle(int x, int y, int w, int h, uint32_t colour);
 #include "bird-label.h"
+#include "bird-words.h"
 #undef rectangle
 #undef u32
+#undef u16
 #undef u8
 
 enum
@@ -37,16 +41,23 @@ enum
    BIRD_OSD_HIGH = 48, BIRD_OSD_LINE = 32,  /* one line; each further one */
    BIRD_OSD_LINES = 3, BIRD_OSD_COLUMNS = 34,
    BIRD_OSD_BOTTOM = 20,                    /* from the screen's edge */
-   BIRD_OSD_SLIDE_US = 150000
+   BIRD_OSD_SLIDE_US = 150000,
+   /* Chinese, Japanese and Korean letters are taller. */
+   BIRD_OSD_HIGH_WIDE = 54, BIRD_OSD_LINE_WIDE = 39
 };
+
+#ifndef BIRD_OSD_DATA
+#define BIRD_OSD_DATA "/storage/bird-data/Bird"
+#endif
 
 /* video_driver.c asks: a picture has to be drawn although the core sent none. */
 extern bool bird_osd_up;
 
 struct bird_osd_text
 {
-   char line[BIRD_OSD_LINES][BIRD_OSD_COLUMNS + 1];
-   int lines, columns, width, height;
+   uint32_t line[BIRD_OSD_LINES][BIRD_OSD_COLUMNS];
+   int length[BIRD_OSD_LINES], cells[BIRD_OSD_LINES];
+   int lines, columns, pitch, width, height;
 };
 
 static struct bird_osd
@@ -72,70 +83,127 @@ static int64_t bird_osd_now(void)
 #endif
 }
 
-/* The message in the letters we have, or false: then RetroArch's font draws it,
- * as it can show other alphabets. Accented Latin letters lose their accent. */
-static bool bird_osd_plain(const char *message, char *out, size_t size)
+/* The language chosen in the menu and that language's words, read when the
+ * first message comes. English has no file. */
+static void bird_osd_words(void)
 {
-   static const char latin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTs"
-                               "aaaaaaaceeeeiiiidnooooo/ouuuuyty";
-   const unsigned char *at = (const unsigned char*)message;
-   size_t n = 0;
+   static bool done;
+   char code[8] = "", path[256];
+   char *file = NULL;
+   long size  = 0;
+   FILE *from;
+   if (done)
+      return;
+   done = true;
+   if ((from = fopen(BIRD_OSD_DATA "/state/language", "re")))
+   {
+      if (!fgets(code, sizeof(code), from))
+         *code = 0;
+      fclose(from);
+   }
+   code[strcspn(code, "\r\n ")] = 0;
+   if (!*code || strchr(code, '/') || strchr(code, '.'))
+      return;
+   snprintf(path, sizeof(path), "%s/languages/%s.birdlang", BIRD_OSD_DATA, code);
+   if (!(from = fopen(path, "rbe")))
+      return;
+   if (!fseek(from, 0, SEEK_END) && (size = ftell(from)) > 0 && size < (1 << 22)
+         && !fseek(from, 0, SEEK_SET) && (file = (char*)malloc((size_t)size + 1))
+         && (fread(file, 1, (size_t)size, from) != (size_t)size || !words_file(file, size)))
+      free(file);
+   fclose(from);
+}
+
+/* The message as it is to be read. Its first line is translated when we have
+ * the words for it, with a number at its end kept. */
+static void bird_osd_said(const char *message, char *out, size_t size)
+{
+   char first[256];
+   const char *said, *rest, *number = "";
+   size_t n, digits;
    /* A finished job's text comes with "100%: " in front. */
    if (!strncmp(message, "100%: ", 6))
-      at += 6;
-   while (*at && n + 4 < size)
+      message += 6;
+   n    = strcspn(message, "\n");
+   rest = message + n;
+   if (n >= sizeof(first))
    {
-      unsigned c = *at++;
-      if (c >= 0x80)
-      {
-         int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : -1;
-         if (more < 0)
-            return false;
-         c &= 0x3f >> more;
-         while (more--)
-         {
-            if ((*at & 0xc0) != 0x80)
-               return false;
-            c = c << 6 | (*at++ & 0x3f);
-         }
-         if (c >= 0xc0 && c <= 0xff)
-            c = (unsigned char)latin[c - 0xc0];
-         else if (c == 0x2018 || c == 0x2019)
-            c = '\'';
-         else if (c == 0x201c || c == 0x201d)
-            c = '"';
-         else if (c == 0x2013 || c == 0x2014)
-            c = '-';
-         else if (c == 0xa0)
-            c = ' ';
-         else if (c == 0x2026)
-         {
-            out[n++] = '.', out[n++] = '.', out[n++] = '.';
-            continue;
-         }
-         else
-            return false;
-      }
-      out[n++] = c < 0x20 || c == 0x7f ? ' ' : (char)c;
+      snprintf(out, size, "%s", message);
+      return;
    }
-   out[n] = 0;
-   return true;
+   memcpy(first, message, n);
+   first[n] = 0;
+   said     = words_of(first);
+   if (said == first)
+   {
+      for (digits = n; digits && first[digits - 1] >= '0' && first[digits - 1] <= '9'; digits--) {}
+      if (digits > 1 && digits < n && first[digits - 1] == ' ')
+      {
+         first[digits - 1] = 0;
+         said = words_of(first);
+         if (said == first)
+            first[digits - 1] = ' ';
+         else
+            number = first + digits;
+      }
+   }
+   snprintf(out, size, "%s%s%s%s", said, *number ? " " : "", number, rest);
 }
 
+/* The message as characters we can all draw, or 0: then RetroArch's font
+ * draws it, as it knows more alphabets. */
+static int bird_osd_characters(const char *message, uint32_t *out, int most)
+{
+   char said[sizeof(bird_osd.message)];
+   const char *at = said;
+   int n = 0;
+   bird_osd_words();
+   bird_osd_said(message, said, sizeof(said));
+   while (*at && n < most)
+   {
+      uint32_t rows[12], c = words_decode(&at);
+      if (c != '\n' && (c < 0x20 || c == 0x7f || c == 0xa0))
+         c = ' ';
+      if (!words_columns(c))
+         continue;
+      if (c >= 0x7f && !(c >= 0xc0 && c < 0x100) && c != 0xbf && c != 0xa1
+            && !words_rows(c, rows) && words_plain(c) == '?')
+         return 0;
+      out[n++] = c;
+   }
+   return n;
+}
+
+/* Asked for every picture a message is up, so the answer is kept. */
 static bool bird_osd_draws(const char *message)
 {
-   char plain[sizeof(bird_osd.message)];
-   return message && bird_osd_plain(message, plain, sizeof(plain));
+   static char asked[sizeof(bird_osd.message)];
+   static bool answer;
+   uint32_t characters[sizeof(bird_osd.message)];
+   if (!message || !*message)
+      return false;
+   if (strncmp(message, asked, sizeof(asked) - 1))
+   {
+      strncpy(asked, message, sizeof(asked) - 1);
+      answer = bird_osd_characters(asked, characters, (int)sizeof(bird_osd.message)) > 0;
+   }
+   return answer;
 }
 
-/* Broken between words, or inside one that is too long. What does not fit ends
- * in three dots. */
+/* A line may end beside it. Korean is broken at its spaces. */
+static bool bird_osd_splits(uint32_t c)
+{
+   return words_columns(c) == 2 && !(c >= 0xac00 && c < 0xd800);
+}
+
+/* Broken at a space, beside a Chinese or Japanese letter, or inside a word that
+ * is too long. What does not fit ends in three dots. */
 static bool bird_osd_break(const char *message, int columns, struct bird_osd_text *t)
 {
-   char plain[sizeof(bird_osd.message)];
-   const char *at = plain;
-   if (!bird_osd_plain(message, plain, sizeof(plain)))
-      return false;
+   uint32_t c[sizeof(bird_osd.message)];
+   int n = bird_osd_characters(message, c, (int)sizeof(bird_osd.message));
+   int at = 0, i;
+   bool wide = false;
    if (columns > BIRD_OSD_COLUMNS)
       columns = BIRD_OSD_COLUMNS;
    if (columns < 8)
@@ -143,40 +211,45 @@ static bool bird_osd_break(const char *message, int columns, struct bird_osd_tex
    memset(t, 0, sizeof(*t));
    while (t->lines < BIRD_OSD_LINES)
    {
-      int length, take;
-      char *line = t->line[t->lines];
-      while (*at == ' ')
+      int cells = 0, space = 0, end, *length = &t->length[t->lines];
+      while (at < n && (c[at] == ' ' || c[at] == '\n'))
          at++;
-      if (!*at)
+      if (at == n)
          break;
-      length = (int)strlen(at);
-      take   = length;
-      if (take > columns)
+      for (end = at; end < n && c[end] != '\n' && cells + words_columns(c[end]) <= columns; end++)
       {
-         for (take = columns; take > 0 && at[take] != ' '; take--) {}
-         if (!take)
-            take = columns;
+         if (end > at && (c[end] == ' ' || bird_osd_splits(c[end]) || bird_osd_splits(c[end - 1])))
+            space = end;
+         cells += words_columns(c[end]);
       }
-      memcpy(line, at, take);
-      at += take;
-      while (*at == ' ')
-         at++;
-      if (++t->lines == BIRD_OSD_LINES && *at)
+      if (end < n && c[end] != '\n' && c[end] != ' ' && !bird_osd_splits(c[end]) && space)
+         end = space;
+      for (i = at; i < end; i++)
+         t->line[t->lines][(*length)++] = c[i];
+      for (at = end; at < n && (c[at] == ' ' || c[at] == '\n'); at++) {}
+      for (cells = 0, i = 0; i < *length; i++)
+         cells += words_columns(t->line[t->lines][i]);
+      if (t->lines == BIRD_OSD_LINES - 1 && at < n)
       {
-         if (take > columns - 3)
-            take = columns - 3;
-         memcpy(line + take, "...", 4);
-         take += 3;
+         while (cells > columns - 3)
+            cells -= words_columns(t->line[t->lines][--*length]);
+         for (i = 0; i < 3; i++)
+            t->line[t->lines][(*length)++] = '.';
+         cells += 3;
       }
-      while (take > 0 && line[take - 1] == ' ')
-         line[--take] = 0;
-      if (take > t->columns)
-         t->columns = take;
+      while (*length && t->line[t->lines][*length - 1] == ' ')
+         --*length, cells--;
+      for (i = 0; i < *length; i++)
+         wide |= words_columns(t->line[t->lines][i]) == 2;
+      t->cells[t->lines++] = cells;
+      if (cells > t->columns)
+         t->columns = cells;
    }
    if (!t->lines)
       return false;
+   t->pitch  = wide ? BIRD_OSD_LINE_WIDE : BIRD_OSD_LINE;
    t->width  = t->columns * BIRD_OSD_ADVANCE - BIRD_OSD_LETTER + 2 * BIRD_OSD_PAD;
-   t->height = BIRD_OSD_HIGH + (t->lines - 1) * BIRD_OSD_LINE;
+   t->height = (wide ? BIRD_OSD_HIGH_WIDE : BIRD_OSD_HIGH) + (t->lines - 1) * t->pitch;
    return true;
 }
 
@@ -200,6 +273,7 @@ static void bird_osd_paint(const struct bird_osd_text *t, uint32_t *pixels)
 {
    static const struct bird_level_colours c = { BIRD_LEVEL_GAME_COLOURS };
    int i;
+   (void)label_bytes;          /* bird-words.h draws one character at a time */
    bird_osd_pixels = pixels;
    bird_osd_stride = t->width;
    bird_osd_rows   = t->height;
@@ -208,10 +282,12 @@ static void bird_osd_paint(const struct bird_osd_text *t, uint32_t *pixels)
          t->width - 2 * BIRD_OSD_EDGE, t->height - 2 * BIRD_OSD_EDGE, c.back);
    for (i = 0; i < t->lines; i++)
    {
-      int length = (int)strlen(t->line[i]);
-      int wide   = length * BIRD_OSD_ADVANCE - BIRD_OSD_LETTER;
-      label_bytes((t->width - wide) / 2, 13 + i * BIRD_OSD_LINE,
-            (const uint8_t*)t->line[i], length, BIRD_OSD_LETTER, c.ink);
+      int x = (t->width - t->cells[i] * BIRD_OSD_ADVANCE + BIRD_OSD_LETTER) / 2, j;
+      for (j = 0; j < t->length[i]; j++)
+      {
+         words_character(x, 13 + i * t->pitch, t->line[i][j], BIRD_OSD_LETTER, c.ink);
+         x += words_columns(t->line[i][j]) * BIRD_OSD_ADVANCE;
+      }
    }
 }
 

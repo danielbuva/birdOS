@@ -1243,3 +1243,13 @@ A CONNECT   X FORGET   B BACK	A CONECTAR   X OLVIDAR   B ATRÁS
 STOPPING...	DETENIENDO...
 A TRY AGAIN   X FORGET   B BACK	A REINTENTAR   X OLVIDAR   B VOLVER
 A TYPE PASSWORD   X FORGET   B BACK	A CONTRASEÑA   X OLVIDAR   B VOLVER
+State saved	Estado guardado
+State saved to slot	Estado guardado en la ranura
+State loaded	Estado cargado
+State loaded from slot	Estado cargado de la ranura
+Couldn't save the state	No se pudo guardar el estado
+Couldn't load the state	No se pudo cargar el estado
+Achievement unlocked	Logro desbloqueado
+Battery low. Plug in.	Batería baja. Conecta el cargador.
+The card couldn't be read. The state wasn't saved.	No se pudo leer la tarjeta. El estado no se guardó.
+The battery save couldn't be read. This session won't be saved.	No se pudo leer el guardado de la partida. Esta sesión no se guardará.

@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A JOINDRE   X OUBLIER   B RETOUR
 STOPPING...	ARRÊT...
 A TRY AGAIN   X FORGET   B BACK	A RÉESSAYER   X OUBLIER   B RETOUR
 A TYPE PASSWORD   X FORGET   B BACK	A MOT DE PASSE   X OUBLIER   B RETOUR
+State saved	État sauvegardé
+State saved to slot	État sauvegardé, emplacement
+State loaded	État chargé
+State loaded from slot	État chargé, emplacement
+Couldn't save the state	Impossible de sauvegarder l'état
+Couldn't load the state	Impossible de charger l'état
+Achievement unlocked	Succès déverrouillé
+Battery low. Plug in.	Batterie faible. Branchez-la.
+The card couldn't be read. The state wasn't saved.	Carte illisible. L'état n'a pas été sauvegardé.
+The battery save couldn't be read. This session won't be saved.	Sauvegarde du jeu illisible. Cette session ne sera pas sauvegardée.

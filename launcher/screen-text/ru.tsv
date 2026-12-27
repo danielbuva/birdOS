@@ -1181,3 +1181,13 @@ A CONNECT   X FORGET   B BACK	A ВОЙТИ   X ЗАБЫТЬ   B НАЗАД
 STOPPING...	ОСТАНОВКА...
 A TRY AGAIN   X FORGET   B BACK	A ЕЩЁ РАЗ   X ЗАБЫТЬ   B НАЗАД
 A TYPE PASSWORD   X FORGET   B BACK	A ПАРОЛЬ   X ЗАБЫТЬ   B НАЗАД
+State saved	СОСТОЯНИЕ СОХРАНЕНО
+State saved to slot	СОСТОЯНИЕ СОХРАНЕНО В ЯЧЕЙКУ
+State loaded	СОСТОЯНИЕ ЗАГРУЖЕНО
+State loaded from slot	СОСТОЯНИЕ ЗАГРУЖЕНО ИЗ ЯЧЕЙКИ
+Couldn't save the state	НЕ УДАЛОСЬ СОХРАНИТЬ СОСТОЯНИЕ
+Couldn't load the state	НЕ УДАЛОСЬ ЗАГРУЗИТЬ СОСТОЯНИЕ
+Achievement unlocked	ДОСТИЖЕНИЕ ПОЛУЧЕНО
+Battery low. Plug in.	БАТАРЕЯ РАЗРЯЖЕНА. ЗАРЯДИТЕ.
+The card couldn't be read. The state wasn't saved.	КАРТА НЕ ЧИТАЕТСЯ. СОСТОЯНИЕ НЕ СОХРАНЕНО.
+The battery save couldn't be read. This session won't be saved.	СОХРАНЕНИЕ ИГРЫ НЕ ЧИТАЕТСЯ. ЭТОТ СЕАНС НЕ БУДЕТ СОХРАНЁН.
