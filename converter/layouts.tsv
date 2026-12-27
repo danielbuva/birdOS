@@ -96,3 +96,42 @@ any	media	media/{media}/{rest}
 any	ports	ports/{rest}
 any	games	{known}/{rest}
 any	stray	{rest}
+#
+# Destination rows. A console uses the existing names.tsv ID, then the title
+# folder on the new system, the emulator if known (- otherwise), and the
+# extensions the destination lists. A dash for the folder means the ID itself.
+# to-* rows are relative to the root of the data volume. Only a listed
+# destination may receive that kind of file.
+paperplane	to-games	Roms/{folder}/{rest}
+paperplane	to-art	Roms/{folder}/{dir}/boxart/{stem}{ext}
+paperplane	to-saves	Saves/{folder}/{stem}{ext}
+paperplane	to-states	States/{folder}/{stem}{ext}
+paperplane	to-bios	Bios/{rest}
+paperplane	to-screenshots	Screenshots/{rest}
+paperplane	console	GBA gba gpsp .gba .bin .agb .zip
+paperplane	console	GBC gbc gambatte .gbc .gb .dmg .zip
+paperplane	console	GB gb gambatte .gb .gbc .dmg .zip
+paperplane	console	SGB sgb mgba .gb .gbc .sgb .zip
+paperplane	console	FC nes fceumm .nes .fds .unf .unif .zip
+paperplane	console	SNES snes snes9x .sfc .smc .swc .fig .bs .st .zip
+paperplane	console	N64 n64 parallel_n64 .z64 .n64 .v64 .zip
+paperplane	console	MD megadrive picodrive .md .gen .smd .bin .68k .sgd .zip
+paperplane	console	MS mastersystem picodrive .sms .zip
+paperplane	console	GG gamegear picodrive .gg .zip
+paperplane	console	SG1000 sg-1000 picodrive .sg .sc .zip
+paperplane	console	SEGACD segacd picodrive .cue .chd .iso .m3u
+paperplane	console	32X sega32x picodrive .32x .zip
+paperplane	console	DREAMCAST dreamcast flycast_vl .chd .cdi .gdi .cue .m3u
+paperplane	console	PS psx pcsx_rearmed .cue .chd .pbp .m3u .img .iso .exe
+paperplane	console	PSP psp - .iso .cso .chd .pbp
+paperplane	console	PCE pcengine - .pce .cue .ccd .chd .toc .m3u .zip
+paperplane	console	PCECD pcengine - .cue .ccd .chd .toc .m3u
+paperplane	console	FBNEO arcade fbneo .zip .7z
+paperplane	console	NEOGEO neogeo fbneo .zip
+paperplane	console	NGP ngp race .ngp .ngc .ngpc .npc .zip
+paperplane	console	WS wonderswan beetle_wswan .ws .wsc .pc2 .zip
+paperplane	console	SUPERVISION supervision potator .sv .bin .zip
+paperplane	console	A2600 atari2600 stella .a26 .bin .zip
+paperplane	console	LYNX atarilynx handy .lnx .zip
+paperplane	console	POKEMINI pokemini pokemini .min .zip
+paperplane	console	PICO pico8 fake08 .p8 .png

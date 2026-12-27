@@ -51,8 +51,23 @@ An optional `-sha256` checks a local copy. The report records its SHA-256.
 
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Beyond the image it clears only stale headers, including the old backup GPT. It checks those writes
-and leaves the rest alone. This is not a secure erase. First start creates GAMES.
-This step installs only the system. The report lists what stays in the backup.
+and leaves the rest alone. This is not a secure erase.
+
+For PaperPlane, **Keep my games and saves** prepares FAT32 GAMES when there are files to
+bring. The third entry must be unused and the other partitions must end by sector 4751360.
+The installer writes both allocation tables, long names and the required directories, then
+publishes type `0x0C` and an even number of sectors after read-back. With no files or `-fresh`,
+PaperPlane makes GAMES itself on first start. `-fresh` still keeps a backup.
+
+The [destination rows](../converter/layouts.tsv) follow the PaperPlane 0.2.0 games guide.
+For example, GBA games go under `Roms/gba/`, art under `boxart/` beside the games and
+battery saves under `Saves/gba/`. gpSP and mGBA are different. The existing `fits` and `only`
+rules decide what can cross emulators. PaperPlane has no favorites or collections, so the
+report lists their entries. `-same-build GB` (also a separate checkbox) applies only to a
+known state layout with a single matching game. Use it only if the exact emulator build
+and state format match. Known different cores remain excluded.
+
+Other published images currently receive only the system. The report lists what stays in the backup.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user
 configuration folder under `birdOS Installer/backups`. A half-written card names the exact backup.

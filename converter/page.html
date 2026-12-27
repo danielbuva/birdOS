@@ -140,8 +140,8 @@
   <img class="bird" src="art/happy-turned.svg" alt="">
   <h1 tabindex="-1" id="title"></h1><p class="muted" id="sizes"></p>
   <div id="direction" class="mine"><div></div><button class="link" id="switch">Change</button></div>
-  <fieldset class="two" id="how"><label><input type="radio" name="how" value="keep" checked><span><strong>Keep my games and saves</strong><small>They move to birdOS.</small></span></label>
-    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>birdOS and nothing else.</small></span></label></fieldset>
+  <fieldset class="two" id="how"><label><input type="radio" name="how" value="keep" checked><span><strong>Keep my games and saves</strong><small id="keepnote">Bring compatible files.</small></span></label>
+    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>Install just the system.</small></span></label></fieldset>
   <div id="asks"></div>
   <h2 id="comes">Comes along</h2>
   <div class="panel"><dl id="counts"></dl><p id="nothing" class="muted" hidden></p></div>
@@ -205,7 +205,7 @@ const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9)
 const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
 const systemOf = s => named[s] || begin.names[s] || 'your old system';
 const untried = ['minui', 'paperplane', 'plorpos'];
-const kinds = {games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
+const kinds = {states: 'Save states', games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
   listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
 const stages = {convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
   back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write the saved card'], ['check', 'Check the card']]};
@@ -213,6 +213,7 @@ let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, im
 
 let target = 'birdos', restoreOnly = false, localBird = false;
 const release = () => begin.releases.find(r => r.target === target);
+const canCarry = () => ['birdos', 'paperplane'].includes(target);
 const destination = () => target === 'birdos' ? 'birdOS' : systemOf(target);
 const asLink = (name, url) => { const a = el('a', name); a.href = url; a.target = '_blank'; a.rel = 'noreferrer'; return a; };
 const ask = async (what, body = {}) => {
@@ -288,7 +289,7 @@ async function open(card) {
     await ask('open', {card});
     seen = await finished();
     if (section !== 'opening') return void await ask('leave');
-    answers = {folders: {}, cores: {}, fresh: !!release() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
+    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
     $('nochecksum').checked = false;
     offer = null;
     if (seen.half) {
@@ -304,7 +305,7 @@ async function open(card) {
 function destinations() {
   const choices = [
     ['birdos', 'birdOS', 'Use a file or a code'],
-    ['paperplane', 'PaperPlane', 'Official image'],
+    ['paperplane', 'PaperPlane', 'Games and compatible saves'],
     ['muos', 'muOS', 'Official image'],
     ['knulli', 'Knulli', 'Official image'],
     ['rocknix', 'ROCKNIX', 'Choose DDR3 or DDR4'],
@@ -393,7 +394,8 @@ const console_ = q => begin.systems[q] || q;
 const again = async () => { await preview(image); draw(); };
 function draw() {
   const p = plan, half = seen.half, r = release(), name = destination();
-  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name), ...(r ? [el('div', 'This step writes the system image. Your old files stay in the backup.', 'small')] : []));
+  $('keepnote').textContent = 'Bring compatible files to ' + name + '.';
+  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name), ...(r && (!canCarry() || answers.fresh) ? [el('div', 'This step writes the system image. Your old files stay in the backup.', 'small')] : []));
   $('switch').hidden = half;
   $('installname').textContent = name;
   $('stockwarning').hidden = !r || !!r.sha256;
@@ -409,8 +411,8 @@ function draw() {
   $('backuphead').hidden = $('backuppanel').hidden = skip;
   if (skip) $('direction').firstElementChild.replaceChildren(el('strong', 'Erase this card and install ' + name), el('div', 'All current files will be lost. No backup will be made.', 'small'));
   const any = !seen.blank && !seen.cut && (rows.length > 0 || answers.fresh);
-  $('how').hidden = !!r || !any || half || seen.system === 'birdos';
-  $('comes').hidden = $('counts').parentNode.hidden = !!r || answers.fresh || !any;
+  $('how').hidden = !canCarry() || half || seen.cut || seen.blank;
+  $('comes').hidden = $('counts').parentNode.hidden = !canCarry() || answers.fresh || !any;
   if (!r && !any && !half) $('sizes').textContent += seen.cut ? ' The installer was stopped last time. Start it again, and it becomes a fresh birdOS card.' : seen.blank ? ' Nothing on it can be read. It becomes a fresh birdOS card.' : ' There are no games on it, so it becomes a fresh birdOS card.';
   drawAsks(p); drawKept(p);
   $('kept').firstElementChild.textContent = skip ? 'What will be erased' : 'Everything that stays only in the backup';
@@ -469,9 +471,15 @@ function draw() {
 }
 $('nochecksum').onchange = () => { if (!$('nochecksum').checked) image = ''; draw(); };
 function drawAsks(p) {
-  $('asks').replaceChildren(...(p.questions || []).map(q => {
+  $('asks').replaceChildren(...[...(p.questions || []), ...(p.states || [])].map(q => {
     const box = el('div', null, 'ask');
-    if (q.kind === 'folder') {
+    if (q.kind === 'build') {
+      const l = el('label', null, 'check'), c = el('input'), text = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save state' : ' save states'));
+      c.type = 'checkbox'; c.checked = !!q.given; c.id = 'build-' + q.key;
+      text.append(el('br'), el('small', 'Only tick this if both systems use the exact same emulator build' + (q.core ? ' (' + q.core + ')' : '') + ' and state format. A state from another build can fail to load.', 'muted'));
+      c.onchange = () => { answers.builds[q.key] = c.checked; again().then(() => $(c.id)?.focus()).catch(fail); };
+      l.append(c, text); box.append(l);
+    } else if (q.kind === 'folder') {
       const l = el('label', 'Which console is the folder “' + q.key + '” for?'), s = el('select');
       s.id = 'q-' + q.key; l.htmlFor = s.id;
       s.append(new Option('I don’t know. Leave ' + (q.count === 1 ? 'the file' : 'its ' + q.count + ' files') + ' in the backup', ''), ...Object.entries(begin.systems).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
@@ -488,7 +496,7 @@ function drawAsks(p) {
   }));
 }
 function drawKept(p) {
-  const kept = p.kept || [], by = {};
+  const kept = [...(p.kept || []).filter(k => !k.n), ...(p.details || [])], by = {};
   for (const k of kept) (by[k.why] ||= []).push(k);
   $('kept').hidden = !kept.length;
   $('kept').firstElementChild.textContent = 'Everything that stays only in the backup';
@@ -500,7 +508,11 @@ function drawKept(p) {
     ...(states.length ? [el('strong', states.length.toLocaleString() + (states.length === 1 ? ' save state stays' : ' save states stay') + ' in the backup'), el('p', 'Save states only work in the exact emulator that made them. Saves made inside a game are not affected.', 'small muted')] : []));
   $('kept').lastElementChild.replaceChildren(...Object.entries(by).sort((a, b) => first(a[1]) - first(b[1]) || a[1].length - b[1].length).flatMap(([why, list]) => {
     const ul = el('ul', null, 'small'); ul.append(...list.slice(0, 30).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
-    if (list.length > 30) ul.append(el('li', 'and ' + (list.length - 30).toLocaleString() + ' more', 'muted'));
+    if (list.length > 30) {
+      const more = el('button', 'Show all ' + list.length.toLocaleString(), 'link small');
+      more.onclick = () => more.replaceWith(...list.slice(30).map(k => el('li', k.path)));
+      ul.append(more);
+    }
     return [el('p', why + ' (' + count(list).toLocaleString() + ')', 'why'), ul];
   }));
 }
@@ -537,7 +549,7 @@ const keepText = own => $('keeptext').textContent = !own ? 'This is not the last
 $('keep').onchange = () => keepText(true);
 $('restore').onclick = () => { picked = null; back(true); };
 $('newer').onclick = $('switch').onclick;
-$('finish').onclick = guard(async () => { backup = old; restoreOnly = false; answers.fresh = !!release(); await fresh(); });
+$('finish').onclick = guard(async () => { backup = old; restoreOnly = false; answers.fresh = !canCarry(); await fresh(); });
 $('pickback').onclick = guard(async () => { const f = await choose('backup', 'Choose a backup', old && folder(old)); if (f) { const b = await ask('about', {backup: f}); if (seen.half && !b.own) throw new Error('This card needs ' + (old || seen.missing ? file(old || seen.missing) : 'the backup it was working with') + ' first. After that you can put this one back.'); picked = b; back(!seen.half && seen.system !== 'birdos'); } });
 $('back').onclick = guard(async () => { await ask('back', {backup: old, keep: $('keep').checked}); await follow('back'); });
 

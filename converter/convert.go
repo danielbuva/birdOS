@@ -23,6 +23,8 @@ import (
 // baseImage is a birdOS card image: a loader, BIRD, and BIRD-DATA.
 type baseImage struct {
 	release *release
+	dest    *destination
+	paper   *dataLayout
 	f       *os.File
 	scratch string // unpacked copy to remove
 	size    int64
@@ -688,6 +690,9 @@ func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
 	}
 	if j.foreign() {
 		p.NeedCard = max(base.size, base.release.Minimum)
+		if d := base.paper; d != nil {
+			p.NeedCard = max(p.NeedCard, d.start+d.heap+d.used*d.cluster)
+		}
 		return p, nil
 	}
 	v, err := newData(base, p.Plan, Note{When: time.Now()}, card.Size())
@@ -727,7 +732,7 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 		return nil, err
 	}
 	defer base.Close()
-	if !j.foreign() {
+	if !j.foreign() || j.Target == "paperplane" && !j.Answers.Fresh {
 		if _, half := whose(card, card.Size()); !half {
 			c, err := look(card, card.Size())
 			if err != nil {
@@ -737,8 +742,10 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err = fits(base, plan, card.Size()); err != nil {
-				return nil, err
+			if !j.foreign() {
+				if err = fits(base, plan, card.Size()); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -846,8 +853,8 @@ func writeReport(name string, b *Backup, p *Plan) error {
 	if p.Warning != "" {
 		fmt.Fprintln(&s, p.Warning)
 	}
-	fmt.Fprintf(&s, "Only in the backup (%d):\r\n", len(p.Kept))
-	for _, k := range p.Kept {
+	fmt.Fprintf(&s, "Only in the backup (%d entries):\r\n", len(p.Kept)+len(p.Details))
+	for _, k := range append(p.Kept[:len(p.Kept):len(p.Kept)], p.Details...) {
 		fmt.Fprintf(&s, "  %s\t%s\r\n", k.Path, k.Why)
 	}
 	fmt.Fprintf(&s, "\r\nOn the new card (%d):\r\n", len(p.Moves))

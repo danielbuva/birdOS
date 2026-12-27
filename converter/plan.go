@@ -21,6 +21,7 @@ const listLimit = 32 * mib
 
 // Answers are the few things only the person can know.
 type Answers struct {
+	Builds  map[string]bool   `json:"builds"`  // exact same emulator build and state format
 	Folders map[string]string `json:"folders"` // unknown game folder to birdOS folder, "-" to leave it
 	Cores   map[string]bool   `json:"cores"`   // game folder: did the old system use birdOS's emulator?
 	Fresh   bool              `json:"fresh"`   // bring nothing
@@ -53,6 +54,8 @@ type Kept struct {
 }
 
 type Plan struct {
+	Details   []Kept         `json:"details,omitempty"`
+	States    []Question     `json:"states,omitempty"`
 	Warning   string         `json:"warning,omitempty"`
 	Target    string         `json:"target,omitempty"`
 	Next      string         `json:"next,omitempty"`
@@ -84,6 +87,8 @@ type source struct {
 func (s source) String() string { return fmt.Sprintf("%d:%s", s.v.Number, s.f.Path) }
 
 type planner struct {
+	dest   *destination
+	states []found
 	Plan
 	card    io.ReaderAt
 	base    *baseImage
@@ -156,10 +161,13 @@ func (p *planner) foreign(v *Volume) string {
 }
 
 func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (*Plan, error) {
-	p := &planner{card: card, base: base, answers: answers, taken: map[string]int{}, games: map[string]int{},
+	p := &planner{dest: base.dest, card: card, base: base, answers: answers, taken: map[string]int{}, games: map[string]int{},
 		stems: map[string]map[string][]int{}, unknown: map[string][]source{}, art: map[string][]source{},
 		paths: map[string]int{}, config: map[string]string{}}
 	p.System, p.Counts = detect(c), map[string]int{}
+	if p.dest != nil {
+		p.Target = p.dest.name
+	}
 	readable := false
 	if answers.Fresh {
 		for _, v := range c.Volumes {
@@ -213,6 +221,7 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 	p.folders()
 	p.pictures()
 	p.progress()
+	p.stateMoves()
 	if err := p.readLists(); err != nil {
 		return nil, err
 	}
@@ -220,7 +229,11 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 		a, b := p.Questions[i], p.Questions[j]
 		return a.Kind > b.Kind || a.Kind == b.Kind && a.Key < b.Key
 	})
-	p.needs()
+	if p.dest == nil {
+		p.needs()
+	} else {
+		p.render()
+	}
 	return &p.Plan, nil
 }
 
@@ -254,7 +267,7 @@ func (p *planner) keep(s source, why string) {
 	k := Kept{Path: s.String(), Why: why, Size: s.f.Size}
 	if stem, _ := cutBattery(s.f.Path); stem != "" && s.f.Size > 0 {
 		k.Kind = "save"
-	} else if why == whyState && !strings.HasSuffix(s.f.Path, ".png") {
+	} else if (why == whyState || stateName.MatchString(s.f.Path)) && !strings.HasSuffix(s.f.Path, ".png") {
 		k.Kind = "state"
 	}
 	p.Kept = append(p.Kept, k)
@@ -327,7 +340,7 @@ func (p *planner) file(s source) error {
 	}
 	switch m.what {
 	case "games":
-		if to := systemFor(m.system); to != "" {
+		if to := p.knownSystem(m.system); systems[to] != nil && (systemFor(m.system) != "" || p.answers.Folders[m.system] == "") {
 			p.game(s, to, m.system, m.rest)
 		} else {
 			p.unknown[m.system] = append(p.unknown[m.system], s)
@@ -357,14 +370,18 @@ func (p *planner) file(s source) error {
 		}
 		return nil
 	case "same":
-		p.move("birdos", s, s.f.Path)
+		if p.dest != nil {
+			p.fromBird(s)
+		} else {
+			p.move("birdos", s, s.f.Path)
+		}
 		return nil
 	case "saves", "coresaves":
 		p.save(s, m.core, m.system, m.rest)
 		return nil
 	case "states":
 		if stateName.MatchString(m.rest) {
-			p.keep(s, whyState)
+			p.state(s, m.core, m.system, m.rest)
 			return nil
 		}
 		p.keep(s, "Belongs to the old system")
@@ -388,6 +405,9 @@ func (p *planner) file(s source) error {
 const whyState = "Save states only work with the exact same emulator"
 
 func (p *planner) game(s source, system, folder, rest string) {
+	if p.dest != nil && p.outputGame(s, system, folder, rest) {
+		return
+	}
 	parts := strings.Split(rest, "/")
 	name := parts[len(parts)-1]
 	if len(parts) > 1 {
@@ -404,7 +424,7 @@ func (p *planner) game(s source, system, folder, rest string) {
 		}
 	}
 	if stateName.MatchString(name) {
-		p.keep(s, whyState)
+		p.state(s, "", folder, rest)
 		return
 	}
 	if stem, _ := cutBattery(name); stem != "" {
@@ -435,8 +455,15 @@ func (p *planner) game(s source, system, folder, rest string) {
 // folder, and not a picture beside the games.
 func (p *planner) isGame(i int) bool {
 	parts := strings.Split(p.Moves[i].To, "/")
-	if len(parts) < 3 || parts[0] != "ROMS" || systems[parts[1]] == nil ||
-		!slices.Contains(systems[parts[1]].exts, strings.ToLower(path.Ext(p.Moves[i].To))) {
+	if len(parts) < 3 || parts[0] != "ROMS" || systems[parts[1]] == nil {
+		return false
+	}
+	ext := strings.ToLower(path.Ext(p.Moves[i].To))
+	if p.dest != nil {
+		if !p.dest.accepts(parts[1], ext) {
+			return false
+		}
+	} else if !slices.Contains(systems[parts[1]].exts, ext) {
 		return false
 	}
 	return !slices.ContainsFunc(parts[2:len(parts)-1], func(d string) bool {
@@ -514,6 +541,13 @@ func (p *planner) pictures() {
 			}
 		}
 		for _, s := range p.art[set] {
+			if p.dest != nil {
+				if named := systemFor(set); named != "" {
+					best = named
+				}
+				p.outputPicture(s, best, stemOf(s))
+				continue
+			}
 			if best == "" || len(p.stems[best][stemOf(s)]) == 0 {
 				p.keep(s, "A picture without a game")
 				continue
@@ -534,7 +568,7 @@ func sortedKeys[V any](m map[string]V) []string {
 
 func (p *planner) save(s source, core, folder, rest string) {
 	if stateName.MatchString(rest) {
-		p.keep(s, whyState)
+		p.state(s, core, folder, rest)
 		return
 	}
 	stem, suffix := cutBattery(path.Base(rest))
@@ -634,23 +668,20 @@ func (p *planner) progress() {
 	ask, wanted := map[string]int{}, map[string][]one{}
 	for _, f := range p.saves {
 		var in []string
-		if f.core != "" {
+		if f.core != "" && f.system == "" {
 			for _, system := range sortedKeys(p.base.cores) {
 				if coreName(p.base.cores[system]) == coreName(f.core) || slices.Contains(plays[coreName(f.core)], system) {
 					in = append(in, system)
 				}
 			}
 			if in == nil {
-				p.keep(f.source, "Saved with "+f.core+", which birdOS doesn't use")
+				p.keep(f.source, "Saved with "+f.core+", which "+p.targetName()+" doesn't use")
 				continue
 			}
 		} else {
-			system := systemFor(f.system)
-			if system == "" {
-				system = p.answers.Folders[f.system]
-			}
-			if p.base.cores[system] == "" {
-				p.keep(f.source, "birdOS can't take over saves of this console yet")
+			system := p.knownSystem(f.system)
+			if _, ok := p.base.cores[system]; !ok {
+				p.keep(f.source, p.targetName()+" can't take over saves of this console yet")
 				continue
 			}
 			in = []string{system}
@@ -690,9 +721,16 @@ func (p *planner) progress() {
 		if said == "" {
 			said = p.config[strings.ToLower(f.system)+"/"]
 		}
+		if said == "" && p.System == "paperplane" && system == "GBA" {
+			said = "gpSP"
+		}
 		if !p.readable(system, suffix, f.source, p.Moves[games[0]]) {
+			if core == "" {
+				p.keep(f.source, "The destination emulator is unknown and this save is not portable")
+				continue
+			}
 			if said != "" && coreName(said) != coreName(core) {
-				p.keep(f.source, "Saved with "+said+", birdOS uses "+core)
+				p.keep(f.source, "Saved with "+said+", "+p.targetName()+" uses "+core)
 				continue
 			}
 			if said == "" {
@@ -705,7 +743,14 @@ func (p *planner) progress() {
 		}
 		name := path.Base(title)
 		to := "Saves/" + core + "_p2/" + title + "/" + strings.TrimSuffix(name, path.Ext(name)) + suffix
-		ours := said == "" && p.answers.Cores[system] || said != "" && coreName(said) == coreName(core)
+		if p.dest != nil {
+			to = p.dest.path("saves", system, file, suffix)
+			if to == "" {
+				p.keep(f.source, "No known "+p.targetName()+" save path")
+				continue
+			}
+		}
+		ours := core != "" && (said == "" && p.answers.Cores[system] || said != "" && coreName(said) == coreName(core))
 		wanted[to] = append(wanted[to], one{f.source, ours})
 	}
 	for _, to := range sortedKeys(wanted) {
@@ -762,6 +807,14 @@ func (p *planner) resolve(name, folder string) (string, bool) {
 func (p *planner) readLists() error {
 	collections := map[string][]string{"": nil} // "" is Favorites
 	put := func(list, name, folder string, s source) {
+		if p.dest != nil && !p.supportsList(list) {
+			kind := "favorites"
+			if list != "" {
+				kind = "collections"
+			}
+			p.keep(source{s.v, &File{Path: s.f.Path + " > " + strings.TrimSpace(name)}}, p.targetName()+" has no supported "+kind)
+			return
+		}
 		game, ok := p.resolve(name, folder)
 		if !ok {
 			p.keep(source{s.v, &File{Path: s.f.Path + " > " + strings.TrimSpace(name)}}, "In a list, but the game was not found")
@@ -780,6 +833,14 @@ func (p *planner) readLists() error {
 		base := path.Base(l.f.Path)
 		title := strings.TrimSuffix(base, path.Ext(base))
 		switch l.what {
+		case "birdlist":
+			name := ""
+			if l.f.Path != "Bird/state/favorites.txt" {
+				name = title
+			}
+			for _, line := range lines(b) {
+				put(name, line, "", l.source)
+			}
 		case "esgames":
 			var list struct {
 				Games []struct {
@@ -835,6 +896,9 @@ func (p *planner) readLists() error {
 		case "playlist":
 			p.playlist(l.source, b)
 		}
+	}
+	if p.dest != nil {
+		return p.writeLists(collections)
 	}
 	now := time.Now()
 	for _, name := range sortedKeys(collections) {

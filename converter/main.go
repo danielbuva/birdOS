@@ -31,7 +31,9 @@ use the longer name that "look" prints for it.
 
   -to paperplane,muos,knulli,rocknix-ddr3,rocknix-ddr4,baseos,stock
                        use a published RG34XX SP image with get, preview or convert (default birdos)
-  -same SYSTEM,...     the old system used birdOS's emulator for these
+  -same SYSTEM,...     the old system used the destination emulator for these
+  -same-build SYSTEM,...  allow states only with the same exact build and state format
+  -fresh               install just the system and still make a backup
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
   -sha256 SUM          additional check of the archive or image
   -no-checksum         stock only, accept the lack of an official checksum
@@ -79,6 +81,8 @@ func command(args []string) error {
 	job := Job{Answers: Answers{Folders: map[string]string{}, Cores: map[string]bool{}}}
 	set.StringVar(&job.Target, "to", "birdos", "")
 	same := set.String("same", "", "")
+	builds := set.String("same-build", "", "")
+	set.BoolVar(&job.Answers.Fresh, "fresh", false, "")
 	set.Var(pairs(job.Answers.Folders), "folder", "")
 	set.BoolVar(&job.NoChecksum, "no-checksum", false, "")
 	set.StringVar(&job.SHA256, "sha256", "", "")
@@ -90,6 +94,12 @@ func command(args []string) error {
 	set.BoolVar(&job.Unsaved, "erase", false, "")
 	if err := set.Parse(args[1:]); err != nil {
 		return err
+	}
+	job.Answers.Builds = map[string]bool{}
+	for _, s := range strings.Split(*builds, ",") {
+		if s != "" {
+			job.Answers.Builds[s] = true
+		}
 	}
 	for _, s := range strings.Split(*same, ",") {
 		if s != "" {
@@ -234,7 +244,8 @@ func command(args []string) error {
 		fmt.Fprintln(os.Stderr, noStockSum)
 	}
 	job.Card, job.Image = set.Arg(0), set.Arg(1)
-	if job.Answers.Fresh = job.Unsaved; job.Unsaved {
+	if job.Unsaved {
+		job.Answers.Fresh = true
 		job.Backup = filepath.Join(os.TempDir(), "none") // only its folder is used, to unpack
 	} else {
 		job.Backup = filepath.Clean(set.Arg(2))

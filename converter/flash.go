@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // A retry can reuse only this card's backup. Once marked, only the named
@@ -107,13 +108,31 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 	if err != nil {
 		return err
 	}
+	extra := int64(0)
+	if d := base.paper; d != nil {
+		d.paperEntry(first)
+		extra = d.written()
+		// Do not clear (and later check as blank) anything that the new FAT
+		// or a file will occupy. The old backup GPT may be in the free tail.
+		valid := spans[:0:0]
+		for _, s := range spans {
+			if s.Off < d.start {
+				valid = append(valid, Span{s.Off, min(d.start, s.end()) - s.Off})
+			}
+			from := max(s.Off, d.start+d.heap+d.used*d.cluster)
+			if from < s.end() {
+				valid = append(valid, Span{from, s.end() - from})
+			}
+		}
+		spans = valid
+	}
 	if err = say("write")(0, 1); err != nil {
 		return err
 	}
 	if err = mark(card, id); err != nil {
 		return err
 	}
-	w := &writer{card: card, at: sector, all: base.size - sector + total(spans), progress: say("write"), buf: make([]byte, 0, piece)}
+	w := &writer{card: card, at: sector, all: base.size - sector + total(spans) + extra, progress: say("write"), buf: make([]byte, 0, piece)}
 	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
@@ -123,6 +142,14 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 	for _, s := range spans {
 		w.at = s.Off
 		if _, err = io.CopyN(w, zeros{}, s.Len); err != nil {
+			return err
+		}
+		if err = w.flush(); err != nil {
+			return err
+		}
+	}
+	if d := base.paper; d != nil {
+		if err = d.write(w); err != nil {
 			return err
 		}
 		if err = w.flush(); err != nil {
@@ -163,8 +190,26 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		if err != nil {
 			return nil, err
 		}
-		p := inventory(c, j.Target, "Only the published image is being installed")
-		p.Next = r.Next
+		var p *Plan
+		if j.Target == "paperplane" && !j.Answers.Fresh && slices.ContainsFunc(c.Volumes, func(v *Volume) bool { return v.Bad == "" }) {
+			base.dest = destinations[j.Target]
+			base.cores = base.dest.cores()
+			p, err = makePlan(c, from, base, j.Answers)
+			if err != nil {
+				return nil, err
+			}
+			p.Next = r.Next
+			base.paper = nil
+			if len(p.Moves) > 0 {
+				if base.paper, err = paperLayout(base, p, c.Size); err != nil {
+					return nil, err
+				}
+			}
+			p.account(c)
+		} else {
+			p = inventory(c, j.Target, "Only the published image is being installed")
+			p.Next = r.Next
+		}
 		if r.Digest == "" {
 			p.Warning = noStockSum
 			if base.sum != "" {
@@ -173,5 +218,9 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		}
 		return p, nil
 	}
-	return makePlan(c, from, base, j.Answers)
+	p, err := makePlan(c, from, base, j.Answers)
+	if err == nil {
+		p.account(c)
+	}
+	return p, err
 }
