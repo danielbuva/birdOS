@@ -100,8 +100,9 @@ from footprint import counts
 from pathlib import Path
 import sys
 
-for run, visits in zip(counts(Path(sys.argv[1])), (1, 15)):
-    if run != (4 * visits, 16, 2, 2, visits, visits, visits, visits):
-        raise SystemExit(f"unexpected branch counts {run}")
-print("Two code regions and four instruction forms matched")
+for args in (False, True):
+    for run, visits in zip(counts(Path(sys.argv[1]), args), (1, 15)):
+        if run != (10 * visits, 40, 2, 2, visits, (2 if args else 1) * visits, visits, visits):
+            raise SystemExit(f"unexpected branch or argument counts {run}")
+print("Two code regions and eight instruction forms matched")
 PY

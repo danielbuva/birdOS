@@ -16,6 +16,7 @@ struct Block {
     uint64_t hits[2];
     uint64_t offset;
     unsigned region, count, direct, test, indirect, move;
+    unsigned context, wide, relative, call;
     struct Block *next;
 };
 static _Atomic(struct Block *) blocks;
@@ -69,10 +70,21 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
         if (qemu_plugin_insn_vaddr(insn) != pc + i * 4 ||
             qemu_plugin_insn_data(insn, &op, sizeof op) != 4)
             abort();
+        op = GUINT32_FROM_LE(op);
         block->direct += (op & 0xfc000000) == 0x14000000;    // B
         block->test += (op & 0xfff8001f) == 0x36f80019;      // TBZ W25, #31
         block->indirect += (op & 0xfffffc1f) == 0xd61f0000;  // BR Xn
         block->move += (op & 0xffe0ffe0) == 0x2a0003e0;      // MOV Wd, Wm
+        // X27 holds MIPSState. The argument slots below also have other
+        // uses, so compare deltas while checking the call count separately.
+        unsigned reg = op & 31;
+        if (reg == 0 || reg == 1 || reg == 3) {
+            block->context += (op & 0xffffffe0) == 0xaa1b03e0;  // MOV Xd, X27
+            uint32_t kind = op & 0xff800000;
+            block->wide += kind == 0xd2800000 || kind == 0xf2800000 || kind == 0x92800000;
+            block->relative += (op & 0x1f000000) == 0x10000000; // ADR or ADRP
+        }
+        block->call += (op & 0xfc000000) == 0x94000000 || (op & 0xfffffc1f) == 0xd63f0000;
     }
     block->next = atomic_load(&blocks);
     while (!atomic_compare_exchange_weak(&blocks, &block->next, block)) {}
@@ -80,13 +92,13 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
 }
 
 static void finish(qemu_plugin_id_t id, void *data) {
-    fprintf(output, "region,offset,count,first,later,b,tbz,br,mov\n");
+    fprintf(output, "region,offset,count,first,later,b,tbz,br,mov,context,wide,relative,call\n");
     struct Block *block = blocks;
     while (block) {
         if (block->hits[0] || block->hits[1])
-            fprintf(output, "%u,%lu,%u,%lu,%lu,%u,%u,%u,%u\n", block->region, block->offset,
+            fprintf(output, "%u,%lu,%u,%lu,%lu,%u,%u,%u,%u,%u,%u,%u,%u\n", block->region, block->offset,
                     block->count, block->hits[0], block->hits[1], block->direct, block->test,
-                    block->indirect, block->move);
+                    block->indirect, block->move, block->context, block->wide, block->relative, block->call);
         struct Block *next = block->next;
         free(block);
         block = next;

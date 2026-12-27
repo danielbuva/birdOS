@@ -39,13 +39,39 @@ from a separate count of the same binary. In particular, the ARM64
 emitter can produce different instruction sequences at different host
 addresses.
 
-The plugin also counts four forms of instruction in the generated blocks.
+By default the report shows four instruction forms in generated blocks.
 These are immediate unconditional branches (B), tests of the sign bit of
 the downcount (TBZ W25, #31), indirect branches (BR), and 32-bit register
 moves (MOV W). These counts include every use of each form. They do not
 identify a particular source line. The smoke test executes one of each
 across a 64-byte boundary on every picture and once more outside each
 window. It requires the exact counts, bytes and coverage in both periods.
+
+### Arguments at calls
+
+Add `--arguments` to the same command with a fresh output directory.
+It shows moves from X27, 64-bit MOVZ/MOVK/MOVN instructions, ADR/ADRP
+and calls (BL/BLR). The first three groups count only writes to X0, X1
+and X3, the argument slots that can receive a pointer to MIPSState in
+the code under study. These slots have other uses too. BL/BLR includes
+calls to fixed helpers. There is no attempt to guess a callee from an
+address. The 40-byte smoke test exercises all eight groups. It expects
+ten instructions per visit, including two wide moves and one each of
+MOV from X27, ADR and BL. A second visit outside each picture adds zero.
+
+Control on the software renderer, picture 1 / sum on 2–16. The 256
+and 1,024 target programs make the same number of queries.
+
+| Load | MOV from X27 | Wide | ADR/P | BL/BLR | Difference in total block instructions on repeat |
+|---|---:|---:|---:|---:|---:|
+| Calls | 0 / 0 | 3,574 / 53,610 | 5,608 / 84,098 | 10,551 / 158,232 | 0 / 0 |
+| 1,024 targets | 0 / 0 | 3,574 / 53,610 | 5,608 / 84,098 | 10,551 / 158,232 | 0 / 0 |
+| 1,024 with invalidation | 0 / 0 | 3,574 / 53,610 | 5,608 / 84,100 | 10,551 / 158,235 | +4,137 / +62,051 |
+| Vector | 0 / 0 | 3,577 / 53,655 | 15,853 / 252,107 | 55,616 / 885,404 | 0 / 0 |
+
+The invalidation repeat executed more instructions with the same binary.
+Host address placement can affect how many instructions load a pointer.
+Retain the repeat difference when evaluating a change.
 
 ## Coverage of the software-rendered controls
 

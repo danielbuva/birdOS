@@ -45,7 +45,9 @@ asm(".text\n.p2align 2\n.global testCall\n"
 // Exactly two 64-byte regions. Either outcome of the test reaches 1.
 extern "C" void traceRange();
 asm(".text\n.p2align 6\n.space 56\n.global traceRange\n"
-    "traceRange:\nmov w10, w0\ntbz w25, #31, 1f\n1: b 2f\n2: br x30\n");
+    "traceRange:\nmov w10, w0\ntbz w25, #31, 1f\n1: b 2f\n"
+    "2: mov x0, x27\nmovz x1, #17\nmovk x1, #15, lsl #16\nadr x3, 2b\n"
+    "mov x9, x30\nbl 3f\n3: br x9\n");
 
 int main(int argc, char **) {
     if (argc == 5) {
@@ -54,7 +56,7 @@ int main(int argc, char **) {
     }
     if (argc == 4) {
         long start = (long)traceRange;
-        birdMark(1, start - 24, start, start + 16);
+        birdMark(1, start - 24, start, start + 40);
         birdMark(3, start - 16, start - 8);
         for (int i = 1; i <= 16; ++i) {
             birdMark(2, i);
