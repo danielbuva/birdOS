@@ -11,7 +11,7 @@ import unittest
 import zlib
 from pathlib import Path
 from copy_report import read_sites, summarize
-from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
+from report import GROUPS, INTERVALS, changes, exclude_renderer, timing, totals
 from screens import check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -124,6 +124,19 @@ class Readers(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_activity(rows, name, "gles")
                 row["calls"] += 1
+
+    def test_changes(self):
+        def run(cold, later):
+            rows = [dict(picture=p, emu=True, insns=(cold if p == 1 else later)) for p in FRAMES]
+            rows.append(dict(picture=2, emu=False, insns=cold * 10000))
+            return {}, rows
+        results = {"calls": {"off": run(1000, 20), "on": run(998, 21)},
+                   "draws": {"off": run(20, 3), "on": run(20, 2)}}
+        text = changes(results)
+        self.assertIn("| off | 1,000 | 20 |\n| on | -2 | 0 |", text)
+        self.assertIn("| off | 300 | 45 |\n| on | +15 | -15 |", text)
+        with self.assertRaises(ValueError):
+            changes({"calls": {"off": run(1, 7)}})
 
     def test_summary_partitions(self):
         self.assertCountEqual([p for parts in GROUPS.values() for p in parts], PARTS)

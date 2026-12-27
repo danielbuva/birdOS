@@ -321,6 +321,11 @@ Compare only within one renderer. Run
 of both builds. The report checks the ELF, settings, capture logs and
 timing records before comparing. It rejects a directory that mixes
 different binaries, configurations, renderers or repetition counts.
+For a compact comparison of several candidates, run
+`python3 -B "$lab/report.py" reference-gl first-gl second-gl --changes`.
+It gives the reference instruction counts and signed differences for
+picture 1 and the sum for pictures 2–16. Use `--summary` for means,
+peaks and timings on the same runs.
 
 To identify work that translated blocks call into, use a separate tree
 prepared with `"$lab/enable.sh" source --probe --egl --callouts` before

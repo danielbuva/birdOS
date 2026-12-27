@@ -132,6 +132,31 @@ def summary(results):
     print(*grouped, sep="\n")
 
 
+def changes(results):
+    labels = list(next(iter(results.values())))
+    require(len(labels) >= 2, "expected a control and at least one experiment")
+    table = []
+    for pictures, heading in zip(INTERVALS, ("Picture 1", "Sum of pictures 2–16")):
+        table.extend([f"### {heading}", "",
+                      "Emulation-thread instructions. First row is the control, subsequent rows give",
+                      "each change from that control. Negative values mean fewer instructions.", "",
+                      "| Build | " + " | ".join(results) + " |", "|---|" + "---:|" * len(results)])
+        reference = {}
+        for label in labels:
+            cells = []
+            for name, builds in results.items():
+                counts = totals(builds[label][1], "insns")
+                n = sum(counts[p - 1] for p in pictures)
+                if label == labels[0]:
+                    reference[name] = n
+                    cells.append(f"{n:,}")
+                else:
+                    cells.append(f"{n - reference[name]:+,}" if n != reference[name] else "0")
+            table.append(f"| {label} | " + " | ".join(cells) + " |")
+        table.append("")
+    return "\n".join(table)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+", help="control, then candidates")
@@ -139,8 +164,13 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--threads", action="store_true", help="show every thread for every build")
     group.add_argument("--summary", action="store_true", help="two emulation-thread tables for all loads")
+    group.add_argument("--changes", action="store_true", help="instruction differences from the first build")
     args = parser.parse_args()
+    require(len(set(args.only)) == len(args.only), "duplicate load")
     results = collect(args.folders, args.only)
+    if args.changes:
+        print(changes(results))
+        return
     if args.summary:
         return summary(results)
     for name, builds in results.items():
