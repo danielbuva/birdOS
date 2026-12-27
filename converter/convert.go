@@ -575,13 +575,14 @@ func human(n int64) string {
 
 // Job is one whole conversion.
 type Job struct {
-	Target  string  `json:"target"`
-	Card    string  `json:"card"`
-	Image   string  `json:"image"`
-	SHA256  string  `json:"sha256"`
-	Backup  string  `json:"backup"`
-	Answers Answers `json:"answers"`
-	Unsaved bool    `json:"unsaved"` // reject requests from old windows that skipped the backup
+	Target     string  `json:"target"`
+	NoChecksum bool    `json:"noChecksum"`
+	Card       string  `json:"card"`
+	Image      string  `json:"image"`
+	SHA256     string  `json:"sha256"`
+	Backup     string  `json:"backup"`
+	Answers    Answers `json:"answers"`
+	Unsaved    bool    `json:"unsaved"` // reject requests from old windows that skipped the backup
 }
 
 // Preview says what would happen. It changes nothing.
@@ -767,6 +768,9 @@ func fits(base *baseImage, plan *Plan, size int64) error {
 func writeReport(name string, b *Backup, p *Plan) error {
 	var s strings.Builder
 	fmt.Fprintf(&s, "Plan for the card from %s. Backup %s holds everything that was on the card.\r\n\r\n", p.System, b.ID)
+	if p.Warning != "" {
+		fmt.Fprintln(&s, p.Warning)
+	}
 	fmt.Fprintf(&s, "Only in the backup (%d):\r\n", len(p.Kept))
 	for _, k := range p.Kept {
 		fmt.Fprintf(&s, "  %s\t%s\r\n", k.Path, k.Why)

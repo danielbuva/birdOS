@@ -50,7 +50,12 @@ var releases = []release{
 	{"baseos", "https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2",
 		"baseos-rg34xxsp-1.7.2.img.zip", "04ed28a5f021481e5a496cf564c49dc9862ce01be745009b198a3a09f48bb3eb", 101262945, 4000000000,
 		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Copy the contents of NextUI base to BASEOS, keeping MinUI.zip zipped. Start it again."},
+	{"stock", "https://win.anbernic.com/download/586.html",
+		"RG34XXSP-V1.0.6-EN16GB-260526.img", "", 0, 0,
+		"Start Anbernic's system once and shut it down from its menu."},
 }
+
+const noStockSum = "Anbernic publishes no checksum on its RG34XX SP page. The installer cannot authenticate this file. Use only the unpacked .img from that page"
 
 var nextUI = release{"nextui", "https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0",
 	"NextUI-20261013-0-base.zip", "d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e", 130448580, 0,
@@ -190,6 +195,16 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.Digest == "" {
+		if !j.NoChecksum {
+			return nil, fmt.Errorf("%s. After checking its source, use -no-checksum to continue. See %s", noStockSum, r.Page)
+		}
+		name := strings.ToUpper(filepath.Base(j.Image))
+		model := strings.NewReplacer("-", "", "_", "", " ", "").Replace(name)
+		if !strings.Contains(model, "RG34XXSP") || !strings.HasSuffix(name, ".IMG") {
+			return nil, fmt.Errorf("choose the unpacked RG34XX SP .img from %s", r.Page)
+		}
+	}
 	src, err := os.Open(j.Image)
 	if err != nil {
 		return nil, err
@@ -254,6 +269,13 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	parts, err := partitions(out, size)
 	if err != nil || len(parts) == 0 || parts[0].span.Off == 0 || parts[0].span.Off >= b.size {
 		return nil, errors.New("this image has no usable card partition table")
+	}
+	if r.Digest == "" {
+		// Without an upstream digest we can still check our private copy
+		// against the file that was selected, and any sum supplied with it.
+		if _, err = checkDigest(out, r, sum); err != nil {
+			return nil, err
+		}
 	}
 	ok = true
 	return b, nil

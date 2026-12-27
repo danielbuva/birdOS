@@ -35,6 +35,11 @@ Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distri
 
 Use `-to baseos` for [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2). Use the SP `.img.zip` and `get -to nextui FOLDER` for the separate [NextUI 6.15.0 package](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). [First start expands BASEOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide). Follow the instructions to add NextUI afterwards.
 
+For [Anbernic stock](https://win.anbernic.com/download/586.html), unpack the RG34XXSP English 16 GB release yourself.
+Anbernic lists no checksum there. The installer cannot authenticate it or fetch it for you.
+Keep RG34XXSP in the image name. Use `-to stock -no-checksum` only after checking where it came from.
+An optional `-sha256` checks a local copy. The report records its SHA-256.
+
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.

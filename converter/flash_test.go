@@ -232,3 +232,34 @@ func TestReleaseSource(t *testing.T) {
 		})
 	}
 }
+
+func TestStockNeedsConsent(t *testing.T) {
+	useTempRecords(t)
+	r, err := published("stock")
+	must(t, err)
+	dir := t.TempDir()
+	if _, err := r.download(dir, quiet("get")); err == nil || !strings.Contains(err.Error(), "no published checksum") {
+		t.Fatal(err)
+	}
+	raw := fakeImage("stock")
+	j := Job{Card: filepath.Join(dir, "old.img"), Backup: filepath.Join(dir, "old.birdbackup"), Image: filepath.Join(dir, r.File), Target: r.Target}
+	must(t, os.WriteFile(j.Card, make([]byte, 4*mib), 0600))
+	must(t, os.WriteFile(j.Image, raw, 0600))
+	if _, err := j.run(quiet); err == nil || !strings.Contains(err.Error(), noStockSum) {
+		t.Fatal(err)
+	}
+	j.NoChecksum = true
+	j.SHA256 = strings.Repeat("0", 64)
+	if _, err := j.run(quiet); err == nil {
+		t.Fatal("ignored the local checksum")
+	}
+	if _, err := os.Stat(j.Backup); !os.IsNotExist(err) {
+		t.Fatal("started too soon")
+	}
+	j.SHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+	p, err := j.run(quiet)
+	must(t, err)
+	if !strings.Contains(p.Warning, noStockSum) || !strings.Contains(p.Warning, j.SHA256) {
+		t.Fatal(p.Warning)
+	}
+}

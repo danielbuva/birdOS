@@ -53,6 +53,7 @@ type Kept struct {
 }
 
 type Plan struct {
+	Warning   string         `json:"warning,omitempty"`
 	Target    string         `json:"target,omitempty"`
 	Next      string         `json:"next,omitempty"`
 	Report    string         `json:"report,omitempty"`

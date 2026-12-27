@@ -128,6 +128,12 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		}
 		p := inventory(c, j.Target, "Only the published image is being installed")
 		p.Next = r.Next
+		if r.Digest == "" {
+			p.Warning = noStockSum
+			if base.sum != "" {
+				p.Warning += ". Local SHA-256 " + base.sum
+			}
+		}
 		return p, nil
 	}
 	return makePlan(c, from, base, j.Answers)

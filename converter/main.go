@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The birdOS converter turns a card with another system into a birdOS card
-// and back. One program, no installation. See docs/CONVERTER.md.
+// Install a system on an RG34XX SP card or restore a backup. See docs/CONVERTER.md.
 package main
 
 import (
@@ -30,10 +29,12 @@ const usage = `birdOS converter
 CARD is a card image, or on a Mac a card such as disk6. To change a real card,
 use the longer name that "look" prints for it.
 
-  -to paperplane,muos,knulli,rocknix-ddr3,rocknix-ddr4,baseos       use a published RG34XX SP image with get, preview or convert (default birdos)
+  -to paperplane,muos,knulli,rocknix-ddr3,rocknix-ddr4,baseos,stock
+                       use a published RG34XX SP image with get, preview or convert (default birdos)
   -same SYSTEM,...     the old system used birdOS's emulator for these
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
   -sha256 SUM          additional check of the archive or image
+  -no-checksum         stock only, accept the lack of an official checksum
   -keep FILE           back: first save the card as it is now
   -report FILE         back: then compare every file and write what is the same
   -drop                back: automatically name the backup of this converted card
@@ -78,6 +79,7 @@ func command(args []string) error {
 	set.StringVar(&job.Target, "to", "birdos", "")
 	same := set.String("same", "", "")
 	set.Var(pairs(job.Answers.Folders), "folder", "")
+	set.BoolVar(&job.NoChecksum, "no-checksum", false, "")
 	set.StringVar(&job.SHA256, "sha256", "", "")
 	keep := set.String("keep", "", "")
 	report := set.String("report", "", "")
@@ -222,6 +224,9 @@ func command(args []string) error {
 		}
 		defer b.Close()
 		return b.verify(nil, say("verify"))
+	}
+	if job.Target == "stock" {
+		fmt.Fprintln(os.Stderr, noStockSum)
 	}
 	job.Card, job.Image, job.Backup = set.Arg(0), set.Arg(1), filepath.Clean(set.Arg(2))
 	if args[0] == "preview" {
