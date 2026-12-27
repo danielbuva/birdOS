@@ -75,7 +75,9 @@ reported zero differences in 2,000 cases each for IR and JIT. The ARM64
 dot test included the two-, three- and four-term helpers.
 BoundingBoxFast
 checked 30,000 randomized draws, of which 5,990 were culled and 24,010
-passed. DepthRaster checked 53,921,713 covered pixels.
+passed. DepthRaster checked 53,921,713 covered pixels. A [separate
+depth test](DEPTH.md) checks every output byte including gradients
+and pixels outside the triangle.
 
 All three builds passed **60/74 pspautotests** using the software renderer.
 Their verbose output matched byte for byte, including the failures
