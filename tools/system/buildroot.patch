@@ -176,14 +176,15 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 @@ -7 +7 @@
 -PIPEWIRE_VERSION = 1.2.8
 +PIPEWIRE_VERSION = 1.6.12
-@@ -24,0 +25 @@
-+	-Dgsettings=disabled \
-@@ -73 +74 @@
+@@ -73 +73 @@
 -	-Dsystemd=enabled \
 +	-Dlibsystemd=enabled \
-@@ -79 +80 @@
+@@ -79 +79 @@
 -	-Dsystemd=disabled \
 +	-Dlibsystemd=disabled \
+@@ -181 +181 @@
+-PIPEWIRE_CONF_OPTS += -Dgsettings=enabled
++PIPEWIRE_CONF_OPTS += -Dgsettings=disabled
 --- a/package/dbus/dbus.mk
 +++ b/package/dbus/dbus.mk
 @@ -75 +75 @@

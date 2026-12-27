@@ -88,7 +88,7 @@ assert "usr/share/pipewire/bird.conf" in console
 # No sound program loads D-Bus, GLib or libsystemd at a game's start (docs/AUDIO_SESSION.md).
 assert "support.dbus     = false" in conf and "support.dbus     = false/' usr/share/pipewire/client.conf" in console
 recipe = (SYSTEM / "buildroot.patch").read_text()
-for line in ("-Dgsettings=disabled", "--disable-systemd", "PULSEAUDIO_CONF_OPTS += -Dsystemd=disabled",
+for line in ("PIPEWIRE_CONF_OPTS += -Dgsettings=disabled", "--disable-systemd", "PULSEAUDIO_CONF_OPTS += -Dsystemd=disabled",
              "PULSEAUDIO_CONF_OPTS += -Ddbus=disabled", "SEATD_CONF_OPTS += -Dlibseat-logind=disabled"):
     assert re.search(rf"^\+\s*{re.escape(line)}", recipe, re.M), line
 
