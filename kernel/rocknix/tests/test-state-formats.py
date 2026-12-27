@@ -50,6 +50,6 @@ assert 'cores_prepare_source /inputs /recipe "$work" "$core" "$arch"' in build_r
 recipe = (SYSTEM / "cores.sh").read_text()
 patched = set(re.findall(r"\$recipe/([a-z0-9-]+\.patch)", recipe))
 patched |= {f"{c}-battery.patch" for c in ("pokemini", "handy")} | {f"{c}-state.patch" for c in ("stella", "fuse", "gearsystem")}
-patched |= {f"{name}.patch" for name in re.findall(r"^ +light ([a-z0-9-]+)$", recipe, re.M)}
+patched |= {f"{name}.patch" for name in re.findall(r"^ +light ([a-z0-9-]+)(?: ;;)?$", recipe, re.M)}
 assert used == patched, used ^ patched
 print("PASS every core's state format was reviewed for its current sources")

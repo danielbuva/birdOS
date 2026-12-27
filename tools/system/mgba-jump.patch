@@ -1,0 +1,151 @@
+Let a GBA jump stay in the running region without asking for it again.
+
+--- a/include/mgba/internal/arm/arm.h
++++ b/include/mgba/internal/arm/arm.h
+@@ -132,6 +132,9 @@ struct ARMMemory {
+ 	uint32_t activeNonseqCycles16;
+ 	int32_t (*stall)(struct ARMCore*, int32_t wait);
+ 	void (*setActiveRegion)(struct ARMCore*, uint32_t address);
++	// A jump to these addresses stays in its region and has nothing else to do.
++	uint32_t jumpStart;
++	uint32_t jumpSize;
+ 
+ 	enum mMemoryAccessSource accessSource;
+ };
+--- a/include/mgba/internal/arm/isa-inlines.h
++++ b/include/mgba/internal/arm/isa-inlines.h
+@@ -9,6 +9,7 @@
+ #include "macros.h"
+ 
+ #include "arm.h"
++#include <mgba/internal/gba/gba.h>
+ 
+ #define ARM_COND_EQ (cpu->cpsr.z)
+ #define ARM_COND_NE (!cpu->cpsr.z)
+@@ -70,9 +71,23 @@
+ #define ARM_STUB cpu->irqh.hitStub(cpu, opcode)
+ #define ARM_ILL cpu->irqh.hitIllegal(cpu, opcode)
+ 
++// setActiveRegion says for which addresses it would only do this.
++#define ARM_JUMP_WINDOW 1
++static inline bool ARMJumpStays(struct ARMCore* cpu, uint32_t pc) {
++	if (UNLIKELY(pc - cpu->memory.jumpStart >= cpu->memory.jumpSize)) {
++		return false;
++	}
++	struct GBA* gba = (struct GBA*) cpu->master;
++	gba->lastJump = pc;
++	gba->memory.lastPrefetchedPc = 0;
++	return true;
++}
++
+ static inline int32_t ARMWritePC(struct ARMCore* cpu) {
+ 	uint32_t pc = cpu->gprs[ARM_PC] & -WORD_SIZE_THUMB;
+-	cpu->memory.setActiveRegion(cpu, pc);
++	if (!ARMJumpStays(cpu, pc)) {
++		cpu->memory.setActiveRegion(cpu, pc);
++	}
+ 	LOAD_32(cpu->prefetch[0], pc & cpu->memory.activeMask, cpu->memory.activeRegion);
+ 	pc += WORD_SIZE_ARM;
+ 	LOAD_32(cpu->prefetch[1], pc & cpu->memory.activeMask, cpu->memory.activeRegion);
+@@ -82,7 +97,9 @@ static inline int32_t ARMWritePC(struct ARMCore* cpu) {
+ 
+ static inline int32_t ThumbWritePC(struct ARMCore* cpu) {
+ 	uint32_t pc = cpu->gprs[ARM_PC] & -WORD_SIZE_THUMB;
+-	cpu->memory.setActiveRegion(cpu, pc);
++	if (!ARMJumpStays(cpu, pc)) {
++		cpu->memory.setActiveRegion(cpu, pc);
++	}
+ 	LOAD_16(cpu->prefetch[0], pc & cpu->memory.activeMask, cpu->memory.activeRegion);
+ 	pc += WORD_SIZE_THUMB;
+ 	LOAD_16(cpu->prefetch[1], pc & cpu->memory.activeMask, cpu->memory.activeRegion);
+--- a/src/gba/cart/unlicensed.c
++++ b/src/gba/cart/unlicensed.c
+@@ -180,6 +180,7 @@ static void _multicartSettle(struct mTiming* timing, void* context, uint32_t cyc
+ 	}
+ 	gba->memory.rom = gba->memory.unl.multi.rom + offset;
+ 	gba->memory.romSize = size;
++	gba->cpu->memory.jumpSize = 0;
+ }
+ 
+ void GBAUnlCartSerialize(const struct GBA* gba, struct GBASerializedState* state) {
+--- a/src/gba/core.c
++++ b/src/gba/core.c
+@@ -860,6 +860,8 @@ static void _GBACoreReset(struct mCore* core) {
+ 
+ static void _GBACoreRunFrame(struct mCore* core) {
+ 	struct GBA* gba = core->board;
++	// Options, a state or another cartridge may have moved what a jump has to ask
++	gba->cpu->memory.jumpSize = 0;
+ 	uint32_t frameCounter = gba->video.frameCounter;
+ 	uint32_t startCycle = mTimingCurrentTime(&gba->timing);
+ 	while (gba->video.frameCounter == frameCounter && mTimingCurrentTime(&gba->timing) - startCycle < VIDEO_TOTAL_LENGTH + VIDEO_HORIZONTAL_LENGTH) {
+@@ -868,10 +870,12 @@ static void _GBACoreRunFrame(struct mCore* core) {
+ }
+ 
+ static void _GBACoreRunLoop(struct mCore* core) {
++	((struct ARMCore*) core->cpu)->memory.jumpSize = 0;
+ 	ARMRunLoop(core->cpu);
+ }
+ 
+ static void _GBACoreStep(struct mCore* core) {
++	((struct ARMCore*) core->cpu)->memory.jumpSize = 0;
+ 	ARMRun(core->cpu);
+ }
+ 
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -29,6 +29,7 @@ static uint8_t _deadbeef[4] = { 0x10, 0xB7, 0x10, 0xE7 }; // Illegal instruction
+ static const uint32_t _agbPrintFunc = 0x4770DFFA; // swi 0xFA; bx lr
+ 
+ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t region);
++static void _jump(struct ARMCore* cpu, uint32_t address);
+ static int32_t GBAMemoryStall(struct ARMCore* cpu, int32_t wait);
+ static int32_t GBAMemoryStallVRAM(struct GBA* gba, int32_t wait, int extra);
+ 
+@@ -77,7 +78,9 @@ void GBAMemoryInit(struct GBA* gba) {
+ 	gba->memory.activeRegion = -1;
+ 	cpu->memory.activeRegion = 0;
+ 	cpu->memory.activeMask = 0;
+-	cpu->memory.setActiveRegion = GBASetActiveRegion;
++	cpu->memory.setActiveRegion = _jump;
++	cpu->memory.jumpStart = 0;
++	cpu->memory.jumpSize = 0;
+ 	cpu->memory.activeSeqCycles32 = 0;
+ 	cpu->memory.activeSeqCycles16 = 0;
+ 	cpu->memory.activeNonseqCycles32 = 0;
+@@ -398,6 +401,35 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
+ 	_changeActiveRegion(cpu, address);
+ }
+ 
++// What a jump inside the region asks each time only changes with the region, the size of
++// the cartridge and the idle loop. Work out once for which addresses all of it holds.
++static void _jump(struct ARMCore* cpu, uint32_t address) {
++	struct GBA* gba = (struct GBA*) cpu->master;
++	GBASetActiveRegion(cpu, address);
++
++	uint32_t start = address & (0xFFFFFFFFU << BASE_OFFSET);
++	uint32_t size = 1U << BASE_OFFSET;
++	if (gba->memory.activeRegion != (int) (address >> BASE_OFFSET) || gba->idleOptimization >= IDLE_LOOP_DETECT) {
++		size = 0;
++	} else if (address >= GBA_BASE_ROM0) {
++		uint32_t offset = start & (GBA_SIZE_ROM0 - 1);
++		uint32_t left = gba->memory.romSize > offset ? gba->memory.romSize - offset : 0;
++		size = size < left ? size : left;
++	}
++	uint32_t idle = gba->idleLoop - start;
++	if (idle < size) {
++		// Keep the side of the idle loop that this jump went to
++		if (address - start > idle) {
++			start += idle + 1;
++			size -= idle + 1;
++		} else {
++			size = idle;
++		}
++	}
++	cpu->memory.jumpStart = start;
++	cpu->memory.jumpSize = size;
++}
++
+ #define LOAD_BAD \
+ 	value = GBALoadBad(cpu);
+ 

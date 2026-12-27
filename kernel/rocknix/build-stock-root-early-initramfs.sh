@@ -44,7 +44,7 @@ if [ -n "${BIRD_BACKDROP:-}" ]; then
 	printf '%s\n' "$BIRD_STATIC_BASE_SHA256" | grep -Eqx '[0-9a-f]{64}' || \
 		fail 'BIRD_BACKDROP needs BIRD_BACKDROP_STATIC_SHA256 (theme.tsv static-base-sha256)'
 else
-	BIRD_STATIC_BASE_SHA256=20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a
+	BIRD_STATIC_BASE_SHA256=017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d
 fi
 
 # This explicit test entry writes only a new directory in the private
@@ -90,7 +90,7 @@ validate_early_launcher_static_assets() {
 		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
 			-eq 852848 ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
-			${BIRD_STATIC_BASE_SHA256:-20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a} ] || \
+			${BIRD_STATIC_BASE_SHA256:-017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d} ] || \
 			fail 'early launcher fallback base digest changed'
 	elif [ -e "$EARLY_BASE" ] || [ -L "$EARLY_BASE" ]; then
 		fail 'verified U-Boot reuse retained a duplicate early wallpaper'
@@ -173,7 +173,7 @@ python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$BOOT_FRAME_BMP" \
 	--early-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES" "$@"
 set --
 [ -n "${BIRD_BACKDROP:-}" ] || [ "$(sha256 "$BOOT_FRAME_BMP")" = \
-	2e3c6b4839e45bf0b95b65be7c6a9ed20d17e425a4856f6e9882ecb36732f859 ] || \
+	0b8a6f8757124244e78e467fdc62d93d1e557046330a35f538c3c28aa782aa15 ] || \
 	fail 'generated boot-frame asset digest changed'
 chmod 0644 "$BOOT_FRAME_CONTRACT"
 [ -f "$BOOT_FRAME_CONTRACT" ] && [ ! -L "$BOOT_FRAME_CONTRACT" ] || \
@@ -185,7 +185,7 @@ BOOT_FRAME_VISIBLE_HASH_A=$(awk -F '\t' '$1 == "visible-hash-a" {print $2}' \
 BOOT_FRAME_VISIBLE_HASH_B=$(awk -F '\t' '$1 == "visible-hash-b" {print $2}' \
 	"$BOOT_FRAME_CONTRACT")
 case "$BOOT_FRAME_ASSET_SHA:$BOOT_FRAME_VISIBLE_HASH_A:$BOOT_FRAME_VISIBLE_HASH_B" in
-	2e3c6b4839e45bf0b95b65be7c6a9ed20d17e425a4856f6e9882ecb36732f859:29699fd5579acf60:c4c85b93a6b6cc01) ;;
+	0b8a6f8757124244e78e467fdc62d93d1e557046330a35f538c3c28aa782aa15:842c5af723111629:678b43e39f3ccf5c) ;;
 	*) [ -n "${BIRD_BACKDROP:-}" ] || fail 'generated boot-frame contract identity changed' ;;
 esac
 # U-Boot frame reuse is verified against the default frame's identity only.

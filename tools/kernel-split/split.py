@@ -10,55 +10,76 @@
 
 The front keeps a table with every block's place, size and sum, so late code of another
 kernel is refused. bird-late.c in kernel-split.patch reads it and brings the blocks in.
+In front of the late code stand 64 bytes that name its KERNEL. Only the tools read them:
+offline.py refuses a build whose two files don't belong together, before a card starts it.
 """
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import hashlib
 import runpy
 import struct
 import subprocess
 import sys
+import tempfile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
+HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
+MAGIC = bytes.fromhex('37a430ec')               # of a dictionary made by zstd itself, which this must not look like
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
 xxh64 = runpy.run_path(str(PAIR))['xxh64']    # as in the kernel's lib/xxhash.c, with seed 0
 
 
+def zstd(data, *more):
+    return subprocess.run(['zstd', '-q', '-c', *more], input=data, stdout=subprocess.PIPE, check=True).stdout
+
+
 def pack(data, *more):
-    return subprocess.run(['zstd', '-q', '-19', '-c', f'--stream-size={len(data)}', *more], input=data, stdout=subprocess.PIPE, check=True).stdout
+    return zstd(data, '-19', f'--stream-size={len(data)}', *more)
 
 
-def split(linked, archive):
-    """The front of the Image and the archive's file with the late code."""
+def split(linked):
+    """The front of the Image, and the late code."""
     from elftools.elf.elffile import ELFFile    # not needed to join
     image = (linked / 'Image').read_bytes()
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
-              if s.name in ('_text', 'bird_late', 'bird_late_end', 'bird_late_table')}
-    start, end, table = (at[name] - at['_text'] for name in ('bird_late', 'bird_late_end', 'bird_late_table'))
+              if s.name in ('_text', 'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end')}
+    start, end, table, fixed, fixed_end = (at[name] - at['_text'] for name in (
+        'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end'))
     assert start < end and not (start | end) % PAGE and not at['_text'] % BLOCK
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
     assert len(cuts) - 1 <= BLOCKS
-    assert not any(image[table:table + 8 + 16 * BLOCKS])
+    assert not any(image[table:table + 16 + 16 * BLOCKS])
     changed = branch['change'](image, 1)
-    with ThreadPoolExecutor() as pool:
-        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check'), range(len(cuts) - 1)))
-    # Linux checks the packed bytes only, so here is where the finished code is compared.
-    plain = b''.join(subprocess.run(['zstd', '-qdc'], input=frame, stdout=subprocess.PIPE, check=True).stdout for frame in frames)
+    # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).
+    known = changed[fixed:fixed_end]
+    assert not known[:4] == MAGIC and not len(known) % 4 and not fixed % 4
+    with tempfile.NamedTemporaryFile() as against, ThreadPoolExecutor() as pool:
+        against.write(known)
+        against.flush()
+        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', '-D', against.name), range(len(cuts) - 1)))
+        # Linux checks the packed bytes only, so here is where the finished code is compared.
+        plain = b''.join(pool.map(lambda frame: zstd(frame, '-d', '-D', against.name), frames))
     assert branch['change'](changed[:start] + plain + changed[end:], -1) == image
     rows, place = [], 0
     for frame in frames:
         rows.append(struct.pack('<2IQ', place, len(frame), xxh64(frame)))
         place += len(frame)
-    words = struct.pack('<2I', place, len(frames)) + b''.join(rows)
+    words = struct.pack('<2IQ', place, len(frames), xxh64(known)) + b''.join(rows)
     front = image[:start] + bytes(end - start) + image[end:]
     front = front[:table] + words + front[table + len(words):]
-    return front, join(archive, b''.join(frames))
+    return front, b''.join(frames)
+
+
+def named(kernel, late):
+    """The late code behind its 64 bytes: a name, its size, the KERNEL it belongs to and its own sum."""
+    return struct.pack('<8sQ', NAME, len(late)) + hashlib.sha256(kernel).digest() + hashlib.sha256(late).digest()[:16] + late
 
 
 def join(archive, late):
-    """The kernel finds the late code from the file's end. It begins on a page of its own."""
-    return archive + bytes(-len(archive) % PAGE) + late
+    """The archive's file, with what named() gave. The kernel finds the late code from the file's end, on a page of its own."""
+    return archive + bytes(-(len(archive) + HEAD) % PAGE) + late
 
 
 def halves(tgz, image, out):
@@ -77,15 +98,15 @@ def main():
         return
     linked, archive, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
-    front, both = split(linked, archive.read_bytes())
+    front, late = split(linked)
     (out / 'Image').write_bytes(front)
     if tgz:
         halves(tgz, out / 'Image', out / 'KERNEL')
     else:
         (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
-    (out / 'bird-initramfs.cpio.gz').write_bytes(both)
-    late = both[len(join(archive.read_bytes(), b'')):]
+    late = named((out / 'KERNEL').read_bytes(), late)
     (out / 'late-code').write_bytes(late)
+    (out / 'bird-initramfs.cpio.gz').write_bytes(join(archive.read_bytes(), late))
     print(*(f'{name} {(out / name).stat().st_size}' for name in ('KERNEL', 'bird-initramfs.cpio.gz')),
           f'late-code {len(late)}')
 

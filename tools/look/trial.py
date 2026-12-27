@@ -91,7 +91,8 @@ def archives(names, boot, out, packs=None, extras=False):
                 subprocess.run(["sh", ROOT / "apps" / look / "build.sh", folder, *more], check=True,
                                env={**os.environ, "BIRD_LOOK_FLAGS": flags})
             files = {p.name: p.read_bytes() for p in sorted((folder / "early").iterdir())}
-            body = themes.with_theme(own.read_bytes(), files)
+            archive, late = themes.u.apart(own.read_bytes())
+            body = themes.u.together(themes.with_theme(archive, files), late)
             if arm != look and look in made and body == made[look].read_bytes():
                 print(f"{arm}: the same bytes as {look}, left out")
                 continue

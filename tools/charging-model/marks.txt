@@ -1,5 +1,5 @@
 cf9a8e04895f2bc4  launcher/bird-battery-policy.h
-c8ad1e977a28bd84  launcher/bird-powerstate.c:refresh_power_state
+7891a90b76301869  launcher/bird-powerstate.c:refresh_power_state
 86ffc5f89df725ab  launcher/bird-powerstate.c:reload_settings
 bb5d48b294610e32  launcher/bird-powerstate.c:healthy_supplies
 fcc8caaa472aca8e  launcher/bird-powerstate.c:data_link
@@ -10,7 +10,7 @@ fcc8caaa472aca8e  launcher/bird-powerstate.c:data_link
 01e23ba044a73694  launcher/bird-powerstate.c:apply_input
 81b6c0cd8f0a0013  launcher/bird-powerstate.c:charger_control
 cfbe3bb4a8d6c128  launcher/bird-powerstate.c:update_charger
-406ae4fab4584787  launcher/bird-powerstate.c:settings_changed
+88b46cd6c2152a85  launcher/bird-powerstate.c:settings_changed
 2928d1e7d85833ac  launcher/bird-powerstate.c:lower_charge_voltage
 ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
 924846635480073d  launcher/bird-powerstate.c:charge_stop

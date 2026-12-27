@@ -265,7 +265,8 @@ Bluetooth and shared configuration blobs and their license.
 
 In build 22 and later (`START = 1` in card.py), host-tested. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
-A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
+A damaged file stops the build. Since build 26 it knows only a kernel in [two halves](../../kernel/bird-boot/README.md#two-halves-on-two-cores) (`halves=1` in start.sh, `held_core=1` in kernel.sh, both or none).
+kernel.sh writes that file to `linux/names/KERNEL`. `Image.zst` beside it is for comparison. `bird.unfinished=1`
 in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
 
 ### Early tools
@@ -861,7 +862,13 @@ and sends a shut lid on as a close. Host-tested only.
 The power light is green, and red at or below a level: 35%, or the choice in
 Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
 alone decides, on the cable or off it, with one percent of slack on the way
-back to green. It is steady, as on the Game Boy Advance SP. Until the charging
+back to green. It is steady, as on the Game Boy Advance SP.
+
+Settings > Power & sleep > POWER LIGHT > OFF (`Bird/state/power-light`) keeps
+both colors dark, the low-battery red too. It takes effect once
+`bird-powerstate` runs, which is after storage, so the light is on during the
+start. Failure blinks and the screen time warning still blink. The charging
+light is not driven by birdOS. Until the charging
 thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so

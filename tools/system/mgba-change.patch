@@ -1,0 +1,175 @@
+Keep what a GBA region's change worked out, for the next change to it. Needs mgba-jump.
+
+--- a/include/mgba/internal/arm/arm.h
++++ b/include/mgba/internal/arm/arm.h
+@@ -110,6 +110,19 @@ union PSR {
+ 	int32_t packed;
+ };
+ 
++// All that a jump to another region sets, as it was found the last time.
++struct ARMRegion {
++	const uint32_t* base;
++	uint32_t mask;
++	uint32_t jumpStart;
++	uint32_t jumpSize;
++	uint32_t seqCycles32;
++	uint32_t seqCycles16;
++	uint32_t nonseqCycles32;
++	uint32_t nonseqCycles16;
++	enum mMemoryAccessSource source;
++};
++
+ struct ARMMemory {
+ 	uint32_t (*load32)(struct ARMCore*, uint32_t address, int* cycleCounter);
+ 	uint32_t (*load16)(struct ARMCore*, uint32_t address, int* cycleCounter);
+@@ -135,6 +148,9 @@ struct ARMMemory {
+ 	// A jump to these addresses stays in its region and has nothing else to do.
+ 	uint32_t jumpStart;
+ 	uint32_t jumpSize;
++	// One bit for each region found since waits, cartridge and options last changed.
++	uint32_t regionsKnown;
++	struct ARMRegion regions[16];
+ 
+ 	enum mMemoryAccessSource accessSource;
+ };
+--- a/src/gba/cart/unlicensed.c
++++ b/src/gba/cart/unlicensed.c
+@@ -181,6 +181,7 @@ static void _multicartSettle(struct mTiming* timing, void* context, uint32_t cyc
+ 	gba->memory.rom = gba->memory.unl.multi.rom + offset;
+ 	gba->memory.romSize = size;
+ 	gba->cpu->memory.jumpSize = 0;
++	gba->cpu->memory.regionsKnown = 0;
+ }
+ 
+ void GBAUnlCartSerialize(const struct GBA* gba, struct GBASerializedState* state) {
+--- a/src/gba/core.c
++++ b/src/gba/core.c
+@@ -862,6 +862,7 @@ static void _GBACoreRunFrame(struct mCore* core) {
+ 	struct GBA* gba = core->board;
+ 	// Options, a state or another cartridge may have moved what a jump has to ask
+ 	gba->cpu->memory.jumpSize = 0;
++	gba->cpu->memory.regionsKnown = 0;
+ 	uint32_t frameCounter = gba->video.frameCounter;
+ 	uint32_t startCycle = mTimingCurrentTime(&gba->timing);
+ 	while (gba->video.frameCounter == frameCounter && mTimingCurrentTime(&gba->timing) - startCycle < VIDEO_TOTAL_LENGTH + VIDEO_HORIZONTAL_LENGTH) {
+@@ -871,11 +872,13 @@ static void _GBACoreRunFrame(struct mCore* core) {
+ 
+ static void _GBACoreRunLoop(struct mCore* core) {
+ 	((struct ARMCore*) core->cpu)->memory.jumpSize = 0;
++	((struct ARMCore*) core->cpu)->memory.regionsKnown = 0;
+ 	ARMRunLoop(core->cpu);
+ }
+ 
+ static void _GBACoreStep(struct mCore* core) {
+ 	((struct ARMCore*) core->cpu)->memory.jumpSize = 0;
++	((struct ARMCore*) core->cpu)->memory.regionsKnown = 0;
+ 	ARMRun(core->cpu);
+ }
+ 
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -81,6 +81,7 @@ void GBAMemoryInit(struct GBA* gba) {
+ 	cpu->memory.setActiveRegion = _jump;
+ 	cpu->memory.jumpStart = 0;
+ 	cpu->memory.jumpSize = 0;
++	cpu->memory.regionsKnown = 0;
+ 	cpu->memory.activeSeqCycles32 = 0;
+ 	cpu->memory.activeSeqCycles16 = 0;
+ 	cpu->memory.activeNonseqCycles32 = 0;
+@@ -401,10 +402,64 @@ static void GBASetActiveRegion(struct ARMCore* cpu, uint32_t address) {
+ 	_changeActiveRegion(cpu, address);
+ }
+ 
++// A program that runs in the cartridge and in work RAM changes region all the time. Keep
++// what the last jump there found. Video memory is left out: its two halves differ.
++static void _learnRegion(struct ARMCore* cpu, uint32_t address) {
++	struct ARMMemory* memory = &cpu->memory;
++	unsigned region = address >> BASE_OFFSET;
++	if (address - memory->jumpStart >= memory->jumpSize || region >= 16 || region == GBA_REGION_VRAM) {
++		return;
++	}
++	memory->regions[region] = (struct ARMRegion) {
++		.base = memory->activeRegion,
++		.mask = memory->activeMask | (WORD_SIZE_ARM - 1),
++		.jumpStart = memory->jumpStart,
++		.jumpSize = memory->jumpSize,
++		.seqCycles32 = memory->activeSeqCycles32,
++		.seqCycles16 = memory->activeSeqCycles16,
++		.nonseqCycles32 = memory->activeNonseqCycles32,
++		.nonseqCycles16 = memory->activeNonseqCycles16,
++		.source = memory->accessSource
++	};
++	memory->regionsKnown |= 1U << region;
++}
++
++static inline bool _changeToKnown(struct ARMCore* cpu, uint32_t address) {
++	struct GBA* gba = (struct GBA*) cpu->master;
++	struct ARMMemory* memory = &cpu->memory;
++	unsigned region = address >> BASE_OFFSET;
++	if (region >= 16 || !((memory->regionsKnown >> region) & 1) || (int) region == gba->memory.activeRegion) {
++		return false;
++	}
++	const struct ARMRegion* known = &memory->regions[region];
++	if (address - known->jumpStart >= known->jumpSize) {
++		return false;
++	}
++	if (gba->memory.activeRegion == GBA_REGION_BIOS) {
++		gba->memory.biosPrefetch = cpu->prefetch[1];
++	}
++	gba->lastJump = address;
++	gba->memory.lastPrefetchedPc = 0;
++	gba->memory.activeRegion = region;
++	memory->activeRegion = known->base;
++	memory->activeMask = known->mask & -(cpu->cpsr.t ? WORD_SIZE_THUMB : WORD_SIZE_ARM);
++	memory->jumpStart = known->jumpStart;
++	memory->jumpSize = known->jumpSize;
++	memory->activeSeqCycles32 = known->seqCycles32;
++	memory->activeSeqCycles16 = known->seqCycles16;
++	memory->activeNonseqCycles32 = known->nonseqCycles32;
++	memory->activeNonseqCycles16 = known->nonseqCycles16;
++	memory->accessSource = known->source;
++	return true;
++}
++
+ // What a jump inside the region asks each time only changes with the region, the size of
+ // the cartridge and the idle loop. Work out once for which addresses all of it holds.
+ static void _jump(struct ARMCore* cpu, uint32_t address) {
+ 	struct GBA* gba = (struct GBA*) cpu->master;
++	if (_changeToKnown(cpu, address)) {
++		return;
++	}
+ 	GBASetActiveRegion(cpu, address);
+ 
+ 	uint32_t start = address & (0xFFFFFFFFU << BASE_OFFSET);
+@@ -428,6 +483,7 @@ static void _jump(struct ARMCore* cpu, uint32_t address) {
+ 	}
+ 	cpu->memory.jumpStart = start;
+ 	cpu->memory.jumpSize = size;
++	_learnRegion(cpu, address);
+ }
+ 
+ #define LOAD_BAD \
+@@ -1940,6 +1996,7 @@ void GBAAdjustWaitstates(struct GBA* gba, uint16_t parameters) {
+ 	memory->waitstatesSeq32[GBA_REGION_ROM2] = memory->waitstatesSeq32[GBA_REGION_ROM2_EX] = 2 * memory->waitstatesSeq16[GBA_REGION_ROM2] + 1;
+ 
+ 	memory->prefetch = prefetch;
++	cpu->memory.regionsKnown = 0;
+ 
+ 	cpu->memory.activeSeqCycles32 = memory->waitstatesSeq32[memory->activeRegion];
+ 	cpu->memory.activeSeqCycles16 = memory->waitstatesSeq16[memory->activeRegion];
+@@ -1985,6 +2042,7 @@ void GBAAdjustEWRAMWaitstates(struct GBA* gba, uint16_t parameters) {
+ 		memory->waitstatesSeq16[GBA_REGION_EWRAM] = wait;
+ 		memory->waitstatesNonseq32[GBA_REGION_EWRAM] = 2 * wait + 1;
+ 		memory->waitstatesSeq32[GBA_REGION_EWRAM] = 2 * wait + 1;
++		cpu->memory.regionsKnown = 0;
+ 
+ 		cpu->memory.activeSeqCycles32 = memory->waitstatesSeq32[memory->activeRegion];
+ 		cpu->memory.activeSeqCycles16 = memory->waitstatesSeq16[memory->activeRegion];
+@@ -2089,6 +2147,7 @@ void _pristineCow(struct GBA* gba) {
+ 	void* newRom = anonymousMemoryMap(GBA_SIZE_ROM0);
+ 	memcpy(newRom, gba->memory.rom, gba->memory.romSize);
+ 	memset(((uint8_t*) newRom) + gba->memory.romSize, 0xFF, GBA_SIZE_ROM0 - gba->memory.romSize);
++	gba->cpu->memory.regionsKnown = 0;
+ 	if (gba->cpu->memory.activeRegion == gba->memory.rom) {
+ 		gba->cpu->memory.activeRegion = newRom;
+ 	}

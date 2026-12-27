@@ -148,6 +148,7 @@ func fatFolder(c *clusters, v *Volume, dir []byte, prefix string, depth int) err
 	if depth > maxDepth {
 		return errors.New("folders are nested too deeply")
 	}
+	length := len(dir)
 	var long [21]string
 	var sum byte
 	var expect int
@@ -206,7 +207,7 @@ func fatFolder(c *clusters, v *Volume, dir []byte, prefix string, depth int) err
 		if v.Kind != "FAT32" {
 			first &= 0xffff
 		}
-		f := File{Path: prefix + name, Dir: e[11]&0x10 != 0, Time: dosTime(le.Uint32(e[22:]))}
+		f := File{record: length - len(dir), Path: prefix + name, Dir: e[11]&0x10 != 0, Time: dosTime(le.Uint32(e[22:]))}
 		size := int64(le.Uint32(e[28:]))
 		if f.Dir {
 			size = -1
@@ -342,6 +343,7 @@ func exfatFolder(c *clusters, v *Volume, dir []byte, prefix string, depth int) e
 	if depth > maxDepth {
 		return errors.New("folders are nested too deeply")
 	}
+	length := len(dir)
 	for len(dir) >= 32 && dir[0] != 0 {
 		n := 32 * (int(dir[1]) + 1)
 		if dir[0] != 0x85 {
@@ -366,7 +368,7 @@ func exfatFolder(c *clusters, v *Volume, dir []byte, prefix string, depth int) e
 		if len(v.Files) >= maxFiles {
 			return errors.New("too many files")
 		}
-		f := File{Path: prefix + name, Dir: set[4]&0x10 != 0, Time: dosTime(le.Uint32(set[12:]))}
+		f := File{record: length - len(dir) - n, Path: prefix + name, Dir: set[4]&0x10 != 0, Time: dosTime(le.Uint32(set[12:]))}
 		if zone := set[22]; zone&0x80 != 0 && !f.Time.IsZero() {
 			f.Time = f.Time.Add(-15 * 60e9 * time.Duration(int8(zone<<1)>>1))
 		}

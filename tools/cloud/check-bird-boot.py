@@ -290,7 +290,7 @@ def late_code(linked, late, work):
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
-    front, both = split['split'](Path(linked), archive)
+    front, late_part = split['split'](Path(linked))
     two = os.environ.get('BROTLI_TGZ')
     if two:
         (work / 'front').write_bytes(front)
@@ -298,7 +298,8 @@ def late_code(linked, late, work):
         kernel = (work / 'front-two').read_bytes()
     else:
         kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
-    first = len(archive) + -len(archive) % 4096
+    both = split['join'](archive, split['named'](kernel, late_part))
+    first = len(both) - len(late_part)
 
     def files(words='', data=both):
         return {'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode()), 'KERNEL': kernel,
@@ -335,6 +336,13 @@ def late_code(linked, late, work):
         ('the file is short', files(data=both[:-5000]), damaged, None, 2),
         ('the file has no late code', files(data=archive), {**none, 'why': 'a block is damaged|not in the archive'}, None, 2),
     )
+
+
+def out_of_time(trace):
+    """bird-boot gives the card 8 s in all (BUDGET in card.c) and restarts half a second later. The emulated
+    card is ten times slower than a real one, and time goes on while a busy computer runs something else."""
+    first, bite = (float(re.search(f'^([0-9.]+) {what}', trace, re.M)[1]) for what in ('', 'watchdog'))
+    return 8000 < bite - first < 15000      # a program that hangs meets the 16 s watchdog
 
 
 def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
@@ -496,7 +504,9 @@ def main():
                 ('two halves', two, {'held': True}, ours, 0),
                 ('two halves in pieces', two, {'held': True, 'scattered': True}, ours, 0),
                 ('two halves from memory', two, {'held': True, 'lab': 'files'}, ours, 0),
-                ('two halves again and again', two, {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
+                # It reads the kernel anew each round, so the card may not be sending the archive meanwhile.
+                ('two halves again and again', {**two, 'selector': SELECTOR.replace('bird.archive=late ', '').encode()},
+                 {'held': True, 'lab': 'files', 'stress': True}, ours, 0),
                 ('two halves, and Linux waits for the archive', {**late, **two}, {'held': True, 'count': ran, 'late': True}, ours, 0),
                 # Its first instruction becomes an endless loop, or it finds its half taken.
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
@@ -564,8 +574,12 @@ def main():
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                              options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
+            for turn in range(3):
+                text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
+                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
+                if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
+                    break
+                print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
             bad = []

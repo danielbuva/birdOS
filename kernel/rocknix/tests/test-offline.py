@@ -2,11 +2,13 @@
 """Fault injection on two disposable directories with a throwaway signer."""
 import contextlib
 import errno
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,13 @@ def archive(version):
     return base + bytes(-len(base) % 512) + themes.packed(ours)
 
 
+def with_late(start, kernel):
+    """A start archive with the kernel's late part behind it, as tools/kernel-split/split.py writes both."""
+    late = b"late code of "*999
+    return u.together(start, b"BIRDLATE"+struct.pack("<Q", len(late))+hashlib.sha256(kernel).digest()
+                      + hashlib.sha256(late).digest()[:16]+late)
+
+
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
             panel2=False, start=None, more=()):
     """start: the build's START file, which its selector then speaks of.
@@ -60,7 +69,10 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, path, (path+version).encode())
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", archive(version))
+    start_archive = archive(version)
+    if version == "v1":  # So the update tests go from a build with a late part to one without, and back.
+        start_archive = with_late(start_archive, (boot/"KERNEL").read_bytes())
+    put(boot, "bird-initramfs.cpio.gz", start_archive)
     put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
