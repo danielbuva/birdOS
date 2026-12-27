@@ -10,11 +10,11 @@
 #include <fcntl.h>
 #include <libgen.h>
 #include <limits.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "drastic-slot.h"
 
 static int to_card(const char *path, int flags)
 {
@@ -57,7 +57,7 @@ int remove(const char *path)
     return -1;
 }
 
-int rename(const char *from, const char *to)
+static int name_slot(const char *from, const char *to)
 {
     int (*next)(const char *, const char *) = dlsym(RTLD_NEXT, "rename");
     size_t length = strlen(to);
@@ -82,5 +82,14 @@ int rename(const char *from, const char *to)
     int result = next(from, to);
     if (!result)
         (void)to_card(dirname(strcpy(folder, to)), O_DIRECTORY);
+    return result;
+}
+
+int rename(const char *from, const char *to)
+{
+    int result = name_slot(from, to), error = errno;
+    if (strstr(from, DRASTIC_SLOT_BESIDE))
+        __atomic_store_n(&drastic_slot_open, false, __ATOMIC_RELEASE);
+    errno = error;
     return result;
 }

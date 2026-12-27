@@ -72,6 +72,12 @@ If the card refuses the data, the old slot stays. In build 24 it didn't: DraStic
 deletes the slot and asks for the name again, and Linux tells of refused data only
 once. The library now remembers what was refused (tried on B on a disk in memory).
 DraStic itself says nothing on the screen then.
+DraStic also packs and writes a slot on the side and doesn't wait for it when it
+ends. On C with build 24 a state saved with Menu + R1 was lost, 6 of 6, when the
+game was left within that second. Since 25 the request to end waits until the
+slot has its name, for three seconds at most (2026-12-27, C): 10 of 10 kept, left
+at once and up to half a second later, and the menu is there 0.4 to 1.2 seconds
+after the buttons. Without a save it takes 118 ms, as before.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game

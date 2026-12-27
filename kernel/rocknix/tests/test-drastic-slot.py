@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """tools/system/drastic-slot.c: a DS slot's data is on the card before its name, and its name
-before anything else goes on. A program stands in for DraStic."""
+before anything else goes on. The mark that holds a request to end back is there from the first to
+the last. A program stands in for DraStic."""
 from pathlib import Path
 import os
 import shutil
@@ -16,6 +17,7 @@ if sys.platform != "linux" or not CC:
 
 GAME = r"""
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +54,19 @@ int main(int argc, char **argv)
         result = rename(argv[1], argv[2]);
         printf("again %d %d\n", result, result ? errno : 0);
     }
+    int (*open_now)(void) = dlsym(RTLD_DEFAULT, "slot_open");
+    if (open_now) {
+        FILE *f = fopen("nds/other.cfg", "wb");
+        printf("%d", open_now());
+        FILE *g = fopen(argv[1], "wb");
+        printf("%d", open_now());
+        if (!f || !g || fclose(f) || rename("nds/other.cfg", "nds/more.cfg")) return 3;
+        printf("%d", open_now());
+        if (fputs("newer", g) < 0 || fclose(g)) return 4;
+        printf("%d", open_now());
+        if (rename(argv[1], argv[2])) return 5;
+        printf("%d\n", open_now());
+    }
     if (getenv("DELETE")) printf("deleted %d\n", gone(argv[2]));
     return 0;
 }
@@ -62,13 +77,13 @@ with tempfile.TemporaryDirectory() as name:
     (tmp / "game.c").write_text(GAME)
     flags = ["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror"]
     subprocess.run([CC, *flags, "-shared", "-fPIC", "-o", tmp / "slot.so", ROOT / "tools/system/drastic-slot.c", "-ldl"], check=True)
-    subprocess.run([CC, *flags, "-rdynamic", "-o", tmp / "game", tmp / "game.c"], check=True)
+    subprocess.run([CC, *flags, "-rdynamic", "-o", tmp / "game", tmp / "game.c", "-ldl"], check=True)
     (tmp / "nds").mkdir()
     slot, stage = tmp / "nds/Game_0.dss", "nds/_savestate_temp.dss"
 
-    def play(source, target, **more):
+    def play(source, target, library="slot.so", **more):
         return subprocess.run([tmp / "game", source, target], cwd=tmp, check=True, capture_output=True, text=True,
-                              env={**os.environ, "LD_PRELOAD": str(tmp / "slot.so"), **more}).stdout.split("\n")[:-1]
+                              env={**os.environ, "LD_PRELOAD": str(tmp / library), **more}).stdout.split("\n")[:-1]
 
     slot.write_text("old")
     assert play(stage, "nds/Game_0.dss") == ["_savestate_temp.dss old", "nds new", "result 0 0"]
@@ -85,4 +100,11 @@ with tempfile.TemporaryDirectory() as name:
     # Everything else is as it was, also what can't work.
     assert play("nds/a.tmp", "nds/a.cfg") == ["result 0 0"]
     assert play(stage, "none/Game_0.dss") == ["_savestate_temp.dss none", "result -1 2", "_savestate_temp.dss none", "again -1 2"]
+    # With the part that DraStic's own fopen() goes through, as in the build.
+    (tmp / "mark.c").write_text('#include "drastic-slot.h"\nint slot_open(void) { return drastic_slot_open; }\n')
+    subprocess.run([CC, *flags, "-shared", "-fPIC", f"-I{ROOT / 'tools/system'}", "-o", tmp / "both.so", tmp / "mark.c",
+                    ROOT / "tools/system/drastic-slot.c", ROOT / "tools/system/drastic-save.c", "-ldl"], check=True)
+    marks = play(stage, "nds/Game_0.dss", library="both.so")
+    assert marks[-3].startswith("0111_") and marks[-1] == "0", marks    # opened, another file renamed, written, named
+    assert slot.read_text() == "newer"
 print("DS slots reach the card in order: PASS")
