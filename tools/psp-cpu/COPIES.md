@@ -1,9 +1,44 @@
-# Calls into libc from the emulation thread
+# Large copies on the emulation and drawing threads
 
-The [handheld profile](PROFILE.md) attributes 9.5% of the emulation
-thread in one scene to an unidentified location in libc. Only a symbol
-or caller trace on the same build can confirm the function and its users.
-These separate homebrew runs show which calls to investigate.
+## Scene 1 on the handheld
+
+The [second recording](PROFILE.md#the-place-in-libc-in-scene-1)
+matches the large-copy loop in glibc 2.41. The function begins at
+file offset `0x9c100`. A forward `memmove` can reach the same loop.
+Of the 23,920 emulation samples, 2,179 fell in the loop itself.
+The per-instruction rows count **samples**. They suggest stalls but cannot establish the wait
+time of individual loads. No callers were recorded in that pass.
+
+[The third recording](https://github.com/danielbuva/birdOS/blob/0388e87ae3ce76d38c4c35f4dc03d93ffc8358be/tools/psp-cpu/PROFILE.md#the-place-in-libc-in-scene-1)
+uses a separate GCC 14.2 executable. Keep its offsets and denominators
+together. X30 gives the return address, which can skip a tail call.
+The size was recovered from X5 minus X0 while inside libc. The
+recording still lacks a libc build ID.
+
+| Thread | Return location | Samples / thread total | Common lengths in bytes |
+|---|---|---:|---|
+| Emulation | `GPUCommon::DoBlockTransfer` at `0x329c48` | 1,887 / 25,672 (7.35%) | 107,008, 154,112, 148,480, 106,496 |
+| Emulation | `DrawEngineGLES::Flush` at `0x1f1480` | 363 / 25,672 (1.41%) | 82,116, 93,384, 84,888, 47,088 |
+| Emulation | Three other returns in `Flush` | 112 / 25,672 (0.44%) | 3,498–40,960 |
+| Drawing | `panfrost_dri.so` at `0x126cd0` | 2,360 / 11,873 (19.88%) | 1,509,652, 1,509,356, 1,509,076, 1,653,976 |
+
+Each share estimates time on **one thread**. A slower call attracts
+more samples. The recording gives neither the number of copies per
+picture nor the alignment, pitches or address spaces of the buffers.
+
+* The largest emulation site is the straight copy after the framebuffer
+  backend declines the transfer. In this release it requires valid,
+  disjoint extents and a width equal to both strides. It can be studied
+  independently of pitched, overlapping and wrapping transfers.
+* The four `Flush` sites together account for 475 samples. Identify
+  which decoded vertices actually move, including any partial decode,
+  before treating all of this as a redundant copy.
+* The driver site needs symbols or a call chain to establish the API
+  and buffer type. Similar sizes alone cannot prove a second upload
+  or that it involves the same vertices as the emulation sites.
+  Keep the two threads separate.
+
+## Homebrew direct calls
 
 The table sums byte counts from direct calls to `memcpy` and `memmove`
 in the GLES [control](README.md). The last two columns describe the
@@ -46,8 +81,8 @@ the total counts include range merging, sorting and vector growth.
 The largest caller by bytes across 2–16 with batching was
 `TextureCacheGLES::BindTexture` (2,483,712 bytes in 84 calls, unchanged).
 The number of range moves stayed high, but each moved a shorter suffix.
-These results apply to the indexed grid. They do not identify the
-handheld libc symbol.
+These results apply to the indexed grid. The handheld evidence
+instead points first to block transfers.
 
 ## Coverage
 
@@ -93,8 +128,7 @@ A nested return with a different link register fails the pass.
 
 The two methods agree on this caller's byte totals. Of the later moves,
 1,640 moved at least 16 KiB each and accounted for 50,704,208 bytes.
-This observation is specific to the palette grid. It does not identify
-the location in the handheld profile.
+These values describe the palette grid alone.
 
 Use a fresh build with `--traffic` in addition to the control's options.
 The reader compares all ten fields across 16 pictures against the GLES
