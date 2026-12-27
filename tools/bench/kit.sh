@@ -4,6 +4,8 @@
 # we benchmark. Plain sh with head, awk, df and cat: nothing to build or install.
 #
 #   kit.sh info                     kernel, system name, cards, input devices
+#   kit.sh boot DIR                 save what the system itself logged of its
+#                                   start; run right after a timed start
 #   kit.sh mem                      memory in use, and the biggest processes
 #   kit.sh storage [dir...]         size and use of each mounted card directory
 #   kit.sh watch SECONDS            clocks, temperature and processor use, 1/s
@@ -66,6 +68,27 @@ info)
 	grep -E 'mmcblk' "$PROC/partitions" || true
 	echo "-- input"
 	grep -E '^(N|H):' "$PROC/bus/input/devices" || true
+	;;
+boot)
+	mkdir -p "$1"
+	dmesg > "$1/dmesg" 2>/dev/null || true
+	for f in uptime cmdline version stat; do cat "$PROC/$f" > "$1/$f" 2>/dev/null || true; done
+	# The loader's stage marks, where it leaves them for Linux.
+	if [ -d "$PROC/device-tree/bootstage" ]; then
+		for d in "$PROC"/device-tree/bootstage/*; do
+			[ -d "$d" ] && echo "${d##*/} $(tr -d '\000' < "$d/name") $(od -An -tu4 --endian=big "$d/mark" "$d/accum" 2>/dev/null | tr -s ' \n' ' ')"
+		done > "$1/bootstage"
+	fi
+	# When each process began, in clock ticks after Linux started.
+	for d in "$PROC"/[0-9]*; do
+		sed 's/^\([0-9]*\) (\(.*\)) /\1 |\2| /' "$d/stat" 2>/dev/null | awk -F'|' '{ split($3, f, " "); print f[20], $1 + 0, $2 }'
+	done | sort -n > "$1/started"
+	if command -v systemd-analyze > /dev/null 2>&1; then
+		systemd-analyze time > "$1/systemd-time" 2>&1 || true
+		systemd-analyze blame > "$1/systemd-blame" 2>&1 || true
+		journalctl -b -o short-monotonic --no-pager > "$1/journal" 2>/dev/null || true
+	fi
+	wc -c "$1"/*
 	;;
 mem)
 	awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { avail = $2 }

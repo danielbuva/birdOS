@@ -66,6 +66,20 @@ class Kit(unittest.TestCase):
         self.assertIn("500 500 12 my (game)", out)
         self.assertIn("300 300 13 my (game)", out)
 
+    def test_boot_marks(self):
+        proc = self.root / "proc"
+        mark = proc / "device-tree/bootstage/3"
+        mark.mkdir(parents=True)
+        (mark / "name").write_bytes(b"main_loop\0")
+        (mark / "mark").write_bytes(struct.pack(">I", 366000))
+        fields = " ".join(["0"] * 18)
+        (proc / "12" / "stat").write_text(f"12 (the menu) S {fields} 77 0\n")
+        out = self.root / "out"
+        self.kit(["sh"], "boot", str(out))
+        self.assertEqual((out / "bootstage").read_text().split(), ["3", "main_loop", "366000"])
+        self.assertEqual((out / "started").read_text(), "77 12 the menu\n")
+        self.assertEqual((out / "uptime").read_text(), "41.50 100.00\n")
+
     def test_press(self):
         for shell in self.shells:
             for bits, layout in (("64", "<qqHHi"), ("32", "<iiHHi")):
