@@ -711,6 +711,10 @@ int main(void) {
         wifi_application(envp);
         ok &= check(join_count == 1 && !strcmp(last_action, "off"), "the row turns Wi-Fi off");
         ok &= check(press_next == press_count, "B leaves the off page");
+        static const u16 sideways[] = {BTN_DPAD_UP, BTN_DPAD_RIGHT, BIRD_BUTTON_B};
+        script(sideways, 3);
+        wifi_application(envp);
+        ok &= check(!strcmp(last_action, "off"), "right on the switch changes it too");
     }
 
     /* A saved network and neither mark: the page's "ON" is made true. */

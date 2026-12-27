@@ -36,7 +36,7 @@ page's order:
 
 | Rows | A | X |
 | --- | --- | --- |
-| The switch | `on` or `off` | |
+| The switch, "< On >" or "< Off >" (left and right change it too) | `on` or `off` | |
 | Connected devices | Disconnect | Forget, on a second press |
 | "Known devices": the other paired ones (no section when there are none) | Connect | Forget, on a second press |
 | "Other devices": controllers, keyboards and headphones heard now | Pair that one | |

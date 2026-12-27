@@ -522,17 +522,16 @@ static void wifi_scroll(struct wifi_screen *screen, int selected) {
     }
 }
 
-/* The switch at the right of its row: a track and a round knob. */
-static void wifi_toggle(int x, int y, int on, u32 behind) {
-    u32 track = on ? COLOR_TESTED : COLOR_UNTESTED;
-    int row, column;
-    hint_button(x, y, 48, track, behind);
-    for (row = 0; row < 20; row++)
-        for (column = 0; column < 20; column++) {
-            int dx = 2 * column - 19, dy = 2 * row - 19;
-            if (dx * dx + dy * dy <= 400)
-                pixel(x + (on ? 26 : 2) + column, y + 2 + row, COLOR_TEXT);
-        }
+/* The switch's state at the right of its row, "< ON >", with the arrows the
+ * menu puts around a setting's value. */
+static void wifi_value(int y, const char *value, u32 tone) {
+    int x = 640 - words_length(value) * 18, row;
+    label_text(x, y, value, 3, tone);
+    for (row = 0; row < 5; row++) {
+        int in = 3 * (row < 3 ? row : 4 - row);
+        rectangle(x - 15 - in, y + 3 + row * 3, 3, 3, tone);
+        rectangle(649 + in, y + 3 + row * 3, 3, 3, tone);
+    }
 }
 
 /* The word at the right of a network's row. */
@@ -572,7 +571,7 @@ static void wifi_draw_item(const struct wifi_item *item, int y, int selected, co
     rectangle(50, y, 620, height - 4, back);
     if (item->kind == WIFI_ITEM_SWITCH) {
         label_text(62, y + 7, "WI-FI", 3, text);
-        wifi_toggle(610, y + 8, wifi_switched_on(), back);
+        wifi_value(y + 7, wifi_switched_on() ? "ON" : "OFF", text);
         return;
     }
     if (item->kind == WIFI_ITEM_HIDDEN) {
@@ -1015,7 +1014,8 @@ static void wifi_session(struct wifi_screen *screen) {
         if (!code) return;
         if (screen->view == WIFI_VIEW_OFF) {
             if (code == BIRD_BUTTON_B) return;
-            if (code == BIRD_BUTTON_A) wifi_switch(screen);
+            if (code == BIRD_BUTTON_A || code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT)
+                wifi_switch(screen);
             continue;
         }
         if (screen->view == WIFI_VIEW_MESSAGE) {
@@ -1045,10 +1045,17 @@ static void wifi_session(struct wifi_screen *screen) {
                 (void)wifi_scan(screen);
                 continue;
             }
-            if (code != BIRD_BUTTON_A && code != BIRD_BUTTON_X) continue;
             wifi_build(screen);
             selected = wifi_selection(screen);
             if (selected < 0) continue;
+            /* Left and right change the switch, as they change a setting. */
+            if ((code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) &&
+                wifi_items[selected].kind == WIFI_ITEM_SWITCH) {
+                network = 0;
+                wifi_switch(screen);
+                continue;
+            }
+            if (code != BIRD_BUTTON_A && code != BIRD_BUTTON_X) continue;
             wifi_hold(screen, selected);
             picked = wifi_item_network(&wifi_items[selected]);
             if (code == BIRD_BUTTON_X) {

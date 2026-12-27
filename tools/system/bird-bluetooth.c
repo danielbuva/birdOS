@@ -739,17 +739,17 @@ static void hold(void)
              rows[selected].kind == BIRD_ROW_DEVICE ? devices[rows[selected].device].address : "");
 }
 
-/* The switch at the right of its row: a track and a round knob. */
-static void draw_toggle(int x, int y, bool is_on, unsigned behind)
+/* The switch's state at the right of its row, "< ON >", with the arrows the
+ * menu puts around a setting's value. */
+static void draw_value(int y, const char *value, unsigned tone)
 {
-    unsigned track = is_on ? 0x0036d17dU : 0x00526170U;
-    hint_button(x, y, 48, track, behind);
-    for (int r = 0; r < 20; r++)
-        for (int c = 0; c < 20; c++) {
-            int dx = 2 * c - 19, dy = 2 * r - 19;
-            if (dx * dx + dy * dy <= 400)
-                HINT_PIXEL(x + (is_on ? 26 : 2) + c, y + 2 + r, 0x00f4f7faU);
-        }
+    int x = 602 - (int)strlen(value) * 18;
+    bird_screen_draw(fb, FB_STRIDE, x, y, value, 3, tone);
+    for (int r = 0; r < 5; r++) {
+        int in = 3 * (r < 3 ? r : 4 - r);
+        bird_screen_fill(fb, FB_STRIDE, x - 15 - in, y + 3 + r * 3, 3, 3, tone);
+        bird_screen_fill(fb, FB_STRIDE, 611 + in, y + 3 + r * 3, 3, 3, tone);
+    }
 }
 
 static void draw_row(const struct bird_row *row, int y, bool is_selected)
@@ -769,7 +769,7 @@ static void draw_row(const struct bird_row *row, int y, bool is_selected)
     bird_screen_fill(fb, FB_STRIDE, 88, y, 544, 44, back);
     if (row->kind == BIRD_ROW_SWITCH) {
         bird_screen_draw(fb, FB_STRIDE, 108, y + 12, "BLUETOOTH", 3, ink);
-        draw_toggle(564, y + 10, screen_on, back);
+        draw_value(y + 12, screen_on ? "ON" : "OFF", ink);
         return;
     }
     const struct bird_device *d = &devices[row->device];
@@ -961,6 +961,9 @@ static void press(int key)
         hold();
         return;
     }
+    /* Left and right change the switch, as they change a setting. */
+    if ((key == BTN_DPAD_LEFT || key == BTN_DPAD_RIGHT) && rows[selected].kind == BIRD_ROW_SWITCH)
+        key = BTN_EAST;
     if (key != BTN_EAST && key != BTN_NORTH)  /* the A legend, then X */
         return;
     hold();

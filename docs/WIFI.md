@@ -32,7 +32,7 @@ Wi-Fi stays in the configurator's `hidden` list
    join says "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
 ## On until switched off
 
-The first row of the Wi-Fi page is the switch. Off stays off across restarts and sleep,
+The first row of the Wi-Fi page is the switch, "< On >" or "< Off >": A, left or right changes it. Off stays off across restarts and sleep,
 keeps the saved networks, and nothing turns it back on: the page looks for nothing, and an app, PortMaster or a job
 gets no radio (`bird-network.sh start` answers 69; apps say "Wi-Fi is off"). Turning it on joins saved networks again.
 Playing together is its own press and still works. The Menu panel's Wi-Fi row shows the state and opens this page.
