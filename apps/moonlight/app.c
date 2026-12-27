@@ -386,6 +386,21 @@ static const char *net_text(void)
            net == NET_OFF ? "Wi-Fi is off" : NULL;
 }
 
+/* The existing failure result is enough to offer the Settings route. */
+static bool net_guide(void)
+{
+    return net == NET_FAILED || net == NET_OFF;
+}
+
+static void net_list_status(const char *text)
+{
+    if (net_guide()) {
+        kit_text(50, 366, 2, KIT_QUIET, text);
+        kit_text_wrap(50, 388, 620, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+    } else
+        kit_status(text);
+}
+
 /* False: the person left with the exit chord. */
 static bool say(const char *title, const char *text)
 {
@@ -602,7 +617,7 @@ static bool play(struct pc *pc, const char *app)
     char name[sizeof(pc->last)], result[256] = "", id[sizeof(pc->id)];
     int64_t began = kit_now(), woke = 0;
     const char *said = NULL;
-    bool started = false;
+    bool started = false, guide = false;
 
     snprintf(name, sizeof(name), "%s", app);
     snprintf(id, sizeof(id), "%s", pc->id);
@@ -631,6 +646,10 @@ static bool play(struct pc *pc, const char *app)
         if (text != said)
             kit_text_center(220, 2, KIT_BACK, said ? said : ""), kit_text_center(220, 2, KIT_TEXT, text);
         said = text;
+        if (guide != net_guide()) {
+            guide = net_guide();
+            kit_text_center(246, 2, guide ? KIT_TEXT : KIT_BACK, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+        }
 
         struct kit_event e = kit_wait_press(net == NET_UP && !pc->answers ? 1000 : -1);
         char *line;
@@ -737,11 +756,12 @@ static bool pc_screen(struct pc *pc)
             rows.count = pc->apps;
             if (rows.selected >= rows.count)
                 rows.selected = rows.count ? rows.count - 1 : 0;
+            rows.rows = net_guide() ? 6 : 7;
             if (rows.count)
                 kit_list_draw(&rows);
-            const char *text = net_text();
-            kit_status(text ? text : !pc->answers ? (*pc->mac ? "PC asleep? Press A to wake it" : "Looking for the PC...") :
-                       !pc->apps ? "Loading games..." : "");
+            const char *text = net == NET_FAILED ? "Couldn't join Wi-Fi" : net_text();
+            net_list_status(text ? text : !pc->answers ? (*pc->mac ? "PC asleep? Press A to wake it" : "Looking for the PC...") :
+                            !pc->apps ? "Loading games..." : "");
             kit_help(running(pc) ? "A PLAY   X CLOSE THE GAME   B BACK" : "A PLAY   B BACK");
             redraw = false;
         }
@@ -914,9 +934,10 @@ int main(void)
             seen = count;
             rows.count = count + FIXED;
             kit_page("MOONLIGHT");
+            rows.rows = net_guide() ? 6 : 7;
             kit_list_draw(&rows);
             const char *text = net_text();
-            kit_status(text ? text : count ? "" : none ? "No PC found. Is Sunshine running on it?" : "Looking for your PC...");
+            net_list_status(text ? text : count ? "" : none ? "No PC found. Is Sunshine running on it?" : "Looking for your PC...");
             kit_help(rows.selected < count && list[rows.selected].known ? "A OPEN   X REFRESH   Y FORGET   B EXIT" :
                      "A OPEN   X REFRESH   B EXIT");
             redraw = false;
