@@ -44,10 +44,10 @@ var releases = []release{
 		"Start Knulli once to set up SHARE. Shut it down from its menu."},
 	{"rocknix-ddr3", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
 		"ROCKNIX-H700.aarch64-20261201-DDR3.img.gz", "9cd432c0453ac163167c6a3ff84951d13a9e00081b47617fef2e6469b5d88fa0", "7a5ef7eed4daed54dfd07b519596884431c8ad9b812bb5e2306971cd05abd6c9", 1277661033, 0,
-		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+		rockManual},
 	{"rocknix-ddr4", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
 		"ROCKNIX-H700.aarch64-20261201-DDR4.img.gz", "c6b340df5ccfaf9ca3f9c822ed73c984a743d8f37b4266694ccebd43e8a89f91", "499ccc0373090136d0e9fa0e34d7b3dca599d4d1e15804bfb00aa6501e781d86", 1277660992, 0,
-		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+		rockManual},
 	{"baseos", "https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2",
 		"baseos-rg34xxsp-1.7.2.img.zip", "04ed28a5f021481e5a496cf564c49dc9862ce01be745009b198a3a09f48bb3eb", "6738a886d67e47860c126641248a1e6a5c8071eca11f686ad553a12455c1ffb2", 101262945, 4000000000,
 		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Reconnect the card and choose BaseOS again, then “Already started BaseOS? Add NextUI”."},
@@ -284,6 +284,9 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	} // Stock has no published checksum.
 	if hex.EncodeToString(h.Sum(nil)) != want {
 		return nil, errors.New("the unpacked card image has the wrong SHA-256")
+	}
+	if err = b.rockDevice(parts); err != nil {
+		return nil, err
 	}
 	ok = true
 	return b, nil

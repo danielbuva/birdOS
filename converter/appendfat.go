@@ -362,6 +362,10 @@ func (e *fatEdit) folder(dir *node, prefix string, spans []Span, up uint32) erro
 				alias++
 			}
 			short := fmt.Sprintf("~%07X   ", alias)
+			// A bootloader can look up dtb.img by its 8.3 name alone.
+			if root && n.name == "dtb.img" {
+				short = "DTB     IMG"
+			}
 			at += fatLongName(data[at:], n.units, short)
 			fatEntry(data[at:], short, n.first, n.dir(), uint32(n.size), n.time)
 			at += 32

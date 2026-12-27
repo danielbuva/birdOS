@@ -40,7 +40,11 @@ Use `-to knulli` for [Knulli Scarab](https://github.com/knulli-cfw/knulli-linux/
 
 Use `-to rocknix-ddr3` for [ROCKNIX H700 DDR3](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR3.
 
-Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR4. Both variants need the [RG34XX SP device tree](https://rocknix.org/configure/h700-installation/) copied to `dtb.img` on ROCKNIX before the first start.
+Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR4. Both variants need the [RG34XX SP device tree](https://rocknix.org/configure/h700-installation/) copied to `dtb.img` on ROCKNIX before the first start. The installer does that in
+a private copy **after** checking both checksums when the first partition is FAT32
+ROCKNIX and contains the documented SP device tree. The original file stays unchanged.
+If the installer cannot locate it, the final screen gives the manual step. Follow that
+instruction before trying to boot.
 
 Use `-to baseos` for [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2). Use the SP `.img.zip` and `get -to nextui FOLDER` for the separate [NextUI 6.15.0 package](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). [First start expands BASEOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide). Leave TF2 empty. Shut down at **ADD FRONTEND TO SD CARD**. Choose **BaseOS** again and
 then **Already started BaseOS? Add NextUI**. Select the base ZIP or download it from NextUI.

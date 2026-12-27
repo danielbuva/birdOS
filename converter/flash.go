@@ -198,6 +198,9 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		if err != nil {
 			return nil, err
 		}
+		if base.release != nil {
+			r = *base.release
+		}
 		var p *Plan
 		if j.Target == "paperplane" && !j.Answers.Fresh && slices.ContainsFunc(c.Volumes, func(v *Volume) bool { return v.Bad == "" }) {
 			base.dest = destinations[j.Target]
