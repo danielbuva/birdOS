@@ -50,7 +50,7 @@ puae2021	1	puae-refuse.patch,puae-load.patch	0fff8bab2e3e59973b66f3a4918741a5e7d
 px68k	1	-	4f9a57d58c11f9a032a762267e9d46b9266218a0a9a30345549bb52724f85725
 sameduck	1	-	32dd719c712f40037af4f5fc335f4fcc8f0a9526433e3bbebe5d13184ff0c2c2
 scummvm	1	scummvm-data.patch,scummvm-hook.patch,scummvm-leave.patch,scummvm-saves.patch	065bab8b3e84728e69155d4e2ea4381ea3c93785b352df6c3b80a9fd10d5061c
-snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch,snes9x-backdrop.patch,snes9x-voices.patch,snes9x-palette.patch,snes9x-half.patch	85f2cbbed0340888d10d7f0267b36460389473fe1230f98f219cc815ab91cde0
+snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch,snes9x-chips.patch,snes9x-cpu.patch,snes9x-backdrop.patch,snes9x-voices.patch,snes9x-palette.patch,snes9x-half.patch	be420b2df40ad0cc405a666d79b82d455cf07d3d5590b76c1f15746801aea460
 stella	1	stella-state.patch,stella-start.patch	f664817d8151b5762d3e67c494634c379b4022bb79a0ce3a859d11e3ed16c927
 tic80	1	-	047c173250546dfd9ee2c616c9307444ef67a72478487b2a08c90f513fee23d6
 tyrquake	1	-	0b5b747ea62b837a3f053b0ba5bbf337c8faba5c570127f6534ea84b34e86d06
