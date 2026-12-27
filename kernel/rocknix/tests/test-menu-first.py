@@ -262,12 +262,12 @@ def start(tools, game, extra="", first=True, request=f"3\nx\nTest\n{PORT}\n"):
         subprocess.run(["mount", "--bind", CHECK / "retroarch", RETROARCH], check=True)
     dev = Path("/storage/bird-data/Bird/dev")
     dev.mkdir(exist_ok=True)
-    if str(PSP) not in request:
-        (dev / "menu-first").touch()    # these two only on a card that asks
+    itself = str(PORT) in request or str(PSP) in request
+    for name in ("menu-first", "menu-waits"):
+        (dev / name).unlink(missing_ok=True)
+    if itself != first:                 # RetroArch only on a card that asks, the others unless it says no
+        (dev / ("menu-waits" if itself else "menu-first")).touch()
     if not first:
-        (dev / "menu-waits" if str(PSP) in request else dev / "menu-first").unlink(missing_ok=True)
-        if str(PSP) in request:
-            (dev / "menu-waits").touch()
         (RUN / "menu-first").touch()    # a port before it left this
     (RUN / "request").write_text(request)
     owner = program("run", RUN / "request")

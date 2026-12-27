@@ -36,17 +36,6 @@ except OSError as error:
 from systemd_fixture import systemd_flags  # noqa: E402
 
 CC, CFLAGS, LIBS = systemd_flags()
-# Whether this kernel and folder count what a program writes (not on a tmpfs).
-with tempfile.TemporaryFile() as probe:
-    def wrote():
-        try:
-            return int(re.search(r"^write_bytes: (\d+)", Path("/proc/self/io").read_text(), re.M)[1])
-        except (OSError, TypeError):
-            return 0
-    was = wrote()
-    probe.write(b"0" * 65536)
-    probe.flush()
-    COUNTS = wrote() > was
 BOOT = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
 with tempfile.TemporaryDirectory() as name:
@@ -82,13 +71,15 @@ with tempfile.TemporaryDirectory() as name:
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 static volatile sig_atomic_t asked;
 static void ask(int s) { asked = s; }
 int main(int argc, char **argv)
 {
     if (strstr(argv[0], "gptokeyb")) for (;;) pause();
-    int seconds = atoi(argv[2]), again = argc > 3 && !strcmp(argv[3], "again"), loops = argc > 3 && !again;
+    int seconds = atoi(argv[2]), again = argc > 3 && !strcmp(argv[3], "again"), loops = argc > 3 && !strcmp(argv[3], "hangs");
+    int waits = argc > 3 && !strcmp(argv[3], "waits");
     static char block[4096];
     signal(SIGTERM, ask);
     if (!strcmp(argv[1], "-")) signal(SIGTERM, SIG_DFL);
@@ -105,8 +96,11 @@ int main(int argc, char **argv)
     int fd = open(name, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     for (int i = 0; i < seconds * 10 || loops; i++) {
         if (!loops && write(fd, block, sizeof(block)) != sizeof(block)) return 1;
+        if (waits && lseek(fd, 0, SEEK_SET)) return 1; /* over the same place: the file doesn't grow */
         usleep(100000);
     }
+    /* A parent waits for vfork's child as fsync waits for the card: nothing can end it. */
+    if (waits && !vfork()) { nanosleep(&(struct timespec){ .tv_sec = 2 }, NULL); _exit(0); }
     if (write(fd, "end", 3) != 3 || close(fd)) return 1;
     puts("saved");
     return 0;
@@ -209,8 +203,11 @@ int main(int argc, char **argv)
         rest.unlink()
         # Six seconds of saving are no reason to kill it.
         code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 6\n')
-        counted = "action=kill" not in log.read_text()
-        assert code == 0 and (counted and save.stat().st_size == 60 * 4096 + 3 and took > 6 or not COUNTS), (code, took)
+        assert (code, save.stat().st_size) == (0, 60 * 4096 + 3) and took > 6 and "action=kill" not in log.read_text(), (code, took)
+        save.unlink()
+        # Nor is a file that is written over in place, or a wait for the card at the end.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 5 waits\n')
+        assert code == 0 and save.read_bytes()[:3] == b"end" and took > 7 and "action=kill" not in log.read_text(), (code, took)
         save.unlink()
         # The name its gptokeyb got says which program is the game. Another one, such as
         # the display program a port brings, is left alone until the game has gone.
@@ -228,7 +225,7 @@ int main(int argc, char **argv)
             assert (rest.exists(), took > 1) == ((True, True) if called == "game" else (False, True)), (called, took)
             save.unlink()
             rest.unlink(missing_ok=True)
-        # One that hangs after it was asked, and writes nothing, is.
+        # One that hangs after it was asked is, although it has a file open for writing.
         code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0 hangs\n')
         assert code == 0 and 4 <= took < 6 and "action=kill" in log.read_text(), (code, took)
         save.unlink()

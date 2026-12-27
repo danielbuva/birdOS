@@ -528,6 +528,10 @@ static void cube_dot_text(int x, int y, const char *text, int cell, u32 tone, u3
             continue;
         }
         const struct glyph *g = find_glyph(text[i]);
+        if ((u32)text[i] - 'a' < sizeof(font_mark)) /* the mark above, a row up */
+            for (int column = 0; column < 5; column++)
+                if (font_mark[text[i] - 'a'] >> (4 - column) & 1U)
+                    cube_fill(x + column * cell, y - cell, size, size, tone, alpha);
         for (int row = 0; row < 7; row++)
             for (int column = 0; column < 5; column++) {
                 int dx = x + column * cell, dy = y + row * cell;

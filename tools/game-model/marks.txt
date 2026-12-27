@@ -35,7 +35,7 @@ c4817bb9f691a6a3  tools/system/bird-menu.h:bird_pip_sound
 ccc8c251edad81c8  tools/system/bird-menu.h:bird_pip_start
 c73f907ab361d7a0  tools/system/bird-menu.h:bird_pip_focus
 cf2aa3fe336a5102  tools/system/bird-menu.h:bird_menu_run
-e10cd501e4543fe9  tools/system/bird-menu.h:bird_menu_asked
+bf7c86e2d06cd77c  tools/system/bird-menu.h:bird_menu_asked
 5d2336badc8f84a5  tools/system/bird-menu.h:bird_menu_open
 6efe72715b8c2ab5  tools/pip/bird-pip.c:device_read
 17f2136162063be2  tools/pip/bird-pip.c:main

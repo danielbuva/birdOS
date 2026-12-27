@@ -472,7 +472,8 @@ static void sw_compose(void) {
     }
     for (u32 i = 0U; i < sw_op_count; i++) {
         const struct sw_op *op = &sw_op[i];
-        if (op->y >= sw_top + SW_STRIP || op->y + op->h + 3 < sw_top) continue;
+        /* A marked letter of the menu's reaches a dot above its words. */
+        if (op->y >= sw_top + SW_STRIP + (op->kind == SW_WORDS ? 9 : 0) || op->y + op->h + 3 < sw_top) continue;
         if (op->kind == SW_BOX) sw_draw_box(op);
         else if (op->kind == SW_PICT) sw_draw_sprite(op);
         else if (op->kind == SW_WORDS) sw_draw_words(op);
@@ -522,7 +523,7 @@ static void sw_present(void) {
         sw_top = (int)strip * SW_STRIP;
         for (u32 i = 0U; i < sw_op_count; i++) {
             const struct sw_op *op = &sw_op[i];
-            if (op->y >= sw_top + SW_STRIP || op->y + op->h + 3 < sw_top) continue;
+            if (op->y >= sw_top + SW_STRIP + (op->kind == SW_WORDS ? 9 : 0) || op->y + op->h + 3 < sw_top) continue;
             hash = sw_hash_step(hash, (u32)(u16)op->x | (u32)(u16)op->y << 16);
             hash = sw_hash_step(hash, (u32)(u16)op->w | (u32)(u16)op->h << 16);
             hash = sw_hash_step(hash, op->colour);
