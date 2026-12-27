@@ -402,8 +402,9 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 	$0 == "check_disks() {" {
 		print
 		# Without its mark it may be holding a device for itself this
-		# moment, and a check or a mount would be refused.
-		print "  [ -e /run/bird/ahead ] || bird_ahead_end"
+		# moment, and a check or a mount would be refused. The shell is
+		# often here a few ms before the card, and both wait for it.
+		print "  [ -e /run/bird/ahead ] || [ -z \"$BIRD_AHEAD_PID\" ] || /opt/bird/bird-wait-tf1 /run/bird/ahead || bird_ahead_end"
 		print "  BIRD_KEYS_PID="
 		print "  BIRD_BOOT_TYPE="
 		print "  if [ \"$boot\" = LABEL=BIRD ] && [ \"$disk\" = FILE=BIRD-STORAGE ] &&"
