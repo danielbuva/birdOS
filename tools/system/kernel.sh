@@ -250,11 +250,10 @@ small_parts=1
 recipe_patch "$recipe/module-place.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
-# on A from memory. Every loader on a card today waits itself, so this is off until
-# the build that comes with one that doesn't. Then the selector says
-# bird.unfinished=1 bird.archive=late again. Those words may only come with a kernel
-# that has this.
-late_archive=0
+# on A from memory. On since build 25, whose selector says bird.unfinished=1
+# bird.archive=late. Those words may only come with a kernel that has this. A loader
+# that waits itself leaves no mark, and then nothing here waits.
+late_archive=1
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
