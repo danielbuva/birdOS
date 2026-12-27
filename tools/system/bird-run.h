@@ -1690,8 +1690,11 @@ static int session(struct game *g, struct scope *s, const char *request)
         result = TOLD;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
         result = TOLD;
-    else
-        result = g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    else {
+        limit_stop();
+        result = limit_ran_out ? TOLD :
+                 g->app || (folders(g->saves) && folders(g->states)) ? play(g, s) : 1;
+    }
     stage(g->left ? "provider-left" : "provider-returned");
     if (!g->left)
         append_log();
@@ -1797,6 +1800,9 @@ static int run_game(const char *request)
     stage("guard-ready");
     printf("session_mode=content\nkind=%d core=%s name=%s host=%s content=%s\n",
            g.kind, g.tuple->core, g.name, g.path, g.path);
+    /* Still black, with no menu drawn: nobody else would end a wait. */
+    if (!access(BIRD_RUN "/bird-black-ready", F_OK) && access(BIRD_RUN "/bird-first-frame-ready", F_OK))
+        limit_start();
     int display = g.app ? -1 : hold_display();
     dpad_begin(g.path);
     int result = session(&g, &s, request);
@@ -1816,6 +1822,15 @@ static int run_game(const char *request)
         if (result == DECLINED)
             unlink(request);
         result = stopped;
+    }
+    limit_stop();
+    if (limit_ran_out) {
+        /* The menu keeps RESUME GAME: LAST from trying this game again. */
+        puts("Bird black start: the game did not start in time");
+        if (!store(BIRD_RUN "/bird-black-timeout", "1\n"))
+            puts("Bird black start limit not noted");
+        unlink(request);
+        result = TOLD;
     }
     if (result == DECLINED) {
         unlink(g.log);

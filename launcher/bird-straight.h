@@ -69,6 +69,11 @@ __attribute__((noinline, minsize)) static void straight_begin(void) {
     straight_began = 1;
 }
 
+/* The last start's game ran into its starter's time limit (bird-run.h). Read once. */
+__attribute__((noinline, minsize)) static int straight_timed_out(void) {
+    return fixed_unlink("/run/bird/bird-black-timeout") >= 0;
+}
+
 __attribute__((noinline, minsize)) static void straight_mark_black(void) {
     long fd = fixed_create(STRAIGHT_BLACK_MARKER, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     straight_deadline_ms = boot_ms() + STRAIGHT_CARD_MS;
