@@ -22,7 +22,8 @@ HERE = Path(__file__).resolve().parent
 OVER = {"bird-init": "usr/lib/systemd/systemd", "bird-scope": "usr/bin/bird-scope", "bird-ready": "usr/bin/bird-ready",
         "bird-crashlog": "usr/bin/bird-crashlog", "first-game": "usr/lib/bird/first-game", "bird-launcher": "flash/bird/bird-launcher",
         "supervisor.sh": "flash/bird/supervisor.sh", "run-content.sh": "flash/bird/run-content.sh",
-        "first-frame-prep.sh": "flash/bird/first-frame-prep.sh", "bird-powerstate": "flash/bird/bird-powerstate"}
+        "first-frame-prep.sh": "flash/bird/first-frame-prep.sh", "bird-powerstate": "flash/bird/bird-powerstate",
+        "bird-usb-link.sh": "flash/bird/bird-usb-link.sh"}
 SCRIPTS = ("supervisor.sh", "run-content.sh", "first-frame-prep.sh")
 HOOK = "[ ! -x /opt/bird/bird-hand-over ] || exec /opt/bird/bird-hand-over /sysroot "
 DISC, RECENT = "bird-data/ROMS/PSP/BIRD-TEST.ISO", "bird-data/Bird/state/recent.txt"
@@ -41,6 +42,8 @@ SETS = {"now": (), "all": ("new",), "more": ("new", "more"),
         "main": ("new", "main"),
         # `main`, and seen.c writes down what was read from the card until the ms in SEEN. Not for times.
         "seen": ("new", "seen"),
+        # `main` as somebody has it who is no developer: the USB link with its SSH server, which only a card with our key starts, waits 6 s.
+        "owner": ("new", "owner"),
         # A game that never comes: its starter waits 30 s before the sound server. The limit of a start straight into a game ends it after 10 s.
         "held": ("new", "held")}
 # A start: what it has, and how the game opens. None: no game. `straight` with 24's own files is 24's Resume Game, with its menu.
@@ -153,7 +156,16 @@ def new_files(out):
             stop("this build's scripts are not the ones the patch was made for:\n" + (done.stdout + done.stderr).decode())
         new = {name: (Path(folder) / name).read_bytes() for name in SCRIPTS}
     new["first-game"] = (out / "first-game.new").read_bytes()
+    new["bird-usb-link.sh"] = (out / "own/bird-usb-link.sh").read_bytes()
     return new | {name: (HERE / "new" / name).read_bytes() for name in OVER if name not in new}
+
+
+def link_later(text):
+    """The developer link's own program, 6 s later. BusyBox is in memory by then."""
+    head = b'\tup)\n\t\t[ -s "$KEYS" ] || exit 0\n'
+    if text.count(head) != 1:
+        stop("bird-usb-link.sh is another one")
+    return text.replace(head, head + b"\t\t/usr/bin/busybox sleep 6\n")
 
 
 def make(repo, boot, out):
@@ -176,6 +188,7 @@ def make(repo, boot, out):
     for every, files in (("now", own), ("all", new), ("more", new), ("one", new | {"bird-ready": (HERE / "new/bird-ready-1").read_bytes()}),
                          ("main", new | {"bird-ready": (HERE / "new/bird-ready-main").read_bytes()}),
                          ("seen", new | {"bird-ready": (HERE / "new/bird-ready-main").read_bytes()}),
+                         ("owner", new | {"bird-ready": (HERE / "new/bird-ready-main").read_bytes(), "bird-usb-link.sh": link_later(own["bird-usb-link.sh"])}),
                          ("held", new | {"bird-scope": (HERE / "new/bird-scope-held").read_bytes()})):
         for how in ("", *PRESSES):
             more = record("init", init.encode(), 0o100755) + record("lab", b"", 0o40755) + record("lab/lay", (HERE / "bin/lay").read_bytes(), 0o100755)
@@ -185,9 +198,9 @@ def make(repo, boot, out):
             more += record("opt/bird/bird-launcher", (HERE / "new/bird-launcher-early").read_bytes() if every != "now" else have["opt/bird/bird-launcher"], 0o100755)
             if every != "now":
                 more += record("usr/sbin/bird-tables", (HERE / "new/bird-tables").read_bytes(), 0o100755)
-            if every in ("held", "more", "one", "main", "seen"):
+            if every in ("held", "more", "one", "main", "seen", "owner"):
                 more += record("opt/bird/bird-hand-over", (HERE / "new/bird-hand-over").read_bytes(), 0o100755)
-            if every in ("more", "one", "main", "seen"):     # it does not ask for the map of free space, which this kernel reads later
+            if every in ("more", "one", "main", "seen", "owner"):     # it does not ask for the map of free space, which this kernel reads later
                 more += record("usr/sbin/bird-ahead", (HERE / "new/bird-ahead-more").read_bytes(), 0o100755)
             start, tools = "", []
             if how:
@@ -325,11 +338,11 @@ def run(repo, payload, boot, out, arms, rounds):
             if how == "straight" and has:
                 on_unit(repo, "cat >/run/lab-word.py", WORD.encode())
                 print(on_unit(repo, "python3 -B /run/lab-word.py set").decode().strip())
-            every = next((e for e in ("more", "one", "main", "seen", "held") if e in has), "all" if has else "now")
+            every = next((e for e in ("more", "one", "main", "seen", "owner", "held") if e in has), "all" if has else "now")
             kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"],
                       "held": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"],
                       "one": ["--kernel", HERE / "new/KERNEL-more.zst"], "main": ["--kernel", HERE / "new/KERNEL-more.zst"],
-                      "seen": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
+                      "seen": ["--kernel", HERE / "new/KERNEL-more.zst"], "owner": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
             command = [sys.executable, "-B", repo / "kernel/uboot-fast/jump/trial.py", boot, payload, here, "--sample", "--minutes", "0.4", "--initrd",
                        out / f"{how or 'plain'}-{every}.cpio.gz", "--check", CHECK, *kernel]
             done = subprocess.run(command, stdout=subprocess.PIPE, text=True, errors="replace")
