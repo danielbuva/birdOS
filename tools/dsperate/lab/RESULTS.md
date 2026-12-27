@@ -51,6 +51,38 @@ estimate to the plain control gives **1,362 cycles per line plus
 these workloads. Polygon setup, visibility and fixed frame costs are
 folded into both coefficients.
 
+### Full-length census
+
+The same generator also ran for 3,600 pictures on the GCC 14.4 profiled
+control. The depth counters measure both layers. A line is fully hidden
+only when neither layer has a hit. The counters change the rendering
+path, so these runs supply counts and reference hashes only. The cycle
+estimates above use the counters off.
+
+| Scene | Polygon lines | Dots | Fully hidden lines | Dots per line | Hidden |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 31,022,235 | 262,799,089 | 7,543,827 | 8.47 | 24.32% |
+
+Use the [profiled control](README.md#repeat-with-a-fresh-compiler-profile)
+and compare all 3,600 rows with an ordinary render. The SHA-256 of the
+short picture rows starts with `a00188835161dcc4`. The census line at
+the end of the control file is excluded.
+
+```sh
+(
+    set -e
+    unset DS_DEBUG_R3D_BINS DS_LAB_SEED DS_R3D_BANDS DS_PROFILE
+    export DS_HOST_CORES=1 DS_GX_THREAD=0
+    DS_PROFILE=2 qemu-aarch64 "$out/state-arrays-pgo/build/tests/drawing" raster 3600 short >"$out/census"
+    test "$(wc -l <"$out/census")" = 3601
+    tail -1 "$out/census"
+    head -3600 "$out/census" >"$out/short.control"
+    qemu-aarch64 "$out/new/build/tests/drawing" raster 3600 short >"$out/short.new"
+    cmp "$out/short.control" "$out/short.new"
+    sha256sum "$out/short.control"
+)
+```
+
 ### With a compiler profile
 
 On the same GCC 14.4.0 control, training on other generated pictures
