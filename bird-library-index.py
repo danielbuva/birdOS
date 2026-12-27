@@ -1769,8 +1769,6 @@ def write_report(paths: Paths, normalizer: Normalizer | None, summary: str, chan
             lines.extend(f"  {line}" for line in sorted(normalizer.unsorted))
     # A newly copied unknown folder need not change the catalogue. Refresh
     # its diagnostics even then, but do not rewrite an unchanged report.
-    if not changed and normalizer is None and paths.report.exists():
-        return
     if not changed and not (normalizer and normalizer.moves):
         try:
             if paths.report.read_text(encoding="utf-8").splitlines()[1:] == lines[1:]:
@@ -1960,9 +1958,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
-    # Older catalogs could keep the same accented name from two folders.
-    # Only cards with those extra folders need to revisit that decision.
-    folders_changed = scanner.new != scanner.old or (bool(as_sources) and not state.get("composed_names"))
+    # Only older catalogs with alternate folders need to revisit which
+    # copy of an accented name is visible. Keep that decision for the
+    # report, even when we never build a new list of files.
+    conflicts = state.get("folder_conflicts") if as_sources else []
+    folders_changed = (scanner.new != scanner.old or not isinstance(conflicts, list)
+                       or not all(isinstance(note, str) for note in conflicts))
     # A rename search or list edit that did not finish last time.
     folders_changed = folders_changed or bool(state.get("lists_pending"))
     same_second = (not folders_changed or not second.found) and second.unchanged(paths)
@@ -1997,6 +1998,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             systems, categories = build_model(paths, *first, second, as_files, twice_named)
             binary = CATALOG.render_binary(systems, categories)
         second.sum_up()
+        conflicts = list(twice_named.values())
         new_id = CATALOG.catalog_binary_id(binary)
         changed = previous is None or previous[0] != new_id
         if args.force and not changed:
@@ -2070,7 +2072,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
                 {"version": STATE_VERSION, "schema": schema,
                  "catalog_id": new_id.hex(), "dirs": scanner.new,
                  "second": second.state(), "same_names": True, "cart_cores": seeded,
-                 **({"composed_names": True} if as_sources else {}),
+                 **({"folder_conflicts": conflicts} if as_sources else {}),
                  **({"lists_pending": True} if pending else {})},
                 separators=(",", ":"),
                 ensure_ascii=False,
@@ -2080,7 +2082,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         # Known by their files, if not by their names.
         read = {f"{folder.root}/{folder.name}/" for folder in as_shown}
         normalizer.unsorted = [line for line in normalizer.unsorted if line not in read]
-    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, twice_named.values())
+    if normalizer or files or not paths.report.exists():
+        write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted, conflicts)
     tell_unknown(paths, unknown, NOTICE_FILE if args.data_root == DEVICE_DATA else None)
     if args.data_root == DEVICE_DATA:
         show_as(paths, as_sources)

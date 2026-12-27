@@ -1019,7 +1019,7 @@ index["main"](["--no-normalize", str(card)])
         age_tree(self.card)
         run_index(str(self.card))
         state = json.loads(paths.state.read_bytes())
-        del state["composed_names"]
+        del state["folder_conflicts"]
         paths.state.write_text(json.dumps(state))
         with patch.object(INDEX, "build_model", wraps=INDEX.build_model) as build:
             run_index(str(self.card))
@@ -1095,6 +1095,31 @@ index["main"](["--no-normalize", str(card)])
         self.assertEqual(len(stats), len(candidates))
         self.assertCountEqual(stats, candidates.keys())
         self.assertCountEqual([call.args[0] for call in digest.call_args_list], reads)
+
+    def test_duplicate_report_survives_a_cached_scan(self) -> None:
+        for options in ([], ["--no-normalize"]):
+            with self.subTest(options=options):
+                card = self.card / str(len(options))
+                report = card / "Bird/library/report.txt"
+                extra = card / "ROMS/megadrive/Copy.md"
+                touch(card / "ROMS/MD/Copy.md")
+                age_tree(card)
+                run_index(*options, str(card))
+                touch(extra)
+                age_tree(card)
+                self.assertIn("catalog=unchanged", run_index(*options, str(card)))
+                first = report.read_bytes()
+                self.assertIn(b"ROMS/megadrive/Copy.md (also in ROMS/MD)", first)
+                with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("rewrote report")):
+                    run_index(*options, str(card))
+                self.assertEqual(report.read_bytes(), first)
+                report.rename(report.with_suffix(".old"))
+                run_index(*options, str(card))
+                self.assertEqual(report.read_bytes().splitlines()[1:], first.splitlines()[1:])
+                extra.rename(extra.with_suffix(".ignored"))
+                os.utime(extra.parent, (OLD + 60,) * 2)
+                self.assertIn("catalog=unchanged", run_index(*options, str(card)))
+                self.assertNotIn(b"Copy.md", report.read_bytes())
 
     def test_lists_do_not_follow_a_file_hidden_by_another_folder(self) -> None:
         favorites = self.card / "Bird/state/favorites.txt"
