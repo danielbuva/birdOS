@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-if [[ $# == 2 && $2 == --transfer ]]; then
+if [[ $# == 2 && ($2 == --transfer || $2 == --upload) ]]; then
+    load=${2#--}
     mkdir "$1"
     cd "$1"
-    cp "$here"/{Makefile,probe.h,transfer.h} .
-    cp "$here/load.c" transfer.c
-    make TARGET=transfer MODE=TRANSFER transfer.elf
+    cp "$here"/{Makefile,probe.h} "$here/$load.h" .
+    cp "$here/load.c" "$load.c"
+    make TARGET="$load" MODE="${load^^}" "$load.elf"
     exit 0
 fi
 if [[ $# == 2 && ($2 == --wide || $2 == --recompile || $2 == --spread) ]]; then
@@ -43,7 +44,7 @@ PY
     exit 0
 fi
 if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm|--transfer]" >&2
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm|--transfer|--upload]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"

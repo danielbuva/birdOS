@@ -275,6 +275,16 @@ class Readers(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_activity(basic, "sas", "software", 16, expect_decoder=True)
 
+    def test_weighted_strips(self):
+        rows = [dict(picture=i, part=k, calls=36 if i == 12 else 24)
+                for k in ("vertex", "submit") for i in FRAMES]
+        check_activity(rows, "upload", "gles")
+        for row in rows:
+            row["calls"] -= 1
+            with self.assertRaises(ValueError):
+                check_activity(rows, "upload", "gles")
+            row["calls"] += 1
+
     def test_activity(self):
         cases = {"sas": dict(sas=1, voice=32), "vag": dict(sas=1, voice=32, vag=32),
                  "geometry": dict(bounds=1, submit=1, software=1, flat=1),

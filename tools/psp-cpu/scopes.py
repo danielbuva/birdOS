@@ -83,6 +83,8 @@ def read(path, load):
             require(work["scan"] and work["transform"], f"missing geometry at {i}")
         if load == "transfer":
             require(work["transfer"] == 8 and work["flush"], f"expected eight block transfers at {i}")
+        if load == "upload":
+            require(work["flush"] >= 20, f"missing vertex batches at {i}")
     return rows
 
 
@@ -113,7 +115,7 @@ def main():
     run.add_argument("--qemu", default="qemu-aarch64")
     run.add_argument("--prefix", default="aarch64-linux-gnu-")
     inputs = ["geometry", "draws", "textures"]
-    run.add_argument("--only", choices=inputs + ["transfer", "skin"], nargs="+", default=inputs)
+    run.add_argument("--only", choices=inputs + ["transfer", "upload", "skin"], nargs="+", default=inputs)
     run.add_argument("--copies", action="store_true", help="also track block transfers and GLES flushes")
     for key in ("binary", "plugin", "control", "loads", "out", "audit"):
         run.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=key != "audit")
@@ -127,7 +129,8 @@ def main():
             manifest["audit"] = verify_record(args.audit, manifest["binary"], args.control, args.only)
         args.out.mkdir(parents=True)
         args.graphics = "gles"
-        args.plugin = f"{args.plugin},{options(args.binary, args.prefix, args.copies or 'transfer' in args.only)}"
+        copies = args.copies or bool({"transfer", "upload"} & set(args.only))
+        args.plugin = f"{args.plugin},{options(args.binary, args.prefix, copies)}"
         for name, builds in baseline.items():
             inputs = builds[args.control.name][0]["inputs"]
             elf = args.loads / (name + ".elf")

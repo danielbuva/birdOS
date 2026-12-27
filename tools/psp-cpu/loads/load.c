@@ -19,6 +19,8 @@ static unsigned data[4096] __attribute__((aligned(64)));
 #include "textures.h"
 #elif defined(GEOMETRY)
 #include "geometry.h"
+#elif defined(UPLOAD)
+#include "upload.h"
 #endif
 
 #if defined(SAS)
@@ -93,12 +95,14 @@ static void draw(unsigned frame, unsigned seed) {
     textured_grid(frame);
 #elif defined(GEOMETRY)
     geometry(frame);
+#elif defined(UPLOAD)
+    upload(frame);
 #elif defined(DRAWS)
     int n = frame == 11 ? 1024 : 512;
 #else
     int n = 8;
 #endif
-#if !defined(TEXTURES) && !defined(GEOMETRY)
+#if !defined(TEXTURES) && !defined(GEOMETRY) && !defined(UPLOAD)
     for (int i = 0; i < n; i++) {
         Vertex *p = sceGuGetMemory(2*sizeof(Vertex));
         int x = (i*17 + frame) % 466, y = (i*29 + frame*7) % 258;
@@ -129,6 +133,8 @@ int main(void) {
     mesh_init();
 #elif defined(TRANSFER)
     transfer_init();
+#elif defined(UPLOAD)
+    upload_init();
 #endif
     sceGuInit();
     sceGuStart(GU_DIRECT, list);

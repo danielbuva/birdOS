@@ -303,8 +303,12 @@ Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20
 (`pspdev-debian-latest.tar.gz`, SHA-256
 `63ace3d6269e5ab213dcb787237f4904ffc01a91c5dbedbc83cf616cf4ec892b`).
 Export `PSPDEV` pointing to its extracted directory and put `$PSPDEV/bin`
-on PATH. Run `"$lab/loads/build.sh" loads`. Only the ten resulting ELF
-files are run. No downloaded art, music, user input or card data is needed.
+on PATH. Run `"$lab/loads/build.sh" loads`. By default the runner uses
+the ten resulting ELF files. Two optional inputs have their own
+directories and controls. [Large block transfers](COPIES.md#a-separate-block-transfer-input)
+use `--only transfer`. [Large skinned buffers](STREAMS.md) use
+`--only upload`. No downloaded art, music, user input or card data
+is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
 * **vector** uses aligned quad loads, products, sums, differences and dot
