@@ -49,6 +49,9 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+/* Every press up to now was for somebody else: for a program that opened the buttons
+ * before the person asked for it. */
+void kit_forget(void);
 /* Gives the buttons back, for the moment this program is about to end. Puts into codes
  * the kernel's names of those that went down after the last event it was told of, and
  * of Select and Start whenever they are down: no other program has heard of them. */

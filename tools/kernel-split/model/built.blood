@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// Version A as built (tools/system/kernel-split.patch, bird-late.c). model.blood has Linux's locks, calls and panics.
-/// Here: when a piece counts, a try that came too early, who restarts, and what has to wait until all code is there.
+/// Here: when a piece counts, a try that came too early, who restarts, and what has to wait until the first two parts are there.
+/// card.blood goes on from there: the blocks that the driver leaves on the card.
 namespace ks
 
 /// One CPU. `want`: missing block (+1). `pc`: 0 no step, 1 has the flag, 2 has unpacked, 3 puts the thread's block in place. `last`: it had
@@ -22,7 +23,7 @@ pub struct Unit {
     pub a: Core,
     pub b: Core,
     pub c: Core,
-    /// What the first thread is at: 0 checks the packed bytes, 1 has set `coming` to 0, 2 every core has answered, 3 the drivers run.
+    /// What the first thread is at: 0 checks the packed bytes, 2 has taken the card and set `coming` to 0, 3 the drivers run.
     pub ph: u8,
     /// So many blocks are checked. `ck`: it reads the next one, `clast`: all had been sent before it began.
     pub chk: u8,
@@ -65,7 +66,7 @@ pub struct Unit {
 pub enum Ev {
     Miss { c: u8, b: u8 }, Take { c: u8 }, Go { c: u8 }, Own { c: u8 }, Back { c: u8 }, Late { c: u8 }, Print { needs: bool },
     Sends { good: bool }, Lands, Ends, Stops, Driver, Frees, Fires, Rest,
-    Look { c: u8 }, Archive, Quiets, Kicks,
+    Look { c: u8 }, Archive, Quiets,
     Loses, Bites, Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
 }
 
@@ -87,10 +88,12 @@ pub struct Built {
     pub timer_first: bool = true,
     /// Card driver, watchdog driver and unused clocks wait until all packed bytes are checked.
     pub drivers_wait: bool = true,
-    /// Before the drivers: the thread waits for the archive's own wait, sets `coming` to 0, and every core answers a call.
+    /// Before the drivers the thread waits for the archive's own wait. Then it takes the flag, and if nobody has begun a restart
+    /// it sets `coming` to 0 (bird_late_take_card()).
     pub archive_first: bool = true,
     pub quiets: bool = true,
-    pub kicks_first: bool = true,
+    pub takes_flag: bool = true,
+    pub asks_begun: bool = true,
     /// A step that needs missing code itself is no excuse for a restart after the drivers.
     pub strict: bool = false,
     /// Every core answers a call before the stacks go.
@@ -183,8 +186,7 @@ impl verify.Named<Ev> for Built {
             Ev.Rest => "nothing happens",
             Ev.Look { c } => "cpu${c} asks the controller and has to wait",
             Ev.Archive => "the archive's wait takes a step",
-            Ev.Quiets => "the thread says that nothing is coming any more",
-            Ev.Kicks => "every core has answered",
+            Ev.Quiets => "the thread takes the card",
             Ev.Loses => "Linux's own driver sets the watchdog to 16 s",
             Ev.Bites => "a core that gave up sets the half second again",
             Ev.Reads => "the first thread begins to check a block",
@@ -239,9 +241,8 @@ impl verify.Model<Unit, Ev> for Built {
         if runs && !u.ck && u.chk < m.blocks && counts(m, u, u.chk) { out.push(Ev.Reads) }
         if runs && u.th == 0u8 && fills(m, u) != 0u8 { out.push(Ev.Begins) }
         if u.arc != 2u8 { out.push(Ev.Archive) }
-        if u.ph == 0u8 && u.chk == m.blocks && (u.arc == 2u8 || !m.archive_first) { out.push(Ev.Quiets) }
+        if u.ph == 0u8 && u.chk == m.blocks && (u.arc == 2u8 || !m.archive_first) && (u.flag == 0u8 || !m.takes_flag) && (u.begun == 0u8 || !m.asks_begun) { out.push(Ev.Quiets) }
         let out_of_it = u.begun == 0u8 && u.a.want == 0u8 && u.b.want == 0u8 && u.c.want == 0u8
-        if u.ph == 1u8 && (out_of_it || !m.kicks_first) { out.push(Ev.Kicks) }
         if runs && u.th == 2u8 && m.looks_again && has(u.mapped, u.tblk) { out.push(Ev.Drops) }
         if u.begun != 0u8 && !u.timer && !u.lost && !core(u, u.begun - 1u8).still {
             out.push(Ev.Print { needs: false })
@@ -259,7 +260,6 @@ impl verify.Model<Unit, Ev> for Built {
             if u.land == m.blocks && !u.fin { out.push(Ev.Ends) }
             if m.fails && !u.fin { out.push(Ev.Stops) }
         }
-        // The drivers come after the call, which a core that restarts never answers.
         if !u.driver && (u.ph == 2u8 || !m.drivers_wait) { out.push(Ev.Driver) }
         if !u.freed && u.ph == 3u8 && u.th == 0u8 && everything(m, u) && (!m.kicks || out_of_it) { out.push(Ev.Frees) }
     }
@@ -287,9 +287,8 @@ impl verify.Model<Unit, Ev> for Built {
                 // Its bytes lie before the first block's.
                 t.arc = if u.arc == 0u8 { if u.quiet { 2u8 } else { 1u8 } } else if u.sent != 0u8 { 2u8 } else { 0u8 } },
             Ev.Quiets => {
-                t.ph = 1u8
+                t.ph = 2u8
                 t.quiet = m.quiets },
-            Ev.Kicks => { t.ph = 2u8 },
             Ev.Loses => {
                 t.timer = false
                 t.lost = true },
@@ -418,7 +417,6 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
             Ev.Take { .. } => Option.Some(Push.Take),
             Ev.Archive => Option.Some(Push.Archive),
             Ev.Quiets => Option.Some(Push.After),
-            Ev.Kicks => Option.Some(Push.After),
             Ev.Reads => Option.Some(Push.Checks),
             Ev.Checked { .. } => Option.Some(Push.Checks),
             Ev.Begins => Option.Some(Push.Thread),

@@ -132,8 +132,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "fbneo-names.py").write_text(
         "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
         "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
-    (recipe / "fbneo-start.patch").write_text(diff(
-        "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
+    stages = [before.replace("stage=raw", f"stage={stage}") for stage in ("raw", "start", "z80", "pan", "sh2", "cv1k", "patched")]
+    for name, old, new in zip(("start", "z80", "pan", "sh2", "cv1k", "vram"), stages, stages[1:]):
+        (recipe / f"fbneo-{name}.patch").write_text(diff("src/dep/generated/driverlist.h", old, new))
     GLIDEN = "mupen64plus-video-gliden64/src/"
     GL_FUNCTIONS = GLIDEN + "Graphics/OpenGLContext/GLFunctions.h"
     core_archive("mupen64plus_next", "parallel-n64", ".",
@@ -264,7 +265,8 @@ with tempfile.TemporaryDirectory() as tmp:
     off = cores.read_text()
     assert off.count("\nsaturn_fast=0\n") == 1
     changes = re.search(r'^saturn_changes="([^"]*)"$', off, re.M)[1].replace("\\\n", " ").split()
-    assert changes[:6] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "wait-loop", "sh2", "draw"]
+    assert changes[:5] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "sh2", "draw"]
+    assert changes[-1] == "wait-loop"
     last = state
     for name in changes:
         following = last.replace("stage=", f"stage={name}+")

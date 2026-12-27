@@ -23,6 +23,8 @@ static u64 ticks[T_COUNT];
 #define CARD_NOTE	0x000200a0UL
 #define CARD_WORDS	9		/* the magic, then what Linux is told */
 #define CARD_MAGIC	0x31534342u
+#define CARD_TAKEN	7		/* the outcome: the first stage went on with it */
+#define CARD_BLOCKS	0xc0000000u	/* the card is ready, and counts in sectors */
 
 bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
@@ -78,6 +80,12 @@ static u64 archive_whole(void)
 	return (archive.bytes + SECTOR - 1) & ~(SECTOR - 1);
 }
 
+/*
+ * All of it, or what comes before the end that Linux reads itself: code that hardly any start uses
+ * (docs/KERNEL_SPLIT.md). Linux needs a card that counts in sectors for that, and one that it can take over.
+ */
+static u64 archive_sent;
+
 static u64 archive_list(void)
 {
 	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
@@ -108,6 +116,13 @@ static bool says(const char *want)
 		if (!*at)
 			return false;
 	}
+}
+
+/* The boot ROM's card, as the first stage's note tells. Linux asks for the same. */
+static bool card_kept(void)
+{
+	return readl(CARD_NOTE) == CARD_MAGIC && readl(CARD_NOTE + 4) == CARD_TAKEN &&
+	       (readl(CARD_NOTE + 8) & CARD_BLOCKS) == CARD_BLOCKS && readl(CARD_NOTE + 12) & 0xffff;
 }
 
 /* About 0.5 ms on the power chip's own bus, while the card sends the tree for 2. */
@@ -162,7 +177,7 @@ static int load(const struct start_told *from)
 		return ODD;
 	ticks[T_KERNEL] = counter();
 	if (leave_archive)
-		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
+		err = card_leave(archive.at[0].sector, archive_at(), archive_sent / SECTOR,
 				 archive_at() + archive_whole());
 	else
 		err = file_read(&archive, archive_at(), behind);
@@ -290,7 +305,7 @@ static int tell_linux(void)
 	cells[4] = 0;
 	if (err || fdt_setprop(tree, node, "bird,boot-file-bytes", cells, 5 * 8))
 		return ODD;
-	cells[0] = cpu_to_fdt64(archive_whole());
+	cells[0] = cpu_to_fdt64(archive_sent);
 	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
 	if (pair_second_on()) {
@@ -350,6 +365,13 @@ static bool begin_kernel(void)
 	int kind = unpack_kind((void *)STAGED);
 
 	two_halves = pair_known((void *)STAGED);
+	archive_sent = archive_whole();
+	if (two_halves && leave_archive && card_kept()) {
+		u64 rest = pair_rest((const struct pair_head *)STAGED);
+
+		if (rest < archive.bytes)
+			archive_sent = (archive.bytes - rest + SECTOR - 1) & ~(SECTOR - 1);
+	}
 	if (two_halves)
 		return pair_begin((const struct pair_head *)STAGED, STAGED, kernel.bytes, KERNEL_ROOM);
 	if (kind)

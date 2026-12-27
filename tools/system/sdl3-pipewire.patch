@@ -1,0 +1,184 @@
+PSP games speak to the sound process themselves, not through its Pulse server: SDL3's own PipeWire
+way, with one default output that the audio session picks (bird-audio.c), and with the thread that
+makes the sound ahead of a busy game, as pulse-thread.patch does for Pulse programs. SDL doesn't ask
+for PW_STREAM_FLAG_RT_PROCESS, so PipeWire 1.6 runs the stream asynchronously: the sound process
+never waits for a game that the Menu button has stopped (docs/SCHEDULING.md#sound-under-load).
+The wait for the first piece ends when the sound process does, and after 2 s: upstream has that limit
+after 3.4, and before it a program whose sound process ended at that moment never started.
+
+--- a/src/audio/pipewire/SDL_pipewire.c
++++ b/src/audio/pipewire/SDL_pipewire.c
+@@ -29,6 +29,8 @@
+ #include <spa/param/audio/format-utils.h>
+ #include <spa/utils/json.h>
+ 
++#include <sched.h>
++
+ /*
+  * This seems to be a sane lower limit as Pipewire
+  * uses it in several of it's own modules.
+@@ -71,6 +73,7 @@
+ static void (*PIPEWIRE_pw_thread_loop_unlock)(struct pw_thread_loop *);
+ static void (*PIPEWIRE_pw_thread_loop_signal)(struct pw_thread_loop *, bool);
+ static void (*PIPEWIRE_pw_thread_loop_wait)(struct pw_thread_loop *);
++static int (*PIPEWIRE_pw_thread_loop_timed_wait)(struct pw_thread_loop *, int);
+ static int (*PIPEWIRE_pw_thread_loop_start)(struct pw_thread_loop *);
+ static struct pw_context *(*PIPEWIRE_pw_context_new)(struct pw_loop *, struct pw_properties *, size_t);
+ static void (*PIPEWIRE_pw_context_destroy)(struct pw_context *);
+@@ -166,6 +169,7 @@
+     SDL_PIPEWIRE_SYM(pw_thread_loop_unlock);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_signal);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_wait);
++    SDL_PIPEWIRE_SYM(pw_thread_loop_timed_wait);
+     SDL_PIPEWIRE_SYM(pw_thread_loop_start);
+     SDL_PIPEWIRE_SYM(pw_context_new);
+     SDL_PIPEWIRE_SYM(pw_context_destroy);
+@@ -243,6 +247,11 @@
+     char buf[]; // Buffer to hold the name and path strings.
+ };
+ 
++/* birdOS has one sound process, and its audio session picks the output and the microphone and
++ * moves a stream when they change. So SDL knows one default device each way and names none: no
++ * second connection and thread to list them, no program silent because the list was still empty. */
++static const bool one_output = true;
++
+ // The global hotplug thread and associated objects.
+ static struct pw_thread_loop *hotplug_loop;
+ static struct pw_core *hotplug_core;
+@@ -977,13 +986,23 @@
+     if (device->hidden->stream_init_status != PW_READY_FLAG_ALL_BITS) {
+         int bufsize = 0;
+         Uint8 *buf = PIPEWIRE_GetDeviceBuf(device, &bufsize);
+-        if (buf && bufsize) {
++        /* birdOS: without a free buffer there is nothing to hand over; it crashed here. */
++        if (buf) {
+             SDL_memset(buf, device->silence_value, bufsize);
++            PIPEWIRE_PlayDevice(device, buf, bufsize);
+         }
+-        PIPEWIRE_PlayDevice(device, buf, bufsize);
+         return;
+     }
+ 
++    /* birdOS: the program makes its sound on this thread. At normal priority it waits behind a
++     * busy game's threads for longer than a piece lasts, and the sound breaks. Pulse's threads
++     * have the same priority (pulse-thread.patch). Not allowed to: as before. */
++    if (!device->hidden->ahead) {
++        const struct sched_param param = { .sched_priority = 5 };
++
++        device->hidden->ahead = true;
++        (void)sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param);
++    }
+     SDL_PlaybackAudioThreadIterate(device);
+ }
+ 
+@@ -1064,7 +1083,7 @@
+         device->hidden->stream_init_status |= PW_READY_FLAG_STREAM_READY;
+     }
+ 
+-    if (state == PW_STREAM_STATE_STREAMING || state == PW_STREAM_STATE_ERROR) {
++    if (state == PW_STREAM_STATE_STREAMING || state == PW_STREAM_STATE_ERROR || state == PW_STREAM_STATE_UNCONNECTED) {
+         PIPEWIRE_pw_thread_loop_signal(device->hidden->loop, false);
+     }
+ }
+@@ -1097,7 +1116,7 @@
+     struct SDL_PrivateAudioData *priv;
+     struct pw_properties *props;
+     const char *app_name, *icon_name, *app_id, *stream_name, *stream_role, *error;
+-    Uint32 node_id = !device->handle ? PW_ID_ANY : PW_HANDLE_TO_ID(device->handle);
++    Uint32 node_id = !device->handle || one_output ? PW_ID_ANY : PW_HANDLE_TO_ID(device->handle);
+     const bool recording = device->recording;
+     int res;
+ 
+@@ -1227,16 +1246,25 @@
+     }
+ 
+     // Wait until all pre-open init flags are set or the stream has failed.
++    // birdOS: "unconnected" says that the sound process ended. The limit is upstream's own, from after 3.4:
++    // a stream that nothing plays never gets further, and the program would never start.
++    bool late = false;
++    enum pw_stream_state state;
+     PIPEWIRE_pw_thread_loop_lock(priv->loop);
+-    while (priv->stream_init_status != PW_READY_FLAG_ALL_PREOPEN_BITS &&
+-           PIPEWIRE_pw_stream_get_state(priv->stream, NULL) != PW_STREAM_STATE_ERROR) {
+-        PIPEWIRE_pw_thread_loop_wait(priv->loop);
++    while ((state = PIPEWIRE_pw_stream_get_state(priv->stream, &error)) != PW_STREAM_STATE_ERROR &&
++           state != PW_STREAM_STATE_UNCONNECTED && !late && priv->stream_init_status != PW_READY_FLAG_ALL_PREOPEN_BITS) {
++        late = PIPEWIRE_pw_thread_loop_timed_wait(priv->loop, 2) != 0;
++    }
++    const bool ready = state != PW_STREAM_STATE_ERROR && state != PW_STREAM_STATE_UNCONNECTED &&
++                       priv->stream_init_status == PW_READY_FLAG_ALL_PREOPEN_BITS;
++    if (!ready) {
++        SDL_SetError("Pipewire: %s", late ? "No output played the stream" : error ? error : "The sound process ended");
+     }
+     priv->stream_init_status |= PW_READY_FLAG_OPEN_COMPLETE;
+     PIPEWIRE_pw_thread_loop_unlock(priv->loop);
+ 
+-    if (PIPEWIRE_pw_stream_get_state(priv->stream, &error) == PW_STREAM_STATE_ERROR) {
+-        return SDL_SetError("Pipewire: Stream error: %s", error);
++    if (!ready) {
++        return false;
+     }
+ 
+     return true;
+@@ -1272,7 +1300,7 @@
+ 
+ static void PIPEWIRE_DeinitializeStart(void)
+ {
+-    if (pipewire_initialized) {
++    if (pipewire_initialized && !one_output) {
+         hotplug_loop_destroy();
+     }
+ }
+@@ -1280,7 +1308,9 @@
+ static void PIPEWIRE_Deinitialize(void)
+ {
+     if (pipewire_initialized) {
+-        hotplug_loop_destroy();
++        if (!one_output) {
++            hotplug_loop_destroy();
++        }
+         deinit_pipewire_library();
+         pipewire_initialized = false;
+     }
+@@ -1295,13 +1325,18 @@
+ 
+         pipewire_initialized = true;
+ 
+-        if (!hotplug_loop_init()) {
++        if (!one_output && !hotplug_loop_init()) {
+             PIPEWIRE_Deinitialize();
+             return false;
+         }
+     }
+ 
+-    impl->DetectDevices = PIPEWIRE_DetectDevices;
++    if (one_output) {
++        impl->OnlyHasDefaultPlaybackDevice = true;
++        impl->OnlyHasDefaultRecordingDevice = true;
++    } else {
++        impl->DetectDevices = PIPEWIRE_DetectDevices;
++    }
+     impl->OpenDevice = PIPEWIRE_OpenDevice;
+     impl->DeinitializeStart = PIPEWIRE_DeinitializeStart;
+     impl->Deinitialize = PIPEWIRE_Deinitialize;
+@@ -1323,6 +1358,10 @@
+         return false;
+     }
+ 
++    if (one_output) {
++        return true;
++    }
++
+     // run device detection but don't add any devices to SDL; we're just waiting to see if PipeWire sees any devices. If not, fall back to the next backend.
+     PIPEWIRE_pw_thread_loop_lock(hotplug_loop);
+ 
+--- a/src/audio/pipewire/SDL_pipewire.h
++++ b/src/audio/pipewire/SDL_pipewire.h
+@@ -35,6 +35,7 @@
+ 
+     Sint32 stride; // Bytes-per-frame
+     int stream_init_status;
++    bool ahead; // the thread that makes the sound is ahead of the game's
+ 
+     // Set in GetDeviceBuf, filled in AudioThreadIterate, queued in PlayDevice
+     struct pw_buffer *pw_buf;

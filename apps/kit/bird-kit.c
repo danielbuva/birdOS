@@ -955,6 +955,16 @@ void kit_grab(void)
     try_grab();
 }
 
+void kit_forget(void)
+{
+    struct input_event events[32];
+    while (read(pad, events, sizeof(events)) > 0) {}
+    memset(held, 0, sizeof(held));
+    repeat_code = 0;
+    menu_tap = dropped = false;
+    quiet_since = kit_now();
+}
+
 static bool in_standby(void)
 {
     char path[256];

@@ -53,6 +53,12 @@ program built against musl: who gets in, no tunnel, the card's shadow file uncha
 locking or a killed screen, five wrong passwords, the idle limit, and the screen's questions. The AArch64 program
 was built and has not run.
 
+`test-app-remote-access-crowd.py` does it again among 3,000 other connections. While someone is connected, the
+program looks every two seconds in the kernel's list of connections (`/proc/net/tcp`) for the ones that `sshd`
+reported. The list holds every program's connections, so it reads line by line, stops when it has found them all, and
+counts one as gone only after reading to the end. Asking the kernel for one connection alone would need `INET_DIAG`,
+which a smaller kernel may have only as a module or not at all.
+
 ## On a handheld
 
 None is installed. With a unit that has Wi-Fi saved:

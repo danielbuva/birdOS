@@ -46,7 +46,12 @@
     "patches": [
       "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
       "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
-      "tools/system/fbneo-start.patch"
+      "tools/system/fbneo-cv1k.patch",
+      "tools/system/fbneo-pan.patch",
+      "tools/system/fbneo-sh2.patch",
+      "tools/system/fbneo-start.patch",
+      "tools/system/fbneo-vram.patch",
+      "tools/system/fbneo-z80.patch"
     ],
     "restriction": "non-commercial",
     "sha256": "e98833be22af7e21822b2219c053ebb5fd97f9e023b9f000fd09ff6f069cef80"

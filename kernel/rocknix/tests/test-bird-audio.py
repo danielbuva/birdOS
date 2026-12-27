@@ -101,6 +101,8 @@ assert len(services) == table.count('{ .name = "'), sorted(services)
 pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
 assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
+# It ends with 0 on a stray TERM, and nothing else would bring the sound back.
+assert ".restart = ALWAYS, .restart_ms = 1000" in pipewire, pipewire
 command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
 assert re.search(r"/dev/null & h=\$!; \}; export BIRD_CODEC_JOB=\$h; .*exec /usr/bin/pipewire", command), command
 assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()

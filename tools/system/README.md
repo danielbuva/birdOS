@@ -559,6 +559,11 @@ damage any memory. It came up once, on handheld A on 2026-12-26, with test pictu
 ("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
 From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
 
+### A core that hangs in a game
+
+[hang-guard.patch](hang-guard.patch), off (`hang_guard=0`): the handheld restarts by itself and the crash log keeps the
+reason. See [HANG_GUARD](../../docs/HANG_GUARD.md).
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)

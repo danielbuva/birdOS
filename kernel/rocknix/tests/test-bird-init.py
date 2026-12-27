@@ -495,6 +495,7 @@ def main():
                 last = subprocess.Popen([binary], env=env)
                 wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
                 time.sleep(0.3)
+                stays = len(lines(root / "stays"))
                 started = time.monotonic()
                 last.terminate()
                 while last.poll() is None and time.monotonic() - started < 30:
@@ -504,6 +505,8 @@ def main():
                     new.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
                     new.rename(stat)
                 assert last.returncode == 0, last.returncode
+                # What always comes back ends with 0 here too, and stays away.
+                assert len(lines(root / "stays")) == stays, "started again during a power off"
                 took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
                 # The log keeps the runs before this one.
                 end = log.rpartition(" shutdown ")[2]
