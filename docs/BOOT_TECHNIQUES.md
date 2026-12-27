@@ -236,7 +236,7 @@ range flushes, hardware access flags, SVE, SME, memory tags. Today every functio
 | Read ahead what the last start read | Done | [SD_CARD](SD_CARD.md) |
 | One packed file, two lines after the menu | Written, waits for A | [BIRD_PACK](BIRD_PACK.md), [APPS_READY_PATH](APPS_READY_PATH.md) |
 | Menu or background before Linux | No | [MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md) |
-| 1.8 V card modes | The board can't | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
+| 1.8 V card modes | The chip could, but after a hang the boot ROM may not be able to read the card | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
 | No early archive | Loses the menu that works without a card | [BOOT_STAGES](BOOT_STAGES.md) |
 | systemd, udev and SELinux tuning, service order | We have none of them on this path | [SUPERVISOR](SUPERVISOR.md) |
 
