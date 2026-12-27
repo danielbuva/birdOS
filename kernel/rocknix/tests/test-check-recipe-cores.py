@@ -315,12 +315,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "twice.txt").read_text() == "applied\n"
     assert (work / "dots.txt").read_text() == "applied\n"
     assert (work / "haze.txt").read_text() == "applied\n"
+    # On since build 25: the quicker translator, and textures no larger than what a rectangle reads.
+    assert all((work / f"{name}.txt").read_text() == "quicker\n" for name in ("translate", "corner"))
     # Off: the repairs written after build 20, Boss's lists read by GLideN64, the picture in a position, and the
-    # translator's shorter ways, and the quicker translator.
+    # translator's shorter ways.
     later = ("second", "area", "sky", "mask", "nearer", "left", "boss")
-    assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined", "translate", "corner"))
+    assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined"))
     on = off
-    for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter", "n64_translate", "n64_corner"):
+    for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter"):
         assert off.count(f"\n{switch}=0\n") == 1
         on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
     cores.write_text(on)
