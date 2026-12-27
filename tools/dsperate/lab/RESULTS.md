@@ -213,6 +213,42 @@ still took 1,300,867 of 6,280,586 cycles. This motivated testing a wider
 version. The direct edges needed further checks on loaded depths and
 bottom vertices before use.
 
+### Wider lines with GCC 14.4
+
+The next experiment walked contiguous rows of a polygon until the
+first exceptional row, staging only the visible part of each line. It
+kept both depth layers, tested up to 16 dots with precomputed ramps
+and used the original depth kernels above 16. An unequal-W line could
+use this path even at the full screen width. Four-vertex color and
+texture constancy checks used vector loads. This experiment still
+used the original six-row chunks, worker assignment, texture reads and
+resolve code.
+
+| Through this step | Plain short | Plain long | Profiled short | Profiled long | Profiled cycles per line | Per dot |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 16,789,688 | 7,459,645 | 15,834,599 | 7,297,856 | 1,241 | 70.0 |
+| Direct sides including triangles | 14,270,543 | 6,882,608 | 13,796,284 | 6,885,735 | 994 | 71.2 |
+| Wide staging and vertex checks | 11,929,866 | 6,155,899 | 11,344,134 | 6,141,092 | 738 | 67.9 |
+
+All three profiled versions produced the same 94 training outputs
+from separate counters. The two new steps together took 17.8% off
+short and 10.8% off long versus direct sides alone. Here is where
+the remaining cycles went on picture 2 of that last build. GCC
+inlined much of the staging in `render_band`. The resolve and texture
+functions still took 39.5% short and 48.0% long, counting `resolve_batch_vec`,
+`flush_batch` and `gatherN_impl` together.
+
+| Function | Short | Long |
+| --- | ---: | ---: |
+| render_band | 3,619,574 | 1,424,328 |
+| resolve_batch_vec | 2,405,840 | 1,162,096 |
+| flush_batch | 1,884,706 | 1,394,186 |
+| gatherN_impl | 214,586 | 325,988 |
+| fixed_lines | 1,222,566 | 283,847 |
+| setup_shade | 665,742 | 228,681 |
+| depth_candidates | 45,929 | 371,438 |
+| **All functions** | **11,411,648** | **6,009,840** |
+
 ## How representative are the shapes?
 
 A [coverage run](README.md#count-how-often-a-path-applies) of 24 pictures
