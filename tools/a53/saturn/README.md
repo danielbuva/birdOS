@@ -11,16 +11,16 @@ You need Bash, Python 3.11, GCC, GNU Make, EGL, OpenGL ES 3 and Mesa's software 
 `patches.tgz` named in [cores.lock](../../system/cores.lock) and [sources](../../system/sources).
 
 ```sh
-lab=$PWD/tools/a53/saturn; first="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle wait-loop sh2 draw"
+lab=$PWD/tools/a53/saturn; first="nuub-atlas nuub-dirty-bitmap nuub-scsp-idle sh2 draw"
 cd "$scratch"
-"$lab/build.sh" inputs control $first          # the six older changes
+"$lab/build.sh" inputs control $first          # the five older changes
 "$lab/build.sh" inputs trial                   # all of the recipe's
 "$lab/build.sh" inputs one $first read         # one more by itself
 python3 -B "$lab/course.py" games
 python3 -B "$lab/replay.py" games control trial --faults --tapes buttons
 python3 -B "$lab/random-sh2.py" control trial
 python3 -B "$lab/check-sh2.py" control/core
-python3 -B "$lab/check-sh2.py" trial/core --fault decode bases high dirty ram owner
+python3 -B "$lab/check-sh2.py" trial/core --fault decode bases high dirty ram owner round charge
 python3 -B "$lab/check-scroll.py" control/core trial/core
 python3 -B "$lab/check-scu.py" rest control/core trial/core
 python3 -B "$lab/check-scu.py" transfer control/core trial/core

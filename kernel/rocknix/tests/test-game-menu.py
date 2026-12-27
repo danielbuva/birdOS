@@ -88,7 +88,7 @@ def build(work, guide):
 class Host:
     """What a program that shows a game does: a picture, a socket, rows."""
 
-    def __init__(self, program, game="", rows=ROWS, straight=False, lock=False):
+    def __init__(self, program, game="", rows=ROWS, straight=False, lock=False, waits=False):
         self.folder = pathlib.Path(tempfile.mkdtemp(prefix="bird-menu-"))
         self.panel = os.memfd_create("panel")
         os.truncate(self.panel, W * H * 4)
@@ -110,7 +110,7 @@ class Host:
             "MENU_SCOPE": str(self.folder / "scope"), "MENU_ROMS": str(self.folder / "roms"),
             "MENU_ART": str(self.folder / "art")}
         self.switch()
-        self.program, self.theirs, self.start = program, theirs, (game, rows, straight)
+        self.program, self.theirs, self.start = program, theirs, (game, rows, straight, waits)
 
     def open(self):
         # The two numbers are fixed, so a small step in between puts them there.
@@ -121,7 +121,9 @@ class Host:
             [sys.executable, "-c", code, str(self.panel), str(self.theirs.fileno()), str(self.program)],
             env=self.environment, pass_fds=(self.panel, self.theirs.fileno()))
         self.theirs.close()
-        game, rows, straight = self.start
+        game, rows, straight, waits = self.start
+        if waits:
+            self.send("wait")
         if game:
             self.send("game", game)
         if straight:
@@ -229,6 +231,42 @@ class Menu(unittest.TestCase):
             self.assertEqual(host.hear(), [])
             self.assertEqual(host.injected(), [])
             self.assertEqual(host.end(), 0)
+
+    def test_drawn_ahead_it_takes_nothing_before_the_release(self):
+        """Menu is still down: the game has the buttons, and may never get this menu."""
+        host = self.ready(waits=True)
+        picture = host.pixels()
+        twice = host.folder / "menu-twice"
+        twice.write_text("1")
+        host.press("down", "a", "b", "menu")    # for the game
+        self.assertEqual(host.pixels(), picture)
+        self.assertTrue(twice.exists())
+        host.send("now")
+        time.sleep(0.05)
+        self.assertEqual(host.pixels(), picture)
+        self.assertFalse(twice.exists())
+        host.press("down", "right")             # and these for the menu, from its first row
+        self.assertEqual(host.hear(), ["right", "save"])
+        host.rows(ROWS)
+        host.press("b")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.injected(), host.end()), ([], 0))
+        host = self.ready(waits=True)           # it was another button's
+        host.press("a")
+        host.socket.close()
+        self.assertEqual((host.process.wait(3), host.injected()), (0, []))
+        host.end()
+
+    def test_a_second_tap_after_a_menu_drawn_ahead(self):
+        host = self.ready(waits=True)
+        host.switch(*self.GAMES)
+        time.sleep(0.4)                         # longer than a second tap may take
+        host.send("now")
+        time.sleep(0.05)
+        host.press("menu")
+        self.switcher(host)
+        host.press("b")
+        host.end()
 
     def test_music_that_plays_on(self):
         """The keeper's status file makes the rows; a press tells it (docs/MUSIC.md)."""
@@ -409,6 +447,39 @@ class Menu(unittest.TestCase):
         steps.remove("settings")            # the row the menu was told to open on
         self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
                                  "still", "quiet", "frame", "frame", "show", "hide", "sound"])
+
+    def test_the_menu_is_drawn_before_menu_is_let_go(self):
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(ROOT / "tools/system/bird-menu.h", work)
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-pthread",
+                        "-fsanitize=thread", f'-DMENU_PROGRAM="{work}/host"', f'-DBIRD_MENU_NOW="bird-test-{os.getpid()}"',
+                        f"-I{work}", "-o", work / "host", ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+        def way(then, what="close"):
+            out = subprocess.run([work / "host", then, what], check=True, capture_output=True, text=True, timeout=10)
+            self.assertNotIn("WARNING", out.stderr)
+            steps = out.stdout.split()
+            self.assertEqual(steps.pop(), "heard0")         # nobody waits any more
+            self.assertEqual(steps.pop(), "left0")          # and no program is left
+            self.assertEqual(steps.pop(0), "up0")           # the game is not stopped, no sound is
+            return steps
+        # Seen before the main loop hears of it, and it takes the buttons at the same moment.
+        steps = way("tap")
+        self.assertCountEqual(steps[:3], ["heard1", "now", "show"])
+        self.assertEqual(steps[3:], ["loop", "still", "quiet", "hide", "sound"])
+        # Another button: nothing was ever seen.
+        self.assertEqual(way("no"), ["hide", "loop"])
+        self.assertEqual(way("guide"), ["hide", "loop", "still", "quiet", "show", "hide", "sound"])
+        # The word to the thread got lost, or the program is still drawing: as before.
+        steps = way("lost")
+        self.assertEqual([step for step in steps if step != "now"], ["loop", "show", "still", "quiet", "hide", "sound"])
+        self.assertIn("now", steps)
+        steps = way("tap", "slow")
+        self.assertEqual([step for step in steps if step != "now"], ["heard1", "loop", "still", "quiet", "show", "hide", "sound"])
+        # It died: a new one.
+        self.assertEqual(way("tap", "dies")[-6:], ["hide", "still", "quiet", "show", "hide", "sound"])
+        # A frame or the performance display lies on the plane: nothing is drawn ahead.
+        self.assertEqual(way("taken"), ["heard0", "loop", "still", "quiet", "show", "hide", "sound"])
 
     def test_the_game_is_heard_again_however_a_video_window_ends(self):
         work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))

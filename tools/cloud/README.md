@@ -376,6 +376,9 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
+[check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
+should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
+
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the handheld checks).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and

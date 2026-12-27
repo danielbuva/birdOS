@@ -32,7 +32,7 @@ enum : u32 {
 	HIGH = 0x06000000, LOW = 0x00200000, MIRROR = 0x20000000,
 	LOAD = HIGH + 0x1000, STORE = HIGH + 0x1040, DELAY = HIGH + 0x1080,
 	MAC = HIGH + 0x10c0, PLAIN = HIGH + 0x1100, PAID = HIGH + 0x1120,
-	NEXT = HIGH + 0x1140, HANDLER = HIGH + 0x1160, DONE = HIGH + 0x1f00,
+	NEXT = HIGH + 0x1140, HANDLER = HIGH + 0x1160, WAIT = HIGH + 0x40000, RUN = HIGH + 0x40040, DONE = HIGH + 0x1f00,
 	STACK = HIGH + 0x80000, VECTOR = 64
 };
 
@@ -62,6 +62,24 @@ static void program()
 	T2WriteLong(HighWram, VECTOR * 4, HANDLER);
 }
 
+// Waits for bit 7 of the byte at r1 + 1, clears it, counts in memory and waits again. It comes back
+// with every register as it left, so only the count tells that it was away.
+static void waiting_loop(u32 at, u16 idle)
+{
+	const u16 code[] = {
+		0x8411,   // wait: mov.b @(1,r1),r0
+		idle,
+		0xc880,   //       tst #0x80,r0
+		0x89fb,   //       bt wait
+		0x2650,   //       mov.b r5,@r6
+		0x6082,   //       mov.l @r8,r0
+		0x7001,   //       add #1,r0
+		0xaff7,   //       bra wait
+		0x2802,   //       mov.l r0,@r8
+	};
+	for (unsigned k = 0; k < sizeof(code) / 2; ++k) instruction(at + k * 2, code[k]);
+}
+
 static DynarecSh2 *engine(SH2_struct *cpu) { return (DynarecSh2 *)cpu->ext; }
 
 // Start each case without any debt from the previous case. A nested input
@@ -79,6 +97,48 @@ static u32 run(SH2_struct *cpu, u32 pc, u32 cycles = 1, SH2_struct *current = NU
 	} else SH2Core->Exec(cpu, cycles);
 	expect("overshoot", *d->CyclesAhead(), cpu->cycles - cycles);
 	return cpu->cycles;
+}
+
+// The slice ends in the round, and with the cycles over, where running every round ends it. The
+// same loop with clrt for nop runs every round: the translator does not know clrt in a waiting loop.
+static void waiting(SH2_struct *cpu)
+{
+	DynarecSh2 *d = engine(cpu);
+	u32 *r = d->GetGenRegPtr();
+	const u32 count = HIGH + 0x20000;
+	waiting_loop(RUN, 0x0008);
+	waiting_loop(WAIT, 0x0009);
+	for (u32 flag : { HIGH + 0x20011, MIRROR + HIGH + 0x20011, LOW + 0x11, MIRROR + LOW + 0x11, 0xfffffe11u }) {
+		const bool chip = flag == 0xfffffe11;
+		for (u32 slice : { 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 1000, 1817, 1818, 1819 })
+		for (int entry : { 0, 4 }) {
+			u32 end[2][8];
+			for (int skips = 0; skips < 2; ++skips) {
+				for (int k = 0; k < 16; ++k) r[k] = 0;
+				r[1] = flag - 1; r[6] = flag; r[8] = count;
+				d->SET_SR(0xf0);
+				T2WriteLong(HighWram, count - HIGH, 0);
+				const u32 at = skips ? WAIT : RUN;
+				u32 pc = at + entry, debt = 0, sum = 0;
+				// Three slices without, one with the flag, three without
+				for (int s = 0; s < 7; ++s) {
+					const u8 v = s == 3 ? 0x80 : 0;
+					if (chip) cpu->onchip.FTCSR = v; else MappedMemoryWriteByte(flag, v, NULL);
+					const u32 want = slice - debt;
+					const u32 spent = run(cpu, pc, want);
+					pc = d->GET_PC();
+					debt = spent - want;
+					sum = sum * 31 + spent;
+				}
+				u32 *e = end[skips];
+				e[0] = pc - at; e[1] = debt; e[2] = sum; e[3] = r[0]; e[4] = d->GET_SR();
+				e[5] = T2ReadLong(HighWram, count - HIGH); e[6] = r[1]; e[7] = r[8];
+			}
+			for (int k = 0; k < 8; ++k) expect("waiting loop", end[1][k], end[0][k]);
+			expect("one turn", end[1][5], 1);
+		}
+	}
+	cpu->onchip.FTCSR = 0;
 }
 
 static void memory(SH2_struct *cpu, SH2_struct *peer)
@@ -318,6 +378,7 @@ int main()
 			low_slots(cpu);
 			exits(cpu);
 			owners(cpu, pass);
+			waiting(cpu);
 		}
 		if (old_high) T2MemoryDeInit(old_high);
 		if (old_low) T2MemoryDeInit(old_low);

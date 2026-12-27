@@ -195,7 +195,7 @@ static void requeue_failed(void)
 static bool refused_claim(const char *entry)
 {
     struct stat st;
-    char path[64];
+    char path[128];
     bool held = false;
     if (!claim_name(entry) || claim_part(entry, "job", &st) || claim_part(entry, "superseded", &st))
         return false;

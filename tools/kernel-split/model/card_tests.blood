@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace ks
+
+test "card, all rules" { card("card, all rules", .{}, false) }
+test "card, two faults" { card("card, two faults", .{ most: 2u8 }, false) }
+test "card, nothing fails" { card("card, nothing fails", .{ most: 0u8 }, false) }
+test "card, brings nothing right" { card("card, brings nothing right", .{ broken: true }, false) }
+// Without this rule a core may wait for a block that the setup keeps away from it. Such a start ends, before anything is mounted.
+test "card, does not ask the cores" { card("card, does not ask the cores", .{ asks_cores: false }, false) }
+// As at 902a70d9d: the read has ended, its last block is damaged and not checked yet.
+test "card, taken before all is checked" { card("card, taken before all is checked", .{ all_checked: false }, true) }
+// The gap that docs/KERNEL_SPLIT.md names.
+test "card, an interrupt beside the stop" { card("card, an interrupt beside the stop", .{ gap: true }, true) }
+// One rule less each.
+test "card, read while it is set up" { card("card, read while it is set up", .{ asks_ready: false }, true) }
+test "card, read beside the stop" { card("card, read beside the stop", .{ asks_stop: false }, true) }
+test "card, read beside a request" { card("card, read beside a request", .{ ends_first: false }, true) }
+test "card, the driver isn't told" { card("card, the driver isn't told", .{ says: false }, true) }
+test "card, waits for the driver's thread" { card("card, waits for the driver's thread", .{ stops_too: false }, true) }
+test "card, written over" { card("card, written over", .{ write_waits: false }, true) }
+test "card, reset too early" { card("card, reset too early", .{ reset_waits: false }, true) }
+test "card, nobody sleeps" { card("card, nobody sleeps", .{ sleeps: false }, true) }

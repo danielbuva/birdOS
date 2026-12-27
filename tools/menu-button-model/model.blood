@@ -24,6 +24,10 @@ pub enum Request {
     LessContrast, MoreContrast, LessColor, MoreColor,
 }
 
+/// What RetroArch hears beside the request: draw the menu unseen, forget it, show it (docs/GAME_MENU.md, "Ready before the release").
+@derive(Eq, Copy)
+pub enum Word { None, Ready, No, Now }
+
 @derive(Copy)
 pub struct State {
     pub page: Page = .Browse,
@@ -31,6 +35,7 @@ pub struct State {
     pub down: u64 = 0,
     pub until: u64 = 0,
     pub request: Request = .None,
+    pub told: Word = .None,
     /// The trial file, the launcher list and the other games bird-scope can offer.
     pub trial: bool = false,
     pub kids: bool = false,
@@ -58,6 +63,11 @@ pub struct State {
     pub slot: u64 = 0,
     pub stop_at: u64 = 0,
 }
+
+fn in_game(s: State) -> bool { s.page == .Game || s.page == .Opening }
+
+/// RetroArch has a menu ready that nobody sees.
+fn ahead(s: State) -> bool { s.press == .Prepared && in_game(s) }
 
 fn offers(s: State) -> bool { s.trial && !s.kids && s.recent_shown && s.others > 0 }
 
@@ -93,6 +103,10 @@ fn down(s: State, now: u64) -> State {
                 t.press = .Used
             }
             t.until = 0
+            if s.retro && t.press == .Alone {
+                t.press = .Prepared
+                t.told = .Ready
+            }
         },
         .App | .Overlay | .Cards => {
             if s.kit_key_down || s.select_down || s.start_down { t.press = .Used }
@@ -110,6 +124,7 @@ fn release(s: State, now: u64) -> State {
         t.choosing = false
         if s.slot != 0 && now < s.stop_at { t.request = .Switch }
     }
+    if ahead(s) { t.told = if now - s.down > 500 { Word.No } else { Word.Now } }
     if s.press == .Used || s.press == .Up || now - s.down > 500 { return t }
     match s.page {
         .Browse | .Recent => { t.page = .Panel },
@@ -182,6 +197,7 @@ fn pair(s: State) -> State {
 pub fn step(s: State, k: Key, now: u64) -> State {
     let t = s
     t.request = .None
+    t.told = .None
     if k == .WriteWord && s.writing {
         t.writing = false
         t.word = true
@@ -209,10 +225,11 @@ pub fn step(s: State, k: Key, now: u64) -> State {
         if k == .Start { t.start_down = true }
         if s.press != .Up {
             t.press = .Used
+            if ahead(s) { t.told = .No }
             if k == .VolumeUp { t.request = .Brighter }
             else if k == .VolumeDown { t.request = .Dimmer }
             else if s.page == .Video { t.request = video_key(k) }
-            else if s.page == .Game || s.page == .Opening {
+            else if in_game(s) {
                 t.request = game_key(s, k)
                 if k == .Select && !s.start_down {
                     if !s.latched {
@@ -237,6 +254,6 @@ pub fn step(s: State, k: Key, now: u64) -> State {
             if k == .A { t.request = .Switch }
         }
     }
-    if s.page == .Game || s.page == .Opening { return pair(t) }
+    if in_game(s) { return pair(t) }
     t
 }

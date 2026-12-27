@@ -302,18 +302,6 @@ static void end_everything(void)
     }
 }
 
-/* Is the connection from this port still there? */
-static bool connected(const char *table, unsigned port)
-{
-    for (const char *line = strchr(table, '\n'); line; line = strchr(line, '\n')) {
-        unsigned local, remote, state;
-        if (sscanf(++line, " %*u: %*x:%x %*x:%x %x", &local, &remote, &state) == 3 &&
-            local == REMOTE_PORT && remote == port && state == 1)
-            return true;
-    }
-    return false;
-}
-
 static void say_clients(void)
 {
     char line[96];
@@ -322,25 +310,35 @@ static void say_clients(void)
     tell(line);
 }
 
+/* Drops the clients whose connection is no longer in the kernel's list. That
+ * list holds every program's connections, in no useful order, and can be long:
+ * so line by line, no further than the last client, and one counts as gone only
+ * when the whole list has been read without it. */
 static void forget_gone(void)
 {
-    static char table[65536];
-    int fd = open("/proc/net/tcp", O_RDONLY | O_CLOEXEC), kept = 0;
-    size_t size = 0;
-    ssize_t n;
-    while (fd >= 0 && size + 1 < sizeof(table) && (n = read(fd, table + size, sizeof(table) - 1 - size)) > 0)
-        size += (size_t)n;
-    if (fd < 0)
+    char line[256];
+    bool here[CLIENTS] = {false};
+    int missing = client_count, kept = 0;
+    FILE *table = fopen("/proc/net/tcp", "re");
+    if (!table)
         return;
-    close(fd);
-    table[size] = 0;
-    for (int i = 0; i < client_count; i++)
-        if (connected(table, clients[i].port))
-            clients[kept++] = clients[i];
-    if (kept != client_count) {
-        client_count = kept;
-        say_clients();
+    while (missing && fgets(line, sizeof(line), table)) {
+        unsigned local, remote, state;
+        if (sscanf(line, " %*u: %*x:%x %*x:%x %x", &local, &remote, &state) != 3 || local != REMOTE_PORT || state != 1)
+            continue;
+        for (int i = 0; i < client_count; i++)
+            if (!here[i] && clients[i].port == remote)
+                here[i] = true, missing--;
     }
+    bool whole = !ferror(table);
+    fclose(table);
+    if (!missing || !whole)
+        return;
+    for (int i = 0; i < client_count; i++)
+        if (here[i])
+            clients[kept++] = clients[i];
+    client_count = kept;
+    say_clients();
 }
 
 /* One line of sshd's own log. Only its start is trusted: a name that a
