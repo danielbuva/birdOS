@@ -564,7 +564,7 @@ From build 23 on. It compiles and was read by a second session, and has not run 
 [cpu-first-volts.patch](cpu-first-volts.patch): the loader hands over at 1416 MHz and Linux begins with `performance`, which asks for
 the same speed. Linux saw nothing to change, so the loader's voltage stayed until the first change of speed, and in a
 game that is chosen before `bird-ready` sets `ondemand` that change may never come. The speed driver now sets the voltage of its table once
-when it starts, on another core, so the menu doesn't wait for the power chip. On the emulated board, begun as the
+when it starts, from a queue beside the start, so the menu doesn't wait for the power chip. On the emulated board, begun as the
 loader leaves it (1416 MHz, 1.10 V), a program that runs first finds 1.10 V without the patch and 1.15 V with it. In no build
 yet, and it has not run on a handheld.
 
