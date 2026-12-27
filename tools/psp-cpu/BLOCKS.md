@@ -260,3 +260,63 @@ within each variant.
 |---|---|
 | `--wide` | `d85f7f902e6b8d4f2d456445f8d1b519ac8c7a7c1da2b3b6e2df941185e85a55` |
 | `--recompile` | `e44acfcd24cfdd1e97016f2e9c2a7b960b8984fb89383b1ac4d42c4ed57f3498` |
+
+## Calls from translated blocks into PPSSPP
+
+These tests include **fixed code**. A BL may run a register save,
+a reload or part of the dispatcher outside the generated block.
+Add block and fixed instructions once, keep the compiler separate.
+Other C++ work, including the actual system service, is outside that
+sum. CPU times cover the entire emulation thread. Shared-host load
+varies considerably. Use the instruction counts to check the changes
+and measure speed on the handheld.
+
+Build the control with `--probe --work --bytes --egl --layout --vertices`,
+then a second copy adding only the named switch. Run `run.py` on the
+software renderer with three timing passes, then `footprint.py
+--arguments` on each binary. Only `calls` changes between the 256,
+1,024 and recompile runs. Recompilation on picture 9 exercises stale
+links. Counts on 2–16 are sums. Each comparison checks all ten
+capture fields on every picture.
+
+### Pass the existing context pointer
+
+[`--context`](patches/context.patch) uses a register move to pass
+`MIPSState *` to system services, replacements, interpreter fallbacks
+and error helpers. The dispatcher already puts that instance's pointer
+in X27 before entering translated code. X27 is reserved by the backend
+and callee-saved under AAPCS64. The argument registers, dispatch
+decisions and save/restore sequence stay the same. This is local to
+the active CPU context, including a separate Media Engine dispatcher.
+
+| Input and build | Pictures | Blocks | Fixed | Blocks + fixed | Their memory ops | Compiler | Host emu CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 256 off | 1 | 238,708 | 91,097 | 329,805 | 88,275 | 12,405,625 | 189.08 / 197.17 (#1) |
+| 256 off | 2–16 | 3,584,236 | 1,106,915 | 4,691,151 | 1,281,012 | 76,387 | 4.27 / 12.08 (#13) |
+| 256 context | 1 | 235,191 | 91,097 | 326,288 | 88,275 | 12,404,518 | 120.40 / 169.70 (#1) |
+| 256 context | 2–16 | 3,531,492 | 1,106,915 | 4,638,407 | 1,281,012 | 76,397 | 2.38 / 9.05 (#2) |
+| 1,024 off | 1 | 241,574 | 137,945 | 379,519 | 95,967 | 47,983,782 | 630.72 / 731.37 (#1) |
+| 1,024 off | 2–16 | 3,638,748 | 1,106,809 | 4,745,557 | 1,281,166 | 76,465 | 5.77 / 13.05 (#2) |
+| 1,024 context | 1 | 238,057 | 137,945 | 376,002 | 95,967 | 47,983,885 | 392.92 / 561.39 (#1) |
+| 1,024 context | 2–16 | 3,586,004 | 1,106,809 | 4,692,813 | 1,281,166 | 76,445 | 3.55 / 13.01 (#2) |
+| recompile off | 1 | 243,657 | 137,909 | 381,566 | 98,021 | 47,979,714 | 676.25 / 719.70 (#1) |
+| recompile off | 2–16 | 3,669,981 | 1,110,141 | 4,780,122 | 1,312,685 | 2,419,126 | 11.47 / 101.68 (#9) |
+| recompile context | 1 | 240,140 | 137,909 | 378,049 | 98,021 | 47,977,587 | 554.50 / 576.07 (#1) |
+| recompile context | 2–16 | 3,617,236 | 1,110,141 | 4,727,377 | 1,312,685 | 2,418,939 | 10.97 / 92.76 (#9) |
+| vector off | 1 | 271,374 | 208,634 | 480,008 | 196,738 | 1,823,367 | 49.29 / 65.82 (#1) |
+| vector off | 2–16 | 4,285,999 | 3,289,881 | 7,575,880 | 3,116,433 | 203,193 | 7.84 / 15.50 (#12) |
+| vector context | 1 | 255,566 | 208,634 | 464,200 | 196,738 | 1,818,814 | 51.78 / 60.64 (#1) |
+| vector context | 2–16 | 4,034,555 | 3,289,881 | 7,324,436 | 3,116,433 | 202,374 | 7.98 / 18.95 (#2) |
+
+On both target counts, 3,517 / 52,744 argument moves from X27
+replaced that many ADR/P instructions **and** their address arithmetic.
+Calls stayed at 10,551 / 158,232. The wider run executed 84 fewer
+distinct bytes on 2–16, yet the regions covering 90% grew from
+3,399 to 3,411. Recompilation on picture 9 took 321,727 → 318,210
+block plus fixed instructions. The second count of the 256, 1,024,
+recompile and vector runs agreed exactly in each build.
+
+The vector loop lost 251,444 instructions on 2–16 and its worst host
+CPU sample **increased** from 15.50 to 18.95 ms. This loop visits
+only 11 regions for 90% of its work. Extrapolating its reduction to
+the handheld scenes would overstate the evidence.
