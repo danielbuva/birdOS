@@ -56,8 +56,9 @@ should all fail, 1 to 4 of 100 matched, nearly always the same series.
 ## Pictures on the card come first
 
 A person's own picture always wins and needs no network: `NAME.png`, `NAME-image.png`, `NAME-boxart.png` or
-`NAME-thumb.png` in `images`, `media/images`, `media/box2dfront`, `media/covers`, `boxart`, `downloaded_images` or
-`imgs` of a system's folder. So a card scraped elsewhere just works. PICO-8 cartridges are their own
+`NAME-thumb.png` in `images`, `media/images`, `media/box2dfront`, `media/covers`, `boxart`, `downloaded_images`, `.media` or
+`imgs` of a system's folder. The [second card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system)'s
+pictures are for the games on that card. So a card scraped elsewhere just works. PICO-8 cartridges are their own
 picture, and ports bring one through `gameinfo.xml`. Favorites and recent games are fetched before the rest.
 The scraper looks up each full path in the menu's catalog, even when you choose just one system. Games with the
 same name on other systems keep their places.

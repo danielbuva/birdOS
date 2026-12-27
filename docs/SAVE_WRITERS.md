@@ -35,6 +35,7 @@ The lock is `/run/bird/save-adopt.lock`. "A save on its way" is `/run/bird/unsav
 | --- | --- | --- |
 | `favorites.txt`, `collections/*.txt` | the menu | beside. A new name for a collection is taken only when it is free |
 | the same, after a game was renamed on a computer | [bird-library-index.py](../bird-library-index.py) | beside, and only while the list is still the one it read |
+| the same, from [another system's card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system) | [other_lists.py](../kernel/rocknix/provision/other_lists.py) adds lines | as above |
 | `recent.txt` | the menu adds a line, and tidies the list beside | [log](RECENT_GAMES.md#the-log) |
 | `play-log` | the supervisor adds a line, `bird-playtime` takes out what it has counted | [PLAYTIME](PLAYTIME.md) |
 | `playtime-totals` | `bird-playtime` | beside. A file that can't be opened stops it |

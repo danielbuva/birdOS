@@ -22,6 +22,7 @@ configuration parser is involved.
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is a [log of launches](RECENT_GAMES.md#the-log), newest last, with blank lines. Match the full path. Preserve unavailable paths when editing. |
 | Bird/state/collections/NAME.txt | A collection, in the form of favorites.txt. Written by the menu and the [converter](CONVERTER.md). Preserve it. |
 | Bird/state/other-saves.json | Which saves were [taken from another system's card](SECOND_CARD.md#saves-from-another-system). Without it, one deleted here on purpose could come back. |
+| Bird/state/other-lists.json | Which games were added to which list from [another system's card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system). Without it, one taken out of a list could come back. |
 | Bird/state/perf-look | Which games show the [performance display](PERFORMANCE_DISPLAY.md), one `<size> <scope>` line each. Absent means off. |
 | Bird/state/last-time, Bird/state/keep-song | `on` turns on [Last time](LAST_TIME.md) and [Keep this song](KEEP_SONG.md). Absent means off. A film lies beside its state as `.auto.film` and may always be deleted. |
 | Bird/notes/FOLDER/GAME.txt | A person's [notes](../apps/notes/README.md) for a game, one a line. User data: preserve it. |
@@ -408,8 +409,9 @@ copied only when all of these hold:
   listed for review. Nothing is ever converted.
 - No different file is already there, in that folder, under another build
   of the core, or at the legacy `Saves/<title>/` path. A file of only 00 or FF,
-  left by a game that was opened and never saved, doesn't count. Two old cards with
-  different saves for one game are both listed as conflicts.
+  left by a game that was opened and never saved, doesn't count. Of two
+  different saves for one game, the one of our own emulator is taken and the other
+  listed as a conflict. If that doesn't decide it, both are listed.
 
 An identical destination counts as done, so running it again resumes an
 interrupted import. Each copy is staged beside the title as

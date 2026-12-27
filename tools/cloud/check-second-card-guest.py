@@ -43,6 +43,8 @@ TREES = {
           "ROMS/Ports/Run.sh": "no", "MUOS/save/file/x.srm": "theirs",
           "ROMS/gb/Tetris é.gb": "t", "MUOS/save/file/Gambatte/Tetris é.srm": "old" * 2730 + "ok",
           "ROMS/gb/Red.gb": "r", "MUOS/save/file/Gambatte/Red.srm": "x" * 32768,
+          "MUOS/info/collection/Best é/Red.cfg": "/mnt/union/ROMS/gb/Red.gb\ngb\nRed\n",
+          "MUOS/info/favourite/Zelda.cfg": "/mnt/mmc/ROMS/SFC/Zelda.sfc\nsfc\nZelda\n", "MUOS/info/catalogue/GB x/box/Red.png": "p",
           "ROMS/nds/Mario.nds": "ds", "MUOS/save/drastic-legacy/backup/Mario.dsv": "stars" * 1000 + "|-DESMUME SAVE-|"},
     "b": {"Game Boy (GB)/Tetris.gb": "tetris", "Super Nintendo (SFC)/Zelda.sfc": "another zelda", "Loose.gba": "loose"},
     "c": {"roms/snes/Ext.sfc": "ext"},
@@ -191,6 +193,12 @@ grep -q "saves-copied MUOS" /run/bird/menu-notice || fail "nobody was told"
 rm /run/bird/menu-notice "$T/$X.gb/$X.srm"
 quiet
 echo "ok saves of muOS"
+B=$(printf 'Best \303\251')
+[ "$(cat $D/Bird/state/favorites.txt)" = /storage/roms/SNES/.sd2/sfc/Zelda.sfc ] || fail "favorites of muOS: $(cat $D/Bird/library/other-lists.txt)"
+[ "$(cat "$D/Bird/state/collections/$B.txt")" = /storage/roms/GB/.sd2/gb/Red.gb ] || fail "a collection of muOS"
+[ -f "/run/bird/second/card1/MUOS/info/catalogue/GB x/box/Red.png" ] && grep -q "^GB.*/card1/MUOS/info/catalogue/GB x/box$" $D/Bird/library/card-art || fail "box art of muOS"
+rm "$D/Bird/state/collections/$B.txt"; : >$D/Bird/state/favorites.txt
+echo "ok lists of muOS"
 for f in "SNES/.sd2/sfc/Shelf/Mario.sfc" "GB/.sd2/gb/Pokémon é.gb" "PS/.sd2/psx/Disc.cue"; do has "$f" || fail "no $f"; done
 has "Run.sh" && fail "a port of the second card"
 has "sd2/sfc/Same" && fail "the same game twice"
@@ -267,6 +275,7 @@ until_ "again" 'has "SNES/.sd2/sfc/Zelda.sfc"'
 quiet
 [ ! -e "$T/$X.gb/$X.srm" ] || fail "a save deleted here came back"
 [ ! -e /run/bird/menu-notice ] || fail "told twice"
+[ ! -s $D/Bird/state/favorites.txt ] && [ ! -e "$D/Bird/state/collections/$B.txt" ] || fail "rows taken out came back"
 umount -l /storage/roms/*/.sd2 /run/bird/second/card*; rm /run/bird/second-card.json; rm -f /tmp/said
 cp /request /tmp/request; bird-scope run /tmp/request >/dev/null 2>&1
 [ -e /storage/roms/SNES/.sd2/sfc/Zelda.sfc ] && [ ! -e /tmp/said ] || fail "a launch does not attach the card"
@@ -412,7 +421,7 @@ def build(work, system):
     for name in ("bird-library-index.py", "generate-launcher-catalog.py", "kernel/rocknix/stock-root/run-content.sh"):
         shutil.copy(ROOT/name, root/"flash/bird")
     (root/"usr/lib/bird-saves").mkdir()
-    for name in ("other_saves.py", "import_os_saves.py", "relocate.py"):
+    for name in ("other_saves.py", "other_lists.py", "import_os_saves.py", "relocate.py"):
         shutil.copy(ROOT/"kernel/rocknix/provision"/name, root/"usr/lib/bird-saves")
     (root/"flash/bird/bird-second-card.py").write_text(swap_address((ROOT/"bird-second-card.py").read_text()))
     for path in (ROOT/"tools/apps/sync").glob("*.py"):

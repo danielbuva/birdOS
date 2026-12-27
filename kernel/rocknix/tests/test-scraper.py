@@ -930,6 +930,28 @@ class Scraper(unittest.TestCase):
             self.assertEqual(self.picture("MD", ".as/megadrive/" + name), (64, 64, colour, "O"), name)
         self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
 
+    def test_art_of_a_second_card(self):
+        # Each game takes the picture of its own card, also one muOS kept apart (docs/SECOND_CARD.md).
+        self.games({"SNES": {"Mario.sfc": b"1", ".sd2/sfc/Mario.sfc": b"2", ".sd2/sfc/Only.sfc": b"3",
+                             ".sd2/sfc/Zelda.sfc": b"4", ".sd2/sfc/Shared.sfc": b"5"}})
+        for name, colour in (("images/Mario.png", (255, 0, 0)), ("images/Shared.png", (255, 0, 0)),
+                             (".sd2/sfc/images/Mario-image.png", (0, 255, 0)), (".sd2/sfc/.media/Only.png", (0, 0, 255))):
+            path = self.roms / "SNES" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(png(64, 64, colour))
+        box = self.roms.parent / "catalogue/Nintendo SNES-SFC/box"
+        box.mkdir(parents=True)
+        (box / "Zelda.png").write_bytes(png(64, 64, (0, 255, 0)))
+        (box / "Mario.png").write_bytes(png(64, 64, (0, 0, 255)))       # the one beside the game wins
+        library = self.state.parent / "library"
+        library.mkdir(exist_ok=True)
+        (library / "card-art").write_text(f"SNES\t{box}\nGB\t{box}\nSNES\t/run/bird/second/card7/gone\n")
+        self.assertEqual(self.run_once()["with"], "5")
+        for name, colour in (("Mario.sfc", (255, 0, 0)), (".sd2/sfc/Mario.sfc", (0, 255, 0)), (".sd2/sfc/Only.sfc", (0, 0, 255)),
+                             (".sd2/sfc/Zelda.sfc", (0, 255, 0)), (".sd2/sfc/Shared.sfc", (255, 0, 0))):
+            self.assertEqual(self.picture("SNES", name), (64, 64, colour, "O"), name)
+        self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+
     # ---- what goes wrong ----
 
     def test_bad_answers(self):
