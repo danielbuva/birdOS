@@ -2,7 +2,7 @@ f0ad0439832a9896  tools/system/bird-standby.c:hdmi
 ba5556852ede9efe  tools/system/bird-standby.c:hear
 a06592951d62fe69  tools/system/bird-standby.c:waking
 d5e4c7acd5300e5d  tools/system/bird-standby.c:held
-3f0cac0606bb1255  tools/system/bird-standby.c:play_on
+0c149ae87ed9d799  tools/system/bird-standby.c:play_on
 cb1d5b1bb3305bdb  tools/system/bird-standby.c:stay_awake
 ed7083b23e29f510  tools/system/bird-standby.c:stay_on
 232d41815d4bee9b  tools/system/bird-standby.c:protected
