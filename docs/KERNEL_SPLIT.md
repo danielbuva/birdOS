@@ -151,6 +151,7 @@ can end where the late code begins to arrive, not at the first mount.
 | What runs before late code arrives | 1,005,211 | |
 | **The same, and the late functions' texts and tables late too** | **891,111** | **2,998,920** and the archive |
 
+- **Not true yet, by count the same day:** the front still holds zeros where the late code goes, 6.9 MB, and bird-boot's Brotli makes those byte by byte, 72 ms of one core (E). They have to leave the Image first.
 - **About 25 ms less to read before Linux** (E). The last late byte comes about 6 ms later, because the blocks pack worse than the front does.
 - **The late code comes in the order of a start.** [before-mount.txt](../tools/kernel-split/before-mount.txt) is sorted by first use, and one line in it says where the late code is there in time. A function that is only
   called through a pointer stands beside whoever takes its address. What a start needs before the first mount ends at `bird_soon_end`.
