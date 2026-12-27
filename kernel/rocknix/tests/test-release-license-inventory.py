@@ -20,9 +20,9 @@ def records(lock):
 
 expected = {}
 for lock in (RECIPE/"sources", RECIPE/"armhf.sources", RECIPE/"boot.sources",
-             RECIPE/"providers.sources", RECIPE/"reader.sources", RECIPE/"ports.sha256"):
+             RECIPE/"providers.sources", RECIPE/"reader.sources", RECIPE/"dsperate.sources", RECIPE/"ports.sha256"):
     prefix = {"boot.sources": "boot/", "providers.sources": "providers/",
-              "reader.sources": "providers/", "ports.sha256": "ports/"}.get(lock.name, "")
+              "reader.sources": "providers/", "dsperate.sources": "providers/", "ports.sha256": "ports/"}.get(lock.name, "")
     for sha, filename, *_ in records(lock):
         expected[prefix+filename] = sha
 for sha, owner, _, slot, *_ in records(RECIPE/"cores.lock"):
@@ -64,7 +64,7 @@ assert set(psp) == {key for key in expected if key.startswith("providers/ppsspp-
 ppsspp = psp["providers/ppsspp-2.0.2.tar.xz"]
 assert ppsspp["restriction"] == "unknown"  # the terms of aemu_postoffice's client code
 additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
-assert len(additional) == 28
+assert len(additional) == 29
 assert additional["providers/box64.tgz"]["restriction"] == "unknown"
 assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
@@ -135,14 +135,19 @@ assert rows["core/tic80-blip-buf.tgz"]["license"].startswith("LGPL-2.1-or-later"
 assert rows["core/tic80-blip-buf.tgz"]["restriction"] == "redistribution-limited"
 assert any("lpeg.html" in item for item in rows["core/tic80-lpeg.tgz"]["evidence"])
 assert rows["core/mgba.tgz"]["license"].startswith("MPL-2.0")
-assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 2
+assert len(rows["core/pcsx_rearmed.tgz"]["patches"]) == 6
 assert rows["core/nestopia.tgz"]["license"].startswith("GPL-2.0-or-later")
 for arcade in ("core/fbneo.tgz", "core/mame2003_plus.tgz"):
     assert rows[arcade]["restriction"] == "non-commercial"
 assert rows["core/fbneo.tgz"]["patches"] == [
     "tools/system/cores.sh: drop -static-libstdc++ from src/burner/libretro/Makefile",
     "tools/system/fbneo-names.py: add a number for each name to src/dep/generated/driverlist.h",
-    "tools/system/fbneo-start.patch"]
+    "tools/system/fbneo-cv1k.patch",
+    "tools/system/fbneo-pan.patch",
+    "tools/system/fbneo-sh2.patch",
+    "tools/system/fbneo-start.patch",
+    "tools/system/fbneo-vram.patch",
+    "tools/system/fbneo-z80.patch"]
 assert rows["core/mame2003_plus.tgz"]["patches"] == ["tools/system/mame-start.patch"]
 assert rows["core/handy.tgz"]["restriction"] == "unknown"
 assert rows["core/beetle_ngp.tgz"]["patches"] == ["tools/system/ngp-flash.patch", "tools/system/ngp-lineage.patch"]

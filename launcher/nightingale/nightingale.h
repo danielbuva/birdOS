@@ -283,7 +283,7 @@ static const struct ng_font ng_note = {ng_note_glyphs, ng_note_bits, NG_NOTE_MID
  * only its own letters know. */
 static int ng_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -309,6 +309,7 @@ static const struct ng_glyph *ng_next_glyph(const struct ng_font *font, const ch
 static int ng_width(const struct ng_font *font, const char *text) {
     int width = 0;
     if (ng_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ng_next_glyph(font, &text)->advance;
     return width;
 }
@@ -326,6 +327,7 @@ static int ng_text(const struct ng_font *font, int x, int y, const char *text,
         draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone, fits);
         return x + ng_width(font, text);
     }
+    text = look_said(text);
     int cut = ng_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -360,6 +362,7 @@ static void ng_wrapped(const struct ng_font *font, int x, int y, const char *tex
         ng_centred(font, x, y, text, tone, 256U, limit);
         return;
     }
+    text = look_said(text);
     for (; text[at] && at + 1U < sizeof(first); at++) {
         first[at] = text[at];
         if (text[at] != ' ') continue;
@@ -386,11 +389,17 @@ static const char *ng_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ng_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -662,6 +671,8 @@ static void ng_moon_draw(int cx, int cy, const u8 *face, int size, long angle) {
 }
 
 /* The clock at x and the battery ending at end. */
+BAR_PUT(nightingale_mark_put, ng_blend(x, y, 1, 1, colour, share))
+
 static void ng_status(int x, int end, int y) {
     char text[16];
     u32 length;
@@ -673,20 +684,29 @@ static void ng_status(int x, int end, int y) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)ng_text(&ng_small_font, x, y, text, NG_MUTED, 256U, 90);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 tone = charging_state == 1 ? 0x9fe0b0U : battery_percent <= 15 ? 0xf0a090U : NG_MUTED;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    ng_right(&ng_small_font, end - 30, y, text, tone, 256U);
-    int left = end - 24;
-    ng_blend(left, y - 6, 22, 1, tone, 256U);
-    ng_blend(left, y + 5, 22, 1, tone, 256U);
-    ng_blend(left, y - 5, 1, 10, tone, 256U);
-    ng_blend(left + 21, y - 5, 1, 10, tone, 256U);
-    ng_blend(left + 22, y - 3, 2, 6, tone, 256U);
-    ng_blend(left + 2, y - 3, (battery_percent * 18 + 99) / 100, 6, tone, 256U);
+    if (bar_clock()) (void)ng_text(&ng_small_font, x, y, text, NG_MUTED, 256U, 90);
+    int right = end;
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        u32 tone = charging_state == 1 ? 0x9fe0b0U : battery_percent <= 15 ? 0xf0a090U : NG_MUTED;
+        if (bar_battery_icon()) {
+            int left = right - 24;
+            ng_blend(left, y - 6, 22, 1, tone, 256U);
+            ng_blend(left, y + 5, 22, 1, tone, 256U);
+            ng_blend(left, y - 5, 1, 10, tone, 256U);
+            ng_blend(left + 21, y - 5, 1, 10, tone, 256U);
+            ng_blend(left + 22, y - 3, 2, 6, tone, 256U);
+            ng_blend(left + 2, y - 3, (battery_percent * 18 + 99) / 100, 6, tone, 256U);
+            right -= 30;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            ng_right(&ng_small_font, right, y, text, tone, 256U);
+            right -= ng_width(&ng_small_font, text) + 8;
+        }
+    }
+    (void)draw_bar_smooth(nightingale_mark_put, right, y - 9, NG_MUTED, BAR_REGULAR);
 }
 
 /* ---- constellations ---- */
@@ -827,14 +847,16 @@ static u32 ng_root_figure(void) {
 
 static int ng_at_home(void) { return view == VIEW_MENU && !menu_page; }
 
+static void ng_key_dot(int x, int y, int w, int h, u32 tone) { ng_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in a small gold circle, its word after it. */
 static int ng_hint(int x, int y, const char *button, const char *word, u32 alpha) {
     char title[48];
     const char *name = ng_case(word, title, sizeof(title), 1);
     int width = 26 + ng_width(&ng_small_font, name);
     if (alpha) {
-        ng_ring(x + 9, y, 10, NG_GOLD, 200U);
-        ng_centred(&ng_small_font, x + 9, y, button, NG_BRIGHT, alpha, 18);
+        ng_ring(x + 9, y, 10, bird_key_fill(button, NG_GOLD), 200U);
+        ng_centred(&ng_small_font, x + 9, y, bird_key_mark(button), NG_BRIGHT, alpha, 18);
+        bird_key_over(button, x + 9, y, 18, NG_BRIGHT, ng_key_dot);
         (void)ng_text(&ng_small_font, x + 25, y, name, NG_IVORY, alpha * 3U / 4U, width);
     }
     return width;
@@ -1161,7 +1183,7 @@ static void ng_choice(void) {
     char note[128];
     const char *said = ng_said(note, sizeof(note));
     ng_head(690);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ng_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

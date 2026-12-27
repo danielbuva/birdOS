@@ -6,6 +6,7 @@ import pathlib
 import shutil
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -131,13 +132,14 @@ class Photos(unittest.TestCase):
     def tearDown(self):
         if self.app and self.app.process.poll() is None:
             self.app.process.kill()
-            self.app.process.wait()
+            process_wait(self.app.process, "killed photo fixture exit")
         shutil.rmtree(self.media)
 
-    def open(self, *words):
+    def open(self, *words, app=WORK, **options):
         self.app = App([str(WORK / "bin/photos"), *words],
-                       env={"BIRD_MEDIA": str(self.media), "BIRD_APP": str(WORK), "HOME": str(self.media),
-                            "BIRD_START_PICTURE": str(self.media / "start.rgb")})
+                       env={"BIRD_MEDIA": str(self.media), "BIRD_ROMS": str(self.media),
+                            "BIRD_APP": str(app), "HOME": str(self.media),
+                            "BIRD_START_PICTURE": str(self.media / "start.rgb")}, **options)
 
     def pixel(self, x, y):
         at = (y * 720 + x) * 4
@@ -159,6 +161,14 @@ class Photos(unittest.TestCase):
 
     def workers(self):
         return subprocess.run(["pgrep", "-P", str(self.app.process.pid)], capture_output=True, text=True).stdout.split()
+
+    def picture_maps(self, expected):
+        maps = pathlib.Path(f"/proc/{self.app.process.pid}/maps")
+        end = time.monotonic() + 3
+        while (seen := maps.read_text().count("/memfd:photos ")) != expected:
+            if time.monotonic() > end:
+                self.fail(f"{seen} picture mappings, expected {expected}")
+            time.sleep(0.02)
 
     def look(self, upper_left, upper_right, lower_left, lower_right, x=(180, 540), y=(100, 380)):
         for at, color in (((x[0], y[0]), upper_left), ((x[1], y[0]), upper_right),
@@ -223,6 +233,38 @@ class Photos(unittest.TestCase):
         self.app.press("right", settle=0.03)
         self.until(360, 200, GREEN, 0.05)
         self.leave()
+
+    def test_decoder_deadline(self):
+        # Check the alarm after exec and deliver it without waiting a minute.
+        (self.media / "bin").mkdir()
+        source = self.media / "deadline.c"
+        source.write_text(r"""
+#include <signal.h>
+#include <unistd.h>
+int main(void)
+{
+    if (alarm(0) && write(1, "armed", 5) == 5)
+        raise(SIGALRM);
+    pause();
+}
+""")
+        cc("-o", self.media / "bin/photos-heic", source)
+        (self.folder / "a.heic").write_bytes(b"\0\0\0\x18ftypheic")
+        (self.folder / "b.jpg").touch()
+        png(self.folder / "c.png", 300, 200, bytes(BLUE) * 300 * 200)
+        with tempfile.TemporaryFile() as marker:
+            self.open(str(self.folder / "a.heic"), app=self.media, stdout=marker)
+            end = time.monotonic() + 5
+            band = slice(195 * 2880, 230 * 2880)
+            while not marker.tell() or self.workers() or not any(self.app.pixels()[band]):
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.02)
+            failed = self.app.pixels()[band]
+            self.app.press("right")
+            self.assertEqual(self.app.pixels()[band], failed)  # same message as a damaged file
+            self.app.press("right")
+            self.until(360, 200, BLUE)
+            self.leave(1)
 
     def test_damaged_files_end_nothing(self):
         jpeg(self.folder / "1.jpg", 1600, 1200)
@@ -316,9 +358,16 @@ class Photos(unittest.TestCase):
             jpeg(self.folder / name / "2.jpg", 800, 600, bytes(GREEN) * 800 * 600)
         self.open()
         time.sleep(0.3)
+        self.picture_maps(0)                     # only the album names
         self.app.press("down")                  # Beach, then Zoo
         self.app.press("a")
         self.until(120, 120, RED)
+        self.picture_maps(8)                     # thumbnails, five pictures and two zoom levels
+        self.app.press("b")
+        self.picture_maps(0)
+        self.app.press("up")
+        self.app.press("a")
+        self.until(120, 120, BLUE)
         self.leave()
         self.open(str(self.folder / "Beach/2.jpg"))
         self.until(360, 200, GREEN)
@@ -329,6 +378,38 @@ class Photos(unittest.TestCase):
     def test_nothing_there(self):
         self.open()
         time.sleep(0.3)
+        self.leave(1)
+
+    def error_screen(self):
+        end = time.monotonic() + 3
+        while not any(self.app.pixels()[-4:]):
+            self.assertIsNone(self.app.process.poll())
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.02)
+        screen = self.app.pixels()
+        self.assertGreater(len(set(screen)), 4)   # an error has more colors than a plain background
+        return screen
+
+    def test_missing_picture_does_not_open_a_neighbor(self):
+        def error(path):
+            self.open(str(path))
+            screen = self.error_screen()
+            self.leave(1)
+            return screen
+
+        missing = error(self.folder / "gone" / "one.png")
+        self.assertEqual(error(self.folder / "one.png"), missing)
+        png(self.folder / "other.png", 200, 200, bytes(RED) * 40000)
+        self.assertEqual(error(self.folder / "one.png"), missing)
+
+    def test_unreadable_album_does_not_hide_the_others(self):
+        # The screenshots path is not a directory. Show one error, then the good album.
+        (self.media / "screenshots").touch()
+        png(self.folder / "one.png", 200, 200, bytes(BLUE) * 40000)
+        self.open()
+        self.error_screen()
+        self.app.press("a")
+        self.until(120, 120, BLUE)
         self.leave(1)
 
     @unittest.skipUnless(HEIC, "libheif and heif-enc are not here")

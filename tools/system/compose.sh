@@ -14,23 +14,29 @@ case $1 in
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=ff5f22b80043c9a188c4aa16b4f212d87df4abe7abc9f7303210ecddbb750555
+lock=2fc21b84aa2c66e66d4b8e799a41388e8ca4d417c88212423175bf12f870909a
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
     lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,pipewire-no-bus.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
-    fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+    fingerprint+=$(sha256sum /recipe/sdl2-{gamepad,pipewire}.patch)
 fi
 # The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
 # On, the base needs a fresh volume. Off, nothing here changes.
 libc_copy_ahead=0
 if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
+fi
+# A busy game no longer breaks its own sound (docs/SCHEDULING.md#sound-under-load), for both sides. On, the
+# bases need fresh volumes. bird-audio.c does the server's half whatever this says.
+pulse_thread=1
+if [[ $pulse_thread = 1 ]]; then
+    fingerprint+=$(sha256sum /recipe/pulse-thread.patch)
 fi
 # FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
 # kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
@@ -40,10 +46,34 @@ if [[ $video_decoder = 1 && $1 != *armhf ]]; then
 fi
 # Mesa built from counts of real drawing (docs/MESA_COUNTED.md), for the 64-bit side only, with the
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
-mesa_counted=0
+mesa_counted=1
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
-    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,counted.mk,counts.tar.xz})
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz,counts-check.sh})
 fi
+# Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
+# a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.
+mesa_repairs=1
+if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
+fi
+# Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for the 64-bit side only.
+# On, the base needs a fresh volume. Off, nothing here changes.
+mesa_few=1
+if [[ $mesa_few = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
+fi
+# The driver can read programs that were compiled with the build (docs/MESA_FIRST.md). Nobody names it such a
+# file yet. On, the base needs a fresh volume. Off, nothing here changes.
+mesa_ready=1
+if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
+fi
+# Only sets of the four switches whose very driver has passed the picture tests on a handheld or is today's. The
+# counts were taken with all four in the source, so without one of them they no longer fit.
+case $mesa_repairs$mesa_few$mesa_counted$mesa_ready in
+    0000|1000|1111) ;;
+    *) echo "This set of graphics driver switches was never tested together" >&2; exit 1 ;;
+esac
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -68,18 +98,35 @@ if [[ ! -f prepared ]]; then
     if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
         cp /recipe/mesa-upload.patch fresh/package/mesa3d/0103-bird-upload.patch
         cp /recipe/mesa-half.patch fresh/package/mesa3d/0104-bird-half.patch
+        cp /recipe/mesa-index.patch fresh/package/mesa3d/0105-bird-index.patch
         # The compiler puts much-used functions into sections of their own name after ".text.hot".
         sed -i 's/ " .text." $1 ".\*)\\n"/ " .text." $1 ".* .text.hot." $1 " .text.hot." $1 ".*)\\n"/' fresh/package/mesa3d/0101-bird-order.patch
         grep -qF '.text.hot." $1 ".*)' fresh/package/mesa3d/0101-bird-order.patch
         sed -i '/^$(eval $(meson-package))$/d' fresh/package/mesa3d/mesa3d.mk
         cat /recipe/mesa-counted.mk >>fresh/package/mesa3d/mesa3d.mk
     fi
+    if [[ $mesa_repairs = 1 && $1 != *armhf ]]; then
+        for file in /recipe/mesa-repairs/*.patch; do
+            cp "$file" "fresh/package/mesa3d/011${file##*/}"
+        done
+    fi
+    if [[ $mesa_few = 1 && $1 != *armhf ]]; then
+        cp /recipe/mesa-few-builtins.patch fresh/package/mesa3d/0120-bird-few-builtins.patch
+        cp /recipe/mesa-few-configs.patch fresh/package/mesa3d/0121-bird-few-configs.patch
+        cp /recipe/mesa-few-steps.patch fresh/package/mesa3d/0122-bird-few-steps.patch
+    fi
+    if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
+        cp /recipe/mesa-ready.patch fresh/package/mesa3d/0125-bird-ready.patch
+    fi
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
-    cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
+    cp /recipe/pipewire-no-bus.patch fresh/package/pipewire/0004-bird-no-bus.patch
+    if [[ $pulse_thread = 1 ]]; then
+        cp /recipe/pulse-thread.patch fresh/package/pulseaudio/0002-bird-thread.patch
+    fi
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
@@ -95,6 +142,14 @@ if [[ ! -f prepared ]]; then
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
     else
         cp /recipe/sdl2-gamepad.patch fresh/package/sdl2/0001-wait-gamepad.patch
+        # A second way to the sound process, without Pulse between, for a program whose SDL_AUDIODRIVER names it (bird-run.h).
+        # Everything else goes on through Pulse, SDL's first choice. PipeWire is built first now, so it does without the
+        # example program that wanted SDL2.
+        cp /recipe/sdl2-pipewire.patch fresh/package/sdl2/0004-bird-pipewire.patch
+        sed -i 's/^$(eval $(autotools-package))$/SDL2_CONF_OPTS += --enable-pipewire\nSDL2_DEPENDENCIES += pipewire\n\n&/' fresh/package/sdl2/sdl2.mk
+        sed -i 's/^ifeq ($(BR2_PACKAGE_SDL2),y)$/ifeq (,y)/' fresh/package/pipewire/pipewire.mk
+        [[ $(grep -cx 'SDL2_DEPENDENCIES += pipewire' fresh/package/sdl2/sdl2.mk) = 1 ]]
+        [[ $(grep -cx 'ifeq (,y)' fresh/package/pipewire/pipewire.mk) = 1 ]]
     fi
     make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
     echo "$fingerprint" >prepared
@@ -103,6 +158,27 @@ fi
 bash /recipe/check-config.sh "$config" root/.config
 cd root
 make -s show-info >packages.json
+# Two of these sources exist only as archives a GitLab server packs when asked, and Buildroot's
+# mirror has neither. The packing is the server's choice: in December 2026 PipeWire's came as gzip
+# under its .tar.bz2 name, and no longer matched its recorded hash. The tar inside is what we
+# check. Then pack it as the recorded hash expects; Buildroot still checks that file.
+repacked() { # tar-sha256 packer dl-directory file url
+    local tar=$1 pack=$2 out=$BR2_DL_DIR/$3/$4 url=$5 unpack=bzip2
+    if [[ -e $out ]] || ! grep -qF "\"$4\"" packages.json; then return 0; fi
+    mkdir -p "${out%/*}"
+    curl --proto '=https' -fsSL --retry 3 "$url" -o "$out.served"
+    if gzip -t "$out.served" 2>/dev/null; then unpack=gzip; fi
+    "$unpack" -dc "$out.served" >"$out.tar"
+    echo "$tar  $out.tar" | sha256sum -c --quiet - || { echo "Other contents than recorded: $url" >&2; exit 1; }
+    $pack -c <"$out.tar" >"$out.part"
+    mv "$out.part" "$out"
+    rm "$out.served" "$out.tar"
+}
+gitlab=https://gitlab.freedesktop.org
+repacked 6daaa5d26ffdaebcfb22f9434bd5df522dd608c54ce9011198c1615f9bd6bad0 'bzip2 -9' \
+    pipewire pipewire-1.6.12.tar.bz2 $gitlab/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.bz2
+repacked 4932f780b7de725d7deec7352bec67d8cc7243ce49f3262c3d46a362529d07b6 'gzip -9n' \
+    wlroots wlroots-0.19.3.tar.gz $gitlab/wlroots/wlroots/-/archive/0.19.3/wlroots-0.19.3.tar.gz
 make source
 # Require the exact selected archive set, including host tools and patches.
 python3 - <<'PY' >archives

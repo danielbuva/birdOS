@@ -14,7 +14,8 @@
 
 namespace SaveState {
 
-#define BIRD_POINT "bird-resume 1 "
+#define BIRD_POINT "bird-resume 2 "
+#define BIRD_POINT_1 "bird-resume 1 "   // until build 22, with whole seconds only
 static bool birdKeep;                   // the point on the card was refused
 static const char *const birdTrying = BIRD_SAVE_RUN "/psp-resume-trying";
 
@@ -28,35 +29,53 @@ static bool BirdWriter() {
     return writer && !strcmp(writer, "1");
 }
 
+// Every name in a folder. false: the card didn't give all of them. A folder that
+// isn't there has none.
+template <class Each> static bool BirdNames(const std::string &folder, Each each) {
+    DIR *dir = opendir(folder.c_str());
+    if (!dir)
+        return errno == ENOENT || errno == ENOTDIR;
+    bool ok = true;
+    for (errno = 0; dirent *e = readdir(dir); errno = 0)
+        ok = each(e->d_name) && ok;
+    ok = !errno && ok;
+    closedir(dir);
+    return ok;
+}
+
 // The disc and the names, sizes and dates of its save files. Reading them
 // whole would cost more at every start and say no more: whoever replaces a
-// save here writes a new file.
-static std::string BirdMark() {
+// save here writes a new file. The card keeps hundredths of a second. Empty when
+// they could not all be read: no point fits that.
+static std::string BirdMark(const char *kind = BIRD_POINT) {
     std::string disc = g_paramSFO.GetValueString("DISC_ID");
     std::vector<std::string> lines{ disc };
     const std::string top = (g_Config.memStickDirectory / "PSP/SAVEDATA").ToString();
-    DIR *dir = disc.size() == 9 ? opendir(top.c_str()) : nullptr;
-    while (dirent *e = dir ? readdir(dir) : nullptr) {
-        if (strncasecmp(e->d_name, disc.c_str(), 9))
-            continue;
-        const std::string folder = top + "/" + e->d_name;
-        DIR *files = opendir(folder.c_str());
-        while (dirent *f = files ? readdir(files) : nullptr) {
+    const bool dates = !strcmp(kind, BIRD_POINT);
+    bool ok = disc.size() != 9 || BirdNames(top, [&](const std::string &name) {
+        return strncasecmp(name.c_str(), disc.c_str(), 9) || BirdNames(top + "/" + name, [&](const std::string &file) {
             struct stat st;
-            if (*f->d_name != '.' && !stat((folder + "/" + f->d_name).c_str(), &st) && S_ISREG(st.st_mode))
-                lines.push_back(StringFromFormat("%s/%s %lld %lld", e->d_name, f->d_name,
-                    (long long)st.st_size, (long long)st.st_mtime));
-        }
-        if (files)
-            closedir(files);
-    }
-    if (dir)
-        closedir(dir);
+            if (file[0] == '.')
+                return true;
+            if (stat((top + "/" + name + "/" + file).c_str(), &st))
+                return errno == ENOENT;
+            if (S_ISREG(st.st_mode))
+                lines.push_back(StringFromFormat("%s/%s %lld %lld", name.c_str(), file.c_str(),
+                    (long long)st.st_size, (long long)st.st_mtime) +
+                    (dates ? StringFromFormat(".%02d", (int)(st.st_mtim.tv_nsec / 10000000)) : ""));
+            return true;
+        });
+    });
     std::sort(lines.begin() + 1, lines.end());
     std::string all;
     for (const auto &line : lines)
         all += line + "\n";
-    return BIRD_POINT + BirdSlotPrefix(all);
+    return ok ? kind + BirdSlotPrefix(all) : "";
+}
+
+static bool BirdFits(const std::string &title) {
+    const std::string mark = BirdMark(startsWith(title, BIRD_POINT_1) ? BIRD_POINT_1 : BIRD_POINT);
+    return !mark.empty() && mark == title;
 }
 
 // The newest copy still on its way to the card, or an empty path.
@@ -106,7 +125,7 @@ bool BirdResume() {
     char tried[4096];
     ssize_t n = BirdClaimRead(birdTrying, tried, sizeof(tried));
     const bool crashed = n > 0 && std::string(tried, n) == point.ToString();
-    if (crashed || CChunkFileReader::GetFileTitle(from, &title) != CChunkFileReader::ERROR_NONE || title != BirdMark()) {
+    if (crashed || CChunkFileReader::GetFileTitle(from, &title) != CChunkFileReader::ERROR_NONE || !BirdFits(title)) {
         NOTICE_LOG(Log::SaveState, "Bird: the resume point does not fit, starting normally");
         birdKeep = true;
         unlink(birdTrying);
@@ -134,16 +153,25 @@ void BirdLeave() {
     const std::string point = BirdPoint().ToString(), claim = bird_pending;
     SaveStart state;
     bird_psp_job job{ { 'B', 'I', 'R', 'D', 'P', 'S', 'P', '1' }, birdKeep, (uint32_t)g_Config.iSaveStateSlotCount, 0 };
-    bool ok = CChunkFileReader::BirdSave(claim + "/0.data", BirdMark(), PPSSPP_GIT_VERSION, state, &job.size) &&
+    // The job comes first and gets its name last. Then nothing that needs room follows
+    // the state, which takes most of it.
+    const std::string next = claim + "/.bird-save-job";
+    int fd = open(next.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    bool ok = fd >= 0 && write(fd, &job, sizeof(job)) == (ssize_t)sizeof(job) &&
+        CChunkFileReader::BirdSave(claim + "/0.data", BirdMark(), PPSSPP_GIT_VERSION, state, &job.size) &&
         bird_save_buffer((claim + "/0.path").c_str(), point.data(), point.size(), false) &&
         bird_claim_date((claim + "/0.path").c_str()) &&
-        bird_save_buffer((claim + "/job").c_str(), &job, sizeof(job), false);
+        pwrite(fd, &job, sizeof(job), 0) == (ssize_t)sizeof(job);
+    if (fd >= 0)
+        close(fd);
+    // As `failed` it waits in RAM: the next start reads it, and a power off writes it.
+    ok = ok && (!rename(next.c_str(), (claim + "/job").c_str()) || !rename(next.c_str(), (claim + "/failed").c_str()));
     if (ok) {
         bird_handed = true;
     } else {
-        // Nothing of the person's is in it, and it must not hold up switching off.
+        // Half a state is no use, and it must not hold up switching off.
         ERROR_LOG(Log::SaveState, "Bird: no resume point");
-        for (const char *name : { "/0.data", "/0.path", "/job" })
+        for (const char *name : { "/0.data", "/0.path", "/.bird-save-job" })
             unlink((claim + name).c_str());
     }
     bird_save_finish();

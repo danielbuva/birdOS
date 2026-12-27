@@ -1,0 +1,91 @@
+Linux 7.0.11. An SD card at the end of its life refuses writes, and today only the log says so. /sys/block/mmcblk0/write_errors
+counts the writes that failed after every retry, and poll() on it (POLLPRI) wakes at the next one, so bird-init can tell the
+person without looking again and again. A card that was pulled out does not count. Nothing changes for a write that works.
+docs/SD_CARD.md, "A card that refuses writes". SPDX-License-Identifier: GPL-2.0-only
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -145,6 +145,9 @@ struct mmc_blk_data {
+ 	/* debugfs files (only in main mmc_blk_data) */
+ 	struct dentry *status_dentry;
+ 	struct dentry *ext_csd_dentry;
++
++	atomic_t write_errors;
++	struct work_struct write_errors_work;
+ };
+ 
+ /* Device type for RPMB character devices */
+@@ -333,9 +336,39 @@ out:
+ 
+ static DEVICE_ATTR(force_ro, 0644, force_ro_show, force_ro_store);
+ 
++/* Writes that the card refused for good, since it was found. poll() waits for more. */
++static ssize_t write_errors_show(struct device *dev, struct device_attribute *attr,
++				 char *buf)
++{
++	struct mmc_blk_data *md = mmc_blk_get(dev_to_disk(dev));
++	int ret = sysfs_emit(buf, "%d\n", atomic_read(&md->write_errors));
++
++	mmc_blk_put(md);
++	return ret;
++}
++static DEVICE_ATTR_RO(write_errors);
++
++static void mmc_blk_tell_write_errors(struct work_struct *work)
++{
++	struct mmc_blk_data *md = container_of(work, struct mmc_blk_data, write_errors_work);
++
++	sysfs_notify(&disk_to_dev(md->disk)->kobj, NULL, "write_errors");
++}
++
++/* Its last try failed. This may be an interrupt. */
++static void mmc_blk_give_up(struct mmc_queue *mq, struct request *req)
++{
++	if (req_op(req) == REQ_OP_WRITE && !mmc_card_removed(mq->card)) {
++		atomic_inc(&mq->blkdata->write_errors);
++		schedule_work(&mq->blkdata->write_errors_work);
++	}
++	blk_mq_end_request(req, BLK_STS_IOERR);
++}
++
+ static struct attribute *mmc_disk_attrs[] = {
+ 	&dev_attr_force_ro.attr,
+ 	&dev_attr_ro_lock_until_next_power_on.attr,
++	&dev_attr_write_errors.attr,
+ 	NULL,
+ };
+ 
+@@ -1548,7 +1581,7 @@ static void mmc_blk_cqe_complete_rq(stru
+ 				mqrq->flags |= MQRQ_XFER_SINGLE_BLOCK;
+ 			blk_mq_requeue_request(req, true);
+ 		} else {
+-			blk_mq_end_request(req, BLK_STS_IOERR);
++			mmc_blk_give_up(mq, req);
+ 		}
+ 	} else if (mrq->data) {
+ 		if (blk_update_request(req, BLK_STS_OK, mrq->data->bytes_xfered))
+@@ -2097,7 +2130,7 @@ static void mmc_blk_mq_complete_rq(struc
+ 	} else {
+ 		if (mmc_card_removed(mq->card))
+ 			req->rq_flags |= RQF_QUIET;
+-		blk_mq_end_request(req, BLK_STS_IOERR);
++		mmc_blk_give_up(mq, req);
+ 	}
+ }
+ 
+@@ -2604,6 +2637,7 @@ static struct mmc_blk_data *mmc_blk_allo
+ 
+ 	INIT_LIST_HEAD(&md->part);
+ 	INIT_LIST_HEAD(&md->rpmbs);
++	INIT_WORK(&md->write_errors_work, mmc_blk_tell_write_errors);
+ 	kref_init(&md->kref);
+ 
+ 	md->queue.blkdata = md;
+@@ -3046,6 +3080,8 @@ static int mmc_blk_alloc_parts(struct mm
+ 
+ static void mmc_blk_remove_req(struct mmc_blk_data *md)
+ {
++	disable_work_sync(&md->write_errors_work);
++
+ 	/*
+ 	 * Flush remaining requests and free queues. It is freeing the queue
+ 	 * that stops new requests from being accepted.

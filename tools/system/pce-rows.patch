@@ -1,0 +1,48 @@
+Restrict the PC Engine sprite search to a range of entries for each 16 lines.
+Keep the original indices and order for collisions and overflow.
+
+--- a/mednafen/pce_fast/vdc.h
++++ b/mednafen/pce_fast/vdc.h
+@@ -99,4 +99,6 @@
+    int SAT_Cache_Valid;          // 64 through 128, depending on the number of 32-pixel-wide sprites.
+    SAT_Cache_t SAT_Cache[128];     //64];
++   /* First and past the last possible entry in each band of 16 lines. */
++   uint8 sat_first[64], sat_end[64];
+ 
+    uint16 SAT[0x100];
+--- a/mednafen/pce_fast/vdc.c
++++ b/mednafen/pce_fast/vdc.c
+@@ -487,4 +487,6 @@
+ 
+    vdc->SAT_Cache_Valid = 0;
++   memset(vdc->sat_first, 128, sizeof(vdc->sat_first));
++   memset(vdc->sat_end, 0, sizeof(vdc->sat_end));
+ 
+    for(i = 0; i < 64; i++)
+@@ -511,4 +513,13 @@
+ 
+       no = ((no & ~width) | 0) ^ ((flags & SPRF_HFLIP) ? width : 0);
++
++      /* y is -64 through 959. Even the last row of the tallest
++         sprite fits in band 63. Include both halves of wide sprites. */
++      for(int band = y < 0 ? 0 : y / 16; band * 16 < y + height; ++band)
++      {
++         if(vdc->sat_first[band] == 128)
++            vdc->sat_first[band] = vdc->SAT_Cache_Valid;
++         vdc->sat_end[band] = vdc->SAT_Cache_Valid + 1 + width;
++      }
+ 
+       sat_ptr->y = y;
+@@ -568,5 +579,11 @@
+    // First, grab the up to 16(or 128 for unlimited_sprites) sprite units(16xWHATEVER; each 32xWHATEVER sprite counts as 2 sprite units when
+    // rendering a scanline) for this scanline.
+-   for(i = 0; i < vdc->SAT_Cache_Valid; i++)
++   int first = 0, limit = vdc->SAT_Cache_Valid;
++   if(vdc->RCRCount < 1024)
++   {
++      first = vdc->sat_first[vdc->RCRCount >> 4];
++      limit = vdc->sat_end[vdc->RCRCount >> 4];
++   }
++   for(i = first; i < limit; i++)
+    {
+       const SAT_Cache_t *SATR = &vdc->SAT_Cache[i];

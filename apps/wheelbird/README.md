@@ -17,8 +17,9 @@ The name is a suggestion.
 | Left | Back |
 | Right in a list of games | The shelf of covers. Left and Right move, A plays, B returns to the list |
 | Start on the shelf | The middle cover turns over: emulator and power |
+| Select in a list of games | Names or the shelf of covers, and every list of games opens that way from then on, also after a game or a restart |
 
-X, Y, Start, Select, Menu and the chords do what they do in the plain menu.
+X, Y, Start, Menu and the chords do what they do in the plain menu.
 
 Unlike the classic: the shelf opens with Right (it has no row of its own), and A plays at once
 instead of turning the cover over, so a game is never one press further away.
@@ -31,7 +32,7 @@ Play and Recent of the game played last. Settings and lists of games take the wh
 are the scraper's ([SCRAPER](../../docs/SCRAPER.md)); a game without one gets a plain card with its
 name. The Pictures setting Off turns them off here too; its other choices mean nothing here.
 
-**Not there yet:** game clips, the colours of the in-game menu, a smooth
+**Not there yet:** game clips, the colors of the in-game menu, a smooth
 font for Chinese, Japanese, Korean and Russian (those words use the plain menu's letters).
 
 ## Cost
@@ -56,7 +57,7 @@ before applications are ready; which of the two to keep is open.
 Not legal advice. Searched on the web on 2026-12-24, from secondary pages where the patent site
 refused to load; nothing here was checked by a lawyer.
 
-* **Look and layout.** The arrangement is recognisably Apple's. Apple's trade dress claims in it
+* **Look and layout.** The arrangement is recognizably Apple's. Apple's trade dress claims in it
   were not searched.
 * **The shelf of covers.** Apple bought the idea as "Cover Flow" in 2006
   ([history](https://en.wikipedia.org/wiki/Cover_Flow)) and holds design patent D613,300 on it

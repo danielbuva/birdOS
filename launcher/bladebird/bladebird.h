@@ -51,8 +51,12 @@ static struct {
     u64 swept, faded, slid;  /* when each movement started; 0: none */
 } blade_at = {.root = 99999U};
 
-static u16 blade_memory[MENU_NODE_COUNT]; /* the row last lit in a category */
+static u16 blade_memory[MENU_NODES_ALL]; /* the row last lit in a category */
 static u32 blade_alpha = 256U;            /* of the page's words */
+
+/* The theme the person chose (Settings > Appearance > Theme): 0 silver, as
+ * drawn; 1 graphite, the silver parts dark; 2 steel, every page one blue. */
+#define BNIGHT (look_theme == 1U)
 
 /* The colour of each category's page. */
 static u32 blade_tone(u32 node) {
@@ -63,6 +67,7 @@ static u32 blade_tone(u32 node) {
         {MENU_NODE_MANAGE, 0x8a4ee0},{MENU_NODE_QUIT, 0x64748a},
         {MENU_NODE_FAVORITES, 0xd8a400},
     };
+    if (look_theme == 2U) return 0x3d78a8U;
     for (u32 i = 0U; i < sizeof(tones) / sizeof(tones[0]); i++)
         if (tones[i].node == node) return tones[i].tone;
     return 0xd03c34U; /* Recent, and any root added later */
@@ -130,7 +135,7 @@ static const struct blade_font blade_small = {xmb_small_glyphs, xmb_small_bits, 
  * only its own letters know. */
 static int blade_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -162,6 +167,7 @@ static const struct xmb_glyph *blade_next_glyph(const struct blade_font *font, c
 static int blade_width(const struct blade_font *font, const char *text) {
     int width = 0;
     if (blade_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += blade_next_glyph(font, &text)->advance;
     return width;
 }
@@ -176,11 +182,17 @@ static const char *blade_case(const char *label, char *out, u32 size, int senten
     u32 length = 0U;
     int first = 1;
     if (blade_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -330,17 +342,17 @@ static u32 blade_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -519,6 +531,7 @@ static int blade_text(const struct blade_font *font, int x, int y, const char *t
                           blade_mix(blade_back[y * BW + x], tone, alpha), fits);
         return x + blade_width(font, text);
     }
+    text = look_said(text);
     cut = !from && blade_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -564,8 +577,14 @@ static void blade_turned(int cx, int y, const char *text, u32 tone, u32 alpha) {
 static const char *blade_lower(const char *label, char *out, u32 size) {
     u32 n = 0U;
     if (blade_coded(label)) return label;
-    for (; label[n] && n + 1U < size; n++)
-        out[n] = label[n] >= 'A' && label[n] <= 'Z' ? (char)(label[n] + 32) : label[n];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && n + 2U < size; at++) {
+        if (marked && look_accented(label[at], 0, out + n)) {
+            n += 2U;
+            continue;
+        }
+        out[n++] = label[at] >= 'A' && label[at] <= 'Z' ? (char)(label[at] + 32) : label[at];
+    }
     out[n] = 0;
     return out;
 }
@@ -699,7 +718,8 @@ static void blade_stack_at(struct blade_stack *s, int q8) {
 static void blade_tab(const struct blade_stack *s, int i, int lit, u32 dim) {
     int x = s->x[i], width = s->width[i], lean = 1;
     u32 tone = blade_tone(s->node[i]);
-    u32 light = 0xfcfcfdU, dark = 0xc6c9ceU, low = 0xd6d8dcU, low_dark = 0x9a9da4U;
+    u32 light = BNIGHT ? 0x50545eU : 0xfcfcfdU, dark = BNIGHT ? 0x272a31U : 0xc6c9ceU;
+    u32 low = BNIGHT ? 0x3f434cU : 0xd6d8dcU, low_dark = BNIGHT ? 0x20232aU : 0x9a9da4U;
     if (x + width / 2 > BW / 2) lean = -1;
     if (lit) low = blade_mix(tone, 0xffffffU, 96U), low_dark = blade_mix(tone, 0U, 40U);
     light = blade_mix(light, 0U, dim), dark = blade_mix(dark, 0U, dim);
@@ -713,19 +733,20 @@ static void blade_tab(const struct blade_stack *s, int i, int lit, u32 dim) {
         }
     }
     blade_strip(x + width - 1, 1, lean, blade_mix(0x55585eU, 0U, dim), 0x55585eU, 0, BH);
-    blade_strip(x, 1, lean, blade_mix(0xffffffU, 0U, dim), 0xffffffU, 0, BH);
+    blade_strip(x, 1, lean, blade_mix(BNIGHT ? 0x6a6f7aU : 0xffffffU, 0U, dim), BNIGHT ? 0x6a6f7aU : 0xffffffU, 0, BH);
     if (width >= BTAB - 2 && !(dim && x < BSHEET_RIGHT)) {
         char words[32];
         const char *name = blade_lower(menu_node[s->node[i]].label, words, sizeof(words));
         u32 alpha = (s->muted >> i & 1U) ? 100U : 230U;
         blade_turned(x + width / 2 + 1 + lean * blade_bow[140], 100, name,
-                     blade_mix(0x23252aU, 0U, dim), alpha);
+                     blade_mix(BNIGHT ? 0xeef0f4U : 0x23252aU, 0U, dim), alpha);
     }
 }
 
 /* The pale rims at the two sides of the screen. */
 static void blade_rims(u32 dim) {
-    u32 a = blade_mix(0xd9dbdfU, 0U, dim), b = blade_mix(0xfdfdfdU, 0U, dim);
+    u32 a = blade_mix(BNIGHT ? 0x30333bU : 0xd9dbdfU, 0U, dim);
+    u32 b = blade_mix(BNIGHT ? 0x4a4e58U : 0xfdfdfdU, 0U, dim);
     u32 tones[BEDGE + BBOW + 1];
     for (int y = 0, width = 0; y < BH; y++) {
         u32 *out = blade_back + (u32)y * BW;
@@ -813,6 +834,7 @@ static void blade_list(int x, int right, const struct blade_look *look) {
         int y = BROW_Y + n * BROW_STEP, lit = row == selection, is_name = 0;
         int text_x = x + 40, end, limit, from = 0;
         name = item_name(item);
+        if (lit) look_chosen(y - 19, y + 20);
         if (!name) continue;
         if (view == VIEW_MENU && row_is_muted(row)) a = a * 2U / 5U;
         value = blade_row_value(item, &name);
@@ -852,7 +874,13 @@ static void blade_list(int x, int right, const struct blade_look *look) {
             continue;
         }
         end = blade_text(&blade_mid, text_x, under ? y - 7 : y, name, ink, a, limit, from);
-        if (under) {
+        if (under && !is_name && blade_coded(under)) {
+            /* The menu's own letters are twice as tall as the small type:
+             * at half size the note stays under the name. */
+            draw_text_limited(text_x, y + 9, under, 1,
+                              blade_mix(blade_back[(y + 11) * BW + text_x], ink, a * 3U / 4U),
+                              (u32)limit / 6U);
+        } else if (under) {
             char note[96];
             (void)blade_text(&blade_small, text_x, y + 11,
                              is_name ? under : blade_note(under, note, sizeof(note)),
@@ -915,6 +943,8 @@ static void blade_picture(int right, int bottom) {
 /* ---- header and footer ---- */
 
 /* The time and the battery, ending at right. Returns where they start. */
+BAR_PUT(bladebird_mark_put, blade_fill(x, y, x + 1, y + 1, colour, share))
+
 static int blade_status(int right, u32 ink) {
     char text[24];
     struct blade_date now = blade_now();
@@ -931,24 +961,34 @@ static int blade_status(int right, u32 ink) {
         text[length++] = 'M';
     }
     text[length] = 0;
-    x -= blade_width(&blade_small, text);
-    (void)blade_text(&blade_small, x, y, text, ink, 256U, 120, 0);
+    if (bar_clock()) {
+        x -= blade_width(&blade_small, text);
+        (void)blade_text(&blade_small, x, y, text, ink, 256U, 120, 0);
+        x -= 14;
+    }
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x8ee08eU : ink;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= blade_width(&blade_small, text) + 14;
-        (void)blade_text(&blade_small, x, y, text, ink, 256U, 60, 0);
-        x -= 34;
-        blade_fill(x, y - 7, x + 24, y - 5, tone, 256U), blade_fill(x, y + 5, x + 24, y + 7, tone, 256U);
-        blade_fill(x, y - 7, x + 2, y + 7, tone, 256U), blade_fill(x + 22, y - 7, x + 24, y + 7, tone, 256U);
-        blade_fill(x + 24, y - 3, x + 27, y + 3, tone, 256U);
-        blade_fill(x + 4, y - 3, x + 4 + battery_percent * 16 / 100, y + 3, tone, 256U);
+        if (bar_battery_percent()) {
+            x -= blade_width(&blade_small, text);
+            (void)blade_text(&blade_small, x, y, text, ink, 256U, 60, 0);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 27;
+            blade_fill(x, y - 7, x + 24, y - 5, tone, 256U), blade_fill(x, y + 5, x + 24, y + 7, tone, 256U);
+            blade_fill(x, y - 7, x + 2, y + 7, tone, 256U), blade_fill(x + 22, y - 7, x + 24, y + 7, tone, 256U);
+            blade_fill(x + 24, y - 3, x + 27, y + 3, tone, 256U);
+            blade_fill(x + 4, y - 3, x + 4 + battery_percent * 16 / 100, y + 3, tone, 256U);
+            x -= 7;
+        }
     }
-    return x;
+    return draw_bar_smooth(bladebird_mark_put, x - 3, y - 9, ink, BAR_REGULAR);
 }
 
+static void blade_dot(int x, int y, int w, int h, u32 tone) { blade_fill(x, y, x + w, y + h, tone, 256U); }
 static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     char title[48];
     const char *name = blade_note(word, title, sizeof(title));
@@ -956,9 +996,10 @@ static int blade_hint(int x, const char *button, const char *word, u32 ink) {
     x -= width;
     (void)blade_text(&blade_small, x, 446, name, ink, 230U, width + 4, 0);
     x -= 16;
-    blade_disc(x, 447, 10, 0xf2f3f5U, 256U);
+    blade_disc(x, 447, 10, bird_key_fill(button, 0xf2f3f5U), 256U);
     width = blade_width(&blade_small, button);
-    (void)blade_text(&blade_small, x - width / 2, 447, button, 0x202328U, 256U, width + 4, 0);
+    (void)blade_text(&blade_small, x - width / 2, 447, bird_key_mark(button), bird_key_ink(button, 0x202328U), 256U, width + 4, 0);
+    bird_key_over(button, x, 447, 20, bird_key_ink(button, 0x202328U), blade_dot);
     return x - 24;
 }
 
@@ -1058,19 +1099,22 @@ static void blade_sheet(int right, u32 root) {
         if (y < BHEAD) base = blade_mix(0x8d908bU, 0x62655fU, (u32)y * 256U / BHEAD);
         else if (y >= BFOOT) base = blade_mix(0x6a6d67U, 0x8a8d87U, (u32)(y - BFOOT) * 256U / (BH - BFOOT));
         else base = blade_mix(0xf0f1efU, 0xc9ccc7U, (u32)(y - BHEAD) * 256U / (BFOOT - BHEAD));
+        if (BNIGHT) base = blade_mix(base, 0x14161bU, 216U);
         for (int x = 0; x < to && x < BW; x++)
             out[x] = blade_mix(base, 0U, x < 90 ? (u32)(90 - x) / 2U : 0U);
     }
-    blade_strip(right - 22, 22, -1, 0xf6f7f5U, 0xb9bcb6U, 0, BH);
+    blade_strip(right - 22, 22, -1, BNIGHT ? 0x50545eU : 0xf6f7f5U, BNIGHT ? 0x272a31U : 0xb9bcb6U, 0, BH);
     for (int y = 96; y < 384; y++) {
         int in = y < 106 ? (106 - y) * (106 - y) / 12 : y > 374 ? (y - 374) * (y - 374) / 12 : 0;
-        blade_strip(right - 19 + in, 19 - in, -1, 0xd2d5cfU, 0x9b9e98U, y, y + 1);
+        blade_strip(right - 19 + in, 19 - in, -1, BNIGHT ? 0x3f434cU : 0xd2d5cfU,
+                    BNIGHT ? 0x20232aU : 0x9b9e98U, y, y + 1);
     }
     blade_strip(right - 1, 2, -1, 0x4a4d47U, 0x4a4d47U, 0, BH);
     {
         char words[32];
         blade_turned(right - 11 - blade_bow[160], 116,
-                     blade_lower(menu_node[root].label, words, sizeof(words)), 0x23252aU, 230U);
+                     blade_lower(menu_node[root].label, words, sizeof(words)),
+                     BNIGHT ? 0xeef0f4U : 0x23252aU, 230U);
     }
 }
 
@@ -1082,29 +1126,32 @@ static const char *blade_item_title(u32 item, char *out, u32 size) {
     return blade_name(name, out, size);
 }
 
+/* The sheet's dark words and rules turn light on graphite. */
+#define BSHEET(tone) (BNIGHT ? blade_mix(0xffffffU, (tone), 30U) : (tone))
+
 static void blade_add(int left, int right) {
     char title[96];
     u32 count = add_rows(), first = selection > 6U ? selection - 6U : 0U;
     (void)blade_text(&blade_mid, left, 88, blade_item_title(add_item, title, sizeof(title)),
-                     0x1c1f24U, 256U, right - left, 0);
-    blade_fill(left, 108, right, 109, 0U, 70U);
+                     BSHEET(0x1c1f24U), 256U, right - left, 0);
+    blade_fill(left, 108, right, 109, BSHEET(0U), 70U);
     for (u32 i = first; i < count && i < first + 7U; i++) {
         char label[96];
         int y = 134 + (int)(i - first) * 40;
         if (i == selection) blade_bar(left, y - 19, right - left, 39, 256U);
-        blade_fill(left, y + 20, right, y + 21, 0U, 40U);
+        blade_fill(left, y + 20, right, y + 21, BSHEET(0U), 40U);
         (void)blade_text(&blade_mid, left + 40, y, blade_item_title(item_on_row(i), label, sizeof(label)),
-                         0x14171bU, 256U, right - left - 60, 0);
-        if (add_row_is_member(i)) blade_icon(left + 20, y, XI_STAR, 22, 0x2c2f36U, 256U);
+                         i == selection ? 0x14171bU : BSHEET(0x14171bU), 256U, right - left - 60, 0);
+        if (add_row_is_member(i)) blade_icon(left + 20, y, XI_STAR, 22, i == selection ? 0x2c2f36U : BSHEET(0x2c2f36U), 256U);
     }
 }
 
 static void blade_choices(int left, int right) {
     char title[96];
     (void)blade_text(&blade_mid, left, 92, blade_item_title(choices.item, title, sizeof(title)),
-                     0x1c1f24U, 256U, right - left, 0);
-    blade_fill(left, 114, right, 115, 0U, 70U);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+                     BSHEET(0x1c1f24U), 256U, right - left, 0);
+    blade_fill(left, 114, right, 115, BSHEET(0U), 70U);
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = blade_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));
@@ -1113,19 +1160,19 @@ static void blade_choices(int left, int right) {
         u32 alpha = fixed ? 110U : 256U;
         (void)blade_text(&blade_small, left, y - 38,
                          blade_note(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head)),
-                         0x3a3e45U, 256U, 260, 0);
+                         BSHEET(0x3a3e45U), 256U, 260, 0);
         if (row == selection) blade_bar(left, y - 19, right - left, 39, 256U);
-        blade_fill(left, y + 20, right, y + 21, 0U, 40U);
-        (void)blade_text(&blade_mid, left + 24, y, value, 0x14171bU, alpha, right - left - 48, 0);
+        blade_fill(left, y + 20, right, y + 21, BSHEET(0U), 40U);
+        (void)blade_text(&blade_mid, left + 24, y, value, row == selection ? 0x14171bU : BSHEET(0x14171bU), alpha, right - left - 48, 0);
         if (!fixed) {
-            (void)blade_text(&blade_mid, left + 4, y, "<", 0x14171bU, alpha, 20, 0);
-            (void)blade_text(&blade_mid, right - 16, y, ">", 0x14171bU, alpha, 20, 0);
+            (void)blade_text(&blade_mid, left + 4, y, "<", row == selection ? 0x14171bU : BSHEET(0x14171bU), alpha, 20, 0);
+            (void)blade_text(&blade_mid, right - 16, y, ">", row == selection ? 0x14171bU : BSHEET(0x14171bU), alpha, 20, 0);
         }
     }
     const char *note = choices_note();
     if (note) {
         char words[96];
-        (void)blade_text(&blade_small, left, 342, blade_note(note, words, sizeof(words)), 0x3a3e45U,
+        (void)blade_text(&blade_small, left, 342, blade_note(note, words, sizeof(words)), BSHEET(0x3a3e45U),
                          256U, right - left, 0);
     }
 }
@@ -1134,27 +1181,27 @@ static void blade_search(int left, int right) {
     char text[SEARCH_MAX + 8U];
     u32 length = 0U;
     u32 first = selection == SEARCH_KEYS ? 0U : selection / SEARCH_ROWS * SEARCH_ROWS;
-    blade_fill(left, 70, right, 106, 0xffffffU, 220U);
-    blade_icon(left + 20, 88, XI_SEARCH, 26, 0x2c2f36U, 256U);
+    blade_fill(left, 70, right, 106, 0xffffffU, BNIGHT ? 36U : 220U);
+    blade_icon(left + 20, 88, XI_SEARCH, 26, BSHEET(0x2c2f36U), 256U);
     while (length < search_length) text[length] = search_query[length], length++;
     text[length] = 0;
     if (length) {
-        int end = blade_text(&blade_mid, left + 40, 88, text, 0x14171bU, 256U, right - left - 100, 0);
-        blade_fill(end + 3, 77, end + 5, 99, 0x14171bU, 256U);
+        int end = blade_text(&blade_mid, left + 40, 88, text, BSHEET(0x14171bU), 256U, right - left - 100, 0);
+        blade_fill(end + 3, 77, end + 5, 99, BSHEET(0x14171bU), 256U);
         u32 digits = append_number(text, 0U, search_count);
         text[digits] = 0;
-        (void)blade_text(&blade_small, right - 10 - blade_width(&blade_small, text), 89, text, 0x3a3e45U,
+        (void)blade_text(&blade_small, right - 10 - blade_width(&blade_small, text), 89, text, BSHEET(0x3a3e45U),
                          256U, 80, 0);
     } else {
         char hint[48];
         (void)blade_text(&blade_mid, left + 40, 88,
-                         blade_note(menu_word[WORD_SEARCH_HINT], hint, sizeof(hint)), 0x60646cU,
+                         blade_note(menu_word[WORD_SEARCH_HINT], hint, sizeof(hint)), BSHEET(0x60646cU),
                          256U, right - left - 60, 0);
     }
     if (length && !search_count) {
         char words[48];
         (void)blade_text(&blade_mid, left + 40, 130,
-                         blade_note(menu_word[WORD_NO_MATCH], words, sizeof(words)), 0x3a3e45U,
+                         blade_note(menu_word[WORD_NO_MATCH], words, sizeof(words)), BSHEET(0x3a3e45U),
                          256U, 400, 0);
     }
     for (u32 i = 0U; i < SEARCH_ROWS && first + i < search_count; i++) {
@@ -1162,9 +1209,9 @@ static void blade_search(int left, int right) {
         int y = 128 + (int)i * 34;
         u32 row = first + i, item = item_on_row(row);
         if (row == selection) blade_bar(left, y - 16, right - left, 33, 256U);
-        blade_icon(left + 20, y, XI_GAME, 24, 0x2c2f36U, 256U);
+        blade_icon(left + 20, y, XI_GAME, 24, row == selection ? 0x2c2f36U : BSHEET(0x2c2f36U), 256U);
         (void)blade_text(&blade_mid, left + 40, y, blade_item_title(item, title, sizeof(title)),
-                         0x14171bU, 256U, right - left - 48, 0);
+                         row == selection ? 0x14171bU : BSHEET(0x14171bU), 256U, right - left - 48, 0);
     }
     for (u32 key = 0U; key < SEARCH_KEY_COUNT; key++) {
         int wide = key >= SEARCH_LETTERS;
@@ -1178,10 +1225,10 @@ static void blade_search(int left, int right) {
                             : blade_note(menu_word[key == SEARCH_KEY_SPACE ? WORD_SPACE : WORD_ERASE],
                                        word, sizeof(word));
         blade_fill(x + 2, y - 16, x + width - 2, y + 17, lit ? 0x2f6a10U : 0xffffffU,
-                   lit ? 256U : 150U);
+                   lit ? 256U : BNIGHT ? 34U : 150U);
         (void)blade_text(wide ? &blade_small : &blade_mid,
                          x + (width - blade_width(wide ? &blade_small : &blade_mid, label)) / 2, y, label,
-                         lit ? 0xffffffU : 0x14171bU, 256U, width, 0);
+                         lit ? 0xffffffU : BSHEET(0x14171bU), 256U, width, 0);
     }
 }
 
@@ -1246,6 +1293,7 @@ static u64 blade_key(const struct blade_stack *s, u32 category, u32 sheet, u32 r
     u64 key = 1469598103934665603UL;
     for (int i = 0; i < s->count; i++) key = (key ^ s->node[i]) * 1099511628211UL;
     key = (key ^ s->muted) * 1099511628211UL;
+    key = (key ^ look_theme) * 1099511628211UL;
     key = (key ^ (category | sheet << 8 | (sheet ? root : 0U) << 16)) * 1099511628211UL;
     return key | 1U;
 }
@@ -1256,7 +1304,10 @@ static void blade_compose(void) {
     u64 now = boot_ms();
     int q8, eased, in = 256, rest;
     volatile u8 *display = fb;
-    static const struct blade_look silver = {0x1c1f24, 0x000000, 0x000000, 40U, 256U, 0};
+    static const struct blade_look silvers[2] = {
+        {0x1c1f24, 0x000000, 0x000000, 40U, 256U, 0},
+        {0xeef0f4, 0x14171b, 0xffffff, 26U, 230U, 1},
+    };
     blade_make_tables();
     blade_where(&root, &level);
     s.count = (int)blade_categories(s.node, &s.muted);
@@ -1303,7 +1354,7 @@ static void blade_compose(void) {
         else if (view == VIEW_CHOICES) blade_choices(left, end);
         else if (view == VIEW_SEARCH) blade_search(left, end);
         else {
-            blade_list(left - 6, end, &silver);
+            blade_list(left - 6, end, &silvers[BNIGHT]);
             blade_picture(end - 4, BFOOT - 8);
         }
         blade_footer(left, end, 0xffffffU);

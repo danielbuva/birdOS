@@ -25,10 +25,15 @@ struct fk {
     int enter;              /* 0..256: how far a new page has come in */
     int step;               /* -1, 0 or 1: the way of the last movement */
     u32 root, level;        /* the root the page is under, 0 on Home */
+    u32 spin;               /* with LK_SPINS: milliseconds of turning at rest */
 };
 
 static void lk_draw(const struct fk *s);
 static void lk_start(void); /* the picture before the buttons work */
+#ifdef LK_IDLE /* work for when no press waits: 1 while there is some */
+static int lk_idle_wanted(void);
+static void lk_idle(void);
+#endif
 
 static u32 fk_back[2][FW * FH] __attribute__((aligned(16)));
 static union {
@@ -39,8 +44,16 @@ static union {
 static struct {
     int shown, flip, from_off, last_step;
     u32 view, page, place, chosen;
-    u64 started, next, foot, entered;
+    u64 started, next, foot, entered, still;
 } fk_at;
+
+/* A look that turns something while the buttons rest defines LK_SPINS as the
+ * rest before it starts, in milliseconds, and lk_spins(): 1 while the screen
+ * has something to turn. The frames come at half the panel's rate, stop with
+ * the menu's dimming, and a press stops them at once. */
+#ifdef LK_SPINS
+static int lk_spins(void);
+#endif
 
 /* ---- shapes beyond draw.h's ---- */
 
@@ -348,6 +361,9 @@ static void fk_frame_at(u64 now) {
     else
         fk_at.entered = 0U;
     fk_state(&s, off, t, enter);
+#ifdef LK_SPINS
+    s.spin = !off && now > fk_at.still + LK_SPINS ? (u32)(now - fk_at.still - LK_SPINS) : 0U;
+#endif
     fk_compose(&s);
     ink_present(fk_back[!fk_at.flip], fk_back[fk_at.flip], fk_at.shown);
     fk_at.flip = !fk_at.flip;
@@ -367,6 +383,7 @@ static int look_frame(void) {
     if (same) {
         int by = (int)selection - (int)fk_at.chosen, count = (int)current_count();
         if (by) {
+            fk_at.still = now;
             /* The shorter way round, for a look that shows a ring. */
             int round = by;
             if (round > count / 2) round -= count;
@@ -386,6 +403,7 @@ static int look_frame(void) {
             }
         }
     } else {
+        fk_at.still = now;
         fk_at.last_step = 0, fk_at.from_off = 0, fk_at.started = 0U;
         fk_at.entered = may ? now - LK_FRAME_MS : 0U;
     }
@@ -412,12 +430,40 @@ static int look_startup(void) {
     return 1;
 }
 
+/* A look that reads pictures of its own defines LK_WORKS and lk_wants() and
+ * lk_work(): one piece of reading at a time, once the buttons have rested. */
+#ifdef LK_WORKS
+static int lk_wants(void);
+static int lk_work(void); /* 1: the screen changed */
+static u64 fk_rest;
+static void look_input(void) { fk_rest = boot_ms() + 150U; }
+#else
 static void look_input(void) {}
+#endif
 
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
-    if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level) return timeout_ms;
+#ifdef LK_IDLE
+    if (fk_at.shown && lk_idle_wanted()) return 0U;
+#endif
+    if (saver || menu_dim_level) return timeout_ms;
+    if (!fk_at.started && !fk_at.entered) {
+#ifdef LK_WORKS
+        if (fk_at.shown && lk_wants()) {
+            wait = fk_rest > now ? fk_rest - now : 0U;
+            if (wait < timeout_ms) return wait;
+        }
+#endif
+#ifdef LK_SPINS
+        if (fk_at.shown && lk_spins()) {
+            u64 from = fk_at.still + LK_SPINS > fk_at.next ? fk_at.still + LK_SPINS : fk_at.next;
+            wait = from > now ? from - now : 0U;
+            if (wait < timeout_ms) return wait;
+        }
+#endif
+        return timeout_ms;
+    }
     wait = fk_at.next > now ? fk_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
@@ -426,19 +472,43 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now);
-    if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level || now < fk_at.next) return;
+#ifdef LK_IDLE
+    if (fk_at.shown && lk_idle_wanted()) {
+        lk_idle();
+        fk_frame_at(now);
+        return;
+    }
+#endif
+    if (saver || menu_dim_level) return;
+    if (!fk_at.started && !fk_at.entered) {
+#ifdef LK_WORKS
+        if (fk_at.shown && now >= fk_rest && lk_wants() && look_screen() && lk_work()) fk_frame_at(now);
+#endif
+#ifdef LK_SPINS
+        if (fk_at.shown && now >= fk_at.still + LK_SPINS && now >= fk_at.next && lk_spins() &&
+            look_screen()) {
+            fk_at.next = now + 2U * LK_FRAME_MS;
+            (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
+            fk_frame_at(now);
+        }
+#endif
+        return;
+    }
+    if (now < fk_at.next) return;
     fk_at.next = now + LK_FRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     fk_frame_at(now);
 }
 
+#ifndef LK_OWN_PRESS
 static int look_press(u32 code, int *redraw) {
     (void)code;
     *redraw = 0;
     return 0;
 }
+#endif
 
-#ifdef LOOK_MOVES
+#if defined(LOOK_MOVES) && !defined(LK_OWN_MOVES)
 static u32 lk_columns(void); /* of the grid on screen; 0: a list */
 static int look_move(u32 code, int *direction, u32 *steps) {
     u32 columns, count = current_count(), at = selection, target = at;

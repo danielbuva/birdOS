@@ -40,7 +40,7 @@ static double number(void)
         for (at++; *at >= '0' && *at <= '9'; at++, digits++)
             v += (*at - '0') * (unit /= 10);
     if (!digits)
-        wrong = "NOT A COMPLETE SUM";
+        wrong = "INCOMPLETE CALCULATION";
     return v;
 }
 
@@ -86,7 +86,7 @@ static const char *solve(const char *text, char *out, size_t size)
     wrong = NULL;
     double v = sum();
     if (*at && !wrong)
-        wrong = "NOT A COMPLETE SUM";
+        wrong = "INCOMPLETE CALCULATION";
     if (!wrong && !isfinite(v))
         wrong = "TOO LARGE";
     if (!wrong)
@@ -171,8 +171,8 @@ int main(void)
     for (int r = 0; r < ROWS; r++)
         for (int c = 0; c < COLUMNS; c++)
             key(r, c);
+    display();
     for (;;) {
-        display();
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT)
             break;
@@ -200,9 +200,13 @@ int main(void)
         else if (e.code == KIT_SELECT) {
             *line = *above = 0;
             fresh = false;
-        }
-        key(was_row, was_column);
-        key(row, column);
+        } else
+            continue;
+        if (row != was_row || column != was_column) {
+            key(was_row, was_column);
+            key(row, column);
+        } else
+            display();
     }
     kit_close();
     return 0;

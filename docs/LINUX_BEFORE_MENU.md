@@ -18,13 +18,21 @@ A: use them to compare two variants, not as a forecast.
 |---|---|---:|---|---|---|
 | 1 | Don't search for the display clock | **10 ms** in every ordinary start (M: the difference exists; G: its cause) | Low | Dot, tried by the boot thread | Same PLL-DE and `de` rate and same picture after an ordinary restart. A start from memory cannot show the gain |
 | 2 | Write the page records once, in order, on one core. Still wait for all of them. **On for the build after 18** (`page_records=1`) | **12 ms**, measured on A | Low | A53 optimizer thread | [Below](#row-2-write-them-once). From memory on A, 2026-12-24, 6 starts each, alternating, build 17's userland: menu 118.5 against 130.5 ms, picture 104 against 115, storage 410.5 against 424.5, applications 605 against 620, `/init` 112.7 against 124.6. Same memory total. One of the six was slow to storage (444) and applications (650), as the control sometimes is. Every record compared byte for byte in the emulator |
-| 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
+| 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. That line alone costs 6 ms on the serial port ([row 14](#a-line-on-the-serial-port)), so without it this row gives about 10 ms (E). Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
 | 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 2 ms (E), 1.8 million instructions beside rows 6 to 8 (G) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work. Checked again on 2026-12-24 with rows 6 to 9 on: both panels keep their numbers and messages |
 | 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
 | 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+| 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
+| 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
+| 12 | Four in ten names in `/sys` after the menu. **On for build 25** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
+| 13 | Files in `/dev` beside the start. **On for build 23** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
+| 14 | No error line for a driver that is only early. **On for build 23** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
+| 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
+| 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
+| 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -187,12 +195,12 @@ they come from the free memory of that moment.
 
 - **Memory runs out during the walk,** when no zone can grow. At least 32 MB have to be free before it starts. The initcalls up to the wait take under 2 MB.
   Passed with the walk slowed to 0.9 s, 28 MB taken in the middle of it and most of the first 64 MB reserved.
-- **A freed block looks at a neighbour whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
+- **A freed block looks at a neighbor whose record isn't written yet,** and finds what the last start left in RAM. Only the DMA pool is freed that early,
   so it now begins and ends at whole 4 MB blocks.
 - **Something reads a zone's size too early.** Only the watermarks do, and they are set again after the wait.
 
 A second reader found no fault. In the emulator every record not written yet was filled with a false free block, the walk was slowed to between 0.7 and 1.5 s,
-and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterwards every free page was in exactly one list, the sum
+and four cores took, filled, checked and gave back memory beside it (up to 126,000 requests, none failed). Afterward every free page was in exactly one list, the sum
 was right and all 8,668 records of reserved memory were as Linux makes them. The same test stops at once when the walk is made to free a block before
 the next one is written. The boot core has about 20 million instructions to do before the wait, the walk under 4 million, so the walk should be done by then on A (E).
 
@@ -203,10 +211,64 @@ but no one has tried it. Try each alone from memory with `early_marks=1` in two 
 menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It is **on for the build after 20** since
 twenty clean starts with everything together, each followed by filling 1.6 GB of memory and checking it three times, 0 wrong.
 
-**Everything together on A,** eight each in turn: this kernel's switches as they were on 24 December, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
+**Everything together on A,** eight each in turn: this kernel's switches as they were on December 24, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
 patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5. The same kernel in
 [two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
+
+## What a start does with names
+
+Written on 2026-12-26, on no unit yet. On for build 23, `files_later` for build 25. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
+which runs the whole of Linux's start on one core and adds up what every instruction costs. Medians of three, milliseconds are estimates (E):
+
+| Kernel | Linux's start | Million instructions |
+| --- | ---: | ---: |
+| With the [smaller code](KERNEL_SPECIALIZATION.md#bytes-before-the-menu) and `nodes_beside` | 75.3 | 67.6 |
+| and `start_names` | 69.9 | 60.8 |
+| and `driver_bits` | 67.1 | 57.9 |
+| and `files_later` | 64.5 | 53.6 |
+
+### Names
+
+[`start_names`](../tools/system/start-names.patch), the same answers in fewer steps:
+
+- **Comparing.** Linux calls `strcmp()` 169,000 times before `/init`, 150,000 times for two names that differ in the first letter. Looking at the
+  first two letters first leaves about 40,000 calls.
+- **Drivers and devices.** A new driver was compared with every device of its bus, also with those that have their driver already.
+- **Formatting.** The name of a file or device was formatted twice, first for its length. A short one now goes into a buffer once.
+- **Numbering.** Every name in `/sys` took a number from a tree that finds a name by its number. Nothing asks for that in `/sys`, so a count is enough.
+- **Locking.** A new name took its parent's lock twice.
+
+[`driver_bits`](../tools/system/driver-bits.patch): a driver and a device match by a shared word, their compatible string. Each pair of the 7,300 at a start used
+to look the device's words up under a lock and walk the driver's list. Now each driver and each device gets one of 63 bits for each of its words, once. A pair
+without a common bit can't match. A pair with one is compared the old way, so a wrong answer isn't possible, only a wasted look.
+
+### Files after the menu
+
+`/sys` has about 8,900 names when `/init` starts. 3,500 of them are the `power` folder of each device and the files of the device tree, and nothing before the menu
+reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms after `/init` has started, when the menu is usable and the card not yet mounted.
+
+- **Who must not miss them:** everything from bird-init on. bird-init reads `/sys/kernel/files_later` before it starts anything, and that read ends when all files are
+  there. The folders of the tree exist from the start, because devices link to them.
+- **What the menu program reads:** the loader's mark in `/chosen`. That folder and the tree's root have their files from the start.
+- **Who adds a file** to a device's `power` folder, as USB does, gets the folder at once. A device that goes before its folder was made is only struck from the list.
+
+`tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. The recipe refuses both at once.
+
+- **What the wait costs:** nothing that can be seen. bird-init asks about 250 ms after `/init`, long after the files are there, and the question takes 0.014 ms
+  (G, one instruction a nanosecond). If somebody asks sooner, the files are made at once, in 4.8 ms, and the 100 ms aren't sat out. bird-init's log has a mark after it,
+  `boot-mark files-later-done`.
+- **The one gap known:** a driver that offers a latency tolerance (`dev_pm_qos_expose_latency_tolerance`) in the very moment its `power` folder is made could be told
+  "exists already". No driver for a part of the RG34XX-SP does that.
+
+### Files in /dev
+
+[`nodes_beside`](../tools/system/nodes-beside.patch): one kernel thread makes every file in `/dev`, and each driver waited for it, 63 times before `/init`. Now a driver
+hands the name over and goes on. Three waits are left: the console, the last one before `/init`, and one of a driver that looks at its file.
+
+**Checked in the emulator:** the four switches keep every device number at three bus speeds, and `/sys` (8,948 names with modes and links), the events and the memory
+in five layouts are the same as without them. Of 4,896 pairs that `driver_bits` turned away none would have matched. With `files_later`, taking drivers off
+their devices and putting them back while the folders waited left the same `/sys` and no warning. Complete starts to applications ready give the same names, numbers and voltages, and 60 starts with random delays end with the same devices. **Owed:** A.
 
 ## The rows
 
@@ -293,6 +355,84 @@ On A, 2026-12-24, [page-records](../tools/a53/page-records.c) wrote the same byt
 | Once, 16 bytes at a time, in order | **7.2** | 7.3 | 7.3 |
 
 The single pass writes 4.3 GB/s, so memory is the limit and more cores don't help. At 1008 MHz it takes the same 7.2 ms.
+
+## A line on the serial port
+
+`quiet` hides messages, not errors, and an error also goes out on the serial port nobody listens to, at 115,200 baud: 87 microseconds for each character, while the
+printing core stands still. Every start of A since `links_off` had 7.2 ms between its first and its second serial port (M, 42 logs), and 5.9 of them are one line of
+68 characters: `sun4i-usb-phy … Couldn't request ID GPIO`. It isn't a fault. The pin controller comes later and Linux then tries USB again.
+
+[`quiet_retry`](../tools/system/quiet-retry.patch) keeps "try again later" apart from a real failure (`dev_err_probe`), which is still printed. In the emulator the
+serial port gets 68 characters before `/init` without it and none with it, and every device keeps its number and driver.
+[check-boot-order.py](../tools/cloud/check-boot-order.py) now counts those characters, so a new line of this kind shows up as 87 microseconds each.
+
+## Drivers that are tried twice
+
+A driver whose supplier isn't there yet is put off. Linux tries it again when all drivers have had their first turn, and the boot core waits for that. On this
+board nearly every one of them only misses the pin controller, which starts beside the others and is ready half way (46 of 87 ms on A). So the display, its panel,
+USB, the light and the speed control all start at the very end, one after another, for 12 ms on A (M).
+
+[`retry_early`](../tools/system/retry-early.patch):
+
+- **Tried again as soon as the pins are there,** on another core, while the boot core goes on with the drivers that never waited.
+- **Buttons and gamepad** start beside the last of them, if the pins and the sound chip are there. The sound chip has to be first, because its headphone detection takes an input number.
+- **One wait for everything** stays where it was needed: in front of the steps that switch off clocks and supplies nobody uses, and in front of `/init`.
+- **The power chip's voltage reader** registers right after the sticks' one, not at the end. The charger waits for it, and USB for the charger.
+- **Until nothing more starts.** The wait at the end used to be two rounds. Now it goes on until a whole round has started nothing.
+
+**Tested with random delays:** a test kernel holds back every driver by up to 40 ms and puts one in eight off once more, the same delays with and without the patch, and
+compares the numbers and drivers of all devices. 54 of 60 delays gave the same devices. In the other six the console never came,
+with and without the patch, because the test had told the made-up supply `reg-dummy` to come back later. Linux tries that one only once, and it waits for nothing by itself. At three bus speeds every number stays. In the emulator `/init` runs 92 of 965 emulated ms sooner, which rank two kernels and are no forecast for A.
+
+`graphics_beside` starts the graphics chip's driver beside the others too, another 45 emulated ms. It passes the same tests (41 of 45 delays, the same
+exception). Any kernel can try it with `driver_async_probe=` and the list in [kernel.sh](../tools/system/kernel.sh) plus `panfrost`.
+
+**Three kinds of numbers change from start to start,** since build 20 and not because of these switches: `/sys/class/hwmon/hwmonN`, `regulator.N` and `wakeupN`. Nothing
+of ours uses them. Find a sensor by its device, not by its number.
+
+## Fewer questions to the power chip
+
+The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 104 transfers in a start, 29 of them single
+reads before the first voltage is set. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
+
+[`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (0x40 to 0x44), the voltages of the big supplies (0x83 to 0x86), the
+switches of the small ones (0x90, 0x91) and their voltages (0x93 to 0x9f) in one read each. They go into the register cache that Linux keeps anyway, before anybody
+asks.
+
+- **No new register:** each of these 24 is read by itself at every start today. 0x81, 0x82 and 0x92, which Linux never reads, lie between them, so the reads stop
+  before them.
+- **None changes by being read.** They are plain settings, not among the registers Linux treats as changing by themselves.
+- **Not the battery gauge.** Its percentage is at 0xa4, its curve goes through 0xa1 and 0xa2. The last read ends at 0x9f, where a single read ends today.
+- **The same writes** with the same values in the same order. The five interrupt states (0x48 to 0x4c) are still read one by one: Linux switches off the interrupts of one
+  register, reads and clears its old states and goes on to the next. One read for all five would have to change that order. It would save another 0.3 ms.
+- **Counted:** 4 transfers instead of 24, all on the path the boot core waits for. 1.5 ms less on the bus, and 20 waits for a transfer less.
+- **If a long read fails,** Linux asks one by one as today. The values read count as the cache's starting values. That matters only when a driver writes its whole cache
+  back, and none of this chip's drivers does.
+- **Checked in the emulator:** a complete start gives the same 72 voltages, switches and charger values and the same device numbers, and every write to the chip has the
+  same value. Drivers that start beside each other (`drivers_beside`, on since build 20) write in an order of their own at every start, with this switch or
+  without: today's kernel gave five orders in six starts. Within each driver the order never changes.
+- **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
+
+## Two serial ports, one name
+
+Those random delays found a fault that is in today's builds too, since drivers start side by side. The console's port waits for the pin controller, Bluetooth's port as
+well, and only the console's has a number in the device tree. If the pins come up exactly between the two, the console is put off, Bluetooth's port takes the first free
+name, `ttyS0`, and Linux writes its console to the Bluetooth chip. On A the pins were ready 0.7 to 0.9 ms before the first port in 40 of 42 starts, so it never
+happened there, but every faster start makes that distance smaller. [uart-number.patch](../tools/system/uart-number.patch) gives Bluetooth's port its number, 1, and is always on.
+
+## What the start waits for
+
+The model above counts work. Waiting is the other half, and only a unit can show it. A test kernel with `early_marks=1`, `boot_waits=1` and `early_spans=1`
+in [kernel.sh](../tools/system/kernel.sh) writes one line for each time a thread stopped before `/init` and why. [bird-waits.py](../tools/a53/bird-waits.py)
+adds the lines up by the code that asked:
+
+```sh
+python3 -B tools/a53/bird-waits.py dmesg.txt System.map
+```
+
+In the emulator the boot's own thread hands over to another one 162 times and never pauses for a fixed time. The one driver whose start may
+be worth moving beside the others is the graphics chip's: 1.4 ms of work in the model against 5.4 ms on A with build 15's kernel, so about 4 ms of it may be waiting.
+The sound chip has to stay in its place, because its headphone detection takes the number of an input device that a game may know.
 
 ## Which cuts can pay
 

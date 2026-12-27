@@ -146,6 +146,7 @@ static __attribute__((noinline, minsize)) int ow_read_zone(void) {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void ow_letter_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ') return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -354,15 +355,18 @@ static const char *ow_title(void) {
     return menu_node[node].label;
 }
 
+static void ow_mark_fill(int x, int y, int w, int h, u32 colour) { ow_box(ow_frame, x / 2, y / 2, (w + 1) / 2, (h + 1) / 2, colour, 256U); }
+
 static void ow_header(int right) {
     char text[8];
     int end = right - 6;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = ow_text_end(end, 8, text, charging_state == 1 ? 0x9be08cU : OW_QUIET) - 6;
     }
+    end = draw_bar_marks(ow_mark_fill, end * 2, 14, OW_QUIET) / 2;
     (void)ow_text(12, 8, ow_title(), OW_WARM, (end - 12) / 6);
     ow_box(ow_frame, 9, 17, right - 12, 1, OW_WARM, 70U);
 }
@@ -402,7 +406,7 @@ static void ow_search(void) {
 static void ow_choices(void) {
     const char *note = choices_note();
     (void)ow_text(12, 24, item_name(choices.item), OW_TEXT, 22);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 44 + (int)row * 32, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? OW_INK : fixed ? OW_QUIET : OW_TEXT;
@@ -420,7 +424,7 @@ static void ow_choices(void) {
 /* What the buttons do, along the bottom, and what is queued above it. */
 static int ow_key(int x, const char *button, const char *word) {
     if (x > 204) return x;
-    x = ow_text(x, 151, button, OW_BAR, 1) + 3;
+    x = ow_text(x, 151, bird_key_ascii(button), OW_BAR, 1) + 3;
     return ow_text(x, 151, word, OW_QUIET, (240 - x) / 6) + 9;
 }
 

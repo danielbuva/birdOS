@@ -110,11 +110,11 @@ class BuildFixture(unittest.TestCase):
         u.sign_build(path, key or self.key, number, follows)
         return path
 
-    def with_panel2(self):
+    def with_panel2(self, other=True):
         """The same card as setUp's, of a build for both screens."""
         for path in (self.v1, *u.paths(self.flash, self.data, "v1")):
             shutil.rmtree(path)
-        self.v1 = self.bundle("v1", 1, 0, panel2=True)
+        self.v1 = self.bundle("v1", 1, 0, panel2=other)
         boot, runtime = u.paths(self.flash, self.data, "v1")
         shutil.copytree(self.v1/"boot", boot)
         shutil.copytree(self.v1/"runtime", runtime)
@@ -161,6 +161,26 @@ class Placing(BuildFixture):
                 if pieces:
                     ways.append((pieces, sum(runs[:start])))
             self.assertEqual(u.best_start(runs, need), min(ways, default=None), (runs, need))
+
+    def test_the_free_places_of_exfat_come_in_the_order_linux_gives_them(self):
+        noise = random.Random(5)
+        for _ in range(500):
+            count = noise.randint(2, 90)
+            used = [noise.random() < .5 for _ in range(count)]
+            after = noise.randrange(count)
+            used[after] = True
+            bitmap = bytearray(-(-count//8))
+            for i in range(count):
+                bitmap[i >> 3] |= used[i] << (i & 7)
+            runs, last = [], None
+            for i in (*range(after+1, count), *range(after)):
+                if not used[i]:
+                    if last is not None and i == last+1:
+                        runs[-1] += 1
+                    else:
+                        runs.append(1)
+                    last = i
+            self.assertEqual(u.free_runs(bytes(bitmap), count, after), runs)
 
     def test_what_a_power_cut_left_holding_the_holes_is_removed(self):
         v2 = self.bundle("v2", 2, 1)
@@ -728,12 +748,24 @@ class OneBuild(BuildFixture):
 
     def test_a_build_with_a_start(self):
         self.start_bundle(start_file())
-        for why, data, word in (("needs a newer loader", start_file(version=2), True),
+        for why, data, word in (("needs a newer loader", start_file(version=u.START_VERSION+1), True),
                                 ("invalid START", start_file(spoil=1), True),
                                 ("invalid START", start_file()[:-1], True),
+                                ("has to follow 24", start_file(version=2), True),
                                 ("come together", start_file(), False)):
             with self.subTest(why), self.assertRaisesRegex(ValueError, why):
                 self.start_bundle(data, word=word)
+
+    def test_a_start_for_later_updaters(self):
+        path = self.start_bundle(start_file())
+        put(path/"boot", u.START, start_file(version=2))
+        for name in u.BUILD_MEMBERS:
+            (path/name).unlink()
+        rows = (path/"boot/deploy-manifest.tsv").read_text().replace(
+            hashlib.sha256(start_file()).hexdigest(), u.record(path/"boot"/u.START)[1])
+        put(path/"boot", "deploy-manifest.tsv", rows.encode())
+        put(path/"boot", ".complete", u.record(path/"boot/deploy-manifest.tsv")[1].encode())
+        u.sign_build(path, self.key, 25, 24)
 
     def test_only_a_build_that_says_when_it_runs_becomes_the_spare(self):
         spare = self.flash/u.SPARE_SELECTOR
@@ -742,7 +774,12 @@ class OneBuild(BuildFixture):
         text = (self.flash/u.SELECTOR).read_bytes()[:-1]+b" bird.unfinished=1 bird.start=1\n"
         put(self.flash, u.SELECTOR, text)
         u.keep_spare(self.flash)
-        self.assertEqual(spare.read_bytes(), text)
+        marked = text[:-1]+b" bird.spare=1\n"  # So that Linux knows it was started.
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, marked)
+        u.keep_spare(self.flash)
+        self.assertEqual(spare.read_bytes(), marked)
+        put(self.flash, u.SELECTOR, text)
         u.drop_spare(self.flash)
         self.assertFalse(spare.exists())
 
@@ -759,7 +796,8 @@ class OneBuild(BuildFixture):
                 if fallback:
                     put(self.flash, u.SECOND, new)
                 u.spare_for_going_back(self.flash, running)
-                self.assertEqual(spare.read_bytes() if spare.exists() else None, left)
+                self.assertEqual(spare.read_bytes() if spare.exists() else None,
+                                 left and left[:-1]+b" bird.spare=1\n")
         put(self.flash, u.SPARE_SELECTOR, stale)
         with patch.object(u, "erase", side_effect=OSError("read error")), contextlib.redirect_stdout(io.StringIO()):
             u.spare_for_going_back(self.flash, "v2")  # Going back goes on.
@@ -1034,6 +1072,23 @@ class OneBuild(BuildFixture):
         u.repair_build(self.flash, self.data, self.v1, self.pub)
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
 
+    def test_an_rg_sp_takes_only_its_own_builds(self):
+        self.with_panel2(u.RG_SP)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        put(self.flash, u.SELECTOR, (boot/u.RG_SP).read_bytes())  # as bird-rescue leaves it
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+        # The revised RG34XX-SP's tree would light its screen, and have sticks.
+        for other in (False, True):
+            before = u.inventory(self.flash), u.inventory(self.data)
+            with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
+                u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=other), self.pub)
+            self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+            shutil.rmtree(self.root/"bundle-v2")
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=u.RG_SP), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", u.RG_SP))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+
     def test_the_known_screen_never_notices(self):
         self.with_panel2()
         for bundle in (self.bundle("v2", 2, 1, panel2=True), self.bundle("v3", 3, 2)):
@@ -1062,6 +1117,12 @@ class OneBuild(BuildFixture):
             shutil.rmtree(self.root/"bad-v2")
             with self.assertRaisesRegex(ValueError, "invalid start file for the revised screen"):
                 signed("v2", change)
+
+        def both(boot):
+            put(boot, u.RG_SP_TREE, b"tree")
+            put(boot, u.RG_SP, u.second_panel((boot/u.SELECTOR).read_bytes(), "v2", u.RG_SP))
+        shutil.rmtree(self.root/"bad-v2")
+        self.assertRaisesRegex(ValueError, "RG SP at once", signed, "v2", both)
 
     def test_altered_bundle(self):
         v2 = self.bundle("v2", 2, 1)

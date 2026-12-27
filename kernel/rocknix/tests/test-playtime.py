@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -75,6 +76,26 @@ def main():
             os.mkdir(path)
             return Card(binary, path)
 
+        # Keep one reader alive through a trim and repeated counts. The running
+        # boot borrows names from the journal until the last record is counted.
+        c = card("recount")
+        c.log(line("g", "aaaaaaaa", 0, NOON, GBA), line("e", "aaaaaaaa", 60, NOON + 60, "0"),
+              line("a", "aaaaaaaa", 60, NOON + 60) * 1500, line("g", "ffffffff", 0, NOON, PSX))
+        recount = Path(work, "recount-program")
+        cc = os.environ.get("CC", "cc")
+        san = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+        if subprocess.run([cc, *san, "-x", "c", "-", "-o", os.devnull],
+                          input=b"int main(void){return 0;}", capture_output=True).returncode:
+            print("skip - no sanitizer runtime for the repeated counts")
+            san = []
+        subprocess.run([cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", *san,
+                        "-I", ROOT / "apps/playtime", "-o", recount,
+                        Path(__file__).with_name("check-playtime-recount.c")], check=True)
+        subprocess.run([recount], check=True, timeout=30, env=dict(
+            os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state),
+            BIRD_PLAYTIME_BOOT="ffffffff", BIRD_PLAYTIME_UPTIME="20", BIRD_PLAYTIME_EPOCH=str(NOON + 20)))
+        assert (c.state / "play-log").read_text().strip() == line("g", "ffffffff", 0, NOON, PSX).strip()
+
         # A game with a sleep inside it, then a clean power-off.
         c = card("sleep")
         c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("s", "aaaaaaaa", 400, NOON + 300),
@@ -86,6 +107,13 @@ def main():
         assert days[20261222] == (600, 400), days
         # Read again: the boot is in the totals once, not twice.
         assert c.report() == (games, days)
+
+        # Builds 25 and 26 wrote a fraction for the first game of a start.
+        c = card("fraction")
+        c.log(f"\ng aaaaaaaa 5.07 {NOON} {GBA}\n", f"\ne aaaaaaaa 65.90 {NOON + 60} 0\n",
+              line("g", "aaaaaaaa", 100, NOON + 95, PSX), line("e", "aaaaaaaa", 130, NOON + 125, "0"))
+        games, _ = c.report()
+        assert games[GBA]["total"] == 60 and games[PSX]["total"] == 30, games
 
         # An empty battery: the game lasts until the last mark.
         c = card("cut")
@@ -194,6 +222,50 @@ def main():
         assert c.history("day") == [(20261222, 100, {GBA: 100})]
         (c.state / "player").write_text("1\n")
         assert list(c.report()[0]) == [PSX]
+
+        # Many short starts, more than the totals used to remember: read again
+        # and again, each still counts once. Also after the journal is cut.
+        c = card("many")
+        for i in range(200):
+            boot, then = "%08x" % (i + 1), NOON - (200 - i) * 7200
+            c.log(line("g", boot, 20, then, GBA), line("e", boot, 80, then + 60, "0"), line("q", boot, 90, then + 70))
+        for _ in range(3):
+            games, _days = c.report()
+            assert (games[GBA]["total"], games[GBA]["sessions"]) == (200 * 60, 200), games
+        for i in range(200, 400):
+            boot, then = "%08x" % (i + 1), NOON + i * 60
+            c.log(line("g", boot, 20, then, GBA), line("e", boot, 80, then + 60, "0"), line("q", boot, 90, then + 70))
+        for _ in range(3):
+            games, _days = c.report(epoch=NOON + 90000)
+            assert games[GBA]["sessions"] == 400, games
+        assert (c.state / "play-log").stat().st_size < 200
+
+        # A game that starts while the journal is being cut is not forgotten.
+        c = card("late")
+        start = line("g", "ffffffff", 1, NOON, GBA)
+        for wait in range(30):
+            (c.state / "play-log").write_text("".join(line("q", "%06x%02x" % (i, wait), 3000, NOON, "0" * 60) for i in range(400)))
+            reader = subprocess.Popen([binary, "report"], stdout=subprocess.DEVNULL, env=dict(
+                os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state), BIRD_PLAYTIME_BOOT="ffffffff",
+                BIRD_PLAYTIME_UPTIME="9", BIRD_PLAYTIME_EPOCH=str(NOON)))
+            time.sleep(wait / 3000)
+            c.log(start)
+            assert reader.wait() == 0
+            assert (c.state / "play-log").read_text().count(start.strip()) == 1, wait
+        # Nor one whose writer had the old journal open and writes only after the swap.
+        for wait in (0, 0.02):
+            (c.state / "play-log").write_text("".join(line("q", "%08x" % i, 3000, NOON, "0" * 60) for i in range(400)))
+            before = (c.state / "play-log").stat().st_ino
+            with open(c.state / "play-log", "a") as writer:
+                reader = subprocess.Popen([binary, "report"], stdout=subprocess.DEVNULL, env=dict(
+                    os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state), BIRD_PLAYTIME_BOOT="ffffffff",
+                    BIRD_PLAYTIME_UPTIME="9", BIRD_PLAYTIME_EPOCH=str(NOON)))
+                while (c.state / "play-log").stat().st_ino == before:
+                    assert reader.poll() is None
+                time.sleep(wait)
+                writer.write(start)
+            assert reader.wait() == 0
+            assert (c.state / "play-log").read_text().count(start.strip()) == 1, wait
 
         # Limits.
         c = card("limits")

@@ -28,11 +28,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <sys/sysinfo.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -49,7 +49,6 @@
 #define PREPARED "/run/bird/profiles-prepared"
 #define PROFILES_READY "/run/bird/profile-contract-ready"
 #define APPS_READY "/run/bird/application-contract-ready"
-#define VOLUME_PENDING "/run/bird/boot-volume-pending"
 #define BOOTLOG "/var/log/boot.log"
 #define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
 #define RECENT DATA "Bird/state/recent.txt"
@@ -492,34 +491,6 @@ static bool any(const char *folder, const char *prefix, const char *suffix)
     return found;
 }
 
-/* The volume follows once the codec is there. A game that starts first waits
- * for this lock (bird-volume.sh), so it is held before anything is published. */
-static void start_volume(void)
-{
-    int fd = open(path(VOLUME_PENDING), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB))
-        scripts("boot volume");
-    pid_t pid = fork();
-    if (pid < 0)
-        scripts("boot volume");
-    if (pid) {
-        close(fd);
-        return;
-    }
-    static const char *const worker[] = { "/usr/bin/timeout", "--kill-after=1s", "2s",
-                                          FLASH "bird-volume.sh", "boot-route", NULL };
-#ifdef BIRD_READY_TEST
-    int status = 0;
-    (void)worker, (void)run;
-#else
-    int status = run(worker);
-#endif
-    if (status)
-        note("Bird autostart step failed: boot-volume status=%d\n", status);
-    unlink(path(VOLUME_PENDING));
-    _exit(0);
-}
-
 static void finish(void)
 {
     static const char *const gpu[] = { "performance", "powersave", "userspace", NULL };
@@ -551,8 +522,8 @@ static void finish(void)
     control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
             is("rumble.enabled", "0") ? "0\n" : "1\n");
     turbo();
-    start_volume();
-    step("volume");
+    /* The saved volume needs no worker here: the audio session sets it on the codec before the
+     * first sample (bird-audio.c), and every game checks it again (bird-run.h). */
     contract(APPS_READY, "bird-application-v1");
 #ifdef BIRD_LARGE_PIECES
     /* A game gets its memory in pieces of 64 KB instead of 4 (docs/CORTEX_A53.md). Only from
@@ -592,16 +563,32 @@ static bool same_place(const char *a, const char *b)
            x.st_dev == y.st_dev && x.st_ino == y.st_ino;
 }
 
+/* Whether a view, or what it shows, is read-only or takes no programs. statvfs says it too, but
+ * also counts what is free, and for that Linux may first have to read the card's whole map of free
+ * space (docs/SD_CARD.md). statmount is newer than the C library, so its answer is read by words. */
+static bool restricted(const char *name)
+{
+    enum { STATMOUNT = 457, BASICS = 3 };
+    unsigned long long which[3] = { 24, 0, BASICS }, answer[80];
+    struct statvfs view;
+    struct statx at;
+    if (!statx(AT_FDCWD, name, 0, STATX_MNT_ID_UNIQUE, &at) && at.stx_mask & STATX_MNT_ID_UNIQUE) {
+        which[1] = at.stx_mnt_id;
+        if (!syscall(STATMOUNT, which, answer, sizeof answer, 0) && (answer[1] & BASICS) == BASICS)
+            return answer[4] & ST_RDONLY || answer[8] & (ST_RDONLY | ST_NOEXEC);
+    }
+    return statvfs(name, &view) || view.f_flag & (ST_RDONLY | ST_NOEXEC);
+}
+
 /* The early start mounts both views. Linux reports each view's own read-only
  * and no-programs state here, as /proc/mounts does for the script. */
 static void storage(void)
 {
-    struct statvfs view;
     struct stat st;
     if (!stat(path(DATA "Bird/log"), &st) && S_ISDIR(st.st_mode) &&
         !stat(path("/run/bird"), &st) && S_ISDIR(st.st_mode) &&
         same_place("/storage/roms", DATA "ROMS") && same_place("/storage/media", DATA "MEDIA") &&
-        !statvfs(path("/storage/roms"), &view) && !(view.f_flag & (ST_RDONLY | ST_NOEXEC))) {
+        !restricted(path("/storage/roms"))) {
         step("storage");
         return;
     }
@@ -802,9 +789,17 @@ static void group(const char *list, const char *name, size_t length)
     }
 }
 
-/* What the game played last needs on top: the program of its folder and the game itself.
- * One above 32 MB is a disc, which a core reads as it goes. Then what all the others show
- * their picture with: the kiosk. */
+/* RetroArch draws by itself. Every other program shows its picture with the kiosk. */
+static bool with_kiosk(const char *list, const char *folder, size_t length)
+{
+    char core[64];
+    snprintf(core, sizeof core, "\n%.*s /usr/lib/libretro/", length < 32 ? (int)length : 32, folder);
+    return !strstr(list, core);
+}
+
+/* What the game played last needs on top: the program of its folder, the kiosk if it needs
+ * one, and the game itself. One above 32 MB is a disc, which a core reads as it goes. Then
+ * what is needed later in such a game ("PSP+"), and the kiosk for all the others. */
 static void last_game(char *list)
 {
     char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
@@ -823,13 +818,20 @@ static void last_game(char *list)
         if (!strncmp(line, GAMES, strlen(GAMES)))
             game = line;
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    bool kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
     if (folder) {
+        char later[32];
         group(list, game + strlen(GAMES), folder);
+        if (kiosk)
+            group(list, "kiosk", 5);
         most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
         in_memory(game, 128 << 10, true, NULL);
         most = DISC;
+        if ((size_t)snprintf(later, sizeof later, "%.*s+", (int)folder, game + strlen(GAMES)) < sizeof later)
+            group(list, later, folder + 1);
     }
-    group(list, "kiosk", 5);
+    if (!kiosk)
+        group(list, "kiosk", 5);
 }
 
 int main(int argc, char **argv)
@@ -847,10 +849,8 @@ int main(int argc, char **argv)
         if (argc >= 4 && strcmp(argv[3], "-"))    /* another emulator than the usual one was chosen, a core */
             in_memory(argv[3], 1, true, NULL);
         else {
-            char core[64];
             group(list, argv[2], strlen(argv[2]));
-            snprintf(core, sizeof core, "\n%s /usr/lib/libretro/", argv[2]);
-            if (!strstr(list, core))
+            if (with_kiosk(list, argv[2], strlen(argv[2])))
                 group(list, "kiosk", 5);
         }
         /* The start read what all games share. A long game may have pushed it out since,

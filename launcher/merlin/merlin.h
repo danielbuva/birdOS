@@ -14,6 +14,7 @@
 #include "../flock/kit.h"
 #include "assets.generated.h"
 #include "parts.generated.h" /* jacks, knob, screws, plug and lamps */
+#include "../bird-level-draw.h"
 
 #define ME_CABLE 0xf26a1bU
 #define ME_LCD 0x1c2b1cU
@@ -65,21 +66,37 @@ static void me_worn(int cx, int cy, int black) {
 /* One module of the rack: brushed aluminium (or, `black`, a powder coat) with a
  * lit top and left edge, a shaded bottom and right, and a screw in each corner. */
 static void me_module(int x0, int y0, int x1, int y1, int black) {
+    /* What depends on the column alone is worked out once, and the brush's
+     * runs once a line, so that the plate's own loop holds only sums the
+     * compiler can do several pixels at a time. */
+    static int aslant[FW], run[FW];
+    int w = x1 - x0;
+    for (int i = 0; i < w; i++) aslant[i] = i * 20 / w - 6;
     for (int y = y0; y < y1; y++) {
-        u32 *out = ink_to + y * ink_w;
+        u32 *out = ink_to + y * ink_w + x0;
+        int down = (y - y0) * 34 / (y1 - y0);
+        if (black) {
+            for (int i = 0; i < w; i++) {
+                /* The light comes from the top left and falls away. */
+                int tone = 46 - (down + aslant[i]) / 2 +
+                           (int)(me_noise((u32)(x0 + i) / 2U, (u32)y / 2U) % 15U) - 7;
+                out[i] = (u32)tone * 0x010101U;
+            }
+            continue;
+        }
         /* The brush's long strokes: one tone for a line, broken along it. */
         int line = (int)(me_noise(7U, (u32)y) % 13U) - 6;
-        for (int x = x0; x < x1; x++) {
-            /* The light comes from the top left and falls away across the plate. */
-            int fall = (y - y0) * 34 / (y1 - y0) + (x - x0) * 20 / (x1 - x0) - 6;
-            int tone;
-            if (black) {
-                tone = 46 - fall / 2 + (int)(me_noise((u32)x / 2U, (u32)y / 2U) % 15U) - 7;
-            } else {
-                int run = (int)(me_noise((u32)(x + y * 37) / 23U, (u32)y) % 9U) - 4;
-                tone = 220 - fall + line + run + (int)(me_noise((u32)x, (u32)y) % 11U) - 5;
-            }
-            out[x] = (u32)tone << 16 | (u32)(tone - (black ? 0 : 2)) << 8 | (u32)(tone - (black ? 0 : 7));
+        for (int i = 0; i < w;) {
+            u32 at = (u32)(x0 + i + y * 37), stroke = at / 23U;
+            int tone = (int)(me_noise(stroke, (u32)y) % 9U) - 4;
+            for (u32 left = 23U - at % 23U; left && i < w; left--) run[i++] = tone;
+        }
+        for (int i = 0; i < w; i++) {
+            u32 grain = me_noise((u32)(x0 + i), (u32)y);
+            /* For this 0..255 noise, grain * 373 >> 12 is exactly grain / 11. */
+            u32 rest = grain - (grain * 373U >> 12) * 11U;
+            int tone = 220 - down - aslant[i] + line + run[i] + (int)rest - 5;
+            out[i] = (u32)tone << 16 | (u32)(tone - 2) << 8 | (u32)(tone - 7);
         }
     }
     u32 high = black ? 0x6a6a6aU : 0xf4f2ecU, low = black ? 0x0c0c0cU : 0x76726aU;
@@ -261,7 +278,7 @@ static void me_list(const struct fk *s) {
         if (!fk_row((u32)(first + k), &row)) continue;
         int y = 50 + k * 36, on = first + k == (int)s->sel;
         u32 tone = on ? 0xffffffU : 0xb4b0a6U;
-        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), lit = y;
+        if (on) ink_box(52, y - 16, 322, y + 17, 4, 0x55524cU), look_chosen(y - 16, y + 17), lit = y;
         me_part(38, y, on ? me_lamp_on : me_lamp_off, ME_LAMP_ON);
         int end = 312;
         if (row.star) ink_icon(end - 8, y, XI_STAR, 17, tone), end -= 24;
@@ -306,6 +323,62 @@ static void me_list(const struct fk *s) {
         me_part(338, lit, me_jack_small, ME_JACK_SMALL);
         me_cable(338, lit, x - 2, 298, 36);
     }
+}
+
+/* The knob a screen has, told by a few pixels of its cap that the white line
+ * never crosses: anything else there (search, the details page) has none. */
+static int me_knob_at(const u32 *under, int cx, int cy) {
+    static const signed char at[4][2] = {{0, 0}, {0, -34}, {0, 34}, {-34, 0}};
+    for (int k = 0; k < 4; k++) {
+        u32 part = me_knob[(ME_KNOB / 2 + at[k][1]) * ME_KNOB + ME_KNOB / 2 + at[k][0]];
+        u32 seen = under[(cy + at[k][1]) * (int)RG34XX_FB_WIDTH + INK_SX + cx + at[k][0]];
+        if ((part >> 24) != 255U || ((part ^ seen) & 0xffffffU)) return 0;
+    }
+    return 1;
+}
+
+static void me_rect(void *to, int x, int y, int w, int h, unsigned colour) {
+    (void)to;
+    rectangle(x, y, w, h, colour);
+}
+
+/* A volume or brightness press turns the knob to the new level, renames its
+ * label and writes the number on the green screen beside it, straight onto the
+ * screen; the launcher puts the screen back after about a second. */
+static struct quick_rect look_level(const struct level_view *v) {
+    int list = me_knob_at(v->under, 438, 362);
+    if (!list && !me_knob_at(v->under, 84, 112)) {
+        static const struct bird_level_colours plain = {INK_BACK, INK_TEXT, INK_HUE, INK_PAPER, INK_TEXT};
+        struct quick_rect bar = {((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP,
+                                 ((int)RG34XX_FB_WIDTH + BIRD_LEVEL_W) / 2,
+                                 BIRD_LEVEL_TOP + BIRD_LEVEL_H};
+        bird_level_draw(me_rect, 0, bar.x0, bar.y0, v->kind, v->percent, &plain);
+        return bar;
+    }
+    ink_into((u32 *)(void *)fb, (int)RG34XX_FB_WIDTH, FH);
+    int cx = INK_SX + (list ? 438 : 84), cy = list ? 362 : 112;
+    int turn = 24576 + 49150 * (int)v->percent / 100; /* the printed scale's ends */
+    me_dial(cx, cy, turn, "");
+    for (int k = 0; k <= 10; k++) { /* the scale fills up to the level */
+        if (k * 10 > (int)v->percent) break;
+        int a = 24576 + k * 4915;
+        fk_line(cx + fk_cos(a) * 47 / 32768, cy + fk_sin(a) * 47 / 32768,
+                cx + fk_cos(a) * 54 / 32768, cy + fk_sin(a) * 54 / 32768, 3, ME_CABLE);
+    }
+    char words[96];
+    me_label(&merlin_note, cx, cy + 64,
+             ink_note(v->kind ? "BRIGHTNESS" : "VOLUME", words, sizeof(words)), 1, 130);
+    char number[8];
+    fk_number(number, v->percent, 1);
+    if (list) { /* the row counter's screen reads the level meanwhile */
+        int x = INK_SX + 392 + 112, right = INK_SX + FW - 36;
+        me_screen(x, 334, right, 364);
+        (void)fk_text_c(&merlin_lcd, (x + right) / 2, 349, number, ME_GREEN, right - x);
+        return (struct quick_rect){cx - 60, 304, right + 8, FH};
+    }
+    me_screen(INK_SX + 52, 194, INK_SX + 118, 228);
+    (void)fk_text_c(&merlin_lcd, INK_SX + 85, 211, number, ME_GREEN, 60);
+    return (struct quick_rect){cx - 68, cy - 58, cx + 68, 236};
 }
 
 static void lk_draw(const struct fk *s) {

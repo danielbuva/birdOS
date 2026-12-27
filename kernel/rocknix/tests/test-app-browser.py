@@ -9,9 +9,12 @@ import re
 import shutil
 import socket
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import unittest
+
+from host_words import run_words
 
 HERE = Path(__file__).resolve().parents[3]/"apps/browser"
 PROBE = r"""
@@ -77,12 +80,16 @@ class Starter(unittest.TestCase):
             env.pop("WAYLAND_DISPLAY", None)
             run = self.enterContext(subprocess.Popen([t/"starter"], env=env, stdout=subprocess.PIPE, text=True))
             lines = []
-            for line in run.stdout:
-                lines.append(line.rstrip("\n"))
-                if line.startswith("net=") and "address=https://example.org/" in lines:
-                    break
+
+            def browser_ready():
+                for line in run.stdout:
+                    lines.append(line.rstrip("\n"))
+                    if line.startswith("net=") and "address=https://example.org/" in lines:
+                        break
+
+            process_read(run, browser_ready, "browser restart and network notification", 60)
             run.terminate()     # the exit chord
-            self.assertEqual(run.wait(4), 0)
+            self.assertEqual(process_wait(run, "browser exit chord", 4), 0)
             os.close(pad)
             screen.close()
             again = lines.index("address=") + 3
@@ -157,6 +164,14 @@ class Page(unittest.TestCase):
         self.assertEqual(said["near"], ["two", ""])
         self.assertEqual(said["field"].split("\n"), ["go", "40", "Search games", "old"])
         self.assertEqual(said["again"], ["y", ""])
+
+
+class NetworkWords(unittest.TestCase):
+    def test_network_words(self):
+        status = run_words("apps/browser/network-test.py")
+        if status == 77:
+            self.skipTest("native foreground message requires Linux and a C compiler")
+        self.assertEqual(status, 0)
 
 
 if __name__ == "__main__":

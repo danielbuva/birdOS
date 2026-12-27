@@ -8,7 +8,7 @@ it, and nothing in Blood ships.**
 ## Attaching a part ([attach.blood](attach.blood))
 
 A background service attaches RetroArch and two emulators one after the other. Two presses come at any moment, also before it
-has begun: a game of either emulator, or Manage deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
+has begun: a game of either emulator, or Settings deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
 
 **With these rules it holds (214,000 states): a pressed game waits for at most one attach, and only for a part it needs itself. No sound part
 is called damaged. Power off lets the one call into the kernel end that is under way. Every part is attached in the end.**
@@ -38,13 +38,18 @@ every build on the card. No save gets blocks of a part's file.
 2. Delete the emulator, then RetroArch. Add RetroArch, then the emulator.
 3. Add: the file first, then its line.
 4. `offline.erase`, never a plain delete.
-5. Nothing is deleted or added while the old build waits for Keep.
+5. Nothing is deleted or added while the old build waits for Keep, with one exception: the newer build may add what the old
+   one has no part for, when it needs nothing that the old one has a part for and lacks. Going back, the old build knows
+   neither the file nor the line, and the way back stays. Proved with up to two power losses; adding any part then is found.
+   Walked too: add, go back, install again (it is there), and power lost at each of the 14 places of such an add.
 6. **After going back, the newer build goes first.** Two builds are then on the card for as long as no update comes, and Keep is not offered.
    With rule 5 alone nothing could be deleted or added any more.
 7. Delete and add write a line for every part of the build (`note_choices`), not only for their own.
 8. With `choices.txt` unreadable, an update takes the parts that the running build has on the card, not all of them.
 9. A new emulator is marked `extra`.
 10. An interrupted install may have unpacked a part that was deleted since. It goes before the install goes on.
+11. A part that only the newer build had, and that the list no longer names (gone back, list lost in a cut), is asked
+    about by the next install, never taken as a No. The first run of the exception above found this case.
 
 Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review, 6 to 8 are new. Rule 10 is what `install_build` does today.
 
@@ -58,7 +63,7 @@ Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review,
 - **A second one, in that repair:** after clearing those files `let_go()` asked whether `usr` was still attached, not the part. So a file that a
   service still held could have been deleted under it. Repaired with a test in the commit that adds this line.
 
-## Read, not modelled
+## Read, not modeled
 
 - **A deleted part can stay held by a copy of the mounts.** `handheld.py`'s `Writable`, and services with mounts of their own, copy all mounts there are when they begin. Detaching in the main
   view leaves the copy, and the file's blocks stay taken until that process ends. So detach before `Writable` is entered, and look whether the loop device is really free

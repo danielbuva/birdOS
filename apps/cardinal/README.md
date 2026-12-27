@@ -10,7 +10,7 @@ no wake-ups in the quiet seconds). Not meant for build 20.
 
 The idea of walking through cards in depth comes from the
 NPE theme by riquenunes for Pegasus, itself after
-a late Xbox 360 dashboard. We took the idea of depth only: the layout, the floor, the colours, the
+a late Xbox 360 dashboard. We took the idea of depth only: the layout, the floor, the colors, the
 bird, the sounds and the code are our own, and nothing of theirs or Microsoft's is copied. It differs
 from [bladebird](../bladebird/README.md), whose blades are flat and sweep sideways.
 
@@ -24,6 +24,7 @@ Every button does what it does in the plain menu, so finding a game takes the sa
 | Up | It comes back |
 | A | A new set of cards arrives from far off (180 ms) |
 | B | The set before comes back past you |
+| Select | The names down the left with the chosen card beside them, and back; kept after a game and a restart |
 
 From the last card Down goes on to the first. A jump of more than eight cuts.
 
@@ -31,7 +32,7 @@ From the last card Down goes on to the first. A jump of more than eight cuts.
 
 The band has the name, and on a setting its value. A page shows its first five rows. A list shows
 how many it holds. A game shows its box picture; without one it gets a cover made from its name:
-a colour, slanted feathers and two initials.
+a color, slanted feathers and two initials.
 
 ## Cost
 
@@ -56,7 +57,7 @@ end. With no press both builds do the same work. Pressed in that time, the first
 frames and the second one.
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds, frames per flight,
-and the colours and small text on the real screen.
+and the colors and small text on the real screen.
 
 ## Files
 

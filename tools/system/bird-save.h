@@ -2,6 +2,7 @@
  * the old file usable until rename. A failed directory sync leaves
  * the new name visible but its durability unknown. Unjournaled media
  * cannot guarantee power-loss recovery. Both ABIs use upstream RZIP. */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
@@ -10,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__    /* host checks on a Mac */
@@ -17,6 +19,40 @@
 #define st_mtim st_mtimespec
 #define CLOCK_BOOTTIME CLOCK_MONOTONIC
 #endif
+
+/* Is there surely no file of this name? Only the card's own "no such file" says
+ * so, or a path that no file can have. After any other error it may be there, and
+ * nothing may be put in its place. */
+static inline bool bird_no_such(int error)
+{
+   return error == ENOENT || error == ENOTDIR || error == ENAMETOOLONG;
+}
+
+static inline bool bird_absent(const char *path)
+{
+   struct stat info;
+   return lstat(path, &info) && bird_no_such(errno);
+}
+
+/* The next name in a folder. A folder that can't be read to its end is not one
+ * without the rest: `failed` is set then, and nothing may be called missing. */
+static inline struct dirent *bird_next(DIR *dir, bool *failed)
+{
+   struct dirent *entry;
+   errno = 0;
+   entry = readdir(dir);
+   if (!entry && errno)
+      *failed = true;
+   return entry;
+}
+
+/* An older save kept beside its successor: NAME.bird-N, and nothing after it. */
+static inline bool bird_kept(const char *name)
+{
+   const char *dot = strrchr(name, '.');
+   return dot && !strncmp(dot, ".bird-", 6) && dot[6] &&
+         strspn(dot + 6, "0123456789") == strlen(dot + 6);
+}
 
 struct bird_previous {
    int fd;
@@ -65,6 +101,7 @@ static bool bird_save_sync(int dir)
 
 enum bird_publication { BIRD_UNCHANGED, BIRD_VISIBLE, BIRD_COMMITTED };
 
+/* undo gets the file that was replaced, also when only BIRD_VISIBLE came of it. */
 static enum bird_publication bird_save_publish(struct bird_save *out, bool complete,
       struct bird_previous *undo)
 {
@@ -124,7 +161,7 @@ static enum bird_publication bird_save_publish(struct bird_save *out, bool compl
          ok = bird_save_sync(dir);
       }
    }
-   if (ok && undo)
+   if (renamed && undo)
       *undo = prior;
    else if (prior.fd >= 0)
       close(prior.fd);
@@ -139,6 +176,38 @@ static bool bird_save_end(struct bird_save *out, bool complete,
       struct bird_previous *undo)
 {
    return bird_save_publish(out, complete, undo) == BIRD_COMMITTED;
+}
+
+/* A card filled to the last byte, for example over Wi-Fi during a game: 64 MB are held back
+ * for saves (bird-room.h). A save on that card that finds no room takes them and tries once
+ * more. The menu tells the person later. */
+#ifndef BIRD_SAVE_ROOM
+#define BIRD_SAVE_ROOM "/storage/bird-data/Bird/room-for-saves"
+#endif
+#ifndef BIRD_SAVE_GIVEN
+#define BIRD_SAVE_GIVEN "/run/bird/room-given"
+#endif
+static bool bird_save_room(int beside)
+{
+   struct stat room, save;
+   if (!lstat(BIRD_SAVE_ROOM, &room))
+   {
+      if (!S_ISREG(room.st_mode) || fstat(beside, &save) || room.st_dev != save.st_dev)
+         return false;
+      if (!unlink(BIRD_SAVE_ROOM))
+      {
+         int fd = open(BIRD_SAVE_GIVEN, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+         if (fd >= 0)
+            close(fd);
+         errno = ENOENT;
+      }
+   }
+   /* Gone: this save took it, or another one at this very moment, as a battery save and a
+    * state often come together. Its room is free a little after its name has gone. */
+   if (errno != ENOENT)
+      return false;
+   usleep(10000);
+   return true;
 }
 
 static struct bird_save *bird_save_begin(const char *path, bool compress)
@@ -187,6 +256,15 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
    out->zip = NULL;
 #endif
    out->fd = mkstemp(out->stage);
+   if (out->fd < 0 && errno == ENOSPC)
+   {
+      int dir = bird_save_parent(out->stage);
+      memcpy(out->stage + prefix, suffix, sizeof(suffix));
+      if (dir >= 0 && bird_save_room(dir))
+         out->fd = mkstemp(out->stage);
+      if (dir >= 0)
+         close(dir);
+   }
    if (out->fd < 0)
    {
       free(out);
@@ -210,6 +288,10 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
       /* Open the descriptor we created, never a second name lookup
        * for a writable file on a user-accessible partition. */
       char proc[48];
+      struct statvfs left;
+      /* It can't try again in the middle. */
+      if (!fstatvfs(out->fd, &left) && (uint64_t)left.f_bavail * left.f_frsize < 32u << 20)
+         bird_save_room(out->fd);
       snprintf(proc, sizeof(proc), "/proc/self/fd/%d", out->fd);
       out->zip = rzipstream_open(proc, RETRO_VFS_FILE_ACCESS_WRITE);
       if (!out->zip)
@@ -225,6 +307,33 @@ error:
    return NULL;
 }
 
+/* The six letters of an unfinished file that belongs to one save. */
+static inline void bird_save_letters(const char *path, char *to)
+{
+   const char *leaf = strrchr(path, '/');
+   uint32_t sum = 2166136261u;
+   int i;
+   for (leaf = leaf ? leaf + 1 : path; *leaf; leaf++)
+      sum = (sum ^ (unsigned char)*leaf) * 16777619u;
+   for (i = 0; i < 6; i++, sum >>= 5)
+      to[i] = "abcdefghijklmnopqrstuvwxyz234567"[sum & 31];
+}
+
+/* Always the same name for the unfinished file of one save: what a kill leaves
+ * is replaced by the next one. Only where one thread writes it. */
+static inline bool bird_save_one_stage(struct bird_save *out)
+{
+   size_t length = strlen(out->stage);
+   char *from = strdup(out->stage);
+   bool ok;
+   bird_save_letters(out->target, out->stage + length - 6);
+   ok = from && !rename(from, out->stage);
+   if (!ok && from)
+      memcpy(out->stage, from, length);
+   free(from);
+   return ok;
+}
+
 /* Name the unfinished file for whoever cleans up after a kill. */
 static inline void bird_save_note(const struct bird_save *out, const char *note)
 {
@@ -238,6 +347,7 @@ static inline void bird_save_note(const struct bird_save *out, const char *note)
 static bool bird_save_chunk(struct bird_save *out, const void *data, size_t length)
 {
    const unsigned char *p = (const unsigned char*)data;
+   bool again = false;
    if (!out || !p || !length || (uint64_t)length > INT64_MAX)
       return false;
 #ifndef BIRD_SAVE_RAW
@@ -249,6 +359,11 @@ static bool bird_save_chunk(struct bird_save *out, const void *data, size_t leng
       ssize_t n = write(out->fd, p, length);
       if (n < 0 && errno == EINTR)
          continue;
+      if (n < 0 && errno == ENOSPC && !again && bird_save_room(out->fd))
+      {
+         again = true;
+         continue;
+      }
       if (n <= 0)
          return false;
       p += n;

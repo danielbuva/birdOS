@@ -1,0 +1,11 @@
+birdapp	1
+id	harrier
+number	1
+version	0.1
+name	harrier
+about	A carousel of consoles, then games beside box art
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	HARRIER
+menu	1

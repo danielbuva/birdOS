@@ -86,10 +86,20 @@ static int rl_dots(int x, int y, const char *text, int pitch, u32 tone, int limi
     if (!fits) return 0;
     for (u32 i = 0U; i < INK_SW * 16U; i++) ink_line_of_text[i] = 0U;
     fb = (volatile u8 *)ink_line_of_text;
-    draw_text_limited(0, 3, text, 1, 1U, fits);
-    fb = display;
     width = (int)string_length(text);
-    if (width > (int)fits) width = (int)fits;
+    if (width > (int)fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        /* Never leave the first byte of a wide-language glyph on its own. */
+        if (prefix && menu_glyphs && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(0, 3, text, 1, 1U, prefix);
+        draw_text((int)prefix * 6, 3, "...", 1, 1U);
+        width = (int)prefix + 3;
+    } else {
+        draw_text_limited(0, 3, text, 1, 1U, fits);
+        if (width > (int)fits) width = (int)fits;
+    }
+    fb = display;
     width *= 6;
     for (int row = 0; row < 16; row++)
         for (int column = 0; column < width; column++)
@@ -234,6 +244,10 @@ static void rl_bumper_at(u32 i, int *x, int *y) {
     *y = 124 + (int)(i / 3U) * 114;
 }
 
+#define COVER_PIX 66U /* the cap of a bumper */
+#define COVER_SLOTS 12U
+#include "../bird-covers.h"
+
 static void rl_home(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
@@ -246,6 +260,7 @@ static void rl_home(void) {
         if (width > 130) width = 130;
         rl_bumper_at(i, &x, &y);
         cap = lit ? hue : ink_mix(INK_PAPER, hue, muted ? 60U : 120U);
+        if (lit) look_chosen(y - 56, y + 60);
         if (lit) rl_glow(x, y, 70, hue);
         if (lit) {
             static const signed char round[12][2] = {{0, -52}, {26, -45}, {45, -26}, {52, 0}, {45, 26}, {26, 45},
@@ -256,7 +271,11 @@ static void rl_home(void) {
         rl_ring((float)x, (float)y, 42.0f, 4.0f, lit ? RLWHITE : ink_mix(INK_PAPER, RLWHITE, 110U),
                 0x0e0f1eU);
         rl_disc(x, y, 33.0f, cap);
-        ink_icon(x, y - 1, ink_node_icon(node), 38, lit ? RLWHITE : ink_mix(cap, RLWHITE, 170U));
+        const u32 *cover = cover_of(item_on_row(i));
+        if (cover)
+            cover_put(ink_to, ink_w, 0, ink_top, ink_w, ink_end, x - 33, y - 33, 33, cover);
+        else
+            ink_icon(x, y - 1, ink_node_icon(node), 38, lit ? RLWHITE : ink_mix(cap, RLWHITE, 170U));
         ink_box(x - width / 2 - 9, y + 38, x + width / 2 + 9, y + 60, 10,
                 lit ? RLWHITE : 0x0a0b16U);
         (void)ink_text(&ink_small, x - width / 2, y + 49, name,
@@ -299,6 +318,7 @@ static void rl_lamps(u32 hue) {
         ink = lit ? 0x14152aU : muted ? INK_SOFT : INK_TEXT;
         if (lit) {
             /* The insert: an arrow of light under the name. */
+            look_chosen(y - 19, y + 20);
             rl_glow(lamp, y, 36, hue);
             ink_box(lamp + 16, y - 19, right + 10, y + 20, 19, ink_mix(hue, RLWHITE, 190U));
         }
@@ -628,6 +648,7 @@ static int look_press(u32 code, int *redraw) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (rl_at.shown && cover_due()) return 0U;
     if (!rl_at.started || saver || menu_dim_level) return timeout_ms;
     wait = rl_at.next > now ? rl_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -637,6 +658,11 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now); /* nothing moves by itself */
+    if (rl_at.shown && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        if (look_screen()) rl_frame_at(now);
+        return;
+    }
     if (!rl_at.started || saver || menu_dim_level || now < rl_at.next) return;
     rl_at.next = now + RLFRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);

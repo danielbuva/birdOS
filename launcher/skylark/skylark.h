@@ -147,7 +147,7 @@ static const struct sk_font sk_small = {sk_small_glyphs, sk_small_bits, SK_SMALL
  * only its own letters know. */
 static int sk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -173,6 +173,7 @@ static const struct sk_glyph *sk_next_glyph(const struct sk_font *font, const ch
 static int sk_width(const struct sk_font *font, const char *text) {
     int width = 0;
     if (sk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += sk_next_glyph(font, &text)->advance;
     return width;
 }
@@ -192,6 +193,7 @@ static int sk_text(const struct sk_font *font, int x, int y, const char *text,
                           sk_mix(SK_INK, tone, alpha), fits);
         return x + sk_width(font, text);
     }
+    text = look_said(text);
     int cut = sk_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -226,11 +228,17 @@ static const char *sk_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (sk_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -528,16 +536,25 @@ static __attribute__((noinline)) void sk_paint(u32 minute) {
         int from = SK_HORIZON - 1 - depth * 2;
         u32 shade = 70U + (u32)depth * 90U / (SK_H - SK_HORIZON);
         int ripple = (int)(sk_noise((u32)(depth * 5 / (4 + depth / 16)) + 7U) % 9U) - 4;
-        for (int x = 0; x < SK_W; x++) {
-            int at = x + ripple * (1 + depth / 24);
-            at = at < 0 ? 0 : at >= SK_W ? SK_W - 1 : at;
-            u32 tone = sk_mix(sk_sky[(from < 0 ? 0 : from) * SK_W + at], 0x07071cU, shade);
+        /* A row is a shifted reflection, clamped only at its ends.
+         * Keep the middle contiguous and add the sunlight only where it
+         * can fall. Every dot keeps the same two rounded blends. */
+        int shift = ripple * (1 + depth / 24);
+        int first = shift < 0 ? -shift : 0, last = shift > 0 ? SK_W - shift : SK_W;
+        const u32 *line = sk_sky + (from < 0 ? 0 : from) * SK_W;
+        u32 *out = sk_sky + y * SK_W;
+        for (int x = 0; x < first; x++) out[x] = sk_mix(line[0], 0x07071cU, shade);
+        for (int x = first; x < last; x++) out[x] = sk_mix(line[x + shift], 0x07071cU, shade);
+        for (int x = last; x < SK_W; x++) out[x] = sk_mix(line[SK_W - 1], 0x07071cU, shade);
+        int reach = 20 + depth / 2;
+        int left = sx - reach + 1, right = sx + reach;
+        if (left < 0) left = 0;
+        if (right > SK_W) right = SK_W;
+        for (int x = left; x < right; x++) {
             int off = x - sx;
             if (off < 0) off = -off;
-            if (off < 20 + depth / 2 && (sk_noise((u32)(y / 3 * 97 + x / (9 + depth / 12))) & 3U) == 0U)
-                tone = sk_mix(tone, sun, (u32)((20 + depth / 2 - off) * (up ? 150 : 70) /
-                                               (20 + depth / 2)));
-            sk_sky[y * SK_W + x] = tone;
+            if ((sk_noise((u32)(y / 3 * 97 + x / (9 + depth / 12))) & 3U) == 0U)
+                out[x] = sk_mix(out[x], sun, (u32)((reach - off) * (up ? 150 : 70) / reach));
         }
     }
     for (int x = 0; x < SK_W; x++)
@@ -572,6 +589,8 @@ static void sk_middle(const struct sk_font *font, int x, int y, const char *text
 
 /* ---- the battery and the time ---- */
 
+BAR_PUT(skylark_mark_put, sk_blend(x, y, 1, 1, colour, share))
+
 static void sk_status(void) {
     char text[16];
     u32 length, minute = sk_minute(), hour = minute / 60U;
@@ -582,14 +601,21 @@ static void sk_status(void) {
     if (minute % 60U < 10U) text[length++] = '0';
     length = append_number(text, length, minute % 60U);
     text[length] = 0;
-    x -= sk_width(&sk_small, text);
-    sk_word(&sk_small, x, 26, text, SK_PAPER, 80);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    u32 tone = charging_state == 1 ? 0x9ef0a8U : battery_percent <= 15 ? 0xff9a7aU : SK_SOFT;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    sk_word(&sk_small, x - 18 - sk_width(&sk_small, text), 26, text, tone, 80);
+    if (bar_clock()) {
+        x -= sk_width(&sk_small, text);
+        sk_word(&sk_small, x, 26, text, SK_PAPER, 80);
+        x -= 18;
+    }
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        u32 tone = charging_state == 1 ? 0x9ef0a8U : battery_percent <= 15 ? 0xff9a7aU : SK_SOFT;
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= sk_width(&sk_small, text);
+        sk_word(&sk_small, x, 26, text, tone, 80);
+        x -= 10;
+    }
+    (void)draw_bar_smooth(skylark_mark_put, x, 17, SK_SOFT, BAR_REGULAR);
 }
 
 static void sk_header(void) {
@@ -700,15 +726,23 @@ static int sk_icon_of(const char *label) {
 /* Up to three letters that stand for a name: the first of each word, or the
  * first two of a single one. */
 static void sk_initials(const char *name, char *out) {
-    u32 n = 0U;
+    u32 n = 0U, length = 0U;
+    int marked = look_marked(name);
     for (u32 i = 0U; name[i] && name[i] != '(' && n < 3U; i++) {
         u8 c = (u8)name[i];
+        if (i && name[i - 1U] != ' ') continue;
+        if (marked && look_accented((char)c, 1, out + length)) {
+            length += 2U, n++;
+            continue;
+        }
         if (c >= 'a' && c <= 'z') c = (u8)(c - 32U);
-        if (c > ' ' && c < 127U && (!i || name[i - 1U] == ' ')) out[n++] = (char)c;
+        if (c > ' ' && c < 127U) out[length++] = (char)c, n++;
     }
-    if (n == 1U && (u8)name[1] > ' ' && (u8)name[1] < 127U)
-        out[n++] = name[1] >= 'A' && name[1] <= 'Z' ? (char)(name[1] + 32) : name[1];
-    out[n] = 0;
+    if (n == 1U && marked && look_accented(name[1], 0, out + length))
+        length += 2U;
+    else if (n == 1U && (u8)name[1] > ' ' && (u8)name[1] < 127U)
+        out[length++] = name[1] >= 'A' && name[1] <= 'Z' ? (char)(name[1] + 32) : name[1];
+    out[length] = 0;
 }
 
 /* The tile of the row's entry: its picture, its icon, or its letters on a
@@ -750,7 +784,7 @@ static void sk_tile(u32 row, int cx, u32 near) {
         x = cx - wide / 2;
         sk_round(x, y, wide, side, side / 9, paint[hash % 6U][0], paint[hash % 6U][1], 256U);
     }
-    char letters[4];
+    char letters[8];
     sk_initials(name, letters);
     if (!sk_coded(name))
         sk_middle(sk_width(&sk_big, letters) <= side - 16 ? &sk_big : &sk_mid, cx, y + side / 2,
@@ -787,6 +821,7 @@ static void sk_tiles(int slide) {
     }
 }
 
+static void sk_dot(int x, int y, int w, int h, u32 tone) { sk_round(x, y, w, h, 0, tone, tone, 256U); }
 /* ---- the words around the row ---- */
 
 static int sk_hint(int x, const char *button, const char *word, int draw) {
@@ -794,8 +829,11 @@ static int sk_hint(int x, const char *button, const char *word, int draw) {
     const char *name = sk_case(word, title, sizeof(title), 1);
     int first = sk_width(&sk_small, button) + 7, width = first + sk_width(&sk_small, name);
     if (draw) {
-        sk_round(x - 5, 449, sk_width(&sk_small, button) + 10, 20, 10, SK_PAPER, SK_PAPER, 225U);
-        (void)sk_text(&sk_small, x, 459, button, SK_INK, 256U, first);
+        sk_round(x - 5, 449, sk_width(&sk_small, button) + 10, 20, 10, bird_key_fill(button, SK_PAPER),
+                 bird_key_fill(button, SK_PAPER), 225U);
+        (void)sk_text(&sk_small, x, 459, bird_key_mark(button), bird_key_ink(button, SK_INK), 256U, first);
+        bird_key_over(button, x + sk_width(&sk_small, button) / 2, 459, 18,
+                      bird_key_ink(button, SK_INK), sk_dot);
         sk_word(&sk_small, x + first + 2, 459, name, SK_SOFT, width - first + 4);
     }
     return width + 2;
@@ -946,7 +984,7 @@ static void sk_card(void) {
     const char *said = sk_note(note, sizeof(note));
     if (view == VIEW_CHOICES) {
         sk_panel(4);
-        for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+        for (u32 row = 0U; row < current_count(); row++) {
             char words[64], head[32];
             const char *value = sk_case(row ? choices_power_text() : choices_core_text(), words,
                                         sizeof(words), 0);
@@ -1116,6 +1154,7 @@ static int look_frame(void) {
 #endif
     /* On the same page the top stands, unless the time or the battery moved. */
     status = minute << 9 | (u32)(battery_percent & 127) << 2 | (u32)(charging_state & 3);
+    status ^= menu_marks << 24;
     if (status != sk_status_shown) same = 0;
     sk_status_shown = status;
     sk_compose(same ? 64 : 0, SK_H);

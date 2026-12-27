@@ -6,6 +6,7 @@ import errno
 import importlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,12 +15,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 if not shutil.which("cpio"):
     print("SKIP: needs cpio")
     sys.exit(77)
 
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
 import themes as t
@@ -45,7 +48,7 @@ def program(text):
 def unpacked(archive, into):
     """As Linux sees it: every part over the one before."""
     into.mkdir()
-    for _, body in t.pieces(archive):
+    for _, body in t.pieces(u.apart(archive)[0]):
         subprocess.run(["cpio", "-idmu", "--quiet"], cwd=into, input=body, check=True, stderr=subprocess.DEVNULL)
     return {p.relative_to(into).as_posix(): (p.read_bytes(), p.stat().st_mode & 0o777)
             for p in into.rglob("*") if p.is_file()}
@@ -114,7 +117,10 @@ class Themes(console.Handheld):
         self.assertEqual(u.installed_build(self.flash, self.data, self.trusted)["release"], release)
         text = (self.flash/u.SELECTOR).read_text()
         path, = [line.split()[1] for line in text.splitlines() if line.split()[0] == "INITRD"]
-        archive = (self.flash/path[1:]).read_bytes()
+        archive, late = u.apart((self.flash/path[1:]).read_bytes())
+        # Linux finds its late part from the end of this file, whatever the start holds.
+        self.assertEqual(late, u.apart((self.flash/f"bird-releases/{release}"/t.ARCHIVE).read_bytes())[1])
+        self.assertEqual(late is not None, release == "v1")
         whole = {name: body for part in t.pieces(archive) for name, body in t.entries(part[1])}
         self.assertIn("init", whole)
         self.assertIn(t.MENU, whole)
@@ -143,7 +149,7 @@ class Themes(console.Handheld):
             ours.pop(name)
         self.assertEqual(now, ours)
         # The tools' part is the build's, byte for byte.
-        first = t.pieces(signed)[0][0]
+        first = t.pieces(u.apart(signed)[0])[0][0]
         self.assertTrue((self.flash/"bird-menu/v1/plain-1.cpio.gz").read_bytes().startswith(first))
         self.assertEqual((boot/t.ARCHIVE).read_bytes(), signed)
         text = (self.flash/u.SELECTOR).read_bytes()
@@ -194,6 +200,10 @@ class Themes(console.Handheld):
         self.theme(files={"sounds/move.wav": wav([100, -32768]), "sounds/extra2.wav": wav([7]*3)})
         self.use()
         content = kept.read_bytes()
+        # A menu chosen since that never drew: the supervisor asks for this one again.
+        kept.write_bytes(b"the other menu's")
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(kept.read_bytes(), content)
         magic, name, *counts = struct.unpack("<8s24s9I", content[:68])
         self.assertEqual((magic, name.rstrip(b"\0"), counts), (b"BSOUNDS1", b"plain", [2, 0, 0, 0, 0, 0, 3, 0, 0]))
         self.assertEqual(struct.unpack("<5h", content[68:]), (25, -8192, 7, 7, 7))  # capped, all by the same amount
@@ -425,11 +435,34 @@ class Themes(console.Handheld):
         self.assertTrue(any(x.startswith("THE THEME IS OFF FOR NOW") for x in shown), shown)
         self.assertEqual(list(self.flash.rglob("bird-menu/v2/*")), [])
 
+    def noted(self):
+        """What the last yes left for the supervisor: menu, pick, the one before."""
+        note = self.root/"bird/theme-switch"
+        text = note.read_text().split() if note.exists() else None
+        note.unlink(missing_ok=True)
+        return text
+
+    def write_behind(self, pick, **kwargs):
+        """`themes.py write`, as the supervisor runs it once the new menu is up."""
+        card = self.card(True, **kwargs)
+        with patch.object(h, "check_loader"), contextlib.redirect_stdout(io.StringIO()):
+            status = t.run(card, ["write", pick])
+        self.assertEqual(card.console.shown, [])  # The menu has the screen.
+        return status
+
+    def why(self):
+        return (self.root/"bird/theme-why").read_text().strip()
+
     def choose(self, *answers, argv=("plain",)):
+        """The row, and then what the supervisor does with a yes."""
         card = self.card(*answers)
+        self.noted()
         with contextlib.redirect_stdout(io.StringIO()):
             status = t.run(card, list(argv))
         self.assertEqual(card.console.answers, [], card.console.shown)
+        if status == t.SWITCH:
+            self.switched = self.noted()
+            self.assertEqual(self.write_behind(self.switched[1]), 0)
         return status, card.console.shown
 
     def test_the_page(self):
@@ -437,20 +470,32 @@ class Themes(console.Handheld):
         self.assertEqual(self.choose(False)[0], 0)
         self.assertIsNone(self.started())
         status, shown = self.choose(True)
-        self.assertEqual((status, shown[0]), (h.RESTART, "USE PLAIN? / THE HANDHELD RESTARTS / A  USE IT / B  CANCEL"))
+        self.assertEqual((status, shown), (t.SWITCH, ["USE PLAIN? / A  USE IT / B  CANCEL"]))  # Nothing after it.
+        self.assertEqual(self.switched, ["plain", "plain", "-", "-", "-"])
         self.assertEqual(self.started(), ("plain", "1"))
         self.assertEqual(self.choose(False)[0], 0)
         self.assertEqual(self.started(), ("plain", "1"))
-        self.assertEqual(self.choose(True)[0], h.RESTART)
+        self.assertEqual(self.choose(True)[0], t.SWITCH)
+        self.assertEqual(self.switched, ["-", "-", "plain", "-", "-"])
         self.assertIsNone(self.started())
         put(self.root, "power/capacity", b"5\n")
         status, shown = self.choose(True)
         self.assertEqual((status, shown[-1]), (1, "PLAIN CAN NOT BE USED / charge the battery first"))
         put(self.root, "power/capacity", b"80\n")
         self.faults.append(("cross", "a", "b"))
-        with patch.object(h.card_map, "say", str), patch.object(h.card_map, "aside", lambda *a: []):
-            self.assertEqual(self.choose()[0], 1)
+        # The card is looked at behind the new menu, not while the person waits.
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["plain"]), t.SWITCH)
+        self.assertEqual(self.write_behind(self.noted()[1]), 1)
+        self.assertEqual(self.why(), "COPY SAVES OFF, THEN CHECK ON A COMPUTER")
+        self.assertIsNone(self.started())
+        # A download being written is no fault of the start's.
+        self.faults[:] = [("broken", "/Bird/update/new.partial")]
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(self.started(), ("plain", "1"))
         self.faults.clear()
+        t.leave(self.flash, self.data, "v1", self.root/"run")
         # Installed but not started yet: a theme would be made for the wrong build.
         self.copy("v2", 2, 1)
         self.press(True)
@@ -458,6 +503,110 @@ class Themes(console.Handheld):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(t.run(card, ["plain"]), 1)
         self.assertIn("restart first", card.console.shown[-1])
+
+    def test_a_picture_kept_while_the_clock_was_ahead(self):
+        """The one chosen now is still the newest, so the start gets it."""
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)  # Dark blue.
+        ahead = t.time.time() + 365*86400
+        blue = t.pictures(self.data)[0]
+        os.utime(blue, (ahead, ahead))
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["picture"]), t.SWITCH)  # Black.
+        black = self.noted()[3]
+        self.assertEqual(t.number_of(t.pictures(self.data)[0].read_bytes()), black)
+        self.assertEqual(self.write_behind("start-picture"), 0)
+        self.assertEqual(self.started(), ("start-picture", black))
+
+    def test_a_game_writing_beside_the_card_check(self):
+        """A file a game keeps rewriting can look like damage: nothing is written or said."""
+        self.theme()
+        self.faults.append(("cross", "a", "b"))
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["plain"]), t.SWITCH)
+        self.noted()
+        put(self.root, "bird/theme-played", b"")
+        self.assertEqual(self.write_behind("plain"), t.LATER)
+        self.assertIsNone(self.started())
+        self.assertFalse((self.root/"bird/theme-why").exists())
+        self.faults.clear()  # A clean look is written, game or not.
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(self.started(), ("plain", "1"))
+        # With no game since the write began, the same fault counts.
+        (self.root/"bird/theme-played").unlink()
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.faults.append(("cross", "a", "b"))
+        self.assertEqual(self.write_behind("plain"), 1)
+
+    def test_the_menus_background(self):
+        """Settings > Appearance > Menu background: up at once, the start written behind."""
+        kept = lambda: [t.number_of(p.read_bytes()) for p in t.pictures(self.data)]
+        status, shown = self.choose(True, argv=("picture",))  # Dark blue.
+        self.assertEqual((status, shown), (t.SWITCH, ["USE DARK BLUE BEHIND THE MENU? / FOR YOUR OWN: OPEN IT IN PHOTOS, "
+                                                      "PRESS SELECT / A  USE IT / B  SHOW ANOTHER"]))
+        blue = self.started()[1]
+        self.assertEqual((self.switched, kept()), (["-", "start-picture", "-", blue, "-"], [blue]))
+        # Black: the one before is named, and kept until the start has the new one.
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["picture"]), t.SWITCH)
+        note = self.noted()
+        black = note[3]
+        self.assertEqual((note, sorted(kept())), (["-", "start-picture", "start-picture", black, blue], sorted([blue, black])))
+        # A start that can't be written keeps the old one, and its file only.
+        self.faults.append(("cross", "a", "b"))
+        self.assertEqual(self.write_behind("start-picture"), 1)
+        self.assertEqual((self.started(), kept()), (("start-picture", blue), [blue]))
+        self.faults.clear()
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)
+        self.assertEqual((self.started(), kept()), (("start-picture", black), [black]))
+        # A theme from a picture: a failed one gets the picture back.
+        self.theme()
+        self.assertEqual(self.choose(True)[0], t.SWITCH)
+        self.assertEqual(self.switched, ["plain", "plain", "start-picture", "-", black])
+        self.assertEqual(self.choose(True)[0], t.SWITCH)  # Back to the built-in menu.
+        self.assertEqual((self.started(), kept()), (None, [black]))
+        # The built-in picture.
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)  # Dark blue again.
+        status, shown = self.choose(False, True, argv=("picture",))  # Not black: ours.
+        self.assertEqual(status, t.SWITCH, shown)
+        self.assertEqual(self.switched, ["-", "-", "start-picture", "-", blue])
+        self.assertEqual((self.started(), kept()), (None, []))
+
+    def test_a_menu_that_stopped_before_anything_was_written(self):
+        """The supervisor then asks for the one before again: nothing to do."""
+        self.theme()
+        self.theme("other", 7)
+        for before in ("-", "plain"):
+            if before == "plain":
+                self.assertEqual(self.choose(True)[0], t.SWITCH)
+            with patch.object(t, "leave", self.fail), patch.object(t, "use", self.fail), \
+                    patch.object(h.card_map, "look", self.fail):
+                self.assertEqual(self.write_behind(before), 0)
+        # Written already: then it is written back.
+        self.assertEqual(self.choose(True, argv=("other",))[0], t.SWITCH)
+        self.assertEqual((self.switched, self.started()), (["other", "other", "plain", "-", "-"], ("other", "7")))
+        self.assertEqual(self.write_behind("plain"), 0)
+        self.assertEqual(self.started(), ("plain", "1"))
+        self.assertFalse((self.root/t.HOME_WORK).exists(), "bird-update.py would wait for ever")
+
+    def test_every_way_the_supervisor_calls_it_is_taken(self):
+        """A refused call prints the help and does nothing: `write` and `home again` have two words."""
+        for words in (["write", "plain"], ["write", "-"], ["home"], ["home", "again"], ["plain"], ["renew"]):
+            done = subprocess.run([sys.executable, "-B", Path(t.__file__), *words], capture_output=True, text=True)
+            self.assertNotIn("Settings > Appearance > Themes", done.stderr, words)
+
+    def test_a_start_that_can_not_take_the_theme(self):
+        """Only its size and the room are found out behind the menu."""
+        self.theme(files={"early/big": os.urandom(3 << 20)})
+        self.assertEqual(self.choose(False)[0], 0)
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["plain"]), t.SWITCH)
+        self.assertEqual(self.write_behind(self.noted()[1]), 1)
+        self.assertEqual(self.why(), "THE THEME IS TOO BIG")
+        self.assertIsNone(self.started())
 
     def test_the_look_chosen_with_the_card(self):
         """Applied at the first power off, once, and never over a choice made here."""
@@ -507,7 +656,7 @@ class Themes(console.Handheld):
 
     def in_the_start(self, release="v1"):
         name = "-".join(self.started(release))
-        body = t.pieces((self.flash/f"bird-menu/{release}/{name}.cpio.gz").read_bytes())[-1][1]
+        body = t.pieces(t.start_archive(self.flash/f"bird-menu/{release}/{name}.cpio.gz"))[-1][1]
         with tempfile.TemporaryDirectory() as folder:
             files = unpacked(t.gzip.compress(body), Path(folder)/"x")
         return {k.rsplit("/", 1)[1]: v[0] for k, v in files.items()}
@@ -516,7 +665,7 @@ class Themes(console.Handheld):
         folder, body = self.own(), os.urandom(3000)
         put(self.data, t.OWN_FILE, body)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         theme, number = self.started()
         self.assertEqual((theme, number), (t.OWN, t.installed(self.data, t.OWN)))
         self.assertEqual(self.in_the_start()["start.bird"], body)
@@ -538,17 +687,69 @@ class Themes(console.Handheld):
         self.assertNotEqual(self.started(), before)
         self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
-        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BUILT-IN MENU?"))
+        self.assertEqual((status, shown[0].split(" / ")[0]), (t.SWITCH, "GO BACK TO THE BUILT-IN MENU?"))
         self.assertIsNone(self.started())
         # Without the file its row is the signed package's again.
         (self.data/t.OWN_FILE).unlink()
-        self.assertEqual(self.choose(True, argv=(t.OWN_APP,))[0], h.RESTART)
+        self.assertEqual(self.choose(True, argv=(t.OWN_APP,))[0], t.SWITCH)
         self.assertEqual(self.started(), (t.OWN_APP, "2"))
+
+    def test_a_theme_made_with_the_theme_maker(self):
+        """Its program is another package's, so its file and its name are its own."""
+        converted, made = os.urandom(3000), os.urandom(3000)
+        self.own(converted)
+        folder = self.theme(t.MADE_APP, 1)
+        (folder/"bin/menu").write_text("#!/bin/sh\nexit 0\n")
+        put(self.data, t.MADE_FILE, made)
+        status, shown = self.choose(True, argv=(t.MADE_APP,))
+        self.assertEqual(status, t.SWITCH, shown)
+        self.assertEqual(self.switched, [t.MADE_APP, t.MADE, "-", "-", "-"])
+        # The menu that starts now finds its program where the tried bytes wait.
+        waiting = self.root/f"bird/theme-start-{t.MADE_APP}.bird"
+        self.assertEqual(waiting.read_bytes(), made)
+        self.assertIn('"/run/bird/theme-start-" PL_APP ".bird"',
+                      (Path(__file__).resolve().parents[3]/"launcher/plumage/plumage.h").read_text())
+        theme, number = self.started()
+        self.assertEqual((theme, number), (t.MADE, t.installed(self.data, t.MADE)))
+        self.assertEqual(self.in_the_start()["start.bird"], made)
+        self.assertNotEqual(number, t.installed(self.data, t.OWN))
+        # Its sounds lie beside its files, and are kept under the name its menu says.
+        wav = b"RIFF" + (36+960).to_bytes(4, "little") + b"WAVEfmt " + t.struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16) + b"data" + (960).to_bytes(4, "little") + b"\x10\x00"*480
+        put(self.data, f"Bird/app-files/{t.MADE_APP}/sounds/move.wav", wav)
+        put(self.data, t.MADE_FILE, made[::-1])
+        self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], 0)
+        kept = self.data/t.STATE/t.SOUND_FILE
+        sounds = kept.read_bytes()
+        self.assertEqual(sounds[:16], b"BSOUNDS1plumage\0")
+        # Another menu chosen and never drawn: asked for this one again, its sounds come back.
+        kept.write_bytes(b"the other menu's")
+        self.assertEqual(self.write_behind(t.MADE), 0)
+        self.assertEqual(kept.read_bytes(), sounds)
+        # A crash of it gives the start our menu back, like a converted one.
+        self.assertEqual(self.choose(argv=("failed",))[0], 0)
+        self.assertIsNone(self.started())
+        self.assertFalse(kept.exists())
+        # A made theme that never drew leaves no sounds behind with ours.
+        self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], t.SWITCH)
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        kept.write_bytes(sounds)
+        self.assertEqual(self.write_behind("-"), 0)
+        self.assertFalse(kept.exists())
+        # Switching away keeps the tried bytes. The same row picked again once
+        # the made theme is deleted does not show it.
+        self.assertTrue(waiting.exists())
+        (self.data/t.MADE_FILE).unlink()
+        self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], t.SWITCH)
+        self.assertEqual(self.switched, [t.MADE_APP, t.MADE_APP, "-", "-", "-"])
+        self.assertFalse(waiting.exists())
 
     def test_a_converted_theme_that_is_refused(self):
         self.own()
+        body = (self.data/t.OWN_FILE).read_bytes()
+        put(self.data, t.OWN_FILE, os.urandom(2*u.LATE_PAGE))
         with patch.object(t, "PICTURE_ROOM", 0):
             self.refused("too big", t.OWN)  # It may take what a start picture may, no more.
+        put(self.data, t.OWN_FILE, body)
         with patch.object(t, "TRY_SECONDS", 1):
             for code, why in (("exit 1", "not a converted"), ("exit 2", "draws too much"), ("exit 3", "can not be tried"),
                               ("kill -SEGV $$", "would stop the menu"), ("exec sleep 30", "would stop the menu")):
@@ -628,6 +829,192 @@ class Themes(console.Handheld):
         self.press(True)
         self.assertEqual(self.in_the_start("v2")["choice"], b"3\n")
 
+    def test_homes_style_in_the_start(self):
+        """Games or Systems first, or tiles of one's own: the start archive carries a note."""
+        before, signed = u.inventory(self.flash), t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
+        setting = self.data/t.HOME_SETTING
+        follow = lambda release="v1": t.follow_home(self.flash, self.data, release, self.root/"run")
+        self.assertFalse(follow())  # No file: nothing is written.
+        put(self.data, t.HOME_SETTING, b"games")
+        self.assertTrue(follow())
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        archive = t.start_archive(next((self.flash/"bird-menu/v1").iterdir()))
+        self.assertTrue(archive.startswith(signed))  # Our menu, byte for byte.
+        self.assertLess(len(archive) - len(signed), 1024 + u.LATE_PAGE)
+        self.assertFalse(follow())
+        setting.write_bytes(b"systems\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("home-style", t.number_of(b"systems\n")), b"systems\n"))
+        self.assertEqual([p.name for p in (self.flash/"bird-menu/v1").iterdir()],
+                         [f"home-style-{t.number_of(b'systems\n')}.cpio.gz"])
+        # A theme takes the word along, and keeps it through a change and back.
+        self.theme()
+        self.use()
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"systems\n"))
+        setting.write_bytes(b"games\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"games\n"))
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        # A new build gets it too.
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+        self.assertEqual(self.press(True)[0], 0)
+        # Tiles of one's own, as the menu wrote them. A style hides them.
+        tiles = b"play manage quit\nsystem:GBA\tGAME BOY ADVANCE\n"
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertFalse(follow("v2"))
+        setting.unlink()
+        self.assertTrue(follow("v2"))
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, tiles))
+        put(self.data, t.HOME_TILES, b"x"*(t.HOME_LIMIT+1))  # Too long: left out.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertTrue(follow("v2"))
+        (self.data/t.HOME_TILES).unlink()  # Everything again: the build as signed, and nothing left.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        self.assertFalse((self.flash/u.THEMES).exists())
+
+    def home_card(self, charged=lambda: True):
+        return SimpleNamespace(flash=self.flash, data=self.data, running="v1", work=self.root/"run",
+                               volume=None, disk=None, charged=charged,
+                               change=lambda act, *args: act(self.flash, self.data, *args))
+
+    def test_a_menu_that_stops_loses_the_note(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertIsNone(self.started())  # The signed file, and it is not written again.
+        self.assertFalse(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertFalse(t.note_failed(self.flash, self.data, "v1", card.work))
+        put(self.data, t.HOME_SETTING, b"systems")  # Another note is tried.
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", card.work))
+        self.assertEqual(t.built_home(self.flash), b"systems\n")
+        # With a theme, the theme stays and only the note goes.
+        self.theme()
+        self.use()
+        self.assertTrue(t.note_failed(self.flash, self.data, "v1", card.work))
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), None))
+
+    def test_a_note_that_cannot_be_written_waits(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card(lambda: False)
+        retry = self.data/t.HOME_RETRY
+        def again():
+            card.work = self.root/"run"
+            with contextlib.redirect_stdout(io.StringIO()):
+                t.update_home(card, True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # Nothing on any screen: this card has none to show on.
+        self.assertIsNone(self.started())
+        self.assertEqual(retry.read_bytes(), b"0\n")
+        again()
+        again()
+        self.assertEqual(retry.read_bytes(), b"2\n")
+        again()  # The third retry is the last.
+        self.assertFalse(retry.exists())
+        card.charged = lambda: True
+        card.work = self.root/"run"
+        with patch.object(h.card_map, "look", return_value=[]), patch.object(h, "check_loader"):
+            t.update_home(card)  # A change asks again.
+        self.assertEqual(t.built_home(self.flash), b"games\n")
+        self.assertFalse(retry.exists())
+        self.assertFalse((self.root/t.HOME_WORK).exists())
+        put(self.data, t.HOME_SETTING, b"systems")
+        put(self.data, t.HOME_RETRY, b"\0\0x")  # Damaged: the last try.
+        card.charged = lambda: False
+        again()
+        self.assertFalse(retry.exists())
+
+    def test_a_rewrite_that_is_killed_is_tried_again(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        retry = self.data/t.HOME_RETRY
+
+        class Killed(BaseException):
+            pass
+
+        def run(again, killed):
+            card.work = self.root/"run"
+            with patch.object(h.card_map, "look", return_value=[]), patch.object(h, "check_loader"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                if not killed:
+                    return t.update_home(card, again)
+                with patch.object(card, "change", side_effect=Killed), self.assertRaises(Killed):
+                    t.update_home(card, again)
+        run(False, True)
+        self.assertEqual(retry.read_bytes(), b"0\n")
+        run(True, True)
+        self.assertEqual(retry.read_bytes(), b"1\n")
+        run(True, False)
+        self.assertEqual(t.built_home(self.flash), b"games\n")
+        self.assertFalse(retry.exists())
+
+    def test_the_start_rewrite_only_looks_at_the_card(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        fault = [("broken", "Bird/updates/new.partial")]  # A download being written looks like this.
+        with patch.object(h.card_map, "look", return_value=fault), patch.object(h.card_map, "aside") as aside, \
+                patch.object(h, "check_loader"), contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)
+        aside.assert_not_called()
+        self.assertIsNone(self.started())
+        self.assertEqual((self.data/t.HOME_RETRY).read_bytes(), b"0\n")  # A later try.
+
+    def test_a_refused_note_and_a_new_build(self):
+        # As the installer writes it: 16 bytes, padded with spaces; blank is no file.
+        put(self.data, t.HOME_SETTING, b"games\n".ljust(16))
+        self.assertEqual(t.home_note(self.data), b"games\n")
+        put(self.data, t.HOME_SETTING, b" "*16)
+        self.assertIsNone(t.home_note(self.data))
+        put(self.data, t.HOME_SETTING, b"games")
+        put(self.data, t.HOME_REFUSED, b"v1\ngames\n")
+        self.assertIsNone(t.home_note(self.data, "v1"))
+        self.assertEqual(t.home_note(self.data, "v2"), b"games\n")
+        card = self.home_card(lambda: False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)  # The person changed Home: forgotten.
+        self.assertFalse((self.data/t.HOME_REFUSED).exists())
+
+    def test_a_new_card_without_tiles_of_its_own_has_no_note(self):
+        catalog = json.loads((ROOT/"site/catalog.json").read_text())
+        self.assertEqual([t.encode() for t in catalog["menu"]["tiles"]], t.HOME_USUAL)
+        for content in (b" "*127+b"\n", b"\n", (b" ".join(t.HOME_USUAL)+b"\n").ljust(128)):
+            put(self.data, t.HOME_TILES, content)
+            self.assertIsNone(t.home_note(self.data), content)
+            self.assertFalse(t.follow_home(self.flash, self.data, "v1", self.root/"run"))
+        # The same tiles in another order are the person's own, without the padding.
+        put(self.data, t.HOME_TILES, b"listen play read watch create tools recent manage quit\n".ljust(128))
+        self.assertEqual(t.home_note(self.data), b"listen play read watch create tools recent manage quit\n")
+
+    def test_a_usb_install_waits_for_the_start_being_written(self):
+        spec = importlib.util.spec_from_file_location("bird_update", ROOT/"bird-update.py")
+        update = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(update)
+        home = self.root/t.HOME_WORK
+        home.mkdir()
+        for action in ("install", "receive", "revert", "accept"):
+            with self.assertRaisesRegex(ValueError, "writing its start"):
+                update.device(action, None, None, disk=self.root/"no-disk", home=home)  # Nothing is read.
+
+    def test_another_theme_of_a_layout_goes_into_the_start(self):
+        """Settings > Appearance > Theme: the menu shows it at once and asks
+        `themes.py home`, so that a cold start draws it from its first frame."""
+        put(self.data, "Bird/state/theme-choice-plain", b"0\n")
+        self.theme()
+        self.use()
+        put(self.data, "Bird/state/theme-choice-plain", b"2\n")
+        with patch("card_map.look", return_value=[]), patch("handheld.check_loader"), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            t.update_home(self.home_card())
+        self.assertEqual(self.in_the_start()["choice"], b"2\n", said.getvalue())
+
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")
         self.theme()
@@ -636,7 +1023,7 @@ class Themes(console.Handheld):
         body = bytearray(held.read_bytes())
         body[-900] ^= 255
         held.write_bytes(body)
-        self.assertEqual(self.choose(True)[0], h.RESTART)
+        self.assertEqual(self.choose(True)[0], t.SWITCH)
         self.assertIsNone(self.started())
 
     def test_power_cuts_with_what_the_person_adds(self):

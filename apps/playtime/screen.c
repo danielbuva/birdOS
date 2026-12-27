@@ -2,15 +2,52 @@
  *
  * The playtime screens (docs/PLAYTIME.md): "time" shows what was played, when,
  * and a year in review; "limits" sets the gentle limits. Built with the app kit. */
+#define _GNU_SOURCE
 #define PLAYTIME_LIBRARY
+#define PLAYTIME_SCREEN
+#include "bird-lock.h"
+#include "bird-read.h"
+static size_t *title_slot(const char *path);
 #include "playtime.c"
-#include "bird-kit.h"
 #include "code.h"
 #include "past.h"
 #include "cover.h"
 #include "png.h"
 
 #define MEDIA "/storage/media"
+
+/* A long history can have two lines per title. Keep their positions during
+ * the count, so the next line doesn't have to scan every earlier title.
+ * Indices survive a move of the array. Zero means the slot is unused. */
+static size_t *positions, room;
+
+static size_t *find_slot(const char *path)
+{
+    size_t i = art_hash(path) & (room - 1);
+    while (positions[i] && strcmp(totals.titles.at[positions[i] - 1].path, path))
+        i = (i + 1) & (room - 1);
+    return &positions[i];
+}
+
+static size_t *title_slot(const char *path)
+{
+    if (totals.titles.n < 32)
+        return NULL;
+    if (totals.titles.n >= room / 2) {
+        size_t capacity = 128;
+        while (totals.titles.n >= capacity / 2)
+            capacity *= 2;
+        size_t *more = calloc(capacity, sizeof(*more));
+        if (!more)
+            return NULL;                /* use the ordinary search */
+        free(positions);
+        positions = more;
+        room = capacity;
+        for (size_t i = 0; i < totals.titles.n; i++)
+            *find_slot(totals.titles.at[i].path) = i + 1;
+    }
+    return find_slot(path);
+}
 
 static void duration(char *out, size_t size, long seconds)
 {
@@ -26,20 +63,12 @@ static void duration(char *out, size_t size, long seconds)
 enum view { GAMES, SYSTEMS, HISTORY, YEAR, VIEWS };
 enum period { ALL, WEEK, TODAY, PERIODS };
 
-/* path: the game of the row, NULL for a system. date: the period's start. */
-struct row { char label[96]; char value[40]; long seconds; const char *path; int date; };
+/* Systems and periods have their own labels. The list of games already has
+ * everything it needs in played, including the order to draw them in. */
+struct row { char label[96]; long seconds; };
 struct rows { struct row *at; size_t n, cap; };
 /* The main list, and the list of one period opened from it. */
 static struct rows rows, inside;
-
-static const char *row_label(void *data, int i) { return ((struct rows *)data)->at[i].label; }
-static const char *row_value(void *data, int i) { return ((struct rows *)data)->at[i].value; }
-
-static struct kit_list list_of(struct rows *of)
-{
-    return (struct kit_list){ .label = row_label, .value = row_value, .data = of, .rows = 7,
-                              .scale = 2 };
-}
 
 static int by_seconds(const void *a, const void *b)
 {
@@ -56,8 +85,39 @@ static void game_name(char *out, size_t size, const char *path)
     snprintf(out, size, "%.*s", dot ? (int)(dot - name) : (int)strlen(name), name);
 }
 
+/* Format only the seven visible rows. NULL data selects the games. */
+static const char *row_label(void *data, int i)
+{
+    static char name[96];
+    if (data)
+        return ((struct rows *)data)->at[i].label;
+    game_name(name, sizeof(name), played.at[i].path);
+    return name;
+}
+
+static const char *row_value(void *data, int i)
+{
+    static char value[40];
+    duration(value, sizeof(value), data ? ((struct rows *)data)->at[i].seconds : played.at[i].seconds);
+    return value;
+}
+
+static const struct kit_list empty_list = { .label = row_label, .value = row_value, .rows = 7, .scale = 2 };
+
+static void list_rows(struct kit_list *list, struct rows *of)
+{
+    list->data = of;
+    list->count = of ? of->n : played.n;
+}
+
 static const char *const month_names[] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG",
                                            "SEP", "OCT", "NOV", "DEC" };
+
+/* English writes the month first; the translations put the day first. */
+static bool month_first(void)
+{
+    return !strcmp(kit_word("WEEK OF %d %s %d"), "WEEK OF %d %s %d");
+}
 
 static void date_text(char *out, size_t size, long long when)
 {
@@ -66,7 +126,11 @@ static void date_text(char *out, size_t size, long long when)
         return;
     }
     int date = date_of(when, NULL);
-    snprintf(out, size, "%d %s %d", date % 100, kit_word(month_names[date / 100 % 100 - 1]), date / 10000);
+    const char *month = kit_word(month_names[date / 100 % 100 - 1]);
+    if (month_first())
+        snprintf(out, size, "%s %d, %d", month, date % 100, date / 10000);
+    else
+        snprintf(out, size, "%d %s %d", date % 100, month, date / 10000);
 }
 
 static void period_text(char *out, size_t size, int start, enum by by)
@@ -75,45 +139,41 @@ static void period_text(char *out, size_t size, int start, enum by by)
     const char *month = kit_word(month_names[start / 100 % 100 - 1]);
     if (by == BY_MONTH)
         snprintf(out, size, "%s %d", month, start / 10000);
+    else if (by == BY_WEEK && month_first())
+        snprintf(out, size, "WEEK OF %s %d, %d", month, start % 100, start / 10000);
     else if (by == BY_WEEK)
         snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
+    else if (month_first())
+        snprintf(out, size, "%s, %s %d, %d", days[day_tm(day_number(start)).tm_wday], month, start % 100,
+                 start / 10000);
     else
         snprintf(out, size, "%s %d %s %d", kit_word(days[day_tm(day_number(start)).tm_wday]), start % 100,
                  month, start / 10000);
 }
 
-static void add_row(struct rows *to, const char *label, long seconds, const char *path, int date)
+static void add_row(struct rows *to, const char *label, long seconds)
 {
-    struct row r = { .seconds = seconds, .path = path, .date = date };
+    struct row r = { .seconds = seconds };
     snprintf(r.label, sizeof(r.label), "%s", label);
-    duration(r.value, sizeof(r.value), seconds);
     PUSH(*to, r);
 }
 
-/* Rows from `played`, as games or added up by system. */
-static void rows_of_played(struct rows *to, bool systems)
+static void system_rows(struct rows *to)
 {
     char text[96];
     to->n = 0;
     for (size_t i = 0; i < played.n; i++) {
         const struct played *p = &played.at[i];
-        if (!systems) {
-            game_name(text, sizeof(text), p->path);
-            add_row(to, text, p->seconds, p->path, 0);
-            continue;
-        }
         system_of(text, sizeof(text), p->path);
         size_t j = 0;
         while (j < to->n && strcmp(to->at[j].label, text))
             j++;
         if (j == to->n)
-            add_row(to, text, p->seconds, NULL, 0);
-        else {
+            add_row(to, text, p->seconds);
+        else
             to->at[j].seconds += p->seconds;
-            duration(to->at[j].value, sizeof(to->at[j].value), to->at[j].seconds);
-        }
     }
-    if (systems && to->n)
+    if (to->n)
         qsort(to->at, to->n, sizeof(*to->at), by_seconds);
 }
 
@@ -121,12 +181,11 @@ static void rows_of_played(struct rows *to, bool systems)
  * the game's totals, which also hold what was played without a clock. */
 static void build_totals(bool systems, enum period period)
 {
-    bool clock = now_epoch >= PLAUSIBLE;
-    int today = clock ? date_of(now_epoch, NULL) : 0;
     if (period != ALL) {
-        if (clock)
+        if (now_epoch >= PLAUSIBLE) {
+            int today = date_of(now_epoch, NULL);
             build_played(period == TODAY ? today : days_before(now_epoch, 6), today);
-        else
+        } else
             played.n = 0;
     } else {
         played.n = 0;
@@ -138,7 +197,8 @@ static void build_totals(bool systems, enum period period)
         if (played.n)
             qsort(played.at, played.n, sizeof(*played.at), longest_first);
     }
-    rows_of_played(&rows, systems);
+    if (systems)
+        system_rows(&rows);
 }
 
 static void build_history(enum by by)
@@ -148,7 +208,7 @@ static void build_history(enum by by)
     build_past(by);
     for (size_t i = 0; i < past.n; i++) {
         period_text(text, sizeof(text), past.at[i].start, by);
-        add_row(&rows, text, past.at[i].play, NULL, past.at[i].start);
+        add_row(&rows, text, past.at[i].play);
     }
 }
 
@@ -186,7 +246,7 @@ static void details(const char *path)
     duration(text, sizeof(text), t->total);
     fact(x, &y, "PLAYED", text);
     snprintf(text, sizeof(text), "%ld", t->sessions);
-    fact(x, &y, "TIMES", text);
+    fact(x, &y, "TIMES PLAYED", text);
     duration(text, sizeof(text), t->sessions ? t->total / t->sessions : 0);
     fact(x, &y, "ON AVERAGE", text);
     date_text(text, sizeof(text), t->first);
@@ -231,20 +291,19 @@ static void draw_period(struct kit_list *list, const char *title, long play, lon
     kit_page(title);
     kit_status(status);
     kit_help(systems ? "X GAMES   B BACK" : "A DETAILS   X SYSTEMS   B BACK");
-    list->count = inside.n;
+    list_rows(list, systems ? &inside : NULL);
     kit_list_draw(list);
 }
 
 static void show_period(const struct past *p, enum by by)
 {
-    struct kit_list list = list_of(&inside);
+    struct kit_list list = empty_list;
     char title[48];
     bool systems = false;
     int end = period_end(p->start, by);
     long play = p->play, screen = p->screen;
     period_text(title, sizeof(title), p->start, by);
     build_played(p->start, end);
-    rows_of_played(&inside, systems);
     draw_period(&list, title, play, screen, systems);
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -256,11 +315,11 @@ static void show_period(const struct past *p, enum by by)
             continue;
         if (e.code == KIT_X) {
             systems = !systems;
-            build_played(p->start, end);
-            rows_of_played(&inside, systems);
+            if (systems)
+                system_rows(&inside);
             list.selected = list.top = 0;
-        } else if (e.code == KIT_A && !systems && inside.n)
-            details(inside.at[list.selected].path);
+        } else if (e.code == KIT_A && !systems && played.n)
+            details(played.at[list.selected].path);
         else
             continue;
         draw_period(&list, title, play, screen, systems);
@@ -319,7 +378,7 @@ static void read_name(void)
     char line[128], path[512];
     const char *id = *person ? person : "1";
     snprintf(path, sizeof(path), "%s/../players/names", state_dir);
-    FILE *f = fopen(path, "r");
+    FILE *f = read_optional(path);
     if (!f)
         return;
     while (fgets(line, sizeof(line), f)) {
@@ -330,7 +389,7 @@ static void read_name(void)
                  tab + 1);
         break;
     }
-    fclose(f);
+    finish_read(f);
     if (!*name_of_person)
         snprintf(name_of_person, sizeof(name_of_person), "PLAYER %s", id);
 }
@@ -371,7 +430,7 @@ static void draw_card(int which, bool so_far)
         centered(x + 100, 310, 2, KIT_QUIET, value);
     }
 
-    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d."), y.system,
+    snprintf(text, sizeof(text), kit_word("MOST PLAYED: %s.  %d NEW.  LONGEST STREAK: %d DAYS."), y.system,
              y.new_games, y.streak);
     centered(360, 338, 2, KIT_TEXT, text);
 
@@ -444,10 +503,10 @@ static void draw_view(struct kit_list *list, enum view view, enum period period,
     kit_help(view == GAMES ? "A DETAILS   X PERIOD   L1 R1 VIEW   B BACK" :
              view == SYSTEMS ? "X PERIOD   L1 R1 VIEW   B BACK" :
                                "A OPEN   X DAY WEEK MONTH   L1 R1 VIEW   B BACK");
-    list->count = rows.n;
+    list_rows(list, view == GAMES ? NULL : &rows);
     if (list->selected >= list->count)
         list->selected = list->top = 0;
-    if (rows.n)
+    if (list->count)
         kit_list_draw(list);
     else
         kit_text_center(200, 3, KIT_QUIET, "NOTHING PLAYED YET");
@@ -463,18 +522,18 @@ static void build(enum view view, enum period period, enum by by)
 
 static void show_time(void)
 {
-    struct kit_list list = list_of(&rows);
+    struct kit_list list = empty_list;
     enum view view = GAMES;
     enum period period = ALL;
     enum by by = BY_DAY;
-    int found[16], count = years(found, 16), at = 0;
+    int found[16], count = -1, at = 0;
     build(view, period, by);
-    draw_view(&list, view, period, by, count ? found[at] : 0, count > 1);
+    draw_view(&list, view, period, by, 0, false);
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
         if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
             return;
-        if (view != YEAR && rows.n && kit_list_event(&list, e))
+        if (view != YEAR && kit_list_event(&list, e))
             continue;
         if (e.type != KIT_PRESS)
             continue;
@@ -491,8 +550,8 @@ static void show_time(void)
             at++;
         else if (view == YEAR && e.code == KIT_RIGHT && at)
             at--;
-        else if (e.code == KIT_A && view == GAMES && rows.n) {
-            details(rows.at[list.selected].path);
+        else if (e.code == KIT_A && view == GAMES && played.n) {
+            details(played.at[list.selected].path);
             moved = false;
         } else if (e.code == KIT_A && view == HISTORY && rows.n) {
             /* The rows and the periods are in the same order. */
@@ -502,17 +561,22 @@ static void show_time(void)
             bool so_far = now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == found[at] &&
                           date_of(now_epoch, NULL) % 10000 < 1231;
             if (save_card(found[at], so_far))
-                kit_message("SAVED", "IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.");
+                kit_message("SAVED", "IT'S IN PHOTOS UNDER MY YEAR. SEND IT WITH FILE SHARING.");
             else
-                kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+                kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
             moved = false;
         } else
             continue;
         if (moved) {
             list.selected = list.top = 0;
+            if (view == YEAR && count < 0) {
+                count = years(found, 16);
+                if (count)
+                    read_name();
+            }
             build(view, period, by);
         }
-        draw_view(&list, view, period, by, count ? found[at] : 0, count > 1);
+        draw_view(&list, view, period, by, count > 0 ? found[at] : 0, count > 1);
     }
 }
 
@@ -568,7 +632,7 @@ static const char *setting_value(void *data, int i)
         snprintf(text[i], sizeof(text[i]), "%02d:%02d", set.morning / 60, set.morning % 60);
         break;
     case AT_LIMIT:
-        return set.sleep ? "SLEEP" : "TELL ME";
+        return set.sleep ? "SLEEP" : "REMIND ONLY";
     case CODE:
         return *set.code ? "SET" : "OFF";
     default:
@@ -609,7 +673,7 @@ static void draw_limits(struct kit_list *list)
 {
     kit_page("SCREEN LIMITS");
     kit_list_draw(list);
-    kit_status("A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.");
+    kit_status("LIMITS NEVER CLOSE A GAME OR CHANGE SAVES.");
     kit_help("LEFT RIGHT CHANGE   B BACK");
 }
 
@@ -642,13 +706,13 @@ static void show_limits(void)
                 if (!strcmp(first, second))
                     memcpy(set.code, first, sizeof(first));
                 else
-                    kit_message("NOT THE SAME", "NO CODE WAS SET.");
+                    kit_message("CODES DON'T MATCH", "NO CODE WAS SET.");
             }
         } else
             change(list.selected, step);
         if (!save_limits()) {
             set = old;
-            kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+            kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
         }
         draw_limits(&list);
     }
@@ -657,19 +721,23 @@ static void show_limits(void)
 int main(int argc, char **argv)
 {
     bool limit_screen = argc > 1 && !strcmp(argv[1], "limits");
-    read_now();
     if (!kit_open(0)) {
         fputs("bird-playtime: no panel or no buttons\n", stderr);
         return 1;
     }
     kit_page(limit_screen ? "SCREEN LIMITS" : "PLAYTIME");
     kit_show();
-    collect();
-    read_name();
-    if (limit_screen)
-        show_limits();
-    else
-        show_time();
+    read_now();
+    bool counted = collect();
+    free(positions);
+    positions = NULL;
+    room = 0;
+    if (counted) {
+        if (limit_screen)
+            show_limits();
+        else
+            show_time();
+    }
     kit_close();
     return 0;
 }

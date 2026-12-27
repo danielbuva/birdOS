@@ -31,16 +31,19 @@ struct haptic_effect { /* struct ff_effect with its rumble member */
     u16 strong, weak, rest[14];
 };
 _Static_assert(sizeof(struct haptic_effect) == 48U, "the kernel's ff_effect");
+#define HAPTIC_STEPS 10U
 static u16 haptic_id;
 
 static __attribute__((noinline, minsize)) void haptic_set(u32 strength) {
-    /* Light, medium, strong: milliseconds and power. Not yet felt on a unit. */
-    static const u16 length[3] = {16U, 22U, 40U};
-    static const u16 power[3] = {0xa000U, 0xffffU, 0xffffU};
+    /* Steps 1 to 10: milliseconds and power. 1, 4 and 10 are what was Light,
+     * Medium and Strong; past 4 the motor has full power and only runs longer. */
+    static const u8 length[HAPTIC_STEPS] = {16, 18, 20, 22, 25, 28, 31, 34, 37, 40};
+    static const u16 power[HAPTIC_STEPS] = {0xa000, 0xc000, 0xe000, 0xffff, 0xffff,
+                                            0xffff, 0xffff, 0xffff, 0xffff, 0xffff};
     struct haptic_effect effect = {0};
     if (haptic_fd >= 0) sys_close(haptic_fd);
     haptic_fd = -1;
-    if (!strength || strength > 3U) return;
+    if (!strength || strength > HAPTIC_STEPS) return;
     haptic_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, 1 /* O_WRONLY */ | O_NONBLOCK | O_CLOEXEC);
     if (haptic_fd < 0) return;
     effect.type = 0x50U; /* FF_RUMBLE */
@@ -122,6 +125,11 @@ static volatile u8 *saver_display;
 static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
     __attribute__((aligned(RETURN_PAGE)));
 #endif
+/* The quick panel, drawn out of sight while Menu is down and shown when it is
+ * let go (bird-quick.h). quick_screen is set while it waits: the screen itself. */
+static u32 quick_ready[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+static volatile u8 *quick_screen;
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -130,8 +138,29 @@ static __attribute__((noinline, minsize)) u32 saver_random(u32 below) {
     return below ? (saver_seed >> 8) % below : 0U;
 }
 
+/* Eight pixels at a time. The screen's memory isn't cached, and a load from it takes as
+ * long for 4 bytes as for the 32 of a pair: on C the whole screen took 71 ms with the
+ * first, 18 ms with two loads of 16 and 9 ms with pairs. Volatile, or the compiler makes a
+ * call to memcpy of it. */
+typedef u32 four_pixels __attribute__((vector_size(16), aligned(4), may_alias));
+static __attribute__((noinline)) void copy_pixels(volatile u32 *to, const volatile u32 *from, u32 count) {
+    for (; count >= 8U; count -= 8U, to += 8, from += 8) {
+        four_pixels first, second;
+#ifdef __aarch64__
+        __asm__ volatile("ldp %q0, %q1, [%2]\n\tstp %q0, %q1, [%3]"
+                         : "=&w"(first), "=&w"(second) : "r"(from), "r"(to) : "memory");
+#else
+        first = *(const volatile four_pixels *)from;
+        second = *(const volatile four_pixels *)(from + 4);
+        *(volatile four_pixels *)to = first;
+        *(volatile four_pixels *)(to + 4) = second;
+#endif
+    }
+    for (u32 i = 0U; i < count; i++) to[i] = from[i];
+}
+
 static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volatile u32 *from) {
-    for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
+    copy_pixels(to, from, RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT);
 }
 
 /* A game's picture at a new place, or a small square. */
@@ -170,7 +199,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 ||
         !storage_ready || read_setting(SETTING_SCREENSAVER) != 1U)
         return 0;
-    level_hide();
+    level_clear();
     finish_slide();
     clip_stop();
     copy_screen(saver_hold, (volatile u32 *)fb);
@@ -186,6 +215,11 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     if (!saver) return;
     saver = 0;
     level_up = 0; /* the whole screen comes back, a bar over a panel too */
+    if (quick_screen) { /* a panel that was never shown */
+        saver_display = quick_screen;
+        quick_screen = 0;
+        discard_pages(quick_ready, sizeof(quick_ready));
+    }
     fb = saver_display;
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
@@ -193,6 +227,8 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
 #ifdef LOOK_PANEL_DRAWS
     discard_pages(quick_page, sizeof(quick_page));
 #endif
+    /* A game page can read covers even when the list does not. */
+    if (current_art && !view_takes_pictures()) close_art();
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }

@@ -5,6 +5,7 @@ import pathlib
 import shutil
 import struct
 import subprocess
+from host_wait import process_read, process_wait
 import sys
 import tempfile
 import time
@@ -68,15 +69,79 @@ class Kit(unittest.TestCase):
 
     def test_help_shows_buttons(self):
         app = try_app.App([self.demo])
-        self.wait_pixel(app, 52, 82, ACTIVE)
+        self.wait_pixel(app, 719, 479, BACK)             # the help is near the bottom
         # The help starts at 50, 440: a round button around its first letter.
         self.assertNotIn(self.pixel(app, 46, 447), (0xefe2d9, BACK))
         self.assertEqual(self.pixel(app, 43, 435), BACK)        # its corner
         app.press("b")
         app.end()
 
+    def test_canvas_rows(self):
+        source = self.folder / "rows.c"
+        source.write_text(r'''#include "bird-kit.h"
+#include <assert.h>
+#include <stdio.h>
+
+int main(void)
+{
+    assert(kit_open(0));
+    assert(!kit_rows(-1, 1) && !kit_rows(0, 0) && !kit_rows(KIT_H - 1, 2));
+    kit_fill(-13, 4, KIT_W + 14, 4, KIT_TEXT);
+    kit_fill(0, 5, KIT_W, 2, KIT_BACK);
+    kit_fill(40, 4, 160, 4, KIT_BACK);
+    uint32_t *band = kit_rows(4, 4);
+    for (int i = 0; i < 4 * KIT_W; i++) {
+        int x = i % KIT_W, y = i / KIT_W;
+        bool ink = (y == 0 || y == 3) && (x < 40 || x >= 200);
+        assert(band[i] == (ink ? KIT_TEXT : KIT_BACK));
+    }
+    kit_fill(0, 4, KIT_W, 4, KIT_BACK);
+    kit_fill(-5, -1, 12, 3, KIT_TEXT);
+    kit_fill(0, 0, KIT_W, 1, KIT_BACK);
+    kit_fill(0, 0, 7, 1, KIT_BACK);
+    uint32_t *two = kit_rows(1, 2);
+    assert(two[0] == KIT_TEXT && two[7] == KIT_BACK && two[KIT_W] == KIT_BACK);
+    two[KIT_W + 6] = KIT_ACTIVE;
+    kit_changed(6, 2, 1, 1);
+    kit_show();
+    assert(kit_wait_press(-1).code == KIT_A);
+    uint32_t *all = kit_canvas();
+    assert(all[0] == KIT_BACK && all[2 * KIT_W + 6] == KIT_ACTIVE);
+    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    assert(all[KIT_W] == KIT_BACK && all[2 * KIT_W + 6] == KIT_BACK);
+    all[KIT_H * KIT_W - 1] = KIT_ACTIVE;
+    kit_changed(KIT_W - 1, KIT_H - 1, 1, 1);
+    assert(kit_wait_press(-1).code == KIT_B);
+    kit_close();
+    assert(kit_open(0));
+    kit_close();
+    return 0;
+}
+''')
+        look = self.folder / "look"
+        look.write_text("back 101216\n")
+        app = try_app.App([build(self.folder, "rows", source)], env={"KIT_LOOK": str(look)})
+        blank = struct.pack("<I", 0x101216)
+        active = struct.pack("<I", ACTIVE)
+        full = blank * (720 * 480)
+        first = bytearray(full)
+        first[720 * 4:727 * 4] = struct.pack("<I", 0xf4f7fa) * 7
+        first[1446 * 4:1447 * 4] = active
+        try:
+            self.wait_pixel(app, 719, 479, 0x101216)
+            self.assertTrue(app.pixels() == first)
+            app.press("a")
+            self.wait_pixel(app, 719, 479, ACTIVE)
+            self.assertTrue(app.pixels() == full[:-4] + active)
+            app.press("b")
+            self.assertEqual(process_wait(app.process, "reopening the panel"), 0)
+            self.assertTrue(app.pixels() == full)
+        finally:
+            app.end(0)
+
     def test_box_gives_the_screen_back(self):
         app = try_app.App([self.demo])
+        self.wait_pixel(app, 719, 479, BACK)
         self.wait_pixel(app, 52, 82, ACTIVE)
         before = app.pixels()
         app.press("a")
@@ -86,6 +151,99 @@ class Kit(unittest.TestCase):
         self.assertEqual(before[:400 * 2880], after[:400 * 2880])
         app.press("b")
         self.assertEqual(app.end(), 0)
+
+    def test_question_saves_only_drawn_rows_even_with_a_second_box(self):
+        source = self.folder / "question.c"
+        source.write_text(r'''#include "bird-kit.h"
+#include <assert.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+static uint32_t *retained;
+static int checks, fail;
+void *__real_malloc(size_t);
+void *__wrap_malloc(size_t size)
+{
+    if (fail)
+        return NULL;
+    if (checks++ == 0)
+        assert(size < 4096);  /* one drawn row */
+    return __real_malloc(size);
+}
+
+static void ready(void *unused)
+{
+    (void)unused;
+    kit_watch(NULL, 0, NULL, NULL);
+    retained = kit_canvas();
+    kit_fill(0, 0, 1, 1, KIT_TEXT);
+    kit_message("SECOND", "Inside the first question");
+    assert(retained[0] == KIT_TEXT);
+    kit_fill(0, 0, 1, 1, KIT_PANEL);
+}
+
+int main(void)
+{
+    assert(kit_open(0));
+    int p[2];
+    assert(!pipe(p) && write(p[1], "x", 1) == 1);
+    struct pollfd watch = { .fd = p[0], .events = POLLIN };
+    kit_watch(&watch, 1, ready, NULL);
+    kit_fill(0, 1, 1, 1, KIT_ACTIVE);
+    assert(!kit_confirm("FIRST", "Continue?", "YES", "NO"));
+    assert(checks == 2 && retained);
+    for (int i = 0; i < KIT_W * KIT_H; i++)
+        assert(retained[i] == (i == KIT_W ? KIT_ACTIVE : KIT_BACK));
+    close(p[0]);
+    close(p[1]);
+    assert(kit_wait_press(-1).code == KIT_A);
+    fail = 1;
+    assert(!kit_confirm("FAILED", "Continue?", "YES", "NO"));
+    const char *items[] = {"Item"};
+    assert(kit_choose("FAILED", items, 1) == -1);
+    kit_close();
+    return 0;
+}
+''')
+        app = try_app.App([build(self.folder, "question", source, "-Wl,--wrap=malloc")])
+        try:
+            self.wait_pixel(app, 0, 0, 0xf4f7fa)
+            app.press("b")
+            self.wait_pixel(app, 0, 0, PANEL)
+            app.press("b")
+            self.wait_pixel(app, 0, 0, BACK)
+            self.wait_pixel(app, 0, 1, ACTIVE)
+            app.press("a")
+            self.wait_pixel(app, 95, 240, PANEL)
+            app.press("a")
+            app.press("a")
+            self.assertEqual(process_wait(app.process, "closing the questions"), 0)
+        finally:
+            app.end(0)
+
+    def test_menu_acts_on_a_tap_only(self):
+        source = self.folder / "menu.c"
+        source.write_text('#include "bird-kit.h"\nint main(void) { if (!kit_open(0)) return 1;'
+                          'for (;;) { struct kit_event e = kit_wait(-1); if (e.type == KIT_QUIT) return 0;'
+                          'if (e.type == KIT_PRESS && e.code == KIT_MENU) return 3; } }\n')
+        program = build(self.folder, "menu", str(source))
+        keys = self.folder / "volume"
+        os.mkfifo(keys)
+        volume = os.open(keys, os.O_RDWR)
+        app = try_app.App([program], env={"KIT_VOLUME": str(keys)})
+        app.press("menu", held=0.7)                     # held: something else was meant
+        app.send(1, try_app.KEYS["menu"], 1)            # with a volume key: brightness
+        time.sleep(0.05)
+        os.write(volume, struct.pack("<qqHHi", 0, 0, 1, 115, 1))
+        app.send(1, try_app.KEYS["menu"], 0)
+        app.send(1, try_app.KEYS["menu"], 1)            # with another button
+        app.press("y")
+        app.send(1, try_app.KEYS["menu"], 0)
+        time.sleep(0.2)
+        self.assertIsNone(app.process.poll())
+        app.press("menu")
+        self.assertEqual(app.end(), 3)
+        os.close(volume)
 
     def test_asked_to_leave(self):
         app = try_app.App([self.demo])
@@ -100,7 +258,7 @@ class Kit(unittest.TestCase):
                           'for (;;) { struct kit_event e = kit_wait(30); if (e.type == KIT_QUIT) return 0;'
                           'if (e.type == KIT_TIME && write(1, ".", 1) != 1) return 2; } }\n')
         app = try_app.App([build(self.folder, "tick", str(source))], stdout=subprocess.PIPE)
-        self.assertEqual(app.process.stdout.read(3), b"...")
+        self.assertEqual(process_read(app.process, lambda: app.process.stdout.read(3), "app clock three ticks"), b"...")
         (app.run / "standby.state").touch()
         time.sleep(0.2)
         os.set_blocking(app.process.stdout.fileno(), False)
@@ -175,7 +333,7 @@ class Kit(unittest.TestCase):
         self.wait_light(app, 900, False)
         self.wait_light(app, 25, True)
         app.process.kill()                              # the next menu finds the record
-        app.process.wait()
+        process_wait(app.process, "killed light fixture exit")
         self.assertEqual((app.run / "menu-dim").read_text(), "900\n")
         app.end()
 
@@ -200,7 +358,7 @@ class Kit(unittest.TestCase):
         app.press("down")
         app.press("a")                                  # W
         app.press("start")
-        self.assertEqual(app.process.stdout.readline(), b"b2 W1\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "keyboard answer"), b"b2 W1\n")
         app.process.stdout.close()
         self.assertEqual(app.end(), 0)
 
@@ -215,18 +373,18 @@ class Kit(unittest.TestCase):
         self.wait_pixel(app, 52, 82 + 44, ACTIVE)
         app.press("down")
         app.press("a")
-        self.assertEqual(app.process.stdout.readline(), "row\t2\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted list row"), "row\t2\n")
         for done in range(200):                         # faster than it can draw
             say("progress", "COPY", "Mario", str(done), "200")
         self.wait_pixel(app, 50 + 610, 240, ACTIVE)
         app.press("b")
-        self.assertEqual(app.process.stdout.readline(), "back\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted back line"), "back\n")
         say("nonsense", "x")
-        self.assertEqual(app.process.stdout.readline(), "error\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted error line"), "error\n")
         say("confirm", "Sure?", "Really.", "YES", "NO")
         self.wait_pixel(app, 95, 240, PANEL)
         app.press("a")
-        self.assertEqual(app.process.stdout.readline(), "yes\n")
+        self.assertEqual(process_read(app.process, app.process.stdout.readline, "scripted confirm line"), "yes\n")
         app.process.stdin.close()
         app.process.stdout.close()
         self.assertEqual(app.end(), 0)

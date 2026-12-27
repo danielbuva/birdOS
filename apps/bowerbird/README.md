@@ -4,6 +4,8 @@ The menu as an early-1990s desktop: a teal ground with the nine roots as pixel i
 from their icon in stepped outlines, a menu bar with the path, battery and clock, and our button hints along the
 bottom. The bowerbird is the bird that collects things and sets them out.
 
+It opens on your games: the desktop's icons are their covers (Settings > Appearance > Home brings the places back). Covers are read one at a time, when no button waits.
+
 The idea comes from [Linux Retroism](https://github.com/diinki/linux-retroism) (MIT). **No code, icon or picture of
 theirs is used**, nor its Tux and rainbow logo or its wallpapers. The icons and the bird are our own drawings
 (`tools/bowerbird/icons.py`); the letters are the launcher's own.
@@ -22,13 +24,13 @@ pictures and languages with accents are all the launcher's.
 | B | Closes: the page underneath is there at once, and outlines run back to the icon |
 | The rest | As in the plain menu |
 
-A game's picture stands at the right of its list. "Behind" and "In rows" (Manage > Appearance > Pictures) are not
+A game's picture stands at the right of its list. "Behind" and "In rows" (Settings > Appearance > Pictures) are not
 drawn their own way, and its menu sounds are at the end of this page.
 
 ## Outlines
 
 Six steps of 22 ms, drawn over the finished page, so no press waits for them; any change takes them off at once.
-To compare on a handheld (2026-12-24: build both, decide afterwards):
+To compare on a handheld (2026-12-24: build both, decide afterward):
 
 | Build | Outlines run |
 | --- | --- |
@@ -62,7 +64,7 @@ down 13, the next row of a list 7 to 9, a new window all 30. At rest nothing wak
 | --- | --- |
 | [`launcher/bowerbird/`](../../launcher/bowerbird) | The look and its generated icons. The clock's time zones are xmbird's |
 | `tools/bowerbird/` | `icons.py`, the film's tour and card, and the variant for the joint handheld trial |
-| `apps/bowerbird/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/bowerbird/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/bowerbird/icons.py /tmp/sheet.png     # after changing an icon (needs Pillow)

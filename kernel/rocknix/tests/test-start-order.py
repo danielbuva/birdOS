@@ -40,6 +40,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert order(tmp / "list", "=====\n  .data : { }\n=====\n").returncode == 1
     (tmp / "plain").write_text("words\n")
     assert blocks(tmp, ["# a", "/plain", "/gone", "GB /plain"]) == ["# a", "/plain", "/gone", "GB /plain"]
+    # A font: its tables, and of its letters only the block they begin in.
+    font = bytearray(8*BLOCK)
+    tables = ((b"cmap", 300, 900), (b"glyf", BLOCK + 50, 5*BLOCK), (b"post", 6*BLOCK + 50, 900))
+    struct.pack_into(">4s4H", font, 0, b"\0\1\0\0", len(tables), 0, 0, 0)
+    for k, (name, at, size) in enumerate(tables):
+        struct.pack_into(">4s3I", font, 12 + 16*k, name, 0, at, size)
+    (tmp / "font.ttf").write_bytes(font)
+    assert blocks(tmp, ["/font.ttf"]) == ["/font.ttf 0-1 6-7"]
 
     linker = shutil.which("ld") and subprocess.run(["ld", "--version"], capture_output=True, text=True).stdout
     if not (linker and "GNU ld" in linker and shutil.which("gcc")):
@@ -97,4 +105,27 @@ with tempfile.TemporaryDirectory() as tmp:
             for k in range(at//BLOCK, (at + size - 1)//BLOCK + 1)}
     assert 0 in needed and kept <= needed, (line, part)
     assert max(needed) == (len(data) - 1)//BLOCK and len(needed) <= max(needed) + 1 - 6, (line, part)
+
+    # A library that a start only links: what the loader reads and the functions it calls, by either
+    # kind of address list, not the rest of the code.
+    (tmp / "lib.c").write_text(
+        big + "int data[70000] = { 1 };\nint *const place[] = { data, data + 9 };\n"
+        "__attribute__((constructor)) void first(void) { data[0] = 2; }\n" + big.replace("far", "away") +
+        "__attribute__((constructor)) void second(void) { data[1] = 3; }\n" + big.replace("far", "off") +
+        f"const char table[{4*BLOCK}] = {{ 7 }};\nconst char *get(void) {{ return table; }}\n")
+    subprocess.run(["gcc", "-O1", "-fPIC", "-fno-reorder-functions", "-fno-toplevel-reorder", "-c", "lib.c"], cwd=tmp, check=True)
+    for packed in ("-Wl,-z,pack-relative-relocs", "-Wl,-z,now"):
+        if subprocess.run(["gcc", "-shared", "lib.o", "-o", "lib.so", packed], cwd=tmp, capture_output=True).returncode:
+            continue
+        table = subprocess.run(["readelf", "-SsW", "lib.so"], cwd=tmp, capture_output=True, text=True, check=True).stdout
+        code = re.search(r"\] \.text +PROGBITS +(\w+) (\w+) (\w+)", table)
+        shift = int(code[2], 16) - int(code[1], 16)
+        calls = {(int(m[1], 16) + shift)//BLOCK for m in re.finditer(r"(\w+) +\d+ FUNC .* (?:first|second)\n", table)}
+        line, whole = blocks(tmp, ["PSP /lib.so linked", "PSP /lib.so"])
+        assert whole == "PSP /lib.so" and line.startswith("PSP /lib.so 0")
+        got = {k for a, _, b in (x.partition("-") for x in line.split()[2:]) for k in range(int(a), int(b or a) + 1)}
+        end = (int(code[2], 16) + int(code[3], 16))//BLOCK
+        assert len(calls) == 2 and got & set(range(2, end - 1)) == calls & set(range(2, end - 1)), (line, calls, code[0])
+        assert max(got) == ((tmp / "lib.so").stat().st_size - 1)//BLOCK and len(got) <= max(got) - 10, (line, table)
+    assert blocks(tmp, ["PSP /plain linked", "# x linked"]) == ["PSP /plain", "# x linked"]
 print("ok - a program laid out by use runs, and its blocks are known")

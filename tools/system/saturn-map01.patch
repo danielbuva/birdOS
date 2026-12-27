@@ -1,0 +1,23 @@
+Draw complete rows of scrolling cells directly into the texture
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/vidogl.c
++++ b/yabause/src/vidogl.c
+@@ -3186,10 +3186,13 @@
+       }
+
+ #ifdef BIRD_DRAWING
+-      if ((known = birdReadRow(row, info, y))) {
++      // At unit scale a whole aligned cell goes straight to the texture.
++      // The next pixel starts a new cell, so there is no row left to save.
++      const int whole = inch == 256 && !(charx & 7) && j + 8 <= info->draww;
++      if ((known = birdReadRow(whole ? texture->textdata : row, info, y))) {
+         cell = (h + sx) >> 3;
+-        if (inch == 256 && charx % 8 == 0 && j + 8 <= info->draww) {
+-          memcpy(texture->textdata, row, sizeof(row));
++        if (whole) {
++          known = 0;
+           texture->textdata += 8;
+           j += 7;
+         }

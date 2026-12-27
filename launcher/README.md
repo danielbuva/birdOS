@@ -8,7 +8,7 @@ replacement only when needed. Content runs outside it in its own session.
 
 [ACTIVE_PATH.md](../ACTIVE_PATH.md) owns the readiness boundaries, budgets
 and handoff. [`build-bird-local-binary.sh`](../kernel/rocknix/build-bird-local-binary.sh) owns the compile flags. [LIBRARY_INDEX.md](../docs/LIBRARY_INDEX.md)
-owns the card catalogue. `CLAUDE.md` lists the architectural constraints.
+owns the card catalog. `CLAUDE.md` lists the architectural constraints.
 
 - B goes back on nested pages. On the main page it returns to the first row. It never opens another frontend or changes the boot selector.
 - The previous view and row are kept in a volatile record under `/run`, so
@@ -49,7 +49,7 @@ difference is within noise.
 The development launcher commits the view and selection before handoff.
 On the exact one-page panel it can also save a v6 record under `/run`.
 The record covers the displayed battery, Favorites and selected text
-offset. Require an exact length, intact digest, valid counts, both catalogue
+offset. Require an exact length, intact digest, valid counts, both catalog
 identity words and a matching UI checkpoint. No return record authorizes a
 launch. Old, damaged or missing records take the normal full-render path.
 
@@ -67,7 +67,7 @@ updates and the separate optional slot launcher retain their own paths.
 The current 720x480 visual architecture is inspired by Mister Menu's ES-DE
 presentation, implemented entirely by the freestanding launcher rather than by
 ES-DE, a compositor or a widget toolkit. The home screen uses a narrow vertical
-rail labelled `HOME` and leaves the cream top bar battery-only. Nested views
+rail labeled `HOME` and leaves the cream top bar battery-only. Nested views
 reuse the rail for their local label and add paths such as
 `PLAY / SYSTEMS / <SYSTEM>` to the top bar, with the vertical battery retained at the
 right. The backdrop is covered by a fixed opaque burgundy content panel; there
@@ -78,11 +78,12 @@ reference panel's 1.39 width-to-height ratio while retaining nine complete
 over a restored wallpaper strip, with no opaque footer panel or visible
 diagnostic line.
 
-The source artwork is the quail at night, drawn by [`brand/brand_set.py`](../brand/README.md) and pinned as
+The source artwork is the huddle, nine quails in an autumn wood, drawn by
+[`brand/menu-backgrounds`](../brand/menu-backgrounds/README.md) and pinned as
 a 720x480 RGB picture at
 [`firmware/assets/bird-launcher-backdrop.png`](../firmware/assets/bird-launcher-backdrop.png)
 (SHA-256
-`44917093129322a1e286ab824947cd336bccaddf7e38afbc93788275dd856d4a`).
+`f93534128f21ae786c273c70992289dc35d94a8ac5b7d4e50a2886d5e40fc85e`).
 [`firmware/generate-launcher-bootlogo.py`](../firmware/generate-launcher-bootlogo.py)
 validates and decodes it only at build time, composites the fixed chrome for
 U-Boot, then deterministically emits the frame-zero BMP, boot-frame digest
@@ -109,7 +110,7 @@ and battery budgets.
 
 Final-root recovery always installs the fixed-region native asset as
 `/flash/bird/launcher-base.xrgb`: exactly 852,848 bytes, with SHA-256
-`20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a`.
+`017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d`.
 Until `BIRD_REUSE_UBOOT_FRAME` has a byte-identical hardware-verified contract,
 the early initramfs carries the same asset at
 `/opt/bird/launcher-base.xrgb` and has a 786,432-byte compressed-overlay

@@ -4,7 +4,8 @@
 #   release.sh OUT NUMBER FOLLOWS KEYS [STEP [LAST]]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
-# times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
+# times.txt, the signed build in bNUMBER and names-bNUMBER, which reads its crash
+# logs: keep that folder as long as anybody runs the build. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
 # apps.pem beside it signs the looks made for this build, in OUT/along/apps. The
 # update file only lists them (docs/ONE_BUILD_UPDATE.md): a card gets a new version
@@ -19,7 +20,7 @@
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
-# run: prepare fetch base boot cores apps providers system sign. LAST ends it after
+# run: prepare fetch base boot cores apps providers dsperate system sign. LAST ends it after
 # that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # changed-steps.py BUILT says which of the steps between it needs: fetch fetch, then
 # each of those as STEP STEP, then system. The volume keeps the commit that each step
@@ -34,13 +35,13 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,36s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
 out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
 for name in "$from" "$last"; do
-    case $name in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+    case $name in prepare|fetch|base|boot|cores|apps|providers|dsperate|system|sign) ;; *) exit 2 ;; esac
 done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
@@ -140,17 +141,27 @@ if step prepare; then
     done
 fi
 if step fetch; then
-    for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
+    for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
 if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
-if step cores; then clear cores cores; run cores; built cores "$commit"; fi
+if step cores; then
+    # Each emulator has a folder of its own. If only switches of one have changed since the others were built, it alone runs again.
+    before=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" bash -c 'cat /work/built/cores 2>/dev/null || true')
+    one=
+    if [[ -n $before ]]; then one=$(python3 -B "$here/changed-steps.py" --one-core "$before" "$commit"); fi
+    if [[ -n $one ]]; then clear cores "cores/core-${one//_/-}"; LOG=cores-one run cores "$one"
+    else clear cores cores; run cores; fi
+    built cores "$commit"
+fi
 if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
 if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
+# A step of its own: its patches change more often than the other programs.
+if step dsperate; then clear dsperate dsperate; run dsperate; built dsperate "$commit"; fi
 if step system; then
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()
-    for one in base boot cores apps providers; do
+    for one in base boot cores apps providers dsperate; do
         from_commit+=("$one=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
             bash -c 'cat "/work/built/$1" 2>/dev/null || true' cat "$one")")
     done
@@ -239,6 +250,15 @@ PY
         rm -rf "${out:?}/scratch/signed"
         echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
         tail -25 "$out/parts-guest.log"; exit 1; }
+    # What turns a crash log's addresses back into names stays here, never on a card. It has to
+    # be of this very KERNEL (docs/CRASH_LOG.md#names-for-the-addresses).
+    rm -rf "${out:?}/names-b$number"
+    cp -R "$out/guest/linux/names" "$out/scratch/names"
+    (cd "$out/scratch/signed/boot" && shasum -a 256 -c "$out/scratch/names/KERNEL.sha256") >/dev/null || {
+        rm -rf "${out:?}/scratch/signed"
+        echo "FAILED: the names are of another KERNEL"; exit 1; }
+    { echo "birdOS $release"; echo "build $number"; } >"$out/scratch/names/build.txt"
+    mv "$out/scratch/names" "$out/names-b$number"
     mv "$out/scratch/signed" "$out/b$number"
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate
@@ -261,7 +281,7 @@ PY
         rm -f "$out/newest"
         python3 -B kernel/rocknix/provision/handheld.py announce "$file" \
             "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
-        # What Manage > System > Language downloads (docs/LANGUAGES.md).
+        # What Settings > System > Language downloads (docs/LANGUAGES.md).
         rm -f "$out"/*.birdlang "$out/languages"
         cp "$out"/along/languages/*.birdlang "$out"
         python3 -B tools/apps/app.py languages "$out" \

@@ -1,6 +1,6 @@
 # A picture's way to the GPU
 
-2026-12-25. **On main, off, in no build. Measured on B by itself and in three Saturn games:**
+2026-12-25. **On for build 24 (`mesa_counted`), in no build yet. Measured on B by itself and in three Saturn games:**
 [mesa-upload.patch](../tools/system/mesa-upload.patch), for every program that hands pictures to
 OpenGL: the Saturn, Nintendo 64, Dreamcast and PSP cores, and the frontend with software cores.
 
@@ -66,7 +66,7 @@ they don't. Whole tiles one after the other, the other order tried, was slower f
 - The whole driver builds with the recipe's other patches and loads.
 
 In Saturn games, together with the core's own shorter drawing, it saves the game's thread 1.4 to 6 ms for each
-picture ([numbers](GAMING_STACK.md#saturn-games-at-speed)).
+picture ([numbers](SATURN.md#saturn-games-at-speed)).
 
 **Owed, on B:** Nintendo 64, Dreamcast and PSP games, the 32-bit driver (the store code is for 64 bits
 only, the missing copy helps both), and a start: the frontend's own pictures take the same way.

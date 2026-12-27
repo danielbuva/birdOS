@@ -14,8 +14,13 @@ for look in s.LOOKS:
     with tempfile.TemporaryDirectory() as tmp:
         s.write(look, Path(tmp)/"sounds")
         assert t.sound_bank(Path(tmp), look), look
-        for path in (Path(tmp)/"sounds").iterdir():
-            values = s.sounds(look)[path.stem]
+        # One independent set of samples checks every file in this package.
+        expected = s.sounds(look)
+        paths = list((Path(tmp)/"sounds").iterdir())
+        assert {path.stem for path in paths} == expected.keys(), look
+        for path in paths:
+            values = expected[path.stem]
+            assert path.read_bytes() == s.wav(values), (look, path.stem)
             assert max(map(abs, values)) <= t.SOUND_PEAK, (look, path.stem)
             assert abs(values[0]) < 400 and abs(values[-1]) < 100, f"{look} {path.stem} starts or ends with a step"
     build = (ROOT/"apps"/look/"build.sh").read_text()

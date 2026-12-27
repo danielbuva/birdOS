@@ -1,5 +1,8 @@
 # Interchangeable frontends
 
+A frontend is the menu you see and use. This page says how birdOS lets one be swapped for another, and what a theme
+has to do.
+
 The owner asked on 2026-12-23 how frontends could be made
 interchangeable, the early menu included, and whether that needs `switch_root`.
 
@@ -73,7 +76,7 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 
 * The shelf build of 2026-12-14 was 1 ms slower than ours on A (device, 205 against 204, 5 starts, kernel time). It
   still carried our wallpaper, which it does not need. The 13 ms come from leaving that out.
-* A theme with big pictures should put only its first screen in the archive and [read the rest from the card](#without-an-early-archive-as-paperplane-does-it).
+* A theme with big pictures should put only its first screen in the archive and [read the rest from the card](#without-an-early-archive).
 * 153 KB of each program is read-only data, nearly all of it the compiled game list. As one shared file in the
   archive, in the format the card already uses, every frontend gets smaller and none is built around a list.
 
@@ -83,7 +86,7 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 | --- | --- | --- |
 | Our menu | Yes | It does |
 | Shelf theme | Yes | `slot-launcher.c` keeps the same contract, and has started this way on A |
-| Another small native menu, such as PaperPlane's | In principle | It draws on `/dev/fb0` too, but expects its own system around it. That is a port, not a swap |
+| Another small native menu from other firmware | In principle | It draws on `/dev/fb0` too, but expects its own system around it. That is a port, not a swap |
 | SDL programs | No | Libraries, a video backend and usually the GPU, none of which are in the archive |
 | EmulationStation (ROCKNIX's) | No | [Its recipe](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/ui/emulationstation/package.mk) needs SDL2, OpenGL ES, FreeType, FreeImage, curl, VLC and ALSA. Its settings folder alone is [13.2 MB](STORAGE.md) |
 | Pegasus | No | Qt and OpenGL |
@@ -92,7 +95,7 @@ A GPU frontend would also be slower where it counts most. The supervisor starts 
 game: 111 ms today (device, C). EmulationStation would either start from nothing each time, or stay in RAM during
 games and rebuild its pictures. **Its start time and memory on this handheld are not measured.**
 
-## Without an early archive, as PaperPlane does it
+## Without an early archive
 
 The owner asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
 is built. **Estimate** from C's build 13 log ([marks](../kernel/boot-logs/README.md#linux-from-its-own-time-0)), with everything counted in favour of that way.
@@ -148,8 +151,9 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 ## Choosing one, and keeping it
 
 A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
-any app. Its one row is on Manage > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
-"USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?", then writes the choice and restarts.
+any app. Its one row is on Settings > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
+"USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?". After A the chosen menu is up at once, on the
+same page and row, [without a restart](#switching-without-a-restart).
 
 | On BIRD | What it is |
 | --- | --- |
@@ -160,6 +164,32 @@ any app. Its one row is on Manage > Appearance > Themes, a page that shows only 
 [`themes.py`](../kernel/rocknix/provision/themes.py) in the build's `update/` folder does this, in the order that a power cut can't
 hurt: check the build's archive against its signed description, make the new one, write it, read it back, then exchange
 the start file. **With our menu every byte that starts is the same as without this feature.**
+
+### Switching without a restart
+
+The person waits only for what decides whether the menu is accepted. Writing the start comes after.
+
+| Step | Where | What |
+| --- | --- | --- |
+| 1. Refusals | `themes.py ID`, in the foreground | Battery, the build's signed start, the package's signed list and menu tree, a converted theme's trial. It leaves `menu pick back` in `/run/bird/theme-switch` and exits 11 |
+| 2. The new menu | `supervisor.sh` | It starts that package's `bin/menu`, or ours, as it does after any app. Menus keep their place in the same format, so it opens where the old one was |
+| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. A game starts at once, with the writing going on beside it; anything else chosen next waits for it. If the card check finds something after a game has started, nothing is written and it is checked again behind the menu (or before switching off) |
+
+* **A new menu that stops** (crashes, or never draws) gives way to the one before, with a message, and the start is
+  given the old choice again. This holds until the next start.
+* **A start that can't be written** (too big, no room, the card needs checking) brings the menu before it back, with
+  the reason, the next time something is chosen. At power off nothing is shown, and the next start has the old menu.
+* **A power cut** before the write has finished starts the menu before it.
+* **A [menu background](START_PICTURE.md)** goes the same way. The kept picture is mounted over the menu's
+  background file, and only that mount is ever taken off: the build's own picture can be a mount under it. A picture
+  behind our menu is taken off when ours is chosen from a theme, as the start no longer has it. A menu that stops
+  is not put down to its picture.
+* **A theme made in the maker** reads its program from a tried start file alone. Its start is not in the running
+  system yet, so `themes.py` leaves the tried bytes in `/run/bird/theme-start-wren.bird` for the menu that starts now
+  ([THEME_EDITOR](THEME_EDITOR.md)).
+* **Sounds** follow the menu that is up, and come back with the menu before if the new one never draws.
+* **Not proven by the switch:** the menu's program for the early start. It runs first at the next start, with the
+  rules below for one that crashes or hangs there.
 
 * **A look chosen with the card** ([CHOICES](CHOICES.md)) is put in place by `themes.py start` at the first power off
   or restart: the same steps as from the row, with nothing asked and nothing shown, once. A choice made on the
@@ -183,7 +213,7 @@ the start file. **With our menu every byte that starts is the same as without th
   first. That is the way out of a theme that hangs.
 * **A theme the person converted** is data without a signature. The start takes it only under
   [four rules](ES_THEMES.md#a-persons-own-theme-in-the-start). Its archive is `own-theme-NUMBER`, a number made from the file and the package.
-* **A look's own digits** (layout, colour) can be in the first picture. The look keeps up to 8 digits and a newline in
+* **A look's own digits** (layout, color) can be in the first picture. The look keeps up to 8 digits and a newline in
   `Bird/state/theme-choice-ID`; `themes.py` puts them into the start as `/opt/bird/theme/choice` when the theme is chosen and when an update
   makes the start anew. When the card's digits differ later, the theme's row first asks "START WITH YOUR CHOICES IN PLAIN?", writes them
   and needs no restart. A look may offer the same from its own settings: write its id as an app's address and leave with 23 (`look_press`
@@ -209,6 +239,7 @@ All three are estimates until [A has run them](#on-a-handheld).
 | --- | --- | --- |
 | Early one missing or crashes before storage | The start waits its 0.5 s for it, then the supervisor starts the final launcher | Same, and that is always **our** menu |
 | It hangs without a frame | Stopped after 20 s, then the same | Shorter for a frontend that isn't ours |
+| One chosen just now crashes or never draws | The one before comes back, on the screen and in the start (guest, in no build) | Nothing |
 | Later one crashes | Ours starts again; the third crash in a row says so and switches off. **Another menu gets one crash**: a message, then ours until the next start (guest) | Nothing |
 | The menu that draws a [converted theme](ES_THEMES.md#a-persons-own-theme-in-the-start) crashes, early or late, or never draws | The start gets our menu for good, a message says so (guest, in no build) | Nothing |
 | Broken so badly that the start stops, or it hangs after its first frame | L2+R2, read by the early archive itself, goes back to our menu | Nothing |
@@ -229,7 +260,7 @@ All three are estimates until [A has run them](#on-a-handheld).
    early/first.xrgb        its files. The early program finds them in /opt/bird/theme
    ```
 
-   A file `look` beside them gives our own screens, the in-game menu among them, the theme's colours
+   A file `look` beside them gives our own screens, the in-game menu among them, the theme's colors
    ([its lines](GAME_MENU.md#a-frontends-own-look)). `tools/apps/app.py pack FOLDER APPS_KEY OUT BUILD_KEY` checks and signs it. The supervisor starts `bin/menu` when the early program
    wrote `NAME` and left with an action, otherwise ours. It mounts the package beside the first thing that was opened, so nothing waits for it.
 3. **Leave the card alone between storage ready and `application-contract-ready`.** The shelf read its pictures there, and
@@ -263,7 +294,7 @@ any look.
 
 | File | What |
 | --- | --- |
-| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_STICK 1` (`look_stick` reads the left stick), `LOOK_FILM_COST(wave)` |
+| `launcher/NAME/look.h` | Macros only: `LOOK_NAME "NAME"`, `LOOK_CODE "NAME/NAME.h"`, and where wanted `LOOK_OWNS_LEFT_RIGHT 1`, `LOOK_OWNS_UP_DOWN 1`, `LOOK_PICTURES 1`, `LOOK_MOVES 1` (a grid: `look_move` says where the D-pad goes), `LOOK_STICK 1` (`look_stick` reads the left stick), `LOOK_HOME_CAP 9U` (Home draws that many tiles at once; the launcher turns the page. Read Home with `home_page_rows`), `LOOK_FILM_COST(wave)` |
 | `launcher/NAME/NAME.h` | The look. It is included near the end of `bird-launcher.c`, so it sees the launcher's state and functions |
 | `tools/NAME/` | `tour.txt` for the film, your generators (fonts, icons), and nothing shared |
 | `apps/NAME/` | `app.tsv`, `build.sh` and `README.md`, as [xmbird's](../apps/xmbird/build.sh) |
@@ -286,11 +317,15 @@ name every look can use, run [`check-default.sh`](../tools/look/check-default.sh
 A tick while something moves is a shorter time from `look_poll_timeout` and a frame in `look_service`. At rest,
 return `ms` unchanged: no periodic wake-ups.
 
+**Small messages** ("Opening Lizard", "Update available") come by themselves, in the quick panel's colors and letters.
+A look with a panel of its own names `LOOK_TOAST_COLOURS` and its letters. Rows that go down to y 395 call
+`look_chosen(y0, y1)` where the chosen one is drawn, so that a message never covers it ([MENU](MENU.md#the-toast)).
+
 **Shared helpers:** `look_screen()`, and for anything that moves by itself `look_may_animate()`,
 `look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).
 `look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until
 applications are ready, so that both can be measured on a handheld (2026-12-24: build both, decide
-afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
+afterward). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
 `picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
 
@@ -303,7 +338,7 @@ so they cost no further read. A `LOOK_PICTURES 2` look calls `look_read_about()`
 `look_about_due()`, at rest and never on a press, and its `look_poll_timeout` must let that call run, or the loop
 spins. A look that keeps what it has drawn has to draw again when the details arrive. The place has to work for a game
 without a picture, without details, and without both. The details also have a page of their own on Select
-([MENU](MENU.md#a-games-page)); a look sets its colours with `LOOK_PAGE` and, if it uses Select itself, another button
+([MENU](MENU.md#a-games-page)); a look sets its colors with `LOOK_PAGE` and, if it uses Select itself, another button
 with `LOOK_PAGE_BUTTON`.
 The clock with time zones, the smooth letters and the icons are in xmbird's files for now: copy what you need.
 
@@ -343,8 +378,8 @@ menu is the one on the screen. Put any of these in the package folder:
 
 ## What must stay open in the boot work
 
-For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at `7b045290` closes nothing: it starts
-`/opt/bird/bird-launcher` as its own process and falls back when that fails.
+For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. The branch `dot/early-init` (at `7b045290`) keeps all of this
+possible: it starts `/opt/bird/bird-launcher` as its own process and falls back when that fails.
 
 1. **The menu stays its own program at that path.** Do not make it `/init` itself. That saves 2 to 3 ms (estimate), but then a frontend's crash is a kernel panic. A native `/init` that starts it gets nearly all of it.
 2. **The archive stays a file beside the kernel**, not inside it, and may consist of several archives in a row.
@@ -367,11 +402,11 @@ Read "usable menu" and "games ready" for each. Nobody has run them.
 | TH3 | Four themes installed, ours chosen | The same as TH1 |
 | TH4 | The test menu chosen | Sooner than TH1 by its smaller size, games ready the same |
 | TH5 | A theme with 1 MB of random bytes as a picture | About 42 ms later for each MB, games ready later by the same at most |
-| TH6 | Choose, restart, open and close a game, go back, by hand | Each works. Time from A to the restart |
+| TH6 | Choose, open and close a game, go back, restart, by hand | Each works, with no restart and no black screen. Time from A to the new menu |
 | TH7 | L2+R2 with the test menu chosen | Asks, and starts ours |
 | TH8 | The test menu chosen, and the first thing opened is a quick setting | The return to the menu, against ours. It waits here until the theme's package is mounted |
-| TH9 | A converted theme on the card, chosen from its row | How long the row takes until the restart, then "usable menu" against TH1 |
-| TH10 | A look's colour changed, then its row | Asks, no restart, and the next start has the colour in its first picture |
+| TH9 | A converted theme on the card, chosen from its row | How long the row takes until the new menu, then "usable menu" against TH1 |
+| TH10 | A look's color changed, then its row | Asks, no restart, and the next start has the color in its first picture |
 
 TH1, TH4 and TH5 need no installed theme and no key, only an archive. From `ARCHIVE`, the build's own
 `bird-initramfs.cpio.gz`:

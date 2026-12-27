@@ -80,6 +80,18 @@ static inline void watchdog(u32 mode)
 	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
 }
 #endif
+#ifdef __aarch64__
+/* BL31 does it, as for Linux: PSCI's SYSTEM_OFF. */
+static inline void power_off(void)
+{
+	register u64 call asm("x0") = 0x84000008;
+
+	asm volatile("smc #0" : "+r" (call) : : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+		     "x13", "x14", "x15", "x16", "x17", "memory");
+}
+#else
+static inline void power_off(void) {}
+#endif
 #define TICKS_MS	24000UL
 #define TICKS_US	24UL
 
@@ -130,8 +142,9 @@ void cpu_clock(void);
 #define CPU_REPORT	48
 void cpu_report(void *to);
 
-/* unpack.c */
 #define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
+#ifndef HALVES_ONLY
+/* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
 void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);
 /* Unpack what has arrived, but start nothing that would outlast to_come. */
@@ -140,5 +153,13 @@ void unpack(u64 arrived, u64 to_come);
 void unpack_behind(u64 to_come);
 /* Bytes unpacked, or 0 when the frame is not one, is damaged or is cut off. */
 u64 unpack_end(void);
+#else
+/* START of a build whose kernel is pair.py's. Any other is one it does not know. */
+static inline int unpack_kind(const void *start) { return 0; }
+static inline void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked) { }
+static inline void unpack(u64 arrived, u64 to_come) { }
+static inline void unpack_behind(u64 to_come) { }
+static inline u64 unpack_end(void) { return 0; }
+#endif
 
 #endif

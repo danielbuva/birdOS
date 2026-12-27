@@ -3,7 +3,7 @@
 How long each game was played, per system, day, week and month, a year in review, how long the
 screen was on, and limits a person sets for themselves or a child. An optional [app](APPS.md). Nothing leaves the card.
 
-## State, 23 December 2026
+## State, December 23, 2026
 
 | Part | State |
 | --- | --- |
@@ -67,7 +67,7 @@ mean the saves are on the card: they may still be written behind the menu (`/run
 
 `bird-playtime` moves finished boots into `playtime-totals` in its own folder on ext4 when someone
 opens it, and remembers which boots it holds, so a power cut counts none twice. The running boot
-stays in the journal. It never runs by itself. Everything counted is kept for good: screen and
+stays in the journal. If either file can't be opened, it stops and both stay as they were. It never runs by itself. Everything counted is kept for good: screen and
 play time per day, each game's time per day, its totals, and when it was first and last started.
 Five years of daily play is about 400 KB. The journal grows by a few KB a day of use.
 
@@ -94,7 +94,7 @@ there. Without them the system's name stands in its place.
 
 `bird-playtime history day|week|month` and `year YYYY` print the same for scripts and tests.
 
-**Manage > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
+**Settings > System > SCREEN LIMITS:** screen time a day, bedtime and morning, what happens at the
 limit, a code, and what is used today. Left and right change a value. With a code set, the page
 asks for it first.
 
@@ -139,7 +139,7 @@ of a few milliseconds), and one watcher sleeps beside the game on one timer. [On
 6. Time a start with a limit set against one without.
 7. After a few days of play: History and Year against what was played. Time from opening the app
    to the first list.
-8. With the scraper's pictures on the card: the box art of a game and on the year, its colours and
+8. With the scraper's pictures on the card: the box art of a game and on the year, its colors and
    shape. Without the scraper: the system's name stands there.
 9. Save the year's picture, open it in Photos, fetch it with File sharing on a phone.
 10. With a limit set, use a base from build 20: an older limit program drops the history when it

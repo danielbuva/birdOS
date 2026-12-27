@@ -32,3 +32,14 @@ rest-waiting
 save-players
 no-stick-codes
 save-ours
+in-flight
+save-size
+kept-texture
+save-careful
+dma-overlap
+card-full
+menu-first
+fast-forward
+small-polygons
+start-once
+state-arrays

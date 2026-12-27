@@ -147,7 +147,7 @@ fallback still works before timing A.
 
 ## The hand-over in one program
 
-`bird-hand-over.c` ends `/init` in our own system. First call: checks the menu's owner, moves `/dev`, `/proc`, `/sys` and
+`bird-hand-over.c` ends `/init` in our own system. First call: checks that the menu is alive or has left what comes next, moves `/dev`, `/proc`, `/sys` and
 `/run`, and links `/run/kernel-overlays` to SYSTEM's own modules. Second call: switches the root and starts PID 1, while
 a child deletes the early files beside it. It replaces six programs, a second read of `bird-early.sh`, a digest over SYSTEM's
 script at every start, and BusyBox's `switch_root`.
@@ -156,7 +156,10 @@ script at every start, and BusyBox's `switch_root`.
   bytes we read, and another version stops the build.
 - Any file of a user's own in `/storage/.cache/kernel-overlays` (`*.conf`) or `/storage/.config/firmware`, any symbolic link
   or folder that isn't one, another kernel version, or something already at the link's place: SYSTEM's script does it, as before.
-- No answer from the menu's record, or a move that fails: all the old lines run. Without the program, or in doubt before the
+- A start straight into a game: the menu has asked for it and ended before the card is ready. Its action file
+  (`/run/bird/bird-launch-action`) is then as good as a menu that runs. Until 2026-12-27 it wasn't, and such a start took the
+  old lines: 161 to 169 ms on B between two marks (n = 2), against 1 to 2 with the menu alive. With it 0.7 ms (n = 1).
+- No answer from the menu's record and no action, or a move that fails: all the old lines run. Without the program, or in doubt before the
   switch: BusyBox's `switch_root`.
 - **On A, 2026-12-24**, from memory with build 17's kernel and SYSTEM, alternating, n = 8 each, nothing left out. Median (range), ms:
 

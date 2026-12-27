@@ -2,31 +2,84 @@
 /* PDF, EPUB and pictures: bird-page (page.c) draws them, this shows them.
  * A part of guide.c. */
 
+#ifndef GUIDE_PAGE_TIMEOUT_MS
+#define GUIDE_PAGE_TIMEOUT_MS 60000
+#endif
+
 struct pages {
     pid_t pid;
-    FILE *to, *from;
+    int to, from;
+    int64_t until;
+    char reply[160];
+    size_t start, end;
     int count, page, y, x, zoom;
     int width, height;          /* of the drawn page */
     uint32_t *pixels;
 };
 
-static bool pages_ask(struct pages *p, char *reply, size_t size)
+/* One deadline for the whole answer, even if the drawer stops halfway
+ * through a line, a list of chapters or a row of pixels. */
+static ssize_t pages_read(struct pages *p, void *data, size_t length)
 {
-    if (fflush(p->to) || !fgets(reply, (int)size, p->from))
-        return false;
-    reply[strcspn(reply, "\n")] = 0;
-    return true;
+    struct pollfd fd = {.fd = p->from, .events = POLLIN};
+    for (;;) {
+        int64_t left = p->until - kit_now();
+        if (left <= 0)
+            return -1;
+        ssize_t got = read(p->from, data, length);
+        if (got >= 0 || (errno != EINTR && errno != EAGAIN))
+            return got;
+        if (errno == EAGAIN) {
+            int ready = poll(&fd, 1, (int)left);
+            if (!ready || (ready < 0 && errno != EINTR))
+                return -1;
+        }
+    }
+}
+
+/* A null request means another line of the same answer. Keep any pixels
+ * that came in the same read as the page size. */
+static bool pages_ask(struct pages *p, const char *request)
+{
+    if (request) {
+        size_t length = strlen(request);
+        ssize_t sent;
+        do
+            sent = write(p->to, request, length);
+        while (sent < 0 && errno == EINTR);
+        if (sent != (ssize_t)length)
+            return false;
+        p->until = kit_now() + GUIDE_PAGE_TIMEOUT_MS;
+        p->start = p->end = 0;
+    }
+    p->end -= p->start;
+    memmove(p->reply, p->reply + p->start, p->end);
+    for (;;) {
+        char *newline = memchr(p->reply, '\n', p->end);
+        if (newline) {
+            if (memchr(p->reply, 0, (size_t)(newline - p->reply)))
+                return false;
+            *newline = 0;
+            p->start = (size_t)(newline - p->reply) + 1;
+            return true;
+        }
+        if (p->end == sizeof(p->reply))
+            return false;
+        ssize_t got = pages_read(p, p->reply + p->end, sizeof(p->reply) - p->end);
+        if (got <= 0)
+            return false;
+        p->end += (size_t)got;
+    }
 }
 
 static void pages_close(struct pages *p)
 {
-    if (p->to)
-        fclose(p->to);
-    if (p->from)
-        fclose(p->from);
     if (p->pid > 0) {
+        close(p->to);
+        close(p->from);
         kill(p->pid, SIGKILL);
-        waitpid(p->pid, NULL, 0);
+        while (waitpid(p->pid, NULL, 0) < 0 && errno == EINTR)
+            ;
     }
     free(p->pixels);
     memset(p, 0, sizeof(*p));
@@ -37,35 +90,42 @@ static bool pages_open(struct pages *p, const char *path)
     static char name[2 * PATH];
     snprintf(name, sizeof(name), "%s/bird-page", env("BIRD_GUIDE_SHARE", GUIDE_SHARE));
     const char *const argv[] = {env("BIRD_PAGE", name), path, NULL};
-    int in, out;
-    char reply[64];
     memset(p, 0, sizeof(*p));
     signal(SIGPIPE, SIG_IGN);
-    p->pid = online_spawn(argv, &in, &out);
-    if (p->pid < 0)
+    p->pid = online_spawn(argv, &p->to, &p->from);
+    if (p->pid < 0 || fcntl(p->to, F_SETFL, O_NONBLOCK) || fcntl(p->from, F_SETFL, O_NONBLOCK))
         return false;
-    fcntl(out, F_SETFL, 0);     /* a page is waited for */
-    p->to = fdopen(in, "w");
-    p->from = fdopen(out, "r");
-    if (!p->to || !p->from)
-        return false;
-    fputs("count\n", p->to);
-    return pages_ask(p, reply, sizeof(reply)) && sscanf(reply, "count %d", &p->count) == 1 && p->count > 0;
+    int at;
+    return pages_ask(p, "count\n") && sscanf(p->reply, "count %d%n", &p->count, &at) == 1 &&
+           !p->reply[at] && p->count > 0;
 }
 
 static const int zoom_width[] = {KIT_W, 1080, 1440};
 
 static bool pages_show(struct pages *p)
 {
-    char reply[64];
-    fprintf(p->to, "show %d %d\n", p->page, zoom_width[p->zoom]);
-    if (!pages_ask(p, reply, sizeof(reply)) || sscanf(reply, "page %d %d", &p->width, &p->height) != 2 ||
-        p->width < 1 || p->width > 2048 || p->height < 1 || p->height > 8192)
-        return false;
-    size_t count = (size_t)p->width * (size_t)p->height;
+    /* The screen has its own copy. Let go before the drawer makes the next one. */
     free(p->pixels);
-    p->pixels = malloc(count * 4);
-    return p->pixels && fread(p->pixels, 4, count, p->from) == count;
+    p->pixels = NULL;
+    char request[64];
+    int width, height, at;
+    snprintf(request, sizeof(request), "show %d %d\n", p->page, zoom_width[p->zoom]);
+    if (!pages_ask(p, request) || sscanf(p->reply, "page %d %d%n", &width, &height, &at) != 2 ||
+        p->reply[at] || width < 1 || width > 2048 || height < 1 || height > 8192)
+        return false;
+    p->width = width;
+    p->height = height;
+    size_t bytes = (size_t)p->width * (size_t)p->height * 4, used = p->end - p->start;
+    if (used > bytes || !(p->pixels = malloc(bytes)))
+        return false;
+    memcpy(p->pixels, p->reply + p->start, used);
+    while (used < bytes) {
+        ssize_t got = pages_read(p, (char *)p->pixels + used, bytes - used);
+        if (got <= 0)
+            return false;
+        used += (size_t)got;
+    }
+    return true;
 }
 
 #define VIEW (KIT_H - 24)
@@ -89,14 +149,18 @@ static void pages_draw(struct pages *p, const char *path, const char *note)
     int left = p->width < KIT_W ? (KIT_W - p->width) / 2 : 0;
     int top = p->height < VIEW ? (VIEW - p->height) / 2 : 0;
     int width = p->width < KIT_W ? p->width : KIT_W;
-    for (int row = 0; row < VIEW && p->y + row < p->height; row++)
-        memcpy(kit_canvas() + (top + row) * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
-               (size_t)width * 4);
+    int height = p->height - p->y < VIEW ? p->height - p->y : VIEW;
+    uint32_t *pixels = kit_rows(top, height);
+    if (pixels) {
+        for (int row = 0; row < height; row++)
+            memcpy(pixels + row * KIT_W + left, p->pixels + (size_t)(p->y + row) * (size_t)p->width + p->x,
+                   (size_t)width * 4);
+        kit_changed(left, top, width, height);
+    }
     snprintf(right, sizeof(right), "%s  %d/%d", note, p->page + 1, p->count);
     kit_fill(0, KIT_H - 24, KIT_W, 24, KIT_BAR);
     kit_hint(KIT_W - 8 - kit_text_width(right, 2), KIT_H - 19, KIT_BAR_TEXT, KIT_BAR, right);
     kit_text_cut(8, KIT_H - 19, KIT_W - 32 - kit_text_width(right, 2), 2, KIT_BAR_TEXT, name_of(path));
-    kit_changed(0, 0, KIT_W, KIT_H);
 }
 
 struct outline { int count, page[200]; char name[200][80]; };
@@ -104,22 +168,26 @@ struct outline { int count, page[200]; char name[200][80]; };
 static const char *outline_name(void *data, int row) { return ((struct outline *)data)->name[row]; }
 
 /* The document's own list of chapters, or else its pages. */
-static void pages_contents(struct pages *p)
+static bool pages_contents(struct pages *p)
 {
     static struct outline o;
-    char reply[160];
     o.count = 0;
-    fputs("outline\n", p->to);
-    while (pages_ask(p, reply, sizeof(reply)) && strcmp(reply, "end")) {
+    for (const char *request = "outline\n"; ; request = NULL) {
+        if (!pages_ask(p, request))
+            return false;
+        if (!strcmp(p->reply, "end"))
+            break;
         int page, at = 0;
-        if (o.count < 200 && sscanf(reply, "entry %d %n", &page, &at) == 1 && at) {
+        if (sscanf(p->reply, "entry %d %n", &page, &at) != 1 || !at)
+            return false;
+        if (o.count < 200) {
             o.page[o.count] = page;
-            snprintf(o.name[o.count++], sizeof(o.name[0]), "%s", reply + at);
+            snprintf(o.name[o.count++], sizeof(o.name[0]), "%.79s", p->reply + at);
         }
     }
     if (!o.count)
         for (int i = 0; i < 10 && i < p->count; i++) {
-            o.page[i] = i * p->count / (p->count < 10 ? p->count : 10);
+            o.page[i] = (int)((long long)i * p->count / (p->count < 10 ? p->count : 10));
             snprintf(o.name[i], sizeof(o.name[0]), "Page %d", o.page[i] + 1);
             o.count++;
         }
@@ -128,6 +196,7 @@ static void pages_contents(struct pages *p)
         p->page = o.page[row];
         p->y = 0;
     }
+    return true;
 }
 
 /* The place is page * 100000 + how far down it, in widths of zoom 0. */
@@ -146,25 +215,26 @@ static int read_pages(const char *path)
     if (p.page >= p.count)
         p.page = 0;
     p.y = (int)(was.at % 100000) * zoom_width[p.zoom] / KIT_W;
-    int drawn = -1, zoomed = -1, result;
-    bool unsaved = false;
-    const char *note = "X CONTENTS  Y SEARCH";
+    int drawn = -1, zoomed = -1, result = GUIDE_TO_MENU;
+    bool unsaved = false, failed = false, redraw = true;
+    const char *note = reader_help;
 #define AT() ((long long)p.page * 100000 + p.y * KIT_W / zoom_width[p.zoom])
     for (;;) {
         if (drawn != p.page || zoomed != p.zoom) {
             if (!pages_show(&p)) {
-                kit_message("Guide", "This page can't be shown.");
-                result = GUIDE_TO_MENU;
+                failed = true;
                 break;
             }
             drawn = p.page;
             zoomed = p.zoom;
         }
         pages_clamp(&p);
-        pages_draw(&p, path, note);
+        if (redraw)
+            pages_draw(&p, path, note);
         enum action a = next_action(unsaved);
         int page = p.page, y = p.y, turn = 0;
-        note = "X CONTENTS  Y SEARCH";
+        redraw = note != reader_help || (a != NOTHING && a != SAVE);
+        note = reader_help;
         if (a == LEAVE_MENU || a == LEAVE_GAME || a == OTHER) {
             result = a == OTHER ? -1 : a == LEAVE_GAME ? GUIDE_TO_GAME : GUIDE_TO_MENU;
             break;
@@ -208,27 +278,34 @@ static int read_pages(const char *path)
             unsaved = true;
             break;
         }
-        case CONTENTS: pages_contents(&p); break;
+        case CONTENTS: failed = !pages_contents(&p); break;
         case SEARCH:
         case NEXT: {
-            char reply[64];
-            int hit, down;
-            if ((a == SEARCH || !*find) && !kit_ask("Search", "Words in this guide", find, sizeof(find), 0))
+            char request[96];
+            int hit, down, at;
+            if ((a == SEARCH || !*find) && !kit_ask("Search", "Search this guide", find, sizeof(find), 0))
                 break;
             if (!*find)
                 break;
             /* from the next page on: a page is what is found */
-            fprintf(p.to, "find %d %s\n", (p.page + 1) % p.count, find);
-            if (pages_ask(&p, reply, sizeof(reply)) && sscanf(reply, "at %d %d", &hit, &down) == 2) {
+            snprintf(request, sizeof(request), "find %d %s\n", (p.page + 1) % p.count, find);
+            if (!pages_ask(&p, request))
+                failed = true;
+            else if (!strcmp(p.reply, "none"))
+                note = "NOT FOUND";
+            else if (sscanf(p.reply, "at %d %d%n", &hit, &down, &at) == 2 && !p.reply[at] &&
+                     hit >= 0 && hit < p.count && down >= 0) {
                 p.page = hit;
-                p.y = down * zoom_width[p.zoom] / KIT_W - 40;
+                p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / KIT_W - 40;
                 note = "SELECT NEXT";
             } else
-                note = "NOT FOUND";
+                failed = true;
             break;
         }
         default: break;
         }
+        if (failed)
+            break;
         if (turn && p.page + turn >= 0 && p.page + turn < p.count) {
             p.page += turn;
             p.y = 0;
@@ -240,5 +317,7 @@ static int read_pages(const char *path)
     keep_place(path, AT(), p.zoom);
 #undef AT
     pages_close(&p);
+    if (failed)
+        kit_message("Guide", "This page can't be shown.");
     return result;
 }

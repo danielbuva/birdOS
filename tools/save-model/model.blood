@@ -33,6 +33,8 @@ pub struct S {
     pub later: bool,
     /// The state couldn't be used and had to stay where it is, so this game saves none.
     pub stuck: bool,
+    /// Which claim is this game's own copy of a state saved while playing: 1 `a`, 2 `b`, 0 none.
+    pub mid: u8,
     /// Progress made so far, and the next time stamp.
     pub made: u8,
     pub tick: u8,
@@ -56,6 +58,9 @@ pub enum A {
     Fill { how: u8 }, BatteryDies, PowerOff,
     /// The state RetroArch can save every few minutes while the game runs.
     Interval,
+    /// Killed when that state is on the card and the older refused copies are not marked yet. With `mid_copy`
+    /// this is SyncCut 2.
+    IntervalCut,
     /// The closing game is killed with its battery save on the card. `copy`: its
     /// state is whole in RAM, but nobody was told to write it.
     LeaveCut { copy: bool },
@@ -117,6 +122,9 @@ pub struct Rules {
     pub retry_newest: bool = true,
     /// A refused copy in RAM needs no file on the card to make way.
     pub refused_copy: bool = true,
+    /// While an older refused copy waits, a state saved while playing has a copy in RAM too, and the next one
+    /// takes its place (ee3ae05e).
+    pub mid_copy: bool = true,
     /// Look for an older state that takes a newer one's place on the card.
     pub card_order: bool = false,
 }
@@ -128,7 +136,7 @@ pub fn empty() -> Claim { Claim { st: 0u8, ver: 0u8, bat: 0u8, at: 0u8, keep: fa
 
 pub fn start_state() -> S {
     S { file: false, fver: 0u8, fbat: 0u8, fold: 0u8, fat: 0u8, bat: 0u8, srm: false, slot: 0u8, a: empty(), b: empty(),
-        running: false, live: 0u8, livebat: 0u8, later: false, stuck: false, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
+        running: false, live: 0u8, livebat: 0u8, later: false, stuck: false, mid: 0u8, made: 0u8, tick: 1u8, full: 0u8, saved: 0u8,
         games: 0u8, kept1: 0u8, kept2: 0u8, told: false, bad: 0u8 }
 }
 
@@ -205,6 +213,15 @@ pub fn put_claim(s: S, c: Claim) -> S {
     t
 }
 
+/// The game's next state takes the place of its own copy.
+pub fn own_gone(s: S) -> S {
+    let t = s
+    if s.mid == 1u8 { t.a = empty() }
+    if s.mid == 2u8 { t.b = empty() }
+    t.mid = 0u8
+    t
+}
+
 /// supervisor.sh's claim_settled(). A copy that has its name already is not made again.
 pub fn keep_copy(m: M, s: S, c: Claim) -> S {
     let t = s
@@ -241,6 +258,8 @@ pub fn battery_ok(m: M, s: S) -> bool {
 }
 
 pub fn leave(m: M, s: S) -> S {
+    // Its own copy is where the job would be: saved before leaving.
+    if s.mid != 0u8 { return leave_sync(m, s) }
     let t = s
     let battery_ok = battery_ok(m, s)
     let at = s.tick
@@ -262,7 +281,7 @@ pub fn leave(m: M, s: S) -> S {
 
 /// Saved before leaving, as without a writer or without room in RAM.
 pub fn leave_sync(m: M, s: S) -> S {
-    let t = s
+    let t = own_gone(s)
     let battery_ok = battery_ok(m, s)
     let at = s.tick
     t.tick = s.tick + 1u8
@@ -305,8 +324,18 @@ pub fn interval(m: M, s: S) -> S {
         t = aside(t)
         t.later = false
     }
-    if s.full != 0u8 { return t }
     let at = s.tick
+    if s.full != 0u8 {
+        if m.r.mid_copy && failed_copy(s) {
+            t = own_gone(t)
+            let first = t.a.st == 0u8
+            t.tick = s.tick + 1u8
+            t = put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at, keep: s.later })
+            t.mid = if first { 1u8 } else { 2u8 }
+        }
+        return t
+    }
+    t = own_gone(t)
     t.tick = s.tick + 1u8
     publish(m, t, Claim { st: 1u8, ver: s.live, bat: s.livebat, at, keep: s.later })
 }
@@ -405,6 +434,7 @@ impl verify.Named<A> for M {
             A.BatteryDies => "battery dies",
             A.PowerOff => "switched off and on",
             A.Interval => "the game's state is saved while playing",
+            A.IntervalCut => "killed while the game's state is saved while playing",
             A.LeaveCut { copy } => if copy { "the closing game is killed after its state is in RAM" } else { "the closing game is killed after its battery save" },
             A.LeaveLate => "leave the game, and the wait for the earlier state gives up",
             A.SyncCut { how } => if how == 0u8 { "the game is killed while it saves before leaving" } else if how == 1u8 { "the game is killed after its closing state is in RAM" } else if how == 2u8 { "the game is killed as it has saved before leaving" } else { "the game is killed after it saved before leaving, its copy still in RAM" },
@@ -431,6 +461,7 @@ impl verify.Model<S, A> for M {
             if m.r.crash { out.push(A.Crash) }
             if m.r.cuts && !s.stuck {
                 out.push(A.Interval)
+                if !m.r.mid_copy && s.full == 0u8 && failed_copy(s) { out.push(A.IntervalCut) }
                 if next_job(m, s) == 0u8 && battery_ok(m, s) {
                     out.push(A.SyncCut { how: 0u8 })
                     let copy = m.r.copy_first && failed_copy(s)
@@ -482,12 +513,18 @@ impl verify.Model<S, A> for M {
                 if !somewhere(t, s.live) { t.bad = 5u8 } },
             A.Crash => { t.running = false },
             A.Interval => { t = interval(m, s) },
+            A.IntervalCut => {
+                let r = m.r
+                r.supersede = false
+                t = interval(M { moves: m.moves, r }, s)
+                t.running = false
+            },
             A.LeaveCut { copy } => {
                 t.running = false
                 t.bat = s.livebat
                 t.srm = true
                 t.tick = s.tick + 1u8
-                if copy { t = put_claim(t, Claim { st: 3u8, ver: s.live, bat: s.livebat, at: s.tick, keep: s.later }) }
+                if copy { t = put_claim(own_gone(t), Claim { st: 3u8, ver: s.live, bat: s.livebat, at: s.tick, keep: s.later }) }
             },
             A.SyncCut { how } => {
                 let r = m.r
@@ -500,7 +537,7 @@ impl verify.Model<S, A> for M {
                     t.tick = s.tick + 1u8
                     let c = Claim { st: if how == 4u8 { 4u8 } else { 3u8 }, ver: s.live, bat: s.livebat, at: s.tick, keep: false }
                     if how != 1u8 { t = publish(M { moves: m.moves, r }, t, c) }
-                    if m.r.copy_first && failed_copy(s) { t = put_claim(t, c) }
+                    if m.r.copy_first && failed_copy(s) { t = put_claim(own_gone(t), c) }
                 }
             },
             A.WriteCut { how } => {
@@ -548,6 +585,7 @@ impl verify.Model<S, A> for M {
         if !t.running {
             t.later = false
             t.stuck = false
+            t.mid = 0u8
         }
         Option.Some { value: renumber(t) }
     }

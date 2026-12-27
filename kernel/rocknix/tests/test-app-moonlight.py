@@ -6,11 +6,14 @@ import os
 import re
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
+
+from host_words import words_before
 
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT / "apps" / "moonlight"
@@ -225,6 +228,7 @@ def wait_for(what, limit=6.0):
 
 
 def main():
+    words_before("apps/moonlight/network-test.py")
     work = Path(tempfile.mkdtemp(prefix="bird-moonlight-"))
     try:
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
@@ -235,7 +239,7 @@ def main():
             subprocess.Popen([cc, *flags, "-o", work / "harness", work / "harness.c", APP / "pc.c"]),
             subprocess.Popen([cc, *flags, "-o", work / "app", APP / "app.c", APP / "pc.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]),
         ]
-        assert not any([b.wait() for b in builds])
+        assert not any([process_wait(b, "moonlight host fixture build", 300) for b in builds])
         (work / "pcs").mkdir()
         subprocess.run([work / "harness", work / "pcs"], check=True, timeout=50)
 

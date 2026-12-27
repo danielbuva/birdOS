@@ -38,6 +38,19 @@ class LinkedRecords(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(sites(raw, 0x1000, "shift"))
 
+    def test_calls_are_followed(self):
+        def word(kind, far):
+            return {"bl": 0x94000000 | far & 0x3ffffff, "b": 0x14000000 | far & 0x3ffffff, "b.ne": 0x54000001 | (far & 0x7ffff) << 5,
+                    "cbnz": 0xb5000003 | (far & 0x7ffff) << 5, "tbz": 0x36080004 | (far & 0x3fff) << 5, "nop": 0xd503201f}[kind]
+        for kind in "bl", "b", "b.ne", "cbnz", "tbz":
+            for far in 3, -3:
+                self.assertEqual(list(audit["branches"](struct.pack("<2I", word("nop", 0), word(kind, far)), 0x1000)), [0x1004 + 4 * far])
+        # one -> two -> late, and nobody follows what a message calls
+        functions = [(0x1000, "one"), (0x1008, "two"), (0x1010, "_printk"), (0x1018, "alone"), (0x1020, "late"), (0x1028, "end")]
+        code = struct.pack("<10I", word("bl", 2), word("bl", 3), word("nop", 0), word("b", 5), word("bl", 2), *[word("nop", 0)] * 5)
+        found = audit["reached"]([0x1000], functions, lambda a, b: code[a - 0x1000:b - 0x1000])
+        self.assertEqual({name for _, name in found}, {"one", "two", "_printk", "late"})
+
 
 if __name__ == "__main__":
     unittest.main()

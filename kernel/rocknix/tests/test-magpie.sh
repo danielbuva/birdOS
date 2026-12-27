@@ -4,6 +4,7 @@
 # found, and drawing only what changed gives the same film as drawing every
 # screen whole (apps/magpie/README.md).
 set -eu
+export BIRD_HOME_STYLE=everything # the tour walks the nine roots; the look itself opens on games
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../../.." && pwd)
 command -v clang >/dev/null && command -v ld.lld >/dev/null || { echo "SKIP: needs clang and lld"; exit 77; }
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ] ||
@@ -12,7 +13,7 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-magpie.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/magpie/build.sh" "$TMP/theme"
 grep -q magpie "$TMP/theme/early/menu"
-[ -s "$TMP/theme/sounds/move.wav" ] && [ -s "$TMP/theme/sounds/extra2.wav" ]
+[ -s "$TMP/theme/sounds/move.wav" ] && [ -s "$TMP/theme/sounds/extra2.wav" ] || false
 sh "$ROOT/tools/look/build.sh" magpie "$TMP/after" -DLOOK_ANIMATE_AFTER_APPS
 sh "$ROOT/tools/look/build.sh" magpie "$TMP/still" -DMAGPIE_MOTION=0
 # Pillow and its font engine differ between hosts: only a note.

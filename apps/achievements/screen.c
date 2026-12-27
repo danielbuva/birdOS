@@ -13,43 +13,81 @@ int screen(const char *home);
 #define TITLE "PLAY / ACHIEVEMENTS"
 #define NOTICE 101000001u
 
-struct played { char *path, hash[33]; unsigned id, count; int done; };
+/* name and hash are offsets into words, which is at most 16 MiB. */
+struct played { unsigned name, hash, id, count; int done; };
 struct mark { unsigned id; };
 
 static struct { char user[64], score[16]; bool account, on; size_t waiting; } me;
 static struct played *games;
+static char *words;
 static int game_count;
+static bool sorted;
 
-static char *home_file(const char *name, size_t max)
+/* Missing is normal before sign-in or the first list. Once a file opens,
+ * a failed read (including a directory or an oversized file) is an error. */
+static bool read_index(const char *name, size_t max, char **text)
 {
     char path[512];
-    return bc_read(bc_path(path, sizeof(path), name), max, NULL);
+    const char *file = bc_path(path, sizeof(path), name);
+    int fd = open(file, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    *text = NULL;
+    if (fd < 0)
+        return *file && errno == ENOENT;
+    *text = bc_read_fd(fd, max, NULL);
+    close(fd);
+    return *text != NULL;
 }
 
 static struct bc_queue load_queue(void)
 {
     struct bc_queue q = {0};
     char path[512];
-    int fd = open(bc_path(path, sizeof(path), "queue"), O_RDONLY | O_CLOEXEC);
+    int fd = open(bc_path(path, sizeof(path), "queue"), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd >= 0) {
         q = bc_load_queue(fd);
         close(fd);
-    }
+    } else
+        q.failed = errno != ENOENT;
     return q;
 }
 
 static int by_name(const void *a, const void *b)
 {
-    const char *x = strrchr(((const struct played *)a)->path, '/');
-    const char *y = strrchr(((const struct played *)b)->path, '/');
-    return strcasecmp(x ? x : "", y ? y : "");
+    const char *x = words + ((const struct played *)a)->name;
+    const char *y = words + ((const struct played *)b)->name;
+    return strcasecmp(*x == '/' ? x : "", *y == '/' ? y : "");
 }
 
-static void load(void)
+/* Keep just two columns in the space the line occupied. Each already had a
+ * separator, so the packed text can never reach the next line. */
+static unsigned keep(char *text, unsigned *used, const char *word, size_t n)
 {
-    char path[512], *text = home_file("on", 256), *line = text;
+    unsigned at = *used;
+    memmove(text + at, word, n);
+    text[at + n] = 0;
+    *used += (unsigned)n + 1;
+    return at;
+}
+
+static void drop_games(void)
+{
+    free(games);
+    free(words);
+    games = NULL;
+    words = NULL;
+    game_count = 0;
+    sorted = false;
+}
+
+static bool load(void)
+{
+    char path[512], *text;
     memset(&me, 0, sizeof(me));
+    drop_games();
+    if (!read_index("on", 256, &text))
+        goto failed;
     if (text) {
+        char *line = text;
         text[strcspn(text, "\n")] = 0;
         me.on = true;
         bc_clean(me.user, sizeof(me.user), bc_column(&line));
@@ -58,50 +96,73 @@ static void load(void)
     }
     free(text);
     me.account = !access(bc_path(path, sizeof(path), "account"), R_OK);
+    if (!me.on && !me.account)
+        return true;
     struct bc_queue q = load_queue();
+    if (q.failed) {
+        kit_page(TITLE);
+        kit_message(TITLE, "Couldn't open it.");
+    }
     for (size_t i = 0; i < q.count; i++)
         me.waiting += !strcasecmp(q.items[i].user, me.user);
     free(q.items);
+    if (!me.on)
+        return true;
 
-    for (int i = 0; i < game_count; i++)
-        free(games[i].path);
-    game_count = 0;
     int room = 0;
-    text = home_file("games", 16u << 20);
-    free(games);
-    games = NULL;
-    for (char *next = line = text; line && *line; line = next) {
+    unsigned used = 0;
+    if (!read_index("games", 16u << 20, &text))
+        goto failed;
+    for (char *line = text, *next; line && *line; line = next) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
         struct played g = { .done = -1 };
         const char *name = bc_column(&line);
         bc_column(&line);
         bc_column(&line);
-        snprintf(g.hash, sizeof(g.hash), "%s", bc_column(&line));
+        const char *hash = bc_column(&line);
         g.id = strtoul(bc_column(&line), NULL, 10);
         g.count = strtoul(bc_column(&line), NULL, 10);
         if (!g.id || !g.count)
             continue;
         if (game_count == room) {
             struct played *more = realloc(games, (room = room * 2 + 32) * sizeof(*games));
-            if (!more)
-                break;
+            if (!more) {
+                free(text);
+                drop_games();
+                kit_message("MY GAMES", "Couldn't open it.");
+                return false;
+            }
             games = more;
         }
-        if ((g.path = strdup(name)))
-            games[game_count++] = g;
+        const char *slash = strrchr(name, '/');
+        if (slash)
+            name = slash;
+        g.name = keep(text, &used, name, strlen(name));
+        g.hash = keep(text, &used, hash, strnlen(hash, 32));
+        games[game_count++] = g;
     }
-    free(text);
-    if (game_count)
-        qsort(games, game_count, sizeof(*games), by_name);
+    if (!used)
+        free(text);
+    else {
+        words = text;
+        char *smaller = realloc(text, used);
+        if (smaller)
+            words = smaller;
+    }
+    return true;
+failed:
+    kit_page(TITLE);
+    kit_message(TITLE, "Couldn't open it.");
+    return false;
 }
 
 /* The numbers unlocked in a game: what the site has, and what waits here. */
 static unsigned *unlocked(unsigned game, int *count)
 {
-    char name[32];
+    char name[32], path[512];
     snprintf(name, sizeof(name), "done/%u", game);
-    char *text = home_file(name, 4u << 20);
+    char *text = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
     struct bc_queue q = load_queue();
     size_t room = q.count + 1;
     for (const char *p = text; p && *p; p++)
@@ -177,6 +238,8 @@ static bool join_wifi(void)
 {
     if (wifi.pid > 0 && wifi.ready)
         return true;
+    if (wifi.pid <= 0)
+        wifi_ask_on(TITLE);
     kit_page(TITLE);
     kit_text_center(220, 3, KIT_TEXT, "Joining Wi-Fi");
     kit_help("B CANCEL");
@@ -219,7 +282,7 @@ static int run(const char *command, const char *option, const char *input, const
         if (work.all) {
             char text[64];
             kit_fill(0, 190, KIT_W, 110, KIT_BACK);
-            snprintf(text, sizeof(text), work.lists ? kit_word("Getting lists: game %d of %d") : kit_word("Handing in %d of %d"),
+            snprintf(text, sizeof(text), work.lists ? kit_word("Getting lists: game %d of %d") : kit_word("Sending result %d of %d"),
                      work.now, work.all);
             kit_text_center(200, 3, KIT_TEXT, text);
             kit_progress(260, work.now, work.all);
@@ -247,10 +310,10 @@ static void sync_now(const char *option)
     if (status == 77)
         /* Two whole sentences: not every language makes a plural with an s. */
         snprintf(text, sizeof(text), me.waiting == 1 ?
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu waits on the card.") :
-                 kit_word("RetroAchievements wants you to sign in again. Nothing is lost: %zu wait on the card."), me.waiting);
+                 kit_word("Please sign in to RetroAchievements again. %zu unsent achievement is saved on the card.") :
+                 kit_word("Please sign in to RetroAchievements again. %zu unsent achievements are saved on the card."), me.waiting);
     else if (status == 75)
-        snprintf(text, sizeof(text), "RetroAchievements didn't answer. What you earned stays on the card and goes next time.");
+        snprintf(text, sizeof(text), "Couldn't reach RetroAchievements. Your achievements are saved on the card and will be sent next time.");
     else if (status)
         snprintf(text, sizeof(text), "That didn't work. What you earned stays on the card.\n%s", work.problem);
     else if (work.sent)
@@ -296,7 +359,7 @@ static bool ask_phone(char *answers, size_t size)
 
 static void sign_in(void)
 {
-    static const char *const ways[] = { "On my phone", "Here, with the buttons" };
+    static const char *const ways[] = { "On my phone", "Type it on this handheld" };
     static char user[64];
     char password[256] = "", answers[512];
     int way = kit_choose("SIGN IN", ways, 2);
@@ -307,7 +370,7 @@ static void sign_in(void)
             return;
     } else {
         if (!kit_ask("USER NAME", "Your name on retroachievements.org", user, sizeof(user), 0) || !*user ||
-            !kit_ask("PASSWORD", "It is sent once and never kept", password, sizeof(password), KIT_SECRET) || !*password)
+            !kit_ask("PASSWORD", "Your password isn't saved", password, sizeof(password), KIT_SECRET) || !*password)
             return;
         snprintf(answers, sizeof(answers), "user\t%s\npassword\t%s\n", user, password);
         explicit_bzero(password, sizeof(password));
@@ -318,8 +381,8 @@ static void sign_in(void)
     if (!status)
         sync_now(NULL);                     /* the games played last are ready at once */
     else if (status > 0)
-        kit_message("SIGN IN", status == 75 ? "RetroAchievements didn't answer. Try again in a moment."
-                               : *work.problem ? work.problem : "That didn't work.");
+        kit_message("SIGN IN", status == 75 ? "Couldn't reach RetroAchievements. Try again in a moment."
+                               : *work.problem ? work.problem : "Couldn't sign in. Try again.");
 }
 
 /* ---- Lists ---- */
@@ -350,11 +413,11 @@ static const char *cheevo_value(void *data, int row)
     return text;
 }
 
-static const char *title_of(const char *path)
+static const char *title_of(const struct played *g)
 {
     static char name[128];
-    const char *slash = strrchr(path, '/');
-    snprintf(name, sizeof(name), "%s", slash ? slash + 1 : path);
+    const char *file = words + g->name;
+    snprintf(name, sizeof(name), "%s", *file == '/' ? file + 1 : file);
     char *dot = strrchr(name, '.');
     if (dot && dot != name)
         *dot = 0;
@@ -369,14 +432,16 @@ static void show_game(struct played *g)
     struct kit_list list = { .label = cheevo_label, .value = cheevo_value, .scale = 2 };
     rc_api_server_response_t answer = {0};
     char path[512];
-    snprintf(name, sizeof(name), "sets/%s.json", g->hash);
+    snprintf(name, sizeof(name), "sets/%s.json", words + g->hash);
     char *json = bc_read(bc_path(path, sizeof(path), name), 32u << 20, &size);
     answer.body = json ? json : "";
     answer.body_length = size;
     answer.http_status_code = 200;
     memset(&one, 0, sizeof(one));
     if (!json || rc_api_process_fetch_game_sets_server_response(&one.sets, &answer) != RC_OK) {
-        kit_message(title_of(g->path), "This list is damaged. Update your games to get it again.");
+        kit_message(title_of(g), "This list is damaged. Update your games to download it again.");
+        if (json)
+            rc_api_destroy_fetch_game_sets_response(&one.sets);
         free(json);
         return;
     }
@@ -395,11 +460,11 @@ static void show_game(struct played *g)
     bool draw = true;
     for (;;) {
         if (draw) {
-            kit_page(title_of(g->path));
+            kit_page(title_of(g));
             kit_list_draw(&list);
             snprintf(text, sizeof(text), "%d of %d", one.count < rows ? one.count : rows, rows);
             kit_status(text);
-            kit_help("A WHAT TO DO   B BACK");
+            kit_help("A DETAILS   B BACK");
         }
         draw = false;
         struct kit_event e = kit_wait_press(-1);
@@ -422,7 +487,7 @@ static void show_game(struct played *g)
 static const char *game_label(void *data, int row)
 {
     (void)data;
-    return title_of(games[row].path);
+    return title_of(&games[row]);
 }
 
 static const char *game_value(void *data, int row)
@@ -440,8 +505,12 @@ static void show_games(void)
 {
     struct kit_list list = { .count = game_count, .label = game_label, .value = game_value };
     if (!game_count) {
-        kit_message("MY GAMES", "No game has its list yet. Play one, then update. Or get the lists of all games at once.");
+        kit_message("MY GAMES", "No achievement lists yet. Play a game and then update, or download the lists for all your games now.");
         return;
+    }
+    if (!sorted) {
+        qsort(games, game_count, sizeof(*games), by_name);
+        sorted = true;
     }
     for (bool draw = true;;) {
         if (draw) {
@@ -462,17 +531,17 @@ static void show_games(void)
 
 static void what_counts(void)
 {
-    kit_page("ACHIEVEMENTS / WHAT COUNTS");
+    kit_page("ACHIEVEMENTS / HOW IT WORKS");
     int y = kit_text_wrap(50, 80, 620, 2, KIT_TEXT,
-        "What you earn is kept on the card, also when the power goes, and handed in the next time you are online.");
+        "Achievements you earn offline are saved on the card and sent the next time you're online.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Hand in within 14 days. Later ones still count, but with the day they were handed in.");
+        "Send them within 14 days. After that they still count, but they're dated the day you send them.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "Everything counts as casual (softcore). Hardcore, leaderboards and time played don't, because RetroAchievements can't check them without a connection.");
+        "All achievements count as casual (softcore). Hardcore mode, leaderboards and play time don't work offline, because RetroAchievements can't check them without a connection.");
     y = kit_text_wrap(50, y + 14, 620, 2, KIT_TEXT,
-        "A game needs its list first. Games you played last get theirs whenever you are online.");
+        "Each game needs its achievement list first. Lists for recently played games download when you're online.");
     kit_text_wrap(50, y + 14, 620, 2, KIT_QUIET,
-        "Not for DS games, arcade games in the MAME folder, and .7z files.");
+        "Not supported for DS games, games in the MAME folder, or .7z files.");
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -488,8 +557,8 @@ static int rows[6];
 
 static const char *home_label(void *data, int row)
 {
-    static const char *const names[] = { "Sign in", "Hand in and update", "My games", "Get lists for all games",
-                                         "What counts", "Sign out" };
+    static const char *const names[] = { "Sign in", "Send and update", "My games", "Download all lists",
+                                         "How it works", "Sign out" };
     (void)data;
     return rows[row] == SIGN_IN_ROW && me.on ? "Sign in again" : names[rows[row]];
 }
@@ -517,7 +586,8 @@ int screen(const char *home)
     }
     watched[WIFI].fd = watched[WORK].fd = -1;
     kit_watch(watched, WATCHED, ready, NULL);
-    load();
+    if (!load())
+        goto out;
     for (bool draw = true;;) {
         if (draw) {
             char text[160];
@@ -538,14 +608,14 @@ int screen(const char *home)
                 list.selected = 0;
             kit_page(TITLE);
             if (!me.on)
-                snprintf(text, sizeof(text), "Earn RetroAchievements while you play, also without Wi-Fi.");
+                snprintf(text, sizeof(text), "Earn RetroAchievements online or offline.");
             else if (!me.account)
                 snprintf(text, sizeof(text), "%s, please sign in again. %zu wait on the card.", me.user, me.waiting);
             else
                 snprintf(text, sizeof(text), "%s, %s points", me.user, me.score);
             kit_text_wrap(50, 84, 620, 2, KIT_QUIET, text);
             kit_list_draw(&list);
-            kit_help("A OPEN   B LEAVE");
+            kit_help("A OPEN   B EXIT");
         }
         draw = false;
         struct kit_event e = kit_wait_press(-1);
@@ -559,20 +629,21 @@ int screen(const char *home)
         case SYNC_ROW: sync_now(NULL); break;
         case GAMES_ROW: show_games(); break;
         case ALL_ROW:
-            if (kit_confirm("Get lists for all games?", "It reads each game once, which takes a while for big discs. "
-                            "You can stop at any time and go on later.", "GET THEM", "NOT NOW"))
+            if (kit_confirm("Download lists for all games?", "This reads each game once, which takes longer for large disc games. You can stop and finish later.", "DOWNLOAD", "NOT NOW"))
                 sync_now("all");
             break;
         case COUNTS_ROW: what_counts(); break;
         case OUT_ROW:
-            if (kit_confirm("Sign out?", "Games stop collecting. What waits stays on the card and goes when you sign in again.",
-                            "SIGN OUT", "STAY")) {
+            if (kit_confirm("Sign out?", "Achievements aren't earned while signed out. Unsent ones are saved on the card and sent after you sign in again.",
+                            "SIGN OUT", "CANCEL")) {
                 run("signout", NULL, NULL, "Signing out");
                 load();
             }
         }
     }
+out:
     online_end(&wifi);
+    drop_games();
     kit_close();
     return 0;
 }

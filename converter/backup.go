@@ -30,6 +30,23 @@ import (
 // them is not a backup.
 const backupMagic = "BIRDBAK1"
 const piece = 1 << 20
+
+// Zero pieces are very common on a new image. Keep them in the index and
+// compare their bytes too, without repeatedly hashing the same megabyte.
+var emptyPiece [piece]byte
+var emptyDigest = sha256.Sum256(emptyPiece[:])
+
+// Recycle read buffers only after all users of that piece have finished.
+// Unknown space behind the last partition can be most of the card.
+var buffers = sync.Pool{New: func() any { return new([piece]byte) }}
+
+func digest(data []byte) [32]byte {
+	if len(data) == piece && bytes.Equal(data, emptyPiece[:]) {
+		return emptyDigest
+	}
+	return sha256.Sum256(data)
+}
+
 const rowSize = 64
 
 type row struct { // as stored: seven numbers would be fewer, but this is plain
@@ -98,11 +115,14 @@ func each(n int, work func(int) (any, error), done func(int, any) error) error {
 		v   any
 		err error
 	}
-	workers := max(runtime.NumCPU(), 2)
+	workers := min(16, max(runtime.GOMAXPROCS(0), 2))
 	slots := make(chan chan result, workers)
 	stop := make(chan struct{})
-	defer close(stop)
+	var active sync.WaitGroup
+	active.Add(1)
+	defer func() { close(stop); active.Wait() }()
 	go func() {
+		defer active.Done()
 		defer close(slots)
 		for i := range n {
 			c := make(chan result, 1)
@@ -111,7 +131,9 @@ func each(n int, work func(int) (any, error), done func(int, any) error) error {
 			case <-stop:
 				return
 			}
+			active.Add(1)
 			go func() {
+				defer active.Done()
 				v, err := work(i)
 				c <- result{v, err}
 			}()
@@ -150,54 +172,46 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 	}
 	at, done := int64(len(backupMagic)), int64(0)
 	type packed struct {
+		raw  *[piece]byte
 		body []byte
 		sum  [32]byte
 	}
 	// One reader at a time: cards and hard disks are fastest in order.
-	raw := make(chan []byte)
-	broken := make(chan error, 1)
-	quit := make(chan struct{})
-	defer close(quit)
-	go func() {
-		for _, r := range rows {
-			b := make([]byte, r.length)
-			if n, err := card.ReadAt(b, r.off); n < len(b) {
-				broken <- cardError{"read", r.off, err}
-				return
-			}
-			select {
-			case raw <- b:
-			case <-quit:
-				return
-			}
-		}
-	}()
 	var turn sync.Mutex
-	next := make([][]byte, len(rows))
+	next := make([]*[piece]byte, len(rows))
 	taken := 0
-	take := func(i int) ([]byte, error) {
+	var readErr error
+	take := func(i int) (*[piece]byte, error) {
 		turn.Lock()
 		defer turn.Unlock()
 		for taken <= i {
-			select {
-			case next[taken] = <-raw:
-				taken++
-			case err := <-broken:
-				broken <- err
-				return nil, err
+			if readErr != nil {
+				return nil, readErr
 			}
+			r := rows[taken]
+			buf := buffers.Get().(*[piece]byte)
+			if n, e := card.ReadAt(buf[:r.length], r.off); n != int(r.length) {
+				if e == nil {
+					e = io.ErrUnexpectedEOF
+				}
+				readErr = cardError{"read", r.off, e}
+				return nil, readErr
+			}
+			next[taken] = buf
+			taken++
 		}
-		b := next[i]
+		buf := next[i]
 		next[i] = nil
-		return b, nil
+		return buf, nil
 	}
 	err = each(len(rows), func(i int) (any, error) {
-		b, err := take(i)
+		buf, err := take(i)
 		if err != nil {
 			return nil, err
 		}
-		p := packed{sum: sha256.Sum256(b)}
-		if !zero(b) {
+		b := buf[:rows[i].length]
+		p := packed{raw: buf, sum: digest(b)}
+		if p.sum != emptyDigest && !zero(b) {
 			var out bytes.Buffer
 			w, _ := flate.NewWriter(&out, flate.BestSpeed)
 			w.Write(b)
@@ -209,6 +223,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 		return p, nil
 	}, func(i int, v any) error {
 		p := v.(packed)
+		defer buffers.Put(p.raw)
 		rows[i].sum, rows[i].packed, rows[i].at = p.sum, uint32(len(p.body)), at
 		if _, err := f.Write(p.body); err != nil {
 			return err
@@ -304,6 +319,10 @@ func readBackup(f *os.File) (*Backup, error) {
 	if info.Size() < 72 {
 		return nil, bad
 	}
+	magic, err := readAt(f, 0, 8)
+	if err != nil || string(magic) != backupMagic {
+		return nil, bad
+	}
 	end, err := readAt(f, info.Size()-64, 64)
 	if err != nil {
 		return nil, err
@@ -326,13 +345,13 @@ func readBackup(f *os.File) (*Backup, error) {
 	last, from := int64(0), int64(8)
 	for i := range count {
 		r := decodeRow(list[headSize+i*rowSize:])
-		if r.off < last || r.length == 0 || r.length > piece || r.packed > r.length || r.at != from {
+		if r.off < last || r.off > b.Size-int64(r.length) || r.length == 0 || r.length > piece || r.packed > r.length || r.at != from {
 			return nil, errDamaged
 		}
 		last, from = r.off+int64(r.length), from+int64(r.packed)
 		b.rows = append(b.rows, r)
 	}
-	if last > b.Size || from != at {
+	if !backupID.MatchString(b.ID) || b.Size < sector || b.Size > largest || len(b.rows) == 0 || b.rows[0].off != 0 || b.rows[0].length < sector || last > b.Size || from != at {
 		return nil, errDamaged
 	}
 	return b, nil
@@ -342,6 +361,9 @@ func (b *Backup) Close() error { return b.f.Close() }
 
 func (b *Backup) unpack(i int) ([]byte, error) {
 	r := b.rows[i]
+	if r.packed == 0 && r.length == piece && r.sum == emptyDigest {
+		return emptyPiece[:], nil
+	}
 	out := make([]byte, r.length)
 	if r.packed != 0 {
 		body, err := readAt(b.f, r.at, int64(r.packed))
@@ -369,11 +391,16 @@ func (b *Backup) verify(card io.ReaderAt, progress Progress) error {
 	}
 	return each(len(b.rows), func(i int) (any, error) {
 		if card != nil {
-			was := make([]byte, b.rows[i].length)
+			buf := buffers.Get().(*[piece]byte)
+			defer buffers.Put(buf)
+			was := buf[:b.rows[i].length]
 			if n, err := card.ReadAt(was, b.rows[i].off); n < len(was) {
+				if err == nil {
+					err = io.ErrUnexpectedEOF
+				}
 				return nil, err
 			}
-			if sha256.Sum256(was) != b.rows[i].sum {
+			if digest(was) != b.rows[i].sum {
 				return nil, errChanged
 			}
 			return nil, nil

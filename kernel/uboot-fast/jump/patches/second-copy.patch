@@ -2,50 +2,59 @@ SPDX-License-Identifier: GPL-2.0+
 RG34XX-SP legacy SPL only, after fixed-places. One damaged place on the card
 under BL31 or the program behind it no longer leaves a dark unit, if the card
 has a second copy of the loader at sector 512. No copy: nothing changes but the
-time until this stage gives up. A start that reads its images runs none of this.
+time until this stage gives up. It runs only when a read fails, or after a start that did not end.
 
 --- a/common/spl/spl_mmc.c
 +++ b/common/spl/spl_mmc.c
-@@ -16,6 +16,8 @@
+@@ -16,6 +16,9 @@
  #include <mmc.h>
  #include <image.h>
  #include <imx_container.h>
 +#include <sunxi_image.h>
++#include <bird_card_note.h>
 +#include <asm/io.h>
  
  /* fixed-places: where BL31 and the program behind it lie, written into the
   * finished file by bird-boot/package.py. The program has its tree at its end.
-@@ -30,6 +32,24 @@
+@@ -30,6 +33,31 @@ static const volatile struct bird_places {
  	} image[2];
  } bird_places __aligned(8) = { .magic = 0x434c5042 };	/* BPLC */
  
 +/* second-copy: an image that can't be read, the driver's own second try
 + * included, is read from the loader's other copy, 496 sectors on or back. It
 + * may be another version, or anything, so only the bytes this stage was
-+ * packed with are taken.
++ * packed with are taken. The first copy's are looked at too, but only after a
++ * start that did not come to an end: wrong bytes behind a read without an error
++ * may have been why. An ordinary start doesn't pay for that.
 + */
++static noinline bool bird_whole(const volatile struct bird_place *p, u8 *to)
++{
++	u32 crc = ~0U, left = p->bytes;
++
++	do
++		asm(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r" (crc) : "r" (*to++));
++	while (--left);
++	return ~crc == p->crc;
++}
++
 +static bool bird_other(struct blk_desc *bd, ulong first, const volatile struct bird_place *p, u8 *to)
 +{
-+	ulong count = DIV_ROUND_UP(p->bytes, 512), i;
-+	u32 crc = ~0U;
++	ulong count = DIV_ROUND_UP(p->bytes, 512);
 +
 +	first += readb(&((struct boot_file_head *)CONFIG_SUNXI_SRAM_ADDRESS)->boot_media) == 0x10 ? -496 : 496;
-+	if (blk_dread(bd, first + p->sector, count, to) != count)
-+		return false;
-+	for (i = 0; i < p->bytes; i++)
-+		asm(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r" (crc) : "r" (readb(to + i)));
-+	return ~crc == p->crc;
++	return blk_dread(bd, first + p->sector, count, to) == count && bird_whole(p, to);
 +}
 +
  static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *spl_image)
  {
  	static const u32 to[2] = { 0x40000000, CONFIG_TEXT_BASE };
-@@ -39,7 +59,8 @@
+@@ -39,7 +67,9 @@ static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *sp
  		const volatile struct bird_place *p = &bird_places.image[i];
  		ulong count = DIV_ROUND_UP(p->bytes, 512);
  
 -		if (!count || blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count)
-+		if (!count || (blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count &&
++		if (!count || ((blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count ||
++				(!bird_first && !bird_whole(p, (void *)(ulong)to[i]))) &&
 +			       !bird_other(bd, first, p, (void *)(ulong)to[i])))
  			break;
  		bird_spl_mark(BIRD_SPL_READ);

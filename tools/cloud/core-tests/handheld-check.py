@@ -33,10 +33,12 @@ SYSTEMS = (
     ("PET", "vice_xpet", "pet.prg", "A RECEIVED, and the tone changes"),
     ("DAPHNE", "hypseushw", "bird.bat", "A RECEIVED"),
     ("J2ME", "nano_j2me", "birddiag.jar", "the picture and the tone change"),
+    ("ONSCRIPTER", "onscripter", "bird test", "the picture changes and a tone plays (silent before)"),
+    ("WOLF", "ecwolf", "wolf", "the game's menu answers"),
 )
 
 # Cores that have no save states, by their own account.
-NO_STATES = {"hypseushw"}
+NO_STATES = {"hypseushw", "onscripter"}
 
 
 def emulator(core):
@@ -46,6 +48,10 @@ def emulator(core):
             words = (entry / "cmdline").read_bytes().split(b"\0")
         except OSError:
             continue
+        # A game from the menu runs as "retroarch --bird-session SYSTEM CORE GAME ..."
+        # and names no core file; one through the script does.
+        if words[1:2] == [b"--bird-session"] and words[3:4] == [core.encode()]:
+            return entry.name
         if any(w.endswith(f"/{core}_libretro.so".encode()) for w in words):
             return entry.name
     return None

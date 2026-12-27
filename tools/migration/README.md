@@ -574,7 +574,7 @@ unsupported-media handling, and verify a backup stored outside that card.
 The image must come from the existing signed release authority; metadata,
 hashes embedded in a configurator or a caller digest alone cannot
 authorize writing. Recheck identity before publication, verify bytes
-afterwards, retain the complete original backup until the user has
+afterward, retain the complete original backup until the user has
 confirmed their games and progress, and report any interrupted or
 incomplete operation as repair-required. Test both full card restoration
 and safe recovery on disposable images first; owner-reviewed physical

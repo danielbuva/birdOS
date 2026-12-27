@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The lid and Power while a wake is under way: `bird-fixed-controls` waits for `bird-standby`'s answer, and
+/// what comes meanwhile waits with it (Codex's rules S22 and S23, taken over and corrected).
+namespace pw
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Later { Nothing, LidClose, Power }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Wk {
+    pub shut: bool,
+    /// The last thing the person did was to open the lid.
+    pub opened: bool,
+    /// bird-standby: its two flags, asleep, and on its way back.
+    pub lid: bool,
+    pub button: bool,
+    pub asleep: bool,
+    pub waking: bool,
+    /// bird-fixed-controls: a wake was asked for, its answer is there, and what comes after it.
+    pub flight: bool,
+    pub ready: bool,
+    pub later: Later,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Wa { Shut, Unshut, Press, Restored, Answer, TimeOut }
+
+@derive(Copy)
+pub struct Wakes {
+    /// An open goes out also while a wake is under way.
+    pub open_goes: bool = true,
+    /// A press never takes the place of a lid that was shut meanwhile.
+    pub lid_stays: bool = true,
+}
+
+fn closes(s: Wk) -> Wk { Wk { lid: true, asleep: true, ..s } }
+
+/// bird-standby's answer to Power. Behind a lid it knows of there is none.
+fn presses(s: Wk) -> Wk {
+    if s.lid { return s }
+    if s.button { return Wk { waking: true, ..s } }
+    Wk { button: true, asleep: true, ..s }
+}
+
+fn opens(s: Wk) -> Wk {
+    if s.asleep { return Wk { waking: true, ..s } }
+    Wk { lid: false, button: false, ready: true, ..s }
+}
+
+fn begins(s: Wk) -> Wk { Wk { flight: true, ready: false, later: Later.Nothing, ..s } }
+
+fn ends(s: Wk) -> Wk {
+    let t = Wk { flight: false, ready: false, later: Later.Nothing, ..s }
+    match (s.later) {
+        Later.Nothing => t,
+        Later.LidClose => closes(t),
+        Later.Power => presses(t),
+    }
+}
+
+impl verify.Named<Wa> for Wakes {
+    fn action_name(_m: Self, a: Wa) -> str {
+        match (a) {
+            Wa.Shut => "the lid closes",
+            Wa.Unshut => "the lid opens",
+            Wa.Press => "Power is pressed",
+            Wa.Restored => "standby is back",
+            Wa.Answer => "the controls hear that it is back",
+            Wa.TimeOut => "10 s without an answer",
+        }
+    }
+}
+
+impl verify.Model<Wk, Wa> for Wakes {
+    fn init(_m: Self, mut out: Vec<Wk>) {
+        out.push(Wk { shut: false, opened: false, lid: false, button: false, asleep: false, waking: false,
+            flight: false, ready: false, later: Later.Nothing })
+    }
+
+    fn actions(_m: Self, s: Wk, mut out: Vec<Wa>) {
+        if s.shut { out.push(Wa.Unshut) } else { out.push(Wa.Shut) }
+        out.push(Wa.Press)
+        if s.waking { out.push(Wa.Restored) }
+        if s.flight && s.ready { out.push(Wa.Answer) }
+        // Standby is back long before that.
+        if s.flight && !s.ready && !s.waking { out.push(Wa.TimeOut) }
+    }
+
+    fn step(m: Self, s: Wk, a: Wa) -> Option<Wk> {
+        let t = s
+        match (a) {
+            Wa.Shut => {
+                t.shut = true
+                t.opened = false
+                if s.flight { t.later = Later.LidClose } else { t = closes(t) }
+            },
+            Wa.Unshut => {
+                t.shut = false
+                t.opened = true
+                if s.flight && !m.open_goes { t.later = Later.Nothing } else { t = opens(begins(t)) }
+            },
+            Wa.Press => {
+                t.opened = false
+                if s.flight {
+                    if s.later != Later.LidClose || !m.lid_stays {
+                        t.later = if s.later == Later.Power { Later.Nothing } else { Later.Power }
+                    }
+                } else if s.button { t = presses(begins(t)) } else { t = presses(t) }
+            },
+            Wa.Restored => {
+                t.asleep = false
+                t.waking = false
+                t.lid = false
+                t.button = false
+                t.ready = true
+            },
+            Wa.Answer => { t = ends(t) },
+            // Nothing can wait then: an answer is missing only behind a lid that was shut before.
+            Wa.TimeOut => { t = ends(Wk { later: Later.Nothing, ..t }) },
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: Wk, mut broken: Vec<verify.FailureId>) {
+        if s.flight || s.waking { return }
+        if s.shut && !(s.asleep && s.lid) {
+            broken.push(verify.FailureId.invariant("lit", verify.FailureKind.Custom("behind a shut lid it is awake, or a press will light it")))
+        }
+        if s.opened && s.asleep {
+            broken.push(verify.FailureId.invariant("dark", verify.FailureKind.Custom("the lid was opened and it stays asleep")))
+        }
+    }
+}

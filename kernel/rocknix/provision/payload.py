@@ -251,13 +251,14 @@ def come_along(folder, card, rows):
 
 
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
-                    release_build=False, pack=False, along=None):
+                    release_build=False, pack=False, along=None, late=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
     layout A release trusts for repairs. release_build is for people: it only
     changes what a setting is until someone chooses (Auto sleep), and lets
-    Updates look online. pack makes bird/ one file as the last step."""
+    Updates look online. pack makes bird/ one file as the last step. late is the
+    file with the kernel's late part, where the build has one (offline.apart)."""
     overlay = work/"overlay"
     init_script = overlay/"bird-init-shell" if (overlay/"bird-init-shell").is_file() else overlay/"init"
     hook, mount = card/"post-flash.sh", card/"mount-storage.sh"
@@ -303,12 +304,12 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
-                 "bird-battery-policy.h", "bird-charger-start.h", "bird-battery-empty.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-battery-policy.h", "bird-charger-start.h", "bird-battery-empty.h", "bird-layout.h", "bird-key.h", "menu.generated.h", "bird-menu-tree.h",
                  "bird-pictures.h", "bird-search.h",
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h", "bird-ahead.h",
                  "bird-straight.h", "bird-straight-word.h",
-                 "bird-collections.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h", "bird-details.h", "bird-played.h",
+                 "bird-collections.h", "bird-home.h", "bird-move.h", "bird-closing.h", "bird-toast.h", "bird-home-style.h", "bird-return-row.h", "bird-covers.h", "bird-look.h", "bird-look-theme.h", "bird-quick.h", "bird-quick-style.h", "bird-marks.h", "bird-mark-icons.generated.h", "bird-details.h", "bird-played.h",
                  "bird-goodbye.h", "goodbye-quail.generated.h",
                  "bird-label.h", "bird-words.h", "bird-level.h", "bird-level-draw.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
@@ -341,6 +342,11 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("gzip", "-n", "-9", "-c", archive, stdout=out)
     if gz.stat().st_size > limit:
         raise ValueError("overlay grew past original")
+    import offline
+    late = late and late.read_bytes()
+    if not offline.belong((card/"KERNEL").read_bytes()[:64], digest(card/"KERNEL"), late):
+        raise ValueError("KERNEL has another late part, or is missing its own")
+    gz.write_bytes(offline.together(gz.read_bytes(), late))
     for row in rows:
         if row[0] == "file":
             path = card/row[1]

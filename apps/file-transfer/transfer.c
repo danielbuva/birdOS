@@ -1,4 +1,4 @@
-/* The server behind Manage > Network > File sharing (docs/TRANSFER.md).
+/* The server behind Settings > Network > File sharing (docs/TRANSFER.md).
  *
  *   transfer                          the screen, which runs the next one
  *   transfer serve ROOT ADDRESS [PORT]
@@ -11,7 +11,6 @@
  *   code CODE HOST | open CLIENTS | file PATH DONE SIZE | saved FILES BYTES | full | idle
  */
 #define _GNU_SOURCE
-#include <glob.h>
 #include <signal.h>
 #include <sys/prctl.h>
 #include "bird-files.h"
@@ -25,9 +24,6 @@
 
 #ifndef TRANSFER_CORES
 #define TRANSFER_CORES "/flash/bird/run-content.sh"
-#endif
-#ifndef TRANSFER_UNSAVED
-#define TRANSFER_UNSAVED "/run/bird/unsaved-*"
 #endif
 
 /* A big file arrives in several requests and may go on after a break. */
@@ -73,16 +69,6 @@ static void tell(const char *line)
     size_t n = strlen(line);
     if (write(STDOUT_FILENO, line, n) != (ssize_t)n)
         stop = 1;
-}
-
-/* A save on its way out of a game that just closed must land first. */
-static bool saving(void)
-{
-    glob_t found;
-    bool any = !glob(TRANSFER_UNSAVED, 0, NULL, &found);
-    if (any)
-        globfree(&found);
-    return any;
 }
 
 /* The request that filled this part stops: its number may soon be another file's. */
@@ -161,7 +147,7 @@ static void record_start(struct batch *batch)
     batch->sizes[slot] = size;
     if (!files_may_change(item->path))
         item->result = FILES_BAD_NAME;
-    else if (files_is_save(item->path) && saving())
+    else if (files_keeps_old(item->path) && files_saving())
         item->result = FILES_BUSY;
     if (item->result != FILES_OK)
         return;
@@ -506,7 +492,7 @@ static bool body_matches(struct http_conn *conn)
 
 static const char *failure(void)
 {
-    return errno == EEXIST ? "exists" : errno == ENOENT ? "gone" : errno == ENOSPC ? "full" : "failed";
+    return errno == EEXIST ? "exists" : errno == ENOENT ? "gone" : errno == ENOSPC ? "full" : errno == EBUSY ? "busy" : "failed";
 }
 
 static void on_request(struct http *http, struct http_conn *conn)
@@ -608,9 +594,19 @@ static void on_request(struct http *http, struct http_conn *conn)
         if (to)
             *to++ = 0;
         bool rename = conn->path[7] == 'n';
+        /* The page has asked: the game's saves stay behind under the old name. */
+        char *sure = rename && to ? strchr(to, '\n') : NULL;
+        if (sure)
+            *sure++ = 0;
+        struct stat taken;
+        bool ask = rename && to && !(sure && !strcmp(sure, "anyway")) && files_stat(files.root, to, &taken);
         if (!files_may_change(text) || files_is_save(text) || (rename && (!to || !files_may_change(to) || files_is_save(to))))
             fputs("name\n", out);
-        else if (rename ? files_move(files.root, text, to) : files_remove(files.root, text))
+        else if (ask && files_leaves_saves(files.root, text, to))
+            fputs("saves\n", out);
+        else if (ask && files_leaves_saves(files.root, to, text))
+            fputs("others\n", out);
+        else if (rename ? files_move(files.root, text, to) : files_delete(files.root, text))
             fprintf(out, "%s\n", failure());
         else
             fputs(files_settle(files.root) ? "failed\n" : "ok\n", out);
@@ -817,6 +813,7 @@ static int screen(void)
     show.set[0].events = show.set[1].events = POLLIN;
     show.ended = -1;
     bool drawn = false, ready = false;
+    wifi_ask_on(TITLE);
     if (online_start(&show.wifi))
         show.set[0].fd = show.wifi.out;
     kit_watch(show.set, 2, show_ready, NULL);
@@ -829,11 +826,11 @@ static int screen(void)
         if (show.wifi.ready && show.server > 0 && strcmp(show.address, show.wifi.address))
             server_end(); /* the router gave us another address */
         if (show.ended == 5) {
-            if (!kit_confirm("FIVE WRONG CODES", "Somebody typed five wrong codes, so the door is shut.", "NEW CODE", "LEAVE"))
+            if (!kit_confirm("FIVE WRONG CODES", "Turned off after five wrong codes.", "NEW CODE", "LEAVE"))
                 break;
         } else if (show.ended > 0) {
             kit_message(TITLE, show.ended == 16 ? "Another program is still changing files. Try again in a moment."
-                                                : "The page couldn't start.");
+                                                : "The web page couldn't start.");
             break;
         }
         if (show.wifi.ready && show.server <= 0) {
@@ -851,7 +848,7 @@ static int screen(void)
         }
         if (show.fresh || !drawn || ready != show.wifi.ready) {
             if (show.wifi.ready && show.code[0])
-                online_draw(TITLE, show.host, show.code, show.wifi.open, "Scan this with your phone. A computer works too.");
+                online_draw(TITLE, show.host, show.code, show.wifi.open, "Scan this with your phone, or open it on a computer.");
             else {
                 kit_page(TITLE);
                 kit_text(50, 200, 3, KIT_TEXT, drawn ? "Looking for Wi-Fi again..." : "Connecting to Wi-Fi...");
@@ -867,7 +864,7 @@ static int screen(void)
         if (e.type == KIT_QUIT)
             break;
         if (e.type == KIT_PRESS && e.code == KIT_B &&
-            (!show.moving || kit_confirm("STILL SENDING", "A file is on its way. Stop it?", "STOP", "GO ON")))
+            (!show.moving || kit_confirm("TRANSFER IN PROGRESS", "A file is still transferring. Stop it?", "STOP", "GO ON")))
             break;
     }
     server_end();

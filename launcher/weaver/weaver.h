@@ -54,6 +54,7 @@ static struct {
 static int wv_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
     if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    text = look_said(text);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -425,6 +426,7 @@ static void wv_list(u32 level) {
         if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) name = ink_system(name, words, sizeof(words));
         else if (!(item >= ITEM_NODE && item < ITEM_SYSTEM)) name = ink_name(name, words, sizeof(words));
         if (lit) {
+            look_chosen(y, y + WROW);
             ink_fill(38, y + 2, WLIST - 1, y + WROW - 1, WRED, 256U);
             wv_at.px = 240, wv_at.py = middle;
             /* The leader from the row to its detail. */

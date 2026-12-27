@@ -3,7 +3,7 @@ id	linnet
 number	1
 version	0.1
 name	Linnet
-about	A journal of pressed flowers
+about	Pressed flower journal design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

@@ -1,5 +1,7 @@
 # One audio process
 
+How sound works on birdOS: one program plays everything, to the speaker, headphones or Bluetooth.
+
 State: **installed on C** in build 11, where it replaced WirePlumber and
 pipewire-pulse ([results](#on-c)), and on A and B since build 12, which also has
 the [start-up](#start-up) change. Build 13 adds RetroArch's
@@ -30,6 +32,7 @@ build time.
 | Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
+| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
 
 It works from events and has no periodic wakeup. Node names match
 WirePlumber's, so `bird-volume.sh`, `bird-gain` and `bird-standby` need no
@@ -54,7 +57,9 @@ Costs to accept: a crash in the Pulse server now restarts all audio, not only
 Pulse clients. The Pulse code also runs in the daemon, so its security fixes
 matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
-keep `pipewire-pulse` running, and the WirePlumber saving stays.
+keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
+up to build 26 one that is asked to end stays off, because the supervisor only brings back what crashed. On `main` it comes back too, except after
+`systemctl stop` and during a power off (tests on a computer, on no handheld yet).
 
 ## Guest results
 
@@ -94,7 +99,7 @@ python3 tools/cloud/audio_guest.py time 3       # both arms, about 8 minutes
 
 **Builds 11 to 13 have no Bluetooth sound** (from the source and the guest; no headset was
 tried on a unit). Removing WirePlumber's main instance took three things with it, fixed on
-main on 22 December 2026 and in no build yet:
+main on December 22, 2026 and in no build yet:
 
 - Its Bluetooth instance waited for ever for the settings the main one published, so BlueZ
   was never offered an audio profile. It now publishes its own (`audio.sh`).
@@ -128,7 +133,7 @@ sh headset-trial.sh play ADDRESS     # the unit under test
 
 The headset prints `peak= gaps= jumps= hz=` for a minute whose second half has every core of the
 other unit busy. Pass: the default output becomes the headset at the speaker's volume and
-returns to the speaker afterwards, gaps and jumps are 0, and hz is 439 to 441.
+returns to the speaker afterward, gaps and jumps are 0, and hz is 439 to 441.
 
 ## The switch in bird-init
 
@@ -180,8 +185,13 @@ waited for the daemon. Now only the probe waits:
    connected to it, so nothing the dummy output or a key did meanwhile can make
    the first sample louder.
 4. `application-contract-ready` no longer waits for sound at all. A launch
-   starts and waits for `pipewire` itself (`bird-run.h`), and the boot volume
-   worker waits for the server and then the speaker.
+   starts and waits for `pipewire` itself (`bird-run.h`). The quick start
+   (`bird-ready`) has no volume worker of its own any more: the session has set the
+   saved volume before the first sample, so that worker found nothing to write and
+   only read Pulse's libraries beside the first game. A first start or a repair,
+   which run the scripts, still have it. Each game checks volume, mute and route
+   again. A game that opens while the start still reads ahead does so when that
+   reading is over, 4 s later at most.
 
 The boot no longer loads Pulse's `module-switch-on-connect`. With the server up
 before the card, it would record the speaker as the chosen output, and a TV
@@ -238,8 +248,70 @@ PSP, DS, ports, films and books wait as before.
 
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only
 when a person turns menu sounds on. It holds no stream while a game runs, in standby, or at rest, so it adds nothing
-to a game's sound path. Its buffer is 160 ms at most and it starts after 40 ms. Host-tested against a PulseAudio null
-sink, not yet against our module on a unit.
+to a game's sound path. Host-tested against a PulseAudio null sink.
+
+It has two streams, because [the smallest request wins](#every-buffer-on-the-way) and the sound process then wakes that often for everybody:
+
+| Stream | Written ahead | Turn it asks for | When it runs |
+| --- | --- | --- | --- |
+| Our tune | 1 s, half of it at a time | 21 ms (1,024 frames), or 43 ms (2,048) without clicks | While the menu may play music |
+| Clicks | Nothing. A press is written where the sound process reads next (`PA_SEEK_RELATIVE_ON_READ`) | 5 ms (256 frames) | From a press until 8 s after the last one. Then it pauses beside the tune, or ends without it |
+
+Up to build 26 one stream carried both, 40 ms long and filled 10 ms at a time. Measured on a computer with PipeWire 1.6.12 and
+a null sink (2026-12-27); the first column gives the same wakes as C with builds 23 and 25:
+
+| Menu sound on Both, volume up | One stream | Two streams |
+| --- | ---: | ---: |
+| Wakes a second at rest, `bird-chime` and PipeWire | 563 | 98 |
+| With music only | 563 | 50 |
+| Processor time a second at rest, that computer | 15.2 ms | 3.6 ms |
+| Press to its first sample at the card, middle of 60 | 40 ms | 13 ms |
+| The first press after a rest, middle of 25 | 39 ms | 20 ms |
+
+What the sink got was compared with the tune sample by sample, over 46 s with 40 presses and with eight busy programs beside it: nothing
+missing, nothing twice, also where the turns change their length. No press was timed on a handheld yet.
+
+A handheld with build 24, idle menu, the tune at a volume of 1%, 60 s each in the order old, new, new, old (2026-12-27):
+
+| Share of one core | Sound off | One stream | Two streams |
+| --- | ---: | ---: | ---: |
+| Whole system | 2.3% | 10.2% | 5.4 and 6.3% |
+| `bird-chime` | | 2.7% | 0.4% |
+| PipeWire | | 4.0% | 1.4% |
+| Wakes a second, `bird-chime` and PipeWire | | 563 | 99 |
+
+The processor stood at its lowest clock for 59.6 of the 60 s with one stream and for 58.5 with two: the longer turns lift it to 720 MHz for about a
+second altogether. Muted, both programs have no stream and don't wake.
+
+Until build 24 the press that starts a game could leave its stream behind. With no stream open, the press asks for one, and the
+menu goes while the sound process is still making it. Pulse refuses to end such a stream, so it stayed there, silent, until the
+next restart. On C with build 24, after 56 starts at volume 0 (2026-12-27): 38% of a core all the time, 320 MB, the card never closed,
+and DS games at 19 to 37 pictures a second instead of 60. Since 25 such a stream is ended as soon as it is made.
+On C, 60 starts of a small game muted and 60 at volume 0 with clicks only (2026-12-27): no stream left, memory and processor time as
+at the start. Build 24 leaves one with every start, ten after ten. Press to picture 451 ms and back to the menu 117 ms in both.
+
+Music that nobody hears costs as much as music at full volume. On C with build 23, in the idle menu with the volume
+at 0 (2026-12-26, windows of 10 s):
+
+| Menu sound | Sound card | `bird-chime` | PipeWire |
+| --- | --- | --- | --- |
+| Both | Runs all the time | 94 wakes a second, 2.7% of one core | 470 wakes a second, 4% |
+| Clicks | Closes 13 s after the last press | None | None |
+| Off | Closed | Not running | None |
+
+So the music rests while the volume is 0 or muted. `bird-chime` asks the sound process once and is then told of
+each change. It keeps the stream for 8 s, so someone who only passes 0 closes nothing. While a game has the screen a
+change is only noted, and asked for once the menu is back. Clicks keep their way at any volume.
+
+The same program on C with build 23, laid over in memory (2026-12-26), Menu sound on Both:
+
+- At volume 0 the sound card closes 13 s after the last press, and nothing wakes any more.
+- From the call that turns the volume up to a running sound card: 38 ms (36 to 40, n = 10), starting that program included. A
+  press at volume 0 with the card closed: 26 ms (25 to 27, n = 10), as before.
+- Twenty changes between 0 and 3% in 5 s: the card stays open.
+- Turned up during a game, the music is there 12 ms after the menu.
+
+Nobody has listened to the first note, or tried headphones that come while it rests.
 
 With clicks on, `bird-click` opens the codec directly before the service starts, and the service waits for it in
 place of its own `aplay` job ([MENU](MENU.md#the-first-press)).
@@ -389,7 +461,7 @@ At 48 kHz, from the pinned sources (PipeWire 1.2.8, RetroArch bdba046, SDL
 | SDL game that names no size | one callback of 85.3 (4096 frames) | 62.7 in the Pulse server | 21.3 (1024) | SDL's default, then the server from that size |
 | SDL game, 2048 frames | 42.7 | 32 | 10.7 (512) | The game |
 | SDL game, 1024 frames | 21.3 | 16 | 5.3 (256) | The game, or `SDL_AUDIO_SAMPLES` when it names none |
-| PPSSPP | 38 in its resampler, 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the 38 is fixed in its source |
+| PPSSPP | 46 to 63 in its mixer (A, two games), 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the mixer sets its own |
 | MPV | 200, plus 21.3 for a stream without a request | none | 21.3 (1024) | `--audio-buffer`. Pause drops it, so it is no delay a person feels |
 | DraStic | Unknown, closed. It asks through SDL | As SDL above | As SDL above | Read `node.latency` with `pw-dump` while it runs |
 
@@ -576,7 +648,7 @@ On the unit, menu stopped as for a RetroArch trial, a disposable config, volume 
 ## PipeWire 1.6.12
 
 For [two security faults](UPSTREAM_SECURITY_REVIEW.md) PipeWire went from 1.2.8
-to 1.6.12 with three patches, and WirePlumber, which only serves Bluetooth
+to 1.6.12 with four patches, and WirePlumber, which only serves Bluetooth
 headsets, from 0.5.5 to 0.5.14: 0.5.5 does not compile against it with GCC 14.
 bird-audio.c is the same for both. What
 else moved:
@@ -612,6 +684,18 @@ instead of 150, and 27 ms of server CPU instead of 20.
 blocks per buffer instead of 256 and puts the channel limit back to 1.2.8's 64.
 A second measurement of 12 starts each gave 75, 89 and 73 ms for an ALSA client
 on 1.2.8, plain and patched 1.6.12, and 79, 84 and 79 ms for a Pulse client.
+
+**Libraries nobody used.** The Pulse server linked GLib's settings (GIO, GObject,
+GLib and what they need) for a module that is not in `bird.conf`, and D-Bus for a
+name on a session bus that does not exist. The realtime module linked D-Bus for
+RTKit, which SYSTEM does not have. Pulse's own client library linked D-Bus for the
+same two purposes, and it, D-Bus and seatd's library linked libsystemd. A first game that opens early waited while the card read them: about
+1.5 MB packed, 60 ms of the card's time at A's 24 MB/s (an estimate, for the build
+after 25). GSettings, libsystemd and the Pulse client's D-Bus are configured out in `buildroot.patch`,
+[pipewire-no-bus.patch](../tools/system/pipewire-no-bus.patch) takes D-Bus out of the
+two modules, and `client.conf` no longer loads it in every client. Bluetooth sound
+keeps its D-Bus. Host check on x86: the modules link neither library, the sound
+thread still gets realtime priority 88, and the Pulse server answers.
 
 **Memory.** Plain 1.6.12 held 276 KiB more, patched about 170. Half of that is
 program code, which the kernel can drop, and half is written memory: larger
@@ -659,7 +743,7 @@ The checks owed are item 11.
 
 **First full build with it.** Use new volumes (`BIRD_SOURCE_VOLUME=bird-source-pw1612`, 32-bit adds
 `-armhf`) and the full stage list of the source handoff. `base` applies all
-three patches without fuzz. The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
+three patches without fuzz (the fourth came later). The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
 AAC differs, run the probe twice, check that it repeats and take the new sums. aptX or
 LDAC differing is a fault. The 32-bit client library was not built in the cloud.
 

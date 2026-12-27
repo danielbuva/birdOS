@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Playtime shortens the journal while a game may start: `fold` and `late_lines` beside one writer
+/// (`play_note`), which opens the journal, writes one line and closes it.
+namespace playtime
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Writer { Before, HasOld, HasNew, WroteOld, Closed }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Reader { Starts, HasRead, Swapped, Quiet, Done }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Shorten {
+    pub writer: Writer,
+    pub reader: Reader,
+    /// Where the line is, how often it is in the new journal.
+    pub in_old: bool,
+    pub was_read: bool,
+    pub in_new: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Step { Opens, Writes, Closes, Reads, Swaps, NobodyWrites, Copies }
+
+@derive(Copy)
+pub struct Shortening {
+    /// Copy only once nobody has the old journal open for writing.
+    pub waits: bool = true,
+}
+
+impl verify.Named<Step> for Shortening {
+    fn action_name(_m: Self, a: Step) -> str {
+        match (a) {
+            Step.Opens => "the writer opens the journal",
+            Step.Writes => "the writer writes its line",
+            Step.Closes => "the writer closes the journal",
+            Step.Reads => "Playtime reads the journal",
+            Step.Swaps => "Playtime puts the short journal in its place",
+            Step.NobodyWrites => "nobody has the old journal open for writing",
+            Step.Copies => "Playtime copies what came since it read",
+        }
+    }
+}
+
+impl verify.Model<Shorten, Step> for Shortening {
+    fn init(m: Self, mut out: Vec<Shorten>) {
+        out.push(Shorten { writer: Writer.Before, reader: Reader.Starts, in_old: false, was_read: false, in_new: 0u8 })
+    }
+
+    fn actions(m: Self, s: Shorten, mut out: Vec<Step>) {
+        match (s.writer) {
+            Writer.Before => { out.push(Step.Opens) },
+            Writer.HasOld => { out.push(Step.Writes) },
+            Writer.HasNew => { out.push(Step.Writes) },
+            Writer.WroteOld => { out.push(Step.Closes) },
+            Writer.Closed => {},
+        }
+        match (s.reader) {
+            Reader.Starts => { out.push(Step.Reads) },
+            Reader.HasRead => { out.push(Step.Swaps) },
+            Reader.Swapped => {
+                if !m.waits { out.push(Step.Copies) }
+                if m.waits && s.writer != Writer.HasOld && s.writer != Writer.WroteOld { out.push(Step.NobodyWrites) }
+            },
+            Reader.Quiet => { out.push(Step.Copies) },
+            Reader.Done => {},
+        }
+    }
+
+    fn step(m: Self, s: Shorten, a: Step) -> Option<Shorten> {
+        let t = s
+        let swapped = s.reader != Reader.Starts && s.reader != Reader.HasRead
+        match (a) {
+            Step.Opens => {
+                t.writer = Writer.HasOld
+                if swapped { t.writer = Writer.HasNew }
+            },
+            Step.Writes => {
+                if s.writer == Writer.HasNew {
+                    t.in_new = s.in_new + 1u8
+                    t.writer = Writer.Closed
+                } else {
+                    t.in_old = true
+                    t.writer = Writer.WroteOld
+                }
+            },
+            Step.Closes => { t.writer = Writer.Closed },
+            Step.Reads => {
+                t.was_read = s.in_old
+                t.reader = Reader.HasRead
+            },
+            Step.Swaps => {
+                if s.was_read { t.in_new = 1u8 }
+                t.reader = Reader.Swapped
+            },
+            Step.NobodyWrites => { t.reader = Reader.Quiet },
+            Step.Copies => {
+                if s.in_old && !s.was_read { t.in_new = s.in_new + 1u8 }
+                t.reader = Reader.Done
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: Shorten, mut broken: Vec<verify.FailureId>) {
+        if s.in_new > 1u8 {
+            broken.push(verify.FailureId.invariant("twice", verify.FailureKind.Custom("a line is in the journal twice")))
+        }
+        if s.reader == Reader.Done && s.writer == Writer.Closed && s.in_new == 0u8 {
+            broken.push(verify.FailureId.invariant("lost", verify.FailureKind.Custom("a line is lost")))
+        }
+    }
+}

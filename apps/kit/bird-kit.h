@@ -49,6 +49,9 @@ void kit_on_show(void (*shown)(void));
 /* From the next moment on in which no button is held, no other program sees the
  * buttons, until kit_close or the end of this one. */
 void kit_grab(void);
+/* Every press up to now was for somebody else: for a program that opened the buttons
+ * before the person asked for it. */
+void kit_forget(void);
 /* Gives the buttons back, for the moment this program is about to end. Puts into codes
  * the kernel's names of those that went down after the last event it was told of, and
  * of Select and Start whenever they are down: no other program has heard of them. */
@@ -99,6 +102,7 @@ void kit_post(void);
 void kit_light(void);
 void kit_show(void);            /* now, instead of at the next wait */
 int64_t kit_now(void);          /* milliseconds, never goes back, counts sleep */
+int64_t kit_menu_at(void);      /* when Menu last went down, by that clock; its press is told when let go */
 
 /* ---- Drawing ---- */
 
@@ -107,6 +111,9 @@ void kit_fill(int x, int y, int w, int h, uint32_t color);
  * the kit that shows text does this on its own, for a whole text the catalogue
  * has. Only a format needs it: snprintf(line, size, kit_word("%d OF %d"), ...). */
 const char *kit_word(const char *english) __attribute__((format_arg(1)));
+/* Words of another language from here on; "" is English. For a screen on which
+ * the person chooses one. */
+void kit_language(const char *code);
 
 /* UTF-8 in the menu's pixel letters. scale 2 is small (12 x 18 pixels a letter),
  * 3 is normal (18 x 27). Latin accents and the glyphs of the chosen language are
@@ -116,10 +123,14 @@ void kit_text(int x, int y, int scale, uint32_t color, const char *text);
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text);
 void kit_text_right(int right, int y, int scale, uint32_t color, const char *text);
 void kit_text_center(int y, int scale, uint32_t color, const char *text);
+/* The first n letters of the text, for words that type in. Returns how many it has in all. */
+int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, int n);
 /* What the buttons do, small: "A OPEN   L1 R1 NEXT   B BACK", two spaces or more between
  * them. A button's name at the front stands on a button. behind is the colour it is drawn
  * over. As wide as kit_text at scale 2, and 5 pixels higher and lower. kit_help uses it. */
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text);
+/* One round button with its name, its top 5 pixels above y. Returns where it ends. */
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name);
 /* Wrapped at words, one line under the other. Returns the y below it. */
 int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *text);
 int kit_text_width(const char *text, int scale);
@@ -128,6 +139,10 @@ void kit_image(int x, int y, int w, int h, const uint32_t *pixels, int stride, i
 /* True if it fitted. Black on white with its quiet border, size pixels wide. */
 bool kit_qr(int x, int y, int size, const char *text);
 uint32_t *kit_canvas(void);     /* KIT_W * KIT_H, for your own drawing... */
+/* For drawing just these rows. As wide as the canvas, beginning at row y.
+ * Finish writing and call kit_changed before drawing with the kit again.
+ * NULL for an empty band or one outside the screen. */
+uint32_t *kit_rows(int y, int height);
 void kit_changed(int x, int y, int w, int h); /* ...then say where */
 
 /* ---- The usual screen ---- */

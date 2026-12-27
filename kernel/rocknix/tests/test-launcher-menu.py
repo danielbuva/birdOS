@@ -2,6 +2,7 @@
 """The menu tree (docs/MENU.md): the header is current, and lines the launcher
 could not show are refused where they are written."""
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,17 @@ for name, number in menu.ACTIONS.items():
         continue  # reserved: its half comes with the app installer
     assert f"|{number}" in supervisor or f"{number}|" in supervisor, (name, number)
 
+# Two rows never share a number (one would open the other's screen), and the
+# supervisor's two tables and the handoff's list hold the same numbers.
+numbers = list(menu.ACTIONS.values())
+assert len(set(numbers)) == len(numbers), sorted(numbers)
+listed = [int(n) for n in re.search(r"^\t\t([0-9|]+)\) return 0 ;;$", supervisor, re.M).group(1).split("|")]
+handoff = [int(n) for n in re.findall(r"^\t\t([0-9]+)\) consume_handoff_action", supervisor, re.M)]
+after = supervisor.split('case "$RESULT" in\n\t\t10) run_games', 1)[1].split("esac", 1)[0]
+later = [10] + [int(n) for n in re.findall(r"^\t\t([0-9]+)\)", after, re.M)]
+assert listed == handoff == later, (listed, handoff, later)
+assert set(numbers) <= set(listed), sorted(set(numbers) - set(listed))
+
 # A row that arrives: one changed line, and the page above it appears.
 grown = text.replace("tools.clock\tCLOCK\tlater", "tools.clock\tCLOCK\topen\tupdate\t\trecent")
 assert grown != text
@@ -38,7 +50,7 @@ assert "tools.clock" in ids and "tools.web" not in ids
 # The store itself is a fixed row that opens by address, like an installed app.
 store = text.replace("applications.store\tAPP STORE\tlater", "applications.store\tAPP STORE\topen\tapp:store")
 nodes = {n.id: n for n in menu.live(*menu.parse(store)[:2])}
-assert nodes["manage.software.applications.store"].app == "app:store"
+assert nodes["manage.applications.store"].app == "app:store"
 assert "ACTION_OPEN_APP" in menu.header(list(nodes.values()), settings, words, {}).split("APP STORE", 1)[1].split("\n")[0]
 
 
@@ -64,7 +76,7 @@ refused("open\tsleep", "open\tapp:My App", "bad app")
 refused("power\tshutdown", "power\t", "has one")
 refused("menu-dim\tword\tON\tD11", "menu-dim\tword\tON\tD 11", "not one short word")
 refused("menu-dim\tword\tON", "menu-dim\tword\tEVERY MINUTE", "row does not fit")
-refused("THE MENU STAYS LIT", "THE MENU STAYS LIT FOR AS LONG AS IT IS OPEN", "note does not fit")
+refused("THE SCREEN DOESN'T DIM IN THE MENU", "THE SCREEN DOESN'T DIM IN THE MENU FOR AS LONG AS IT IS OPEN AND EVEN LONGER", "note does not fit")
 refused("setting\tmenu-dim", "setting\tcharge-limit", "exactly one row")
 
 # Every language has every text, each one fits, and its file is for this menu only.

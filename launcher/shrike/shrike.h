@@ -591,7 +591,7 @@ static void shrike_typing(void) {
 /* A game's or a system's emulator and power: two slashes. */
 static void shrike_choices(int dx) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 104 + (int)row * 150, lit = row == selection;
         int fixed = !row && !choices.emulators, at = lit ? dx : 0;
         u32 ink = lit ? SHRIKE_INK : fixed ? SHRIKE_FAINT : SHRIKE_PAPER;
@@ -618,12 +618,14 @@ static int shrike_hint_width(const char *button, const char *word) {
     return wide + 10 + (word[0] ? shrike_length(SHRIKE_S, word) + 20 : 8);
 }
 
+static void shrike_dot(int x, int y, int w, int h, u32 tone) { shrike_quad(y, y + h, x, x, x + w, x + w, tone); }
 static int shrike_hint(int x, const char *button, const char *word) {
     int wide = shrike_length(SHRIKE_S, button) + 18, text = x;
     if (wide < 34) wide = 34;
-    shrike_quad(443, 475, x + 7, x, x + wide + 7, x + wide, SHRIKE_LIME);
+    shrike_quad(443, 475, x + 7, x, x + wide + 7, x + wide, bird_key_fill(button, SHRIKE_LIME));
     (void)shrike_word(SHRIKE_S, x + (wide + 7 - shrike_length(SHRIKE_S, button)) / 2 - 2, 448,
-                      button, SHRIKE_INK);
+                      bird_key_mark(button), bird_key_ink(button, SHRIKE_INK));
+    bird_key_over(button, x + (wide + 7) / 2 - 2, 459, 24, bird_key_ink(button, SHRIKE_INK), shrike_dot);
     text += wide + 14;
     if (word[0]) (void)shrike_word(SHRIKE_S, text, 448, word, SHRIKE_PAPER);
     return x + shrike_hint_width(button, word);
@@ -658,6 +660,8 @@ static void shrike_footer(void) {
 }
 
 /* Where you are on a white tab, the place in the list beside it, the battery. */
+BAR_PUT(shrike_mark_put, { if (x >= 0 && x < SHRIKE_W && y >= 0 && y < SHRIKE_H) shrike_buffer[y * SHRIKE_W + x] = shrike_mix(shrike_buffer[y * SHRIKE_W + x], colour, share); })
+
 static void shrike_header(void) {
     char text[24];
     const char *title;
@@ -672,15 +676,20 @@ static void shrike_header(void) {
                           SHRIKE_INK);
         return;
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    int marks = bar_marks_wide();
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
         int width = shrike_width(SHRIKE_S, text, length);
-        shrike_quad(12, 46, 700 - width - 12, 700 - width - 20, 716, 708, SHRIKE_INK);
+        shrike_quad(12, 46, 700 - width - marks - 12, 700 - width - marks - 20, 716, 708, SHRIKE_INK);
+        (void)draw_bar_smooth(shrike_mark_put, 696 - width, 20, SHRIKE_PAPER, BAR_BOLD);
         (void)shrike_put(SHRIKE_S, 700 - width, 18, shrike_keep(text, length), length,
                          battery_percent <= 15 && charging_state != 1 ? 0xff8a7aU
                                                                       : SHRIKE_PAPER);
+    } else if (marks) {
+        shrike_quad(12, 46, 700 - marks - 12, 700 - marks - 20, 716, 708, SHRIKE_INK);
+        (void)draw_bar_smooth(shrike_mark_put, 708, 20, SHRIKE_PAPER, BAR_BOLD);
     }
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
@@ -848,9 +857,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)shrike_word(SHRIKE_S, at.x + at.w - 40 - shrike_width(SHRIKE_S, v->battery, (u32)string_length(v->battery)),
                         at.y + 40 - (int)shrike_cap[SHRIKE_S] / 2, v->battery, SHRIKE_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)shrike_cap[SHRIKE_M] / 2;
+        int pitch = v->count > 5 ? 43 : 50, y = at.y + 78 + i * pitch, lit = i == v->at, top = y + pitch / 2 - 3 - (int)shrike_cap[SHRIKE_M] / 2;
         u32 colour = lit ? SHRIKE_INK : SHRIKE_PAPER;
-        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, 44, 16, SHRIKE_LIME);
+        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, pitch > 44 ? 44 : 40, 16, SHRIKE_LIME);
         (void)shrike_line(SHRIKE_M, at.x + 44, top, v->label[i], 270, colour);
         if (i == v->light) {
             int width = shrike_width(SHRIKE_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;

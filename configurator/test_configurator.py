@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host tests for the birdOS release configurator catalog, the published site and the pack builder."""
 
+import re
+import html
 import hashlib
 import importlib.util
 import json
@@ -23,6 +25,12 @@ class Catalog(unittest.TestCase):
     def setUp(self):
         self.model = bc.build_model()
         self.by_id = {o["id"]: o for o in self.model["options"]}
+
+    def test_no_preset_adds_an_option_that_is_added_by_hand(self):
+        by_hand = {o["id"] for o in self.model["options"] if o.get("by_hand")}
+        self.assertIn("nds-dsperate", by_hand)
+        for preset in self.model["presets"]:
+            self.assertFalse(by_hand & set(preset["options"]), preset["id"])
 
     def test_generated_catalog_is_current(self):
         r = subprocess.run([sys.executable, str(HERE / "build-catalog.py"), "--check"])
@@ -152,7 +160,7 @@ for (const diff of [
         self.assertEqual(len(menu["roots"]), 11)
         self.assertLess(set(menu["fixed"]), set(menu["tiles"]))
         # Nothing here may take away updating or switching off.
-        for kept in ("menu-manage-software-updates", "menu-quit-shutdown"):
+        for kept in ("menu-manage-system-updates", "menu-quit-shutdown"):
             self.assertIn(f'"{kept}"', header)
             self.assertFalse([r for r in ids if kept == r or kept.startswith(r + "-")])
         # Nor speak of what the page doesn't offer yet.
@@ -170,7 +178,7 @@ for (const diff of [
                         parts=[dict(file="000.gz", bytes=4, sha256=hashlib.sha256(body).hexdigest())])
             (folder / "card.json").write_text(json.dumps(plan))
             digest = hashlib.sha256((folder / "card.json").read_bytes()).hexdigest()
-            offer = dict(choices=choices, download=dict(release="v1", sha256=digest))
+            offer = dict(choices=choices, cleared=["original"], download=dict(release="v1", sha256=digest))
             self.assertEqual(check(folder, offer), plan)
             for bad in (dict(release="v2", sha256=digest), dict(release="v1", sha256="0" * 64)):
                 with self.assertRaises(SystemExit):
@@ -184,6 +192,37 @@ for (const diff of [
             (folder / "000.gz").write_bytes(b"trap")
             with self.assertRaises(SystemExit):
                 check(folder, offer)
+
+    def test_a_release_offers_only_cleared_themes(self):
+        tool = runpy.run_path(str(ROOT / "configurator/build-catalog.py"))
+        options = json.loads((ROOT / "configurator/options.json").read_text())
+        release = dict(release="v%s-i0000000" % tool["VERSION"].read_text().strip(), sha256="0" * 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            changed = pathlib.Path(tmp) / "options.json"
+            tool["offer"].__globals__["OPTIONS"] = changed
+
+            def offered(download, cleared):
+                options["offer"].update(download=download, cleared=cleared)
+                changed.write_text(json.dumps(options))
+                return tool["offer"](self.model)["looks"]
+
+            self.assertEqual(set(offered(None, [])), set(options["offer"]["looks"]))
+            self.assertEqual(list(offered(release, ["original", "weaver"])), ["weaver"])
+            self.assertEqual(offered(release, ["original"]), {})
+            for cleared in ([], ["weaver"], ["original", "no-such-theme"]):
+                with self.assertRaises(SystemExit):
+                    offered(release, cleared)
+
+        # Nor may the card a release is made of carry one.
+        check = runpy.run_path(str(ROOT / "configurator/check-card.py"))["check"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            plan = dict(schema=1, name="v1", tiles=[0, 128], packs={}, parts=[], apps={"weaver": {"menu": "weaver"}})
+            (folder / "card.json").write_text(json.dumps(plan))
+            download = dict(release="v1", sha256=hashlib.sha256((folder / "card.json").read_bytes()).hexdigest())
+            with self.assertRaisesRegex(SystemExit, "not cleared: weaver"):
+                check(folder, dict(choices=[], cleared=["original"], download=download))
+            self.assertEqual(check(folder, dict(choices=[], cleared=["original", "weaver"], download=download)), plan)
 
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
@@ -249,7 +288,7 @@ class Site(unittest.TestCase):
         self.assertIsNone(offer["download"], "dani decides when the download goes up")
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
-        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
+        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
                   "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
                   "tangi.svg",
                   # The theme maker (create.html) and what it takes from tools/.
@@ -304,7 +343,7 @@ class Site(unittest.TestCase):
         self.assertNotRegex(page, r'(?:src|srcset)="(?:https?:)?//')
         self.assertFalse([t for t in re.findall(r"<link [^>]*>", page) if "//" in t])
         self.assertNotRegex((out / "site.css").read_text(), r"@import|url\([\"']?(?:https?:)?//")
-        for name in ("app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js"):
+        for name in ("app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js"):
             self.assertNotRegex((out / name).read_text(), r"""(?:fetch|getJSON|picture|import|Beacon|WebSocket|importScripts)\(["'`](?:https?:)?//""")
 
     def test_a_release_brings_its_files_to_the_same_addresses(self):
@@ -540,6 +579,36 @@ class Packs(unittest.TestCase):
                            check=True, capture_output=True)
             self.assertEqual((tmp / "x/boot/dtb-hdmi-on.dtb").read_bytes(), dtb.read_bytes())
 
+
+
+class MenuPaths(unittest.TestCase):
+    """A way through the menu that the page tells, such as Settings > System > Language, is in launcher/menu.tsv."""
+
+    def test_every_path_on_the_page_exists(self):
+        root = ROOT
+        rows = [line.split("\t") for line in (root/"launcher/menu.tsv").read_text().split("\n# setting\t")[0].splitlines()]
+        labels = {r[0]: r[1].lower() for r in rows if len(r) > 2 and not r[0].startswith("#")}
+        below = lambda parent: {v: k for k, v in labels.items() if k.rpartition(".")[0] == parent}
+        found = 0
+        for name in ("index.html", "create.html", "app.js", "create.js", "menu.js", "build.js"):
+            text = html.unescape((root/"site"/name).read_text())
+            for line in text.splitlines():
+                first, *rest = line.split(" > ")
+                if not rest or not re.search("[A-Z][a-z]* > [A-Z]", line):
+                    continue
+                at = next((v for k, v in below("").items() if first.lower().endswith(k)), None)
+                for n, step in enumerate(rest):
+                    with self.subTest(name, path=line.strip()[:120]):
+                        self.assertIsNotNone(at, "no such page before '> %s'" % step[:30])
+                        matches = [k for k in below(at) if step.lower().startswith(k)]
+                        self.assertTrue(matches, "no '%s' under %s" % (step[:30], at))
+                        at = below(at)[max(matches, key=len)]
+                        found += 1
+                    if at is None or not step.lower().startswith(labels[at]):
+                        break
+                    if step[len(labels[at]):].strip():  # The path ended here; the rest of the line is prose.
+                        break
+        self.assertGreater(found, 3)
 
 if __name__ == "__main__":
     unittest.main()

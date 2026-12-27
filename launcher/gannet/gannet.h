@@ -425,7 +425,7 @@ static const struct gn_font gn_small = {gn_small_glyphs, gn_small_bits, GN_SMALL
  * only its own letters know. */
 static int gn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -451,6 +451,7 @@ static const struct gn_glyph *gn_next_glyph(const struct gn_font *font, const ch
 static int gn_width(const struct gn_font *font, const char *text) {
     int width = 0;
     if (gn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += gn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -470,6 +471,7 @@ static int gn_text(const struct gn_font *font, int x, int y, const char *text,
                           gn_mix(GN_INK, tone, alpha), fits);
         return x + gn_width(font, text);
     }
+    text = look_said(text);
     int cut = gn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -504,11 +506,17 @@ static const char *gn_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (gn_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -667,6 +675,8 @@ static void gn_read_clock(void) {
 }
 
 
+BAR_PUT(gannet_mark_put, gn_blend(x, y, 1, 1, colour, share))
+
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
 static void gn_status(int end, int y, u32 ink, u32 charging) {
@@ -678,6 +688,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
     if (gn_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? charging : battery_percent <= 15 ? 0xff8a5cU : ink;
+        if (bar_battery_icon()) {
         int x = end - 24;
         gn_blend(x, y - 6, 22, 1, tone, 256U);
         gn_blend(x, y + 5, 22, 1, tone, 256U);
@@ -685,12 +696,20 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
         gn_blend(x + 21, y - 5, 1, 10, tone, 256U);
         gn_blend(x + 22, y - 3, 2, 6, tone, 256U);
         gn_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        gn_right(&gn_small, x - 6, y, text, tone, 256U);
-        end = x - 14 - gn_width(&gn_small, text);
+        end = x - 6;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            gn_right(&gn_small, end, y, text, tone, 256U);
+            end -= gn_width(&gn_small, text) + 8;
+        }
+        end -= 6;
     }
+    end = draw_bar_smooth(gannet_mark_put, end, y - 9, ink, BAR_BOLD);
+    if (menu_marks & (MARK_SHOWN)) end -= 6;
+    if (!bar_clock()) return;
     length = append_number(text, 0U, date.hour);
     text[length++] = ':';
     if (date.minute < 10U) text[length++] = '0';
@@ -698,6 +717,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
     text[length] = 0;
     gn_right(&gn_small, end, y, text, ink, 256U);
 }
+static void gn_dot(int x, int y, int w, int h, u32 tone) { gn_blend(x, y, w, h, tone, 256U); }
 /* A hint: the button in orange, its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int gn_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -705,7 +725,8 @@ static int gn_hint(int x, int y, const char *button, const char *word, u32 alpha
     const char *name = gn_case(word, title, sizeof(title), 1);
     int first = gn_width(&gn_small, button) + 6, width = first + gn_width(&gn_small, name);
     if (alpha) {
-        (void)gn_text(&gn_small, x, y, button, GN_AMBER, alpha, first);
+        (void)gn_text(&gn_small, x, y, bird_key_mark(button), GN_AMBER, alpha, first);
+        bird_key_over(button, x + (first - 6) / 2, y, 14, GN_AMBER, gn_dot);
         (void)gn_text(&gn_small, x + first, y, name, GN_PAPER, alpha, width - first + 4);
     }
     return width;
@@ -948,7 +969,7 @@ static void gn_list(void) {
 
 /* A game's or a system's emulator and power. */
 static void gn_choice(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = gn_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

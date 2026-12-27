@@ -63,7 +63,7 @@ static struct {
     u64 started;
 } ch_drum = {.root = 99999U};
 
-static u16 chorus_memory[MENU_NODE_COUNT]; /* the row last lit at a station */
+static u16 chorus_memory[MENU_NODES_ALL]; /* the row last lit at a station */
 
 static struct {
     char zone[64];
@@ -155,7 +155,7 @@ static const struct ch_font ch_tiny = {ch_tiny_glyphs, ch_tiny_bits, CH_TINY_ASC
  * only its own letters know. */
 static int ch_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -181,6 +181,7 @@ static const struct ch_glyph *ch_next_glyph(const struct ch_font *font, const ch
 static int ch_width(const struct ch_font *font, const char *text) {
     int width = 0;
     if (ch_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ch_next_glyph(font, &text)->advance;
     return width;
 }
@@ -200,6 +201,7 @@ static int ch_text(const struct ch_font *font, int x, int y, const char *text,
                           ch_mix(under, tone, alpha), fits);
         return x + ch_width(font, text);
     }
+    text = look_said(text);
     cut = ch_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -230,11 +232,17 @@ static const char *ch_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ch_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -789,6 +797,8 @@ static void chorus_heading(u32 root, u32 level) {
 }
 
 /* The name of the set, the date, the hour and the battery. */
+BAR_PUT(chorus_mark_put, ch_blend(x, y, 1, 1, colour, share))
+
 static void chorus_status(void) {
     char text[24];
     struct timespec ts = {0, 0};
@@ -804,15 +814,22 @@ static void chorus_status(void) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= ch_width(&ch_small, text);
-        (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
-        x -= 36;
-        ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
-        ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
-        ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
-        ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
-        x -= 22;
+        if (bar_battery_percent()) {
+            x -= ch_width(&ch_small, text);
+            (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 60, 256);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 28;
+            ch_blend(x, y - 6, 26, 2, tone, 256U), ch_blend(x, y + 5, 26, 2, tone, 256U);
+            ch_blend(x, y - 6, 2, 13, tone, 256U), ch_blend(x + 24, y - 6, 2, 13, tone, 256U);
+            ch_blend(x + 26, y - 2, 3, 6, tone, 256U);
+            ch_blend(x + 4, y - 2, battery_percent * 18 / 100, 5, tone, 256U);
+            x -= 8;
+        }
     }
+    x = draw_bar_smooth(chorus_mark_put, x, y - 9, CCREAM, BAR_REGULAR) - 14;
+    if (!bar_clock()) return;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -833,6 +850,7 @@ static void chorus_status(void) {
     (void)ch_text(&ch_small, x, y, text, CCREAM, 220U, 220, 256);
 }
 
+static void chorus_dot(int x, int y, int w, int h, u32 tone) { ch_blend(x, y, w, h, tone, 256U); }
 static int chorus_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ch_case(word, title, sizeof(title), 1);
@@ -841,7 +859,8 @@ static int chorus_hint(int x, const char *button, const char *word) {
     (void)ch_text(&ch_small, x, 463, name, CCREAM, 180U, width + 4, 256);
     width = ch_width(&ch_small, button);
     x -= width + 6;
-    (void)ch_text(&ch_small, x, 463, button, CAMBER, 256U, width + 4, 256);
+    (void)ch_text(&ch_small, x, 463, bird_key_mark(button), CAMBER, 256U, width + 4, 256);
+    bird_key_over(button, x + width / 2, 463, 14, CAMBER, chorus_dot);
     return x - 16;
 }
 
@@ -903,7 +922,7 @@ static void chorus_choices(void) {
         (void)ch_text(&ch_mid, CR_TEXT, CR_Y + 24,
                       ch_item_title(choices.item, name, title, sizeof(title)), CAMBER, 256U, 600,
                       256);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ch_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

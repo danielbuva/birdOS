@@ -2,7 +2,7 @@
 
 Shape, size and sharpness of the picture for each system or for all at once, and a
 [frame and screen effect](../../docs/PICTURE_FRAMES.md) for all games, a system or one game.
-**Manage > Hardware > Display > Game picture** once the app is added.
+**Settings > Games > Game picture** once the app is added.
 
 State: tested on a computer. In no build, on no unit. Every build already reads the first three settings when a
 game starts. FRAME and EFFECT need a RetroArch built with `bird-frame.patch`.
@@ -26,6 +26,9 @@ It edits lines such as `snes.ratio` in `system.cfg`, the file that `bird-session
 as fast as before. The volume keys edit the same file, so the app takes the same lock
 (`bird_edit_settings` in `retroarch-settings.sh`), writes a new file beside it, syncs and renames. Other lines stay as they are. A value set by hand that the app
 doesn't know shows as OTHER until it is changed.
+
+If another program is still writing after two seconds, the app shows an error and leaves both files alone.
+It reads the game names when you open ONE GAME and releases them when you leave the list.
 
 An override for one core or game, saved in RetroArch's own menu, still wins.
 

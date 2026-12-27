@@ -1,5 +1,7 @@
 # MMC new-request reset (verified host; proposed upstream maintenance)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 [Linux dac0fab3a9](https://github.com/torvalds/linux/commit/dac0fab3a9dd36dfbae2d956176dd6a77e640ec8)
 by Jonathan Schmid, GPL-2.0-only affected source, exact upstream patch
 SHA-256 a50eb7ce5df8a06892e97a995557e1c1599dd81dadeac12c01c93fa15a350666.

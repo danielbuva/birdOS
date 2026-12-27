@@ -25,7 +25,9 @@ grep -Fq '#define PANEL_OUTPUT "DSI-1"' "$SOURCE"
 grep -Fq '#define WAYLAND_SOCKET "wayland-1"' "$SOURCE"
 grep -Fq '#define READY_PATH "/run/bird/kiosk-ready"' "$SOURCE"
 grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
-grep -Fq 'wlr_xwayland_create(kiosk.display, kiosk.compositor, true)' "$SOURCE"
+! grep -Fqi 'xwayland' "$SOURCE" || false # its libraries cost every PSP, DS and port start (docs/COMPONENTS.md#ports-that-open-an-x-display)
+# Nor does bird-ready read them ahead: a name that SYSTEM lacks stops the build.
+! grep -E '^kiosk .*/lib(xcb|X)' "$ROOT/tools/system/first-game.txt" || false
 grep -Fq 'wlr_presentation_create(kiosk.display, kiosk.backend, 1)' "$SOURCE"
 # Clients may connect only after the panel exists.
 python3 - "$SOURCE" <<'PY'
@@ -36,8 +38,7 @@ assert main.index("wlr_backend_start") < main.index("listen_display(") \
     < main.index("publish_ready(&kiosk)")
 for listener, owner in (
         ("new_toplevel", "wl_display_destroy("), ("new_popup", "wl_display_destroy("),
-        ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy"),
-        ("xwayland_ready", "wlr_xwayland_destroy"), ("new_xwayland_surface", "wlr_xwayland_destroy")):
+        ("new_input", "wlr_backend_destroy"), ("new_output", "wlr_backend_destroy")):
     assert main.index("wl_display_destroy_clients") < main.index(
         f"wl_list_remove(&kiosk.{listener}.link)") < main.index(owner)
 # Latest-moment commit (docs/FRAME_LATENCY.md): while the kiosk waits, the
@@ -110,7 +111,7 @@ SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
 SYSROOT=${BIRD_KIOSK_SYSROOT_TARBALL:-$ROOT/kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz}
 if [ -z "$CLANG" ] || [ -z "$LLD" ] || [ ! -f "$SYSROOT" ] || \
 	[ ! -e "$SYSTEM_TREE/usr/lib/libwlroots-0.19.so" ]; then
-	printf '%s\n' 'bird-kiosk tests: source PASS (build skipped: toolchain, sysroot or SYSTEM tree absent)'
+	printf '%s\n' 'skip - build and run: toolchain, sysroot or SYSTEM tree absent' 'bird-kiosk tests: source PASS'
 	exit 0
 fi
 CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
@@ -119,7 +120,7 @@ BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT \
 
 QEMU=$(command -v qemu-aarch64 || :)
 if [ -z "$QEMU" ]; then
-	printf '%s\n' 'bird-kiosk tests: build PASS (runtime skipped: qemu-aarch64 absent)'
+	printf '%s\n' 'skip - run: qemu-aarch64 absent' 'bird-kiosk tests: build PASS'
 	exit 0
 fi
 
@@ -157,7 +158,7 @@ fi
 
 XDG_RUNTIME_DIR=$TMP/xdg WLR_BACKENDS=headless WLR_RENDERER=pixman \
 WLR_HEADLESS_OUTPUTS=1 BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 \
-BIRD_KIOSK_TEST_READY=$TMP/ready \
+BIRD_KIOSK_TEST_READY=$TMP/ready BIRD_GAME='/x/A Port.sh' BIRD_GAME_KIND=port \
 	"$QEMU" -L "$QROOT" "$TMP/bird-kiosk" >"$TMP/kiosk.log" 2>&1 &
 KIOSK_PID=$!
 COUNT=0
@@ -196,6 +197,39 @@ s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 s.sendto(b"Volume 40\n", "\0bird-kiosk-osd")
 s.sendto(b"Brightness 250\n", "\0bird-kiosk-osd")
 s.sendto(b"garbage\n", "\0bird-kiosk-osd")
+PY
+
+# The menu first (docs/RETURN_PATH.md): the port loses the panel and goes on with paced
+# pictures, which the compositor counts. This backend has no real panel to give back.
+XDG_RUNTIME_DIR=$TMP/xdg WAYLAND_DISPLAY=wayland-1 python3 - \
+	"$QEMU" -L "$QROOT" "$TMP/kiosk-client" go-on <<'PY'
+import socket
+import subprocess
+import sys
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+s.bind("")
+s.settimeout(20)
+
+def leave():
+    s.sendto(b"LEAVE\n", "\0bird-kiosk-osd")
+    word, pid, pictures, path = s.recv(5000).decode().split(" ", 3)
+    assert word == "left" and path == "/x/A Port.sh\n", path
+    return int(pid), int(pictures)
+
+port = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, text=True)
+try:
+    while (line := port.stdout.readline()) != "going-on\n":
+        assert line, "the client ended"
+    first = leave()
+    port.terminate()
+    last = port.communicate(timeout=30)[0].split()
+    assert port.returncode == 0 and last[0] == "pictures", last
+    assert first[1] == 0 and 20 < int(last[1]) < 200, (first, last)
+    again = leave()
+    assert again[0] == first[0] and 20 < again[1] <= int(last[1]), (again, last)
+finally:
+    port.kill()
 PY
 fi
 sleep 1

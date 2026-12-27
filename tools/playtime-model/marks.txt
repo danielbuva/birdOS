@@ -1,0 +1,14 @@
+d76418b435ac2889  apps/playtime/playtime.c:read_now
+fcda3593e58fa095  apps/playtime/playtime.c:add_boot
+cc5040eb202c318e  apps/playtime/playtime.c:awake
+75acf05ad2027e64  apps/playtime/playtime.c:account
+cd3db13182eed8d6  apps/playtime/playtime.c:date_of
+86e7e3861ab05b52  apps/playtime/playtime.c:still_needed
+f454f923edff2e02  apps/playtime/playtime.c:fold
+da3d48153848954a  apps/playtime/playtime.c:late_lines
+96068f64d69e84f3  apps/playtime/playtime.c:save_totals
+526dd5f70ad29601  apps/playtime/playtime.c:add_finished
+80af650ed44a09b7  apps/playtime/playtime.c:collect
+2ba42c982a8d7218  launcher/bird-playlog.h
+b8e826ef782e354d  kernel/rocknix/stock-root/supervisor.sh:play_note
+1bc1a94ca8921e0d  kernel/rocknix/stock-root/supervisor.sh:play_enabled

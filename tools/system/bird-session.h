@@ -19,6 +19,7 @@
 #ifndef BIRD_LANGUAGE
 #define BIRD_LANGUAGE "/storage/bird-data/Bird/state/language"
 #define BIRD_GAME_LANGUAGE "/storage/bird-data/Bird/state/game-language"
+#define BIRD_NOTIFICATIONS "/storage/bird-data/Bird/state/notifications"
 #endif
 
 static const char *const bird_keys[] = {
@@ -358,7 +359,12 @@ static void bird_pad_choices(struct retro_keybind *pad)
 #define BIRD_BUTTON(action, key) bird_pad_button(pad + action, \
       mod == NO_BTN ? NO_BTN : pad[RETRO_DEVICE_ID_JOYPAD_##key].joykey, AXIS_NONE)
    BIRD_BUTTON(RARCH_QUIT_KEY, START);
-   BIRD_BUTTON(RARCH_MENU_TOGGLE, X);
+   /* With Menu as the hold button, Menu + X is the D-pad's (docs/DPAD_STICK.md).
+    * RetroArch's menu is under ALL SETTINGS in ours. */
+   if (mod == pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey)
+      BIRD_BUTTON(RARCH_MENU_TOGGLE, X);
+   else
+      bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
    BIRD_BUTTON(RARCH_FPS_TOGGLE, Y);
 #undef BIRD_BUTTON
 
@@ -390,6 +396,13 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
    /* The controller's own profile or a chosen shortcut names a menu button. */
    if (bird_locked)
       bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
+}
+
+/* The handheld's own buttons are bound without a file (h700-pad.patch). */
+void bird_pad_bound(unsigned port)
+{
+   if (port < MAX_USERS)
+      bird_pad_hotkeys(input_autoconf_binds[port]);
 }
 
 /* The session owns these values only for the duration of the launch.
@@ -533,6 +546,11 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
 
    BIRD_PUT("menu_driver", "rgui");
+   /* RetroArch's menu takes the game's shape unless it is locked to the
+    * screen's: 3:2 (7), fitted (1), fills the panel at exactly twice its own
+    * size in every game. It gives the game its shape back when it closes. */
+   BIRD_PUT("rgui_aspect_ratio", "7");
+   BIRD_PUT("rgui_aspect_ratio_lock", "1");
    if (!bird_language(conf))
       return false;
    if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))
@@ -560,6 +578,18 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT("cheevos_visibility_lboard_submit", "false");
       BIRD_PUT("cheevos_visibility_lboard_cancel", "false");
       BIRD_PUT("cheevos_visibility_lboard_trackers", "false");
+      /* Settings > System > Notifications, off: no pop-ups. An unlock is
+       * still counted, and the achievements app lists it. */
+      {
+         char word[8];
+         if (bird_state_word(BIRD_NOTIFICATIONS, word) && !strcmp(word, "off"))
+         {
+            BIRD_PUT("cheevos_visibility_summary", "2");
+            BIRD_PUT("cheevos_visibility_unlock", "false");
+            BIRD_PUT("cheevos_visibility_mastery", "false");
+            BIRD_PUT("cheevos_visibility_progress_tracker", "false");
+         }
+      }
    }
    else
       BIRD_PUT("cheevos_enable", "false");

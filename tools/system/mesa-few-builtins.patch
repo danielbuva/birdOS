@@ -1,0 +1,278 @@
+From birdOS: make a built-in function of GLSL when a shader calls it.
+
+Mesa makes all 420 names with their thousands of signatures and bodies when
+the first shader is compiled. With mesa-builtins.patch that only happens to a
+shader that isn't in the disk cache, but then a picture of a running game
+waits 29 ms longer (Cortex-A53, 1.4 GHz). Now the list is gone through for each
+name that is asked for, and only that function's arguments, which make the
+signatures, are evaluated.
+
+A signature that was found stays where it is, and names are added under the
+lock that finds them. The only reader outside of it lists the candidates after
+a failed match.
+
+Mesa 24.0.9. License: MIT, like Mesa.
+
+---
+--- a/src/compiler/glsl/builtin_functions.cpp
++++ b/src/compiler/glsl/builtin_functions.cpp
+@@ -986,19 +986,24 @@
+    void release();
+    ir_function_signature *find(_mesa_glsl_parse_state *state,
+                                const char *name, exec_list *actual_parameters);
++   ir_function *get(const char *name);
+ 
+    /**
+-    * A shader to hold all the built-in signatures; created by this module.
++    * A shader to hold the built-in signatures; created by this module.
+     *
+-    * This includes signatures for every built-in, regardless of version or
+-    * enabled extensions.  The availability predicate associated with each
+-    * signature allows matching_signature() to filter out the irrelevant ones.
++    * This includes signatures for every built-in that was asked for,
++    * regardless of version or enabled extensions.  The availability predicate
++    * associated with each signature allows matching_signature() to filter out
++    * the irrelevant ones.
+     */
+    gl_shader *shader;
+ 
+ private:
+    void *mem_ctx;
+ 
++   /** The name that create_intrinsics() and create_builtins() make now. */
++   const char *wanted;
++
+    void create_shader();
+    void create_intrinsics();
+    void create_builtins();
+@@ -1387,7 +1392,7 @@
+  *  @{
+  */
+ builtin_builder::builtin_builder()
+-   : shader(NULL)
++   : shader(NULL), wanted(NULL)
+ {
+    mem_ctx = NULL;
+ }
+@@ -1418,7 +1423,7 @@
+     */
+    state->uses_builtin_functions = true;
+ 
+-   ir_function *f = shader->symbols->get_function(name);
++   ir_function *f = get(name);
+    if (f == NULL)
+       return NULL;
+ 
+@@ -1441,10 +1446,40 @@
+ 
+    mem_ctx = ralloc_context(NULL);
+    create_shader();
++}
++
++/**
++ * The function of that name, made when it is asked for the first time.
++ *
++ * There are 420 names with thousands of signatures, each with its body. A
++ * shader calls a handful of them.
++ */
++ir_function *
++builtin_builder::get(const char *name)
++{
++   ir_function *f = shader->symbols->get_function(name);
++   if (f != NULL)
++      return f;
++
++   /* A body may call another built-in function, which comes here again. */
++   const char *before = wanted;
++   wanted = name;
+    create_intrinsics();
+    create_builtins();
++   wanted = before;
++
++   return shader->symbols->get_function(name);
+ }
+ 
++/* From here on the arguments, which make the signatures, are only evaluated
++ * for the function that is asked for.
++ */
++#define add_function(name, ...)                          \
++   do {                                                  \
++      if (unlikely(strcmp(name, wanted) == 0))           \
++         add_function(name, __VA_ARGS__);                \
++   } while (0)
++
+ void
+ builtin_builder::release()
+ {
+@@ -5415,6 +5450,8 @@
+ #undef FIU2_MIXED
+ }
+ 
++#undef add_function
++
+ void
+ builtin_builder::add_function(const char *name, ...)
+ {
+@@ -5485,6 +5522,9 @@
+       &glsl_type_builtin_uimage2DMSArray
+    };
+ 
++   if (strcmp(name, wanted) != 0)
++      return;
++
+    ir_function *f = new(mem_ctx) ir_function(name);
+ 
+    for (unsigned i = 0; i < ARRAY_SIZE(types); ++i) {
+@@ -7149,7 +7189,7 @@
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_bool, "retval");
+    ir_function *f =
+-      shader->symbols->get_function("__intrinsic_is_sparse_texels_resident");
++      get("__intrinsic_is_sparse_texels_resident");
+ 
+    body.emit(call(f, retval, sig->parameters));
+    body.emit(ret(retval));
+@@ -7988,7 +8028,7 @@
+    MAKE_SIG(&glsl_type_builtin_uint, avail, 1, counter);
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_uint, "atomic_retval");
+-   body.emit(call(shader->symbols->get_function(intrinsic), retval,
++   body.emit(call(get(intrinsic), retval,
+                   sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8019,7 +8059,7 @@
+       parameters.push_tail(new(mem_ctx) ir_dereference_variable(neg_data));
+ 
+       ir_function *const func =
+-         shader->symbols->get_function("__intrinsic_atomic_add");
++         get("__intrinsic_atomic_add");
+       ir_instruction *const c = call(func, retval, parameters);
+ 
+       assert(c != NULL);
+@@ -8027,7 +8067,7 @@
+ 
+       body.emit(c);
+    } else {
+-      body.emit(call(shader->symbols->get_function(intrinsic), retval,
++      body.emit(call(get(intrinsic), retval,
+                      sig->parameters));
+    }
+ 
+@@ -8045,7 +8085,7 @@
+    MAKE_SIG(&glsl_type_builtin_uint, avail, 3, counter, compare, data);
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_uint, "atomic_retval");
+-   body.emit(call(shader->symbols->get_function(intrinsic), retval,
++   body.emit(call(get(intrinsic), retval,
+                   sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8063,7 +8103,7 @@
+    atomic->data.implicit_conversion_prohibited = true;
+ 
+    ir_variable *retval = body.make_temp(type, "atomic_retval");
+-   body.emit(call(shader->symbols->get_function(intrinsic), retval,
++   body.emit(call(get(intrinsic), retval,
+                   sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8082,7 +8122,7 @@
+    atomic->data.implicit_conversion_prohibited = true;
+ 
+    ir_variable *retval = body.make_temp(type, "atomic_retval");
+-   body.emit(call(shader->symbols->get_function(intrinsic), retval,
++   body.emit(call(get(intrinsic), retval,
+                   sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8297,7 +8337,7 @@
+ 
+    if (flags & IMAGE_FUNCTION_EMIT_STUB) {
+       ir_factory body(&sig->body, mem_ctx);
+-      ir_function *f = shader->symbols->get_function(intrinsic_name);
++      ir_function *f = get(intrinsic_name);
+ 
+       if (flags & IMAGE_FUNCTION_RETURNS_VOID) {
+          body.emit(call(f, NULL, sig->parameters));
+@@ -8354,7 +8394,7 @@
+                                  builtin_available_predicate avail)
+ {
+    MAKE_SIG(&glsl_type_builtin_void, avail, 0);
+-   body.emit(call(shader->symbols->get_function(intrinsic_name),
++   body.emit(call(get(intrinsic_name),
+                   NULL, sig->parameters));
+    return sig;
+ }
+@@ -8376,7 +8416,7 @@
+    MAKE_SIG(&glsl_type_builtin_uint64_t, shader_ballot, 1, value);
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_uint64_t, "retval");
+ 
+-   body.emit(call(shader->symbols->get_function("__intrinsic_ballot"),
++   body.emit(call(get("__intrinsic_ballot"),
+                   retval, sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8399,7 +8439,7 @@
+    MAKE_SIG(type, shader_ballot, 1, value);
+    ir_variable *retval = body.make_temp(type, "retval");
+ 
+-   body.emit(call(shader->symbols->get_function("__intrinsic_read_first_invocation"),
++   body.emit(call(get("__intrinsic_read_first_invocation"),
+                   retval, sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8424,7 +8464,7 @@
+    MAKE_SIG(type, shader_ballot, 2, value, invocation);
+    ir_variable *retval = body.make_temp(type, "retval");
+ 
+-   body.emit(call(shader->symbols->get_function("__intrinsic_read_invocation"),
++   body.emit(call(get("__intrinsic_read_invocation"),
+                   retval, sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8443,7 +8483,7 @@
+                                        builtin_available_predicate avail)
+ {
+    MAKE_SIG(&glsl_type_builtin_void, avail, 0);
+-   body.emit(call(shader->symbols->get_function(intrinsic_name),
++   body.emit(call(get(intrinsic_name),
+                   NULL, sig->parameters));
+    return sig;
+ }
+@@ -8464,7 +8504,7 @@
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_uvec2, "clock_retval");
+ 
+-   body.emit(call(shader->symbols->get_function("__intrinsic_shader_clock"),
++   body.emit(call(get("__intrinsic_shader_clock"),
+                   retval, sig->parameters));
+ 
+    if (type == &glsl_type_builtin_uint64_t) {
+@@ -8495,7 +8535,7 @@
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_bool, "retval");
+ 
+-   body.emit(call(shader->symbols->get_function(intrinsic_name),
++   body.emit(call(get(intrinsic_name),
+                   retval, sig->parameters));
+    body.emit(ret(retval));
+    return sig;
+@@ -8516,7 +8556,7 @@
+ 
+    ir_variable *retval = body.make_temp(&glsl_type_builtin_bool, "retval");
+ 
+-   body.emit(call(shader->symbols->get_function("__intrinsic_helper_invocation"),
++   body.emit(call(get("__intrinsic_helper_invocation"),
+                   retval, sig->parameters));
+    body.emit(ret(retval));
+ 
+@@ -8572,7 +8612,7 @@
+    ir_function *f;
+    bool ret = false;
+    simple_mtx_lock(&builtins_lock);
+-   f = builtins.shader->symbols->get_function(name);
++   f = builtins.get(name);
+    if (f != NULL) {
+       foreach_in_list(ir_function_signature, sig, &f->signatures) {
+          if (sig->is_builtin_available(state)) {

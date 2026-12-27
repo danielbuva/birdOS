@@ -1,13 +1,13 @@
 # One loader for LPDDR3 and LPDDR4 units
 
-State: **on A, B and C since 21 December 2026, and the only supported loader**
+State: **on A, B and C since December 21, 2026, and the only supported loader**
 (2026-12-22). The loader is `fe50103b`, 474,169 bytes, from the pinned
 toolchain, with the Linux device tree change on all three.
 
 On B, an LPDDR4 unit: PH6 high, `vdd-dram` 1100000 uV, 2 GB and a training
 record identical to the old loader's. 60 of 60 restarts came back. Linux starts
 at 816.6 ms instead of 830.9 (medians, n=60 and 20), a usable menu 139 ms later
-with both. The planned trial is complete with 5 power-ons by the owner (21 December,
+with both. The planned trial is complete with 5 power-ons by the owner (December 21,
 v6.23-i3fca818, menu shutdown, then the power button, on USB power). Each lost
 its RAM contents, took the fast path and gave 2 GB, 1100000 uV, the same
 training record and no failed service. Median [min–max] ms:
@@ -115,7 +115,7 @@ Analysis, 2026-12-22. No loader change follows from it.
 
 Knulli fixed 1 GB units ([#481](https://github.com/knulli-cfw/distribution/issues/481))
 by shipping a newer Anbernic boot0, not source: knulli-linux `d2c9262`
-(17 March 2026, "Updated H700 boot0 and dts for new updated H700 devices
+(March 17, 2026, "Updated H700 boot0 and dts for new updated H700 devices
 (different RAM config/speed)") replaced every H700 `boot0.img`. For the
 RG34XX-SP, `572015ab…` became `9565c453…`. Knulli runs Anbernic's boot0 and
 U-Boot from stock firmware, so there was no mainline change to copy.
@@ -193,7 +193,7 @@ measurements from a real unit.
 ## Evidence (host and emulator, 2026-12-21)
 
 `./run-host-tests.sh lpddr3` builds four SPLs from the pinned source and
-runs their linked code in a CPU emulator with modelled registers, RAM
+runs their linked code in a CPU emulator with modeled registers, RAM
 wiring, strap and PMIC ([spl-dram.py](../kernel/uboot-fast/check/spl-dram.py)).
 It needs an AArch64 GCC, `fdtget` and Python's `unicorn` and `setuptools`,
 and takes about 90 s on four cores.

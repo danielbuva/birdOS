@@ -40,7 +40,7 @@ const plan = json('card/card.json'), codes = json('codes.json');
     const S = B.S, packs = B.parts(), apps = [...S.apps].filter(id => plan.apps[id] && B.pkgs[id]).sort();
     // As compose() in site/app.js.
     const texts = {choices: birdPlans.choiceFile(Object.keys(plan.packs), packs, B.hidden()), tiles: S.tiles.join(' ') + '\\n',
-      language: S.start, look: apps.includes(S.look) ? S.look : ''};
+      language: S.start, look: apps.includes(S.look) ? S.look : '', ...B.words()};
     let file = '';
     try {
       texts.list = birdCompose.apps(plan, apps);
@@ -72,7 +72,8 @@ def card(page, catalog, apps):
     plan = {"schema": 1, "name": "v1", "packs": {p: places[p] for p in packs}, "parts": []}
     plan["apps"] = {a: {**places[f"app:{a}"], "lines": [f"app\t{a}\t1", *(f"row\t{a}\ttools.x\tROW {i}" for i in range(rng.randrange(1, 3)))]} for a in apps}
     plan["languages"] = {c: places[f"lang:{c}"] for c in catalog["menu"]["languages"]}
-    for key, start, size in (("choices", 100_000, 4096), ("tiles", 105_000, 128), ("language", 106_000, 32), ("list", 110_000, 32768), ("look", 107_000, 32)):
+    for key, start, size in (("choices", 100_000, 4096), ("tiles", 105_000, 128), ("language", 106_000, 32), ("list", 110_000, 32768), ("look", 107_000, 32),
+                             ("home", 107_100, 16), ("buttons", 107_200, 16), ("letters", 107_300, 16)):
         plan[key] = [start, size]
 
     def part(body, raw, **more):
@@ -101,7 +102,11 @@ def links(catalog, apps):
             q["tiles"] = rng.sample(menu["fixed"] + rng.sample(free, len(menu["tiles"]) - len(menu["fixed"])), len(menu["tiles"]))
         q["look"] = [a for a in q["apps"] if a in offer["looks"]][:1]
         q["start"] = q["lang"][:1]
+        q["home"] = some(["games", "systems", "none"], 2)
+        q["buttons"] = some([c["id"] for c in menu["controllers"]] + ["none"], 3)[:1]
+        q["letters"] = some(["plain", "colour", "purple", "no-letters", "none"], 3)[:1]
         out.append("#p=" + rng.choice(catalog["presets"])["id"] + rng.choice(("", "&own=1")) + "".join(f"&{k}={','.join(v)}" for k, v in q.items() if v))
+    out += [f"#p=standard&buttons={c['id']}&letters={s}" for c in menu["controllers"] for s in c["styles"]]
     # A part leaves only when a link names all that it covers.
     for c in offer["choices"]:
         out += [f"#p=full&del={','.join(c['covers'])}", f"#p=full&del={c['covers'][0]}"]

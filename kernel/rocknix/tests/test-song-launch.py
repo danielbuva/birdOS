@@ -32,6 +32,7 @@ struct game {
     enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
 };
 static void apply_choice(struct game *g) { (void)g; }
+static void alias_view(const char *path) { (void)path; } /* bird-owner.h: test-second-card-saves.py */
 static bool package_opens(const char *title) { return !strncmp(title, "LISTEN/Radio/", 13); }
 '''
 MAIN = r'''
@@ -49,7 +50,7 @@ if not cc:
     sys.exit(77)
 source = (ROOT/"tools/system/bird-run.h").read_text()
 body = "".join(re.search(rf"^static [^\n]*\b{name}\(.*?^}}\n", source, re.M | re.S)[0]
-               for name in ("load", "plain_path", "folder_tuple", "song_game", "requested"))
+               for name in ("load", "plain_path", "folder_tuple", "song_game", "book_file", "requested"))
 # Whatever stops a song, no other runner may get it: the script would play the
 # file as music, or the game with its saves.
 run = re.search(r"^static int run_game\(.*?^}\n", source, re.M | re.S)[0]

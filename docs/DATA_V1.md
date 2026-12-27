@@ -1,5 +1,8 @@
 # Library and state ownership v1
 
+This page says where birdOS keeps your games, saves and settings on the card, and what an update or a change of
+emulator must never touch.
+
 ROCKNIX previously put SRAM next to a ROM and tried to put states
 under ROMS/savestates/<platform>. When the parent was absent, our first
 fresh-card launch wrote Test.state.auto to the small ext4 volume. This
@@ -18,13 +21,16 @@ configuration parser is involved.
 | Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is a [log of launches](RECENT_GAMES.md#the-log), newest last, with blank lines. Match the full path. Preserve unavailable paths when editing. |
 | Bird/state/collections/NAME.txt | A collection, in the form of favorites.txt. Written by the menu and the [converter](CONVERTER.md). Preserve it. |
+| Bird/state/other-saves.json | Which saves were [taken from another system's card](SECOND_CARD.md#saves-from-another-system). Without it, one deleted here on purpose could come back. |
+| Bird/state/other-lists.json | Which games were added to which list from [another system's card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system). Without it, one taken out of a list could come back. |
 | Bird/state/perf-look | Which games show the [performance display](PERFORMANCE_DISPLAY.md), one `<size> <scope>` line each. Absent means off. |
 | Bird/state/last-time, Bird/state/keep-song | `on` turns on [Last time](LAST_TIME.md) and [Keep this song](KEEP_SONG.md). Absent means off. A film lies beside its state as `.auto.film` and may always be deleted. |
+| Bird/room-for-saves | 64 MB held back on a card that gets full. No data: anyone may delete it, and it comes back. [Room for saves](#room-for-saves) |
 | Bird/notes/FOLDER/GAME.txt | A person's [notes](../apps/notes/README.md) for a game, one a line. User data: preserve it. |
 | Bird/state/player, Bird/players/ | Who plays, and the saves and lists of everyone but the first person: [players](PLAYERS.md#how-it-works). Absent means the first person. Preserve both |
 | Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
-| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
+| Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv. |
 | Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
 | Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
 | STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |
@@ -43,6 +49,31 @@ Keep controller mappings portable by input identity. Bind any analog
 calibration to its specific controller. Never use a card serial or an
 SD speed result as a handheld identity.
 
+### Room for saves
+
+People fill a card to the last byte. Without room no game can store a save, and what is in memory is all there is.
+`Bird/room-for-saves` keeps 64 MB from games and pictures ([bird-room.h](../tools/system/bird-room.h)). exFAT gives a file its room
+at once, so nothing is written into it. For the build after 26. What concerns games passed on a handheld with a full card on
+2026-12-27, but for a battery save that was refused alone. Updates, repair and power cuts passed in an emulator with real exFAT.
+
+- **Looked at** once a start by `bird-crashlog`, behind the menu, and after each game and app. It costs one question to Linux, and nobody waits.
+- **Less than 32 MB left:** the file goes, so the next game has at least 64 MB for its saves, and the menu says "Card almost full. Make room".
+- **The card was filled from the menu:** `bird-scope` looks once more, three seconds after a game or an app was started. Before the first start of a
+  game it looks at once: a card without any room can't even hold the folders for its saves, and then the game doesn't start.
+- **A save finds no room in the middle of a game**, for example because files come in over Wi-Fi: RetroArch, PPSSPP, DraStic and whatever else
+  saves with [bird-save.h](../tools/system/bird-save.h) takes the file and goes on writing, DOS games of any size included. Two saves in the same
+  moment, such as a battery save and a state, both get their room. The person notices nothing, and the menu says the same words after the game.
+- **A save finds no room behind the menu:** the file goes at once and the save is tried again. A power off that has to keep a save does the same.
+- **An update or a repair lacks just that much:** Updates and the rescue mode give the file up instead of asking the person to make room
+  (`give_room` in offline.py, `room_for` in bird-rescue.c). Each leaves a margin of its own.
+- **256 MB free again:** the room is held again.
+- **A power cut:** the file's blocks are marked used on the card before its name leads to them, and freed after the name is gone, as for every synced file
+  ([check](../tools/cloud/README.md#room-for-saves-check)). If a fault is found all the same, `card_map.py` moves the file aside and nothing deletes it.
+- **Not covered:** a card that a person fills again after that. Then a refused save waits in memory, as before. A battery save or a DS save that
+  waits there is not tried again by itself, and a DS game that is started again reads the card's older one: a power off copies it to `Bird/unsaved`.
+  After a game the screen "A save is not on the card" names it once. For a battery save alone the card is asked first: nothing is said if the same
+  bytes are there, and only a small message in the menu if a newer save is. A card that doesn't answer within three seconds isn't asked again.
+
 ### Standalone DS
 
 DraStic owns its cartridge and numbered slots independently of RetroArch.
@@ -52,8 +83,27 @@ checked replacement as birdArch. Unchanged sectors need no replacement.
 Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
 short read, broken link or concurrently replaced file. The shim can only
-protect writes the emulator submits. A failed save may still be in memory
-at exit. Use disposable copies until the handheld checks.
+protect writes the emulator submits. A complete save that the card refused
+is also kept in RAM, as any other game's, so it outlives DraStic: the menu
+says so after the game, and a power off copies it to `Bird/unsaved`.
+Use disposable copies until the handheld checks.
+
+A numbered state gets its slot's name about half a minute before Linux
+writes its data (C, 2026-12-26), so a power cut could take the new state
+and the one it replaced. From build 24 on
+[drastic-slot.c](../tools/system/drastic-slot.c) puts the data on the card
+first, then the name. On B (2026-12-27, DraStic itself, 0.9 MB) all of it was on
+the card before the slot had its name, 60 to 85 ms after the last byte.
+If the card refuses the data, the old slot stays. In build 24 it didn't: DraStic
+deletes the slot and asks for the name again, and Linux tells of refused data only
+once. The library now remembers what was refused (tried on B on a disk in memory).
+DraStic itself says nothing on the screen then.
+DraStic also packs and writes a slot on the side and doesn't wait for it when it
+ends. On C with build 24 a state saved with Menu + R1 was lost, 6 of 6, when the
+game was left within that second. Since 25 the request to end waits until the
+slot has its name, for three seconds at most (2026-12-27, C): 10 of 10 kept, left
+at once and up to half a second later, and the menu is there 0.4 to 1.2 seconds
+after the buttons. Without a save it takes 118 ms, as before.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
@@ -84,6 +134,14 @@ writer inside each state. The frontend already uses that name:
   the battery file (mixed generations).
 - The first new resume point after an update or going back leaves the other
   build's one in a slot.
+- A battery file or a state counts as missing only when the card says so. After
+  any other answer the game tries to read it, and what can't be read is kept
+  and never replaced by an empty one.
+- A new state with an automatic number takes the place after the newest one
+  ([bird-slots.h](../tools/system/bird-slots.h)), whichever slot is chosen for
+  loading. A state asked for while another one or its picture is still being
+  written waits for it. If the folder can't be read to its end, nothing is
+  saved and the game says so.
 
 The remaining risk is a core that accepts an incompatible state without
 noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each
@@ -383,24 +441,48 @@ copied only when all of these hold:
 - The old card used the same core. muOS names it. Knulli and ROCKNIX record
   it only when someone changed the default, so otherwise the owner states it
   once per system (`--source-core gba=mgba`). A different core, a different
-  build of one (stella2014, puae, flycast) or an unknown one is listed for
-  review, never converted.
+  build of one (stella2014, puae, flycast) or an unknown one counts only when
+  [the file proves itself](#when-nobody-says-which-emulator-it-was). Otherwise it is
+  listed for review. Nothing is ever converted.
 - No different file is already there, in that folder, under another build
   of the core, or at the legacy `Saves/<title>/` path. A file of only 00 or FF,
-  left by a game that was opened and never saved, doesn't count. Two old cards with
-  different saves for one game are both listed as conflicts.
+  left by a game that was opened and never saved, doesn't count. Of two
+  different saves for one game, the one of our own emulator is taken and the other
+  listed as a conflict. If that doesn't decide it, both are listed.
 
 An identical destination counts as done, so running it again resumes an
 interrupted import. Each copy is staged beside the title as
 `.bird-import-*`, synced, checked against the source hash, published and
 read back. A cut-off copy never appears as a save; its scratch file is left
 alone (do not delete by prefix). The tool checks for a new save again
-right before each publication and refuses to start without enough space.
+right before each publication, while no game or sync can write one, and refuses to start without enough space.
 Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
 
-On the handheld, **Manage > Content > Saves** (launcher action 19) runs
+#### When nobody says which emulator it was
+
+Most battery saves are the cartridge's memory and nothing else, so every emulator reads them. `readable()` accepts:
+
+| Console | The file | Not |
+| --- | --- | --- |
+| Game Boy, Color, Super Game Boy | 2, 8, 32, 64 or 128 KB | One with a clock after it (a few bytes more). A clock file |
+| Game Boy Advance | 512 bytes, 8, 32, 64 or 128 KB | |
+| Super Nintendo | 2 to 128 KB, a power of two | |
+| NES | 8 KB | Disk system |
+| Master System, Game Gear | 8, 16 or 32 KB | |
+| Mega Drive | Up to 64 KB, and the game's own header says plain battery memory | Memory chips (EEPROM), or a game that can't be read |
+| Nintendo 64 | 290 KB, RetroArch's one file for all kinds | |
+| PlayStation | 128 KB that begins with `MC` | |
+| PC Engine | 2 KB that begins with `HUBM` | |
+| Neo Geo Pocket, WonderSwan, Virtual Boy, Pokémon Mini, 32X | RetroArch has one emulator each | |
+
+The sizes and beginnings come from reading the emulators' source and from the pairs tried in
+[SAVE_CARRY](SAVE_CARRY.md). They were not all loaded with real games. The import, the
+[second card](SECOND_CARD.md#saves-from-another-system) and, through `names.tsv`, the [converter](CONVERTER.md)
+go by the same table.
+
+On the handheld, **Settings > Games > Saves** (launcher action 19) runs
 [import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
 menu with no game running. It takes the library index lock, mounts each
 partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4

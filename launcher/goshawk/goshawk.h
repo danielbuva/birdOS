@@ -656,7 +656,7 @@ static void gos_typing(void) {
 /* A game's or a system's emulator and power: two modules. */
 static void gos_choices(int dx) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 82 + (int)row * 146, lit = row == selection;
         int fixed = !row && !choices.emulators, at = lit ? dx : 0;
         u32 ink = lit ? GOS_INK : fixed ? GOS_FAINT : GOS_PAPER;
@@ -737,7 +737,7 @@ static long gos_offset(long utc, int *known) {
 
 /* The card's size and the Clock app's zone, asked once. Not before applications
  * are ready, so that nothing is read from the card on the way there; the marker
- * is in memory. fstatfs answers from what the mount already counted. */
+ * is in memory. fstatfs may read its map of free space (docs/SD_CARD.md), once. */
 static void gos_read_card(void) {
     char text[1024];
     long fd, count;
@@ -780,22 +780,29 @@ static void gos_cells(int x, int y, int cell, int parts, u32 colour) {
 }
 
 /* The reactor (battery) and the clock, on the right of the top bar. */
+BAR_PUT(goshawk_mark_put, { if (x >= 0 && x < GOS_W && y >= 0 && y < GOS_H) gos_buffer[y * GOS_W + x] = gos_mix(gos_buffer[y * GOS_W + x], colour, share); })
+
 static void gos_top_instruments(void) {
     char text[16];
     u32 length;
     struct timespec now = {0, 0};
-    int known;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    int known, left = 704;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 colour = charging_state == 1 ? GOS_CYAN : battery_percent <= 15 ? GOS_RED : GOS_AMBER;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
         gos_slant(560, 8, 144, 42, 8, GOS_DEEP);
         (void)gos_word(GOS_S, 576, 14, "PWR", GOS_SOFT);
-        (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
-                      length, colour);
-        gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        if (bar_battery_percent())
+            (void)gos_put(GOS_S, 696 - gos_width(GOS_S, text, length), 14, gos_keep(text, length),
+                          length, colour);
+        if (bar_battery_icon())
+            gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
+        left = 560;
     }
+    (void)draw_bar_smooth(goshawk_mark_put, bar_clock() ? 446 : left - 10, 20, GOS_SOFT, BAR_BOLD);
+    if (!bar_clock()) return;
     if (!gos_card.zone[0]) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     u32 year;
@@ -839,8 +846,9 @@ static int gos_hint_width(const char *button, const char *word) {
 static int gos_hint(int x, const char *button, const char *word) {
     int wide = gos_length(GOS_S, button) + 18;
     if (wide < 34) wide = 34;
-    gos_slant(x, 447, wide, 27, 6, GOS_AMBER);
-    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, button, GOS_INK);
+    gos_slant(x, 447, wide, 27, 6, bird_key_fill(button, GOS_AMBER));
+    (void)gos_word(GOS_S, x + (wide + 6 - gos_length(GOS_S, button)) / 2, 452, bird_key_mark(button), bird_key_ink(button, GOS_INK));
+    bird_key_over(button, x + (wide + 6) / 2, 460, 24, bird_key_ink(button, GOS_INK), gos_box);
     if (word[0]) (void)gos_word(GOS_S, x + wide + 14, 452, word, GOS_PAPER);
     return x + gos_hint_width(button, word);
 }
@@ -1099,9 +1107,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)gos_word(GOS_S, at.x + at.w - 40 - gos_width(GOS_S, v->battery, (u32)string_length(v->battery)),
                         at.y + 40 - (int)gos_cap[GOS_S] / 2, v->battery, GOS_SOFT);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)gos_cap[GOS_M] / 2;
+        int pitch = v->count > 5 ? 43 : 50, y = at.y + 78 + i * pitch, lit = i == v->at, top = y + pitch / 2 - 3 - (int)gos_cap[GOS_M] / 2;
         u32 colour = lit ? GOS_INK : GOS_PAPER;
-        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, 44, 0, GOS_AMBER);
+        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, pitch > 44 ? 44 : 40, 0, GOS_AMBER);
         (void)gos_line(GOS_M, at.x + 44, top, v->label[i], 270, colour);
         if (i == v->light) {
             int width = gos_width(GOS_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;

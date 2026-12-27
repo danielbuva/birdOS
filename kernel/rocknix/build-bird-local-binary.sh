@@ -100,13 +100,13 @@ case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 		EARLY_STATIC_BASE_FLAGS='-DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb"'
 		;;
 	1)
-		BOOT_FRAME_REUSE_FLAGS='-DBIRD_REUSE_UBOOT_FRAME -DBIRD_BOOT_FRAME_MANIFEST_VERIFIED -DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x29699fd5579acf60UL -DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0xc4c85b93a6b6cc01UL -DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL'
+		BOOT_FRAME_REUSE_FLAGS='-DBIRD_REUSE_UBOOT_FRAME -DBIRD_BOOT_FRAME_MANIFEST_VERIFIED -DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x842c5af723111629UL -DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0x678b43e39f3ccf5cUL -DBIRD_BOOT_FRAME_ASSET_ID=0x0b8a6f8757124244UL'
 		;;
 	*) fail 'invalid BIRD_REUSE_UBOOT_FRAME mode' ;;
 esac
 
-FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} -c launcher/$LAUNCHER_SOURCE"
-EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-}${CART_BOOT_FLAG:+ $CART_BOOT_FLAG} -c launcher/$LAUNCHER_SOURCE"
+FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} -c launcher/$LAUNCHER_SOURCE"
+EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-}${CART_BOOT_FLAG:+ $CART_BOOT_FLAG} -c launcher/$LAUNCHER_SOURCE"
 LAUNCHER_LINK='-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 SMALL_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
 SMALL_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
@@ -173,7 +173,7 @@ compile_launcher() {
 		-ffreestanding -ffunction-sections -fdata-sections \
 		-fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
-		-nostdlib -Wall -Wextra -Werror -Wno-unused-function \
+		-nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT \
 		'-DROM_ROOT="/storage/roms"' \
 		'-DLIVE_STORAGE_ROOT="/storage"' \
 		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \
@@ -208,9 +208,9 @@ compile_launcher() {
 			1)
 				set -- "$@" -DBIRD_REUSE_UBOOT_FRAME \
 					-DBIRD_BOOT_FRAME_MANIFEST_VERIFIED \
-					-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x29699fd5579acf60UL \
-					-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0xc4c85b93a6b6cc01UL \
-					-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL
+					-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x842c5af723111629UL \
+					-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0x678b43e39f3ccf5cUL \
+					-DBIRD_BOOT_FRAME_ASSET_ID=0x0b8a6f8757124244UL
 				;;
 		esac
 	fi
@@ -261,6 +261,7 @@ compile_launcher() {
 			# +4 KB: the quick panel. All that came after build 20 is 6.4 KB,
 			# 3.4 KB compressed, an estimated 0.15 ms of card reading.
 			# +0.7 KB: RESUME GAME: LAST.
+			# +2.7 KB: the start without the menu (launcher/bird-straight.h).
 			MAX_BYTES=$((648200 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -370,7 +371,9 @@ compile_worker() {
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
 		# +5 KB: the screens' other languages. +6 KB: naming a collection.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 52224 ] || \
+		# +3 KB: button layouts, their marks and colours.
+		# +2 KB: plain wording, in every language.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 57344 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

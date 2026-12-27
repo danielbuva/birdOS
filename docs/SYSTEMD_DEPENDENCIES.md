@@ -1,5 +1,7 @@
 # SYSTEM dependency inventory
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Verified (host), task 18.** Scan an unpacked SYSTEM or a SquashFS
 image without executing its programs:
 

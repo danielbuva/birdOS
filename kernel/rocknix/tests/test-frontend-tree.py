@@ -47,6 +47,11 @@ class Tree(unittest.TestCase):
 
     def expected(self, tiles, leave_out=(), apps=(), own=()):
         """The same rules, written a second time from docs/MENU.md."""
+        # The plain menu has no clock, so it has no row for one.
+        # Nor a runner that lists a job, so no Downloads. Nor a second theme: only
+        # a look with several (LOOK_THEMES) has the Theme row.
+        leave_out = (*leave_out, "manage.appearance.topbar.clock", "manage.applications.downloads",
+                     "manage.appearance.colors")
         spares = [node for node in self.home.children if node.id not in tiles]
         out = []
 
@@ -98,9 +103,9 @@ class Tree(unittest.TestCase):
             self.assertEqual(self.rows({STATE: bad + "\n"}), self.expected(self.usual))
 
     def test_rows_left_out(self):
-        choices = "bird-choices 1\nds\n-menu-manage-system-diagnostics\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
+        choices = "bird-choices 1\nds\n-menu-manage-system-report\n-wifi   \n-menu-quit-sleep\n-menu-play\n"
         self.assertEqual(self.rows({"storage/bird-data/Bird/choices.txt": choices}), self.expected(
-            self.usual, ("manage.system.diagnostics", "manage.network.wifi", "quit.sleep",
+            self.usual, ("manage.system.report", "manage.network.wifi", "quit.sleep",
                                                      "play.together")))
 
     def test_apps(self):
@@ -109,6 +114,8 @@ class Tree(unittest.TestCase):
         apps = [("tools", "CLOCK"), ("create.music", "KERF")]
         self.assertEqual(self.rows({place: rows + "end\t2\n"}), self.expected(self.usual, apps=apps))
         self.assertEqual(self.rows({place: rows}), self.expected(self.usual))
+        # The count of what did not fit is not a row.
+        self.assertEqual(self.rows({place: rows + "left\t3\nend\t3\n"}), self.expected(self.usual, apps=apps))
 
     def test_locked(self):
         lock = "storage/bird-data/Bird/state/lock"
@@ -124,7 +131,7 @@ class Tree(unittest.TestCase):
         rows = self.rows(lists=0)
         self.assertNotIn("  SYSTEMS", rows)
         self.assertIn("  PORTS", rows)  # PortMaster is on it
-        self.assertEqual([r for r in rows if r[0] != " "][-2:], ["MANAGE", "QUIT"])
+        self.assertEqual([r for r in rows if r[0] != " "][-2:], ["SETTINGS", "QUIT"])
 
 
 if __name__ == "__main__":

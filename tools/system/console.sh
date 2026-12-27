@@ -236,6 +236,9 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# With on_demand=1 (kernel.sh) IPv6 is a module. Any program that asks for it loads it, but the
+# network services look for it once when they start, so it comes with the first network device.
+printf 'softdep %s pre: ipv6\n' cfg80211 usbnet >usr/lib/modprobe.d/bird-network.conf
 # kernel.sh's video_decoder. The device is there from the start, so nothing may load its
 # driver by itself: only the player will (docs/VIDEO_DECODE.md).
 video_decoder=0
@@ -256,7 +259,7 @@ install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconf
 # every login, standalone emulator start and settings cache miss.
 {
     cat <<'EOF'
-cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
+85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
 EOF
     console_script_hashes
 } | sha256sum -c -
@@ -311,13 +314,13 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 # Scope ownership is common to every provider. Keep the client next to
 # the exact systemd ABI, outside the early launcher and selectable packs.
 mkdir -p /tmp/scope
-scope_flags=()
+scope_flags=(-DBIRD_NO_SYSTEMD)
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    "${scope_flags[@]}" -I/tmp/scope -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
+    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
@@ -329,11 +332,16 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
-# Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
+# Settings > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# The welcome of a new card (apps/welcome/README.md). Opened once, by its menu.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-welcome /kit/apps/welcome/welcome.c \
+    /kit/apps/welcome/voice.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lm -ldl -lpthread
 # One message on the panel, for run-content.sh: a game's BIOS file is missing.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -358,7 +366,7 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
-# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -380,12 +388,15 @@ if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; th
 else
     echo "Game guides: no bird-page in this image, text guides only" >&2
 fi
+# "Download guide" runs this with the system's python3. StrategyWiki's list of
+# titles stays out until they agree, so it asks Wikibooks alone (apps/guide).
+install -Dm644 /kit/apps/guide/get.py usr/share/bird/guide/get.py
 # The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
 # the game's guide reader compiled in (apps/guide).
 menu_flags=(/kit/apps/guide/guide.c -lm)
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
-    -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    -I/recipe -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
     /kit/apps/notes/notes.c /kit/apps/patches/patches.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
@@ -395,6 +406,9 @@ menu_flags=(/kit/apps/guide/guide.c -lm)
     -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
     -o usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so /recipe/bird-audio.c -lpipewire-0.3
 install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
+# A client (RetroArch, ALSA programs) has no use for D-Bus either, and would load it at each start.
+sed -i 's/^context\.properties = {$/&\n    support.dbus     = false/' usr/share/pipewire/client.conf
+[ "$(grep -c '^    support\.dbus     = false$' usr/share/pipewire/client.conf)" = 1 ]
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -404,12 +418,14 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
-install -d usr/lib/bird-import
-install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
+install -d usr/lib/bird-import usr/lib/bird-saves
+install -m644 /import/import_screen.py usr/lib/bird-import/
+# Every card has this: saves of another system on a second card (docs/SECOND_CARD.md).
+install -m644 /import/import_os_saves.py /import/other_saves.py /import/other_lists.py /import/relocate.py usr/lib/bird-saves/
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+    -I/contract -I/kit/launcher -o usr/bin/bird-standby /recipe/bird-standby.c
 # Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -418,7 +434,7 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
+    -I/contract -I/kit/launcher -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -428,9 +444,6 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
-# DSperate as a second choice for DS (docs/DSPERATE.md), from build.sh dsperate. Off until
-# dani has tried it. On, release.sh and changed-steps.py need its step and alpha-parts.py its files.
-dsperate=0
 # A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
 # whole starts and full memory have been tried with it.
 large_pieces=0
@@ -445,11 +458,16 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
     -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -I/tmp/phone -I/phone -I/kit/apps/kit -o usr/bin/bird-phone /phone/bird-phone.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# Sound that goes on after its app is left (docs/MUSIC.md). An idle file until
+# something is handed to it.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -I/recipe \
+    -o usr/bin/bird-music /kit/tools/music/bird-music.c
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
 # input_scan_time=1: a port with its own SDL finds the buttons although the
-# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+# clock starts at 1970 (docs/SUPERVISOR.md). Off until tried on A.
 input_scan_time=0
 alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
     $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \
@@ -473,7 +491,7 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
-# The notices of what this image carries, one file a part, for Manage > System >
+# The notices of what this image carries, one file a part, for Settings > System >
 # Information > Licenses. Read by nothing else.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -489,6 +507,8 @@ case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work
 /usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
     --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
+# image.sh made them for this driver.
+if [[ -d $vendor/n64-ready ]]; then install -Dm644 -t usr/lib/n64-ready "$vendor"/n64-ready/*.foz; fi
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
     usr/lib/{openssh/sftp-server,iwd,systemd/systemd} usr/sbin/{ip,sshd,rfkill,NetworkManager}; do
@@ -505,7 +525,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         cp -a --no-preserve=ownership /work/native-apps/root/. .
     else
         cp -a --no-preserve=ownership /work/providers/root/. .
-        [ "$dsperate" = 0 ] || cp -a --no-preserve=ownership /work/dsperate/root/. .
+        cp -a --no-preserve=ownership /work/dsperate/root/. .
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/
@@ -623,7 +643,7 @@ mkdir -p usr/lib/bird
 } >usr/lib/bird/first-game
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
-sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
+sed -nE 's|^([A-Za-z0-9_+-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
     while read -r file; do [[ $file == /storage/* || -e .$file || -L .$file ]]; done
 # No build holds a file of DraStic: the person adds their own copy (docs/DSPERATE.md).
 python3 -B /recipe/check-no-drastic.py .

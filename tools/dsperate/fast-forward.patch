@@ -1,0 +1,21 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index a6612f3f..2ec6025a 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -5217,6 +5217,8 @@ sdl_ready:
+       bm.guide = said == BIRD_GUIDE;
+       bm.states = nds.cart && !net_live && !save_readonly && !log.writing();
+       bm.slot = state_slot;
++      bm.fast = net_live ? -1 : ff_toggle;
++      bm.fast_note = cfg.str("padhotkeys.fast_forward_toggle") == "mod++righttrigger" ? "GAME SHORTCUT: MENU + R2" : "";
+       bm.self = &self;
+       bm.slot_path = [](void* p, int slot, char* path, size_t size) {
+         Self& me = *static_cast<Self*>(p);
+@@ -5232,6 +5234,7 @@ sdl_ready:
+       state_slot = bm.slot;
+       if (!std::strcmp(picked, "save")) actions.push_back(ds::sdl::Action::SaveState);
+       else if (!std::strcmp(picked, "load")) actions.push_back(ds::sdl::Action::LoadState);
++      else if (!std::strcmp(picked, "fast")) actions.push_back(ds::sdl::Action::FastForwardToggle);
+       else if (!std::strcmp(picked, "reset")) reset_game();
+       else if ((!std::strcmp(picked, "settings") || !seen) && !bird_host_locked()) actions.push_back(ds::sdl::Action::Pause);
+     }

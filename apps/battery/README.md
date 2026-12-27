@@ -1,7 +1,7 @@
 # Battery history
 
 What is left, the last day as a graph, and how long a full charge lasts in each game.
-**Manage > Hardware > Battery > History** once the app is added.
+**Settings > Power & sleep > History** once the app is added.
 
 State: tested on a computer. In no build, on no unit. It needs the base change that writes the battery journal, which is
 on main after build 19.
@@ -42,6 +42,9 @@ short line appended at those moments.
 
 The line in the menu and in a game ([MENU](../../docs/MENU.md#time-left)) is birdOS's own and needs no app. It follows
 a longer memory than this app's estimate, so the two can differ a little.
+
+After adding up the history, the app drops the individual game sessions and the older part of the graph.
+Only the battery page checks the gauge once a minute. The other two pages wait for a button.
 
 ## On a handheld
 

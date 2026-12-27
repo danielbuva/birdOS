@@ -1,6 +1,6 @@
 # Shortcuts
 
-Which buttons save, load, speed up or rewind a game. **Manage > Hardware > Shortcuts** once the app is added.
+Which buttons save, load, speed up or rewind a game. **Settings > Controls > Shortcuts** once the app is added.
 
 State: tested on a computer. **In no build, on no unit.** The half that reads the choice
 (`tools/system/bird-session.h`) is in build 17 (on A), not tried there.
@@ -9,7 +9,8 @@ Build 16 and older save choices that no game follows.
 - **A**, then the new button. A button that was taken swaps places. **X** leaves the action without a button, **Y** brings the usual ones back.
 - The button to hold is Select, L3 or R3. **Hold + Start always ends a game** and can't be given away, nor can Menu, which belongs to brightness.
 - Extra actions without a button at first: fast while held, screenshot, next and last save slot.
-- It holds for everything that plays in RetroArch, from the next game on. PSP, DS and ports have buttons of their own.
+- It holds for everything that plays in RetroArch, from the next game on. PSP and DS games have Menu + R2, R1 and L1 too, from build 24, but
+  [not to be changed here](../../docs/GAME_MENU.md#buttons-in-a-game). Ports have buttons of their own.
 
 It is an app and not ten rows in the menu because a choice here is a pressed button, and two actions
 can't share one. Knulli does the same in EmulationStation for each system

@@ -16,6 +16,7 @@
 #define INK_SOFT 0x6f6759U
 #define INK_BACK 0xe2dac7U
 #include "../fantail/draw.h"
+#include "../bird-date.h"
 #include "assets.generated.h"
 
 #ifndef JFOLD_MS
@@ -42,6 +43,13 @@ static union {
     u32 art[288 * 272];
 } jy_scratch;
 
+/* Covers for the front page and the story, read when nothing is pressed. */
+#define CV_W 180
+#define CV_H 232
+#define CV_SLOTS 10U
+#define CV_SCRATCH jy_scratch.art
+#include "../flock/covers.h"
+
 static struct {
     int shown, flip;
     u32 view, page, place, level;
@@ -61,7 +69,7 @@ static const struct { short x, y, w, h; } jy_cell[9] = {
  * sampler's bilinear coordinates reduce to the exact source pixel. */
 static int jy_draw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
-    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    if (menu_glyphs && ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -83,6 +91,26 @@ static int jy_draw_text(const struct ink_font *font, int x, int y, const char *t
     }
     if (cut) pen = jy_draw_text(font, pen, y, "...", tone, limit);
     return pen;
+}
+
+/* The note beneath the index has one line, 18 of the menu's coded cells.
+ * Keep a complete wide letter and make truncation visible. Already fitting
+ * notes and the ordinary proportional-font ellipsis keep their old path. */
+static void jy_footer_note(const char *text) {
+    enum { CELLS = 224 / (6 * 2) };
+    char clipped[CELLS + 1];
+    if (ink_coded(text) && string_length(text) > CELLS) {
+        u32 count = CELLS - 3U;
+        u8 last = (u8)text[count - 1U];
+        if (last > menu_glyphs[0] && last < 0x20U) count--;
+        for (u32 i = 0U; i < count; i++) clipped[i] = text[i];
+        clipped[count++] = '.';
+        clipped[count++] = '.';
+        clipped[count++] = '.';
+        clipped[count] = 0;
+        text = clipped;
+    }
+    (void)jy_draw_text(&jy_note, 130, 424, text, JRED, 224);
 }
 
 static void jy_rule(int x0, int x1, int y, int thick) {
@@ -120,18 +148,127 @@ static void jy_pencil(int x0, int y0, int x1, int y1) {
     ink_segment((float)(x0 + 1), (float)(y1 + 4), (float)(x0 - 1), (float)(y0 - 4), 1.7f, JRED);
 }
 
-static void jy_date(int x, int y) {
+static const u32 *jy_date_surface;
+static u64 jy_date_key;
+static u32 jy_date_language;
+
+/* The date on an unchanged front page is already drawn in the other page.
+ * Keep the exact date rectangle, not a second image or a timer. */
+static __attribute__((noinline)) void jy_date(int x, int y) {
     static const char months[12][10] = {"January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"};
     struct ink_date now = ink_now();
-    char text[40];
-    u32 length = append_number(text, 0U, now.day);
-    text[length++] = ' ';
+    u64 key = (u64)now.year * 512U + now.month * 32U + now.day;
+    if (jy_date_surface && jy_date_surface != ink_to && jy_date_key == key &&
+        jy_date_language == language) {
+        for (int row = 63; row < 82; row++) {
+            u64 *to = (u64 *)(ink_to + row * INK_SW + 14);
+            const u64 *from = (const u64 *)(jy_date_surface + row * INK_SW + 14);
+            for (int i = 0; i < 102; i++) to[i] = from[i];
+        }
+        jy_date_surface = ink_to;
+        return;
+    }
+    jy_date_surface = ink_to, jy_date_key = key, jy_date_language = language;
+    const struct bird_date_locale *locale = bird_date_selected();
+    char text[64];
+    u32 length = 0U;
+    if (locale && (length = bird_date_local(locale, text, now.year, now.month, now.day, 0U,
+                                            BIRD_DATE_YEAR | BIRD_DATE_FULL_MONTH))) {
+        struct bird_date_glyph_context saved = bird_date_enter(locale);
+        if (locale->glyphs) {
+            /* The masthead's two rules leave 19 pixels. The compact menu
+             * letters fit there, including the complete wide glyph. */
+            volatile u8 *screen = fb;
+            int scale = !locale->wide && length * 12U <= 200U ? 2 : 1;
+            fb = (volatile u8 *)ink_to;
+            draw_text(x, y - 3 * scale, text, scale, INK_TEXT);
+            fb = screen;
+        } else {
+            /* CLDR's abbreviated month keeps the full date in the masthead
+             * when the long form would hide the year. */
+            if (ink_width(&jy_note, text) > 200)
+                (void)bird_date_local(locale, text, now.year, now.month, now.day, 0U,
+                                      BIRD_DATE_YEAR);
+            (void)jy_draw_text(&jy_note, x, y, look_said(text), INK_TEXT, 200);
+        }
+        bird_date_leave(saved);
+        return;
+    }
     for (const char *m = months[(now.month - 1U) % 12U]; *m; m++) text[length++] = *m;
+    text[length++] = ' ';
+    length = append_number(text, length, now.day);
+    text[length++] = ',';
     text[length++] = ' ';
     length = append_number(text, length, now.year);
     text[length] = 0;
     (void)jy_draw_text(&jy_note, x, y, text, INK_TEXT, 200);
+}
+
+/* A headline that must be read whole: two lines, in smaller type if need be.
+ * `lines` is how many it may take; returns how many it took. */
+static int jy_name(int x, int y, const char *text, u32 ink, int limit) {
+    char first[96];
+    const struct ink_font *font = &jy_text;
+    u32 n = 0U, cut;
+    for (; text[n] && n + 1U < sizeof(first); n++) first[n] = text[n];
+    first[n] = 0;
+    cut = cv_break(font, first, limit);
+    if (ink_width(font, text) > limit && (!cut || ink_width(font, first + cut + 1U) > limit)) {
+        font = &jy_note;
+        cut = cv_break(font, first, limit);
+    }
+    if (!cut) {
+        (void)jy_centre(font, x, y + 9, text, ink, limit);
+        return 1;
+    }
+    first[cut] = 0;
+    (void)jy_centre(font, x, y, first, ink, limit);
+    (void)jy_centre(font, x, y + 19, first + cut + 1U, ink, limit);
+    return 2;
+}
+
+/* A game on the front page: its cover as the story's photograph, the name under
+ * it, and in the lead beside it with what is known. */
+static void jy_game(u32 i, u32 item, const char *name, int lit) {
+    int x = jy_cell[i].x, y = jy_cell[i].y, w = jy_cell[i].w, h = jy_cell[i].h;
+    u32 ink = lit ? JRED : INK_TEXT;
+    const struct cv_cover *art = cv_get(item);
+    char words[96];
+    if (lit) look_chosen(y, y + h);
+    if (!i) {
+        int cx = x + 165 + (w - 165) / 2, at = y + 40;
+        char rest[96];
+        if (!cv_fit(art, x + 8, y + 8, 150, h - 16))
+            ink_fill(x + 8, y + 8, x + 158, y + h - 8, INK_BACK, 256U);
+        u32 n = 0U;
+        for (; name[n] && n + 1U < sizeof(rest); n++) rest[n] = name[n];
+        rest[n] = 0;
+        const char *line = rest;
+        for (int k = 0; k < 3; k++, at += 34) {
+            u32 cut = k < 2 ? cv_break(&jy_head, (char *)line, w - 172) : 0U;
+            if (cut) ((char *)line)[cut] = 0;
+            (void)jy_centre(&jy_head, cx, at, line, ink, w - 172);
+            if (!cut) break;
+            line += cut + 1U;
+        }
+        at += 30;
+        jy_rule(cx - 20, cx + 20, at - 14, 1);
+        (void)jy_centre(&jy_note, cx, at + 4,
+                        ink_system(catalog_system_name(catalog_entry_system(item)), words,
+                                   sizeof(words)), INK_TEXT, w - 172);
+        const struct game_facts *facts = cv_about(item);
+        if (facts) {
+            (void)join_facts(words, sizeof(words), facts->maker, ", ", facts->year);
+            if (at + 26 < y + h - 8) (void)jy_centre(&jy_note, cx, at + 26, words, INK_SOFT, w - 172);
+        }
+    } else {
+        if (!cv_fit(art, x + 4, y + 6, w - 8, h - 48))
+            ink_fill(x + w / 2 - (h - 48) * 3 / 8, y + 6, x + w / 2 + (h - 48) * 3 / 8, y + h - 42,
+                     INK_BACK, 256U);
+        (void)jy_name(x + w / 2, y + h - 33, name, ink, w - 8);
+    }
+    if (lit) jy_pencil(x + 2, y + 2, x + w - 3, y + h - 3);
 }
 
 static void jy_front(void) {
@@ -145,6 +282,7 @@ static void jy_front(void) {
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     if (storage_ready) jy_date(16, 72);
+    else jy_date_surface = 0;
     (void)ink_status(704, 72, INK_TEXT);
     (void)jy_centre(&jy_note, 320, 72, "One handheld, all the news", INK_SOFT, 240);
     jy_rule(361, 362, 90, 1);
@@ -165,12 +303,21 @@ static void jy_front(void) {
             jy_greek(x + 4, y + 8, w - 8, (h - 12) / 9, i * 31U + 3U);
             continue;
         }
+        u32 item = item_on_row(i);
+        if (item < ITEM_MEDIA) {
+            const char *name = item_name(item);
+            if (name) jy_game(i, item, ink_name(name, words, sizeof(words)), lit);
+            continue;
+        }
         node = menu_row[i];
         at = &menu_node[node];
         u32 ink = lit ? JRED : row_is_muted(i) ? INK_SOFT : INK_TEXT;
-        (void)jy_centre(lead ? &jy_mast : &jy_head, x + w / 2, y + (lead ? 26 : 17),
-                        ink_title(at->label, words, sizeof(words)), ink, w - 10);
+        const struct ink_font *heading = lead ? &jy_mast : &jy_head;
+        const char *title = ink_title(at->label, words, sizeof(words));
+        if (ink_width(heading, title) > w - 10) heading = &jy_text; /* a long word, whole */
+        (void)jy_centre(heading, x + w / 2, y + (lead ? 26 : 17), title, ink, w - 10);
         int top = y + (lead ? 58 : 36);
+        if (lit) look_chosen(y, top);
         jy_rule(x + w / 2 - 20, x + w / 2 + 20, top - 4, 1);
         if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
         else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
@@ -202,28 +349,18 @@ static void jy_front(void) {
     }
 }
 
-/* The game's picture as a press would print it: black ink on the paper. */
-static void jy_print(int cx, int top, int room_w, int room_h) {
-    int wide = room_w, high = (int)picture_height * wide / (int)picture_width;
-    if (high > room_h) high = room_h, wide = (int)picture_width * high / (int)picture_height;
+/* The game's photograph in the story, in a thin frame. */
+static int jy_print(const struct cv_cover *art, int cx, int top, int room_w, int room_h) {
+    if (!art || !art->w) return 0;
+    int wide = room_w, high = art->h * wide / art->w;
+    if (high > room_h) high = room_h, wide = art->w * high / art->h;
     int px = cx - wide / 2;
-    art_draw(jy_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
-    u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
-    for (int y = 0; y < high; y++) {
-        const u32 *row = jy_scratch.art + (((u32)y * sy) >> 16) * picture_width;
-        u32 *out = ink_to + (top + y) * ink_w + px;
-        u32 screen = y & 1 ? 12U : 0U;     /* the faint lines of a printing screen */
-        for (int x = 0; x < wide; x++) {
-            u32 c = row[((u32)x * sx) >> 16];
-            u32 light = ((c >> 16 & 255U) * 77U + (c >> 8 & 255U) * 150U + (c & 255U) * 29U) >> 8;
-            light = light + (light >> 3) + screen;
-            out[x] = ink_mix(INK_TEXT, 0xf4efe2U, light > 256U ? 256U : light);
-        }
-    }
+    (void)cv_fit(art, px, top, wide, high);
     ink_fill(px - 4, top - 4, px + wide + 4, top - 3, JRULE, 256U);
     ink_fill(px - 4, top + high + 3, px + wide + 4, top + high + 4, JRULE, 256U);
     ink_fill(px - 4, top - 4, px - 3, top + high + 4, JRULE, 256U);
     ink_fill(px + wide + 3, top - 4, px + wide + 4, top + high + 4, JRULE, 256U);
+    return 1;
 }
 
 /* A headline on up to two lines, centred. Returns the line after it. */
@@ -267,9 +404,8 @@ static void jy_story(u32 item, const char *name) {
         (void)join_facts(what, sizeof(what), facts.genre, ". ",
                          facts.players[0] ? ink_note(facts.players, players, sizeof(players)) : "");
     }
-    if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
-        int room = 414 - y - (told ? 40 : 0);
-        jy_print(cx, y + 4, 260, room);
+    const struct cv_cover *art = item < ITEM_MEDIA ? cv_get(item) : 0;
+    if (jy_print(art, cx, y + 4, 260, 414 - y - (told ? 40 : 0))) {
         if (told) {
             (void)jy_centre(&jy_note, cx, 405, who, INK_TEXT, x1 - x0);
             (void)jy_centre(&jy_note, cx, 424, what, INK_SOFT, x1 - x0);
@@ -319,6 +455,7 @@ static void jy_index(u32 level) {
         const char *name = item_name(item), *value;
         char words[96];
         if (n) ink_fill(18, y - 1, 352, y, JGREY, 256U);
+        if (lit) look_chosen(y, y + JROW);
         if (!name) continue;
         muted = view == VIEW_MENU && row_is_muted(row);
         value = ink_row_value(item, &name);
@@ -367,6 +504,7 @@ static void jy_compose(u32 *to) {
         jy_front();
         return;
     }
+    jy_date_surface = 0;
     if (sheet) {
         ink_sheet(jy_scratch.sheet, 384, JRED);
         ink_into(to, INK_SW, INK_FOOT);
@@ -401,7 +539,7 @@ static void jy_compose(u32 *to) {
     {
         const char *told = selected_note();
         if (told)
-            (void)jy_draw_text(&jy_note, 130, 424, ink_note(told, words, sizeof(words)), JRED, 224);
+            jy_footer_note(ink_note(told, words, sizeof(words)));
     }
 }
 
@@ -498,7 +636,9 @@ static int look_frame(void) {
     may = jy_at.shown && look_may_animate() && !saver && !menu_dim_level;
     same = jy_at.shown && view == jy_at.view && menu_page == jy_at.page && place == jy_at.place;
     jy_at.way = 0;
+    cv_want = ITEM_NONE; /* this frame says what it lacks */
     if (!same) {
+        jy_date_surface = 0;
         int sheet = view == VIEW_ADD || jy_at.view == VIEW_ADD || view == VIEW_CHOICES ||
                     jy_at.view == VIEW_CHOICES;
         if (may && !sheet && level != jy_at.level) {
@@ -573,6 +713,7 @@ static int look_press(u32 code, int *redraw) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (jy_at.shown && !jy_at.way && lk_idle_wanted()) return 0U;
     if (!jy_at.way || saver || menu_dim_level) return timeout_ms;
     wait = jy_at.next > now ? jy_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -582,6 +723,11 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now); /* nothing moves by itself */
+    if (jy_at.shown && !jy_at.way && lk_idle_wanted() && look_screen()) {
+        lk_idle();
+        jy_frame_at(now);
+        return;
+    }
     if (!jy_at.way || saver || menu_dim_level || now < jy_at.next) return;
     jy_at.next = now + JFRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);

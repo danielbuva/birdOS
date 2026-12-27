@@ -19,7 +19,7 @@ State: in the source, **on no unit**. Run on a computer and in an emulated handh
 
 Buttons do what they do in the plain menu, except that Left and Right jump letters in a list of games.
 
-## The art and its licence
+## The art and its license
 
 The figures are from [Morevna](https://morevnaproject.org/), an open-source anime made by the Morevna Project. They
 are not ours and not GPL. Checked on the source pages on 2026-12-24; details in [CREDITS](CREDITS), which goes into

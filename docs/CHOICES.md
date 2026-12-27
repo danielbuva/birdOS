@@ -1,5 +1,7 @@
 # A birdOS made from your choices
 
+This page is about choosing what goes on your card: which systems and features, picked on the website.
+
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
 > It is connected to the packs since 2026-12-22, with the download still off.
 >
@@ -9,8 +11,8 @@
 >   `hidden` list of [options.json](../configurator/options.json) until they have been
 >   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
 
-State: **the page is ready with its download off. The split is built but installed
-nowhere, and the console side is being written.**
+State: **the page is ready with its download off.** Since build 21 the big emulators are
+separate parts that the handheld can delete and add.
 The owner set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
@@ -23,11 +25,11 @@ Judged by what ends up on the card, not by what the page can export.
 
 | Choice | In the image | What is missing |
 | --- | --- | --- |
-| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
+| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them on the website: its download is off |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
-| Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
+| Wi-Fi | Drivers, NetworkManager and [Settings > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
-| Bluetooth | Yes, with a Manage > Network > Bluetooth screen | A try on a console |
+| Bluetooth | Yes, with a Settings > Network > Bluetooth screen | A try on a console |
 | TV output | No. The TV module is in no build | The [checks on a TV](HDMI.md#on-a-handheld), then a part |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
@@ -45,7 +47,7 @@ the menu.
 
 ### Every emulator is a choice
 
-Decided 2026-12-24, for builds after 20. Built on a branch, in no build.
+Decided 2026-12-24, for builds after 20. In build 21 and later.
 
 The owner chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
 choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
@@ -81,16 +83,17 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 
 ### Changing it on the handheld
 
-Manage > Software > Add or delete emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
-no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
+Settings > Applications > Emulators emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
+no handheld) lists the big things only, each ON CARD or NOT ADDED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
 ScummVM, which have save folders of their own, it then asks "Delete game save files too?" with No
 first, and counts the games, every player's. Only that emulator's folders go, never games. X or Y
 there cancels like B, and a B pressed while it deletes keeps the save files. Backup and sync never
-delete, so their copies stay and deleted saves can come back with the next sync. Adding one back
-needs an update file of the running build on the card. A guest changes nothing. The screen's texts
+delete, so their copies stay and deleted saves can come back with the next sync. To add, A marks
+the ones wanted and X adds them all. Each comes from the file an install kept for it, or from an
+update file of the running build on the card. A guest changes nothing. The screen's texts
 are English only so far.
 
 ### What became a pack before that
@@ -191,7 +194,7 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   picture, and the answer travels in `/run`. A line such as `-menu-manage-system-benchmarks`
   leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
-  If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
+  If a part was chosen but Settings > System > Software update has not added it yet, its row shows
   and returns to the menu. Import saves attaches its part at the press
   (`bird-scope part save-import`).
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
@@ -230,19 +233,25 @@ from the base, needs `"extra": true` in its `alpha-layout.json` row.
 
 ### New parts in an update
 
-*For the build after 20. Host tests and emulator, on no unit.*
+*Checked on a computer. Not yet on a handheld.*
 
-Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
-VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
-It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
-has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+When an update has `extra` parts the card never heard of, the question whether to install names them: "NEW IN THIS
+VERSION", their names, "A INSTALL WITH THEM, X INSTALL WITHOUT THEM, B CANCEL". One press answers both, so nothing waits
+in the middle of an install. No answer for two minutes installs nothing and remembers nothing. Only X writes `-name`, so
+no later update asks again. Without room for them the screen says so and A installs. The card notes their names in
+`Bird/state/parts-not-asked`, and the next update asks. Settings > Applications > Emulators lists an emulator left out
+and adds it from the file the install kept.
+
+The screen is the new build's, run from the update file, so it holds from the install of the first build that has it. The
+builds before it asked a second question after Install and took two minutes of silence as No.
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
 [test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
 
 ### The 32-bit libraries, moved into their part
 
-*For the build after 22. Host tests only, on no unit.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
+*For the build after 22. On no unit yet. On a computer the updaters of builds 20, 21 and 22 took a build with its parts
+list: every card with PortMaster got the part, and one without it did not.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
 ports". Measured on build 21 (zstd 19, 128 KiB blocks, packed on a computer): SYSTEM is 28,246,016 bytes smaller, the part
 28,250,112 larger (39,841,792). The update file stays the same size; a card without the part is 28 MB smaller.
 Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the 64-bit ports are 64-bit.
@@ -260,7 +269,7 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 
 ### Delete or add one part on the handheld
 
-*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+*In build 21 and later. Checked on a computer and in the emulator, not yet on a handheld.* The menu's screen calls the running build's `handheld.py`:
 
 | Call | What it does |
 | --- | --- |
@@ -272,9 +281,15 @@ Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the
 | --- | --- |
 | 0 | Done |
 | 1 | Refused. The reason is printed |
-| 3 | An update still waits for Keep. Its answer comes first, so a part never differs between two builds |
+| 3 | An update still waits for Keep, and the older build has this part too. Its answer comes first, so such a part never differs between two builds |
 | 4 | The older build runs beside a newer one: `part forget` first |
 | 5 | No update file of this build on the card |
+
+**Adding before Keep.** What the older build has no part for, such as an emulator that is new in the update, can be added
+at once, and going back stays possible ([model](../tools/parts-model/README.md), rule 5).
+
+**Left-out emulators keep their file.** An install puts the file of every `extra` emulator that it left out under
+`Bird/parts-kept`, so adding one later needs neither the update file nor Wi-Fi. The next install renews the folder.
 
 The order is what a power cut can't hurt:
 
@@ -311,6 +326,15 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   person may name one of them to start with. The page writes its id into `Bird/state/start-look` (32 bytes), and
   blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
   waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
+
+- Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
+  `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
+  `purple` or `no-letters`). Spaces and a newline follow the word. Blank means what a card without the file shows: Nintendo's
+  buttons, plain. The allowed pairs and the usual style of each controller are `CONTROLLERS` in
+  [build-catalog.py](../configurator/build-catalog.py). A link names only what isn't usual.
+- The page offers Home as Everything, Games or Systems; the tiles can be arranged only for Everything. A new card
+  also carries `Bird/state/home-retry` holding `0`, so the first start writes the start's note of Home
+  ([MENU.md](MENU.md)) and the second start shows the chosen Home in its first picture.
 
 **Works on a host** ([test](../kernel/rocknix/tests/test-card-parts.py)): on a real
 layout from `image.py` with made-up contents, choosing everything gives the
@@ -492,7 +516,7 @@ written from the code and have **not been run**.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### The launch path (task 44, built, on no unit)
+### The launch path
 
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays
@@ -509,7 +533,7 @@ before a restart mounts `retroarch` first.
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
-| Manage > Content > Saves | `save-import` |
+| Settings > Games > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,
 and launch checks only that it is a regular file of the signed size whose

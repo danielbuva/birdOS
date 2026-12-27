@@ -10,6 +10,8 @@ struct fk_sprite {
 };
 
 /* out: w*h colours, premultiplied ARGB. */
+#define FK_KEEP 2
+
 static __attribute__((unused)) void fk_unpack(const struct fk_sprite *p, u32 *out) {
     for (u32 i = 0U; i + 1U < p->size; i += 2U) {
         u32 colour = p->pal[p->runs[i + 1U]];
@@ -56,7 +58,9 @@ static __attribute__((unused)) void fk_stamp(const struct fk_sprite *p, int x0, 
 
 /* An unpacked picture with its point (px,py) at (x,y), turned by `turn` (65536 to
  * a full one, clockwise) and `scale` 256ths of its size; `smooth` is for a picture
- * that will stand still, the nearest colour alone for one that is moving. */
+ * that will stand still, the nearest colour alone for one that is moving. With
+ * FK_KEEP the smoothed colours are stored as they are, alpha and all, so that a
+ * turned picture can be made once on a clear buffer and copied from then on. */
 static __attribute__((unused)) void fk_turned(const u32 *from, int w, int h, int px, int py, int x, int y,
                                               int turn, int scale, int smooth) {
     int co = fk_cos(turn), si = fk_sin(turn);
@@ -88,14 +92,16 @@ static __attribute__((unused)) void fk_turned(const u32 *from, int w, int h, int
             if (!(a | b | c | d)) continue;
             u32 fu = (u32)u & 255U, fv = (u32)v & 255U;
             if (a == b && a == c && a == d) {
-                fk_over(out, a);
+                if (smooth == FK_KEEP) *out = a;
+                else fk_over(out, a);
                 continue;
             }
 #define FK_HALF(p, q, f) \
     (((((p) & 0xff00ffU) * (256U - (f)) + ((q) & 0xff00ffU) * (f)) >> 8 & 0xff00ffU) | \
      (((((p) >> 8) & 0xff00ffU) * (256U - (f)) + (((q) >> 8) & 0xff00ffU) * (f)) & 0xff00ff00U))
             u32 top = FK_HALF(a, b, fu), low = FK_HALF(c, d, fu);
-            fk_over(out, FK_HALF(top, low, fv));
+            if (smooth == FK_KEEP) *out = FK_HALF(top, low, fv);
+            else fk_over(out, FK_HALF(top, low, fv));
 #undef FK_HALF
         }
     }

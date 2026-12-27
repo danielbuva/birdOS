@@ -33,7 +33,7 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 class Boot(dram.TwsiBoard):
     def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case="",
-                 session=None, copy=None, upper=False):
+                 session=None, copy=None, upper=False, wrong=0):
         self.pkg, self.fel = pkg, fel
         self.sym_atf, self.session_case = ATF, session
         self.session = None
@@ -67,9 +67,13 @@ class Boot(dram.TwsiBoard):
             self.base += OTHER
             self.expected = [(lba + OTHER, n) for lba, n in self.expected]
         self.lost = False
-        if self.second and fail:
-            lba, n = self.expected[fail - 1]
-            self.expected.insert(fail, (lba + self.other, n))
+        # An image that arrives with a wrong bit and no error. Seen only after a start that did not end.
+        self.wrong = wrong
+        seen = wrong and session and session != "as-the-rom-leaves-it"
+        self.part = fail or (wrong if seen else 0)
+        if self.second and self.part:
+            lba, n = self.expected[self.part - 1]
+            self.expected.insert(self.part, (lba + self.other, n))
         self.setup_case = setup_case
         self.landed = getattr(pkg, "landed", False)
         self.app = False
@@ -82,6 +86,8 @@ class Boot(dram.TwsiBoard):
         self.attempts = []
         self.refusals = []
         super().__init__(pkg, low=low)
+        if self.result == "blinks":
+            return
         assert self.result == "done" and self.pmic[0x85] == (70 if low else 60)
         self.load()
 
@@ -194,6 +200,8 @@ class Boot(dram.TwsiBoard):
         r = offset + 0x01000000 - MMC
         if self.dma and offset + 0x01000000 == spl_idma.BGR:
             self.dma.bus_reset(value)
+        if self.session and self.session.blinks(uc, offset + 0x01000000):
+            return
         if not 0 <= r < 0x1000:
             return super().write(uc, offset, size, value, data)
         assert size == 4
@@ -296,11 +304,13 @@ class Boot(dram.TwsiBoard):
             self.cache.events.append(f"LBA {arg}+{size // 512}")
             start = (arg - self.base) * 512
             buf = self.fit[start:start + size]
-            if self.second and self.fail and len(self.transfers) == self.fail + 1:
+            if self.second and self.part and len(self.transfers) == self.part + 1:
                 self.asked += 1
                 buf = self.fit[start - self.other * 512:][:size] if self.copy else bytes(size)
                 if callable(self.copy):
                     buf = self.copy(buf)
+            if self.wrong and len(self.transfers) == self.wrong:
+                buf = buf[:1000] + bytes([buf[1000] ^ 4]) + buf[1001:]
             if using_dma:
                 assert self.dma and index == 18
                 self.dma.issue(cmd, buf)
@@ -338,20 +348,29 @@ class Boot(dram.TwsiBoard):
             setups = self.inits - int(bool(self.dma and self.dma.changed("lost-card")))
             assert self.first_inits == 1 and self.polls == self.busy + setups
             assert self.refusals == refused * setups
-        end = self.fail or None
-        if self.second and self.fail:
+        end = self.part or None
+        if self.second and self.part:
             assert self.asked == int(not self.lost)
-            end = None if self.copy == "same" else self.fail + 1
+            end = None if self.copy == "same" else self.part + 1
         assert self.transfers == self.expected[:end] and not self.fifo
-        if self.second and self.fail and self.copy == "same":
+        if self.second and self.part and self.copy == "same":
             assert self.pc == ATF, hex(self.pc)
             self.check_images()
             return
-        if 1 <= self.fail <= 4 or self.fixed and self.fail:
+        if 1 <= self.part <= 4 or self.fixed and self.part:
             assert self.pc == self.sym["hang"], hex(self.pc)
             return
         assert self.pc == ATF, hex(self.pc)
         self.check_images()
+
+    def looked(self):
+        """Did this start look at what the wrong read brought, and what came of it?"""
+        good = self.part and self.copy == "same"
+        assert self.asked == bool(self.part), self.asked
+        assert self.transfers == self.expected[:None if good or not self.part else self.part + 1]
+        assert self.pc == (ATF if good or not self.part else self.sym["hang"]), hex(self.pc)
+        if good:
+            self.check_images()
 
     def check_images(self):
         for name, address in self.direct:
@@ -469,5 +488,11 @@ def second_copy(pkg):
                     Boot(pkg, caps, fail, copy=copy, upper=upper).check()
     for caps in sd.MODES:
         Boot(pkg, caps, upper=True).check()
+    # Wrong bytes and no error: an ordinary start can't know. The one after a start that did not end looks.
+    for part in (1, 2):
+        Boot(pkg, sd.BOTH, wrong=part, session="as-the-rom-leaves-it").looked()
+        for session in ("ended-there-once", "one-start-unfinished"):
+            for copy in ("same", None, one_bit(20_000)):
+                Boot(pkg, sd.BOTH, wrong=part, copy=copy, session=session).looked()
     print(f"PASS {2 * 2 * 2 * len(copies)} replays, from either copy, with an image that can't be read: taken from the second copy if every byte "
-          "is right, and a stop without one, with a damaged one or with another version.")
+          "is right, and a stop without one, with a damaged one or with another version. 14 more with wrong bytes that no error tells of: the start after one that did not end finds them.")

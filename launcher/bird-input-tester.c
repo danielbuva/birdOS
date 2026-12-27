@@ -298,7 +298,7 @@ static const struct button_layout button_layouts[BUTTON_COUNT] = {
     {20, 72, 112, 38, "L1", 0},       {588, 72, 112, 38, "R1", 0},
     {145, 72, 112, 38, "L2", 0},      {463, 72, 112, 38, "R2", 0},
     {269, 214, 76, 34, "SELECT", 0},  {375, 214, 76, 34, "START", 0},
-    {333, 263, 54, 34, "MENU", 0},    {227, 337, 86, 32, "L3", 0},
+    {333, 263, 54, 34, "M", 0},    {227, 337, 86, 32, "L3", 0},
     {407, 337, 86, 32, "R3", 0},
 };
 
@@ -1365,48 +1365,18 @@ static int save_battery_settings(const struct battery_settings *settings) {
     return 0;
 }
 
-/* Tools > Problem report (docs/CRASH_LOG.md#problem-report). bird-crashlog
- * prints where it saved the report; only that exact shape is shown, in the
- * font's capitals. Returns 0 for anything else. */
-#define REPORT_NAME_PREFIX "Bird/reports/report-"
-static int report_name_text(const char *name, char *out, int limit) {
-    int length = 0;
-    const char *prefix = REPORT_NAME_PREFIX;
-    if (!name) return 0;
-    for (; *prefix; prefix++)
-        if (name[length++] != *prefix) return 0;
-    for (length = 0; name[length]; length++) {
-        char c = name[length];
-        if (length + 1 >= limit) return 0;
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        else if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                   c == '/' || c == '.' || c == '-'))
-            return 0;
-        out[length] = c;
-    }
-    out[length] = 0;
-    return length > 4 && strings_equal(out + length - 4, ".TXT");
-}
-
-static void draw_report_result(const char *name) {
+/* Tools > Problem report could not write its file (docs/CRASH_LOG.md#problem-report).
+ * One that is saved is a --notice from supervisor.sh. */
+static void draw_report_result(void) {
     const u32 panel = 0x00240a12U;
     const u32 paper = 0x00efe2d9U;
-    char path[32];
-    int saved = report_name_text(name, path, sizeof(path));
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(88, 54, 544, 52, paper);
     draw_text(108, 70, "SYSTEM / PROBLEM REPORT", 3, panel);
     rectangle(88, 130, 544, 176, panel);
-    if (saved) {
-        draw_text(108, 150, "REPORT SAVED", 3, paper);
-        draw_text(108, 196, "ON THE BIRD-DATA DRIVE AS", 2, paper);
-        draw_text(108, 226, path, 3, paper);
-        draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
-    } else {
-        draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
-        draw_text(108, 196, "THE CARD COULD NOT TAKE IT", 2, paper);
-        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
-    }
+    draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
+    draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
+    draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
     __asm__ volatile("dmb ishst" ::: "memory");
@@ -1427,12 +1397,12 @@ static void draw_part_result(const char *title, int damaged) {
         draw_text(108, 226, "REPAIR IT WITH AN UPDATE", 2, paper);
     } else {
         draw_text(108, 150, "NOT ON THIS CARD", 3, paper);
-        draw_text(108, 196, "THIS CARD WAS MADE WITHOUT IT", 2, paper);
+        draw_text(108, 196, "IT WASN'T ADDED TO THIS CARD", 2, paper);
         /* Every part but this one is in Add or delete. */
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
         else
-            draw_text(108, 226, "ADD IT IN MANAGE, SOFTWARE", 2, paper);
+            draw_text(108, 226, "ADD IT IN SETTINGS > APPLICATIONS", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1506,7 +1476,7 @@ static void result_application(const char *name, int part, const char *text) {
     if ((long)framebuffer >= 0) {
         if (text) more = draw_notice(name, text, page);
         else if (part) draw_part_result(name, part == 2);
-        else draw_report_result(name);
+        else draw_report_result();
         for (;;) {
             struct input_event event;
             long result;
@@ -1520,6 +1490,7 @@ static void result_application(const char *name, int part, const char *text) {
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
+            event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_A && more)
                 more = draw_notice(name, text, ++page);
             else if (event.code == BIRD_BUTTON_A || event.code == BIRD_BUTTON_B)
@@ -1545,7 +1516,7 @@ static void draw_battery_settings(const struct battery_settings *settings,
         const char *value = !available ? "--" :
             (row == 0 ? percent : (settings->passthrough ? "ON" : "OFF"));
         rectangle(88, y, 544, 60, row == selected ? paper : panel);
-        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "USB PASSTHROUGH", 3, ink);
+        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "BYPASS CHARGE", 3, ink);
         draw_text(608 - 18 * words_length(value), y + 19, value, 3, ink);
     }
     rectangle(88, 319, 544, 48, panel);
@@ -1574,8 +1545,8 @@ static void battery_application(void) {
         draw_text(108, 70, "TOOLS / BATTERY", 3, 0x00240a12U);
         draw_text(108, 405, help, 2, 0x00efe2d9U);
         draw_battery_settings(&settings, selected, available,
-                              available ? "LIMIT APPLIES WHEN PASSTHROUGH IS OFF"
-                                        : "BATTERY SERVICE UNAVAILABLE");
+                              available ? "LIMIT APPLIES WHEN BYPASS CHARGE IS OFF"
+                                        : "CAN'T READ THE BATTERY");
         for (;;) {
             struct input_event event;
             long result;
@@ -1589,13 +1560,14 @@ static void battery_application(void) {
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
+            event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_B) break;
             if (event.code == BTN_DPAD_UP || event.code == BTN_DPAD_DOWN) {
                 selected ^= 1;
                 draw_battery_settings(&settings, selected, available,
-                                      available ? (selected ? "RUN ON USB WITH CHARGING PAUSED"
+                                      available ? (selected ? "RUN ON USB POWER WITHOUT CHARGING"
                                                             : "ADJUST IN 5% STEPS")
-                                                : "BATTERY SERVICE UNAVAILABLE");
+                                                : "CAN'T READ THE BATTERY");
             } else if (event.code == BIRD_BUTTON_A || event.code == BTN_DPAD_LEFT ||
                        event.code == BTN_DPAD_RIGHT) {
                 if (available) {
@@ -1606,12 +1578,12 @@ static void battery_application(void) {
                         settings = proposed;
                         draw_battery_settings(&settings, selected, 1, "SETTINGS SAVED");
                     } else {
-                        draw_battery_settings(&settings, selected, 1, "SETTINGS SAVE FAILED");
+                        draw_battery_settings(&settings, selected, 1, "COULDN'T SAVE THE SETTINGS");
                     }
                 } else {
                     available = read_battery_settings(&settings);
                     draw_battery_settings(&settings, selected, available,
-                                          available ? "BATTERY SETTINGS READY" : "BATTERY SERVICE UNAVAILABLE");
+                                          available ? "BATTERY SETTINGS READY" : "CAN'T READ THE BATTERY");
                 }
             }
         }
@@ -1844,13 +1816,27 @@ static __attribute__((noinline)) void words_start(void) {
     if (size > 0) (void)words_file(file, size);
 }
 
+static void read_press_layout(void) {
+    static const char *const file[2] = {LAYOUT_SETTING, LAYOUT_STYLE_SETTING};
+    char text[2][16];
+    long count[2] = {0, 0};
+    for (int i = 0; i < 2; i++) {
+        long fd = sys_open(file[i], O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        count[i] = sys_read((int)fd, text[i], sizeof(text[i]));
+        sys_close((int)fd);
+    }
+    press_layout = layout_named(text[0], count[0], text[1], count[1]);
+}
+
 static void start_c(u64 *stack) {
     words_start();
+    /* Our screens go by the layout; the button test shows the buttons as they are. */
+    if (stack[0] != 1U) read_press_layout();
     if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
         battery_application();
-    else if ((stack[0] == 2U || stack[0] == 3U) &&
-             strings_equal((const char *)stack[2], "--problem-report"))
-        result_application(stack[0] == 3U ? (const char *)stack[3] : 0, 0, 0);
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--problem-report"))
+        result_application(0, 0, 0);
     else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--collection"))
         collection_application();
     else if (stack[0] == 3U &&

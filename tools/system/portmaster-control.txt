@@ -94,5 +94,9 @@ get_controls() {
     export LD_LIBRARY_PATH=${VK_DRIVER_FILES:+${VK_DRIVER_FILES%/*}:}${clibs}${PM_LIBRARY_PATH:+:$PM_LIBRARY_PATH}
 }
 
-GPTOKEYB2="$ESUDO env LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL"
-GPTOKEYB="$ESUDO $controlfolder/gptokeyb $ESUDOKILL"
+# Select + Start is answered by birdOS, which asks the game to end and waits for its
+# save (docs/RETURN_PATH.md#who-is-asked). These two would end it as well: gptokeyb
+# by force after 3 seconds, gptokeyb2 by force at once. They do it with pkill,
+# which they don't find on this path. Everything else in them stays as it is.
+GPTOKEYB2="$ESUDO env PATH=/none LD_PRELOAD=$controlfolder/libinterpose.${DEVICE_ARCH}.so $controlfolder/gptokeyb2 $ESUDOKILL"
+GPTOKEYB="$ESUDO env PATH=/none $controlfolder/gptokeyb $ESUDOKILL"

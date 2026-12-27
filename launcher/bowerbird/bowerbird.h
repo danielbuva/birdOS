@@ -59,6 +59,21 @@
 struct bw_rect { int x, y, w, h; };
 
 static u32 bw_band[BW_W * BW_BAND] __attribute__((aligned(8)));
+
+/* A game on the desktop is its cover: small ones, read when nothing is pressed
+ * and copied into whatever band they cross. */
+#define INK_PAPER BW_PAPER
+#define INK_TEXT BW_INK
+#define INK_SOFT BW_GREY
+#define INK_BACK BW_FACE
+#include "../fantail/draw.h"
+static union { u32 art[288 * 272]; } bw_scratch;
+#define CV_W 112
+#define CV_H 90
+#define CV_SLOTS 12U
+#define CV_SMALL 1
+#define CV_SCRATCH bw_scratch.art
+#include "../flock/covers.h"
 static u32 bw_hash[BW_BANDS];  /* of what each band on the screen holds */
 static u32 bw_next[BW_BANDS];  /* and of what it should */
 static u8 bw_known;            /* the screen holds what bw_hash says */
@@ -439,25 +454,37 @@ static void bw_menu_bar(const char *where) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    bw_text_right(708, 7, text, BW_INK, 100);
-    if (battery_percent >= 0 && battery_percent <= 100) {
-        int x = 708 - bw_width(text, 2) - 20 - 34;
-        bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
-        bw_fill(x + 30, 11, 3, 7, BW_INK);
-        bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
-                charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        bw_text_right(x - 8, 7, text, BW_INK, 80);
+    int x = 708;
+    if (bar_clock()) {
+        bw_text_right(x, 7, text, BW_INK, 100);
+        x -= bw_width(text, 2) + 20;
     }
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_icon()) {
+            x -= 34;
+            bw_frame_rect(x, 8, 30, 13, 2, BW_INK);
+            bw_fill(x + 30, 11, 3, 7, BW_INK);
+            bw_fill(x + 3, 11, battery_percent * 24 / 100, 7,
+                    charging_state == 1 ? 0x2f8f4fU : battery_percent <= 15 ? 0xc03030U : BW_INK);
+            x -= 8;
+        }
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            bw_text_right(x, 7, text, BW_INK, 80);
+            x -= bw_width(text, 2) + 10;
+        }
+    }
+    (void)draw_bar_marks(bw_fill, x, 6, BW_INK);
 }
 
 /* A button's letter and what it does, in the bar at the bottom. */
 static int bw_hint(int x, const char *button, const char *word) {
-    bw_fill(x + 2, 456, 16, 20, BW_INK);
-    bw_fill(x, 458, 20, 16, BW_INK);
-    bw_text_middle(x, 20, 459, button, BW_WHITE, 0);
+    bw_fill(x + 2, 456, 16, 20, bird_key_fill(button, BW_INK));
+    bw_fill(x, 458, 20, 16, bird_key_fill(button, BW_INK));
+    bw_text_middle(x, 20, 459, bird_key_mark(button), bird_key_ink(button, BW_WHITE), 0);
+    bird_key_over(button, x + 10, 466, 18, bird_key_ink(button, BW_WHITE), bw_fill);
     return bw_text(x + 26, 459, word, 2, BW_INK, 180, 0) + 22;
 }
 
@@ -495,24 +522,68 @@ static int bw_status(int x, int y, int w, u32 colour) {
     return note != 0;
 }
 
+/* A label under an icon, on two lines when the name needs them. */
+static void bw_label(int x, int y, const char *name, int lit, int muted) {
+    char first[96];
+    u32 n = 0U, cut = 0U;
+    int limit = BW_CELL_W - 20;
+    for (; name[n] && n + 1U < sizeof(first); n++) first[n] = name[n];
+    first[n] = 0;
+    if (bw_width(first, 2) > limit)
+        for (u32 i = 1U; first[i]; i++) {
+            if (first[i] != ' ') continue;
+            first[i] = 0;
+            if (bw_width(first, 2) <= limit) cut = i;
+            first[i] = ' ';
+        }
+    if (cut) first[cut] = 0;
+    for (int k = 0; k < (cut ? 2 : 1); k++, y += 20) {
+        const char *line = k ? name + cut + 1U : first;
+        int width = bw_width(line, 2);
+        if (width > limit) width = limit;
+        int left = x + (BW_CELL_W - width) / 2;
+        bw_fill(left - 6, y, width + 12, 20, lit ? BW_NAVY : BW_PAPER);
+        (void)bw_text(left, y + 4, line, 2, lit ? BW_WHITE : muted ? BW_DIM : BW_INK, width, 0);
+    }
+}
+
+/* A game's cover as its icon, on a white card. 0: not read yet, or none. */
+static int bw_cover(int x, int y, u32 item, int lit, struct bw_rect *at) {
+    const struct cv_cover *art = cv_get(item);
+    if (!art || !art->w) return 0;
+    *at = (struct bw_rect){x + (BW_CELL_W - art->w) / 2, y + 4 + (CV_H - art->h), art->w, art->h};
+    if (bw_marking) {
+        bw_mark(at->y - 3, at->h + 6, bw_key((u32)at->x | (u32)at->y << 16, item, (u32)lit, 0x300U));
+        return 1;
+    }
+    bw_fill(at->x - 3, at->y - 3, at->w + 6, at->h + 6, lit ? BW_NAVY : BW_PAPER);
+    ink_into(bw_band, BW_W, BW_BAND);
+    cv_put(art, at->x, at->y - bw_top);
+    return 1;
+}
+
 static void bw_icons(void) {
     u32 count = current_count(), first = selection / BW_CELLS * BW_CELLS;
     for (u32 i = 0U; i < BW_CELLS && first + i < count; i++) {
         u32 row = first + i, item = item_on_row(row);
         const char *name = item_name(item);
         int x = (int)(i % BW_COLS) * BW_CELL_W, y = BW_GRID_Y + (int)(i / BW_COLS) * BW_CELL_H;
-        int lit = row == selection, muted = row_is_muted(row), width;
+        int lit = row == selection, muted = row_is_muted(row);
         if (!name) continue;
         struct bw_rect icon = {x + (BW_CELL_W - 64) / 2, y + 30, 64, 64};
+        if (lit) look_chosen(y + 4, y + BW_CELL_H);
+        if (bw_off(y, BW_CELL_H)) {
+            if (lit) {
+                if (item < ITEM_MEDIA) (void)bw_cover(x, y, item, 1, &icon);
+                bw_selected = icon;
+            }
+            continue;
+        }
+        if (item >= ITEM_MEDIA || !bw_cover(x, y, item, lit, &icon))
+            bw_icon(icon.x, icon.y, bw_item_icon(item), 2,
+                    muted ? BW_ICON_FAINT : lit ? BW_ICON_CHOSEN : BW_ICON_PLAIN);
         if (lit) bw_selected = icon;
-        if (bw_off(y, BW_CELL_H)) continue;
-        bw_icon(icon.x, icon.y, bw_item_icon(item), 2,
-                muted ? BW_ICON_FAINT : lit ? BW_ICON_CHOSEN : BW_ICON_PLAIN);
-        width = bw_width(name, 2);
-        if (width > BW_CELL_W - 20) width = BW_CELL_W - 20;
-        int left = x + (BW_CELL_W - width) / 2;
-        bw_fill(left - 6, y + 102, width + 12, 22, lit ? BW_NAVY : BW_PAPER);
-        (void)bw_text(left, y + 107, name, 2, lit ? BW_WHITE : muted ? BW_DIM : BW_INK, width, 0);
+        bw_label(x, y + 98, name, lit, muted);
     }
 }
 
@@ -543,7 +614,7 @@ static void bw_window(const char *title, u32 depth) {
     /* The close box, which B stands for. */
     bw_box(BW_WIN_X + 12, BW_WIN_Y + 6, 18, 18, BW_FACE, 0);
     bw_frame_rect(BW_WIN_X + 11, BW_WIN_Y + 5, 20, 20, 1, BW_INK);
-    bw_text_middle(BW_WIN_X, BW_WIN_W, BW_WIN_Y + 8, title, BW_INK, 1);
+    (void)bw_text(BW_WIN_X + (BW_WIN_W - width) / 2, BW_WIN_Y + 8, title, 2, BW_INK, width, 1);
     bw_fill(BW_WIN_X + 2, BW_WIN_Y + BW_TITLE_H, BW_WIN_W - 4, 2, BW_GREY);
 }
 
@@ -725,7 +796,7 @@ static void bw_choices(void) {
     const char *name = item_name(choices.item);
     bw_paper();
     if (name) bw_text_middle(BW_WIN_X + 20, BW_WIN_W - 40, BW_LIST_Y + 20, name, BW_INK, 1);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = BW_LIST_Y + 80 + (int)row * 74, lit = row == selection;
         int fixed = !row && !choices.emulators;
         struct bw_rect field = {BW_WIN_X + 236, top, 380, 34};
@@ -887,6 +958,7 @@ static int look_frame(void) {
     bw_zoom_erase();
     bw_zoom.step = 0U;
     bw_bare = 0;
+    cv_want = ITEM_NONE; /* this frame says what it lacks */
     bw_selected = window;
     bw_draw();
     if (BW_STEP_MS && depth != bw_depth_seen && was.w && look_may_animate()) {
@@ -947,7 +1019,7 @@ static void look_input(void) {}
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
-    if (!bw_zoom.step) return timeout_ms;
+    if (!bw_zoom.step) return bw_known && bw_desktop() && lk_idle_wanted() ? 0U : timeout_ms;
     wait = bw_zoom.next_ms > now ? bw_zoom.next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
@@ -955,6 +1027,12 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 static void look_service(void) {
     u64 now = boot_ms();
     (void)look_hold_over(now); /* only later windows zoom: nothing to redraw */
+    if (!bw_zoom.step && bw_known && bw_desktop() && lk_idle_wanted() && look_screen()) {
+        lk_idle();
+        cv_want = ITEM_NONE;
+        bw_draw();
+        return;
+    }
     if (!bw_zoom.step || saver || now < bw_zoom.next_ms) return;
     bw_zoom_erase();
     bw_zoom.next_ms += BW_STEP_MS;

@@ -356,9 +356,21 @@ static struct cd_slot *cd_row(u32 row, u32 hue, int front, int home) {
 
 /* ---- the room ---- */
 
+/* The room the person chose (Settings > Appearance > Theme): 0 night, 1 snow,
+ * 2 a warm wooden cabin. Each is the sky at the top, at the horizon, the
+ * floor, the light on its boards, and the words written on the sky. */
+struct cd_look { u32 top, low, floor, line, text, soft, slip; u16 top_hue, low_hue, floor_hue; };
+static const struct cd_look cd_looks[] = {
+    {0x17101fU, 0x2b1c33U, 0x100b14U, CCREAM, INK_TEXT, INK_SOFT, INK_BACK, 36, 120, 26},
+    {0xc9d8efU, 0xf4f2faU, 0xfdfdffU, 0x6c7c9cU, 0x1d2233U, 0x545c74U, 0xdfe6f4U, 26, 44, 12},
+    {0x1c0f08U, 0x8a5428U, 0x35200fU, 0xffd9a0U, 0xfff0d8U, 0xe0c29cU, 0x24150bU, 16, 48, 14},
+};
+#define CD_LOOK (cd_looks[look_theme < 3U ? look_theme : 0U])
+#define CD_HAZE(hue) ink_mix(CD_LOOK.low, hue, CD_LOOK.low_hue)
+
 static void cd_room(u32 hue) {
-    u32 sky_top = ink_mix(0x17101fU, hue, 36U), sky_low = ink_mix(0x2b1c33U, hue, 120U);
-    u32 floor = ink_mix(0x100b14U, hue, 26U);
+    u32 sky_top = ink_mix(CD_LOOK.top, hue, CD_LOOK.top_hue), sky_low = CD_HAZE(hue);
+    u32 floor = ink_mix(CD_LOOK.floor, hue, CD_LOOK.floor_hue);
     for (int y = 0; y < INK_FOOT; y++) {
         u32 tone = y < CHORIZON ? ink_mix(sky_top, sky_low, (u32)y * 256U / CHORIZON)
                                 : ink_mix(sky_low, floor, y < CHORIZON + 40 ? (u32)(y - CHORIZON) * 256U / 40U : 256U);
@@ -367,7 +379,7 @@ static void cd_room(u32 hue) {
         for (int i = 0; i < INK_SW / 2; i++) out[i] = two;
     }
     /* Boards of the floor, running to the far end. */
-    u32 line = ink_mix(floor, CCREAM, 20U);
+    u32 line = ink_mix(floor, CD_LOOK.line, 20U);
     for (int y = CHORIZON + 8; y < INK_FOOT; y++) {
         int depth = y - CHORIZON;
         u32 share = depth < 60 ? (u32)depth * 256U / 60U : 256U;
@@ -541,7 +553,7 @@ static void cd_bird(float x, float y, int lift) {
  * arrive: how much of a new set has arrived, 256: all. */
 static void cd_flight(u32 hue, int home, int off, int arrive) {
     u32 count = current_count();
-    u32 haze = ink_mix(0x2b1c33U, hue, 120U); /* the sky's colour low down */
+    u32 haze = CD_HAZE(hue); /* the sky's colour low down */
     int rough = off != 0 || arrive != 256;
     if (!count) return;
     int deep = count > (u32)CDEEP ? CDEEP : (int)count - 1;
@@ -584,28 +596,61 @@ static void cd_flight(u32 hue, int home, int off, int arrive) {
     }
 }
 
+/* The other view, on Select: the names down the left, each on a slip of card,
+ * and the chosen one's card standing still beside them. */
+#define CLIST 8U
+static void cd_list(u32 hue, int home) {
+    u32 count = current_count(), first = selection > CLIST / 2U ? selection - CLIST / 2U : 0U;
+    if (!count) return;
+    if (count > CLIST && first > count - CLIST) first = count - CLIST;
+    if (count <= CLIST) first = 0U;
+    for (u32 i = 0U; i < CLIST && first + i < count; i++) {
+        char small[96];
+        u32 item = item_on_row(first + i);
+        const char *name = item_name(item);
+        int y = 92 + (int)i * 40, lit = first + i == selection;
+        u32 band = home ? ink_hue(item & ITEM_INDEX) : hue;
+        if (!name) continue;
+        (void)ink_row_value(item, &name);
+        if (item >= ITEM_NODE && item < ITEM_SYSTEM) name = ink_title(name, small, sizeof(small));
+        else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, small, sizeof(small));
+        else name = ink_system(name, small, sizeof(small));
+        ink_box(18, y, lit ? 372 : 356, y + 36, 9,
+                lit ? (look_theme == 1U ? 0xffffffU : CCREAM) : CD_LOOK.slip);
+        ink_box(18, y, 30, y + 36, 5, band);
+        (void)cd_text(&ink_mid, 42, y + 18, name, lit ? 0x201820U : CD_LOOK.text, 302);
+    }
+    u32 *screen = ink_to;
+    struct cd_slot *slot = cd_row(selection, hue, 1, home);
+    ink_into(screen, INK_SW, INK_FOOT);
+    if (!slot) return;
+    u32 haze = CD_HAZE(hue);
+    cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 1, 0); /* its reflection */
+    cd_stand(slot, 546.0f, 340.0f, 0.74f, 0U, haze, 0U, 0, 0, 0);
+}
+
 static void cd_header(u32 root, u32 level, u32 hue) {
     char words[96], crumb[64];
     u32 count = current_count(), length;
-    (void)ink_status(INK_SW - 16, 24, INK_TEXT);
+    (void)ink_status(INK_SW - 16, 24, CD_LOOK.text);
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)cd_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
+        (void)cd_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), CD_LOOK.text, 200);
     } else {
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
             ink_box(18, 8, 30, 20, 3, hue);
-            (void)cd_text(&ink_small, 38, 14, s, INK_SOFT, 220);
+            (void)cd_text(&ink_small, 38, 14, s, CD_LOOK.soft, 220);
         }
         (void)cd_text(&ink_big, 18, level > 1U ? 42 : 30, ink_place(root, words, sizeof(words)),
-                       INK_TEXT, 260);
+                       CD_LOOK.text, 260);
     }
     if (count > 1U) {
         length = append_number(words, 0U, selection + 1U);
         words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
         length = append_number(words, length, count);
         words[length] = 0;
-        (void)cd_text(&ink_small, 18, level > 1U ? 74 : 62, words, INK_SOFT, 120);
+        (void)cd_text(&ink_small, 18, level > 1U ? 74 : 62, words, CD_LOOK.soft, 120);
     }
 }
 
@@ -626,6 +671,8 @@ static void cd_compose(int off, int arrive) {
         for (int y = 0; y < 384; y++)
             for (int x = 0; x < INK_W; x++)
                 to[(52 + y) * INK_SW + (INK_SW - INK_W) / 2 + x] = cd_scratch.sheet[y * INK_W + x];
+    } else if (look_view) {
+        cd_list(hue, !level);
     } else {
         cd_flight(hue, !level, off, arrive);
         ink_into(to, INK_SW, INK_FOOT);
@@ -639,7 +686,7 @@ static void cd_compose(int off, int arrive) {
         if (!current_count() && view != VIEW_MENU) {
             char words[48];
             (void)cd_text(&ink_mid, 120, 240, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
-                           INK_SOFT, 300);
+                           CD_LOOK.soft, 300);
         }
         const char *note = selected_note();
         if (note) {
@@ -652,6 +699,48 @@ static void cd_compose(int off, int arrive) {
         }
     }
     cd_header(root, level, hue);
+}
+
+/* Cardinal composes full-width rows. A changed run is contiguous in both
+ * buffers; the narrower looks still use the stride-aware shared presenter. */
+static void cd_present(const u32 *to, const u32 *was, int shown) {
+    if (INK_SX != 0 || INK_SW * 4 != RG34XX_FB_STRIDE || INK_SW % 8 != 0) {
+        ink_present(to, was, shown);
+        return;
+    }
+    int y = 0;
+    while (y < INK_FOOT) {
+        int from = y;
+        while (y < INK_FOOT) {
+            const u64 *a = (const u64 *)(to + y * INK_SW);
+            const u64 *b = (const u64 *)(was + y * INK_SW);
+            if (shown) {
+                /* Only whole-row equality matters, not which pair differs.
+                 * The full-width path guarantees four pairs per group. */
+                int i = 0;
+                for (; i < INK_SW / 2; i += 4) {
+                    u64 different = (a[i] ^ b[i]) | (a[i + 1] ^ b[i + 1]) |
+                                    (a[i + 2] ^ b[i + 2]) | (a[i + 3] ^ b[i + 3]);
+                    if (different) break;
+                }
+                if (i == INK_SW / 2) break;
+            }
+            y++;
+        }
+        if (y > from) {
+            const u64 *in = (const u64 *)(to + from * INK_SW);
+            volatile u64 *out = (volatile u64 *)(fb + (u64)from * RG34XX_FB_STRIDE);
+            int pairs = (y - from) * INK_SW / 2;
+            for (int i = 0; i < pairs; i += 4) {
+                out[i] = in[i];
+                out[i + 1] = in[i + 1];
+                out[i + 2] = in[i + 2];
+                out[i + 3] = in[i + 3];
+            }
+            BIRD_PROFILE_RECTANGLE(INK_SX, from, INK_SW, y - from);
+        } else y++;
+    }
+    framebuffer_barrier();
 }
 
 static void cd_frame_at(u64 now) {
@@ -670,7 +759,7 @@ static void cd_frame_at(u64 now) {
     }
     cd_at.off = off, cd_at.fade = arrive;
     cd_compose(off, arrive);
-    ink_present(cd_back[!cd_at.flip], cd_back[cd_at.flip], shown);
+    cd_present(cd_back[!cd_at.flip], cd_back[cd_at.flip], shown);
     cd_at.flip = !cd_at.flip;
 }
 
@@ -684,7 +773,7 @@ static int look_frame(void) {
     place = view == VIEW_GAMES ? active_system
             : view == VIEW_MEDIA_ENTRIES ? active_media_category : 0U;
     count = current_count();
-    may = cd_at.shown && look_may_animate() && !saver && !menu_dim_level;
+    may = cd_at.shown && look_may_animate() && !saver && !menu_dim_level && !look_view;
     same = cd_at.shown && view == cd_at.view && menu_page == cd_at.page && place == cd_at.place &&
            count == cd_at.count;
     if (same) {
@@ -743,10 +832,21 @@ static int look_startup(void) {
 
 static void look_input(void) {}
 
+/* Select changes between the flight of cards and the names with one card. With
+ * the four shoulders it is the menu's lock instead. */
 static int look_press(u32 code, int *redraw) {
-    (void)code;
+    u64 held[12] = {0};
     *redraw = 0;
-    return 0;
+    if (code != BTN_SELECT || !look_screen() || view == VIEW_ADD || view == VIEW_CHOICES ||
+        view == VIEW_SEARCH || code_state)
+        return 0;
+    if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+        held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+        return 0;
+    look_choose_view(look_view ^ 1U);
+    cd_at.view = ~0U;
+    *redraw = 1;
+    return 1;
 }
 
 static u64 look_poll_timeout(u64 timeout_ms) {

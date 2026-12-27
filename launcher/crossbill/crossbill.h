@@ -61,6 +61,7 @@ static struct {
 static int cw_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
     if (limit <= 0) return x;
     if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    text = look_said(text);
     int top = y - font->ascent * 55 / 100 - 2;
     int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
@@ -87,7 +88,9 @@ static int cw_text(const struct ink_font *font, int x, int y, const char *text, 
 static u32 cw_letter(const char **text) {
     const u8 *s = (const u8 *)*text;
     u32 n = 1U, c = s[0];
-    if (!ink_coded(*text) && c >= 0xc0U)
+    /* one of the menu's wide letters is two bytes, and takes one square */
+    if (menu_glyphs && c < 0x20U && c > menu_glyphs[0] && s[1]) c |= (u32)s[1] << 8, n = 2U;
+    else if (!ink_coded(*text) && c >= 0xc0U)
         while (n < 4U && (s[n] & 0xc0U) == 0x80U) c |= (u32)s[n] << (8U * n), n++;
     *text += n;
     return c;
@@ -95,6 +98,7 @@ static u32 cw_letter(const char **text) {
 
 static u32 cw_letters(const char *text, u32 *out, u32 most) {
     u32 n = 0U;
+    text = look_said(text);
     while (*text && n < most) out[n++] = cw_letter(&text);
     if (*text) out[most - 1U] = '.' | (u32)'.' << 8 | (u32)'.' << 16; /* it goes on */
     return n;
@@ -119,7 +123,9 @@ static void cw_square(struct cw_tile t, u32 letter, u32 paper, u32 ink) {
     ink_fill(t.x + 2, t.y + 2, t.x + t.w, t.y + t.h, paper, 256U);
     if (letter) {
         int width = ink_width(font, text);
-        (void)cw_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink, t.w);
+        /* a two-byte letter is measured by the byte: give both room */
+        (void)cw_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink,
+                      ink_coded(text) ? 4 * t.w : t.w);
     }
 }
 
@@ -372,6 +378,7 @@ static void cw_rows(u32 hue) {
         ink = lit ? CWWHITE : muted ? INK_SOFT : INK_TEXT;
         if (lit) {
             /* The chosen word stands off the page. */
+            look_chosen(y, y + CWCELL_H + 7);
             ink_fill(x + 4, y + 5, x + 4 + (int)length * CWCELL_W + 2, y + 5 + CWCELL_H + 2, 0xb9b09bU, 256U);
             cw_at.chosen.count = length, cw_at.chosen.hue = hue;
         }

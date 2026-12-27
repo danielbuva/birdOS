@@ -76,6 +76,12 @@ static const struct service services[] = {
     { .name = "needs-bus", .kind = SIMPLE, .on_demand = true, .after = "bus", .requires = "bus",
       .argv = SH("[ -e $T/bus-ready ] && exec sleep 100") },
 #ifndef BIRD_INIT_GUEST
+    /* A counter that goes up later, one that was up already, one this kernel lacks. */
+    { .name = "counter", .kind = ONESHOT, .on_demand = true, .after = "slow", .counts = "/counter",
+      .argv = SH("[ -e $T/slow ] && echo x >>$T/counter-ran") },
+    { .name = "counted", .kind = ONESHOT, .on_demand = true, .after = "a", .counts = "/counted",
+      .argv = SH("echo x >>$T/counted-ran") },
+    { .name = "no-counter", .kind = ONESHOT, .on_demand = true, .counts = "/no-counter", .argv = SH(MARK("no-counter-ran")) },
     /* Never ends. The next one waits for it 0.4 s, and it is left running. */
     { .name = "hangs", .kind = ONESHOT, .wait_ms = 400, .argv = SH("exec sleep 100") },
     { .name = "after-hangs", .kind = ONESHOT, .after = "hangs", .argv = SH(MARK("after-hangs")) },

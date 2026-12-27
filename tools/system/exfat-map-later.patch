@@ -1,0 +1,269 @@
+Linux 7.0.11. exFAT reads its whole map of free space when a card is mounted, and the start waits for it. The map grows with the
+card: one bit for each cluster, so with our 128 KB 31 KB for 32 GB and 500 KB for 512 GB. Only who takes or frees a cluster, or asks how
+much space is free, needs it. Here it is read then, once, by the first of them. What was checked about it at the mount is checked then,
+and a map that can't be read makes the volume read-only with an error in the log. docs/SD_CARD.md, "The map of free space".
+SPDX-License-Identifier: GPL-2.0-only
+--- a/fs/exfat/balloc.c
++++ b/fs/exfat/balloc.c
+@@ -27,8 +27,8 @@
+ /*
+  *  Allocation Bitmap Management Functions
+  */
+-static bool exfat_test_bitmap_range(struct super_block *sb, unsigned int clu,
+-		unsigned int count)
++static bool exfat_test_bitmap_range(struct super_block *sb,
++		struct buffer_head **vol_amap, unsigned int clu, unsigned int count)
+ {
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	unsigned int start = clu;
+@@ -46,7 +46,7 @@ static bool exfat_test_bitmap_range(stru
+ 		i = BITMAP_OFFSET_SECTOR_INDEX(sb, ent_idx);
+ 		b = BITMAP_OFFSET_BIT_IN_SECTOR(sb, ent_idx);
+ 
+-		bitmap_le = (__le_long *)sbi->vol_amap[i]->b_data;
++		bitmap_le = (__le_long *)vol_amap[i]->b_data;
+ 
+ 		/* Calculate how many bits we can check in the current word */
+ 		bit_offset = b % BITS_PER_LONG;
+@@ -74,11 +74,8 @@ static int exfat_allocate_bitmap(struct
+ 		struct exfat_dentry *ep)
+ {
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+-	struct blk_plug plug;
+ 	long long map_size;
+-	unsigned int i, j, need_map_size;
+-	sector_t sector;
+-	unsigned int max_ra_count;
++	unsigned int need_map_size;
+ 
+ 	sbi->map_clu = le32_to_cpu(ep->dentry.bitmap.start_clu);
+ 	map_size = le64_to_cpu(ep->dentry.bitmap.size);
+@@ -94,10 +91,23 @@ static int exfat_allocate_bitmap(struct
+ 		if (need_map_size > map_size)
+ 			return -EIO;
+ 	}
++	sbi->map_clusters = EXFAT_B_TO_CLU_ROUND_UP(map_size, sbi);
+ 	sbi->map_sectors = ((need_map_size - 1) >>
+ 			(sb->s_blocksize_bits)) + 1;
+-	sbi->vol_amap = kvmalloc_objs(struct buffer_head *, sbi->map_sectors);
+-	if (!sbi->vol_amap)
++	return 0;
++}
++
++static int exfat_read_bitmap(struct super_block *sb)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	struct buffer_head **vol_amap;
++	struct blk_plug plug;
++	unsigned int i, j;
++	sector_t sector;
++	unsigned int max_ra_count;
++
++	vol_amap = kvmalloc_objs(struct buffer_head *, sbi->map_sectors, GFP_NOFS);
++	if (!vol_amap)
+ 		return -ENOMEM;
+ 
+ 	sector = exfat_cluster_to_sector(sbi, sbi->map_clu);
+@@ -112,28 +122,63 @@ static int exfat_allocate_bitmap(struct
+ 			blk_finish_plug(&plug);
+ 		}
+ 
+-		sbi->vol_amap[i] = sb_bread(sb, sector + i);
+-		if (!sbi->vol_amap[i])
++		vol_amap[i] = sb_bread(sb, sector + i);
++		if (!vol_amap[i])
+ 			goto err_out;
+ 	}
+ 
+-	if (exfat_test_bitmap_range(sb, sbi->map_clu,
+-		EXFAT_B_TO_CLU_ROUND_UP(map_size, sbi)) == false)
++	if (!exfat_test_bitmap_range(sb, vol_amap, sbi->map_clu, sbi->map_clusters))
+ 		goto err_out;
+ 
++	/* exfat_test_bitmap() looks without bitmap_lock */
++	smp_store_release(&sbi->vol_amap, vol_amap);
+ 	return 0;
+ 
+ err_out:
+ 	j = 0;
+ 	/* release all buffers and free vol_amap */
+ 	while (j < i)
+-		brelse(sbi->vol_amap[j++]);
++		brelse(vol_amap[j++]);
+ 
+-	kvfree(sbi->vol_amap);
+-	sbi->vol_amap = NULL;
++	kvfree(vol_amap);
+ 	return -EIO;
+ }
+ 
++/*
++ * The bitmap says which clusters are free. It grows with the card, and only who
++ * takes or frees one or asks for the free space needs it, so it is read then and
++ * not when the volume is mounted. Called with bitmap_lock held.
++ */
++int exfat_need_bitmap(struct super_block *sb)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	int ret;
++
++	if (sbi->vol_amap)
++		return 0;
++
++	ret = exfat_read_bitmap(sb);
++	if (ret) {
++		if (ret != -ENOMEM)
++			exfat_fs_error(sb, "failed to load alloc-bitmap");
++		return ret;
++	}
++
++	if (!exfat_test_bitmap(sb, sbi->root_dir)) {
++		exfat_warn(sb, "failed to test first cluster bit of root dir(%u)",
++			   sbi->root_dir);
++		/*
++		 * The first cluster bit of the root directory should never
++		 * be unset except when storage is corrupted. This bit is
++		 * set to allow operations after mount.
++		 */
++		exfat_set_bitmap(sb, sbi->root_dir, false);
++	}
++
++	return exfat_count_used_clusters(sb, &sbi->used_clusters);
++}
++
++/* Finds the bitmap. exfat_need_bitmap() reads it. */
+ int exfat_load_bitmap(struct super_block *sb)
+ {
+ 	unsigned int i, type;
+@@ -176,6 +221,9 @@ void exfat_free_bitmap(struct exfat_sb_i
+ {
+ 	int i;
+ 
++	if (!sbi->vol_amap)
++		return;
++
+ 	for (i = 0; i < sbi->map_sectors; i++)
+ 		__brelse(sbi->vol_amap[i]);
+ 
+@@ -229,7 +277,8 @@ bool exfat_test_bitmap(struct super_bloc
+ 	unsigned int ent_idx;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 
+-	if (!sbi->vol_amap)
++	/* not read yet */
++	if (!smp_load_acquire(&sbi->vol_amap))
+ 		return true;
+ 
+ 	if (!is_valid_cluster(sbi, clu))
+@@ -345,6 +394,10 @@ int exfat_trim_fs(struct inode *inode, s
+ 
+ 	mutex_lock(&sbi->bitmap_lock);
+ 
++	err = exfat_need_bitmap(sb);
++	if (err)
++		goto unlock;
++
+ 	trim_begin = trim_end = exfat_find_free_bitmap(sb, clu_start);
+ 	if (trim_begin == EXFAT_EOF_CLUSTER)
+ 		goto unlock;
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -268,7 +268,8 @@ struct exfat_sb_info {
+ 
+ 	unsigned int map_clu; /* allocation bitmap start cluster */
+ 	unsigned int map_sectors; /* num of allocation bitmap sectors */
+-	struct buffer_head **vol_amap; /* allocation bitmap */
++	unsigned int map_clusters; /* what it says it takes itself */
++	struct buffer_head **vol_amap; /* allocation bitmap, once it was needed */
+ 
+ 	unsigned short *vol_utbl; /* upcase table */
+ 
+@@ -475,6 +476,7 @@ int exfat_count_num_clusters(struct supe
+ 
+ /* balloc.c */
+ int exfat_load_bitmap(struct super_block *sb);
++int exfat_need_bitmap(struct super_block *sb);
+ void exfat_free_bitmap(struct exfat_sb_info *sbi);
+ int exfat_set_bitmap(struct super_block *sb, unsigned int clu, bool sync);
+ int exfat_clear_bitmap(struct super_block *sb, unsigned int clu, bool sync);
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -229,6 +229,9 @@ static int __exfat_free_cluster(struct s
+ 		return -EIO;
+ 	}
+ 
++	if (exfat_need_bitmap(sb))
++		return -EIO;
++
+ 	clu = p_chain->dir;
+ 
+ 	cur_cmap_i = next_cmap_i =
+@@ -547,7 +550,7 @@ int exfat_zeroed_cluster(struct inode *d
+ int exfat_alloc_cluster(struct inode *inode, unsigned int num_alloc,
+ 		struct exfat_chain *p_chain, bool sync_bmap)
+ {
+-	int ret = -ENOSPC;
++	int ret;
+ 	unsigned int total_cnt;
+ 	unsigned int hint_clu, new_clu, last_clu = EXFAT_EOF_CLUSTER;
+ 	struct super_block *sb = inode->i_sb;
+@@ -555,6 +558,13 @@ int exfat_alloc_cluster(struct inode *in
+ 
+ 	total_cnt = EXFAT_DATA_CLUSTER_COUNT(sbi);
+ 
++	mutex_lock(&sbi->bitmap_lock);
++	ret = exfat_need_bitmap(sb);
++	mutex_unlock(&sbi->bitmap_lock);
++	if (ret)
++		return ret;
++	ret = -ENOSPC;
++
+ 	if (unlikely(total_cnt < sbi->used_clusters)) {
+ 		exfat_fs_error_ratelimit(sb,
+ 			"%s: invalid used clusters(t:%u,u:%u)\n",
+--- a/fs/exfat/super.c
++++ b/fs/exfat/super.c
+@@ -67,6 +67,13 @@ static int exfat_statfs(struct dentry *d
+ 	struct super_block *sb = dentry->d_sb;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	unsigned long long id = huge_encode_dev(sb->s_bdev->bd_dev);
++	int ret;
++
++	mutex_lock(&sbi->bitmap_lock);
++	ret = exfat_need_bitmap(sb);
++	mutex_unlock(&sbi->bitmap_lock);
++	if (ret)
++		return ret;
+ 
+ 	buf->f_type = sb->s_magic;
+ 	buf->f_bsize = sbi->cluster_size;
+@@ -639,27 +646,11 @@ static int __exfat_fill_super(struct sup
+ 		goto free_bh;
+ 	}
+ 
+-	if (!exfat_test_bitmap(sb, sbi->root_dir)) {
+-		exfat_warn(sb, "failed to test first cluster bit of root dir(%u)",
+-			   sbi->root_dir);
+-		/*
+-		 * The first cluster bit of the root directory should never
+-		 * be unset except when storage is corrupted. This bit is
+-		 * set to allow operations after mount.
+-		 */
+-		exfat_set_bitmap(sb, sbi->root_dir, false);
+-	}
+-
+-	ret = exfat_count_used_clusters(sb, &sbi->used_clusters);
+-	if (ret) {
+-		exfat_err(sb, "failed to scan clusters");
+-		goto free_alloc_bitmap;
+-	}
++	/* No file is larger. exfat_need_bitmap() counts them. */
++	sbi->used_clusters = EXFAT_DATA_CLUSTER_COUNT(sbi);
+ 
+ 	return 0;
+ 
+-free_alloc_bitmap:
+-	exfat_free_bitmap(sbi);
+ free_bh:
+ 	brelse(sbi->boot_bh);
+ 	return ret;

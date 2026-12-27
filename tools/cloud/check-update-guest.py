@@ -50,6 +50,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).parent), str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -81,7 +83,7 @@ $b --install -s /bin
 export PATH=/bin:/usr/bin
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
 mkdir -p /run /flash /storage/bird-data /mnt/f /mnt/d
-mount -t tmpfs run /run
+mount -t tmpfs run /run; mkdir /run/bird
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
 named() { [ -b /dev/mmcblk0p2 ] || { [ -b /dev/vda2 ] && for n in "" 1 2; do mv /dev/vda$n /dev/mmcblk0${n:+p$n}; done; }; }
 i=0; until named; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
@@ -121,7 +123,8 @@ mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
 mount -t exfat -o noatime /dev/mmcblk0p2 /storage/bird-data || echo "GUEST data"
 [ -e /flash/extlinux/$from.conf ] || from=extlinux
 release=$(sed -n 's/.*bird_release=\([^ ]*\).*/\1/p' /flash/extlinux/$from.conf)
-echo "quiet bird_release=$release" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
+spared=; [ $from != spare ] || spared=" bird.spare=1"  # The loader started the spare.
+echo "quiet bird_release=$release$spared" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
 echo "RUNNING $release"
 # Its small files as one, read-only and in use while the updater works (docs/BIRD_PACK.md).
 pack=/flash/bird-releases/$release/bird.sqfs
@@ -138,10 +141,11 @@ printf 'anbernic,rg34xx-sp\0' >/run/board
 word() { dd if=/run/word bs=1 skip=284 count=4 2>/dev/null | tr -d '\0'; }
 [ -z "$word" ] || printf ${word}RTB | dd of=/run/word bs=1 seek=284 conv=notrunc 2>/dev/null
 settled=0
-if [ -e /flash/extlinux/trial.conf ] && ! cmp -s /flash/extlinux/extlinux.conf /flash/extlinux/trial.conf; then
+if [ -e /flash/extlinux/trial.conf ] && { ! cmp -s /flash/extlinux/extlinux.conf /flash/extlinux/trial.conf || ! grep -qw "bird_release=$release" /flash/extlinux/extlinux.conf; }; then
 	$tool trial; settled=$?  # As settle_selectors in supervisor.sh.
 fi
 [ -z "$link" ] || tool="/bin/sh /link/run $link"
+[ "$stage" != note ] || tool="$tool note"
 /press "$keys" &
 # A new uinput device may appear after the child starts. Do not launch the
 # updater before its real input discovery can see that device.
@@ -161,7 +165,13 @@ if [ "$stage" = cut ]; then
 	/cut "${at%"${at#?}"}$w" $pid
 	echo "GUEST missed $at"; poweroff -f
 fi
-if [ "$stage" = start ]; then echo "RESULT $settled"; else $tool; echo "RESULT $?"; fi
+if [ "$stage" = start ]; then echo "RESULT $settled"
+elif [ "$stage" = wifi ]; then
+	# Updates leaves a download for the job runner, which is not here. Do its work, then open Updates again.
+	$tool; r=$?; job=/storage/.config/bird-jobs/update
+	[ $r != 0 ] || [ ! -e $job ] || { $tool fetch x && rm $job && $tool; r=$?; }
+	echo "RESULT $r"
+else $tool; echo "RESULT $?"; fi
 echo "WORD $(word)"
 if [ -f $pack ]; then
 	echo 3 >/proc/sys/vm/drop_caches  # From the card once more, as the updater left it.
@@ -203,7 +213,7 @@ int main(int argc, char **argv) {
     strcpy(s.name, "H700 Gamepad");
     if (argc < 2 || !*argv[1]) return 0;
     if (fd < 0 || ioctl(fd, UI_SET_EVBIT, EV_KEY) || ioctl(fd, UI_SET_KEYBIT, BTN_EAST) ||
-        ioctl(fd, UI_SET_KEYBIT, BTN_SOUTH) ||
+        ioctl(fd, UI_SET_KEYBIT, BTN_SOUTH) || ioctl(fd, UI_SET_KEYBIT, BTN_WEST) ||
         ioctl(fd, UI_DEV_SETUP, &s) || ioctl(fd, UI_DEV_CREATE)) { write(1, "GUEST uinput\n", 13); return 1; }
     for (int i = 0;; i++) {
         if (!stat("/dev/fb0", &st) && st.st_size == 720 * 480 * 4) {
@@ -212,7 +222,7 @@ int main(int argc, char **argv) {
         }
         if (n >= 0) {
             struct input_event e[2] = { { .type = EV_KEY, .value = i & 1 }, { .type = EV_SYN } };
-            e[0].code = argv[1][n] == 'A' ? BTN_EAST : BTN_SOUTH;
+            e[0].code = argv[1][n] == 'A' ? BTN_EAST : argv[1][n] == 'X' ? BTN_WEST : BTN_SOUTH;
             write(fd, e, sizeof(e));
         }
         usleep(100000);
@@ -850,6 +860,8 @@ def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
             assert expected(state) == before, name
         elif operation == "install":
             u.install_build(flash, data, bundles[offer], public)
+            with zipfile.ZipFile(data/(offer+handheld.SUFFIX)) as archive:  # As the handheld's updater does.
+                handheld.keep_left_out(types.SimpleNamespace(data=data), descriptions[offer], archive)
             (data/(offer+handheld.SUFFIX)).unlink()
         elif operation == "revert":
             u.revert_build(flash, data, public)
@@ -865,8 +877,8 @@ def chain_plan(work, tree, public, *, snapshot_before=None, parts=False):
             check_parts(name)
         cases.append((name, offer, keys, status, running, expected(state)))
 
-    step("skip-v2", "A", 1, "v1", offer="v3", refusal="build skipped")
-    step("install-v2", "A", 10, "v2", offer="v2", operation="install")
+    step("skip-v2", "A", 0, "v1", offer="v3", refusal="build skipped")
+    step("install-v2", "X" if parts else "A", 10, "v2", offer="v2", operation="install")
     step("switch-back-v1", "BA", 10, "v1", operation="revert")
     step("reinstall-v2", "A", 10, "v2", offer="v2", operation="install")
     step("keep-v2", "AA", 0, "v2", operation="accept")

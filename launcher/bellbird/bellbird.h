@@ -142,7 +142,7 @@ static u32 bb_length(const char *text) {
  * only its own letters know. */
 static int bb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -151,7 +151,14 @@ static void bb_plain(int x, int y, const char *text, u32 colour, int limit) {
     volatile u8 *display = fb;
     if (limit < 12) return;
     fb = (volatile u8 *)bb_back;
-    draw_text_limited(x, y - 7, text, 2, colour, (u32)limit / 12U);
+    u32 fits = (u32)limit / 12U;
+    if (string_length(text) > fits && fits >= 3U) {
+        u32 prefix = fits - 3U;
+        if (prefix && (u8)text[prefix - 1U] > menu_glyphs[0] &&
+            (u8)text[prefix - 1U] < 0x20U) prefix--;
+        draw_text_limited(x, y - 7, text, 2, colour, prefix);
+        draw_text(x + (int)prefix * 12, y - 7, "...", 2, colour);
+    } else draw_text_limited(x, y - 7, text, 2, colour, fits);
     fb = display;
 }
 
@@ -173,6 +180,7 @@ static void bb_say(int x, int y, const char *text, u32 room, u32 colour) {
         bb_plain(x, y, text, colour, (int)room * 24);
         return;
     }
+    text = look_said(text);
     u32 length = bb_length(text), cut = length > room;
     for (u32 i = 0U; i < room && *text; i++, x += 24) {
         u32 face = bb_face_of(bb_utf8(&text));
@@ -206,6 +214,7 @@ static void bb_unlit(int x, int y, int w, int h) {
 static int bb_width(const struct bb_font *font, const char *text) {
     int width = 0;
     if (bb_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += font->glyph[bb_face_of(bb_utf8(&text))].advance;
     return width;
 }
@@ -238,6 +247,7 @@ static int bb_write(const struct bb_font *font, int x, int base, const char *tex
         bb_plain(x, base - 7, text, colour, limit);
         return x + bb_width(font, text);
     }
+    text = look_said(text);
     int dot = font->glyph['.' - 32].advance;
     cut = bb_width(font, text) > limit;
     while (*text) {
@@ -489,7 +499,7 @@ static void bb_title(u64 now) {
     width = bb_say_width(name, 20U);
     bb_say((BB_W - (int)width) / 2 / 4 * 4, 24, name, 20U, BB_WHITE);
     x = 606;
-    if (bb_time.known) {
+    if (bb_time.known && bar_clock()) {
         bb_clock_text(small);
         x -= bb_width(&bb_small, small);
         (void)bb_write(&bb_small, x, 59, small, BB_PAPER, 80);
@@ -499,10 +509,22 @@ static void bb_title(u64 now) {
         length = append_number(small, 0U, (u32)battery_percent);
         small[length++] = '%';
         small[length] = 0;
-        x -= bb_width(&bb_small, small);
-        (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
-        x -= 16;
+        if (bar_battery_percent()) {
+            x -= bb_width(&bb_small, small);
+            (void)bb_write(&bb_small, x, 59, small, charging_state == 1 ? BB_GREEN : BB_GREY, 60);
+            x -= 16;
+        }
+        if (bar_battery_icon()) {
+            u32 tone = charging_state == 1 ? BB_GREEN : BB_GREY;
+            x -= 22;
+            bb_rect(x, 48, 19, 12, tone);
+            bb_rect(x + 19, 51, 3, 6, tone);
+            bb_rect(x + 2, 50, 15, 8, 0x10162aU);
+            bb_rect(x + 3, 51, battery_percent * 13 / 100, 6, tone);
+            x -= 16;
+        }
     }
+    x = draw_bar_marks(bb_rect, x + 8, 45, BB_GREY) - 8;
     u32 page = bb_lineup() ? BB_CARDS : BB_ROWS;
     if (count > page && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         /* In a lineup, which one of how many; on the board, which page. */
@@ -623,7 +645,7 @@ static void bb_add(void) {
 static void bb_choose(void) {
     const char *name = item_name(choices.item);
     if (name) bb_say(48, bb_row_middle(0U), name, 26U, BB_WHITE);
-    for (u32 i = 0U; i < CHOICES_ROWS; i++) {
+    for (u32 i = 0U; i < current_count(); i++) {
         u32 line = 2U + i * 3U, colour = bb_band(line + 1U, i == selection);
         const char *value = i ? choices_power_text() : choices_core_text();
         bb_say(48, bb_row_middle(line), menu_word[i ? WORD_POWER : WORD_EMULATOR], 26U, BB_WHITE);
@@ -804,8 +826,9 @@ static int bb_hint(int x, const char *button, const char *word) {
     x -= bb_width(&bb_small, word) + 10;
     (void)bb_write(&bb_small, x, BB_TICKER_Y + 21, word, BB_PAPER, 200);
     x -= 22;
-    bb_disc(x + 8, BB_TICKER_Y + 15, 10, BB_AMBER);
-    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, button, BB_INK, 20);
+    bb_disc(x + 8, BB_TICKER_Y + 15, 10, bird_key_fill(button, BB_AMBER));
+    (void)bb_write(&bb_small, x + 8 - bb_width(&bb_small, button) / 2, BB_TICKER_Y + 21, bird_key_mark(button), bird_key_ink(button, BB_INK), 20);
+    bird_key_over(button, x + 8, BB_TICKER_Y + 15, 20, bird_key_ink(button, BB_INK), bb_rect);
     return x - 14;
 }
 

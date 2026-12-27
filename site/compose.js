@@ -38,8 +38,9 @@ var birdCompose = (function () {
   function apps(plan, ids) {
     var lines = [].concat.apply([], ids.slice().sort().map(function (id) { return plan.apps[id].lines; }));
     if (Math.max(ids.length, lines.filter(function (line) { return line.startsWith("row"); }).length) > 64)
-      fail("Too many apps and looks for one card");
+      fail("Too many apps and themes for one card. Remove some.");
     var text = "bird-apps 1\n" + lines.concat("pad\t").join("\n"), end = "\nend\t" + (lines.length + 1) + "\n";
+    if (text.length + end.length > plan.list[1]) fail("Too many apps and themes for one card. Remove some.");
     return text.padEnd(plan.list[1] - end.length) + end;
   }
 
@@ -67,7 +68,7 @@ var birdCompose = (function () {
     });
   }
 
-  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look }: what
+  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look, home, buttons, letters }: what
   // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress) {

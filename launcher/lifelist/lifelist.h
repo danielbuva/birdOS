@@ -11,6 +11,7 @@
 
 #include "assets.generated.h"
 #include "../xmbird/zones.generated.h"
+#include "../bird-date.h"
 
 #define LW 720
 #define LH 480
@@ -35,7 +36,7 @@ static u32 ll_old[LW * LH] __attribute__((aligned(4096)));  /* the page turning 
 static u64 ll_turn_started, ll_next_ms;
 static int ll_turning, ll_turn_back, ll_shown;
 static u32 ll_shown_root = ITEM_NONE;
-static u16 ll_memory[MENU_NODE_COUNT];  /* the row last lit under a plate */
+static u16 ll_memory[MENU_NODES_ALL];  /* the row last lit under a plate */
 
 /* Further down in the launcher. */
 static void move_selection(int direction, u32 steps);
@@ -128,7 +129,7 @@ static const struct ll_font ll_note = {ll_note_glyphs, ll_note_bits, 6, 2};
  * only its own letters know. */
 static int ll_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -159,6 +160,7 @@ static const struct ll_glyph *ll_next(const struct ll_font *font, const char **t
 static int ll_width(const struct ll_font *font, const char *text) {
     int width = 0;
     if (ll_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ll_next(font, &text)->advance;
     return width;
 }
@@ -173,20 +175,24 @@ static int ll_text(const struct ll_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ll_width(font, text);
     }
+    text = look_said(text);
     cut = ll_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
         const struct ll_glyph *g = ll_next(font, &text);
         const u8 *bits = font->bits + g->at;
         if (pen + g->advance > end) break;
-        for (int row = 0; row < g->height; row++) {
-            int at = base + g->top + row;
-            if (at < 0 || at >= LH) continue;
-            for (int column = 0; column < g->width; column++) {
-                int px = pen + g->left + column;
-                u32 a = bits[row * g->width + column];
-                if (!a || px < 0 || px >= LW) continue;
-                ll_back[at * LW + px] = ll_mix(ll_back[at * LW + px], tone, a + (a >> 7));
+        int left = pen + g->left, top = base + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > LW ? LW - left : g->width;
+        int first = top < 0 ? -top : 0;
+        int last = top + g->height > LH ? LH - top : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ll_back + (top + row) * LW;
+            const u8 *in = bits + row * g->width;
+            for (int column = from; column < to; column++) {
+                u32 a = in[column];
+                if (a) out[left + column] = ll_mix(out[left + column], tone, a + (a >> 7));
             }
         }
         pen += g->advance;
@@ -211,11 +217,17 @@ static const char *ll_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ll_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -228,6 +240,27 @@ static const char *ll_case(const char *label, char *out, u32 size, int sentence)
             for (u32 j = 0U; j < n; j++) out[at + j] = kept[i][1][j];
         }
     return out;
+}
+
+/* The selected note has room for 18 cells. Keep the final three for
+ * dots, and never cut between the two bytes of an encoded wide letter.
+ * Wide-language help starts higher than Latin help: leave one more glyph
+ * and a cell of space clear of that help, without moving fitting notes. */
+static __attribute__((noinline)) const char *ll_note_case(const char *under, char *note, u32 size) {
+    enum { CELLS = 220 / (6 * 2) };
+    const char *text = ll_case(under, note, size, 1);
+    if (text == under && string_length(text) > CELLS) {
+        u32 count = CELLS - 3U - (menu_wide_glyphs ? 3U : 0U);
+        u8 last = (u8)text[count - 1U];
+        if (last > menu_glyphs[0] && last < 0x20U) count--;
+        for (u32 i = 0U; i < count; i++) note[i] = text[i];
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count] = 0;
+        return note;
+    }
+    return text;
 }
 
 /* Game and song names are kept in capitals. */
@@ -331,19 +364,48 @@ static long ll_now(void) {
     return ll_local((long)now.sec);
 }
 
-static u32 ll_date_text(long local, char *out, int with_year) {
+static const struct bird_date_locale *ll_date_text(long local, char *out, int with_year) {
     static const char months[12][4] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
     struct ll_date date = ll_date_of(local);
-    u32 n = append_number(out, 0U, date.day);
-    out[n++] = ' ';
+    const struct bird_date_locale *locale = bird_date_selected();
+    u32 n = 0U;
+    if (locale && bird_date_local(locale, out, date.year, date.month, date.day, 0U,
+                                  with_year ? BIRD_DATE_YEAR : 0U)) {
+        /* The date above the index has only 90 pixels. Keep the whole day
+         * and month, using the locale's numeric form when words won't fit. */
+        if (!locale->glyphs && ll_width(with_year ? &ll_body : &ll_note, out) >
+                               (with_year ? 196 : 90))
+            (void)bird_date_local(locale, out, date.year, date.month, date.day, 0U,
+                                  BIRD_DATE_NUMERIC | (with_year ? BIRD_DATE_YEAR : 0U));
+        return locale;
+    }
     for (const char *m = months[(date.month - 1U) % 12U]; *m;) out[n++] = *m++;
+    out[n++] = ' ';
+    n = append_number(out, n, date.day);
     if (with_year) {
+        out[n++] = ',';
         out[n++] = ' ';
         n = append_number(out, n, date.year);
     }
     out[n] = 0;
-    return n;
+    return 0;
+}
+
+/* A date has its own glyph context, never the surrounding field's. Its
+ * full value must fit; wide letters use the existing compact menu scale. */
+static __attribute__((noinline)) void ll_date_draw(const struct bird_date_locale *locale,
+    const struct ll_font *font, int x, int y, const char *text, u32 tone, int limit, int right) {
+    struct bird_date_glyph_context saved = bird_date_enter(locale);
+    if (locale->glyphs) {
+        u32 cells = (u32)string_length(text);
+        int scale = !locale->wide && cells * 12U <= (u32)limit ? 2 : 1;
+        int width = (int)(cells * 6U) * scale;
+        draw_text(right ? x - width : x, y - 7 * scale / 2, text, scale, tone);
+    } else {
+        (void)ll_text(font, right ? x - ll_width(font, text) : x, y, text, tone, limit);
+    }
+    bird_date_leave(saved);
 }
 
 /* ---- sightings ---- */
@@ -675,23 +737,24 @@ static int ll_two_lines(int cx, int y, const char *name, int limit) {
     return y + 56;
 }
 
-static int ll_field(int y, const char *what, const char *value) {
+static int ll_field(int y, const char *what, const char *value, const struct bird_date_locale *date) {
     (void)ll_text(&ll_note, 44, y, what, LL_FADED, 100);
-    (void)ll_text(&ll_body, 148, y, value, LL_INK, 196);
+    if (date) ll_date_draw(date, &ll_body, 148, y, value, LL_INK, 196, 0);
+    else (void)ll_text(&ll_body, 148, y, value, LL_INK, 196);
     for (int x = 44; x < 318; x += 4) ll_fill(x, y + 13, 2, 1, LL_FADED, 120U);
     return y + 30;
 }
 
-static void ll_when(long clock, char *out) {
+static const struct bird_date_locale *ll_when(long clock, char *out) {
     long local = ll_local(clock), today = ll_now() / 86400, day = local / 86400;
     const char *word = day == today ? "today" : day == today - 1 ? "yesterday" : 0;
     if (word) {
         u32 n = 0U;
         while (word[n]) out[n] = word[n], n++;
         out[n] = 0;
-    } else {
-        (void)ll_date_text(local, out, 1);
+        return 0;
     }
+    return ll_date_text(local, out, 1);
 }
 
 /* The life list of one system: how many of its games have been played.
@@ -749,14 +812,14 @@ static void ll_record(const struct ll_bird *bird, u32 item) {
     if (!known || view != VIEW_GAMES)
         y = ll_field(y, "Habitat",
                      ll_system(catalog_system_name(catalog_entry_system(item)), habitat,
-                               sizeof(habitat)));
+                               sizeof(habitat)), 0);
     if (seen && seen->first) {
-        ll_when((long)seen->first, text);
-        y = ll_field(y, "First seen", text);
+        const struct bird_date_locale *date = ll_when((long)seen->first, text);
+        y = ll_field(y, "First seen", text, date);
     }
     if (seen && seen->last) {
-        ll_when((long)seen->last, text);
-        y = ll_field(y, "Last seen", text);
+        const struct bird_date_locale *date = ll_when((long)seen->last, text);
+        y = ll_field(y, "Last seen", text, date);
     }
     if (seen && seen->visits) {
         u32 n = append_number(text, 0U, seen->visits);
@@ -773,9 +836,9 @@ static void ll_record(const struct ll_bird *bird, u32 item) {
             for (word = " min"; *word;) text[n++] = *word++;
         }
         text[n] = 0;
-        (void)ll_field(y, "Seen", text);
+        (void)ll_field(y, "Seen", text, 0);
     } else if (ll_is_seen(item)) {
-        (void)ll_field(y, "Seen", "lately");
+        (void)ll_field(y, "Seen", "lately", 0);
     } else {
         ll_centre(&ll_title, 180, y + 8, "Not yet sighted", LL_RUST, 300);
     }
@@ -808,11 +871,13 @@ static const char *ll_heading(u32 root, u32 level, char *out, u32 size) {
     return ll_case(menu_node_label(view_node()), out, size, 0);
 }
 
+BAR_PUT(lifelist_mark_put, ll_fill(x, y, 1, 1, colour, share))
+
 static void ll_status(void) {
-    char text[32];
+    char text[64];
     u32 n = 0U;
     int x = 692;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? LL_LEAF : LL_FADED;
         n = append_number(text, 0U, (u32)battery_percent);
         text[n++] = '%';
@@ -821,10 +886,14 @@ static void ll_status(void) {
         (void)ll_text(&ll_note, x, 20, text, tone, 60);
         x -= 14;
     }
+    x = draw_bar_smooth(lifelist_mark_put, x + 6, 11, LL_FADED, BAR_REGULAR) - 14;
     if (ll_loaded) {
-        n = ll_date_text(ll_now(), text, 0);
-        x -= ll_width(&ll_note, text);
-        (void)ll_text(&ll_note, x, 20, text, LL_FADED, 90);
+        const struct bird_date_locale *date = ll_date_text(ll_now(), text, 0);
+        if (date) ll_date_draw(date, &ll_note, x, 20, text, LL_FADED, 90, 1);
+        else {
+            x -= ll_width(&ll_note, text);
+            (void)ll_text(&ll_note, x, 20, text, LL_FADED, 90);
+        }
     }
 }
 
@@ -886,7 +955,7 @@ static void ll_rows(void) {
         if (under && pending_launch.kind == PENDING_LAUNCH_NONE) {
             /* The lit row's note, at the foot of the list. */
             char note[96];
-            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_case(under, note, sizeof(note), 1),
+            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_note_case(under, note, sizeof(note)),
                           LL_LEAF, 220);
         }
         if (value) {
@@ -914,6 +983,7 @@ static void ll_rows(void) {
     }
 }
 
+static void ll_dot(int x, int y, int w, int h, u32 tone) { ll_fill(x, y, w, h, tone, 256U); }
 static int ll_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ll_case(word, title, sizeof(title), 1);
@@ -922,7 +992,8 @@ static int ll_hint(int x, const char *button, const char *word) {
     (void)ll_text(&ll_note, x, 458, name, LL_FADED, width + 4);
     width = ll_width(&ll_body, button);
     x -= width + 5;
-    (void)ll_text(&ll_body, x, 458, button, LL_RUST, width + 4);
+    (void)ll_text(&ll_body, x, 458, bird_key_mark(button), LL_RUST, width + 4);
+    bird_key_over(button, x + width / 2, 458, 14, LL_RUST, ll_dot);
     return x - 14;
 }
 
@@ -974,7 +1045,7 @@ static void ll_add(void) {
 
 static void ll_choices(void) {
     ll_header("How it lives", "Field notes");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ll_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

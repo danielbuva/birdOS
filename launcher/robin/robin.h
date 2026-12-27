@@ -120,7 +120,7 @@ static const struct rb_font rb_small = {xmb_small_glyphs, xmb_small_bits, XMB_SM
  * only its own letters know. */
 static int rb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -142,6 +142,7 @@ static const struct xmb_glyph *rb_next_glyph(const struct rb_font *font, const c
 static int rb_width(const struct rb_font *font, const char *text) {
     int width = 0;
     if (rb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += rb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -170,6 +171,7 @@ static int rb_say(const struct rb_font *font, int x, int y, const char *text, u3
                     rb_dot(x + column, y - 13 * font->old_scale / 2 + row, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = rb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -206,12 +208,18 @@ static const char *rb_title_case(const char *name, char *out, u32 size) {
     int first = 1;
     if (rb_coded(name)) return name;
     for (const char *at = name; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return name;
-    for (; name[length] && length + 1U < size; length++) {
-        char c = name[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(name)) return name;
+    int marked = look_marked(name);
+    for (u32 at = 0U; name[at] && length + 2U < size; at++) {
+        char c = name[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '-' || c == '(';
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     /* Roman numerals stay capitals. */
@@ -483,14 +491,22 @@ static const char *rb_title(void) {
     return menu_node[node].label;
 }
 
+BAR_PUT(robin_mark_put, rb_rect(x, y, x + 1, y + 1, colour, share))
+
 static void rb_header(void) {
     char text[8], shown[64];
     int end = RB_END;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end = rb_say_end(&rb_small, end, 44, text, charging_state == 1 ? 0x9be08c : RB_QUIET) - 12;
+    }
+    if (menu_marks & (MARK_SHOWN)) {
+        u32 *was = rb_to;
+        rb_to = rb_frame;
+        end = draw_bar_smooth(robin_mark_put, end + 4, 35, RB_QUIET, BAR_REGULAR) - 8;
+        rb_to = was;
     }
     const char *title = rb_title();
     if (view == VIEW_MENU ? menu_page != 0 : view != VIEW_SEARCH)
@@ -541,7 +557,7 @@ static void rb_choices(void) {
     char shown[96];
     (void)rb_say(&rb_mid, RB_LEFT, 98, rb_title_case(item_name(choices.item), shown, sizeof(shown)),
                  RB_TEXT, RB_END - RB_LEFT);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 150 + (int)row * 84, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? RB_INK : fixed ? RB_QUIET : RB_TEXT;
@@ -556,10 +572,21 @@ static void rb_choices(void) {
 }
 
 /* What the buttons do, along the bottom of the card, and what is queued above. */
+static void rb_key_dot(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h && row < RH; row++)
+        for (int column = x; column < x + w && column < RW; column++)
+            if (row >= 0 && column >= 0) rb_dot(column, row, tone, 256U);
+}
+
 static int rb_key(int x, const char *button, const char *word) {
     char shown[32];
     if (x > RB_END - 40) return x;
-    x = rb_say(&rb_small, x, 446, button, rb_colors[rb_season].accent, 80) + 6;
+    int start = x;
+    x = rb_say(&rb_small, x, 446, bird_key_mark(button), rb_colors[rb_season].accent, 80) + 6;
+    if (!bird_key_letter(button)) { /* a shape: give it room of its own */
+        bird_key_shape(button, start + 6, 454, 14, rb_colors[rb_season].accent, rb_key_dot);
+        x = start + 18;
+    }
     return rb_say(&rb_small, x, 446, rb_title_case(word, shown, sizeof(shown)), RB_QUIET,
                   RB_END - x) + 16;
 }

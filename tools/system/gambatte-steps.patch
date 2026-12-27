@@ -1,0 +1,210 @@
+Keep the Game Boy sound changes until the sinc filter reads them.
+The cosine filter and ordinary runFor callers still get every sample.
+
+--- a/libgambatte/include/gambatte.h
++++ b/libgambatte/include/gambatte.h
+@@ -71,9 +71,10 @@
+ 	  * @param soundBuf buffer with space >= samples + 2064
+ 	  * @param soundBufSize actual size of soundBuf buffer
++	  * @param deltas Keep the first biased stereo sum and the changes after it for sinc.
+ 	  * @param samples in: number of stereo samples to produce, out: actual number of samples produced
+ 	  * @return sample number at which the video frame was produced. -1 means no frame was produced.
+ 	  */
+ 	long runFor(gambatte::video_pixel_t *videoBuf, int pitch,
+-			gambatte::uint_least32_t *soundBuf, std::size_t soundBufSize, unsigned &samples);
++			gambatte::uint_least32_t *soundBuf, std::size_t soundBufSize, unsigned &samples, bool deltas = false);
+ 	
+ 	/** Reset to initial state.
+--- a/libgambatte/src/gambatte.cpp
++++ b/libgambatte/src/gambatte.cpp
+@@ -44,10 +44,10 @@
+ 
+ long GB::runFor(gambatte::video_pixel_t *const videoBuf, const int pitch,
+-			gambatte::uint_least32_t *const soundBuf, std::size_t soundBufSize, unsigned &samples) {
++			gambatte::uint_least32_t *const soundBuf, std::size_t soundBufSize, unsigned &samples, bool deltas) {
+ 	
+ 	p_->cpu.setVideoBuffer(videoBuf, pitch);
+ 	p_->cpu.setSoundBuffer(soundBuf, soundBufSize);
+ 	const long cyclesSinceBlit = p_->cpu.runFor(samples * 2);
+-	samples = p_->cpu.fillSoundBuffer();
++	samples = p_->cpu.fillSoundBuffer(deltas);
+ 	
+ 	return cyclesSinceBlit < 0 ? cyclesSinceBlit : static_cast<long>(samples) - (cyclesSinceBlit >> 1);
+--- a/libgambatte/src/cpu.h
++++ b/libgambatte/src/cpu.h
+@@ -88,5 +88,5 @@
+ #endif
+ 	void setSoundBuffer(uint_least32_t *buf, std::size_t size) { mem_.setSoundBuffer(buf, size); }
+-	std::size_t fillSoundBuffer() { return mem_.fillSoundBuffer(cycleCounter_); }
++	std::size_t fillSoundBuffer(bool deltas) { return mem_.fillSoundBuffer(cycleCounter_, deltas); }
+ 	void saveRest(uint_least32_t *out) const { mem_.saveRest(out, cycleCounter_); }
+ 	void loadRest(uint_least32_t const *in) { mem_.loadRest(in, cycleCounter_); }
+--- a/libgambatte/src/gambatte-memory.h
++++ b/libgambatte/src/gambatte-memory.h
+@@ -122,5 +122,5 @@
+ 	void setEndtime(unsigned long cc, unsigned long inc);
+ 	void setSoundBuffer(uint_least32_t *buf, std::size_t size) { psg_.setBuffer(buf, size); }
+-	std::size_t fillSoundBuffer(unsigned long cc);
++	std::size_t fillSoundBuffer(unsigned long cc, bool deltas);
+ 
+ 	// birdOS: the sound, then when the next picture is due and whether it is blank.
+--- a/libgambatte/src/gambatte-memory.cpp
++++ b/libgambatte/src/gambatte-memory.cpp
+@@ -1187,7 +1187,7 @@
+ }
+ 
+-std::size_t Memory::fillSoundBuffer(unsigned long cc) {
++std::size_t Memory::fillSoundBuffer(unsigned long cc, bool deltas) {
+ 	psg_.generateSamples(cc, isDoubleSpeed());
+-	return psg_.fillBuffer();
++	return psg_.fillBuffer(deltas);
+ }
+ 
+--- a/libgambatte/src/sound.h
++++ b/libgambatte/src/sound.h
+@@ -47,5 +47,5 @@
+ 	void generateSamples(unsigned long cycleCounter, bool doubleSpeed);
+ 	void resetCounter(unsigned long newCc, unsigned long oldCc, bool doubleSpeed);
+-   std::size_t fillBuffer();
++   std::size_t fillBuffer(bool deltas);
+ 	void setBuffer(uint_least32_t *buf, std::size_t size) { buffer_ = buf; bufferSize_ = size; bufferPos_ = 0; }
+ 
+--- a/libgambatte/src/sound.cpp
++++ b/libgambatte/src/sound.cpp
+@@ -148,9 +148,21 @@
+    }
+ 
+-   size_t PSG::fillBuffer()
++   size_t PSG::fillBuffer(bool deltas)
+    {
+       uint_least32_t sum = rsum_;
+       uint_least32_t *b = buffer_;
+       unsigned n = bufferPos_;
++
++      if (deltas && n)
++      {
++         // Sinc needs only the changes. Keep the first sum even after a
++         // reset or a resampler switch. The next call needs the last sum.
++         b[0] += sum;
++         sum = 0;
++         for (unsigned i = 0; i < n; ++i)
++            sum += b[i];
++         rsum_ = sum;
++         return n;
++      }
+ 
+       if (unsigned n2 = n >> 3)
+--- a/libgambatte/libretro/blipper.h
++++ b/libgambatte/libretro/blipper.h
+@@ -146,4 +146,7 @@
+ void blipper_push_delta(blipper_t *blip, blipper_long_sample_t delta, unsigned clocks_step);
+ 
++void blipper_push_stereo(blipper_t *left, blipper_t *right,
++      const uint32_t *changes, unsigned samples);
++
+ /* Push raw samples. blipper will find the deltas themself and push them.
+  * stride is the number of samples between each sample to be used.
+--- a/libgambatte/libretro/blipper.c
++++ b/libgambatte/libretro/blipper.c
+@@ -402,4 +402,64 @@
+ }
+ 
++/* The two sinc filters made by the frontend each have 32 taps.
++ * All changes in the block use the same starting clock on a given side. */
++static inline void sinc_step(blipper_t *blip, int delta, unsigned clock)
++{
++   unsigned phase = blip->phase + clock;
++   unsigned out = (phase + blip->phases - 1) >> blip->phases_log2;
++   unsigned offset = (out << blip->phases_log2) - phase;
++   const blipper_sample_t *filter = blip->filter_bank + BLIPPER_TAPS * offset;
++   blipper_long_sample_t *target = blip->output_buffer + out;
++   unsigned i;
++   for (i = 0; i < BLIPPER_TAPS; ++i)
++      target[i] += delta * filter[i];
++}
++
++/* A change is a single unsigned addition across both channels. Unpack
++ * only after adding, then take each signed difference just as for PCM. */
++void blipper_push_stereo(blipper_t *left, blipper_t *right,
++      const uint32_t *changes, unsigned samples)
++{
++   uint32_t sum = 0;
++   unsigned i = 0;
++   int l = left->last_sample, r = right->last_sample;
++   while (i < samples)
++   {
++      blipper_sample_t pair[2];
++      uint32_t pcm;
++      sum += changes[i++];
++      pcm = sum ^ 0x8000;
++      memcpy(pair, &pcm, sizeof pcm);
++      if (pair[0] != l)
++         sinc_step(left, (int)pair[0] - l, i);
++      if (pair[1] != r)
++         sinc_step(right, (int)pair[1] - r, i);
++      l = pair[0];
++      r = pair[1];
++
++      /* Most clocks have no change on either side. */
++      while (samples - i >= 8)
++      {
++         uint64_t a, b, c, d;
++         memcpy(&a, changes + i, 8);
++         memcpy(&b, changes + i + 2, 8);
++         memcpy(&c, changes + i + 4, 8);
++         memcpy(&d, changes + i + 6, 8);
++         if (a | b | c | d)
++            break;
++         i += 8;
++      }
++      while (i < samples && !changes[i])
++         ++i;
++   }
++
++   left->last_sample = l;
++   right->last_sample = r;
++   left->phase += samples;
++   right->phase += samples;
++   left->output_avail = (left->phase + left->phases - 1) >> left->phases_log2;
++   right->output_avail = (right->phase + right->phases - 1) >> right->phases_log2;
++}
++
+ void blipper_push_samples(blipper_t *blip, const blipper_sample_t *data,
+       unsigned samples, unsigned stride)
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -246,11 +246,10 @@
+ }
+ 
+-static void blipper_renderaudio(const int16_t *samples, unsigned frames)
++static void blipper_renderaudio(const uint32_t *samples, unsigned frames)
+ {
+    if (!frames)
+       return;
+ 
+-   blipper_push_samples(resampler_l, samples + 0, frames, 2);
+-   blipper_push_samples(resampler_r, samples + 1, frames, 2);
++   blipper_push_stereo(resampler_l, resampler_r, samples, frames);
+ }
+ 
+@@ -2792,5 +2791,5 @@
+    unsigned samples = SOUND_SAMPLES_PER_RUN;
+ 
+-   while (gb.runFor(video_buf, VIDEO_PITCH, sound_buf.u32, SOUND_BUFF_SIZE, samples) == -1)
++   while (gb.runFor(video_buf, VIDEO_PITCH, sound_buf.u32, SOUND_BUFF_SIZE, samples, !use_cc_resampler) == -1)
+    {
+       if (use_cc_resampler)
+@@ -2798,5 +2797,5 @@
+       else
+       {
+-         blipper_renderaudio(sound_buf.i16, samples);
++         blipper_renderaudio(sound_buf.u32, samples);
+ 
+          unsigned read_avail = blipper_read_avail(resampler_l);
+@@ -2822,5 +2821,5 @@
+    else
+    {
+-      blipper_renderaudio(sound_buf.i16, samples);
++      blipper_renderaudio(sound_buf.u32, samples);
+ 
+       unsigned read_avail = blipper_read_avail(resampler_l);

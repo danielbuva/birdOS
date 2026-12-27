@@ -20,6 +20,7 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,7 +42,7 @@
     if ((v).n == (v).cap) { \
         (v).cap = (v).cap ? (v).cap * 2 : 16; \
         (v).at = realloc((v).at, (v).cap * sizeof(*(v).at)); \
-        if (!(v).at) exit(1); \
+        if (!(v).at) cannot_count(); \
     } \
     (v).at[(v).n++] = (x); \
 } while (0)
@@ -77,6 +78,25 @@ static char person[17];
 static long now_up;
 static long long now_epoch;
 
+#ifdef PLAYTIME_SCREEN
+static int reading_lock = -1;
+#endif
+
+/* A bad history must never be mistaken for an empty one. Let other readers
+ * proceed while the person at the screen reads the message. */
+static _Noreturn void cannot_count(void)
+{
+#ifdef PLAYTIME_SCREEN
+    if (reading_lock >= 0)
+        close(reading_lock);
+    kit_message("PLAYTIME", "Couldn't open it.");
+    kit_close();
+    exit(0);
+#else
+    exit(1);
+#endif
+}
+
 static const char *file_path(const char *name)
 {
     /* Only the totals and their lock are the app's own. */
@@ -88,18 +108,45 @@ static const char *file_path(const char *name)
     return path[i];
 }
 
+static FILE *read_optional(const char *path)
+{
+#ifdef PLAYTIME_SCREEN
+    FILE *f = bird_read(path);
+    if (!f && errno != ENOENT)
+        cannot_count();
+    return f;
+#else
+    return fopen(path, "r");
+#endif
+}
+
+static void finish_read(FILE *f)
+{
+#ifdef PLAYTIME_SCREEN
+    bool failed = ferror(f);
+    if (fclose(f) || failed)
+        cannot_count();
+#else
+    fclose(f);
+#endif
+}
+
 static char *slurp(const char *path, size_t *size)
 {
-    FILE *f = fopen(path, "r");
+    FILE *f = read_optional(path);
     char *text = NULL;
     size_t n = 0, cap = 0, got;
-    if (!f)
-        return NULL;
+    if (!f) {
+        if (errno == ENOENT)
+            return NULL;
+        perror(path);
+        exit(1);
+    }
     do {
         if (cap - n < 4096) {
             cap = cap * 2 + 8192;
             if (!(text = realloc(text, cap)))
-                exit(1);
+                cannot_count();
         }
         got = fread(text + n, 1, cap - n - 1, f);
         n += got;
@@ -107,7 +154,9 @@ static char *slurp(const char *path, size_t *size)
     if (ferror(f)) {
         /* A card that cannot be read must not be taken for an empty one. */
         perror(path);
-        exit(1);
+        free(text);
+        fclose(f);
+        cannot_count();
     }
     fclose(f);
     text[n] = 0;
@@ -124,12 +173,30 @@ static struct day *day_of(int date)
     return &totals.days.at[totals.days.n - 1];
 }
 
+static char *title_path(const char *path)
+{
+    char *copy = strdup(path);
+    if (!copy)
+        cannot_count();
+    return copy;
+}
+
 static struct title *title_of(const char *path)
 {
-    for (size_t i = 0; i < totals.titles.n; i++)
-        if (!strcmp(totals.titles.at[i].path, path))
-            return &totals.titles.at[i];
-    PUSH(totals.titles, ((struct title){ strdup(path), 0, 0, 0, 0 }));
+#ifdef PLAYTIME_SCREEN
+    size_t *slot = title_slot(path);
+    if (slot) {
+        if (*slot)
+            return &totals.titles.at[*slot - 1];
+        *slot = totals.titles.n + 1;
+    } else
+#endif
+    {
+        for (size_t i = 0; i < totals.titles.n; i++)
+            if (!strcmp(totals.titles.at[i].path, path))
+                return &totals.titles.at[i];
+    }
+    PUSH(totals.titles, ((struct title){ title_path(path), 0, 0, 0, 0 }));
     return &totals.titles.at[totals.titles.n - 1];
 }
 
@@ -142,7 +209,7 @@ static void add_title_day(int date, const char *path, long seconds)
             return;
         }
     }
-    PUSH(totals.title_days, ((struct title_day){ date, seconds, strdup(path) }));
+    PUSH(totals.title_days, ((struct title_day){ date, seconds, title_path(path) }));
 }
 
 static bool folded(const char *boot)
@@ -161,7 +228,8 @@ static void load_totals(void)
         return;
     if (strncmp(text, "bird-playtime 1\n", 16)) {
         fputs("bird-playtime: unknown totals file, leaving it alone\n", stderr);
-        exit(1);
+        free(text);
+        cannot_count();
     }
     for (char *line = strtok_r(text + 16, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         int date, at = 0;
@@ -181,7 +249,7 @@ static void load_totals(void)
             t->sessions = b;
             t->last = last;
         } else if (sscanf(line, "p %d %ld %n", &date, &a, &at) == 2 && at && line[at]) {
-            PUSH(totals.title_days, ((struct title_day){ date, a, strdup(line + at) }));
+            PUSH(totals.title_days, ((struct title_day){ date, a, title_path(line + at) }));
         } else if (sscanf(line, "f %lld %n", &last, &at) == 1 && at && line[at])
             title_of(line + at)->first = last;
     }
@@ -336,20 +404,29 @@ static void add_boot(const char *id, bool live)
 
 /* "<type> <boot> <uptime> <epoch>[ <address>]". Anything else is skipped, and
  * so is a last line that a power cut left without its end. */
-static char *load_journal(size_t *size)
+static char *load_journal(size_t *size, char **lines)
 {
     char *text = slurp(file_path("play-log"), size);
     if (!text)
         return NULL;
-    char *copy = malloc(*size + 1);
-    if (!copy)
-        exit(1);
-    memcpy(copy, text, *size + 1);
-    for (char *line = copy, *end; (end = strchr(line, '\n')); line = end + 1) {
+    /* Events borrow their text until the running boot has been counted. Only
+     * a trim needs the original line endings as well as the split lines. */
+    *lines = text;
+    if (!read_only && *size >= TRIM_BYTES) {
+        *lines = malloc(*size + 1);
+        if (!*lines) {
+            free(text);
+            cannot_count();
+        }
+        memcpy(*lines, text, *size + 1);
+    }
+    for (char *line = *lines, *end; (end = strchr(line, '\n')); line = end + 1) {
         struct event e = {0};
         int at = 0;
         *end = 0;
-        if (sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 ||
+        /* Builds 25 and 26 wrote a fraction for the game that a start went straight into. */
+        if ((sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 &&
+             sscanf(line, "%c %8s %ld.%*2d %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4) ||
             !strchr("geswaqu", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
             e.up < 0 || e.up > 366 * 86400L)
             continue;
@@ -374,6 +451,16 @@ static bool store(const char *name, const char *text, size_t size)
     return false;
 }
 
+/* The last boots, and any that the journal still has: forgotten, it would be
+ * counted again. */
+static bool still_needed(size_t i)
+{
+    bool needed = totals.folded.n - i <= KEEP_BOOTS;
+    for (size_t k = 0; !needed && k < events.n; k++)
+        needed = !strcmp(events.at[k].boot, totals.folded.at[i].id);
+    return needed;
+}
+
 static bool save_totals(void)
 {
     char *text = NULL;
@@ -382,9 +469,9 @@ static bool save_totals(void)
     if (!f)
         return false;
     fputs("bird-playtime 1\n", f);
-    size_t first = totals.folded.n > KEEP_BOOTS ? totals.folded.n - KEEP_BOOTS : 0;
-    for (size_t i = first; i < totals.folded.n; i++)
-        fprintf(f, "b %s\n", totals.folded.at[i].id);
+    for (size_t i = 0; i < totals.folded.n; i++)
+        if (still_needed(i))
+            fprintf(f, "b %s\n", totals.folded.at[i].id);
     for (size_t i = 0; i < totals.days.n; i++) {
         struct day *d = &totals.days.at[i];
         fprintf(f, "d %d %ld %ld\n", d->date, d->screen, d->play);
@@ -421,6 +508,31 @@ static bool add_finished(void)
     return added;
 }
 
+/* Bring over what was written to the old journal after we read it. A writer that
+ * opened it before the swap may write late, so wait until nobody has it open for
+ * writing: only then is a read lease given. Without leases, wait the whole time. */
+static void late_lines(int old, off_t from)
+{
+    char late[4096];
+    signal(SIGIO, SIG_IGN); /* a lease may ask for itself back */
+    for (int tries = 100; tries--; usleep(2000))
+        if (!fcntl(old, F_SETLEASE, F_RDLCK)) {
+            fcntl(old, F_SETLEASE, F_UNLCK);
+            break;
+        }
+    int now = open(file_path("play-log"), O_WRONLY | O_APPEND | O_CLOEXEC);
+    ssize_t n;
+    while (now >= 0 && (n = pread(old, late, sizeof(late), from)) > 0) {
+        if (write(now, late, n) != n) {
+            perror("bird-playtime: play-log");
+            break;
+        }
+        from += n;
+    }
+    if (now >= 0)
+        close(now);
+}
+
 /* Move finished boots into the totals. The totals remember which boots they
  * hold, so a power cut between the two writes cannot count one twice. */
 static void fold(const char *journal, size_t size)
@@ -439,10 +551,13 @@ static void fold(const char *journal, size_t size)
         if (sscanf(line, "%c %8s", &type, boot) == 2 && !strcmp(boot, current_boot))
             fprintf(f, "%.*s", (int)(end - line + 1), line);
     }
-    /* A line appended during these few calls is lost. Games cannot start
-     * while this program is on screen, so it is at most a battery mark. */
-    if (!fclose(f))
-        store("play-log", text, length);
+    /* After a game this runs behind the menu, and a line may come meanwhile:
+     * the next game's start, or a sleep. It went to the old file. */
+    int old = open(file_path("play-log"), O_RDONLY | O_CLOEXEC);
+    if (!fclose(f) && old >= 0 && store("play-log", text, length))
+        late_lines(old, size);
+    if (old >= 0)
+        close(old);
     free(text);
 }
 
@@ -462,10 +577,10 @@ static void read_now(void)
     }
     /* The person chosen now (Bird/state/player). No file, or 1: the first. */
     *person = 0;
-    if ((f = fopen(file_path("player"), "r"))) {
+    if ((f = read_optional(file_path("player")))) {
         if (fscanf(f, "%16[a-z0-9]", person) != 1 || !strcmp(person, "1"))
             *person = 0;
-        fclose(f);
+        finish_read(f);
     }
     struct timespec up = {0};
     clock_gettime(CLOCK_BOOTTIME, &up);
@@ -476,31 +591,52 @@ static void read_now(void)
 /* Count again from the files, for a program that stays on for a while. */
 static void forget_all(void)
 {
+    for (size_t i = 0; i < totals.titles.n; i++)
+        free(totals.titles.at[i].path);
+    for (size_t i = 0; i < totals.title_days.n; i++)
+        free(totals.title_days.at[i].path);
     totals.days.n = totals.titles.n = totals.title_days.n = totals.folded.n = 0;
-    events.n = 0;
 }
 
-static void collect(void)
+static bool collect(void)
 {
     size_t size = 0;
     forget_all();
     /* Two readers at once would fold the same boot twice. */
     int lock = open(file_path("playtime.lock"), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+#ifdef PLAYTIME_SCREEN
+    if (!kit_lock(lock, "PLAYTIME")) {
+        if (lock >= 0)
+            close(lock);
+        return false;
+    }
+    reading_lock = lock;
+#else
     if (lock < 0 || flock(lock, LOCK_EX)) {
         perror("bird-playtime: lock");
         exit(1);
     }
+#endif
     load_totals();
-    char *journal = load_journal(&size);
+    char *lines = NULL, *journal = load_journal(&size, &lines);
     if (journal && read_only)
         add_finished();
     else if (journal)
         fold(journal, size);
     close(lock);
+#ifdef PLAYTIME_SCREEN
+    reading_lock = -1;
+#endif
     /* The running boot is added in memory only. */
     if (*current_boot)
         add_boot(current_boot, true);
+    free(events.at);
+    events.at = NULL;
+    events.n = events.cap = 0;
+    if (lines != journal)
+        free(lines);
     free(journal);
+    return true;
 }
 
 /* code: up to four buttons of the app kit, none when 0. sleep: at the limit
@@ -518,7 +654,7 @@ static struct limits limits(void)
 {
     struct limits l = { 0, -1, 7 * 60, 0, "" };
     char line[64];
-    FILE *f = fopen(file_path("play-limit"), "r");
+    FILE *f = read_optional(file_path("play-limit"));
     if (!f)
         return l;
     while (fgets(line, sizeof(line), f)) {
@@ -533,7 +669,7 @@ static struct limits limits(void)
         else if (!strncmp(line, "code=", 5))
             snprintf(l.code, sizeof(l.code), "%.*s", (int)strcspn(line + 5, "\n"), line + 5);
     }
-    fclose(f);
+    finish_read(f);
     return l;
 }
 
@@ -547,13 +683,13 @@ static struct extra extra(void)
     int date = 0;
     long seconds = 0;
     long long until = 0;
-    FILE *f = fopen(file_path("play-extra"), "r");
+    FILE *f = read_optional(file_path("play-extra"));
     if (!f)
         return x;
     if (fscanf(f, "%d %ld %lld", &date, &seconds, &until) == 3 &&
         date == (now_epoch >= PLAUSIBLE ? date_of(now_epoch, NULL) : 0))
         x = (struct extra){ seconds, until };
-    fclose(f);
+    finish_read(f);
     return x;
 }
 

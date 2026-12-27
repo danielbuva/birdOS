@@ -60,6 +60,10 @@ what each is worth. Only the fastest step of a voltage is worth using:
 | Speed | 0.71 | 0.78 | 0.85 | 1 |
 | Cost of a cycle | 0.67 | 0.75 | 0.86 | 1 |
 
+The study was made with these. Since then bin 5 has the maker's voltages
+([Gaming stack](GAMING_STACK.md#hardware-facts-that-shape-policy)): 0.95, 1.00, 1.05 and 1.15 V. The shares of a
+cycle hardly move: 0.68, 0.76, 0.83 and 1.
+
 480 and 720 MHz share 0.90 V with 1008, and 1320 shares 1.10 V with 1416: slower
 for nothing. Bins 0, 2 and 3 end their lowest voltage at 936 MHz, bin 1 at 792,
 bin 4 at 600. 1512 MHz is the turbo setting's and off.
@@ -183,7 +187,7 @@ likely values give 78 mW, which is 3.0 mV (1.6 to 5.0) and 1.9 °C (1.6 to 2.2).
 The temperature being at the low edge says the idle saving is more likely
 smaller than guessed, which is against "rest".
 
-The model has no per-frame trace: those files are on the Mac only. It works from
+The model has no per-frame trace: those files are not in the repository. It works from
 the sums that the documents record.
 
 ## The smallest experiment

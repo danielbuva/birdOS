@@ -170,7 +170,7 @@ for BAD_NAMESPACE in reversed extra truncated; do
 	run_prefix
 	[ "$STATUS" -eq 1 ]
 	grep -Fq 'error|bird-namespace|' "$EVENTS"
-	! grep -Fq 'mount|--move /birddata /run/bird-data' "$EVENTS"
+	! grep -Fq 'mount|--move /birddata /run/bird-data' "$EVENTS" || false
 done
 printf 'revision\tbird-canonical-namespace-v1\nstate\tcommitted\n' >"$TEST_NAMESPACE"
 
@@ -379,7 +379,7 @@ sed \
 	-e 's#/flash#$WATCHDOG_FLASH#g' \
 	-e 's#/sys/class/leds/red:status/brightness#$WATCHDOG_LED#g' \
 	"$ROOT/kernel/rocknix/stock-root/bird-early.sh" >"$WATCHDOG_SCRIPT"
-! grep -q '/proc/sysrq-trigger' "$WATCHDOG_SCRIPT"
+! grep -q '/proc/sysrq-trigger' "$WATCHDOG_SCRIPT" || false
 { printf '#!/bin/sh\n'
 	printf 'watchdog_notice() { printf "notice\\n" >>"$WATCHDOG_EVENTS"; }\n'
 	sed 1d "$WATCHDOG_SCRIPT"; } >"$WATCHDOG_SCRIPT.new"
@@ -476,7 +476,7 @@ sed 's#^WATCHDOG_SECONDS=.*#WATCHDOG_SECONDS=100000#' "$WATCHDOG_SCRIPT" >"$WATC
 : >"$WATCHDOG_EVENTS"
 "$WATCHDOG_SCRIPT.long" watchdog
 grep -Fqx 'poweroff:-n -f' "$WATCHDOG_EVENTS"
-! grep -Fqx "mount:-o remount,ro $WATCHDOG_DATA" "$WATCHDOG_EVENTS"
+! grep -Fqx "mount:-o remount,ro $WATCHDOG_DATA" "$WATCHDOG_EVENTS" || false
 grep -Fqx 'status=fatal reason=boot-step-failed' "$WATCHDOG_RUN/boot-watchdog-unknown.log"
 
 printf '%s\n' 'stock-root mount-storage topology tests: PASS'

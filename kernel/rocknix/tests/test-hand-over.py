@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 
@@ -21,6 +22,7 @@ int main(int argc, char **argv)
     (void)argc;
     if (!strcmp(argv[1], "link")) return !link_modules(argv[2]);
     if (!strcmp(argv[1], "menu")) return !menu_alive();
+    if (!strcmp(argv[1], "done")) return !menu_done();
     if (!strcmp(argv[1], "over")) return hand_over(argv[2]);
     if (!strcmp(argv[1], "delete")) { delete_all(folder(HERE, argv[2], 0, 0)); return 0; }
     if (!strcmp(argv[1], "device")) return !(device(argv[2], FOLDER) && !device(argv[2], FILE));
@@ -73,11 +75,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bird-hand-over-") as t:
         tmp = Path(t).resolve()
         (tmp/"driver.c").write_text(DRIVER % SOURCE)
-        pid_file = tmp/"pid"
+        pid_file, action = tmp/"pid", tmp/"action"
 
         def build(name, kernel):
             subprocess.run(["clang", "-Wall", "-Wextra", "-Werror", "-O1", "-fsanitize=address,undefined",
-                            f'-DPID_FILE="{pid_file}"', f'-DKERNEL="{kernel}"', "-o", tmp/name, tmp/"driver.c"], check=True)
+                            f'-DPID_FILE="{pid_file}"', f'-DACTION_FILE="{action}"', f'-DKERNEL="{kernel}"', "-o", tmp/name, tmp/"driver.c"], check=True)
             return lambda *a, **k: subprocess.run([tmp/name, *map(str, a)], **k).returncode
         ours, other = build("with-ours", os.uname().release), build("with-other", os.uname().release[:-1])
         cases = {n[5:]: f for n, f in globals().items() if n.startswith("case_")}
@@ -99,7 +101,7 @@ def main():
 
         me = os.getpid()
         gone = subprocess.Popen(["true"])
-        gone.wait()
+        process_wait(gone, "already-ended fixture exit")
         for text, alive in ((f"{me}\n", True), (f"{me}", False), (f"{me}\n1\n", False), (f"0{me}\n", False), ("0\n", False),
                             ("", False), ("\n", False), (f"-{me}\n", False), (f"{me} \n", False), ("9"*30 + "\n", False),
                             (f"{gone.pid}\n", False)):
@@ -108,7 +110,14 @@ def main():
         pid_file.unlink()
         assert ours("menu") == 1
         assert ours("over", tmp/"empty") == 2
-        print("ok   a menu that is alive, and every other record left to bird-early.sh")
+        assert ours("done") == 1
+        action.mkdir()
+        assert ours("done") == 1
+        action.rmdir()
+        action.write_text("10\n")
+        assert ours("done") == 0
+        action.unlink()
+        print("ok   a menu that is alive or left its action, and every other record left to bird-early.sh")
 
         old = tmp/"old"
         for n in range(400):
@@ -135,13 +144,17 @@ s=0; "$T/with-ours" over "$R" || s=$?
 echo "status $s"
 [ "$(readlink "$R/run/kernel-overlays")" = %s ] && [ -e "$R/proc/self/mountinfo" ] && [ -c "$R/dev/null" ] && echo moved
 ''' % BASE
-        answer = subprocess.run(["unshare", "-m", "sh", "-c", script], env=dict(os.environ, T=str(tmp), ASAN_OPTIONS="detect_leaks=0"), text=True, capture_output=True) \
-            if shutil.which("unshare") and not os.geteuid() else None
-        if answer is None or "unshare failed" in answer.stderr:
-            print("skip - no mount namespace here for the moves")
-        else:
-            assert "status 0\nmoved" in answer.stdout, (answer.stdout, answer.stderr)
-            print("ok   another mount stays whole, /dev, /proc, /sys and /run move")
+        for menu in ("runs", "has asked for a game and ended", "ended without a word"):
+            if menu != "runs":
+                pid_file.write_text(f"{gone.pid}\n")
+                action.write_text("10\n") if "game" in menu else action.unlink()
+            answer = subprocess.run(["unshare", "-m", "sh", "-c", script], env=dict(os.environ, T=str(tmp), ASAN_OPTIONS="detect_leaks=0"), text=True, capture_output=True) \
+                if shutil.which("unshare") and not os.geteuid() else None
+            if answer is None or "unshare failed" in answer.stderr:
+                print("skip - no mount namespace here for the moves")
+                break
+            assert ("status 2" if "word" in menu else "status 0\nmoved") in answer.stdout, (menu, answer.stdout, answer.stderr)
+            print(f"ok   the menu {menu}: " + ("/init does it" if "word" in menu else "/dev, /proc, /sys and /run move, another mount stays whole"))
     return 0
 
 

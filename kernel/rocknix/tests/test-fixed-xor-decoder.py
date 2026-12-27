@@ -74,7 +74,7 @@ def main():
         else:
             raise AssertionError("missing or ambiguous archive accepted")
     if not all(path.is_file() for path in (SOURCE, FRAME, KERNEL)):
-        print("Fixed-XOR actual U-Boot decoder: SKIP (exact artifacts unavailable)")
+        print("skip - the actual U-Boot decoder: exact artifacts unavailable")
         return
     for path, digest in ((SOURCE, SOURCE_SHA), (FRAME, FRAME_SHA), (KERNEL, KERNEL_SHA)):
         exact(path, digest)

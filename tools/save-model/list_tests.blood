@@ -2,7 +2,9 @@
 namespace saves
 
 test "list" { run_list("list", .{}, true) }
+test "list, the mark later" { run_list("list, the mark later", .{ late: true }, true) }
 // One safeguard less each.
 test "list, never read" { run_list("list, never read", .{ asks: false }, false) }
-test "list, marked late" { run_list("list, marked late", .{ marks: false }, false) }
+test "list, never marked" { run_list("list, never marked", .{ marks: false }, false) }
 test "list, unmarked before the last commit" { run_list("list, unmarked before the last commit", .{ last: false }, false) }
+test "list, a change does not wait for the mark" { run_list("list, a change does not wait for the mark", .{ late: true, first: false }, false) }

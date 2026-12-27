@@ -113,9 +113,9 @@ static inline void art_draw(art_u32 *to, art_u32 stride, const void *blocks, art
         for (art_u32 x = 0; x < width; x += 4, b += 8) {
             art_u32 c0 = b[0] | (art_u32)b[1] << 8, c1 = b[2] | (art_u32)b[3] << 8;
             art_u32 bits = b[4] | (art_u32)b[5] << 8 | (art_u32)b[6] << 16 | (art_u32)b[7] << 24;
-            art_u32 r0 = (c0 >> 11) * 527U + 23U >> 6, r1 = (c1 >> 11) * 527U + 23U >> 6;
-            art_u32 g0 = (c0 >> 5 & 63U) * 259U + 33U >> 6, g1 = (c1 >> 5 & 63U) * 259U + 33U >> 6;
-            art_u32 b0 = (c0 & 31U) * 527U + 23U >> 6, b1 = (c1 & 31U) * 527U + 23U >> 6;
+            art_u32 r0 = ((c0 >> 11) * 527U + 23U) >> 6, r1 = ((c1 >> 11) * 527U + 23U) >> 6;
+            art_u32 g0 = ((c0 >> 5 & 63U) * 259U + 33U) >> 6, g1 = ((c1 >> 5 & 63U) * 259U + 33U) >> 6;
+            art_u32 b0 = ((c0 & 31U) * 527U + 23U) >> 6, b1 = ((c1 & 31U) * 527U + 23U) >> 6;
             art_u32 color[4];
             color[0] = r0 << 16 | g0 << 8 | b0;
             color[1] = r1 << 16 | g1 << 8 | b1;

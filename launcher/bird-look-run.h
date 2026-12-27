@@ -5,6 +5,52 @@
 /* A look's picture at Shutdown (bird-goodbye.h): what it shows before the
  * buttons work, in its own colours and shapes, and one word in its own
  * lettering. In that program a name the look writes is the word too. */
+/* Whether a text with small letters in it is one of the menu's translated words
+ * with a mark, not a name that came with its own small letters: a translated
+ * word is mostly capitals. */
+static inline int look_marked(const char *text) {
+    int capitals = 0, small = 0, yes = 0;
+    if (!language || language == LANGUAGE_UNKNOWN) return 0;
+    for (; *text; text++) {
+        capitals += *text >= 'A' && *text <= 'Z';
+        small += *text >= 'a' && *text <= 'z';
+        yes |= text[0] == 'S' && (text[1] == 'g' || text[1] == 'o');
+    }
+    /* "SÍ" and "SÌ" are one capital and one code, as "No" already cased is */
+    return capitals > small || (yes && capitals == 1 && small == 1);
+}
+
+/* Whether a byte says this text is in the menu's own letters: every one of the
+ * menu's words has a byte from 1 to 31, a narrow letter or the first of two.
+ * Higher bytes alone are a look's own UTF-8, an arrow or a middle dot. */
+static inline int look_menu_byte(char c) { return menu_glyphs && (u8)(c - 1) < 31U; }
+
+/* A translation writes its accented capitals as a to y (ACCENTED in
+ * generate-launcher-menu.py). Writes the letter a look shows for one, as UTF-8:
+ * a capital at the start of a word, else small. 0: c is not one. */
+static inline int look_accented(char c, int first, char *out) {
+    static const u8 accented[] = {0xc1, 0xc0, 0xc2, 0xc3, 0xc9, 0xca, 0xcd, 0xd3, 0xd4, 0xd5, 0xda,
+                                  0xd1, 0xc7, 0xc8, 0xcc, 0xd2, 0xd9, 0xc4, 0xd6, 0xdc, 0xcb, 0xce,
+                                  0xcf, 0xdb};
+    if (c < 'a' || c - 'a' >= (int)sizeof(accented)) return 0;
+    out[0] = (char)0xc3;
+    out[1] = (char)((accented[c - 'a'] + (first ? 0 : 0x20)) - 0x40);
+    return 1;
+}
+
+/* A label a look draws as it comes, in capitals: with its marked letters as
+ * UTF-8, for lettering that has them. */
+static inline const char *look_said(const char *text) {
+    static char said[192];
+    u32 n = 0U;
+    if (!look_marked(text)) return text;
+    for (u32 at = 0U; text[at] && n + 2U < sizeof(said); at++)
+        if (look_accented(text[at], 1, said + n)) n += 2U;
+        else said[n++] = text[at];
+    said[n] = 0;
+    return said;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_SAYS(name) ((name)[1] >= 'a' ? goodbye_title() : goodbye_word)
 /* A corner too small for the word stays empty, and the word goes in the middle. */
@@ -13,9 +59,14 @@
 static __attribute__((unused)) const char *goodbye_title(void) {
     static char title[48];
     u32 i = 0U;
-    for (; goodbye_word[i] && i < sizeof(title) - 1U; i++) {
-        char c = goodbye_word[i];
+    for (u32 at = 0U; goodbye_word[at] && i < sizeof(title) - 2U; at++) {
+        char c = goodbye_word[at];
+        if (look_accented(c, !i, title + i)) {
+            i += 2U;
+            continue;
+        }
         title[i] = i && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        i++;
     }
     title[i] = 0;
     return title;

@@ -67,6 +67,9 @@ birdOS does not come with any games.
    | PSP | `PSP` |
    | Dreamcast | `DREAMCAST` |
 
+   If you already have folders with other names, such as `megadrive` or `psx`
+   from ES-DE, copy them into ROMS as they are. Their names stay.
+
    BIOS files, if a game system needs them, go in `ROMS/bios`.
 
    **Nintendo DS games need DraStic, which is not included.** If you have your own
@@ -100,7 +103,7 @@ An update keeps your games, saves, settings and the parts you chose.
 2. On the console, choose **Quit**, then **Shutdown**. Put the card in your computer.
 3. Copy the file to the top of **BIRD-DATA**, next to the ROMS folder, not inside
    it. Eject the card.
-4. On the console, choose **Manage**, **Software**, **Updates**. It shows the new
+4. On the console, choose **Settings**, **System**, **Software update**. It shows the new
    version. Press **A** to install it. This takes a few minutes and needs a
    battery of 30% or more. The console restarts by itself.
 5. Try your games. Then open **Updates** again. **A** keeps the new version and

@@ -12,6 +12,10 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 
+if sys.platform != "linux":
+    print("SKIP: the parts helper needs Linux mount headers and libsystemd")
+    sys.exit(77)
+
 with tempfile.TemporaryDirectory() as temporary:
     tmp = Path(temporary)
     run, data, system = tmp/"run", tmp/"data", tmp/"system"

@@ -18,14 +18,23 @@ Inside a folder, Left and B go back and the folder stands at the left as small i
 setting Left and Right change the value. Y, X, Start, Menu, L1, R1, L2 and R2 do what they do
 in the plain menu. The categories are the person's [Home tiles](../../docs/MENU.md#tiles).
 
+The columns stand in the PS3's order (its manual and
+[Wikipedia](https://en.wikipedia.org/wiki/XrossMediaBar): Users, Settings, Photo, Music, Video, TV,
+Game, Network, then online ones): Quit, Settings, Read, Listen, Watch, Create, Play, then
+Favorites, Collections, Recent and Tools. Quit holds what the PS3 keeps under Users, Read is its
+Photo and Tools its Network. A system or game on Home stands beside Play, as does the column of
+games or consoles of the [Home style](../../docs/MENU.md#home-style). Once the person moves
+something on Home, the columns follow their order instead. Taking a tile off or adding one is not
+moving.
+
 ## What it shows
 
-One colour for each month, darker at night, the date and the Clock app's time and zone, the
+One color for each month, darker at night, the date and the Clock app's time and zone, the
 battery, the setting's value at the right, a game's picture at the lower right. Search, "Add
 to" and a game's emulator and power have their own screens in the same look.
 
 **Not there yet:** game clips,
-pictures in rows or behind, the colours of the in-game menu (a `look` file), accented letters in
+pictures in rows or behind, the colors of the in-game menu (a `look` file), accented letters in
 Spanish and Portuguese (those words use the plain menu's letters).
 
 ## Cost
@@ -62,7 +71,7 @@ BIRDJUMP_KO=... python3 -B tools/look/trial.py BOOT PAYLOAD OUT xmbird      # wi
 sh apps/xmbird/build.sh build/xmbird
 python3 -B tools/apps/app.py pack build/xmbird APPS_KEY xmbird-1.birdapp BUILD_KEY
 # copy the package to the unit, then on it:
-bird-store add PATH/xmbird-1.birdapp                                        # then Manage > Appearance > Themes
+bird-store add PATH/xmbird-1.birdapp                                        # then Settings > Appearance > Themes
 ```
 
 Battery: the wave draws for a minute after the last press. Its cost needs an unplugged run by hand.
@@ -76,7 +85,7 @@ periodic wake-ups while idle: `check.py` sees the wave as such until the minute 
 
 This is the owner's decision (2026-12-24) and not legal advice. What remains:
 
-* **Look and layout.** The arrangement is recognisably Sony's menu.
+* **Look and layout.** The arrangement is recognizably Sony's menu.
 * **Patents.** [US7681128](https://patents.google.com/patent/US7681128) is listed as expired.
   [US9678625](https://patents.google.com/patent/US9678625), folder icons that preview their
   contents, is listed as active: xmbird has no such effect and should not get one. The rest of

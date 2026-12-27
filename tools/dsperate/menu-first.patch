@@ -1,0 +1,78 @@
+diff --git a/src/frontend/sdl/input.cpp b/src/frontend/sdl/input.cpp
+index 970c8239..15235ab3 100644
+--- a/src/frontend/sdl/input.cpp
++++ b/src/frontend/sdl/input.cpp
+@@ -600,6 +600,9 @@ bool Input::key_down(SDL_Keycode k, bool down) {
+     return true;
+   }
+   if (down && key_mod_down_) key_mod_used_ = true;
++  if (!down)   // as in pad_down()
++    for (int i = 0; i < static_cast<int>(B::BTN_COUNT); ++i)
++      if (key_map_[i].kind == Bind::Key && key_map_[i].code == k) set(static_cast<B>(i), false);
+   for (int i = 0; i < static_cast<int>(Action::Count) * HOT_SLOTS; ++i) {
+     const Bind& b = key_hot_[i / HOT_SLOTS][i % HOT_SLOTS];
+     if (b.kind != Bind::Key || b.code != k || (b.mod && !key_mod_down_)) continue;
+@@ -659,6 +662,9 @@ bool Input::pad_down(const Bind& b, bool down) {
+   if (down && pad_mod_down_ && !(b.kind == pad_mod_.kind && b.code == pad_mod_.code)) pad_mod_used_ = true;
+   auto same = [&](const Bind& x) { return x.kind == b.kind && x.code == b.code && (x.kind != Bind::PadAxis || x.neg == b.neg); };
+   if (b.kind == Bind::PadButton) { if (down) held_ |= 1u << b.code; else held_ &= ~(1u << b.code); }
++  // A button the game has is let go in the game, also under the modifier, where its release would be the hotkey's.
++  if (!down)
++    for (int i = 0; i < static_cast<int>(B::BTN_COUNT); ++i) if (same(pad_map_[i])) set(static_cast<B>(i), false);
+   // With the Guitar Grip in, a fret beats the pen's tap and hold on the same
+   // control (an L2 stylus hold would otherwise eat the red fret); under the
+   // modifier a press is left for the hotkeys. A release always lets go.
+diff --git a/tests/input_test.cpp b/tests/input_test.cpp
+index 5c55b73f..a889be6c 100644
+--- a/tests/input_test.cpp
++++ b/tests/input_test.cpp
+@@ -283,6 +283,41 @@ void test_menu_faces_ignore_bindings() {
+   CHECK(in.take_menu_faces() == 0);
+ }
+ 
++// The modifier comes first. What is held before it belongs to the game: no
++// hotkey fires, and the game is told when it is let go.
++void test_a_button_held_before_the_modifier_stays_the_games() {
++  Rig r; Input& in = r.set("padhotkeys.fast_forward", "none").set("padhotkeys.fast_forward_toggle", "mod++righttrigger").go();
++  const struct { SDL_GameControllerButton pad; B ds; Action hot; } shoulder[] = {
++      {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, B::BTN_L, Action::LoadState}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, B::BTN_R, Action::SaveState}};
++  for (const auto& s : shoulder) {
++    const u32 bit = 1u << s.ds;
++    T::pad(in, s.pad, true);
++    CHECK(in.menu_held() & bit);
++    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, true);
++    T::axis(in, SDL_CONTROLLER_AXIS_LEFTX, 30000); T::axis(in, SDL_CONTROLLER_AXIS_LEFTX, 0);
++    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
++    CHECK(in.menu_held() & bit);
++    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, true);
++    T::pad(in, s.pad, false);                       // let go under the modifier
++    CHECK(!(in.menu_held() & bit));
++    CHECK(in.take_actions().empty());
++    T::pad(in, s.pad, true);                        // and pressed again: now it is the hotkey
++    CHECK(!(in.menu_held() & bit));
++    T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
++    T::pad(in, s.pad, false);
++    const auto a = in.take_actions();
++    CHECK(a.size() == 1 && a[0] == s.hot);
++  }
++  T::axis(in, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
++  T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, true);
++  T::axis(in, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 0);
++  CHECK(in.take_actions().empty());
++  T::axis(in, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767); T::axis(in, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 0);
++  T::pad(in, SDL_CONTROLLER_BUTTON_GUIDE, false);
++  const auto a = in.take_actions();
++  CHECK(a.size() == 1 && a[0] == Action::FastForwardToggle);
++}
++
+ // "mod" alone: the modifier released with nothing else pressed while it was
+ // held fires that hotkey; any other press in between makes it a chord run.
+ void test_modifier_alone_is_a_hotkey() {
+@@ -812,6 +847,7 @@ int main() {
+   ds::sdl::test_reachable_counts_every_way_in();
+   ds::sdl::test_hotkey_cannot_hide_a_from_the_menu();
+   ds::sdl::test_menu_faces_ignore_bindings();
++  ds::sdl::test_a_button_held_before_the_modifier_stays_the_games();
+   ds::sdl::test_modifier_alone_is_a_hotkey();
+   ds::sdl::test_dual_screens_parse();
+   ds::sdl::test_face_positions();

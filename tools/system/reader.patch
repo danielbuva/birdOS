@@ -568,12 +568,14 @@
  
 --- a/base/thirdparty/mupdf/CMakeLists.txt
 +++ b/base/thirdparty/mupdf/CMakeLists.txt
-@@ -21,6 +21,8 @@
+@@ -21,6 +21,10 @@
      visibility.patch
      # Expand list of supported CSS color names.
      css_color_names.patch
 +    # A wide image in a PDF overran its row buffer (CVE-2026-3308).
 +    bird-image-bounds.patch
++    # A page name that is not UTF-8 closed the reader or kept a comic shut.
++    bird-comic-names.patch
  )
  
  list(APPEND PATCH_CMD COMMAND rm -rf
@@ -629,9 +631,103 @@
 + 			stride = (w * n * bpc + 7) / 8;
 + 			image = fz_new_image_from_compressed_buffer(ctx, w, h, bpc, colorspace, 96, 96, interpolate, imagemask, decode, use_colorkey ? colorkey : NULL, NULL, mask);
 + 			pdf_load_compressed_inline_image(ctx, doc, dict, stride * h, cstm, indexed, (fz_compressed_image *)image);
+--- /dev/null
++++ b/base/thirdparty/mupdf/bird-comic-names.patch
+@@ -0,0 +1,81 @@
++--- a/source/fitz/unlibarchive.c
+++++ b/source/fitz/unlibarchive.c
++@@ -219,6 +219,29 @@
++ 	arch->archive = NULL;
++ }
++ 
+++/* ARCHIVE_WARN means the entry is there, only something about it isn't clean. */
+++static int
+++unusable(int r)
+++{
+++	return r != ARCHIVE_OK && r != ARCHIVE_WARN;
+++}
+++
+++/* An old RAR keeps names in the letters of the computer that made it. Such a name isn't UTF-8,
+++ * but it is still a page: each byte outside ASCII becomes the letter of that number. */
+++static char *
+++name_from_bytes(fz_context *ctx, const char *bytes)
+++{
+++	const unsigned char *s = (const unsigned char *)(bytes ? bytes : "");
+++	char *name = fz_malloc(ctx, 2 * strlen((const char *)s) + 1);
+++	char *d = name;
+++
+++	while (*s)
+++		d += fz_runetochar(d, *s++);
+++	*d = 0;
+++
+++	return name;
+++}
+++
++ int
++ fz_is_libarchive_archive(fz_context *ctx, fz_stream *file)
++ {
++@@ -253,7 +276,7 @@
++ 
++ 	/* Do NOT return true if we get ARCHIVE_EOF. We will fail to recognise empty
++ 	 * archives, but the alternative is false positives. */
++-	return ret == ARCHIVE_OK;
+++	return !unusable(ret);
++ }
++ 
++ static int
++@@ -315,15 +338,15 @@
++ 		while (arch->current_entry_idx < idx)
++ 		{
++ 			int r = archive_read_next_header(arch->archive, &entry);
++-			if (r == ARCHIVE_OK)
+++			if (!unusable(r))
++ 				r = archive_read_data_skip(arch->archive);
++-			if (r != ARCHIVE_OK)
+++			if (unusable(r))
++ 				fz_throw(ctx, FZ_ERROR_LIBRARY, "Failed to skip over archive entry");
++ 			arch->current_entry_idx++;
++ 		}
++ 
++ 		/* This is the one we want. */
++-		if (archive_read_next_header(arch->archive, &entry) != ARCHIVE_OK)
+++		if (unusable(archive_read_next_header(arch->archive, &entry)))
++ 			fz_throw(ctx, FZ_ERROR_LIBRARY, "Failed to read archive entry header");
++ 
++ 		arch->current_entry_idx++;
++@@ -403,17 +426,14 @@
++ 			if (r == ARCHIVE_EOF)
++ 				break;
++ 
++-			if (r != ARCHIVE_OK)
+++			if (unusable(r))
++ 				fz_throw(ctx, FZ_ERROR_LIBRARY, "Corrupt archive");
++ 
++ 			free_path = NULL;
++ 			path = archive_entry_pathname_utf8(entry);
+++			/* Never leave one out: the entries are counted when one is read. */
++ 			if (!path)
++-			{
++-				path = free_path = fz_utf8_from_wchar(ctx, archive_entry_pathname_w(entry));
++-			}
++-			if (!path)
++-				continue;
+++				path = free_path = name_from_bytes(ctx, archive_entry_pathname(entry));
++ 
++ 			if (arch->entries_len == arch->entries_max)
++ 			{
 --- a/base/thirdparty/libarchive/CMakeLists.txt
 +++ b/base/thirdparty/libarchive/CMakeLists.txt
-@@ -44,8 +44,8 @@
+@@ -3,6 +3,9 @@
+     list(APPEND PATCH_CMD COMMAND mv contrib/android/include/android_lf.h libarchive/)
+ endif()
+ 
++# Names inside an archive are UTF-8 here, whatever the locale. Without one, a RAR with an accent in a name lost it.
++list(APPEND PATCH_FILES bird-names.patch)
++
+ list(APPEND CMAKE_ARGS
+     -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}
+     -DBUILD_SHARED_LIBS=$<NOT:$<BOOL:${MONOLIBTIC}>>
+@@ -44,8 +47,8 @@
  endif()
  
  external_project(
@@ -642,3 +738,18 @@
      CMAKE_ARGS ${CMAKE_ARGS}
      PATCH_FILES ${PATCH_FILES}
      PATCH_COMMAND ${PATCH_CMD}
+--- /dev/null
++++ b/base/thirdparty/libarchive/bird-names.patch
+@@ -0,0 +1,12 @@
++--- a/libarchive/archive_string.c
+++++ b/libarchive/archive_string.c
++@@ -457,7 +457,8 @@
++ 	/* locale_charset() is broken on Mac OS */
++ 	return locale_charset();
++ #elif HAVE_NL_LANGINFO
++-	return nl_langinfo(CODESET);
+++	/* The reader never sets a locale, and every name it reads or writes is UTF-8. */
+++	return "UTF-8";
++ #elif defined(__BIONIC__)
++ 	return "UTF-8";
++ #else

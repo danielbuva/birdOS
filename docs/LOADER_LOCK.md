@@ -1,6 +1,8 @@
 # The last loader: every idea, in or out
 
-Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
+Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked.
+**Order, decided 2026-12-26: the final candidate ships in the [alpha](ALPHA.md#the-loader-in-the-alpha) and is locked after it,** so testers try cards and handhelds we don't have.
+If the alpha finds a fault, there is a new candidate, and testers write their card again.
 This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
 [every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit and will not be locked as it is** (2026-12-26): a second review found faults in how failed starts end, listed under [the agreement](#the-agreement) and being repaired. `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
 [Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
@@ -40,7 +42,7 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 | | Locked, in the raw area | In a file of each build on BIRD |
 | --- | --- | --- |
 | Holds | Unfinished count, watchdog, which build to try, card reader, FAT, selector, checksum, U-Boot | Processor clock, panel, both unpackers, device tree edits, late archive, the jump |
-| Size | 20.7 KB, 4 of them the memory map and the gap before it | 120 KB with both unpackers, 43 less without zstd (R) |
+| Size | 20.7 KB, 4 of them the memory map and the gap before it | 117 KB with both unpackers, 70 without zstd, as in build 26 |
 | Changes with | Never | Each update, like the kernel |
 
 - **What it costs.** These bytes are read at every start already, only from another place. From memory on A (2026-12-25, 12 starts, 3 of a kind) every
@@ -52,7 +54,7 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 - **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
   second part ends in a light that blinks. That belongs in the updater's check.
 
-State, 2026-12-25: written, off (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)), in no loader file and no build. Emulator only. The [fallback for a new build](LOADER_SAFETY.md)
+State, 2026-12-27: in the loaders from `87feeab5` on (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)). Every build since 22 brings a `START`. The [fallback for a new build](LOADER_SAFETY.md)
 and its second selector are in it.
 
 ### The agreement
@@ -72,10 +74,12 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **The locked part looks at three things only:** the count and the fallback word, the `LINUX` line, and the file's head and checksum. How the rest of the selector is
   read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
 - **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
+- **Version 2 is for a `START` with a second core:** the memory map it takes over has 32 bits of address and four entries on a 64-byte boundary, no longer 39 bits on 4 KiB.
+  A `START` asks for what it needs, so one without a second core still says 1. No build brought a second core with version 1.
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
 - **No file, a damaged or a refused one:** U-Boot at once, at a first start. At a new build's one [try](LOADER_SAFETY.md) it is a restart, and the old build starts with its own `START`. A build known only from `trial.conf` counts as one that U-Boot can't start.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
-- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. At 3 the count is cleared and the light blinks. The locked part reads the
+- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. From 3 on [one rule](#how-a-chain-of-failed-starts-ends) holds for all. The locked part reads the
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
 - **A selector that is missing, empty or damaged:** the other selector is tried before U-Boot. Damaged means that neither "linux" nor "kernel" stands anywhere in it. One that speaks of a kernel in a form this
   part doesn't read (line ends of Windows, `KERNEL`, over 4 KB) is a person's: it stays U-Boot's.
@@ -84,24 +88,56 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - A build with a `START` says so in its selector: the word `bird.start=1` inside `APPEND`, as `bird.unfinished=1` is. **Without it nothing leads to the spare,** so a build from before the split
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
   - With it two things lead there. The selected `START` is proven bad (missing, damaged, refused). Or three tries are used up, because `START` can't be read or U-Boot can't start the build.
-    Never an unfinished start alone, because switching off says nothing about the build.
-  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
-    U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
-    ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
-  - **Known fault, in `da698e313fec` and in every loader before it. Found 2026-12-26, to be repaired before the lock:** U-Boot clears the count right before Linux. So a build whose Linux dies
-    early restarts without end, with or without a spare. **One fault is enough,** `START` need not be damaged: this page said two until 2026-12-26. `START` brings Linux, Linux dies, the count is 1, U-Boot starts the same build and
-    clears the count, and it begins again. A new build's one [try](LOADER_SAFETY.md) is not affected once it is on. Holding the power button ends it.
+    One or two unfinished starts never do, because switching off says nothing about the build. Three in a row do: the owner decided on 2026-12-26 that the older build may come by itself
+    then, and after a failed first start of an update.
+  - **Not built yet, in the system and not in the loader:** a note on the screen after such a start, and a way to stay on the spare. Today only Updates says that an update didn't start, nothing speaks of a spare
+    start, and the chosen build is tried again at the next switch-on.
+    It is to stay on the spare by itself, written once the menu runs, and to offer the newer build again.
+  - It comes before U-Boot. Its start writes the count 4, read back, so **the spare gets one turn per chain.**
+  - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
+    without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
   - **Who writes it:** the updater, when a new build has started once (the old one becomes the spare) and, for build 23, when somebody goes back (the newer one does, and Tools > Update says so). Only a build that has run:
-    going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
+    going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare. After the spare has started, the updater selects it and removes the file ([staying](LOADER_SAFETY.md#saying-so-and-staying)).
     So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
-  - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
+  - Not in a new build's try, and not if the clock chip keeps no count. A `START` that is bad beside a selector that a person changed doesn't lead to it either. **After three failed starts it comes whatever the selector says:** that
+    selector isn't read then, because reading it may be what fails.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
-- **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the light blinks. An exception while the watchdog is off stops too, dark and without blinking.
+- **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the watchdog goes off before the next risky step, so nothing can loop. An exception while the watchdog is off stops too, dark and without blinking.
 - **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
+
+
+### How a chain of failed starts ends
+
+Repaired 2026-12-26 on `main`, in no loader file and on no handheld. **Every start raises the count before anything of a build runs, and only a system that runs clears it.** U-Boot follows it too: it leaves
+the count to a build that says `bird.unfinished=1`.
+
+| Count | What starts |
+| --- | --- |
+| 0 | `START` |
+| 1, 2 | U-Boot in its safe mode, or `START` again if only that can start the build |
+| 3 | The spare build. Without one, U-Boot |
+| 4 | U-Boot once more |
+| 5 | Nothing. The light blinks for a minute, then the handheld switches off, so a loop can't empty the battery. The count is 0 |
+
+- **A normal press of the power button starts again from the top.** Nothing has to be held or reset.
+- **A person who switches off early each time** gets there only after five starts in a row that never reached the menu. One start that reaches it clears the count. On a card with a spare the
+  fourth start brings that one, and the chosen build is back at the next switch-on.
+- **All of these starts are watched,** U-Boot's last one too. Without a working clock chip there is no count, and then there is no watchdog either.
+- **Checked by playing whole chains** with the real `lock.c`, `step.c` and U-Boot's own counting ([chain.c](../kernel/bird-boot/check/chain.c)): 1.8 million, each with a fault once, twice or always. All end in a
+  system that runs or at the light, after at most 14 starts, and never at the light beside a spare that is good. Five starts that end in or right behind the read of U-Boot lead to the count 3 for that. With the U-Boot of `da698e313fec` tens of thousands don't.
+- **Played with people too:** somebody who switches off at any moment of a start, up to eight starts in a row, comes to a system that runs with the next press, or with the one after the light.
+- **A Linux that runs but can't clear the count** would be punished: every fourth start would be the spare build and every sixth the light. So Linux looks for the clock chip by its fixed path and by its class
+  ([bird-unfinished.h](../tools/system/bird-unfinished.h)), and [check-bird-boot.py](../tools/cloud/check-bird-boot.py) fails if the word isn't 0 after that. **Run it with every release's kernel and tree.**
+- **A slow card has time enough.** The 16 s begin again when U-Boot does and end with Linux's watchdog driver. A safe start took 1.1 s of them on B (M, 2026-12-19: 10.8 MB in 46 reads, 0.46 s, and 0.65 s that no card
+  changes). A card at the lowest speed class, 2 MB/s, that takes the longest time the SD rules allow before each read, 0.1 s, would need 10.7 s (E). So 5 s are left in the worst case, and B's card could be 33 times
+  slower. Such a card also gets here only after a start that failed: `START` reads less, and faster. No slow card was timed on a handheld.
+- **It costs an ordinary start nothing:** the count is written once, as before.
+- **The first stage has a light of its own,** after three starts in a row that ended in it or in BL31. That one blinks until somebody switches off or the battery is empty: no BL31 runs yet that could cut the
+  power, and an own way to the power chip would make every start read one sector more, 0.09 ms (R). Holding the power button ends it, the next press tries everything again.
 
 ## Not in the loader any more: each can come with an ordinary update
 
@@ -109,7 +145,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 15 ms (M, build 24's kernel from memory, 5 starts with it and 4 without, 2026-12-27). Smaller kernels before it: 29, 33 with two halves | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. On for build 25 |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`.** Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |
@@ -128,7 +164,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 | --- | ---: | --- |
 | RAM set up once instead of four times | about 16 ms (E) | decided 2026-12-25 |
 | Card set-up, or a read into on-chip memory, beside RAM training | 1 ms and up to 5 (E) | It changes what goes on while RAM is trained. A bad result is not a failed start but wrong data later. Today's rule excludes it, and I would keep the rule |
-| Faster card clock, 1.8 V modes | large | The owner, and the board can't switch the voltage |
+| Faster card clock, 1.8 V modes | large | The owner. A card in 1.8 V mode may be unreadable to the boot ROM after a hang |
 | [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) | none any more | The kept card session leaves out the commands it sped up. Both together don't fit |
 | A record of the files' places on the card | 2 to 3 ms (E) | A second truth about which build starts. After a power cut or a change on a computer it can name the old one. Reading the folders costs less than one such mistake |
 | Kernel's read started before BL31 | 0.6 ms (R: BL31 has 177,000 instructions and 0.2 ms of waits left) | Needs the record above |
@@ -241,12 +277,17 @@ What can follow the deeper kind is below. First measure what the planned kind lo
 
 ## What the lock then means
 
+**A rule, not a switch.** Nothing in the handheld changes, and nothing stops anyone from writing that part of the card. It means that we don't change those bytes any more: no update writes them, and every later
+build is made to work with them. The loader is on the SD card, so a card reader can always replace it. What is locked is the file with exactly one checksum, named here on the day.
+
 Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. **The list of ideas is closed** (2026-12-25): only F1 to F8, the fallback and faults in safety
 still go in. F2, F3 and F8 fall out if they aren't clean. The owner buys a newer RG34XX-SP before the lock, so it waits for that unit too.
 
+**The bar** (the owner, 2026-12-26): clean code in the locked part, nothing left to make faster, and every instruction in its best place.
+
 ## What must be true before the lock
 
-In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
+In this order. "Done" needs a result behind it, not a plan. 2026-12-26. Rows 6 to 8 and 12b were done for `da698e313fec`, which will not be locked: **they are owed again for the next file.**
 
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
@@ -256,7 +297,11 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
+| 5a | Every line of the locked part read again by someone who didn't write it, with a list of what can go; the list judged, the changes made and read by the supervisor | Open (2026-12-26). The locked source stays as it is until then | Boot audit thread |
+| 5b | **The last change to the code: placement.** A build step sets the order of the functions, the alignment of the hot ones and what fills the gaps. First measure: sectors read. Second: instruction cache lines touched. [What it can give](#placement) | A trial on a computer, nothing on `main` | Boot audit thread |
+| 5c | The hand-over to `START` with files of a later agreement version, longer heads, wrong lengths and damaged bytes | A later version, an empty, a cut and a damaged file (head, body, last byte) pass emulated. To be run again with the final file | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | **Done for `da698e313fec`** (2026-12-25): locked part and `START` built again in the cloud give the same bytes, all linked replays pass, 105 of 105 emulated starts pass. The Mac's six with the signed 20 pass too: from the first copy and from the one at sector 512, with `START` twice each by bird-boot, without it once each by U-Boot | Boot thread builds, boot audit thread checks |
+| 6a | **The same source gives the same file, byte for byte, on two computers** with the pinned compiler | The locked part and `START` did, for `da698e313fec`. The first stage, BL31, U-Boot and the whole file: open | Boot thread, boot audit thread |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | **Mapped for `da698e313fec`**, and `lock.c` agrees with the model in 11.9 million whole runs | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. With sector 16 empty it takes the copy at 512, 6.94 ms | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
@@ -275,11 +320,31 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 16 | **Nothing written:** its stock card read in the Mac ([boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py)), and that card kept as the way back. Expected: set 14, no difference but `tpr11` and `tpr12` | Waits for the unit | [LPDDR3](LPDDR3.md#before-writing-a-unit), step 4 |
 | 17 | A second card with our loader, then [strap.py](../kernel/uboot-fast/check/strap.py): PH6 low, 1200000 uV, 1024 MiB. The screen pin read | Waits for the unit | The same, and [UNIT_SETUP](UNIT_SETUP.md) |
 | 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
-| **The decision** | | | |
-| 19 | The owner says yes to exactly that file | Open | The owner |
+| **In the alpha** | | | |
+| 19 | The owner says yes to shipping exactly that file | Open | The owner |
+| 20 | **Many starts with many kinds of SD card,** also cold and with a nearly empty battery. A fault of the loader ends the row, a card that no system can read doesn't | Open. Our own handhelds have seen few cards | Testers |
+| 21 | **Each memory type and size we don't own is started by someone, or named here as untested:** 1 GB, 512 MB, LPDDR3 | All three untested | Testers, and the newer unit |
+| 22 | Nothing in the testers' reports points at the loader: no start counted as unfinished without a reason | Open | Boot audit thread |
+| **The lock** | | | |
+| 23 | The owner says yes to locking exactly that file, by its checksum | Open | The owner |
 
 **Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
 [crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.
+
+## Placement
+
+Counted on a computer with the cloud's compiler (2026-12-26), for a trial copy that is on no branch. One sector is about 0.02 ms for what bird-boot's own part of the file costs, and 0.09 ms for what the boot ROM reads (R).
+
+| Piece | Today | Of it filler | What placement could give |
+| --- | --- | --- | --- |
+| Locked part of bird-boot | 20,808 bytes, 41 sectors | About 8,600: 4,076 are the unused end of a page table with three entries, 840 stand before it, 1,784 before the exception table, 1,900 inside it | 9 sectors with a page table of four entries, 3 to 4 more with functions in the gap. **About 0.27 ms (E)** |
+| BL31 | 41,065 bytes, 81 sectors | 2,752, most of it inside the exception table | 1 to 5 sectors, up to 0.1 ms (E) |
+| First stage | 28,643 bytes expected with the pinned compiler, 56 sectors | 249 | Nothing by order alone. The next sector needs about 480 bytes less code |
+
+**Tried on that copy: 10,888 bytes, 22 sectors.** The exception table begins at the file's first byte and has only the four places that can be entered, the page table has four entries, and code that waits for the
+card is built for size. `START` is 5.6 KB smaller too. Together 30 sectors, about 0.6 ms (E). All 99 kinds of emulated start pass; one of them failed once on the emulated screen's timing and passed when repeated. No unit has run it.
+
+The smaller page table changes a constant that `START`'s second core uses too, so it has to come before the lock. The order of functions alone reads no sector less and touches 115 instead of 120 cache lines.
 
 ## A unit we don't own
 

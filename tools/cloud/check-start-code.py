@@ -8,7 +8,7 @@ OLD_IMAGE is a kernel without, NEW_IMAGE one with start_code=1 in kernel.sh. Com
 
 - memory: what Linux manages in all, with five ways to reserve parts of it. A loader decides
   that, so odd addresses and sizes stand in for loaders we don't have yet;
-- every file, folder and link in /sys, with its mode and target;
+- every file, folder and link in /sys, with its mode and target, once files_later is over;
 - the text of every event, asked for by a program that listens only after the start, as
   bird-dev and udev do.
 
@@ -66,6 +66,7 @@ static void cat(const char *path)
 static int show(const char *path, const struct stat *s, int type, struct FTW *ftw)
 {
     char link[600] = "";
+    if (!strcmp(path, "/sys/kernel/files_later")) return 0;
     if (S_ISLNK(s->st_mode)) {
         ssize_t n = readlink(path, link, sizeof link - 1);
         link[n > 0 ? n : 0] = 0;
@@ -111,6 +112,8 @@ int main(void)
     cat("/proc/meminfo");
     cat("/proc/zoneinfo");
     if (!access("/all", F_OK)) {
+        /* files_later=1: the rest of /sys is there once this can be read. */
+        cat("/sys/kernel/files_later");
         nftw("/sys", show, 32, FTW_PHYS);
         sock = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
         struct sockaddr_nl a = {.nl_family = AF_NETLINK, .nl_groups = 1};

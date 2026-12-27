@@ -72,6 +72,7 @@ struct service {
     const char *const *env;     /* added to the common environment */
     const char *ready_path;     /* SIMPLE: up once this exists, not at fork */
     const char *ready_bus;      /* SIMPLE: up once this name is on the system bus */
+    const char *counts;         /* on demand: starts once this kernel file no longer says 0 */
 };
 
 #ifdef BIRD_INIT_TABLE
@@ -111,6 +112,7 @@ static struct {
     long long started, ready;
     bool requested;             /* asked for on the socket: an on-demand start */
     bool start_after_stop;      /* a start arrived while stopping: queue it, as systemd */
+    int counts_fd;              /* 1 + the open file of .counts, -1 once that has been settled */
 } run[N];
 
 static const char *root = "";
@@ -429,6 +431,41 @@ static void schedule(void)
             }
             again = true;
         }
+    }
+}
+
+/* A counter of the kernel's that wakes its poll() when it goes up. It is opened once what
+ * the service comes after has run, and closed when it says more than 0 or its device is
+ * gone: once is enough. */
+static void counted(int i)
+{
+    int fd = run[i].counts_fd - 1;
+    char first;
+    lseek(fd, 0, SEEK_SET);
+    ssize_t n = read(fd, &first, 1);
+    if (n == 1 && first == '0')
+        return;
+    epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
+    close(fd);
+    run[i].counts_fd = -1;
+    if (n == 1) {
+        say("%s: %s", SVC(i).name, SVC(i).counts);
+        pull(i);
+    }
+}
+
+static void watch_counts(void)
+{
+    for (size_t i = 0; i < TABLE_N; i++) {
+        if (!SVC(i).counts || run[i].counts_fd || !each(SVC(i).after, settled))
+            continue;
+        int fd = open(path(SVC(i).counts), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        struct epoll_event e = { .events = EPOLLPRI, .data.fd = fd };
+        run[i].counts_fd = fd < 0 ? -1 : fd + 1;
+        if (fd < 0)
+            continue;
+        epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &e);
+        counted((int)i); /* after a read, it wakes for what comes later */
     }
 }
 
@@ -874,9 +911,23 @@ static bool detach_free_loops(void)
 }
 
 /* Detach what lies below the second card's own folder, or the folders of its
- * games (docs/SECOND_CARD.md). Those are read-only and lie below the first
- * card's, so they keep that one mounted. They are links in memory: detaching
- * them asks nothing of the second card. */
+ * games (docs/SECOND_CARD.md) and the folders shown under another name
+ * (docs/LIBRARY_INDEX.md). Those lie below the first card's, so they keep that
+ * one mounted. They are links in memory: detaching them asks nothing of the
+ * second card. */
+/* A space in a mounted folder's name is \040 in /proc/self/mounts. */
+static void unspell(char *text)
+{
+    char *to = text;
+    for (const char *at = text; *at;)
+        if (*at == '\\' && at[1] >= '0' && at[1] <= '7' && at[2] >= '0' && at[2] <= '7' && at[3] >= '0' && at[3] <= '7') {
+            *to++ = (char)((at[1] - '0') * 64 + (at[2] - '0') * 8 + at[3] - '0');
+            at += 4;
+        } else
+            *to++ = *at++;
+    *to = 0;
+}
+
 static bool detach_second_card(bool folders)
 {
     bool any = false;
@@ -886,8 +937,9 @@ static bool detach_second_card(bool folders)
         FILE *f = fopen("/proc/self/mounts", "re");
         char dev[256], where[256];
         while (f && fscanf(f, "%255s %255s %*[^\n]", dev, where) == 2) {
+            unspell(where);
             const char *name = strrchr(where, '/');
-            if (folders ? name && !strcmp(name, "/.sd2") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
+            if (folders ? (name && !strcmp(name, "/.sd2")) || strstr(where, "/.as/") : !strncmp(dev, SECOND_DEVICE, sizeof SECOND_DEVICE - 1))
                 again |= !umount2(where, MNT_DETACH);
         }
         if (f)
@@ -1334,7 +1386,7 @@ static void static_nodes(void)
  * the change time of /dev/input is not 0, in seconds. The kernel makes our
  * buttons in the first second, so a clock that starts at 1970 (flat clock
  * battery) leaves it at 0 and that program finds no buttons. Any other time
- * will do. Seen in BaseOS (MIT, Prashant Vaibhav), docs/BASEOS_BOOT.md. */
+ * will do. Seen in BaseOS (MIT, Prashant Vaibhav); docs/SUPERVISOR.md. */
 #ifdef INPUT_SCAN_TIME
 static void input_scan_time(const char *path)
 {
@@ -1521,6 +1573,16 @@ static void prepare(void)
     boot_mark("seed-dispatched");
     machine_id();
     boot_mark("machine-id-done");
+    /* A kernel with files_later (kernel.sh) makes the files nobody reads before the menu
+     * after it. This read ends once all are there. */
+    int later = pid1 ? open("/sys/kernel/files_later", O_RDONLY | O_CLOEXEC) : -1;
+    char all;
+    if (later >= 0 && read(later, &all, 1) != 1)
+        say("files_later: %s", strerror(errno));
+    if (later >= 0) {
+        close(later);
+        boot_mark("files-later-done");
+    }
 }
 
 static int control_socket(void)
@@ -2107,8 +2169,13 @@ int main(int argc, char **argv)
                 timer();
             } else if (fd == ctlfd) {
                 control();
+            } else {
+                for (size_t i = 0; i < TABLE_N; i++)
+                    if (run[i].counts_fd == fd + 1)
+                        counted((int)i);
             }
         }
+        watch_counts();
         schedule();
         if (shutting_down && (!anything_running() || now() >= shutdown_limit || card_stuck(FIRST_CARD)))
             finish_shutdown();

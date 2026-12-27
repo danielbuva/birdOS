@@ -46,34 +46,34 @@ system	DAPHNE	.zip .bat	daphne|laserdisc|hypseus
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
-system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd
-system	32X	.zip .32x	sega32x|sega 32x|32x
-system	MS	.zip .sms	sms|mastersystem|master system|sega master system
+system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd|megadrivejp
+system	32X	.zip .32x	sega32x|sega 32x|32x|sega32xjp|sega32xna
+system	MS	.zip .sms	sms|mastersystem|master system|sega master system|mark3
 system	MEGADUCK	.bin .zip	mega duck|duck
 system	MSX	.zip .rom .dsk .cas	msx1|msx2|msx2+|msxturbor
 system	N64	.zip .z64 .n64 .v64	nintendo 64|nintendo64
 system	NAOMI	.zip	
 system	NDS	.nds .zip	ds|nintendo ds
-system	NEOCD	.chd .cue	neogeocd|neo geo cd|neo-geo cd
+system	NEOCD	.chd .cue	neogeocd|neo geo cd|neo-geo cd|neogeocdjp
 system	NEOGEO	.zip	neo geo|neo-geo
 system	NGP	.zip .ngp .ngc	ngpc|neo geo pocket|neogeo pocket|neo geo pocket color
 system	ODYSSEY2	.bin .zip	odyssey|o2em|videopac|magnavox odyssey 2
 system	OPENBOR	.pak	
 system	PCE	.zip .pce	pcengine|pc engine|tg16|tg-16|turbografx16|turbografx-16|turbografx
-system	PCECD	.chd .cue .m3u	pcenginecd|pc engine cd|tg16cd|turbografx-cd|turbografx cd|turbografxcd|tgcd
+system	PCECD	.chd .cue .m3u	pcenginecd|pc engine cd|tg16cd|turbografx-cd|turbografx cd|turbografxcd|tgcd|tg-cd
 system	PICO	.zip .p8 .png	pico8|pico-8
 system	POKEMINI	.zip .min	pokemon mini|pokémon mini|poke|pkm
 system	PS	.chd .cue .pbp .m3u	psx|ps1|playstation|sony playstation
 system	PSP	.cso .iso .pbp	playstation portable
 system	Ports	.sh	
 system	QUAKE	.pak	tyrquake
-system	SATURN	.chd .cue	sega saturn
-system	SEGACD	.chd .cue .m3u	sega cd|megacd|mega cd|mega-cd|mdcd
+system	SATURN	.chd .cue	sega saturn|saturnjp
+system	SEGACD	.chd .cue .m3u	sega cd|megacd|mega cd|mega-cd|mdcd|megacdjp
 system	SEGAPICO	.md .bin .zip	sega pico
 system	SG1000	.zip .sg	sg-1000|sega sg-1000
 system	X68000	.dim .img .d88 .88d .hdm .dup .2hd .xdf .hdf .cmd .m3u .zip	sharp x68000|x68k
 system	SGB	.zip .gb .gbc .sgb	super game boy|supergameboy
-system	SNES	.zip .sfc .smc .fig .bs	sfc|super nintendo|super famicom|supernintendo|satellaview|snes-msu1
+system	SNES	.zip .sfc .smc .fig .bs	sfc|super nintendo|super famicom|supernintendo|satellaview|snes-msu1|snesna
 system	SUPERGRAFX	.sgx .pce .zip	super grafx|sgfx|sgx
 system	SUPERVISION	.zip .sv .bin	supa|watara|watara supervision
 system	TIC80	.tic	tic-80
@@ -255,7 +255,7 @@ part	core-x1	X1	core-x1|Sharp X1
 part	core-vice-xvic	VIC20	core-vice-xvic|VIC-20
 part	core-ecwolf	WOLF	core-ecwolf|Wolfenstein 3D
 media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
-media	READ	.epub .pdf	books|ebooks|e-books
+media	READ	.cbr .cbt .cbz .epub .fb2 .mobi .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
 makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )
 starts	32X		picodrive
@@ -350,3 +350,47 @@ core	beetlevb		mednafenvb
 core	fbneo		finalburnneo
 core	gw		gamewatch
 core	gw		gameandwatch
+plays	mgba	GB GBC SGB GBA	
+plays	gpsp	GBA	
+plays	vbanext	GBA	
+plays	vbam	GB GBC GBA	
+plays	gambatte	GB GBC	
+plays	tgbdual	GB GBC	
+plays	sameboy	GB GBC	
+plays	gearboy	GB GBC	
+plays	fceumm	FC	
+plays	nestopia	FC	
+plays	quicknes	FC	
+plays	mesen	FC	
+plays	snes9x	SNES	
+plays	snes9x2002	SNES	
+plays	snes9x2005	SNES	
+plays	snes9x2005plus	SNES	
+plays	snes9x2010	SNES	
+plays	genesisplusgx	MD MS GG	
+plays	picodrive	MD MS GG 32X	
+plays	gearsystem	MS GG	
+plays	pcsxrearmed	PS	
+plays	swanstation	PS	
+plays	beetlepsx	PS	
+plays	mupen64plusnext	N64	
+plays	paralleln64	N64	
+plays	beetlepce	PCE PCECD	
+plays	beetlepcefast	PCE PCECD	
+fits	GB	2048 8192 32768 65536 131072	
+fits	GBC	2048 8192 32768 65536 131072	
+fits	SGB	2048 8192 32768 65536 131072	
+fits	GBA	512 8192 32768 65536 131072	
+fits	SNES	2048 4096 8192 16384 32768 65536 131072	
+fits	FC	8192	
+fits	MS	8192 16384 32768	
+fits	GG	8192 16384 32768	
+fits	N64	296960	
+fits	PS	131072	MC
+fits	PCE	2048	HUBM
+fits	PCECD	2048	HUBM
+only	32X	.srm	
+only	NGP	.flash	
+only	POKEMINI	.eep	
+only	VB	.srm	
+only	WS	.srm	

@@ -248,25 +248,47 @@ static bool usb_device_present(void)
     return found;
 }
 
-/* Run udevadm trigger with ARGS, then each USB host as a parent. */
-static void trigger(const char *action, const char *parent, bool hosts)
+/* Devices that reported before udevd listened, as udevadm wants them. Nothing
+ * repeats a report, so udevd is told of them once it answers, each with the
+ * devices below it. */
+#define PARENT "--parent-match="
+static char missed[12][512];
+static int missed_count;
+
+static void replay_missed(void)
 {
-    static char matches[4][PATH_MAX + 16];
-    char *argv[12] = { "udevadm", "trigger" }, real[PATH_MAX], path[512], act[32];
-    int argc = 2, m = 0;
-    snprintf(act, sizeof act, "--action=%s", action);
-    argv[argc++] = act;
-    if (parent) {
-        snprintf(matches[m], sizeof matches[m], "--parent-match=%s", parent);
-        argv[argc++] = matches[m++];
+    char *argv[16] = { "udevadm", "trigger", "--action=add" }, path[512];
+    int argc = 3;
+    for (int i = 0; i < missed_count; i++) {
+        at(path, sizeof path, missed[i] + strlen(PARENT), NULL);
+        if (!access(path, F_OK)) argv[argc++] = missed[i]; /* else it left again */
     }
-    for (size_t i = 0; hosts && i < sizeof usb_hosts / sizeof *usb_hosts; i++) {
+    missed_count = 0;
+    if (argc == 3 || run(argv) || argc == 4) return;
+    /* udevadm does nothing when one of them left just now. */
+    for (int i = 3; i < argc; i++)
+        run((char *[]){ argv[0], argv[1], argv[2], argv[i], NULL });
+}
+
+static void remember(const char *syspath)
+{
+    if (strncmp(syspath, "/sys/devices/", 13)) return;
+    for (int i = 0; i < missed_count; i++) {
+        const char *known = missed[i] + strlen(PARENT);
+        size_t n = strlen(known);
+        if (!strncmp(syspath, known, n) && (!syspath[n] || syspath[n] == '/')) return;
+    }
+    if (missed_count == sizeof missed / sizeof *missed) replay_missed();
+    snprintf(missed[missed_count++], sizeof *missed, PARENT "%s", syspath);
+}
+
+static void remember_hosts(void)
+{
+    char path[512], real[PATH_MAX];
+    for (size_t i = 0; i < sizeof usb_hosts / sizeof *usb_hosts; i++) {
         at(path, sizeof path, usb_hosts[i], NULL);
-        if (!realpath(path, real)) continue;
-        snprintf(matches[m], sizeof matches[m], "--parent-match=%s", real + strlen(root));
-        argv[argc++] = matches[m++];
+        if (realpath(path, real)) remember(real + strlen(root));
     }
-    if (m) run(argv);
 }
 
 static int load_host_drivers(void)
@@ -423,6 +445,31 @@ static void picture_moved(void)
     while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) { }
 }
 
+/* The Wi-Fi chip's own slot. The chip answers 0.2 s after the slot gets power,
+ * and since the start is this short that is after the watcher listens. Its
+ * drivers are read from the card, in the way of a game somebody opens at once.
+ * The deferred coldplug asks for the chip anyway. So before udevd's first run
+ * its report is no news. Later it is: a radio that was missed comes back
+ * (bird-network.sh). udevd's socket file stays when it stops. */
+#ifndef RADIO_SLOT
+#define RADIO_SLOT "/4021000.mmc/"
+#endif
+static bool before_first_run(void)
+{
+    char path[512];
+    at(path, sizeof path, "/run/udev/control", NULL);
+    return access(path, F_OK);
+}
+
+/* So can what "bird-dev hosts" makes by itself: the drivers, which no rule is about, and
+ * each port's own hub ("usb1") with its one part ("1-0:1.0"). udevd with its rules and its
+ * library is 1.5 MB from the card. The coldplug asks for USB too. */
+static bool own_hub(const char *syspath, const char *subsystem)
+{
+    const char *name = strrchr(syspath, '/');
+    return name && !strcmp(subsystem, "usb") && (!strncmp(name, "/usb", 4) || strstr(name, "-0:"));
+}
+
 /* Quiet time, not counting battery reports, before udevd stops. */
 #ifndef QUIET_MS
 #define QUIET_MS 30000
@@ -439,17 +486,21 @@ static int watch(void)
         return start_udevd() ? 0 : 1;
     }
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof size);
-    bool up = udevd_active();
+    /* BEHIND: udevd answers, but reports from before that may still be in the
+     * socket. Those are remembered and replayed together. */
+    bool up = udevd_active(), behind = false;
     if (!up && usb_device_present() && wake_udevd("USB device found")) {
-        trigger("add", NULL, true);
-        up = true;
+        remember_hosts();
+        up = behind = true;
     }
     long long last = monotonic_ms();
     char buf[8192];
     for (;;) {
         struct pollfd p = { .fd = fd, .events = POLLIN };
         int timeout = -1;
-        if (up) {
+        if (behind) {
+            timeout = 0;
+        } else if (up) {
             long long left = last + QUIET_MS - monotonic_ms();
             timeout = left > 0 ? (int)left : 0;
         }
@@ -457,6 +508,12 @@ static int watch(void)
         if (ready < 0 && errno != EINTR) {
             fprintf(stderr, "bird-dev: poll: %s\n", strerror(errno));
             return 1;
+        }
+        if (ready == 0 && behind) {
+            replay_missed();
+            behind = false;
+            last = monotonic_ms();
+            continue;
         }
         if (ready == 0) {
             if (udevd_can_stop()) {
@@ -472,15 +529,17 @@ static int watch(void)
         if (n < 0) {
             if (errno != ENOBUFS) continue;
             second_card();
-            if (!up && wake_udevd("events lost")) {
+            if (behind || (!up && wake_udevd("events lost"))) {
                 /* Replay what may have arrived, as the deferred coldplug does. */
                 static char *const all[] = { "udevadm", "trigger", "--action=add", "--subsystem-nomatch=input",
                                              "--subsystem-nomatch=drm", "--subsystem-nomatch=sound",
                                              "--subsystem-nomatch=graphics",
                                              "--subsystem-nomatch=power_supply", NULL };
                 run(all);
-                trigger("add", NULL, true);
+                remember_hosts();
+                replay_missed();
                 up = true;
+                behind = false;
                 last = monotonic_ms();
             }
             continue;
@@ -505,33 +564,38 @@ static int watch(void)
                 second_card();
             continue;
         }
-        if (up) {
-            last = monotonic_ms();
-            continue;
-        }
-        /* Someone else (the deferred coldplug) may have started udevd. */
-        if ((up = udevd_active())) {
+        bool first = before_first_run();
+        if (first && (strstr(buf, RADIO_SLOT) || !strcmp(subsystem, "drivers"))) continue;
+        bool replay = *uevent_value(buf, (size_t)n, "SYNTH_UUID");
+        bool stopped = !up && !udevd_active();
+        if (!stopped && (replay || (up && !behind))) {
+            up = true;
             last = monotonic_ms();
             continue;
         }
         size_t verb = (size_t)(at_sign - buf);
         char syspath[PATH_MAX], id[160], record[512];
         snprintf(syspath, sizeof syspath, "/sys%s", at_sign + 1);
-        if (verb == 3 && !strncmp(buf, "add", 3) && strcmp(subsystem, "module")) {
-            if (!wake_udevd(syspath)) continue;
-            trigger("add", syspath, false);
-        } else if (verb == 6 && !strncmp(buf, "change", 6) &&
-                   record_path(buf, (size_t)n, id, sizeof id, record, sizeof record) &&
-                   !access(record, F_OK)) {
-            if (!wake_udevd(syspath)) continue;
+        bool add = verb == 3 && !strncmp(buf, "add", 3) && strcmp(subsystem, "module");
+        bool change = verb == 6 && !strncmp(buf, "change", 6) &&
+                      record_path(buf, (size_t)n, id, sizeof id, record, sizeof record) &&
+                      !access(record, F_OK);
+        if (!add && !change) {
+            if (stopped && verb == 6 && !strncmp(buf, "remove", 6)) forget(buf, (size_t)n);
+            continue;
+        }
+        if (add) remember(syspath);
+        /* Remembered, for a device at this port that comes before the coldplug. */
+        if (first && !up && add && own_hub(syspath, subsystem)) continue;
+        /* When someone else (the deferred coldplug) is starting it, this waits
+         * for its answer. */
+        if (!up && !(stopped ? wake_udevd(syspath) : start_udevd())) continue;
+        if (change) {
             static char *argv[] = { "udevadm", "trigger", "--action=change", NULL, NULL };
             argv[3] = syspath;
             run(argv);
-        } else {
-            if (verb == 6 && !strncmp(buf, "remove", 6)) forget(buf, (size_t)n);
-            continue;
         }
-        up = true;
+        up = behind = true;
         last = monotonic_ms();
     }
 }

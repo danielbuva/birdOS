@@ -3,6 +3,7 @@
  * screen effect for all games, a system or one game (README.md). The first three
  * are lines of system.cfg that every game start already reads. The other two are
  * a file of their own that RetroArch reads (docs/PICTURE_FRAMES.md). */
+#define _GNU_SOURCE
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -44,20 +45,20 @@ enum { SHAPE, STEPS, SOFT, SETTINGS };
 /* The rows of a system's page after those: the two looks, then one game. */
 enum { FRAME = SETTINGS, EFFECT, ONE_GAME, ROWS };
 static const char *const key[SETTINGS] = {"ratio", "integerscale", "smooth"};
-static const char *const title[ROWS] = {"SHAPE", "WHOLE STEPS", "SOFT EDGES", "FRAME", "EFFECT", "ONE GAME"};
+static const char *const title[ROWS] = {"ASPECT RATIO", "INTEGER SCALING", "SMOOTHING", "FRAME", "EFFECT", "ONE GAME"};
 /* As bird-frame.h reads them. */
 #define LOOKS 2
 static const struct look { const char *word, *label, *note; } looks[LOOKS][4] = {
-    {{"off", "OFF", "BLACK AROUND THE PICTURE"}, {"slate", "SLATE", "A DARK GREY FRAME"},
-     {"shell", "SHELL", "A FRAME IN THE MACHINE'S COLOUR"}, {"glow", "GLOW", "A SOFT LIGHT AROUND THE PICTURE"}},
-    {{"off", "OFF", "THE PICTURE AS IT IS"}, {"scanlines", "SCANLINES", "DARK LINES. USES WHOLE STEPS"},
-     {"grid", "LCD GRID", "A HANDHELD'S SCREEN. USES WHOLE STEPS"}, {NULL, NULL, NULL}},
+    {{"off", "OFF", "BLACK BORDERS"}, {"slate", "SLATE", "A DARK GRAY FRAME"},
+     {"shell", "SHELL", "A FRAME IN THE CONSOLE'S COLOR"}, {"glow", "GLOW", "A SOFT GLOW AROUND THE PICTURE"}},
+    {{"off", "OFF", "NO EFFECT ON THE PICTURE"}, {"scanlines", "SCANLINES", "ADDS DARK LINES. USES INTEGER SCALING"},
+     {"grid", "LCD GRID", "LIKE A HANDHELD SCREEN. USES INTEGER SCALING"}, {NULL, NULL, NULL}},
 };
 /* What a row can say. The first is the usual one, whatever the file calls it. */
 static const struct choice { const char *label, *value, *note; } choice[SETTINGS][3] = {
-    {{"ORIGINAL", NULL, "AS THE SYSTEM SHOWED IT"},
-     {"FILL", "full", "STRETCHED OVER THE WHOLE SCREEN"},
-     {"SQUARE", "squarepixel", "EVERY PIXEL AS WIDE AS IT IS HIGH"}},
+    {{"ORIGINAL", NULL, "THE CONSOLE'S ORIGINAL ASPECT RATIO"},
+     {"FILL", "full", "STRETCHED TO FILL THE SCREEN"},
+     {"SQUARE", "squarepixel", "SQUARE PIXELS"}},
     {{"OFF", "0", "AS LARGE AS THE SCREEN ALLOWS"},
      {"ON", "1", "ALL PIXELS THE SAME SIZE, OFTEN WITH A BORDER"}, {NULL, NULL, NULL}},
     {{"OFF", "0", "SHARP PIXELS"}, {"ON", "1", "SMOOTHED PIXELS"}, {NULL, NULL, NULL}},
@@ -65,7 +66,7 @@ static const struct choice { const char *label, *value, *note; } choice[SETTINGS
 #define OTHER 3 /* set by hand to something this app doesn't offer */
 #define MIXED 4
 
-struct text { char *data; size_t size; };
+struct text { char *data; char common[SETTINGS][32]; };
 static char config[512], usual_config[512], folder_of[512];
 static struct text now, usual;
 static int shown[ALL], systems; /* those with games */
@@ -77,14 +78,14 @@ static char **games;            /* of the open system */
 static int game_count;
 static enum { SYSTEMS, PAGE, GAMES, GAME } at = SYSTEMS;
 
-static bool read_text(const char *path, struct text *text)
+static bool read_text(const char *path, struct text *text, bool optional)
 {
     struct stat st;
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     char *data = NULL;
     size_t have = 0;
     if (fd < 0)
-        return false;
+        return optional && errno == ENOENT;
     if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size < 1 << 20 && (data = malloc(st.st_size + 1)))
         while (have < (size_t)st.st_size) {
             ssize_t n = read(fd, data + have, st.st_size - have);
@@ -99,7 +100,7 @@ static bool read_text(const char *path, struct text *text)
     }
     data[have] = 0;
     free(text->data);
-    *text = (struct text){ data, have };
+    *text = (struct text){ .data = data };
     return true;
 }
 
@@ -119,31 +120,41 @@ static const char *line_of(const struct text *text, const char *name, size_t *le
 }
 
 /* A game start asks for these in this order and takes the first that isn't empty. */
-static void value_of(const struct text *text, int system, int setting, char *value, size_t size)
+static const char *value_of(struct text *text, int system, int setting, char value[32])
 {
-    static const char *const before[] = {NULL, "system.", "", "global."};
+    static const char *const before[] = {"system.", "", "global."};
     char name[64];
     size_t length;
-    for (int i = 0; i < 4; i++) {
-        snprintf(name, sizeof(name), "%s%s%s", i ? before[i] : all[system].name, i ? "" : ".", key[setting]);
-        const char *found = line_of(text, name, &length);
-        if (found && length) {
-            snprintf(value, size, "%.*s", (int)length, found);
-            return;
-        }
+    snprintf(name, sizeof(name), "%s.%s", all[system].name, key[setting]);
+    const char *found = line_of(text, name, &length);
+    if (found && length) {
+        snprintf(value, 32, "%.*s", (int)length, found);
+        return value;
     }
-    snprintf(value, size, "%s", setting == SHAPE ? "core" : "0");
+    /* Every system falls back to the same three keys until this file changes. */
+    char *common = text->common[setting];
+    if (!*common) {
+        for (int i = 0; i < 3; i++) {
+            snprintf(name, sizeof(name), "%s%s", before[i], key[setting]);
+            found = line_of(text, name, &length);
+            if (found && length) {
+                snprintf(common, 32, "%.*s", (int)length, found);
+                return common;
+            }
+        }
+        strcpy(common, setting == SHAPE ? "core" : "0");
+    }
+    return common;
 }
 
 static int chosen_for(int system, int setting)
 {
-    char value[32], first[32];
-    value_of(&now, system, setting, value, sizeof(value));
-    value_of(&usual, system, setting, first, sizeof(first));
-    if (setting == SHAPE && (!strcmp(value, first) || !strcmp(value, "core")))
+    char local[32], first[32];
+    const char *value = value_of(&now, system, setting, local);
+    if (setting == SHAPE && (!strcmp(value, "core") || !strcmp(value, value_of(&usual, system, setting, first))))
         return 0;
     if (!strcmp(value, "false") || !strcmp(value, "none"))
-        strcpy(value, "0");
+        value = "0";
     for (int i = 0; i < 3 && choice[setting][i].label; i++)
         if (choice[setting][i].value && !strcmp(value, choice[setting][i].value))
             return i;
@@ -201,8 +212,15 @@ static bool store(int row, const bool *change, const int *value)
     *strrchr(temp, '/') = 0;
     if ((dir = open(temp, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0)
         return false;
-    if (flock(dir, LOCK_EX) || fstatat(dir, strrchr(config, '/') + 1, &st, AT_SYMLINK_NOFOLLOW) ||
-        !read_text(config, &now))
+    /* A volume change can be writing. A stuck writer must not trap the screen. */
+    int64_t until = kit_now() + 2000;
+    while (flock(dir, LOCK_EX | LOCK_NB)) {
+        if ((errno != EWOULDBLOCK && errno != EINTR) || kit_now() >= until)
+            goto out;
+        usleep(25000);
+    }
+    if (fstatat(dir, strrchr(config, '/') + 1, &st, AT_SYMLINK_NOFOLLOW) ||
+        !read_text(config, &now, false))
         goto out;
     snprintf(temp + strlen(temp), sizeof(temp) - strlen(temp), "/.bird-settings.picture.%d", (int)getpid());
     if ((fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)) < 0)
@@ -237,7 +255,7 @@ static bool store(int row, const bool *change, const int *value)
     }
 out:
     close(dir); /* and with it the lock */
-    return read_text(config, &now) && ok;
+    return read_text(config, &now, false) && ok;
 }
 
 /* ---- Frame and effect ---- */
@@ -250,7 +268,8 @@ static const char *look_scope(const char *line, size_t length, char words[LOOKS]
         const char *space = memchr(line, ' ', end - line);
         if (!space || space - line >= 16)
             return NULL;
-        snprintf(words[i], 16, "%.*s", (int)(space - line), line);
+        memcpy(words[i], line, (size_t)(space - line));
+        words[i][space - line] = 0;
         line = space + 1;
     }
     return line < end ? line : NULL;
@@ -317,7 +336,7 @@ static bool look_store(const char *scope, int half, int choice)
         fsync(fd);
         close(fd);
     }
-    return read_text(look_file, &look);
+    return read_text(look_file, &look, false);
 }
 
 static const char *scope_of(int game)
@@ -337,7 +356,7 @@ static const char *look_label(int game, int half)
     int c = look_of(scope_of(game), half);
     if (c >= 0)
         return looks[half][c].label;
-    return !open_row ? "OFF" : game < 0 ? "AS ALL" : "AS SYSTEM";
+    return !open_row ? "OFF" : game < 0 ? "SAME AS ALL SYSTEMS" : "SAME AS SYSTEM";
 }
 
 /* step through: as the wider one (not for all games), then the looks. */
@@ -349,7 +368,7 @@ static const char *look_change(int game, int half, int step)
     if (c < lowest)
         c = lowest;
     c = (c - lowest + step + count - lowest) % (count - lowest) + lowest;
-    return look_store(scope_of(game), half, c) ? "" : "THE CARD COULD NOT BE WRITTEN";
+    return look_store(scope_of(game), half, c) ? "" : "COULDN'T WRITE TO THE CARD";
 }
 
 static const char *look_note(int game, int half)
@@ -357,7 +376,7 @@ static const char *look_note(int game, int half)
     int c = look_of(scope_of(game), half);
     if (c >= 0)
         return looks[half][c].note;
-    return !open_row ? looks[half][0].note : game < 0 ? "WHAT ALL SYSTEMS SAY" : "WHAT THE SYSTEM SAYS";
+    return !open_row ? looks[half][0].note : game < 0 ? "USE THE ALL SYSTEMS SETTING" : "USE THE SYSTEM'S SETTING";
 }
 
 /* ---- The games of a system ---- */
@@ -373,6 +392,14 @@ static int by_name(const void *a, const void *b)
     return strcasecmp(*(char *const *)a, *(char *const *)b);
 }
 
+static void free_games(void)
+{
+    while (game_count)
+        free(games[--game_count]);
+    free(games);
+    games = NULL;
+}
+
 /* Files in the system's folder that can be a game. */
 static void read_games(void)
 {
@@ -382,8 +409,7 @@ static void read_games(void)
     bool cue = false;
     struct dirent *e;
     DIR *dir;
-    while (game_count)
-        free(games[--game_count]);
+    size_t capacity = 0;
     snprintf(path, sizeof(path), "%s/%s", folder_of, all[shown[open_row - 1]].folder);
     if (!(dir = opendir(path)))
         return;
@@ -391,12 +417,18 @@ static void read_games(void)
         bool skip = e->d_name[0] == '.' || e->d_type == DT_DIR || strchr(e->d_name, '\n');
         for (int i = 0; !skip && i < (int)(sizeof(other) / sizeof(*other)); i++)
             skip = ends(e->d_name, other[i]);
-        char **more = skip ? NULL : realloc(games, (game_count + 1) * sizeof(*games));
-        if (!more)
+        if (skip)
             continue;
-        games = more;
-        if ((games[game_count] = strdup(e->d_name)))
-            game_count++;
+        if ((size_t)game_count == capacity) {
+            capacity = capacity ? 2 * capacity : 64;
+            games = realloc(games, capacity * sizeof(*games));
+            if (!games)
+                exit(1);
+        }
+        games[game_count] = strdup(e->d_name);
+        if (!games[game_count])
+            exit(1);
+        game_count++;
         cue |= ends(e->d_name, ".cue");
     }
     closedir(dir);
@@ -412,15 +444,18 @@ static void read_games(void)
         qsort(games, game_count, sizeof(*games), by_name);
 }
 
-static bool has_games(const char *folder)
+static bool has_games(int root, const char *folder)
 {
-    char path[600];
     struct dirent *e;
     bool found = false;
-    snprintf(path, sizeof(path), "%s/%s", folder_of, folder);
-    DIR *dir = opendir(path);
-    if (!dir)
+    int fd = openat(root, folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0)
         return false;
+    DIR *dir = fdopendir(fd);
+    if (!dir) {
+        close(fd);
+        return false;
+    }
     while (!found && (e = readdir(dir)))
         found = e->d_name[0] != '.';
     closedir(dir);
@@ -480,7 +515,7 @@ static const char *note(void)
     if (page.selected >= SETTINGS)
         return look_note(-1, page.selected - SETTINGS);
     int c = chosen(open_row, page.selected);
-    return c == MIXED ? "NOT THE SAME IN ALL SYSTEMS" : c == OTHER ? "SET BY HAND" : choice[page.selected][c].note;
+    return c == MIXED ? "DIFFERS BETWEEN SYSTEMS" : c == OTHER ? "CUSTOM" : choice[page.selected][c].note;
 }
 
 static const char *game_label(void *data, int row)
@@ -522,7 +557,8 @@ static void draw(const char *failed)
     if (at == SYSTEMS) {
         kit_page("GAME PICTURE");
         kit_list_draw(&list);
-        kit_status(failed);
+        if (*failed)
+            kit_status(failed);
         kit_help("A OPEN  B BACK");
     } else if (at == PAGE) {
         snprintf(head, sizeof(head), kit_word("PICTURE: %s"), list_label(NULL, open_row));
@@ -561,9 +597,9 @@ static const char *change(int step)
         which[SHAPE] = which[STEPS] = which[SOFT] = true;
     }
     bool ok = store(open_row, which, value);
-    if (!step)
-        ok &= look_store(scope_of(-1), LOOKS, -1);
-    return ok ? "" : "THE CARD COULD NOT BE WRITTEN";
+    if (ok && !step)
+        ok = look_store(scope_of(-1), LOOKS, -1);
+    return ok ? "" : "COULDN'T WRITE TO THE CARD";
 }
 
 /* A press on a page or a list of the looks. False: leave the app. */
@@ -573,8 +609,13 @@ static bool press(struct kit_event e)
     if (e.code == KIT_B) {
         if (at == SYSTEMS)
             return false;
+        bool leaving_games = at == GAMES;
         at = at == GAME ? GAMES : at == GAMES ? PAGE : SYSTEMS;
         draw("");
+        if (leaving_games) {
+            kit_show();
+            free_games();
+        }
     } else if (at == SYSTEMS && e.code == KIT_A) {
         open_row = list.selected;
         /* All systems have no games of their own. */
@@ -595,7 +636,7 @@ static bool press(struct kit_event e)
     } else if (at == GAME && act) {
         draw(look_change(games_list.selected, game_page.selected, e.code == KIT_LEFT ? -1 : 1));
     } else if (at == GAME && e.code == KIT_Y) {
-        draw(look_store(scope_of(games_list.selected), LOOKS, -1) ? "" : "THE CARD COULD NOT BE WRITTEN");
+        draw(look_store(scope_of(games_list.selected), LOOKS, -1) ? "" : "COULDN'T WRITE TO THE CARD");
     }
     return true;
 }
@@ -610,15 +651,20 @@ int main(void)
     snprintf(look_file, sizeof(look_file), "%s", looks_at ? looks_at : "/storage/bird-data/Bird/state/picture-look");
     if (!strchr(config, '/') || !strchr(look_file, '/') || !kit_open(0))
         return 1;
-    for (int i = 0; i < ALL; i++)
-        if (has_games(all[i].folder))
-            shown[systems++] = i;
-    if (!systems || !read_text(config, &now) || !read_text(usual_config, &usual)) {
+    /* Looking up a known folder needs search permission, not a directory listing. */
+    int root = open(folder_of, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (root >= 0) {
+        for (int i = 0; i < ALL; i++)
+            if (has_games(root, all[i].folder))
+                shown[systems++] = i;
+        close(root);
+    }
+    if (!systems || !read_text(config, &now, false) || !read_text(usual_config, &usual, false) ||
+        !read_text(look_file, &look, true)) {
         kit_message("GAME PICTURE", systems ? "The settings could not be read." : "There are no games on the card yet.");
         kit_close();
         return 0;
     }
-    read_text(look_file, &look); /* none yet: nothing chosen */
     list = (struct kit_list){ .count = systems + 1, .label = list_label, .value = list_value };
     draw("");
     for (;;) {

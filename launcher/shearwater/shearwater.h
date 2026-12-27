@@ -95,6 +95,7 @@ static void sw_paint_face(u32 *face, u32 item) {
     /* The name low on the cover, on a band dark enough to read on. Smaller
      * letters where a word would not fit on a line. */
     u32 size = pt_longest_word(PT_TITLE, name) <= SW_FACE_W - 20 ? PT_TITLE : PT_ROW;
+    if (pt_longest_word(size, name) > SW_FACE_W - 20) size = PT_SMALL;
     int pitch = size == PT_TITLE ? 36 : 26;
     u32 lines = pt_wrapped(size, SW_FACE_W / 2, 0, name, SW_FACE_W - 20, 3U, pitch, 0xff000000U, 1);
     int top = SW_FACE_H - (int)lines * pitch - 22;
@@ -122,6 +123,38 @@ static int sw_slot_of(u32 item) {
     return oldest;
 }
 
+/* Above and below a wide cover the card carries on in the cover's own
+ * colours, taken from its top and bottom rows and darkened away from it, with a
+ * soft shade where the two meet. pt_art still holds the picture. */
+static void sw_ground(u32 *face, u32 item, u32 aw, u32 ah, int down) {
+    int high = (int)(ah * SW_FACE_W / aw);
+    const char *console = catalog_system_name(catalog_entry_system(item));
+    for (int side = 0; side < 2; side++) {
+        const u32 *row = pt_art + (side ? (ah - 1U - ah / 12U) : ah / 12U) * aw;
+        u32 tone[9]; /* eight stretches across, run into each other */
+        for (u32 k = 0U; k < 9U; k++) {
+            u32 r = 0U, g = 0U, b = 0U;
+            for (u32 i = 0U; i < 8U; i++) {
+                u32 x = (k * 8U + i) * aw / 72U, p = row[x < aw ? x : aw - 1U];
+                r += p >> 16 & 255U, g += p >> 8 & 255U, b += p & 255U;
+            }
+            tone[k] = (r / 8U) << 16 | (g / 8U) << 8 | b / 8U;
+        }
+        int from = side ? down + high : 0, to = side ? SW_FACE_H : down;
+        for (int y = from; y < to; y++) {
+            int away = side ? y - from : to - 1 - y;
+            u32 dark = 60U + (u32)away * 2U + (away < 10 ? (u32)(10 - away) * 10U : 0U);
+            for (int x = 0; x < SW_FACE_W; x++) {
+                u32 at = (u32)x * 8U * 256U / SW_FACE_W, k = at >> 8;
+                face[y * SW_FACE_W + x] =
+                    pt_mix(pt_mix(tone[k], tone[k + 1U], at & 255U), 0x0b1216U,
+                           dark > 230U ? 230U : dark);
+            }
+        }
+    }
+    pt_centred(PT_SMALL, SW_FACE_W / 2, SW_FACE_H - 30, console, SW_FACE_W - 16, PT_INK);
+}
+
 /* The box art takes the made-up cover's place; where it does not fill the card,
  * the name stays below it. */
 static void sw_read_face(int slot) {
@@ -133,22 +166,20 @@ static void sw_read_face(int slot) {
     pt_into(sw_face[slot], SW_FACE_W, SW_FACE_H);
     int high = (int)(ah * SW_FACE_W / aw);
     if (high > SW_FACE_H) high = SW_FACE_H;
-    int below = SW_FACE_H - high;
+    int below = SW_FACE_H - high, down = 0;
     if (below >= 56) {
-        const char *name = item_name(item);
-        u32 colour = pt_mix(pt_colour(item), 0U, 150U);
-        pt_fill(0, 0, SW_FACE_W, SW_FACE_H, colour);
-        u32 most = 2U;
-        u32 lines = pt_wrapped(PT_ROW, SW_FACE_W / 2, 0, name, SW_FACE_W - 20, most, 26,
-                               0xff000000U, 1);
-        (void)pt_wrapped(PT_ROW, SW_FACE_W / 2, high + (below - (int)lines * 26) / 2 + 6, name,
-                         SW_FACE_W - 20, most, 26, PT_INK, 1);
+        /* A wide cover stands in the middle of its card, on its console's
+         * colour, the console named under it. The name is under the shelf. */
+        pt_fill(0, 0, SW_FACE_W, SW_FACE_H, pt_mix(pt_colour(item), 0U, 150U));
+        down = (below - 36) / 2;
     } else {
         pt_fill(0, 0, SW_FACE_W, SW_FACE_H, 0x0b1216U);
         high = SW_FACE_H;
     }
-    if (pt_picture(item, 0, 0, 0, SW_FACE_W, high)) sw_slot[slot].state = SW_ART;
-    else sw_paint_face(sw_face[slot], item);
+    if (pt_picture(item, 0, 0, down, SW_FACE_W, high)) {
+        sw_slot[slot].state = SW_ART;
+        if (below >= 56) sw_ground(sw_face[slot], item, aw, ah, down);
+    } else sw_paint_face(sw_face[slot], item);
     pt_into_screen();
     sw.pictures++;
 }
@@ -345,6 +376,8 @@ static void sw_head(void) {
     pt_clear(0, SW_HEAD);
     end -= pt_wide(PT_ROW, top.charge);
     (void)pt_word(PT_ROW, end, 18, top.charge, PT_QUIET);
+    if (menu_marks & (MARK_SHOWN))
+        end = draw_bar_smooth(shearwater_mark_put, end - 6, 16, PT_QUIET, BAR_BOLD) - 6;
     if (top.at[0]) {
         end -= pt_wide(PT_ROW, top.at) + 22;
         (void)pt_word(PT_ROW, end, 18, top.at, PT_QUIET);
@@ -446,7 +479,10 @@ static void sw_show(void) {
     u32 code = view_code(), count = current_count();
     int moving = look_may_animate() && SW_TURN_MS != 0U;
     /* The card's library has taken over: the same numbers are other games. */
-    if (pt_library != catalog.pool) {
+    static const char *words;
+    if (pt_library != catalog.pool || words != menu_node[MENU_NODE_PLAY].label) {
+        /* another library, or the menu's words in another language */
+        words = menu_node[MENU_NODE_PLAY].label;
         pt_library = catalog.pool;
         for (int i = 0; i < SW_FACES; i++) sw_slot[i].item = 0U, sw_slot[i].used = 0U;
         pt_about_of = sw.about_tried = ITEM_NONE;
@@ -554,7 +590,7 @@ static void sw_redraw(void) {
 /* A small shelf: covers leaning at the panel's side, and the chosen line stands
  * out of its row. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd9685aU, 0x3f9b8fU, 0xd8a23cU, 0x5a7fc4U, 0x8a67acU};
+    static const u32 hue[QUICK_ROWS] = {0xd9685aU, 0x3f9b8fU, 0xd8a23cU, 0x5a7fc4U, 0x8a67acU, 0x4f6d7aU};
     int h = 116 + v->count * 48, x0 = 140, x1 = 580, top = (PT_H - h) / 2, bottom = top + h;
     pt_into((u32 *)(void *)fb, PT_W, PT_H);
     pt_round(x0 - 2, top - 2, x1 - x0 + 4, h + 4, 20, PT_FAINT);

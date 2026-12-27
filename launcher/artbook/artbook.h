@@ -286,7 +286,7 @@ static u32 abn_utf8(const char **text) {
 /* A text in another language than English is in the menu's own codes. */
 static int abn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -465,6 +465,8 @@ static void abn_read_clock(void) {
 /* ---- the parts every view has ---- */
 
 /* Clock, battery and its percent at the top right, ending at x 700. */
+static void abn_mark_fill(int x, int y, int w, int h, u32 colour) { abn_fill(x, y, w, h, 0xff000000U | colour); }
+
 static void abn_indicators(void) {
     char text[16];
     struct timespec now = {0, 0};
@@ -479,10 +481,15 @@ static void abn_indicators(void) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
-        x -= abn_width(abn_bold, text);
-        (void)abn_text(abn_bold, x, 30, text, tone, 80);
-        x -= (int)image.width + 4;
-        abn_draw(image, x, 30 - (int)image.height / 2, tone);
+        if (bar_battery_percent()) {
+            x -= abn_width(abn_bold, text);
+            (void)abn_text(abn_bold, x, 30, text, tone, 80);
+            x -= 4;
+        }
+        if (bar_battery_icon()) {
+            x -= (int)image.width;
+            abn_draw(image, x, 30 - (int)image.height / 2, tone);
+        }
         x -= 10;
     }
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
@@ -493,7 +500,12 @@ static void abn_indicators(void) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    (void)abn_text(abn_bold, x - abn_width(abn_bold, text), 30, text, tone, 80);
+    if (bar_clock()) {
+        x -= abn_width(abn_bold, text);
+        (void)abn_text(abn_bold, x, 30, text, tone, 80);
+        x -= 10;
+    }
+    (void)draw_bar_marks(abn_mark_fill, x, 21, tone & 0xffffffU);
 }
 
 struct abn_prompt { const char *icon, *word; };
@@ -761,7 +773,7 @@ static void abn_choices(void) {
     char words[96];
     abn_centre(abn_logo, 360, 64, abn_item_name(choices.item, words, sizeof(words)),
                abn_colors[AC_LOGO], 660);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         const char *value = row ? choices_power_text() : choices_core_text();
         int y = 170 + (int)row * 90, fixed = !row && !choices.emulators;
         char line[128];

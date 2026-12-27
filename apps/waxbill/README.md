@@ -3,7 +3,7 @@
 A theme for the menu that is soft, light and friendly. It is named for a small finch with a crimson bill.
 
 It is a port of **[GamePal](https://github.com/vacarotti/muOS_GamePal_Theme) by vacarotti**, a theme for muOS. Its
-colours, its Home of four icons to a page, its quiet lists and its counter are theirs, and eight of the icons are cut
+colors, its Home of four icons to a page, its quiet lists and its counter are theirs, and eight of the icons are cut
 from the theme's own pictures. GamePal is under CC0 (the license file in its repository, read 2026-12-24; a copy is in
 [`tools/waxbill/art/`](../../tools/waxbill/art/LICENSE-CC0.txt)). Its sounds and font are not used: their origin is not
 stated.
@@ -43,7 +43,7 @@ The hop waits for the card (`look_may_animate`). Built with `-DLOOK_ANIMATE_AFTE
 | --- | --- |
 | [`launcher/waxbill/`](../../launcher/waxbill) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)) |
 | `tools/waxbill/` | GamePal's icons (`art/`), the generator for them and the letters (Quicksand Bold, SIL Open Font License), the film's tour and card |
-| `apps/waxbill/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/waxbill/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py waxbill /tmp/out        # film the real menu on a computer (needs Pillow)

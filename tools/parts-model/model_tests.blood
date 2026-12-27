@@ -27,3 +27,6 @@ test "card, refused after going back" { card("card, refused after going back", .
 test "card, new emulator not marked" { card("card, new emulator not marked", .{ first: 0u8, extra: false }, false) }
 test "card, only the changed line" { card("card, only the changed line", .{ all_lines: false }, false) }
 test "card, lost choices bring all back" { card("card, lost choices bring all back", .{ files_tell: false }, false) }
+test "card, any part while it waits" { card("card, any part while it waits", .{ adds_shared: true }, false) }
+test "card, added before Keep, back and forward" { there_and_back() }
+test "card, power lost while adding before Keep" { cut_while_adding() }

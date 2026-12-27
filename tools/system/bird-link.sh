@@ -32,6 +32,15 @@ LOG=${BIRD_LINK_LOG:-/storage/bird-data/Bird/log/link-latest.log}
 # Tries of 200 ms. Tests make them few.
 TRIES=${BIRD_LINK_TRIES:-150}
 DEV=wlan0
+# The radio has another number after its chip was rescued (bird-network.sh).
+find_dev() {
+	local path
+	[[ ! -d $SYS_NET/$DEV ]] || return 0
+	for path in "$SYS_NET"/wlan[0-9]*; do
+		[[ ! -d $path ]] || { DEV=${path##*/}; return 0; }
+	done
+}
+find_dev
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
@@ -40,6 +49,7 @@ BLUETOOTH=${BIRD_BLUETOOTH_PROGRAM:-/usr/bin/bird-bluetooth}
 SYS_BT=${BIRD_SYS_CLASS_BLUETOOTH:-/sys/class/bluetooth}
 # On the card: the switch is saved, so a cut-off session must not leave it on.
 BT_OFF=${BIRD_LINK_BT_MARK:-/storage/bird-data/Bird/state/link-bt-was-off}
+SETTINGS=${BIRD_SETTINGS:-/storage/.config/system/configs/system.cfg}
 PSP_INI=${BIRD_PSP_CONFIG:-/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini}
 # Which resume point is aside (retroarch_netplay in run-content.sh), one record
 # for each player. "-", and so no record: nobody's saves are in place.
@@ -56,16 +66,32 @@ GUESSES=5
 GRACE=${BIRD_LINK_GRACE:-3}
 # The name says nothing: the code on the host's screen is the password.
 SSID=birdOS-link
+# Wi-Fi switched on (bird-network.sh): the link needs the radio to itself.
+WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
 say() { printf 'bird link %s\n' "$*"; }
 
 # The radio and its daemon only: no NetworkManager, resolver or clock service.
 radio_up() {
-	mkdir -p "$RUN" "${FLAG%/*}" && touch "$FLAG" || return 1
-	"$SYSTEMCTL" start dbus.service iwd.service || return 1
-	"$RFKILL" unblock wifi || return 1
+	mkdir -p "$RUN" "${FLAG%/*}" || return 1
+	# bird-network.sh's lock: a stop still running must not block the radio again.
+	exec {turn}>"${FLAG%/*}/network.lock" && flock -w 10 "$turn" || say turn=busy
+	# Whoever had Wi-Fi up, also a background job: NetworkManager would take
+	# the radio from the link. Looked at only now, as it may have just come up.
+	if "$SYSTEMCTL" is-active NetworkManager.service >/dev/null 2>&1; then
+		BIRD_NETWORK_TURN=held "$NETWORK" stop force || { exec {turn}>&-; return 1; }
+	fi
+	local status=0
+	# And its mark: a background job's "stop" leaves this radio alone.
+	[ "${BIRD_NETWORK_FOR:-}" = keeper ] ||
+		{ mkdir -p -m 700 "${FLAG%/*}/wifi-jobs" && : >"${FLAG%/*}/wifi-jobs/held"; }
+	touch "$FLAG" && "$SYSTEMCTL" start dbus.service iwd.service &&
+		"$RFKILL" unblock wifi || status=1
+	exec {turn}>&-
+	[ "$status" -eq 0 ] || return 1
 	for ((i = 0; i < TRIES; i++)); do
 		# iwd removes the kernel's wlan0 as it starts and makes it again.
+		find_dev
 		[[ -d $SYS_NET/$DEV && $("$IWCTL" device list 2>/dev/null) == *$DEV* ]] && return 0
 		sleep 0.2
 	done
@@ -135,7 +161,7 @@ join() {
 }
 
 # The fallback where the radio cannot host: both on one network, the one saved
-# under Manage > Network > Wi-Fi (a router or a phone's hotspot).
+# under Settings > Network > Wi-Fi (a router or a phone's hotspot).
 lan() {
 	local here
 	mkdir -p "$RUN" || return 1
@@ -150,11 +176,14 @@ lan() {
 	say lan=up
 }
 
+bt_saved() { grep -qx controllers.bluetooth.enabled=1 "$SETTINGS"; } 2>/dev/null
+
 bt_up() {
 	mkdir -p "$RUN" "${BT_OFF%/*}" || return 1
 	[ -x "$BLUETOOTH" ] && [ -x "$LINKD" ] || { say bluetooth=missing; return 69; }
 	if [ ! -e "$SYS_BT/hci0" ]; then
-		: >"$BT_OFF" && sync "$BT_OFF" || return 1
+		# Left on, its adapter only not there yet: it stays on afterward.
+		bt_saved || { : >"$BT_OFF" && sync "$BT_OFF"; } || return 1
 		"$BLUETOOTH" on || return 69
 		for ((i = 0; i < TRIES; i++)); do
 			[ ! -e "$SYS_BT/hci0" ] || break
@@ -167,7 +196,10 @@ bt_up() {
 
 bt_down() {
 	[ -e "$BT_OFF" ] || return 0
-	"$BLUETOOTH" off && rm -f "$BT_OFF"
+	"$BLUETOOTH" off
+	# Also when the driver would not go: kept, the mark would later switch off
+	# what a person has switched on since.
+	! bt_saved && rm -f "$BT_OFF"
 }
 
 relay_lives() {
@@ -346,10 +378,14 @@ resume_back() {
 	for file in "$save"/*.srm; do
 		[ -z "$copy" ] || [ ! -e "$file" ] || cmp -s "$file" "$copy/${file##*/}" || copy=
 	done
-	for file in ${copy:+"$copy.resume"/*}; do
-		[ ! -e "$file" ] || mv "$file" "$state/" || return 1
+	# Copies, put in place whole: a cut can lose a file that is only renamed on exFAT.
+	# The state itself comes last, as a state that is there counts as newer.
+	for file in ${copy:+"$copy.resume"/*.auto?* "$copy.resume"/*.auto}; do
+		[ ! -e "$file" ] || { cp -p "$file" "$state/.bird-link" && sync &&
+			mv -f "$state/.bird-link" "$state/${file##*/}" && sync; } || return 1
 	done
-	sync
+	rm -f "$state/.bird-link"
+	[ -z "$copy" ] || rm -rf "$copy.resume"
 	rm -f "$RESUME"
 }
 
@@ -377,8 +413,15 @@ stop() {
 		"$IWCTL" device "$DEV" set-property Mode station 2>/dev/null || :
 		"$IP" addr flush dev "$DEV" 2>/dev/null || :
 	fi
+	if [ -e "$RUN/lan" ] || [ ! -e "$WANTED" ]; then
+		rm -rf "$RUN"
+		"$NETWORK" stop
+		return
+	fi
 	rm -rf "$RUN"
-	"$NETWORK" stop
+	"$NETWORK" stop force || return
+	# Back to the network Wi-Fi was on, without making the menu wait.
+	"$NETWORK" wifi-start kept </dev/null >/dev/null 2>&1 &
 }
 
 case "${1:-}" in

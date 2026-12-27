@@ -50,7 +50,9 @@ def wait(f, s, why):
 
 busy = lambda: os.path.exists(REC) or glob.glob(P+'content-runner-*.state')
 claims = lambda: glob.glob(P+'unsaved-*')+glob.glob(P+'done-*')+glob.glob(P+'saving-*')
-sounds = lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status')
+def sounds():   # a stream that isn't the menu's own (bird-chime keeps the output open from build 22 on)
+    o = sp.run(['pactl', 'list', 'sink-inputs'], env=dict(os.environ, XDG_RUNTIME_DIR='/var/run/0-runtime-dir'), capture_output=True, text=True).stdout
+    return any('Corked: no' in b and 'bird-chime' not in b for b in o.split('Sink Input #')[1:])
 positions = lambda rel: glob.glob(STATES+'*/'+glob.escape(rel)+'/*.state.auto*')
 emulator = lambda: [p for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith(('retroarch', 'ppsspp', 'PPSSPP', 'psp-orig'))]   # psp-orig and ppsspp-202 are what the arms' wrapper starts
 

@@ -9,6 +9,13 @@ early=/work/boot/early
 mkdir -p /work/boot
 mkdir "$early"
 cd "$early"
+# BusyBox without the programs no script of the start names (early-tools-off.txt),
+# and fsck.fat built for size: about 105 KB less to read before the menu with a loader
+# that waits for this archive. SYSTEM has its own, complete BusyBox. Off until the
+# complete guest and a card repair have run with it (docs/BOOT_STAGES.md#the-initramfs).
+small_tools=0
+fsck_size=-O3
+[ "$small_tools" = 0 ] || fsck_size=-Os
 mkdir -p root/{dev,proc,sys,tmp,flash,sysroot,storage,run,update,etc,usr/{bin,sbin,lib}} src
 
 # Use the existing compiler and kernel UAPI with a private musl sysroot.
@@ -48,7 +55,7 @@ cp -a dosfstools-4.2 dosfstools-check
 rm -r dosfstools-check
 (
     cd dosfstools-4.2
-    CC="$cc" CFLAGS="-O3 -flto=4 -I$early/fortify-headers-3.0.2/include -D_FORTIFY_SOURCE=2 \
+    CC="$cc" CFLAGS="$fsck_size -flto=4 -I$early/fortify-headers-3.0.2/include -D_FORTIFY_SOURCE=2 \
         -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -fPIE -ffunction-sections -fdata-sections" \
         LDFLAGS='-pie -Wl,--gc-sections,-z,noexecstack,-z,now,-z,relro' \
         ./configure --host=aarch64-linux-musl --without-iconv
@@ -63,10 +70,24 @@ tar xf /inputs/patches.tgz --strip-components=6 --wildcards \
     '*/projects/ROCKNIX/packages/sysutils/busybox/scripts/functions'
 grep -qx "# CONFIG_FEATURE_MOUNT_NFS is not set" config/busybox-init.conf
 sed 's/^CONFIG_EXTRA_LDLIBS=.*/CONFIG_EXTRA_LDLIBS=""/' config/busybox-init.conf >src/.config
+applets=078c1d98089372b90477f716efa849c4a5d60a8c83e08631eaf1e9725b868950
+if [ "$small_tools" = 1 ]; then
+    off=$(sed 's/#.*//' /recipe/early-tools-off.txt)
+    for option in $off; do
+        grep -qx "CONFIG_$option=y" src/.config
+        sed -i "s/^CONFIG_$option=y$/# CONFIG_$option is not set/" src/.config
+    done
+    applets=4f35161885d5f3870590953ca1d3453689320ab7d32f33a368d03c0305376da5
+fi
 make -C src oldconfig < <(yes '')
 for app in FEATURE_SH_STANDALONE SHA256SUM STAT MKNOD MOUNT SWITCH_ROOT BLOCKDEV; do
     grep -qx "CONFIG_$app=y" src/.config
 done
+if [ "$small_tools" = 1 ]; then
+    for option in $off; do
+        if grep -qx "CONFIG_$option=y" src/.config; then echo "$option came back" >&2; exit 1; fi
+    done
+fi
 make -C src -j4 CC="$cc" busybox
 install -m755 src/busybox root/usr/bin/
 cp src/busybox busybox
@@ -95,7 +116,8 @@ ln -s usr/sbin sbin
 ln -s usr/lib lib
 ln -s lib lib64
 ln -s lib usr/lib64
-for name in sh bash bc; do ln -s busybox "usr/bin/$name"; done
+for name in sh bash; do ln -s busybox "usr/bin/$name"; done
+[ "$small_tools" = 1 ] || ln -s busybox usr/bin/bc
 ln -s ../bin/busybox usr/sbin/blockdev
 ln -s /proc/self/mounts etc/mtab
 touch device.init etc/fstab
@@ -115,9 +137,21 @@ install -m755 /recipe/early-fsck.sh usr/sbin/fsck
 "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start \
     /recipe/early-fatseal.c -o usr/sbin/fsck.vfat
-# SYSTEM's folder lists in one read instead of about 30. Off until A has shown
-# what it gives: early_tables=1 here, and a call after the data mount in post-flash.sh.
-early_tables=0
+# The reads of that check and of both mounts, asked for while /init still gets ready. A hint: /init
+# starts it when it is there, and nothing depends on it. On A applications 50 ms sooner
+# and the menu no later (docs/APPS_READY_PATH.md, 12).
+early_ahead=1
+# As in kernel.sh: with 1 the data partition's map of free space is not asked for, because nobody waits for it.
+map_later=1
+if [ "$early_ahead" = 1 ]; then
+    "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
+        -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
+        -DMAP_LATER="$map_later" /recipe/early-ahead.c -o usr/sbin/bird-ahead
+fi
+# The part of SYSTEM's folder lists that a start reads, in three reads instead of about 17. The call stands
+# after the data mount in post-flash.sh, behind the usable menu. On for build 25: on A applications are ready
+# 15 ms sooner (16 starts by turns). check-start-lists.py says whether a built SYSTEM still fits.
+early_tables=1
 if [ "$early_tables" = 1 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
@@ -149,7 +183,7 @@ for f in usr/lib/libc.so usr/bin/busybox usr/sbin/fsck.fat; do
     usr/lib/libc.so --list "$f"
 done
 usr/lib/libc.so usr/bin/busybox --list >../applets
-echo '078c1d98089372b90477f716efa849c4a5d60a8c83e08631eaf1e9725b868950  ../applets' | sha256sum -c -
+echo "$applets  ../applets" | sha256sum -c -
 usr/lib/libc.so usr/sbin/fsck.fat --help >/dev/null 2>&1
 # Linux already supplies /dev/console in its empty built-in archive.
 find . -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +

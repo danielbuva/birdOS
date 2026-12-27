@@ -1,13 +1,13 @@
 # Terminal
 
-A command line that works with the buttons alone, under Manage > System.
+A command line that works with the buttons alone, under Settings > System.
 State: **tested on a computer, on no handheld, in no build.** Uses the [app kit](../kit/README.md).
 
 ## What was there
 
 | | Good | Bad |
 | --- | --- | --- |
-| [VaixTerm](https://community.muos.dev/t/vaixterm-a-replacement-for-simple-terminal/572) (muOS, SDL2) | Many colours, themes, its own keyboard | People report button and display failures on some handhelds. The RG34XX-SP needed its size given by hand |
+| [VaixTerm](https://community.muos.dev/t/vaixterm-a-replacement-for-simple-terminal/572) (muOS, SDL2) | Many colors, themes, its own keyboard | People report button and display failures on some handhelds. The RG34XX-SP needed its size given by hand |
 | [Rgterm](https://community.muos.dev/t/rgterm-terminal-emulator-for-muos/1468) (muOS) | Good button layout, scrolls back 500 lines | Asks the buttons 30 times a second. One person couldn't find `<` and `>` |
 | [SimpleTerminal](https://www.github.com/haoict/SimpleTerminal), [minui-terminal-pak](https://github.com/josegonzalez/minui-terminal-pak) | Small, based on suckless st | A second old copy of terminal rules to keep up |
 
@@ -32,7 +32,10 @@ It is Bash as root in `/storage`. A note says so once. The history is written af
 Measured on an x86-64 computer, so direction only: 1.5 MB of its own memory, 1.8 MB after a million lines, and those took 1.7 s to
 arrive with a picture at least every 12 ms. No process and no wakeup while nothing changes. The package is 75 KB.
 
-`terminal.c` keeps the lines that scrolled away as cells, only as long as their text. Only rows that changed are drawn.
+`terminal.c` keeps the lines that scrolled away as cells, only as long as their text.
+A blank line with the usual background needs no cells.
+Before the shell sends its first text, the only terminal row to draw is the one with the cursor. If the shell
+closes without sending anything, the app ends with the usual error screen.
 
 ## On a handheld
 

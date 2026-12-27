@@ -48,7 +48,7 @@ Build 15, 1416 MHz, `n64cmp.py` with the same presses for both, 640x480. F-Zero 
 
 ## What the switch needs
 
-- **It keeps the name `mupen64plus_next`.** Folders, every card's catalogue, the pack and the going-back
+- **It keeps the name `mupen64plus_next`.** Folders, every card's catalog, the pack and the going-back
   build use that name. So battery saves stay in `Saves/mupen64plus_next_p2`, and going back finds
   what was saved since. Only once saves with real progress have passed in both directions.
 - **States get format 2,** `States/mupen64plus_next_p2_s2`. The two cores can misread each other's. A game
@@ -224,7 +224,7 @@ Before it, a game that fills the depth memory with anything but "far away" never
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Harvest Moon 64 | 9 %, **black** | 100 %, 2.4 s, playable, **letters of the name page, hand and text box missing** | **graphics chip hung**, recovered by itself | 39 %, 33 s, complete |
-| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colours | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
+| Tsumi to Batsu | 100 %, none, spaces read as "U", strip at the edge in one scene, **menu background black** | 100 %, 9.0 s, menu background in wrong colors | 100 %, 0.1 s, menu background missing | 60 %, 28 s, complete |
 
 Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
 their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
@@ -277,7 +277,7 @@ run with its start. "Silent" is the share of a run in which the sound broke off.
 | Kirby 64, first level | 95 % (96) | 16 % (13) | right |
 | Harvest Moon 64 | 94 % (91) | 4 % (6) | right |
 | Harvest Moon 64, farm, 3 min | 93 % (93) | 6 % (5) | right, but 87 % among the stones (98) |
-| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are grey |
+| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are gray |
 | Stunt Racer 64 | 77 % (74) | 21 % (21) | better: 19's car is a white shape ² |
 | Rogue Squadron | **59 %** (71) | 37 % (31) | right |
 | Battle for Naboo | **29 %** (49) | 56 % (38) | right, only its film seen |
@@ -467,6 +467,90 @@ interrupts patch, on B). From the start even the old core never plays the same t
 every kind of branch, while code is rewritten and mapped to other places: whole memory the same, two planted faults found.
 **Owed on C** after build 20: the N64 list with the switch on.
 
+## Pauses while a game is translated
+
+What a game does for the first time is first turned into the handheld's own code. When a level or a page begins, many new pieces come at
+once, and the picture stands still for 0.1 to 0.5 seconds. Measured on B (December 26): in six games the translator has 55 to 65 % of every
+such pause. Graphics programs that aren't in the cache yet are not the cause: a full cache against an empty one changes 3 %.
+
+Upstream's translator goes over each piece about ten times, and at every step looks through the 29 registers one after the other, often once
+for each of them. [parallel-translate.patch](../../system/parallel-translate.patch) (`n64_translate=1`, on since build 25) asks one question about
+all 29 at once: which of them hold this, which are the same in both lists. `regmaps.h`, new in the patch, has the six questions. The code that comes
+out is the same, instruction for instruction, over four pieces of made-up program (emulated). The work for it goes from
+7,407 to 1,597 million instructions (counted).
+
+[check-n64-jumps.py](../../cloud/check-n64-jumps.py), three times each of its two programs, 900 pictures: the console's whole memory is the
+same to the byte, with 40,738 pages of code rewritten while they run (emulated).
+
+Measured on B (December 26), the opening and the first minutes of six games, 5,400 pictures, keys by the picture's number, two rounds, today's
+translator and then the new one:
+
+| Game | Pictures over 100 ms | over 60 ms | Time beyond 25 ms a picture, together | The game's thread, a picture |
+| --- | --- | --- | --- | --- |
+| KC | 5, 5 → **2, 2** | 6, 8 → **3, 3** | 2.8 → **1.9 s** | 6.94 → 6.90 ms |
+| MT | 10, 10 → **4, 4** | 25, 27 → 19, 20 | 20.7 → 20.3 s | 17.73 → 17.55 ms |
+| BN | 10, 9 → **2, 2** | 951, 949 → 945, 958 | 89.5 → 88.0 s | 32.61 → 32.42 ms |
+| SR | 3, 4 → 2, 2 | 14, 14 → **4, 4** | 24.2 → 23.4 s | 9.82 → 9.79 ms |
+| WD | 2, 2 → 2, 2 | 11, 9 → **3, 3** | 25.3 → 24.2 s | 18.99 → 18.94 ms |
+| RS | 77, 78 → 80, 74 | 450, 446 → 433, 433 | 49.5 → 48.6 s | 23.97 → 23.85 ms |
+
+The same pauses picture by picture (the shorter of both rounds, the longest pause that the translator causes in each game):
+
+| Game | Before | After |
+| --- | --- | --- |
+| WD | 405 ms | **137 ms** |
+| SR | 334 ms | **106 ms** |
+| KC | 327 ms | **121 ms** |
+| BN | 319 ms | **115 ms** |
+| RS | 295 ms | **109 ms** |
+| MT | 274 ms | **86 ms** |
+
+In all six games together 160 pictures of more than 40 ms became shorter by more than 4 ms, 5.3 s altogether, 19 became longer, 0.2 s. The speed between the pauses
+stays. What is left has other causes: RS shows one scene at a picture every 117 ms because it is that slow, and MT
+stands still four times when a match begins ([textures](#textures-larger-than-what-is-drawn)). The new one always ran after the old one,
+so a part of the difference could be the order.
+
+The memory of all six games is the same with both (B, December 26): 77 looks up to picture 4,200, each in pieces of 64 KB, 10,759 sums a run.
+Today's translator ran twice and the new one once, with the saves put back before each run. Without that, five of the games differ from themselves.
+The new emulator of that run also held the quicker textures that were dropped since.
+C's pictures, together with the smaller textures: [below](#textures-larger-than-what-is-drawn).
+
+## Textures larger than what is drawn
+
+MT stands still four times when a match begins. Picture by picture the cause is textures: 21 to 30 new ones in one picture, each of 1,024 by
+256 dots, 3.3 ms to decode and 3.2 ms in the driver (B, December 26, build 23). What the game draws are strips of 274 by 3 dots. It leaves each
+strip's far corner at the limit, 1023 and 255, and GLideN64 took it at its word.
+
+[parallel-corner.patch](../../system/parallel-corner.patch) (`n64_corner=1`, on since build 25) makes only the part that a rectangle reads: 512 by 8
+dots for such a strip. A side is only ever halved, so a coordinate divides to the same bits. Textures that texture memory could hold
+(8,192 dots) stay as they are, and so do those of triangles, which use a tile more than once.
+[check-n64-corner.py](../../cloud/check-n64-corner.py) draws rectangles by dice, seven formats, turned, backward, with one and two textures. 300 pictures are the
+same to the last bit as with the corner just past the rectangle, and as today's core (emulated). A second rectangle and
+triangles then read more of the same tile. A build that leaves out the filter's next dot fails.
+
+Measured on B (December 26, build 23), three rounds by turns, 5,400 pictures each, the middle one of the three:
+
+| MT, picture | Before | After | Forecast |
+| --- | --- | --- | --- |
+| 3251 | 162 ms | **29 ms** | 30 ms |
+| 3255 | 162 ms | **27 ms** | 30 ms |
+| 3267 | 246 ms | **58 ms** | 55 ms |
+| 3271 | 247 ms | **59 ms** | 55 ms |
+
+No picture of the match's start takes longer than 64 ms any more, and the game loses 16.7 s instead of 17.8 s beyond 25 ms a picture. KC and WD stay
+as fast as they were, one round each. BN showed another scene in each run, so its times say nothing.
+
+C, 2026-12-27, build 24's driver, both changes against neither, from the same positions, pictures side by side: MT's match start, court, score board
+with the players' pictures and two menu pages, BN's text, logos and a flight. Nothing is missing or shifted. Longest picture in the first 10 s after loading:
+MT 285 to 397 ms before, 168 to 238 after (three runs each), BN's text 293 and 64, its logos 168 and 79 (one run each). Speed between the pauses and the sound stay
+as they were. The same in KC's first level (84 and
+39 ms), a race in WD (125 and 67), BN's first level (110 and 63) and MT after a point (231 and 133), one run each. Positions open both ways. In both
+emulators MT now and then leaves out the far base line of the court.
+
+Two quicker ways to make the large textures came first and are not on main. Copying the first repeat of a small tile gained nothing in MT. Turning
+16-bit textures for the driver eight dots at a time (Mesa) took 18 % off the same four pauses, and nothing more once the textures are small. Over
+5,400 pictures all of that hardly shows in the sum: pauses have to be compared picture by picture.
+
 ## Leaving in the middle of a picture
 
 Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
@@ -500,7 +584,7 @@ master of 2026-12-23 lacks all of it.
 | Games | What gln64 did |
 | --- | --- |
 | All | Hid a list whose first corner alone is in the picture, so things vanish at the edges |
-| All | Stretched a texture's height by the number for its width, and kept an old scale until the colours changed |
+| All | Stretched a texture's height by the number for its width, and kept an old scale until the colors changed |
 | All | Mirrored evenly spread reflections, dropped the sign and the fraction of numbers put into a matrix, drew triangles with both sides hidden |
 | Mario Kart 64 | Read the corners that hide a list by its successor's count |
 | Zelda | Chose the near or far shape by depth instead of distance |
@@ -524,9 +608,9 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 
 | What varies | gln64 before | gln64 now | GLideN64 |
 | --- | --- | --- | --- |
-| How colours are mixed, one pass | 66 | 0 | 14 |
+| How colors are mixed, one pass | 66 | 0 | 14 |
 | The same, two passes | 84 | 1 | 31 |
-| The same with the numbers for film colours and cutting out | 150 | 0 | 8 |
+| The same with the numbers for film colors and cutting out | 150 | 0 | 8 |
 | How much of a smaller copy of the texture is mixed in | 164 | 0 | 22 |
 | How a pixel goes over the picture, one pass | 77 | 51 | 69 |
 | The same, two passes | 135 | 58 | 71 |
@@ -542,10 +626,10 @@ and no game is needed. Wrong cells of 192, on x86 with OpenGL:
 [parallel-drawing.patch](../../system/parallel-drawing.patch) repairs this and
 [parallel-lookups.patch](../../system/parallel-lookups.patch) ends the search for a texture before every batch of triangles,
 which had never stopped after the first change. [parallel-memory.patch](../../system/parallel-memory.patch) tells palettes
-apart by all their colours, not only the first two of each, and keeps every load inside the memory.
+apart by all their colors, not only the first two of each, and keeps every load inside the memory.
 [parallel-rectangles.patch](../../system/parallel-rectangles.patch) lays menus, text and icons where the chip lays them:
 enlarged, they were up to three quarters of a texel off, and a mirrored one was held to its texture's edge.
-[parallel-colours.patch](../../system/parallel-colours.patch) lets a sum of colours run over as in the chip.
+[parallel-colors.patch](../../system/parallel-colours.patch) lets a sum of colors run over as in the chip.
 Not run on a handheld: whether they cost or save time there is open.
 
 What is left is mostly meant. The console draws the soft edge of a leaf or a fence whole and smooths it on the way to the
@@ -567,7 +651,7 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
-| Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
+| Snowboard Kids 2: one color in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
 | GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
 | GoldenEye, BattleTanx, Jet Force Gemini: a thin line at the right or lower edge | The game leaves out column 319 or row 239, which the N64's video chip hides and our window shows | [parallel-border](../../system/parallel-border.patch) | owed |
 | Perfect Dark: no glow at the lamps | The game reads its own depth back to learn whether a lamp is hidden; gln64 never writes it to the console's memory | GLideN64's list | words, pictures and cable right, glow owed |
@@ -585,7 +669,7 @@ What gln64 kept from an earlier shape was missed because each shape of check-n64
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
 Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
 
-Also open: the console blends the corners' colours evenly across the screen. gln64 and Glide64 blend them with the distance,
+Also open: the console blends the corners' colors evenly across the screen. gln64 and Glide64 blend them with the distance,
 which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
 cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
 
@@ -620,7 +704,7 @@ a game with such a picture pays. Build 20's core has the first patch only.
 ## The screen as a texture, and pictures in the memory for depth
 
 The large picture never went back into the console's memory. A game that takes a texture from it, for a TV in the scene or
-what stands still behind a pause menu, got one flat colour, and so did one that draws a picture as wide as the screen to a
+what stands still behind a pause menu, got one flat color, and so did one that draws a picture as wide as the screen to a
 place that is never shown. [parallel-screen.patch](../../system/parallel-screen.patch) puts it there when such a texture is
 taken, at most three times in eight pictures because it waits for the graphics chip. Rows the game's processor has
 written to since are left alone. **Owed on C:** the cost, and Zelda's pause menu.
@@ -706,17 +790,17 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 
 Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
 written after it has a switch each in
-[cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
-`n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
+[cores.sh](../../system/cores.sh), off unless named otherwise below: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
+`n64_shorter`, `n64_translate` and `n64_corner`. One goes on per build, when C has played the games it changes beside the day's build
 (which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
-[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 512 mixes apply, and with all off
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 2,048 mixes apply, and with all off
 the source is build 21's, byte for byte.
 
 ### A second picture with a byte for each point
 
 [check-n64-second.py](../../cloud/check-n64-second.py) puts texts together out of letters in 13 ways and asks Angrylion what is right.
 Build 20's gln64 draws 4 of them right in Yoshi's Story and none in a game of another name: the first piece of a second picture was cut
-at the window's drawing area, and a copy was drawn as colours. With `n64_second` all 13 are right, in every game. GLideN64 and Glide64
+at the window's drawing area, and a copy was drawn as colors. With `n64_second` all 13 are right, in every game. GLideN64 and Glide64
 have the same special case for Yoshi's Story and fail most of them too; the game itself uses only ways they can (C, December 25).

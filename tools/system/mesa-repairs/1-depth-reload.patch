@@ -1,0 +1,32 @@
+panfrost: reload depth and stencil in every tile on a Mali-G31
+
+First a backport of upstream 13b35a3c9c3 (2025-05-29, for stable):
+EARLY_ZS_ALWAYS was introduced in architecture 7.2, a Mali-G31 is 7.0. In
+24.0.9 the code is in pan_blitter.c and asks the device for the GPU id.
+
+Upstream then takes INTERSECT unless the pass covers the whole framebuffer, and
+still does in 26.3.3. That isn't enough: Nintendo 64 games draw 384 by 224 into
+384 by 480, and a large surface near the camera lost whole tiles. With ALWAYS
+the picture is the software renderer's (docs/MESA_REPAIRS.md).
+---
+--- a/src/panfrost/lib/pan_blitter.c
++++ b/src/panfrost/lib/pan_blitter.c
+@@ -1315,8 +1315,17 @@
+        * preferable (saving bandwidth vs having ZS preloaded
+        * earlier), so let's leave it like that for now.
+        */
++      unsigned gpu_id = panfrost_device_gpu_id(desc_pool->dev);
++
++      /* EARLY_ZS_ALWAYS was introduced in 7.2. On 7.0 (G31) INTERSECT loses
++       * the old depth in some of the tiles that a large triangle covers, and
++       * whole tiles of a surface go missing. So reload every tile there.
++       */
++      if (gpu_id >= 0x7000 && gpu_id < 0x7200)
++         always = true;
++
+       fb->bifrost.pre_post.modes[dcd_idx] =
+-         desc_pool->dev->arch > 6
++         gpu_id >= 0x7200
+             ? MALI_PRE_POST_FRAME_SHADER_MODE_EARLY_ZS_ALWAYS
+          : always ? MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS
+                   : MALI_PRE_POST_FRAME_SHADER_MODE_INTERSECT;

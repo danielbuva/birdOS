@@ -249,8 +249,15 @@ static int kf_wave(int at) {
     return p < 512 ? y : -y;
 }
 
+/* The water the person chose (Settings > Appearance > Theme): 0 lagoon,
+ * 1 midnight, 2 sunset. */
 static u32 kf_depth(int y, int odd) {
-    static const u32 stop[5] = {0xbdf0ff, 0x52c4f2, 0x1784cf, 0x0b5594, 0x0a4a7a};
+    static const u32 waters[3][5] = {
+        {0xbdf0ff, 0x52c4f2, 0x1784cf, 0x0b5594, 0x0a4a7a},
+        {0x3d5f9e, 0x243f78, 0x132650, 0x0a1632, 0x070f24},
+        {0xffdfae, 0xf4906c, 0xb04a82, 0x582a72, 0x33195a},
+    };
+    const u32 *stop = waters[look_theme < 3U ? look_theme : 0U];
     static const int at[5] = {0, 90, 260, 410, KF_H};
     int i = y < at[1] ? 0 : y < at[2] ? 1 : y < at[3] ? 2 : 3;
     u32 share = (u32)(y - at[i]) * 4096U / (u32)(at[i + 1] - at[i]);
@@ -342,7 +349,9 @@ static void kf_water(void) {
     /* Sand, in two soft dunes. A column shares the same depth ramp. */
     u32 sand[34];
     for (u32 depth = 0; depth < 34; depth++)
-        sand[depth] = depth < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U, depth * 8U);
+        sand[depth] = look_theme == 1U
+            ? (depth < 3 ? 0x8d93b8U : kf_mix(0x5c6288U, 0x363b59U, depth * 8U))
+            : depth < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U, depth * 8U);
     for (int x = kf_x0 & ~3; x < kf_x1; x += 4) {
         int top = KF_H - 26 + kf_wave(x * 3 + 100) * 7 / 256;
         int left = x < kf_x0 ? kf_x0 : x, right = x + 4 < kf_x1 ? x + 4 : kf_x1;
@@ -373,7 +382,7 @@ static const struct kf_font kf_small = {kf_small_glyphs, kf_small_bits, KF_SMALL
  * only its own letters know. */
 static int kf_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -399,6 +408,7 @@ static const struct kf_glyph *kf_next_glyph(const struct kf_font *font, const ch
 static int kf_width(const struct kf_font *font, const char *text) {
     int width = 0;
     if (kf_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += kf_next_glyph(font, &text)->advance;
     return width;
 }
@@ -418,6 +428,7 @@ static int kf_text(const struct kf_font *font, int x, int y, const char *text,
                           kf_mix(KF_INK, tone, alpha), fits);
         return x + kf_width(font, text);
     }
+    text = look_said(text);
     int cut = kf_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -452,11 +463,17 @@ static const char *kf_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (kf_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -670,6 +687,11 @@ static struct kf_rect kf_tile(u32 cell) {
     return r;
 }
 
+#define COVER_PIX 64U
+#define COVER_SLOTS 12U
+#include "../bird-covers.h"
+static u32 kf_covers; /* how many were read: the tiles are drawn again */
+
 static void kf_home_tile(u32 row, u32 cell) {
     struct kf_rect at = kf_tile(cell);
     char title[96], value_case[64];
@@ -684,10 +706,16 @@ static void kf_home_tile(u32 row, u32 cell) {
     u32 alpha = muted ? 160U : 256U;
     kf_jewel(at.x, at.y, at.w, at.h, 20, tone);
     int cx = at.x + at.w / 2, iy = at.y + (value ? 8 : 16);
-    kf_mask(cx - KF_ICON / 2 + 2, iy + 3, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
-            0x04304fU, 110U);
-    kf_mask(cx - KF_ICON / 2, iy, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
-            KF_WHITE, alpha);
+    const u32 *cover = cover_of(item);
+    if (cover) {
+        cover_put(kf_line(0), KF_W, kf_x0, kf_y0, kf_x1, kf_y1, cx - (int)COVER_PIX / 2, at.y + 8,
+                  12, cover);
+    } else {
+        kf_mask(cx - KF_ICON / 2 + 2, iy + 3, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON,
+                KF_ICON, 0x04304fU, 110U);
+        kf_mask(cx - KF_ICON / 2, iy, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
+                KF_WHITE, alpha);
+    }
     kf_lit(&kf_mid, cx, at.y + (value ? 78 : 94), name, alpha, at.w - 16);
     if (value)
         kf_lit(&kf_small, cx, at.y + 101, kf_case(value, value_case, sizeof(value_case), 0),
@@ -702,7 +730,11 @@ static void kf_capsule(int x, int y, int w, int h) {
 
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
-static void kf_status(int end, int y, u32 ink, u32 quiet) {
+BAR_PUT(kingfisher_mark_put, kf_blend(x, y, 1, 1, colour, share))
+static void kf_no_put(int x, int y, const u8 *mask, int w, int h, u32 colour) { (void)x, (void)y, (void)mask, (void)w, (void)h, (void)colour; }
+
+/* Returns the left end. Without draw it only measures. */
+static int kf_status(int end, int y, u32 ink, u32 quiet, int draw) {
     struct timespec now = {0, 0};
     char text[16];
     u32 length;
@@ -714,23 +746,35 @@ static void kf_status(int end, int y, u32 ink, u32 quiet) {
     if (date.minute < 10U) text[length++] = '0';
     length = append_number(text, length, date.minute);
     text[length] = 0;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && (bar_battery_percent() || bar_battery_icon())) {
         u32 tone = charging_state == 1 ? 0x17c964U : battery_percent <= 15 ? 0xff5a36U : ink;
-        int x = end - 24;
-        kf_rim(x, y - 6, 22, 12, 2, 1, ink, 256U);
-        kf_blend(x + 22, y - 3, 2, 6, ink, 256U);
-        kf_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
-        char percent[8];
-        u32 n = append_number(percent, 0U, (u32)battery_percent);
-        percent[n++] = '%';
-        percent[n] = 0;
-        end = x - 6 - kf_width(&kf_small, percent);
-        (void)kf_text(&kf_small, end, y, percent, tone, 256U, 80);
+        if (bar_battery_icon()) {
+            int x = end - 24;
+            if (draw) {
+                kf_rim(x, y - 6, 22, 12, 2, 1, ink, 256U);
+                kf_blend(x + 22, y - 3, 2, 6, ink, 256U);
+                kf_blend(x + 2, y - 4, (battery_percent * 18 + 99) / 100, 8, tone, 256U);
+            }
+            end = x - 6;
+        }
+        if (bar_battery_percent()) {
+            char percent[8];
+            u32 n = append_number(percent, 0U, (u32)battery_percent);
+            percent[n++] = '%';
+            percent[n] = 0;
+            end -= kf_width(&kf_small, percent);
+            if (draw) (void)kf_text(&kf_small, end, y, percent, tone, 256U, 80);
+        }
         end -= 14;
     }
-    (void)kf_text(&kf_small, end - kf_width(&kf_small, text), y, text, quiet, 256U, 80);
+    end = draw_bar_smooth(draw ? kingfisher_mark_put : kf_no_put, end + 4, y - 9, ink, BAR_BOLD) - 8;
+    if (!bar_clock()) return end + 8;
+    end -= kf_width(&kf_small, text);
+    if (draw) (void)kf_text(&kf_small, end, y, text, quiet, 256U, 80);
+    return end;
 }
 
+static void kf_dot(int x, int y, int w, int h, u32 tone) { kf_blend(x, y, w, h, tone, 256U); }
 /* A button in a little orb, and its word after it. Draws if alpha. Returns how
  * wide it is. */
 static int kf_hint(int x, int y, const char *button, const char *word, u32 alpha) {
@@ -740,10 +784,12 @@ static int kf_hint(int x, int y, const char *button, const char *word, u32 alpha
     if (alpha) {
         u32 tone = button[0] == 'A' ? 0x2fb457U : button[0] == 'B' ? 0xf29a0fU
                    : button[0] == 'Y' ? 0x8b62f0U : 0x0f9df5U;
+        tone = bird_key_fill(button, tone);
         kf_round(x, y - 10, 20, 20, 10, kf_mix(tone, KF_WHITE, 90U), tone, 256, 256);
         kf_round(x + 4, y - 9, 12, 7, 3, KF_WHITE, KF_WHITE, 150, 20);
-        (void)kf_text(&kf_small, x + 10 - kf_width(&kf_small, button) / 2, y, button, KF_WHITE,
+        (void)kf_text(&kf_small, x + 10 - kf_width(&kf_small, button) / 2, y, bird_key_mark(button), KF_WHITE,
                       256U, 20);
+        bird_key_over(button, x + 10, y, 20, KF_WHITE, kf_dot);
         (void)kf_text(&kf_small, x + 26, y, name, KF_WHITE, alpha, width);
     }
     return width;
@@ -809,8 +855,12 @@ static void kf_scene_home(void) {
         kf_home_tile(first + cell, cell);
     }
     if (kf_y0 < 44) {
-        kf_capsule(KF_W - 216, 23, 182, 28);
-        kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE);
+        /* The pill ends where what it holds ends. */
+        int left = kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE, 0) - 14;
+        if (left < KF_W - 62) {
+            kf_capsule(left, 23, KF_W - 34 - left, 28);
+            (void)kf_status(KF_W - 48, 23, KF_WHITE, KF_WHITE, 1);
+        }
     }
     if (kf_y1 > 420) {
         if (said) {
@@ -858,8 +908,8 @@ static void kf_pane_make(void) {
 }
 
 static void kf_pane(void) {
-    static int made;
-    if (!made) {
+    static u32 made; /* the theme it was made for, and one */
+    if (made != look_theme + 1U) {
         u32 *to = kf_to;
         int x0 = kf_x0, y0 = kf_y0, x1 = kf_x1, y1 = kf_y1;
         kf_to = kf_blank;
@@ -867,7 +917,7 @@ static void kf_pane(void) {
         kf_pane_make();
         kf_to = to;
         kf_clip(x0, y0, x1, y1);
-        made = 1;
+        made = look_theme + 1U;
     }
     for (int y = kf_y0; y < kf_y1; y++) {
         const u64 *in = (const u64 *)(kf_blank + (long)y * KF_W + (kf_x0 & ~1));
@@ -932,7 +982,7 @@ static void kf_head(void) {
     kf_mask(KF_PANE_X + 44 - KF_SMALL_ICON / 2, KF_PANE_Y + 42 - KF_SMALL_ICON / 2,
             kf_small_icons + icon * (KF_SMALL_ICON * KF_SMALL_ICON), KF_SMALL_ICON, KF_SMALL_ICON,
             KF_WHITE, 256U);
-    kf_status(KF_PANE_X + KF_PANE_W - 20, KF_PANE_Y + 28, KF_MUTED, KF_MUTED);
+    (void)kf_status(KF_PANE_X + KF_PANE_W - 20, KF_PANE_Y + 28, KF_MUTED, KF_MUTED, 1);
     if (!name) return;
     name = view == VIEW_CHOICES ? kf_title(choices.item, name, title, sizeof(title))
                                 : kf_title(ITEM_NODE, name, title, sizeof(title));
@@ -1022,7 +1072,7 @@ static void kf_scene_list(void) {
 
 /* A game's or a system's emulator and power. */
 static void kf_scene_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = kf_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);
@@ -1135,7 +1185,7 @@ static void kf_scene(int x0, int y0, int x1, int y1) {
 /* What the nine tiles show, as one number. */
 static u32 kf_tiles_mark(void) {
     u32 count = current_count(), first = selection / KF_CELLS * KF_CELLS;
-    u32 mark = 2166136261U ^ count ^ first << 8;
+    u32 mark = 2166136261U ^ count ^ first << 8 ^ kf_covers << 16;
     for (u32 row = first; row < count && row < first + KF_CELLS; row++) {
         char title[96];
         const char *value = 0;
@@ -1154,7 +1204,7 @@ static u32 kf_tiles_mark(void) {
 static void kf_scene_all(void) {
     static u32 kept;
     if (kf_at_home()) {
-        u32 mark = kf_tiles_mark();
+        u32 mark = kf_tiles_mark() + look_theme * 2U; /* other water */
         if (mark == kept) {
             kf_scene(0, 0, KF_W, 44);
             kf_scene(0, 420, KF_W, KF_H);
@@ -1173,6 +1223,7 @@ static struct {
     int shown, home;
     u32 key, selection, pending;
     int battery, charging;
+    u32 marks;
     struct { int x, y, w, h; int moving; struct kf_rect drawn; } lens; /* 1/256 px */
     u64 glint, pop, next;
     int lit; /* the lens was last drawn with light on it */
@@ -1451,10 +1502,13 @@ static int look_frame(void) {
     int home = kf_at_home();
     u32 key = view_code() << 12 | (home ? selection / KF_CELLS : viewport_first(view, selection));
     u32 pending = (u32)pending_launch.kind << 4 | (u32)pending_replacement;
+    static u32 of;
+    if (of != look_theme) kf.shown = 0; /* other water: the whole room anew */
+    of = look_theme;
     int move = kf_motion_allowed();
     int same = kf.shown && !kf.popping && key == kf.key && selection != kf.selection &&
                pending == kf.pending && battery_percent == kf.battery &&
-               charging_state == kf.charging;
+               charging_state == kf.charging && menu_marks == kf.marks;
     int turned = kf.shown && key != kf.key, was_home = kf.home;
     struct kf_rect old_tile = kf_tile(kf.selection % KF_CELLS);
     if (was_home && kf.shown && !home && view == VIEW_MENU) kf_came = kf_icon_of(menu_page);
@@ -1463,6 +1517,7 @@ static int look_frame(void) {
     kf.pending = pending;
     kf.battery = battery_percent;
     kf.charging = charging_state;
+    kf.marks = menu_marks;
 
     if (same && !home) { /* a wider picture moves the rows */
         u32 wide = kf_picture_room, tall = kf_picture_tall;
@@ -1497,6 +1552,7 @@ static int look_frame(void) {
         kf_scene_all();
     }
     kf.selection = selection;
+    if (home) old_tile = kf_tile(selection % KF_CELLS), look_chosen(old_tile.y - 5, old_tile.y + old_tile.h + 5);
 
     if (kf.popping) { /* a press during a pop ends it */
         kf.popping = 0;
@@ -1609,6 +1665,7 @@ static int kf_moving(u64 now) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (kf.shown && cover_due()) return 0U;
     if (!kf_moving(now)) return timeout_ms;
     wait = kf.next > now ? kf.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1619,6 +1676,15 @@ static void look_service(void) {
     u64 now = boot_ms();
     if (look_hold_over(now)) kf_read_clock(); /* the next frame has the zone */
     kf_greet(now);
+    if (kf.shown && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        kf_covers++;
+        if (look_screen() && !kf.popping) {
+            kf_scene_all();
+            kf_present(1);
+        }
+        return;
+    }
     if (!kf_moving(now) || now < kf.next) return;
     if (kf.popping) {
         kf.next = now + KF_LENS_MS;

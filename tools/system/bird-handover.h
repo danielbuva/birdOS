@@ -115,6 +115,12 @@ bool bird_state_held(const char *path)
    return bird_claim_find(path, claim, false);
 }
 
+/* No state in RAM, and certainly none on the card: nothing to go on from. */
+bool bird_state_none(const char *path)
+{
+   return !bird_state_held(path) && bird_absent(path);
+}
+
 /* Only one process may replace a state at a time. Older bytes must not land
  * on top of newer ones. */
 bool bird_state_settle(const char *path)
@@ -200,12 +206,15 @@ static bool bird_ram_spare(uint64_t need)
    return kib * 1024 >= need * 2;
 }
 
-static void bird_claim_clear(const char *claim)
+/* Empty a claim. Without `all`, a battery save (part 1 or later) stays: it is there because the
+ * card refused it. An exit whose own save was refused hands no state over, so this is a safeguard. */
+static void bird_claim_clear(const char *claim, bool all)
 {
    struct dirent *e;
    DIR *dir = opendir(claim);
    while (dir && (e = readdir(dir)))
-      if (*e->d_name != '.' || !strncmp(e->d_name, ".bird-save-", 11))
+      if ((*e->d_name != '.' || !strncmp(e->d_name, ".bird-save-", 11)) &&
+            (all || *e->d_name < '1' || *e->d_name > '9'))
          unlinkat(dirfd(dir), e->d_name, 0);
    if (dir)
       closedir(dir);
@@ -312,7 +321,7 @@ static bool bird_handover(const char *path, const void *state, size_t size,
    snprintf(file, sizeof(file), "%s/job", bird_pending);
    if (ok && bird_save_buffer(file, &job, sizeof(job), false))
       return bird_handed = true;
-   bird_claim_clear(bird_pending);
+   bird_claim_clear(bird_pending, false);
    return false;
 }
 
@@ -382,7 +391,7 @@ static int bird_job_run(const char *claim)
        * The copy names its unfinished file where the state's will be. */
       char note[96];
       snprintf(note, sizeof(note), "%s/stage", claim);
-      if (!lstat(path, &st) && bird_state_keep_copy(path, job.slot, note) < 0)
+      if (lstat(path, &st) ? errno != ENOENT : bird_state_keep_copy(path, job.slot, note) < 0)
          goto done;
       if (!bird_save_buffer(file, "1", 1, false))
          goto done;
@@ -408,9 +417,9 @@ static int bird_job_run(const char *claim)
    if (ok)
    {
       bird_recap_pass(claim, path, tail->crc);
+      /* This claim goes only when no older one can come back. */
       snprintf(file, sizeof(file), "%s/0.path", claim);
-      if (!lstat(file, &st))
-         bird_claim_supersede(path, &st.st_mtim, NULL);
+      ok = !lstat(file, &st) && bird_claim_supersede(path, &st.st_mtim, NULL);
    }
 done:
    if (data != MAP_FAILED)
@@ -461,7 +470,7 @@ int bird_write_save(const char *id)
          if (!strncmp(e->d_name, "done-", 5) && bird_claim_id(e->d_name + 5))
          {
             snprintf(done, sizeof(done), BIRD_SAVE_RUN "/done-%.32s", e->d_name + 5);
-            bird_claim_clear(done);
+            bird_claim_clear(done, true);
             rmdir(done);
          }
       closedir(dir);

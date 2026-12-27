@@ -152,6 +152,7 @@ static int tc_right(int end, int row, const char *text, u32 style) {
 /* The letter's eight rows of five points: the mark, then the seven. */
 static void tc_rows(u32 code, u8 *rows) {
     for (u32 i = 0U; i < 8U; i++) rows[i] = 0U;
+    if (bird_key_rows(code, rows)) return;
     if (code == ' ' || code > 0xffU) return;
     if (language_byte((char)code)) {
         if (code < 0x20U && code <= menu_glyphs[0])
@@ -461,6 +462,7 @@ static void tc_front(void) {
         if (places > 11) places = 11;
         column = side < 0 ? 24 - 2 * places : 56;
         if (lit) {
+            look_chosen(row * TC_H, (row + 2) * TC_H);
             tc_letter(column - 2, row, ' ' | style);
             tc_letter(column + 2 * places, row, ' ' | style);
         }
@@ -626,7 +628,7 @@ static void tc_search(void) {
 static void tc_choices(void) {
     const char *note = choices_note();
     (void)tc_text(10, 5, item_name(choices.item), TC_FG(TC_LIGHT), 34);
-    for (u32 index = 0U; index < CHOICES_ROWS; index++) {
+    for (u32 index = 0U; index < current_count(); index++) {
         int top = 10 + (int)index * 8, lit = index == selection;
         int fixed = !index && !choices.emulators;
         u32 style = TC_FG(lit ? TC_BLACK : fixed ? TC_DIM : TC_IVORY) | TC_BG(lit ? TC_AMBER : TC_BLACK);
@@ -647,7 +649,7 @@ static void tc_choices(void) {
 
 static int tc_key(int column, const char *button, const char *word) {
     if (column > TC_COLUMNS - 12) return column;
-    column = tc_text(column, 37, button, TC_FG(TC_AMBER), 1) + 2;
+    column = tc_text(column, 37, bird_key_ascii(button), TC_FG(TC_AMBER), 1) + 2;
     column = tc_text(column, 37, word, TC_FG(TC_DIM), (TC_COLUMNS - column) / 2);
     return column + 4;
 }
@@ -691,18 +693,26 @@ static void tc_footer(void) {
                 for (u64 i = string_length(line); i && line[i - 1U] != '-'; i--)
                     if (line[i - 1U] == ',') { line[i - 1U] = 0; break; }
         }
-        if (note) (void)tc_text(10, 35, note, TC_FG(TC_LIGHT), 34);
+        if (note) {
+            /* Home's pot stands on this line: it gives way to the words. */
+            for (int x = 0; x < TC_COLUMNS; x += 2) tc_letter(x, 35, ' ');
+            (void)tc_text(10, 35, note, TC_FG(TC_LIGHT), 34);
+        }
     }
 }
 
 static void tc_battery(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)tc_right(78, 1, text, TC_FG(charging_state == 1 ? TC_LIGHT : TC_DIM));
+    int end = 78;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        end = tc_right(end, 1, text, TC_FG(charging_state == 1 ? TC_LIGHT : TC_DIM)) - 2;
+    }
+    if (menu_marks & MARK_BLUETOOTH) end = tc_right(end, 1, "BT", TC_FG(TC_LIGHT)) - 2;
+    if (menu_marks & MARK_WIFI) (void)tc_right(end, 1, "WIFI", TC_FG(TC_LIGHT));
 }
 
 static void tc_heading(void) {
@@ -735,12 +745,10 @@ static void tc_compose(void) {
             tc_leaf_rank[row][column] = 0U;
         }
     tc_target = TC_WOOD;
+    if (front) tc_front(); /* before the footer, whose note covers the pot */
     tc_footer();
     tc_battery();
-    if (front) {
-        tc_front();
-        return;
-    }
+    if (front) return;
     tc_heading();
     if (view == VIEW_SEARCH) {
         tc_search();

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Collect the license texts and credits an image carries, as plain text files
 in one folder, one file for each part. The image build runs it (console.sh) and
-Manage > System > Information > Licenses reads the folder.
+Settings > System > About > Licenses reads the folder.
 
 Notices come from the locked archives themselves and from the folders the build
 stages made (Buildroot's legal-info among them). A locked input without any
@@ -32,6 +32,8 @@ DEPTH = 4
 # Archives whose notice has another name, or sits in a source file.
 ALSO = {
     "providers/ppsspp-2.0.2.tar.xz": r"^ext/lua/lua\.h$",
+    # Its sound decoder, DSP and fonts lie one folder deeper than is looked for.
+    "providers/dsperate-6e87946d.tar.gz": r"^src/core/\w+/\w+/(LICENSE|COPYING)[^/]*$",
     # Their license stands in the program's own file and in its manual.
     "providers/reader-dkjson.tar": r"^dkjson\.lua$",
     "providers/reader-lpeg.tar": r"^lpeg\.html$",

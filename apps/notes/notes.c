@@ -24,11 +24,11 @@ enum { NOTES = 64, ROOM = 481, ADD_ROWS = 2 };
 static struct {
     char path[512];
     char name[128];             /* the game, without folder and ending */
-    char text[NOTES][ROOM];
     int count;
     bool locked;                /* the menu is locked: read, don't change */
     bool whole;                 /* everything in the file is here */
     bool menu_down;
+    char text[NOTES][ROOM];
 } notes;
 
 static const char *setting(const char *name, const char *otherwise)
@@ -97,34 +97,62 @@ static void tidy(char *out, const char *text)
     out[n] = 0;
 }
 
-static void load(void)
+/* A note from a computer may be arbitrarily long. Keep the visible part
+ * plus one byte so tidy() can still spot a split UTF-8 character. */
+static bool read_notes(int fd)
 {
-    FILE *file = fopen(notes.path, "re");
-    char *line = NULL;
-    size_t room = 0;
+    char line[ROOM + 1], block[4096];
+    int length = 0, kept = 0;
+    for (;;) {
+        ssize_t n = read(fd, block, sizeof(block));
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0)
+            return false;
+        if (!n)
+            block[0] = '\n';    /* a last line with no newline */
+        for (ssize_t i = 0; i < (n ? n : 1); i++) {
+            unsigned char c = (unsigned char)block[i];
+            if (c == '\n') {
+                if (kept) {
+                    line[kept] = 0;
+                    tidy(notes.text[notes.count], line);
+                    if (*notes.text[notes.count])
+                        notes.count++;
+                }
+                length = kept = 0;
+                continue;
+            }
+            if (length < ROOM)
+                length++;
+            if (c != '\r' && (length == ROOM || notes.count == NOTES)) {
+                notes.whole = false;
+                if (notes.count == NOTES)
+                    return true;
+            }
+            if (kept < ROOM && (kept || !c || c > ' '))
+                line[kept++] = (char)c;
+        }
+        if (!n)
+            return true;
+    }
+}
+
+static bool load(void)
+{
     notes.count = 0;
     notes.whole = true;
-    if (!file) {
+    int fd = open(notes.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) {
         notes.whole = errno == ENOENT;
-        return;
+        return notes.whole;
     }
-    for (ssize_t n; (n = getline(&line, &room, file)) > 0;) {
-        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r'))
-            line[--n] = 0;
-        if (!n)
-            continue;
-        if (n >= ROOM || notes.count == NOTES)
-            notes.whole = false;    /* written by someone else: never cut it */
-        if (notes.count < NOTES) {
-            tidy(notes.text[notes.count], line);
-            if (*notes.text[notes.count])
-                notes.count++;
-        }
-    }
-    if (ferror(file))
+    struct stat st;
+    bool ok = !fstat(fd, &st) && S_ISREG(st.st_mode) && read_notes(fd);
+    close(fd);
+    if (!ok)
         notes.whole = false;
-    free(line);
-    fclose(file);
+    return ok;
 }
 
 /* The new file is on the card before it takes the old one's place. */
@@ -180,7 +208,7 @@ static bool may_change(void)
     if (notes.locked)
         return false;
     if (!notes.whole) {
-        kit_message("NOTES", "This game's note file holds more than this screen can keep, so it is only shown.");
+        kit_message("NOTES", "These notes are too long to edit here. You can only read them.");
         return false;
     }
     return true;
@@ -236,17 +264,17 @@ static int from_phone(bool *game)
 {
     const char *form = setting("BIRD_NOTES_FORM", "/run/bird/notes-form");
     const char *const argv[] = { setting("BIRD_PHONE", BIRD_PHONE), "form", form, NULL };
-    char line[2048], host[48] = "", code[16] = "", kind[8] = "", got[ROOM + 64] = "";
+    char line[2048], host[48] = "", code[16] = "", kind[8] = "";
     size_t size = 0;
     bool answers = false, there = false, draw = true, left = false;
-    int in = -1, out = -1, status = 0, row = -1;
+    int in = -1, out = -1, status = 0, row = -1, came = 0;
     pid_t pid;
     FILE *file = fopen(form, "we");
     if (!file) {
         kit_message("NOTES", "Couldn't make the page for the phone.");
         return -1;
     }
-    fprintf(file, "title\tNOTE FOR THE GAME\nnote\t%s\ntext\tnote\tNote\t\n", notes.name);
+    fprintf(file, "title\tNOTE FOR THE GAME\nnote\t%s\ntext\tnote\tNote\t\nagain\t1\n", notes.name);
     if (fclose(file) || (pid = online_spawn(argv, &in, &out)) < 0) {
         kit_message("NOTES", "Couldn't start the page for the phone.");
         unlink(form);
@@ -263,9 +291,17 @@ static int from_phone(bool *game)
             }
             line[size] = 0;
             size = 0;
-            if (answers && !strncmp(line, "note\t", 5))
-                snprintf(got, sizeof(got), "%.*s", (int)sizeof(got) - 1, line + 5);
-            else if (!strcmp(line, "answers"))
+            if (answers && !strncmp(line, "note\t", 5)) {
+                answers = false;
+                if (notes.count < NOTES) {
+                    int made = add(line + 5);       /* kept at once: more may follow */
+                    if (made >= 0) {
+                        row = made;
+                        came++;
+                        draw = true;
+                    }
+                }
+            } else if (!strcmp(line, "answers"))
                 answers = true;
             else if (!strcmp(line, "phone"))
                 there = draw = true;
@@ -282,9 +318,15 @@ static int from_phone(bool *game)
                 kit_text(50, 200, 3, KIT_TEXT, "Connecting to Wi-Fi...");
             } else {
                 online_draw("NOTE FROM PHONE", host, code, !strcmp(kind, "open"), "Scan this with your phone.");
-                kit_status(there ? "Your phone is there. Write the note on it." : "What you type is encrypted with this code.");
+                char said[64];
+                snprintf(said, sizeof(said), came == 1 ? "1 note saved. Send another, or press B."
+                                                       : "%d notes saved. Send another, or press B.", came);
+                kit_status(notes.count == NOTES ? "64 notes is the most for one game. Press B."
+                           : came ? said
+                           : there ? "Your phone is connected. Write the note on it."
+                                   : "What you type is encrypted with this code.");
             }
-            kit_help("B BACK");
+            kit_help(came ? "B DONE" : "B BACK");
             draw = false;
         }
         /* A short wait, not a watched file: inside another program's window
@@ -302,14 +344,14 @@ static int from_phone(bool *game)
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
         ;
     unlink(form);
-    if (*got)
-        row = add(got);
-    else if (!left && WIFEXITED(status) &&
+    if (row >= 0)
+        return row;
+    if (!left && WIFEXITED(status) &&
              (WEXITSTATUS(status) == ONLINE_NO_WIFI || WEXITSTATUS(status) == ONLINE_NOT_CONNECTED ||
               WEXITSTATUS(status) == ONLINE_NO_NETWORK))
         online_trouble("NOTE FROM PHONE", WEXITSTATUS(status));
     else if (!left)
-        kit_message("NOTE FROM PHONE", "No note came.");
+        kit_message("NOTE FROM PHONE", "No note was received.");
     return row;
 }
 
@@ -389,13 +431,12 @@ static bool read_note(int i)
 int notes_open(const char *game)
 {
     struct kit_list list = { .label = label, .scale = 3 };
-    memset(&notes, 0, sizeof(notes));
-    if (!note_path(game, notes.path, sizeof(notes.path), notes.name, sizeof(notes.name))) {
-        kit_message("NOTES", "This game can't have notes.");
+    notes.menu_down = false;
+    if (!note_path(game, notes.path, sizeof(notes.path), notes.name, sizeof(notes.name)) || !load()) {
+        kit_message("NOTES", "Notes aren't available for this game.");
         return NOTES_TO_MENU;
     }
     notes.locked = !access(setting("BIRD_LOCK", "/storage/bird-data/Bird/state/lock"), F_OK);
-    load();
     list_page(&list);
     for (;;) {
         struct kit_event e = kit_wait(-1);

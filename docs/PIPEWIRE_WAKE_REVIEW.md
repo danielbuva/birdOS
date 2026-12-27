@@ -1,5 +1,7 @@
 # PipeWire ALSA quantum-growth wake correction (verified guest; proposed)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Current selected PipeWire is 1.6.12 (not previous 1.2.8), locked
 archive SHA-256 21f8e48f8cd0eaf9ade514c5088c267317d2e99c947277841a8480e721147e23.
 Applied all three selected Buildroot Bird patches (alloca/midi/tables)

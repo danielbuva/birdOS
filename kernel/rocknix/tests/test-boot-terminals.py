@@ -50,7 +50,7 @@ exec "$B" poweroff -f
 with tempfile.TemporaryDirectory() as tmp:
     archive = Path(tmp) / "terminals.cpio"
     archive.write_bytes(base + bytes(-len(base) % 512) + record("check", script, 0o100755) + record("TRAILER!!!"))
-    subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+    subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                     "-m", "512", "-smp", "2", "-nodefaults", "-nographic", "-nic", "none",
                     "-kernel", str(image), "-initrd", str(archive),
                     "-append", "rdinit=/check panic=0 quiet " + " ".join(limits)],

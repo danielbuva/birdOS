@@ -157,6 +157,10 @@ case "${1:-}" in
 		;;
 	up)
 		[ -s "$KEYS" ] || exit 0
+		# The SSH server, ip and the interface's udevd read about 3.5 MB from
+		# the card. A first game opens 0.1 s later beside them, which no
+		# owner's card has. Whatever becomes of the read, the link comes.
+		/usr/bin/busybox timeout 5 "$SYSTEMCTL" start bird-readahead || :
 		mkdir -p "${LOG%/*}" "$RUN"
 		exec >"$LOG" 2>&1
 		link_up

@@ -1,0 +1,51 @@
+From 0f2af66b1e2ff819c784dcce3c1bcdfcd1a48f67 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:35:57 +0000
+Subject: [PATCH 49/50] panvk/jm: upload the constants of a stage only when
+ they changed
+
+---
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 19 ++++++++++++-------
+ 1 file changed, 12 insertions(+), 7 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index 9d3759d..aeb2e2d 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1369,14 +1369,18 @@ prepare_draw_layer(struct panvk_cmd_buffer *cmdbuf,
+       gfx_state_set_dirty(cmdbuf, FS_PUSH_UNIFORMS);
+    }
+ 
+-   struct pan_ptr vs_push_uniforms;
+-   result = panvk_per_arch(cmd_prepare_gfx_push_uniforms)(
+-      cmdbuf, vs, &vs_push_uniforms, 1);
+-   if (result != VK_SUCCESS)
+-      return result;
+-   cmdbuf->state.gfx.vs.push_uniforms = vs_push_uniforms.gpu;
++   if (layer || gfx_state_dirty(cmdbuf, VS_PUSH_UNIFORMS) ||
++       gfx_state_dirty(cmdbuf, VS)) {
++      struct pan_ptr vs_push_uniforms;
++      result = panvk_per_arch(cmd_prepare_gfx_push_uniforms)(
++         cmdbuf, vs, &vs_push_uniforms, 1);
++      if (result != VK_SUCCESS)
++         return result;
++      cmdbuf->state.gfx.vs.push_uniforms = vs_push_uniforms.gpu;
++   }
+ 
+-   if (fs) {
++   if (fs && (gfx_state_dirty(cmdbuf, FS_PUSH_UNIFORMS) ||
++              gfx_state_dirty(cmdbuf, FS))) {
+       struct pan_ptr fs_push_uniforms;
+       result = panvk_per_arch(cmd_prepare_gfx_push_uniforms)(
+          cmdbuf, fs, &fs_push_uniforms, 1);
+@@ -1805,6 +1809,7 @@ panvk_cmd_draw_indirect(struct panvk_cmd_buffer *cmdbuf,
+    }
+ 
+    clear_dirty_after_draw(cmdbuf);
++   gfx_state_set_dirty(cmdbuf, VS_PUSH_UNIFORMS);
+ }
+ 
+ static unsigned
+-- 
+2.43.0
+

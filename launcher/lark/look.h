@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Lark as a look (launcher/bird-look.h): the buttons keep the menu's own meaning. */
+#define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "lark"
 #define LOOK_CODE "lark/lark.h"
 #define LOOK_PICTURES 1

@@ -323,6 +323,8 @@ static const char *lo_value(u32 item, const char **name, int *changes) {
 
 /* ---- the header and the footer ---- */
 
+BAR_PUT(lorikeet_mark_put, { if (x >= lo_x0 && x < lo_x1 && y >= lo_y0 && y < lo_y1) lo_canvas[y * LO_W + x] = lo_mix(lo_canvas[y * LO_W + x], colour, share); })
+
 static void lo_header(u32 colour) {
     u32 ink = lo_ink_on(colour), count = current_count(), length = 0U;
     const char *title, *note = selected_note();
@@ -350,19 +352,20 @@ static void lo_header(u32 colour) {
         at[length++] = '/';
         length = append_number(at, length, count);
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         charge_length = append_number(charge, 0U, (u32)battery_percent);
         charge[charge_length++] = '%';
         if (charging_state == 1) charge[charge_length++] = '+';
     }
     charge[charge_length] = 0, at[length] = 0;
-    key = lo_hash_text(lo_hash_text(lo_hash_text(lo_hash_text(colour + 1U, title), note), at), charge);
+    key = lo_hash_text(lo_hash_text(lo_hash_text(lo_hash_text(colour + 1U, title), note), at), charge) ^ menu_marks << 24;
     if (key == lo_head_key) return;
     lo_head_key = key;
     lo_clip(0, 0, LO_W, LO_HEAD);
     lo_fill(0, 0, LO_W, LO_HEAD, colour);
     end -= lo_width(LO_ROW, charge, charge_length);
     (void)lo_put(LO_ROW, end, 18, charge, charge_length, ink);
+    end = draw_bar_smooth(lorikeet_mark_put, end - 8, 15, ink, BAR_BOLD);
     if (length) {
         end -= lo_width(LO_ROW, at, length) + 22;
         (void)lo_put(LO_ROW, end, 18, at, length, ink);
@@ -373,13 +376,15 @@ static void lo_header(u32 colour) {
     lo_unclip();
 }
 
+static void lo_dot(int x, int y, int w, int h, u32 tone) { lo_round(x, y, w, h, 0, tone); }
 /* A button in a circle, or a longer tag, then what it does. */
 static int lo_hint(int x, const char *button, const char *word, u32 colour, u32 ink) {
     int wide = lo_width(LO_SMALL, button, (u32)string_length(button)) + 14;
     if (wide < 26) wide = 26;
-    lo_round(x, LO_FOOT + 8, wide, 26, 13, ink);
+    lo_round(x, LO_FOOT + 8, wide, 26, 13, bird_key_fill(button, ink));
     (void)lo_word(LO_SMALL, x + (wide - lo_width(LO_SMALL, button, (u32)string_length(button))) / 2,
-                  LO_FOOT + 13, button, colour);
+                  LO_FOOT + 13, bird_key_mark(button), bird_key_ink(button, colour));
+    bird_key_over(button, x + wide / 2, LO_FOOT + 21, 24, bird_key_ink(button, colour), lo_dot);
     return lo_word(LO_SMALL, x + wide + 7, LO_FOOT + 13, word, ink) + 20;
 }
 
@@ -387,7 +392,7 @@ static void lo_footer(u32 colour) {
     u32 ink = lo_ink_on(colour);
     const char *button[5], *word[5], *action = selected_action();
     u32 count = 0U;
-    u64 key = colour + 1U;
+    u64 key = lo_hash(colour + 1U, button_layout);
     int x = 16;
 #define LO_HINT(b, w) (button[count] = (b), word[count] = (w), count++)
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
@@ -458,6 +463,7 @@ static void lo_row(u32 place, u32 colour, int width) {
     const char *name = item == ITEM_NONE ? 0 : item_name(item), *value = 0;
     int changes = 0;
     u64 key;
+    if (row == selection) look_chosen(top, top + LO_PITCH);
     on = count && selection < count && over > -LO_PITCH && over < LO_PITCH;
     key = lo_hash(lo_hash(colour + 1U, width), on ? (u64)(over + 100) : 0U);
     key = lo_hash(lo_hash(key, item), row == selection);
@@ -649,7 +655,7 @@ static void lo_choose(u32 colour) {
     u32 ink = lo_ink_on(colour);
     const char *note = choices_note();
     lo_fill(0, LO_TOP, LO_W, LO_FOOT - LO_TOP, colour);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = LO_TOP + 16 + (int)row * 140, lit = row == selection, fixed = !row && !choices.emulators;
         u32 back = lit ? ink : lo_mix(colour, LO_DARK, 40U);
         u32 tone = lit ? colour : ink;
@@ -990,7 +996,7 @@ static void lo_redraw(void) {
 /* One strong colour for each thing, edge to edge; the chosen one grows and
  * turns white. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[QUICK_ROWS] = {0xd8344aU, 0x0f8f6aU, 0xd97a00U, 0x2f62c9U, 0x7a3fb0U};
+    static const u32 hue[QUICK_ROWS] = {0xd8344aU, 0x0f8f6aU, 0xd97a00U, 0x2f62c9U, 0x7a3fb0U, 0x4f6d7aU};
     int h = 112 + v->count * 50, x0 = 150, x1 = 570, top = (LO_H - h) / 2, bottom = top + h;
     lo_x0 = 0, lo_y0 = 0, lo_x1 = LO_W, lo_y1 = LO_H;
     lo_fill(x0, top, x1 - x0, h, LO_DARK);

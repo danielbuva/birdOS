@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #endif
 #define BIRD_LOOK_READER
+#include "bird-held.h"
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
@@ -35,7 +36,7 @@
 #ifndef KIT_LIGHT               /* the panel's brightness */
 #define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
 #endif
-#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#ifndef KIT_DIMMING             /* the person's choice, Settings > Screen & sound */
 #define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
 #endif
 #ifndef KIT_DIM_AFTER
@@ -54,6 +55,10 @@
 struct bird_look kit_look = BIRD_LOOK_OURS;
 static uint32_t canvas[KIT_W * KIT_H];
 static volatile uint32_t *panel;
+/* Most of a list is plain background. All those rows share one line until
+ * something draws on them. Never read back from the panel. */
+static uint32_t background[KIT_W];
+static bool plain[KIT_H], exposed;
 static short dirty_from[KIT_H], dirty_to[KIT_H];
 static bool dirty, qr_shown;
 static void (*on_show)(void);
@@ -61,8 +66,32 @@ static bool grab_wanted, grabbed;
 
 /* ---- Drawing ---- */
 
+static uint32_t *write_row(int y)
+{
+    uint32_t *row = canvas + y * KIT_W;
+    if (plain[y]) {
+        memcpy(row, background, sizeof(background));
+        plain[y] = false;
+    }
+    return row;
+}
+
+uint32_t *kit_rows(int y, int height)
+{
+    if (y < 0 || y >= KIT_H || height < 1 || height > KIT_H - y)
+        return NULL;
+    for (int i = y; i < y + height; i++)
+        write_row(i);
+    return canvas + y * KIT_W;
+}
+
 uint32_t *kit_canvas(void)
 {
+    /* The caller can keep this pointer across a clear. */
+    if (!exposed) {
+        kit_rows(0, KIT_H);
+        exposed = true;
+    }
     return canvas;
 }
 
@@ -93,8 +122,10 @@ void kit_show(void)
         return;
     for (int y = 0; y < KIT_H; y++) {
         int from = dirty_from[y], n = dirty_to[y] - from;
-        if (n > 0)
-            memcpy((uint32_t *)panel + y * KIT_W + from, canvas + y * KIT_W + from, (size_t)n * 4);
+        if (n > 0) {
+            const uint32_t *row = plain[y] ? background : canvas + y * KIT_W;
+            memcpy((uint32_t *)panel + y * KIT_W + from, row + from, (size_t)n * 4);
+        }
         dirty_from[y] = dirty_to[y] = 0;
     }
     __sync_synchronize();
@@ -134,9 +165,39 @@ static void paint(int x, int y, int w, int h, uint32_t color)
     if (y < 0) y = 0;
     if (right > KIT_W) right = KIT_W;
     if (bottom > KIT_H) bottom = KIT_H;
-    for (; y < bottom; y++)
+    if (x >= right || y >= bottom)
+        return;
+    if (!x && right == KIT_W && !exposed && color == background[0]) {
+        memset(plain + y, 1, (size_t)(bottom - y));
+        return;
+    }
+    /* A bar or a key repeats the same stretch of color. Make one, then
+     * copy it. A full row need not be painted with the background first. */
+    if (right - x >= 32 && bottom - y > 1) {
+        const uint32_t *sample = NULL;
+        for (; y < bottom; y++) {
+            if (plain[y] && color == background[0])
+                continue;
+            if (!x && right == KIT_W)
+                plain[y] = false;
+            uint32_t *row = write_row(y);
+            if (sample)
+                memcpy(row + x, sample, (size_t)(right - x) * sizeof(*row));
+            else {
+                for (int i = x; i < right; i++)
+                    row[i] = color;
+                sample = row + x;
+            }
+        }
+        return;
+    }
+    for (; y < bottom; y++) {
+        if (plain[y] && color == background[0])
+            continue;
+        uint32_t *row = write_row(y);
         for (int i = x; i < right; i++)
-            canvas[y * KIT_W + i] = color;
+            row[i] = color;
+    }
 }
 
 void kit_fill(int x, int y, int w, int h, uint32_t color)
@@ -179,15 +240,16 @@ static char *whole(const char *path, long *size)
 
 /* What the menu's setting says, and that language's words. English has none, and
  * then nothing is read but the setting. */
+static bool words_done;
+
 static void words_start(void)
 {
-    static bool done;
     const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
     char code[8] = "", path[256];
     long size = 0;
-    if (done)
+    if (words_done)
         return;
-    done = true;
+    words_done = true;
     if (!folder)
         folder = "/storage/bird-data/Bird/languages";
     if (chosen)
@@ -204,6 +266,21 @@ static void words_start(void)
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
     snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    char *file = whole(path, &size);
+    if (file && !words_file(file, size))
+        free(file);
+}
+
+void kit_language(const char *code)
+{
+    char path[256];
+    const char *folder = getenv("KIT_WORDS");
+    long size = 0;
+    words_done = true;
+    words_text = words_end = words_glyphs = NULL;   /* English; the old words stay allocated */
+    if (!*code || strchr(code, '/') || strchr(code, '.'))
+        return;
+    snprintf(path, sizeof(path), "%s/%s.birdlang", folder ? folder : "/storage/bird-data/Bird/languages", code);
     char *file = whole(path, &size);
     if (file && !words_file(file, size))
         free(file);
@@ -253,6 +330,13 @@ void kit_text(int x, int y, int scale, uint32_t color, const char *text)
     draw_letters(x, y, scale, color, words_of(text), KIT_W);
 }
 
+int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, int n)
+{
+    text = words_of(text);
+    draw_letters(x, y, scale, color, text, n);
+    return letters(text);
+}
+
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
     text = words_of(text);
@@ -287,12 +371,38 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 #define HINT_LETTERS hint_letters
 #include "../../launcher/bird-hint.h"
 
+/* The person's button layout (bird-layout.h), read as the app opens. */
+static void read_layout(void)
+{
+    const char *path[2] = { getenv("KIT_LAYOUT"), getenv("KIT_LAYOUT_STYLE") };
+    char text[2][16];
+    ssize_t count[2];
+    for (int i = 0; i < 2; i++) {
+        const char *file = path[i] ? path[i] : i ? LAYOUT_STYLE_SETTING : LAYOUT_SETTING;
+        int fd = open(file, O_RDONLY | O_CLOEXEC);
+        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
+        if (fd >= 0)
+            close(fd);
+    }
+    hint_layout = layout_named(text[0], count[0], text[1], count[1]);
+}
+
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
 {
     text = words_of(text);
     hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
               kit_look.buttons ? kit_look.button_text : color, text);
-    kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
+    /* "PS" is a letter wider than the M it stands for. */
+    kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
+}
+
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
 }
 
 /* Bytes and letters of the line that starts at text and has room for n letters. */
@@ -453,6 +563,10 @@ void kit_light(void)
 static int pad = -1, keyboards[KEYBOARDS], plugs = -1, standby_watch = -1;
 static bool wants_keyboard, held[KIT_BUTTONS], shift, ctrl, caps, dropped;
 static int repeat_code, center[4], reach[4];
+#define MENU_TAP_MS 500     /* as in the menu and in games */
+static int volume = -2;     /* the volume keys, from the first press of Menu */
+static bool menu_tap;
+static int64_t menu_up_at;
 static bool repeat_char;
 static int64_t repeat_at;
 static volatile sig_atomic_t quit, posted;
@@ -463,6 +577,8 @@ static void *watched_data;
 static struct input_event queue[64];
 static int queued, queue_at, queue_source;
 static struct kit_event pending[8];     /* one input event can mean several */
+static bool stamped;
+static int64_t menu_at;
 static int pendings;
 
 static struct kit_event (*outer_wait)(int, void *);
@@ -472,9 +588,17 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     outer_wait = wait;
     outer_data = data;
+    exposed = true;             /* the window reads the whole canvas */
+    memset(plain, 0, sizeof(plain));
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_menu_at(void)
+{
+    return menu_at;
 }
 
 int64_t kit_now(void)
@@ -526,6 +650,25 @@ static int open_pad(void)
     return -1;
 }
 
+static bool volume_pressed(void)
+{
+    struct input_event events[16];
+    bool pressed = false;
+    ssize_t n;
+    if (volume == -2) {
+        const char *test = getenv("KIT_VOLUME");
+        char name[128];
+        volume = test ? open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC) : -1;
+        for (int event = 0; !test && volume < 0 && event < 32; event++)
+            if (device_name(event, name, sizeof(name)) && !strcmp(name, "gpio-keys-volume"))
+                volume = open_event(event);
+    }
+    while (volume >= 0 && (n = read(volume, events, sizeof(events))) > 0)
+        for (size_t i = 0; i < (size_t)n / sizeof(*events); i++)
+            pressed |= events[i].type == EV_KEY && events[i].value == 1;
+    return pressed;
+}
+
 /* A keyboard has the letters. Its key bits are words of hex, highest first. */
 static bool is_keyboard(int event)
 {
@@ -574,12 +717,17 @@ bool kit_open_on(int fd, int flags)
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
+    /* Presses stamped by the clock of kit_now (kit_menu_at). At once: changing it
+     * drops what already waits. */
+    int clock = CLOCK_BOOTTIME;
+    stamped = pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock);
     if (pad < 0) {
         munmap(map, sizeof(canvas));
         return false;
     }
     panel = map;
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
@@ -608,6 +756,9 @@ bool kit_open_on(int fd, int flags)
     sigaction(SIGINT, &action, NULL);
     sigaction(SIGHUP, &action, NULL);
     signal(SIGPIPE, SIG_IGN);
+    exposed = false;
+    for (int x = 0; x < KIT_W; x++)
+        background[x] = KIT_BACK;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     return true;
 }
@@ -660,11 +811,36 @@ static void push(enum kit_type type, int code)
         pending[pendings++] = (struct kit_event){ (int)type, code };
 }
 
+static bool volume_pressed(void);
+
+/* Menu is told as pressed when it is let go after a tap: not when it was held
+ * longer, and not when another button or a volume key came while it was down.
+ * With a volume key it changes the brightness, and nothing else may happen. */
+static void menu_button(bool down)
+{
+    if (down) {
+        menu_tap = true;
+        for (int i = 0; i < KIT_BUTTONS; i++)
+            menu_tap &= i == KIT_MENU || !held[i] || i >= KIT_STICK_UP;
+        (void)volume_pressed();     /* what came before does not count */
+        kit_light();
+    } else if (menu_tap && menu_up_at - menu_at <= MENU_TAP_MS && !volume_pressed()) {
+        push(KIT_PRESS, KIT_MENU);
+        push(KIT_RELEASE, KIT_MENU);
+    }
+}
+
 static void set_button(int button, bool down)
 {
     if (held[button] == down)
         return;
     held[button] = down;
+    if (button == KIT_MENU) {
+        menu_button(down);
+        return;
+    }
+    if (down && button < KIT_STICK_UP)
+        menu_tap = false;
     push(down ? KIT_PRESS : KIT_RELEASE, button);
     if (down) {
         repeat_code = button;
@@ -676,7 +852,7 @@ static void set_button(int button, bool down)
 
 int kit_button_of(int code)
 {
-    switch (code) {
+    switch (layout_code(hint_layout, code)) {
     case BTN_DPAD_UP: return KIT_UP;
     case BTN_DPAD_DOWN: return KIT_DOWN;
     case BTN_DPAD_LEFT: return KIT_LEFT;
@@ -761,23 +937,12 @@ static void keyboard_event(const struct input_event *e)
         repeat_code = 0;
 }
 
-static bool nothing_held(void)
-{
-    unsigned char keys[KEY_CNT / 8] = {0};
-    if (ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) < 0)
-        return false;
-    for (size_t i = 0; i < sizeof(keys); i++)
-        if (keys[i])
-            return false;
-    return true;
-}
-
 /* Who saw a button go down has to see it come up, so only between two presses. */
 static void try_grab(void)
 {
-    if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
+    if (!nothing_held(pad) || ioctl(pad, EVIOCGRAB, 1))
         return;
-    if (nothing_held()) {
+    if (nothing_held(pad)) {
         grab_wanted = false;
         grabbed = true;
     } else
@@ -788,6 +953,16 @@ void kit_grab(void)
 {
     grab_wanted = true;
     try_grab();
+}
+
+void kit_forget(void)
+{
+    struct input_event events[32];
+    while (read(pad, events, sizeof(events)) > 0) {}
+    memset(held, 0, sizeof(held));
+    repeat_code = 0;
+    menu_tap = dropped = false;
+    quiet_since = kit_now();
 }
 
 static bool in_standby(void)
@@ -824,6 +999,7 @@ static void pad_event(const struct input_event *e)
         try_grab();
     if (e->type == EV_SYN && e->code == SYN_DROPPED) {
         dropped = true;         /* events were lost: let go of everything */
+        menu_tap = false;
         for (int i = 0; i < KIT_BUTTONS; i++)
             held[i] = false;
         repeat_code = 0;
@@ -833,6 +1009,14 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+        if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
+            int64_t at = stamped && !queue_source ?
+                         (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
+            if (e->value)
+                menu_at = at;
+            else
+                menu_up_at = at;
+        }
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {
@@ -1237,6 +1421,7 @@ void kit_log_add(struct kit_log *l, const char *text)
     }
     if (up > 0) {               /* move what stays, draw what is new */
         int step = up * 11 * l->scale, height = rows * 11 * l->scale;
+        kit_rows(l->y, height);
         for (int y = l->y; y < l->y + height - step; y++)
             memmove(canvas + y * KIT_W + l->x, canvas + (y + step) * KIT_W + l->x, (size_t)l->w * 4);
         kit_changed(l->x, l->y, l->w, height);
@@ -1283,21 +1468,42 @@ void kit_log_free(struct kit_log *l)
 #define BOX_X 90
 #define BOX_W 540
 
-static uint32_t *box_open(int y, int h)
+/* A watched file can change the picture outside a question, even opening
+ * another one. Save every drawn row, but no copies of the background. */
+struct saved_screen {
+    bool plain[KIT_H];
+    uint32_t rows[][KIT_W];
+};
+
+static struct saved_screen *box_open(int y, int h)
 {
-    uint32_t *under = malloc(sizeof(canvas));
-    if (under)
-        memcpy(under, canvas, sizeof(canvas));
+    size_t rows = 0;
+    for (int i = 0; i < KIT_H; i++)
+        rows += !plain[i];
+    struct saved_screen *under = malloc(sizeof(*under) + rows * sizeof(background));
+    if (under) {
+        memcpy(under->plain, plain, sizeof(plain));
+        int n = 0;
+        for (int i = 0; i < KIT_H; i++)
+            if (!plain[i])
+                memcpy(under->rows[n++], canvas + i * KIT_W, sizeof(background));
+    }
     kit_fill(BOX_X - 4, y - 4, BOX_W + 8, h + 8, KIT_BAR);
     kit_fill(BOX_X, y, BOX_W, h, KIT_PANEL);
     return under;
 }
 
-static void box_close(uint32_t *under)
+static void box_close(struct saved_screen *under)
 {
     if (!under)
         return;
-    memcpy(canvas, under, sizeof(canvas));
+    int n = 0;
+    for (int i = 0; i < KIT_H; i++) {
+        /* A callback might have asked to keep a pointer to the canvas. */
+        plain[i] = under->plain[i] && !exposed;
+        if (!plain[i])
+            memcpy(canvas + i * KIT_W, under->plain[i] ? background : under->rows[n++], sizeof(background));
+    }
     kit_changed(0, 0, KIT_W, KIT_H);
     free(under);
 }
@@ -1327,7 +1533,11 @@ static bool box_ask(const char *title, const char *text, const char *yes, const 
     no = no ? words_of(no) : NULL;
     int h = 46 + text_height(title, BOX_W - 48, 3) + text_height(text, BOX_W - 48, 2) + 46;
     int y = h < KIT_H - 20 ? (KIT_H - h) / 2 : 10;
-    uint32_t *under = box_open(y, h);
+    struct saved_screen *under = box_open(y, h);
+    if (!under && no) {
+        kit_message(title, "Couldn't open it.");
+        return false;
+    }
     int at = kit_text_wrap(BOX_X + 24, y + 24, BOX_W - 48, 3, KIT_TEXT, title) + 6;
     kit_text_wrap(BOX_X + 24, at, BOX_W - 48, 2, KIT_QUIET, text);
     if (no)
@@ -1363,7 +1573,11 @@ int kit_choose(const char *title, const char *const *items, int count)
 {
     int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
     int y = (KIT_H - h) / 2;
-    uint32_t *under = box_open(y, h);
+    struct saved_screen *under = box_open(y, h);
+    if (!under) {
+        kit_message(title, "Couldn't open it.");
+        return -1;
+    }
     kit_text_cut(BOX_X + 24, y + 20, BOX_W - 48, 3, KIT_QUIET, words_of(title));
     for (;;) {
         for (int i = 0; i < rows; i++) {
@@ -1550,7 +1764,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);

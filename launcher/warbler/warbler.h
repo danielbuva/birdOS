@@ -7,6 +7,7 @@
  *
  * -DWARBLER_STILL: no bars that jump and no running title, to measure against. */
 
+#define WB_X 4 /* the player stands left; the cover's window is beside it */
 #include "../../apps/warbler-deck/skin.h"
 #include "skin.generated.h"
 #include "../xmbird/zones.generated.h"
@@ -18,6 +19,22 @@
 #ifndef WB_SKIN_PATH        /* Warbler Deck leaves a person's skin here */
 #define WB_SKIN_PATH LIVE_STORAGE_ROOT "/.config/bird-apps/warbler-deck/skin.bin"
 #endif
+
+/* The chosen game's cover, read when nothing is pressed. */
+#define INK_PAPER 0U
+#define INK_TEXT 0U
+#define INK_SOFT 0U
+#define INK_BACK 0U
+#include "../fantail/draw.h"
+static union { u32 art[288 * 272]; } wb_scratch;
+#define CV_W 142
+#define CV_H 196
+#define CV_SLOTS 4U
+#define CV_SCRATCH wb_scratch.art
+#include "../flock/covers.h"
+
+#define WB_ART_X 560 /* the cover's window */
+#define WB_ART_W 156
 
 static struct wb_skin wb_skin;
 static u32 wb_back[WB_W * WB_H] __attribute__((aligned(4096)));
@@ -280,6 +297,7 @@ static __attribute__((noinline, minsize)) void wb_line(int row, const char *text
                                                        u32 color, int lit, int width) {
     int y = WB_ROW_Y + row * WB_ROW_H;
     u32 room = (u32)(width / 12), taken = 0U;
+    if (lit) look_chosen(y - 2, y - 2 + WB_ROW_H);
     if (lit) rectangle(WB_ROW_X - 2, y - 2, width + 4, WB_ROW_H, wb_skin.selected);
     if (right) {
         taken = (u32)string_length(right);
@@ -325,7 +343,7 @@ static __attribute__((noinline, minsize)) void wb_rows(int width) {
 
 /* A game's or a system's emulator and power. */
 static __attribute__((noinline, minsize)) void wb_choose(int width) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         u32 color = !row && !choices.emulators ? wb_faint(wb_skin.text)
                     : row == selection ? wb_skin.current : wb_skin.text;
         wb_line((int)row * 2, menu_word[row ? WORD_POWER : WORD_EMULATOR],
@@ -357,20 +375,32 @@ static __attribute__((noinline, minsize)) void wb_find(void) {
     }
 }
 
-/* The selected game's picture, in a small window over the list's right side.
- * Returns the width the rows keep. */
-static __attribute__((noinline, minsize)) int wb_picture(void) {
-    int x, y;
-    if (!view_takes_pictures() || !picture_width || picture_item != selected_game())
-        return WB_ROW_W;
-    x = WB_X + 550 - 6 - (int)picture_width;
-    y = WB_H - 18 - (int)picture_height;
-    rectangle(x - 4, y - 4, (int)picture_width + 8, (int)picture_height + 8, 0x66728aU);
-    rectangle(x - 2, y - 2, (int)picture_width + 4, (int)picture_height + 4, 0x10141cU);
-    art_draw(wb_back + (u32)y * WB_W + (u32)x, WB_W, picture_blocks, picture_width,
-             picture_height);
-    int width = x - 10 - WB_ROW_X;
-    return width < 120 ? 120 : width < WB_ROW_W ? width : WB_ROW_W;
+/* A window beside the player for the chosen game: its cover, and its console
+ * under it. Drawn while fb is the composed page. */
+static __attribute__((noinline, minsize)) void wb_art(void) {
+    u32 item = current_count() && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES
+                   ? item_on_row(selection) : ITEM_NONE;
+    rectangle(WB_ART_X, 0, WB_ART_W, WB_H, 0x66728aU);
+    rectangle(WB_ART_X + 2, 2, WB_ART_W - 4, WB_H - 4, wb_skin.ground);
+    /* the title bar, striped as the player's is */
+    for (int y = 9; y < 24; y += 5) rectangle(WB_ART_X + 12, y, WB_ART_W - 24, 2, wb_faint(wb_skin.text));
+    if (item >= ITEM_MEDIA) return;
+    const struct cv_cover *art = cv_get(item);
+    ink_into(wb_back, WB_W, WB_H);
+    if (art && art->w) cv_put(art, WB_ART_X + (WB_ART_W - art->w) / 2, 34 + (CV_H - art->h) / 2);
+    /* The console, a word or two to a line. */
+    const char *name = catalog_system_name(catalog_entry_system(item));
+    for (int y = 34 + CV_H + 14; *name && y < WB_H - 24; y += 20) {
+        u32 length = 0U, cut = 0U;
+        while (name[length] && length < 12U) {
+            if (name[length] == ' ') cut = length;
+            length++;
+        }
+        if (name[length] && name[length] != ' ' && cut) length = cut;
+        draw_text_limited(WB_ART_X + (WB_ART_W - (int)length * 12) / 2, y, name, 2, wb_skin.text, length);
+        name += length;
+        while (*name == ' ') name++;
+    }
 }
 
 /* The shut equalizer's bar says where we are, and how full the battery is. */
@@ -380,13 +410,17 @@ static __attribute__((noinline, minsize)) void wb_strip(void) {
     wb_eq_shut(wb_back, &wb_skin);
     rectangle(WB_X + 40, WB_UNDER_Y + 4, 400, 20, wb_skin.ground);
     draw_text_limited(WB_X + 48, WB_UNDER_Y + 7, wb_place, 2, wb_skin.text, 24U);
-    if (battery_percent < 0 || battery_percent > 100) return;
+    int end = WB_X + 434;
+    if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) {
+        (void)draw_bar_marks(rectangle, end, WB_UNDER_Y + 5, wb_skin.current);
+        return;
+    }
     if (charging_state == 1) battery[length++] = '+';
     length = append_number(battery, length, (u32)battery_percent);
     battery[length++] = '%';
     battery[length] = 0;
-    draw_text_limited(WB_X + 434 - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current,
-                      length);
+    draw_text_limited(end - (int)length * 12, WB_UNDER_Y + 7, battery, 2, wb_skin.current, length);
+    (void)draw_bar_marks(rectangle, end - (int)length * 12 - 8, WB_UNDER_Y + 5, wb_skin.current);
 }
 
 static __attribute__((noinline, minsize)) void wb_copy(int top, int end) {
@@ -423,11 +457,9 @@ static __attribute__((noinline, minsize)) void wb_compose(void) {
     wb_strip();
     wb_list(wb_back, &wb_skin);
     if (view == VIEW_SEARCH) wb_find();
-    else {
-        int width = wb_picture();
-        if (view == VIEW_CHOICES) wb_choose(width);
-        else wb_rows(width);
-    }
+    else if (view == VIEW_CHOICES) wb_choose(WB_ROW_W);
+    else wb_rows(WB_ROW_W);
+    wb_art();
     fb = display;
     wb_copy(0, WB_H);
 }
@@ -438,6 +470,7 @@ static int look_frame(void) {
     if (!look_screen()) return 0;
     wb_unpack();
     wb_read_clock();
+    cv_want = ITEM_NONE; /* this frame says what it lacks */
     wb_compose();
     wb_shown = 1;
     pending_render_invalid = 0U;
@@ -462,6 +495,7 @@ static int look_startup(void) {
     fb = (volatile u8 *)wb_back;
     wb_eq_shut(wb_back, &wb_skin);
     wb_list(wb_back, &wb_skin);
+    wb_art();
     fb = display;
     wb_copy(0, WB_H);
     pending_render_invalid = 0U;
@@ -510,6 +544,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), due;
     timeout_ms = look_hold_timeout(now, timeout_ms);
     if (!wb_lit()) return timeout_ms;   /* dimmed: nothing wakes for us */
+    if (lk_idle_wanted()) return 0U;
     due = wb_minute_ms;                 /* the clock, while somebody may look */
     if (wb_bars_moving() && wb_next_ms < due) due = wb_next_ms;
     if (wb_title_runs(now) && wb_scroll_ms < due) due = wb_scroll_ms;
@@ -531,6 +566,11 @@ static void look_service(void) {
         }
     }
     if (!wb_lit()) return;
+    if (lk_idle_wanted()) {
+        lk_idle();
+        if (look_screen()) wb_compose();
+        return;
+    }
     if (now >= wb_minute_ms) {
         wb_read_state();
         changed = 1;
@@ -573,7 +613,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     rectangle(at.x + (at.w - title) / 2 - 14, at.y + 10, title + 28, 38, wb_skin.ground);
     draw_text_limited(at.x + (at.w - title) / 2, at.y + 19, v->title, 3, wb_skin.current, 16);
     for (int i = 0; i < v->count; i++) {
-        int y = at.y + 62 + i * 50;
+        int y = at.y + 62 + i * (v->count > 5 ? 46 : 50);
         u32 color = i == v->at ? wb_skin.current : wb_skin.text;
         char number[3] = {(char)('1' + i), '.', 0};
         if (i == v->at) rectangle(at.x + 14, y, at.w - 28, 44, wb_skin.selected);

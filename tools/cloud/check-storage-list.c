@@ -16,6 +16,7 @@
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <termios.h>
 #include <unistd.h>
 
 static unsigned char body[400000];
@@ -23,6 +24,7 @@ static unsigned char body[400000];
 static void off(void)
 {
     fflush(stdout);
+    tcdrain(1); /* A slow serial port still has the last lines. */
     reboot(RB_POWER_OFF);
     for (;;)
         pause();

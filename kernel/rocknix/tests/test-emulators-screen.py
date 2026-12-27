@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage > Software > Emulators (tools/system/emulators.py) against a made-up
+"""Settings > Applications > Emulators (tools/system/emulators.py) against a made-up
 card, a screen that answers from a script and an updater that only notes what it
 was asked."""
 import importlib
@@ -11,7 +11,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
+
+from host_wait import process_read, process_wait, stop_process, wait_until
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCREEN = ROOT / "tools/system/emulators.py"
@@ -31,12 +32,15 @@ for line in sys.stdin:
     (here / "answers").write_text("\\n".join(answers[1:]))
     print(answers[0] if answers else "back", flush=True)
 """
-UPDATER = """import os, pathlib, sys, time
+UPDATER = """import os, pathlib, select, sys
 here = pathlib.Path(os.environ["TEST"])
 with (here / "asked").open("a") as log:
     log.write(" ".join(sys.argv[2:]) + "\\n")
 data = pathlib.Path(os.environ["BIRD_DATA"])
-time.sleep(float(os.environ.get("SLOW", 0)))
+if (here / "continue").exists():
+    with (here / "continue").open("r+b", buffering=0) as gate:
+        assert select.select([gate], [], [], 10)[0], "no reply to the pending request"
+        assert gate.read(1) == b"."
 if sys.argv[3:] and sys.argv[3] == os.environ.get("FAILS"):
     sys.exit(1)
 if sys.argv[2] != "forget":
@@ -95,8 +99,8 @@ with tempfile.TemporaryDirectory() as directory:
     assert (data / "Saves/fbneo_p2/ARCADE/a.zip/a.srm").exists()
 
     # Added again, then deleted with its saves: its own folders only, of everybody.
-    asked, _ = run(tmp, data, release, "row\t0", "yes")
-    assert asked == ["add arcade"]
+    asked, shown = run(tmp, data, release, "row\t0", "x\t0", "yes")
+    assert asked == ["add arcade"] and "Arcade\tNOT ADDED" in shown and "Arcade\tTO BE ADDED" in shown, shown
     asked, _ = run(tmp, data, release, "row\t0", "yes", "row\t1")
     assert asked == ["delete arcade"]
     assert not list(data.glob("**/fbneo_p2*"))
@@ -115,12 +119,24 @@ with tempfile.TemporaryDirectory() as directory:
         rows.write("compat32\t32-bit ports\nscummvm\tScummVM\nscummvm-cjk\tScummVM fonts\n")
     (data / "Bird/runtime/v1.build.json").write_text(json.dumps(
         {"packs": {"compat32": [], "scummvm": [], "scummvm-cjk": []}}))
-    asked, shown = run(tmp, data, release, "row\t0", "yes")
+    asked, shown = run(tmp, data, release, "row\t0", "x\t0", "yes")
     assert asked == ["add compat32"] and "PortMaster comes with it" in shown, shown
     os.environ["FAILS"] = "scummvm-cjk"
-    asked, shown = run(tmp, data, release, "row\t1", "yes", "ok")
+    asked, shown = run(tmp, data, release, "row\t1", "x\t0", "yes", "ok")
     del os.environ["FAILS"]
     assert asked == ["add scummvm", "add scummvm-cjk"] and "PART OF IT IS MISSING" in shown, shown
+
+    # Several at once: A marks and takes the mark off, X adds the marked ones.
+    for pack in (data / "Bird/runtime/v1/packs").iterdir():
+        pack.unlink()
+    asked, shown = run(tmp, data, release, "row\t0", "row\t2", "row\t1", "row\t1", "x\t0", "yes")
+    assert asked == ["add compat32", "add scummvm-cjk"] and "ADD 2 EMULATORS?" in shown, asked
+    for pack in (data / "Bird/runtime/v1/packs").iterdir():
+        pack.unlink()
+    (data / "Bird/runtime/v1/packs/scummvm.birdpack").write_text("x")
+    # No changes nothing; X with nothing marked does nothing.
+    asked, _ = run(tmp, data, release, "x\t0", "row\t0", "x\t0", "back")
+    assert asked == [], asked
 
     # ScummVM's data goes first, so a cut leaves a row that can still be deleted.
     (data / "Bird/runtime/v1/packs/scummvm-cjk.birdpack").write_text("x")
@@ -152,68 +168,112 @@ with tempfile.TemporaryDirectory() as directory:
     asked, shown = run(tmp, data, release, "ok")
     assert asked == [] and "NOT AS A GUEST" in shown
 
-# The same screen with the real bird-ask and real button presses: the made-up
-# screen above can't see a difference in what the two say to each other.
-def press(app, button, wait=True):
+# Run the real bird-ask. Report each completed picture and flushed answer on
+# stderr, leaving its conversation with the screen on stdin and stdout.
+OBSERVE = r"""
+#include <stdio.h>
+#include "bird-kit.h"
+static int sent(FILE *stream)
+{
+    int result = fflush(stream);
+    if (stream == stdout && !result)
+        fputs("answer\n", stderr);
+    return result;
+}
+#define fflush sent
+#define kit_open(flags) kit_open((flags) & ~KIT_KEYBOARD)
+#define main ask_main
+#include "bird-ask.c"
+#undef main
+static void picture(void)
+{
+    /* A list has moved its first label and value to the front of rows. */
+    if (rows[0] && rows[1])
+        fprintf(stderr, "picture\t%s\t%s\n", rows[0], rows[1]);
+}
+int main(int argc, char **argv)
+{
+    kit_on_show(picture);
+    return ask_main(argc, argv);
+}
+"""
+
+
+def expect(app, event):
+    def read():
+        for line in app.process.stderr:
+            if line.startswith(event.encode()):
+                return
+            if not line.startswith((b"answer\n", b"picture\t")):
+                sys.stderr.buffer.write(line)
+        raise AssertionError(f"screen closed before {event}")
+
+    process_read(app.process, read, event, seconds=5)
+
+
+def press(app, button, page):
     before = app.pixels()
-    app.press(button)
-    if not wait:
-        return
-    for _ in range(500):
-        time.sleep(0.01)
-        if app.pixels() != before:
-            time.sleep(0.3)
-            return
-    raise AssertionError(f"{button} changed nothing on the screen")
+    app.press(button, settle=0)
+    # Closing a dialog can briefly show the previous page.
+    expect(app, "picture\t" + page)
+    assert app.pixels() != before, f"{button} changed nothing on the screen"
 
 
-def real(directory, steps, slow=0):
+def real(directory, button, *, erase=False, interrupt=False):
     """Arcade on a fresh card, taken to the question about saves. Returns what
     the updater was asked, and whether the saves are still there."""
     tmp = pathlib.Path(tempfile.mkdtemp(dir=directory))
     data, release = card(tmp)
     (tmp / "asked").write_text("")
+    if interrupt:
+        os.mkfifo(tmp / "continue")
     app = try_app.App([sys.executable, "-B", str(SCREEN), str(release)], env=dict(
-        TEST=str(tmp), BIRD_DATA=str(data), BIRD_REAL_DATA=str(data), SLOW=str(slow),
-        BIRD_CMDLINE=str(tmp / "cmdline"), BIRD_ASK=str(pathlib.Path(directory) / "bird-ask")))
+        TEST=str(tmp), BIRD_DATA=str(data), BIRD_REAL_DATA=str(data),
+        BIRD_CMDLINE=str(tmp / "cmdline"), BIRD_ASK=str(pathlib.Path(directory) / "bird-ask")),
+        stderr=subprocess.PIPE)
     try:
-        time.sleep(1)
-        press(app, "a")     # DELETE ARCADE?
-        press(app, "a")     # yes: DELETE GAME SAVE FILES TOO?
-        steps(app)
-        time.sleep(2)                   # back at the list
-        press(app, "b", wait=False)     # out of it
-        assert app.end() == 0
+        expect(app, "picture\tArcade\tON CARD")
+        press(app, "a", "DELETE ARCADE?")
+        press(app, "a", "NO, KEEP THEM")  # DELETE GAME SAVE FILES TOO?
+        if erase:
+            press(app, "down", "NO, KEEP THEM")
+        if interrupt:
+            # Keep the request open until bird-ask answers B on the working page.
+            with (tmp / "continue").open("r+b", buffering=0) as gate:
+                press(app, button, "Arcade\tDELETING")
+                wait_until(lambda: (tmp / "asked").read_text() == "delete arcade\n", "delete request", 5)
+                app.press("b", settle=0)
+                expect(app, "answer")
+                gate.write(b".")
+                expect(app, "picture\tSAVE FILES KEPT")
+        press(app, button, "Arcade\tNOT ADDED" if button == "a" else "Arcade\tON CARD")
+        app.press("b", settle=0)
+        process_wait(app.process, "B to close the emulator list", seconds=5)
     finally:
         if app.process.poll() is None:
-            app.process.kill()
+            stop_process(app.process)
+        app.process.stderr.close()
+        status = app.end()
+    assert status == 0, f"emulator screen exited with {status}"
     return (tmp / "asked").read_text(), (data / "Saves/fbneo_p2/ARCADE/a.zip/a.srm").exists()
 
 
-def presses(*buttons):
-    return lambda app: [press(app, b) for b in buttons]
-
-
-def b_while_deleting(app):
-    press(app, "down")
-    press(app, "a")                     # yes, delete them
-    time.sleep(0.5)
-    app.press("b")                      # on the page with no button to offer
-    time.sleep(2.5)
-    press(app, "a")                     # SAVE FILES KEPT, and the list again
-
-
 cc = shutil.which("cc")
-if not cc:
+if sys.platform != "linux":
+    print("skip - the real buttons need Linux input and inotify headers")
+elif not cc:
     print("skip - no compiler, the real buttons were not pressed")
 else:
     with tempfile.TemporaryDirectory() as directory:
-        subprocess.run([cc, "-o", str(pathlib.Path(directory) / "bird-ask"), *(str(ROOT / "apps/kit" / n) for n in
-                        ("bird-ask.c", "bird-kit.c", "qrcodegen.c"))], check=True)
-        assert real(directory, presses("a")) == ("delete arcade\n", True)
-        assert real(directory, presses("down", "a")) == ("delete arcade\n", False)
+        kit = ROOT / "apps/kit"
+        source = pathlib.Path(directory) / "observe.c"
+        source.write_text(OBSERVE)
+        subprocess.run([cc, "-o", pathlib.Path(directory) / "bird-ask", "-I", kit,
+                        source, kit / "bird-kit.c", kit / "qrcodegen.c"], check=True)
+        assert real(directory, "a") == ("delete arcade\n", True)
+        assert real(directory, "a", erase=True) == ("delete arcade\n", False)
         for button in ("b", "x", "y"):
-            assert real(directory, presses(button)) == ("", True), button
-        assert real(directory, b_while_deleting, slow=1.5) == ("delete arcade\n", True)
+            assert real(directory, button) == ("", True), button
+        assert real(directory, "a", erase=True, interrupt=True) == ("delete arcade\n", True)
 
 print("PASS the emulators screen deletes and adds what has a row, and asks about saves")

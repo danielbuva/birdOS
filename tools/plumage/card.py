@@ -12,11 +12,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def main(storage):
-    if (storage / "bird-data/Bird/app-files/scraper").exists():
-        return  # demo.py has made its own
     argv, sys.argv = sys.argv, ["demo.py", "."]  # demo.py reads its pack from there
     demo = runpy.run_path(str(HERE / "demo.py"), run_name="plumage")
     sys.argv = argv
+    demo["write_played"](storage)
+    if (storage / "bird-data/Bird/app-files/scraper").exists():
+        return  # demo.py has made its own
     games, ext = {}, {}
     for file in sorted((storage / "roms").glob("*/*")):
         games.setdefault(file.parent.name, []).append(file.stem)

@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
 #include "clock-data.h"
+#include "../kit/bird-read.h"
+#include "../kit/bird-write.h"
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -18,7 +20,12 @@ static const char *home(const char *name, char *path, size_t size)
 
 int64_t clock_now(void)
 {
-    return time(NULL);
+    /* Use the same clock as clock_next(). Just after a timer fires, time()
+     * can still give the preceding second. Then clock_take() misses the
+     * alarm and a question on the screen has no timer left to wake it. */
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return t.tv_sec;
 }
 
 int64_t clock_boot_ms(void)
@@ -51,7 +58,9 @@ void clock_load(struct clock_data *data)
 {
     char path[512], line[256], zone[64];
     *data = (struct clock_data){ .zone = "UTC", .length = 300 };
-    FILE *file = fopen(home("clock.tsv", path, sizeof(path)), "re");
+    FILE *file = bird_read(home("clock.tsv", path, sizeof(path)));
+    if (!file && errno != ENOENT)
+        exit(1);                /* Leave unreadable settings alone. */
     if (file && fgets(line, sizeof(line), file) && !strcmp(line, "bird-clock 1\n"))
         while (fgets(line, sizeof(line), file)) {
             int a, b, c, d;
@@ -85,8 +94,11 @@ void clock_load(struct clock_data *data)
                        (a == RING_ALARM || a == RING_TIMER))
                 data->missed[data->misses++] = (struct missed){ a, when };
         }
-    if (file)
+    if (file) {
+        if (ferror(file))
+            exit(1);
         fclose(file);
+    }
     clock_zone(data->zone);
 }
 
@@ -96,7 +108,7 @@ static bool replace(const char *name, const char *text)
     char path[512], fresh[520];
     home(name, path, sizeof(path));
     snprintf(fresh, sizeof(fresh), "%s.new", path);
-    int fd = open(fresh, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int fd = bird_output(fresh, O_TRUNC, 0600);
     if (fd < 0)
         return false;
     size_t length = strlen(text);
@@ -185,21 +197,46 @@ int64_t clock_alarm_next(const struct alarm *alarm, int64_t now)
     return 0;
 }
 
+static inline __attribute__((always_inline)) bool timer_this_boot(const struct clock_data *data)
+{
+    static char boot[40];
+    if (!*boot)
+        this_boot(boot, sizeof(boot));
+    return !strcmp(boot, data->boot);
+}
+
+/* The restart date is kept in whole seconds. Round the absolute time up,
+ * including the wall clock's fraction, so a restart never rings early.
+ * Splitting ms first also keeps the fractional arithmetic bounded. */
+static int64_t timer_date(const struct timespec *now, int64_t ms)
+{
+    int64_t part = now->tv_nsec + ms % 1000 * 1000000;
+    return (int64_t)now->tv_sec + ms / 1000 + (part > 0 ? (part + 999999999) / 1000000000 : 0);
+}
+
 void clock_alarms_again(struct clock_data *data)
 {
-    int64_t now = clock_now();
+    struct timespec now;
+    /* After a restart the existing wall deadline is already the only one.
+     * Sample the remaining time first so time spent choosing alarms can't
+     * pull the remembered wall deadline earlier. */
+    bool rebase = data->timer == TIMER_RUNS && timer_this_boot(data);
+    int64_t left = rebase ? data->end_boot - clock_boot_ms() : 0;
+    clock_gettime(CLOCK_REALTIME, &now);
     for (int i = 0; i < data->alarms; i++)
-        data->alarm[i].due = data->alarm[i].on ? clock_alarm_next(&data->alarm[i], now) : 0;
-    if (data->timer == TIMER_RUNS)
-        data->end = now + clock_timer_left(data) / 1000;
+        data->alarm[i].due = data->alarm[i].on ? clock_alarm_next(&data->alarm[i], now.tv_sec) : 0;
+    if (rebase)
+        data->end = timer_date(&now, left);
 }
 
 void clock_timer_start(struct clock_data *data, int64_t ms)
 {
+    struct timespec now;
     data->timer = TIMER_RUNS;
     this_boot(data->boot, sizeof(data->boot));
     data->end_boot = clock_boot_ms() + ms;
-    data->end = clock_now() + (ms + 999) / 1000;
+    clock_gettime(CLOCK_REALTIME, &now);
+    data->end = timer_date(&now, ms);
 }
 
 int64_t clock_timer_left(const struct clock_data *data)
@@ -208,12 +245,9 @@ int64_t clock_timer_left(const struct clock_data *data)
         return data->left;
     if (data->timer != TIMER_RUNS)
         return 0;
-    static char boot[40];
-    if (!*boot)
-        this_boot(boot, sizeof(boot));
     /* Within one start, setting the clock doesn't move a timer. */
-    return !strcmp(boot, data->boot) ? data->end_boot - clock_boot_ms()
-                                     : (data->end - clock_now()) * 1000;
+    return timer_this_boot(data) ? data->end_boot - clock_boot_ms()
+                                 : (data->end - clock_now()) * 1000;
 }
 
 int64_t clock_next(const struct clock_data *data)

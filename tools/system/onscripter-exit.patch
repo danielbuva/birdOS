@@ -1,0 +1,61 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -1,3 +1,4 @@
++#include <pthread.h>
+ #include <SDL_libretro.h>
+ #include <retro_miscellaneous.h>
+ #include <file/file_path.h>
+@@ -13,6 +14,14 @@
+ static ONScripter                  ons;
+ static SDL_Thread                 *ons_thread;
+ static uint32_t                    delta;
++static int                         engine_ended;
++
++/* birdOS: the game's own end, or the SDL_QUIT of unloading. Never returns. */
++extern "C" void bird_engine_end(void)
++{
++  __atomic_store_n(&engine_ended, 1, __ATOMIC_RELEASE);
++  pthread_exit(NULL);
++}
+ 
+ 
+ static void fallback_log(enum retro_log_level level, const char *fmt, ...)
+@@ -123,6 +132,7 @@
+   if (ons.openScript() != 0) {
+     return false;
+   }
++  engine_ended = 0;
+   ons_thread = SDL_CreateThread(ons_main, NULL);
+ 
+   struct retro_keyboard_callback keyboard = {
+@@ -237,6 +247,11 @@
+ 
+ void retro_run(void)
+ {
++  if (__atomic_load_n(&engine_ended, __ATOMIC_ACQUIRE)) {
++    environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++    return;
++  }
++
+   if (SDL_GetVideoSurface() == NULL)
+     return;
+ 
+--- a/deps/onscripter/ONScripter_command.cpp
++++ b/deps/onscripter/ONScripter_command.cpp
+@@ -2995,11 +2995,15 @@
+     return RET_CONTINUE;
+ }
+ 
++/* birdOS: the engine runs in the emulator, where exit() would end the whole
++ * program. libretro.cpp ends the engine's thread instead. */
++extern "C" void bird_engine_end(void);
++
+ int ONScripter::endCommand()
+ {
+     quit();
+     stopSMPEG();
+-    exit(0);
++    bird_engine_end();
+     return RET_CONTINUE; // dummy
+ }
+ 

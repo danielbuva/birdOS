@@ -114,7 +114,7 @@ class Slot:
         os.replace(temporary, self.state)
 
     def say(self, state):
-        """For the row in Manage > Storage. The index writes the rest."""
+        """For the row in Settings > System > Storage. The index writes the rest."""
         temporary = self.said.with_suffix(".new")
         temporary.write_text(state + "\n")
         os.replace(temporary, self.said)
@@ -135,7 +135,7 @@ class Slot:
             card = (self.block/name/"device/cid").read_text().strip()
         except OSError:
             card = seq
-        libraries, readable, damaged = [], 0, False
+        libraries, tops, readable, damaged = [], [], 0, False
         parts = self.partitions(name)
         for number, part in enumerate(parts):
             place = self.top/f"card{number}"
@@ -156,6 +156,7 @@ class Slot:
                 found, damaged = [], True
             if found:
                 libraries += found
+                tops.append(str(place))
             else:
                 self.kernel.detach(place)
         folders = {}
@@ -183,7 +184,8 @@ class Slot:
                 print(f"second card: {root}/{directory}: {error}")
                 continue
             roots += shown
-        self.write({"seq": seq, "parts": parts, "id": card, "readable": bool(readable), "roots": roots})
+        self.write({"seq": seq, "parts": parts, "id": card, "readable": bool(readable), "roots": roots,
+                    "tops": tops})
         if not roots:
             self.say("damaged" if damaged else "empty" if readable else "format")
         print(f"second card: {name} readable={readable} folders={len(roots)}")

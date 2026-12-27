@@ -449,7 +449,7 @@ static const char *finish(const char *id, bool again)
         copy(done[groups++], sizeof(*done), f[0][1]);
         if (there >= 0 && (!again || count == 1))
             continue;
-        int take = count == 1 ? 0 : kit_choose("WHICH ONE?", items, count);
+        int take = count == 1 ? 0 : kit_choose("CHOOSE ONE", items, count);
         if (take < 0)
             return SAY_STOPPED;
         const char *file = strrchr(f[take][3], '/'), *why = NULL;
@@ -492,7 +492,7 @@ static void say(const struct entry *e, const char *why)
     char text[128];
     if (!why || !strcmp(why, SAY_STOPPED) || quit)
         return;
-    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " WHAT CAME SO FAR IS KEPT." : "");
+    snprintf(text, sizeof(text), "%s.%s", why, !strcmp(why, SAY_NETWORK) ? " THE PARTIAL DOWNLOAD IS SAVED." : "");
     kit_message(e->app.name, text);
 }
 
@@ -528,7 +528,7 @@ static void draw_entry(const struct entry *e)
     if (e->wifi)
         LINE(KIT_QUIET, "NEEDS WI-FI");
     if (*e->pick) {
-        LINE(KIT_TEXT, kit_word("TAKE THIS ONE: %s"), e->pick);
+        LINE(KIT_TEXT, kit_word("RECOMMENDED: %s"), e->pick);
         for (int i = 0; i < entry_count && y < 370; i++)
             if (&entries[i] != e && !strcmp(entries[i].job, e->job))
                 LINE(KIT_QUIET, kit_word("OR %s: %s"), entries[i].app.name, entries[i].pick);
@@ -568,11 +568,11 @@ static bool add_entry(struct entry e)
 
 static bool remove_entry(const struct entry *e)
 {
-    static const char *const choices[] = { "KEEP ITS SETTINGS", "DELETE THEM TOO" };
+    static const char *const choices[] = { "KEEP SETTINGS", "DELETE SETTINGS" };
     char title[96], path[256];
     int settings = 0;
     snprintf(title, sizeof(title), kit_word("REMOVE %s?"), e->app.name);
-    if (!kit_confirm(title, "Files you made with it stay on the card.", "REMOVE", "KEEP IT"))
+    if (!kit_confirm(title, "Files you created with this app stay on the card.", "REMOVE", "KEEP IT"))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s", e->app.id);
     if (!access(path, F_OK) && (settings = kit_choose(title, choices, 2)) < 0)
@@ -647,7 +647,7 @@ static const char *row_value(void *data, int row)
     if (e->installed && e->offered)
         snprintf(text, sizeof(text), kit_word("UPDATE %s"), e->app.version);
     else
-        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "INSTALLED" :
+        snprintf(text, sizeof(text), "%s", e->incomplete ? "NOT COMPLETE" : e->installed ? "ADDED" :
                  size_text(e->bytes + e->least));
     return text;
 }
@@ -666,11 +666,11 @@ static void draw_list(struct kit_list *list)
         kit_text_center(150, 3, KIT_TEXT, net.joining || net.listing ? "LOOKING FOR APPS" : *net.say ? net.say : "NO APPS YET");
         if (!net.joining && !net.listing)
             kit_text_wrap(50, 210, 620, 2, KIT_QUIET, !strcmp(net.say, "NO WI-FI SET UP YET") ?
-                          "Set it up in Manage > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again." :
-                          "Without Wi-Fi, copy a .birdapp file to the card from a computer and open this again.");
+                          "Set up Wi-Fi in Settings > Network > Wi-Fi. Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again." :
+                          "Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app store again.");
     }
-    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y LOOK AGAIN   B BACK" :
-             net.joining || net.listing ? "B BACK" : "Y LOOK AGAIN   B BACK");
+    kit_help(entry_count ? net.joining || net.listing || net.online ? "A SHOW   B BACK" : "A SHOW   Y REFRESH   B BACK" :
+             net.joining || net.listing ? "B BACK" : "Y REFRESH   B BACK");
 }
 
 static int screen(void)
@@ -739,7 +739,7 @@ static int screen(void)
     return open_it ? STORE_OPENS : 0;
 }
 
-/* ---- Language: Manage > System (docs/LANGUAGES.md) ---- */
+/* ---- Language: Settings > System (docs/LANGUAGES.md) ---- */
 #include "language-names.generated.h"
 /* English, which the menu holds, and the released ones, as under `language` in
  * launcher/menu.tsv; a test holds the two together. A card can't choose a
@@ -819,13 +819,13 @@ static void draw_languages(struct kit_list *list, const char *said)
     /* One line under the list: where it comes from, or else that nobody has checked it. */
     if (!tongues[i].there && !tongues[i].offered)
         kit_text_center(388, 2, KIT_QUIET, tongue_url && !net.online && !net.joining ?
-                        "NEEDS WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
+                        "CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES" : "COPY A FILE TO BIRD/LANGUAGES");
     else if (released[i].unread)
-        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A READER YET");
+        kit_text_center(388, 2, KIT_QUIET, "NOT CHECKED BY A NATIVE SPEAKER YET");
     snprintf(catalogue_help, sizeof(catalogue_help), kit_word("%s%s%sB BACK"),
              fetch ? kit_word("A ADD   ") : tongues[i].there ? kit_word("A CHOOSE   ") : "",
              *released[i].code && tongues[i].there ? kit_word("X REMOVE   ") : "",
-             tongue_url && !net.online && !net.joining ? kit_word("Y LOOK AGAIN   ") : "");
+             tongue_url && !net.online && !net.joining ? kit_word("Y REFRESH   ") : "");
     kit_help(catalogue_help);
     kit_show();
 }
@@ -904,5 +904,160 @@ static int languages_screen(const char *url)
         pid_t off;
         posix_spawn(&off, STORE_PHONE, NULL, NULL, (char *const[]){ "bird-phone", "off", NULL }, environ);
     }
+    return 0;
+}
+
+/* Settings > Games > Unknown folders (docs/LIBRARY_INDEX.md): a folder whose
+ * name and files do not say which console it is for. The list is the index's,
+ * one "name, choice, SYSTEM=Name;..." a line; the choices are ours. */
+#ifndef FOLDER_DATA
+#define FOLDER_DATA STORAGE "/bird-data/Bird/"
+#endif
+#define FOLDER_LIST FOLDER_DATA "library/unknown-folders"
+#define FOLDER_CHOICES FOLDER_DATA "state/folder-consoles"
+#ifndef FOLDER_CHANGED
+#define FOLDER_CHANGED "/run/bird/library-changed"
+#endif
+enum { FOLDERS = 64, FOLDER_CONSOLES = 96 };
+static struct folder {
+    char *name, *choice, *consoles; /* into the list's text */
+    char chosen[24];
+} folders[FOLDERS];
+
+static int folder_consoles(char *list, const char **code, const char **name)
+{
+    int count = 0;
+    for (char *next = list, *one; count < FOLDER_CONSOLES - 1 && (one = strsep(&next, ";"));) {
+        char *plain = strchr(one, '=');
+        if (!plain)
+            continue;
+        *plain = 0;
+        code[count] = one;
+        name[count++] = plain + 1;
+    }
+    return count;
+}
+
+static const char *folder_label(void *data, int row)
+{
+    (void)data;
+    return folders[row].name;
+}
+
+static const char *folder_value(void *data, int row)
+{
+    (void)data;
+    const char *chosen = folders[row].chosen, *at = folders[row].consoles;
+    static char value[64];
+    if (!*chosen)
+        return kit_word("NOT SET");
+    if (!strcmp(chosen, "-"))
+        return kit_word("NOT GAMES");
+    for (size_t length = strlen(chosen); at && *at; at = strchr(at, ';'), at += at != NULL)
+        if (!strncmp(at, chosen, length) && at[length] == '=') {
+            snprintf(value, sizeof(value), "%.*s", (int)strcspn(at + length + 1, ";"), at + length + 1);
+            return value;
+        }
+    return chosen;
+}
+
+/* Whole file, then rename. Lines for folders that are not on the list now are kept. */
+static bool folder_save(int count)
+{
+    static char old[16384], text[24576];
+    size_t length = 0;
+    errno = 0;
+    if (app_load(FOLDER_CHOICES, old, sizeof(old)) < 0) {
+        if (errno != ENOENT)
+            return false; /* choices that can't be read are not written over */
+        old[0] = 0;
+    }
+    for (char *next = old, *line; (line = strsep(&next, "\n"));) {
+        size_t name = strcspn(line, "\t");
+        bool listed = !line[name];
+        for (int i = 0; i < count; i++)
+            listed |= strlen(folders[i].name) == name && !memcmp(folders[i].name, line, name);
+        if (!listed && length + strlen(line) + 2 < sizeof(text))
+            length += (size_t)sprintf(text + length, "%s\n", line);
+    }
+    for (int i = 0; i < count; i++)
+        if (*folders[i].chosen && length + strlen(folders[i].name) + 27 < sizeof(text))
+            length += (size_t)sprintf(text + length, "%s\t%s\n", folders[i].name, folders[i].chosen);
+    int fd = open(FOLDER_CHOICES ".new", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    bool ok = write(fd, text, length) == (ssize_t)length && !fsync(fd);
+    ok = !close(fd) && ok && !rename(FOLDER_CHOICES ".new", FOLDER_CHOICES);
+    /* The new name reaches the card only with its folder. */
+    if (ok && (fd = open(FOLDER_DATA "state", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) >= 0) {
+        ok = !fsync(fd);
+        close(fd);
+    } else {
+        ok = false;
+    }
+    if (ok && (fd = open(FOLDER_CHANGED, O_WRONLY | O_CREAT | O_CLOEXEC, 0644)) >= 0)
+        close(fd);
+    return ok;
+}
+
+static void draw_folders(struct kit_list *list, const char *said)
+{
+    kit_page("UNKNOWN FOLDERS");
+    kit_list_draw(list);
+    kit_status(said ? said : "");
+    kit_text_center(388, 2, KIT_QUIET, "THE FOLDER AND ITS FILES STAY AS THEY ARE");
+    kit_help(list->count ? "A CHOOSE CONSOLE   B BACK" : "B BACK");
+    kit_show();
+}
+
+static int folders_screen(void)
+{
+    static char text[32768];
+    static char consoles[2048];
+    struct kit_list list = { .label = folder_label, .value = folder_value, .y = 70, .rows = 9, .scale = 2 };
+    const char *said = NULL;
+    int count = 0;
+    if (app_load(FOLDER_LIST, text, sizeof(text)) < 0)
+        text[0] = 0;
+    for (char *next = text, *line; count < FOLDERS && (line = strsep(&next, "\n"));) {
+        struct folder *f = &folders[count];
+        f->name = strsep(&line, "\t");
+        f->choice = strsep(&line, "\t");
+        f->consoles = strsep(&line, "\t");
+        if (!f->consoles)
+            continue;
+        snprintf(f->chosen, sizeof(f->chosen), "%s", f->choice);
+        count++;
+    }
+    if (!kit_open(0))
+        return 1;
+    list.count = count;
+    draw_folders(&list, NULL);
+    while (!quit) {
+        struct kit_event e = kit_wait_press(-1);
+        if (e.type == KIT_QUIT || (e.type == KIT_PRESS && e.code == KIT_B))
+            break;
+        if (kit_list_event(&list, e)) {
+            said = NULL;
+        } else if (e.type == KIT_PRESS && e.code == KIT_A && count) {
+            struct folder *f = &folders[list.selected];
+            const char *code[FOLDER_CONSOLES], *name[FOLDER_CONSOLES];
+            char title[96];
+            snprintf(consoles, sizeof(consoles), "%s", f->consoles);
+            int offered = folder_consoles(consoles, code, name);
+            name[offered] = kit_word("NOT GAMES");
+            code[offered] = "-";
+            snprintf(title, sizeof(title), kit_word("WHICH CONSOLE IS %.20s?"), f->name);
+            int picked = kit_choose(title, name, offered + 1);
+            if (picked >= 0) {
+                snprintf(f->chosen, sizeof(f->chosen), "%s", code[picked]);
+                said = folder_save(count) ? NULL : "COULD NOT SAVE";
+            }
+        } else {
+            continue;
+        }
+        draw_folders(&list, said);
+    }
+    kit_close();
     return 0;
 }

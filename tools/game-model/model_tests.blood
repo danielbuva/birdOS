@@ -20,8 +20,9 @@ test "answers without a number" { relay("answers without a number", .{ numbers: 
 
 test "saves of a link" { linked("saves of a link", .{}, false) }
 test "a link over a save on its way" { linked("a link over a save on its way", .{ waits: false }, true) }
-test "a link after a power cut" { linked("a link after a power cut", .{ gives_back: false }, true) }
+test "a link after a power cut" { linked("a link after a power cut", .{ gives_back: false, looks: false }, true) }
 test "a link nobody ends" { linked("a link nobody ends", .{ ends_stale: false }, true) }
+test "a link starts while a resume point is still aside" { linked("a link starts while a resume point is still aside", .{ looks: false }, true) }
 test "one record for all players" { linked("one record for all players", .{ apart: false }, true) }
 test "the resume point stays" { linked("the resume point stays", .{ puts_aside: false }, true) }
 
@@ -30,3 +31,40 @@ test "a host left alone" { join("a host left alone", .{ again: false }, true) }
 test "a guest on a dead link" { join("a guest on a dead link", .{ sees: false }, true) }
 test "the first no ends the search" { join("the first no ends the search", .{ goes_on: false }, true) }
 test "the relay killed" { join("the relay killed", .{ hides: false }, true) }
+
+test "closing behind the menu" { behind("closing behind the menu", .{}, false) }
+test "only its programs are waited for" { behind("only its programs are waited for", .{ same_waits: false }, true) }
+test "two games at once" { behind("two games at once", .{ room_waits: false }, true) }
+test "only the last game is looked at" { behind("only the last game is looked at", .{ all_left: false }, true) }
+test "power off does not wait" { behind("power off does not wait", .{ risky_wait: false }, true) }
+test "it still hears the buttons" { behind("it still hears the buttons", .{ no_buttons: false }, true) }
+test "the menu over a port with the panel" { behind("the menu over a port with the panel", .{ panel_waits: false }, true) }
+test "force after the first limit" { behind("force after the first limit", .{ sees_work: false }, true) }
+test "no last limit" { behind("no last limit", .{ last_limit: false }, true) }
+test "it goes on after a failure" { behind("it goes on after a failure", .{ stops_on_failure: false }, true) }
+test "a failure stops every power off" { behind("a failure stops every power off", .{ off_goes_on: false }, true) }
+test "the lid freezes what closes" { behind("the lid freezes what closes", .{ lid_spares: false }, true) }
+test "nobody takes over" { behind("nobody takes over", .{ taken_over: false }, true) }
+test "as built for ports" { behind("as built for ports", .{ one_file: true }, false) }
+test "as built, the panel taken from RetroArch" { behind("as built, RetroArch", .{ one_file: true, takes_panel: true }, false) }
+test "as built, nothing waits for the writer" { behind("as built, nothing waits for the writer", .{ one_file: true, risky_wait: false }, true) }
+test "as built, only the last game counts" { behind("as built, only the last game counts", .{ one_file: true, all_left: false }, true) }
+test "as built, nobody takes over" { behind("as built, nobody takes over", .{ one_file: true, taken_over: false }, true) }
+test "as built, power off does not go on" { behind("as built, power off does not go on", .{ one_file: true, off_goes_on: false }, true) }
+test "the supervisor forgets" { behind("the supervisor forgets", .{ finds: false }, true) }
+
+test "the video window" { window("the video window", .{}, false) }
+test "nobody waits for its player" { window("nobody waits for its player", .{ reaps: false }, true) }
+test "silent after a refused video" { window("silent after a refused video", .{ sounds: false }, true) }
+test "covered by no menu" { window("covered by no menu", .{ covers_late: false }, true) }
+test "a window in a bag" { window("a window in a bag", .{ drops: false }, true) }
+test "a button held for good" { window("a button held for good", .{ looks_again: false }, true) }
+test "a window opened again at once" { window("a window opened again at once", .{ file_first: false }, true) }
+
+test "ready before the release" { ready("ready before the release", .{}, false) }
+test "nobody says no" { ready("nobody says no", .{ says_no: false }, true) }
+test "shown before it is drawn" { ready("shown before it is drawn", .{ waits_drawn: false }, true) }
+test "shown before the release" { ready("shown before the release", .{ waits_now: false }, true) }
+test "the thread stays" { ready("the thread stays", .{ ends_thread: false }, true) }
+test "nobody passes the release on" { ready("nobody passes the release on", .{ passes: false }, true) }
+test "a prepared menu that isn't opened" { ready("a prepared menu that isn't opened", .{ drops: false }, true) }

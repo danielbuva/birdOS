@@ -18,6 +18,7 @@ static struct bird_menu_plane
    int fd;
    uint32_t crtc, plane, fb, handle;
    int screen_w, screen_h;
+   bool shown;
 } bird_menu_plane = { .fd = -1 };
 
 static void bird_menu_plane_close(void)
@@ -25,7 +26,7 @@ static void bird_menu_plane_close(void)
    struct bird_menu_plane *p = &bird_menu_plane;
    if (p->fd < 0)
       return;
-   if (p->plane)
+   if (p->shown)       /* waits for a refresh */
       drmModeSetPlane(p->fd, p->plane, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
    if (p->fb)
       drmModeRmFB(p->fd, p->fb);
@@ -33,6 +34,9 @@ static void bird_menu_plane_close(void)
       drmIoctl(p->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &(struct drm_mode_destroy_dumb){ .handle = p->handle });
    memset(p, 0, sizeof(*p));
    p->fd = -1;
+#ifdef BIRD_FRAME_H
+   bird_plane_held = false;
+#endif
 }
 
 /* Memory for the menu's picture, as a file for its program, or -1. Nothing is seen yet. */
@@ -54,6 +58,9 @@ static int bird_menu_plane_open(int fd, uint32_t crtc, int screen_w, int screen_
          bird_frame_hide();
       bird_frame_free();
    }
+#endif
+#ifdef BIRD_FRAME_H
+   bird_plane_held = true;
 #endif
    p->fd       = fd;
    p->crtc     = crtc;
@@ -81,6 +88,7 @@ static bool bird_menu_plane_show(int x, int y, int w, int h)
    struct bird_menu_plane *p = &bird_menu_plane;
    if (p->fd < 0)
       return false;
+   p->shown = true;
    return !drmModeSetPlane(p->fd, p->plane, p->crtc, p->fb, 0,
          (p->screen_w - BIRD_MENU_W) / 2 + x, (p->screen_h - BIRD_MENU_H) / 2 + y, w, h,
          (uint32_t)x << 16, (uint32_t)y << 16, (uint32_t)w << 16, (uint32_t)h << 16);

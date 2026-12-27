@@ -56,9 +56,13 @@ MEMORY = ("echo BIRDMEM $(awk '/^Pss:/{print $2}' /proc/$(pgrep -o bird-launcher
           " $(awk '/^MemAvailable:/{print $2}' /proc/meminfo)")
 
 
+# Plumage's program once more, for themes from the theme maker: without one it has nothing to draw.
+NEEDS_A_THEME = {"wren"}
+
+
 def looks():
     return sorted(p.parent.name for p in (ROOT / "apps").glob("*/app.tsv")
-                  if re.search(r"^menu\t", p.read_text(), re.M))
+                  if re.search(r"^menu\t", p.read_text(), re.M) and p.parent.name not in NEEDS_A_THEME)
 
 
 def variants(look, extras):
@@ -87,7 +91,8 @@ def archives(names, boot, out, packs=None, extras=False):
                 subprocess.run(["sh", ROOT / "apps" / look / "build.sh", folder, *more], check=True,
                                env={**os.environ, "BIRD_LOOK_FLAGS": flags})
             files = {p.name: p.read_bytes() for p in sorted((folder / "early").iterdir())}
-            body = themes.with_theme(own.read_bytes(), files)
+            archive, late = themes.u.apart(own.read_bytes())
+            body = themes.u.together(themes.with_theme(archive, files), late)
             if arm != look and look in made and body == made[look].read_bytes():
                 print(f"{arm}: the same bytes as {look}, left out")
                 continue

@@ -335,6 +335,10 @@ python3 -B tools/cloud/check-update-writes.py \
     IMAGE PYTHON_ROOT BUSYBOX
 ```
 
+[check-system-place.py](check-system-place.py) `IMAGE PYTHON_ROOT BUSYBOX [ROUNDS]` installs on
+exFAT cards full of holes and counts the pieces SYSTEM ends up in: with a save written meanwhile,
+with little room, with no hole that fits, and after power cuts.
+
 IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.config) and
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
 above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
@@ -371,6 +375,9 @@ to 15 fails: its updater and its rescue tool have the
 [old faults](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
 
 ## First press
+
+[check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
+should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
 
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the handheld checks).
@@ -487,6 +494,9 @@ Build that QEMU, then compare a kernel with its replacement:
 python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
 python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
+python3 tools/cloud/check-card-refuses.py QEMU IMAGE DTB    # a kernel with write_errors=1
+python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with folder_links=1
+python3 tools/cloud/check-exfat-map.py QEMU IMAGE DTB       # a kernel with map_later=1
 ```
 
 It fails when a built-in device gets another number than
@@ -512,7 +522,7 @@ python3 tools/cloud/check-panel-wake.py QEMU IMAGE DTB REVISED_PANEL_DTB
 ```
 
 It fails on a broken reset or wait, on different set-up commands between two
-wakes, when a panel the loader woke is touched before its first picture, and
+wakes, when the trial waits can't be set on a running system, when a panel the loader woke is touched before its first picture, and
 when the screen does not come back after it was switched off.
 
 The same board starts Linux from a card through **our own U-Boot proper**: its
@@ -539,13 +549,21 @@ To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
 register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
 the power chip.
 
+`H700_CARD=onn` (or `kioxia`, `sdu1`) gives the board's card the waits measured on our three cards, and
+`H700_CARD_BAD=stop@SECTOR` a fault. Both are off by default
+([what is in it, how far off it is](../../docs/EMULATED_CARD.md)). After a change to the card in the patch:
+
+```sh
+python3 tools/cloud/check-card.py QEMU
+```
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
 a dummy sound card, without root or Docker. It compares the
 [birdOS audio session](../../docs/AUDIO_SESSION.md) with WirePlumber. It needs
 `qemu-system-aarch64`, an AArch64 GCC and about 1.5 GB in
-`kernel/work/audio-guest`. Remove that directory afterwards.
+`kernel/work/audio-guest`. Remove that directory afterward.
 [pipewire_build.sh](pipewire_build.sh) builds a PipeWire version from source for
 its `compare` mode and for `BIRD_PIPEWIRE=TREE audio_guest.py check`.
 
@@ -561,12 +579,12 @@ share a busy host. All cases take about 15 minutes on four cores; name some to r
 
 [headset_guest.py](headset_guest.py) plays a tone to an emulated Bluetooth headset and checks
 what arrives ([results](../../docs/AUDIO_SESSION.md#bluetooth-headsets)). It writes about 2 GB to
-`kernel/work/headset-guest`; remove it afterwards.
+`kernel/work/headset-guest`; remove it afterward.
 
 [bluetooth_guest.py](bluetooth_guest.py) pairs an emulated gamepad with
 [bird-bluetooth](../../docs/BLUETOOTH.md) and BlueZ in the same kind of guest.
 Allow a few minutes per guest boot. It writes to `kernel/work/bluetooth-guest`.
-Remove that directory afterwards. Run `python3 -B tools/cloud/bluetooth_guest.py le`
+Remove that directory afterward. Run `python3 -B tools/cloud/bluetooth_guest.py le`
 for the HID-over-GATT report-map cases. Both guest scripts use the Ubuntu
 archive keyring; on a rootless host set `BIRD_GUEST_UBUNTU_KEYRING` to a
 trusted, readable copy if it is not installed in `/usr/share/keyrings`.
@@ -687,6 +705,52 @@ After a single save or delete the map of used blocks is written once more later,
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
 The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
+## Room for saves check
+
+`check-exfat-room.py IMAGE` loses power while [bird-room.h](../system/bird-room.h) holds room on a card, gives it to a save and holds it again
+([Room for saves](../../docs/DATA_V1.md#room-for-saves)). IMAGE is the Linux of the exFAT replace check. The danger is a held file on
+blocks that are marked free: a save gets them too, and deleting the held file frees them for a third. Half a minute. Result (guest,
+Linux 7.0.11, 2026-12-27; in brackets with every write in order):
+
+| Driver | Cards | A save not whole | Held on blocks marked free | On blocks of another file |
+| --- | --- | --- | --- | --- |
+| Without exfat-new-file and exfat-deleted-name | 461 | 0 | 6 (3) | 4 (1) |
+| As in the recipe | 364 | 0 | 0 | 0 |
+
+87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
+
+## exFAT append check
+
+`check-exfat-append.py IMAGE` loses power while a large DOS save grows in place, with [dos-save.h](../system/dos-save.h) itself. IMAGE is
+the Linux of the exFAT replace check. exFAT keeps no chain for a file that lies in one piece. When another file lies right behind it, growing
+writes a chain for the old part too, and changes the entry. If the entry reached the card first, the old saves were gone, note or no note.
+Linux writes entries by itself, so an `fsync` of the program's own only makes it rarer (6 of 2,600). `--folders` does the same with a folder of 200 files
+that needs a second piece. There such a chain leads to a free block, and Linux then turns the card read-only. Three minutes, `--folders` one.
+Result (guest, Linux 7.0.11, 2026-12-26; in brackets with every write in order), with another program that calls `sync` all the time:
+
+| Driver | Cards, large save | Old save lost | Cards, folder | Folder damaged |
+| --- | --- | --- | --- | --- |
+| Without [exfat-chain-first.patch](../system/exfat-chain-first.patch), all builds so far | 4,384 | 94 (12) | 49,656 | 2,605 (24) |
+| With it | 4,528 | 0 | 10,544 | 0 |
+
+The patch puts the chain on the card before the entry changes: one write and one flush, once in the life of a file or folder. The exFAT replace check passes with it.
+Nothing of this was seen on a handheld.
+
+`--slow 10` times saves on a card of 10 MB a second and kills them every quarter second. The old or the new save was always there:
+
+| Save | The game stands still | Leaving waits, written behind the old end | Written as a new file |
+| --- | --- | --- | --- |
+| 8 MB | 0.2 s | 0.8 s | 1.8 s |
+| 32 MB | 0.5 s | 3.3 s | 4.2 s |
+
+## exFAT pieces check
+
+`check-exfat-pieces.py [--ahead-only] OLD NEW [ROUNDS]` compares two Linux images, without and with [exfat-chain-ahead.patch](../system/exfat-chain-ahead.patch) and
+[exfat-one-piece.patch](../system/exfat-one-piece.patch): files in many pieces have to be read right with no more reads than before, a file whose length is given at once has to lie in
+one piece when the volume has room for that, and a damaged table has to give the same bytes and errors with both. 16 rounds take three minutes.
+Results: [SD_CARD.md](../../docs/SD_CARD.md#a-large-file-in-many-pieces).
+
 ## exFAT rename check
 
 `check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode
@@ -760,10 +824,10 @@ Every start boots the archive that the card's own selector names. It covers goin
 a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
 while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
 
-## PPSSPP's sound buffer
+## PPSSPP's speed limiter
 
-`check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
-ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
+`check-psp-limiter.py PPSSPP-TREE` runs the tree's own `DoFrameTiming` with seven made-up games, some of which flip twice for one
+picture as one action game does. A game that fits into its time must reach full speed and need no skipping. It fails without our change.
 
 ## What a game's start runs
 

@@ -10,15 +10,17 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
 | `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
-| `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
+| `first.blood`, `first.py` | The first game beside the supervisor, and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
+| `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
+| `ahead.blood` | The reader ahead (off): which program has a partition open or for itself while `/init` checks, mounts, fills the card or offers it |
 | `cards.blood` | A card going in and out of the second slot: the kernel's report, `bird-dev watch`, PID 1's restart, `bird-second-card.py`, the index, a game chosen meanwhile |
 | `replay.py`, `replay.blood` | Follows recorded starts, see [below](#compared-with-real-starts) |
 | `*_tests.blood`, `run.blood` | The checks, and the planted mistakes that must be found |
 
 ```sh
 python3 ../model-marks.py                    # which of the five models describe code that has changed
-blood test --show-output --timeout=1500      # Blood 0.0.21, under a minute
+blood test --show-output --timeout=1500      # Blood 0.0.21, about 3 minutes; one test alone takes 11 GB, so run a killed one again with -k
 python3 replay.py --runs 300                 # or a handheld's log: --at COMMIT LOG
 ```
 
@@ -57,7 +59,7 @@ menu. Since 7e5041df it always comes back, and in the model a press is then stil
 everything after it still starts, the drivers load, the second card is looked at and a power off ends. A late end starts nothing
 twice. Without the limit the drivers never load.
 
-### The first game beside the supervisor (`bird-first-game`, off)
+### The first game beside the supervisor (`bird-first-game`)
 
 A game chosen before `supervisor.sh` is there may be started by `bird-scope first`. Every order of both, with up to two crashes or killed
 owners and a power off at any moment (613 states):
@@ -71,6 +73,8 @@ owners and a power off at any moment (613 states):
 
 `first.py` runs the whole real `supervisor.sh` and the real `bird-first.h` with stand-ins for the menus, the game and PID 1, and kills or
 stops both at random: 3,000 runs clean, three in four with the program as the owner. Five planted mistakes (`--plant`) are all noticed.
+Half of the runs have the Playtime app. On 2026-12-27 those found that Playtime skipped every line `bird-scope first` wrote, because of
+a fraction in its time, so such a game was never counted. Repaired; 900 of 900 runs then had each game in the journal once.
 Not in it: the real `run_game()`, the display, the card.
 
 ### A theme the person converted
@@ -86,6 +90,28 @@ that refuses the change and a cut (2,995 states).
 
 Assumed: only a crash or no picture ends the start's menu without an action. A pad that vanishes and does not come back within the menu's own
 tries ends it too and counts as a crash. A menu that hangs with its picture up is not seen by anybody: L2+R2.
+
+### Another menu without a restart
+
+In no build yet. `switch.blood`: the new menu comes up at once and the start is written behind it. It may stop, the card may refuse twice, a game or
+another menu may be chosen, the power may be cut. A game starts beside the write, which may then be put off and made again (6,725 states).
+
+- **The menu on the screen and the next start agree** once nothing is being written, and a menu that works is never taken away. Where the way back
+  itself can't be written, they differ until the next choice.
+- Four orders broke this, each with a menu that stops and a write that did not get through. All are repaired in the code, and a planted
+  mistake for each is found: the menu just brought back was blamed (`names_it`), an older write that was put off came over a newer choice
+  (`newer_wins`), the start was given the menu before both (`same_back`), or later the one that had stopped (`knows_ours`).
+- A picture behind the built-in menu changes the same way. It is read, not in the model.
+
+### The reader ahead
+
+On for build 24, in no build yet. `ahead.blood`: `bird-ahead` opens both partitions beside `/init`, which ends it (32 states, every order; how Linux claims
+and closes a partition was read in 7.0.11's `block/`).
+
+- **No mount is ever refused**, as the reader makes its mark only after both block sizes are set, and `check_disks` ends one without a mark.
+- **Card mode and the first start's filling of the card find it gone**, and a repair of BIRD is written before the mount.
+- Each of these needs its own stop, and needs `wait` after `kill`: without any one of them the model finds the fault.
+- Left out: a card that never answers. The reader waits only for reads that `/init` needs as well.
 
 ### RetroArch's views, now that applications do not wait for them
 
@@ -125,7 +151,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 ### Other things the old order might have carried
 
 - Read-ahead: `bird-warm` and `bird-readahead` keep their entries. `bird-coldplug` and `bird-readahead` may now run
-  beside `bird-mounts`: card contention, a matter of time only, not modelled.
+  beside `bird-mounts`: card contention, a matter of time only, not modeled.
 - Sound: an app with sound waits 3 s for PipeWire, and that window now covers the rest of `bird-mounts` too. A card
   slow enough to matter is the only case.
 - `bird-usb-hosts` loads the USB host drivers after the application job. `bird-dev watch` is listening long before, and
@@ -148,7 +174,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 | `rocknix-automount` hangs or cannot be killed | The same, because `essway` waits for it |
 | `bird-mounts` hangs | RetroArch games end in the message after 30 s; other games and apps with sound wait for PipeWire, which never starts |
 | `bird-mounts` or `bird-dev` fails | The table lets a game start anyway, without the views or the device records |
-| `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modelled) |
+| `rocknix-automount` fails | The supervisor and a game start without storage; the launch is expected to end back in the menu (not modeled) |
 | `bird-readahead` hangs | Games start. The Wi-Fi, Bluetooth and crash-log drivers load after its time limit |
 | PipeWire hangs before it is ready | After 10 s it is counted as up and a game starts on it |
 
@@ -165,7 +191,7 @@ Needed: `bird-dev-watch` after `bird-dev`, PipeWire after `bird-dev` and after `
 `bird-dev`. The others are covered by another order, order a service that counts as up at once (no time cost), or are
 there to keep quiet until a game can start.
 
-## Not modelled
+## Not modeled
 
 `bird-click` (menu clicks on): PipeWire is up without it and only opens the codec once it has ended, at the latest 8 s after its
 copy from BIRD is done, or at once when the menu leaves for a game. Until then a client plays on the dummy output, as it does behind the `aplay` job.

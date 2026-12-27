@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the independently linked decoder, kernel and early tools with a release test fixture."""
 import argparse
+import hashlib
 from importlib import import_module
 from pathlib import Path
 import re
@@ -13,7 +14,10 @@ import tempfile
 KERNEL = Path(__file__).resolve().parents[2] / "kernel"
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
 headroom = import_module("headroom")
+sys.path.insert(0, str(KERNEL / "rocknix/provision"))
+offline = import_module("offline")
 oracle = runpy.run_path(str(KERNEL / "rocknix/trim/check-release-boot.py"))
+pair = runpy.run_path(str(KERNEL / "bird-boot/pair.py"))
 
 
 def early_commands(boot):
@@ -46,13 +50,23 @@ def validate(boot):
     headroom.validate_image(image, staging)
     if image != (boot / "linux/Image").read_bytes():
         raise ValueError("decoded Image mismatch")
-    # The card's KERNEL is the zstd frame. The LZ4 one above only starts this
-    # guest, whose test firmware has no zstd decoder.
+    # The LZ4 frame above only starts this guest, whose test firmware has no zstd decoder.
     stored = (boot / "linux/Image.zst").read_bytes()
     if stored[:4] != headroom.ZSTD_MAGIC or not len(stored) < len(frame) <= bound:
         raise ValueError("stored kernel is not the smaller zstd frame")
     if headroom.decode_kernel(stored, bound) != image:
         raise ValueError("decoded zstd Image mismatch")
+    # The card's KERNEL is that frame or the same Image in two halves for two cores.
+    # pair.py has unpacked those again as it wrote them. Here: whole, and of this size.
+    # With kernel_split it is another link of the same objects, and its late part has to be there.
+    card = (boot / "linux/names/KERNEL").read_bytes()
+    late = boot / "linux/names/late-code"
+    late = late.read_bytes() if late.exists() else None
+    size = pair["known"](card)
+    if card != stored and (not size or size != len(image) and late is None):
+        raise ValueError("the card's kernel is neither")
+    if not offline.belong(card[:64], hashlib.sha256(card).hexdigest(), late):
+        raise ValueError("the card's kernel and its late part don't belong together")
     return image
 
 
@@ -78,7 +92,7 @@ def check(boot, fixture, ram):
         tmp = Path(directory)
         (tmp / "initrd").write_bytes(base + bytes(-len(base) % 512) + overlay)
         (tmp / "reference").write_bytes(struct.pack("<Q", len(image)) + image)
-        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                "-m", str(ram), "-smp", "2", "-nodefaults", "-nographic", "-icount", "shift=0",
                "-serial", "stdio", "-nic", "none", "-kernel", str(boot / "firmware/test-inline.bin"),
                "-initrd", str(tmp / "initrd"), "-append",

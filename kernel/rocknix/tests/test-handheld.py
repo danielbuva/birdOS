@@ -37,6 +37,11 @@ class Answers:
         self.show(*lines)
         return self.answers.pop(0)
 
+    def choose(self, *lines, seconds=120, buttons=()):
+        """True is A, False is X (without), None is B or no answer."""
+        self.show(*lines)
+        return {True: h.BTN_A, False: h.BTN_X, None: None}[self.answers.pop(0)]
+
     def tell(self, *lines):
         self.show(*lines)
 
@@ -107,9 +112,10 @@ class Handheld(built.BuildFixture):
     def put_loader(self, loader):
         put(self.root, "disk", bytes(8192) + loader + bytes(8192))
 
-    def card(self, *answers, running=None):
+    def card(self, *answers, running=None, spared=False):
         """The console as it would start now: it runs what the selector names."""
-        put(self.root, "cmdline", f"quiet bird_release={running or u.selected(self.flash/u.SELECTOR)}\n".encode())
+        put(self.root, "cmdline", (f"quiet bird_release={running or u.selected(self.flash/u.SELECTOR)}"
+                                   + " bird.spare=1" * spared + "\n").encode())
         return h.Card(flash=self.flash, data=self.data, work=self.root/"run", disk=self.root/"disk", cmdline=self.root/"cmdline",
                       power=self.root/"power", writable=lambda flash, at: contextlib.nullcontext(flash),
                       console=Answers(*answers))
@@ -215,11 +221,11 @@ class Handheld(built.BuildFixture):
                 stopped = self.word.stopped + (word == u.TRIAL_TRIED)
                 self.settle("v1")
                 self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, stopped))
-                card = self.card(running="v1")
+                card = self.card(*[False] * bool(word), running="v1")  # Stay.
                 with contextlib.redirect_stdout(io.StringIO()):
                     h.run(card, [])
                 # With the word gone nothing says whether it was ever tried.
-                self.assertEqual("THE LAST UPDATE DID NOT START" in card.console.shown[0], bool(word))
+                self.assertEqual("THE OTHER VERSION DID NOT START" in card.console.shown[0], bool(word))
                 self.assertFalse((self.data/h.NOT_STARTED).exists())
 
     def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
@@ -285,6 +291,136 @@ class Handheld(built.BuildFixture):
         self.assertEqual(status, h.RESTART, shown)
         self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
 
+    # ---- the loader's spare build ----
+    def updated(self):
+        """v2 has started and been promoted: the spare is v1."""
+        def every(flash, running=None):  # The fixture's selectors lack the words a spare needs.
+            if running in (None, u.selected(flash/u.SELECTOR)):
+                return u.plain_selector(flash/u.SELECTOR)[0]
+        patcher = patch.object(u, "spare_text", every)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tried()
+        self.settle("v2")
+        spare = (self.flash/u.SPARE_SELECTOR).read_bytes()
+        self.assertIn(b"bird.spare=1", spare.split())
+        self.assertEqual(spare.replace(b" bird.spare=1", b""),
+                         (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes())
+
+    def spare_start(self, running, *answers):
+        """A new start by the loader's spare, then supervisor.sh's two steps."""
+        (self.root/"bird-spare-settled").unlink(missing_ok=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running, spared=True))
+        card = self.card(*answers, running=running, spared=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = h.said_note(card)
+        self.assertEqual(card.console.answers, [], card.console.shown)
+        return status, card.console.shown
+
+    def test_the_spare_is_stayed_with_and_said_once(self):
+        self.updated()
+        status, shown = self.spare_start("v1", False)  # Or no answer: the same.
+        self.assertEqual(status, 0, shown)
+        self.assertIn("THE OTHER VERSION DID NOT START", shown[0])
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(),
+                         (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes())
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])  # Nothing deleted.
+        card = self.card(running="v1")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertEqual(card.console.shown, [])
+
+    def test_the_newer_version_is_tried_again_and_the_older_is_its_spare(self):
+        self.updated()
+        status, shown = self.spare_start("v1", True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.settle("v1")  # Not restarted yet.
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.word.value = u.TRIAL_TRIED
+        self.settle("v2")
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertEqual(u.selected(self.flash/u.SPARE_SELECTOR), "v1")
+
+    def test_a_newer_spare_is_stayed_with_too(self):
+        self.updated()
+        status, shown = self.press(False, True)  # Not keep, go back: the spare is v2.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(u.selected(self.flash/u.SPARE_SELECTOR), "v2")
+        status, shown = self.spare_start("v2", True)  # v1 didn't start three times; try it.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), u.selected(self.flash/u.SPARE_SELECTOR)), (("v1", "v1"), "v2"))
+        # No restart yet, and Updates again: the person's choice is not undone.
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running="v2", spared=True))
+        self.assertEqual(self.selects(), ("v1", "v1"))
+
+    def test_a_cut_while_staying_is_finished_at_the_next_start(self):
+        self.updated()
+        with patch.object(u, "drop_spare", side_effect=OSError("cut")), self.assertRaises(OSError):
+            self.settle_spare("v1")
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertTrue((self.flash/u.SPARE_SELECTOR).exists())
+        card = self.card(False, running="v1")  # A normal start: the note is on the card.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_note_about_the_version_that_runs_is_dropped(self):
+        self.updated()
+        with patch.object(u, "switch", side_effect=OSError("cut")), self.assertRaises(OSError):
+            self.settle_spare("v1")
+        card = self.card(running="v2")  # The next start is the chosen one, and it starts.
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), 0)
+        self.assertEqual((card.console.shown, self.selects()), ([], ("v2", "v2")))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def full_data(self):
+        """BIRD-DATA takes no note."""
+        write = Path.write_text
+
+        def full(path, *a, **k):
+            if path.name == Path(h.NOT_STARTED).name:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return write(path, *a, **k)
+        return patch.object(Path, "write_text", full)
+
+    def test_a_full_card_stays_with_the_spare_all_the_same(self):
+        self.updated()
+        with self.full_data():
+            self.settle_spare("v1")
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+
+    def test_a_full_card_takes_a_failed_try_back_all_the_same(self):
+        self.tried()
+        self.word.value = u.TRIAL_FAILED
+        with self.full_data():
+            self.settle("v1")
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_a_low_battery_keeps_the_note_for_later(self):
+        self.updated()
+        put(self.root, "power/capacity", b"10\n")
+        status, shown = self.spare_start("v1", True)
+        self.assertEqual(status, 1, shown)
+        self.assertIn("charge the battery first", shown[-1])
+        self.assertTrue((self.data/h.NOT_STARTED).exists())
+        put(self.root, "power/capacity", b"80\n")
+        card = self.card(True, running="v1")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.said_note(card), h.RESTART, card.console.shown)
+
+    def settle_spare(self, running):
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running, spared=True))
+
     def test_keeping_never_leaves_a_second_selector_to_a_deleted_build(self):
         self.fallback()
         self.copy("v2", 2, 1)
@@ -307,9 +443,10 @@ class Handheld(built.BuildFixture):
             put(folder, name, body)
         return folder
 
-    def store(self, *refused):
+    def store(self, *refused, full=0):
         """A bird-store that lists the newest look of each name and deletes the
-        others. Those refused it passes over and still says that all is well."""
+        others. Those refused it passes over and still says that all is well, unless
+        the card is full: then the list counts them and it ends with 1."""
         path = self.root/"bird-store"
         path.write_text(f"""#!{sys.executable}
 import os, re
@@ -318,10 +455,12 @@ found = sorted((m[1], int(m[2]), n) for n in os.listdir() if (m := re.fullmatch(
 open({str(self.root/"indexed")!r}, "w").write("".join(n+"\\n" for _, _, n in found))
 newest = {{i: (k, n) for i, k, n in found if n not in {list(refused)!r}}}
 rows = "".join(f"app\\t{{i}}\\t{{k}}\\t1.0\\t3\\tA LOOK\\n" for i, (k, n) in newest.items())
-open("installed.tsv", "w").write("bird-apps 1\\n"+rows+f"end\\t{{len(newest)}}\\n")
+more = "left\\t1\\n" * {full}
+open("installed.tsv", "w").write("bird-apps 1\\n"+rows+more+f"end\\t{{len(newest) + {full}}}\\n")
 for i, k, n in found:
     if i in newest and k < newest[i][0]:
         os.unlink(n)
+raise SystemExit({full})  # as bird-store when not all fit
 """)
         path.chmod(0o755)
         return patch.object(h, "STORE", str(path))
@@ -398,6 +537,14 @@ for i, k, n in found:
             self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
         self.assertTrue((self.data/"linnet-2.birdapp").exists())
         (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        # A look leaves saves no room of their own: what is held back for them stays (bird-room.h).
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, h.SPARE)
+        usage = shutil.disk_usage(self.data)
+        with patch.object(h.shutil, "disk_usage", lambda path: usage._replace(free=0 if room.exists() else h.SPARE)):
+            self.assertIn("free up 2 mb more", self.press(True)[1][-1])
+        self.assertTrue(room.exists())
         with self.store():
             status, shown = self.press(True)
         self.assertEqual((status, shown[0].split(" / ")[0]), (0, "NEW VERSION OF 1 THEME"), shown)
@@ -440,6 +587,25 @@ for i, k, n in found:
         self.copy("v3", 3, 1)
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.active(), "v3")
+
+    def test_an_update_on_a_card_whose_list_is_full(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        with self.store(full=1):  # All that came along is listed, others are left out.
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertFalse(any("WRITTEN" in x or "DID NOT" in x for x in shown), shown)
+        self.assertEqual([p.name for p in self.data.glob("*.birdapp")], [])
+        self.press(True)  # Keep it.
+        put(self.data/"Bird", "apps/installed.tsv", b"bird-apps 1\napp\tlinnet\t1\t1.0\t3\tLINNET\nend\t1\n")
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.beside("linnet-2.birdapp")
+        with self.store("linnet-2.birdapp", full=1):  # The one that came along is left out.
+            shown = self.press(True)[1]
+        self.assertIn(h.NOT_ALL_FIT, shown[-1])
+        self.assertFalse(any("WRITTEN" in x for x in shown), shown)
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"new")
 
     def test_a_copy_that_can_not_be_deleted_does_not_fail_the_update(self):
         put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
@@ -643,7 +809,18 @@ for i, k, n in found:
         with patch.object(h.shutil, "disk_usage", lambda path: full):
             # What is missing, not all of what an update takes.
             self.refused(f"free up {h.SPARE >> 20} mb more", True)
-        self.assertEqual(self.press(True)[0], h.RESTART)
+        # The space held back for saves goes when it is all that is missing (offline.give_room).
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, 1000)
+        with patch.object(h.shutil, "disk_usage", lambda path: full):
+            self.refused("free up", True)
+        self.assertTrue(room.exists())
+        os.truncate(room, h.SPARE)
+        usage = shutil.disk_usage(self.data)
+        with patch.object(h.shutil, "disk_usage", lambda path: full if room.exists() else usage):
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertFalse(room.exists())
 
     def test_no_room_for_what_left_system_changes_nothing(self):
         """A card with ports gets compat32 with the update (offline.MOVED). Without
@@ -786,14 +963,16 @@ for i, k, n in found:
         self.press(True)
         self.press(True)
         self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
-        status, shown = self.press(True, *answers)
+        status, shown = self.press(*answers)
         self.assertEqual(status, h.RESTART, shown)
         return " ".join(shown), sorted(p.stem for p in (self.data/"Bird/runtime/v3/packs").iterdir())
 
     def test_an_update_offers_what_is_new(self):
         shown, held = self.update_with_new_parts(True)
-        self.assertIn("NEW IN THIS VERSION / gb - Nintendo DS / ADD ALL 2? 1 MB / A  YES / B  NO", shown)
+        self.assertIn("NEW IN THIS VERSION, 1 MB / gb - Nintendo DS / A  INSTALL WITH THEM"
+                      " / X  INSTALL WITHOUT THEM / B  CANCEL", shown)
         self.assertEqual(held, sorted(self.NEW))
+        self.assertEqual(shown.count("INSTALL THIS UPDATE?"), 1)  # One question, nothing after it.
 
     def test_a_no_is_not_asked_again(self):
         self.assertEqual(self.update_with_new_parts(False)[1], ["psp"])
@@ -813,9 +992,9 @@ for i, k, n in found:
             (self.data/u.CHOICES).write_bytes(b"\0"*40)
             release = f"v{number}"
             self.copy(release, number, number-1, needs=self.NEW)
-            status, shown = self.press(True, answer)
+            status, shown = self.press(answer)
             self.assertEqual(status, h.RESTART, shown)
-            self.assertIn("NOT ON THIS CARD / Nintendo DS / ADD IT? 1 MB / A  YES / B  NO", " ".join(shown).replace(" /  / ", " / "))
+            self.assertIn("NOT ON THIS CARD, 1 MB / Nintendo DS / A  INSTALL WITH IT / X  INSTALL WITHOUT IT", " ".join(shown))
             packs = self.data/f"Bird/runtime/{release}/packs"
             self.assertEqual((packs/"ds.birdpack").exists(), answer)
             self.assertIn(b"\nds\n" if answer else b"\n-ds\n", (self.data/u.CHOICES).read_bytes())
@@ -823,28 +1002,143 @@ for i, k, n in found:
             if not answer:  # For the second round.
                 put(packs, "ds.birdpack", b"")
 
+    def no_room_to_add(self):
+        """Room for the update, none for what is new beside it."""
+        real = h.ask_install
+        return patch.object(h, "ask_install", lambda card, desc, archive, question, fits:
+                            real(card, desc, archive, question, lambda add=(): not add and fits()))
+
     def test_lost_parts_without_room_are_named(self):
         self.copy("v2", 2, 1, needs=self.NEW)
         self.press(True)
         self.press(True)
         (self.data/"Bird/runtime/v2/packs/ds.birdpack").unlink()
         (self.data/u.CHOICES).unlink()
+        self.copy("v3", 3, 2, needs=self.NEW)
+        with self.no_room_to_add():
+            status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertIn("Nintendo DS / NO ROOM TO ADD IT", " ".join(shown))
+
+    def test_no_room_is_no_answer(self):
+        """Nobody was asked, so the next update asks."""
+        with self.no_room_to_add():
+            self.assertEqual(self.update_with_new_parts(True)[1], ["psp"])
+        self.assertEqual((self.data/h.UNASKED).read_text(), "core-gb\nds\n")
+        self.press(True)
+        self.copy("v4", 4, 3, needs=self.NEW, extras=("core-gb", "ds"))
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertIn("gb - Nintendo DS / A  INSTALL WITH THEM", " ".join(shown))
+        self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime/v4/packs").iterdir()), sorted(self.NEW))
+        self.assertFalse((self.data/h.UNASKED).exists())
+
+    def test_no_answer_installs_and_remembers_nothing(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        before = (self.data/u.CHOICES).read_bytes()
+        self.assertEqual(self.press(None)[0], 0)
+        self.assertEqual((self.data/u.CHOICES).read_bytes(), before)
+        self.assertEqual(u.selected(self.flash/u.SELECTOR), "v2")
+        status, shown = self.press(True)  # Asked again, with the same question.
+        self.assertEqual(status, h.RESTART, shown)
+
+    def test_left_out_emulators_can_be_added_before_keep(self):
+        """Without the update file, which the install deletes, and with the way back kept."""
+        self.update_with_new_parts(False)  # v2 is still there: not kept yet.
+        kept = self.data/h.KEPT/"packs"
+        self.assertEqual(sorted(p.stem for p in kept.iterdir()), ["core-gb", "ds", "retroarch"])
+        self.assertEqual(list(self.data.glob("*"+h.SUFFIX)), [])
+        packs = self.data/"Bird/runtime/v3/packs"
+        self.assertEqual(self.part("add", "ds"), (0, "added: ds"))
+        self.assertTrue((packs/"ds.birdpack").is_file())
+        self.assertIn(b"\nds\n", (self.data/u.CHOICES).read_bytes())
+        self.assertIn("v2", u.stored_builds(self.data))
+        # With RetroArch, which neither the card nor the older build had.
+        self.assertEqual(self.part("add", "core-gb")[0], 0)
+        self.assertTrue((packs/"retroarch.birdpack").is_file())
+        self.assertEqual(self.part("delete", "ds")[0], h.WAITING)
+        # Back, and forward again with a new file: it is there.
+        h.pack(self.root/"bundle-v3", self.data/("birdos-v3"+h.SUFFIX))
         card = self.card()
-        desc, archive = h.read_update(self.copy("v3", 3, 2, needs=self.NEW), card.trust())
-        self.assertEqual(h.offer_new(card, desc, archive, lambda add: False), [])
-        self.assertIn("Nintendo DS", card.console.shown[-1])
-        self.assertIn("NO ROOM TO ADD THEM NOW", card.console.shown[-1])
+        card.change(lambda *a: u.revert_build(*a, running="v3"), card.both_keys("v2"))
+        self.assertEqual(u.selected(self.flash/u.SELECTOR), "v2")
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertIn("ds.birdpack", os.listdir(self.data/"Bird/runtime/v3/packs"))
 
-    def test_new_parts_without_room_are_not_offered(self):
-        with patch.object(h, "offer_new", lambda card, desc, archive, fits, **time: self.fits(fits)):
-            self.assertEqual(self.update_with_new_parts()[1], ["psp"])
-        self.assertEqual(self.asked, True)
+    def test_a_part_that_both_builds_have_waits_for_keep(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.assertEqual(self.part("delete", "psp")[0], 0)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        self.assertEqual(self.press(False)[0], h.RESTART)
+        self.assertEqual(self.part("add", "psp")[0], h.WAITING)
+        self.assertFalse((self.data/"Bird/runtime/v3/packs/psp.birdpack").exists())
 
-    def fits(self, fits):
-        self.asked = fits(["ds"])
-        with patch.object(shutil, "disk_usage", lambda path: type("", (), dict(free=1000))):
-            self.assertFalse(fits(["ds"]))
-        return []
+    def test_a_damaged_kept_file_is_not_added(self):
+        self.update_with_new_parts(False)
+        (self.data/h.KEPT/"packs/ds.birdpack").write_bytes(b"x"*(self.data/h.KEPT/"packs/ds.birdpack").stat().st_size)
+        self.assertEqual(self.part("add", "ds")[0], h.NO_FILE)
+        self.assertFalse((self.data/"Bird/runtime/v3/packs/ds.birdpack").exists())
+
+    def test_an_update_file_helps_past_a_kept_file_of_another_build(self):
+        """Going back and forth can leave one of the same size and other contents."""
+        self.update_with_new_parts(False)
+        kept = self.data/h.KEPT/"packs/ds.birdpack"
+        kept.write_bytes(b"x"*kept.stat().st_size)
+        h.pack(self.root/"bundle-v3", self.data/("birdos-v3"+h.SUFFIX))
+        self.assertEqual(self.part("add", "ds"), (0, "added: ds"))
+
+    def test_power_lost_during_the_install_asks_again(self):
+        """The install writes "-name" lines: the names are noted before it."""
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        real = u.install_build
+
+        def cut(*args, **kwargs):
+            real(*args, **kwargs)
+            raise OSError("power")
+
+        with patch.object(h.u, "install_build", cut):
+            self.press(False)
+        self.assertEqual((self.data/h.UNASKED).read_text(), "core-gb\nds\n")
+
+    def test_a_note_that_cannot_be_cleared_still_restarts(self):
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        real, calls = h.note_unasked, []
+
+        def note(card, names):
+            calls.append(names)
+            if len(calls) > 1:
+                raise OSError("full")
+            real(card, names)
+
+        with patch.object(h, "note_unasked", note):
+            status, shown = self.press(False)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(list(self.data.glob("*"+h.SUFFIX)), [])
+
+    def test_long_lists_still_fit_the_screen(self):
+        needs = {f"core-made-up-system-{n}": [] for n in range(15)}
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs={**needs, "psp": []}, extras=tuple(needs))
+        lines = []
+        with patch.object(Answers, "choose", lambda self, *said, **kwargs: lines.extend(said)):
+            self.press()
+        fitted = h.wrapped(lines, 10**6)  # not cut off here
+        self.assertEqual(h.wrapped(lines)[-1], "B  CANCEL", fitted)
+        self.assertLessEqual(len(h.wrapped(lines)), h.HEIGHT//44)
+        self.assertIn("MORE", " ".join(lines))
 
     def press_newer_file_again(self, needs):
         """Keep v2, then offer its own file with nothing missing."""

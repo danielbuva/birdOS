@@ -26,6 +26,7 @@ if not sys.platform.startswith("linux") or not cc:
     print("SKIP: needs Linux and a C compiler")
     raise SystemExit(77)
 STRICT = ["-O2", "-Wall", "-Wextra", "-Werror"]
+WORKERS = min(2, len(os.sched_getaffinity(0)))
 
 # Each takes the rule apart in one place. The checker has to notice every one.
 BROKEN = [
@@ -203,7 +204,8 @@ with tempfile.TemporaryDirectory() as tmp:
           "flip, some did with a copy, and none of any length did with a flip that waits for a lead on the light")
 
     rule = (LAB / "ahead-screen.h").read_text()
-    for n, (what, old, new) in enumerate(BROKEN):
+    def broken(item):
+        n, (what, old, new) = item
         assert rule.count(old) == 1, f"the rule no longer reads as this test expects: {what}"
         there = tmp / f"broken{n}"
         there.mkdir()
@@ -214,6 +216,9 @@ with tempfile.TemporaryDirectory() as tmp:
         assert made.returncode == 0, made.stderr
         ran = subprocess.run([there / "check", "400"], capture_output=True, text=True, timeout=300)
         assert ran.returncode == 1 and "ahead-check: world" in ran.stderr, f"not found out: a rule that {what}"
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        list(pool.map(broken, enumerate(BROKEN)))
     print(f"ok - {len(BROKEN)} broken rules were each found out")
 
     # The probe and the race, on a pretend console.
@@ -250,24 +255,28 @@ with tempfile.TemporaryDirectory() as tmp:
         return ran.returncode, json.loads(lines[-1])
 
     # However this machine stalls: every refresh that showed two pictures was counted, and
-    # with a flip the two pictures were only ever used as a flip allows. Three runs at a
-    # time: each waits for its clock most of the time, and a stall from a neighbour is welcome.
+    # with a flip the two pictures were only ever used as a flip allows.
     runs = [(more, way) for more, ways in (
         (["--options", "fake_row_us=30"], ("flip far", "copy last", "flip soon")),
         (["--options", "fake_row_us=30,fake_back=1"], ("flip far", "copy soon")),
         (["--options", "fake_row_us=30", "--stall", "7/3"], ("flip last", "flip far", "copy far")),
-        (["--options", "fake_row_us=30", "--strip", "8"], ("flip soon",)),
-        (["--options", "fake_row_us=60", "--stall", "30/11", "--reach", "0", "--allow", "0.2"],
-         ("flip last", "copy last"))) for way in ways]
+        (["--options", "fake_row_us=30", "--strip", "8"], ("flip soon",))) for way in ways]
+    heavy = [(["--options", "fake_row_us=60", "--stall", "30/11", "--reach", "0", "--allow", "0.2"],
+              way) for way in ("flip last", "copy last")]
 
     def one(run):
         more, way = run
         commit, decide = way.split()
         return play(*more, "--commit", commit, "--decide", "8" if decide == "far" else decide)
 
-    with ThreadPoolExecutor(3) as pool:
+    # Two busy consoles and their long stalls can starve the third one of
+    # frames on a two-core host. Give each slow console the clock to itself.
+    with ThreadPoolExecutor(WORKERS) as pool:
         results = list(pool.map(one, runs + [(["--options", "fake_row_us=30,fake_lie=1"], "flip far")]))
-    for (more, way), (code, told) in zip(runs, results):
+    lie = results.pop()
+    results.extend(map(one, heavy))
+    runs.extend(heavy)
+    for (more, way), (code, told) in zip(runs, results, strict=True):
         commit, decide = way.split()
         screen = told["screen"]
         assert code == 0 and told["end"] == "done", (more, way, told)
@@ -279,7 +288,7 @@ with tempfile.TemporaryDirectory() as tmp:
           f"({len(runs)} runs)")
 
     # And the pretend screen is no rubber stamp: a row that is not the picture's is seen.
-    code, told = results[-1]
+    code, told = lie
     if told["on"] - told["on_finished"] < 10:
         print("skip - no frame was shown while still drawn on this machine, so the lie had nowhere to show")
     else:

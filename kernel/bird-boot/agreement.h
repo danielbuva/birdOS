@@ -10,7 +10,18 @@
 #ifndef AGREEMENT_H
 #define AGREEMENT_H
 
-#define AGREED_VERSION	1
+/*
+ * 2: START's second core finds a table of 32 bits on a 64-byte boundary. For a START
+ * of version 1 it was one of 39 bits on 4 KiB. Without a second core START sets
+ * no memory map, needs 1 and runs on both. No build has had one of version 1 with two.
+ * A START asks for no more than it needs: updaters refuse what is newer than they know.
+ */
+#define AGREED_VERSION	2
+#ifdef PAIR
+#define START_NEEDS	2
+#else
+#define START_NEEDS	1
+#endif
 #define START_MAGIC	0x54525453u	/* "STRT" */
 #define START_PLACE	0x4a100000	/* the locked part is below, and stays whole */
 #define START_ROOM	0x00100000
@@ -60,22 +71,31 @@ _Static_assert(sizeof(struct start_told) == 88, "START knows it");
  * second core runs, and memory map, vectors and caches are as it found them.
  * After BROKEN the system restarts, so nothing of that matters.
  * START's second core runs on the same map (pair.c): the table that TTBR0_EL2 names,
- * read with start.S's MAIR_EL2 and TCR_EL2. So its place below START_PLACE, its
- * format and what its attribute numbers mean are agreed too.
+ * read with start.S's MAIR_EL2 0xff00 and TCR_EL2 0x80813520. Agreed too, and never
+ * to change once a loader with a locked part is out: 32 bits of address in blocks of
+ * 1 GiB, so four entries, on a 64-byte boundary below START_PLACE. Attribute 0 is
+ * device memory, 1 write-back. A START that wants another map makes its own.
  */
 typedef int start_fn(const struct start_told *told);
 
 /* What the locked part does next. step.c, also built for the host's test. */
-enum next { NEXT_START, NEXT_UBOOT, NEXT_RESTART, NEXT_STOP };
+enum next {
+	NEXT_START, NEXT_UBOOT, NEXT_RESTART, NEXT_STOP,
+	NEXT_LOOK,		/* read START the slow way, then step_read() */
+	NEXT_SPARE		/* the spare build and nothing else, or step_no_spare() */
+};
 struct step { enum next next; bool write; u32 count; };	/* the count is written first, if at all */
 struct step step_begin(u32 unfinished);
 struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
 struct step step_try(struct step step);
-bool step_spare(u32 unfinished, int read, bool alone, bool due);
+bool step_other(u32 unfinished, int read);
+bool step_spare(int read, bool due);
 struct step step_count_spare(void);
-struct step step_back_spare(int said, struct step without);
+struct step step_back_spare(int said);
+struct step step_no_spare(void);
+struct step step_no_way(u32 unfinished);
 struct step step_no_uboot(u32 unfinished);
 /*
  * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the

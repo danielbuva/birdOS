@@ -313,12 +313,7 @@ func (t *tree) records(n *node) []byte {
 	if n.dir() {
 		b[4] = 0x10
 	}
-	when := n.time.UTC()
-	if y := when.Year(); y < 1980 || y > 2107 {
-		when = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
-	}
-	stamp := uint32(when.Year()-1980)<<25 | uint32(when.Month())<<21 | uint32(when.Day())<<16 |
-		uint32(when.Hour())<<11 | uint32(when.Minute())<<5 | uint32(when.Second()/2)
+	stamp, when := dosStamp(n.time)
 	for _, at := range []int{8, 12, 16} {
 		le.PutUint32(b[at:], stamp)
 	}
@@ -348,4 +343,14 @@ func (t *tree) records(n *node) []byte {
 	}
 	le.PutUint16(b[2:], setSum(b))
 	return b
+}
+
+func dosStamp(when time.Time) (uint32, time.Time) {
+	when = when.UTC()
+	if y := when.Year(); y < 1980 || y > 2107 {
+		when = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
+	}
+	stamp := uint32(when.Year()-1980)<<25 | uint32(when.Month())<<21 | uint32(when.Day())<<16 |
+		uint32(when.Hour())<<11 | uint32(when.Minute())<<5 | uint32(when.Second()/2)
+	return stamp, when
 }

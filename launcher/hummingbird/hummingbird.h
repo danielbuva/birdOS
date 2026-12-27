@@ -447,6 +447,7 @@ static const struct hb_glyph *hb_glyph_of(const struct dp_font *font, char c) {
 }
 
 static int hb_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -549,7 +550,7 @@ static struct hb_root hb_root_of(u32 node) {
 
 #define HB_TILES 9U
 
-static u32 hb_tiles(u8 *row, u32 *muted) { return menu_page_rows(MENU_NODE_HOME, row, muted); }
+static u32 hb_tiles(u8 *row, u32 *muted) { return home_page_rows(row, muted); }
 
 /* Which root this is and how far down. Returns the root's tile. */
 static u32 hb_where(u32 *root, u32 *level) {
@@ -602,12 +603,15 @@ static const char *hb_place(u32 root) {
 
 /* ---- what is written ---- */
 
+static void hb_dot(int x, int y, int w, int h, u32 tone) { hb_round(x, y, w, h, 0, tone, tone, 256U); }
 /* A button and what it does; returns where the next one starts. */
 static int hb_hint(int x, int y, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = hb_title(word, title, sizeof(title));
     hb_round(x, y - 10, 20, 20, 10, hb_mix(tone, HB_WHITE, 60U), tone, 256U);
-    hb_centred(&hb_small, x + 10, y, button, HB_WHITE, 256U, 20);
+    hb_centred(&hb_small, x + 10, y, bird_key_mark(button), bird_key_ink(button, HB_WHITE), 256U, 20);
+    bird_key_over(button, x + 10, y, 20, bird_key_ink(button, HB_WHITE), hb_dot);
     return hb_text(&hb_small, x + 26, y, name, HB_INK, 256U, 130) + 20;
 }
 
@@ -749,7 +753,7 @@ static void hb_list(u32 root, int level) {
     const char *place = view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : hb_place(root);
     const char *note;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (search) {
         count = search_count;
@@ -791,6 +795,7 @@ static void hb_list(u32 root, int level) {
         }
         if (view == VIEW_MENU && row_is_muted(i)) alpha = 110U;
         if (lit) {
+            look_chosen(y - 18, y + 19);
             hb_round(x - 4, y - 18, width + 8, 37, 18, hb_mix(tone, HB_WHITE, 70U), tone, 256U);
             hb_round(x + 12, y - 16, width - 24, 11, 5, HB_WHITE, HB_WHITE, 46U);
         }
@@ -882,16 +887,23 @@ static void hb_list(u32 root, int level) {
 }
 
 /* The hummingbird, and the battery beside a little heart. */
+BAR_PUT(hummingbird_mark_put, hb_fill(x, y, 1, 1, colour, share))
+
 static void hb_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x17825aU : HB_INK;
     struct hb_piece bird = {360, 6, 0, HB_CHARM_BIRD, 0, 1, 0.0f, 0.0f, 0U, 0.0f, {0, 0, 0, 0}};
     hb_hang(&bird, 0, 0, 0, 0);
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)hb_text(&hb_small, 700 - hb_width(&hb_small, text), 24, text, tone, 256U, 60);
+    int x = 700;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= hb_width(&hb_small, text);
+        (void)hb_text(&hb_small, x, 24, text, tone, 256U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_smooth(hummingbird_mark_put, x, 15, HB_INK, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */
@@ -905,7 +917,14 @@ static void hb_show(struct hb_box box) {
         const xrgb_quad *from = (const xrgb_quad *)(const void *)(hb_back + y * HW + box.x0);
         volatile xrgb_quad *to =
             (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE + (u64)(u32)box.x0 * 4U);
-        for (int n = (box.x1 - box.x0) / 4; n; n--) *to++ = *from++;
+        int n = (box.x1 - box.x0) / 4;
+        /* The back buffer is separate. Keep the same ordered volatile
+         * four-pixel stores, without a branch for each one. */
+        for (; n >= 4; n -= 4, from += 4, to += 4) {
+            xrgb_quad a = from[0], b = from[1], c = from[2], d = from[3];
+            to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        }
+        for (; n; n--) *to++ = *from++;
     }
     framebuffer_barrier();
 }

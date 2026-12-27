@@ -500,6 +500,7 @@ LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-store
+test -x /usr/bin/bird-welcome
 test -x /usr/bin/bird-clip
 test -x /usr/bin/bird-clip-save
 test -x /usr/bin/bird-game-menu
@@ -508,6 +509,7 @@ test -x /usr/bin/bird-crashlog
 test -x /usr/bin/bird-dim
 test -x /usr/bin/bird-ready
 test -x /usr/bin/bird-phone
+test -x /usr/bin/bird-music
 if [ -e /flash/bird/check-saves.py ]; then
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py
     TMPDIR=/run/bird python3 -I -B /flash/bird/check-saves.py --buttons
@@ -544,8 +546,7 @@ mpv --no-config --vo=null --ao=null --msg-level=all=warn --script=/flash/bird/pr
 cat /tmp/mpv.log
 ! grep -E 'Could not load|Lua error|Failed to open' /tmp/mpv.log || exit 1
 test -e /tmp/mpv-ready
-# Exercise the target wlroots teardown with assertions enabled. Xwayland
-# may stay lazy, so check the compositor itself even on native clients.
+# Exercise the target wlroots teardown with assertions enabled.
 mkdir -m700 /tmp/kiosk
 XDG_RUNTIME_DIR=/tmp/kiosk WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=pixman \
     BIRD_KIOSK_TEST_OUTPUT=HEADLESS-1 BIRD_KIOSK_TEST_READY=/tmp/kiosk/ready bird-kiosk &
@@ -1181,7 +1182,7 @@ if __name__ == "__main__":
             append = "rdinit=/init rootfstype=ramfs"
             if args.packs:
                 append += " bird_release=v6.23-source"
-        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "4", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),
                "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]

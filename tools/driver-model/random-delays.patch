@@ -1,0 +1,55 @@
+Off, for a test kernel only: every driver's first try starts at a random moment, and one in eight is put off once.
+One kernel then shows many of the orders that tools/driver-model looks at. README.md there says how to use it.
+
+SPDX-License-Identifier: GPL-2.0-only
+
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -687,12 +687,47 @@ static int call_driver_probe(struct devi
+ 	return ret;
+ }
+ 
++#include <linux/jhash.h>
++/* dd.jitter=SEED,MAX,ONE_IN: each device's first try waits up to MAX ms, and one in ONE_IN is put off once. */
++static int bird_delay[3] = { 0, 40, 8 };
++module_param_array_named(jitter, bird_delay, int, NULL, 0444);
++static struct device *bird_delayed[256];
++static atomic_t bird_delays;
++
++static int bird_delay_probe(struct device *dev)
++{
++	const char *name = dev_name(dev);
++	int i, n = atomic_read(&bird_delays);
++	u32 h;
++
++	if (!bird_delay[0] || system_state >= SYSTEM_FREEING_INITMEM)
++		return 0;
++	for (i = 0; i < n && i < 256; i++)
++		if (bird_delayed[i] == dev)
++			return 0;
++	bird_delayed[(atomic_inc_return(&bird_delays) - 1) & 255] = dev;
++	h = jhash(name, strlen(name), bird_delay[0]);
++	if ((h & 3) != 3)
++		msleep((h >> 2) % bird_delay[1]);
++	/* These hand out numbers themselves and miss nothing that can be late. */
++	if (strstr(name, "reg-dummy") || strstr(name, "pek") || strstr(name, "gpio-keys") || strstr(name, "joypad"))
++		return 0;
++	if (bird_delay[2] && !((h >> 16) % bird_delay[2])) {
++		pr_info("bird_delay_probe: %s put off\n", name);
++		return -EPROBE_DEFER;
++	}
++	return 0;
++}
++
+ static int really_probe(struct device *dev, const struct device_driver *drv)
+ {
+ 	bool test_remove = IS_ENABLED(CONFIG_DEBUG_TEST_DRIVER_REMOVE) &&
+ 			   !drv->suppress_bind_attrs;
+ 	int ret, link_ret;
+ 
++	ret = bird_delay_probe(dev);
++	if (ret)
++		return ret;
+ 	if (defer_all_probes) {
+ 		/*
+ 		 * Value of defer_all_probes can be set only by

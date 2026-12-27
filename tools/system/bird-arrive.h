@@ -12,6 +12,9 @@
  * its content override). One that copies all of it first would only wait. Such a
  * core must not hand unread parts to the kernel, which would fail and not wait.
  *
+ * A GBA cartridge's whole space of 32 MiB follows the game's first byte, zero past its
+ * end and writable, for a core that reads and repeats the cartridge there.
+ *
  * A card that can't be read or a damaged zip ends the program at once, before the
  * game can save anything made from half a cartridge. */
 #ifndef BIRD_ARRIVE_H
@@ -34,12 +37,14 @@
 
 #define BIRD_ARRIVE_PIECE (128u * 1024)
 #define BIRD_ARRIVE_MAX   (256u << 20)
+#define BIRD_ARRIVE_GBA   (32u << 20)
 
 static struct
 {
    uint8_t *base;          /* what the core gets */
    uint8_t *fill;          /* where a piece is made, then moved to base */
    uint32_t size, room;    /* bytes, and rounded up to pages */
+   uint32_t reserved;      /* the addresses that are ours from base */
    uint32_t there;         /* so many bytes have arrived */
    uint32_t crc;           /* what a zip says, else 0 */
    uint32_t packed;        /* bytes of a zip member still to read */
@@ -224,7 +229,7 @@ static bool bird_arrive_free(const void *data)
    __atomic_store_n(&bird_arrival.stop, true, __ATOMIC_RELAXED);
    pthread_join(bird_arrival.thread, NULL);
    sigaction(SIGSEGV, &bird_arrival.before, NULL);
-   munmap(bird_arrival.base, bird_arrival.room);
+   munmap(bird_arrival.base, bird_arrival.reserved);
    /* What was moved from here may long be someone else's. */
    if (bird_arrival.there < bird_arrival.room)
       munmap(bird_arrival.fill + bird_arrival.there, bird_arrival.room - bird_arrival.there);
@@ -239,12 +244,16 @@ static bool bird_arrive_free(const void *data)
  * make its own. */
 static char *bird_arrive_meta(const void *data)
 {
-   char text[32];
+   char text[40];
    if (!data || data != bird_arrival.base)
       return NULL;
-   if (!bird_arrival.zip)
-      return strdup("bird-arrive");
-   snprintf(text, sizeof(text), "bird-arrive crc32=%08x", bird_arrival.crc);
+   /* The words are read by mgba-arrive.patch and arqgba-arrive.patch. */
+   if (bird_arrival.zip)
+      snprintf(text, sizeof(text), "bird-arrive crc32=%08x", bird_arrival.crc);
+   else
+      strcpy(text, "bird-arrive");
+   if (bird_arrival.reserved >= BIRD_ARRIVE_GBA)
+      strcat(text, " whole");
    return strdup(text);
 }
 
@@ -278,8 +287,17 @@ static uint8_t *bird_arrive(const char *path, bool zip, int64_t *size, uint32_t 
    posix_fadvise(bird_arrival.fd, 0, 0, POSIX_FADV_SEQUENTIAL);
    bird_arrival.room = (bird_arrival.size + page - 1) & -page;
    bird_arrival.fill = (uint8_t*)mmap(NULL, bird_arrival.room, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-   bird_arrival.base = (uint8_t*)mmap(NULL, bird_arrival.room, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   bird_arrival.reserved = bird_arrival.room;
+   {
+      const char *name = zip ? member : path, *dot = strrchr(name, '.');
+      if (dot && !strcasecmp(dot, ".gba") && bird_arrival.room < BIRD_ARRIVE_GBA)
+         bird_arrival.reserved = BIRD_ARRIVE_GBA;
+   }
+   bird_arrival.base = (uint8_t*)mmap(NULL, bird_arrival.reserved, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
    if (bird_arrival.fill == MAP_FAILED || bird_arrival.base == MAP_FAILED)
+      goto unmap;
+   if (bird_arrival.reserved > bird_arrival.room
+       && mprotect(bird_arrival.base + bird_arrival.room, bird_arrival.reserved - bird_arrival.room, PROT_READ | PROT_WRITE))
       goto unmap;
    memset(&action, 0, sizeof(action));
    action.sa_sigaction = bird_arrive_fault;
@@ -299,7 +317,7 @@ unmap:
    if (bird_arrival.fill != MAP_FAILED)
       munmap(bird_arrival.fill, bird_arrival.room);
    if (bird_arrival.base != MAP_FAILED)
-      munmap(bird_arrival.base, bird_arrival.room);
+      munmap(bird_arrival.base, bird_arrival.reserved);
 usual:
    close(bird_arrival.fd);
    memset(&bird_arrival, 0, sizeof(bird_arrival));

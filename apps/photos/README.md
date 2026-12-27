@@ -26,7 +26,7 @@ They are built in, 1.6 MB as a package, so an update of birdOS can't break it.
 - SELECT on a picture keeps what is on the screen, zoomed and turned as you left it, as the [picture at start](../../docs/START_PICTURE.md).
 - Pictures stand upright as the phone held them. Small screenshots grow in whole steps, so pixels stay square.
 - A file it can't open says why: damaged, too big or a kind it doesn't know. The next one is one press away.
-- `photos FILE` opens that picture and its neighbours, for a file browser.
+- `photos FILE` opens that picture and its neighbors, for a file browser.
 
 There is no delete button. The file browser does that.
 
@@ -38,10 +38,14 @@ There is no delete button. The file browser does that.
 - **Ahead of the person.** In the grid the chosen picture is already being opened. While looking, the next two and the one before are.
 - **Up to four short-lived workers,** one for each core. They write into shared memory, and moving on ends work nobody needs.
   The viewer itself only draws. Without a press nothing runs.
+- **Only an open album holds pictures.** Its 96 thumbnails share one memory mapping. Each larger picture has its own.
+  Going back to the album list frees them all.
 
 ## Safe with files from anywhere
 
-Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone. Refused as too big: over 200 megapixels, over 100
+Each worker may use 512 MB, gives up root before it reads the first byte, and dies alone.
+If it takes a minute, it stops and the viewer marks the picture as damaged.
+Refused as too big: over 200 megapixels, over 100
 for HEIC, 40 for GIF, BMP and interlaced PNG, and progressive JPEGs that would need more than 220 MB.
 
 ## Measured on an x86-64 computer
@@ -55,5 +59,5 @@ it runs, mostly for HEIC. A 12-megapixel HEIC made by a computer took 0.34 s. No
   same for the next picture with RIGHT, also held down.
 - **P2** A folder with 1000 pictures: time to the grid, and to its twelve small pictures.
 - **P3** Peak memory and heat while HEIC opens. libde265 has no fast path for this processor. If it is slow, try FFmpeg behind libheif.
-- **P4** Colours next to the phone. Pictures with Display P3 colours look a little paler, since nothing converts them.
+- **P4** Colors next to the phone. Pictures with Display P3 colors look a little paler, since nothing converts them.
 - **P5** All in turn for ten minutes, the lid closed and opened in between.

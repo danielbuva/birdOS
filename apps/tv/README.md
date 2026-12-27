@@ -51,7 +51,7 @@ Also: one player stays open from channel to channel, downloads of the list and g
 while a channel opens, a held button opens only the channel it ends on, and a list of 100,000
 channels is read in 31 ms (computer) and stays in the file instead of memory.
 
-Not done: opening the neighbouring channels ahead. Many services allow one connection per account.
+Not done: opening the neighboring channels ahead. Many services allow one connection per account.
 
 ### On the handheld
 

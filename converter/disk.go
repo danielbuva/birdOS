@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -34,6 +35,19 @@ type imageCard struct {
 }
 
 func (c imageCard) Size() int64 { return c.size }
+
+// Avoid turning a sparse file into gigabytes of allocated zeros. Check the
+// existing bytes first. This optimization never applies to a physical drive.
+func (c imageCard) WriteAt(p []byte, off int64) (int, error) {
+	if len(p) == piece && bytes.Equal(p, emptyPiece[:]) {
+		buf := buffers.Get().(*[piece]byte)
+		defer buffers.Put(buf)
+		if n, err := c.ReadAt(buf[:], off); err == nil && n == len(p) && bytes.Equal(p, buf[:]) {
+			return n, nil
+		}
+	}
+	return c.File.WriteAt(p, off)
+}
 
 func openCardImage(path string, write bool) (imageCard, error) {
 	info, err := os.Stat(path)
@@ -108,13 +122,14 @@ func add(spans []Span, off, n int64) []Span {
 
 // File is one file or folder found on a card.
 type File struct {
-	Path  string
-	Dir   bool
-	Size  int64
-	Time  time.Time
-	Spans []Span
-	Data  []byte // small files some file systems keep inside their records
-	Odd   string // why it can't be carried over: a link, a damaged file
+	record int // FAT32 short entry or exFAT set, in bytes from the start of its folder
+	Path   string
+	Dir    bool
+	Size   int64
+	Time   time.Time
+	Spans  []Span
+	Data   []byte // small files some file systems keep inside their records
+	Odd    string // why it can't be carried over: a link, a damaged file
 }
 
 type spanReader struct {
@@ -144,6 +159,22 @@ func (s *spanReader) Read(p []byte) (int, error) {
 		return 0, io.ErrUnexpectedEOF
 	}
 	return 0, io.EOF
+}
+
+// ReadAt is for a file nobody has read from yet, such as a zip whose list stands at its end.
+func (s *spanReader) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 || off >= s.left {
+		return 0, io.EOF
+	}
+	t := &spanReader{s.r, s.spans, off, s.left - off}
+	for len(t.spans) > 0 && t.at >= t.spans[0].Len {
+		t.spans, t.at = t.spans[1:], t.at-t.spans[0].Len
+	}
+	n, err := io.ReadFull(t, p)
+	if err == io.ErrUnexpectedEOF && t.left == 0 {
+		err = io.EOF
+	}
+	return n, err
 }
 
 func (f *File) open(r io.ReaderAt) io.Reader {
@@ -409,7 +440,7 @@ func utf16le(b []byte) string {
 }
 
 // dosTime decodes the time FAT and exFAT share. They store no time zone, or
-// one we add afterwards.
+// one we add afterward.
 func dosTime(stamp uint32) time.Time {
 	if stamp == 0 {
 		return time.Time{}

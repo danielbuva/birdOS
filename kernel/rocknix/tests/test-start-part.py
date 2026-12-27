@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A build that carries START, the loader's part that comes with it (off, card.py)."""
+import re
 import runpy
 import tempfile
 import zlib
@@ -7,6 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 card = runpy.run_path(str(ROOT / "tools/system/card.py"))
+
+# start.sh has only a stand-in for U-Boot. build.sh refuses one without its words.
+build = (ROOT / "kernel/bird-boot/build.sh").read_text()
+stand_in = re.search(r'echo (.+) >"\$out/no-uboot"', (ROOT / "tools/system/start.sh").read_text())[1]
+asked = re.findall(r'grep -aqF (\S+) "\$uboot"', build)
+assert asked and all(word in stand_in for word in asked), "build.sh refuses the stand-in of start.sh"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
@@ -21,8 +28,14 @@ with tempfile.TemporaryDirectory() as name:
         plain = plain.replace(f" bird_release={release} ", f" bird_release={release} bird.unfinished=1 ")
     rest = b"\1\0\0\0" + b"program" * 40
     good = b"STRT" + zlib.crc32(rest).to_bytes(4, "little") + rest
+    # One that brings the second core, and a KERNEL as pair.py packs it.
+    two = b"\2" + rest[1:]
+    two = b"STRT" + zlib.crc32(two).to_bytes(4, "little") + two
+    halves = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0" + bytes(200)
+    zstd = bytes.fromhex("28b52ffd") + bytes(200)
 
-    def refused(body, text):
+    def refused(body, text, kernel=zstd):
+        (out / "KERNEL").write_bytes(kernel)
         (work / "start/START").write_bytes(body)
         selector.write_text(text)
         try:
@@ -34,11 +47,15 @@ with tempfile.TemporaryDirectory() as name:
     refused(good[:-1] + b"x", plain)
     refused(b"NOPE" + good[4:], plain)
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
-    (work / "start/START").write_bytes(good)
-    selector.write_text(plain)
-    card["start_part"](work, out, selector)
-    assert (out / "START").read_bytes() == good
-    assert selector.read_text().replace(" bird.start=1", "") == plain
-    assert selector.read_text().count(" bird.start=1 ") == 1
-    card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
+    refused(good, plain, halves)
+    refused(two, plain, zstd)
+    for body, kernel in ((good, zstd), (two, halves)):
+        (out / "KERNEL").write_bytes(kernel)
+        (work / "start/START").write_bytes(body)
+        selector.write_text(plain)
+        card["start_part"](work, out, selector)
+        assert (out / "START").read_bytes() == body
+        assert selector.read_text().replace(" bird.start=1", "") == plain
+        assert selector.read_text().count(" bird.start=1 ") == 1
+        card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
 print("PASS: a build with a START")

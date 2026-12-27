@@ -291,7 +291,7 @@ static const struct pk_font pk_small = {xmb_small_glyphs, xmb_small_bits, XMB_SM
  * only its own letters know. */
 static int pk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -322,6 +322,7 @@ static const struct xmb_glyph *pk_glyph(const struct pk_font *font, u32 code) {
 static int pk_width(const struct pk_font *font, const char *text) {
     int width = 0;
     if (pk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pk_glyph(font, pk_utf8(&text))->advance;
     return width;
 }
@@ -355,6 +356,7 @@ static int pk_text(const struct pk_font *font, int x, int y, const char *text, u
                             y - 13 * big / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = pk_width(font, text) * scale / 256 > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance * scale / 256;
     while (*text) {
@@ -392,9 +394,15 @@ static const char *pk_title(const char *label, char *out, u32 size) {
     int first = 1;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (u32 at = 0U; label[at] && length + 1U < size; at++) {
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
         char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = c == ' ' || c == '&' || c == '/' || c == '(' || c == '-';
         if (label[at] == '-' && at && label[at - 1U] == 'I') first = 0;
@@ -418,10 +426,16 @@ static const char *pk_sentence(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (pk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, !length, out + length)) {
+            length += 2U;
+            continue;
+        }
         out[length] = length && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        length++;
     }
     out[length] = 0;
     return out;
@@ -484,17 +498,17 @@ static u32 pk_key_icon(const char *key) {
         {"menu-play-together", XI_USERS}, {"menu-play", XI_PLAY},
         {"menu-listen", XI_LISTEN}, {"menu-read", XI_READ}, {"menu-watch", XI_WATCH},
         {"menu-create", XI_CREATE}, {"menu-tools", XI_TOOLS}, {"menu-recent", XI_CLOCK},
-        {"menu-manage-content-saves", XI_CARD}, {"menu-manage-content", XI_FOLDER},
-        {"menu-manage-storage", XI_CARD}, {"menu-manage-software-updates", XI_DOWNLOAD},
-        {"menu-manage-software", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
+        {"menu-manage-games-saves", XI_CARD}, {"menu-manage-games", XI_FOLDER},
+        {"menu-manage-system-storage", XI_CARD}, {"menu-manage-system-updates", XI_DOWNLOAD},
+        {"menu-manage-applications", XI_APP}, {"menu-manage-appearance-tiles", XI_APP},
         {"menu-manage-appearance", XI_PALETTE},
-        {"menu-manage-hardware-display", XI_SCREEN}, {"menu-manage-hardware-tester", XI_PLAY},
-        {"menu-manage-hardware-battery", XI_BATTERY}, {"menu-manage-hardware-sleep", XI_MOON},
-        {"menu-manage-hardware", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
+        {"menu-manage-screen", XI_SCREEN}, {"menu-manage-controls-tester", XI_PLAY},
+        {"menu-manage-battery", XI_BATTERY}, 
+        {"menu-manage-controls", XI_SYSTEM}, {"menu-manage-network-wifi", XI_WIFI},
         {"menu-manage-network-bluetooth", XI_BLUETOOTH}, {"menu-manage-network", XI_GLOBE},
         {"menu-manage-players", XI_USERS}, {"menu-manage-system-language", XI_GLOBE},
-        {"menu-manage-system-lock", XI_LOCK}, {"menu-manage-system-code", XI_LOCK},
-        {"menu-manage-system-information", XI_INFO}, {"menu-manage", XI_SLIDERS},
+        {"menu-manage-system-menulock-mode", XI_LOCK}, {"menu-manage-system-menulock-code", XI_LOCK},
+        {"menu-manage-system-about", XI_INFO}, {"menu-manage", XI_SLIDERS},
         {"menu-quit-sleep", XI_MOON}, {"menu-quit-restart", XI_RESTART},
         {"menu-quit", XI_POWER}, {"menu-favorites", XI_STAR},
         {"menu-collections", XI_STACK},
@@ -981,12 +995,14 @@ static int pk_cards_now(int done, struct pk_shot *shot, int *star_x, int *star_y
     return (int)shots;
 }
 
+static void pk_dot(int x, int y, int w, int h, u32 tone) { pk_box(x, y, w, h, 0, tone, 256U); }
 /* A button's letter in a white circle, then what it does. */
 static int pk_hint(int x, const char *button, const char *word) {
     char words[32];
-    pk_disc(x + 11, KHINT, 11, KINK, 235U);
-    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, button, 0x101420U,
+    pk_disc(x + 11, KHINT, 11, bird_key_fill(button, KINK), 235U);
+    (void)pk_text(&pk_small, x + 11 - pk_width(&pk_small, button) / 2, KHINT, bird_key_mark(button), bird_key_ink(button, 0x101420U),
                   30, 256);
+    bird_key_over(button, x + 11, KHINT, 22, bird_key_ink(button, 0x101420U), pk_dot);
     return pk_text(&pk_small, x + 29, KHINT, pk_title(word, words, sizeof(words)), KSOFT, 200,
                    256) + 22;
 }
@@ -1011,6 +1027,8 @@ static void pk_footer(void) {
 
 /* Where you are on the left, the place in the row and the battery on the right.
  * Something queued, or a question about it, takes the whole line. */
+BAR_PUT(peacock_mark_put, pk_fill(x, y, x + 1, y + 1, colour, share))
+
 static void pk_header(void) {
     char text[24], words[96];
     const char *title;
@@ -1025,18 +1043,24 @@ static void pk_header(void) {
                       KW - 40 - x, 256);
         return;
     }
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         u32 tone = charging_state == 1 ? 0x8dff9aU : battery_percent <= 15 ? 0xff8a7aU : KINK;
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
         text[length] = 0;
         end -= pk_width(&pk_small, text);
-        (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
-        pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
-        pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
-        pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
-        end -= 50;
+        if (bar_battery_percent()) (void)pk_text(&pk_small, end, 23, text, tone, 80, 256);
+        else end += pk_width(&pk_small, text);
+        if (bar_battery_icon()) {
+            pk_box(end - 32, 16, 24, 14, 3, tone, 110U);
+            pk_box(end - 8, 20, 3, 6, 1, tone, 110U);
+            pk_box(end - 30, 18, 20 * battery_percent / 100 + 1, 10, 2, tone, 256U);
+            end -= 32;
+        }
+        end -= 18;
     }
+    if (menu_marks & (MARK_SHOWN))
+        end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
         length = append_number(text, 0U, selection + 1U);
@@ -1129,7 +1153,7 @@ static void pk_typing(void) {
 static void pk_two(void) {
     const char *note = choices_note();
     char sentence[96];
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 60 + (int)row * 168, lit = row == selection;
         int fixed = !row && !choices.emulators;
         const char *value = row ? choices_power_text() : choices_core_text();
@@ -1148,6 +1172,20 @@ static void pk_two(void) {
     }
     if (note) pk_centre(&pk_small, KW / 2, 412, pk_sentence(note, sentence, sizeof(sentence)), KSOFT,
                         660, 256);
+}
+
+/* The strip is separate from the framebuffer. Keep every volatile
+ * 64-bit store in order, while loading a group without a branch per pair. */
+static __attribute__((noinline)) void pk_flush_strip(int top) {
+    volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
+    const u64 *from = (const u64 *)pk_strip;
+    _Static_assert((KSTRIP * KW / 2U) % 8U == 0U, "whole strip groups");
+    for (u32 n = KSTRIP * KW / 2U; n; n -= 8U, from += 8, to += 8) {
+        u64 a = from[0], b = from[1], c = from[2], d = from[3];
+        u64 e = from[4], f = from[5], g = from[6], h = from[7];
+        to[0] = a; to[1] = b; to[2] = c; to[3] = d;
+        to[4] = e; to[5] = f; to[6] = g; to[7] = h;
+    }
 }
 
 /* One frame at `now`, strip by strip: ground, cards, words. */
@@ -1201,9 +1239,7 @@ static void pk_draw(u64 now) {
             pk_names(done);
         if (top < KTOP) pk_header();
         if (top + KSTRIP > KHINT - 16) pk_footer();
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     BIRD_PROFILE_RECTANGLE(0, 0, KW, KH);
     framebuffer_barrier();
@@ -1325,9 +1361,7 @@ static int look_startup(void) {
 #else
         pk_centre(&pk_big, KW / 2, KMID, menu_node[MENU_NODE_HOME].label, KINK, 600, 2 * 256);
 #endif
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)pk_strip;
-        for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];
+        pk_flush_strip(top);
     }
     framebuffer_barrier();
     pending_render_invalid = 0U;
@@ -1487,7 +1521,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? 0x12141eU : KINK;
-        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U};
+        static const u32 hue[QUICK_ROWS] = {0x9a3048U, 0x1f6e62U, 0x8c5c14U, 0x2c4e92U, 0x5c3a86U, 0x4f6d7aU};
         pk_slab(lit ? x0 + 8 : x0 + 26, mid - 21, lit ? x1 - 8 : x1 - 26, mid + 21, 14, lit ? KINK : hue[row]);
         if (lit) pk_slab(x0 + 18, mid - 13, x0 + 28, mid + 13, 5, hue[row]);
         if (row == v->light) {

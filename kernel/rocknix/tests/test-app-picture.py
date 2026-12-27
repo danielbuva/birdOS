@@ -88,6 +88,39 @@ class Picture(unittest.TestCase):
         self.use("down", "a", "down", "down", "b", "up", shot="picture")
         self.assertEqual(self.config.read_bytes(), before)
 
+    def first_picture(self):
+        app = self.start()
+        pixels = app.pixels()
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        return pixels
+
+    def test_search_only_game_folder(self):
+        original = self.first_picture()
+        folder = self.top / "roms"
+        mode = folder.stat().st_mode
+        folder.chmod(0o111)
+        try:
+            self.assertEqual(self.first_picture(), original)
+        finally:
+            folder.chmod(mode)
+
+    def test_shared_settings_keep_the_same_order_and_refresh_after_a_write(self):
+        self.config.write_text(USUAL + "gb.smooth=1\ngba.smooth=1\nsnes.smooth=1\n")
+        explicit = self.first_picture()
+        # An empty first match still falls through to system, then bare, then global.
+        self.config.write_text(USUAL + "system.smooth=1\nsmooth=0\nglobal.smooth=0\ngb.smooth=\ngb.smooth=0\n")
+        self.assertEqual(self.first_picture(), explicit)
+        app = self.start()
+        app.press("a")
+        self.config.write_text(USUAL + "system.smooth=0\n")
+        app.press("a")  # change the aspect ratio, keeping the concurrent change
+        app.press("b")
+        after = app.pixels()
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual(after, self.first_picture())
+
     def test_one_system(self):
         # The list is ALL, GB, GBA, SNES: no PSP, and no folder without games.
         lines = self.use("up", "a", "a", "down", "a", "down", "left", shot="picture-snes")
@@ -152,6 +185,53 @@ class Picture(unittest.TestCase):
         self.assertEqual(app.end(), 0)
         self.assertIn("audio.volume=40", self.config.read_text())
         self.assertIn("snes.ratio=full", self.config.read_text())
+
+    def test_stuck_writer_shows_an_error_and_allows_back(self):
+        before = self.config.read_bytes()
+        look = self.top / "picture-look"
+        look.write_text("shell grid *\n")
+        app = self.start()
+        app.press("a")
+        normal = app.pixels()
+        lock = os.open(self.config.parent, os.O_RDONLY)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            app.press("y")
+            end = time.monotonic() + 4
+            while app.pixels() == normal and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertNotEqual(app.pixels()[400 * 720 * 4:], normal[400 * 720 * 4:])
+            self.assertEqual(self.config.read_bytes(), before)
+            self.assertEqual(look.read_text(), "shell grid *\n")
+            app.press("b")
+            app.press("b")
+            self.assertEqual(app.end(), 0)
+        finally:
+            os.close(lock)
+
+    def test_unreadable_look_does_not_get_replaced(self):
+        look = self.top / "picture-look"
+        os.mkfifo(look)
+        app = self.start()
+        app.press("a")  # dismiss the settings error
+        self.assertEqual(app.end(), 0)
+        self.assertTrue(look.is_fifo())
+
+    def test_game_names_only_belong_to_the_open_list(self):
+        folder = self.top / "roms/GB"
+        for n in range(140):
+            (folder / f"Example-{n:03}.gb").touch()
+        app = self.start()
+        for name in ("down", "a", "up", "a"):
+            app.press(name)
+        games = app.pixels()
+        app.press("b")
+        (folder / "Another.gb").touch()
+        app.press("a")
+        self.assertNotEqual(app.pixels(), games)
+        for _ in range(3):
+            app.press("b")
+        self.assertEqual(app.end(), 0)
 
     def test_files_it_must_not_touch(self):
         other = self.top / "other"

@@ -88,7 +88,7 @@ NOTES = {
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
     "AMIGA": "PUAE 2021. Most games need a Kickstart ROM (kick34005.A500).",
     "SEGACD": "Genesis Plus GX. Needs the Sega CD BIOS (bios_CD_U.bin, plus _E/_J for other regions).",
-    "SGB": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+    "SGB": "mGBA as a Super Game Boy, with the border and colors a game brings. Copy those Game Boy games here.",
     "VB": "Beetle VB, shown in red and black on the normal screen.",
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
@@ -96,16 +96,25 @@ STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portma
 SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
+# Words a new card can hold in Bird/state (docs/MENU.md): what Home shows, the controller whose
+# buttons the screens draw, and how. The first controller, and each one's first style, is the usual one.
+HOMES = ["games", "systems"]
+CONTROLLERS = {"nintendo": ["plain", "colour", "purple", "no-letters"], "xbox": ["plain", "colour"],
+               "playstation": ["plain", "colour"], "dreamcast": ["colour", "plain"],
+               "gamecube": ["colour", "plain"], "neogeo": ["colour", "plain"]}
 PARTS = {"zip", "add", "source", "background", "menu", "apps"}
 LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
 # The page's groups, one for each look.
 KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
-TAGS = {"dark", "light", "calm", "colourful", "big", "old"}
+# How a look organizes the menu; the page asks this first.
+LAYOUTS = {"shelf", "row", "carousel", "wall", "tabs", "pages", "tiles", "sections", "cards", "list", "cross", "strip",
+           "wheel", "special"}
+TAGS = {"games", "dark", "light", "calm", "colorful", "big", "old"}
 MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
 # page is the only place that brings a hidden row back.
-MENU_KEEP = {"manage.software.updates", "quit.shutdown"}
+MENU_KEEP = {"manage.system.updates", "quit.shutdown"}
 
 
 def dispatcher_tuples() -> dict[str, tuple[str, str, str]]:
@@ -143,6 +152,9 @@ def title(name: str) -> str:
         "Wolfenstein 3d", "Wolfenstein 3D").replace("Onscripter", "ONScripter").replace("Java Phone", "Java phone games")
 
 
+ALSO = ("arq_gba",)
+
+
 def core_pack(core: str) -> str:
     return "core-" + core.replace("_", "-")
 
@@ -152,6 +164,11 @@ def build_model() -> dict:
     tuples = dispatcher_tuples()
     names = display_names()
     packs: dict[str, list[str]] = dict(src["packs"])
+    # A second emulator for a system's games (other_cores in run-content.sh) that no system has as
+    # its usual one, so no option names it. It is in SYSTEM, on every card.
+    for core in ALSO:
+        packs.setdefault(core_pack(core), [f"usr/lib/libretro/{core}_libretro.so",
+                                           f"usr/lib/libretro/{core}_libretro.info"])
     options = []
     for directory, (_platform, emulator, core) in sorted(tuples.items(), key=lambda kv: kv[0].lower()):
         if emulator != "retroarch":
@@ -215,14 +232,15 @@ def build_model() -> dict:
         visit(oid, ())
 
     # A core that is a choice of its own (alpha-parts.py CHOSEN) comes only when it is
-    # picked: a named group leaves it out, "@all" takes it.
+    # picked: a named group leaves it out, "@all" takes it. An option marked "by_hand" is in no
+    # preset, "@all" included: only the person adds it.
     opt_in = runpy.run_path(str(ALPHA_PARTS))["CHOSEN"]
     presets = []
     for p in src["presets"]:
         chosen: list[str] = []
         for item in p["options"]:
             if item == "@all":
-                chosen += [o["id"] for o in options if o["status"] in SELECTABLE]
+                chosen += [o["id"] for o in options if o["status"] in SELECTABLE and not o.get("by_hand")]
             elif item.startswith("@"):
                 chosen += [o["id"] for o in options if o["group"] == item[1:] and o["status"] in SELECTABLE
                            and not opt_in & set(o["packs"])]
@@ -268,6 +286,15 @@ def offer(model: dict) -> dict:
             set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
+    # A release offers only the themes the owner has gone through and cleared, one at a
+    # time: their ids, and "original" for the built-in menu. Before a release all are shown.
+    cleared, looks = src["cleared"], src["looks"]
+    if set(cleared) - set(looks) - {"original"}:
+        raise SystemExit("offer: cleared themes that don't exist: " + ", ".join(sorted(set(cleared) - set(looks) - {"original"})))
+    if download is not None:
+        if "original" not in cleared:
+            raise SystemExit('offer: no release until the built-in menu is cleared ("original" in "cleared")')
+        looks = {name: look for name, look in looks.items() if name in cleared}
     later = src["later"]
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
@@ -282,15 +309,15 @@ def offer(model: dict) -> dict:
         # "art" the words and "art_url" where the work and its license are.
         if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
             raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
-        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words"} or not set(look.get("tags", [])) <= TAGS or \
-                look["kind"] not in KINDS or look["moves"] not in (True, False, None) or not all(
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words", "layout"} or not set(look.get("tags", [])) <= TAGS or \
+                look["kind"] not in KINDS or look.get("layout") not in LAYOUTS or look["moves"] not in (True, False, None) or not all(
                 # A look that is off keeps its files off the site, in configurator/held/.
                 (ROOT / ("configurator/held" if look.get("off") else "site") / (look[k].rsplit("/", 1)[-1] if look.get("off") else look[k])).is_file()
                 for k in ("picture", "clip") if look[k]) or not (
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
-            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": src["looks"],
+            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": looks, "cleared": cleared,
             # A part whose every system is hidden is hidden with them.
             "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
@@ -459,8 +486,7 @@ def menu(offered: dict) -> dict:
                 continue
             stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
             own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]
-            # The nine rows of Home tiles are the tiles above: its page or nothing.
-            if n.kind == "page" and n.id != "manage.appearance.tiles":
+            if n.kind == "page":
                 inner = rows(root, n.id, depth + len(own))
                 found += own + inner if inner else []
             else:
@@ -472,7 +498,8 @@ def menu(offered: dict) -> dict:
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
             "rows": [row for n in roots for row in rows(n.id, n.id)],
             # Only languages a reader has checked have a line in menu.tsv. English is built in.
-            "languages": [value for _, value, _ in settings["language"].choices if value]}
+            "languages": [value for _, value, _ in settings["language"].choices if value],
+            "homes": HOMES, "controllers": [{"id": c, "styles": s} for c, s in CONTROLLERS.items()]}
 
 
 def source_choices(model: dict) -> dict:

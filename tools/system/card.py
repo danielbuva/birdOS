@@ -36,12 +36,11 @@ digest = dev["sha256_file"]
 SMALL_TREE = 0
 # 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
 # and L2+R2 then ask the screen which it is. No unit with that screen was tried.
-# 2 is a trial for an RG SP only: its tree (no sticks) in the revised one's place.
+# 2 is a trial for an RG SP only: its tree (no sticks) and start file instead, by their own names.
 PANEL2 = 0
-PANEL2_TREES = {1: "sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", 2: "sun50i-h700-bird-rg-sp.dtb"}
 # 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
-# loaders pass over the file and the word. No loader on a card reads it yet.
+# loaders pass over the file and the word, but can't read a KERNEL in two halves.
 START = 1
 
 
@@ -120,11 +119,18 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
+def two_halves(data):
+    """Is this KERNEL one of kernel/bird-boot/pair.py?"""
+    return data[:16] == bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+
 def start_part(work, card, selector):
     """The loader's part of this build, and the word that tells the locked part it is there."""
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
+    # One of version 2 brings the second core, and then knows no other kernel (start.sh).
+    if (int.from_bytes(body[8:12], "little") > 1) != two_halves((card / "KERNEL").read_bytes()[:16]):
+        raise ValueError("START and KERNEL don't belong together")
     install(work / "start/START", card / "START")
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:
@@ -154,6 +160,7 @@ def compose(work, release, hdmi, profile="console-full"):
     import handheld
     for name, source in handheld.parts().items():
         install(source, card / "update" / name)
+    install(work / "linux/names/KERNEL", card / "KERNEL", True)
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
@@ -175,12 +182,12 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    install(work / "linux/Image.zst", card / "KERNEL", True)
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     if PANEL2:
         import offline
-        display(card / offline.PANEL2_TREE, work / "linux" / PANEL2_TREES[PANEL2], hdmi)
-        (card / offline.PANEL2).write_bytes(offline.second_panel(selector.read_bytes(), release))
+        start, tree = {1: (offline.PANEL2, "anbernic-rg34xx-sp-v2-panel"), 2: (offline.RG_SP, "bird-rg-sp")}[PANEL2]
+        display(card / offline.OTHER_STARTS[start], work / f"linux/sun50i-h700-{tree}.dtb", hdmi)
+        (card / start).write_bytes(offline.second_panel(selector.read_bytes(), release, start))
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()

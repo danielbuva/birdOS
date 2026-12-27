@@ -1,0 +1,35 @@
+birdOS: the sound's DMA descriptors ask for ordinary memory.
+
+GFP_DMA32 does nothing here: dma_alloc_attrs() takes it out and goes by the device's own mask, and all
+RAM lies below 4 GB. But dma_pool_alloc() hands it to kmalloc() too when it needs a fresh page, which logs
+"Unexpected gfp: 0x4 (GFP_DMA32) ... Fix your code!" with a trace. Seen on A and C in some starts, at the first sound.
+
+--- a/drivers/dma/sun6i-dma.c
++++ b/drivers/dma/sun6i-dma.c
+@@ -685,7 +685,7 @@
+ 	if (!txd)
+ 		return NULL;
+ 
+-	v_lli = dma_pool_alloc(sdev->pool, GFP_DMA32 | GFP_NOWAIT, &p_lli);
++	v_lli = dma_pool_alloc(sdev->pool, GFP_NOWAIT, &p_lli);
+ 	if (!v_lli) {
+ 		dev_err(sdev->slave.dev, "Failed to alloc lli memory\n");
+ 		goto err_txd_free;
+@@ -744,7 +744,7 @@
+ 		return NULL;
+ 
+ 	for_each_sg(sgl, sg, sg_len, i) {
+-		v_lli = dma_pool_alloc(sdev->pool, GFP_DMA32 | GFP_NOWAIT, &p_lli);
++		v_lli = dma_pool_alloc(sdev->pool, GFP_NOWAIT, &p_lli);
+ 		if (!v_lli)
+ 			goto err_lli_free;
+ 
+@@ -827,7 +827,7 @@
+ 		return NULL;
+ 
+ 	for (i = 0; i < periods; i++) {
+-		v_lli = dma_pool_alloc(sdev->pool, GFP_DMA32 | GFP_NOWAIT, &p_lli);
++		v_lli = dma_pool_alloc(sdev->pool, GFP_NOWAIT, &p_lli);
+ 		if (!v_lli) {
+ 			dev_err(sdev->slave.dev, "Failed to alloc lli memory\n");
+ 			goto err_lli_free;

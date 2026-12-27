@@ -33,12 +33,14 @@ BIRD_CONTROLLER_SOURCE=$CONTROLLER_SOURCE \
 BIRD_CONTROLLER_TARGET=$CONTROLLER_TARGET \
 BIRD_SYSTEM_BUSYBOX=$BUSYBOX "$CONTROLLER"
 cmp "$CONTROLLER_SOURCE" "$CONTROLLER_TARGET"
+# Give each output an old timestamp so a rewrite is visible right away.
+touch -h -t 200001010000 "$CONTROLLER_TARGET"
 CONTROLLER_MTIME=$(stat -c '%Y' "$CONTROLLER_TARGET" 2>/dev/null || stat -f '%m' "$CONTROLLER_TARGET")
-sleep 1
 BIRD_CONTROLLER_SOURCE=$CONTROLLER_SOURCE \
 BIRD_CONTROLLER_TARGET=$CONTROLLER_TARGET \
 BIRD_SYSTEM_BUSYBOX=$BUSYBOX "$CONTROLLER"
-[ "$CONTROLLER_MTIME" = "$(stat -c '%Y' "$CONTROLLER_TARGET" 2>/dev/null || stat -f '%m' "$CONTROLLER_TARGET")" ]
+[ "$CONTROLLER_MTIME" = "$(stat -c '%Y' "$CONTROLLER_TARGET" 2>/dev/null || stat -f '%m' "$CONTROLLER_TARGET")" ] ||
+	{ echo 'The second run rewrote the controller profile.' >&2; exit 1; }
 printf '%s\n' stale >"$CONTROLLER_TARGET"
 BIRD_CONTROLLER_SOURCE=$CONTROLLER_SOURCE \
 BIRD_CONTROLLER_TARGET=$CONTROLLER_TARGET \
@@ -84,19 +86,21 @@ BIRD_FUNCTIONS=$FUNCTIONS BIRD_SYSTEM_CONFIG=$SYSTEM_CONFIG \
 BIRD_CACHE_DIR=$CACHE_DIR BIRD_CACHE_LINK=$CACHE_LINK \
 BIRD_PROFILE_DIR=$PROFILE_DIR BIRD_RUNTIME_DIR=$RUNTIME_DIR \
 BIRD_CHKSYSCONFIG=$CHKSYSCONFIG "$SETUP"
-[ -L "$CACHE_LINK" ] && [ "$CACHE_LINK" -ef "$CACHE_DIR" ]
+[ -L "$CACHE_LINK" ] && [ "$CACHE_LINK" -ef "$CACHE_DIR" ] || false
 [ "$(stat -c '%a' "$RUNTIME_DIR" 2>/dev/null || stat -f '%Lp' "$RUNTIME_DIR")" = 700 ]
 grep -Fxq 'chksysconfig verify' "$EVENTS"
+touch -h -t 200001010000 "$SYSTEM_CONFIG" "$CACHE_LINK"
 CONFIG_MTIME=$(stat -c '%Y' "$SYSTEM_CONFIG" 2>/dev/null || stat -f '%m' "$SYSTEM_CONFIG")
 LINK_MTIME=$(stat -c '%Y' "$CACHE_LINK" 2>/dev/null || stat -f '%m' "$CACHE_LINK")
 : >"$EVENTS"
-sleep 1
 BIRD_FUNCTIONS=$FUNCTIONS BIRD_SYSTEM_CONFIG=$SYSTEM_CONFIG \
 BIRD_CACHE_DIR=$CACHE_DIR BIRD_CACHE_LINK=$CACHE_LINK \
 BIRD_PROFILE_DIR=$PROFILE_DIR BIRD_RUNTIME_DIR=$RUNTIME_DIR \
 BIRD_CHKSYSCONFIG=$CHKSYSCONFIG "$SETUP"
-[ "$CONFIG_MTIME" = "$(stat -c '%Y' "$SYSTEM_CONFIG" 2>/dev/null || stat -f '%m' "$SYSTEM_CONFIG")" ]
-[ "$LINK_MTIME" = "$(stat -c '%Y' "$CACHE_LINK" 2>/dev/null || stat -f '%m' "$CACHE_LINK")" ]
+[ "$CONFIG_MTIME" = "$(stat -c '%Y' "$SYSTEM_CONFIG" 2>/dev/null || stat -f '%m' "$SYSTEM_CONFIG")" ] ||
+	{ echo 'The second run rewrote the system settings.' >&2; exit 1; }
+[ "$LINK_MTIME" = "$(stat -c '%Y' "$CACHE_LINK" 2>/dev/null || stat -f '%m' "$CACHE_LINK")" ] ||
+	{ echo 'The second run replaced the cache link.' >&2; exit 1; }
 [ "$(cat "$EVENTS")" = 'chksysconfig verify' ]
 
 printf '%s\n' 'system.hostname=H700' 'audio.volume=60' 'clouddrive.mounted=1' >"$SYSTEM_CONFIG"
@@ -111,10 +115,11 @@ grep -Fxq 'clouddrive.mounted=0' "$SYSTEM_CONFIG"
 
 UI_PROFILE=$PROFILE_DIR/090-ui_service
 BIRD_UI_PROFILE=$UI_PROFILE "$UI"
+touch -h -t 200001010000 "$UI_PROFILE"
 UI_MTIME=$(stat -c '%Y' "$UI_PROFILE" 2>/dev/null || stat -f '%m' "$UI_PROFILE")
-sleep 1
 BIRD_UI_PROFILE=$UI_PROFILE "$UI"
-[ "$UI_MTIME" = "$(stat -c '%Y' "$UI_PROFILE" 2>/dev/null || stat -f '%m' "$UI_PROFILE")" ]
+[ "$UI_MTIME" = "$(stat -c '%Y' "$UI_PROFILE" 2>/dev/null || stat -f '%m' "$UI_PROFILE")" ] ||
+	{ echo 'The second run rewrote the UI profile.' >&2; exit 1; }
 printf '%s\n' broken >"$UI_PROFILE"
 BIRD_UI_PROFILE=$UI_PROFILE "$UI"
 grep -Fxq 'UI_SERVICE="essway.service"' "$UI_PROFILE"

@@ -73,7 +73,7 @@ static long number(const char *text)
     if (!*text)
         return -1;
     for (; *text; text++) {
-        if (*text < '0' || *text > '9' || n > 1000000)
+        if (*text < '0' || *text > '9' || n > 100000000)
             return -1;
         n = n * 10 + *text - '0';
     }

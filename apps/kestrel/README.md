@@ -32,7 +32,7 @@ thing that drew the screen (a press or a change of the battery): a menu left alo
 
 A new page's words are there at once, and its frames are drawn round them over 180 ms by two pens. Any press
 finishes them. The first picture of a start is always whole. To compare on a handheld ( build both, decide
-afterwards):
+afterward):
 
 | Build | Frames draw themselves |
 | --- | --- |
@@ -69,7 +69,7 @@ frame's line drawn while it animates writes only its new points. At rest nothing
 | --- | --- |
 | [`launcher/kestrel/`](../../launcher/kestrel) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)). The clock's time zones are xmbird's |
 | `tools/kestrel/` | The letters' generator, the film's tour and made-up box art, the variant for the joint handheld trial |
-| `apps/kestrel/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/kestrel/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py kestrel /tmp/out      # film the real menu on a computer, invented titles

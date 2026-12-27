@@ -1,183 +1,363 @@
-# Converter
+# birdOS Installer
 
-Set on 2026-12-23: a very light app takes a card with any system on it, backs up all its data, flashes birdOS and
-puts the data where it belongs by itself. It should make coming from another system as easy as possible, and
-reversible. Later it should go from any system to any other.
+**2026-12-27 · Experimental · RG34XX SP, one card in TF1.** The [installer](../converter)
+can replace any system with one of the seven below and put the saved card back.
+Games, saves, states, box art and lists need a known layout on both sides.
+All 42 directions between different systems have file tests. **No handheld has
+started a card made by these changes.** Keep the backups until you have checked
+your games and progress on the handheld.
 
-**State, 2026-12-25:** [converter/](../converter) is an app for Mac, Windows and Linux that goes there and back, in its window or
-from the command line. Tested with made-up cards of muOS, Knulli, ROCKNIX, Anbernic's own system, a plain computer card and birdOS:
-as files on Linux, and as **images attached as drives** on macOS 15 and 27, Windows Server and Linux. **No real card was read or written**,
-no password window was seen, and no handheld has started a converted card. MinUI, PaperPlane and plorpOS have rows in the table and no
-test. The page offers no birdOS to download yet (`offer.download` is empty), so the window says "coming soon" there and takes a file.
-Nothing is published.
+## Which system to install
 
-## One installer (2026-12-26, tried with made-up cards)
+Open the installer on Mac, Windows or Linux. Its window runs in your browser on
+this computer. At **What goes on your card?** choose the destination, then select
+the card or a copy of it. Choose an image from your computer or use the offered
+download. Check the release, card size, backup location and list of files before
+pressing **Back up and install**. See [Going back](#going-back) for restoration.
 
-dani wants a single download that fetches the person's own birdOS. The window is now called **birdOS Installer** and begins with "Which birdOS is yours?".
-Choosing stays on the website, so it works on a phone. The link holds every choice, so no server keeps anything.
+| Destination and official release | Command-line target and input | When to bring files |
+| --- | --- | --- |
+| [birdOS](../site/catalog.json) | `birdos` (default), local `.img` or `.img.gz` | Choose **Keep my games and saves** during installation |
+| [PaperPlane 0.2.0](https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0) | `paperplane`, RG34XX SP `.img.xz` | During installation, or after PaperPlane creates GAMES |
+| [muOS 2612 Supernova](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA) | `muos`, full RG34XX-SP `.img.xz` | After first start. Select the emulator named in each Pickles save path on the handheld |
+| [Knulli Scarab](https://github.com/knulli-cfw/knulli-linux/releases/tag/20260511) | `knulli`, SP `.img.gz` | After Knulli sets up SHARE |
+| [ROCKNIX H700](https://github.com/ROCKNIX/distribution/releases/tag/20261202) | `rocknix-ddr3` or `rocknix-ddr4`, `.img.gz` | Check the memory type and device tree before first start. Bring files after setup |
+| [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2) with [NextUI 6.15.0](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | `baseos`, SP `.img.zip`, then `nextui`, base ZIP | After both setup steps [below](#baseos-with-nextui) |
+| [Anbernic stock](https://win.anbernic.com/download/586.html) | `stock`, unpacked English 16 GB RG34XXSP `.img` | After first start, if a supported data partition is present |
 
-| From the website to the installer | State |
-| --- | --- |
-| A code to type: 3 letters for a preset, 5 with a look, 2 more for each further choice ([rules](../configurator/README.md#short-codes)) | Works. The same card as the page makes, byte for byte |
-| The link, pasted | Works |
-| The installer opens the website, whose last button leads back to it (`#installer=PORT`) | Works with a stand-in for the page |
-| The code in the program's own name, `birdOS Installer 21BN-3` | Works on Mac (the seal stays valid), Windows and Linux. The page would have to rename the download |
+Local files work offline. For each pinned release with a published checksum,
+the installer checks the archive against the maker's SHA-256. An unpacked
+`.img` is also accepted. Its required SHA-256 comes from the exact verified
+archive. [release.go](../converter/release.go) ties each download to the official
+release page, device and version. It checks cached files too. `-sha256` adds a
+check and cannot override a pin. The window checks known minimum card sizes
+before downloading. No other project's image is part of birdOS.
 
-A shorter code of one length for every build would need a server that stores builds. That means upkeep, an expiry and a page that knows what people chose.
+**Anbernic gives no checksum** on that page. The installer cannot authenticate
+the image and offers no automatic download. Unpack it yourself, keep RG34XXSP
+in the file name and acknowledge the warning in the window or with
+`-no-checksum`. The report records the local SHA-256.
 
-- **Start fresh** brings nothing. The card is saved first, unless the person ticks **Nothing on this card is needed** (dani, 2026-12-26). Then nothing is read or kept, no free space is needed and there is no way back. If that run is cut off, the first sector says `backup none`: the window offers to start again. Keeping games and saves always makes the backup. New cards and blank ones without a file system work the same way. A blank one that is saved is read whole, because the program can't know that nothing is on it.
-- When the build lacks a part that the card's games need, the window offers to add it.
-- **Two cards**, the old one kept and a new one written, isn't built. With one reader: save the old card into the file, change cards, write the new one. Games on a card in slot TF2 stay where they are.
+**birdOS** still has no download in the page's `offer.download`. Use a local
+file for now. The command line accepts its checksum with `-sha256`. The
+[“Which birdOS is yours?” choices](#choosing-a-birdos-build)
+also work with a test release page.
 
-## What a person does
+## Install and bring files
 
-1. Opens the app. Its window is a page in their own browser. Nothing is installed. The card shows up by itself.
-2. Chooses the card and gives the computer's password once. Sees which system it has, how many games, saves, songs and lists come
-   along, which saves don't, and why.
-3. Answers a question only where the card can't: which console an unknown folder is for, and whether a console's saves
-   came from the emulator birdOS uses.
-4. Presses **Back up and convert**. The app fetches birdOS from the release page with the emulators the games need, or takes a birdOS file
-   the person already has. If that file lacks an emulator, the window says which, and how many games it is for.
-5. Later puts the card in again and presses **Go back**. The birdOS card is saved first.
-
-**Stop** works at every step. Until the writing starts it leaves the card as it was. After that the card is half done, and choosing it again
-offers both ways. The page can be closed: the work goes on, and the result waits for the next look. The app ends five minutes
-after its page was closed, or half a day when nobody has seen the result.
-
-## The order that keeps it safe
-
-| Step | If it stops here |
-| --- | --- |
-| Look, plan, check that both the backup and the new card have room | Nothing happened |
-| Back up into one file, then read the whole file again | The card was only read. The unfinished file is removed |
-| Replace the card's first sector by a note naming the backup | The card is known as half converted. No computer takes it for a whole one |
-| Write the loader, BIRD, and a new BIRD-DATA with everything in it, from the image and the backup | The same: running it again finishes, going back restores |
-| Read the card back and compare | The same |
-| Write the partition table | Done |
-
-Going back when the backup is not the card's own, or without saving what is on a birdOS card, has to be asked for (`-other`, `-drop`).
-The window never does the first without saving, and remembers which file holds what a half-done card held before.
-
-After the backup nothing is read from the card any more, so no cut can lose anything. Going back uses the same steps.
-The test tears a write in half at the start, in the middle and at the end of both ways, then finishes or goes back.
-
-**The backup** holds every byte in use: loaders, partition tables, whole volumes the app can't read, and the used
-blocks of FAT, exFAT and ext4. Free space is left out, so a deleted file can't be recovered from it. A damaged volume, or one that
-was not shut down, is kept whole. An ext4 volume with an open journal is backed up, but its files aren't used until the
-handheld has shut down properly once. Each piece has its own SHA-256. Program and format: `backup.go`.
-
-**BIRD-DATA is made by the app itself**, never by the computer's exFAT or FAT driver, so macOS never writes BIRD. Every file lies in one piece.
-
-## A real card
-
-No real card is read or written until the owner names that exact card.
+`CARD` below can be a made-up card image. Keep all backup and image files on
+the computer or another drive. The command line prints the plan as JSON.
+`preview` leaves the card alone. `get` is optional if you have the file.
 
 ```sh
-bird-converter cards                                  # every drive, and why it can't be the card
-bird-converter look disk8                             # only reads, prints a name such as disk8-2f5d170a
-bird-converter get [-part koreader] FOLDER            # birdOS from its page
-bird-converter convert disk8-2f5d170a birdos.img.gz muos.birdbackup
-bird-converter look disk8                             # after the card was taken out and put in again
-bird-converter back [-report muos.txt] disk8-d6998c4f muos.birdbackup [birdos.birdbackup]   # -drop: without the last file
-bird-converter compare disk8 muos.birdbackup          # the same comparison, any time later
+bird-converter look CARD
+bird-converter get -to paperplane FOLDER
+bird-converter preview -to paperplane CARD IMAGE OLD.birdbackup
+bird-converter convert -to paperplane CARD IMAGE OLD.birdbackup
 ```
 
-- **The right drive.** It has to be a whole physical drive with a removable medium, 1 GB to 2 TB, without a Mac volume, and not part of
-  the computer. a 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
-- **The right card.** Writing takes the longer name from the look. It changes with the drive number, the reader, the size, the first
-  megabyte and the backup the card belongs to. A swapped card, or one written since, needs another look. The window keeps the card open
-  from the look to the end, and compares that name again before it writes.
+**Start fresh** (`-fresh`) installs the system alone and still saves the old card.
+Only tick **Nothing on this card is needed** if you accept losing everything
+on it. The equivalent command is `bird-converter convert -erase -to paperplane CARD IMAGE`.
+It warns and lists readable files in the result. It makes no backup, writes no
+report and provides no way back. A cut during this operation leaves a mark saying
+`backup none`. Start again. The original directory may already be gone.
 
-| | Password | Keeping the system out |
-| --- | --- | --- |
-| Mac | `authopen` hands over this one open drive | All volumes unmounted, never by force. Ejected before the drive is closed, because macOS would mount BIRD and damage it |
-| Linux | `pkexec` starts a second copy that opens this one drive and passes it on | Unmounted, then opened so that nothing else can mount it |
-| Windows | The administrator prompt starts a second copy that locks and opens this one drive and passes it on | Volumes locked and dismounted, ejected at the end |
+### PaperPlane
 
-- Before a conversion the computer has already mounted the card and may have added hidden files, so the backup is the
-  reference, not the image it was flashed from. To compare without that, use `-report`.
-- If the computer offers to initialize or format a card, the answer is **no**. The window says so.
+The 956,301,312-byte image has partitions 2 and 4 extending past its end.
+Partition bounds are checked against the card. When files can move, entry 3
+must be empty and the other partitions must end by sector 4751360. The installer
+prepares FAT32 **GAMES** there, with two allocation tables, an even sector count,
+type `0x0C` and the folders `Roms`, `Saves`, `States`, `Bios`, `Screenshots`,
+`Update` and `PaperPlane/logs`. It publishes entry 3 after read-back. With
+no files to move it leaves the entry empty for first start. A later transfer
+refuses an odd length or type `0xDA`. Detection works without `settings.txt`.
 
-**Time and space.** Both follow the space in use on the old card (U), not its size. Converting reads U and writes birdOS and what moves.
-Going back writes U and reads it three times: check, file by file, and every byte. With 80 MB/s reading and 40 MB/s writing, **assumed, not
-measured**, that is about 7 minutes for 5 GB and 13 for 10 GB, there and back together. The program prints the real speeds.
-The backup needs at most U. A volume in a format we can't read counts whole.
+### ROCKNIX
+
+Choose LPDDR3 or LPDDR4 to match the handheld. Before booting, check the
+[device tree instructions](https://rocknix.org/configure/h700-installation/).
+On a FAT32 first partition labeled ROCKNIX the installer can put
+`device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb` at the root as `dtb.img`.
+It does this in a private copy after the checksums match. It leaves your
+download alone. If the final screen asks you to copy the tree, do this before
+starting the handheld.
+
+### BaseOS with NextUI
+
+1. Install BaseOS. Keep the original backup. Leave TF2 empty and
+   [start BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide)
+   so it expands BASEOS. Shut down at **ADD FRONTEND TO SD CARD**.
+2. Choose **BaseOS with NextUI** again and then **Already started BaseOS? Add NextUI**.
+   Choose the NextUI base ZIP or download it. The installer checks for expanded
+   GPT partition 7 labeled BASEOS with `baseos.conf`. It backs up BaseOS, adds
+   the outer package contents and leaves `MinUI.zip` zipped. It keeps both
+   README files if their names collide.
+3. Let NextUI set itself up on the handheld. If it shuts down, turn it on again.
+   Shut down from the menu. Bring files from **the backup made before BaseOS**.
+   The installer refuses a transfer while the root `MinUI.zip` is still
+   [waiting for extraction](https://github.com/LoveRetro/NextUI/blob/v6.15.0/workspace/h700/install/boot.sh),
+   even when `.system` already exists.
+
+The second step also works from the command line.
+
+```sh
+bird-converter get -to nextui FOLDER
+bird-converter preview -to nextui CARD NEXTUI_BASE.zip BASEOS.birdbackup
+bird-converter convert -to nextui CARD NEXTUI_BASE.zip BASEOS.birdbackup
+```
+
+### After first start
+
+For muOS, Knulli, ROCKNIX, NextUI and stock the first write installs the system.
+Keep the original backup. When setup has finished, shut down from the handheld
+menu and reconnect the card. Choose **Bring files after first start**, choose
+the card, select the original backup by system and date, and review the plan.
+The installer checks for a separate, clean data partition with a games folder.
+
+```sh
+bird-converter preview-carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup
+bird-converter carry -to muos CARD OLD.birdbackup INITIALIZED.birdbackup
+```
+
+Use `-to rocknix` for either memory type here and `-to baseos` after NextUI
+has started. The second pass verifies OLD and makes and verifies a separate
+backup of the initialized card. A retry needs both. To undo just this transfer,
+restore INITIALIZED. To undo the entire installation, restore OLD.
+
+The installer adds files on FAT32 and exFAT without reformatting. For ext4
+it needs `e2fsck` and `debugfs` from e2fsprogs on the computer's PATH. Both
+run only on a private temporary file. The installer checks the copy with
+`e2fsck -fn` before and after the additions, reads each new file and writes
+the changed ranges. Allow temporary space for the used partition data and two
+copies of the incoming files. A missing tool, an unsupported layout or a full
+partition stops the transfer before it changes the card.
 
 ## Where things go
 
-[layouts.tsv](../converter/layouts.tsv) says how to recognise a system and where it keeps things. A new system
-is a few rows there. Folder names come from `bird-library-index.py`, the list the handheld uses, through `names.py`;
-a test fails when they differ. The rules for longer names (`Nintendo - Game Boy`) are those of its `system_for`, compared name by name.
-A card formatted without a partition table is read as well.
+[layouts.tsv](../converter/layouts.tsv) contains the recognition and input rules.
+Its `console` and `to-*` rows specify known output folders, extensions and
+emulators. There are output rows for 27 consoles on PaperPlane, 33 each on
+Knulli and ROCKNIX, 14 on stock and 7 each on muOS and NextUI. A known game
+folder does not guarantee that a save or state can move.
+[names.py](../converter/names.py) gets console IDs and the `fits`
+and `only` save rules from the handheld's tables. Unknown cards can still supply
+files under known folders, including a FAT or exFAT card without a partition table.
+Use the folder question or `-folder NAME=SYSTEM` to identify an ambiguous folder.
 
-| On the old card | On birdOS |
+| Destination | Example Game Boy game and battery save | Art and lists |
+| --- | --- | --- |
+| birdOS | `ROMS/GB/Game.gb`, `Saves/gambatte_p2/GB/Game.gb/Game.srm` | Pictures beside games or in `images`, favorites and collections in `Bird/state` |
+| PaperPlane | `Roms/gb/Game.gb`, `Saves/gb/Game.srm` | `boxart/Game.png` beside the game. No favorites or collections |
+| muOS | `ROMS/GB/Game.gb`, `MUOS/pickles/sram/gambatte/GB/Game.srm` and `.sum` | Catalog box art and `MUOS/info/collection` entries |
+| Knulli | `roms/gb/Game.gb`, `saves/gb/Game.srm` | `images/Game-image.png`, EmulationStation game lists and collections |
+| ROCKNIX | `roms/gb/Game.gb`, `roms/gb/Game.srm` | `images/Game-image.png`, EmulationStation game lists and collections |
+| NextUI | `Roms/Game Boy (GB)/Game.gb`, `Saves/GB/Game.gb.sav` | PNG in `.media`, `Collections/Favorites.txt` and named collections |
+| Stock | `Roms/GB/Game.gb`, `saves_RA/Roms/GB/Game.srm` | `Imgs/Game.png` and RetroArch favorites if the known `lists` folder exists |
+
+- **Saves.** Match a single game. The [existing rule](../converter/plan.go)
+  accepts a portable format or the destination emulator. PaperPlane uses gpSP
+  for GBA and birdOS uses mGBA. The planner checks the [format rules](DATA_V1.md#when-nobody-says-which-emulator-it-was)
+  before moving a save between them. A missing source emulator can prompt for
+  confirmation (`-same GB`). This cannot override a known incompatibility.
+  Knulli and ROCKNIX settings can specify a console default and a different
+  emulator per game. On muOS the installer checks Pickles CRC and length
+  sidecars and makes a new sidecar for each exported save.
+- **Two saves for one game.** Equal files need one copy. If they differ,
+  the destination emulator's copies must exist and agree. Otherwise all
+  stay in the backup. Automatic emulator selection cannot settle a tie.
+  An existing destination save stays in place. A different game at the same
+  path stops the transfer so that progress cannot be attached to the wrong game.
+- **States.** Leave these in the backup unless you know the exact emulator
+  build and state format match. There is a separate checkbox or `-same-build GB`.
+  A single matching game and a supported state path are still required.
+  The installer cannot convert state formats. It reads older muOS state
+  folders but has no writer for Pickles state containers or NextUI states.
+- **Pictures and lists.** The planner rewrites supported paths for games that
+  move. It can extend recognized EmulationStation XML, RetroArch favorites and
+  plain path lists, keeping existing entries and labels. It accepts true/false
+  and 1/0 favorite flags and reports unknown values by game. The preview names
+  lists to be combined. Unrecognized lists stay unchanged.
+- **Other files.** birdOS also takes BIOS files, screenshots, ports, music,
+  books, films and photos in its [usual folders](DATA_V1.md). It adjusts
+  playlist paths. Ports still need checking on the handheld. A birdOS reinstall
+  keeps its existing player and [shared game paths](SECOND_CARD.md#saves).
+
+The window groups files left behind by reason. Expand a group to see all its
+names. The plan beside a backup (normally `OLD.birdbackup.txt`) names skipped
+files and unsupported list entries, then gives the paths of planned copies.
+A volume whose directory cannot be read is listed as a whole with the reason.
+The second pass writes its report beside INITIALIZED and identifies OLD as the
+source. A report is a plan. Only the final screen confirms that the write was
+checked. First start and loading saves still need checking on the handheld.
+
+## Going back
+
+Choose **Go back** and the original backup. A birdOS card can name its backup
+in `Bird/library/converted.json`. Other systems have no BIRD-DATA. Before it
+changes the card, the installer records the backup ID and path in the computer's
+user configuration folder under `birdOS Installer/backups`. Keep those records
+and the backup files. Card size and loader bytes can suggest several files.
+Check the system and date. If first start changed the loader, look under
+**Other backups on this computer**. If you moved a file, choose its new path.
+
+```sh
+bird-converter verify OLD.birdbackup
+bird-converter back -keep CURRENT.birdbackup -report comparison.txt CARD OLD.birdbackup
+bird-converter compare CARD OLD.birdbackup
+```
+
+Restoring requires a card at least as large as the old one. `-keep` saves the
+current system and recent progress separately. A restore does not merge new
+saves into the old system. The window requires a backup of the current card
+when ownership is uncertain. The command line refuses to discard it unless
+explicitly told. `-drop` allows loss of changes on birdOS tied to that backup.
+`-other` allows loss of the entire current card, even for a different backup.
+Neither can override an interrupted write's backup ID.
+
+## The order that keeps it safe
+
+| Step with backups enabled | What survives a cut or a pulled card |
 | --- | --- |
-| Games, with folders, pictures, manuals and `gamelist.xml` beside them | `ROMS/SYSTEM/`, same names. An unknown folder is placed by its files when only one console uses their ending, else asked. `RetroPie`, `batocera` and `Games` folders, and console folders at the top of any card, count too |
-| Box art kept elsewhere (muOS) | `ROMS/SYSTEM/images/`, where the [scraper](SCRAPER.md) finds it, next to the game of that name |
-| BIOS, screenshots, port files | `ROMS/bios`, `ROMS/screenshots`, `ROMS/Ports`. Ports are copied, not checked |
-| Battery saves | `Saves/<core>_p2/`, by the rules of [import_os_saves.py](DATA_V1.md#saves-from-muos-knulli-or-rocknix): one game of that name, same emulator |
-| Favorites (Knulli, ROCKNIX, RetroArch, muOS items outside a collection) | `Bird/state/favorites.txt` |
-| Collections (muOS, Knulli, ROCKNIX, MinUI) | `Bird/state/collections/NAME.txt`, the same form as favorites ([collections](COLLECTIONS.md)) |
-| Music, audiobooks, books, films, photos | `MEDIA/`, albums stay folders. Playlists are corrected where their songs moved |
-| Another birdOS card | Same places. Saves of games that [share a name](SECOND_CARD.md#saves) (`@...`, `Saves/.games`) go over unchanged |
-| Save states, settings, themes, apps of the old system | Only in the backup. States need the exact same emulator build, and the rest is made for that system |
+| Check inputs and capacity, save the card and read the backup back from disk | The old card is whole. An existing backup must also compare equal to this card |
+| Record the verified backup on the computer | The old card is whole and the verified file is findable |
+| Mark the first sector, sync it and check it | The mark names the exact backup. The installer will refuse another file |
+| Write and read back the changed ranges | The mark remains. Retry the installation or restore the backup |
+| Publish and check the final first sector | The installer can report a checked image. First start is a separate step |
+| Start the new system, or interrupt its setup | The original backup is still on the computer |
+| Bring files or go back | The initialized card gets its own verified backup. An interrupted return must continue returning |
 
-Nothing disappears silently: `BACKUP.txt` beside the backup lists every file that stayed behind and why, then where
-each one went. Files that computers leave on cards (`.DS_Store`, `Thumbs.db`) are counted, not listed. Two different files for one
-place: the first stays, the other is listed.
+**Stop** before the first write leaves the card alone. After that, reconnect it
+and follow the recovery screen. An interrupted transfer can restore its
+initialized data under the mark before trying again with different choices.
+Closing the browser does not stop the job. Reopen the installer page to see
+its result.
 
-## When there is no room for the backup
+**Space.** [backup.go](../converter/backup.go) saves the loaders, tables, gaps
+of unknown content and used blocks of FAT, exFAT and ext4. Each piece has its
+own SHA-256. Unknown, damaged or unclean volumes can count in full. An open ext4
+journal prevents importing its files until a clean shutdown. A card written
+but never started can cost the whole card size because the space past the
+last partition is unknown. Allow room for the backup, unpacked image and any
+download. Choose another drive for the backup if needed.
 
-The app says so before anything happens. The answers, best first:
+**Unused space.** After writing an image the installer clears and checks only
+potentially conflicting headers outside it, including filesystem signatures
+and old alternate GPTs. BaseOS keeps its own GPT at the image's end. Restoration
+removes conflicting GPT copies only outside the restored ranges. There is no
+zero-fill and read-back pass over the free tail. Old bytes can remain there.
+Neither restoration nor explicit erase is a secure wipe.
 
-1. **A second card.** The old card stays as it is and is the backup itself. Not built: it is the same path with two cards.
-2. **Another drive** for the backup file. Works today.
-3. **In place** (proposal). The games never leave the card: only what gets overwritten is saved, and the new volume points
-   at the games where they already lie. That would turn hours into minutes on a full 256 GB card. But then most of the old card
-   exists only once while it is changed, so it needs the owner's decision and its own power-cut tests.
+## Choosing a birdOS build
 
-## What it is made of
+**Which birdOS is yours?** takes a local image, a [short code](../configurator/README.md#short-codes)
+or a pasted configurator link. The link carries the choices, so the page does
+not have to keep them. A preset takes three letters, a look takes two more and
+each further choice adds two. A code can also be part of the program's name,
+for example `birdOS Installer 21BN-3`. The page would need to rename the download.
+The installer can open the page with `#installer=PORT` for a return link.
+When a build lacks a part that games need, the window can offer to add it
+to a download or explain what a local image lacks.
 
-One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with the standard library only. It has
-its own small readers for FAT, exFAT and ext4, because macOS and Windows can't open ext4. The window answers only
-on this computer and only to the link it opened. It fetches birdOS from the release page and sends nothing about the card or the person.
-The page's side of that is `catalog.json` and `card/card.json`; `BIRD_PAGE` points to another address for a test.
+The release page uses `catalog.json` and `card/card.json`. `BIRD_PAGE` can
+point birdOS at a test page. The other systems use their own release pages.
 
-`converter/package.py OUT VERSION` makes the four files people would download: a Mac app for both kinds of Mac, a Windows program, and Linux for
-Intel and ARM, 3 to 9 MB each. The Mac app has to be made on a Mac, which can seal it. None is signed with a paid certificate, so at the first start:
+## Drive safeguards
 
-- **Mac:** "Apple could not verify ...". System Settings > Privacy & Security > Open Anyway.
-- **Windows:** "Windows protected your PC". More info > Run anyway.
-- **Linux:** none, but the file has to stay executable. The window needs `pkexec`, which desktops have.
+If the computer offers to initialize or format a card, decline. The card
+picker checks for a removable whole drive of 1 GB to 2 TB, excludes the
+computer's own drives and Mac volumes, and holds the chosen drive open.
+The command line needs the longer name printed by `look` to change a drive.
+That name depends on the reader, drive number, size, first megabyte and
+backup ID. The window checks it again before writing.
 
-The Python prototype in [tools/migration](../tools/migration/README.md) came first. It needs Linux tools and unpacks
-cards to folders, so it can't be this app. It still knows things this one doesn't, such as recent games and muOS's checksums for saves.
-Move those over, then remove it.
+| Host | How the installer opens the selected drive |
+| --- | --- |
+| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD |
+| Linux | Unmount and use `pkexec` to pass back an exclusively open drive |
+| Windows | Ask for administrator permission, lock and dismount volumes, eject at the end |
 
-## Order from here
+These paths have not been exercised for the new directions. A computer can
+change a card when it mounts it. Use the backup as the reference for comparisons.
 
-1. **One real card**, there and back, that the owner names: Mac first, then Windows and Linux. It shows the password window, the eject and the speed.
-2. **Start a converted card** on a handheld, with games, a save and favorites.
-3. **The download**: goes live with the release, by `offer.download` on the page.
-4. **Images of real cards of other systems.** The layouts come from documentation and other projects' code. Deferred by the owner on 2026-12-23.
-5. **Second card**, then two-card handhelds: both cards in, one out.
-6. **Any system to any other.** The plan is already neutral about where things come from. A target needs its own rows and a way to
-   write its lists, its save names and its file system. First candidate: taking new birdOS saves along when going back.
+## What has been checked
 
-Questions only the owner can answer: whether **in place** may exist, and whether to pay for signing (Apple 99 US dollars a year, and a Windows
-certificate). Without it the first start needs the steps above.
+- Run `python3 kernel/rocknix/tests/test-converter.py` from the repository root
+  for the file suite and Go tests. It builds synthetic cards, uses independent
+  readers and filesystem checks, and compares used bytes after restoration.
+  It needs Go, Python, the birdOS build tools and filesystem tools including
+  mke2fs, mkfs.fat, mtools, FATtools and exfatprogs.
+- `TestReleaseWrite` covers the image targets, interrupted writes, retries,
+  an undersized card, backup mismatch and restoration. `TestSkipUnusedSpace`
+  guards against reading or writing the unused gap. `TestLayoutPairs`,
+  `TestDirectTransfers` and `TestCarryAfterStart` cover the 42 ordered pairs
+  using Game Boy examples, with separate tests for save conflicts, incompatible
+  states, full data partitions, populated lists, ext4 and interrupted transfers.
+  `TestStagedRoundTrip` follows the same image file through a release write,
+  simulated setup, interrupted transfer, retry and restoration from OLD.
+  The [save matrix](../tools/cloud/check-converter-save-matrix.py) also passed
+  for seeds 30 through 59 with new progress and a nearly full card in seed 42.
+- [Blood 0.0.21](../tools/converter-model/README.md) checked all 173 reachable
+  states of the install, first start and return model. With backup enabled,
+  either the old card is whole or a verified backup is recorded and findable.
+  In both modes a partial write cannot be reported as finished. This assumes
+  atomic sectors, durable successful syncs, and that the user keeps the verified
+  files and records. The model covers ordering. It leaves file copying, the
+  window and the handheld's internal setup to separate checks.
+- `python3 tools/converter-model/replay.py --runs 1000 --seed 1` checked 11,494
+  operations from the real Go installer against that model. Cuts and card
+  pulls each reached all 11 interruption points. First start was simulated.
+- The published SHA-256 values were checked on the listed official archives,
+  including both ROCKNIX variants and the NextUI base package. The writing,
+  recovery and window tests used synthetic cards and stand-in releases.
+  The browser test used a simulated card picker and release page.
+- The packaged Linux x86-64 installer counted 1,061,888 bytes in use on a
+  64 MiB synthetic PaperPlane card. Installing a stand-in stock image cleared
+  the old GPT signature and left a marker in free space untouched. After
+  restoring, mtools read the original 8 KiB save back byte for byte.
+  The separate 64 GiB sparse image test counts the unclaimed tail in a
+  future backup while forbidding a read or write pass over it during install.
+  No real disk, mounted card image, card reader or handheld was used.
 
-## Test
+Earlier checks of the original conversion to birdOS included attached images
+on Mac, Windows and Linux, and a 62 GB PaperPlane card file prepared to look
+like it had started. Those checks covered the earlier path into birdOS.
 
-`python3 kernel/rocknix/tests/test-converter.py` makes the cards with mke2fs, mkfs.fat, mtools and FATtools, converts them
-and compares every file with an independent reader, `fsck.exfat`, `bird-fat-check` and `bird-grow`. Then it goes back
-and compares every used byte. About four minutes; it needs Go.
+## What is missing
 
-`check-mac.sh`, `check-linux.sh` and `check-windows.ps1` in `converter/` do the same with images attached as drives and never name a drive they did not attach.
-The [workflow](../.github/workflows/converter.yml), started by hand, runs all three on rented computers. `BIRD_TEST_IMAGES=1` lets attached
-images count as cards.
+- No first boot, firmware expansion, emulator loading, save compatibility,
+  artwork display or favorites display has been verified on a device.
+  The file tests cover examples of the documented layouts. A new release,
+  a different frontend or a custom emulator may use other paths.
+- Unsupported consoles and files remain in the original backup. There is no
+  automatic state conversion, transfer of system settings, two-card workflow
+  or in-place conversion without a second copy. Leave TF2 out of the process.
+  MinUI layouts can be sources. plorpOS has recognition rows only.
+- No stock archive download, 7z decoder or maker checksum is available in this
+  installer. No public birdOS download or signed installer has been published.
+- The [drive workflow](../.github/workflows/converter.yml) and
+  `check-mac.sh`, `check-linux.sh` and `check-windows.ps1` in [converter/](../converter)
+  exercise attached images and native drive handling. They were left out of this run.
+  Native permission prompts, ejection and device speed still need testing.
 
-Sources for the layouts: [muOS folders](https://muos.dev/help/structure) and [artwork](https://muos.dev/help/artwork),
-[muOS collections](https://gist.github.com/wjkoh/5f6f0745468b2061a92ce35a2d76a74a),
-[Anbernic's system](https://github.com/rommapp/grout/pull/268) and [its partitions](https://nelsonslog.wordpress.com/2024/11/08/anbernic-default-os/),
-and the pinned references in the [prototype's table](../tools/migration/README.md#read-only-source-evidence).
+## Build and references
+
+The [Go program](../converter) includes readers for FAT, exFAT and ext4,
+writes its own BIRD-DATA and GAMES filesystems, and uses the BSD-licensed
+[XZ](https://github.com/ulikunitz/xz) and [zstd](https://github.com/klauspost/compress)
+readers for compressed releases and birdOS [packed files](BIRD_PACK.md).
+The window listens locally. No card inventory is sent to a publisher.
+
+`python3 converter/package.py OUT VERSION` builds for Windows x86-64 and
+Linux x86-64 and ARM64. It needs Go and llvm-rc for the Windows icon. A Mac
+can also seal the universal Mac app. `--unsealed` produces a test archive on
+Linux. Distribute the license notices from OUT with the downloads. Windows
+SmartScreen and Mac Gatekeeper may warn about unsigned builds. Linux needs
+an executable file and `pkexec` for removable drives.
+
+Further layout evidence includes the [migration prototype](../tools/migration/README.md#read-only-source-evidence),
+[muOS folders](https://muos.dev/help/structure), [art](https://muos.dev/help/artwork)
+and [collections](https://gist.github.com/wjkoh/5f6f0745468b2061a92ce35a2d76a74a),
+[stock folders](https://github.com/rommapp/grout/pull/268) and
+[stock partitions](https://nelsonslog.wordpress.com/2024/11/08/anbernic-default-os/).

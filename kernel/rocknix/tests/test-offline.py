@@ -2,11 +2,13 @@
 """Fault injection on two disposable directories with a throwaway signer."""
 import contextlib
 import errno
+import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,15 @@ def archive(version):
     return base + bytes(-len(base) % 512) + themes.packed(ours)
 
 
+def with_late(start, front):
+    """A KERNEL in two halves that needs a late part, and the start archive with that part behind it, as
+    tools/kernel-split/split.py writes both."""
+    late = b"late code of "*999
+    kernel = u.HALVES+bytes(32)+struct.pack("<2Q", len(late), 0)+front
+    return kernel, u.together(start, b"BIRDLATE"+struct.pack("<Q", len(late))+hashlib.sha256(kernel).digest()
+                              + hashlib.sha256(late).digest()[:16]+late)
+
+
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
             panel2=False, start=None, more=()):
     """start: the build's START file, which its selector then speaks of.
@@ -52,14 +63,19 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
         put(boot, u.START, start)
     put(boot, u.SELECTOR, selector.encode())
     if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
-        put(boot, u.PANEL2, u.second_panel(selector.encode(), version))
-        put(boot, u.PANEL2_TREE, b"revised"+version.encode())
+        other = u.PANEL2 if panel2 is True else panel2  # or u.RG_SP
+        put(boot, other, u.second_panel(selector.encode(), version, other))
+        put(boot, u.OTHER_STARTS[other], b"revised"+version.encode())
     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
                  "bird/bird-launcher", "bird/run-content.sh"):
         put(boot, path, (path+version).encode())
+    start_archive = archive(version)
     if kernel is not None:
         put(boot, "KERNEL", kernel)
-    put(boot, "bird-initramfs.cpio.gz", archive(version))
+    elif version == "v1":  # So the update tests go from a build with a late part to one without, and back.
+        kernel, start_archive = with_late(start_archive, b"KERNELv1")
+        put(boot, "KERNEL", kernel)
+    put(boot, "bird-initramfs.cpio.gz", start_archive)
     put(boot, "mount-storage.sh", f"# {version}\nSTORAGE_IMAGE=/birddata/{u.STORAGE}\n".encode())
     put(boot, "bird/supervisor.sh", f"RELEASE_ID={version}\n".encode())
     put(boot, "bird/bird-device-contract.tsv",
@@ -148,6 +164,24 @@ class Update(UpdateFixture):
             put(boot, ".complete", u.record(boot/"deploy-manifest.tsv")[1].encode())
             with self.assertRaisesRegex(ValueError, "wrong storage image"):
                 u.validate(boot, self.bundle/"runtime")
+
+    def test_a_kernel_and_its_late_part(self):
+        # Without its own late part Linux restarts before the menu, every time. The card has to refuse it.
+        base = archive("v3")
+        kernel, whole = with_late(base, b"front")
+        other = with_late(base, b"another front")[1]
+        for name, front, start, good in (("both", kernel, whole, True), ("neither", b"whole", base, True),
+                                         ("no late part", kernel, base, False), ("another's", kernel, other, False),
+                                         ("not asked for", b"whole", whole, False)):
+            with self.subTest(name):
+                self.assertEqual(u.belong(front[:64], hashlib.sha256(front).hexdigest(), u.apart(start)[1]), good)
+                boot, runtime = self.bundle/name/"boot", self.bundle/name/"runtime"
+                with patch(__name__+".archive", lambda version: start):
+                    fixture(boot, runtime, "v3", [], kernel=front)
+                triple = tuple(u.record(p)[1] for p in (boot/"KERNEL", boot/"dtb.img", runtime/u.SYSTEM))
+                refused = self.assertRaisesRegex(ValueError, "two parts don't belong together")
+                with patch.object(u, "PAIRINGS", {triple}), contextlib.nullcontext() if good else refused:
+                    u.validate(boot, runtime)
 
     def test_dependencies(self):
         new = u.verify(self.bundle, self.pub)["target"]

@@ -1,0 +1,32 @@
+Choose the top Mega Drive background in groups of 16 pixels.
+Keep the tables for the other renderer, sprites and any short tail.
+
+--- a/core/vdp_render.c
++++ b/core/vdp_render.c
+@@ -964,4 +964,26 @@
+ INLINE void merge(uint8 *srca, uint8 *srcb, uint8 *dst, uint8 *table, int width)
+ {
++  if (table == lut[0] || table == lut[2])
++  {
++    const uint8 intensity = table == lut[2] ? 0x40 : 0;
++    for (; width >= 16; width -= 16)
++    {
++      pixels16 x, y, a, b, take_a, out;
++      __builtin_memcpy(&x, srca, 16);
++      __builtin_memcpy(&y, srcb, 16);
++
++      /* Clear transparent colors first. A wins ties between visible pixels.
++         Shadow and highlight use both original priorities, even on a tie. */
++      a = (x & 0x7f) & ((x & 15) != 0);
++      b = (y & 0x7f) & ((y & 15) != 0);
++      take_a = a > (b & 0x40);
++      out = (a & take_a) | (b & ~take_a);
++      out |= ((x | y) & intensity) << 1;
++      __builtin_memcpy(dst, &out, 16);
++      srca += 16;
++      srcb += 16;
++      dst += 16;
++    }
++  }
+   for (; width >= 8; width -= 8)
+   {

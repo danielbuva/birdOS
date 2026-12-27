@@ -12,6 +12,7 @@
 
 #include "assets.generated.h"
 #include "../xmbird/zones.generated.h"
+#include "../bird-date.h"
 
 #define PW 720
 #define PH 480
@@ -99,6 +100,48 @@ static u32 pg_corner(int dx, int dy, int radius) {
     return far <= 0 ? 0U : far >= 16 ? 256U : (u32)far * 16U;
 }
 
+/* Common compartment corners, in sixteenths of coverage. These are the
+ * exact pg_corner values divided by 16 at each (column, row). Other
+ * radii (including a clipped or moving rim) keep the calculation above. */
+static const u8 pg_corner_16[16 * 16] = {
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  6, 10, 13, 15, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  3, 10, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0,  9, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  3, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  4, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  3, 15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  9, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     1, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+};
+static const u8 pg_corner_18[18 * 18] = {
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  3,  7, 11, 14, 15, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  7, 13, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0,  0,  6, 14, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  0,  0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  0,  2, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0,  2, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0,  0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  0, 10, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0,  6, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  0, 14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0,  7, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     0, 13, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+     7, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    11, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    14, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    15, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+};
+
 /* A rounded rectangle, one colour fading into another from top to bottom. */
 static inline void pg_run(u32 *out, int count, u32 tone, u32 alpha) {
     if (!alpha) return;
@@ -121,6 +164,7 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
     int left = at.x < 0 ? -at.x : 0, right = at.x + at.w > PW ? PW - at.x : at.w;
     int from = at.y < 0 ? -at.y : 0, to = at.y + at.h > PH ? PH - at.y : at.h;
     if (left >= right || from >= to) return;
+    const u8 *corners = radius == 18 ? pg_corner_18 : radius == 16 ? pg_corner_16 : 0;
     for (int row = from; row < to; row++) {
         int dy = row < radius ? row : at.h - 1 - row < radius ? at.h - 1 - row : -1;
         u32 tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
@@ -129,9 +173,10 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
             pg_run(out + (at.x + left), right - left, tone, alpha);
             continue;
         }
+        const u8 *corner = corners ? corners + dy * radius : 0;
         int first = left, end = right < radius ? right : radius;
         for (; first < end; first++) {
-            u32 a = alpha * pg_corner(first, dy, radius) >> 8;
+            u32 a = alpha * (corner ? (u32)corner[first] << 4 : pg_corner(first, dy, radius)) >> 8;
             if (a >= 256U) out[at.x + first] = tone;
             else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
         }
@@ -141,7 +186,8 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
             first = end;
         }
         for (; first < right; first++) {
-            u32 a = alpha * pg_corner(at.w - 1 - first, dy, radius) >> 8;
+            u32 a = alpha * (corner ? (u32)corner[at.w - 1 - first] << 4 :
+                             pg_corner(at.w - 1 - first, dy, radius)) >> 8;
             if (a >= 256U) out[at.x + first] = tone;
             else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
         }
@@ -217,7 +263,7 @@ static const struct pg_font pg_small = {pg_small_glyphs, pg_small_bits, PG_SMALL
  * only its own letters know. */
 static int pg_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -243,6 +289,7 @@ static const struct pg_glyph *pg_next_glyph(const struct pg_font *font, const ch
 static int pg_width(const struct pg_font *font, const char *text) {
     int width = 0;
     if (pg_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += pg_next_glyph(font, &text)->advance;
     return width;
 }
@@ -261,13 +308,29 @@ static int pg_text(const struct pg_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (pg_width(font, text) < limit ? pg_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = pg_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
         const struct pg_glyph *g = pg_next_glyph(font, &text);
         if (pen + g->advance > end) break;
-        pg_mask(pen + g->left, top + g->top, font->bits + g->at, g->width, g->height, g->width,
-                g->height, tone, 256U);
+        /* Native letter masks already have their final dimensions and
+         * opacity. Keep the exact clip and blend, without a scaling call. */
+        int x0 = pen + g->left, y0 = top + g->top;
+        int from = x0 < 0 ? -x0 : 0;
+        int to = x0 + g->width > PW ? PW - x0 : g->width;
+        int first = y0 < 0 ? -y0 : 0;
+        int last = y0 + g->height > PH ? PH - y0 : g->height;
+        const u8 *bits = font->bits + g->at;
+        if (from < to)
+            for (int row = first; row < last; row++) {
+                u32 *out = pg_back + (u32)(y0 + row) * PW;
+                const u8 *in = bits + row * g->width;
+                for (int column = from; column < to; column++) {
+                    u32 a = in[column];
+                    if (a) out[x0 + column] = pg_mix(out[x0 + column], tone, a);
+                }
+            }
         pen += g->advance;
     }
     if (cut) pen = pg_text(font, pen, y, "...", tone, limit);
@@ -317,11 +380,17 @@ static const char *pg_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (pg_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -473,17 +542,17 @@ static const struct { const char *start; u8 scene; } pg_scenes[] = {
     {"menu-play-ports-portmaster", SC_UPDATES}, {"menu-play-ports", SC_PORTS},
     {"menu-play-together", SC_TOGETHER}, {"menu-play", SC_PLAY}, {"menu-listen", SC_LISTEN},
     {"menu-read", SC_READ}, {"menu-watch", SC_WATCH}, {"menu-create", SC_CREATE},
-    {"menu-tools", SC_TOOLS}, {"menu-recent", SC_RECENT}, {"menu-manage-content-saves", SC_SAVES},
-    {"menu-manage-content", SC_FOLDER}, {"menu-manage-storage", SC_STORAGE},
-    {"menu-manage-software-updates", SC_UPDATES}, {"menu-manage-software", SC_SOFTWARE},
+    {"menu-tools", SC_TOOLS}, {"menu-recent", SC_RECENT}, {"menu-manage-games-saves", SC_SAVES},
+    {"menu-manage-games", SC_FOLDER}, {"menu-manage-system-storage", SC_STORAGE},
+    {"menu-manage-system-updates", SC_UPDATES}, {"menu-manage-applications", SC_SOFTWARE},
     {"menu-manage-appearance-tiles", SC_SOFTWARE}, {"menu-manage-appearance", SC_LOOKS},
-    {"menu-manage-hardware-display", SC_DISPLAY}, {"menu-manage-hardware-tester", SC_TESTER},
-    {"menu-manage-hardware-battery", SC_BATTERY}, {"menu-manage-hardware-sleep", SC_SLEEP},
-    {"menu-manage-hardware", SC_HARDWARE}, {"menu-manage-network-wifi", SC_WIFI},
+    {"menu-manage-screen", SC_DISPLAY}, {"menu-manage-controls-tester", SC_TESTER},
+    {"menu-manage-battery", SC_BATTERY}, 
+    {"menu-manage-controls", SC_HARDWARE}, {"menu-manage-network-wifi", SC_WIFI},
     {"menu-manage-network-bluetooth", SC_BLUETOOTH}, {"menu-manage-network", SC_NETWORK},
     {"menu-manage-players", SC_PLAYERS}, {"menu-manage-system-language", SC_LANGUAGE},
-    {"menu-manage-system-lock", SC_LOCK}, {"menu-manage-system-code", SC_LOCK},
-    {"menu-manage-system-information", SC_INFO}, {"menu-manage-system", SC_SYSTEM},
+    {"menu-manage-system-menulock-mode", SC_LOCK}, {"menu-manage-system-menulock-code", SC_LOCK},
+    {"menu-manage-system-about", SC_INFO}, {"menu-manage-system", SC_SYSTEM},
     {"menu-manage", SC_MANAGE}, {"menu-quit-sleep", SC_SLEEP}, {"menu-quit-restart", SC_RESTART},
     {"menu-quit-shutdown", SC_POWER}, {"menu-quit", SC_QUIT}, {"menu-favorites", SC_STAR},
     {"menu-collections", SC_STACK},
@@ -653,6 +722,7 @@ static void pg_tile(u32 row, u32 lift) {
     }
 }
 
+static void pg_dot(int x, int y, int w, int h, u32 tone) { pg_round((struct pg_rect){x, y, w, h}, 0, tone, tone, 256U); }
 /* A button's name in a pill, and what it does. Returns the left edge. */
 static int pg_hint(int right, const char *button, const char *word) {
     char title[48];
@@ -662,8 +732,10 @@ static int pg_hint(int right, const char *button, const char *word) {
     right -= width;
     (void)pg_text(&pg_small, right, 450, name, PG_INK, width + 4);
     right -= pill + 6;
-    pg_round((struct pg_rect){right, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
-    pg_middle(&pg_small, right + pill / 2, 450, button, 0xffffffU, pill);
+    pg_round((struct pg_rect){right, 438, pill, 24}, 12, bird_key_fill(button, PG_INK),
+             bird_key_fill(button, PG_INK), 256U);
+    pg_middle(&pg_small, right + pill / 2, 450, bird_key_mark(button), bird_key_ink(button, 0xffffffU), pill);
+    bird_key_over(button, right + pill / 2, 450, 22, bird_key_ink(button, 0xffffffU), pg_dot);
     return right - 16;
 }
 
@@ -672,14 +744,47 @@ static int pg_hint_left(int x, const char *button, const char *word) {
     const char *name = pg_case(word, title, sizeof(title), 1);
     int pill = pg_width(&pg_small, button) + 16;
     if (pill < 24) pill = 24;
-    pg_round((struct pg_rect){x, 438, pill, 24}, 12, PG_INK, PG_INK, 256U);
-    pg_middle(&pg_small, x + pill / 2, 450, button, 0xffffffU, pill);
+    pg_round((struct pg_rect){x, 438, pill, 24}, 12, bird_key_fill(button, PG_INK),
+             bird_key_fill(button, PG_INK), 256U);
+    pg_middle(&pg_small, x + pill / 2, 450, bird_key_mark(button), bird_key_ink(button, 0xffffffU), pill);
+    bird_key_over(button, x + pill / 2, 450, 22, bird_key_ink(button, 0xffffffU), pg_dot);
     return pg_text(&pg_small, x + pill + 6, 450, name, PG_INK, 120) + 18;
 }
 
 /* The perch, the little bird on it, the time, the date and the battery. */
-static void pg_foot(void) {
+BAR_PUT(pigeonholes_mark_put, pg_round((struct pg_rect){x, y, 1, 1}, 0, colour, colour, share))
+
+/* The centered date uses only its own immutable glyph context. */
+static void pg_date_line(struct pg_date now) {
     static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    const struct bird_date_locale *locale = bird_date_selected();
+    char text[64];
+    u32 length = 0U;
+    if (locale && (length = bird_date_local(locale, text, now.year, now.month, now.day, now.weekday,
+                                            BIRD_DATE_NUMERIC | BIRD_DATE_WEEKDAY))) {
+        struct bird_date_glyph_context saved = bird_date_enter(locale);
+        if (locale->glyphs) {
+            int scale = !locale->wide && length * 12U <= 120U ? 2 : 1;
+            volatile u8 *display = fb;
+            fb = (volatile u8 *)pg_back;
+            draw_text(360 - (int)(length * 3U) * scale, 450 - 7 * scale / 2, text, scale, PG_FAINT);
+            fb = display;
+        } else {
+            pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+        }
+        bird_date_leave(saved);
+        return;
+    }
+    for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
+    text[length++] = ' ';
+    length = append_number(text, length, now.month);
+    text[length++] = '/';
+    length = append_number(text, length, now.day);
+    text[length] = 0;
+    pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+}
+
+static void pg_foot(void) {
     char text[24];
     long utc = pg_seconds();
     struct pg_date now = pg_date_of(utc + pg_offset(utc));
@@ -698,30 +803,31 @@ static void pg_foot(void) {
     if (known) {
         pg_middle(&pg_small, 360, 397, told.who, PG_INK, 380);
         pg_middle(&pg_small, 360, 419, told.what, PG_FAINT, 380);
-    } else
+    } else if (bar_clock())
         pg_middle(&pg_time, 360, 407, text, PG_INK, 200);
-    length = 0U;
-    for (u32 i = 0U; i < 3U; i++) text[length++] = day[now.weekday][i];
-    text[length++] = ' ';
-    length = append_number(text, length, now.month);
-    text[length++] = '/';
-    length = append_number(text, length, now.day);
-    text[length] = 0;
-    pg_middle(&pg_small, 360, 450, text, PG_FAINT, 120);
+    if (bar_clock()) pg_date_line(now);
     pg_minute = now.minute;
+    int x = 696;
     if (battery_percent >= 0 && battery_percent <= 100) {
         u32 tone = charging_state == 1 ? 0x3c9a4cU : PG_FAINT;
-        length = append_number(text, 0U, (u32)battery_percent);
-        text[length++] = '%';
-        text[length] = 0;
-        int x = 696 - pg_width(&pg_small, text);
-        (void)pg_text(&pg_small, x, 18, text, tone, 60);
-        x -= 36;
-        pg_round((struct pg_rect){x, 11, 28, 14}, 4, tone, tone, 256U);
-        pg_round((struct pg_rect){x + 2, 13, 24, 10}, 2, PG_PAPER, PG_PAPER, 256U);
-        pg_round((struct pg_rect){x + 28, 15, 3, 6}, 1, tone, tone, 256U);
-        pg_round((struct pg_rect){x + 4, 15, battery_percent * 20 / 100, 6}, 1, tone, tone, 256U);
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= pg_width(&pg_small, text);
+            (void)pg_text(&pg_small, x, 18, text, tone, 60);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 28;
+            pg_round((struct pg_rect){x, 11, 28, 14}, 4, tone, tone, 256U);
+            pg_round((struct pg_rect){x + 2, 13, 24, 10}, 2, PG_PAPER, PG_PAPER, 256U);
+            pg_round((struct pg_rect){x + 28, 15, 3, 6}, 1, tone, tone, 256U);
+            pg_round((struct pg_rect){x + 4, 15, battery_percent * 20 / 100, 6}, 1, tone, tone, 256U);
+            x -= 8;
+        }
     }
+    (void)draw_bar_smooth(pigeonholes_mark_put, x, 9, PG_FAINT, BAR_BOLD);
 }
 
 static void pg_paper(void) {
@@ -916,7 +1022,7 @@ static void pg_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     pg_middle(&pg_mid, 360, 60, pg_item_title(choices.item, title, sizeof(title)), PG_INK, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         pg_line(150 + (int)row * 60, row == selection,
                 pg_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 pg_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));

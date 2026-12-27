@@ -7,6 +7,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_read, process_wait, wait_until
 import sys
 import tempfile
 import threading
@@ -52,8 +53,11 @@ int __wrap_ioctl(int fd, unsigned long request, ...)
     va_start(more, request);
     void *to = va_arg(more, void *);
     va_end(more);
-    if (request == EVIOCSMASK)
+    if (request == EVIOCSMASK) { /* as the kernel: whole longs only */
+        if (((struct input_mask *)to)->codes_size % sizeof(long))
+            creat(BIRD_RUN "/mask-refused", 0600);
         return 0;
+    }
     if (_IOC_TYPE(request) != 'E')
         return __real_ioctl(fd, request, to);
     int held = open(BIRD_RUN "/held", O_RDONLY), done = creat(BIRD_RUN "/asked", 0600);
@@ -146,7 +150,7 @@ with tempfile.TemporaryDirectory() as name:
             kind, code, value = event if len(event) == 3 else (KEY, *event)
             os.write(pad, struct.pack("qqHHi", 0, 0, kind, code, value))
 
-    def chord(events, held=(MENU, SELECT), text=BASE, on_term="exit 0", version=3, before=lambda: None, target="retroarch"):
+    def chord(events, held=(MENU, SELECT), text=BASE, on_term="exit 0", version=3, before=lambda: None, target="retroarch", argv=("switch",)):
         """A game is on; Menu is held and Select tapped; then these presses."""
         for path in (log, wanted, following, run / "asked"):
             path.unlink(missing_ok=True)
@@ -164,44 +168,102 @@ with tempfile.TemporaryDirectory() as name:
         ready.unlink(missing_ok=True)
         group.mkdir()
         game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; while :; do sleep .02; done"])
-        (group / "cgroup.procs").write_text(str(game.pid))
-        while not ready.exists():
-            time.sleep(.005)
-        inode = f"{group.stat().st_ino:016x}" * 2
-        record.write_text(f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\n"
-                          f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode}\ncontrol_group=/system.slice/{unit}\n")
-        before()
+        completed = False
         try:
-            client_run = subprocess.Popen([client, "switch"])
+            (group / "cgroup.procs").write_text(str(game.pid))
+            wait_until(ready.exists, "game-switch ready marker", 20, interval=.005)
+            inode = f"{group.stat().st_ino:016x}" * 2
+            record.write_text(f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={token}\n"
+                              f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode}\ncontrol_group=/system.slice/{unit}\n")
+            before()
+            with open(tmp / "printed", "w") as out:
+                client_run = subprocess.Popen([client, *argv], stdout=out)
             for _ in range(200):
                 if (run / "asked").exists() or client_run.poll() is not None:
                     break
                 time.sleep(.005)
             if client_run.poll() is None:
                 press(*events)
-            code = client_run.wait(20)
+            code = process_wait(client_run, "game-switch control command exit", 20)
             ended = game.poll() is not None
+            completed = True
         finally:
             if game.poll() is None:
                 game.send_signal(signal.SIGKILL)
-            game.wait()
+            process_wait(game, "game-switch fixture exit")
             for _ in range(100):
                 try:
                     group.rmdir()
                     break
                 except OSError:
                     time.sleep(.01)
-            record.unlink()
-            lease.unlink()
+            record.unlink(missing_ok=not completed)
+            lease.unlink(missing_ok=not completed)
         choice = wanted.read_text() if wanted.exists() else None
         if choice is not None:
             assert choice.startswith(inode + "\n"), choice
             choice = choice[33:]
         return code, ended, choice, said()
 
+    def printed():
+        return (tmp / "printed").read_text()
+
     TAP = ((SELECT, 0), (SELECT, 1))
     GO = (MENU, 0)
     try:
+        def asked(*args, **change):
+            """`chord` for another of the program's words, with the same game on."""
+            (run / "game-switch").touch()
+            return chord([], argv=args, **change)
+
+        # The switcher's list: what the chord would walk, newest first.
+        code, ended, choice, names = asked("switch-list")
+        assert (code, ended, choice, names) == (0, False, None, []), (code, names)
+        front, listed = printed().split("\n", 1)
+        assert len(front) == 32 and listed == f"POKE NANDU \t{sfc}\nTOWER\t{port}\n", printed()
+        for what, change in {"kids": {"before": lambda: (state / "lock").write_text("kids")},
+                             "an app is open": {"before": (run / "app-open").touch},
+                             "no trial file": {"before": (run / "game-switch").unlink}}.items():
+            assert asked("switch-list", **change)[0] == 1 and printed() == "", what
+            (state / "lock").unlink(missing_ok=True)
+            (run / "app-open").unlink(missing_ok=True)
+
+        # What the switcher chose is asked for without a press, once.
+        pick = run / "switch-pick"
+
+        def chose(path, age=0.0, over=None):
+            """As the menu leaves it, over the game that `chord` is about to start."""
+            def write():
+                now = time.clock_gettime(time.CLOCK_BOOTTIME) - age
+                pick.write_text(f"{over or f'{group.stat().st_ino:016x}' * 2}\n{int(now * 1000)}\n{path}\n")
+            return write
+
+        code, ended, choice, names = chord([], before=chose(port))
+        assert (code, ended, choice, names) == (0, True, requests[port], []) and not pick.exists(), (code, choice)
+        # Not the running game, not one that is no choice, and not past a refusal.
+        for path, change in ((gb, {}), (odd, {}), ("/etc/passwd", {}), (port, {"version": 2})):
+            code, ended, choice, names = chord([], before=chose(path), **change)
+            assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (path, code)
+        # The choice made over this game, come too late: the keys behind it are the
+        # menu's, so they switch to nothing.
+        code, ended, choice, names = chord([GO], before=chose(port, age=3))
+        assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (code, choice)
+        # One that was left behind, over another game or from the future,
+        # changes nothing about an ordinary chord, and is gone.
+        for what, left in (("another game", chose(port, over="b" * 32)), ("another, old", chose(port, age=3, over="b" * 32)),
+                           ("from the future", chose(port, age=-60)), ("cut short", lambda: pick.write_text("a\n"))):
+            code, ended, choice, names = chord([GO], before=left)
+            assert (code, ended, choice) == (0, True, requests[sfc]) and not pick.exists(), (what, code, choice)
+        # Gone also when the program can't get as far as choosing.
+        code, ended, choice, names = chord([GO], before=lambda: (chose(port)(), (tmp / "pad").rename(tmp / "no-pad")))
+        assert (code, ended, choice) == (1, False, None) and not pick.exists(), (code, choice)
+        (tmp / "no-pad").rename(tmp / "pad")
+
+        # Reading ahead: only games, and it says nothing.
+        assert subprocess.run([client, "switch-warm", sfc]).returncode == 0
+        assert subprocess.run([client, "switch-warm", "/etc/passwd"]).returncode == 1
+        assert subprocess.run([client, "switch-warm", f"{roms}/../etc/passwd"]).returncode == 1
+
         # Tap, let go: the game before this one. Its name is plain capitals.
         code, ended, choice, names = chord([(SELECT, 0), GO])
         assert (code, ended, choice) == (0, True, requests[sfc]), (code, ended, choice)
@@ -268,14 +330,14 @@ with tempfile.TemporaryDirectory() as name:
                                   'mount -t tmpfs card "$1" && echo game >"$1/Later.sfc" && echo mounted && exec sleep 60',
                                   "sh", str(inserted)], stdout=subprocess.PIPE)
         try:
-            assert first.stdout.readline() == b"mounted\n" and not later.exists()
+            assert process_read(first, first.stdout.readline, "inserted mount marker") == b"mounted\n" and not later.exists()
             (tmp / "view").unlink()
             (tmp / "view").symlink_to(f"/proc/{first.pid}/ns/mnt")
             assert chord([GO], text=f"{sfc}\n{later}\n{gb}\n")[2] == f"1\nsnes9x\nLATER\n{later}\n"
             assert chord([GO], text=f"{gb}\n{sfc}\n{later}\n")[2] == requests[sfc]
         finally:
             first.kill()
-            first.wait()
+            process_wait(first, "inserted mount holder exit")
             first.stdout.close()
             (tmp / "view").unlink()
             (tmp / "view").symlink_to("/proc/self/ns/mnt")
@@ -323,6 +385,7 @@ with tempfile.TemporaryDirectory() as name:
         wanted.write_text(me)  # cut short
         subprocess.run([client, "confirm", me, "1"], check=True, stdout=subprocess.DEVNULL)
         assert not following.exists() and not wanted.exists()
+        assert not (run / "mask-refused").exists(), "every stick movement would wake it"
     finally:
         if group.exists():
             subprocess.run(["sh", "-c", f'kill -9 $(cat "{group}/cgroup.procs"); sleep .1; rmdir "{group}"'], check=False)

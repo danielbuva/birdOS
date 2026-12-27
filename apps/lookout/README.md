@@ -46,7 +46,7 @@ the sound of a new card; the other menu sounds come from [`tools/look/sounds.py`
 
 ## Not there yet
 
-Game clips, pictures behind or in rows, the colours of the in-game menu, accented letters in Spanish
+Game clips, pictures behind or in rows, the colors of the in-game menu, accented letters in Spanish
 and Portuguese (those words use the plain menu's letters). No clock: nothing would redraw it at rest.
 
 ## Legal

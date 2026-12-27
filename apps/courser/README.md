@@ -8,6 +8,13 @@ Open Font License).
 
 State: in the source, **on no unit**. Host runs and the emulated handheld only. Not meant for build 20.
 
+## Home
+
+Each console is a line of the map ([Home style](../../docs/MENU.md#home-style)), in
+its own color and stripe with a letter on a pointed badge, and A rides it to its games. Play,
+Settings and the other roots are lines too, on the pages after the consoles. Settings > Appearance >
+Home changes it: Games gives a station for each game, Everything the nine roots.
+
 ## Buttons
 
 | On the map (Home) | |
@@ -28,7 +35,7 @@ plain menu.
 
 ## Telling the lines apart
 
-Colour is never the only sign. Each line has a number (Favorites is F, Collections is C), a badge
+Color is never the only sign. Each line has a number (Favorites is F, Collections is C), a badge
 shape (odd numbers round, even square, letters pointed) and its own stripe inside the track: solid,
 a light core, dashes, dots, two rails, ties, a dark core, blocks, hollow, beads or slants. The line
 shown on the map is also wider and on top, and its station's sign is black. A stop's shape says what
@@ -65,9 +72,9 @@ and its wallpaper: about 11 ms sooner to load (estimate, 4.2 ms per 100 KB).
 
 **Owed on a handheld:** time to a usable menu and to ready games in both builds (the joint trial,
 [`tools/look/trial.py`](../../tools/look/trial.py), also has a variant without any glide), tearing
-during a glide, the sounds, and the colours and small letters on the real screen.
+during a glide, the sounds, and the colors and small letters on the real screen.
 
-**Not there:** game clips and the in-game menu's colours (a `look` file). Russian, Japanese, Korean
+**Not there:** game clips and the in-game menu's colors (a `look` file). Russian, Japanese, Korean
 and Chinese use the plain menu's letters. Those need the card, so they were not filmed here.
 
 ## Files

@@ -4,7 +4,7 @@
 
 #include "../xmbird/zones.generated.h"
 
-static u16 jot_memory[MENU_NODE_COUNT]; /* the row last lit under a root */
+static u16 jot_memory[MENU_NODES_ALL]; /* the row last lit under a root */
 
 static struct {
     char zone[64];
@@ -15,7 +15,7 @@ static struct {
  * only its own letters know. */
 static int jot_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -46,11 +46,17 @@ static const char *jot_case(const char *label, char *out, u32 size, int sentence
     u32 length = 0U;
     int first = 1;
     if (jot_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)

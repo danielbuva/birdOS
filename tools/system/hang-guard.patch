@@ -1,0 +1,577 @@
+A core that hangs while a game runs restarts the handheld (birdOS, docs/HANG_GUARD.md).
+
+Linux's detectors for a core that stands still, off until a game asks for them. Their timer also feeds the chip's
+watchdog, which is there for when no core is left. A game that still shows pictures is never ended, and what is
+only in memory is written to the card first. kernel/bird-hang.c says the rest.
+
+Taken out of kernel/watchdog.c: its files in /sys/kernel and /proc/sys, which nobody here uses and every start would
+make, and the question to the hung core for its stack, which waits ten seconds for a core that can't answer.
+
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -21,6 +21,7 @@
+ #include <linux/platform_device.h>
+ #include <linux/types.h>
+ #include <linux/watchdog.h>
++#include <linux/bird_hang.h>
+ 
+ #define WDT_MAX_TIMEOUT         16
+ #define WDT_MIN_TIMEOUT         1
+@@ -208,6 +209,32 @@
+ 	.restart	= sunxi_wdt_restart,
+ };
+ 
++/* A second user inside the kernel, for as long as a game runs (kernel/bird-hang.c). */
++static struct sunxi_wdt_dev *bird_dog;
++static bool bird_dog_on;
++
++void bird_dog_set(bool on)
++{
++	struct sunxi_wdt_dev *dog = READ_ONCE(bird_dog);
++
++	/* Not while a program holds /dev/watchdog, nor in a new build's one try. */
++	if (!dog || on == bird_dog_on ||
++	    watchdog_active(&dog->wdt_dev) || watchdog_hw_running(&dog->wdt_dev))
++		return;
++	if (on)
++		sunxi_wdt_start(&dog->wdt_dev);
++	WRITE_ONCE(bird_dog_on, on);
++	bird_dog_feed();
++	if (!on)
++		sunxi_wdt_stop(&dog->wdt_dev);
++}
++
++void bird_dog_feed(void)
++{
++	if (READ_ONCE(bird_dog_on))
++		sunxi_wdt_ping(&bird_dog->wdt_dev);
++}
++
+ static const struct sunxi_wdt_reg sun4i_wdt_reg = {
+ 	.wdt_ctrl = 0x00,
+ 	.wdt_cfg = 0x04,
+@@ -294,6 +321,7 @@
+ 	if (unlikely(err))
+ 		return err;
+ 
++	WRITE_ONCE(bird_dog, sunxi_wdt);
+ 	dev_info(dev, "Watchdog enabled (timeout=%d sec, nowayout=%d)",
+ 		 sunxi_wdt->wdt_dev.timeout, nowayout);
+ 
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -6,6 +6,7 @@
+  * Maxime Ripard <maxime.ripard@free-electrons.com>
+  */
+ 
++#include <linux/bird_hang.h>
+ #include <linux/clk-provider.h>
+ #include <linux/ioport.h>
+ #include <linux/of_address.h>
+@@ -110,6 +111,8 @@
+ 	struct drm_crtc_state *old_state = drm_atomic_get_old_crtc_state(state,
+ 									 crtc);
+ 
++	bird_hang_picture();
++
+ 	/*
+ 	 * birdOS: a retime from atomic_check. The interrupt handler writes
+ 	 * the totals at the next vertical blank, before it reports the flip,
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -102,7 +102,7 @@
+ obj-$(CONFIG_FAIL_FUNCTION) += fail_function.o
+ obj-$(CONFIG_KGDB) += debug/
+ obj-$(CONFIG_DETECT_HUNG_TASK) += hung_task.o
+-obj-$(CONFIG_LOCKUP_DETECTOR) += watchdog.o
++obj-$(CONFIG_LOCKUP_DETECTOR) += watchdog.o bird-hang.o
+ obj-$(CONFIG_HARDLOCKUP_DETECTOR_BUDDY) += watchdog_buddy.o
+ obj-$(CONFIG_HARDLOCKUP_DETECTOR_PERF) += watchdog_perf.o
+ obj-$(CONFIG_SECCOMP) += seccomp.o
+--- a/kernel/watchdog.c
++++ b/kernel/watchdog.c
+@@ -31,6 +31,8 @@
+ #include <linux/sched/debug.h>
+ #include <linux/sched/isolation.h>
+ 
++#include <linux/bird_hang.h>
++
+ #include <asm/irq_regs.h>
+ 
+ static DEFINE_MUTEX(watchdog_mutex);
+@@ -44,7 +46,7 @@
+ #define NUM_SAMPLE_PERIODS	5
+ 
+ unsigned long __read_mostly watchdog_enabled;
+-int __read_mostly watchdog_user_enabled = 1;
++int __read_mostly watchdog_user_enabled;	/* bird-hang.c */
+ static int __read_mostly watchdog_hardlockup_user_enabled = WATCHDOG_HARDLOCKUP_DEFAULT;
+ static int __read_mostly watchdog_softlockup_user_enabled = 1;
+ int __read_mostly watchdog_thresh = 10;
+@@ -77,22 +79,6 @@
+ 
+ static unsigned int hardlockup_count;
+ 
+-static ssize_t hardlockup_count_show(struct kobject *kobj, struct kobj_attribute *attr,
+-				     char *page)
+-{
+-	return sysfs_emit(page, "%u\n", hardlockup_count);
+-}
+-
+-static struct kobj_attribute hardlockup_count_attr = __ATTR_RO(hardlockup_count);
+-
+-static __init int kernel_hardlockup_sysfs_init(void)
+-{
+-	sysfs_add_file_to_group(kernel_kobj, &hardlockup_count_attr.attr, NULL);
+-	return 0;
+-}
+-
+-late_initcall(kernel_hardlockup_sysfs_init);
+-
+ #endif // CONFIG_SYSFS
+ 
+ /*
+@@ -252,7 +238,7 @@
+ 			printk_cpu_sync_put_irqrestore(flags);
+ 		} else {
+ 			printk_cpu_sync_put_irqrestore(flags);
+-			trigger_single_cpu_backtrace(cpu);
++			/* It takes no interrupts, and asking for its stack waits 10 s. */
+ 		}
+ 
+ 		if (hardlockup_all_cpu_backtrace) {
+@@ -262,6 +248,7 @@
+ 		}
+ 
+ 		sys_info(hardlockup_si_mask & ~SYS_INFO_ALL_BT);
++		bird_hang_found(cpu, "takes no interrupts");
+ 		if (hardlockup_panic)
+ 			nmi_panic(regs, "Hard LOCKUP");
+ 
+@@ -372,22 +359,6 @@
+ 
+ static unsigned int softlockup_count;
+ 
+-static ssize_t softlockup_count_show(struct kobject *kobj, struct kobj_attribute *attr,
+-				     char *page)
+-{
+-	return sysfs_emit(page, "%u\n", softlockup_count);
+-}
+-
+-static struct kobj_attribute softlockup_count_attr = __ATTR_RO(softlockup_count);
+-
+-static __init int kernel_softlockup_sysfs_init(void)
+-{
+-	sysfs_add_file_to_group(kernel_kobj, &softlockup_count_attr.attr, NULL);
+-	return 0;
+-}
+-
+-late_initcall(kernel_softlockup_sysfs_init);
+-
+ #endif // CONFIG_SYSFS
+ 
+ /* Timestamp taken after the last successful reschedule. */
+@@ -763,6 +734,7 @@
+ static int softlockup_fn(void *data)
+ {
+ 	update_touch_ts();
++	bird_hang_alive(smp_processor_id());
+ 	stop_counting_irqs();
+ 	complete(this_cpu_ptr(&softlockup_completion));
+ 
+@@ -790,6 +762,7 @@
+ 	softlockup_all_cpu_backtrace = (softlockup_si_mask & SYS_INFO_ALL_BT) ?
+ 					1 : sysctl_softlockup_all_cpu_backtrace;
+ 
++	bird_hang_tick();
+ 	watchdog_hardlockup_kick();
+ 
+ 	/* kick the softlockup detector */
+@@ -879,6 +852,7 @@
+ 
+ 		add_taint(TAINT_SOFTLOCKUP, LOCKDEP_STILL_OK);
+ 		sys_info(softlockup_si_mask & ~SYS_INFO_ALL_BT);
++		bird_hang_found(smp_processor_id(), "stays in the kernel");
+ 		thresh_count = duration / get_softlockup_thresh();
+ 
+ 		if (softlockup_panic && thresh_count >= softlockup_panic)
+@@ -1354,7 +1328,9 @@
+ 	/* Make sure no work is pending. */
+ 	flush_work(&detector_work);
+ 
+-	watchdog_sysctl_init();
++	/* Nobody uses its eleven files, and each start would make them. */
++	if (0)
++		watchdog_sysctl_init();
+ 
+ 	return 0;
+ 
+--- /dev/null
++++ b/kernel/bird-hang.c
+@@ -0,0 +1,346 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * A core that hangs while a game runs restarts the handheld (birdOS,
++ * docs/HANG_GUARD.md).
++ *
++ * Linux's own detectors (watchdog.c, watchdog_buddy.c) find it: a timer on
++ * each core every 4 s. The same timer feeds the chip's watchdog, which is
++ * there for when no core is left to notice anything.
++ *
++ * /sys/kernel/bird_hang/game    1 while a game runs
++ * /sys/kernel/bird_hang/asleep  1 while the handheld sleeps
++ *
++ * Off until a game says otherwise. Off counts at once; the rest is only asked
++ * for, so nobody waits for it.
++ *
++ * A game that still shows pictures goes on, whatever hangs beside it. Before a
++ * restart the memory's changed files are written, or tried for ten seconds.
++ */
++#define pr_fmt(fmt) "bird-hang: " fmt
++
++#include <linux/bird_hang.h>
++#include <linux/cpumask.h>
++#include <linux/interrupt.h>
++#include <linux/irqnr.h>
++#include <linux/kobject.h>
++#include <linux/kstrtox.h>
++#include <linux/kthread.h>
++#include <linux/nmi.h>
++#include <linux/panic.h>
++#include <linux/rcupdate.h>
++#include <linux/reboot.h>
++#include <linux/sched.h>
++#include <linux/spinlock.h>
++#include <linux/suspend.h>
++#include <linux/syscalls.h>
++#include <linux/sysfs.h>
++#include <linux/timekeeping.h>
++#include <linux/vmstat.h>
++#include <linux/workqueue.h>
++
++/* Writing to the card what is only in memory gets this long, if a core is left for it. */
++#define GRACE_NS	(10 * NSEC_PER_SEC)
++/* The files and notifiers come after the start, which doesn't pay for them. */
++#define LATE		(5 * HZ)
++
++/* More pictures than this in 4 s are a game's, not a clock's or a number's over it. */
++#define GAME_SHOWS	12
++
++static DEFINE_SPINLOCK(lock);
++static bool game, asleep, suspended, ending;
++static bool on;			/* A hang restarts, and the chip's watchdog runs. */
++
++static atomic_t hung = ATOMIC_INIT(-1);
++static u64 since;		/* The game neither goes on nor shows anything. */
++static bool told;
++
++/* What a game wrote and nobody has asked the card for yet: many save without an fsync. */
++static bool asked, saving;
++static void save(struct work_struct *work)
++{
++	cpumask_t others = *cpu_online_mask;
++	int cpu = atomic_read(&hung);
++	unsigned int irq;
++
++	/* The first core serves the card, and all other devices: another one takes over. */
++	if (cpu >= 0) {
++		cpumask_clear_cpu(cpu, &others);
++		for_each_irq_nr(irq)
++			if (irq_can_set_affinity(irq))
++				irq_set_affinity(irq, &others);
++	}
++	ksys_sync();
++	WRITE_ONCE(saving, false);
++	pr_emerg("the card has everything\n");
++}
++static DECLARE_WORK(save_work, save);
++
++static unsigned int pictures, pictures_then, pictures_lately;
++static u64 looked;
++static DEFINE_RAW_SPINLOCK(look);
++
++static bool wanted(void)
++{
++	return READ_ONCE(game) && !READ_ONCE(asleep) && !READ_ONCE(suspended) && !READ_ONCE(ending);
++}
++
++static void start_over(void)
++{
++	WRITE_ONCE(since, 0);
++	WRITE_ONCE(asked, false);
++}
++
++static void set(bool want)
++{
++	guard(spinlock_irqsave)(&lock);
++	want = want && wanted();
++	if (want == on)
++		return;
++	if (want) {
++		atomic_set(&hung, -1);
++		told = false;
++		start_over();
++	}
++	WRITE_ONCE(on, want);
++	bird_dog_set(want);
++}
++
++/* Starting and stopping the detectors asks each core, and waits for one that hangs. */
++static void apply(struct work_struct *work)
++{
++	int want = wanted();
++
++	if (want != watchdog_user_enabled) {
++		watchdog_user_enabled = want;
++		lockup_detector_reconfigure();
++	}
++	set(true);
++}
++static DECLARE_WORK(work, apply);
++
++static void ask(bool *what, bool value)
++{
++	WRITE_ONCE(*what, value);
++	if (!wanted())
++		set(false);
++	queue_work(system_dfl_wq, &work);
++}
++
++/* The display takes a picture (sun4i_crtc.c). */
++void bird_hang_picture(void)
++{
++	WRITE_ONCE(pictures, READ_ONCE(pictures) + 1);
++}
++
++static void count_pictures(void)
++{
++	u64 now = ktime_get_mono_fast_ns();
++
++	if (now - READ_ONCE(looked) < 4 * NSEC_PER_SEC || !raw_spin_trylock(&look))
++		return;
++	WRITE_ONCE(pictures_lately, READ_ONCE(pictures) - pictures_then);
++	pictures_then = READ_ONCE(pictures);
++	WRITE_ONCE(looked, now);
++	raw_spin_unlock(&look);
++}
++
++/* With what each core hasn't added up yet: a save is a few pages, and the core that hangs may hold them. */
++static bool card_writes(void)
++{
++	/* Not global_node_page_state(): it makes 0 of a sum that is below without the cores' own. */
++	long pages = atomic_long_read(&vm_node_stat[NR_FILE_DIRTY]) + atomic_long_read(&vm_node_stat[NR_WRITEBACK]);
++	struct pglist_data *node;
++	int cpu;
++
++	for_each_online_pgdat(node)
++		for_each_online_cpu(cpu) {
++			struct per_cpu_nodestat *own = per_cpu_ptr(node->per_cpu_nodestats, cpu);
++
++			pages += READ_ONCE(own->vm_node_stat_diff[NR_FILE_DIRTY]);
++			pages += READ_ONCE(own->vm_node_stat_diff[NR_WRITEBACK]);
++		}
++	return pages > 0;
++}
++
++/* From each core's timer, interrupts off. */
++void bird_hang_tick(void)
++{
++	int cpu = atomic_read(&hung);
++	u64 now;
++
++	bird_dog_feed();
++	count_pictures();
++	if (likely(cpu < 0) || !READ_ONCE(on))
++		return;
++	if (READ_ONCE(pictures_lately) > GAME_SHOWS) {
++		if (!xchg(&told, true))
++			pr_emerg("the game goes on, no restart\n");
++		start_over();
++		return;
++	}
++	now = ktime_get_mono_fast_ns();
++	if (!READ_ONCE(since))
++		WRITE_ONCE(since, now);
++	/* From another core: what a hung one asks for may wait on itself. */
++	if (cpu != smp_processor_id() && !READ_ONCE(asked)) {
++		WRITE_ONCE(saving, true);
++		if (!xchg(&asked, true))
++			queue_work(system_dfl_wq, &save_work);
++	}
++	if ((!READ_ONCE(asked) || READ_ONCE(saving) || card_writes()) && now - READ_ONCE(since) < GRACE_NS)
++		return;
++	/* Nobody reads the five seconds that a panic otherwise waits. */
++	panic_timeout = 1;
++	panic("bird-hang: core %d hung in a game", cpu);
++}
++
++/* A detector found one: say what is known, then as soon as the card is done. */
++void bird_hang_found(int cpu, const char *how)
++{
++	struct task_struct *t;
++
++	if (atomic_read(&hung) >= 0)
++		return;
++	if (atomic_cmpxchg(&hung, -1, cpu) != -1)
++		return;
++	rcu_read_lock();
++	t = cpu_curr_snapshot(cpu);
++	pr_emerg("core %d %s, running %s (%d), card %s\n", cpu, how, t->comm,
++		 task_pid_nr(t), card_writes() ? "writes" : "at rest");
++	rcu_read_unlock();
++	bird_hang_tick();
++}
++
++/* The core runs what it is asked to again: it was only slow. */
++void bird_hang_alive(int cpu)
++{
++	if (unlikely(atomic_read(&hung) == cpu) && atomic_cmpxchg(&hung, cpu, -1) == cpu) {
++		start_over();
++		pr_emerg("core %d came back\n", cpu);
++	}
++}
++
++#define SWITCH(name)								\
++static ssize_t name##_show(struct kobject *k, struct kobj_attribute *a, char *page)	\
++{										\
++	return sysfs_emit(page, "%d\n", READ_ONCE(name));			\
++}										\
++static ssize_t name##_store(struct kobject *k, struct kobj_attribute *a,	\
++			    const char *text, size_t n)				\
++{										\
++	bool value;								\
++										\
++	if (kstrtobool(text, &value))						\
++		return -EINVAL;							\
++	ask(&name, value);							\
++	return n;								\
++}										\
++static struct kobj_attribute name##_attr = __ATTR_RW_MODE(name, 0600)
++SWITCH(game);
++SWITCH(asleep);
++
++#ifdef BIRD_HANG_TEST
++/*
++ * Only in a kernel for a trial. test: "irqs CORES SECONDS" holds those cores (a
++ * mask) with interrupts off, "kernel CORES SECONDS" without letting others run.
++ * "shows A_SECOND SECONDS" acts as a game that shows so many pictures.
++ */
++static char test_how;
++static unsigned int test_seconds;
++
++static int test_hold(void *unused)
++{
++	u64 until = ktime_get_mono_fast_ns() + test_seconds * NSEC_PER_SEC;
++	unsigned long flags = 0;
++
++	if (test_how == 'i')
++		local_irq_save(flags);
++	else
++		preempt_disable();
++	while (ktime_get_mono_fast_ns() < until)
++		cpu_relax();
++	if (test_how == 'i')
++		local_irq_restore(flags);
++	else
++		preempt_enable();
++	return 0;
++}
++
++static unsigned int test_rate, test_pictures;
++static void test_show(struct timer_list *timer)
++{
++	bird_hang_picture();
++	if (--test_pictures)
++		mod_timer(timer, jiffies + HZ / test_rate);
++}
++/* On a core that isn't held. */
++static struct timer_list test_timer = __TIMER_INITIALIZER(test_show, TIMER_PINNED);
++
++static ssize_t test_store(struct kobject *k, struct kobj_attribute *a, const char *text, size_t n)
++{
++	char how[8];
++	unsigned int mask, cpu;
++
++	if (sscanf(text, "%7s %x %u", how, &mask, &test_seconds) != 3)
++		return -EINVAL;
++	if (how[0] == 's' && mask) {
++		test_rate = mask;
++		test_pictures = mask * test_seconds;
++		timer_delete_sync(&test_timer);
++		test_timer.expires = jiffies + 1;
++		add_timer_on(&test_timer, 0);
++		return n;
++	}
++	test_how = how[0];
++	for_each_online_cpu(cpu)
++		if (mask & BIT(cpu)) {
++			struct task_struct *t = kthread_create(test_hold, NULL, "hang-test/%u", cpu);
++
++			if (IS_ERR(t))
++				return PTR_ERR(t);
++			kthread_bind(t, cpu);
++			wake_up_process(t);
++		}
++	return n;
++}
++static struct kobj_attribute test_attr = __ATTR(test, 0200, NULL, test_store);
++#define TEST_FILE &test_attr.attr,
++#else
++#define TEST_FILE
++#endif
++
++static struct attribute *files[] = { &game_attr.attr, &asleep_attr.attr, TEST_FILE NULL };
++static const struct attribute_group group = { .name = "bird_hang", .attrs = files };
++
++/* The cores' timers stand still in a deep sleep, the chip's watchdog doesn't. */
++static int sleeping(struct notifier_block *nb, unsigned long event, void *data)
++{
++	if (event == PM_SUSPEND_PREPARE || event == PM_POST_SUSPEND)
++		ask(&suspended, event == PM_SUSPEND_PREPARE);
++	return NOTIFY_DONE;
++}
++static struct notifier_block sleep_note = { .notifier_call = sleeping };
++
++/* Switching off and restarting take the time they need. */
++static int going(struct notifier_block *nb, unsigned long event, void *data)
++{
++	ask(&ending, true);
++	return NOTIFY_DONE;
++}
++static struct notifier_block reboot_note = { .notifier_call = going };
++
++static void late(struct work_struct *unused)
++{
++	register_pm_notifier(&sleep_note);
++	register_reboot_notifier(&reboot_note);
++	if (sysfs_create_group(kernel_kobj, &group))
++		pr_err("no switch\n");
++}
++static DECLARE_DELAYED_WORK(late_work, late);
++
++static int __init bird_hang_init(void)
++{
++	queue_delayed_work(system_dfl_wq, &late_work, LATE);
++	return 0;
++}
++late_initcall(bird_hang_init);
+--- /dev/null
++++ b/include/linux/bird_hang.h
+@@ -0,0 +1,17 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* kernel/bird-hang.c */
++#ifndef _LINUX_BIRD_HANG_H
++#define _LINUX_BIRD_HANG_H
++
++#include <linux/types.h>
++
++void bird_hang_tick(void);
++void bird_hang_found(int cpu, const char *how);
++void bird_hang_alive(int cpu);
++void bird_hang_picture(void);
++
++/* drivers/watchdog/sunxi_wdt.c */
++void bird_dog_set(bool on);
++void bird_dog_feed(void);
++
++#endif

@@ -33,7 +33,7 @@ spec.loader.exec_module(bootlogo)
 
 WIDTH, HEIGHT = t.SCREEN
 BIRDOS = ROOT/"firmware/assets/bird-launcher-backdrop.png"
-STATIC_SHA256 = "20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a"
+STATIC_SHA256 = "017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d"
 
 
 def backdrop():
@@ -272,17 +272,17 @@ class StartPicture(themed.Themes):
         before = u.inventory(self.flash)
         self.staged()
         status, shown = self.pick(True, False)
-        self.assertEqual(status, h.RESTART, shown)
-        self.assertTrue(shown[0].startswith("START WITH YOUR PHOTO?"), shown)
+        self.assertEqual(status, t.SWITCH, shown)
+        self.assertTrue(shown[0].startswith("USE YOUR PHOTO BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number())
         self.assertEqual(t.number_of(kept.read_bytes()), self.number())
-        content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        content = t.start_archive(self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz")
+        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
         self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # The photo again (for its colours), the flat colour, black, then ours,
         # which takes every trace away.
         status, shown = self.pick(False, False, False, True)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertIsNone(self.started())
         self.assertEqual(u.inventory(self.flash), before)
         self.assertEqual(t.pictures(self.data), [])
@@ -295,12 +295,12 @@ class StartPicture(themed.Themes):
         self.assertEqual(len(t.kept(self.data, plain_number).read_bytes()), t.BASE_BYTES)
         # The same photo is offered again, for its colours.
         status, shown = self.pick(True, True)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertNotEqual(self.number(), plain_number)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept[t.BASE_BYTES:], t.trailer(t.menu_colors(PHOTO)))
-        content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        content = t.start_archive(self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz")
+        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
         self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # Asked for again, nothing changes.
         status, shown = self.pick(True, True)
@@ -318,14 +318,14 @@ class StartPicture(themed.Themes):
 
     def test_the_flat_colour_is_taken_and_not_offered_again(self):
         status, shown = self.pick(True)
-        self.assertEqual(status, h.RESTART, shown)
-        self.assertTrue(shown[0].startswith("START WITH DARK BLUE?"), shown)
+        self.assertEqual(status, t.SWITCH, shown)
+        self.assertTrue(shown[0].startswith("USE DARK BLUE BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept, t.wallpaper(bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False))
         # Black and ours are left, and no question about colours.
         status, shown = self.pick(False, False)
         self.assertEqual((status, shown[-1]), (0, "NOTHING CHANGED"), shown)
-        self.assertIn("START WITH BLACK?", shown[0])
+        self.assertIn("USE BLACK BEHIND THE MENU?", shown[0])
         self.assertIn("BUILT-IN PICTURE", shown[1])
 
     def test_without_a_photo_two_flat_ones_are_offered_and_b_changes_nothing(self):
@@ -343,7 +343,7 @@ class StartPicture(themed.Themes):
         self.use()
         self.staged()
         status, shown = self.pick(True, False)
-        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(status, t.SWITCH, shown)
         self.assertIn("THE CHOSEN MENU THEME IS LEFT", shown[0])
         self.number()
         self.use()
@@ -369,7 +369,7 @@ class StartPicture(themed.Themes):
         self.assertEqual(self.started("v2"), (t.PICTURE, number))
 
     def test_power_cuts_with_a_picture(self):
-        base, _ = t.fitted((self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes(), PHOTO)
+        base, _ = t.fitted(t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE), PHOTO)
         number = t.keep_picture(self.data, base, self.root/"run")
         self.cuts(lambda: self.use(t.PICTURE), [None, (t.PICTURE, number)])
 
@@ -390,6 +390,7 @@ class Supervisor(unittest.TestCase):
             os.chmod(folder/"mount", 0o755)
             env = dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", BIRD_START_MENUS=str(folder/"menus"),
                        START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state",
+                       BIRD_WALL_OURS=str(folder/"wall-ours"),  # not the one of the computer that runs this
                        RELEASE_ID="v2")
             subprocess.run(["bash", "-euc", lines + "show_start_picture\nwait\n"], env=env, check=True)
             return (folder/"mounted").read_text() if (folder/"mounted").exists() else None

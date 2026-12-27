@@ -70,7 +70,7 @@ static const struct roost_font roost_small = {roost_small_glyphs, roost_small_bi
 /* A text in another language than English is in the menu's own codes. */
 static int roost_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -92,6 +92,7 @@ static const struct roost_glyph *roost_next(const struct roost_font *font, const
 static int roost_width(const struct roost_font *font, const char *text) {
     int width = 0;
     if (roost_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += roost_next(font, &text)->advance;
     return width;
 }
@@ -123,6 +124,7 @@ static int roost_text(const struct roost_font *font, int x, int y, const char *t
         fb = display;
         return x + roost_width(font, text);
     }
+    text = look_said(text);
     cut = roost_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -142,6 +144,16 @@ static const char *roost_case(const char *label, char *out, u32 size) {
     u32 length = 0U;
     int first = 1;
     if (roost_coded(label)) return label;
+    if (look_marked(label)) {
+        for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+            char c = label[at];
+            if (look_accented(c, first, out + length)) length += 2U;
+            else out[length++] = !first && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+            first = c == ' ' || c == '-' || c == '/';
+        }
+        out[length] = 0;
+        return out;
+    }
     for (const char *at = label; *at; at++)
         if (*at >= 'a' && *at <= 'z') return label;
     for (; label[length] && length + 1U < size; length++) out[length] = label[length];
@@ -171,19 +183,18 @@ static u32 roost_key_shape(const char *key) {
         {"menu-listen", FLOCK_SHAPE_LISTEN}, {"menu-read", FLOCK_SHAPE_READ},
         {"menu-watch", FLOCK_SHAPE_WATCH}, {"menu-create", FLOCK_SHAPE_CREATE},
         {"menu-tools", FLOCK_SHAPE_TOOLS}, {"menu-recent", FLOCK_SHAPE_CLOCK},
-        {"menu-manage-content-saves", FLOCK_SHAPE_CARD}, {"menu-manage-content", FLOCK_SHAPE_FOLDER},
-        {"menu-manage-storage", FLOCK_SHAPE_CARD}, {"menu-manage-software-updates", FLOCK_SHAPE_DOWNLOAD},
-        {"menu-manage-software", FLOCK_SHAPE_APP}, {"menu-manage-appearance-tiles", FLOCK_SHAPE_APP},
+        {"menu-manage-games-saves", FLOCK_SHAPE_CARD}, {"menu-manage-games", FLOCK_SHAPE_FOLDER},
+        {"menu-manage-system-storage", FLOCK_SHAPE_CARD}, {"menu-manage-system-updates", FLOCK_SHAPE_DOWNLOAD},
+        {"menu-manage-applications", FLOCK_SHAPE_APP}, {"menu-manage-appearance-tiles", FLOCK_SHAPE_APP},
         {"menu-manage-appearance", FLOCK_SHAPE_PALETTE},
-        {"menu-manage-hardware-display", FLOCK_SHAPE_SCREEN},
-        {"menu-manage-hardware-battery", FLOCK_SHAPE_BATTERY},
-        {"menu-manage-hardware-sleep", FLOCK_SHAPE_MOON},
+        {"menu-manage-screen", FLOCK_SHAPE_SCREEN},
+        {"menu-manage-battery", FLOCK_SHAPE_BATTERY},
         {"menu-manage-network-wifi", FLOCK_SHAPE_WIFI},
         {"menu-manage-network-bluetooth", FLOCK_SHAPE_BLUETOOTH},
         {"menu-manage-network", FLOCK_SHAPE_GLOBE}, {"menu-manage-players", FLOCK_SHAPE_USERS},
         {"menu-manage-system-language", FLOCK_SHAPE_GLOBE},
-        {"menu-manage-system-lock", FLOCK_SHAPE_LOCK}, {"menu-manage-system-code", FLOCK_SHAPE_LOCK},
-        {"menu-manage-system-information", FLOCK_SHAPE_INFO}, {"menu-manage", FLOCK_SHAPE_SLIDERS},
+        {"menu-manage-system-menulock-mode", FLOCK_SHAPE_LOCK}, {"menu-manage-system-menulock-code", FLOCK_SHAPE_LOCK},
+        {"menu-manage-system-about", FLOCK_SHAPE_INFO}, {"menu-manage", FLOCK_SHAPE_SLIDERS},
         {"menu-quit-sleep", FLOCK_SHAPE_MOON}, {"menu-quit-restart", FLOCK_SHAPE_RESTART},
         {"menu-quit", FLOCK_SHAPE_POWER}, {"menu-favorites", FLOCK_SHAPE_STAR},
         {"menu-collections", FLOCK_SHAPE_STACK},
@@ -217,9 +228,15 @@ static u32 roost_item_shape(u32 item) {
 static const char *roost_sentence(const char *label, char *out, u32 size) {
     u32 length = 0U;
     if (roost_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, !length, out + length)) {
+            length += 2U;
+            continue;
+        }
         out[length] = length && c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        length++;
     }
     out[length] = 0;
     return out;
@@ -290,15 +307,22 @@ static void roost_trail(void) {
     }
 }
 
+BAR_PUT(roost_mark_put, roost_shade(x, y, 1, 1, colour, share))
+
 static void roost_status(void) {
     char text[8];
     u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    (void)roost_text(&roost_small, 694 - roost_width(&roost_small, text), 30, text,
-                     charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+    int x = 694;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        length = append_number(text, 0U, (u32)battery_percent);
+        text[length++] = '%';
+        text[length] = 0;
+        x -= roost_width(&roost_small, text);
+        (void)roost_text(&roost_small, x, 30, text,
+                         charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
+        x -= 8;
+    }
+    (void)draw_bar_smooth(roost_mark_put, x, 21, 0xffffffU, BAR_REGULAR);
 }
 
 /* The list, with the lit row marked. */
@@ -405,7 +429,7 @@ static void roost_choices(void) {
     char title[96];
     (void)roost_text(&roost_big, 34, 90, roost_item_name(choices.item, title, sizeof(title)),
                      0xffffffU, 256U, 330);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = roost_case(row ? choices_power_text() : choices_core_text(), words,
                                        sizeof(words));
@@ -430,6 +454,7 @@ static void roost_choices(void) {
     }
 }
 
+static void roost_dot(int x, int y, int w, int h, u32 tone) { roost_shade(x, y, w, h, tone, 256U); }
 static int roost_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = roost_case(word, title, sizeof(title));
@@ -438,7 +463,8 @@ static int roost_hint(int x, const char *button, const char *word) {
     (void)roost_text(&roost_small, x, 467, name, 0xffffffU, 180U, width + 4);
     width = roost_width(&roost_small, button);
     x -= width + 6;
-    (void)roost_text(&roost_small, x, 467, button, 0xffc890U, 256U, width + 4);
+    (void)roost_text(&roost_small, x, 467, bird_key_mark(button), 0xffc890U, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 467, 14, 0xffc890U, roost_dot);
     return x - 18;
 }
 

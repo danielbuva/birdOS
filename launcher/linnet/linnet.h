@@ -38,7 +38,7 @@ static u32 ln_blank_wash = ~0U;
 static u64 ln_turn_started, ln_next_ms;
 static int ln_turning, ln_turn_back, ln_shown;
 static u32 ln_shown_root = ITEM_NONE;
-static u16 ln_memory[MENU_NODE_COUNT];  /* the row last lit under a root */
+static u16 ln_memory[MENU_NODES_ALL];  /* the row last lit under a root */
 
 /* Further down in the launcher. */
 static void move_selection(int direction, u32 steps);
@@ -238,7 +238,7 @@ static const struct ln_font ln_note = {ln_note_glyphs, ln_note_bits, 5, 2};
  * only its own letters know. */
 static int ln_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -269,6 +269,7 @@ static const struct ln_glyph *ln_next(const struct ln_font *font, const char **t
 static int ln_width(const struct ln_font *font, const char *text) {
     int width = 0;
     if (ln_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ln_next(font, &text)->advance;
     return width;
 }
@@ -283,6 +284,7 @@ static int ln_text(const struct ln_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + ln_width(font, text);
     }
+    text = look_said(text);
     cut = ln_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -321,11 +323,17 @@ static const char *ln_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (ln_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -694,6 +702,7 @@ static void ln_rows(const struct ln_root *r) {
     }
 }
 
+static void ln_dot(int x, int y, int w, int h, u32 tone) { ln_fill(x, y, w, h, tone, 256U); }
 static int ln_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = ln_case(word, title, sizeof(title), 1);
@@ -702,7 +711,8 @@ static int ln_hint(int x, const char *button, const char *word) {
     (void)ln_text(&ln_note, x, 458, name, LN_FADED, width + 4);
     width = ln_width(&ln_title, button);
     x -= width + 5;
-    (void)ln_text(&ln_title, x, 457, button, LN_INK, width + 4);
+    (void)ln_text(&ln_title, x, 457, bird_key_mark(button), LN_INK, width + 4);
+    bird_key_over(button, x + width / 2, 457, 14, LN_INK, ln_dot);
     return x - 13;
 }
 
@@ -730,15 +740,21 @@ static void ln_footer(u32 level) {
     }
 }
 
+BAR_PUT(linnet_mark_put, ln_fill(x, y, 1, 1, colour, share))
+
 static void ln_status(void) {
     char text[16];
     u32 n;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    n = append_number(text, 0U, (u32)battery_percent);
-    text[n++] = '%';
-    text[n] = 0;
-    (void)ln_text(&ln_note, 704 - ln_width(&ln_note, text), 54, text,
-                  charging_state == 1 ? 0x3f6a1eU : LN_FADED, 60);
+    int x = 704;
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
+        n = append_number(text, 0U, (u32)battery_percent);
+        text[n++] = '%';
+        text[n] = 0;
+        x -= ln_width(&ln_note, text);
+        (void)ln_text(&ln_note, x, 54, text, charging_state == 1 ? 0x3f6a1eU : LN_FADED, 60);
+        x -= 8;
+    }
+    (void)draw_bar_smooth(linnet_mark_put, x, 45, LN_FADED, BAR_REGULAR);
 }
 
 /* The letter the lit row begins with, on a scrap of tape beside the heading. */
@@ -764,7 +780,7 @@ static void ln_add(const struct ln_root *r) {
 
 static void ln_choices(const struct ln_root *r) {
     ln_header(r, "How it plays", 340);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ln_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

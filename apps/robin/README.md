@@ -12,7 +12,7 @@ State: in the source, **on no unit**, in no build. Host runs only. Not meant for
 | Summer | June to August | A long golden evening, fireflies |
 | Autumn | September to November | A low afternoon, orange leaves falling |
 
-**The winter holidays** (1 December to 6 January) hang warm lights on the tree and the cottage. They are lights and
+**The winter holidays** (December 1 to January 6) hang warm lights on the tree and the cottage. They are lights and
 nothing else, for anyone, and they follow the calendar: in the southern half they hang in the summer garden.
 
 ## The date, and the Seasons card

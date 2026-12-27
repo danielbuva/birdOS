@@ -71,3 +71,76 @@ pub fn card(name: str, m: Store, safe: bool) needs { std.test.Asserts } {
         },
     }
 }
+
+fn took(m: Store, s: Card, a: Act) -> Card {
+    match (verify.Model.step(m, s, a)) {
+        Option.Some { value } => value,
+        Option.None => { assert false
+            s },
+    }
+}
+
+fn offered(m: Store, s: Card, job: Job) -> bool {
+    let out: Vec<Write> = []
+    writes(m, s.runs, s.c, job, mut out)
+}
+
+fn done(m: Store, s: Card, job: Job) -> Card {
+    assert offered(m, s, job)
+    let t = took(m, s, Act.Begin { job })
+    while t.job != Job.None { t = took(m, t, Act.Goes) }
+    t
+}
+
+fn sound(m: Store, s: Card) -> bool {
+    let broken: Vec<verify.FailureId> = []
+    verify.Model.check(m, s, mut broken)
+    broken.len() == 0u64
+}
+
+fn start(m: Store) -> Card {
+    let out: Vec<Card> = []
+    verify.Model.init(m, mut out)
+    out[0u64]
+}
+
+/// The newer build's own part, added before Keep, over going back and coming forward again. A card
+/// that the walks below say no word about is covered by the search in card().
+pub fn there_and_back() needs { std.test.Asserts } {
+    let m: Store = .{}
+    let s = done(m, start(m), Job.Update { yes: false })
+    assert !whole(s.c, 1u8, 3u8)
+    s = done(m, s, Job.Add { p: 3u8 })
+    assert whole(s.c, 1u8, 3u8) && sound(m, s)
+    // What both builds have still waits for Keep.
+    assert !offered(m, s, Job.Delete { p: 1u8 }) && !offered(m, s, Job.Delete { p: 3u8 })
+    s = done(m, s, Job.GoBack)
+    assert s.runs == 0u8 && sound(m, s)
+    s = done(m, s, Job.Update { yes: true })
+    assert s.runs == 1u8 && whole(s.c, 1u8, 3u8) && sound(m, s)
+}
+
+/// Power goes at every write of such an add, with every choice of what reaches the card.
+pub fn cut_while_adding() needs { std.test.Asserts } {
+    let m: Store = .{}
+    let base = done(m, start(m), Job.Update { yes: false })
+    let writes_of: Vec<Write> = []
+    assert writes(m, base.runs, base.c, Job.Add { p: 3u8 }, mut writes_of)
+    let cuts = 0u64
+    for n in 0..writes_of.len() {
+        let t = took(m, base, Act.Begin { job: Job.Add { p: 3u8 } })
+        for _i in 0..n { t = took(m, t, Act.Goes) }
+        let f: Vec<u8> = []
+        unflushed(t, mut f)
+        for keep: u32 in 0u32..(1u32 << f.len().to_u32()) {
+            let after = took(m, t, Act.Cut { keep })
+            assert after.runs == 1u8 && sound(m, after)
+            // It can be done again, or it is there.
+            assert offered(m, after, Job.Add { p: 3u8 }) || whole(after.c, 1u8, 3u8)
+            let back = done(m, after, Job.GoBack)
+            assert sound(m, back)
+            cuts = cuts + 1u64
+        }
+    }
+    let _x = dbg("cut while adding with two builds: ${cuts} places")
+}

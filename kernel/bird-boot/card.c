@@ -5,7 +5,8 @@
  * there is nothing to set up again: the first command here is a read.
  *
  * The controller's own DMA fills RAM while the CPU unpacks. A failure is
- * never repeated here. boot.c restarts the unit instead.
+ * never repeated here. boot.c restarts the unit instead. Only after failed starts
+ * lock.c reads on, and card_open() then brings the controller and the card to rest.
  */
 #include "boot.h"
 
@@ -18,12 +19,14 @@
 #define RINT		(MMC + 0x38)
 #define RESPONSE	(MMC + 0x20)
 #define STATUS		(MMC + 0x3c)
+#define STATUS_BUSY	(1u << 9)
 #define DMAC		(MMC + 0x80)
 #define DLBA		(MMC + 0x84)
 #define IDST		(MMC + 0x88)
 #define IDIE		(MMC + 0x8c)
 #define FIFO		(MMC + 0x200)
 
+#define GCTRL_RESET		(1u << 0)
 #define GCTRL_FIFO_RESET	(1u << 1)
 #define GCTRL_DMA_RESET		(1u << 2)
 #define GCTRL_DMA		(1u << 5)
@@ -37,6 +40,8 @@
 /* start, response, its CRC, data, wait for the last one; 18 also stops by itself */
 #define READ_ONE		(0x80002340u | 17)
 #define READ_MANY		(0x80003340u | 18)
+#define STOP_NOW		(0x80004140u | 12)	/* in the middle of a read */
+#define NEW_CLOCK		0x80202000u		/* no command: the reset has to learn the clock again */
 
 /* What the card itself calls an error, as U-Boot's MMC_STATUS_MASK has it. */
 #define CARD_ERRORS		(~0x0206bf7fu)
@@ -52,6 +57,7 @@ struct descriptor { u32 config, bytes, to, next; };
 #define D_FIRST		(1u << 3)
 #define D_CHAIN		(1u << 4)
 #define D_END		(1u << 5)
+#define D_ERROR		(1u << 30)
 #define D_OWN		(1u << 31)
 /*
  * The controller can say it is done although the data never reached RAM. So the
@@ -67,8 +73,47 @@ static struct descriptor list[PIECES] NOINIT;
 #define BUDGET		(8000 * TICKS_MS)
 static u64 opened;
 
+/*
+ * A read failed. The card may still send it, and a PIO read finds the end of that one
+ * in front of its own. As the first stage does: stop the card, then reset the
+ * controller. Speed and width stay. What doesn't answer shows in the next read.
+ */
+static bool failed;
+
+static int broken(void)
+{
+	failed = true;
+	return BROKEN;
+}
+
+static void until(u64 address, u32 bits, bool set, u64 ms)
+{
+	u64 since = counter();
+
+	while (!(readl(address) & bits) == set && counter() - since < ms * TICKS_MS)
+		;
+}
+
+static void rest(void)
+{
+	writel(0, DMAC);
+	setbits_le32(GCTRL, GCTRL_FIFO_RESET);
+	writel(0xffffffff, RINT);
+	writel(0, ARG);
+	writel(STOP_NOW, CMD);
+	until(RINT, RINT_COMMAND | RINT_ERRORS, true, 100);
+	until(STATUS, STATUS_BUSY, false, 600);
+	clrsetbits_le32(GCTRL, GCTRL_DMA, GCTRL_RESET | GCTRL_FIFO_RESET | GCTRL_DMA_RESET);
+	until(GCTRL, GCTRL_RESET | GCTRL_FIFO_RESET | GCTRL_DMA_RESET, false, 10);
+	writel(NEW_CLOCK, CMD);
+	until(CMD, 1u << 31, false, 10);
+	failed = false;
+}
+
 void card_open(void)
 {
+	if (failed)
+		rest();
 	opened = counter();
 	writel(0xffffffff, RINT);
 }
@@ -187,11 +232,13 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 	for (;;) {
 		rint = readl(RINT);
 		if (rint & RINT_ERRORS)
-			return BROKEN;
+			return broken();
 		while (closed < pieces) {
 			u64 at = (u64)&list[closed];
 
 			cache_drop(at, at + 1);
+			if (readl(at) & D_ERROR)
+				return broken();
 			if (readl(at) & D_OWN)
 				break;
 			closed++;
@@ -219,24 +266,28 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 			arrived(seen, bytes - (there < bytes ? there : bytes));
 		}
 		if (late(since))
-			return BROKEN;
+			return broken();
 	}
-	idst = readl(IDST);
-	writel(idst, IDST);
-	if (idst & IDST_ERRORS || readl(RESPONSE) & CARD_ERRORS)
-		return BROKEN;
-	writel(rint, RINT);
+	if (readl(IDST) & IDST_ERRORS || readl(RESPONSE) & CARD_ERRORS)
+		return broken();
 	writel(0, DMAC);
 	setbits_le32(GCTRL, GCTRL_DMA_RESET);
 	while (readl(GCTRL) & GCTRL_DMA_RESET)
 		if (late(since))
-			return BROKEN;
+			return broken();
 	clrbits_le32(GCTRL, GCTRL_DMA);
+	/* Only now nothing can go wrong any more. */
+	rint = readl(RINT);
+	idst = readl(IDST);
+	if (rint & RINT_ERRORS || idst & IDST_ERRORS)
+		return broken();
+	writel(idst, IDST);
+	writel(rint, RINT);
 	/* The CPU may have fetched lines ahead of the controller. */
 	cache_drop(to + seen, to + bytes);
 	for (i = 0; i < pieces; i++)
 		if (*last_word(to, bytes, i, PIECE) == MARK)
-			return BROKEN;
+			return broken();
 	if (arrived)
 		arrived(bytes, 0);
 	return OK;
@@ -246,7 +297,7 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 int card_read_slowly(u32 sector, u64 to, u32 sectors)
 {
 	u32 *word = (u32 *)to, *last = word + sectors * SECTOR / 4;
-	u32 end = sectors > 1 ? RINT_STOPPED : RINT_DATA;
+	u32 end = sectors > 1 ? RINT_STOPPED : RINT_DATA, rint;
 	u64 since;
 
 	writel(0xffffffff, RINT);
@@ -258,7 +309,7 @@ int card_read_slowly(u32 sector, u64 to, u32 sectors)
 		u32 status = readl(STATUS), waiting = status >> 17 & 0x3fff;
 
 		if (readl(RINT) & RINT_ERRORS || late(since))
-			return BROKEN;
+			return broken();
 		if (status & 1u << 2)		/* empty */
 			continue;
 		if (!waiting && status & 1u << 3)	/* full */
@@ -267,9 +318,13 @@ int card_read_slowly(u32 sector, u64 to, u32 sectors)
 			*word++ = readl(FIFO);
 		since = counter();
 	}
-	while (!(readl(RINT) & end))
-		if (readl(RINT) & RINT_ERRORS || late(since))
-			return BROKEN;
+	do {
+		rint = readl(RINT);
+		if (rint & RINT_ERRORS || late(since))
+			return broken();
+	} while (!(rint & end) || !(rint & RINT_COMMAND));
+	if (readl(RESPONSE) & CARD_ERRORS)
+		return broken();
 	writel(0xffffffff, RINT);
 	return OK;
 }

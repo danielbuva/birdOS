@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Events in PanVK for the Job Manager: a kernel fence that the processor puts in, takes out and looks at when it
+/// submits (panvk_vX_gpu_queue.c, panvk_vX_event.c). One batch for each command, in the queue's order.
+namespace gpu
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Op { Set, Wait, Reset }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct E {
+    /// The next batch to submit, and how many the chip has ended.
+    pub next: u8,
+    pub done: u8,
+    /// The event's fence: 0 none, n that of batch n, 9 one already signalled by the program itself.
+    pub fence: u8,
+    pub host: bool,
+    pub refused: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { Submit, Ends, HostSets }
+
+@derive(Copy)
+pub struct Events {
+    pub ops: [Op; 6] = [Op.Set, Op.Wait, Op.Reset, Op.Set, Op.Wait, Op.Reset],
+    /// The program sets the event itself, at any time.
+    pub host_sets: bool = false,
+    /// The program asks for the event's state and takes "reset" as: what came before is over.
+    pub polls: bool = false,
+}
+
+fn seen(s: E) -> bool { s.fence == 9u8 || s.fence != 0u8 && s.done >= s.fence }
+
+/// As the chip has really come to it.
+fn truth(m: Events, s: E) -> bool {
+    let set = false
+    for i in 0..s.done.to_u64() {
+        if m.ops[i] == Op.Set { set = true }
+        if m.ops[i] == Op.Reset { set = false }
+    }
+    set
+}
+
+impl verify.Named<B> for Events {
+    fn action_name(_m: Self, a: B) -> str {
+        match (a) {
+            B.Submit => "the driver submits the next batch and does its event command",
+            B.Ends => "the chip ends a batch",
+            B.HostSets => "the program sets the event itself",
+        }
+    }
+}
+
+impl verify.Model<E, B> for Events {
+    fn init(m: Self, mut out: Vec<E>) { out.push(E { next: 0u8, done: 0u8, fence: 0u8, host: false, refused: false }) }
+
+    fn actions(m: Self, s: E, mut out: Vec<B>) {
+        if s.refused { return }
+        if s.next < 6u8 { out.push(B.Submit) }
+        if s.done < s.next { out.push(B.Ends) }
+        if m.host_sets && !s.host { out.push(B.HostSets) }
+    }
+
+    fn step(m: Self, s: E, a: B) -> Option<E> {
+        let t = s
+        match (a) {
+            B.Submit => {
+                let op = m.ops[s.next.to_u64()]
+                t.next = s.next + 1u8
+                if op == Op.Set { t.fence = t.next }
+                if op == Op.Reset { t.fence = 0u8 }
+                if op == Op.Wait && s.fence == 0u8 { t.refused = true }
+            },
+            B.Ends => { t.done = s.done + 1u8 },
+            B.HostSets => {
+                t.fence = 9u8
+                t.host = true
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: E, mut broken: Vec<verify.FailureId>) {
+        if s.refused { broken.push(rule("refused", move "the kernel refuses a batch that waits for an event without a fence, and nobody hears of it")) }
+        if !m.host_sets && seen(s) && !truth(m, s) { broken.push(rule("set", move "the event says set before the work it follows is over")) }
+        if m.polls && !m.host_sets && !seen(s) && truth(m, s) { broken.push(rule("early", move "the event says reset while the work before the reset still runs")) }
+    }
+}

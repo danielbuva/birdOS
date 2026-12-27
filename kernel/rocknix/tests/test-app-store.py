@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import threading
@@ -92,7 +93,8 @@ class Store(unittest.TestCase):
         (cls.at/"cmdline").write_text("quiet bird_release=v1-iabc rw\n")
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
-                       STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request")
+                       STORE_CURL=shutil.which("curl"), STORE_PHONE=cls.at/"phone", STORE_REQUEST=cls.at/"request",
+                       FOLDER_CHANGED=cls.at/"library-changed", STORE_SELECTOR=cls.at/"selector")
         cls.tool = cls.at/"bird-store"
         subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-DSTORE_TEST",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
@@ -179,11 +181,11 @@ class Store(unittest.TestCase):
                          f"bird-apps 1\napp\tclock\t1\t1.1\t{self.one.stat().st_size}\tCLOCK\n"
                          "row\tclock\ttools\tCLOCK\nrow\tclock/more\ttools\tMORE\nend\t3\n")
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "ALREADY INSTALLED")
+        self.assertEqual(self.said, "ALREADY ADDED")
         self.assertEqual(self.run_tool("add", self.copy(self.two)), 0, self.said)
         self.assertEqual(self.names(), ["clock-2.birdapp", "installed.tsv"])
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "A NEWER ONE IS INSTALLED")
+        self.assertEqual(self.said, "A NEWER VERSION IS ALREADY ADDED")
         home, files, own = (self.storage/".config/bird-apps/clock", self.card/"Bird/app-files/clock",
                             self.card/"MEDIA/CREATE/Clock")
         for folder in (home, files, own):
@@ -199,13 +201,13 @@ class Store(unittest.TestCase):
     def test_refuses(self):
         source = self.copy(self.package("evil", 1, "bad"))
         self.assertEqual(self.run_tool("add", source), 1)
-        self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
+        self.assertEqual(self.said, "NOT SIGNED FOR THIS HANDHELD")
         self.assertTrue(source.exists(), "a refused file stays the person's")
         data = self.one.read_bytes()
         for at in (100, len(data)//2, len(data)-20):
             source.write_bytes(data[:at] + bytes([data[at] ^ 1]) + data[at+1:])
             self.assertEqual(self.run_tool("add", source), 1)
-            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS SYSTEM"))
+            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS HANDHELD"))
             self.assertEqual([n for n in self.names() if n != "installed.tsv"], [])
         source.write_bytes(data[:-1])
         self.assertEqual(self.run_tool("add", source), 1)
@@ -224,24 +226,56 @@ class Store(unittest.TestCase):
 
     def test_too_many(self):
         rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
-        for i in range(8):
-            self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i}", 1, more=rows, size=1000))), 0, self.said)
+        more = lambda i: self.package(f"many{i:02}", 1, more=rows, size=1000)
+        for i in range(8):  # eight rows each: 64 rows
+            self.assertEqual(self.run_tool("add", self.copy(more(i))), 0, self.said)
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "TOO MANY APPS")
+        self.assertEqual(self.said, "TOO MANY APPS AND THEMES. REMOVE SOME")
         self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
-        # Nor may a package laid there by hand push out one that is in, by the alphabet.
+        # Laid there by hand: what is listed stays, and the list counts what is left.
         before = self.installed()
-        listed = (self.apps/"installed.tsv").read_bytes()
         shutil.copy(self.one, self.apps/"clock-1.birdapp")
         self.assertEqual(self.run_tool("index"), 1)
-        self.assertEqual(self.said, "TOO MANY APPS")
+        self.assertEqual(self.said, "TOO MANY APPS AND THEMES. REMOVE SOME")
         self.assertEqual(self.installed(), before)
-        self.assertEqual((self.apps/"installed.tsv").read_bytes(), listed)
+        self.assertIn("\nleft\t1\nend\t", (self.apps/"installed.tsv").read_text())
         # It comes in once there is room.
-        self.assertEqual(self.run_tool("remove", "many7"), 0, self.said)
+        self.assertEqual(self.run_tool("remove", "many07"), 0, self.said)
         self.assertEqual(self.run_tool("index"), 0, self.said)
-        self.assertEqual(sorted(self.installed()), ["clock"] + [f"many{i}" for i in range(7)])
+        self.assertIn("clock", self.installed())
+        self.assertNotIn("\nleft\t", (self.apps/"installed.tsv").read_text())
+
+    def lay(self, name, more=""):
+        """A theme of one row, put there by hand."""
+        package = self.package(name, 1, more=more, size=100)
+        self.apps.mkdir(parents=True, exist_ok=True)
+        shutil.copy(package, self.apps/package.name)
+
+    def test_what_fits_first(self):
+        for i in range(100):
+            self.lay(f"t{i:03}")
+        selector = self.at/"selector"
+        selector.write_text("  INITRD /bird-menu/rel1/t098-1.cpio.gz\n")
+        self.assertEqual(self.run_tool("index"), 1)
+        first = set(self.installed())  # two rows each, so half of 64
+        self.assertEqual(len(first), 32)
+        self.assertIn("t098", first)
+        self.assertIn("t000", first)
+        self.assertNotIn("t099", first)
+        text = (self.apps/"installed.tsv").read_bytes()
+        self.assertLessEqual(len(text), 8192)
+        self.assertLessEqual(text.count(b"\nrow\t"), 64)
+        self.assertIn(f"\nleft\t{100 - len(first)}\nend\t".encode(), text)
+        # An app that does something by itself comes in before what is listed.
+        self.lay("zz-hook", more="on\tfetch\t-\tbin/x\n")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertLessEqual({"zz-hook", "t098"}, set(self.installed()))
+        # With another look chosen it takes its place.
+        selector.write_text("  INITRD /bird-menu/rel1/t099-1.cpio.gz\n")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertLessEqual({"zz-hook", "t099"}, set(self.installed()))
+        self.assertNotIn("t098", self.installed())  # listed, but last by the alphabet
 
     def cuts(self, start, action, states, finish):
         """Stop at every change. What is left must be one of `states`, and doing
@@ -380,7 +414,7 @@ class Store(unittest.TestCase):
         if self.app.process.returncode is None:
             self.app.press("b")
             self.app.press("b")
-            self.assertEqual(self.app.end(), 0, self.app.process.stderr.read())
+            self.assertEqual(self.app.end(), 0, process_read(self.app.process, self.app.process.stderr.read, "app-store stderr EOF"))
         self.app.process.stderr.close()
 
     def look(self, name):
@@ -441,7 +475,7 @@ class Store(unittest.TestCase):
         for key in ("bad", "key"):
             self.language(words="HELLO\tMAL\n", key=key)
             self.assertEqual(self.run_tool("language", "refresh"), 1)
-            self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
+            self.assertEqual(self.said, "NOT SIGNED FOR THIS HANDHELD")
         self.language()
         listed = self.web/"languages"
         listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))
@@ -468,7 +502,7 @@ class Store(unittest.TestCase):
         table = screen.split("released[] = {")[1].split("};")[0]
         import re
         menu = (ROOT/"launcher/menu.tsv").read_text()
-        choices = [(v, label, "true" if note == "NOT CHECKED BY A READER YET" else "false")
+        choices = [(v, label, "true" if note == "NOT CHECKED BY A NATIVE SPEAKER YET" else "false")
                    for label, v, note in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t(.*)$", menu, re.M)]
         # The screen offers what the menu does, and marks the same ones unread.
         self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)", (true|false) \}', table), choices)
@@ -503,6 +537,39 @@ class Store(unittest.TestCase):
         self.app.press("a")
         self.until(lambda: not there.exists())
         self.app.press("b")
+
+    def test_screen_unknown_folders(self):
+        data = self.storage/"bird-data/Bird"
+        (data/"library").mkdir(parents=True)
+        (data/"state").mkdir()
+        (data/"library/unknown-folders").write_text("Favs\t\tMD=MEGA DRIVE;SNES=SNES\nmystery\t-\tSNES=SNES\n")
+        choices, changed = data/"state/folder-consoles", self.at/"library-changed"
+        choices.write_text("gone\tMD\n")
+        changed.unlink(missing_ok=True)
+        self.screen(word="folders")
+        self.look("folders")
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        self.assertFalse(changed.exists())
+        self.screen(word="folders")
+        self.app.press("a")
+        self.look("folder-consoles")
+        self.app.press("down")
+        self.app.press("a")
+        self.until(lambda: changed.exists())
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        # A line for a folder that is not listed now is kept.
+        self.assertEqual(choices.read_text(), "gone\tMD\nFavs\tSNES\nmystery\t-\n")
+        # Choices that are there and can't be read are not written over.
+        choices.write_bytes(b"gone\tMD\0\n")
+        self.screen(word="folders")
+        self.app.press("a")
+        self.app.press("a")
+        self.look("folder-not-saved")
+        self.app.press("b")
+        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(choices.read_bytes(), b"gone\tMD\0\n")
 
     def test_screen_add_open_remove(self):
         self.release(self.two, self.photos)

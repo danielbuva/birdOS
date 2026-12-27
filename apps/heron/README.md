@@ -1,9 +1,10 @@
 # Heron
 
-A theme for the menu as a museum at night. Home is a gallery wall with one framed work for each part of
-the menu, the chosen one under a lamp with its name on a brass-edged plate. In a list each game is a
-work of its own: its box art in the frame, and a placard beside it with system, year, genre, maker and
-players, as far as they are known. A heron waits a long while and then takes one thing.
+A theme for the menu as a museum at night. It opens on your games (Settings > Appearance > Home can
+put the whole menu there instead): a gallery wall under a lamp, each game's box art in a flat gilt frame
+cut to its shape, a cream name card below and its console on the wooden floor. A part of the menu hangs
+there as a small composition of its own. In a list each game is a framed work, with a cream placard
+beside it: system, year, genre, players and maker, as far as they are known. A long name takes two lines.
 
 State: in the source, **on no unit**. It runs on a computer.
 
@@ -15,12 +16,15 @@ moves.
 
 ## Cost
 
-The room (wall, floor, lamp light) is painted once and kept, so a moving frame copies it and draws the
-frames and placard over it, then writes the lines that differ. That costs about 1.3 MB of memory.
+The wall, lamp light and floor are painted once and kept, so a moving frame copies them and draws the
+floor boards, frames and placard over them, then writes the lines that differ. That costs about 1.3 MB of memory.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
 | A frame composed, on average over the look's frames | 2.0 million |
+| Everything up to the first picture at rest | about 9 million |
+| The early-start program, packed | 212 KB |
+| Memory set aside for kept drawings | 1.3 MB |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld**, where a frame has to fit 16 ms: the thing to measure before this
@@ -34,5 +38,5 @@ look is offered.
 | `launcher/flock/kit.h` | What it shares with the other looks from the same research |
 | `tools/heron/` | The film's buttons and its made-up card |
 
-Only the chosen game's picture is read from the card, as in every look with one picture; its
-neighbours wear the museum's own works until you reach them.
+Covers are read one at a time, only when no button waits, the chosen game's first, and kept at the size
+the frames hold them (about 1.2 MB for seven). Until a cover is read its frame holds a bare canvas.

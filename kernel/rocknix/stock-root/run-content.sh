@@ -118,7 +118,7 @@ retroarch_save_profile() {
 		done
 		# Only until the idle menu has brought every older folder over.
 		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
-			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
@@ -149,6 +149,7 @@ retroarch_save_profile() {
 other_cores() {
 	case $1 in
 		GB|GBC) echo mgba ;;
+		GBA) echo arq_gba ;;
 		MD|SEGACD) echo picodrive ;;
 		MS) echo 'genesis_plus_gx picodrive' ;;
 		GG) echo genesis_plus_gx ;;
@@ -227,6 +228,11 @@ retroarch_netplay() {
 			own=$own/players/$player
 			mark=$own/link-resume
 		fi
+		# An earlier resume point that could not go back yet is the only one.
+		if [ -e "$mark" ]; then
+			printf 'bird together an earlier resume point is still aside\n'
+			return 1
+		fi
 		copy=$own/link-backup/$RAD_CORE/$RAD_TITLE
 		rm -rf "$copy" "$copy.resume" && mkdir -p "$copy" "$copy.resume" &&
 			cp -a "$RAD_SAVE/." "$copy/" || return 1
@@ -235,9 +241,9 @@ retroarch_netplay() {
 		mkdir -p "${mark%/*}" &&
 			printf '%s\n' "$copy" "$RAD_SAVE" "$RAD_STATE" >"$mark" && sync || return 1
 		for file in "$RAD_STATE"/*.state.auto*; do
-			[ ! -e "$file" ] || mv "$file" "$copy.resume/" || return 1
+			[ ! -e "$file" ] || cp -p "$file" "$copy.resume/" || return 1
 		done
-		sync || return 1
+		sync && rm -f "$RAD_STATE"/*.state.auto* && sync || return 1
 	fi
 }
 
@@ -330,7 +336,7 @@ retroarch_direct() {
 	RAD_DATA=$RAD_ROOT/storage/bird-data
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ] || [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
 		RAD_SOURCE=$RAD_KEY.cfg
-		retroarch_save_profile || return 1
+		retroarch_save_profile || return
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
@@ -404,8 +410,9 @@ if [ "${1:-}" = --stock-pak ]; then
 	BOR_LINK=$BOR_DIR/$BOR_LEAF
 	bor_cleanup() {
 		if [ "${BOR_MAPPER:-}" = started ]; then
-			kill %1 2>/dev/null || :
-			wait || :
+			# Asked to end it would sleep for a second first.
+			kill -KILL %1 2>/dev/null || :
+			wait 2>/dev/null || :
 		fi
 		rm -f -- "$BOR_LINK"
 		rmdir "$BOR_DIR"
@@ -2774,7 +2781,7 @@ close_portmaster_kept_cache() {
 # transiently return ETIMEDOUT; publish the last value already acquired by
 # Bird's long-lived power owner so a provider launch never performs that read.
 prepare_portmaster_battery_cache() {
-	PORTMASTER_POWER_LOG=${BIRD_PORTMASTER_POWER_LOG:-/storage/bird-data/Bird/log/powerstate-latest.log}
+	PORTMASTER_POWER_LOG=${BIRD_PORTMASTER_POWER_LOG:-/run/bird/log/powerstate}
 	PORTMASTER_BATTERY_CACHE=${BIRD_PORTMASTER_BATTERY_CACHE:-/tmp/battery.percent}
 	PORTMASTER_BATTERY_PERCENT=
 	PORTMASTER_BATTERY_LINE=
@@ -2876,11 +2883,13 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), or one that
-			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+			# A second card's game (docs/SECOND_CARD.md), one that met a
+			# namesake, or one in a folder that keeps its own name
+			# (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ||
+				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
-				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
 				CONTENT=${OWNED#*$'\n'}
 			fi
@@ -2891,7 +2900,17 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
+				if [ "$OWNED" -ne 0 ]; then
+					run_managed /usr/bin/bird-ask message "COULDN'T CHECK YOUR SAVES" \
+						"The game didn't start. No save was changed. Try again."
+					return 0
+				fi
 			fi
+			# A computer's game in a folder of its own name saves onto its
+			# own disk (docs/LIBRARY_INDEX.md). The folder is read-only to
+			# everyone but this game.
+			local WRITABLE=()
+			[[ $CONTENT != */.as/* ]] || WRITABLE=(/usr/bin/bird-scope writable "$CONTENT" --)
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&
@@ -2899,18 +2918,18 @@ run_selected() {
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
-				retroarch_save_profile paths || return 1
-				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
+				retroarch_save_profile paths || return
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then
-				run_managed /bin/bash "$RUN_CONTENT" --retroarch \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --retroarch \
 					"$BIRD_PLATFORM" "$BIRD_CORE" "$CONTENT"
 			elif [[ $BIRD_EMULATOR == OpenBOR &&
 				$(</usr/bin/start_OpenBOR.sh) != *'exec /usr/bin/OpenBOR "$1"' ]]; then
-				run_managed /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /bin/bash "$RUN_CONTENT" --stock-openbor "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			else
-				run_managed /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
+				run_managed ${WRITABLE[@]+"${WRITABLE[@]}"} /usr/bin/runemu.sh "$CONTENT" "-P$BIRD_PLATFORM" \
 					"--core=$BIRD_CORE" "--emulator=$BIRD_EMULATOR" --controllers=""
 			fi
 			;;

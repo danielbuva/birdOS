@@ -33,7 +33,9 @@ def fail(fn, reason):
 # A row of the menu that needs an optional part names it, or it is a dead row
 # on a card without that part.
 menu = [line.split("\t") for line in (ROOT/"launcher/menu.tsv").read_text().splitlines()]
-named = {row[3]: row[4] for row in menu if len(row) > 4 and row[2] == "open" and row[4]}
+# "own:" names a file the row waits for, not a part.
+named = {row[3]: row[4] for row in menu
+         if len(row) > 4 and row[2] == "open" and row[4] and not row[4].startswith("own:")}
 assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "wifi": "wifi",
                  "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
@@ -81,6 +83,12 @@ with tempfile.TemporaryDirectory() as d:
     p = plan(full, parts)["parts"]
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
+    # What build 22 had comes with every update. A part that is new since is only offered,
+    # or a card would get systems that nobody chose (docs/CHOICES.md).
+    assert {name for name, row in tool["PARTS"].items() if row[0]} - set(tool["OFFERED"]) <= {
+        "arcade", "compat32", "ds", "koreader", "portmaster-runtime", "ppsspp", "save-import",
+        "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row.get("extra")} == set(tool["OFFERED"]) >= {"dsperate", "core-opera"}
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
     assert len(leaves) == len(set(leaves))
     assert not set(leaves) & {"usr/bin/retroarch32", "usr/lib/ld-linux-armhf.so.3",
@@ -121,7 +129,7 @@ with tempfile.TemporaryDirectory() as d:
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
     # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
-    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "dsperate", "ppsspp",
              "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
     for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
                            ("in-system", alone | tool["CHOSEN"])):
@@ -138,6 +146,8 @@ with tempfile.TemporaryDirectory() as d:
     # Every core is a part or in one, and brings RetroArch with it.
     cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
              if row.split()[3] == "."}
+    # The second GBA emulator has no part of its own: it is in SYSTEM, on every card.
+    cores.remove("arq_gba")
     held = {path for row in parts.values() for path in row[3]}
     assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
     assert all(p[name]["requires"] == ["retroarch"] for name in p

@@ -5,6 +5,7 @@ compiler and an emulator, cycles.c also has to agree with what handheld A measur
 QEMU_PLUGIN_HEADERS names the folder with qemu-plugin.h, QEMU_AARCH64 the emulator."""
 import contextlib
 import io
+import gzip
 import json
 import os
 from pathlib import Path
@@ -89,6 +90,37 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("a function that never ran was shown")
 
+    # cycles.py start: a kernel at 0x1000 with three functions, one initcall table and a start of 3 ms.
+    system_map, image = folder / "System.map", folder / "Image"
+    system_map.write_text("1000 T _text\n1000 T _stext\n1000 T one\n1040 T two\n1050 t three\n1090 T _etext\n"
+                          "2000 D __initcall_start\n2000 d entry\n2008 D __initcall_end\n"
+                          "3000 T _sinittext\n3000 t first_init\n3010 t second_init\n3040 T _einittext\n")
+    table = bytearray(0x1008)
+    table[0x1000:0x1004] = (0x3000 - 0x2000).to_bytes(4, "little", signed=True)
+    table[0x1004:0x1008] = (0x1050 - 0x2004).to_bytes(4, "little", signed=True)
+    image.write_bytes(table)
+    code, names = cycles.symbols(system_map)
+    calls = cycles.initcalls(image, names)
+    assert calls == [0x3000, 0x1050], calls
+    moved = [line.split() for line in cycles.in_order(code, names, ["three", "second_init"]).splitlines()]
+    assert moved == [["1000", "1040", "1040"], ["1040", "1050", "1080"], ["1050", "1090", "1000"],
+                     ["3000", "3010", "3030"], ["3010", "3040", "3000"]], moved
+    archive = subprocess.run(["cpio", "-it", "--quiet"], input=gzip.decompress(cycles.smallest_archive()),
+                             stdout=subprocess.PIPE, check=True).stdout if shutil.which("cpio") else b"init\n"
+    assert archive == b"init\n", archive
+    out = folder / "start"
+    ms = cycles.MHZ * 1000
+    out.with_suffix(".json").write_text(json.dumps({
+        "cycles": 3 * ms, "instructions": 2_000_000, "code_far": 1000, "code_next": 10, "data_far": 5, "data_next": 6,
+        "steps": [[0x3000, ms, 1], [0x1050, 2 * ms, 1], [0x1040, 5, 1], [0x3010, 0, 0]]}))
+    out.with_suffix(".lines").write_text(f"1000 10 {ms} 0 -\n1044 1000 {2 * ms} {ms} load_miss\n200 1 7 0 -\n")
+    lines = said(cycles.told, out, system_map, calls, 5, 3).splitlines()
+    assert lines[0].startswith("3.00 ms for 2.0 million"), lines
+    assert lines[1] == "lines from memory: code 1,000 and 10 beside another, data 5 and 6", lines
+    assert lines[2].split() == ["2.00", "ms", "1k", "two", "load_miss", "50%"], lines
+    assert any(line.split()[-3:] == ["two", "first", "ran"] for line in lines), lines
+    assert lines[-1].split()[:4] == ["1.00", "ms", "initcall", "first_init,"] and lines[-1].endswith("at 1.00"), lines
+
     headers = os.environ.get("QEMU_PLUGIN_HEADERS") or next((p for p in ("/usr/include", "/usr/include/qemu")
                                                              if Path(p, "qemu-plugin.h").exists()), None)
     emulator = os.environ.get("QEMU_AARCH64") or shutil.which("qemu-aarch64")
@@ -100,6 +132,46 @@ with tempfile.TemporaryDirectory() as folder:
         cycles.build(str(plugin), [headers])
         core_model.emit(folder / "core-model.S")
         subprocess.run([cc, "-O2", "-static", TOOLS / "core-model.c", folder / "core-model.S", "-o", model], check=True)
+
+        # Ignore setup and exit. A missing or extra marker must not give a count.
+        (folder / "window.c").write_text(r"""
+int main(int argc, char **argv) {
+    if (argc == 4) { __asm__ volatile("hint #42\nhint #42"); return 0; }
+    if (argc == 5) return 0;
+    if (argc == 3) __asm__ volatile("hint #42");
+    if (argc == 2) __asm__ volatile("hint #42");
+    else __asm__ volatile("hint #42\nnop\nnop\nhint #42");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "window.c", "-o", folder / "window"], check=True)
+        for extra in range(5):
+            path = folder / f"window{extra}"
+            run = subprocess.run([emulator, "-plugin", f"{plugin},out={path},window=on", folder / "window",
+                                  *(["extra"] * extra)], check=True, capture_output=True, text=True)
+            if extra:
+                assert not path.with_suffix(".json").exists() and "expected two markers" in run.stderr
+            else:
+                totals = json.loads(path.with_suffix(".json").read_text())
+                assert totals["window_markers"] == 2 and totals["instructions"] == 2
+
+        # Eight consecutive lines each of code and data. Only the code
+        # after the opening marker and the eight loads enter the caches.
+        (folder / "rows.c").write_text(r"""
+static char data[8 * 64] __attribute__((aligned(64)));
+int main(void) {
+    char *p = data;
+    __asm__ volatile(".balign 64\nhint #42\n.rept 8\nldr x9, [%0], #64\n.endr\n"
+                     ".rept 119\nnop\n.endr\nhint #42" : "+r"(p) : : "x9", "memory");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "rows.c", "-o", folder / "rows"], check=True)
+        subprocess.run([emulator, "-plugin", f"{plugin},out={folder / 'rows'},window=on", folder / "rows"], check=True)
+        row = json.loads((folder / "rows.json").read_text())
+        assert row["instructions"] == 127
+        assert (row["code_far"], row["code_next"]) == (5, 3), row
+        assert (row["data_far"], row["data_next"]) == (3, 5), row
 
         def rounds(only, name):
             command = [emulator, "-plugin", f"{plugin},out={folder / name}", model, "--marks", "1", "--only", only]

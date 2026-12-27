@@ -19,6 +19,7 @@
 
 #include "assets.generated.h"
 #include "../xmbird/zones.generated.h" /* for the clock */
+#include "../bird-date.h"
 
 #ifndef TANAGER_MOTION
 #define TANAGER_MOTION 1
@@ -232,7 +233,7 @@ static const struct tn_font tn_small = {tn_small_glyphs, tn_small_bits, TN_SMALL
  * only its own letters know. */
 static int tn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -258,6 +259,7 @@ static const struct tn_glyph *tn_next_glyph(const struct tn_font *font, const ch
 static int tn_width(const struct tn_font *font, const char *text) {
     int width = 0;
     if (tn_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += tn_next_glyph(font, &text)->advance;
     return width;
 }
@@ -278,6 +280,7 @@ static int tn_text(const struct tn_font *font, int x, int y, const char *text, u
         fb = display;
         return x + (tn_width(font, text) < limit ? tn_width(font, text) : limit);
     }
+    text = look_said(text);
     cut = tn_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -324,11 +327,17 @@ static const char *tn_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (tn_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -735,18 +744,18 @@ static u32 tn_glyph_of(u32 item, u32 *tone) {
         {"menu-play-search", TI_SEARCH}, {"menu-play-systems", TI_GAME},
         {"menu-play-ports-portmaster", TI_DOWNLOAD}, {"menu-play-ports", TI_APP},
         {"menu-play-together", TI_USERS}, {"menu-favorites", TI_STAR},
-        {"menu-collections", TI_STACK}, {"menu-manage-content-saves", TI_CARD},
-        {"menu-manage-content", TI_FOLDER}, {"menu-manage-storage", TI_CARD},
-        {"menu-manage-software-updates", TI_DOWNLOAD}, {"menu-manage-software", TI_APP},
+        {"menu-collections", TI_STACK}, {"menu-manage-games-saves", TI_CARD},
+        {"menu-manage-games", TI_FOLDER}, {"menu-manage-system-storage", TI_CARD},
+        {"menu-manage-system-updates", TI_DOWNLOAD}, {"menu-manage-applications", TI_APP},
         {"menu-manage-appearance-tiles", TI_APP}, {"menu-manage-appearance-picture", TI_WATCH},
-        {"menu-manage-appearance-clips", TI_PLAY}, {"menu-manage-appearance-sound", TI_LISTEN},
-        {"menu-manage-appearance-saver", TI_MOON}, {"menu-manage-appearance", TI_PALETTE}, {"menu-manage-hardware-display", TI_SCREEN},
-        {"menu-manage-hardware-battery", TI_BATTERY}, {"menu-manage-hardware-sleep", TI_MOON},
-        {"menu-manage-hardware", TI_SYSTEM}, {"menu-manage-network-wifi", TI_WIFI},
+        {"menu-manage-screen-sound", TI_LISTEN},
+        {"menu-manage-appearance-saver", TI_MOON}, {"menu-manage-appearance", TI_PALETTE}, {"menu-manage-screen", TI_SCREEN},
+        {"menu-manage-battery", TI_BATTERY}, 
+        {"menu-manage-controls", TI_SYSTEM}, {"menu-manage-network-wifi", TI_WIFI},
         {"menu-manage-network-bluetooth", TI_BLUETOOTH}, {"menu-manage-network", TI_GLOBE},
         {"menu-manage-players", TI_USERS}, {"menu-manage-system-language", TI_GLOBE},
-        {"menu-manage-system-lock", TI_LOCK}, {"menu-manage-system-code", TI_LOCK},
-        {"menu-manage-system-information", TI_INFO}, {"menu-manage-system", TI_WRENCH},
+        {"menu-manage-system-menulock-mode", TI_LOCK}, {"menu-manage-system-menulock-code", TI_LOCK},
+        {"menu-manage-system-about", TI_INFO}, {"menu-manage-system", TI_WRENCH},
         {"menu-quit-sleep", TI_MOON}, {"menu-quit-restart", TI_RESTART},
         {"menu-quit-shutdown", TI_POWER},
     };
@@ -944,6 +953,8 @@ static const char *tn_heading(char *title, u32 size) {
     return tn_case(menu_node[node].label, title, size, 0);
 }
 
+BAR_PUT(tanager_mark_put, tn_dot(x, y, colour, share))
+
 static void tn_head(void) {
     char title[96], text[16];
     const char *head = tn_heading(title, sizeof(title));
@@ -955,19 +966,27 @@ static void tn_head(void) {
     }
     (void)tn_text(&tn_mid, x, 28, head, TN_WHITE, 256U, 440);
     if (tn_home()) return; /* the widgets have the time and the battery */
+    x = 700;
     if (battery_percent >= 0) {
-        tn_percent(text);
-        x = 700 - tn_width(&tn_small, text);
-        (void)tn_text(&tn_small, x, 28, text, TN_WHITE, 256U, 60);
-        (void)tn_battery(x - 42, 27, TN_WHITE);
-        x -= 56;
-    } else {
-        x = 700;
+        if (bar_battery_percent()) {
+            tn_percent(text);
+            x -= tn_width(&tn_small, text);
+            (void)tn_text(&tn_small, x, 28, text, TN_WHITE, 256U, 60);
+            x -= 8;
+        }
+        if (bar_battery_icon()) {
+            x -= 34;
+            (void)tn_battery(x, 27, TN_WHITE);
+            x -= 14;
+        }
     }
-    struct tn_date now = tn_now();
-    tn_hhmm(text, &now);
-    x -= tn_width(&tn_mid, text);
-    (void)tn_text(&tn_mid, x, 28, text, TN_WHITE, 256U, 100);
+    x = draw_bar_smooth(tanager_mark_put, x, 18, TN_WHITE, BAR_BOLD);
+    if (bar_clock()) {
+        struct tn_date now = tn_now();
+        tn_hhmm(text, &now);
+        x -= tn_width(&tn_mid, text) + 4;
+        (void)tn_text(&tn_mid, x, 28, text, TN_WHITE, 256U, 100);
+    }
     /* A game's details, between where we are and the time. */
     struct look_lines told;
     if (view != VIEW_ADD && look_lines(&told, in_small)) {
@@ -977,6 +996,47 @@ static void tn_head(void) {
         const char *fits = tn_width(&tn_small, line) <= room ? line : told.who;
         if (room > 100) tn_middle(&tn_small, left + room / 2, 28, fits, TN_WHITE, 220U, room);
     }
+}
+
+/* Only the date needs the independent date glyph context. Use CLDR's
+ * shorter weekday and numeric date when the complete name cannot fit. */
+static __attribute__((noinline)) void tn_local_date(const struct bird_date_locale *locale,
+                                                   struct tn_date now, char *text) {
+    struct bird_date_glyph_context saved = bird_date_enter(locale);
+    const char *said = text;
+    int width = 0;
+    u32 length = 0U;
+    for (u32 attempt = 0U; attempt < 3U; attempt++) {
+        u32 flags = BIRD_DATE_WEEKDAY | (!attempt ? BIRD_DATE_FULL_WEEKDAY :
+                                        attempt == 2U ? BIRD_DATE_NUMERIC : 0U);
+        length = bird_date_local(locale, text, now.year, now.month, now.day, now.weekday, flags);
+        if (locale->glyphs) {
+            width = (int)length * 12;
+        } else {
+            said = look_said(text);
+            width = 0;
+            for (const char *at = said; *at;)
+                width += tn_next_glyph(&tn_small, &at)->advance;
+        }
+        if (width <= 196) break;
+    }
+    if (locale->glyphs) {
+        int scale = width <= 196 ? 2 : 1;
+        volatile u8 *display = fb;
+        fb = (volatile u8 *)tn_back;
+        draw_text(120 - (int)(length * 3U) * scale, 156 - 7 * scale / 2,
+                  text, scale, TN_SUN);
+        fb = display;
+    } else {
+        int pen = 120 - width / 2, top = 156 - tn_small.ascent * 62 / 100 - 2;
+        while (*said) {
+            const struct tn_glyph *g = tn_next_glyph(&tn_small, &said);
+            tn_mask(pen + g->left, top + g->top, tn_small.bits + g->at, g->width, g->height,
+                    g->width, g->height, TN_SUN, 256U);
+            pen += g->advance;
+        }
+    }
+    bird_date_leave(saved);
 }
 
 static void tn_widgets(void) {
@@ -990,14 +1050,19 @@ static void tn_widgets(void) {
     /* The clock. */
     tn_round((struct tn_rect){16, 58, 208, 122}, 24, TN_INK, 150U);
     tn_hhmm(text, &now);
-    tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
-    for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
-    text[length++] = ' ';
-    length = append_number(text, length, now.day);
-    text[length++] = ' ';
-    for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
-    text[length] = 0;
-    tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
+    if (bar_clock()) tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
+    const struct bird_date_locale *locale = bird_date_selected();
+    if (locale) {
+        tn_local_date(locale, now, text);
+    } else {
+        for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
+        text[length++] = ' ';
+        for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
+        text[length++] = ' ';
+        length = append_number(text, length, now.day);
+        text[length] = 0;
+        tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
+    }
     /* The game played last. */
     tn_round((struct tn_rect){16, 190, 208, 180}, 24, TN_INK, 150U);
     u32 item = recent_shown() ? recent_items[0] : ITEM_NONE;
@@ -1024,11 +1089,14 @@ static void tn_widgets(void) {
     tn_round((struct tn_rect){16, 380, 208, 50}, 24, TN_INK, 150U);
     if (battery_percent >= 0) {
         tn_percent(text);
-        (void)tn_battery(58, 405, TN_WHITE);
-        (void)tn_text(&tn_mid, 108, 405, text, TN_WHITE, 256U, 100);
+        if (bar_battery_icon()) (void)tn_battery(bar_battery_percent() ? 58 : 103, 405, TN_WHITE);
+        if (bar_battery_percent())
+            (void)tn_text(&tn_mid, bar_battery_icon() ? 108 : 98, 405, text, TN_WHITE, 256U, 100);
     }
+    (void)draw_bar_smooth(tanager_mark_put, 214, 396, TN_WHITE, BAR_BOLD);
 }
 
+static void tn_key_dot(int x, int y, int w, int h, u32 tone) { tn_round((struct tn_rect){x, y, w, h}, 0, tone, 256U); }
 /* A button's letter in a disc, and what it does. */
 static int tn_hint(int x, const char *button, const char *word, int draw) {
     char title[48];
@@ -1037,8 +1105,9 @@ static int tn_hint(int x, const char *button, const char *word, int draw) {
     if (disc < 24) disc = 24;
     width = disc + 7 + tn_width(&tn_small, name);
     if (draw) {
-        tn_round((struct tn_rect){x, 448, disc, 24}, 12, TN_WHITE, 256U);
-        tn_middle(&tn_small, x + disc / 2, 460, button, TN_INK, 256U, disc);
+        tn_round((struct tn_rect){x, 448, disc, 24}, 12, bird_key_fill(button, TN_WHITE), 256U);
+        tn_middle(&tn_small, x + disc / 2, 460, bird_key_mark(button), bird_key_ink(button, TN_INK), 256U, disc);
+        bird_key_over(button, x + disc / 2, 460, 22, bird_key_ink(button, TN_INK), tn_key_dot);
         (void)tn_text(&tn_small, x + disc + 7, 460, name, TN_WHITE, 256U, 140);
     }
     return width;
@@ -1179,7 +1248,7 @@ static void tn_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     tn_middle(&tn_mid, 360, 80, tn_title(choices.item, title, sizeof(title)), TN_WHITE, 256U, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         tn_line((struct tn_rect){90, 140 + (int)row * 62, 540, 46}, row == selection,
                 tn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 tn_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));
@@ -1211,6 +1280,7 @@ static void tn_scene(u32 lift) {
         } else {
             for (u32 i = first; i < first + grid.cells; i++)
                 if (i != selection) tn_tile(i, 0U);
+            look_chosen(tn_cell(selection).y, tn_cell(selection).y + tn_cell(selection).h);
             tn_tile(selection, lift); /* last, so it lies over its neighbours */
         }
     }
@@ -1588,7 +1658,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
         u32 tone = lit ? TN_WHITE : TN_INK;
-        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U};
+        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U, 0x4f6d7aU};
         if (lit) tn_slab(x0 + 14, mid - 21, x1 - 14, mid + 21, 16, hue[row]);
         tn_slab(x0 + 22, mid - 9, x0 + 36, mid + 9, 5, lit ? TN_WHITE : hue[row]);
         if (row == v->light) {

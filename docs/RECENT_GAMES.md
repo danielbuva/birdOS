@@ -34,7 +34,7 @@ trial, off).
 
 ## The setting
 
-**Manage > Content > RECENT LIST** changes it in place: 9, 18, 36, OFF.
+**Settings > Games > RECENT LIST** changes it in place: 9, 18, 36, OFF.
 
 `Bird/state/recent-games` on BIRD-DATA holds it, as a whole number in plain text.
 
@@ -48,7 +48,7 @@ trial, off).
 - **One number, not two.** Zero games and hidden are the same thing.
 - **9 by default** because nine rows are one screen: no paging, a move redraws two
   rows, and going up from the first row wraps to the last, so every game is at most
-  four presses away. PaperPlane shows 20.
+  four presses away.
 - **An on-device settings screen can take it over** without a change here. Write the
   file (temp, sync, rename, as `store_setting()` does). The menu reads it at its next
   start or after any tool, so it may offer every number, not only the row's four.
@@ -130,7 +130,7 @@ usable. LAST adds one read of the log and one small synced write before the game
 State: on `main`, host-tested, in no build, on no unit. The menu still shows before the game; starting on the
 game's last picture instead is designed and not built.
 
-Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
+Settings > Power & sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
 menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
 
@@ -164,9 +164,9 @@ it is in no build and has not run on a handheld.
 
 ## A start without the menu
 
-**In no build.** The menu program does this only when compiled with `-DBIRD_STRAIGHT`
-([bird-straight.h](../launcher/bird-straight.h)); without it the program is byte for byte as before. It costs the early
-menu 2.5 KB, so turning it on needs the size limit raised.
+The builds' menu programs are compiled with `-DBIRD_STRAIGHT` ([bird-straight.h](../launcher/bird-straight.h)), 2.7 KB
+more in the early menu. A card does it only with the file `Bird/dev/resume-picture`, until the checks below are done. A theme's
+early menu shows its menu as before.
 
 - **The word.** With `Bird/dev/resume-picture`, bird-standby writes it just before it asks for the power off, and clears it if that fails, when a game was left
   for the next start or RESUME GAME is LAST. It is [0x07000100](MENU.md#the-first-picture): half fixed, half from the release name.
@@ -181,10 +181,15 @@ menu 2.5 KB, so turning it on needs the size limit raised.
   opens from it when the card comes, as today). No game to open, or it can't be started: the menu. Otherwise the
   picture, or the game's name without one, and the hand-over.
 - **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
-  draws, the picture stays until its program ends and the menu starts again. There is no second time limit in the
-  menu program, which has ended by then: if applications never got ready, the picture would stay, as the menu
-  would after any press that early. A limit belongs to whoever starts the game.
-- **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
+  draws, the picture stays until its program ends and the menu starts again.
+- **The limit.** After a black start the game's starter ([bird-owner.h](../tools/system/bird-owner.h)) has 10 s to
+  reach the emulator. Time on a screen that waits for the person doesn't count. Then its own TERM ends the waits, the
+  game is not started and the menu comes. Only the game of a black start has it: the starter takes the mark
+  `bird-black-ready` away as it reads it, and so does a black start that ends in the menu. It leaves `/run/bird/bird-black-timeout`, and the menu then keeps the mark
+  by which RESUME GAME: LAST doesn't open that game again. Never KILL: saves are settled on the way. It can't end a read
+  that hangs in Linux itself, a shell that never reaches the starter, or a wait for the save lock: `flock` doesn't see
+  the TERM, so while a long copy holds it the picture stays until that ends.
+- **The early first game** ([bird-first.h](../tools/system/bird-first.h)) takes a black start's game too: it
   accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
 
 Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.
@@ -202,7 +207,7 @@ The next start opens it, from RAM if the card doesn't have it yet. Nothing is sa
 
 A point is used only when it fits, and one that doesn't is never deleted:
 
-- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates. If a sync, a
+- **A newer save wins.** The point names the game's save folders as they were: names, sizes and dates, to a hundredth of a second. If a sync, a
   phone or a computer changed them, the game starts normally and its own menu offers the new save. The folder is
   `ROMS/PSP/PSP/SAVEDATA`. A game that keeps saves under another disc's code is not covered.
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP

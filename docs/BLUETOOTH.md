@@ -23,11 +23,11 @@ The timing table under Results is from an emulated guest.
 
 Output is one device a line: address, kind, state and name, separated by tabs.
 Names come over the air, so control characters become spaces. `screen` is
-[Manage > Network > Bluetooth](#the-screen).
+[Settings > Network > Bluetooth](#the-screen).
 
 ## The screen
 
-Manage > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
+Settings > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launcher action 18,
 `run_bluetooth` in the supervisor). Installed since build 12. **No pad
 has been paired from it on a unit.**
 
@@ -76,7 +76,7 @@ anywhere; the guest's `check` still covers the commands it calls.
    rounds: loaded with `on`, gone after `off`. No controller has used it there
    yet.
 2. **Bluetooth did not return after a restart**, even when left on. Nothing in
-   the image called the enable command. Hook 2 below fixes it.
+   the image called the enable command. bird-init now [runs it at start](#start-up).
 3. **Anybody could pair at any time.** The agent accepted every request while
    it ran. Now BlueZ refuses to pair unless `pair` is running, and `pair` only
    accepts the device it chose.
@@ -96,6 +96,9 @@ anywhere; the guest's `check` still covers the commands it calls.
   drives the chip's enable (PG19): the SoC resets it undriven with no pull, and
   no source shows a pull on the board. So `start`, finding Bluetooth off, drives
   it low. That is one request from the background one-shot, off the boot path.
+- `on`, `off` and `start` wait for each other (a lock in `/run/bird`). Before, an `off` during the start-up's `start`
+  could leave Bluetooth running while the switch said off. After a power cut in a Bluetooth game both run at every start.
+  Repaired 2026-12-26, tested on a computer.
 - `off` also unloads `hci_uart`. Stopping `bluetoothd` leaves `hci0` listed and
   the chip enabled; unloading removes the adapter, and the driver's close takes
   the enable (PG19) low, which disables the chip's Bluetooth half. Wi-Fi has its
@@ -142,7 +145,7 @@ time or real latency.
 
 ## Low Energy controllers
 
-an 8BitDo Ultimate 2 Wireless on A, 21 December 2026, `uhid` loaded by
+An 8BitDo Ultimate 2 Wireless on A, December 21, 2026, `uhid` loaded by
 hand, stock BlueZ unless noted:
 
 - It reached the kernel as a joystick with udev's joystick properties. 17
@@ -168,15 +171,10 @@ input service is not the whole cause. Next: record the radio traffic with
 runs it, CVE-2026-105460), so copy it over from the build tree for that trace,
 with BlueZ patched for that fault first if the other end is not our own pad.
 
-## Hooks for bird-init
+## Start-up
 
-1. Remove `bluetooth-agent` from the table. Its program has left SYSTEM. Keep
-   `bluetooth` and `wireplumber-bluetooth`; bird-bluetooth starts both by name.
-2. Add an ignored-failure one-shot that runs `/usr/bin/bird-bluetooth start`
-   after `bird-coldplug`, which loads the radio's driver. With Bluetooth off
-   it reads one file and exits.
-3. In `bird-run.h`, drop `controllers.bluetooth.enabled=1` from
-   `default_settings`.
+bird-init runs `/usr/bin/bird-bluetooth start` once the radio's driver is loaded.
+With Bluetooth off it reads one file and exits.
 
 ## Proposals
 
@@ -195,10 +193,10 @@ with BlueZ patched for that fault first if the other end is not our own pad.
   found 69, with no firmware errors (n=1 each). ReduxOS saw that load fail with
   the pin low, with its U-Boot cycling the supply.
 - A full power-off with Bluetooth left on.
-- Pair a real controller from Manage > Network > Bluetooth, play, switch it off and on
+- Pair a real controller from Settings > Network > Bluetooth, play, switch it off and on
   again, close and open the lid. On the screen: the pad's row turns connected
   and back without a press, B cancels a search, X twice forgets, and the menu
-  returns to its row afterwards.
+  returns to its row afterward.
 - The pad gets its input properties and mapping when it connects after the
   idle `udevd` stop.
 - Headphones: sound, volume, and back to the speaker when they leave.

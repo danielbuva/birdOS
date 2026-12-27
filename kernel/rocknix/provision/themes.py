@@ -2,10 +2,13 @@
 """Start with an added theme's menu, or with ours again (docs/FRONTENDS.md), or
 with a picture of one's own behind our menu (docs/START_PICTURE.md).
 
-themes.py ID       Manage > Appearance > Themes: ask, then change the start
-themes.py picture  Manage > Appearance > Start picture
+themes.py ID       Settings > Appearance > Themes: ask, then put that menu up
+themes.py write ID behind that menu: make the next start show it too ("-": ours)
+themes.py picture  Settings > Appearance > Menu background
+themes.py home     Home changed: the start's first picture follows it
 themes.py renew    after the chosen theme was updated or removed
-themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did
+themes.py failed   the menu stopped: leave a theme of one's own, 0 when it did,
+                   or take the note of Home out of the start, 3 when it did
 themes.py start    at the first power off or restart: the look chosen with the card
 
 A theme is an app package (docs/APPS.md) with the line "menu 1". Its folder
@@ -20,11 +23,19 @@ or a tool of the start.
 Two more things may be in /opt/bird/theme. One is start.bird, a theme the person
 converted (docs/ES_THEMES.md). It is data and has no signature: the signed program
 that reads it draws all of it once, as nobody, before it is taken. The other is
-`choice`, a look's few digits from the card, for its first picture.
+`choice`, a look's few digits from the card, for its first picture. A third,
+`home`, is the person's Home for that first picture (docs/MENU.md): the word
+`games` or `systems` where Home is made of those, or else their own tiles as the
+card keeps them. With our own menu, that note alone is added after the signed
+archive, under the name "home-style".
 
-Our archive and the build's folder are never written. Exit 10 asks for a restart.
+Our archive and the build's folder are never written. A row that changes the menu
+or the picture behind it ends with exit 11: the supervisor shows the choice at
+once, from the note in /run/bird/theme-switch (ask_switch), and has `write pick`
+done behind the menu once it has drawn.
 """
 import gzip
+import contextlib
 import hashlib
 import json
 import math
@@ -34,6 +45,8 @@ import re
 import struct
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 import zlib
 
 import offline as u
@@ -42,7 +55,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "6d3a7f2a"
+MENU_TREE = "6da971dc"
 
 
 def contract(menu):
@@ -69,9 +82,33 @@ STATE = "Bird/state"
 CHOSEN_LOOK = f"{STATE}/start-look"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
-# A theme the person converted themselves, for the package that draws such files.
+# The note of the person's Home in the start archive. With our own menu it is
+# named as a theme would be, so the updater renews it and the cleaning up treats
+# it like one. Its number is of what it holds.
+HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style", f"{STATE}/home-tiles", "home"
+HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
+# A release and, under it, the note its start's menu stopped with.
+HOME_REFUSED = f"{STATE}/home-refused"
+# The start is still to be rewritten: the tries at a later start, so far. Written
+# before each try and erased once it worked, so one that was cut off or killed counts.
+HOME_RETRY = f"{STATE}/home-retry"
+HOME_TRIES = 3  # Then only a change of Home asks again.
+# The tiles our menu has without a file, so a card that holds just these has no
+# note: nothing is written for it (test-themes.py keeps this in step).
+HOME_USUAL = b"play listen read watch create tools recent manage quit".split()
+HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
+SWITCH = 11  # The exit that asks the supervisor for another menu now.
+LATER = 3  # `write` beside a game: nothing written, to be asked again.
+# A theme the person brings themselves, unsigned, for the package that draws such
+# files: one they converted, or one made with the theme maker, whose program has a
+# package of its own so that converted themes pay nothing for it. After a start
+# whose menu stopped, `themes.py failed` leaves either of them for good.
 OWN, OWN_APP = "own-theme", "plumage"
+MADE, MADE_APP = "own-theme-made", "wren"
+OWNERS = {OWN: OWN_APP, MADE: MADE_APP}
 OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
+MADE_FILE = f"Bird/app-files/{MADE_APP}/start.bird"
+FILES_OF = {OWN: OWN_FILE, MADE: MADE_FILE}
 OWN_LIMIT = 512 << 10
 TRY_SECONDS = 8  # The program stops itself after five.
 REFUSED = {1: "it is not a converted theme", 2: "it draws too much at once"}
@@ -85,7 +122,7 @@ FLAT = (10, 14, 20)
 REGIONS = ((0, 0, 720, 36), (0, 36, 160, 40), (560, 36, 160, 40), (0, 76, 720, 28),
            (0, 104, 160, 288), (560, 104, 160, 288), (0, 392, 163, 3), (560, 392, 160, 3), (0, 395, 720, 85))
 BASE_BYTES = sum((w + (w & 1))*4*h for _, _, w, h in REGIONS)
-FOOTER = (160, 404, 400, 60)  # The help line stands here, so a photo is darkened under it.
+FOOTER = (160, 404, 400, 76)  # The help line stands here, so a photo is darkened under it.
 # Colour levels and the size of a pixel block, finest first. A picture is made
 # plainer until the start file is no larger than ours.
 PLAINER = ((256, 1), (64, 1), (32, 1), (32, 2), (16, 2), (16, 4), (8, 4))
@@ -140,6 +177,11 @@ def packed(parts):
     return gzip.compress(body + bytes(-len(body) % 512), 9, mtime=0)
 
 
+def start_archive(path):
+    """The start archive in this file, without the kernel's late part."""
+    return u.apart(u.regular(path).read_bytes())[0]
+
+
 def with_theme(archive, files, growth=GROWTH_LIMIT):
     """The signed archive with files (name: bytes) of a theme for our menu's."""
     out, had = [], set()
@@ -159,6 +201,12 @@ def with_theme(archive, files, growth=GROWTH_LIMIT):
     joined = b"".join(part + bytes(-len(part) % 512) for part in out[:-1]) + out[-1]
     u.require(len(joined) <= len(archive) + growth, "the theme is too big")
     return joined
+
+
+def with_home(archive, note):
+    """The archive, and after it the note of the person's Home."""
+    part = packed([entry(FILES, 0o40755, number=1), entry(f"{FILES}/{HOME_FILE}", 0o100644, note, 2)])
+    return archive + bytes(-len(archive) % 512) + part
 
 
 # ---- a look's own sounds (tools/system/bird-look-sounds.h) ----
@@ -232,6 +280,15 @@ def keep_sounds(data, work, folder=None, theme=None):
             u.erase([target])
     except (OSError, ValueError) as error:
         print(f"bird theme: its sounds: {error}", flush=True)
+
+
+def look_sounds(data, work, theme, package=None, app=None):
+    """The sounds of this theme. A made theme brings them beside its two files
+    on the card, and the menu that draws it is Plumage's, and says so."""
+    if theme == MADE:
+        keep_sounds(data, work, data/f"Bird/app-files/{MADE_APP}", OWN_APP)
+    else:
+        keep_sounds(data, work, package, app)
 
 
 # ---- the menu's colours from a picture ----
@@ -436,7 +493,10 @@ def forget(data, keep=None):
 def keep_picture(data, base, work):
     target = kept(data, number_of(base))
     write(base, target, target.parent/u.SCRATCH, work)
-    os.utime(target)
+    # "Newest" goes by this time, and the clock may have been ahead before.
+    newest = max((p.stat().st_mtime for p in pictures(data) if p != target), default=0)
+    when = max(time.time(), newest + 2)
+    os.utime(target, (when, when))
     return number_of(base)
 
 
@@ -468,15 +528,39 @@ def early(folder, theme, number, keys):
     return files
 
 
-def installed(data, theme):
+def home_note(data, release=None):
+    """What the first picture should know of Home, or None for Home as it came."""
+    def read(name):
+        try:
+            path = u.regular(data/name)
+            return path.read_bytes() if path.stat().st_size <= HOME_LIMIT else b""
+        except (OSError, ValueError):
+            return b""
+    word = read(HOME_SETTING).strip()
+    note = word+b"\n" if word in (b"games", b"systems") else None
+    if not note:
+        # A new card holds the file whether or not anyone chose: padded, blank
+        # or the usual tiles all mean none of the person's own.
+        tiles = read(HOME_TILES).rstrip()
+        if tiles and tiles.split() != HOME_USUAL:
+            note = tiles+b"\n"
+    if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
+        return None
+    return note
+
+
+def installed(data, theme, release=None):
     """The number of an installed app, or None. A picture's is of what it holds,
-    and so is that of a theme of one's own."""
+    and so is that of a theme of one's own, and of the note of Home."""
+    if theme == HOME:
+        note = home_note(data, release)
+        return note and number_of(note)
     if theme == PICTURE:
         found = pictures(data)
         return found[0].stem.rsplit("-", 1)[1] if found else None
-    if theme == OWN:
+    if theme in OWNERS:
         try:
-            return own_number(data, own(data))
+            return own_number(data, own(data, theme), theme)
         except (OSError, ValueError):
             return None
     try:
@@ -494,16 +578,16 @@ def mounted(theme):
 
 
 # ---- what the person puts into a theme's start ----
-def own(data):
-    """The start file the person's converter wrote."""
-    path = u.regular(data/OWN_FILE)
+def own(data, theme=OWN):
+    """The start file the person's converter or theme maker wrote."""
+    path = u.regular(data/FILES_OF[theme])
     u.require(64 <= path.stat().st_size <= OWN_LIMIT, REFUSED[1])
     return path.read_bytes()
 
 
-def own_number(data, body):
+def own_number(data, body, theme=OWN):
     """Of the file and of the program that draws it: another of either is new."""
-    app = installed(data, OWN_APP)
+    app = installed(data, OWNERS[theme])
     return number_of(app.encode() + b"\n" + body) if app else None
 
 
@@ -536,7 +620,7 @@ def choice(data, theme):
 def built_choice(flash):
     """The digits in the archive the selector names, or None."""
     release, (theme, number) = u.selected(flash/u.SELECTOR), chosen(flash)
-    archive = u.regular(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz").read_bytes()
+    archive = start_archive(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz")
     for name, whole in entries(pieces(archive)[-1][1]):
         if name == f"{FILES}/choice":
             size = int(whole[54:62], 16)
@@ -547,8 +631,8 @@ def built_choice(flash):
 def outdated(flash, data):
     """The start still shows an older file or older digits than the card has."""
     theme, number = chosen(flash)
-    if theme == OWN:
-        return installed(data, OWN) not in (None, number)
+    if theme in OWNERS:
+        return installed(data, theme) not in (None, number)
     try:
         return choice(data, theme) not in (None, built_choice(flash))
     except (OSError, ValueError, zlib.error):  # Damaged: its row must still lead back to ours.
@@ -557,9 +641,30 @@ def outdated(flash, data):
 
 # ---- the choice ----
 def chosen(flash):
-    """(id, number) of the theme the next start shows, or None for our menu."""
+    """(id, number) of the theme the next start shows, or None for our menu as
+    it was signed. Home's style alone is (HOME, its number)."""
     theme = u.plain_selector(flash/u.SELECTOR)[1]
     return tuple(theme.rsplit("-", 1)) if theme else None
+
+
+def chosen_theme(flash):
+    """chosen(), but None with our own menu in any Home style."""
+    now = chosen(flash)
+    return None if now and now[0] == HOME else now
+
+
+def built_home(flash):
+    """The note of Home in the archive the selector names, or None."""
+    now = chosen(flash)
+    if not now:
+        return None
+    release = u.selected(flash/u.SELECTOR)
+    archive = start_archive(flash/u.THEMES/release/f"{now[0]}-{now[1]}.cpio.gz")
+    for name, whole in entries(pieces(archive)[-1][1]):
+        if name == f"{FILES}/{HOME_FILE}":
+            size = int(whole[54:62], 16)
+            return whole[-(size + 3 & ~3):][:size]
+    return None
 
 
 def signed(flash, data, release):
@@ -597,21 +702,18 @@ def name_start(content, flash, work):
         source.unlink()
 
 
-def use(flash, data, release, theme, work, *, folder=mounted):
-    """Start this build with an installed theme from now on. The archive is whole
-    on the card before the selector names it, so a cut leaves the old choice."""
+def fitting(flash, data, release, theme, work, folder):
+    """Everything that decides whether this theme is accepted, except its size in
+    the start and the room for it. Nothing on the card is written."""
     boot, desc = signed(flash, data, release)
     app, package, body = theme, None, None
-    if theme == OWN:
-        app, body = OWN_APP, own(data)
-    number = own_number(data, body) if body else installed(data, theme)
+    note = home_note(data, release)
+    if theme in OWNERS:
+        app, body = OWNERS[theme], own(data, theme)
+    number = own_number(data, body, theme) if body else installed(data, theme, release)
     u.require(number, "the theme is not installed")
-    if theme == PICTURE:
-        base = u.regular(kept(data, number)).read_bytes()
-        u.require(number_of(base) == number, "the picture is damaged")
-        content = with_picture((boot/ARCHIVE).read_bytes(), base)
-        u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
-    else:
+    files = None
+    if theme not in (HOME, PICTURE):
         package = folder(app)
         files = early(package, app, installed(data, app), boot/"update/trust.pubs")
         if digits := choice(data, app):
@@ -619,8 +721,31 @@ def use(flash, data, release, theme, work, *, folder=mounted):
         if body:
             try_own(package/"bin/menu", body, work)
             files["start.bird"] = body
-        signed_archive = (boot/ARCHIVE).read_bytes()
+        if note:
+            files[HOME_FILE] = note
+    return SimpleNamespace(boot=boot, desc=desc, app=app, package=package, body=body,
+                           files=files, note=note, number=number)
+
+
+def use(flash, data, release, theme, work, *, folder=mounted):
+    """Start this build with an installed theme from now on. The archive is whole
+    on the card before the selector names it, so a cut leaves the old choice."""
+    fit = fitting(flash, data, release, theme, work, folder)
+    boot, desc, app, package, body, files, note, number = (
+        fit.boot, fit.desc, fit.app, fit.package, fit.body, fit.files, fit.note, fit.number)
+    signed_archive, late = u.apart((boot/ARCHIVE).read_bytes())
+    if theme == HOME:
+        app, content = None, with_home(signed_archive, note)
+    elif theme == PICTURE:
+        base = u.regular(kept(data, number)).read_bytes()
+        u.require(number_of(base) == number, "the picture is damaged")
+        content = with_picture(signed_archive, base)
+        u.require(fits(signed_archive, content), "this picture has too much detail")
+        if note:
+            content = with_home(content, note)
+    else:
         content = with_theme(signed_archive, files, room(signed_archive) if body else GROWTH_LIMIT)
+    content = u.together(content, late)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
     u.check_selector_scratch(flash)
@@ -637,11 +762,12 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     name_start(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()), flash, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
-    keep_sounds(data, work, package, app)
+    look_sounds(data, work, theme, package, app)
 
 
 def leave(flash, data, release, work):
-    """Our menu again: the selector as the build signed it, then the archive goes."""
+    """Our menu again: the selector as the build signed it, then the archive
+    goes. With a Home of the person's own, our menu with its note."""
     boot, desc = signed(flash, data, release)
     u.check_selector_scratch(flash)
     u.ready(flash)
@@ -650,6 +776,96 @@ def leave(flash, data, release, work):
     u.require(u.record(flash/u.SELECTOR) == desc["boot"][start], "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work)
+    if home_note(data, release):
+        try:  # Our menu stands whatever happens here.
+            use(flash, data, release, HOME, work)
+        except (OSError, ValueError) as error:
+            print(f"bird theme: the note of Home is left out: {error}", flush=True)
+
+
+def follow_home(flash, data, release, work):
+    """Make the start's note of Home the card's. True when something was written."""
+    now, note = chosen(flash), home_note(data, release)
+    if built_home(flash) == note:
+        return False
+    if now and now[0] != HOME:
+        use(flash, data, release, now[0], work)
+    elif note:
+        use(flash, data, release, HOME, work)
+    else:
+        leave(flash, data, release, work)
+    return True
+
+
+def note_failed(flash, data, release, work):
+    """The start's menu stopped, and the start carries a note of Home: go back
+    to the build's signed start file, and don't write that note again. False
+    when the start carries none."""
+    note = built_home(flash)
+    if not note:
+        return False
+    (data/HOME_REFUSED).write_bytes(f"{release}\n".encode()+note)
+    now = chosen(flash)
+    if now[0] == HOME:
+        leave(flash, data, release, work)
+    else:
+        use(flash, data, release, now[0], work)
+    return True
+
+
+def update_home(card, again=False):
+    """`themes.py home`: the menu asks after a change. `home again`: a later
+    start, when that could not be done. It runs beside the menu and says nothing
+    on the screen: a start that keeps the old note only shows the older Home
+    until the card is read. Its work folder of its own tells bird-update.py.
+    A download may be writing beside it, so the card is only looked at:
+    check_files() would take half-written files for a fault and move them."""
+    import card_map
+    from handheld import check_loader
+    retry = card.data/HOME_RETRY
+    card.work = card.work.parent/HOME_WORK
+    try:
+        tried = 0
+        if again and retry.is_file():
+            text = retry.read_bytes().strip()
+            tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
+        if tried < HOME_TRIES:
+            with retry.open("wb") as f:
+                f.write(f"{tried}\n".encode())
+                f.flush()
+                os.fsync(f.fileno())
+        elif os.path.lexists(retry):
+            u.erase([retry])
+    except (OSError, ValueError) as error:
+        print(f"bird theme: no note of a later try: {error}", flush=True)
+    try:
+        if not again and os.path.lexists(card.data/HOME_REFUSED):  # A change: a refused note is tried once more.
+            u.erase([card.data/HOME_REFUSED])
+        card.work.mkdir(parents=True, exist_ok=True)
+        if built_home(card.flash) != home_note(card.data, card.running):
+            u.require(card.charged(), "the battery is low")
+            u.require(not card_map.look(card.volume), "the card needs checking")
+            check_loader(card.disk)
+            card.change(follow_home, card.running, card.work)
+            u.require(built_home(card.flash) == home_note(card.data, card.running), "the note was left out")
+        # A layout's other theme: the start takes it too, so that a cold start
+        # draws it from the first frame.
+        now = chosen_theme(card.flash)
+        if now and now[0] not in OWNERS and outdated(card.flash, card.data):
+            u.require(card.charged(), "the battery is low")
+            u.require(not card_map.look(card.volume), "the card needs checking")
+            check_loader(card.disk)
+            card.change(use, card.running, now[0], card.work)
+            u.require(not outdated(card.flash, card.data), "the theme was left out")
+        if os.path.lexists(retry):
+            u.erase([retry])
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
+            subprocess.SubprocessError) as error:
+        print(f"bird theme: Home is not in the start yet: {error}", flush=True)
+    finally:
+        for folder in (card.work/"flash", card.work):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # Never a tree: BIRD may still show in it.
 
 
 def renew(flash, data, release, work, theme=None, *, folder=mounted):
@@ -657,7 +873,11 @@ def renew(flash, data, release, work, theme=None, *, folder=mounted):
     that is gone, or does not work here, gives our menu and the reason."""
     now = chosen(flash)
     theme = theme or now and now[0]
-    if not theme or now and now == (theme, installed(data, theme)):
+    if theme == HOME and not installed(data, HOME, release):
+        if now:
+            leave(flash, data, release, work)
+        return None
+    if not theme or now and now == (theme, installed(data, theme, release)):
         return None
     try:
         use(flash, data, release, theme, work, folder=folder)
@@ -668,11 +888,124 @@ def renew(flash, data, release, work, theme=None, *, folder=mounted):
         return str(error)
 
 
+def switch_to(card, theme):
+    """Ask for this theme's menu ("-": ours) now. Only what accepts or refuses it
+    is done here, with nothing of the start written: the person is waiting."""
+    u.require(card.charged(), "charge the battery first")
+    now = chosen(card.flash)
+    app, package, body = "-", None, None
+    if theme == "-":
+        signed(card.flash, card.data, card.running)
+    else:
+        fit = fitting(card.flash, card.data, card.running, theme, card.work, mounted)
+        app, package, body = fit.app, fit.package, fit.body
+    # Before the new menu starts: its players read the sounds then.
+    look_sounds(card.data, card.work, theme, package, None if theme == "-" else app)
+    note = card.work.parent/"bird"
+    note.mkdir(exist_ok=True)
+    # The new menu runs before the start holds its theme. A made theme's program
+    # is taken from a tried file alone, so it waits here (plumage.h).
+    tried = note/f"theme-start-{MADE_APP}.bird"
+    if app == MADE_APP and theme != MADE:
+        # Picked without a made theme: one tried earlier is not it. It stays on
+        # a switch away, which needs it if the start can't be written.
+        tried.unlink(missing_ok=True)
+    if theme == MADE:
+        tried.with_suffix(".new").write_bytes(body)
+        os.replace(tried.with_suffix(".new"), tried)
+    return ask_switch(card, app, theme, now)
+
+
+def ask_switch(card, menu, pick, now, wall="-"):
+    """For the supervisor: "menu pick back wall was". `back` is what the start
+    names now; `wall` and `was` are the pictures behind our menu, the new one and
+    that one: a kept picture's number, or "-" for the built-in one."""
+    back, was = now or ("-", "-")
+    note = card.work.parent/"bird"
+    note.mkdir(exist_ok=True)
+    (note/"theme-switch").write_text(f"{menu} {pick} {back} {wall} {was if back == PICTURE else '-'}\n")
+    return SWITCH
+
+
+def ask_picture(card, now, number):
+    """The built-in menu with this kept picture behind it ("-": with its own)."""
+    keep_sounds(card.data, card.work)  # A look's sounds go with it.
+    return ask_switch(card, "-", "-" if number == "-" else PICTURE, now, number)
+
+
+def chosen_sounds(card):
+    """The sounds of the look the start names, whatever was tried since."""
+    now = chosen_theme(card.flash)
+    theme = now and now[0]
+    app = theme and OWNERS.get(theme, theme)
+    if app and app != PICTURE:
+        look_sounds(card.data, card.work, theme, None if theme == MADE else mounted(app), app)
+    else:
+        keep_sounds(card.data, card.work)
+
+
+def write_choice(card, theme):
+    """`themes.py write`: make the next start show the menu that is up. It runs
+    beside that menu and draws nothing; why it failed is left for the supervisor.
+    Like update_home it only looks at the card, because a download may be writing."""
+    import card_map
+    from handheld import check_loader
+    card.work = card.work.parent/HOME_WORK  # bird-update.py waits for this.
+    why = card.work.parent/"bird/theme-why"
+    try:
+        why.unlink(missing_ok=True)
+        card.work.mkdir(parents=True, exist_ok=True)
+        now = chosen(card.flash)
+        if theme == HOME and not installed(card.data, HOME, card.running):
+            theme = "-"
+        # A menu that stopped before anything was written: the start is right.
+        if theme == "-" and not now or now == (theme, installed(card.data, theme, card.running)):
+            chosen_sounds(card)  # A menu that never drew left its own.
+            return 0
+        u.require(card.charged(), "the battery is low")
+        # A fault only in the updater's own unfinished files is no reason to stop:
+        # nothing here touches them, and Updates moves them out of the way.
+        faults = [f for f in card_map.look(card.volume)
+                  if not all(name and card_map.OURS.match(name) for name in f[1:])]
+        # A game that keeps rewriting a file can look like damage in both looks
+        # (card_map.py wants quiet writers). The supervisor says when one ran.
+        if faults and (card.work.parent/"bird/theme-played").exists():
+            return LATER
+        u.require(not faults, "copy saves off, then check on a computer")
+        check_loader(card.disk)
+        if theme == "-":
+            card.change(leave, card.running, card.work)
+            if now and now[0] == PICTURE:
+                forget(card.data)  # The built-in picture was chosen.
+        else:
+            card.change(use, card.running, theme, card.work)
+            if theme == PICTURE:
+                forget(card.data, kept(card.data, chosen(card.flash)[1]))
+        return 0
+    except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
+            subprocess.SubprocessError) as error:
+        print(f"bird theme: {theme} is not in the start: {error}", flush=True)
+        with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
+            why.parent.mkdir(exist_ok=True)
+            why.write_text(f"{error}\n".upper())
+            if theme == PICTURE and (found := pictures(card.data)):
+                # The refused one goes, so that the one before is the newest again.
+                now = chosen(card.flash)
+                if not (now and now[0] == PICTURE and found[0] == kept(card.data, now[1])):
+                    u.erase(found[:1])
+            chosen_sounds(card)
+        return 1
+    finally:
+        for folder in (card.work/"flash", card.work):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)
+
+
 def choose_picture(card, desc_boot):
     """Show each picture that can be chosen. A takes it, B shows the next."""
     console = card.console
-    now = chosen(card.flash)
-    signed_archive = (desc_boot/ARCHIVE).read_bytes()
+    now = chosen_theme(card.flash)
+    signed_archive = start_archive(desc_boot/ARCHIVE)
     choices = []
     staged = card.data/STAGED
     if staged.is_file():
@@ -683,19 +1016,18 @@ def choose_picture(card, desc_boot):
         choices.append(("THE BUILT-IN PICTURE", None))
     for name, rgb in choices:
         if rgb is None:
-            if not console.ask("START WITH THE BUILT-IN PICTURE?", "", "THE HANDHELD RESTARTS", "",
-                               "A  USE IT", "B  NEXT"):
+            if not console.ask("USE THE BUILT-IN PICTURE BEHIND THE MENU?", "", "A  USE IT", "B  SHOW ANOTHER"):
                 continue
-            return lambda: card.change(back_to_ours, card.running, card.work)
+            return lambda: ask_picture(card, now, "-")
         photo = name == "YOUR PHOTO"
         shade = name != "DARK BLUE"
         # What is on the screen already is not offered. A photo still is, for
         # its colours.
         if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
-        note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
-        hint = () if staged.is_file() else ("YOUR OWN: OPEN ONE IN PHOTOS, PRESS SELECT",)
-        if not console.ask(f"START WITH {name}?", "", note, *hint, "", "A  USE IT", "B  NEXT"):
+        note = ("THE CHOSEN MENU THEME IS LEFT",) if now and now[0] != PICTURE else ()
+        hint = () if staged.is_file() else ("FOR YOUR OWN: OPEN IT IN PHOTOS, PRESS SELECT",)
+        if not console.ask(f"USE {name} BEHIND THE MENU?", "", *note, *hint, "", "A  USE IT", "B  SHOW ANOTHER"):
             continue
         # Off unless asked for, and only a photo has colours to give. They come
         # from the photo as it is, not from the plainer one the start shows.
@@ -707,18 +1039,10 @@ def choose_picture(card, desc_boot):
         if now == (PICTURE, number_of(base)):
             break
 
-        def take(base=base):
-            number = keep_picture(card.data, base, card.work)
-            card.change(use, card.running, PICTURE, card.work)
-            forget(card.data, kept(card.data, number))
-        return take
+        # Kept now: the menu reads it from there, and the start is made from it.
+        return lambda base=base: ask_picture(card, now, keep_picture(card.data, base, card.work))
     console.tell("NOTHING CHANGED")
     return None
-
-
-def back_to_ours(flash, data, release, work):
-    leave(flash, data, release, work)
-    forget(data)
 
 
 def start_look(card):
@@ -728,7 +1052,7 @@ def start_look(card):
     pending = card.data/CHOSEN_LOOK
     theme = u.regular(pending).read_bytes()[:64].decode("ascii", "replace").strip()
     # A theme or picture chosen on the handheld wins over the card's.
-    if theme and not chosen(card.flash) and installed(card.data, theme):
+    if theme and not chosen_theme(card.flash) and installed(card.data, theme):
         if not card.charged() or u.selected(card.flash/u.SELECTOR) != card.running:
             return  # Or an update waits for this restart: the next one has a go.
         u.erase([pending])  # First: what fails here is not tried again.
@@ -741,10 +1065,15 @@ def start_look(card):
 
 
 def run(card, argv):
-    from handheld import RESTART, check_files, check_loader
+    from handheld import check_files, check_loader
     console, work = card.console, card.work
     name = "THE THEME"
     try:
+        if argv[:1] == ["home"]:
+            update_home(card, argv[1:] == ["again"])
+            return 0
+        if argv[:1] == ["write"] and len(argv) == 2:
+            return write_choice(card, argv[1])
         if argv == ["renew"]:
             why = card.change(renew, card.running, work)
             print(f"bird theme: renewed: {why or 'fits'}", flush=True)
@@ -758,51 +1087,44 @@ def run(card, argv):
             u.erase([card.data/CHOSEN_LOOK])
         now = chosen(card.flash)
         if theme == "failed":
-            if not now or now[0] != OWN:
+            if now and now[0] not in OWNERS and card.change(note_failed, card.running, work):
+                print("bird theme: the start's note of Home is left out", flush=True)
+                return 3  # Done, and no theme to tell the person about.
+            if not now or now[0] not in OWNERS:
                 return 1
             card.change(leave, card.running, work)
             print("bird theme: the person's own is left", flush=True)
             return 0
-        check_files(card.volume, card.data)
-        check_loader(card.disk)
         if theme == "picture":
             name = "THE PICTURE"
             act = choose_picture(card, card.flash/"bird-releases"/card.running)
             if not act:
                 return 0
             u.require(card.charged(), "charge the battery first")
-            console.show("ONE MOMENT", "DO NOT TURN OFF")
-            act()
-            console.show("RESTARTING")
-            return RESTART
+            return act()
         lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
         name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
         # One package draws the converted theme it brings, or the person's own.
-        pick = OWN if theme == OWN_APP and os.path.lexists(card.data/OWN_FILE) else theme
-        here = now and now[0] in (theme, OWN if theme == OWN_APP else theme)
+        kind = next((k for k, app in OWNERS.items() if app == theme), None)
+        pick = kind if kind and os.path.lexists(card.data/FILES_OF[kind]) else theme
+        here = now and now[0] in (theme, kind)
         if here and (now[0] == theme != pick or outdated(card.flash, card.data)):
-            what = "THE NEW THEME FILE" if pick == OWN else "YOUR CHOICES IN "+name
+            what = "THE NEW THEME FILE" if pick in OWNERS else "YOUR CHOICES IN "+name
             if console.ask(f"START WITH {what}?", "", "THE NEXT START SHOWS IT", "", "A  USE IT", "B  NEXT"):
                 u.require(card.charged(), "charge the battery first")
                 console.show("ONE MOMENT", "DO NOT TURN OFF")
+                check_files(card.volume, card.data)
+                check_loader(card.disk)
                 card.change(use, card.running, pick, work)
                 console.tell("THE NEXT START SHOWS IT")
                 return 0
         if here:
-            if not console.ask("GO BACK TO THE BUILT-IN MENU?", "", "THE HANDHELD RESTARTS", "",
-                               "A  GO BACK", "B  KEEP "+name):
+            if not console.ask("GO BACK TO THE BUILT-IN MENU?", "", "A  GO BACK", "B  KEEP "+name):
                 return 0
-            u.require(card.charged(), "charge the battery first")
-            console.show("ONE MOMENT", "DO NOT TURN OFF")
-            card.change(leave, card.running, work)
-        else:
-            if not console.ask(f"USE {name}?", "", "THE HANDHELD RESTARTS", "", "A  USE IT", "B  CANCEL"):
-                return 0
-            u.require(card.charged(), "charge the battery first")
-            console.show("ONE MOMENT", "DO NOT TURN OFF")
-            card.change(use, card.running, pick, work)
-        console.show("RESTARTING")
-        return RESTART
+            return switch_to(card, "-")
+        if not console.ask(f"USE {name}?", "", "A  USE IT", "B  CANCEL"):
+            return 0
+        return switch_to(card, pick)
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, json.JSONDecodeError,
             subprocess.SubprocessError) as error:
         print(f"bird theme: {error}", flush=True)
@@ -812,7 +1134,7 @@ def run(card, argv):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 2 and not (len(sys.argv) == 3 and sys.argv[1] in ("write", "home")):
         sys.exit(__doc__)
     from handheld import Card
     sys.exit(run(Card(), sys.argv[1:]))

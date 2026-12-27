@@ -19,21 +19,17 @@ import zlib
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
-# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
-LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
-LOADER_BYTES = 474_169
-# Every loader a card may hold: SHA-256 and length. Nothing here writes one.
-LOADERS = {LOADER: LOADER_BYTES,
-           # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
-           # (docs/FIRST_STAGE_RESULTS.md).
-           "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
-           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
-           # next-b, on A since 2026-12-24: bird-boot in U-Boot's place and U-Boot at
-           # sector 384 of the card (kernel/bird-boot/README.md).
-           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072,
-           # The one after it: the card session under the watchdog, kernels in
-           # two halves, U-Boot at sector 1024. Read for A, on no card yet.
-           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616}
+# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LOADER_LOCK.md).
+LOADER = "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41"
+LOADER_BYTES = 939_008
+# Every loader a card may hold: SHA-256 and length. Nothing here writes one. Since
+# build 26 KERNEL is two halves for two cores (held_core in tools/system/kernel.sh).
+# The loaders before these can't read it, so no such build may name them.
+LOADERS = {
+    LOADER: LOADER_BYTES,
+    # The one before it, which reads the same builds.
+    "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008,
+}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
@@ -56,18 +52,23 @@ TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
 FALLBACK_LOADERS = frozenset()
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
-GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
+GAP = SCRATCH+"-gap"  # Holds the holes before a file's place, for a moment.
+PLACE_ROOM = 64 << 20  # What others keep on BIRD-DATA meanwhile.
 FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
 # In update/, which no start reads whole and every earlier updater accepts.
 PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
-PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+# The RG SP's, on a trial card only. A name of its own, so that no build without its tree goes on it.
+RG_SP, RG_SP_TREE = "update/rgsp.conf", "update/rgsp.img"
+OTHER_STARTS = {PANEL2: PANEL2_TREE, RG_SP: RG_SP_TREE}
+PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "rgsp.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
 # are made on the card and stay outside the signed release folders.
 THEMES = "bird-menu"
 THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
+ROOM = "Bird/room-for-saves"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 # BIRD is 128 MiB for good (dani, 2026-12-25), and an update puts a build beside
@@ -211,7 +212,7 @@ def selected(selector):
     ids = re.findall(r"\bbird_release=(\S+)", text)
     require(len(ids) == 1, "invalid selector")
     name = release_id(ids[0])
-    for directive, files in (("LINUX", ("KERNEL",)), ("FDT", ("dtb.img", PANEL2_TREE)),
+    for directive, files in (("LINUX", ("KERNEL",)), ("FDT", ("dtb.img", *OTHER_STARTS.values())),
                              ("INITRD", ("bird-initramfs.cpio.gz",))):
         values = re.findall(rf"^\s*{directive}\s+(\S+)", text, re.M | re.I)
         require(len(values) == 1 and values[0] in [f"/bird-releases/{name}/{file}" for file in files],
@@ -219,11 +220,11 @@ def selected(selector):
     return name
 
 
-def second_panel(text, release):
-    """A build's start file for the revised screen: the same but for the tree."""
+def second_panel(text, release, name=PANEL2):
+    """A build's start file for another screen or handheld: the same but for the tree."""
     tree = f"/bird-releases/{release}/dtb.img".encode()
     require(text.count(tree) == 1, "invalid selector")
-    return text.replace(tree, f"/bird-releases/{release}/{PANEL2_TREE}".encode())
+    return text.replace(tree, f"/bird-releases/{release}/{OTHER_STARTS[name]}".encode())
 
 
 def start_file(flash):
@@ -235,7 +236,10 @@ def start_file(flash):
         text = (flash/SELECTOR).read_bytes()
     except (OSError, ValueError):
         return SELECTOR
-    return PANEL2 if f"/bird-releases/{name}/{PANEL2_TREE}".encode() in text else SELECTOR
+    for start, tree in OTHER_STARTS.items():
+        if f"/bird-releases/{name}/{tree}".encode() in text:
+            return start
+    return SELECTOR
 
 
 def fits_screen(flash, desc):
@@ -366,7 +370,9 @@ def note_choices(data, desc, wanted):
 
 # A build's own second part of the loader, beside its kernel (kernel/bird-boot/agreement.h).
 # The locked part refuses one that asks for more than its version, so no updater installs it.
-START, START_VERSION, START_WORD = "START", 1, b"bird.start=1"
+START, START_VERSION, START_WORD = "START", 2, b"bird.start=1"
+# By what a START asks for, the first build whose updater takes it. 22 and 23 stop at 1.
+START_SINCE = {1: 0, 2: 24}
 
 
 def check_start(boot, files, own):
@@ -383,6 +389,41 @@ def check_start(boot, files, own):
             and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
 
 
+# Behind a start archive may stand the part of the kernel that arrives after the
+# menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
+# size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
+LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
+# A KERNEL in two halves (kernel/bird-boot/pair.h) says how long its late part is.
+HALVES = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+
+
+def apart(archive):
+    """(the start archive, the kernel's late part with its 64 bytes or None)"""
+    for at in range(LATE_PAGE - LATE_HEAD, len(archive), LATE_PAGE):
+        if archive.startswith(LATE, at):
+            late = archive[at:]
+            require(len(late) == LATE_HEAD + int.from_bytes(late[8:16], "little")
+                    and hashlib.sha256(late[LATE_HEAD:]).digest()[:16] == late[48:64], "damaged start archive")
+            return archive[:at], late
+    return archive, None
+
+
+def belong(head, digest, late):
+    """Does the KERNEL that begins with head and has this sha256 fit its late part, or having none?
+
+    With another kernel's part, or without its own, Linux restarts before the
+    menu, and U-Boot starts the same two files again."""
+    size = int.from_bytes(head[48:56], "little") if head[:16] == HALVES else 0
+    if late is None:
+        return not size
+    return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
+
+
+def together(archive, late):
+    """The other way round. The late part always starts a page and ends the file."""
+    return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late
+
+
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
     signed = expected
     if signed is not None:
@@ -397,9 +438,12 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     release = selected(boot/SELECTOR)
     require(plain_selector(boot/SELECTOR)[1] is None, "a build starts its own menu")
     own = (boot/SELECTOR).read_bytes()
-    require(PANEL2_TREE.encode() not in own and (PANEL2 in files) == (PANEL2_TREE in files)
-            and (PANEL2 not in files or (boot/PANEL2).read_bytes() == second_panel(own, release)),
-            "invalid start file for the revised screen")
+    for start, tree in OTHER_STARTS.items():
+        require(tree.encode() not in own and (start in files) == (tree in files)
+                and (start not in files or (boot/start).read_bytes() == second_panel(own, release, start)),
+                "invalid start file for the revised screen")
+    # Both have the revised screen, and a card can't tell them apart yet.
+    require(not (PANEL2 in files and RG_SP in files), "a build for the RG34XX-SP and the RG SP at once")
     check_start(boot, files, own)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
@@ -446,7 +490,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         import packed
         body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
     readable = signed is None or not inside
-    with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
+    archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
+    with (boot/"KERNEL").open("rb") as src:
+        require(belong(src.read(64), files["KERNEL"][1], late), "the kernel's two parts don't belong together")
+    with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
             overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and
@@ -685,6 +732,21 @@ def drop(path):
         erase([regular(path)])
 
 
+def held_room(data):
+    """The space held back for saves (bird-room.h), in bytes."""
+    path = data/ROOM
+    return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+
+
+def give_room(data, missing):
+    """Give it up when it is all that is missing. An update leaves saves a margin
+    of its own, and the file comes back by itself once there is plenty."""
+    if not 0 < missing <= held_room(data):
+        return False
+    drop(data/ROOM)
+    return True
+
+
 def put_over(path, target):
     """Rename, with the old file's blocks held until its name is off the card."""
     old = os.open(target, os.O_RDONLY) if os.path.lexists(target) else None
@@ -769,10 +831,67 @@ def place(fd, size, gap):
         os.ftruncate(fd, 0)
 
 
-def kernel_pieces(root):
+def free_runs(bitmap, count, after):
+    """Free clusters in each piece, in the order exFAT gives them out once it
+    gave out number after. The end of the card and its start are two pieces."""
+    bits = bin(int.from_bytes(bitmap, "little") | 1 << len(bitmap)*8)[:2:-1][:count]
+    return [len(run) for part in (bits[after+1:], bits[:after]) for run in part.split("1") if run]
+
+
+def place_data(fd, size, gap):
+    """The same for a large new file on BIRD-DATA. SYSTEM in many pieces costs
+    time at every start (docs/SD_CARD.md, "A large file in many pieces").
+
+    A save or a download may need room meanwhile. So the holes are read from the
+    card's own map, only those before the chosen place are held, and with less
+    than PLACE_ROOM left beside them nothing is. Whoever else writes at that
+    moment can move the place. Then the file is split, as without this.
+    """
+    if sys.platform != "linux":
+        return
+    import fcntl
+    try:
+        info = os.fstat(fd)
+        device = f"/sys/dev/block/{os.major(info.st_dev)}:{os.minor(info.st_dev)}/uevent"
+        name = re.search(r"^DEVNAME=(.+)$", Path(device).read_text(), re.M)[1]
+        drop(gap)
+        try:
+            # Through Linux's own memory of the card, so what is not written yet counts too.
+            with open("/dev/"+name, "rb") as card, gap.open("xb", buffering=0) as hold:
+                boot = card.read(512)
+                heap, count, root = struct.unpack_from("<III", boot, 88)
+                sector = 1 << boot[108]
+                cluster = sector << boot[109]
+                heap *= sector
+                if boot[3:11] != b"EXFAT   ":
+                    return
+                hold.write(b"\0")  # Where Linux is now: it goes on from here.
+                step, = struct.unpack("i", fcntl.ioctl(hold, 2, bytes(4)))  # FIGETBSZ
+                block, = struct.unpack("i", fcntl.ioctl(hold, 1, bytes(4)))  # FIBMAP
+                card.seek(heap + (root-2)*cluster)
+                top = card.read(cluster)
+                at = next(i for i in range(0, len(top), 32) if top[i] == 0x81)
+                first, length = struct.unpack_from("<IQ", top, at+20)
+                card.seek(heap + (first-2)*cluster)
+                runs = free_runs(card.read(length), count, (block*step-heap)//cluster)
+                best = best_start(runs, (size+cluster-1)//cluster)
+                if not best or not best[1]:
+                    return
+                room = os.fstatvfs(fd)
+                if room.f_bavail*room.f_frsize < size + best[1]*cluster + PLACE_ROOM:
+                    return
+                os.ftruncate(hold.fileno(), (1+best[1])*cluster)
+                os.ftruncate(fd, size)
+        finally:
+            drop(gap)
+    except (OSError, ValueError, TypeError, LookupError, StopIteration, struct.error):
+        pass  # The caller gives the file its length.
+
+
+def pieces(path):
     """For the report only. None where the volume cannot say."""
     try:
-        with (root/"KERNEL").open("rb") as f:
+        with path.open("rb") as f:
             return len(fat_runs(f.fileno()))
     except OSError:
         return None
@@ -884,6 +1003,8 @@ def publish(source, target, expected, path):
                 if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
                 elif not on_fat(path):  # Marked used on the card before anything fills them.
+                    if target.name == SYSTEM:
+                        place_data(temp.fileno(), expected[0], path.with_name(GAP))
                     temp.truncate(expected[0])
                     sync_volume(path.parent)
                 shutil.copyfileobj(f, temp)
@@ -1259,6 +1380,10 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
     for tree in ("boot", "runtime"):
         names = {name for name, _ in inventory_paths(bundle/tree, managed=target[tree])}
         require(names == target[tree].keys(), "bundle changed before signing")
+    if START in target["boot"]:
+        asked, = struct.unpack_from("<I", (bundle/"boot"/START).read_bytes(), 8)
+        require(asked in START_SINCE and follows >= START_SINCE[asked],
+                f"earlier updaters refuse this START: the build has to follow {START_SINCE.get(asked)}")
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
@@ -1530,11 +1655,16 @@ def spare_text(flash, running=None):
     return text if good else None
 
 
+SPARE_WORD = b"bird.spare=1"  # Only in spare.conf: Linux then knows that the loader started it.
+
+
 def keep_spare(flash, running=None):
     """Before the selector names another build: the one it names now has run, so
     the locked loader may start it if the other's START is ever bad."""
     if (text := spare_text(flash, running)) is None:
         return
+    if SPARE_WORD not in text.split():
+        text = re.sub(rb"(?mi)^(\s*APPEND\b[^\r\n]*)", rb"\1 " + SPARE_WORD, text)
     scratch = flash/"extlinux"/SCRATCH
     try:
         publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
@@ -1562,6 +1692,21 @@ def spare_for_going_back(flash, running):
         return
     if running and os.path.lexists(flash/SECOND):  # Only a loader with the fallback reads one.
         keep_spare(flash, running)
+
+
+def stay_on(flash, data, release):
+    """The loader started its spare, because the chosen build didn't start: the
+    spare is the chosen one from now on. As in promote(), nothing is read over:
+    it runs. A cut anywhere leaves a build that has run, named by the selector
+    or by the spare, which goes last."""
+    desc = json.loads(described(data, release)[0].read_bytes())
+    boot, _ = paths(flash, data, release)
+    start = fits_screen(flash, desc)
+    check_selector_scratch(flash)
+    ready(flash)
+    forget_adopted(data)
+    switch(flash, boot/start, desc["boot"][start])
+    drop_spare(flash)
 
 
 def forget_adopted(data):
@@ -1668,7 +1813,8 @@ def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoin
         select_build(flash, data, target, public)
     checkpoint("activated")
     return dict(action="installed", release=target["release"], previous=active["release"],
-                kernel_pieces=kernel_pieces(boot))
+                kernel_pieces=pieces(boot/"KERNEL"),
+                system_pieces=pieces(runtime/SYSTEM))
 
 
 def add_packs(bundle, runtime, target, names, capacity, checkpoint):
@@ -1705,6 +1851,23 @@ def only_build(data, desc):
         raise Returned("another version is still on the card")
 
 
+def may_add(data, desc, names):
+    """only_build(), but for adding what no other stored build has a part for,
+    while the older one waits for Keep. Such a part can't differ between the two:
+    going back, the old build knows neither its file nor its line, and the way
+    back stays (tools/parts-model)."""
+    try:
+        only_build(data, desc)
+    except Waiting:
+        needs = desc.get("packs", {})
+        new = set(names) | closure(needs, names) - present_packs(desc, data/"Bird/runtime"/desc["release"])
+        for name in stored_builds(data):
+            if name != desc["release"]:
+                other = json.loads(described(data, name)[0].read_bytes())
+                if new & set(other.get("packs", {})):
+                    raise
+
+
 def delete_part(data, desc, name, detached, *, checkpoint=lambda step: None):
     """Delete a part of the running build, those that can't run without it, and
     RetroArch with its last emulator. Also what a cut left of an earlier one.
@@ -1732,7 +1895,7 @@ def add_parts(data, desc, names, source, *, checkpoint=lambda step: None,
     `source(file)` opens the bytes. Only the ones in the signed list are taken."""
     needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
     require(all(n in needs for n in names), "not a part of this build")
-    only_build(data, desc)
+    may_add(data, desc, names)
     missing = sorted(closure(needs, names) - present_packs(desc, runtime),
                      key=lambda n: (len(closure(needs, [n])), n))
     rows = {n: desc["runtime"][pack_file(n)] for n in missing}
@@ -1851,7 +2014,8 @@ def repair_build(flash, data, bundle, public, *, loader=None,
     if not (os.path.lexists(flash/SELECTOR) and record(flash/SELECTOR) == target["boot"][start]):
         select_build(flash, data, target, public)
     require(installed_build(flash, data, public) == target, "repair failed")
-    return dict(action="repaired", release=target["release"], kernel_pieces=kernel_pieces(boot))
+    return dict(action="repaired", release=target["release"], kernel_pieces=pieces(boot/"KERNEL"),
+                system_pieces=pieces(runtime/SYSTEM))
 
 
 def build_main(argv):

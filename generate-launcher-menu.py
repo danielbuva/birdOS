@@ -22,7 +22,7 @@ STATE = "/storage/bird-data/Bird/state"
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
          "collections")
-INFOS = ("reserve", "second-card", "time-left")
+INFOS = ("reserve", "second-card", "time-left", "version")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
@@ -32,16 +32,22 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29}
-STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock code
+           "emulators": 29,
+           "downloads": 30, "folders": 31}
+# Rows the menu acts on itself. It never leaves one for the supervisor.
+# home-tiles: A starts arranging Home. brightness, volume: A opens the panel at that row.
+OWN_ACTIONS = ("home-tiles", "brightness", "volume")
+STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
+HOME_MAX = 18      # the most tiles Home can hold
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
-MAX_APPS = 64       # rows that installed apps and themes bring, on top of the fixed ones
+MAX_APPS = 64      # rows that installed apps and themes bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
-MAX_NOTE = 30      # the line under the list
+MAX_NOTE = 60      # the note under the list, in two lines of NOTE_LINE
+NOTE_LINE = 30
 MAX_WORD = 12      # one of the words in the help line
 MAX_INSIDE = 28    # a line under a row of the page that Start opens
 MAX_RESERVE = 11   # its row goes on with ": 999 MB"
@@ -129,7 +135,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             name, store, label, value, note = fields
             if store not in STORES:
                 fail(number, f"unknown store {store!r}")
-            if not GLYPHS.fullmatch(note) or len(note) > MAX_NOTE:
+            if not GLYPHS.fullmatch(note) or len(note) > MAX_NOTE or not two_lines(note):
                 fail(number, f"note does not fit: {note!r}")
             if store == "word" and not re.fullmatch(r"[A-Za-z0-9-]{0,15}", value):
                 fail(number, f"value is not one short word: {value!r}")
@@ -148,7 +154,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             fail(number, f"bad or repeated id {node.id!r}")
         if not re.fullmatch(r"[a-z0-9-]{1,40}", node.key):
             fail(number, "id is too long for choices.txt")
-        if node.part and not re.fullmatch(r"((app:)?[a-z0-9-]{1,40}|own:[A-Za-z]{1,40})", node.part):
+        if node.part and not re.fullmatch(r"((app:)?[a-z0-9-]{1,40}|own:[A-Za-z][A-Za-z/-]{0,39})", node.part):
             fail(number, f"bad part {node.part!r}")
         if node.kind not in KINDS:
             fail(number, f"unknown kind {node.kind!r}")
@@ -197,9 +203,6 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     for name in ("manage", "quit"):
         if name not in [root.id for root in home.children[:TILES]]:
             raise SystemExit(f"{SOURCE.name}: {name} needs a tile")
-    if [k for k, s in settings.items() if s.store == "tiles"] != \
-            [f"tile-{i}" for i in range(1, TILES + 1)]:
-        raise SystemExit(f"{SOURCE.name}: each home tile needs its setting, in order")
     if len(order) - len(home.children) > MAX_NODES:
         raise SystemExit(f"{SOURCE.name}: more than {MAX_NODES} rows")
     lists = [n.target for n in order if n.kind == "list"]
@@ -211,7 +214,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     for node in order:
         if node.kind == "info" and node.target not in INFOS:
             fail(node.line, f"unknown info {node.target!r}")
-        if node.kind in ("open", "power") and node.action not in ACTIONS:
+        if node.kind in ("open", "power") and node.action not in ACTIONS and node.action not in OWN_ACTIONS:
             fail(node.line, f"unknown action {node.target!r}")
     return order
 
@@ -268,6 +271,14 @@ def wide(c: str) -> bool:
     return ord(c) >= 0x3000
 
 
+def two_lines(note: str) -> bool:
+    """The launcher breaks a long note at the last space that fits."""
+    if columns(note) <= NOTE_LINE:
+        return True
+    cut = note.rfind(" ", 0, NOTE_LINE + 1)
+    return cut > 0 and columns(note[cut + 1:]) <= NOTE_LINE and columns(note[:cut]) <= NOTE_LINE
+
+
 def columns(value: str) -> int:
     """Letter cells a text takes: a wide character takes two."""
     return len(value) + sum(map(wide, value))
@@ -283,12 +294,24 @@ def glyphs() -> dict[str, list[int]]:
     return out
 
 
+def shaped(text: str) -> str:
+    """A translated text with the look-alike Russian letters as Latin ones. A
+    word of only those keeps one of its own, so that a look can tell it is not
+    English and does not write it small, where the two differ."""
+    out = text.translate(LOOKALIKE)
+    cyrillic = re.search("[\u0400-\u04ff]", text)
+    if cyrillic and not re.search("[\u0400-\u04ff]", out):
+        at = cyrillic.start()
+        out = out[:at] + text[at] + out[at + 1:]
+    return out
+
+
 def menu_block(key: list[int], own: list[str]) -> bytes:
     """A count, that many keys in rising order, their texts, then the glyphs
     they need. A Cyrillic letter with its own
     shape is one byte from 1 up. A wide character is two: a byte above those,
     below a space, and one from 0x80 up. Names on a card hold neither."""
-    own = [t.translate(LOOKALIKE).translate(MARKS) for t in own]
+    own = [shaped(t).translate(MARKS) for t in own]
     used = dict.fromkeys(c for t in own for c in t if ord(c) > 0x7F)
     narrow = [c for c in used if not wide(c)]
     broad = [c for c in used if wide(c)]
@@ -355,8 +378,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     unused = set(known)
 
     def say(english: str, limit: int, prefix: str = "") -> str:
-        if not english:
-            return ""
+        if not english or (prefix == "haptics:" and english.isdigit()):
+            return english  # a step is a number in every language
         # A row or a choice may need another word than the same English one elsewhere.
         key = prefix + english if prefix + english in known else english
         if key not in known:
@@ -373,11 +396,15 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
         (c[0] if k == "language" or s.store not in LABELLED else say(c[0], MAX_TEXT, k + ":"), c[1],
          c[2] if k == "language" else say(c[2], MAX_NOTE)) for c in s.choices])
         for k, s in settings.items()}
+    for s in mine.values():
+        for c in s.choices:
+            if not two_lines(c[2]):
+                stop(f"does not break into two lines: {c[2]!r}")
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
-        # The quick panel's two words are drawn large, with room above.
-        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game") and not k.startswith("card-") and marked:
+        # The quick panel's two words are drawn large, with room above, and a toast has room.
+        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "volume", "random-game", "restarting") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")
@@ -401,9 +428,7 @@ def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], 
             continue
         name = node.target
         choices = [c[0] for c in settings[name].choices]
-        if settings[name].store == "tiles":
-            choices = [n.label for n in order[1:] if not n.parent]
-        elif name == "charge-limit":
+        if name == "charge-limit":
             choices = ["100%"]
         elif name == "passthrough":
             choices = [words["on"], words["off"]]
@@ -428,13 +453,21 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define ACTION_LAST {max(ACTIONS.values())}", ""]
     out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
     out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
+    # tools/system/VERSION, as 0.1.0 and ALPHA 1: fixed when the menu is built.
+    version, _, stage = (ROOT / "tools/system/VERSION").read_text().strip().partition("-")
+    out += [f'#define MENU_VERSION "{version}"',
+            f'#define MENU_VERSION_NOTE {text(stage.upper().replace(".", " "))}', ""]
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]
+    # A node's number is one byte: the fixed ones, the apps', Home's tiles and its shelf.
+    if len(order) + MAX_APPS + HOME_MAX + 1 > 256:
+        sys.exit("menu.tsv: node numbers above 255: fewer rows, MAX_APPS or HOME_MAX")
     out += [f"#define MENU_NODE_COUNT {len(order)}U",
             f"#define MENU_APPS {MAX_APPS}U",
             f"#define MENU_PAGE_MAX {MAX_ROWS}U",
             f"#define MENU_TILES {TILES}U",
+            f"#define HOME_MAX {HOME_MAX}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",
@@ -454,7 +487,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned char kind;",
             "    unsigned char target; /* a list, an action, a setting or an info */",
             "    unsigned char parent;",
-            "    unsigned char first; /* its rows are neighbours */",
+            "    unsigned char first; /* its rows are neighbors */",
             "    unsigned char count;",
             "    unsigned char recent; /* opening it counts as activity */",
             "};", "",
@@ -467,11 +500,16 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "    unsigned count;",
             "};", "",
             "/* The launcher fills the last ones with the rows of installed apps. */",
-            "static struct menu_node menu_node[MENU_NODE_COUNT + MENU_APPS] = {"]
+            "/* Every node there can be: the rows here, one an app, one a Home tile that",
+            " * is not a root. A table a frontend keeps by node has this many. */",
+            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX + 1U)", # the last: HOME_SHELF
+            "static struct menu_node menu_node[MENU_NODES_ALL] = {"]
     prefix = {"list": "MENU_LIST_", "open": "ACTION_", "power": "ACTION_",
               "setting": "SETTING_", "info": "MENU_INFO_"}
     for n in order:
         target = macro(prefix[n.kind], n.action) if n.kind in prefix else "0"
+        if n.kind == "open" and n.action in OWN_ACTIONS:
+            target = "0"
         first = n.children[0].index if n.children else 0
         out.append(f"    [{macro('MENU_NODE_', n.id or 'home')}] = {{{text(n.label)}, "
                    f"{text(n.key if n.id else '')}, {text(n.part)}, "
@@ -495,11 +533,13 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += ["", "static const struct menu_setting menu_setting[SETTING_COUNT] = {"]
     for s in settings.values():
         name = s.name.replace("-", "_")
-        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "tiles": "home-tiles", "code": s.name}[s.store]
+        path = f"{STATE}/" + {"word": s.name, "battery": "battery-policy", "code": s.name}[s.store]
         out += [f"    [{macro('SETTING_', s.name)}] = {{",
                 f'        "{path}",', f'        "{path}.new",',
                 f"        menu_{name}_choice, {len(s.choices)}U}},"]
-    out += ["};", "", "static __attribute__((unused)) const char *menu_word[WORD_COUNT] = {"]
+    out += ["};", "", f'#define HOME_TILES_PATH "{STATE}/home-tiles"',
+            f'#define HOME_TILES_TEMP "{STATE}/home-tiles.new"',
+            "", "static __attribute__((unused)) const char *menu_word[WORD_COUNT] = {"]
     out += [f"    [{macro('WORD_', k)}] = {text(w)}," for k, w in words.items()]
     out += ["};", "", "#endif", ""]
     return "\n".join(out)

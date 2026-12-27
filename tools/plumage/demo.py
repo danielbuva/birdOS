@@ -114,6 +114,17 @@ def write_art(storage, games, ext, root="/storage/roms"):
         (art / f"{system}.pix").write_bytes(pix)
 
 
+def write_played(storage):
+    """Minutes invented for every game, as the Playtime app keeps them, so a theme that grows can be seen to."""
+    lines = ["bird-playtime 1"]
+    for file in sorted((storage / "roms").glob("*/*")):
+        seconds = random.Random(file.stem).randrange(0, 40000)
+        lines.append(f"t {seconds} 3 1750000000 /storage/roms/{file.parent.name}/{file.name}")
+    at = storage / ".config/bird-apps/playtime"
+    at.mkdir(parents=True, exist_ok=True)
+    (at / "playtime-totals").write_text("\n".join(lines) + "\n")
+
+
 def make_card(card):
     games = demo["GAMES"]
     games.update({k: v for k, v in MORE.items() if v})
@@ -124,6 +135,13 @@ def make_card(card):
     source = pathlib.Path(scope["__file__"]).read_text().replace('ext = {"GBA": "gba"', 'ext = {"FC": "nes", "N64": "z64", "GBC": "gbc", "PSP": "iso", "GBA": "gba"').replace('"PSX": ["', '"PS": ["').replace('"PSX": "chd"', '"PS": "chd"')
     space = {"__name__": "demo", "__file__": scope["__file__"]}
     exec(compile(source, scope["__file__"], "exec"), space)
+    if globals().get("SMALL"):  # hostile.py draws many packs against a time limit: a few of each are enough
+        kept = {"GBA": 5, "SNES": 4, "GB": 3, "MD": 2, "PS": 1}
+        space["GAMES"] = {folder: names[:kept[folder]] for folder, names in space["GAMES"].items() if folder in kept}
+        space["MEDIA"] = {folder: names[:2] for folder, names in space["MEDIA"].items() if folder in
+                          ("LISTEN/Quiet Piano", "READ/To read", "WATCH/Shorts")}
+        space["RECENT"] = ["roms/GBA/%s.gba" % n for n in space["GAMES"]["GBA"][:2]]
+        space["FAVORITES"], space["COLLECTIONS"] = [], {}
     space["GAMES"].update({k: v for k, v in MORE.items() if v})
     space["make_card"](card)
     ext["PS"] = "chd"
@@ -131,6 +149,7 @@ def make_card(card):
     apps.mkdir(parents=True)
     (apps / "installed.tsv").write_text("bird-apps 1\napp\tscraper\t1\t1.0\t1\tSCRAPER\nrow\tscraper\ttools\tSCRAPER\nend\t2\n")
     write_art(card, space["GAMES"], ext)
+    write_played(card)
     files = card / "bird-data/Bird/app-files/plumage"
     files.mkdir(parents=True)
     if (PACK / "theme.bird").exists():

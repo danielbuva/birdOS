@@ -66,7 +66,8 @@ static void trouble(const char *path, const char *why)
 
 static const char *reason(int error)
 {
-    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written" : "it didn't work";
+    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written"
+         : error == EBUSY ? "the last game is still being saved" : "it didn't work";
 }
 
 static void flush(void)
@@ -78,7 +79,9 @@ static void flush(void)
             written++;
         else {
             trouble(batch[i].path, batch[i].result == FILES_FULL ? "the card is full" : batch[i].result == FILES_CHANGED ? "there is one already"
-                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there" : "it didn't work");
+                                   : batch[i].result == FILES_BAD_NAME ? "the name doesn't work there"
+                                   : batch[i].result == FILES_PSP ? "the files of a PSP save belong together. Delete the old save here first"
+                                   : batch[i].result == FILES_BUSY ? "the last game is still being saved" : "it didn't work");
             files_drop(&files, batch[i].stage);
         }
         free(batch[i].path);
@@ -281,7 +284,7 @@ static void job_remove(char **paths, int count)
         step(paths[i], true);
         if (!files_may_change(paths[i]))
             trouble(paths[i], "it has to stay");
-        else if (files_remove(files.root, paths[i]))
+        else if (files_delete(files.root, paths[i]))
             trouble(paths[i], reason(errno));
         else
             written++;
@@ -295,11 +298,11 @@ static void job_again(const char *kept)
     struct files_seen seen = {0};
     char path[FILES_PATH];
     const char *end = strstr(kept, ".bird-"), *leaf;
-    if (!files_may_change(kept) || !files_is_save(kept) || !end || end[6 + strspn(end + 6, "0123456789")]) {
+    snprintf(path, sizeof(path), "%.*s", end ? (int)(end - kept) : 0, kept);
+    if (!files_may_change(kept) || !files_keeps_old(path) || !end || end[6 + strspn(end + 6, "0123456789")]) {
         trouble(kept, "it isn't an old save");
         return;
     }
-    snprintf(path, sizeof(path), "%.*s", (int)(end - kept), kept);
     if (!files_stat(files.root, path, &info))
         seen = (struct files_seen){true, (uint64_t)info.st_size, info.st_mtime};
     int folder = files_folder(files.root, kept, false, &leaf);
@@ -427,7 +430,7 @@ static int job(int argc, char **argv)
     } else
         return 2;
     if (files_settle(files.root) && !problems)
-        trouble("", "The card didn't take it");
+        trouble("", "Couldn't write to the card");
     if (problems > 1)
         printf("end\t%.180s, and %d more\n", problem, problems - 1);
     else
@@ -439,13 +442,14 @@ static int job(int argc, char **argv)
 /* ---- The screen ---- */
 
 struct entry {
-    char *name;
+    const char *name;
     uint64_t size;
     int64_t time;
     bool folder, marked;
 };
 
-static struct entry *entries;
+/* Only real folders need a growable list and copies of the names from readdir. */
+static struct entry top[sizeof(files_tops) / sizeof(*files_tops)], *entries;
 static int entry_count, root = -1;
 static char here[FILES_PATH]; /* "" is the top */
 static struct kit_list list;
@@ -465,7 +469,10 @@ static struct {
 static int by_name(const void *a, const void *b)
 {
     const struct entry *x = a, *y = b;
-    return x->folder != y->folder ? y->folder - x->folder : strverscmp(x->name, y->name) ? strcasecmp(x->name, y->name) ? strcasecmp(x->name, y->name) : strcmp(x->name, y->name) : 0;
+    if (x->folder != y->folder)
+        return y->folder - x->folder;
+    int order = strcasecmp(x->name, y->name);
+    return order ? order : strcmp(x->name, y->name);
 }
 
 static const char *amount(unsigned long long n)
@@ -478,21 +485,33 @@ static const char *amount(unsigned long long n)
     return out;
 }
 
-static void add_entry(int folder, const char *name)
+static bool add_entry(int folder, const char *name, bool *unreadable)
 {
     struct stat info;
     /* A path cut short could name another file, so such a name isn't shown. */
     if (strlen(here) + strlen(name) + 2 > FILES_PATH)
-        return;
-    if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) || (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode)))
-        return;
-    if (entry_count % 256 == 0) {
-        struct entry *more = realloc(entries, (size_t)(entry_count + 256) * sizeof(*entries));
-        if (!more)
-            return;
-        entries = more;
+        return true;
+    if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW)) {
+        /* A top folder may be absent, or a file may have just gone away.
+         * Report other failures once, after reading the remaining names. */
+        if (errno != ENOENT)
+            *unreadable = true;
+        return true;
     }
-    entries[entry_count++] = (struct entry){strdup(name), (uint64_t)info.st_size, info.st_mtime, S_ISDIR(info.st_mode), false};
+    if (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode))
+        return true;
+    if (entries != top) {
+        if (entry_count % 256 == 0) {
+            struct entry *more = realloc(entries, (size_t)(entry_count + 256) * sizeof(*entries));
+            if (!more)
+                return false;
+            entries = more;
+        }
+        if (!(name = strdup(name)))
+            return false;
+    }
+    entries[entry_count++] = (struct entry){name, (uint64_t)info.st_size, info.st_mtime, S_ISDIR(info.st_mode), false};
+    return true;
 }
 
 static void path_of(int row, char out[FILES_PATH])
@@ -500,14 +519,25 @@ static void path_of(int row, char out[FILES_PATH])
     snprintf(out, FILES_PATH, "%s%s%s", here, *here ? "/" : "", entries[row].name);
 }
 
+static void clear_entries(void)
+{
+    if (entries && entries != top) {
+        for (int i = 0; i < entry_count; i++)
+            free((void *)entries[i].name);
+        free(entries);
+    }
+    entries = NULL;
+    entry_count = 0;
+}
+
 static void read_folder(const char *select)
 {
-    for (int i = 0; i < entry_count; i++)
-        free(entries[i].name);
-    entry_count = 0;
+    bool unreadable = false;
+    clear_entries();
     if (!*here) {
+        entries = top;
         for (size_t i = 0; i < sizeof(files_tops) / sizeof(*files_tops); i++)
-            add_entry(root, files_tops[i]);
+            add_entry(root, files_tops[i], &unreadable);
     } else {
         const char *leaf;
         int parent = files_folder(root, here, false, &leaf);
@@ -515,14 +545,32 @@ static void read_folder(const char *select)
         DIR *dir = fd < 0 ? NULL : fdopendir(fd);
         if (parent >= 0)
             close(parent);
-        for (struct dirent *entry; dir && (entry = readdir(dir));)
-            if (entry->d_name[0] != '.')
-                add_entry(fd, entry->d_name);
-        if (dir)
+        bool failed = !dir;
+        if (dir) {
+            for (;;) {
+                errno = 0;
+                struct dirent *entry = readdir(dir);
+                if (!entry) {
+                    failed = errno != 0;
+                    break;
+                }
+                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name, &unreadable)) {
+                    failed = true;
+                    break;
+                }
+            }
             closedir(dir);
+        } else if (fd >= 0)
+            close(fd);
+        if (failed) {
+            clear_entries();
+            unreadable = true;
+        }
         if (entry_count)
             qsort(entries, (size_t)entry_count, sizeof(*entries), by_name);
     }
+    if (unreadable)
+        kit_message("FILES", "Couldn't open it.");
     list.count = entry_count;
     for (int i = 0; select && i < entry_count; i++)
         if (!strcmp(entries[i].name, select))
@@ -556,12 +604,12 @@ static void status(void)
     char text[400], when[32] = "";
     int count = marked();
     if (held_count)
-        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START puts %d item here, SELECT forgets it")
-                                                      : kit_word("START puts %d items here, SELECT forgets them"), held_count);
+        snprintf(text, sizeof(text), held_count == 1 ? kit_word("START: paste %d item here   SELECT: cancel")
+                                                      : kit_word("START: paste %d items here   SELECT: cancel"), held_count);
     else if (count)
         snprintf(text, sizeof(text), "%d marked", count);
     else if (!entry_count)
-        snprintf(text, sizeof(text), "Nothing here yet");
+        snprintf(text, sizeof(text), "This folder is empty");
     else {
         const struct entry *entry = &entries[list.selected];
         time_t t = entry->time;
@@ -573,18 +621,52 @@ static void status(void)
     kit_status(text);
 }
 
+/* Where this is: the folders down to here small, this one large. A long trail
+ * loses its middle, then its start, and keeps the folders nearest to here. */
+static void trail(int width)
+{
+    char *part[64] = {(char *)kit_word("FILES")}, names[FILES_PATH], text[FILES_PATH + 256];
+    int count = 1;
+    snprintf(names, sizeof(names), "%s", here);
+    for (char *at = strtok(names, "/"); at && count < 64; at = strtok(NULL, "/"))
+        part[count++] = at;
+    const char *last = part[count - 1];
+    int room = width - kit_text_width(last, 3);
+    /* The whole way, then ever fewer of the nearest folders after the first,
+     * then without the first. Dots stand for what is left out. */
+    for (int root_kept = 1; count > 1 && root_kept >= 0; root_kept--)
+        for (int from = 1; from < count; from++) {
+            int length = root_kept ? snprintf(text, sizeof(text), "%s > ", part[0]) : 0;
+            if (from > 1 || !root_kept)
+                length += snprintf(text + length, sizeof(text) - length, ".. > ");
+            for (int i = from; i < count - 1 && length < (int)sizeof(text); i++)
+                length += snprintf(text + length, sizeof(text) - length, "%s > ", part[i]);
+            if (kit_text_width(text, 2) <= room) {
+                kit_text(66, 32, 2, KIT_BAR_TEXT, text);
+                int used = kit_text_width(text, 2);
+                kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+                return;
+            }
+        }
+    /* A name that leaves no room at all: cut it, and still say there is more. */
+    if (count > 1)
+        kit_text(66, 32, 2, KIT_BAR_TEXT, ".. > ");
+    int used = count > 1 ? kit_text_width(".. > ", 2) : 0;
+    kit_text_cut(66 + used, 26, width - used, 3, KIT_BAR_TEXT, last);
+}
+
 static void draw(void)
 {
     struct statvfs info;
     char room[48] = "";
     kit_page("");
-    kit_text_cut(66, 26, 430, 3, KIT_BAR_TEXT, *here ? strrchr(here, '/') ? strrchr(here, '/') + 1 : here : "FILES");
     if (!fstatvfs(root, &info))
         snprintf(room, sizeof(room), "%s free", amount((unsigned long long)info.f_bavail * info.f_frsize));
     kit_text_right(654, 32, 2, KIT_BAR_TEXT, room);
+    trail(654 - 66 - (*room ? kit_text_width(room, 2) + 16 : 0));
     kit_list_draw(&list);
     status();
-    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B LEAVE");
+    kit_help(*here ? "A OPEN   X MORE   Y MARK   B BACK" : "A OPEN   B EXIT");
 }
 
 static void work_line(char *line)
@@ -663,7 +745,7 @@ static bool run(const char *title, const char *const argv[])
     memset(&work, 0, sizeof(work));
     work.pid = online_spawn(argv, &work.in, &work.out);
     if (work.pid < 0) {
-        kit_message(title, "It couldn't start.");
+        kit_message(title, "Couldn't open it.");
         return false;
     }
     work.set = (struct pollfd){work.out, POLLIN, 0};
@@ -758,9 +840,27 @@ static void reread(void)
     draw();
 }
 
+/* A new name or place means a game starts without its saves, or with those that
+ * already have that name. False: leave it. */
+static bool saves_agreed(char **from, int count, const char *folder, const char *name)
+{
+    char target[FILES_PATH + 260];
+    bool leaves = false, takes = false;
+    for (int i = 0; i < count; i++) {
+        const char *leaf = strrchr(from[i], '/');
+        struct stat taken;
+        snprintf(target, sizeof(target), "%s/%s", folder, name ? name : leaf ? leaf + 1 : from[i]);
+        bool there = !files_stat(root, target, &taken); /* a move gets a number then, a rename is refused */
+        leaves = leaves || (!(there && name) && files_leaves_saves(root, from[i], target));
+        takes = takes || (!there && files_leaves_saves(root, target, from[i]));
+    }
+    return (!leaves || kit_confirm("CONTINUE WITHOUT THE SAVES?", "The saves stay with the old name and folder, so the game will start without them. If you move it back, the saves return.", "GO ON", "CANCEL")) &&
+           (!takes || kit_confirm("USE THE EXISTING SAVES?", "Saves with the new name already exist, and the game will use them. Do they belong to this game?", "GO ON", "CANCEL"));
+}
+
 static void paste(void)
 {
-    if (!held_count || !*here)
+    if (!held_count || !*here || (held_moves && !saves_agreed(held, held_count, here, NULL)))
         return;
     if (run_on(held_moves ? "MOVING" : "COPYING", held_moves ? "move" : "copy", here, held, held_count) || held_moves)
         forget();
@@ -777,10 +877,12 @@ static bool ask_name(const char *title, char name[256])
     return name[0] != 0;
 }
 
-static bool kept_save(const char *name)
+static bool kept_save(const char *path)
 {
-    const char *end = strstr(name, ".bird-");
-    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")];
+    const char *end = strstr(path, ".bird-");
+    char now[FILES_PATH];
+    snprintf(now, sizeof(now), "%.*s", end ? (int)(end - path) : 0, path);
+    return end && end[6] && !end[6 + strspn(end + 6, "0123456789")] && files_keeps_old(now);
 }
 
 /* Something a game, port or film could be in, lying where the menu doesn't look. */
@@ -803,11 +905,11 @@ static void more(void)
         snprintf(name, sizeof(name), "%s", entries[list.selected].name);
         if (can_place(path)) {
             what[count] = PLACE;
-            names[count++] = "Put in its place";
+            names[count++] = "Move to the right folder";
         }
-        if (save && !several && kept_save(name)) {
+        if (!several && kept_save(path)) {
             what[count] = AGAIN;
-            names[count++] = "Use this save again";
+            names[count++] = "Restore this save";
         }
         what[count] = COPY;
         names[count++] = "Copy";
@@ -852,7 +954,7 @@ static void more(void)
         if (ask_name("NEW NAME", name)) {
             snprintf(target, sizeof(target), "%s/%s", here, name);
             char *both[2] = {path, target};
-            if (strcmp(path, target) && run_on("RENAME", "rename", NULL, both, 2)) {
+            if (strcmp(path, target) && saves_agreed(both, 1, here, name) && run_on("RENAME", "rename", NULL, both, 2)) {
                 read_folder(name);
                 draw();
                 break;
@@ -883,7 +985,7 @@ static void more(void)
         break;
     }
     case AGAIN:
-        if (kit_confirm("USE THIS SAVE AGAIN?", "The one in place now stays as another old save.", "USE IT", "LEAVE IT"))
+        if (kit_confirm("RESTORE THIS SAVE?", "Your current save will be kept as an older save.", "RESTORE", "CANCEL"))
             run_on("SAVE", "again", NULL, paths, 1);
         reread();
         break;
@@ -903,7 +1005,7 @@ static void more(void)
             argv[4] = self;
             for (int i = 0; i < n; i++)
                 argv[5 + i] = paths[i];
-            run("PUT IN ITS PLACE", argv);
+            run("MOVE TO THE RIGHT FOLDER", argv);
             free(argv);
         }
         reread();
@@ -957,14 +1059,23 @@ static void start_at(const char *start)
 
 static int screen(const char *start)
 {
-    if ((root = open(FILES_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 || !kit_open(0)) {
+    if (!kit_open(0)) {
         fputs("files: no card, no panel or no buttons\n", stderr);
         return 1;
+    }
+    if ((root = open(FILES_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0) {
+        kit_page("FILES");
+        kit_message("FILES", "Couldn't open it.");
+        kit_close();
+        return 0;
     }
     signal(SIGPIPE, SIG_IGN);
     mkdirat(root, "Downloads", 0755);
     list = (struct kit_list){.label = row_label, .value = row_value};
-    start_at(start);
+    if (*start)
+        start_at(start);
+    else
+        read_folder(NULL);
     draw();
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -993,6 +1104,9 @@ static int screen(const char *start)
             status();
         }
     }
+    clear_entries();
+    forget();
+    close(root);
     kit_close();
     return 0;
 }

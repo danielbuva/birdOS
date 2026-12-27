@@ -1,0 +1,589 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 03:44:33 +0000
+Subject: [PATCH 27/29] pan/bi: next-use distances as lists, and ties decided
+ by the node
+
+Two hash tables per block, filled entry by entry on every edge, become lists
+that are spread over one array where a value is looked up.
+Values with the same distance were taken in the order of the hash table, and
+then of the C library's sort. Now the lower number goes first. So shaders that
+spill can come out in another order: in RT64's, 42 more loads from memory (of
+4,743), as many stores, and 252 fewer lines of 242,618. With the
+same rule in the old code both are the same line for line.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/panfrost/compiler/bifrost/bi_spill_ssa.c | 329 ++++++++++---------
+ 1 file changed, 174 insertions(+), 155 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_spill_ssa.c b/src/panfrost/compiler/bifrost/bi_spill_ssa.c
+index 2c11d54..9f05745 100644
+--- a/src/panfrost/compiler/bifrost/bi_spill_ssa.c
++++ b/src/panfrost/compiler/bifrost/bi_spill_ssa.c
+@@ -7,7 +7,6 @@
+  */
+ 
+ #include "util/bitset.h"
+-#include "util/hash_table.h"
+ #include "util/ralloc.h"
+ #include "util/u_dynarray.h"
+ #include "util/u_qsort.h"
+@@ -25,14 +24,15 @@
+  * Next-use distances are logically in ℤ ∪ {∞}. Modeled as saturating uint32 and
+  * referred to as dist_t.
+  *
+- * next_uses represents a next-use map. This is a sparse data structure mapping
+- * variable names to next-use dist_t's. Variables with no later use (infinite
+- * next-use distance) are not stored explicitly, making the time/space
+- * requirements O(live variables). This is important for performance and memory
+- * usage on big shaders with many blocks.
++ * next_uses represents a next-use map. This is a sparse data structure listing
++ * variable names with their next-use dist_t's, in no particular order. Variables
++ * with no later use (infinite next-use distance) are not listed, making the
++ * time/space requirements O(live variables). This is important for performance
++ * and memory usage on big shaders with many blocks.
+  *
+- * For now, next_uses is backed by a Mesa hash table, but it could be optimized
+- * to something more specialized in the future.
++ * To look a variable up or to change its distance, spread the list over a
++ * dist_map. That is one array indexed by the variable, shared by all blocks,
++ * which is emptied through the list of what was set.
+  */
+ #define DIST_INFINITY (UINT32_MAX)
+ typedef uint32_t dist_t;
+@@ -43,87 +43,94 @@ dist_sum(dist_t A, dist_t B)
+    return (A + B < A) ? DIST_INFINITY : (A + B);
+ }
+ 
++struct next_use {
++   unsigned node;
++   dist_t dist;
++};
++
+ struct next_uses {
+-   struct hash_table_u64 *ht;
++   struct next_use *list;
++   unsigned count, capacity;
+ };
+ 
+-static void
+-init_next_uses(struct next_uses *nu, void *memctx)
+-{
+-   nu->ht = _mesa_hash_table_u64_create(memctx);
+-}
++struct dist_map {
++   /* Next-use distance of each variable */
++   dist_t *dist;
++
++   /* Variables that were set since the map was empty, each once, and where */
++   unsigned *nodes, *position;
++   unsigned count;
++};
+ 
+ static void
+-destroy_next_uses(struct next_uses *nu)
++init_dist_map(struct dist_map *map, void *memctx, unsigned n)
+ {
+-   _mesa_hash_table_u64_destroy(nu->ht);
++   map->dist = ralloc_array(memctx, dist_t, n);
++   map->nodes = ralloc_array(memctx, unsigned, n);
++   map->position = rzalloc_array(memctx, unsigned, n);
++   map->count = 0;
++
++   memset(map->dist, 0xff, n * sizeof(dist_t));
+ }
+ 
+-static void
+-clear_next_uses(struct next_uses *nu)
++static bool
++in_dist_map(const struct dist_map *map, unsigned node)
+ {
+-   _mesa_hash_table_u64_clear(nu->ht);
++   unsigned at = map->position[node];
++   return at < map->count && map->nodes[at] == node;
+ }
+ 
+ static void
+-copy_next_uses(struct next_uses *nu, const struct next_uses *from)
++set_dist(struct dist_map *map, unsigned node, dist_t dist)
+ {
+-   clear_next_uses(nu);
+-
+-   hash_table_u64_foreach(from->ht, use) {
+-      _mesa_hash_table_u64_insert(nu->ht, use.key, use.data);
++   if (!in_dist_map(map, node)) {
++      map->position[node] = map->count;
++      map->nodes[map->count++] = node;
+    }
++
++   map->dist[node] = dist;
+ }
+ 
+ static void
+-set_next_use(struct next_uses *nu, unsigned node, dist_t dist)
++clear_dist_map(struct dist_map *map)
+ {
+-   if (dist == DIST_INFINITY) {
+-      _mesa_hash_table_u64_remove(nu->ht, node);
+-   } else {
+-      uintptr_t as_ptr = (uintptr_t)(dist + 1);
+-      assert(as_ptr != 0 && "non-NULL");
++   for (unsigned i = 0; i < map->count; ++i)
++      map->dist[map->nodes[i]] = DIST_INFINITY;
+ 
+-      _mesa_hash_table_u64_insert(nu->ht, node, (void *)as_ptr);
+-   }
++   map->count = 0;
+ }
+ 
+-static dist_t
+-search_next_uses(const struct next_uses *nu, unsigned node)
+-{
+-   void *ent = _mesa_hash_table_u64_search(nu->ht, node);
+-   if (!ent)
+-      return DIST_INFINITY;
++#define foreach_next_use(nu, use)                                              \
++   for (const struct next_use *use = (nu)->list,                               \
++                              *end_##use = use + (nu)->count;                  \
++        use != end_##use; ++use)
+ 
+-   return ((uintptr_t)ent) - 1;
++/* Add delta to every distance on the way */
++static void
++load_next_uses(struct dist_map *map, const struct next_uses *from, dist_t delta)
++{
++   foreach_next_use(from, use)
++      set_dist(map, use->node, dist_sum(use->dist, delta));
+ }
+ 
+-#define foreach_next_use(nu, node, dist)                                       \
+-   hash_table_u64_foreach((nu)->ht, use_)                                      \
+-      for (uint32_t _terminator = 1, node = use_.key,                          \
+-                    UNUSED dist = ((uintptr_t)use_.data) - 1;                  \
+-           _terminator != 0; _terminator = 0)
+-
+-/*
+- * Calculate the minimum of two next-use sets. Values absent from one of the
+- * underlying sets are infinity so do not contribute to the minimum, instead
+- * acting like a set union.
+- */
+-static bool
+-minimum_next_uses(struct next_uses *nu, const struct next_uses *from)
++static void
++store_next_uses(struct next_uses *nu, const struct dist_map *map, void *memctx)
+ {
+-   bool progress = false;
++   if (map->count > nu->capacity) {
++      nu->capacity = MAX2(map->count, nu->capacity * 2);
++      nu->list = reralloc(memctx, nu->list, struct next_use, nu->capacity);
++   }
++
++   nu->count = 0;
+ 
+-   foreach_next_use(from, node, from_dist) {
+-      dist_t nu_dist = search_next_uses(nu, node);
++   for (unsigned i = 0; i < map->count; ++i) {
++      unsigned node = map->nodes[i];
+ 
+-      if (from_dist < nu_dist) {
+-         set_next_use(nu, node, from_dist);
+-         progress = true;
++      if (map->dist[node] != DIST_INFINITY) {
++         nu->list[nu->count++] =
++            (struct next_use){.node = node, .dist = map->dist[node]};
+       }
+    }
+-
+-   return progress;
+ }
+ 
+ static uint32_t
+@@ -176,6 +183,9 @@ struct spill_ctx {
+    /* Local IPs of next-use */
+    dist_t *next_uses;
+ 
++   /* Scratch space for a next-use map, empty between uses */
++   struct dist_map *dists;
++
+    /* Current local IP relative to the start of the block */
+    uint32_t ip;
+ 
+@@ -551,8 +561,13 @@ cmp_dist(const void *left_, const void *right_, void *ctx_)
+ 
+    if (remat_left != remat_right)
+       return remat_left ? 1 : -1;
+-   else
+-      return (ldist > rdist) - (ldist < rdist);
++   else if (ldist != rdist)
++      return ldist > rdist ? 1 : -1;
++
++   /* Choose the same way with every C library, whether or not its sort keeps
++    * the order of equals.
++    */
++   return (left->node > right->node) - (left->node < right->node);
+ }
+ 
+ /*
+@@ -750,12 +765,8 @@ calculate_local_next_use(struct spill_ctx *ctx, struct util_dynarray *out)
+ 
+    *out = UTIL_DYNARRAY_INIT;
+ 
+-   struct next_uses nu;
+-   init_next_uses(&nu, NULL);
+-
+-   foreach_next_use(&sb->next_use_out, i, dist) {
+-      set_next_use(&nu, i, dist_sum(ip, dist));
+-   }
++   struct dist_map *dists = ctx->dists;
++   load_next_uses(dists, &sb->next_use_out, ip);
+ 
+    bi_foreach_instr_in_block_rev(ctx->block, I) {
+       ip -= instr_cycles(I);
+@@ -763,22 +774,22 @@ calculate_local_next_use(struct spill_ctx *ctx, struct util_dynarray *out)
+       if (I->op != BI_OPCODE_PHI) {
+          bi_foreach_ssa_dest_rev(I, d) {
+             unsigned v = I->dest[d].value;
+-            dist_t next_dist = search_next_uses(&nu, v);
++            dist_t next_dist = dists->dist[v];
+             util_dynarray_append(out, next_dist);
+          }
+ 
+          bi_foreach_ssa_src(I, s) {
+             unsigned v = I->src[s].value;
+-            dist_t next_dist = search_next_uses(&nu, v);
++            dist_t next_dist = dists->dist[v];
+             util_dynarray_append(out, next_dist);
+             assert((next_dist == DIST_INFINITY) == I->src[s].kill_ssa);
+-            set_next_use(&nu, v, ip);
++            set_dist(dists, v, ip);
+          }
+       }
+    }
+ 
+    assert(ip == 0 && "cycle counting is consistent");
+-   destroy_next_uses(&nu);
++   clear_dist_map(dists);
+ }
+ 
+ /*
+@@ -798,6 +809,9 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+    bool *alive = flag_mem;
+    bool *used_in_loop = flag_mem + flags_len;
+ 
++   struct dist_map *dists = ctx->dists;
++   load_next_uses(dists, &sb->next_use_in, 0);
++
+    /* alive := live-in + defined by phis */
+    uint32_t i = 0;
+    BITSET_FOREACH_SET(i, ctx->block->ssa_live_in, ctx->n_alloc) {
+@@ -830,7 +844,7 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+                if (!is_reg || !alive[v] || used_in_loop[v])
+                   continue;
+ 
+-               const dist_t d = search_next_uses(&sb->next_use_in, v);
++               const dist_t d = dists->dist[v];
+                candidates[n_ca++] = (struct candidate){.node = v, .dist = d};
+                used_in_loop[v] = true;
+             }
+@@ -850,7 +864,7 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+       for (i = 0; i < ctx->n_alloc; ++i) {
+          const bool live_through = alive[i] && !used_in_loop[i];
+          if (live_through) {
+-            const dist_t d = search_next_uses(&sb->next_use_in, i);
++            const dist_t d = dists->dist[i];
+             candidates[n_ca++] = (struct candidate){.node = i, .dist = d};
+          }
+       }
+@@ -883,6 +897,7 @@ compute_w_entry_loop_header(struct spill_ctx *ctx)
+ 
+    assert(ctx->nW <= ctx->k && "invariant");
+ 
++   clear_dist_map(dists);
+    free(candidates);
+    free(flag_mem);
+ }
+@@ -916,14 +931,18 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+    /* Variables that are in all predecessors are assumed in W_entry. Phis and
+     * variables in some predecessors are scored by next-use.
+     */
+-   foreach_next_use(&sb->next_use_in, i, dist) {
+-      if (freq[i] == bi_num_predecessors(ctx->block)) {
+-         insert_W(ctx, i);
+-      } else if (freq[i]) {
+-         candidates[j++] = (struct candidate){.node = i, .dist = dist};
++   foreach_next_use(&sb->next_use_in, use) {
++      if (freq[use->node] == bi_num_predecessors(ctx->block)) {
++         insert_W(ctx, use->node);
++      } else if (freq[use->node]) {
++         candidates[j++] =
++            (struct candidate){.node = use->node, .dist = use->dist};
+       }
+    }
+ 
++   struct dist_map *dists = ctx->dists;
++   load_next_uses(dists, &sb->next_use_in, 0);
++
+    bi_foreach_phi_in_block(ctx->block, I) {
+       bool all_found = true;
+ 
+@@ -955,10 +974,12 @@ compute_w_entry_usual(struct spill_ctx *ctx)
+ 
+       candidates[j++] = (struct candidate){
+          .node = I->dest[0].value,
+-         .dist = search_next_uses(&sb->next_use_in, I->dest[0].value),
++         .dist = dists->dist[I->dest[0].value],
+       };
+    }
+ 
++   clear_dist_map(dists);
++
+    /* Sort by next-use distance */
+    util_qsort_r(candidates, j, sizeof(struct candidate), cmp_dist, ctx);
+ 
+@@ -1040,7 +1061,8 @@ compute_s_entry(struct spill_ctx *ctx)
+ 
+ static ATTRIBUTE_NOINLINE void
+ global_next_use_distances(bi_context *ctx, void *memctx,
+-                          struct spill_block *blocks)
++                          struct spill_block *blocks, struct dist_map *in,
++                          struct dist_map *out)
+ {
+    u_worklist worklist;
+    u_worklist_init(&worklist, ctx->num_blocks, NULL);
+@@ -1048,9 +1070,6 @@ global_next_use_distances(bi_context *ctx, void *memctx,
+    bi_foreach_block(ctx, block) {
+       struct spill_block *sb = &blocks[block->index];
+ 
+-      init_next_uses(&sb->next_use_in, memctx);
+-      init_next_uses(&sb->next_use_out, memctx);
+-
+       bi_foreach_instr_in_block(block, I) {
+          sb->cycles += instr_cycles(I);
+       }
+@@ -1058,69 +1077,37 @@ global_next_use_distances(bi_context *ctx, void *memctx,
+       bi_worklist_push_head(&worklist, block);
+    }
+ 
+-   /* Definitions that have been seen */
+-   BITSET_WORD *defined =
+-      malloc(BITSET_WORDS(ctx->ssa_alloc) * sizeof(BITSET_WORD));
+-
+-   struct next_uses dists;
+-   init_next_uses(&dists, NULL);
+-
+    /* Iterate the work list in reverse order since liveness is backwards */
+    while (!u_worklist_is_empty(&worklist)) {
+       bi_block *blk = bi_worklist_pop_head(&worklist);
+       struct spill_block *sb = &blocks[blk->index];
+ 
+-      /* Definitions that have been seen */
+-      memset(defined, 0, BITSET_WORDS(ctx->ssa_alloc) * sizeof(BITSET_WORD));
+-
+-      /* Initialize all distances to infinity */
+-      clear_next_uses(&dists);
+-
+-      uint32_t cycle = 0;
++      /* Apply transfer function to get our entry state: from the distances at
++       * the end of the block back over its instructions, so that the first use
++       * is the one that stays. Phis are handled separately.
++       */
++      load_next_uses(in, &sb->next_use_out, sb->cycles);
+ 
+-      /* Calculate dists. Phis are handled separately. */
+-      bi_foreach_instr_in_block(blk, I) {
+-         if (I->op == BI_OPCODE_PHI) {
+-            cycle++;
+-            continue;
+-         }
++      uint32_t cycle = sb->cycles;
+ 
+-         /* Record first use before def. Phi sources are handled
+-          * above, because they logically happen in the
+-          * predecessor.
+-          */
+-         bi_foreach_ssa_src(I, s) {
+-            if (BITSET_TEST(defined, I->src[s].value))
+-               continue;
+-            if (search_next_uses(&dists, I->src[s].value) < DIST_INFINITY)
+-               continue;
++      bi_foreach_instr_in_block_rev(blk, I) {
++         cycle -= instr_cycles(I);
+ 
+-            assert(I->src[s].value < ctx->ssa_alloc);
+-            set_next_use(&dists, I->src[s].value, cycle);
+-         }
++         if (I->op == BI_OPCODE_PHI)
++            break;
+ 
+-         /* Record defs */
+          bi_foreach_ssa_dest(I, d) {
+             assert(I->dest[d].value < ctx->ssa_alloc);
+-            BITSET_SET(defined, I->dest[d].value);
++            in->dist[I->dest[d].value] = DIST_INFINITY;
+          }
+ 
+-         cycle += instr_cycles(I);
+-      }
+-
+-      /* Apply transfer function to get our entry state. */
+-      foreach_next_use(&sb->next_use_out, node, dist) {
+-         set_next_use(&sb->next_use_in, node, dist_sum(dist, sb->cycles));
+-      }
+-
+-      foreach_next_use(&dists, node, dist) {
+-         set_next_use(&sb->next_use_in, node, dist);
++         bi_foreach_ssa_src(I, s) {
++            assert(I->src[s].value < ctx->ssa_alloc);
++            set_dist(in, I->src[s].value, cycle);
++         }
+       }
+ 
+-      int i;
+-      BITSET_FOREACH_SET(i, defined, ctx->ssa_alloc) {
+-         set_next_use(&sb->next_use_in, i, DIST_INFINITY);
+-      }
++      store_next_uses(&sb->next_use_in, in, memctx);
+ 
+       /* Propagate the live in of the successor (blk) to the live out of
+        * predecessors.
+@@ -1129,37 +1116,60 @@ global_next_use_distances(bi_context *ctx, void *memctx,
+        * To handle when propagating, we kill writes from phis and make live the
+        * corresponding sources.
+        */
++
++      /* Kill write */
++      bi_foreach_phi_in_block(blk, I) {
++         assert(I->dest[0].type == BI_INDEX_NORMAL);
++         in->dist[I->dest[0].value] = DIST_INFINITY;
++      }
++
+       bi_foreach_predecessor(blk, pred) {
+          struct spill_block *sp = &blocks[(*pred)->index];
+-         copy_next_uses(&dists, &sb->next_use_in);
++         bool progress = false;
+ 
+-         /* Kill write */
+-         bi_foreach_phi_in_block(blk, I) {
+-            assert(I->dest[0].type == BI_INDEX_NORMAL);
+-            set_next_use(&dists, I->dest[0].value, DIST_INFINITY);
++         /* Join by taking minimum. Values absent from one of the underlying
++          * sets are infinity so do not contribute to the minimum, instead
++          * acting like a set union.
++          */
++         load_next_uses(out, &sp->next_use_out, 0);
++
++         for (unsigned i = 0; i < in->count; ++i) {
++            unsigned node = in->nodes[i];
++
++            if (in->dist[node] < out->dist[node]) {
++               set_dist(out, node, in->dist[node]);
++               progress = true;
++            }
+          }
+ 
+          /* Make live the corresponding source */
+          bi_foreach_phi_in_block(blk, I) {
+             bi_index operand = I->src[bi_predecessor_index(blk, *pred)];
+-            if (operand.type == BI_INDEX_NORMAL)
+-               set_next_use(&dists, operand.value, 0);
++            if (operand.type == BI_INDEX_NORMAL &&
++                out->dist[operand.value] != 0) {
++               set_dist(out, operand.value, 0);
++               progress = true;
++            }
+          }
+ 
+-         /* Join by taking minimum */
+-         if (minimum_next_uses(&sp->next_use_out, &dists))
++         if (progress) {
++            store_next_uses(&sp->next_use_out, out, memctx);
+             bi_worklist_push_tail(&worklist, *pred);
++         }
++
++         clear_dist_map(out);
+       }
++
++      clear_dist_map(in);
+    }
+ 
+-   free(defined);
+    u_worklist_fini(&worklist);
+-   destroy_next_uses(&dists);
+ }
+ 
+ static ATTRIBUTE_NOINLINE void
+ validate_next_use_info(UNUSED bi_context *ctx,
+-                       UNUSED struct spill_block *blocks)
++                       UNUSED struct spill_block *blocks,
++                       UNUSED struct dist_map *dists)
+ {
+ #ifndef NDEBUG
+    int i;
+@@ -1168,17 +1178,21 @@ validate_next_use_info(UNUSED bi_context *ctx,
+       struct spill_block *sb = &blocks[blk->index];
+ 
+       /* Invariant: next-use distance is finite iff the node is live */
++      load_next_uses(dists, &sb->next_use_in, 0);
+       BITSET_FOREACH_SET(i, blk->ssa_live_in, ctx->ssa_alloc)
+-         assert(search_next_uses(&sb->next_use_in, i) < DIST_INFINITY);
++         assert(dists->dist[i] < DIST_INFINITY);
++      clear_dist_map(dists);
+ 
++      load_next_uses(dists, &sb->next_use_out, 0);
+       BITSET_FOREACH_SET(i, blk->ssa_live_out, ctx->ssa_alloc)
+-         assert(search_next_uses(&sb->next_use_out, i) < DIST_INFINITY);
++         assert(dists->dist[i] < DIST_INFINITY);
++      clear_dist_map(dists);
+ 
+-      foreach_next_use(&sb->next_use_in, i, _)
+-         assert(BITSET_TEST(blk->ssa_live_in, i));
++      foreach_next_use(&sb->next_use_in, use)
++         assert(BITSET_TEST(blk->ssa_live_in, use->node));
+ 
+-      foreach_next_use(&sb->next_use_out, i, _)
+-         assert(BITSET_TEST(blk->ssa_live_out, i));
++      foreach_next_use(&sb->next_use_out, use)
++         assert(BITSET_TEST(blk->ssa_live_out, use->node));
+    }
+ #endif
+ }
+@@ -1305,9 +1319,9 @@ min_algorithm(struct spill_ctx *ctx)
+    /* next_uses gives the distance from the start of the block, so prepopulate
+     * with next_use_in.
+     */
+-   foreach_next_use(&sblock->next_use_in, key, dist) {
+-      assert(key < ctx->n_alloc);
+-      ctx->next_uses[key] = dist;
++   foreach_next_use(&sblock->next_use_in, use) {
++      assert(use->node < ctx->n_alloc);
++      ctx->next_uses[use->node] = use->dist;
+    }
+ 
+    dist_t *next_ips = util_dynarray_element(&local_next_ip, dist_t, 0);
+@@ -1571,8 +1585,12 @@ bi_spill_ssa(bi_context *ctx, unsigned k)
+       rzalloc_array(memctx, struct spill_block, ctx->num_blocks);
+ 
+    /* Step 1. Compute global next-use distances */
+-   global_next_use_distances(ctx, memctx, blocks);
+-   validate_next_use_info(ctx, blocks);
++   struct dist_map dists, dists_out;
++   init_dist_map(&dists, memctx, ctx->ssa_alloc);
++   init_dist_map(&dists_out, memctx, ctx->ssa_alloc);
++
++   global_next_use_distances(ctx, memctx, blocks, &dists, &dists_out);
++   validate_next_use_info(ctx, blocks, &dists);
+ 
+    /* Reserve a memory variable for every regular variable */
+    const uint32_t n = ctx->ssa_alloc;
+@@ -1606,6 +1624,7 @@ bi_spill_ssa(bi_context *ctx, unsigned k)
+          .n_alloc = n,
+          .remat = remat,
+          .next_uses = next_uses,
++         .dists = &dists,
+          .block = block,
+          .blocks = blocks,
+          .k = k,
+-- 
+2.43.0
+

@@ -16,7 +16,7 @@ State: in the source, **on no unit**. Host runs only; the emulated handheld's
 | A page opening or closing: frame, ribbons, stars | 280 ms |
 | A game picked | No movement: one frame |
 
-A press is drawn at its end state at once; only ornaments move afterwards, and a new press cuts them short. Nothing
+A press is drawn at its end state at once; only ornaments move afterward, and a new press cuts them short. Nothing
 moves before the card is open, and nothing wakes while the menu is still. No full-screen flashing. Built with
 `-DLOOK_ANIMATE_AFTER_APPS` nothing moves before applications are ready either; with nobody pressing, the two builds
 draw the same frames, so no difference in start times is expected (estimate, not measured). `-DPHOEBE_MS=0U` holds it

@@ -21,7 +21,7 @@ static GLuint vbo, ebo;
 static GLubyte got[SIDE * SIDE * 4], expected[sizeof(got)];
 typedef void (GL_APIENTRYP base_draw_t)(GLenum, GLsizei, GLenum, const void *, GLint);
 static base_draw_t draw_base;
-static unsigned checked;
+static unsigned checked, wrong;
 
 static void require(bool yes, const char *message)
 {
@@ -106,14 +106,15 @@ static void compare(const char *name, const unsigned *ref, unsigned n)
       glDrawArrays(GL_TRIANGLES, 0, n);
    }
    pixels(expected);
-   require(!memcmp(got, expected, sizeof(got)), name);
+   bool same = !memcmp(got, expected, sizeof(got));
+   wrong += !same;
    /* A synthetic GPU doing no draws cannot masquerade as correctness. */
    bool color = false;
    for (size_t i = 0; i < sizeof(expected); i += 4)
       color |= expected[i] || expected[i + 1] || expected[i + 2];
    require(color == (n != 0), "reference did not render expected geometry");
    ++checked;
-   printf("mesa-index-pixels PASS %s\n", name);
+   printf("mesa-index-pixels %s %s\n", same ? "PASS" : "WRONG", name);
    glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
    attributes();
 }
@@ -171,6 +172,18 @@ static void types(void)
    begin(); indexed(GL_UNSIGNED_SHORT,3,0,0);
    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,0,sizeof(rr),rr);
    indexed(GL_UNSIGNED_SHORT,3,0,0); compare("in-flight subdata",mixed,6);
+   /* The same place, away from the buffer's start, gets other indices. Mesa 24.0.9 compares the byte
+    * range written with the place in indices and keeps the old lowest and highest one. */
+   uint16_t far16[] = {9,9,9,9,9,9,9,9,0,1,2}, near16[] = {3,4,5};
+   glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(far16),far16,GL_DYNAMIC_DRAW);
+   begin(); indexed(GL_UNSIGNED_SHORT,3,8*sizeof(uint16_t),0); compare("u16 before partial rewrite",left,3);
+   glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,8*sizeof(uint16_t),sizeof(near16),near16);
+   begin(); indexed(GL_UNSIGNED_SHORT,3,8*sizeof(uint16_t),0); compare("u16 partial rewrite",right,3);
+   uint32_t far32[] = {9,9,9,9,0,1,2}, near32[] = {3,4,5};
+   glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(far32),far32,GL_DYNAMIC_DRAW);
+   begin(); indexed(GL_UNSIGNED_INT,3,4*sizeof(uint32_t),0); compare("u32 before partial rewrite",left,3);
+   glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,4*sizeof(uint32_t),sizeof(near32),near32);
+   begin(); indexed(GL_UNSIGNED_INT,3,4*sizeof(uint32_t),0); compare("u32 partial rewrite",right,3);
    /* A nonoverlapping rewrite must not change this slice. */
    uint16_t pair[] = {0,1,2,3,4,5};
    glBufferData(GL_ELEMENT_ARRAY_BUFFER,sizeof(pair),pair,GL_DYNAMIC_DRAW);
@@ -210,6 +223,8 @@ static bool extension(const char *name)
 }
 int main(int argc, char **argv)
 {
+   /* A crash must not take the lines before it along. */
+   setvbuf(stdout,NULL,_IOLBF,0);
    int fd = open(argc == 2 ? argv[1] : "/dev/dri/renderD128", O_RDWR);
    require(fd >= 0 && argc <= 2,"render node");
    struct gbm_device *gbm = gbm_create_device(fd);
@@ -254,8 +269,8 @@ int main(int argc, char **argv)
    glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW); attributes();
    glGenBuffers(1,&ebo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,ebo);
    gl_ok(); types();
-   printf("mesa-index-pixels COMPLETE %u\n",checked);
+   printf("mesa-index-pixels COMPLETE %u, %u wrong\n",checked,wrong);
    eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
    eglDestroyContext(display,context); eglTerminate(display); gbm_device_destroy(gbm); close(fd);
-   return 0;
+   return wrong != 0;
 }

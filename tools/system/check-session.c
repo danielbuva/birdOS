@@ -58,11 +58,15 @@ struct retro_keybind {
    char *joykey_label, *joyaxis_label;
    bool valid;
 };
+#define MAX_USERS 2
+static struct retro_keybind input_autoconf_binds[MAX_USERS][BINDS];
 enum { RETRO_LANGUAGE_FRENCH = 2, RETRO_LANGUAGE_SPANISH, RETRO_LANGUAGE_GERMAN,
    RETRO_LANGUAGE_ITALIAN, RETRO_LANGUAGE_PORTUGUESE_BRAZIL = 7 };
 #define BIRD_LANGUAGE bird_test_language
 #define BIRD_GAME_LANGUAGE bird_test_game_language
 static char bird_test_language[64] = "/nonexistent", bird_test_game_language[64] = "/nonexistent";
+#define BIRD_NOTIFICATIONS bird_test_notifications
+static char bird_test_notifications[64] = "/nonexistent";
 #define BIRD_LOCK bird_test_lock
 static char bird_test_lock[64] = "/nonexistent";
 #include "bird-session.h"
@@ -183,6 +187,46 @@ static void check_hotkeys(void)
    bird_game = (struct bird_session){0};
 }
 
+/* The handheld's own buttons, with the numbers and hotkeys of the board's profile. */
+static struct retro_keybind *board(void)
+{
+   static const unsigned numbers[][2] = {
+      {RETRO_DEVICE_ID_JOYPAD_SELECT, 8}, {RETRO_DEVICE_ID_JOYPAD_START, 9},
+      {RETRO_DEVICE_ID_JOYPAD_X, 3}, {RETRO_DEVICE_ID_JOYPAD_Y, 2},
+      {RETRO_DEVICE_ID_JOYPAD_L, 4}, {RETRO_DEVICE_ID_JOYPAD_R, 5},
+      {RETRO_DEVICE_ID_JOYPAD_L2, 6}, {RETRO_DEVICE_ID_JOYPAD_R2, 7},
+      {RARCH_ENABLE_HOTKEY, 10}, {RARCH_QUIT_KEY, 9}, {RARCH_MENU_TOGGLE, 3},
+      {RARCH_FPS_TOGGLE, 2}, {RARCH_SAVE_STATE_KEY, 5}, {RARCH_LOAD_STATE_KEY, 4},
+      {RARCH_REWIND, 6}, {RARCH_FAST_FORWARD_KEY, 7}
+   };
+   struct retro_keybind *pad = input_autoconf_binds[1];
+   for (int i = 0; i < BINDS; i++)
+      pad[i] = (struct retro_keybind){.joykey = NO_BTN, .joyaxis = AXIS_NONE};
+   for (size_t i = 0; i < sizeof(numbers) / sizeof(*numbers); i++)
+   {
+      pad[numbers[i][0]].joykey = numbers[i][1];
+      pad[numbers[i][0]].valid = true;
+   }
+   bird_pad_bound(MAX_USERS); /* no such player: nothing is touched */
+   bird_pad_bound(1);
+   return pad;
+}
+
+static void check_board(void)
+{
+   config_file_t cfg = {0};
+   config_set_string(&cfg, "bird_auto_hotkeys", "true");
+   bird_game = (struct bird_session){0};
+   assert(bird_hotkey_config(&cfg) && bird_game.hotkeys);
+   const struct retro_keybind *pad = board();
+   assert(pad[RARCH_ENABLE_HOTKEY].joykey == 10 && pad[RARCH_QUIT_KEY].joykey == 9);
+   /* Menu + X is the D-pad's and Menu + Y the guide's, not RetroArch's as well. */
+   assert(!pad[RARCH_MENU_TOGGLE].valid && pad[RARCH_MENU_TOGGLE].joykey == NO_BTN);
+   assert(!pad[RARCH_FPS_TOGGLE].valid && pad[RARCH_FPS_TOGGLE].joykey == NO_BTN);
+   assert(pad[RARCH_SAVE_STATE_KEY].joykey == 5 && pad[RARCH_LOAD_STATE_KEY].joykey == 4);
+   assert(pad[RARCH_FAST_FORWARD_KEY].joykey == 7 && pad[RARCH_REWIND].joykey == 6);
+}
+
 /* Locked, nothing opens the menu, whoever names a button for it. */
 static void check_lock(void)
 {
@@ -200,6 +244,9 @@ static void check_lock(void)
    EXPECT("input_menu_toggle_gamepad_combo", "0");
    bird_pad_hotkeys(pad);
    assert(!pad[RARCH_MENU_TOGGLE].valid && pad[RARCH_QUIT_KEY].valid);
+   /* With the buttons set by hand too, on the handheld's own. */
+   bird_game.hotkeys = false;
+   assert(!board()[RARCH_MENU_TOGGLE].valid);
    assert(!unlink(bird_test_lock));
    cfg = (config_file_t){0};
    assert(bird_hotkey_config(&cfg) && !cfg.n);
@@ -252,6 +299,7 @@ int main(int argc, char **argv)
       return 0;
    }
    check_hotkeys();
+   check_board();
    check_lock();
    check_language();
    assert(bird_session_apply(&cfg) && !cfg.n);
@@ -391,6 +439,20 @@ int main(int argc, char **argv)
    EXPECT("cheevos_token", "card");
    EXPECT("cheevos_hardcore_mode_enable", "false");
    EXPECT("cheevos_badges_enable", "false");
+   assert(!config_get_entry(&cfg, "cheevos_visibility_unlock"));
+   /* Settings > System > Notifications, off. */
+   {
+      FILE *f;
+      strcpy(bird_test_notifications, "/tmp/bird-check-XXXXXX");
+      int fd = mkstemp(bird_test_notifications);
+      assert(fd >= 0 && (f = fdopen(fd, "w")) && fputs("off", f) >= 0 && !fclose(f));
+      assert(bird_session_apply(&cfg));
+      EXPECT("cheevos_visibility_summary", "2");
+      EXPECT("cheevos_visibility_unlock", "false");
+      EXPECT("cheevos_visibility_mastery", "false");
+      EXPECT("cheevos_visibility_progress_tracker", "false");
+      assert(!unlink(bird_test_notifications));
+   }
    cheevos = false;
    /* Bluetooth has no helper to pause around a game. */
    assert(accepted("controllers.bluetooth.enabled=1", "gb", "gambatte"));

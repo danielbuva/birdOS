@@ -73,9 +73,22 @@ release i apps apps || fail 'a step again'
 [[ $(cd "$VOLUMES" && echo */*) = 'test-pair-armhf/built test-pair-armhf/cores test-pair-armhf/root test-pair/built test-pair/cores test-pair/root' ]] || {
     ls "$VOLUMES"/*; fail 'another output went, or an old one stayed'; }
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
+# One emulator alone, when the check names it, and all of them without a record or a name.
+cp "$work/bin/docker" "$work/docker-plain"; cp "$work/repo/tools/system/changed-steps.py" "$work/steps-plain"
+printf '[[ $* != *"cat /work/built/cores"* ]] || echo "${BUILT:-}"\n[[ $* != *" clear "* ]] || echo "cleared ${@: -1}" >>"$CALLS"\n' >>"$work/bin/docker"
+printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nprint(os.environ.get("ONE", ""))\n' >"$work/repo/tools/system/changed-steps.py"
+sed -i.bak 's/echo "stage $1/echo "stage $1${2:+ $2}/' "$work/repo/tools/system/build.sh"
+release j fetch fetch && BUILT=old ONE=mupen64plus_next release j cores cores || fail 'one emulator'
+grep -q '^--one-core old one$' "$CALLS" && grep -q '^stage cores mupen64plus_next$' "$CALLS" &&
+    grep -q '^cleared cores/core-mupen64plus-next$' "$CALLS" && ! grep -q '^cleared cores$' "$CALLS" || fail 'more than one emulator'
+for case in 'BUILT= ONE=mgba' 'BUILT=old ONE='; do
+    ( export $case; release j cores cores ) || fail "all emulators, $case"
+    grep -q '^stage cores$' "$CALLS" && grep -q '^cleared cores$' "$CALLS" || fail "not all emulators, $case"
+done
+cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
-grep -q '^--check one base= boot= cores= apps= providers=$' "$CALLS" || fail 'nobody asked how old the outputs are'
+grep -q '^--check one base= boot= cores= apps= providers= dsperate=$' "$CALLS" || fail 'nobody asked how old the outputs are'
 ! grep -q '^stage' "$CALLS" && grep -q 'run those steps first' "$work/said" || fail 'it went on with an old output'
 # The system step builds and checks the whole SYSTEM first, then the parts one,
 # which only that one stage is told about.

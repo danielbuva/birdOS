@@ -1,0 +1,68 @@
+Account for the first sequential fetch directly when it covers the wait.
+
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -473,37 +473,32 @@
+ 	}
+ 
+-	int32_t previousLoads = 0;
+-
+-	// Don't prefetch too much if we're overlapping with a previous prefetch
+-	uint32_t dist = (memory->lastPrefetchedPc - cpu->gprs[ARM_PC]);
+-	int32_t maxLoads = 8;
+-	if (dist < 16) {
+-		previousLoads = dist >> 1;
+-		maxLoads -= previousLoads;
+-	}
+-
+-	// Figure out how many sequential loads we can jam in
++	// Up to seven halfwords can still be ahead of the current PC.
++	uint32_t pc = cpu->gprs[ARM_PC];
++	uint32_t dist = memory->lastPrefetchedPc - pc;
+ 	int32_t s = cpu->memory.activeSeqCycles16;
+-	int32_t stall = s + 1;
+-	int32_t loads = 1;
+-
+-	while (stall < wait && loads < maxLoads) {
++	int32_t adjust = s - cpu->memory.activeNonseqCycles16;
++
++	// A single sequential fetch already covers most waits. Keep the
++	// previous overlap even when it absorbs this entire access.
++	int32_t stall = 1 + s;
++	if (LIKELY(wait <= stall)) {
++		memory->lastPrefetchedPc = pc + (dist < 16 ? dist & 14u : 0);
++		return adjust;
++	}
++
++	int32_t ahead = dist < 16 ? dist >> 1 : 0;
++	if (s == 1) {
++		// Each extra cycle fills one slot until all eight are in use.
++		uint32_t total = (uint32_t) ahead + (wait - 2);
++		uint32_t end = total < 7 ? total : 7;
++		memory->lastPrefetchedPc = pc + WORD_SIZE_THUMB * end;
++		return adjust + (int32_t) (total - end);
++	}
++	while (stall < wait && ahead < 7) {
+ 		stall += s;
+-		++loads;
+-	}
+-	memory->lastPrefetchedPc = cpu->gprs[ARM_PC] + WORD_SIZE_THUMB * (loads + previousLoads - 1);
+-
+-	if (stall > wait) {
+-		// The wait cannot take less time than the prefetch stalls
+-		wait = stall;
+-	}
+-
+-	// This instruction used to have an N, convert it to an S.
+-	wait -= cpu->memory.activeNonseqCycles16 - s;
+-
+-	// The next |loads|S waitstates disappear entirely, so long as they're all in a row
+-	wait -= stall;
+-
+-	return wait;
++		++ahead;
++	}
++	memory->lastPrefetchedPc = pc + WORD_SIZE_THUMB * ahead;
++	return adjust + (wait > stall ? wait - stall : 0);
+ }
+ 

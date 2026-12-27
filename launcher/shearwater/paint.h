@@ -75,19 +75,56 @@ static u32 pt_mix(u32 under, u32 over, u32 part) { /* part of 256 */
     return rb | g;
 }
 
+BAR_PUT(shearwater_mark_put, { if (x >= pt_x0 && x < pt_x1 && y >= pt_y0 && y < pt_y1) pt_to[y * pt_stride + x] = pt_mix(pt_to[y * pt_stride + x], colour, share); })
+
+/* A marked capital, which this lettering has no glyph for: the capital under
+ * it (`base`) and what stands over it. `text` is past the 0xc3 byte. */
+static u8 pt_base(u8 second) {
+    static const char base[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPs";
+    return (u8)base[second & 31U];
+}
+
+static void pt_mark(u32 size, int x, int y, int wide, u8 second, u32 colour) {
+    u32 which = second & 31U;
+    int dot = (int)pt_cap[size] / 7, over = y + (int)pt_cap[size] / 8 - 2 * dot;
+    if (dot < 2) dot = 2;
+    if (which == 7U) { /* cedilla */
+        pt_fill(x + wide / 2 - dot / 2, y + (int)pt_cap[size] + 1, dot, dot, colour);
+    } else if (which == 4U || which == 11U || which == 22U || which == 28U) { /* two dots */
+        pt_fill(x + wide / 2 - dot * 3 / 2, over, dot, dot, colour);
+        pt_fill(x + wide / 2 + dot / 2, over, dot, dot, colour);
+    } else { /* one stroke, leaning or not */
+        pt_fill(x + wide / 2 - dot, over, dot * 2, dot, colour);
+    }
+}
+
 static int pt_advance(u32 size, u8 c) {
     if (language_byte((char)c)) {
         if (c < 0x20U) return c > menu_glyphs[0] ? 0 : (int)(pt_cap[size] / 7U) * 6;
-        return (int)(pt_cap[size] / 7U) * 11;
+        int dot = (int)pt_cap[size] / 10; /* as pt_put draws a two-byte letter */
+        return (dot ? dot : 1) * 13;
     }
     if (c < 32U || c > 126U) return (int)pt_cap[size] / 3;
     int advance = pt_glyphs[size][c - 32U].advance;
     return advance ? advance : (int)pt_cap[size] / 3;
 }
 
+/* One byte's advance: a marked capital takes its room at its first byte. */
+/* 0xc3 is also what the second byte of one of the menu's wide letters can be. */
+static int pt_trail(const char *text, u32 i) {
+    return menu_glyphs && i && (u8)text[i - 1U] < 0x20U && (u8)text[i - 1U] > menu_glyphs[0];
+}
+
+static int pt_byte(u32 size, const char *text, u32 i) {
+    if (pt_trail(text, i)) return pt_advance(size, (u8)text[i]);
+    if ((u8)text[i] == 0xc3U && text[i + 1U]) return pt_advance(size, pt_base((u8)text[i + 1U]));
+    if (i && (u8)text[i - 1U] == 0xc3U) return 0;
+    return pt_advance(size, (u8)text[i]);
+}
+
 static int pt_width(u32 size, const char *text, u32 length) {
     int width = 0;
-    for (u32 i = 0U; i < length; i++) width += pt_advance(size, (u8)text[i]);
+    for (u32 i = 0U; i < length; i++) width += pt_byte(size, text, i);
     return width;
 }
 
@@ -95,7 +132,12 @@ static int pt_width(u32 size, const char *text, u32 length) {
 static int pt_put(u32 size, int x, int y, const char *text, u32 length, u32 colour) {
     u32 lead = 0U;
     for (u32 i = 0U; i < length; i++) {
-        u8 c = (u8)text[i];
+        u8 c = (u8)text[i], marked = 0U;
+        if (c == 0xc3U && !lead && i + 1U < length) {
+            marked = (u8)text[++i];
+            c = pt_base(marked);
+            pt_mark(size, x, y, pt_advance(size, c), marked, colour);
+        }
         if (language_byte((char)c)) {
             /* A language with letters of its own, drawn from their dots. */
             int dot = (int)pt_cap[size] / 7, wide = 0, tall = 8;
@@ -109,7 +151,7 @@ static int pt_put(u32 size, int x, int y, const char *text, u32 length, u32 colo
                 lead = 0U;
                 if (glyph < menu_wide_glyphs)
                     dots = menu_glyphs + 1U + menu_glyphs[0] * 8U + glyph * 24U,
-                    wide = 12, tall = 12, dot = (int)pt_cap[size] / 10;
+                    wide = 12, tall = 12, dot = (int)pt_cap[size] / 10, dot += !dot;
             }
             for (int row = 0; dots && row < tall; row++) {
                 u32 bits = wide == 5 ? dots[row] : (u32)(dots[row * 2] | dots[row * 2 + 1] << 8);
@@ -143,22 +185,24 @@ static int pt_put(u32 size, int x, int y, const char *text, u32 length, u32 colo
     return x;
 }
 
-static int pt_wide(u32 size, const char *text) { return pt_width(size, text, (u32)string_length(text)); }
+static int pt_wide(u32 size, const char *text) { text = look_said(text); return pt_width(size, text, (u32)string_length(text)); }
 
 static int pt_word(u32 size, int x, int y, const char *text, u32 colour) {
+    text = look_said(text);
     return pt_put(size, x, y, text, (u32)string_length(text), colour);
 }
 
 /* One line, no wider than room. A name that is too long loses its middle: the
  * end tells two discs of a game apart. */
 static int pt_line(u32 size, int x, int y, const char *text, int room, u32 colour) {
+    text = look_said(text);
     u32 length = (u32)string_length(text);
     if (pt_width(size, text, length) <= room) return pt_put(size, x, y, text, length, colour);
     int dots = pt_width(size, "...", 3U);
     u32 tail = length < 9U ? length / 3U : 9U, head = 0U;
     int end = pt_width(size, text + length - tail, tail), width = 0;
     while (head + tail < length) {
-        int advance = pt_advance(size, (u8)text[head]);
+        int advance = pt_byte(size, text, head);
         if (width + advance + dots + end > room) break;
         width += advance;
         head++;
@@ -178,12 +222,13 @@ static void pt_centred(u32 size, int cx, int y, const char *text, int room, u32 
  * Returns the number of lines; with colour 0xff000000 only counts them. */
 static u32 pt_wrapped(u32 size, int x, int y, const char *text, int room, u32 most, int pitch,
                       u32 colour, int centre) {
+    text = look_said(text);
     u32 at = 0U, length = (u32)string_length(text), line = 0U;
     for (; line < most && at < length; line++, y += pitch) {
         u32 end = at, space = 0U;
         int width = 0;
-        while (end < length && width + pt_advance(size, (u8)text[end]) <= room) {
-            width += pt_advance(size, (u8)text[end]);
+        while (end < length && width + pt_byte(size, text, end) <= room) {
+            width += pt_byte(size, text, end);
             if (text[end] == ' ') space = end;
             end++;
         }
@@ -207,8 +252,9 @@ static u32 pt_wrapped(u32 size, int x, int y, const char *text, int room, u32 mo
 
 static int pt_longest_word(u32 size, const char *text) {
     int most = 0, width = 0;
-    for (; *text; text++) {
-        width = *text == ' ' ? 0 : width + pt_advance(size, (u8)*text);
+    text = look_said(text);
+    for (u32 i = 0U; text[i]; i++) {
+        width = text[i] == ' ' ? 0 : width + pt_byte(size, text, i);
         if (width > most) most = width;
     }
     return most;
@@ -409,7 +455,7 @@ static void pt_top_now(struct pt_top *top) {
     }
     top->at[length] = 0;
     length = 0U;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery()) {
         length = append_number(top->charge, 0U, (u32)battery_percent);
         top->charge[length++] = '%';
         if (charging_state == 1) top->charge[length++] = '+';
@@ -419,15 +465,17 @@ static void pt_top_now(struct pt_top *top) {
 
 static u64 pt_top_key(const struct pt_top *top) {
     return pt_hash_text(pt_hash_text(pt_hash_text(pt_hash_text(1U, top->title), top->note), top->at),
-                        top->charge);
+                        top->charge) ^ (u64)menu_marks << 40;
 }
 
+static void pt_dot(int x, int y, int w, int h, u32 tone) { pt_round(x, y, w, h, 0, tone); }
 /* A button in a circle, then what it does. */
 static int pt_hint(int x, int y, const char *button, const char *word) {
     int wide = pt_wide(PT_SMALL, button) + 12;
     if (wide < 24) wide = 24;
-    pt_round(x, y, wide, 24, 12, PT_PANEL);
-    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, button, PT_ACCENT);
+    pt_round(x, y, wide, 24, 12, bird_key_fill(button, PT_PANEL));
+    (void)pt_word(PT_SMALL, x + (wide - pt_wide(PT_SMALL, button)) / 2, y + 5, bird_key_mark(button), bird_key_ink(button, PT_ACCENT));
+    bird_key_over(button, x + wide / 2, y + 12, 22, bird_key_ink(button, PT_ACCENT), pt_dot);
     return pt_word(PT_SMALL, x + wide + 6, y + 5, word, PT_QUIET) + 18;
 }
 
@@ -436,7 +484,7 @@ static int pt_hint(int x, int y, const char *button, const char *word) {
 static u64 pt_hints(int y, int draw) {
     const char *button[5], *word[5], *action = selected_action();
     u32 count = 0U;
-    u64 key = 7U;
+    u64 key = 7U + button_layout;
     int x = 18;
 #define PT_HINT(b, w) (button[count] = (b), word[count] = (w), count++)
     if (pending_replacement == PENDING_REPLACEMENT_CONFIRM) {
@@ -462,7 +510,7 @@ static u64 pt_hints(int y, int draw) {
 
 static void pt_choose(int top_y) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = top_y + 12 + (int)row * 136, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? PT_ON_ACCENT : PT_INK;

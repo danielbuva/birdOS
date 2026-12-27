@@ -1,0 +1,88 @@
+Choose eight Game Boy background colors from four palette entries together.
+
+--- a/libgambatte/src/video/ppu.cpp
++++ b/libgambatte/src/video/ppu.cpp
+@@ -22,4 +22,7 @@
+ #include <cstring>
+ #include <cstddef>
++#if defined(__aarch64__) && !defined(__AARCH64EB__) && defined(VIDEO_RGB565)
++#include <arm_neon.h>
++#endif
+ 
+ namespace {
+@@ -261,4 +264,19 @@
+ namespace M3Loop {
+ 
++static inline void drawEight(video_pixel_t *dst, video_pixel_t const *colors, unsigned word) {
++#if defined(__aarch64__) && !defined(__AARCH64EB__) && defined(VIDEO_RGB565)
++	// Eight two-bit indices. Select both bytes of each color from the four entries.
++	int16x8_t const shifts = { 0, -2, -4, -6, -8, -10, -12, -14 };
++	uint16x8_t pixels = vandq_u16(vshlq_u16(vdupq_n_u16(word), shifts), vdupq_n_u16(3));
++	uint16x8_t offsets = vmlaq_n_u16(vdupq_n_u16(0x100), pixels, 0x202);
++	uint8x8_t palette = vreinterpret_u8_u16(vld1_u16(colors));
++	uint8x16_t row = vqtbl1q_u8(vcombine_u8(palette, palette), vreinterpretq_u8_u16(offsets));
++	vst1q_u16(dst, vreinterpretq_u16_u8(row));
++#else
++	for (unsigned x = 0; x < 8; ++x)
++		dst[x] = colors[(word >> (2 * x)) & 3];
++#endif
++}
++
+ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *const dbufline,
+ 		unsigned char const *const tileMapLine, unsigned const tileline, unsigned tileMapXpos) {
+@@ -334,12 +352,5 @@
+ 				          + expand_lut[(tileDataLine + tno * 16 - (tno & tileIndexSign) * 32)[1]] * 2;
+ 			} else do {
+-				dst[0] = p.bgPalette[ ntileword & 0x0003       ];
+-				dst[1] = p.bgPalette[(ntileword & 0x000C) >>  2];
+-				dst[2] = p.bgPalette[(ntileword & 0x0030) >>  4];
+-				dst[3] = p.bgPalette[(ntileword & 0x00C0) >>  6];
+-				dst[4] = p.bgPalette[(ntileword & 0x0300) >>  8];
+-				dst[5] = p.bgPalette[(ntileword & 0x0C00) >> 10];
+-				dst[6] = p.bgPalette[(ntileword & 0x3000) >> 12];
+-				dst[7] = p.bgPalette[ ntileword           >> 14];
++				drawEight(dst, p.bgPalette, ntileword);
+ 				dst += 8;
+ 
+@@ -364,12 +375,5 @@
+ 			unsigned const tileword = -(p.lcdc & 1U) & p.ntileword;
+ 
+-			dst[0] = p.bgPalette[ tileword & 0x0003       ];
+-			dst[1] = p.bgPalette[(tileword & 0x000C) >>  2];
+-			dst[2] = p.bgPalette[(tileword & 0x0030) >>  4];
+-			dst[3] = p.bgPalette[(tileword & 0x00C0) >>  6];
+-			dst[4] = p.bgPalette[(tileword & 0x0300) >>  8];
+-			dst[5] = p.bgPalette[(tileword & 0x0C00) >> 10];
+-			dst[6] = p.bgPalette[(tileword & 0x3000) >> 12];
+-			dst[7] = p.bgPalette[ tileword           >> 14];
++			drawEight(dst, p.bgPalette, tileword);
+ 
+ 			int i = nextSprite - 1;
+@@ -511,12 +515,5 @@
+ 			do {
+ 				video_pixel_t const *const bgPalette = p.bgPalette + (nattrib & 7) * 4;
+-				dst[0] = bgPalette[ ntileword & 0x0003       ];
+-				dst[1] = bgPalette[(ntileword & 0x000C) >>  2];
+-				dst[2] = bgPalette[(ntileword & 0x0030) >>  4];
+-				dst[3] = bgPalette[(ntileword & 0x00C0) >>  6];
+-				dst[4] = bgPalette[(ntileword & 0x0300) >>  8];
+-				dst[5] = bgPalette[(ntileword & 0x0C00) >> 10];
+-				dst[6] = bgPalette[(ntileword & 0x3000) >> 12];
+-				dst[7] = bgPalette[ ntileword           >> 14];
++				drawEight(dst, bgPalette, ntileword);
+ 				dst += 8;
+ 
+@@ -551,12 +548,5 @@
+ 			video_pixel_t const *const bgPalette = p.bgPalette + (attrib & 7) * 4;
+ 
+-			dst[0] = bgPalette[ tileword & 0x0003       ];
+-			dst[1] = bgPalette[(tileword & 0x000C) >>  2];
+-			dst[2] = bgPalette[(tileword & 0x0030) >>  4];
+-			dst[3] = bgPalette[(tileword & 0x00C0) >>  6];
+-			dst[4] = bgPalette[(tileword & 0x0300) >>  8];
+-			dst[5] = bgPalette[(tileword & 0x0C00) >> 10];
+-			dst[6] = bgPalette[(tileword & 0x3000) >> 12];
+-			dst[7] = bgPalette[ tileword           >> 14];
++			drawEight(dst, bgPalette, tileword);
+ 
+ 			int i = nextSprite - 1;

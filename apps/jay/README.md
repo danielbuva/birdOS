@@ -2,8 +2,10 @@
 
 A theme for the menu as a newspaper. Home is the front page: each root is a story in its own column,
 Play the lead, with its rows listed under the headline and a red pencil round the chosen one. A page
-inside is an index of headlines beside the story of the chosen one, with a game's picture printed in
-black ink. The jay is the bird that shouts the news through a wood.
+inside is an index of headlines beside the story of the chosen one, with a game's cover
+printed under its headline. The jay is the bird that shouts the news through a wood.
+
+It opens on your games: the front page prints each one's cover, the lead with its console, maker and year (Settings > Appearance > Home brings the nine stories back). Covers are read one at a time, when no button waits.
 
 State: in the source, **on no unit**. It runs on a computer and in the emulated handheld. Not meant
 for build 20.
@@ -49,10 +51,10 @@ sooner (estimate, 4.2 ms per 100 KB).
 
 Checked 2026-12-24 on the emulated handheld: `tools/frontend/check.py ... adaaa=10 laa=22 laua=11`.
 
-**Owed on a handheld:** time to a usable menu and to ready games in both builds, tearing during the fold, the small italic and the grey columns on the real screen, and the
+**Owed on a handheld:** time to a usable menu and to ready games in both builds, tearing during the fold, the small italic and the gray columns on the real screen, and the
 sounds.
 
-**Not there:** game clips and the in-game menu's colours (a `look` file).
+**Not there:** game clips and the in-game menu's colors (a `look` file).
 
 ## Files
 

@@ -4,27 +4,33 @@ usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAM
 SCRIPT is tools/LOOK/tour.txt if it is not named.
 A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
+import importlib.util
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import library
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # The one card every demo uses: the films, the looks that run on the release page,
-# the theme maker and the page's own menu (site/publish.py). The names are real and
-# are text only: free and homebrew games, and well-known music, books and films.
+# the theme maker and the page's own menu (site/publish.py). The games are the sample
+# library's (library.tsv), which gives films and the page their covers and details
+# (library.py); the music, books and films are names only.
 GAMES = {
-    "GBA": ["Anguna - Warriors of Virtue", "Apotris", "Blind Jump", "Butano Fighter", "Celeste Classic",
-            "Goodboy Galaxy", "Skyland", "United States Asteroid Mining Company Compliance Officer Simulator"],
-    "SNES": ["N-Warp Daisakusen", "Skipp and Friends", "Super Boss Gaiden", "Sydney Hunter and the Caverns of Death"],
-    "GB": ["Adjustris", "Deadeus", "Libbet and the Magic Floor", "Tobu Tobu Girl", "uCity"],
-    "GBC": ["Tobu Tobu Girl Deluxe"],
-    "FC": ["Alter Ego", "Lizard", "Micro Mages", "Nova the Squirrel", "Thwaite"],
-    "MD": ["Cave Story MD", "Miniplanets", "Old Towers", "Tanglewood"],
-    "PSX": ["Magic Castle"],
+    "GBA": ["Advance Wars", "Metroid Fusion", "Golden Sun", "Mario Kart Super Circuit", "Pokemon Emerald Version",
+            "The Legend of Zelda - The Minish Cap", "Castlevania - Aria of Sorrow", "Kirby and the Amazing Mirror"],
+    "SNES": ["Super Mario World", "Chrono Trigger", "Super Metroid", "Donkey Kong Country"],
+    "GB": ["Tetris", "Pokemon Red Version", "Kirby's Dream Land", "Super Mario Land 2", "The Legend of Zelda - Link's Awakening"],
+    "GBC": ["Pokemon Crystal Version"],
+    "FC": ["Super Mario Bros. 3", "Mega Man 2", "Metroid", "Castlevania", "The Legend of Zelda"],
+    "MD": ["Sonic the Hedgehog 2", "Streets of Rage 2", "Gunstar Heroes", "Aladdin"],
+    "PS": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
 }
 
 
@@ -48,8 +54,8 @@ MEDIA = {
     "LISTEN/Rumours - Fleetwood Mac": tracks(
         "Second Hand News", "Dreams", "Never Going Back Again", "Don't Stop", "Go Your Own Way", "Songbird",
         "The Chain", "You Make Loving Fun", "I Don't Want to Know", "Oh Daddy", "Gold Dust Woman"),
-    "READ/Game guides": ["Anguna - Warriors of Virtue walkthrough.pdf", "Deadeus - all the endings.pdf",
-                         "Tanglewood manual.pdf"],
+    "READ/Game guides": ["Advance Wars walkthrough.pdf", "Pokemon Red Version - all the endings.pdf",
+                         "Aladdin manual.pdf"],
     "READ/Manga": ["Akira v01.pdf", "Astro Boy v01.pdf", "Yotsuba&! v01.pdf", "Yotsuba&! v02.pdf"],
     "READ/Sci-fi": ["Frankenstein.epub", "Journey to the Center of the Earth.epub", "The Time Machine.epub",
                     "The War of the Worlds.epub", "Twenty Thousand Leagues Under the Seas.epub"],
@@ -61,24 +67,33 @@ MEDIA = {
     "WATCH/Shorts": ["Big Buck Bunny.mp4", "Sintel.mp4", "Tears of Steel.mp4"],
 }
 # Oldest first, as the card keeps them.
-RECENT = ["roms/MD/Tanglewood.md", "roms/GB/uCity.gb", "media/READ/To read/Dracula.epub",
-          "roms/FC/Micro Mages.nes", "media/LISTEN/Road Trip/Toto - Africa.mp3", "roms/GB/Tobu Tobu Girl.gb",
-          "roms/GBA/Apotris.gba", "roms/SNES/Super Boss Gaiden.sfc", "roms/SNES/N-Warp Daisakusen.sfc",
-          "roms/GBA/Blind Jump.gba"]
-FAVORITES = ["roms/GBA/Blind Jump.gba", "roms/GBA/Celeste Classic.gba", "roms/GB/Libbet and the Magic Floor.gb",
-             "roms/SNES/Super Boss Gaiden.sfc", "roms/MD/Cave Story MD.md",
+RECENT = ["roms/MD/Aladdin.md", "roms/GB/The Legend of Zelda - Link's Awakening.gb", "media/READ/To read/Dracula.epub",
+          "roms/FC/Metroid.nes", "media/LISTEN/Road Trip/Toto - Africa.mp3", "roms/GB/Super Mario Land 2.gb",
+          "roms/GBA/Metroid Fusion.gba", "roms/SNES/Super Metroid.sfc", "roms/SNES/Super Mario World.sfc",
+          "roms/GBA/Golden Sun.gba"]
+FAVORITES = ["roms/GBA/Golden Sun.gba", "roms/GBA/Pokemon Emerald Version.gba", "roms/GB/Kirby's Dream Land.gb",
+             "roms/SNES/Super Metroid.sfc", "roms/MD/Sonic the Hedgehog 2.md",
              "media/LISTEN/Discovery - Daft Punk/01 One More Time.mp3"]
 COLLECTIONS = {
-    "Finished": ["roms/GB/Adjustris.gb", "roms/GB/Libbet and the Magic Floor.gb", "roms/GBA/Celeste Classic.gba"],
-    "On the train": ["roms/GB/Tobu Tobu Girl.gb", "roms/GBA/Apotris.gba", "roms/GBA/Skyland.gba"],
-    "With friends": ["roms/SNES/Super Boss Gaiden.sfc", "roms/FC/Thwaite.nes"],
+    "Finished": ["roms/GB/Tetris.gb", "roms/GB/Kirby's Dream Land.gb", "roms/GBA/Pokemon Emerald Version.gba"],
+    "On the train": ["roms/GB/Super Mario Land 2.gb", "roms/GBA/Metroid Fusion.gba", "roms/GBA/Castlevania - Aria of Sorrow.gba"],
+    "With friends": ["roms/SNES/Super Metroid.sfc", "roms/FC/The Legend of Zelda.nes"],
 }
 
 
 def make_card(card):
+    if os.environ.get("BIRD_TEST_FIXTURES"):
+        import host_fixtures
+        inputs = GAMES, MEDIA, RECENT, FAVORITES, COLLECTIONS, os.environ.get("BIRD_HOME_STYLE")
+        host_fixtures.copy_card(card, inputs, create_card)
+    else:
+        create_card(card)
+
+
+def create_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
     for folder, names in GAMES.items():
         (card / "roms" / folder).mkdir(parents=True)
         for name in names:
@@ -94,12 +109,83 @@ def make_card(card):
     at = lambda paths: "".join(f"/storage/{path}\n" for path in paths)
     (state / "recent.txt").write_text(at(RECENT))
     (state / "favorites.txt").write_text(at(FAVORITES))
+    if os.environ.get("BIRD_HOME_STYLE"):  # games or systems (docs/MENU.md)
+        (state / "home-style").write_text(os.environ["BIRD_HOME_STYLE"] + "\n")
     (state / "collections").mkdir()
     for name, paths in COLLECTIONS.items():
         (state / "collections" / f"{name}.txt").write_text(at(paths))
     clock = card / ".config/bird-apps/clock"
     clock.mkdir(parents=True)
     (clock / "clock.tsv").write_text("bird-clock 1\nzone\tEurope/Madrid\n")
+
+
+def build_film(look, tmp):
+    source = HERE / "film.c"
+    flags = os.environ.get("BIRD_LOOK_FLAGS", "").split()
+    options = ["-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"', *flags]
+
+    def compile_to(output):
+        subprocess.run(["clang", *options, "-o", output, source], check=True)
+
+    # Tours share one source tree. Keep every set of definitions separate.
+    # An extra include path or other input needs its own build.
+    if os.environ.get("BIRD_TEST_FIXTURES") and all(f.startswith("-D") for f in flags):
+        import host_fixtures
+        return host_fixtures.once("film", [str(source), shutil.which("clang"), *options], compile_to)
+    compile_to(tmp / "film")
+    return tmp / "film"
+
+
+def record(program, tmp, script, video):
+    settings = ["-crf", os.environ.get("BIRD_FILM_CRF", "20")]
+    check_frames = os.environ.get("BIRD_TEST_FIXTURES")
+    if check_frames:
+        # Test films are short-lived. Keep every YUV sample for the redraw
+        # comparisons and spend less time trying to make a small file.
+        settings = ["-preset", "ultrafast", "-threads", "1", "-crf", "0", "-xerror", "-progress", "pipe:1"]
+    # Save the menu log separately so a full pipe can never block the next frame.
+    with tempfile.TemporaryFile() as log:
+        with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
+            encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
+                                      "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
+                                      *settings, video], stdin=film.stdout, stdout=subprocess.PIPE, text=True)
+        log.seek(0)
+        said = log.read().decode()
+    if film.returncode:
+        raise subprocess.CalledProcessError(film.returncode, film.args)
+    encoder.check_returncode()
+    if check_frames:
+        sent = re.search(r"(?:filmed|menu left with -?\d+ after) (\d+) frames", said)
+        written = re.findall(r"^frame= *(\d+)$", encoder.stdout, re.M)
+        if not sent or not written or sent[1] != written[-1]:
+            raise ValueError(f"{video.name}: frame count differs between the menu and the encoder")
+    print(said, end="")
+    return said
+
+
+def pictures(video, said):
+    marks = []
+    for line in said.splitlines():
+        words = line.split()
+        if words and words[0] == "frame":
+            marks.append((int(words[1]), video.parent / f"{words[2]}.png"))
+    if not marks:
+        return
+
+    # Decode once. One picture can have several names, and a later mark can
+    # replace an earlier one with the same name. Publish in the original order.
+    numbers = sorted({number for number, _ in marks})
+    select = "+".join(f"eq(n,{number})" for number in numbers)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = pathlib.Path(tmp)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "1", "-i", video, "-vf", f"select='{select}'",
+                        "-fps_mode", "passthrough", "-frames:v", str(len(numbers)), "-threads", "1",
+                        "-start_number", "0", folder / "%d.png"], check=True)
+        if len(list(folder.glob("*.png"))) != len(numbers):
+            raise ValueError(f"{video.name} did not contain every marked frame")
+        images = {number: folder / f"{i}.png" for i, number in enumerate(numbers)}
+        for number, output in marks:
+            shutil.copyfile(images[number], output)
 
 
 def main():
@@ -110,30 +196,30 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         make_card(tmp / "storage")
+        if os.environ.get("BIRD_THEME"):  # the theme of a layout, 0 the first
+            (tmp / f"storage/bird-data/Bird/state/theme-choice-{look}").write_text(os.environ["BIRD_THEME"] + "\n")
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
+            extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
+        if library.wanted() and importlib.util.find_spec("PIL"):
+            library.dress(tmp / "storage")
+        else:
+            print("demo: the card has no covers", file=sys.stderr)
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")
         (battery / "status").write_text("Discharging\n")
         (tmp / "run/bird").mkdir(parents=True)
         (tmp / "run/bird/application-contract-ready").touch()
-        subprocess.run(["clang", "-std=gnu11", "-O2", "-w", f'-DBIRD_LOOK="{look}/look.h"',
-                        *os.environ.get("BIRD_LOOK_FLAGS", "").split(), "-o", tmp / "film", HERE / "film.c"], check=True)
-        film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
+            (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
+            (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
+        program = build_film(look, tmp)
         video = out / f"{look}.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
-                        "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video],
-                       stdin=film.stdout, check=True)
-        said = film.stderr.read().decode()
-        film.wait()
-        print(said, end="")
-    for line in said.splitlines():
-        words = line.split()
-        if words[0] == "frame":
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(int(words[1]) / 30), "-i", video,
-                            "-frames:v", "1", out / f"{words[2]}.png"], check=True)
+        said = record(program, tmp, script, video)
+    pictures(video, said)
 
 
 if __name__ == "__main__":

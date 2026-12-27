@@ -10,6 +10,8 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-pigeonholes.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 sh "$ROOT/apps/pigeonholes/build.sh" "$TMP/theme"
 grep -q pigeonholes "$TMP/theme/early/menu"
+clang -O2 -std=gnu11 -w -I"$ROOT/launcher" "$ROOT/kernel/rocknix/tests/pigeonholes-date-host.c" -o "$TMP/date"
+"$TMP/date"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" pigeonholes "$TMP/out" >"$TMP/log"
 grep -q 'menu left\|frame .* 12-quit' "$TMP/log"

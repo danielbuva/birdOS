@@ -86,7 +86,7 @@ bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
     const std::string kept = claim + "/kept";
     if (ok && job.keep && access(kept.c_str(), F_OK)) {
         // Nothing there means that an earlier run already moved it.
-        ok = lstat(path, &st) || BirdKeepPoint(path, job.slots, claim + "/stage");
+        ok = lstat(path, &st) ? errno == ENOENT : BirdKeepPoint(path, job.slots, claim + "/stage");
         ok = ok && bird_save_buffer(kept.c_str(), "1", 1, false);
     }
     bird_save *out = ok ? bird_save_begin(path, false) : nullptr;

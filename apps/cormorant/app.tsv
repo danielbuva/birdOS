@@ -3,7 +3,7 @@ id	cormorant
 number	1
 version	0.1
 name	cormorant
-about	The menu as a see-through pocket player with a jog wheel
+about	Transparent music player design
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

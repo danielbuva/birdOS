@@ -1,0 +1,42 @@
+Read all eight SNES tile colors together when the palette fits in two registers.
+
+--- a/tileimpl.h
++++ b/tileimpl.h
+@@ -11,4 +11,7 @@
+ #include "ppu.h"
+ #include "tile.h"
++#if defined(__aarch64__) && !defined(__AARCH64EB__)
++#include <arm_neon.h>
++#endif
+ 
+ extern struct SLineMatrixData	LineMatrixData[240];
+@@ -273,10 +276,23 @@
+ 				return;
+ 
+-			uint64	low = colors[p & 0xff] | (uint64) colors[p >> 8 & 0xff] << 16 |
+-				(uint64) colors[p >> 16 & 0xff] << 32 | (uint64) colors[p >> 24 & 0xff] << 48;
+-			uint64	high = colors[p >> 32 & 0xff] | (uint64) colors[p >> 40 & 0xff] << 16 |
+-				(uint64) colors[p >> 48 & 0xff] << 32 | (uint64) colors[p >> 56] << 48;
+-			__builtin_memcpy(&color, &low, 8);
+-			__builtin_memcpy((uint8 *) &color + 8, &high, 8);
++#if defined(__aarch64__) && !defined(__AARCH64EB__)
++			// Two- and four-bit tiles can address at most 16 colors.
++			// For a pixel k, select bytes 2k and 2k+1 from the same palette.
++			if (BG.PaletteMask)
++			{
++				uint16x8_t index = vmlaq_n_u16(vdupq_n_u16(0x100), vmovl_u8(pix), 0x202);
++				uint8x16x2_t palette = vld1q_u8_x2((const uint8 *) colors);
++				color = vreinterpretq_u16_u8(vqtbl2q_u8(palette, vreinterpretq_u8_u16(index)));
++			}
++			else
++#endif
++			{
++				uint64	low = colors[p & 0xff] | (uint64) colors[p >> 8 & 0xff] << 16 |
++					(uint64) colors[p >> 16 & 0xff] << 32 | (uint64) colors[p >> 24 & 0xff] << 48;
++				uint64	high = colors[p >> 32 & 0xff] | (uint64) colors[p >> 40 & 0xff] << 16 |
++					(uint64) colors[p >> 48 & 0xff] << 32 | (uint64) colors[p >> 56] << 48;
++				__builtin_memcpy(&color, &low, 8);
++				__builtin_memcpy((uint8 *) &color + 8, &high, 8);
++			}
+ 			__builtin_memcpy(&old_screen, screen, 16);
+ 			const swords	wide = __builtin_convertvector(draw, swords);

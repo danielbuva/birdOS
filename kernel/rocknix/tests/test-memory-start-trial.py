@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -42,6 +43,32 @@ def early_script(files):
     return files[at + 14:files.rindex(b"070701")].strip(b"\0")
 
 
+# The late code of a kernel in two parts ends the archive's file, and only its own kernel starts with it.
+with tempfile.TemporaryDirectory() as folder:
+    boot = Path(folder)
+    (boot / "extlinux").mkdir()
+    (boot / "extlinux/extlinux.conf").write_text("LABEL BIRD\n  APPEND bird_release=v1\n")
+    for name, data in (("KERNEL", b"whole"), ("dtb.img", b"tree"), ("bird-initramfs.cpio.gz", b"\x1f\x8barchive"), ("split", b"front")):
+        (boot / name).write_bytes(data)
+    late = b"BIRDLATE" + (4096).to_bytes(8, "little") + hashlib.sha256(b"front").digest() + hashlib.sha256(b"late" * 1024).digest()[:16] + b"late" * 1024
+    disk = TRIAL["image"](boot, boot / "split", fed=True, late=late)[1]
+    at = disk.index(b"\x1f\x8barchive")
+    assert disk[at:at + 8192] == b"\x1f\x8barchive".ljust(4032, b"\0") + late
+    assert b"BIRDLATE" not in TRIAL["image"](boot, fed=True)[1]
+    try:
+        TRIAL["image"](boot, fed=True, late=late)
+    except SystemExit as error:
+        assert "another kernel" in str(error)
+    else:
+        raise AssertionError("a kernel started with the late code of another")
+    (boot / "split").write_bytes(bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0" + bytes(32) + (4096).to_bytes(8, "little") + bytes(8))
+    try:
+        TRIAL["image"](boot, boot / "split", fed=True)
+    except SystemExit as error:
+        assert "needs its late code" in str(error)
+    else:
+        raise AssertionError("a kernel started without its late code")
+
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]
 record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
@@ -66,7 +93,8 @@ with tempfile.TemporaryDirectory() as name:
         (tmp / folder).mkdir(parents=True)
     log, sysrq = tmp / "log", tmp / "proc/sysrq-trigger"
     log.write_text("")
-    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\necho feed >>{log}\n')
+    program(tmp, "devmem", f'[ $# = 2 ] && {{ cat {tmp}/timer; exit; }}\n'
+            f'case $1 in *b0) echo feed ;; *) echo "timer $3" ;; esac >>{log}\n')
     program(tmp, "systemctl", f'echo "$*" >>{log}\n')
     program(tmp, "sleep", "exec /bin/sleep 0.0$1\n")
     (tmp / "timer").write_text("0x0\n")
@@ -96,7 +124,8 @@ with tempfile.TemporaryDirectory() as name:
     assert until(sysrq.exists) and until(lambda: sysrq.read_text() == "u\n")
     lines = log.read_text().splitlines()
     at = lines.index("--no-block start reboot.target")
-    assert lines[at + 1:] == ["feed"] * 10, "the shutdown needs time, then the timer has to end it"
+    assert lines[at - 1] == "timer 0", "the firmware's reset can hang beside a running timer"
+    assert lines[at + 1:] == ["feed", "timer 0xB1"], "the shutdown needs time, then the timer has to end it"
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")

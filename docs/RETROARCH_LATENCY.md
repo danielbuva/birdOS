@@ -1,5 +1,7 @@
 # RetroArch latency on the direct KMS path
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Verified (source / host), board task 25.** This covers the pinned
 [RetroArch source](https://github.com/libretro/RetroArch/tree/bdba046fa6766380bc2457532f38e589df769aaf)
 with the patch order in [apps.sh](../tools/system/apps.sh#L93-L134).

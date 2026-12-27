@@ -53,7 +53,7 @@ tools/a53/ahead/lab.sh check-sets               # every one on both cores: a qua
 of every picture and of every frame's sound. The changed core also has every handed-over row held against its finished
 picture. One line a set, and exit 1 if anything differed. **A core's patch is only as good as this run: repeat it after
 every change to a core's revision or to its patches.** The sets are in `lab.sh`, each at a fixed revision: the Free Games
-catalogue's 76 Game Boy games, Christopher Pow's NES test collection, Peter Lemon's SNES and GBA tests, jsmolka's,
+catalog's 76 Game Boy games, Christopher Pow's NES test collection, Peter Lemon's SNES and GBA tests, jsmolka's,
 NanoBoyAdvance's and destoer's GBA tests, and the retrobrews collections for NES, SNES, Mega Drive, Master System and GBA.
 
 For the handheld's processor, and to count instructions:

@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "room" { run_room("room", .{}, true) }
+// One rule less each.
+test "room, one try" { run_room("room, one try", .{ retries: false }, false) }
+test "room, another save took it" { run_room("room, another save took it", .{ gone_counts: false }, false) }
+test "room, does not wait for the blocks" { run_room("room, does not wait for the blocks", .{ waits: false }, false) }
+test "room, held again too soon" { run_room("room, held again too soon", .{ plenty: false }, false) }

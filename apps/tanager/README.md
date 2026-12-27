@@ -1,12 +1,12 @@
 # Tanager
 
-A look for the menu: pages of big bright icons on one flat colour, three small widgets beside Home,
+A look for the menu: pages of big bright icons on one flat color, three small widgets beside Home,
 tiles that pop, pages that slide, and each part of the menu pouring out of the tile that opens it.
 
 State: in the source, **on no unit**, in no build. Host runs and the emulated handheld only.
 
 The idea of a cheerful paged icon grid with widgets comes from
-[Cocoon](https://github.com/KansoMirai/CocoonFE) for the AYN Thor. Cocoon states no licence, so we
+[Cocoon](https://github.com/KansoMirai/CocoonFE) for the AYN Thor. Cocoon states no license, so we
 copied none of its code, art or layout. Everything here is our own.
 
 ## What it shows
@@ -16,11 +16,11 @@ copied none of its code, art or layout. Everything here is our own.
 | Home | The roots as a 3 by 3 of icons, with the clock and date, the game played last and the battery beside them. The widgets can't be selected |
 | Other pages and lists | 4 by 3 icons a page, the whole name under each |
 | A page with settings | A column of cards, so that Left and Right change the lit value |
-| Systems | A tile in the system's colour with its short name |
-| Games | The box picture if the card has one, else a colour, a pattern and two letters made from the name |
+| Systems | A tile in the system's color with its short name |
+| Games | The box picture if the card has one, else a color, a pattern and two letters made from the name |
 | Search, "Add to", a game's emulator and power | Their own screens in the same look |
 
-Every part of the menu has its own colour. **Not there:** game clips, pictures behind the menu,
+Every part of the menu has its own color. **Not there:** game clips, pictures behind the menu,
 "Last played", "Have a good one" and the day and month names in other languages than English.
 
 ## Buttons
@@ -75,7 +75,7 @@ letters and icons.
 ## Legal
 
 Not legal advice. A grid of rounded icons with labels is what phones and many handheld frontends
-show. The icons, patterns, colours, bird and layout are ours. The letters are
+show. The icons, patterns, colors, bird and layout are ours. The letters are
 [Quicksand](../../tools/tanager/Quicksand-OFL.txt) (SIL Open Font License) and the time zones are
 xmbird's table. "Tanager" is a bird's name; nobody has searched it as a trademark.
 

@@ -5,7 +5,7 @@ to sleep, so that birdOS itself holds the charge limit? Then: make it a choice.
 
 ## The setting
 
-Manage > Hardware > Battery > **Start on charger**, shown as PLUG-IN START, in `Bird/state/plug-in`.
+Settings > Power & sleep > **Start on charger**, shown as PLUG-IN START, in `Bird/state/plug-in`.
 
 | Choice | Plugging in a switched-off handheld |
 | --- | --- |

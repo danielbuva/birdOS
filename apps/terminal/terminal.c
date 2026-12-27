@@ -42,6 +42,7 @@ static VTerm *term;
 static VTermScreen *screen;
 static int columns, rows, cell_w, cell_h;
 static bool small, typing = true, control, cursor_shown = true, full, quit;
+static bool shell_output, shell_failed;
 static VTermPos cursor;
 static bool dirty[ROWS];
 static struct line past[PAST];
@@ -77,10 +78,9 @@ static int find(const uint16_t *codes, int count, uint32_t letter)
     return '?' - 32;
 }
 
-static void draw_cell(int row, int column, struct cell c, bool turned)
+static void draw_cell(uint32_t *out, struct cell c, bool turned)
 {
-    int x = column * cell_w, y = row * cell_h;
-    uint32_t ink = c.ink & 0xffffff, paper = c.paper, *out = kit_canvas() + y * KIT_W + x;
+    uint32_t ink = c.ink & 0xffffff, paper = c.paper;
     if (turned) {
         paper = KIT_ACTIVE;
         ink = KIT_ACTIVE_TEXT;
@@ -125,6 +125,7 @@ static void draw_rows(void)
         dirty[row] = false;
         int line = past_count - back + row;
         const struct line *old = back && line < past_count ? &past[(past_first + line) % PAST] : NULL;
+        uint32_t *out = kit_rows(row * cell_h, cell_h);
         for (int column = 0; column < columns; column++) {
             struct cell c = { 0, KIT_TEXT, KIT_BACK };
             VTermPos at = { row - back, column };
@@ -132,7 +133,7 @@ static void draw_rows(void)
                 c = old->cell[column];
             else if (!old)
                 c = cell_at(at);
-            draw_cell(row, column, c, !back && cursor_shown && at.row == cursor.row && at.col == cursor.col);
+            draw_cell(out + column * cell_w, c, !back && cursor_shown && at.row == cursor.row && at.col == cursor.col);
         }
         kit_changed(0, row * cell_h, columns * cell_w, cell_h);
     }
@@ -149,13 +150,13 @@ static void draw_help(void)
     int y = typing ? KEYS_Y - HELP_H : KIT_H - HELP_H;
     char text[96];
     if (back)
-        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B TO THE END"), back);
+        snprintf(text, sizeof(text), kit_word("%d LINES BACK   R2 DOWN   L2 UP   B GO TO END"), back);
     else if (control)
-        snprintf(text, sizeof(text), "%s", kit_word("CTRL AND ONE MORE KEY   L1 NO"));
+        snprintf(text, sizeof(text), "%s", kit_word("CTRL: PRESS ANOTHER KEY   L1 CANCEL"));
     else if (typing)
         snprintf(text, sizeof(text), "%s", kit_word("A TYPE  B DELETE  START ENTER  X LIST  Y SHIFT  SELECT HIDE"));
     else
-        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU LEAVE"));
+        snprintf(text, sizeof(text), "%s", kit_word("A ENTER  B ESC  Y CTRL+C  X LIST  SELECT KEYS  MENU EXIT"));
     kit_fill(0, y, KIT_W, HELP_H, KIT_PANEL);
     kit_hint(12, y + 5, back || control ? KIT_ACTIVE : KIT_QUIET, KIT_PANEL, text);
 }
@@ -165,10 +166,12 @@ static void arrange(void)
 {
     int w = small ? 8 : 12, h = small ? 16 : 24;
     int across = KIT_W / w, down = ((typing ? KEYS_Y : KIT_H) - HELP_H) / h;
+    bool first = !cell_w;
     cell_w = w;
     cell_h = h;
     back = 0;
-    kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+    if (!first)
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     if (across != columns || down != rows) {
         columns = across;
         rows = down;
@@ -176,8 +179,14 @@ static void arrange(void)
         struct winsize size = { .ws_row = (unsigned short)rows, .ws_col = (unsigned short)columns };
         ioctl(pty.fd, TIOCSWINSZ, &size);
     }
-    all_dirty();
     vterm_screen_flush_damage(screen);
+    /* Before the first read, only the cursor differs from the kit's blank screen. */
+    if (first) {
+        memset(dirty, 0, sizeof(dirty));
+        if (cursor_shown && cursor.row >= 0 && cursor.row < rows)
+            dirty[cursor.row] = true;
+    } else
+        all_dirty();
     draw_rows();
     draw_help();
     if (typing)
@@ -251,7 +260,7 @@ static int on_push(int count, const VTermScreenCell *cells, void *user)
         free(into->cell);
     } else
         into = &past[(past_first + past_count++) % PAST];
-    into->cell = malloc(sizeof(*line) * (size_t)(used ? used : 1));
+    into->cell = used ? malloc(sizeof(*line) * (size_t)used) : NULL;
     into->count = into->cell ? used : 0;
     if (into->cell)
         memcpy(into->cell, line, sizeof(*line) * (size_t)used);
@@ -323,12 +332,15 @@ static void read_shell(void *unused)
         if (n < 0 && errno == EAGAIN)
             break;
         if (n <= 0) {
+            shell_failed = !shell_output;
             pty.events = 0;
+            close(pty.fd);
             pty.fd = -1;
             quit = true;
             kit_post();
             return;
         }
+        shell_output = true;
         vterm_input_write(term, text, (size_t)n);
     } while (kit_now() < end);
     vterm_screen_flush_damage(screen);
@@ -383,8 +395,11 @@ static bool start_shell(void)
         execl("/bin/sh", "-sh", (char *)NULL);
         _exit(127);
     }
-    fcntl(pty.fd, F_SETFL, O_NONBLOCK);
-    fcntl(pty.fd, F_SETFD, FD_CLOEXEC);
+    if (fcntl(pty.fd, F_SETFL, O_NONBLOCK) || fcntl(pty.fd, F_SETFD, FD_CLOEXEC)) {
+        close(pty.fd);
+        kill(shell, SIGHUP);
+        return false;
+    }
     return true;
 }
 
@@ -511,7 +526,7 @@ static void show_list(void)
     item[0] = small ? "BIG LETTERS" : "SMALL LETTERS";
     for (int i = 0; i < count; i++)
         item[i + 1] = found[i];
-    int chosen = kit_choose("PUT ON THE COMMAND LINE", item, count + 1);
+    int chosen = kit_choose("INSERT INTO COMMAND LINE", item, count + 1);
     if (!chosen) {
         small = !small;
         arrange();
@@ -526,7 +541,7 @@ static void show_list(void)
 
 static void leave(void)
 {
-    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. Leaving ends it.", "LEAVE", "STAY"))
+    if (at_prompt() || kit_confirm("LEAVE", "A program is still running. If you exit, it will stop.", "LEAVE", "STAY"))
         quit = true;
 }
 
@@ -582,7 +597,7 @@ static void first_time(void)
     snprintf(path, sizeof(path), "%s/seen", home ? home : "/tmp");
     if (!access(path, F_OK))
         return;
-    kit_message("THE WHOLE SYSTEM", "Commands here can change and delete anything on the card, also games and saves.");
+    kit_message("FULL SYSTEM ACCESS", "Commands here can change and delete anything on the card, also games and saves.");
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
     if (fd >= 0)
         close(fd);
@@ -641,5 +656,6 @@ int main(void)
     kit_close();
     vterm_free(term);
     on_clear(NULL);
-    return 0;
+    /* A shell that could not even start gets the usual app error screen. */
+    return shell_failed ? 1 : 0;
 }

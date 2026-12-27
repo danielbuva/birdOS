@@ -18,11 +18,13 @@
 
 struct bird_pick {
     unsigned count;     /* one more for each pick */
-    char id[28];        /* "settings", "reset", "save 0", "load 0" */
+    char id[28];        /* "settings", "reset", "save 0", "load 0", "fast" */
     unsigned ready;     /* the emulator has filled in the next two */
     int slot;           /* the place for states it is at */
     char states[1024];  /* its state files, "/path/name_%d.ppst" */
+    int fast;           /* below. 0: this emulator can't be sped up from the menu */
 };
+enum { BIRD_FAST_OFF = 1, BIRD_FAST_ON, BIRD_FAST_UNSAID };     /* unsaid: only the emulator knows */
 
 /* Whoever comes first makes it. bird-run removes the last game's. */
 static inline struct bird_pick *bird_pick_open(void)

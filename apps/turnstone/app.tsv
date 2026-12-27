@@ -3,7 +3,7 @@ id	turnstone
 number	1
 version	0.1
 name	turnstone
-about	The menu from a seat on an evening train
+about	Evening train window
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

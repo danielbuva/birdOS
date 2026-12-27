@@ -1,6 +1,6 @@
 /*
  * With no arguments, succeed only while L2 and R2 are both held on the
- * fixed H700 gamepad. --volume-down is the earlier recovery key check.
+ * fixed H700 gamepad.
  * --failed fills the screen with the message for a start that cannot go on
  * (bird-early.sh), before any program from the card can be used.
  *
@@ -18,7 +18,6 @@ typedef unsigned int u32;
 #define O_WRONLY 1
 #define O_NONBLOCK 04000
 #define EVIOCGKEY_768 0x80604518UL
-#define KEY_VOLUMEDOWN 114
 #define BTN_TL2 312
 #define BTN_TR2 313
 
@@ -47,22 +46,6 @@ static int held(const u8 *keys, int code) {
 static int same(const char *a, const char *b) {
     while (*a && *a == *b) { ++a; ++b; }
     return *a == *b;
-}
-
-/* PID 1 reads the pipe until EOF. Publish one complete sample and close
- * stdout before releasing evdev, whose last close can wait for two RCU
- * grace periods. Silence means the caller must use its ordinary query. */
-static int volume_down(void) {
-    u8 keys[96];
-    /* gpio-keys-volume is always this node (tools/system/dev-table.txt). */
-    long fd = syscall4(56, AT_FDCWD, (long)"/dev/input/event2", O_RDONLY | O_NONBLOCK, 0);
-    if (fd < 0) return 1;
-    if (syscall4(29, fd, EVIOCGKEY_768, (long)keys, 0) <= KEY_VOLUMEDOWN / 8)
-        return 1;
-    char result = held(keys, KEY_VOLUMEDOWN) ? '1' : '0';
-    long written = syscall4(64, 1, (long)&result, 1, 0);
-    syscall4(57, 1, 0, 0, 0);
-    return written == 1 ? 0 : 1;
 }
 
 /* 1: both held, 0: the gamepad says no, -1: no gamepad yet. */
@@ -125,8 +108,6 @@ static int failed(void) {
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
 static void start_c(const long *stack) {
     if (stack[0] != 1) {
-        if (stack[0] == 2 && same((const char *)stack[2], "--volume-down"))
-            sys_exit(volume_down());
         if (stack[0] == 2 && same((const char *)stack[2], "--failed"))
             sys_exit(failed());
         sys_exit(1);

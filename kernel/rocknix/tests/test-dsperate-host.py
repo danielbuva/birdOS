@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -58,7 +59,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     struct bird_menu m = { .drm = atoi(argv[1]), .crtc = 31, .width = 720, .height = 480, .game = "/storage/roms/NDS/A Game.nds",
-        .guide = atoi(argv[3]), .states = atoi(argv[4]), .slot = 9, .slot_path = slot_path, .ending = ending, .self = argv[2] };
+        .guide = atoi(argv[3]), .states = atoi(argv[4]), .slot = 9, .fast = getenv("FAST") ? atoi(getenv("FAST")) : -1,
+        .fast_note = "GAME SHORTCUT: MENU + R2", .slot_path = slot_path, .ending = ending, .self = argv[2] };
     bool seen = bird_host_menu(&m, picked);
     printf("seen %d picked %s slot %d locked %d\n", seen, picked, m.slot, bird_host_locked());
 }
@@ -102,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     said = (b"Volume 40\n", b"garbage\n", b"Brightness 250\n", b"Volume -3\n", b"Gamma 4\n", b"NEXT TETRIS DS\n", b"x" * 63,
             b"MENU\n", b"GUIDE\n")
     child = subprocess.Popen([top / "host", "6"], stdout=subprocess.PIPE, text=True)
-    assert child.stdout.readline() == "listens 1 second 0\n"
+    assert process_read(child, child.stdout.readline, "DSperate service listening line") == "listens 1 second 0\n"
     service = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     for word in said:
         service.sendto(word, "\0" + name)       # exactly the service's address, with nothing after the name
@@ -127,10 +129,10 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert out == ["open 5 31 720 480", "show 10 20 300 200", "closed", "seen 1 picked load slot 0 locked 0"], out
     assert told[0] == "game\t/storage/roms/NDS/A Game.nds" and told.count("go") == 2 and "guide" not in told
     first, second = told[1:told.index("go")], told[told.index("go") + 1:-1]
-    assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS PLACE IS FREE", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
-                     "row\treset\tRESTART GAME\t\t!\tWHAT ISN'T SAVED IN THE GAME IS LOST",
+    assert first == ["row\tsave\tSAVE STATE\t9\tk<\tTHIS SLOT IS EMPTY", "row\tload\tLOAD STATE\t9\tk<x\tNOTHING SAVED HERE",
+                     "row\treset\tRESTART GAME\t\t!\tUNSAVED PROGRESS WILL BE LOST",
                      "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS"], first
-    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE ONE SAVED 2 MIN AGO",
+    assert second[:2] == ["row\tsave\tSAVE STATE\t0\tk<\tREPLACES THE SAVE FROM 2 MIN AGO",
                           "row\tload\tLOAD STATE\t0\tk<\tSAVED 2 MIN AGO"], second
     print("ok - the menu's rows, another place, and what was picked")
 
@@ -138,6 +140,18 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     assert told[1:] == ["guide", "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS", "go"], told
     assert out[-2:] == ["closed", "seen 1 picked  slot 9 locked 0"], out
     print("ok - closed without a choice, the guide, and no states where none can be made")
+
+    out, told = visit(f"{show}+pick\tfast", FAST="1")
+    row = "row\tfast\tFAST FORWARD\tON\tk\tGAME SHORTCUT: MENU + R2"
+    assert out[-1] == "seen 1 picked fast slot 9 locked 0" and told[3] == row and told[4].startswith("row\treset\t"), told
+    out, told = visit(f"{show}+die", states=0, FAST="0")
+    assert told[1:] == [row.replace("\tON\t", "\tOFF\t"), "row\tsettings\tALL SETTINGS\t\t\tPICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS",
+                        "go"], told
+    print("ok - fast forward says whether it is on")
+
+    out, _ = visit(f"{show}+quit")
+    assert out[-2:] == ["closed", "seen 1 picked quit slot 9 locked 0"], out
+    print("ok - leaving the game from the menu")
 
     begin = time.monotonic()
     out, _ = visit("wait", END="1")

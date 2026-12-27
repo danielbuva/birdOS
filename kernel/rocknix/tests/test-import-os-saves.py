@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Import battery saves from muOS, Knulli and ROCKNIX cards without replacing any."""
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -123,6 +124,34 @@ class Import(unittest.TestCase):
         report, _ = self.run_plan(self.knulli, source_cores={"snes": "bsnes"})
         self.assertIn("written by bsnes", report.items["review"][0]["reason"])
 
+    def test_a_file_that_proves_itself(self):
+        """The size of a cartridge's memory is read by every emulator. Anything else needs its name."""
+        put(self.muos/"MUOS/save/file/gpSP/Advance Wars.srm", b"g" * 131072)
+        report, imports = self.run_plan(self.muos)
+        self.assertIn(("import", "Advance Wars.srm"), self.statuses(report))
+        put(self.muos/"MUOS/save/file/mGBA/Advance Wars.srm", b"m" * 131072)
+        report, imports = self.run_plan(self.muos)         # our own emulator's, and the other is named
+        self.assertIn(self.muos/"MUOS/save/file/mGBA/Advance Wars.srm", [source for source, _, _ in imports])
+        self.assertEqual([i["source"].split("/")[-2] for i in report.items["conflict"]], ["gpSP"])
+        for size, want in ((8192, "import"), (8193, "review"), (8240, "review")):
+            put(self.knulli/"saves/snes/Chrono.srm", b"s" * size)
+            for config in (b"", b"snes.core=snes9x2010\n"):
+                put(self.knulli/"system/batocera.conf", config)
+                self.assertIn((want, "Chrono.srm"), self.statuses(self.run_plan(self.knulli)[0]))
+
+        game, save = self.data/"game.md", self.data/"game.srm"
+        head = b"\0" * 0x100 + b"SEGA".ljust(0xB0)
+        for text, size, want in ((head + b"RA\xf8" + b"\0" * 99, 8192, True), (head + b"RA\xe8" + b"\0" * 99, 8192, False),
+                                 (head + b"  \xf8" + b"\0" * 99, 8192, False), (head + b"RA", 8192, False),
+                                 (b"", 8192, False), (head + b"RA\xf8" + b"\0" * 99, 65537, False)):
+            put(game, text), put(save, b"m" * size)
+            self.assertIs(ios.readable("MD", ".srm", save, game), want)
+        put(save, b"MC" + b"\0" * 131070)
+        self.assertTrue(ios.readable("PS", ".srm", save, game))
+        put(save, b"\1C" + b"\0" * 131070)
+        self.assertFalse(ios.readable("PS", ".srm", save, game) or ios.readable("GB", ".rtc", save, game)
+                         or ios.readable("DC", ".srm", save, game))
+
     def test_per_game_core_wins(self):
         put(self.knulli/"system/batocera.conf", b'gba.core=mgba\ngba["Advance Wars.gba"].core=gpsp\n')
         report, imports = self.run_plan(self.knulli)
@@ -157,6 +186,13 @@ class Import(unittest.TestCase):
         put(legacy, b"legacy clock")
         report, imports = self.run_plan(self.muos)
         self.assertIn(("conflict", "Pokemon Crystal.rtc"), self.statuses(report))
+
+    def test_a_save_made_here_with_another_emulator_counts(self):
+        """Else the imported one would be in the way when its emulator takes the newer one over."""
+        put(self.dest("gpsp_p2", "GBA/RPG/Golden Sun.gba", "Golden Sun.srm"), b"played with gpSP")
+        report, imports = self.run_plan(self.muos)
+        self.assertIn(("conflict", "Golden Sun.srm"), self.statuses(report))
+        self.assertNotIn("Golden Sun.srm", [Path(d).name for _, _, d in imports])
 
     def test_a_game_only_looked_at_takes_the_save(self):
         """Opening a game once leaves a battery file of all 00 or FF."""
@@ -213,6 +249,22 @@ class Import(unittest.TestCase):
         self.assertNotIn(imports[0][2], done)
         self.assertEqual(report.items["conflict"][-1]["dest"], imports[0][2])
 
+    def test_other_writers_of_saves_wait(self):
+        """On a handheld: a sync behind the menu waits, and we wait for the last game."""
+        run = self.data.parent/"run"
+        put(run/"unsaved-1/job", b"")
+        report, imports = self.run_plan(self.muos)
+        with patch.object(ios.time, "sleep"), patch.object(ios.time, "monotonic", side_effect=[0, 1, 40]):
+            self.assertRaisesRegex(ValueError, "still saving", ios.apply, self.data, imports, report, run=run)
+        self.assertFalse(Path(self.data, imports[0][2]).exists())
+        (run/"unsaved-1/job").unlink()
+
+        def held():
+            with open(run/"save-adopt.lock") as lock:
+                self.assertRaises(BlockingIOError, fcntl.flock, lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+        self.assertEqual(len(ios.apply(self.data, imports, report, held, run)), len(imports))
+
     def test_refuses_without_space(self):
         report, imports = self.run_plan(self.muos)
         with patch.object(ios.shutil, "disk_usage", return_value=type("Usage", (), {"free": 10})()):
@@ -226,6 +278,12 @@ class Import(unittest.TestCase):
         ios.apply(self.data, imports, report)
         self.assertEqual(self.dest(GAMBATTE, "GBC/Pok\u00e9mon Gold.gbc", "Pok\u00e9mon Gold.srm").read_bytes(),
                          b"gold")
+
+    def test_games_in_folders_of_other_names(self):
+        put(self.data/"ROMS/snesna/Shelf/Zelda.sfc", b"rom")
+        index = ios.load_index()
+        self.assertEqual(ios.Library(self.data, index).games("SNES")["Zelda"], ["SNES/Shelf/Zelda.sfc"])
+        self.assertEqual(ios.plain_title("SNES/.as/snesna/Shelf/Zelda.sfc"), "SNES/Shelf/Zelda.sfc")
 
     def test_cli(self):
         out = io.StringIO()

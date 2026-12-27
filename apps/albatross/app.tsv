@@ -3,7 +3,7 @@ id	albatross
 number	1
 version	0.1
 name	Albatross
-about	The chosen game opens wide; long lists fold up
+about	List with a wide banner for the selected game
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

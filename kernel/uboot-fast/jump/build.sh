@@ -29,6 +29,7 @@
 # spl:silent leaves out the first stage's serial port driver and texts, 5.4 KB. In no loader.
 # spl:dram-known sets the RAM up once, not four times. dani decided against it (docs/LPDDR3.md).
 # spl:sd-only leaves eMMC out of the first stage (docs/BOOT_ROM.md). In no loader.
+# count, after safe, leaves the count of unfinished starts to the build. For the U-Boot behind bird-boot, which needs it. In no loader.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.
@@ -98,6 +99,10 @@ for spec in "$@"; do
     case ",${spec#*=}," in
         *,spl:card-idma,*spl:stage-watchdog,*spl:opening,*) ;;
         *,spl:opening,*) fail 'spl:opening needs spl:card-idma and spl:stage-watchdog before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,safe,*count,*) ;;
+        *,count,*) fail 'count needs safe before it' ;;
     esac
     case ",${spec#*=}," in
         *,package,*) ;;

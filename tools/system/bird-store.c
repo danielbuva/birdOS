@@ -1,4 +1,4 @@
-/* The birdOS app store (docs/APPS.md): Manage > Software > Applications.
+/* The birdOS app store (docs/APPS.md): Settings > Applications.
  *
  * Without arguments it is the screen. With them it does one thing, for tests
  * and the developer link. Nothing of it runs while it is closed. */
@@ -100,7 +100,7 @@ int main(int argc, char **argv)
 {
     static char text[STORE_CATALOGUE_TEXT + 1];
     struct store_offer offer;
-    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL], languages, language refresh|get CODE|remove CODE";
+    const char *why = "USE: index, list, add FILE, remove ID [settings], refresh, get ID, extra ID [LABEL], languages, language refresh|get CODE|remove CODE, folders";
     const char *verb = argc > 1 ? argv[1] : "";
     store_tick = print_progress;
     bool words = !strncmp(verb, "language", 8);
@@ -110,6 +110,8 @@ int main(int argc, char **argv)
         return screen();
     if (argc == 2 && !strcmp(verb, "languages"))
         return languages_screen(language_url());
+    if (argc == 2 && !strcmp(verb, "folders"))
+        return folders_screen();
     if (argc == 2 && !strcmp(verb, "index"))
         why = store_index();
     else if (argc == 2 && !strcmp(verb, "list"))
@@ -122,7 +124,7 @@ int main(int argc, char **argv)
         why = store_refresh();
     else if (argc == 3 && !strcmp(verb, "get"))
         why = app_load(STORE_CATALOGUE, text, sizeof(text)) <= 0 || !store_offered(text, argv[2], &offer) ?
-              "NOT IN THE CATALOGUE" : store_download(&offer);
+              "NOT IN THE CATALOG" : store_download(&offer);
     else if (argc == 3 && !strcmp(verb, "language") && !strcmp(argv[2], "refresh")) {
         const char *url = language_url();
         why = url ? language_refresh(url) : "THIS BUILD LOOKS NOWHERE";

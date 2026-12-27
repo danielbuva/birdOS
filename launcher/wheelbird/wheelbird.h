@@ -41,6 +41,7 @@
 
 #define WB_INK 0x000000U
 #define WB_WHITE 0xffffffU
+#define WB_LIT 0xfffffeU /* white letters on the chosen bar, in every theme */
 #define WB_GREY 0x7a7a7aU
 
 static u32 wb_back[WW * WH] __attribute__((aligned(4096)));
@@ -98,6 +99,21 @@ static inline u32 wb_mix(u32 under, u32 over, u32 share) {
     return (rb & 0xff00ffU) | (g & 0x00ff00U);
 }
 
+/* The colors the person chose (Settings > Appearance > Theme): 0 the player in
+ * silver as drawn, 1 the same in black, 2 black with a red bar. Greys change
+ * places, light for dark; blues stay or turn red; covers keep their own. */
+static u32 wb_toned(u32 c) {
+    u32 r = c >> 16 & 255U, g = c >> 8 & 255U, b = c & 255U;
+    u32 high = r > g ? r : g, low = r < g ? r : g;
+    if (!look_theme || c == WB_LIT) return c;
+    high = b > high ? b : high, low = b < low ? b : low;
+    if (high - low < 32U)
+        return (236U - r * 216U / 255U) << 16 | (236U - g * 216U / 255U) << 8 |
+               (236U - b * 216U / 255U);
+    if (look_theme == 2U && b == high && high - low >= 64U) return b << 16 | (g / 3U) << 8 | (r + b) / 4U;
+    return c;
+}
+
 static int wb_clip(int *x, int *y, int *x2, int *y2) {
     if (*x < wb_left) *x = wb_left;
     if (*y < wb_top) *y = wb_top;
@@ -109,6 +125,7 @@ static int wb_clip(int *x, int *y, int *x2, int *y2) {
 static void wb_fill(int x, int y, int width, int height, u32 tone) {
     int x2 = x + width, y2 = y + height;
     if (!wb_clip(&x, &y, &x2, &y2)) return;
+    tone = wb_toned(tone);
     for (int row = y; row < y2; row++)
         for (int column = x; column < x2; column++) wb_to[row * wb_stride + column] = tone;
 }
@@ -123,6 +140,7 @@ static void wb_mask(int x, int y, const u8 *mask, int width, int height, int str
                     u32 tone, u32 alpha) {
     int left = x, top = y, x2 = x + width, y2 = y + height;
     if (!wb_clip(&left, &top, &x2, &y2)) return;
+    tone = wb_toned(tone);
     for (int row = top; row < y2; row++) {
         const u8 *in = mask + (row - y) * stride - x;
         u32 *out = wb_to + row * wb_stride;
@@ -140,6 +158,7 @@ static void wb_icon(int cx, int cy, u32 icon, int size, u32 tone) {
     int left = x, top = y, x2 = x + size, y2 = y + size;
     u32 step = ((u32)WB_ICON << 16) / (u32)size;
     if (!wb_clip(&left, &top, &x2, &y2)) return;
+    tone = wb_toned(tone);
     for (int row = top; row < y2; row++) {
         u32 v = (u32)(row - y) * step, fy = v >> 8 & 255U;
         const u8 *upper = mask + (v >> 16) * WB_ICON;
@@ -182,7 +201,7 @@ static const struct wb_font wb_small = {wb_small_glyphs, wb_small_bits, WB_SMALL
  * only its own letters know. */
 static int wb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -213,6 +232,7 @@ static const struct wb_glyph *wb_next_glyph(const struct wb_font *font, const ch
 static int wb_width(const struct wb_font *font, const char *text) {
     int width = 0;
     if (wb_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += wb_next_glyph(font, &text)->advance;
     return width;
 }
@@ -229,11 +249,12 @@ static int wb_text(const struct wb_font *font, int x, int y, const char *text, u
             x < wb_left || x >= wb_right)
             return x;
         fb = (volatile u8 *)wb_back;
-        draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, tone,
+        draw_text_limited(x, y - 7 * font->old_scale / 2, text, font->old_scale, wb_toned(tone),
                           (u32)(limit / (6 * font->old_scale)));
         fb = display;
         return x + wb_width(font, text);
     }
+    text = look_said(text);
     cut = wb_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -264,11 +285,17 @@ static const char *wb_case(const char *label, char *out, u32 size, int sentence)
     u32 length = 0U;
     int first = 1;
     if (wb_coded(label)) return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -479,6 +506,8 @@ static int wb_bar(char *out, u32 size) {
 
 /* ---- the title bar, the list and the panel ---- */
 
+BAR_PUT(wheelbird_mark_put, { if (x >= wb_left && x < wb_right && y >= wb_top && y < wb_bottom) wb_to[y * wb_stride + x] = wb_mix(wb_to[y * wb_stride + x], colour, share); })
+
 static void wb_title_bar(void) {
     char title[64];
     int right = WW - 12;
@@ -489,7 +518,14 @@ static void wb_title_bar(void) {
     else if (wb_covers) (void)append_text(wb_shelf_title, 0U, head);
     wb_centred(&wb_big, WW / 2, WB_TITLE / 2, head, WB_INK, 440);
     if (pending_launch.kind != PENDING_LAUNCH_NONE) wb_triangle(16, 14, 20, 0x2378d8U);
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_percent() && !bar_battery_icon()) {
+        char percent[8];
+        u32 n = append_number(percent, 0U, (u32)battery_percent);
+        percent[n++] = '%';
+        percent[n] = 0;
+        right -= 72;
+        wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+    } else if (battery_percent >= 0 && battery_percent <= 100 && bar_battery_icon()) {
         u32 fill = charging_state == 1 || battery_percent > 20 ? 0x5cc43cU : 0xd8402cU;
         right -= 44;
         wb_fill(right, 14, 38, 20, 0x55585cU);
@@ -501,7 +537,17 @@ static void wb_title_bar(void) {
                 wb_fill(right + 21 - i, 16 + i, 4, 1, WB_INK);
                 wb_fill(right + 18 - i + 3, 24 + i, 4, 1, WB_INK);
             }
+        /* wheelbird shows no percent beside its battery: "both" adds it. */
+        if (bar_battery_percent()) {
+            char percent[8];
+            u32 n = append_number(percent, 0U, (u32)battery_percent);
+            percent[n++] = '%';
+            percent[n] = 0;
+            right -= 74;
+            wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
+        }
     }
+    right = draw_bar_smooth(wheelbird_mark_put, right - 8, 15, 0x55585cU, BAR_LARGE);
     if (wb_game_view() && !wb_covers && current_count()) { /* covers are at the right */
         right -= 40;
         wb_fill(right, 18, 6, 13, 0x6a6d72U);
@@ -527,13 +573,14 @@ static void wb_row(int slot, int width) {
     int lit = row == selection, x = 16, end, muted, leads;
     char title[96];
     const char *name, *value;
-    u32 ink = lit ? WB_WHITE : WB_INK, faint = lit ? WB_WHITE : WB_GREY;
+    u32 ink = lit ? WB_LIT : WB_INK, faint = lit ? WB_LIT : WB_GREY;
     wb_fill(0, y, width, WB_ROW, WB_WHITE);
     if (row >= count) {
         if (!count && !slot && view != VIEW_MENU)
             (void)wb_text(&wb_big, x, mid, menu_word[WORD_LOADING], WB_GREY, width - 32);
         return;
     }
+    if (lit) look_chosen(y, y + WB_ROW);
     if (lit) wb_shade(0, y, width, WB_ROW, 0x68b4f8U, 0x1560ccU);
     end = width - (count > WB_ROWS ? 22 : 12);
     item = item_on_row(row);
@@ -653,15 +700,19 @@ static void wb_plain_cover(struct wb_slot *slot, u32 item) {
             slot->pixels[y * WB_COVER + x] =
                 wb_mix(wb_mix(tone, WB_WHITE, 70U), wb_mix(tone, 0U, 60U),
                        (u32)(x + 2 * y) * 256U / (3U * WB_COVER));
-    /* The icon and the name, with the screen's own drawing aimed at the card. */
+    /* The icon and the name, with the screen's own drawing aimed at the card.
+     * A cover is the same in every theme. */
     {
         int left = wb_left, right = wb_right, top = wb_top, bottom = wb_bottom;
+        u32 theme = look_theme;
+        look_theme = 0U;
         wb_to = slot->pixels, wb_stride = WB_COVER;
         wb_left = 0, wb_right = WB_COVER, wb_top = 0, wb_bottom = WB_COVER;
         wb_icon(WB_COVER / 2, 92, WI_GAME, 112, 0xf4f6faU);
         wb_centred(&wb_small, WB_COVER / 2, 186, name, WB_WHITE, WB_COVER - 24);
         wb_to = wb_back, wb_stride = WW;
         wb_left = left, wb_right = right, wb_top = top, wb_bottom = bottom;
+        look_theme = theme;
     }
 }
 
@@ -731,14 +782,14 @@ static void wb_cover(const struct wb_slot *slot, float across, float deep, float
                 u32 row = v >> 16;
                 if (row >= slot->height) row = slot->height - 1U;
                 if (y >= WB_TITLE)
-                    wb_back[y * WW + x] = back ? (y - first < 2 || last - y <= 2 ? 0x8a8d92U
+                    wb_back[y * WW + x] = back ? wb_toned(y - first < 2 || last - y <= 2 ? 0x8a8d92U
                                                                                  : 0xf4f4f6U)
                                                : slot->pixels[row * slot->width + column];
             }
             /* Its reflection in the floor, fading out. */
             v = (u32)(slot->height - 1U) << 16;
             for (int i = 0; i < 64 && last + i < WH && v >= step; i++, v -= step) {
-                u32 tone = back ? 0xf4f4f6U : slot->pixels[(v >> 16) * slot->width + column];
+                u32 tone = back ? wb_toned(0xf4f4f6U) : slot->pixels[(v >> 16) * slot->width + column];
                 wb_back[(last + i) * WW + x] = wb_mix(wb_back[(last + i) * WW + x], tone,
                                                       (u32)(64 - i) * 110U / 64U);
             }
@@ -805,12 +856,12 @@ static void wb_flip(void) {
     wb_fill(180, 64, 360, 336, 0xf4f4f6U);
     wb_centred(&wb_big, WW / 2, 92, wb_title_of(choices.item, title, sizeof(title)), WB_INK, 336);
     wb_fill(196, 118, 328, 1, 0xc4c6caU);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         const char *shown = wb_case(row ? choices_power_text() : choices_core_text(), value,
                                     sizeof(value), 0);
         int y = 184 + (int)row * 96, fixed = !row && !choices.emulators;
         char head[32];
-        u32 ink = fixed ? 0xa8a8a8U : row == selection ? WB_WHITE : WB_INK;
+        u32 ink = fixed ? 0xa8a8a8U : row == selection ? WB_LIT : WB_INK;
         wb_centred(&wb_small, WW / 2, y - 36,
                    wb_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 1),
                    WB_GREY, 320);
@@ -860,7 +911,7 @@ static void wb_search(void) {
         u32 row = first + i;
         if (row == selection) wb_shade(0, y - 18, WW, 36, 0x68b4f8U, 0x1560ccU);
         (void)wb_text(&wb_big, 16, y, wb_title_of(item_on_row(row), title, sizeof(title)),
-                      row == selection ? WB_WHITE : WB_INK, 688);
+                      row == selection ? WB_LIT : WB_INK, 688);
     }
     wb_fill(0, 268, WW, WH - 268, 0xd4d7dcU);
     for (u32 key = 0U; key < SEARCH_KEY_COUNT; key++) {
@@ -876,7 +927,7 @@ static void wb_search(void) {
                                       word, sizeof(word), 1);
         if (lit) wb_shade(x + 3, y - 18, width - 6, 36, 0x68b4f8U, 0x1560ccU);
         else wb_fill(x + 3, y - 18, width - 6, 36, WB_WHITE);
-        wb_centred(wide ? &wb_small : &wb_big, x + width / 2, y, label, lit ? WB_WHITE : WB_INK,
+        wb_centred(wide ? &wb_small : &wb_big, x + width / 2, y, label, lit ? WB_LIT : WB_INK,
                    width - 4);
     }
 }
@@ -886,12 +937,12 @@ static void wb_choices(void) {
     char title[96];
     wb_fill(0, WB_TITLE, WW, WH - WB_TITLE, WB_WHITE);
     wb_centred(&wb_big, WW / 2, 96, wb_title_of(choices.item, title, sizeof(title)), WB_INK, 660);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = wb_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);
         int y = 160 + (int)row * WB_ROW, fixed = !row && !choices.emulators;
-        u32 ink = fixed ? 0xa8a8a8U : row == selection ? WB_WHITE : WB_INK;
+        u32 ink = fixed ? 0xa8a8a8U : row == selection ? WB_LIT : WB_INK;
         if (row == selection) wb_shade(0, y - 24, WW, WB_ROW, 0x68b4f8U, 0x1560ccU);
         (void)wb_text(&wb_big, 16, y,
                       wb_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 1),
@@ -981,6 +1032,16 @@ static void wb_draw(int whole) {
 
     if (wb_covers && !wb_game_view() && !(view == VIEW_CHOICES || view == VIEW_ADD))
         wb_covers = 0;
+    /* A list of games opens as it was left with Select: names or covers. */
+    static u32 games_were = ~0U;
+    if (view != VIEW_CHOICES && view != VIEW_ADD) {
+        u32 games = wb_game_view() && current_count() ? view << 24 | active_system : ~0U;
+        if (games != games_were && games != ~0U) {
+            wb_covers = (u8)look_view;
+            wb_cover_from = wb_cover_to = (int)selection * 256;
+        }
+        games_were = games;
+    }
     if (!wb_covers && wb_slots_used) { /* 4 MB back */
         discard_pages(wb_slot, sizeof(wb_slot));
         wb_slots_used = 0;
@@ -1074,7 +1135,7 @@ static void wb_draw(int whole) {
         {
             char title[64];
             u64 top = wb_hash(14695981039346656037UL, wb_header(title, sizeof(title)));
-            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^
+            top = (top ^ (u64)(u32)(battery_percent + 1) << 8 ^ (u64)(u32)(charging_state + 1) << 20 ^ (u64)menu_marks << 32 ^
                    (u64)(pending_launch.kind != PENDING_LAUNCH_NONE) << 24 ^
                    (u64)(count != 0U) << 25) * 1099511628211UL;
             if (whole || top != wb_shown.title) {
@@ -1153,7 +1214,9 @@ static int look_frame(void) {
     now = boot_ms();
     if (!wb_drawn) wb_input_ms = now;
     wb_cover_follow(now);
-    wb_draw(0);
+    static u32 of;
+    wb_draw(of != look_theme); /* another theme: every pixel reads differently */
+    of = look_theme;
     pending_render_invalid = 0U;
     displayed_charging_state = charging_state;
     displayed_battery_percent = battery_percent;
@@ -1179,6 +1242,19 @@ static void look_input(void) { wb_input_ms = boot_ms(); }
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
     if (view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD || code_state) return 0;
+    if (code == BTN_SELECT && wb_game_view() && current_count()) {
+        u64 held[12] = {0};
+        /* With the four shoulders, Select is the menu's lock. */
+        if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+            held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+            return 0;
+        wb_covers = !wb_covers;
+        look_choose_view(wb_covers);
+        wb_cover_from = wb_cover_to = (int)selection * 256;
+        wb_rest_ms = 0U;
+        *redraw = 1;
+        return 1;
+    }
     if (wb_covers && wb_game_view()) {
         if (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) {
             move_selection(code == BTN_DPAD_LEFT ? -1 : 1, 1U);
@@ -1321,6 +1397,7 @@ static void look_service(void) {
 
 /* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
 static void wb_qfill(int x, int y, int w, int h, u32 tone) {
+    tone = wb_toned(tone);
     for (int row = y; row < y + h; row++)
         for (int column = x; column < x + w; column++) wb_back[row * 720 + column] = tone;
 }
@@ -1347,7 +1424,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         (void)wb_text(&wb_small, x1 - 26 - wb_width(&wb_small, v->battery), top + 30, v->battery, 0x6a6e76U, 90);
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
-        u32 tone = lit ? WB_WHITE : WB_INK;
+        u32 tone = lit ? WB_LIT : WB_INK;
         if (lit) {
             wb_qfill(x0, mid - 22, x1 - x0, 22, 0x5a9af0U);
             wb_qfill(x0, mid, x1 - x0, 22, 0x2f6fd0U);

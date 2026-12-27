@@ -21,7 +21,7 @@ fail() {
 sh "$HELPER" --contract final >"$TMP/final.actual"
 grep -Fq "input tester exceeded its binary budget" "$HELPER"
 {
-	printf '%s\n' 'final-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb" -DPERSIST_UI_STATE  -c launcher/bird-launcher.c'
+	printf '%s\n' 'final-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb" -DPERSIST_UI_STATE  -c launcher/bird-launcher.c'
 	printf '%s\n' 'final-launcher-link\trelease\t-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 	printf '%s\n' 'bird-pidwait-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c launcher/bird-pidwait.c'
 	printf '%s\n' 'bird-fixed-controls-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c'
@@ -37,7 +37,7 @@ cmp "$TMP/final.expected" "$TMP/final.actual" || \
 
 sh "$HELPER" --contract early >"$TMP/early.actual"
 {
-	printf '%s\n' 'early-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action" -DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready" -DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL   -DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb" -c launcher/bird-launcher.c'
+	printf '%s\n' 'early-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action" -DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready" -DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL   -DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb" -c launcher/bird-launcher.c'
 	printf '%s\n' 'early-launcher-link\trelease\t-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 } | sed 's/\\t/'"$(printf '\t')"'/g' >"$TMP/early.expected"
 cmp "$TMP/early.expected" "$TMP/early.actual" || \
@@ -90,7 +90,7 @@ grep -Fq 'final-launcher-compile' "$TMP/profile.contract" &&
 		"$TMP/profile.contract" || fail 'profile launcher contract changed'
 BIRD_REUSE_UBOOT_FRAME=1 sh "$HELPER" --contract early \
 	>"$TMP/reuse.contract"
-grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL' \
+grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x0b8a6f8757124244UL' \
 	"$TMP/reuse.contract" || fail 'verified frame-reuse contract changed'
 if grep -Fq 'BIRD_STATIC_BASE_PATH' "$TMP/reuse.contract"; then
 	fail 'verified frame-reuse contract retained the early static base'
@@ -106,7 +106,7 @@ grep -Fq 'BIRD_PROFILE_DEEP is host-test-only' "$TMP/deep.err" ||
 # previous in-builder command recipe. No source or asset fixture is substituted.
 for TOOL in "$CLANG" "$LLD" "$READELF"; do
 	if [ ! -x "$TOOL" ]; then
-		printf 'bird local binary tests: PASS (byte identity skipped; missing %s)\n' \
+		printf 'skip - byte identity: missing %s\nbird local binary tests: PASS\n' \
 			"$TOOL"
 		exit 0
 	fi
@@ -126,7 +126,7 @@ legacy_launcher() {
 		-ffreestanding -ffunction-sections -fdata-sections \
 		-fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
-		-nostdlib -Wall -Wextra -Werror -Wno-unused-function \
+		-nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT \
 		'-DROM_ROOT="/storage/roms"' \
 		'-DLIVE_STORAGE_ROOT="/storage"' \
 		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \
@@ -224,57 +224,32 @@ for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-hand-over bir
 		fail "$COMPONENT output is not byte-identical to the previous recipe"
 done
 
-# Exercise the real recovery sample with fixture syscalls. A missing node, a
-# short read or a failed ioctl must not publish either key state.
-cat >"$TMP/volume.c" <<'EOF'
+# Exercise the real key sample with fixture syscalls. A missing node, a short
+# read, a failed ioctl or any other button must not lead to the repair.
+cat >"$TMP/held.c" <<'EOF'
 #include <assert.h>
 #include <string.h>
 static long syscall4(long, long, long, long, long);
 EOF
 sed '/^static long syscall4(/,/^}/d; /^static void start_c(/,$d' \
-	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/volume.c"
-cat >>"$TMP/volume.c" <<'EOF'
-static const char *node = "/dev/input/event2";
-static int bytes = 96, bit, bit2, output, closed, calls, missing;
+	"$ROOT/launcher/bird-card-keys.c" >>"$TMP/held.c"
+cat >>"$TMP/held.c" <<'EOF'
+static int bytes = 96, bit, bit2, calls, missing = 1;
 static long syscall4(long nr, long a, long b, long c, long d) {
     calls++;
     if (nr == 56) {
-        assert(!strcmp((const char *)b, node));
+        assert(!strcmp((const char *)b, "/dev/input/event4"));
         return missing ? -2 : 3;
     }
     if (nr == 57 && a == 3) return 0;
-    if (nr == 29 && a == 3 && b == EVIOCGKEY_768) {
-        memset((void *)c, 0, 96);
-        ((u8 *)c)[bit/8] = 1 << (bit%8);
-        ((u8 *)c)[bit2/8] |= 1 << (bit2%8);
-        return bytes;
-    }
-    if (nr == 64 && a == 1 && c == 1 && !output && !closed) {
-        output = *(const char *)b;
-        return 1;
-    }
-    assert(nr == 57 && a == 1 && output && !closed);
-    closed = 1;
-    return 0;
+    assert(nr == 29 && a == 3 && b == EVIOCGKEY_768);
+    memset((void *)c, 0, 96);
+    ((u8 *)c)[bit/8] = 1 << (bit%8);
+    ((u8 *)c)[bit2/8] |= 1 << (bit2%8);
+    return bytes;
 }
 int main(void) {
-    bit = bit2 = 115;
-    assert(!volume_down() && output == '0' && closed);
-    output = closed = 0;
-    bit = bit2 = 114;
-    assert(!volume_down() && output == '1' && closed);
-    output = closed = 0;
-    bytes = 14;
-    assert(volume_down() && !output);
-    bytes = -1;
-    assert(volume_down() && !output);
-    bytes = 96;
-    missing = 1;
-    assert(volume_down() && !output);
-
     /* L2 and R2: only the built-in gamepad's node, one open and one sample. */
-    node = "/dev/input/event4";
-    calls = 0;
     assert(probe() == -1 && calls == 1);
     missing = 0;
     bit = 312;
@@ -285,14 +260,16 @@ int main(void) {
     assert(!probe());
     bit = bit2 = 313;
     assert(!probe());
+    bit = bit2 = 114; /* Volume Down: an ordinary start */
+    assert(!probe());
     bytes = 39;
     assert(probe() == -1);
     bytes = -1;
     assert(probe() == -1);
 }
 EOF
-"$CLANG" -I "$ROOT/launcher" "$TMP/volume.c" -o "$TMP/volume"
-"$TMP/volume"
+"$CLANG" -I "$ROOT/launcher" "$TMP/held.c" -o "$TMP/held"
+"$TMP/held"
 
 # Exercise the actual freestanding worker and the independent AF_ALG implementation.
 # Seven descriptors allow stdio, two sockets and only the current and next files.
@@ -315,8 +292,6 @@ set -eu
 cd /
 # Background ash jobs need /dev/null. No gamepad in this guest.
 /usr/bin/busybox mount -t devtmpfs devtmpfs /dev
-[ -z "$(/keys --volume-down &)" ]
-if /keys --volume-down; then exit 1; fi
 /keys &
 pid=$!
 actual=$(ulimit -n 7 && exec /worker {' '.join(names)})
@@ -344,7 +319,7 @@ overlay = tmp / "worker.cpio"
 base = (image.parents[1] / "early/base.cpio.gz").read_bytes()
 overlay.write_bytes(base + bytes(-len(base) % 512) + archive + bytes(-len(archive) % 512))
 # A failed PID 1 assertion leaves the VM stopped until the timeout.
-subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+subprocess.run(["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                 "-m", "256", "-nodefaults", "-nographic", "-nic", "none", "-kernel", str(image),
                 "-initrd", str(overlay), "-append", "rdinit=/check panic=0"],
                check=True, timeout=15, stdin=subprocess.DEVNULL)

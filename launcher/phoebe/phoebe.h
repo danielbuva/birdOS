@@ -76,6 +76,7 @@ static const struct xmb_glyph *dp_glyph(const struct dp_font *font, char c) {
 }
 
 static int dp_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -452,15 +453,18 @@ static u32 pb_eased(u64 now, u64 began, u32 ms) {
     return 256U - left * left / 256U;
 }
 
+static void pb_key_dot(int x, int y, int w, int h, u32 tone) { dp_fill(x, y, w, h, tone, 256U); }
 /* ---- the buttons' words ---- */
 
 static int pb_hint(int x, const char *button, u32 tone, const char *word) {
     char title[48];
+    tone = bird_key_fill(button, tone);
     const char *name = dp_title(word, title, sizeof(title));
     int w = dp_width(&dp_small, name);
     if (w > 130) w = 130;
     pb_disc(x + 11, 456, 11, 11, tone, 256U);
-    dp_centred(&dp_small, x + 11, 456, button, PB_NIGHT, 256U, 24);
+    dp_centred(&dp_small, x + 11, 456, bird_key_mark(button), bird_key_ink(button, PB_NIGHT), 256U, 24);
+    bird_key_over(button, x + 11, 456, 22, bird_key_ink(button, PB_NIGHT), pb_key_dot);
     (void)dp_text(&dp_small, x + 27, 456, name, DP_CREAM, 256U, 130);
     return x + 27 + w + 16;
 }
@@ -553,14 +557,23 @@ static void pb_banner(const char *title, u32 tone) {
     pb_star(182 + w / 2 + 16, 34, 8, tone, 256U);
 }
 
+BAR_PUT(phoebe_mark_put, dp_fill(x, y, 1, 1, colour, share))
+
 static void pb_battery(void) {
     char text[8];
-    u32 length;
-    if (battery_percent < 0 || battery_percent > 100) return;
+    u32 length = 0U;
+    int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
+    int marks = bar_marks_wide();
+    if (!shown && !marks) return;
+    pb_ribbon((shown ? 644 : 704) - marks, 716, 22, 13, PB_NIGHT, PB_NIGHT, 215U, 1);
+    if (!shown) {
+        (void)draw_bar_smooth(phoebe_mark_put, 706, 13, DP_CREAM, BAR_REGULAR);
+        return;
+    }
     length = append_number(text, 0U, (u32)battery_percent);
     text[length++] = '%';
     text[length] = 0;
-    pb_ribbon(644, 716, 22, 13, PB_NIGHT, PB_NIGHT, 215U, 1);
+    (void)draw_bar_smooth(phoebe_mark_put, 646, 13, DP_CREAM, BAR_REGULAR);
     pb_star(658, 22, 6, charging_state == 1 ? 0x8ee08eU : PB_GOLD, 256U);
     (void)dp_text(&dp_small, 704 - dp_width(&dp_small, text), 22, text,
                   charging_state == 1 ? 0x8ee08eU : DP_CREAM, 256U, 60);
@@ -601,7 +614,7 @@ static void pb_list(u32 root, u32 level) {
     const char *place = !level ? "" : view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : dp_place(root);
     const char *note;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         count = search_count;
@@ -683,7 +696,16 @@ static void pb_list(u32 root, u32 level) {
         return;
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE) pb_waiting(30, 402, 300);
-    else if (note) (void)dp_text(&dp_small, 30, 402, note, DP_DIM, 256U, 230);
+    else if (note && dp_coded(note) && string_length(note) > 19U) {
+        /* The menu's letters are wider: two lines, broken between words. */
+        char head[20];
+        u32 cut = 19U;
+        while (cut > 8U && note[cut] != ' ') cut--;
+        for (u32 i = 0U; i < cut; i++) head[i] = note[i];
+        head[cut] = 0;
+        (void)dp_text(&dp_small, 30, 392, head, DP_DIM, 256U, 230);
+        (void)dp_text(&dp_small, 30, 410, note + cut + (note[cut] == ' '), DP_DIM, 256U, 230);
+    } else if (note) (void)dp_text(&dp_small, 30, 402, note, DP_DIM, 256U, 230);
     if (level && chosen < count) {
         u32 length = append_number(words, 0U, chosen + 1U);
         words[length++] = '/';

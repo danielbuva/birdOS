@@ -1,5 +1,7 @@
 # D13: narrow unused storage-transport candidates (analysis + host)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 Current main 8208acb; kernel recipe/seed read at 71bbf6f, unchanged
 in relevant paths. No change to boot cuts, other workers' kernel
 symbol/crypto/security decisions, or normal selection. The broad

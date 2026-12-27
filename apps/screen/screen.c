@@ -23,8 +23,14 @@ static const char *value(void *data, int row)
 static void show(void)
 {
     int m[9];
-    screen_matrix(&screen, screen_evening(), m);
-    refused = !regs || !screen_write(regs, m);
+    if (!regs) {
+        refused = true;
+        return;
+    }
+    /* A fixed color needs no clock or time zone file. */
+    bool scheduled = screen.value[NIGHT] && screen.value[WHEN];
+    screen_matrix(&screen, scheduled && screen_evening(), m);
+    refused = !screen_write(regs, m);
 }
 
 /* The settings, and the file that has birdOS set them again after a start. */
@@ -54,11 +60,11 @@ static bool save(void)
 
 static void draw(const char *status)
 {
-    kit_page("SCREEN COLOURS");
+    kit_page("SCREEN COLORS");
     kit_list_draw(&list);
     if (refused || status)
-        kit_status(refused ? "THIS SCREEN DOES NOT TAKE COLOUR SETTINGS" : status);
-    kit_help("A CHANGE   Y USUAL   B BACK");
+        kit_status(refused ? "THIS SCREEN CAN'T CHANGE ITS COLORS" : status);
+    kit_help("A CHANGE   Y RESET   B BACK");
 }
 
 int main(void)

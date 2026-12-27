@@ -342,10 +342,10 @@ static u32 lk_node_scene(u32 node) {
         {"menu-play-ports", LS_GAME2}, {"menu-play-together", LS_SONG},
         {"menu-play", LS_PLAY}, {"menu-listen", LS_LISTEN}, {"menu-read", LS_READ},
         {"menu-watch", LS_WATCH}, {"menu-create", LS_CREATE}, {"menu-tools", LS_TOOLS},
-        {"menu-recent", LS_RECENT}, {"menu-manage-system-information", LS_INFO},
-        {"menu-manage-content", LS_FOLDER}, {"menu-manage-storage", LS_FOLDER},
+        {"menu-recent", LS_RECENT}, {"menu-manage-system-about", LS_INFO},
+        {"menu-manage-games", LS_FOLDER}, {"menu-manage-system-storage", LS_FOLDER},
         {"menu-manage-players", LS_SONG}, {"menu-manage-network", LS_GAME3},
-        {"menu-manage-hardware", LS_TOOLS}, {"menu-manage", LS_MANAGE},
+        {"menu-manage-controls", LS_TOOLS}, {"menu-manage", LS_MANAGE},
         {"menu-quit", LS_QUIT}, {"menu-favorites", LS_STAR}, {"menu-collections", LS_STAR},
     };
     const char *key = menu_node[node].key;
@@ -416,7 +416,7 @@ static const struct lk_font lk_small = {lk_small_glyphs, lk_small_bits, LK_SMALL
  * only its own letters know. */
 static int lk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -437,6 +437,7 @@ static const struct lk_glyph *lk_next_glyph(const struct lk_font *font, const ch
 static int lk_width(const struct lk_font *font, const char *text) {
     int width = 0;
     if (lk_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += lk_next_glyph(font, &text)->advance;
     return width;
 }
@@ -454,6 +455,7 @@ static int lk_text(const struct lk_font *font, int x, int y, const char *text,
                           (u32)(limit / (6 * font->old_scale)));
         return x + lk_width(font, text);
     }
+    text = look_said(text);
     cut = lk_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
@@ -487,12 +489,18 @@ static const char *lk_case(const char *label, char *out, u32 size, int sentence)
     int first = 1;
     if (lk_coded(label)) return label;
     for (const char *at = label; *at; at++)
-        if (*at >= 'a' && *at <= 'z') return label;
-    for (; label[length] && length + 1U < size; length++) {
-        char c = label[length];
+        if (*at >= 'a' && *at <= 'z' && !look_marked(label)) return label;
+    int marked = look_marked(label);
+    for (u32 at = 0U; label[at] && length + 2U < size; at++) {
+        char c = label[at];
+        if (marked && look_accented(c, first, out + length)) {
+            length += 2U;
+            first = 0;
+            continue;
+        }
         if (!first && c >= 'A' && c <= 'Z') c = (char)(c + 32);
         first = !sentence && (c == ' ' || c == '&' || c == '/' || c == '-' || c == '(');
-        out[length] = c;
+        out[length++] = c;
     }
     out[length] = 0;
     for (u32 i = 0U; i < sizeof(kept) / sizeof(kept[0]); i++)
@@ -544,7 +552,7 @@ static u32 lk_place(void) {
 
 static u32 lk_count(void) {
     if (view == VIEW_ADD) return add_rows();
-    if (view == VIEW_CHOICES) return CHOICES_ROWS;
+    if (view == VIEW_CHOICES) return current_count();
     return current_count();
 }
 
@@ -824,23 +832,34 @@ static void lk_heading(void) {
     }
 }
 
+BAR_PUT(lookout_mark_put, lk_band(x, y, 1, 1, colour, share * 210U >> 8))
+
 static void lk_status(void) {
     char text[8];
     u32 length, tone = charging_state == 1 ? 0x8ee08eU : 0xffffffU;
     int x = 696, y = 24;
-    if (battery_percent < 0 || battery_percent > 100) return;
-    length = append_number(text, 0U, (u32)battery_percent);
-    text[length++] = '%';
-    text[length] = 0;
-    x -= lk_width(&lk_small, text);
-    (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
-    x -= 36;
-    lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
-    lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
-    lk_band(x + 26, y - 3, 3, 6, tone, 210U);
-    lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+    if (battery_percent >= 0 && battery_percent <= 100) {
+        if (bar_battery_percent()) {
+            length = append_number(text, 0U, (u32)battery_percent);
+            text[length++] = '%';
+            text[length] = 0;
+            x -= lk_width(&lk_small, text);
+            (void)lk_text(&lk_small, x, y, text, 0xffffffU, 210U, 60);
+            x -= 7;
+        }
+        if (bar_battery_icon()) {
+            x -= 29;
+            lk_band(x, y - 7, 26, 2, tone, 210U), lk_band(x, y + 5, 26, 2, tone, 210U);
+            lk_band(x, y - 7, 2, 14, tone, 210U), lk_band(x + 24, y - 7, 2, 14, tone, 210U);
+            lk_band(x + 26, y - 3, 3, 6, tone, 210U);
+            lk_band(x + 4, y - 3, battery_percent * 18 / 100, 6, tone, 210U);
+            x -= 8;
+        }
+    }
+    (void)draw_bar_smooth(lookout_mark_put, x, y - 9, 0xffffffU, BAR_REGULAR);
 }
 
+static void lk_dot(int x, int y, int w, int h, u32 tone) { lk_band(x, y, w, h, tone, 256U); }
 static int lk_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = lk_case(word, title, sizeof(title), 1);
@@ -849,7 +868,8 @@ static int lk_hint(int x, const char *button, const char *word) {
     (void)lk_text(&lk_small, x, 456, name, 0xffffffU, 170U, width + 4);
     width = lk_width(&lk_small, button);
     x -= width + 6;
-    (void)lk_text(&lk_small, x, 456, button, LK_BRASS, 256U, width + 4);
+    (void)lk_text(&lk_small, x, 456, bird_key_mark(button), LK_BRASS, 256U, width + 4);
+    bird_key_over(button, x + width / 2, 456, 14, LK_BRASS, lk_dot);
     return x - 16;
 }
 

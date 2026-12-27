@@ -14,6 +14,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -188,7 +189,7 @@ def check_order(cc, tmp):
                 init.wait(10)
             except subprocess.TimeoutExpired:
                 init.kill()
-                init.wait()
+                process_wait(init, "killed supervisor fixture exit")
     assert not early - KNOWN_GAPS, f"used before it is ready: {sorted(early - KNOWN_GAPS)}"
     assert not KNOWN_GAPS - early, f"ordered now, take it out of KNOWN_GAPS: {sorted(KNOWN_GAPS - early)}"
 
@@ -229,6 +230,11 @@ def main():
         words = root / "sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"
         words.parent.mkdir(parents=True)
         words.write_bytes(b"BGM1" + b"-" * 20 + b"\1FSBkeep")
+        # A pipe stands in for the kernel's file: that its writer has gone wakes the reader too.
+        (root / "counted").write_text("2\n")
+        os.mkfifo(root / "counter")
+        counter = os.open(root / "counter", os.O_RDWR)
+        os.write(counter, b"0")
         init = subprocess.Popen([binary], env=env)
         try:
             order = root / "order"
@@ -250,6 +256,16 @@ def main():
             wait_for(lambda: (root / "after-bus").exists(), "a service ordered after an unrequested one")
             assert not (root / "bus").exists(), "an on-demand service started for ordering alone"
             assert (root / "var-run").is_symlink()
+            wait_for(lambda: (root / "counted-ran").exists(), "a counter that was up already")
+            wait_for(lambda: (root / "slow").exists(), "what the counter's service comes after")
+            time.sleep(0.2)
+            assert not (root / "counter-ran").exists(), "started though nothing was counted"
+            os.write(counter, b"1")
+            os.close(counter)
+            wait_for(lambda: (root / "counter-ran").exists(), "a counter that goes up")
+            time.sleep(0.2)
+            assert lines(root / "counter-ran") == lines(root / "counted-ran") == ["x"], "said twice"
+            assert not (root / "no-counter-ran").exists(), "started without a counter"
 
             ctl = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
             me = tmp / "client.sock"
@@ -479,6 +495,7 @@ def main():
                 last = subprocess.Popen([binary], env=env)
                 wait_for(lambda: len(lines(root / "crashy")) == 1, "the service that dies once")
                 time.sleep(0.3)
+                stays = len(lines(root / "stays"))
                 started = time.monotonic()
                 last.terminate()
                 while last.poll() is None and time.monotonic() - started < 30:
@@ -488,6 +505,8 @@ def main():
                     new.write_text(f"{done} 0 0 0 7 0 0 0 1 0 0\n")
                     new.rename(stat)
                 assert last.returncode == 0, last.returncode
+                # What always comes back ends with 0 here too, and stays away.
+                assert len(lines(root / "stays")) == stays, "started again during a power off"
                 took, log = time.monotonic() - started, (root / "run/bird/log/init").read_text()
                 # The log keeps the runs before this one.
                 end = log.rpartition(" shutdown ")[2]
@@ -502,7 +521,7 @@ def main():
                     init.wait(3)
                 except subprocess.TimeoutExpired:
                     init.kill()
-                    init.wait()
+                    process_wait(init, "killed supervisor fixture exit")
         print("ok - bird-init ordering, restarts, control socket and ordered stop")
         check_whole_build(cc)
         check_order(cc, tmp)

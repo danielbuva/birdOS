@@ -1,0 +1,24 @@
+panfrost: tell the draws when a texture moves to a linear layout
+
+Not repaired upstream (main of 2026-12-25). After eight complete uploads
+panfrost_ptr_unmap gives an AFBC texture other memory and another layout, but
+neither marks state as dirty nor flushes a batch that still draws into it.
+The next draw in the same batch used the old descriptor and showed the
+picture before the upload.
+---
+--- a/src/gallium/drivers/panfrost/pan_resource.c
++++ b/src/gallium/drivers/panfrost/pan_resource.c
+@@ -1599,6 +1599,13 @@
+    if (trans->staging.rsrc) {
+       if (transfer->usage & PIPE_MAP_WRITE) {
+          if (panfrost_should_linear_convert(dev, prsrc, transfer)) {
++            /* Draws into it that wait would go to the new memory, after the
++             * upload. Draws from it so far keep the old memory, but later ones
++             * need descriptors of the new one.
++             */
++            panfrost_flush_writer(ctx, prsrc, "Linear conversion");
++            panfrost_dirty_state_all(ctx);
++            BITSET_SET(prsrc->valid.data, transfer->level);
+ 
+             panfrost_bo_unreference(prsrc->image.data.bo);
+ 

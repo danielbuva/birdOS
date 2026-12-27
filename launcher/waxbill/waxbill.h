@@ -42,7 +42,7 @@
 
 #define WX_FRAME_MS 30U
 
-enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS };
+enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS, WX_MARK };
 
 struct wx_op {
     const char *text; /* WX_SYMBOL: its runs, WX_PIXELS: the pixels */
@@ -107,6 +107,13 @@ static void wx_box(int x, int y, int w, int h, int corner, u32 colour) {
                          (u8)corner};
 }
 
+/* A smooth mark (bird-marks.h). back says which shape, for the strip's sum. */
+static void wx_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct wx_op *op = wx_new();
+    *op = (struct wx_op){(const char *)mask, colour, (u32)(u64)mask, (short)x, (short)y, (short)w,
+                         (short)h, 0, WX_MARK, 0};
+}
+
 static void wx_symbol(int x, int y, u32 icon, u32 layer, u32 colour) {
     struct wx_op *op = wx_new();
     *op = (struct wx_op){(const char *)wx_icon_ink + wx_icon_at[icon][layer], colour, 0, (short)x,
@@ -160,6 +167,8 @@ static int wx_line(u32 size, int x, int y, const char *text, int room, u32 colou
     int dots = wx_width(size, "...", 3U);
     u32 tail = length < 9U ? length / 3U : 9U;
     int end = wx_width(size, text + length - tail, tail);
+    /* A narrow place keeps a shorter end, so that the words stay inside it. */
+    while (tail && end > (room - dots) / 2) tail--, end = wx_width(size, text + length - tail, tail);
     u32 head = 0U;
     int width = 0;
     while (head + tail < length) {
@@ -311,6 +320,13 @@ static __attribute__((noinline)) void wx_strip_draw(u32 top) {
                 wx_glyph_rows(op, top, WX_STRIP);
         } else if (op->y >= (int)top + WX_STRIP || op->y + op->h <= (int)top) {
             continue;
+        } else if (op->kind == WX_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - (int)top;
+                if (row >= 0 && row < WX_STRIP)
+                    bar_blend_row(wx_strip + row * WX_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
         } else if (op->kind == WX_BOX) {
             wx_box_rows(op, top);
         } else if (op->kind == WX_SYMBOL) {
@@ -395,21 +411,65 @@ static u32 wx_icon_of(u32 item) {
 
 static int wx_home(void) { return view == VIEW_MENU && !menu_page; }
 
+/* A game's cover where its icon would be, on the flat paper. */
+#define COVER_PIX 96U
+#define COVER_SLOTS 8U
+#define COVER_CORNER 16
+#define COVER_BACK WX_PAPER
+#include "../bird-covers.h"
+
+#define WX_NAME 140 /* the room for a name under an icon */
+
+static void wx_cover(int x, int y, u32 item, const u32 *pixel) {
+    struct wx_op *op = wx_new();
+    *op = (struct wx_op){(const char *)pixel, (u32)cover_key(item), 0, (short)x, (short)y,
+                         COVER_PIX, COVER_PIX, 0, WX_PIXELS, 0};
+}
+
+/* A name under an icon: what doesn't fit goes from its end. 1: it was cut. */
+static int wx_under(u32 size, int middle, const char *text, int room, u32 colour) {
+    u32 length = (u32)string_length(text), head = length;
+    u32 drawn = wx_has(size, text);
+    int dots = 0;
+    if (wx_width(drawn, text, length) > room) {
+        dots = wx_width(drawn, "...", 3U);
+        while (head && wx_width(drawn, text, head) + dots > room) head--;
+        while (head && text[head - 1U] == ' ') head--;
+    }
+    int wide = wx_width(drawn, text, head), x = middle - (wide + dots) / 2;
+    (void)wx_put(drawn, x, 266, text, head, colour, WX_PAPER);
+    if (dots) (void)wx_put(drawn, x + wide, 266, "...", 3U, colour, WX_PAPER);
+    return dots != 0;
+}
+
 /* Home: four icons to a page, and a dot for each page. */
 static void wx_grid(void) {
     u32 count = current_count(), first, pages;
     if (selection >= count) return;
     first = selection / WX_PAGE * WX_PAGE;
     pages = (count + WX_PAGE - 1U) / WX_PAGE;
+    /* One size for the row: the smaller one once any name on it is long. */
+    u32 size = WX_M;
+    for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
+        const char *name = item_name(item_on_row(first + i));
+        if (name && (int)wx_length(WX_M, name) > WX_NAME) size = WX_S;
+    }
     for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
         u32 row = first + i, item = item_on_row(row);
         int middle = 138 + (int)i * 148, lit = row == selection;
         const char *name = item_name(item);
         int up = lit ? wx_rise[wx_frames_left] : 0;
-        wx_icon(middle - WX_ICON / 2, 144 - up, wx_icon_of(item), lit);
-        if (name)
-            wx_middle(WX_M, middle - 70, 266, 140, name,
-                      row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM, WX_PAPER);
+        const u32 *cover = cover_of(item);
+        if (cover)
+            wx_cover(middle - (int)COVER_PIX / 2, 144 - up + (WX_ICON - (int)COVER_PIX) / 2, item,
+                     cover);
+        else
+            wx_icon(middle - WX_ICON / 2, 144 - up, wx_icon_of(item), lit);
+        if (name &&
+            wx_under(size, middle, name, WX_NAME,
+                     row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM) && lit)
+            /* The chosen one's whole name, on the line below. */
+            wx_middle(WX_M, 24, 304, WX_W - 48, name, WX_INK, WX_PAPER);
     }
     for (u32 i = 0U; pages > 1U && i < pages; i++)
         wx_box(WX_W / 2 - (int)pages * 8 + (int)i * 16 + 4, 344, 8, 8, 4,
@@ -508,6 +568,7 @@ static void wx_list(void) {
         u32 tone = view == VIEW_MENU && row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM;
         char label[64];
         if (!name) continue;
+        if (lit) look_chosen(y + 4, y + 42);
         if (lit) wx_box(14, y + 8, 6, 30, 3, WX_ACCENT);
         value = wx_value(item, label, sizeof(label), &changes);
         if (value) {
@@ -547,7 +608,7 @@ static void wx_list(void) {
 static void wx_choices(void) {
     const char *name = item_name(choices.item), *note = choices_note();
     if (name) wx_middle(WX_L, 24, 76, WX_W - 48, name, WX_INK, WX_PAPER);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 136 + (int)row * 122, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? WX_SOFT : WX_PAPER, ink = fixed ? WX_GREY : lit ? WX_INK : WX_PLUM;
@@ -587,12 +648,15 @@ static void wx_typing(void) {
     }
 }
 
+static void wx_dot(int x, int y, int w, int h, u32 tone) { wx_box(x, y, w, h, 0, tone); }
 /* A button's letter in a round mark, then what it does. */
 static int wx_hint(int x, const char *button, const char *word) {
     int across = (int)wx_length(WX_S, button);
     int wide = across + 12 > 26 ? across + 12 : 26;
-    wx_box(x, WX_FOOT + 1, wide, 26, 13, WX_ACCENT);
-    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, button, WX_PAPER, WX_ACCENT);
+    wx_box(x, WX_FOOT + 1, wide, 26, 13, bird_key_fill(button, WX_ACCENT));
+    (void)wx_word(WX_S, x + (wide - across) / 2, WX_FOOT + 7, bird_key_mark(button), bird_key_ink(button, WX_PAPER),
+                  bird_key_fill(button, WX_ACCENT));
+    bird_key_over(button, x + wide / 2, WX_FOOT + 14, 24, bird_key_ink(button, WX_PAPER), wx_dot);
     return wx_word(WX_S, x + wide + 8, WX_FOOT + 7, word, WX_ACCENT, WX_PAPER) + 22;
 }
 
@@ -625,20 +689,26 @@ static void wx_header(void) {
                       WX_INK, WX_PAPER);
         return;
     }
-    if (percent >= 0 && percent <= 100) {
+    if (percent >= 0 && percent <= 100 && bar_battery()) {
         char text[8];
         u32 length = append_number(text, 0U, (u32)percent);
         u32 tone = charging_state == 1 ? 0x2e7d46U : percent <= 15 ? WX_ACCENT : WX_INK;
         text[length++] = '%';
         if (charging_state == 1) text[length++] = '+';
-        wx_box(end - 34, 17, 30, 17, 3, tone);
-        wx_box(end - 4, 22, 3, 7, 0, tone);
-        wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
-        wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
-        end -= 44;
-        end -= wx_width(WX_S, text, length);
-        (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+        if (bar_battery_icon()) {
+            wx_box(end - 34, 17, 30, 17, 3, tone);
+            wx_box(end - 4, 22, 3, 7, 0, tone);
+            wx_box(end - 32, 19, 26, 13, 2, WX_PAPER);
+            wx_box(end - 30, 21, 22 * percent / 100, 9, 0, tone);
+            end -= 44;
+        }
+        if (bar_battery_percent()) {
+            end -= wx_width(WX_S, text, length);
+            (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
+            end -= 10;
+        }
     }
+    (void)draw_bar_smooth(wx_mark_put, end, 17, WX_INK, BAR_BOLD);
     if (view == VIEW_CHOICES || wx_home()) return;
     const char *title = view == VIEW_SEARCH ? menu_node[view_node()].label
                         : view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label();
@@ -729,6 +799,7 @@ static void look_input(void) {}
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (wx_drawn && cover_due()) return 0U;
     if (!wx_frames_left) return timeout_ms;
     wait = wx_next_ms > now ? wx_next_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -737,6 +808,11 @@ static u64 look_poll_timeout(u64 timeout_ms) {
 static void look_service(void) {
     u64 now = boot_ms();
     (void)look_hold_over(now);
+    if (wx_drawn && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        if (look_screen()) wx_frame();
+        return;
+    }
     if (!wx_frames_left || now < wx_next_ms) return;
     if (menu_dim_level || saver) {
         wx_frames_left = 0;

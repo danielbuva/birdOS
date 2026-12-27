@@ -40,7 +40,7 @@ build 12).
 | **To the codec** | **53 to 54 (device, B)** | **129 to 130 (device, B)** |
 | Amplifier and speaker | unknown, a fraction of 1 | the same |
 
-PSP adds 38 fixed in PPSSPP's own resampler (source). The two waits that matter are again queues, held in
+PSP adds 46 to 63 in PPSSPP's own mixer (A, two games). The two waits that matter are again queues, held in
 case a picture comes late.
 
 ## What can go, best first
@@ -55,7 +55,7 @@ on a unit.
 | 3 | [1,024 samples for ports](AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer | about 85 of 130, sound only (guest) | **Written**, [sound-ports.patch](../tools/system/sound-ports.patch) |
 | 4 | [48 ms of sound for light systems](AUDIO_SESSION.md#review-of-the-smaller-buffers) | 10 to 18, sound only (guest). First run held on C, the press to the sound not measured yet | **Written**, one setting per system. Trial `late.py sound`, build 17 is enough |
 | 5 | [One picture calculated ahead](RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames) hides a picture of the game's own delay | 16.7 (model) | In RetroArch. Only the five exact cores. Trial `late.py hidden` |
-| 6 | PPSSPP: [its frames in flight](https://www.ppsspp.org/docs/settings/graphics/) ("Buffer graphics commands") and the 38 ms resampler | up to a picture or two, and part of the 38 (estimate) | Proposed to the gaming thread. It can cost speed, and PSP's speed comes first |
+| 6 | PPSSPP: [its frames in flight](https://www.ppsspp.org/docs/settings/graphics/) ("Buffer graphics commands") and the sound mixer | up to a picture or two in the picture | The mixer: [tried and taken out](EMULATORS.md#wipeout-on-psp). The frames can cost speed, and PSP's speed comes first |
 | 7 | Kiosk: [the program's own picture on the panel](FRAME_PATH.md#the-kiosk-change), then its [wait](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13) for games with a steady rate | a copy, then up to 16.7 (device with a test program, no clear gain in two real games) | Written, check B14 first |
 | 8 | [120 Hz](DISPLAY_REFRESH_PROPOSAL.md) | 4 in the middle, 8 on the last line (model) | Only if the panel takes it |
 | 9 | [A stick read twice as often while held](INPUT_LATENCY.md#sticks) | 1.6, at worst 3 (guest) | **Written**, [h700-sticks-between.patch](../tools/system/h700-sticks-between.patch), needs a kernel |
@@ -95,7 +95,6 @@ every moment.
 | 4 | The same in a GBA and a PlayStation game | The same |
 | 5 | START in a DS and a PSP game | The same |
 | 6 | Takes 2 to 4 again with the changes that passed | The same |
-| 7 | Takes 2 to 5 with PaperPlane on a card of its own, same games and places | The same |
 
 Send the original files. film.py reads them: `click` for the press, `change` on
 a patch in the middle of the screen for the picture. A frame is 4.2 ms, and 20 uneven presses bring the median to about 1 to 2.
