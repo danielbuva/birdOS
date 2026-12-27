@@ -734,8 +734,9 @@ EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
-# at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md).
-overlays="crashlog vdd-dram uart1-pull cpu-cooling"
+# at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md)
+# and gets the voltages its maker gives this chip (docs/GAMING_STACK.md).
+overlays="crashlog vdd-dram uart1-pull cpu-cooling cpu-volts"
 [ "$video_decoder" = 0 ] || overlays="$overlays h700-video"
 blobs=
 for overlay in $overlays; do
@@ -746,11 +747,11 @@ for tree in "$dt" "$revised" "$sister"; do
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" $blobs
 done
 if [ "$video_decoder" = 0 ]; then
-    tree_sha=cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26
-    revised_sha=2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de
+    tree_sha=85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d
+    revised_sha=b318ffaa4ffe0540e1ced431f9c1cb64c2c86bbb46415d7791989b7eb21f43a9
 else
-    tree_sha=ba1d9673a70972acd025632425fe8071797859d7e4ef24a89f804b7077cd181b
-    revised_sha=ac8cacb43f0466adc1e37fbdd8ab5c8d7278f21d7a24410fe1a1a68cd41fc57a
+    tree_sha=c533c6dca33ab8ed4494e0545ee75a9d56d9ed055d80ddc9b7bfe0110f4a70dc
+    revised_sha=bd262c657f807b27d2f4c3d1ab2454792a62186cedc4f46c756839509d6112ab
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
