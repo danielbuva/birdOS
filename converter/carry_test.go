@@ -38,6 +38,24 @@ func carryJob(t *testing.T, card imageCard, from, target string) Job {
 	return Job{Card: card.Name(), Source: from, Target: target, Backup: filepath.Join(t.TempDir(), "initialized.birdbackup"), Answers: Answers{Builds: map[string]bool{"GB": true}}}
 }
 
+// Every pair gets a torn body write. A second call opens the backup
+// named by the mark, even if the card no longer has a partition table.
+func cutTransfer(t *testing.T, j Job, card imageCard) {
+	t.Helper()
+	if _, err := j.runOn(&cutCard{Card: card, left: 1}, quiet); !errors.Is(err, errCut) {
+		t.Fatal("did not cut the transfer", err)
+	}
+	id, half := whose(card, card.Size())
+	if !half || recorded(id).Path != j.Backup {
+		t.Fatal("missing mark or backup record")
+	}
+	pre, err := j.preview()
+	must(t, err)
+	if !pre.Resume || pre.Counts["saves"] != 1 {
+		t.Fatal("could not restart with the saved files", pre)
+	}
+}
+
 func TestCarryAfterStart(t *testing.T) {
 	useTempRecords(t)
 	for _, from := range sortedKeys(examples) {
@@ -61,6 +79,7 @@ func TestCarryAfterStart(t *testing.T) {
 				if _, err = os.Stat(j.Backup); !os.IsNotExist(err) {
 					t.Fatal("preview wrote a backup")
 				}
+				cutTransfer(t, j, card)
 				if from == "birdos" && target == "stock" {
 					if err = command([]string{"carry", "-to", target, "-same-build", "GB", j.Card, old, j.Backup}); err != nil {
 						t.Fatal(err)
@@ -208,31 +227,36 @@ func TestCarryGuards(t *testing.T) {
 
 func TestFullDataPartition(t *testing.T) {
 	useTempRecords(t)
-	old := sourceFixture(t, "birdos")
-	for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
-		t.Run(target, func(t *testing.T) {
-			e := examples[target]
-			tree := sampleTree(t, map[string]string{e.marker: "initialized"})
-			dir, _, _ := strings.Cut(e.game, "/")
-			for _, name := range []string{dir, "Saves"} {
-				must(t, tree.put(name, time.Time{}, 0, nil))
+	for _, from := range sortedKeys(examples) {
+		old := sourceFixture(t, from)
+		for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+			if from == target {
+				continue
 			}
-			size := int64(5 * mib)
-			v, err := tree.layout(mib/sector, size/sector, "TEST", 123)
-			must(t, err)
-			// The real table takes one more cluster than the empty one.
-			free := (v.count - v.used - 1) * newCluster
-			m := testMove("large.bin", strings.Repeat("x", int(free)))
-			must(t, tree.put(m.To, m.time, m.size, m.open))
-			card := partitionedSize(t, tree, "exFAT", "TEST", size)
-			j := carryJob(t, card, old, target)
-			if _, err = j.preview(); !errors.Is(err, errFull) {
-				t.Fatal(err)
-			}
-			blocked := &cutCard{Card: card}
-			if _, err = j.runOn(blocked, quiet); !errors.Is(err, errFull) || blocked.made > 0 {
-				t.Fatal("wrote to full card", err)
-			}
-		})
+			t.Run(from+"-to-"+target, func(t *testing.T) {
+				e := examples[target]
+				tree := sampleTree(t, map[string]string{e.marker: "initialized"})
+				dir, _, _ := strings.Cut(e.game, "/")
+				for _, name := range []string{dir, "Saves"} {
+					must(t, tree.put(name, time.Time{}, 0, nil))
+				}
+				size := int64(5 * mib)
+				v, err := tree.layout(mib/sector, size/sector, "TEST", 123)
+				must(t, err)
+				// The real table takes one more cluster than the empty one.
+				free := (v.count - v.used - 1) * newCluster
+				m := testMove("large.bin", strings.Repeat("x", int(free)))
+				must(t, tree.put(m.To, m.time, m.size, m.open))
+				card := partitionedSize(t, tree, "exFAT", "TEST", size)
+				j := carryJob(t, card, old, target)
+				if _, err = j.preview(); !errors.Is(err, errFull) {
+					t.Fatal(err)
+				}
+				blocked := &cutCard{Card: card}
+				if _, err = j.runOn(blocked, quiet); !errors.Is(err, errFull) || blocked.made > 0 {
+					t.Fatal("wrote to full card", err)
+				}
+			})
+		}
 	}
 }

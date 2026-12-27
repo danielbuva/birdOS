@@ -17,6 +17,24 @@ func partitioned(t *testing.T, tree *tree, kind, label string) imageCard {
 	return partitionedSize(t, tree, kind, label, 64*mib)
 }
 
+func compactCaseTable(tree *tree) {
+	// Compact runs of unchanged characters as in exFAT's upcase table.
+	for i := 0; i < len(tree.upper); {
+		j := i
+		for j < len(tree.upper) && tree.upper[j] == uint16(j) {
+			j++
+		}
+		if j-i > 2 {
+			tree.upcase = le.AppendUint16(tree.upcase, 0xffff)
+			tree.upcase = le.AppendUint16(tree.upcase, uint16(j-i))
+			i = j
+		} else {
+			tree.upcase = le.AppendUint16(tree.upcase, tree.upper[i])
+			i++
+		}
+	}
+}
+
 func partitionedSize(t *testing.T, tree *tree, kind, label string, length int64) imageCard {
 	t.Helper()
 	var v *volume
@@ -24,21 +42,7 @@ func partitionedSize(t *testing.T, tree *tree, kind, label string, length int64)
 	var err error
 	typ := byte(0xc)
 	if kind == "exFAT" {
-		// Compact runs of unchanged characters as in exFAT's upcase table.
-		for i := 0; i < len(tree.upper); {
-			j := i
-			for j < len(tree.upper) && tree.upper[j] == uint16(j) {
-				j++
-			}
-			if j-i > 2 {
-				tree.upcase = le.AppendUint16(tree.upcase, 0xffff)
-				tree.upcase = le.AppendUint16(tree.upcase, uint16(j-i))
-				i = j
-			} else {
-				tree.upcase = le.AppendUint16(tree.upcase, tree.upper[i])
-				i++
-			}
-		}
+		compactCaseTable(tree)
 		v, err = tree.layout(mib/sector, length/sector, label, 123)
 		typ, cluster = 7, newCluster
 	} else {
