@@ -12,9 +12,11 @@ The stand-in counts how often its game was played, so a lost save shows.
 
   menu     two starts without a press, the card's first and an ordinary one, which
            says when storage and the shell are there
-  without  Recent and A as soon as storage is there: the shell starts the game. Exit
+  without  Recent and A as soon as the shell is there, which starts the game. Exit
            chord, the menu is on the same row, A plays on with the save, exit chord,
            power off
+  soon     the same as soon as storage is there. If A comes before PID 1 has come to
+           bird-first-game, bird-scope starts the game, otherwise the shell
   with     a start with the note that power off in a game leaves (Resume Game): the
            menu asks for the game itself, and bird-scope starts it before the shell
            is there. Then the same, by way of Recent
@@ -363,12 +365,12 @@ def fine(text, end="END"):
 
 
 def early_game(text, there):
-    """Who started the first game, and when."""
+    """Who started the first game, and when. THERE says whether bird-scope has to, None that either may."""
     asked = number(r"launch_request .*boot_ms=(\d+)", text, "game asked for by the menu") if there else \
         number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
     ran = number(rf"^GUEST +(\d+) game {GAME} ", text, "start of a game")
     owner = re.search(r"bird first game owner=(\d+) began=([\d.]+) joined uptime=([\d.]+)", text)
-    if there:
+    if there or there is None and owner:
         need(owner, "the shell started the game, so the note did not work or the early game left it alone")
         took, joined = float(owner[2])*1e3, float(owner[3])*1e3
         return f"asked for at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
@@ -379,7 +381,7 @@ def early_game(text, there):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", type=Path, metavar="DIR", help="work there, and leave the cards and consoles")
-    parser.add_argument("--only", default="without,with,cut,early")
+    parser.add_argument("--only", default="without,soon,with,cut,early")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64", help="a QEMU with the virt machine, if QEMU has none")
     for name in ("qemu", "kernel", "busybox", "build", "storage"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
@@ -416,7 +418,10 @@ def main():
             return at, UP, at+30, UP, at+60, UP, at+90, A, at+130, A
 
         def whole(name, there):
-            text = bench.start(name, work/f"card-{name}", name, () if there else press(int(when["storage"])+10))
+            if there is None:
+                bench.copy("without", name)
+            text = bench.start(name, work/f"card-{name}", name,
+                               () if there else press(int(when["storage" if there is None else "shell"])+10))
             fine(text)
             found = early_game(text, there)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
@@ -440,7 +445,7 @@ def main():
 
         if case("menu", menu):
             # First what needs the cards untouched.
-            for name, check in (("cut", cut), ("early", early), ("without", lambda: whole("without", False)),
+            for name, check in (("cut", cut), ("early", early), ("soon", lambda: whole("soon", None)), ("without", lambda: whole("without", False)),
                                 ("with", lambda: whole("with", True))):
                 if name in wanted:
                     case(name, check)
