@@ -144,6 +144,29 @@ still took 1,300,867 of 6,280,586 cycles. This motivated testing a wider
 version. The direct edges needed further checks on loaded depths and
 bottom vertices before use.
 
+## How representative are the shapes?
+
+A [coverage run](README.md#count-how-often-a-path-applies) of 24 pictures
+on the wider prototype gives the following counts. It used six rows
+per visit, included triangles and non-AA fills in the fixed-side path,
+and excluded all equal-W spans from the block path. One line can qualify
+for both. The mixed pictures are absent from the compiler profile.
+
+| List | All lines | Fixed sides | Staged in blocks | W buffered |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 206,854 | 206,430 (99.80%) | 206,854 | 0 |
+| Long | 48,584 | 44,235 (91.05%) | 48,583 | 0 |
+| Mixed short | 190,904 | 32,385 (16.96%) | 135,520 (70.99%) | 15,816 |
+| Mixed long | 52,073 | 6,766 (12.99%) | 34,240 (65.75%) | 4,343 |
+
+The measured handheld line lengths tell us little about the angles of
+the sides. A small change in the projected heights of the four corners
+can disqualify the whole polygon. Check the incidence of both paths on
+the handheld before extrapolating any percentage. Restarting a block at
+each eligible line could recover only 1,161 of the mixed short lines
+and 108 of the mixed long lines. The first exceptional row therefore
+hands the rest of the visit to the general path.
+
 ## Fault checks
 
 Each change below was made only to a temporary test build. Compare

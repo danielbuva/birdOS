@@ -241,6 +241,27 @@ Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing
 the capture count the blend test requires.
 
+## Count how often a path applies
+
+Use [coverage](coverage.cpp) in a full lab build. It replays each
+generated list after drawing it normally. Only the test sees the private
+renderer state. It sets depth to zero for that replay so that the
+production block selector runs without writing any pixels. This counts
+eligibility before occlusion. Use the separate raster census to count
+hidden lines. The extra replay must stay outside all timings.
+
+```sh
+for scene in short long mixed-short mixed-long flat; do
+    DS_HOST_CORES=1 DS_GX_THREAD=0 DS_3D_KEEP=0 qemu-aarch64 "$bin/coverage" 24 "$scene"
+done
+```
+
+The mixed pictures use the same [scene generator](mixed.h) as
+`varied_cost`. They include W buffering every eleventh picture.
+The difference between block and single-line counts is the number
+of eligible rows that follow an exceptional row in the same polygon
+visit. A build without a given shortcut reports zero for that path.
+
 ## Check every field of a line
 
 The standalone [fixed_cases](fixed_cases.cpp) test compares two edge
