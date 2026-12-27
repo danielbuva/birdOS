@@ -109,6 +109,7 @@ func (s *server) release() {
 
 // Seen is what the page shows about an open card.
 type Seen struct {
+	Other       []About `json:"other,omitempty"`
 	Initialized string  `json:"initialized,omitempty"`
 	Source      string  `json:"source,omitempty"` // original backup on an interrupted transfer
 	Target      string  `json:"target,omitempty"` // on a retry
@@ -187,6 +188,7 @@ func (s *server) open(name string) (any, error) {
 		out.Backups = append(out.Backups, *k)
 	}
 	if seen.c != nil {
+		out.Other = otherRecords(out.Backups)
 		out.Blank = !slices.ContainsFunc(seen.c.Volumes, func(v *Volume) bool { return v.Bad == "" })
 		out.Rate = speed(card, seen.c.Used)
 	}

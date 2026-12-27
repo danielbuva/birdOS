@@ -396,7 +396,7 @@ const unsaved = "none"
 // cutShort tells a half written card that has no backup: only a new start helps.
 func cutShort(card io.ReaderAt) bool {
 	b, err := readAt(card, 0, sector)
-	return err == nil && cString(b) == unfinished+unsaved
+	return err == nil && (cString(b) == unfinished+unsaved || cString(b[sector/2:]) == unfinished+unsaved)
 }
 
 // mark replaces the partition table while the card is half written. So no
@@ -923,7 +923,7 @@ func goBack(cardPath, backup, keep, report string, lose loss, say func(string) P
 	if err := apart(cardPath, backup, keep, report); err != nil {
 		return err
 	}
-	for _, f := range []string{backup, keep} {
+	for _, f := range []string{cardPath, backup, keep} {
 		if report != "" && f != "" && sameFile(f, report) {
 			return errors.New("the list needs a file of its own, not that of a backup")
 		}

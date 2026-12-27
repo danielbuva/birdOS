@@ -177,9 +177,15 @@ func command(args []string) error {
 			if !r.Returning && r.SourceID != "" {
 				fmt.Printf("Bring files from %s %s to %s again, or put the backup back.\n", r.SourceID, r.Source, r.Target)
 			}
+		} else if cutShort(card) {
+			fmt.Println("The write was interrupted without a backup. Start over to finish.")
 		} else if id == "" {
-			for _, a := range suggestions(card) {
+			matches := suggestions(card)
+			for _, a := range matches {
 				fmt.Printf("Possible backup (check the date and system): %s %s %s\n", a.Made, a.Was, a.Path)
+			}
+			for _, a := range otherRecords(matches) {
+				fmt.Printf("Other backup on this computer: %s %s %s\n", a.Made, a.Was, a.Path)
 			}
 
 		}
@@ -200,12 +206,19 @@ func command(args []string) error {
 		}
 		return goBack(set.Arg(0), set.Arg(1), *keep, *report, lose, say)
 	case "compare":
+		report := set.Arg(1) + ".compare.txt"
+		if sameFile(report, set.Arg(0)) || sameFile(report, set.Arg(1)) {
+			return errors.New("the list needs a file of its own")
+		}
+		if err := apart(set.Arg(0), set.Arg(1), report); err != nil {
+			return err
+		}
 		card, err := openCard(set.Arg(0), false)
 		if err != nil {
 			return err
 		}
 		defer card.Close()
-		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
+		return compareWith(card, set.Arg(1), report, say)
 	case "get":
 		if job.foreign() {
 			r, err := published(job.Target)

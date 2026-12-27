@@ -100,7 +100,8 @@ Before the first card write the installer records the verified backup's ID and p
 configuration folder under `birdOS Installer/backups`. A half-written card names the exact backup.
 A finished foreign image has no birdOS note. `look` suggests backups by loader bytes and card size.
 Identical cards can match, so check the system and date and choose the file yourself.
-Keep both the backup and this computer's records. Moving a file needs manual selection.
+If first start changed the loader, look under **Other backups on this computer**.
+Those entries are never selected automatically. Keep both the backup and this computer's records. Moving a file needs manual selection.
 
 ## One installer (2026-12-26, tried with made-up cards)
 

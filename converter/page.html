@@ -140,7 +140,7 @@
   <img class="bird" src="art/happy-turned.svg" alt="">
   <h1 tabindex="-1">Which backup holds your games?</h1>
   <p id="bringwhere"></p>
-  <div id="sources"></div>
+  <div id="sources"></div><div id="othersources"></div>
   <div class="panel"><div class="line"><div id="original"></div><button id="picksource">Choose a file</button></div></div>
   <p class="muted small">Check the date and system. Two cards can look the same to the installer.</p>
   <label class="check ask" id="nextuicheck" hidden><input type="checkbox" id="hasnextui"><span>I installed NextUI on BaseOS and started it on the handheld.</span></label>
@@ -171,7 +171,7 @@
 <section id="return" hidden>
   <img class="bird" src="art/happy-turned.svg" alt="">
   <h1 tabindex="-1" id="rtitle"></h1><p id="rtext"></p>
-  <div id="rchoice"></div>
+  <div id="rchoice"></div><div id="rother"></div>
   <div class="panel"><div class="line"><div id="rbackup"></div><button id="pickback">Choose a file</button></div></div>
   <label class="check ask" id="rmatch" hidden><input type="checkbox" id="matched"><span>I checked the system, date and file. This is the backup I want to restore. Two cards can look the same to the installer.</span></label>
   <label class="check" id="rkeep"><input type="checkbox" id="keep" checked><span>First save this card as it is now<br><small class="muted" id="keeptext"></small></span></label>
@@ -395,6 +395,18 @@ $('unsaved').onchange = () => draw();
 $('how').onchange = e => { $('unsaved').checked = false; answers.fresh = e.target.value === 'fresh'; again().catch(fail); };
 
 // ---- after the first start on the handheld ----
+function moreBackups(id, select) {
+  const box = $(id); box.replaceChildren();
+  if (seen.half || !seen.other?.length) return;
+  const d = el('details');
+  d.append(el('summary', 'Other backups on this computer'));
+  for (const b of seen.other) {
+    const use = el('button', systemOf(b.was) + ', saved ' + b.made, 'link');
+    use.onclick = () => { select(b); d.open = false; };
+    d.append(use, el('div', b.path, 'small muted'));
+  }
+  box.append(d);
+}
 function files() {
   show('files');
   $('bringwhere').textContent = 'Bring compatible files to ' + destination() + '. Your original backup and the files on this card stay in place.';
@@ -408,6 +420,10 @@ function files() {
     c.onchange = () => setSource(b);
     l.append(c, el('span', systemOf(b.was) + ', saved ' + b.made)); return l;
   }));
+  moreBackups('othersources', b => {
+    for (const c of document.querySelectorAll('[name=original]')) c.checked = false;
+    setSource(b);
+  });
   setSource(null);
   if (seen.source) ask('about', {backup: seen.source}).then(b => { if (section === 'files' && !sourcePath) setSource(b); }).catch(() => { $('original').textContent = 'Choose the original backup. It was ' + seen.source; });
 }
@@ -611,6 +627,7 @@ function back(other) {
     c.onchange = () => { picked = b; back(other); document.querySelectorAll('[name=which]')[i].focus(); };
     l.append(c, el('span', systemOf(b.was) + ', saved ' + b.made)); return l;
   }) : []));
+  moreBackups('rother', b => { picked = b; back(other); });
   $('rbackup').replaceChildren(...(old ? [el('strong', file(old)), el('div', 'in ' + folder(old), 'small muted')] : ['No backup chosen']));
   $('rkeep').hidden = half; $('keep').disabled = !own; if (!own) $('keep').checked = true;
   keepText(own);

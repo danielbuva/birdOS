@@ -146,3 +146,30 @@ func suggestions(card Card) []About {
 	slices.SortFunc(out, func(a, b About) int { return strings.Compare(b.Made, a.Made) })
 	return out
 }
+
+// After first start even the loader can change. Leave every recorded
+// backup findable by its date, system and path. Do not treat an entry in
+// this catalog as a match, or preselect it for restoration.
+func otherRecords(shown []About) []About {
+	dir, err := recordsDir()
+	if err != nil {
+		return nil
+	}
+	omit := map[string]bool{}
+	for _, b := range shown {
+		omit[b.Path] = true
+	}
+	files, _ := filepath.Glob(filepath.Join(globless(dir), "*.json"))
+	var out []About
+	for _, file := range files {
+		r := readReceipt(file)
+		if r.Path == "" || omit[r.Path] {
+			continue
+		}
+		if a := r.about(false); a != nil {
+			out = append(out, *a)
+		}
+	}
+	slices.SortFunc(out, func(a, b About) int { return strings.Compare(b.Made, a.Made) })
+	return out
+}
