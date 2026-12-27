@@ -76,3 +76,32 @@ swaps with alternating lengths 256 and 384. The nested function
 takes two instructions including one load, the outer one six including
 three memory operations. All 32 observations matched. The reader also
 rejects a wrong key width, missing draws and duplicate records.
+
+## Palette copies
+
+`--clut` changes the AArch64 complete-block path of `LoadClut`. Each
+block holds 32 bytes. Handle an odd first block, then move pairs with
+four 128-bit vectors. Keep the existing address, partial copy,
+framebuffer, padding, cache and readback decisions. This never reads a
+following block to finish a short transfer.
+
+| GLES textures, both callers | Picture 1 off → on | Pictures 2–16 off → on |
+|---|---:|---:|
+| Calls | 257 → 257 | 3,855 → 3,855 |
+| Instructions | 52,685 → 37,265 | 790,275 → 558,975 |
+| Memory instructions | 22,102 → 13,878 | 331,530 → 208,170 |
+
+These linked-function counts give 205 → 145 instructions per call.
+The earlier four-way compiler unroll gave 209. Combining transfers
+reduces the number of instructions, with the same bytes moved.
+A device still needs to time the multi-register operations.
+The external GLES check passed all 160 texture samples and detected
+the ten injected faults.
+
+From the directory with `count.so`, run `"$lab/profile/check-clut.sh"
+SOURCE NEW_OUTPUT_DIR` for each tree. It extracts that build's loop
+and checks every length from 0 through 2,048 by 32, at 16 source
+offsets, including transfers ending exactly at a protected page.
+Both builds matched 1,040 cases, detected the injected bit in the
+1,024-byte case and used 145,434 → 83,994 instructions for 1,024
+such copies. The 64-byte case showed no reduction.
