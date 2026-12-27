@@ -1,12 +1,15 @@
 --- a/unittest/UnitTest.cpp
 +++ b/unittest/UnitTest.cpp
-@@ -165,2 +165,3 @@
+@@ -165,2 +165,4 @@
  #include "unittest/TestVertexJit.h"
 +#include "bird-vertices.h"
++#include "bird-decode.h"
  #include "unittest/UnitTest.h"
-@@ -5623,2 +5624,5 @@
+@@ -5623,2 +5625,7 @@
  
 +	if (argc == 3 && !strcmp(argv[1], "--bird-vertices"))
 +		return BirdVertices::run(argv[2]);
++	if (argc == 3 && !strcmp(argv[1], "--bird-decode"))
++		return BirdDecode::run(argv[2]);
 +
  	// Collect the set of tests to run: "all", or one or more test names by

@@ -48,9 +48,12 @@ if (( ${#patches[@]} )); then
     cat "${patches[@]}" | git apply --whitespace=error-all -
 fi
 if (( probe )); then
-    cp "$lab/profile/probe.h" bird-probe.h
     cp "$lab/profile/capture.h" bird-capture.h
+fi
+if (( probe || vertices )); then
+    cp "$lab/profile/probe.h" bird-probe.h
 fi
 if (( vertices )); then
     cp "$lab/profile/vertices.h" bird-vertices.h
+    cp "$lab/profile/decode.h" bird-decode.h
 fi

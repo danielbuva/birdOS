@@ -359,11 +359,27 @@ compares all 8,001,120 bytes. It also counts instructions in the scan
 function itself. This test assumes the pinned AArch64 calling convention,
 layout and non-inlined functions. Missing scans or incomplete output fail it.
 
-For the direct transform test add `--vertices` to both `enable.sh`
-invocations. It adds only a `PPSSPPUnitTest` command. Build that target
-and run `"$lab/profile/compare-vertices.sh" control-build candidate-build`.
+For the direct transform and vertex decoder tests add `--vertices` to
+both `enable.sh` invocations. This adds two `PPSSPPUnitTest` commands.
+Build that target and run the following beside `count.so`.
+
+```sh
+"$lab/profile/compare-vertices.sh" control-build candidate-build
+"$lab/profile/compare-decode.sh" control-build candidate-build
+```
+
 The two identical outputs on the pinned setup had SHA-256
-`266c914f402ca3eca1f17f7530b5a50846eeff1b59a74bd8c564ff9bf7c44263`.
+`266c914f402ca3eca1f17f7530b5a50846eeff1b59a74bd8c564ff9bf7c44263`
+for the transform. The [decoder test](profile/decode.h) calls 72 generated
+functions directly. It refuses a missing JIT. It crosses one to eight
+weights, three weight formats and three position/normal formats. Each
+decoder gets a singleton and a batch of 257 vertices with different bone
+matrices. The comparison includes the alpha flag, complete destination
+and extra space allowed for wide stores. A one-bit change immediately
+after the first header must be detected. The first eight counter rows
+give totals for nine singletons each at weights 1–8. Rows 9–16 repeat
+that order for the batches. The 707,904-byte result had SHA-256
+`bd3864ae360cde332306be986eea2754f545ab98ee3e891f9cefc6887f678967`.
 
 ### What is counted
 
