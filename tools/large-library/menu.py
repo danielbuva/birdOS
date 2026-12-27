@@ -108,6 +108,7 @@ def fixture(folder, size, old, new):
 def run(work, size, generators, samples, raw, result):
     folder = work / str(size)
     paths = fixture(folder, size, *generators)
+    trip_bytes = (folder / "Trip.txt").stat().st_size
     starred = "".join(p + "\n" for p in paths[:9] + [paths[10]]).encode()
     exe = {version: work / f"menu-{version}" for version in ("before", "after")}
     # Each version must also work with the other one's files.
@@ -122,7 +123,10 @@ def run(work, size, generators, samples, raw, result):
             for line in output.splitlines():
                 phase, *values = line.split()
                 values = tuple(map(int, values))
-                raw.writerow((size, phase, version, *values))
+                row = (size, phase, version, *values)
+                if phase == "membership-last":
+                    assert row[HEADER.index("read_bytes")] == trip_bytes
+                raw.writerow(row)
                 rows.setdefault((phase, version), []).append(values)
     for (phase, version), trials in rows.items():
         assert len(trials) == samples and len({t[2:] for t in trials}) == 1

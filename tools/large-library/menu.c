@@ -253,6 +253,11 @@ static void lists(void) {
     begin();
     assert(collection_holds(open_name, catalog_entry_path(0)));
     report("membership");
+    assert(io.reads == 1 && io.bytes == 512 && !io.writes);
+    begin();
+    assert(collection_holds(open_name, catalog_entry_path(catalog.entry_count - 1)));
+    report("membership-last");
+    assert(io.bytes > 512 && !io.writes);
     begin();
     read_finished();
     report("finished");
