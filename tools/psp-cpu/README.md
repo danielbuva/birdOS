@@ -82,6 +82,17 @@ passed. DepthRaster checked 53,921,713 covered pixels. A [separate
 depth test](DEPTH.md) checks every output byte including gradients
 and pixels outside the triangle.
 
+An optional native [transform test](profile/vertices.h) exercises 6,144
+draws. It varies normal and color formats, UV presence, UV generation
+and projection, normal reversal, lighting, secondary color and depth
+clipping. It also checks that normalizing and packing every byte value
+in each channel preserves the original color. On the control there were
+216,154 transformed vertices and 6,701 clipped triangles. Each comparison
+checks 9,060,538 bytes of positions including W, UVs, fog, both colors,
+draw counts, clipping statistics and indices. This includes vertices
+that never contribute a pixel. A private copy with one flipped UV bit
+must fail.
+
 All three builds passed **60/74 pspautotests** using the software renderer.
 Their verbose output matched byte for byte, including the failures
 (normalized SHA-256 `ac19592efd970ee928f54c9cc126fa2224eddb5c1a53cccf52e2137699bc949c`).
@@ -337,6 +348,12 @@ at each return, before the cull test can hide a difference. The script
 compares all 8,001,120 bytes. It also counts instructions in the scan
 function itself. This test assumes the pinned AArch64 calling convention,
 layout and non-inlined functions. Missing scans or incomplete output fail it.
+
+For the direct transform test add `--vertices` to both `enable.sh`
+invocations. It adds only a `PPSSPPUnitTest` command. Build that target
+and run `"$lab/profile/compare-vertices.sh" control-build candidate-build`.
+The two identical outputs on the pinned setup had SHA-256
+`266c914f402ca3eca1f17f7530b5a50846eeff1b59a74bd8c564ff9bf7c44263`.
 
 ### What is counted
 

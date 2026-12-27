@@ -3,12 +3,13 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work]] [--egl] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work]] [--egl] [--vertices] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
 patches=()
 probe=0
+vertices=0
 extras=()
 changes=()
 for option in "$@"; do
@@ -16,6 +17,7 @@ for option in "$@"; do
         --probe) patches+=("$lab/profile/probe.patch"); probe=1 ;;
         --callouts|--work) extras+=("$lab/profile/${option#--}.patch") ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
+        --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
         --normals|--bounds) changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac
@@ -33,4 +35,7 @@ fi
 if (( probe )); then
     cp "$lab/profile/probe.h" bird-probe.h
     cp "$lab/profile/capture.h" bird-capture.h
+fi
+if (( vertices )); then
+    cp "$lab/profile/vertices.h" bird-vertices.h
 fi
