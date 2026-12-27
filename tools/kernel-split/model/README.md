@@ -26,7 +26,7 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at ffb7e3d92, off) where it differs from the design. Up to 3 cores
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at da20474da, off) where it differs from the design. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
 
@@ -34,19 +34,23 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
 - **There are two threads now.** The first checks the packed bytes as they arrive. The second gives way to everything and puts checked
   blocks in place meanwhile. It takes only what the first has checked. Otherwise it could stand still in the middle of a look at the controller
   while the card's driver begins, which is found when that rule is left out. Nobody waits for it: when it never gets a turn, the drivers
-  come all the same, and only the spare memory isn't given back (546,000 states).
+  come all the same, and only the spare memory isn't given back (532,000 states). So it may come as late as it likes.
+- **Later blocks are packed against what the first ones brought,** so whoever needs a later one brings the first ones in before it. Unpacking without that wait ends
+  in a restart for nothing, which is found.
+- **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
+  and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
 - **The drivers start when all packed bytes are checked, before the code is in place.** Three things have to come first, in this order, each found when left out:
   the archive's own wait is over (it can sleep between two looks, so the call doesn't cover it), `coming` is 0, and every core has answered a call. Then nobody
   reads the controller or stops the card any more. Since checked blocks need no look at the controller, `coming` only still matters to a restart, which would stop the card itself.
 - **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card, and the other cores
   run on for the watchdog's half second, so to the card it is a pulled battery (271ffc345 tries it in the emulator). Only `order.py` rules it out, by keeping all of the step in
-  front. Without that fault no restart comes after the drivers (211,000 states).
+  front. Without that fault no restart comes after the drivers (204,000 states).
 - **The second thread unpacks without the flag and with interrupts on**, so a core in missing code may bring in the same block meanwhile. That is safe
   because of two rules, each found when left out: it has memory of its own, and with the flag it looks again whether the block is there
   already. Otherwise it would write over code that runs.
 - Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
 - The other rules left out are found too: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
-  "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer, drivers at once,
+  "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer (harmless as long as somebody looks at the watchdog), drivers at once,
   no limit for the thread that checks, stacks given back without the second call.
 - **The first call has a second job:** a core that begins a restart never answers it, so nothing is mounted in the watchdog's last half second.
 

@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__    /* host checks on a Mac */
@@ -177,6 +178,38 @@ static bool bird_save_end(struct bird_save *out, bool complete,
    return bird_save_publish(out, complete, undo) == BIRD_COMMITTED;
 }
 
+/* A card filled to the last byte, for example over Wi-Fi during a game: 64 MB are held back
+ * for saves (bird-room.h). A save on that card that finds no room takes them and tries once
+ * more. The menu tells the person later. */
+#ifndef BIRD_SAVE_ROOM
+#define BIRD_SAVE_ROOM "/storage/bird-data/Bird/room-for-saves"
+#endif
+#ifndef BIRD_SAVE_GIVEN
+#define BIRD_SAVE_GIVEN "/run/bird/room-given"
+#endif
+static bool bird_save_room(int beside)
+{
+   struct stat room, save;
+   if (!lstat(BIRD_SAVE_ROOM, &room))
+   {
+      if (!S_ISREG(room.st_mode) || fstat(beside, &save) || room.st_dev != save.st_dev)
+         return false;
+      if (!unlink(BIRD_SAVE_ROOM))
+      {
+         int fd = open(BIRD_SAVE_GIVEN, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+         if (fd >= 0)
+            close(fd);
+         errno = ENOENT;
+      }
+   }
+   /* Gone: this save took it, or another one at this very moment, as a battery save and a
+    * state often come together. Its room is free a little after its name has gone. */
+   if (errno != ENOENT)
+      return false;
+   usleep(10000);
+   return true;
+}
+
 static struct bird_save *bird_save_begin(const char *path, bool compress)
 {
    const char suffix[] = ".bird-save-XXXXXX";
@@ -223,6 +256,15 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
    out->zip = NULL;
 #endif
    out->fd = mkstemp(out->stage);
+   if (out->fd < 0 && errno == ENOSPC)
+   {
+      int dir = bird_save_parent(out->stage);
+      memcpy(out->stage + prefix, suffix, sizeof(suffix));
+      if (dir >= 0 && bird_save_room(dir))
+         out->fd = mkstemp(out->stage);
+      if (dir >= 0)
+         close(dir);
+   }
    if (out->fd < 0)
    {
       free(out);
@@ -246,6 +288,10 @@ static struct bird_save *bird_save_begin(const char *path, bool compress)
       /* Open the descriptor we created, never a second name lookup
        * for a writable file on a user-accessible partition. */
       char proc[48];
+      struct statvfs left;
+      /* It can't try again in the middle. */
+      if (!fstatvfs(out->fd, &left) && (uint64_t)left.f_bavail * left.f_frsize < 32u << 20)
+         bird_save_room(out->fd);
       snprintf(proc, sizeof(proc), "/proc/self/fd/%d", out->fd);
       out->zip = rzipstream_open(proc, RETRO_VFS_FILE_ACCESS_WRITE);
       if (!out->zip)
@@ -301,6 +347,7 @@ static inline void bird_save_note(const struct bird_save *out, const char *note)
 static bool bird_save_chunk(struct bird_save *out, const void *data, size_t length)
 {
    const unsigned char *p = (const unsigned char*)data;
+   bool again = false;
    if (!out || !p || !length || (uint64_t)length > INT64_MAX)
       return false;
 #ifndef BIRD_SAVE_RAW
@@ -312,6 +359,11 @@ static bool bird_save_chunk(struct bird_save *out, const void *data, size_t leng
       ssize_t n = write(out->fd, p, length);
       if (n < 0 && errno == EINTR)
          continue;
+      if (n < 0 && errno == ENOSPC && !again && bird_save_room(out->fd))
+      {
+         again = true;
+         continue;
+      }
       if (n <= 0)
          return false;
       p += n;

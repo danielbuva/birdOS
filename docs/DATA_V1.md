@@ -25,6 +25,7 @@ configuration parser is involved.
 | Bird/state/other-lists.json | Which games were added to which list from [another system's card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system). Without it, one taken out of a list could come back. |
 | Bird/state/perf-look | Which games show the [performance display](PERFORMANCE_DISPLAY.md), one `<size> <scope>` line each. Absent means off. |
 | Bird/state/last-time, Bird/state/keep-song | `on` turns on [Last time](LAST_TIME.md) and [Keep this song](KEEP_SONG.md). Absent means off. A film lies beside its state as `.auto.film` and may always be deleted. |
+| Bird/room-for-saves | 64 MB held back on a card that gets full. No data: anyone may delete it, and it comes back. [Room for saves](#room-for-saves) |
 | Bird/notes/FOLDER/GAME.txt | A person's [notes](../apps/notes/README.md) for a game, one a line. User data: preserve it. |
 | Bird/state/player, Bird/players/ | Who plays, and the saves and lists of everyone but the first person: [players](PLAYERS.md#how-it-works). Absent means the first person. Preserve both |
 | Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
@@ -47,6 +48,31 @@ verified free space and a separately tested rollback before activation.
 Keep controller mappings portable by input identity. Bind any analog
 calibration to its specific controller. Never use a card serial or an
 SD speed result as a handheld identity.
+
+### Room for saves
+
+People fill a card to the last byte. Without room no game can store a save, and what is in memory is all there is.
+`Bird/room-for-saves` keeps 64 MB from games and pictures ([bird-room.h](../tools/system/bird-room.h)). exFAT gives a file its room
+at once, so nothing is written into it. For the build after 26. What concerns games passed on a handheld with a full card on
+2026-12-27, but for a battery save that was refused alone. Updates, repair and power cuts passed in an emulator with real exFAT.
+
+- **Looked at** once a start by `bird-crashlog`, behind the menu, and after each game and app. It costs one question to Linux, and nobody waits.
+- **Less than 32 MB left:** the file goes, so the next game has at least 64 MB for its saves, and the menu says "Card almost full. Make room".
+- **The card was filled from the menu:** `bird-scope` looks once more, three seconds after a game or an app was started. Before the first start of a
+  game it looks at once: a card without any room can't even hold the folders for its saves, and then the game doesn't start.
+- **A save finds no room in the middle of a game**, for example because files come in over Wi-Fi: RetroArch, PPSSPP, DraStic and whatever else
+  saves with [bird-save.h](../tools/system/bird-save.h) takes the file and goes on writing, DOS games of any size included. Two saves in the same
+  moment, such as a battery save and a state, both get their room. The person notices nothing, and the menu says the same words after the game.
+- **A save finds no room behind the menu:** the file goes at once and the save is tried again. A power off that has to keep a save does the same.
+- **An update or a repair lacks just that much:** Updates and the rescue mode give the file up instead of asking the person to make room
+  (`give_room` in offline.py, `room_for` in bird-rescue.c). Each leaves a margin of its own.
+- **256 MB free again:** the room is held again.
+- **A power cut:** the file's blocks are marked used on the card before its name leads to them, and freed after the name is gone, as for every synced file
+  ([check](../tools/cloud/README.md#room-for-saves-check)). If a fault is found all the same, `card_map.py` moves the file aside and nothing deletes it.
+- **Not covered:** a card that a person fills again after that. Then a refused save waits in memory, as before. A battery save or a DS save that
+  waits there is not tried again by itself, and a DS game that is started again reads the card's older one: a power off copies it to `Bird/unsaved`.
+  After a game the screen "A save is not on the card" names it once. For a battery save alone the card is asked first: nothing is said if the same
+  bytes are there, and only a small message in the menu if a newer save is. A card that doesn't answer within three seconds isn't asked again.
 
 ### Standalone DS
 

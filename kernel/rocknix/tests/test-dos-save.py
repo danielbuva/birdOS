@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "gone": (big, {"DATA": (15000, 2)}),
         "tidy": ({**big, "DATA": (15000, 9)}, {"MORE": (9000, 3), "OTHER": (12000, 8)}),
     }
-    total = 0
+    total = taken = 0
     for name, (old, new) in cases.items():
         before = tmp / "before"
         os.environ.pop("NO_ROOM", None)
@@ -96,6 +96,18 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert not run(new).returncode and held(folder / "Game.pure.zip") == want(new), (name, how, n)
                 total += 1
             assert seen, name
+        # Room is held back for saves: the save takes it, whenever the card gets full. Tidying up doesn't.
+        room, kept = tmp / "held", 0
+        os.environ["HELD"] = str(room)
+        for n in range(1, int(r.stderr.split()[0]) + 1):
+            shutil.rmtree(folder)
+            shutil.copytree(before, folder)
+            room.touch()
+            assert not run(new, "full", n).returncode and held(folder / "Game.pure.zip") == want(new), (name, n)
+            kept += room.exists()
+            taken += not room.exists()
+        assert kept > 3 if name == "tidy" else kept < 6, (name, kept)
+        del os.environ["HELD"]
     # A cut left the note and new bytes behind the old end, and now a file can't be opened or read. The game may have
     # started without its saves then. What the card holds has to come back once it can be read again.
     old, new, other = big, {**big, "SAVE1.DAT": (990, 6), "NEW": (7000, 7)}, {"SAVE1.DAT": (900, 11)}
@@ -142,4 +154,5 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder / "Game.pure.zip").write_bytes(b"PK\3\4 half")
     assert not run(small).returncode and held(folder / "Game.pure.zip") == want(small)
     assert (folder / "Game.pure.zip.bird-1").read_bytes() == b"PK\3\4 half"
-print(f"PASS: {total} interrupted DOS saves, each old or new and whole, and {blind} with a file that can't be read")
+print(f"PASS: {total} interrupted DOS saves, each old or new and whole, {blind} with a file that can't be read, "
+      f"{taken} on a full card with the room that is held")

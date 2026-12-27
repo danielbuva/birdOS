@@ -702,6 +702,21 @@ After a single save or delete the map of used blocks is written once more later,
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
 The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
+## Room for saves check
+
+`check-exfat-room.py IMAGE` loses power while [bird-room.h](../system/bird-room.h) holds room on a card, gives it to a save and holds it again
+([Room for saves](../../docs/DATA_V1.md#room-for-saves)). IMAGE is the Linux of the exFAT replace check. The danger is a held file on
+blocks that are marked free: a save gets them too, and deleting the held file frees them for a third. Half a minute. Result (guest,
+Linux 7.0.11, 2026-12-27; in brackets with every write in order):
+
+| Driver | Cards | A save not whole | Held on blocks marked free | On blocks of another file |
+| --- | --- | --- | --- | --- |
+| Without exfat-new-file and exfat-deleted-name | 461 | 0 | 6 (3) | 4 (1) |
+| As in the recipe | 364 | 0 | 0 | 0 |
+
+87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
+
 ## exFAT append check
 
 `check-exfat-append.py IMAGE` loses power while a large DOS save grows in place, with [dos-save.h](../system/dos-save.h) itself. IMAGE is

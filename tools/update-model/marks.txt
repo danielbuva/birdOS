@@ -22,8 +22,8 @@ b4d09b9dfd8cf6ab  kernel/rocknix/provision/offline.py:fits_screen
 fb86ce38db3db46d  kernel/rocknix/provision/handheld.py:settle
 8804980b5b8f7722  kernel/rocknix/provision/handheld.py:offer
 1a61614a5918c1e8  kernel/rocknix/provision/handheld.py:clear_strays
-ea2dc0647c89a6d2  kernel/rocknix/provision/handheld.py:apply
+ec8671125d572cbe  kernel/rocknix/provision/handheld.py:apply
 c080e9055a8e3963  kernel/rocknix/provision/handheld.py:run
 1e0cc7a717696697  bird-update.py:receive
 ec4b801eb297b2e8  bird-update.py:device
-8c4c86ebb6bca948  launcher/bird-rescue.c
+f860660623c6a548  launcher/bird-rescue.c

@@ -1528,14 +1528,16 @@ static int play(struct game *g, struct scope *s)
     if (early && shown)
         stage("kiosk-ready");
     struct pollfd p[] = { { .fd = pid_fd, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
-    /* A power mode's CPU cap waits until the game has started. */
-    int wait = shown ? bird_perf_wait() : 0, ready_fds;
+    /* A power mode's CPU cap waits until the game has started, and so does the look at the
+     * card, whose first answer may take 40 ms of reading. */
+    int wait = shown ? PERF_SETTLE_MS : 0, ready_fds;
     while ((ready_fds = poll(p, 2, wait)) <= 0) {
         if (ready_fds < 0 && errno == EINTR)
             continue;
         if (ready_fds || wait <= 0)
             break;
         bird_perf_settle();
+        room_for_game(SAVE_DATA);
         wait = -1;
     }
     stopped = p[1].revents ? interrupted(g, 0) : 0;
@@ -1683,6 +1685,8 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
+    if (!g->app)
+        room_for_folders(SAVE_DATA, g->saves, g->states);
     size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner) && !without_older(g->signals)) || !owned_saves(g))
         result = TOLD;

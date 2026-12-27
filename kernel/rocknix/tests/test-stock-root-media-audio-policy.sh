@@ -317,13 +317,13 @@ for VOLUME_KEY in global.audio.volume audio.volume system.audio.volume; do
 	run_restore
 	grep -Fq 'desired_volume=60 current_volume=60 volume=unchanged' \
 		"$TMP/audio-result"
-	! grep -q '^volume ' "$BIRD_TEST_EVENTS"
+	! grep -q '^volume ' "$BIRD_TEST_EVENTS" || false
 done
 printf '%s\n' 'global.audio.volume=20' 'audio.volume=30' \
 	'system.audio.volume=60' >"$TMP/storage/.config/system/configs/system.cfg"
 run_restore
 grep -Fq 'desired_volume=60 current_volume=60 volume=unchanged' "$TMP/audio-result"
-! grep -q '^volume ' "$BIRD_TEST_EVENTS"
+! grep -q '^volume ' "$BIRD_TEST_EVENTS" || false
 printf '%s\n' 'global.audio.volume=20' 'audio.volume=60' \
 	>"$TMP/storage/.config/system/configs/system.cfg"
 run_restore

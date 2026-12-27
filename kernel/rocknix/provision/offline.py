@@ -68,6 +68,7 @@ PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # are made on the card and stay outside the signed release folders.
 THEMES = "bird-menu"
 THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
+ROOM = "Bird/room-for-saves"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 # BIRD is 128 MiB for good (dani, 2026-12-25), and an update puts a build beside
@@ -729,6 +730,21 @@ def drop(path):
     """One reserved name, if a power cut left it."""
     if os.path.lexists(path):
         erase([regular(path)])
+
+
+def held_room(data):
+    """The space held back for saves (bird-room.h), in bytes."""
+    path = data/ROOM
+    return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+
+
+def give_room(data, missing):
+    """Give it up when it is all that is missing. An update leaves saves a margin
+    of its own, and the file comes back by itself once there is plenty."""
+    if not 0 < missing <= held_room(data):
+        return False
+    drop(data/ROOM)
+    return True
 
 
 def put_over(path, target):

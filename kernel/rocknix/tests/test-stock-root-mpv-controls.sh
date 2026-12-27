@@ -18,7 +18,7 @@ VOLUME_UP" ] || {
 }
 grep -Fxq 'VOLUME_DOWN ignore' "$POLICY"
 grep -Fxq 'VOLUME_UP ignore' "$POLICY"
-! grep -Eq '^GAMEPAD_' "$POLICY"
+! grep -Eq '^GAMEPAD_' "$POLICY" || false
 
 grep -Fq -- '--input-gamepad=no' "$PLAYER"
 grep -Fq -- '--input-default-bindings=no' "$PLAYER"
@@ -173,7 +173,7 @@ play_with_list "$TMP/movie.mkv"
 [ "$(tail -1 "$TMP/args")" = "--playlist=$TMP/playlist.playing" ]
 # The chosen song starts, not one further on that has a saved position.
 grep -Fxq -- --playlist-start=0 "$TMP/args"
-[ ! -e "$TMP/playlist" ] && [ ! -e "$TMP/playlist.playing" ]
+[ ! -e "$TMP/playlist" ] && [ ! -e "$TMP/playlist.playing" ] || false
 play_with_list "$TMP/other.mp3"
 [ "$(tail -1 "$TMP/args")" = "$TMP/movie.mkv" ]
 [ ! -e "$TMP/playlist" ]
