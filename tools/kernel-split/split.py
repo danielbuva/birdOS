@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Take the late code out of a kernel that order.py linked, and put it behind the early archive.
 
-    split.py LINKED ARCHIVE OUT     LINKED has vmlinux and Image. OUT gets Image, KERNEL,
-                                    bird-initramfs.cpio.gz and late-code. Needs pyelftools and zstd.
-    split.py --halves BROTLI_TGZ LINKED ARCHIVE OUT     KERNEL as two Brotli halves, for a kernel
+    split.py LINKED [ARCHIVE] OUT   LINKED has vmlinux and Image. OUT gets Image, KERNEL and late-code,
+                                    and with ARCHIVE bird-initramfs.cpio.gz. Needs pyelftools and zstd.
+    split.py --halves BROTLI_TGZ LINKED [ARCHIVE] OUT   KERNEL as two Brotli halves, for a kernel
                                     with held-core.patch too (kernel/bird-boot/pair.py)
     split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
 
@@ -99,7 +99,7 @@ def main():
         archive, late, out = map(Path, sys.argv[2:])
         out.write_bytes(join(archive.read_bytes(), late.read_bytes()))
         return
-    linked, archive, out = map(Path, sys.argv[1:])
+    linked, *archive, out = map(Path, sys.argv[1:])
     out.mkdir(parents=True, exist_ok=True)
     front, late = split(linked)
     (out / 'Image').write_bytes(front)
@@ -109,9 +109,9 @@ def main():
         (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
     late = named((out / 'KERNEL').read_bytes(), late)
     (out / 'late-code').write_bytes(late)
-    (out / 'bird-initramfs.cpio.gz').write_bytes(join(archive.read_bytes(), late))
-    print(*(f'{name} {(out / name).stat().st_size}' for name in ('KERNEL', 'bird-initramfs.cpio.gz')),
-          f'late-code {len(late)}')
+    for one in archive:
+        (out / 'bird-initramfs.cpio.gz').write_bytes(join(one.read_bytes(), late))
+    print(*(f'{path.name} {path.stat().st_size}' for path in sorted(out.iterdir())))
 
 
 if __name__ == '__main__':
