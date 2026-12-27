@@ -21,7 +21,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  #include "sd_ops.h"
  
  MODULE_ALIAS("mmc:block");
-@@ -365,10 +367,69 @@
+@@ -365,10 +367,70 @@
  	blk_mq_end_request(req, BLK_STS_IOERR);
  }
  
@@ -33,10 +33,11 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +{
 +	struct mmc_blk_data *md = mmc_blk_get(dev_to_disk(dev));
 +	struct mmc_host *host = md->queue.card->host;
-+	int ret = sysfs_emit(buf, "%s %u %s\n",
++	int ret = sysfs_emit(buf, "%s %u %s%s\n",
 +			     !host->v18_on ? "off" :
 +			     host->ios.timing == MMC_TIMING_UHS_SDR104 ? "sdr104" : "sdr50",
-+			     host->ios.clock, host->v18_why ?: "-");
++			     host->ios.clock, host->v18_why ?: "-",
++			     host->v18_pins ? ", pins at 1.8 V" : "");
 +
 +	mmc_blk_put(md);
 +	return ret;
@@ -91,7 +92,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	NULL,
  };
  
-@@ -1192,6 +1253,12 @@
+@@ -1192,6 +1254,12 @@
  		ext_csd = mq_rq->drv_op_data;
  		ret = mmc_get_ext_csd(card, ext_csd);
  		break;
@@ -104,7 +105,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	default:
  		pr_err("%s: unknown driver specific operation\n",
  		       md->disk->disk_name);
-@@ -1232,7 +1299,8 @@
+@@ -1232,7 +1300,8 @@
  		}
  		if (!err)
  			err = mmc_erase(card, from, nr, erase_arg);
@@ -114,7 +115,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	if (err)
  		status = BLK_STS_IOERR;
  	else
-@@ -1938,6 +2006,20 @@
+@@ -1938,6 +2007,20 @@
  	int err;
  
  	/*
@@ -135,7 +136,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	 * Some errors the host driver might not have seen. Set the number of
  	 * bytes transferred to zero in that case.
  	 */
-@@ -2123,6 +2205,9 @@
+@@ -2123,6 +2206,9 @@
  			__blk_mq_end_request(req, BLK_STS_OK);
  	} else if (!blk_rq_bytes(req)) {
  		__blk_mq_end_request(req, BLK_STS_IOERR);

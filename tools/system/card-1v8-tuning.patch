@@ -12,7 +12,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
   * the card runs at now and what the last change was for. Nothing in Linux writes here.
   */
  static ssize_t signal_1v8_show(struct device *dev, struct device_attribute *attr, char *buf)
-@@ -396,6 +396,8 @@
+@@ -397,6 +397,8 @@
  		caps = 0;
  	else if (sysfs_streq(buf, "sdr50"))
  		caps = MMC_CAP_UHS_SDR50;
