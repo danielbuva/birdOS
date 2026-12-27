@@ -9,9 +9,8 @@ port opens.
 [check.c](check.c), the page ran in a window at 60 pictures a second, and RT64's shaders compiled:
 the first time 5.3 s for the general one and 0.5 s for the common ones, afterwards 15 and 7 ms,
 because they are kept. The start screen of Zelda 64: Recompiled 1.2.2 stood there for two minutes
-(215 MB while its shaders were compiled, 53 MB with kept ones). The hook for ports has run on a
-computer only: build 20 starts every port through run-content.sh, which didn't know it.
-In no build and not in the store's list.
+(215 MB while its shaders were compiled, 53 MB with kept ones). With build 23 ports find the
+app too, see [below](#shown-on-a-handheld). In no build and not in the store's list.
 
 ## What is in it
 
@@ -115,13 +114,20 @@ tried one step at a time. 6 also times 4,000 draws.
 
 ## Owed on a handheld
 
-1. The package itself: opened from Tools, left with B, and its hook with a port of each kind.
-2. Ordinary ports with the app installed: they get its SDL too.
-3. A recomp with a game.
-4. Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md) with patch 52. On a handheld, 3,000 cases with
-   patches 1 to 29: 1,652 passed, 1,344 asked for something the driver doesn't offer, 4 failed, no crash. The
-   four ask for 712 texel buffers in one list. The chip can number 256, so their reads went to address 0 and
-   the chip was restarted each time. With patch 30 the reads
-   stayed inside the list, but its last entry was empty, and the chip was restarted again. Patch 52 reads such lists
-   without the chip's table; so far that ran only in emulation, which can't judge the picture. One more case, `synchronization2.basic.event.none_set_reset`, passes but leaves
-   a fault line of the chip in the kernel log, with an unpatched Mesa 26.3.3 as well.
+1. A recomp with a game, and the sound of an ordinary port with the app installed.
+2. The page as it is now, which keeps its shaders in `shaders/` like the ports do. The one that ran was older.
+3. Recordings that a program sends again while they still run (40 to 44), and pictures read outside their edge.
+
+## Shown on a handheld
+
+- With build 23: the page opened from Tools ran at 60 pictures a second and closed with B. A small OpenGL port got the
+  app's driver and SDL both ways a port can start, also after PortMaster's `get_controls`, at 60.1 pictures a second
+  with and without the app. A real port showed the same picture and took as much memory. With the app removed, ports
+  are as before.
+- Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md): 3,000 cases with patches 1 to 29 gave 1,652 passed,
+  1,344 that asked for something the driver doesn't offer, 4 failed and no crash. The four ask for 712 texel buffers in
+  one list. The chip's table holds 256, and the chip was restarted each time, with patch 30 too. With patch 52 they pass
+  without a fault, and so do the other 114 cases about such lists. A test build that reads every texel buffer that
+  way failed none of 575 cases, with every format and with reads outside a buffer; about 220 of them ask for formats
+  the driver doesn't offer. One more case, `synchronization2.basic.event.none_set_reset`, passes but leaves a fault
+  line of the chip in the kernel log, with an unpatched Mesa 26.3.3 as well.
