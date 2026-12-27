@@ -278,6 +278,8 @@ zstd_registers=1
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    # A third loop, for the late code of a split kernel: it lies far from what it was packed against.
+    [ "$kernel_split" = 0 ] || recipe_patch "$recipe/zstd-ahead.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
 # Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
