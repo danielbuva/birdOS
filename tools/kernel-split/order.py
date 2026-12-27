@@ -53,7 +53,7 @@ ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|start
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|sleep|restart|has|take_card|part)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:serve|miss|sleep|restart|has|give_card|part|read)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')
@@ -61,11 +61,42 @@ REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_
 ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt
 ITSELF = '# From here on Linux may have to read them itself.'    # in handheld-ran.txt
 CARD = 'drivers/mmc/', 'arch/arm64/mm/bird-late.o'      # nothing of these may still be on the card
+# Who gives Linux a function that an interrupt runs, and which argument that is. Then the fields that hold one.
+REGISTERS = {
+    **dict.fromkeys(('set_handle_irq', 'IRQ_WORK_INIT', 'IRQ_WORK_INIT_HARD', 'IRQ_WORK_INIT_LAZY', 'smp_call_function', 'on_each_cpu'), 0),
+    **dict.fromkeys(('request_irq', 'request_threaded_irq', 'request_any_context_irq', 'request_percpu_irq', '__request_percpu_irq', 'timer_setup',
+                     'timer_setup_on_stack', 'DEFINE_TIMER', 'hrtimer_setup', 'hrtimer_setup_on_stack', 'tasklet_setup', 'tasklet_init',
+                     'DECLARE_TASKLET', 'open_softirq', 'irq_set_chained_handler', 'irq_set_chained_handler_and_data', 'irq_set_handler',
+                     '__irq_set_handler', 'irq_set_handler_locked', 'init_irq_work', 'DEFINE_IRQ_WORK', 'INIT_CSD', 'smp_call_function_single',
+                     'smp_call_function_many', 'smp_call_function_any', 'on_each_cpu_mask', 'on_each_cpu_cond_mask', 'call_rcu', 'call_rcu_hurry'), 1),
+    **dict.fromkeys(('devm_request_irq', 'devm_request_threaded_irq', 'devm_request_any_context_irq', 'irq_set_chip_and_handler', 'call_srcu'), 2),
+    'irq_domain_set_info': 4}
+REGISTER = re.compile(r'\b(' + '|'.join(REGISTERS) + r')\s*\(')
+FIELD = re.compile(r'(?:\.|->)(?:irq_(?!domain|flags|base)\w+|(?:event_)?handler|func(?:tion)?|callback|set_next_\w+|set_state_\w+|tick_resume)\s*=\s*&?(\w+)\s*[,;}]')
+# An interrupt doesn't get into the slow ways of these, or only to report something.
+ASIDE = 'mm/', 'net/', 'fs/', 'drivers/net/', 'kernel/printk/', 'lib/vsprintf.o', 'lib/dump_stack.o'
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
 
 def base(name):
     return re.sub(r'(?:\.(?:constprop|isra|part|cold)(?:\.[0-9a-f]+)?)+$', '', name)
+
+
+def handlers(text):
+    """The functions that a source hands over for interrupts, timers and the like."""
+    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+    found = set(FIELD.findall(text))
+    for match in REGISTER.finditer(text):
+        depth, some = 0, ['']
+        for c in text[match.end():match.end() + 1000]:
+            depth += (c in '([{') - (c in ')]}')
+            if depth < 0:
+                break
+            some.append('') if c == ',' and not depth else some.append(some.pop() + c)
+        name = re.fullmatch(r'\s*(?:\([\w\s*]+\))?\s*&?(\w+)\s*', some[REGISTERS[match[1]]]) if len(some) > REGISTERS[match[1]] else None
+        if name:
+            found.add(name[1])
+    return found
 
 
 def fronts(tree):
@@ -122,14 +153,20 @@ def fronts(tree):
                     sites['runtime constants'][target] += 1
         section = {i: sections[i].name for i in code | tables}
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
-    core, moment, driver = set(), set(), set()
+    core, moment, driver, aside, handed = set(), set(), set(), Counter(), set()
     for path in tree.rglob('*.o'):
         command = path.with_name(f'.{path.name}.cmd')
-        if path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)) and command.exists() \
-                and '\nsource_' in command.read_text(errors='replace'):
+        source = re.search(r'^source_\S+ := (\S+)$', command.read_text(errors='replace'), re.M) if command.exists() else None
+        if source:
+            away = path.relative_to(tree).as_posix().startswith(ASIDE)
+            if not away and (tree / source[1]).exists():
+                handed |= handlers((tree / source[1]).read_text(errors='replace'))
             with path.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
                     own = {s.name for s in ELFFile(f).iter_sections()}
+                    aside.update({name: 1 if away else -1000 for name in own})
+                    if not path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)):
+                        continue
                     if path.relative_to(tree).as_posix().startswith(CARD):
                         driver |= own
                         continue
@@ -183,6 +220,15 @@ def fronts(tree):
     # While the driver begins nobody can read the card. So what it may call goes with it, and what that calls.
     own = {i for i in plain if section[i] in driver}
     with_driver = used | own | called(seen) | called(own | called(own))
+    # An interrupt may come then too, and its core waits with all others off. The driver may be what it has interrupted.
+    todo = [(i, at) for i in plain for at in inside[i] if handed.intersection(inside[i][at])]
+    sure = set(todo)
+    while todo:
+        for one in calls[todo.pop()] - sure:
+            if aside[section[one[0]]] <= 0 and not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+                sure.add(one)
+                todo.append(one)
+    with_driver |= {i for i, _ in sure} & plain
 
     def turn_of(i):
         """Before the card's driver, or later, in the order of a unit."""

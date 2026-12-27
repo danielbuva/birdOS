@@ -348,7 +348,7 @@ def late_code(linked, late, work):
     two = os.environ.get('BROTLI_TGZ')
     if two:
         (work / 'front').write_bytes(front)
-        split['halves'](two, work / 'front', work / 'front-two')
+        split['halves'](two, work / 'front', len(late_part), split['rest'](Path(linked), front), work / 'front-two')
         kernel = (work / 'front-two').read_bytes()
     else:
         kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
@@ -418,7 +418,7 @@ def rest_of_code(files, place, ran):
     gap = 'gap test {}, [1-9]\\d* slept'.format
     slow = 16       # with 10 all of it may be there before the card's driver is due, with 25 it may take more than its 3 s
 
-    def case(name, words='bird.late_rest=7 ', who='bird-boot', restarts=0, **options):
+    def case(name, words='bird.late_disk=7 ', who='bird-boot', restarts=0, **options):
         return (f'code still on the card{name}', files(words), {**ran, 'split': False, 'session': 0x4567, 'slow': slow, 'reset': False, 'lines': (right, 'bird-late: Linux read on from sector'),
                                                                **options}, who, restarts)
 
@@ -426,7 +426,7 @@ def rest_of_code(files, place, ran):
         return {'spoiled': (what, 'bird-initramfs.cpio.gz', place(f'bird_probe_rest_{probe}'), times)}
     return (
         case(', needed at any moment'),
-        case(', needed at any moment, and 300 reads more', 'bird.late_rest=7 bird.late_rounds=300 ', lines=(right, rounds)),
+        case(', needed at any moment, and 300 reads more', 'bird.late_disk=7 bird.late_rounds=300 ', lines=(right, rounds)),
         *(case(f', and a read of it {how}', **bad(what, 4)) for what, how in (
             ('crc', 'damaged four times'), ('none', 'not answered four times'), ('stop', 'cut off four times'), ('late:300', '0.3 s late four times'))),
         case(', and one that nobody waits for is damaged four times', **bad('crc', 4, 1)),
@@ -435,7 +435,15 @@ def rest_of_code(files, place, ran):
             'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
         ("code still on the card, and it can't be read after the loader's count is cleared", files('bird.late_wait=3 '), {
             'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
-        # Between the loader's read and the driver's first one nobody can read the card.
+        # The loader's read still goes on, or it is over and the controller as it left it.
+        case(', needed while the loader still reads', 'bird.late_gap=4 ', lines=(gap('f'), 'bird-late: Linux read on from sector')),
+        case(', needed when the loader has read and the driver isn\'t due', 'bird.late_gap=5 ',
+             lines=('gap test f, 0 slept', 'bird-late: Linux read on from sector')),
+        case(', needed when the loader has read and the driver isn\'t due, and a read of it damaged four times', 'bird.late_gap=5 ',
+             lines=('gap test f', 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
+        # Without the ROM's card session START reads all of it.
+        case(', but the loader had to set up the card', '', session=0, slow=8, reset=False, lines=('bird-late: all',), never=('Linux read on',)),
+        # While the card's driver begins nobody can read the card.
         case(', needed right before the driver begins', 'bird.late_gap=1 ', lines=(gap('7'), 'bird-late: Linux read on from sector')),
         case(', needed right before the driver begins, and a read of it damaged four times', 'bird.late_gap=1 ',
              lines=(gap('7'), 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
@@ -688,9 +696,9 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
-            # The loader's read comes over that place too, and is ended before it gets there.
+            # The loader's read ends before that place.
             what, file, at, times = options.get('spoiled', (None,) * 4)
-            spoilt = what and f'{what}@{start[file] + at // 512}+1x{times}'
+            spoilt = what and f'{what}@{start[file] + at // 512}x{times}'
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))

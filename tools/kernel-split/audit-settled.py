@@ -43,7 +43,7 @@ def sites(data, address, kind):
 
 
 # Where a core in missing code begins (bird-late.c, sunxi-mmc.c), and what it only calls before a restart.
-URGENT = ("bird_late_miss", "bird_late_serve", "bird_late_has", "bird_late_take_card", "bird_late_part", "bird_late_restart", "bird_card_read", "bird_card_ready")
+URGENT = ("bird_late_miss", "bird_late_serve", "bird_late_has", "bird_late_part", "bird_late_read", "bird_late_restart", "bird_card_read", "bird_card_ready")
 REPORTS = re.compile(r"_*printk|v?panic|__warn\w*|warn_\w*|__stack_chk_fail|bird_probe_\w+")
 
 
