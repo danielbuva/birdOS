@@ -14,7 +14,7 @@ de58f00789516343  converter/convert.go:runUnsaved
 ac4bf68bf1969eca  converter/backup.go:verify
 26379dd196b28662  converter/flash.go:snapshot
 931b291f803eef1c  converter/flash.go:clearHeaders
-bd9f1f1193e3d5d4  converter/flash.go:writeImage
+40c86c26dc6bbaaf  converter/flash.go:writeImage
 b779b0108858cf7c  converter/carry.go:carryOn
 6b69dd623109435b  converter/carry.go:checkTransfer
 8f6cc747844d9cbd  converter/carry.go:restoreData

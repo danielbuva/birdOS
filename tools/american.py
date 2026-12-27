@@ -44,12 +44,13 @@ DATE = re.compile(r"\b([0-3]?\d) (January|February|March|April|May|June|July|Aug
                   r"\b( 20\d\d\b)?")
 ANY = re.compile("|".join(f"(?:{a})" for a, _ in WORDS), re.I)
 # Names that are spelled as their owners spell them.
-NAMES = ("Rumours - Fleetwood Mac", "harbourmaster", "Harbourmaster", "HarbourMaster", "LICENCE.")
+NAMES = ("Rumours - Fleetwood Mac", "harbourmaster", "Harbourmaster", "HarbourMaster", "LICENCE.",
+         "info/catalogue", '"Favourites"')  # folders and lists of other systems, which the installer reads
 
 PROGRAMS = ("apps/", "launcher/", "tools/system/", "converter/", "configurator/", "site/", "firmware/",
             "kernel/rocknix/provision/", "tools/flock/package.py", "tools/words.py", "tools/es-theme/", "bird-",
             "generate-launcher-menu.py")
-SKIP = re.compile(r"(^|/)tests?/|(^|/)test[-_][^/]*$|\.generated\.|^tools/american\.py$|source-review\.json$"
+SKIP = re.compile(r"(^|/)tests?/|(^|/)test[-_][^/]*$|_test\.go$|\.generated\.|^tools/american\.py$|source-review\.json$"
                   r"|^docs/loader-web/|^site/codes\.json$|(^|/)check[-_/][^/]*")
 
 

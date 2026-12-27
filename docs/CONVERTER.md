@@ -150,7 +150,7 @@ Use the folder question or `-folder NAME=SYSTEM` to identify an ambiguous folder
 | --- | --- | --- |
 | birdOS | `ROMS/GB/Game.gb`, `Saves/gambatte_p2/GB/Game.gb/Game.srm` | Pictures beside games or in `images`, favorites and collections in `Bird/state` |
 | PaperPlane | `Roms/gb/Game.gb`, `Saves/gb/Game.srm` | `boxart/Game.png` beside the game. No favorites or collections |
-| muOS | `ROMS/GB/Game.gb`, `MUOS/pickles/sram/gambatte/GB/Game.srm` and `.sum` | Catalogue box art and `MUOS/info/collection` entries |
+| muOS | `ROMS/GB/Game.gb`, `MUOS/pickles/sram/gambatte/GB/Game.srm` and `.sum` | Catalog box art and `MUOS/info/collection` entries |
 | Knulli | `roms/gb/Game.gb`, `saves/gb/Game.srm` | `images/Game-image.png`, EmulationStation game lists and collections |
 | ROCKNIX | `roms/gb/Game.gb`, `roms/gb/Game.srm` | `images/Game-image.png`, EmulationStation game lists and collections |
 | NextUI | `Roms/Game Boy (GB)/Game.gb`, `Saves/GB/Game.gb.sav` | PNG in `.media`, `Collections/Favorites.txt` and named collections |

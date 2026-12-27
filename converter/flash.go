@@ -201,19 +201,21 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 		return err
 	}
 	w := &writer{card: card, at: sector, all: base.size - sector + total(spans) + extra, progress: say("write"), buf: make([]byte, 0, piece)}
-	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
+	// First, because a retry after a cut can't read the old partitions any more.
+	if err = w.clearHeaders(spans); err != nil {
 		return err
 	}
-	if err = w.clearHeaders(spans); err != nil {
+	w.at = sector
+	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
 	if d := base.paper; d != nil {
 		if err = d.write(w); err != nil {
 			return err
 		}
-		if err = w.flush(); err != nil {
-			return err
-		}
+	}
+	if err = w.flush(); err != nil {
+		return err
 	}
 	if err = w.check(say("check")); err != nil {
 		return err
