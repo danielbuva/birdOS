@@ -1627,10 +1627,14 @@ def follow_renames(paths: Paths, files, gate: ContentGate, unlisted: dict) -> in
                             file_digest(source, status.st_size, gate)]
                 marks[address] = mark
                 continue
-            except FileNotFoundError:
+            except (FileNotFoundError, NotADirectoryError):
                 pass
             except OSError:
                 if mark:
+                    if files:
+                        # We cannot tell whether this listed file moved.
+                        # Keep the folder change pending for another scan.
+                        return None
                     marks[address] = mark
                 continue
             if mark is None:

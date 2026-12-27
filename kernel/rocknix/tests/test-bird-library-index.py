@@ -1150,7 +1150,7 @@ index["main"](["--no-normalize", str(card)])
 
     def test_unreadable_copy_cannot_make_a_rename_unique(self) -> None:
         old = b"/storage/roms/GBA/Before.gba\n"
-        for fault in ("stat", "read", "short"):
+        for fault in ("old address", "stat", "read", "short"):
             with self.subTest(fault=fault):
                 card = self.card / fault
                 folder = card / "ROMS/GBA"
@@ -1168,6 +1168,8 @@ index["main"](["--no-normalize", str(card)])
                 stat, digest = pathlib.Path.stat, INDEX.file_digest
 
                 def measure(path, *args, **kwargs):
+                    if path == folder / "Before.gba" and fault == "old address":
+                        raise OSError(errno.EIO, "old address")
                     if path == b and fault == "stat":
                         raise OSError(errno.EIO, "stat")
                     return stat(path, *args, **kwargs)
