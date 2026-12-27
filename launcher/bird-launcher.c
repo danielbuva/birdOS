@@ -3805,9 +3805,16 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
             state.selection < HOME_TILE_FIRST + HOME_MAX) {
             /* A system's or game's tile on Home; the first one if it went. */
         } else if (state.selection >= MENU_NODE_COUNT && state.active_index &&
-            state.app_rows_tag != app_rows_tag)
-            state.selection = MENU_NODE_COUNT + MENU_APPS;
-        else if (state.selection >= menu_node_count ||
+            state.app_rows_tag != app_rows_tag) {
+            u32 own = 0U;
+#ifdef LOOK_NAME
+            /* On the list of layouts this program knows which row was chosen:
+             * its own. */
+            if (state.active_index == MENU_NODE_MANAGE_APPEARANCE_THEMES)
+                own = find_menu_node("app:" LOOK_NAME, sizeof("app:" LOOK_NAME) - 1U);
+#endif
+            state.selection = own ? own : MENU_NODE_COUNT + MENU_APPS;
+        } else if (state.selection >= menu_node_count ||
                  menu_parent(state.selection) != state.active_index)
             goto invalid;
         (void)go_to_menu_page(state.active_index, state.selection);

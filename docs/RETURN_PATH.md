@@ -459,8 +459,10 @@ If the compositor doesn't answer within 100 ms, or anything else says no, the me
 request it gives up the display's ownership on that copy (`DRM_IOCTL_DROP_MASTER`), which holds for RetroArch too: the kernel refuses its pictures from then on, and
 it goes on saving. One `FBIOPAN_DISPLAY` on `/dev/fb0` then makes the kernel show its own picture, the menu's, with the menu's refresh rate and without a
 frame, a zoom or a message over it, all in one step. That waits two refreshes at most, beside the start of the menu. If the kernel says no, RetroArch
-gets the display back and the menu waits. A refused picture goes back to RetroArch's own surface ([bird-leave.patch](../tools/system/bird-leave.patch)): four lost ones would leave it none to
-draw on. Songs and our small player keep the ordinary way.
+gets the display back and the menu waits. A refused picture goes back to RetroArch's own surface ([bird-leave.patch](../tools/system/bird-leave.patch)): without that the
+fourth lost one ends RetroArch in the middle of its save. The handheld showed it with build 23, whose RetroArch doesn't have this yet: a game left in the moment
+in which a state of 16 MB or more was saved draws often enough for it, and lost its position 9 of 9 times (Nintendo 64, Dreamcast). So the menu may come first
+for RetroArch only with the RetroArch of 24. Songs and our small player keep the ordinary way.
 
 **One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
 index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
