@@ -337,6 +337,13 @@ def late_code(linked, late, work):
     )
 
 
+def out_of_time(trace):
+    """bird-boot gives the card 8 s in all (BUDGET in card.c) and restarts half a second later. The emulated
+    card is ten times slower than a real one, and time goes on while a busy computer runs something else."""
+    first, bite = (float(re.search(f'^([0-9.]+) {what}', trace, re.M)[1]) for what in ('', 'watchdog'))
+    return 8000 < bite - first < 15000      # a program that hangs meets the 16 s watchdog
+
+
 def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
@@ -566,8 +573,12 @@ def main():
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                              options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
+            for turn in range(3):
+                text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
+                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
+                if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
+                    break
+                print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
             bad = []
