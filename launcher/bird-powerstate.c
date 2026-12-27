@@ -423,27 +423,32 @@ static int say_to(const char *name, const char *words) {
 /* To whoever has the screen, as for the volume bar (bird-fixed-controls):
  * RetroArch, the kiosk that shows DS, PSP and ports, or else the menu. The
  * menu's toast waits in its file if the menu isn't on the screen
- * (bird-notice.h; "warning" is not pushed out by a notice). */
-static void say_low(void) {
+ * (bird-notice.h; "warning" is not pushed out by a notice). Another warning
+ * that waits there is about saves and stays: 0, to be said at a later look. */
+static int say_low(void) {
+    static const char notice[] = "warning 5000 battery-low";
     char target[12];
     long n = read_text(OSD_TARGET, target, sizeof(target));
     if (n > 0 && string_equal_bounded(target, (u64)n, "retroarch")) {
         say_in_retroarch();
-        return;
+        return 1;
     }
     if (n > 0 && string_equal_bounded(target, (u64)n, "kiosk") &&
         say_to("bird-kiosk-osd", "WARN BATTERY LOW. PLUG IN.\n"))
-        return;
+        return 1;
+    char waits[64];
+    long w = read_text(NOTICE_PATH, waits, sizeof(waits));
+    if (w > 0 && waits[0] == 'w' && !string_equal_bounded(waits, (u64)w, notice)) return 0;
     replace_file(NOTICE_NEW, NOTICE_PATH, "warning 5000 battery-low\n");
     say_to("bird-menu-level", "Notice");
+    return 1;
 }
 
 /* Not while asleep: it is said at the first look after the wake. */
 static void tell_low(void) {
     if (!discharging) low_said = 0;
     if (discharging != 1 || !low_state || low_said || path_exists(STANDBY_STATE)) return;
-    low_said = 1;
-    say_low();
+    low_said = say_low();
 }
 
 static char *put_number(char *end, unsigned value) {

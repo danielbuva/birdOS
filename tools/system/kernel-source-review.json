@@ -90,6 +90,7 @@
       "tools/system/module-place.patch",
       "tools/system/bluetooth-index-list.patch",
       "tools/system/rtw88-sdio-tx-padding.patch",
+      "tools/system/dma-pool-flag.patch",
       "tools/system/axp717-reason.patch",
       "tools/system/axp717-power-key.patch",
       "tools/system/small-tables.patch",
