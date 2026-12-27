@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Measure linked entries, branch directions and MIPS register traffic in JIT code."""
+import argparse
+import csv
+from pathlib import Path
+
+from report import INTERVALS, collect, totals
+from run import CONFIG, FRAMES, LOADS, invoke, read_times, require, sha
+
+
+PATHS = "picture insns b checked near middle far br16 t25 t25_jump t25_next c16 c16_jump c16_next".split()
+WORDS = [f"{direction}{i}" for direction in ("load", "store") for i in range(32)]
+
+
+def read(path):
+    with path.open() as f:
+        reader = csv.DictReader(f)
+        require(reader.fieldnames == PATHS + WORDS, "wrong flow columns")
+        rows = []
+        for row in reader:
+            require(None not in row and None not in row.values(), "wrong flow field count")
+            r = {k: int(v) for k, v in row.items()}
+            require(min(r.values()) >= 0 and r["insns"] > 0, "invalid flow count")
+            require(r["near"] + r["middle"] + r["far"] == r["checked"] <= min(r["b"], r["t25"]),
+                    "invalid link reach counts")
+            for key in ("t25", "c16"):
+                require(r[key + "_jump"] + r[key + "_next"] <= r[key], "inconsistent branch outcomes")
+            branches = r["b"] + r["t25"] + r["c16"] + r["br16"]
+            require(sum(r[k] for k in WORDS) <= 2 * (r["insns"] - branches), "impossible register traffic")
+            rows.append(r)
+    require([r["picture"] for r in rows] == list(FRAMES), "missing or duplicate picture")
+    return rows
+
+
+def summary(rows, interval):
+    return {k: sum(r[k] for r in rows if r["picture"] in interval) for k in PATHS[1:] + WORDS}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ("binary", "loads", "plugin", "control", "out"):
+        parser.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
+    parser.add_argument("--qemu", default="qemu-aarch64")
+    parser.add_argument("--only", nargs="+", choices=LOADS, default=LOADS)
+    args = parser.parse_args()
+    require(len(set(args.only)) == len(args.only), "duplicate load")
+    controls = collect([args.control], args.only)
+    args.out.mkdir(parents=True)
+    binary = sha(args.binary)
+    lines = []
+    for name, builds in controls.items():
+        data, reference = builds[args.control.name]
+        elf = args.loads / (name + ".elf")
+        args.graphics = data["inputs"]["graphics"]
+        require(data["binary"] == binary and data["inputs"] ==
+                dict(config=sha(CONFIG), graphics=args.graphics, elf=sha(elf)), "different binary, load or settings")
+        path = args.out / (name + ".csv")
+        read_times(invoke(args, name, "flow", [elf], plugin=path, BIRD_MEASURE="1"))
+        rows = read(path)
+        base = totals(reference, "insns", part="block")
+        for interval in INTERVALS:
+            t = summary(rows, interval)
+            delta = t["insns"] - sum(base[i - 1] for i in interval)
+            hot = sorted(range(32), key=lambda i: t[f"load{i}"] + t[f"store{i}"], reverse=True)[:3]
+            regs = ", ".join(f'r{i} {t[f"load{i}"]:,}/{t[f"store{i}"]:,}' for i in hot)
+            label = "1" if interval[0] == 1 else "2–16"
+            lines.append(f'| {name} | {label} | {t["insns"]:,} | {delta:+,} | '
+                         f'{t["near"]:,} / {t["middle"]:,} / {t["far"]:,} | '
+                         f'{t["t25_jump"]:,} / {t["t25_next"]:,} | '
+                         f'{t["c16_jump"]:,} / {t["c16_next"]:,} | {t["br16"]:,} | {regs} |')
+    print("| Load | Pictures | Blocks | Repeat difference | Linked B by reach | W25 jump / next | "
+          "W16 jump / next | BR X16 | Top three GPR words read/written |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---|")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

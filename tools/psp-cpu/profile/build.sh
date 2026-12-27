@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies window footprint scopes traffic; do
+for name in count scan copies window footprint scopes traffic flow; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -52,6 +52,7 @@ if sorted(observed) != expected:
 print("32 in-frame copies matched")
 PY
 BIRD_TRAFFIC=1 "$qemu" -cpu cortex-a53 -plugin "$PWD/traffic.so,out=$dir/traffic.csv" ./smoke a b c d e
+"$qemu" -cpu cortex-a53 -plugin "$PWD/flow.so,out=$dir/flow.csv" ./smoke a b c d e f
 entry=$(aarch64-linux-gnu-nm smoke | awk '$3 == "_start" {print $1}')
 swap=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testSwap" {print $1}')
 for mode in count time; do
@@ -98,6 +99,7 @@ echo "16 nested function counts and sizes matched"
 cd "$dir"
 PYTHONPATH="$here/.." python3 -B - "$dir/blocks.csv" <<'PY'
 from footprint import counts
+from flow import read as read_flow
 from traffic import read
 from pathlib import Path
 import sys
@@ -120,4 +122,12 @@ for i in range(1, 17):
     if sorted(r["bytes"] - i for r in measured) != [64, 128, 256, 16383]:
         raise SystemExit("incorrect transfer sizes")
 print("64 in-frame libc transfers matched, including 16 indirect calls")
+for row in read_flow(Path(sys.argv[1]).with_name("flow.csv")):
+    expected = dict.fromkeys(row, 0)
+    expected.update(picture=row["picture"], insns=24, b=3, checked=2, near=2,
+                    t25=2, t25_jump=1, t25_next=1, c16=2, c16_jump=1, c16_next=1,
+                    load6=1, load16=1, load17=1, store8=1, store10=2, store11=2)
+    if row != expected:
+        raise SystemExit(f"unexpected linked paths or GPR traffic {row}")
+print("32 checked entries and 128 register words matched")
 PY

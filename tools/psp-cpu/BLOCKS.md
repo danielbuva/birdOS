@@ -359,3 +359,52 @@ after startup. The worst host CPU sample on 2–16 grew from 13.05 to
 15.05 ms. Recompilation on picture 9 took 321,727 → 313,363 block
 plus fixed instructions. Check instruction cache misses and the
 distribution of syscall sites before accepting the size cost.
+
+## Branch directions and register traffic
+
+A branch count by itself cannot distinguish a jump from continuing
+at the next instruction. [`flow.so`](profile/flow.c) compares the
+observed successor to each target on the emulation thread. It counts
+only translated blocks, using the fixed code region to recognize
+edges leaving a block. A jump to the immediately following instruction
+is ambiguous and gets neither outcome. Check the recorded outcome sums
+against `t25` and `c16` in the CSV. The reported jumps are **taken
+branches**, with no information on prediction or cycles.
+
+`checked` counts an unconditional B followed at its target by a
+downcount sign test. The plugin measures from that B to the normal
+entry. `near` fits TBZ (−32,768 through +32,764 bytes), `middle` fits
+B.cond but not TBZ (−1 MiB through +1 MiB minus 4), and `far`
+covers the rest. The W25 column counts TBZ/TBNZ of bit 31,
+including both entry checks and indirect exits. The W16 column counts
+CBZ/CBNZ of the scratch register used in the shadow lookup. The same
+encodings can serve other purposes. Check BR X16 separately.
+
+Use the control files for that same binary and the same load folder.
+The repeat difference compares the block count with the separate
+`count.so` pass.
+
+```sh
+python3 -B "$lab/flow.py" --binary build/PPSSPPHeadless --plugin flow.so \
+    --loads wide --control wide-reference --only calls --out wide-paths
+```
+
+| 1,024 targets | Pictures | Block instructions | B → checked by reach | W25 jump / next | W16 jump / next | BR X16 |
+|---|---|---:|---:|---:|---:|---:|
+| off | 1 | 241,574 | 2,954 / 1,956 / 0 | 9,047 / 0 | 3,098 / 1,039 | 3,098 |
+| link | 1 | 238,620 | 0 / 1,956 / 0 | 9,047 / 0 | 3,098 / 1,039 | 3,098 |
+| off | 2–16 | 3,638,748 | 44,699 / 29,355 / 0 | 136,105 / 4 | 62,051 / 1 | 62,051 |
+| link | 2–16 | 3,594,051 | 1 / 29,355 / 0 | 136,105 / 5 | 62,051 / 1 | 62,051 |
+
+After startup the near link removes 44,698 trips through the checked
+entry. That still leaves **29,355 outside TBZ reach**. The W16 branch
+went to its target on 62,051 of 62,052 tests.
+
+The reader also reports the three busiest guest integer register
+slots. It recognizes unsigned-offset W LDR/STR and signed-offset W
+LDP/STP through X27 into the first 32 words of `MIPSState`. A pair
+counts as two words here and one memory instruction in the normal
+report. Call helpers in fixed code are excluded. The smoke test
+takes both outcomes on every picture. The plugin recovered 32
+checked entries and 128 register words and ignored the out-of-window
+visits.

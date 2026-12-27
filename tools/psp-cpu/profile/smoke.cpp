@@ -50,7 +50,29 @@ asm(".text\n.p2align 6\n.space 56\n.global traceRange\n"
     "2: mov x0, x27\nmovz x1, #17\nmovk x1, #15, lsl #16\nadr x3, 2b\n"
     "mov x9, x30\nbl 3f\n3: br x9\n");
 
+// Two trips around the same entry. One takes each conditional jump and
+// loads two words. The other takes neither, loading and storing one word.
+extern "C" void flowRange(unsigned *regs, int downcount, int test);
+extern "C" void flowEnd();
+asm(".text\n.p2align 4\n.global flowRange\n.global flowEnd\n"
+    "flowRange:\nstp x25, x27, [sp, #-16]!\nmov x27, x0\nmov w25, w1\nmov w16, w2\n"
+    "b 1f\n1: tbz w25, #31, 2f\nldr w3, [x27, #24]\nb 3f\n"
+    "2: ldp w4, w5, [x27, #64]\n3: cbz w16, 4f\nstr w16, [x27, #32]\n"
+    "4: stp w16, w16, [x27, #40]\nldp x25, x27, [sp], #16\nret\nflowEnd:\n");
+
 int main(int argc, char **) {
+    if (argc == 7) {
+        unsigned regs[32]{};
+        birdMark(1, (long)flowRange - 4, (long)flowRange, (long)flowEnd);
+        for (int i = 1; i <= 16; ++i) {
+            birdMark(2, i);
+            flowRange(regs, 0, 0);
+            flowRange(regs, -1, 1);
+            birdMark(2, 0);
+            flowRange(regs, 0, 1);
+        }
+        return 0;
+    }
     if (argc == 6) {
         // Include a call through a register. The old PLT trace misses it.
         static unsigned char a[32768], b[32768];

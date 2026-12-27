@@ -17,6 +17,7 @@ from audit import pixels, verify, verify_record
 from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
+from flow import PATHS, WORDS, read as read_flow, summary as flow_summary
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
@@ -34,6 +35,22 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_flow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "flow.csv"
+            raw = ",".join(PATHS + WORDS) + "\n" + "".join(
+                f"{i},12,4,3,1,2,0,1,3,1,2,2,1,1,2," + ",".join(["0"] * 63) + "\n" for i in FRAMES)
+            path.write_text(raw)
+            rows = read_flow(path)
+            self.assertEqual(flow_summary(rows, INTERVALS[1])["middle"], 30)
+            self.assertEqual(flow_summary(rows, INTERVALS[0])["load0"], 2)
+            for change in (raw.replace("12,4", "8,4"), raw.replace("3,1,2,0", "3,1,3,0"),
+                           raw.replace("3,1,2,2", "3,2,2,2"), raw.replace("12,4", "12,2"),
+                           raw.replace("2,1,1,2", "2,1,1,5"), raw + raw.splitlines()[1] + "\n"):
+                path.write_text(change)
+                with self.assertRaises(ValueError):
+                    read_flow(path)
+
     def test_scopes(self):
         header = "picture,part,parent,calls,bytes,instructions,memory,cpu_ns"
         records = [f"{i},{part},other,1,0,6,3,5" for i in FRAMES for part in ("vs", "fs", "run", "state")]
