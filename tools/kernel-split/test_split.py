@@ -113,6 +113,10 @@ class Split(unittest.TestCase):
         self.assertEqual(lines.count(mark), 1)
         names = [x for x in lines if x and x[0] != '#']
         self.assertEqual(len(names), len(set(names)))
+        unit = (HERE / 'handheld-ran.txt').read_text().splitlines()
+        marks = [unit.index(x) for x in re.findall(r"^(?:STORAGE|ITSELF) = '(.*?)'", (HERE / 'order.py').read_text(), re.M)]
+        self.assertEqual((len(marks), marks), (2, sorted(marks)))
+        self.assertEqual(len(unit), len(set(unit)))
         # What brings the late code in can't come with it.
         front = lines[:lines.index(mark)]
         patch = (HERE.parent / 'system/kernel-split.patch').read_text()

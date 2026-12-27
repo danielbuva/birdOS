@@ -4,7 +4,8 @@
 
     used.py LINKED LOG...           LINKED as for split.py, of exactly that kernel. One line for each function and start:
                                     microseconds, block, core, how it was called, name
-    used.py --names LINKED LOG...   only the names, in the order of their first use in any of the starts
+    used.py --names=80,300 LINKED LOG...    handheld-ran.txt: only the names, in the order of their first use in any of the
+                                    starts, and order.py's two lines behind those that were used by 80 ms and by 300 ms
 
 How: "irq" in an interrupt, "soft" in a soft one, "off" with interrupts off, "held" where it can't sleep, else "-".
 A block marked with a plus arrives behind the ones that the card's driver waits for: nobody can count on it early.
@@ -35,8 +36,8 @@ def uses(text):
 
 
 def main():
-    names = sys.argv[1] == '--names'
-    linked, *logs = map(Path, sys.argv[1 + names:])
+    names = re.fullmatch(r'--names=(\d+),(\d+)', sys.argv[1])
+    linked, *logs = map(Path, sys.argv[1 + bool(names):])
     from elftools.elf.elffile import ELFFile
     places, _ = split['functions'](linked)
     with open(linked / 'vmlinux', 'rb') as f:
@@ -56,7 +57,8 @@ def main():
             if not names:
                 print(us, f'{one - first}{"+" if one >= driver else ""}', core, ','.join(text for bit, text in HOW if how & bit) or '-', name)
     if names:
-        print(*sorted(seen, key=seen.get), sep='\n')
+        marks = [(int(ms) * 1000, mark) for ms, mark in zip(names.groups(), re.findall(r"^(?:STORAGE|ITSELF) = '(.*?)'", (HERE / 'order.py').read_text(), re.M))]
+        print(*(text for _, text in sorted([(us, name) for name, us in seen.items()] + marks, key=lambda one: one[0])), sep='\n')
 
 
 if __name__ == '__main__':
