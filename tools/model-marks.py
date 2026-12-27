@@ -66,7 +66,7 @@ MODELS = {
     "tools/converter-model": {
         "converter/convert.go": ("g", "recoveryMark inspect whose cutShort mark finish writeBird putBack runOn runUnsaved goBackOn saveNow"),
         "converter/backup.go": ("g", "makeBackup verify"),
-        "converter/flash.go": ("g", "snapshot writeImage"),
+        "converter/flash.go": ("g", "snapshot clearHeaders writeImage"),
         "converter/carry.go": ("g", "carryOn checkTransfer restoreData"),
         "converter/recovery.go": ("g", "recordBackup recorded suggestions otherRecords"),
     },

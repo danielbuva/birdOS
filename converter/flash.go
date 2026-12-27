@@ -59,14 +59,13 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	return b, nil
 }
 
-// Outside the image only clear headers that can be mistaken for a live
-// filesystem or partition table. Never touch the publisher's own GPT, even
-// on a larger card. An unstarted image can still need a card-size backup.
-func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
+// An alternate GPT normally ends at the end of the card. On an image
+// that has not yet expanded, the primary points to an earlier copy.
+func alternateTables(old io.ReaderAt, size int64) []Span {
 	var spans []Span
 	clear := func(off, n int64) {
-		start, end := max(base.size, off), min(size, off+n)
-		if start < end {
+		start := max(int64(sector), off)
+		if end := min(size, off+n); end > start {
 			spans = append(spans, Span{start, end - start})
 		}
 	}
@@ -82,6 +81,63 @@ func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
 				clear((int64(last)+1-n)*sector, n*sector)
 			}
 		}
+	}
+	return merge(spans)
+}
+
+// A backup restores its own tables and all its used bytes. Remove a
+// different system's alternate tables only in the gaps between those bytes.
+func (b *Backup) staleTables(card Card) []Span {
+	var spans []Span
+	for _, s := range alternateTables(card, card.Size()) {
+		at := s.Off
+		for _, r := range b.rows {
+			if r.off >= s.end() || at >= s.end() {
+				break
+			}
+			if r.off > at {
+				spans = append(spans, Span{at, r.off - at})
+			}
+			at = max(at, r.off+int64(r.length))
+		}
+		if at < s.end() {
+			spans = append(spans, Span{at, s.end() - at})
+		}
+	}
+	return spans
+}
+
+// Seek straight to each header. An ordinary writer seek may zero a small
+// intervening gap when laying out a new filesystem.
+func (w *writer) clearHeaders(spans []Span) error {
+	if err := w.flush(); err != nil {
+		return err
+	}
+	for _, s := range spans {
+		w.at = s.Off
+		if _, err := io.CopyN(w, zeros{}, s.Len); err != nil {
+			return err
+		}
+		if err := w.flush(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Outside the image only clear headers that can be mistaken for a live
+// filesystem or partition table. Never touch the publisher's own GPT, even
+// on a larger card. An unstarted image can still need a card-size backup.
+func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
+	var spans []Span
+	clear := func(off, n int64) {
+		start, end := max(base.size, off), min(size, off+n)
+		if start < end {
+			spans = append(spans, Span{start, end - start})
+		}
+	}
+	for _, s := range alternateTables(old, size) {
+		clear(s.Off, s.Len)
 	}
 	// Boot sectors and their copies (FAT32 and exFAT), ext superblocks
 	// and the Btrfs signature. Include starts omitted from short images.
@@ -148,17 +204,8 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
-	if err = w.flush(); err != nil {
+	if err = w.clearHeaders(spans); err != nil {
 		return err
-	}
-	for _, s := range spans {
-		w.at = s.Off
-		if _, err = io.CopyN(w, zeros{}, s.Len); err != nil {
-			return err
-		}
-		if err = w.flush(); err != nil {
-			return err
-		}
 	}
 	if d := base.paper; d != nil {
 		if err = d.write(w); err != nil {

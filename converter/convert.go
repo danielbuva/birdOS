@@ -528,6 +528,15 @@ func writeBird(card Card, base *baseImage, v *volume, id string, say func(string
 		return err
 	}
 	le.PutUint32(first[446+16+12:], uint32(v.bytes/sector))
+	// The new data volume fills the card. Keep its allocated clusters
+	// and remove only conflicting partition tables in the free part.
+	end := base.start + v.heap + v.used*newCluster
+	var stale []Span
+	for _, s := range alternateTables(card, card.Size()) {
+		if at := max(end, s.Off); at < s.end() {
+			stale = append(stale, Span{at, s.end() - at})
+		}
+	}
 	if err := say("write")(0, 1); err != nil { // the last moment to stop with nothing changed
 		return err
 	}
@@ -536,13 +545,9 @@ func writeBird(card Card, base *baseImage, v *volume, id string, say func(string
 	}
 	w := &writer{card: card, progress: say("write"), at: sector, buf: make([]byte, 0, piece)}
 	data := dataLayout{v, base.start, newCluster}
-	w.all = base.start + data.written() + mib
-	// A partition table's copy may sit at the very end. Take it away.
-	if tail := v.bytes + base.start - mib; tail > base.start+v.heap+v.used*newCluster {
-		w.at = tail
-		if _, err := w.Write(make([]byte, mib)); err != nil {
-			return err
-		}
+	w.all = base.start - sector + data.written() + total(stale)
+	if err := w.clearHeaders(stale); err != nil {
+		return err
 	}
 	if err := w.seek(sector); err != nil {
 		return err
@@ -570,6 +575,7 @@ func putBack(card Card, b *Backup, say func(string) Progress) error {
 	if len(b.rows) == 0 || b.rows[0].off != 0 {
 		return errors.New("the backup has no start")
 	}
+	stale := b.staleTables(card)
 	if err := say("write")(0, 1); err != nil {
 		return err
 	}
@@ -579,6 +585,10 @@ func putBack(card Card, b *Backup, say func(string) Progress) error {
 	w := &writer{card: card, progress: say("write"), buf: make([]byte, 0, piece)}
 	for _, r := range b.rows {
 		w.all += int64(r.length)
+	}
+	w.all += total(stale) - sector
+	if err := w.clearHeaders(stale); err != nil {
+		return err
 	}
 	var first []byte
 	err := each(len(b.rows), func(i int) (any, error) { return b.unpack(i) }, func(i int, x any) error {

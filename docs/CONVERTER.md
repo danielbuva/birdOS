@@ -67,7 +67,9 @@ An optional `-sha256` checks a local copy. The report records its SHA-256.
 
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Beyond the image it clears only stale headers, including the old backup GPT. It checks those writes
-and leaves the rest alone. This is not a secure erase.
+and leaves the rest alone. Going back also clears conflicting GPT copies in gaps outside
+the backed-up ranges, including an alternate left at the end of a shorter image.
+Free space may still contain old bytes.
 
 For PaperPlane, **Keep my games and saves** prepares FAT32 GAMES when there are files to
 bring. The third entry must be unused and the other partitions must end by sector 4751360.

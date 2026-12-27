@@ -382,3 +382,60 @@ func TestSkipUnusedSpace(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreOverGPT(t *testing.T) {
+	useTempRecords(t)
+	card := partitioned(t, sampleTree(t, exampleFiles("knulli")), "FAT32", "OLD")
+	name := filepath.Join(t.TempDir(), "old.birdbackup")
+	b, err := snapshot(card, name, quiet)
+	must(t, err)
+	defer b.Close()
+	// An image with a secondary table inside the free part of the old
+	// filesystem, plus another one left at the actual end.
+	const imageEnd = 44 * mib
+	const table = 33 * sector
+	gpt := fakeImage("baseos")
+	le.PutUint64(gpt[sector+32:], imageEnd/sector-1)
+	le.PutUint32(gpt[sector+80:], 128)
+	_, err = card.WriteAt(gpt[:2*sector], 0)
+	must(t, err)
+	for _, end := range []int64{imageEnd, card.Size()} {
+		spare := bytes.Repeat([]byte{0x68}, table+sector)
+		copy(spare[table:], "EFI PART")
+		_, err = card.WriteAt(spare, end-table-sector)
+		must(t, err)
+	}
+	// Interrupt one of the header clears. The primary must remain
+	// available for rediscovery until both obsolete copies are gone.
+	if err = goBackOn(&cutCard{Card: card, left: 1}, name, "", loseAny, quiet); !errors.Is(err, errCut) {
+		t.Fatal(err)
+	}
+	must(t, goBackOn(card, name, "", loseAny, quiet))
+	must(t, b.verify(card, quiet("compare")))
+	for _, end := range []int64{imageEnd, card.Size()} {
+		data, err := readAt(card, end-table-sector, table+sector)
+		must(t, err)
+		if !zero(data[sector:]) || !bytes.Equal(data[:sector], bytes.Repeat([]byte{0x68}, sector)) {
+			t.Fatal("wrong range cleared", end)
+		}
+	}
+}
+
+func TestBirdTail(t *testing.T) {
+	useTempRecords(t)
+	card := fatFixture(t, sampleTree(t, exampleFiles("stock")), 64*mib)
+	sentinel := bytes.Repeat([]byte{0x9b}, sector)
+	at := card.Size() - 34*sector
+	_, err := card.WriteAt(sentinel, at)
+	must(t, err)
+	_, err = card.WriteAt([]byte("EFI PART"), card.Size()-sector)
+	must(t, err)
+	j := Job{Card: card.Name(), Image: birdFixture(t), Backup: filepath.Join(t.TempDir(), "old.birdbackup")}
+	_, err = j.run(quiet)
+	must(t, err)
+	tail, err := readAt(card, at, 34*sector)
+	must(t, err)
+	if !bytes.Equal(tail[:sector], sentinel) || !zero(tail[sector:]) {
+		t.Fatal("cleared the wrong bytes")
+	}
+}
