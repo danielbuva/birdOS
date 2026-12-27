@@ -15,7 +15,10 @@
 #define PERSIST_UI_STATE 1
 #include "bird-launcher.c"
 
-static FILE *files[32];
+/* A synthetic directory descriptor outside the range of open files. */
+enum { STATE_DIR = 32 };
+static FILE *files[STATE_DIR];
+static int edit_fd, file_synced, renamed, dir_synced;
 static const char *catalog_file;
 static struct { u64 opens, reads, bytes, writes, written; } io;
 static u64 clock_ticks;
@@ -28,6 +31,7 @@ static long open_card(const char *path) {
     if (!strcmp(path, LIBRARY_CATALOG_PATH)) name = catalog_file;
     else if (!strcmp(path, FAVORITES_PATH)) name = "favorites.txt";
     else if (!strcmp(path, FAVORITES_TEMP)) name = "edited.tmp", mode = "wb";
+    else if (!strcmp(path, "/storage/bird-data/Bird/state/.")) return STATE_DIR;
     else if (!strcmp(path, RECENT_PATH)) name = "recent.txt";
     else if (!strcmp(path, COLLECTIONS_PATH "/Trip.txt")) name = "Trip.txt";
     else if (!strcmp(path, COLLECTIONS_PATH "/Finished.txt")) name = "Finished.txt";
@@ -36,9 +40,10 @@ static long open_card(const char *path) {
         assert(!strchr(name, '/') && name[0] != '.');
     }
     if (!name) return -ENOENT;
-    for (int i = 3; i < 32; i++)
+    for (int i = 3; i < STATE_DIR; i++)
         if (!files[i]) {
             files[i] = fopen(name, mode);
+            if (files[i] && mode[0] == 'w') edit_fd = i;
             return files[i] ? i : -ENOENT;
         }
     abort();
@@ -47,7 +52,7 @@ static long open_card(const char *path) {
 long bird_test_syscall6(long n, long fd, long a1, long a2, long a3, long a4, long a5) {
     (void)a4;
     (void)a5;
-    FILE *f = fd >= 3 && fd < 32 ? files[fd] : 0;
+    FILE *f = fd >= 3 && fd < STATE_DIR ? files[fd] : 0;
     if (n == 56) return open_card((const char *)a1);
     if (n == 113) {
         struct timespec *t = (void *)a1;
@@ -57,10 +62,23 @@ long bird_test_syscall6(long n, long fd, long a1, long a2, long a3, long a4, lon
     }
     if (n == 38) {  /* keep the fixture the same for the next process */
         assert(!strcmp((const char *)a1, FAVORITES_TEMP) && !strcmp((const char *)a3, FAVORITES_PATH));
+        assert(file_synced && !files[edit_fd]);
+        renamed = 1;
         return 0;
     }
-    if (n == 82 || n == 233) return 0;  /* fsync and discard are not timed on a card */
+    if (n == 233) return 0;  /* no page discard on the host */
+    if (fd == STATE_DIR) {
+        assert(renamed && (n == 82 || n == 57));
+        if (n == 82) dir_synced = 1;
+        else assert(dir_synced);
+        return 0;
+    }
     if (!f) return -ENOENT;
+    if (n == 82) {  /* Check sync order without timing host disk durability. */
+        assert(fd == edit_fd && io.writes && !renamed);
+        file_synced = 1;
+        return fflush(f);
+    }
     if (n == 57) {
         files[fd] = 0;
         return fclose(f);
@@ -78,6 +96,7 @@ long bird_test_syscall6(long n, long fd, long a1, long a2, long a3, long a4, lon
         return (long)got;
     }
     if (n == 64) {
+        assert(fd == edit_fd && !file_synced);
         size_t put = fwrite((const void *)a1, 1, (size_t)a2, f);
         assert(put == (size_t)a2);
         io.writes += put != 0;
@@ -203,9 +222,9 @@ static void lists(void) {
     assert(favorites_loaded && favorite_count == 9U && !favorites_unresolved);
     begin();
     set_favorite(10, 1);
-    assert(favorite_count == 10U && save_favorites() >= 0);
+    assert(favorite_count == 10U && save_favorites() == 0);
     report("save-star");
-    assert(io.writes && !io.reads);
+    assert(io.writes && !io.reads && dir_synced);
     begin();
     load_recent();
     report("recent");

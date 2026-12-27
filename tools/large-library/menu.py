@@ -105,6 +105,7 @@ def fixture(folder, size, old, new):
 def run(work, size, generators, samples, raw, result):
     folder = work / str(size)
     paths = fixture(folder, size, *generators)
+    starred = "".join(p + "\n" for p in paths[:9] + [paths[10]]).encode()
     exe = {version: work / f"menu-{version}" for version in ("before", "after")}
     # Each version must also work with the other one's files.
     for version, catalog in (("before", "new"), ("after", "old"), ("after", "legacy")):
@@ -114,7 +115,7 @@ def run(work, size, generators, samples, raw, result):
         for version in (("after", "before") if repeat % 2 else ("before", "after")):
             name = "old" if version == "before" else "new"
             output = subprocess.check_output([exe[version], str(size), name], cwd=folder, text=True)
-            assert (folder / "edited.tmp").read_text().splitlines() == paths[:9] + [paths[10]]
+            assert (folder / "edited.tmp").read_bytes() == starred
             for line in output.splitlines():
                 phase, *values = line.split()
                 values = tuple(map(int, values))
