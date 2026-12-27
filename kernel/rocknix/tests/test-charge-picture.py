@@ -94,6 +94,14 @@ with tempfile.TemporaryDirectory(prefix="bird-charge-picture-") as name:
     source = Path(name) / "picture.c"
     program = source.with_suffix("")
     source.write_text(SOURCE)
-    subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
+    san = ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
+    probe = Path(name) / "probe"
+    built = subprocess.run([CC, *san, "-x", "c", "-", "-o", probe],
+                           input=b"int main(void) { return 0; }\n",
+                           capture_output=True, timeout=60)
+    if built.returncode or subprocess.run([probe], capture_output=True, timeout=30).returncode:
+        print("NOTE: UBSan unavailable; running the ordinary picture checks")
+        san = []
+    subprocess.run([CC, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", *san,
                     f"-I{ROOT / 'tools/system'}", source, "-o", program], check=True, timeout=60)
     subprocess.run([program], check=True, timeout=30)

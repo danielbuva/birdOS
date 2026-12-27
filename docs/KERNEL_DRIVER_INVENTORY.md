@@ -21,7 +21,8 @@ vendor patch fuzz, then copying the 14 H700 vendor DTS files as the recipe
 specifies. No production C files were modified. The normal and revised
 panel DTBs were compiled with pinned Linux's DTC (`-@`), then the same
 four local overlays applied (`crashlog`, `vdd-dram`, `uart1-pull`,
-`cpu-cooling`). All four byte hashes match the recipe exactly:
+`cpu-cooling`; `cpu-volts` came later and changes the final hashes). All four byte
+hashes matched the recipe of that day exactly:
 
 | Tree | Base SHA-256 prefix | Final SHA-256 prefix |
 | --- | --- | --- |

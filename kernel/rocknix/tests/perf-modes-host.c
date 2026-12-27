@@ -73,7 +73,7 @@ static void fresh(void)
 int main(void)
 {
     /* The idle floor candidate per bin (IDLE_POWER.md). Saver's cap is 1008 on all. */
-    static const unsigned idle[6] = { 936000, 792000, 936000, 936000, 600000, 1008000 };
+    static const unsigned idle[6] = { 936000, 792000, 936000, 936000, 600000, 720000 };
     for (int bin = 0; bin < 6; bin++) {
         assert(perf_step(offers[bin], 0) == idle[bin]);
         assert(perf_step(offers[bin], PERF_FLOOR_KHZ) == 1008000);

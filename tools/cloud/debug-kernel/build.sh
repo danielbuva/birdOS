@@ -53,7 +53,7 @@ dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -s DTC_FLAGS=-@ "$dt"
 # With the overlays the release adds.
 overlays=()
-for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
+for overlay in crashlog vdd-dram uart1-pull cpu-cooling cpu-volts; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "$config/$overlay.dtbo" "$repo/tools/system/$overlay.dtso"
     overlays+=("$config/$overlay.dtbo")
 done
