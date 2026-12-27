@@ -4,19 +4,22 @@ The loader leaves the processor at 1416 MHz and Linux begins with "performance",
 core sees nothing to change and returns, so the loader's voltage stays until the first change of speed. That is
 bird-ready's "ondemand", and it leaves "performance" on when a game is already starting. dev_pm_opp_set_rate()
 sets the voltage at its first call also when the speed is right, and before the clock, so call it once for the
-present speed. It runs on another core: the menu doesn't wait for the power chip.
+present speed. A queue does it beside the start: the menu doesn't wait for the power chip. Only under "performance":
+the worker of "ondemand" doesn't take the policy's lock and could lower the voltage between our voltage and our clock.
 
 --- a/drivers/cpufreq/cpufreq-dt.c
 +++ b/drivers/cpufreq/cpufreq-dt.c
-@@ -21,6 +21,7 @@
+@@ -20,7 +20,9 @@
+ #include <linux/platform_device.h>
  #include <linux/regulator/consumer.h>
  #include <linux/slab.h>
++#include <linux/string.h>
  #include <linux/thermal.h>
 +#include <linux/workqueue.h>
  
  #include "cpufreq-dt.h"
  
-@@ -57,6 +58,27 @@
+@@ -57,6 +59,35 @@
  }
  
  /*
@@ -33,6 +36,14 @@ present speed. It runs on another core: the menu doesn't wait for the power chip
 +		return;
 +
 +	guard(cpufreq_policy_write)(policy);
++	/*
++	 * The lock keeps the governor, but not a governor's own worker, which could
++	 * lower the voltage in between. "performance" has none. Any other governor
++	 * brings the voltage with its first change of speed.
++	 */
++	if (!policy->governor || strcmp(policy->governor->name, "performance"))
++		return;
++
 +	priv = policy->driver_data;
 +	if (priv && policy->cur &&
 +	    dev_pm_opp_set_rate(priv->cpu_dev, policy->cur * 1000UL))
@@ -44,7 +55,7 @@ present speed. It runs on another core: the menu doesn't wait for the power chip
   * An earlier version of opp-v1 bindings used to name the regulator
   * "cpu0-supply", we still need to handle that for backwards compatibility.
   */
-@@ -308,6 +330,7 @@
+@@ -308,6 +339,7 @@
  		goto err;
  	}
  
@@ -52,7 +63,7 @@ present speed. It runs on another core: the menu doesn't wait for the power chip
  	return 0;
  err:
  	dt_cpufreq_release();
-@@ -316,6 +339,7 @@
+@@ -316,6 +348,7 @@
  
  static void dt_cpufreq_remove(struct platform_device *pdev)
  {
