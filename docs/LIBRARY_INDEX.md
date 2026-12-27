@@ -2,6 +2,9 @@
 
 How the menu finds the games, music, videos and books on any card without slowing down the start.
 
+The [large library tests](../tools/large-library/README.md) check the index,
+menu and scraper on a computer with 100 to 30,000 generated games.
+
 Why it changed: the launcher's catalog used to be generated from one card on
 a Mac and compiled into the launcher, so the menu only ever showed that card's
 files. That kept boot fast (no scan, browse before storage mounts), but a
@@ -87,6 +90,10 @@ one read supplies all eight samples. The first scan with an older cache
 checks even a pair that failed to read and left no record.
 A track path that goes up a folder with `..` is checked again each time.
 Shortening the path could hide a missing folder.
+
+Replacing a file while keeping its size and modification time can leave
+the old comparison in the cache. Use `--force` to take new samples.
+For large files the samples cover only part of the file.
 
 If two folders on the second card have the same game, the first folder
 checked supplies the menu entry. The indexer compares their order as
