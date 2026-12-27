@@ -9,6 +9,7 @@
   --append TEXT   add kernel arguments, after the ones in the selector
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
+  --linux-dog     Linux finds and takes the watchdog as in an ordinary start, and nobody feeds it from here
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
@@ -23,6 +24,9 @@ With --way-back and --start a bird-boot in two parts starts the card's own build
 behind it and the words of --append, and Linux takes the watchdog itself. --ends says who has
 to come up: START, U-Boot because START is bad, the START of --spare, or the card's own loader
 after START hung for 16 s.
+
+With --linux-dog the trial is like an ordinary start in this too: a panic restarts by Linux's own
+way and a program in the trial can hold the watchdog. A hang without such a program needs R.
 
 With --hang, `--append "rdinit=/none panic=0"` stops the trial before anything
 is mounted, so the watchdog's hard restart cannot damage a mounted partition.
@@ -388,6 +392,7 @@ def main():
                         help="with --way-back and --start: who has to start the card's own build. START, U-Boot because START is bad, "
                              "START of --spare, or the card's own loader after the watchdog")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
+    parser.add_argument("--linux-dog", action="store_true", help="leave the watchdog to Linux, as in an ordinary start")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     parser.add_argument("--installed", action="store_true", help="an exact bird-boot starts the card's own build")
     parser.add_argument("--times", type=int, default=1, help="how often, with --installed or --start and --way-back")
@@ -407,12 +412,14 @@ def main():
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
         raise SystemExit("--ends goes with --way-back and --start, and spare with --spare")
+    if args.linux_dog and (own or args.hang):
+        raise SystemExit("--linux-dog is for a plain trial")
     if args.way_back and payload.count(UBOOT) != 1:
         raise SystemExit("this payload has no way back: make it with a U-Boot")
     release, disk, uboot_at = image(args.boot, args.kernel, args.append, args.initrd,
                                     args.way_back.read_bytes() if args.way_back else None,
                                     args.start.read_bytes() if args.start else None,
-                                    args.spare.read_bytes() if args.spare else None, own,
+                                    args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
                                     args.late.read_bytes() if args.late else None)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
@@ -476,14 +483,15 @@ def main():
             raise SystemExit("restarted into another build")
         print(f"not fed: back in {selected} {took:.0f} s after the start")
     else:
-        ssh(FEEDER)
+        feed = (lambda: None) if args.linux_dog else lambda: ssh(FEEDER)
+        feed()
         good, end = False, time.time() + args.minutes * 60
         while time.time() < end:
             if boot_id() != trial:
                 raise SystemExit("the trial restarted")
-            ssh(FEEDER)
+            feed()
             time.sleep(10)
-        with fed():
+        with contextlib.nullcontext() if args.linux_dog else fed():
             keep("trial.txt", "dmesg; cat /run/bird/log/init; ps; cd /proc/device-tree/chosen; "
                  "for f in bird,*; do echo $f $(od -An -v -tx1 $f | tr -d ' \\n'); done")
             if args.sample:
@@ -493,12 +501,16 @@ def main():
             good = "application-contract-ready" in ready and len(ready.split()) >= 2
             if good and args.check:
                 good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
+                # A check that ends in a restart: the working build is up, and must not be restarted once more.
+                if not good and wait("", 120) != trial:
+                    raise SystemExit("the trial restarted")
         # The normal way out, so the data partition is unmounted.
         # The link can close before ssh reports; wait() below proves the restart.
         # The firmware's reset shortens the watchdog without reloading it, so with
         # the timer still running it can miss and hang there: stop it first.
         # Seen once on A, 2026-12-23. This order has not run on a unit.
-        ssh("devmem 0x030090b8 32 0 && systemctl --no-block start reboot.target", check=False)
+        # With --linux-dog Linux's driver has it, and the restart is an ordinary one.
+        ssh(("" if args.linux_dog else "devmem 0x030090b8 32 0 && ") + "systemctl --no-block start reboot.target", check=False)
         wait(trial, 90)
         if trialled() or running() != selected:
             raise SystemExit("restarted into another build")
