@@ -48,6 +48,7 @@ SOURCE = r'''
 #define FIRST_HOMES "./homes"
 #define FIRST_STATE "./state"
 #define FIRST_PSP "./psp"
+#define FIRST_BOOT_ID "./boot-id"
 #define GOVERNOR BIRD_RUN "/governor"
 ''' + helpers + r'''
 #define SECOND_MARK "/.sd2/"
@@ -132,6 +133,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         if claim is not None:
             (run / "first-game").write_text(claim)
         (run / "governor").write_text("ondemand\n")
+        (run / "boot-id").write_text("0badcafe-1111-2222-3333-444455556666\n")
         if action is not None:
             (run / "bird-launch-action").write_text(action)
         (run / "bird-launch-request").write_text(f"{kind}\n-\nGame\n{game}\n")
@@ -186,6 +188,16 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         assert not ran and record == (more["claim"].split() if "claim" in more else None), (name, ran, record)
         return took
 
+    # An app that keeps playtime gets the shell's two lines; without one, none.
+    def journal():
+        taken("journal", status=3, apps="use\tplaytime\tplay-log\n")
+        lines = (tmp / "journal/state/play-log").read_text().split("\n")
+        assert [line.split(" ")[0] for line in lines] == ["", "g", "", "e", ""], lines
+        assert re.fullmatch(r"g 0badcafe \d+\.\d\d \d+ /storage/roms/GB/a\.gb", lines[1]), lines
+        assert re.fullmatch(r"e 0badcafe \d+\.\d\d \d+ 3", lines[3]), lines
+        assert (tmp / "journal/playing").read_text() == ""
+        assert not (tmp / "waits/state/play-log").exists()
+
     jobs = [
         # Chosen while we wait, chosen before we were there, and a menu that is long gone.
         lambda: taken("waits"), lambda: taken("status", status=75), lambda: taken("gone", pid="4194303\n"),
@@ -194,12 +206,12 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
         lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
         *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
-            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty", "card-refuses")),
+            "state/player", "state/play-limit", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty", "card-refuses")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
         # A start straight into a game never drew a menu.
         lambda: taken("black", frame=None, black=""),
-        lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
+        lambda: left("theme", frame="carousel\n"), lambda: journal(),
         lambda: left("sync", apps="bird-apps 1\non\tnone\tafter-game\tauto\tx\non\tsync\tafter-game\tauto\tx\n",
                              there="homes/sync/auto"),
         # Its app isn't set up, or the line is from before flags.
