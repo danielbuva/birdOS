@@ -111,10 +111,11 @@ with tempfile.TemporaryDirectory() as tmp:
     core_archive("nestopia", "nestopia-lr", ".",
                  {f"source/core/{name}": before.replace("\n", "\r\n") for name in (
                      "NstApu.cpp", "NstVideoFilterNone.cpp", "NstCartridge.cpp", "NstCartridgeInes.cpp",
-                     "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp",
+                     "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp", "NstPpu.cpp", "NstPpu.hpp",
                      "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp")}, revision)
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
+    (recipe / "nestopia-sprites.patch").write_text(diff("source/core/NstPpu.cpp", before, after_options))
     (recipe / "nestopia-pixels.patch").write_text(diff("source/core/NstVideoFilterNone.cpp", before, after_options))
     (recipe / "nestopia-start.patch").write_text("".join(
         diff(f"source/core/{name}", before, after_options) for name in ("NstCrc32.cpp", "api/NstApiCartridge.hpp")))

@@ -89,8 +89,14 @@ def build_pad(cache, out, method):
 
 
 def build_samesuite(source, tool, out):
-    if platform.machine()!='x86_64' or sys.platform!='linux':
-        raise RuntimeError('pinned RGBDS binary is Linux x86_64 only')
+    runner=[]
+    if sys.platform!='linux':
+        raise RuntimeError('pinned RGBDS requires Linux')
+    if platform.machine()!='x86_64':
+        qemu=shutil.which('qemu-x86_64')
+        if not qemu:
+            raise RuntimeError('install qemu-x86_64 to run the pinned RGBDS tools')
+        runner=[qemu]
     with tempfile.TemporaryDirectory(prefix='samesuite-',dir=out) as temp:
         d=Path(temp); bindir=d/'bin';bindir.mkdir();src=d/'source';src.mkdir()
         with tarfile.open(tool) as t:
@@ -105,7 +111,7 @@ def build_samesuite(source, tool, out):
             for args in ((bindir/'rgbasm','-I','include/','-o',obj,'ppu/blocking_bgpi_increase.asm'),
                          (bindir/'rgblink','-o',rom,'-n',sym,obj),
                          (bindir/'rgbfix','-jv',rom)):
-                subprocess.run(list(map(str,args)),cwd=src,check=True,timeout=120)
+                subprocess.run([*runner,*map(str,args)],cwd=src,check=True,timeout=120)
             if digest(rom)!='ca7fec76227298fa5a0322343239d9dd8403037831423713adfffdb67b6c386c' or digest(sym)!='7eefccd3818316757ad5d4cf4845171c8e360ab9ac18e23d665ac73d55596f8f':
                 raise ValueError('assembled SameSuite ROM/symbols mismatch')
         shutil.copyfile(rom,out/'blocking_bgpi_increase.gb')

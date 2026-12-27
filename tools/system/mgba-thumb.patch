@@ -1,0 +1,88 @@
+Keep the Thumb instruction handlers and prefetch in one loop between events.
+The decode table, bodies and bus calls stay in the same order.
+--- a/include/mgba/internal/arm/isa-thumb.h
++++ b/include/mgba/internal/arm/isa-thumb.h
+@@ -13,6 +13,5 @@
+ struct ARMCore;
+-
+-typedef void (*ThumbInstruction)(struct ARMCore*, unsigned opcode);
+-extern const ThumbInstruction _thumbTable[0x400];
+-
++
++void ARMThumbLoop(struct ARMCore* cpu, bool single);
++
+ CXX_GUARD_END
+--- a/src/arm/arm.c
++++ b/src/arm/arm.c
+@@ -218,12 +218,3 @@
+ }
+-
+-static inline void ThumbStep(struct ARMCore* cpu) {
+-	uint32_t opcode = cpu->prefetch[0];
+-	cpu->prefetch[0] = cpu->prefetch[1];
+-	cpu->gprs[ARM_PC] += WORD_SIZE_THUMB;
+-	LOAD_16(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
+-	ThumbInstruction instruction = _thumbTable[opcode >> 6];
+-	instruction(cpu, opcode);
+-}
+-
++
+ void ARMRun(struct ARMCore* cpu) {
+@@ -233,3 +224,3 @@
+ 	if (cpu->executionMode == MODE_THUMB) {
+-		ThumbStep(cpu);
++		ARMThumbLoop(cpu, true);
+ 	} else {
+@@ -244,5 +235,5 @@
+ 	if (cpu->executionMode == MODE_THUMB) {
+-		while (cpu->cycles < cpu->nextEvent) {
+-			ThumbStep(cpu);
+-		}
++		if (cpu->cycles < cpu->nextEvent) {
++			ARMThumbLoop(cpu, false);
++		}
+ 	} else {
+--- a/src/arm/isa-thumb.c
++++ b/src/arm/isa-thumb.c
+@@ -57,9 +57,26 @@
+ 
+-#define DEFINE_INSTRUCTION_THUMB(NAME, BODY) \
+-	static void _ThumbInstruction ## NAME (struct ARMCore* cpu, unsigned opcode) {  \
+-		int currentCycles = THUMB_PREFETCH_CYCLES; \
+-		BODY; \
+-		cpu->cycles += currentCycles; \
+-	}
+-
++// A handler used to take a separate call and return, often with its own
++// stack check. Use labels from the same table and check the next event
++// after each instruction, including a jump that switches CPU modes.
++#undef DECLARE_INSTRUCTION_THUMB
++#define DECLARE_INSTRUCTION_THUMB(EMITTER, NAME) &&EMITTER ## NAME
++void ARMThumbLoop(struct ARMCore* cpu, bool single) {
++	static const void* const targets[0x400] = {
++		DECLARE_THUMB_EMITTER_BLOCK(op)
++	};
++	do {
++		uint32_t opcode = cpu->prefetch[0];
++		cpu->prefetch[0] = cpu->prefetch[1];
++		cpu->gprs[ARM_PC] += WORD_SIZE_THUMB;
++		LOAD_16(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
++		goto *targets[opcode >> 6];
++
++#define DEFINE_INSTRUCTION_THUMB(NAME, BODY) \
++	op ## NAME: { \
++		int currentCycles = THUMB_PREFETCH_CYCLES; \
++		BODY; \
++		cpu->cycles += currentCycles; \
++		continue; \
++	}
++
+ #define DEFINE_IMMEDIATE_5_INSTRUCTION_THUMB(NAME, BODY) \
+@@ -413,5 +430,4 @@
+ DEFINE_INSTRUCTION_THUMB(SWI, cpu->irqh.swi16(cpu, opcode & 0xFF))
+ 
+-const ThumbInstruction _thumbTable[0x400] = {
+-	DECLARE_THUMB_EMITTER_BLOCK(_ThumbInstruction)
+-};
++	} while (!single && cpu->cycles < cpu->nextEvent);
++}

@@ -1,0 +1,75 @@
+Apply fixed half addition and subtraction to eight SNES pixels together.
+
+--- a/tileimpl.h
++++ b/tileimpl.h
+@@ -254,5 +254,13 @@
+ 		typedef int16	swords __attribute__((vector_size(16)));
+ 
++		enum Operation { Plain, AddHalf, SubHalf };
++
+ 		static alwaysinline void Draw(const uint8 *bp, bool flip, uint32 Offset, uint32)
++		{
++			Paint<Plain>(bp, flip, Offset);
++		}
++
++		template<Operation op>
++		static alwaysinline void Paint(const uint8 *bp, bool flip, uint32 Offset)
+ 		{
+ 			const uint16	*colors = GFX.ScreenColors;
+@@ -281,3 +289,25 @@
+ 			__builtin_memcpy(&old_screen, screen, 16);
++			// Bit zero of each term is clear. Halve each before adding
++			// so the sum fits in 16 bits.
++			if (op == AddHalf)
++			{
++				const uint16 even = (uint16) RGB_REMOVE_LOW_BITS_MASK;
++				const uint16 half = (GFX.FixedColour & even) >> 1;
++				const uint16 low = GFX.FixedColour & RGB_LOW_BITS_MASK;
++				color = (((color & even) >> 1) + half +
++					(color & low)) | ALPHA_BITS_MASK;
++			}
++			else if (op == SubHalf)
++			{
++				// GFX.ZERO keeps a component's low bits only if the
++				// subtraction left its high bit set. Form all three
++				// masks at once, accounting for the extra green bit.
++				const uint16 half = (GFX.FixedColour & RGB_REMOVE_LOW_BITS_MASK) >> 1;
++				words diff = ((color >> 1) | RGB_HI_BITS_MASK) - half;
++				words high = diff & RGB_HI_BITS_MASK;
++				words low = ((high >> 4) & (RED_LOW_BIT_MASK | BLUE_LOW_BIT_MASK)) |
++					((high & GREEN_HI_BIT_MASK) / GREEN_HI_BIT);
++				color = diff & (high - low);
++			}
+ 			const swords	wide = __builtin_convertvector(draw, swords);
+ 			color = (color & (words) wide) | (old_screen & ~(words) wide);
+@@ -286,6 +316,30 @@
+ 			__builtin_memcpy(depth, &old_depth, 8);
+ 		}
+ 	};
++
++	template<class MATH, TileRow< Normal1x1<Blend_None> >::Operation op>
++	struct HalfRow
++	{
++		static alwaysinline void Draw(const uint8 *bp, bool flip, uint32 Offset, uint32 OffsetInLine)
++		{
++			if (!GFX.ClipColors)
++				TileRow< Normal1x1<Blend_None> >::Paint<op>(bp, flip, Offset);
++			else
++			{
++				// Clipped colors use the full addition or subtraction.
++				for (int x = 0; x < 8; ++x)
++				{
++					uint8 c = bp[flip ? 7 - x : x];
++					Normal1x1<MATH>::Draw(x, c, Offset, OffsetInLine, c, Z1, Z2);
++				}
++			}
++		}
++	};
++
++	template<> struct TileRow< Normal1x1<Blend_AddF1_2> > :
++		HalfRow<Blend_AddF1_2, TileRow< Normal1x1<Blend_None> >::AddHalf> {};
++	template<> struct TileRow< Normal1x1<Blend_SubF1_2> > :
++		HalfRow<Blend_SubF1_2, TileRow< Normal1x1<Blend_None> >::SubHalf> {};
+ 
+ 	template<class PIXEL>
+ 	struct DrawTile16
