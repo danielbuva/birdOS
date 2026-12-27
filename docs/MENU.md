@@ -198,6 +198,25 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
   screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
 
+## Messages over a game
+
+What RetroArch has to say over a game (a saved state, a slot, fast forward, a controller, an achievement, a core's
+own words) and what we say through it (battery low, a time limit, an alarm, a kept clip) is drawn as ours, not as
+RetroArch's small widget. Written, run on a computer in the real RetroArch with both of its GL drivers,
+**on no unit** ([bird-osd.h](../tools/system/bird-osd.h), `bird-message.patch`).
+
+- **Look:** the [level bar](#the-level-bar)'s box and colors with the in-game menu's letters, three screen pixels to
+  one. It slides up from the bottom edge in 0.15 s, stands 20 pixels above it and slides away. Up to three lines of 34
+  letters; a longer one ends in three dots.
+- **One at a time.** RetroArch's own message queue decides which, and for how long: the most important first, the
+  others wait. A message meant for a second or more stays at least two.
+- **The words are RetroArch's**, in its language. Accented Latin letters are drawn without the accent. A message with
+  another alphabet keeps RetroArch's own font.
+- **As before:** the fast-forward and pause signs, achievement trackers and RetroArch's menu. The achievement popup
+  became a message.
+- **Cost:** without a message one comparison a picture. A new text is painted in memory once; then each picture copies
+  the box into the screen's buffer in four pieces, with no shader and no blending. Not timed on a unit.
+
 ## The top bar
 
 Settings > Appearance > Top bar chooses what the top bar shows: the battery as icon and percent, one of the two, or hidden, and a

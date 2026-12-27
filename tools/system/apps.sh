@@ -99,6 +99,8 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-options.patch"
     # Our volume and brightness bar in place of a message (docs/MENU.md, The level bar).
     recipe_git_apply "$recipe/bird-level.patch"
+    # Its messages over a game drawn as ours (docs/MENU.md, Messages over a game).
+    recipe_git_apply "$recipe/bird-message.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
@@ -106,7 +108,7 @@ apps_patch_frontend() {
     cp "$cheevos/store.h" bird-cheevos-store.h
     cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
-    cp "$recipe/bird-level.h" .
+    cp "$recipe/bird-level.h" "$recipe/bird-osd.h" .
     cp "${LEVEL_DRAW:-$recipe/../../launcher/bird-level-draw.h}" bird-level-draw.h
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
