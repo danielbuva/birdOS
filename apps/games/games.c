@@ -128,6 +128,10 @@ static void busy(const char *title, const char *line)
     kit_show();
 }
 
+/* Named notes keep the reported failures apart from the generic fallback. */
+static const char wifi_failed[] = "Couldn't join Wi-Fi";
+static const char wifi_off[] = "Wi-Fi is off";
+
 /* Joins once, on the first download. NULL: online. Else what to tell. */
 static const char *online(void)
 {
@@ -158,7 +162,8 @@ static const char *online(void)
     wifi = 0;
     status = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
     return status == 78 ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
-           status == 69 ? "This card has no Wi-Fi" : "Couldn't join Wi-Fi";
+           status == 69 ? "This card has no Wi-Fi" : status == 77 ? wifi_off :
+           status == 75 ? wifi_failed : "Couldn't join Wi-Fi";
 }
 
 static bool same_sum(const char *path, const char *want)
@@ -283,7 +288,7 @@ static void shelf_screen(struct shelf shelf)
         here[i] = present(&g);
     }
     const char *note = NULL;
-    bool redraw = true, status = false;
+    bool redraw = true, status = false, guidance = false;
     for (;;) {
         struct game g = game_at(&shelf, list.selected);
         if (redraw) {
@@ -291,7 +296,14 @@ static void shelf_screen(struct shelf shelf)
             kit_list_draw(&list);
         }
         if (redraw || status) {
-            if (!note && strcmp(g.author, "-")) {
+            bool guide = note == wifi_failed || note == wifi_off;
+            if (!redraw && (guide || guidance))
+                kit_fill(0, 384, KIT_W, 46, KIT_BACK);
+            guidance = guide;
+            if (guide) {
+                kit_text(50, 386, 2, KIT_QUIET, note);
+                kit_text(50, 408, 2, KIT_QUIET, "Set up Wi-Fi in Settings > Network > Wi-Fi");
+            } else if (!note && strcmp(g.author, "-")) {
                 char by[200];
                 snprintf(by, sizeof(by), "%s, %s", g.author, g.license);
                 kit_status(by);
