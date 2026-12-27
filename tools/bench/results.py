@@ -20,7 +20,8 @@ import re
 
 import chart
 
-GAME = ("game_first", "game_again", "start_game", "back", "press", "emu_cpu_ms_per_picture", "cpu_khz_mean")
+GAME = ("game_first", "game_again", "start_game", "back", "press", "emu_cpu_ms_per_picture", "cpu_khz_mean",
+        "game_cpu_khz", "game_gpu_mhz", "game_power_mw")
 
 
 def film_rows(path, take):
@@ -121,6 +122,29 @@ def mem_rows(path):
             print(f"{path}: {name} ({own // 1024} MB) counted as another program")
 
 
+def clock_rows(path, where):
+    """One kit.sh clocks output, `where` "menu" or "game": (the governor, rows)."""
+    text = Path(path).read_text()
+
+    def one(name):
+        found = re.search(rf"^{name} (\S+)$", text, re.M)
+        return found[1] if found else None
+
+    common = {"source": "shell", "method": "kit.sh clocks " + Path(path).name}
+    rows = []
+    clock = one("cpu_khz_resident") or one("cpu_khz_sampled")
+    for metric, value, divisor, unit in ((f"{where}_cpu_khz", clock, 1, "kHz"),
+                                         (f"{where}_gpu_mhz", one("gpu_hz_mean"), 1e6, "MHz"),
+                                         (f"{where}_power_mw", one("battery_mw"), 1, "mW"),
+                                         ("cpu_max_khz", one("cpu_max_khz"), 1, "kHz"),
+                                         (f"{where}_cpu_mv", one("cpu_uv_mean"), 1000, "mV")):
+        if value and float(value) > 0:
+            rows.append(dict(common, metric=metric, of=unit, value=round(float(value) / divisor)))
+    if not rows:
+        raise SystemExit(f"{path}: not the output of kit.sh clocks")
+    return one("governor"), rows
+
+
 def cpu_rows(path, process, pictures):
     text = Path(path).read_text()
     seconds = re.search(r"^seconds ([\d.]+)$", text, re.M)
@@ -141,7 +165,7 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file", type=Path)
     for name in ("system", "version", "unit", "date", "settings", "image", "sha256",
-                 "console", "game", "emulator", "mem", "cpu", "process", "method"):
+                 "console", "game", "emulator", "mem", "cpu", "process", "method", "clocks"):
         parser.add_argument("--" + name)
     parser.add_argument("--film", nargs="+", default=[])
     parser.add_argument("--take", type=int, default=1, help="number of the first film or output")
@@ -169,6 +193,12 @@ def main(argv=None):
         if not (args.process and args.pictures and args.console and args.game and args.emulator):
             parser.error("--cpu needs --process, --pictures, --console, --game and --emulator")
         rows += [dict(r, take=args.take) for r in cpu_rows(args.cpu, args.process, args.pictures)]
+    if args.clocks:
+        where = "game" if args.game else "menu"
+        governor, found = clock_rows(args.clocks, where)
+        if governor:
+            data["governor"] = governor
+        rows += [dict(r, take=args.take) for r in found]
     for given in args.row:
         metric, _, value = given.partition("=")
         if metric not in chart.UNITS or not args.method:
