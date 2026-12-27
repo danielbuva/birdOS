@@ -1,5 +1,6 @@
 {
  "format": 1,
+ "sample": true,
  "system": "Example",
  "version": "0.0 (made-up numbers)",
  "image": "example.img",

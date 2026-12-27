@@ -1378,6 +1378,56 @@ static pid_t restore_volume(const struct game *g)
                                   "3s", "/flash/bird/bird-volume.sh", "restore", (char *)g->token, NULL });
 }
 
+/* Whether the start still reads ahead what the first game and the menu use
+ * (bird-readahead). Not known counts as no. */
+static bool still_reading(void)
+{
+    char state[64];
+    return native && native_ask("state", "bird-readahead", state, sizeof(state)) &&
+           (!strncmp(state, "waiting", 7) || !strncmp(state, "starting", 8) || !strncmp(state, "running", 7));
+}
+
+/* The same for a game that opens while the start still reads. The worker's shell,
+ * tools and Pulse libraries are 2 MB more from a card that the game waits for, and
+ * the audio session has just put the saved level, the speaker and no mute on a fresh
+ * codec by itself (bird-audio.c). So the worker looks after that, 4 s later at most.
+ * Ending the game ends the wait too. */
+static pid_t restore_volume_later(const struct game *g)
+{
+    if (!still_reading())
+        return restore_volume(g);
+    fflush(stdout);
+    pid_t owner = getpid(), pid = fork();
+    if (pid)
+        return pid;
+    /* While it waits it is a copy of us, with the compositor's lock among what it holds.
+     * So it never outlives us. */
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner)
+        _exit(1);
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    for (int64_t end = now_us() + 4 * SECOND; now_us() < end && still_reading();)
+        usleep(50000);
+    /* The check is the game's to end, with all it started (volume_stop). */
+    prctl(PR_SET_PDEATHSIG, 0);
+    execl("/usr/bin/timeout", "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
+          "/flash/bird/bird-volume.sh", "restore", g->token, NULL);
+    _exit(127);
+}
+
+/* The timeout supervises the whole restore process group. Ends what remains of the
+ * check, and collects it. Before a game is let go, too: a worker that still waits
+ * holds what the next game needs. */
+static void volume_stop(pid_t volume)
+{
+    int status;
+    if (volume > 0 && waitpid(volume, &status, WNOHANG) == 0) {
+        kill(volume, SIGTERM);
+        waitpid(volume, &status, 0);
+    }
+}
+
 /* Lets a game that runs beside the sound server's start into it: once the
  * server answers and the volume is back, or after 3 s, when the game plays
  * without sound and is not refused. A game that ends or a stop ends the wait.
@@ -1551,7 +1601,7 @@ static int play(struct game *g, struct scope *s)
     if (g->join)
         volume = join_sound(g, pid_fd);
     else if (needs_audio(g))
-        volume = restore_volume(g);
+        volume = restore_volume_later(g);
     pid_t clip = clip_start(g);
     if (!kiosk(g))
         menu_may_come_first(g);
@@ -1579,6 +1629,7 @@ static int play(struct game *g, struct scope *s)
     hang_guard_off();
     stopped = p[1].revents ? interrupted(g, 0) : 0;
     if (stopped == LET_GO) {
+        volume_stop(volume);
         let_go(g, clip);
         result = TOLD;
         goto out;
@@ -1591,13 +1642,8 @@ static int play(struct game *g, struct scope *s)
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
     if (clip > 0)
         kill(clip, SIGTERM);
-    /* The timeout supervises the whole restore process group. Cancel its
-     * remaining work before giving the controls back to the menu. */
-    int audio_status;
-    if (volume > 0 && waitpid(volume, &audio_status, WNOHANG) == 0) {
-        kill(volume, SIGTERM);
-        waitpid(volume, &audio_status, 0);
-    }
+    /* Before the controls go back to the menu. */
+    volume_stop(volume);
     if (result > 128 && result <= 192) {
         snprintf(text, sizeof(text), result == 143 ? "sigterm" : result == 137 ? "sigkill" :
                  "signal-%d", result - 128);
@@ -1611,6 +1657,7 @@ static int play(struct game *g, struct scope *s)
     if (!stopped && g->app == PACKAGE && left_behind(events))
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)) == LET_GO) {
+        /* The check was stopped above. */
         let_go(g, clip);
         result = TOLD;
         goto out;

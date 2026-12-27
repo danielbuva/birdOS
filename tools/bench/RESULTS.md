@@ -9,7 +9,8 @@ The [film reader](FILM.md), the kit, the graphs and the write-up meet in this fi
 | Field | |
 | --- | --- |
 | `format` | 1 |
-| `system`, `version` | names as printed on graphs |
+| `sample` | `true` when the numbers are made up; left out for real ones |
+| `system`, `version` | names. Graphs print the version only to tell two of one system apart |
 | `image`, `sha256` | the file written to the card |
 | `unit` | which handheld. Graphs never mix two |
 | `date`, `settings` | the day; what was set (volume, brightness, Wi-Fi) |
@@ -32,9 +33,43 @@ A measure that wasn't taken has no row. Never write 0 or a guess for it.
 
 - From the press of the power button, film: `start_light`, `start_first_picture`, `start_logo`, `start` (menu
   complete), `start_usable` (menu answers). `hold` is the power chip's hold time.
-- From a press, film: `game_first`, `game_again`, `back`, `off`, `press` (button to changed picture).
+- From a press, film: `game_first`, `game_again`, `start_game` (power press to the last game's picture), `back`, `off`, `press` (button to changed picture).
 - The system's own marks, from the chip's clock, log: `start.stage.first_stage`, `.uboot`, `.kernel_read`,
   `.initramfs`, `.dtb_early`, `.before_linux`, `.linux`, `.menu` (each the stage's own length).
-- At the menu, shell: `mem_in_use`. On the computer: `image_size`, `storage_used`.
+- At the menu, shell: `mem_in_use`, and `mem_processes` (what the processes hold, PSS; shown beside it). On the computer: `image_size`, `storage_used`.
 - Per console and emulator: `emu_cpu_ms_per_picture`, `sound_cpu_ms_per_s`, `display_cpu_ms_per_s`,
   `emu_speed` (%), `emu_pictures` (/s), `emu_mem`, `cpu_khz_mean`.
+
+[results.py](results.py) makes a system's file and adds to it: film readings (`film.py read -o`), `kit.sh mem`
+and `kit.sh cpu` outputs, and single numbers from logs.
+
+## The graphs: every system in one file
+
+```sh
+tools/bench/chart.py --join bench.json results/*.json
+tools/bench/chart.py bench.json -o graphs --png
+```
+
+The joined file is `{"format": 1, "sample": true or false, "systems": [the files above]}`. Every graph comes
+from it, as SVG and with `--png` as pictures, each in light and dark:
+
+| Picture | Measures |
+| --- | --- |
+| `start` | `hold`, `start_light`, `start_first_picture`, `start_logo` (only where there is one), `start`, `start_usable`: one bar cut at each mark |
+| `boot` | `start.stage.*`: loader (all before Linux), Linux, menu. The loader is cut into its steps where a system has them |
+| `games` | `game_first`, `game_again`, `start_game`, `back`, `press`, for each console and game |
+| `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |
+| `memory` | `mem_in_use`, `mem_processes`, `storage_used`, `image_size` |
+
+- A measure without a row, or with `null`, reads "not measured". A start without `start_usable` has no total and
+  comes after the whole ones. A mark missing in between makes one gray part.
+- `boot` has a loader only with `before_linux`, or `first_stage` and `uboot`. Write `null` for a step the system
+  has but nobody measured, such as `kernel_read`, or its boot looks shorter than it is.
+  `before_linux` alone is a loader that isn't split; beside other steps it is the rest.
+- Zero, a wrong unit of measure, marks out of order or two handhelds in one file stop the run.
+- One sample file makes the whole picture a sample, and it says so.
+- Measures on no graph are named when the graphs are drawn.
+- [bench-sample.json](bench-sample.json) has made-up numbers for eight systems, A to H.
+- `--png` uses Playwright, or `rsvg-convert` where Playwright is missing.
+
+Test: `./run-host-tests.sh bench-graphs`.
