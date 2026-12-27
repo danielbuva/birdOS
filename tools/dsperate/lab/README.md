@@ -214,6 +214,36 @@ taking extra work could read the other slot's list and bin boundaries.
 The check exits before making a claim on stale data. It also catches
 a repeated generation even when slot contents happen to agree.
 
+### Count the cost of handing a picture to the workers
+
+With a picture count and shape, `dispatch` instead measures the caller
+from `render_frame()` entry through submission to three workers. It
+stops **before** `sync_raster()`, where the caller might draw an
+unpredictable number of bins. The cycle reader ignores the other CPUs.
+It still checks the worker count and hashes every completed picture.
+Use this to look for added work on the thread that prepares a frame.
+
+For this comparison set `TRAIN_POOL=1` on both builds and both profiles.
+This adds a separate executable and trains the real pool as well as the
+four usual workloads. Repeat for the control, the candidate and each
+disabled switch. Only compare runs with the same set of workloads. Bin
+assignment during multithreaded training can vary.
+
+```sh
+TRAIN_POOL=1 DRAWING_ONLY=1 "$lab/build.sh" "$out/$name" "$out/pool-plain"
+TRAIN_POOL=1 "$lab/profile.sh" "$out/$name" "$out/pool-pgo"
+for mode in plain pgo; do
+    for kind in short long; do
+        python3 -B "$lab/count.py" --plugin "$out/cycles.so" --through 4 \
+            --against "$out/control-pool-$mode/build/tests/dispatch" \
+            "$out/pool-$mode/build/tests/dispatch" 2 "$kind"
+    done
+done
+```
+
+Make the two `control-pool` folders with the first two commands and
+`THROUGH=state-arrays` (or the preceding patch) before comparing.
+
 ## Button to picture
 
 [response.py](response.py) builds an original [test scene](response.c)

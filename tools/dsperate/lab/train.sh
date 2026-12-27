@@ -31,6 +31,10 @@ scene() {
     scene layers 6 100
     scene layers 12 101 7319
     scene display 4
+    if [[ ${TRAIN_POOL:-0} == 1 ]]; then
+        export DS_HOST_CORES=3 DS_R3D_BANDS=3 DS_LAB_SEED=24971
+        for kind in short long; do "${runner[@]}" build/tests/dispatch 8 "$kind"; done
+    fi
 ) > training.out
 # GCC identifies private functions by path. Keep source and build in
 # place and use the fingerprint produced by the generate configuration.
@@ -46,7 +50,13 @@ done
     find . -name '*.gcda' -type f -print0 | sort -z | xargs -0 sha256sum
 ) > profile/MANIFEST
 cmake -S src -B build -DDSPERATE_PGO=use -DDSPERATE_PGO_STRICT=ON
-LC_ALL=C ninja -C build -j"${JOBS:-3}" drawing 2>&1 | tee use.log
+targets=(drawing)
+maps=(build/drawing.map)
+if [[ ${TRAIN_POOL:-0} == 1 ]]; then
+    targets+=(dispatch)
+    maps+=(build/dispatch.map)
+fi
+LC_ALL=C ninja -C build -j"${JOBS:-3}" "${targets[@]}" 2>&1 | tee use.log
 if grep -E 'coverage-mismatch|control flow of function' use.log; then
     echo "Rejected profile data" >&2
     exit 1
@@ -55,11 +65,11 @@ fi
 # GCC also compiles the unused ones during the use build (e.g. pc_sampler).
 # Fail if *any* linked object lacks a profile. The map keeps the names of
 # the original archive members even when the compiler uses LTO.
-grep -Fq 'libdsperate_core.a(render3d.cpp.o)' build/drawing.map
+for map in "${maps[@]}"; do grep -Fq 'libdsperate_core.a(render3d.cpp.o)' "$map"; done
 while IFS= read -r warning; do
     member=$(sed -n 's@.*[#/]\([^#/]*\)\.gcda.*profile count data file not found.*@\1.o@p' <<< "$warning")
-    if [[ -z $member || $member == *cost.cpp.o || $member == drawing.cpp.o ]] ||
-       grep -Fq "libdsperate_core.a($member)" build/drawing.map; then
+    if [[ -z $member || $member == *cost.cpp.o || $member == drawing.cpp.o || $member == dispatch.cpp.o ]] ||
+       grep -Fq "libdsperate_core.a($member)" "${maps[@]}"; then
         echo "Missing counts for a linked file: $warning" >&2
         exit 1
     fi

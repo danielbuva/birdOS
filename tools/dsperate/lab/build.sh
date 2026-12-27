@@ -38,6 +38,7 @@ echo "include(\"$lab/drawing.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 echo "include(\"$lab/dispatch.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
     targets=(drawing)
+    if [[ ${TRAIN_POOL:-0} == 1 ]]; then targets+=(dispatch); fi
 else
     targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost dispatch)
 fi

@@ -3,3 +3,6 @@
 add_executable(dispatch "${CMAKE_CURRENT_LIST_DIR}/dispatch.cpp")
 target_compile_options(dispatch PRIVATE -fno-access-control)
 target_link_libraries(dispatch PRIVATE dsperate_core)
+if(DSPERATE_PGO STREQUAL "use")
+    target_link_options(dispatch PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/dispatch.map")
+endif()

@@ -37,6 +37,10 @@ def families(prefix, total, count):
 def measure(args, binary, arguments):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
     env.update(DS_HOST_CORES="1", DS_GX_THREAD="0")
+    if binary.name == "dispatch":
+        if args.bins:
+            raise SystemExit("dispatch measures the real workers and does not take --bins")
+        env.update(DS_HOST_CORES="3", DS_R3D_BANDS="3")
     if args.bins:
         env["DS_DEBUG_R3D_BINS"] = args.bins
     with tempfile.TemporaryDirectory() as folder:
