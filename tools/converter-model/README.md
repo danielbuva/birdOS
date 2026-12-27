@@ -1,7 +1,40 @@
-# Can the converter lose what is on a card?
+# Can the installer recover after an interruption?
 
-[Blood](../save-model/README.md#run-it) model of [the converter](../../docs/CONVERTER.md): two cards, three backup files, two cuts (power, a card
-pulled out, Stop) at any step, and one backup that is bad from the start or later. Host only, nothing ships.
+[Blood](../save-model/README.md#run-it) checks the [installer](../../docs/CONVERTER.md) on the
+computer. Nothing here goes on a handheld.
+
+## Install, first start and return
+
+[order.blood](order.blood) follows one old card, its backup, a backup of the initialized
+system and a good file belonging to another card. Interruptions can repeat indefinitely.
+At every step a cut drops the current operation. A pull does the same and takes the card out
+until it is put back. A retry starts from the durable state. First start has an intermediate
+step where the loader has changed and setup is still pending.
+
+Blood 0.0.21 explored **173 reachable states** on 2026-12-27. With backups enabled, either
+the original card is whole or a verified backup is registered on the computer. Before the
+first destructive write the installer must save, verify and record the file. A partial
+write is hidden by a mark naming its backup. After writing and read-back the final sector
+write makes the card visible. First start is separate. The return journey protects the
+initialized card before replacing it. An interrupted return must go on returning.
+
+The person can explicitly give up recovery with the fresh-install erase checkbox or
+`-erase`. That path still requires a mark, read-back and a whole final write. The mark
+says there is no backup. A retry must start over. Seven negative tests each remove one
+rule and require Blood to find a counterexample.
+
+The model assumes successful syncs survive, sector writes are atomic and the person
+keeps the verified files and the installer's records. It checks reachability of a retry,
+not that power eventually stays on. The loader is only a hint. After it changes the
+installer still lists the registered paths and asks which file to use. The model covers
+the order of operations. Reading filesystems, copying individual files, the window,
+device firmware and the internals of a first boot are outside it.
+
+## Earlier two-card check
+
+[convert.blood](convert.blood) also exercises two cards, three backup files, two cuts and
+one file that is bad from the start or damaged later. It models the original backup and
+return policy. The separate order model above covers explicit erase and first start.
 
 **The order is right** (2026-12-24, 16,919,652 states, with the rules below): back up, check, note in the first sector, write, first sector.
 Always true then: what a person had on a card is on it or in a good backup, a half written card names a good backup, and it is
@@ -18,9 +51,15 @@ It needs these rules. Without any one of them the model finds a way to break it:
 | A card that is saved first may take any backup | yes. It needed `-other` |
 | After a cut the same command works again | yes: a saved file that is there is compared with the card. `back -keep FILE` refused |
 
-The model found the last four on 3cf876a64. They were read again on 1d95a5e78, the program itself is not run against the model.
+The model found the last four on 3cf876a64. They were read again on 1d95a5e78, this earlier check stands on its own.
 
 Assumed: a card keeps one sector whole or not at all, a backup isn't damaged while a card is half written, and the person keeps the file.
 Left out: starting fresh without a backup (`runUnsaved`), where the person said that nothing on the card is needed; which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.
 
-Run: `cd tools/converter-model && blood pkg lock && blood test`, about 40 s.
+## Run both
+
+```sh
+cd tools/converter-model
+blood pkg lock
+blood test --show-output --timeout=400
+```
