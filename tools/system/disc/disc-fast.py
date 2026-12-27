@@ -96,6 +96,10 @@ def main():
             macros = sorted(set(re.findall(r"^\s*\.macro\s+(\w+)", text, re.M)))
             assembly.write_text(text + "".join(f"\n.purgem {name}" for name in macros) + "\n")
             data = lzma(path, data, assembly)
+            # A newer libchdr can build 7-Zip's own assembly beside it. Ours takes its place.
+            own = path.parent.parent / "Asm/arm64/LzmaDecOpt.S"
+            if own.exists():
+                own.write_text("/* birdOS: see LzmaDec.c */\n")
         elif name.endswith("cdrom.c") and "void ecc_generate(" in data:
             kind, data = "ecc", ecc(path, data)
         elif name.endswith("chd.c") and "uint16_t crc16(" in data:

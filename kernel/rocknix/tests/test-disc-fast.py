@@ -48,7 +48,8 @@ for at in range(52):
 assert check.crc16(b"123456789") == 0x29B1
 
 with tempfile.TemporaryDirectory() as folder:
-    tree = Path(folder)
+    tree = Path(folder) / "src"
+    tree.mkdir()
     table = "\tstatic const uint16_t s_table[256] = { 0 };\n"
     reader = ("uint16_t crc16(const void *data, uint32_t length)\n{\n\tuint16_t crc = 0xffff;\n" + table +
               "\tconst uint8_t *src = (uint8_t*)data;\n\twhile (length-- != 0)\n"
@@ -67,7 +68,11 @@ with tempfile.TemporaryDirectory() as folder:
             (tree / name).write_text(text)
         return subprocess.run(["python3", "-B", DISC / "disc-fast.py", tree], capture_output=True, text=True)
 
+    own = tree.parent / "Asm/arm64/LzmaDecOpt.S"
+    own.parent.mkdir(parents=True)
+    own.write_text("LzmaDec_DecodeReal_3:\n")
     done = run()
+    assert "LzmaDec_DecodeReal_3" not in own.read_text()
     assert done.stdout == "disc-fast: 1 x ecc, 1 x crc, 2 x lzma\n", done
     text = (tree / "libchdr_cdrom.c").read_text()
     assert "slow" not in text and "cd_ecc(sector);" in text and text.endswith("int after;\n")
