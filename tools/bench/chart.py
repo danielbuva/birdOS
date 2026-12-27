@@ -221,7 +221,7 @@ BOOT = (
     ("Menu", ("menu",)),
 )
 # Every measure the graphs draw, and the unit it has to come in.
-UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", back="ms",
+UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", start_game="ms", back="ms",
              press="ms", mem_in_use="MB", storage_used="MB", image_size="MB",
              emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz",
              **{f"start.stage.{name}": "ms" for name in INSIDE})
@@ -676,7 +676,8 @@ def spread_note(data, metrics):
     return "Thin line: lowest to highest" if spread else ""
 
 
-GAMES = (("Opening a game", (("game_first", "First time"), ("game_again", "Again"))),
+GAMES = (("Opening a game", (("game_first", "First time"), ("game_again", "Again"),
+                            ("start_game", "Power on into the last game"))),
          ("Leaving a game", (("back", ""),)),
          ("Button delay", (("press", ""),)))
 

@@ -20,7 +20,7 @@ import re
 
 import chart
 
-GAME = ("game_first", "game_again", "back", "press", "emu_cpu_ms_per_picture", "cpu_khz_mean")
+GAME = ("game_first", "game_again", "start_game", "back", "press", "emu_cpu_ms_per_picture", "cpu_khz_mean")
 
 
 def film_rows(path, take):

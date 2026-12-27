@@ -33,7 +33,7 @@ A measure that wasn't taken has no row. Never write 0 or a guess for it.
 
 - From the press of the power button, film: `start_light`, `start_first_picture`, `start_logo`, `start` (menu
   complete), `start_usable` (menu answers). `hold` is the power chip's hold time.
-- From a press, film: `game_first`, `game_again`, `back`, `off`, `press` (button to changed picture).
+- From a press, film: `game_first`, `game_again`, `start_game` (power press to the last game's picture), `back`, `off`, `press` (button to changed picture).
 - The system's own marks, from the chip's clock, log: `start.stage.first_stage`, `.uboot`, `.kernel_read`,
   `.initramfs`, `.dtb_early`, `.before_linux`, `.linux`, `.menu` (each the stage's own length).
 - At the menu, shell: `mem_in_use`. On the computer: `image_size`, `storage_used`.
@@ -57,7 +57,7 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
 | --- | --- |
 | `start` | `hold`, `start_light`, `start_first_picture`, `start_logo` (only where there is one), `start`, `start_usable`: one bar cut at each mark |
 | `boot` | `start.stage.*`: loader (all before Linux), Linux, menu. The loader is cut into its steps where a system has them |
-| `games` | `game_first`, `game_again`, `back`, `press`, for each console and game |
+| `games` | `game_first`, `game_again`, `start_game`, `back`, `press`, for each console and game |
 | `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |
 | `memory` | `mem_in_use`, `storage_used`, `image_size` |
 
