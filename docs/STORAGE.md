@@ -198,8 +198,8 @@ Whoever makes that first change waits for the card then, as the start does today
 - Turning the volume from read-only back to writable writes the mark at once, as before. The [model](../tools/save-model/list.blood) found
   that an error in the same moment could otherwise leave it without one.
 - **What it takes away:** a card that can still be read but fails every write no longer stops the start with the notice. Two
-  seconds later the failed mark is reported as an error of the file system, and nothing is committed without it. It is not to go on
-  before [the menu tells the person](SD_CARD.md). A card that says itself that it is read-only still stops the start.
+  seconds later the failed mark is reported as an error of the file system, and nothing is committed without it. So it is not to go on
+  without `write_errors`, with which [the menu tells the person](SD_CARD.md#a-card-that-refuses-writes). A card that says itself that it is read-only still stops the start.
 
 | Check | Result |
 | --- | --- |

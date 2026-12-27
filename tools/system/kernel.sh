@@ -203,13 +203,17 @@ one_piece=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
+# Counts the writes that the SD card refused for good, and wakes bird-init, which says so in the
+# menu: docs/SD_CARD.md#a-card-that-refuses-writes.
+write_errors=1
+[ "$write_errors" = 0 ] || recipe_patch "$recipe/card-write-errors.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
 # And without a write that it waits for: docs/STORAGE.md#storage-without-a-write-when-it-opens. Off, not tried on a handheld.
 late_super=0
-[ "$late_super" = 0 ] || { [ "$closed_list" = 1 ]; recipe_patch "$recipe/ext4-late-super.patch" -p1 --fuzz=0; }
+[ "$late_super" = 0 ] || { [ "$closed_list$write_errors" = 11 ]; recipe_patch "$recipe/ext4-late-super.patch" -p1 --fuzz=0; }
 # Drivers that start side by side counted the users of a pin bank's supply wrong.
 recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
 # A pin asked for before the pin driver was ready was given back without having been taken.

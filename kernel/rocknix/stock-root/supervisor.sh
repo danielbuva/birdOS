@@ -483,6 +483,18 @@ battery_may_start() {
 	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
 	return 1
 }
+# The card no longer takes what is written to it (tools/system/bird-refuses.h).
+# Asked until the answer is to play, then not again in this start. Without an
+# answer, such as from a kit that can't draw, the game starts.
+CARD_ASKED=
+card_may_start() {
+	case "$1" in [1-5]|--portmaster) ;; *) return 0 ;; esac
+	[ -z "$CARD_ASKED" ] || return 0
+	"$GAME_NOTICE_PROGRAM" confirm "THIS CARD CAN'T SAVE" \
+		'You can play, but nothing will be saved. Copy your saves to a computer, then use a new card.' \
+		'PLAY ANYWAY' 'BACK' >/dev/null || [ "$?" -ne 1 ] || return 1
+	CARD_ASKED=1
+}
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
 APPS_TEXT=
@@ -1237,6 +1249,7 @@ run_content() {
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
 	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${CARD_REFUSES:-/run/bird/card-refuses}" ] || card_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0

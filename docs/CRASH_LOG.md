@@ -99,7 +99,8 @@ release.sh writes the folder beside each signed build. Keep it as long as anybod
 ## The note on the card
 
 `Bird/log/session.txt` is one 128-byte line: state, boot ID, build. Readable crash records
-in RAM win over it.
+in RAM win over it. It is read back from the card itself: one that gives back something else has
+stopped storing, and the menu says so ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
 
 | When | Who | What |
 | --- | --- | --- |

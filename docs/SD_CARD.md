@@ -266,6 +266,37 @@ one build only.
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
 
+## A card that refuses writes
+
+At the end of its life a card can still be read but stores nothing more. Some cards say so at every write, others
+answer as if all were well and later give back what was there before. Until 2026-12-27 only the log knew: games ran, and
+no save was kept. Now the menu says "The card can't save anything" for ten seconds as soon as it is known, or when the game is
+left, and before the next game a screen asks once whether to play anyway. In no build yet.
+
+| The card | Who notices | When |
+| --- | --- | --- |
+| Refuses a write | [card-write-errors.patch](../tools/system/card-write-errors.patch) counts it in `/sys/block/mmcblk0/write_errors` when the last try has failed. bird-init sleeps on that file and is woken | At once, for whatever program wrote |
+| Drops writes and says nothing | `bird-crashlog` writes its note at each start and reads it back from the card itself, past Linux's memory | At each start, after applications are ready |
+
+- Nobody looks again and again, and nothing waits for it. bird-init opens the file only when applications are ready.
+- Both leave the mark `/run/bird/card-refuses` ([bird-refuses.h](../tools/system/bird-refuses.h)) and
+  tell the menu once a start. `supervisor.sh` asks before the next game; after "Play anyway" not again until the next start.
+- A full card is no such card, and neither is one that was pulled out.
+- **Known limit:** a card that begins to drop writes in the middle of a session, without a word, is found at the next start.
+- With `late_super=0` a card that refuses from the first write on stops the start before the menu can say anything: `/storage`
+  can't be opened, a line says that switching off and on should help, and the handheld goes off after 30 seconds. With
+  [late_super](STORAGE.md#storage-without-a-write-when-it-opens) it starts, tells, and the saves can be copied away.
+
+| Emulated complete start with a real SYSTEM | Applications ready | The mark |
+| --- | --- | --- |
+| A good card | after 0.47 s, with this and without it (medians of four) | never |
+| Refuses everything from power-on (`late_super=1`) | 0.2 s later: Linux tries each refused write several times | 0.1 s after applications are ready |
+| Drops everything from power-on | as before | when `bird-crashlog` reads its note back |
+| Begins to refuse later | as before | 17 ms after the write began, retries included |
+
+Power off takes 0.23 s with the refusing card and 0.18 s with the good one there. [check-card-refuses.py](../tools/cloud/check-card-refuses.py) repeats
+the four cards with the kernel and the real `bird-crashlog` in 20 s. Not tried with a real worn-out card.
+
 ## Needs C
 
 1. **The new kernel.** `bird-bench.py boot` and a cold first game launch,

@@ -18,6 +18,11 @@
  * settings, this log and the latest kernel messages, nothing private
  * (bird-report.h), and prints what the screen then says: its name on the card
  * and the lines it begins with. It runs only when asked.
+ *
+ * Its note is also the first thing each start writes to the card, so it is read back from
+ * the card itself. When that fails, or gives something else, the menu says that the card
+ * can't save (bird-refuses.h). bird-crashlog refused says the same: bird-init runs it when
+ * the kernel gives up on a write.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -36,6 +41,7 @@
 #include <unistd.h>
 
 #include "bird-loaders.h"
+#include "bird-refuses.h"
 #include "bird-report.h"
 #include "bird-unfinished.h"
 
@@ -130,6 +136,18 @@ static void first_line(const char *path, char *out, size_t size)
     out[strcspn(out, "\n")] = 0;
 }
 
+/* Something did not get onto the card. One that is merely full is told of elsewhere. */
+static int not_written(void)
+{
+    int err = errno;
+    if (err == EIO || err == EROFS) {
+        fprintf(stderr, "bird-crashlog: the card does not take what is written: %s\n", strerror(err));
+        card_refuses();
+    }
+    errno = err;
+    return -1;
+}
+
 static int copy(const char *from, const char *to)
 {
     int in = open(from, O_RDONLY | O_CLOEXEC);
@@ -137,6 +155,7 @@ static int copy(const char *from, const char *to)
         return -1;
     int out = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (out < 0) {
+        not_written();
         close(in);
         return -1;
     }
@@ -148,8 +167,10 @@ static int copy(const char *from, const char *to)
             ok = -1;
             break;
         }
-    if (n < 0 || fsync(out))
+    if (n < 0)
         ok = -1;
+    if (fsync(out))
+        ok = not_written();
     close(in);
     if (close(out))
         ok = -1;
@@ -161,18 +182,31 @@ static int write_file(const char *path, const char *text, int sync)
     char tmp[512];
     if ((size_t)snprintf(tmp, sizeof tmp, "%s.tmp", path) >= sizeof tmp)
         return -1;
+    errno = 0;
     int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0)
-        return -1;
+        return not_written();
     size_t len = strlen(text);
-    int ok = write(fd, text, len) == (ssize_t)len ? 0 : -1;
-    if (sync && fsync(fd))
-        ok = -1;
-    if (close(fd) || ok || rename(tmp, path)) {
+    int ok = write(fd, text, len) == (ssize_t)len && !(sync && fsync(fd));
+    if (close(fd) || !ok || rename(tmp, path)) {
+        not_written();
         unlink(tmp);
         return -1;
     }
     return 0;
+}
+
+/* What the card itself has there, past Linux's copy in memory. Some cards stop storing
+ * and report no error. True only when it was read and is something else. */
+static int not_kept(const char *path, const char *note)
+{
+    static char sector[4096] __attribute__((aligned(4096)));
+    int fd = open(path, O_RDONLY | O_DIRECT | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    ssize_t n = pread(fd, sector, sizeof sector, 0);
+    close(fd);
+    return n >= NOTE_SIZE && memcmp(sector, note, NOTE_SIZE);
 }
 
 /* Overwrite the note in place: after its first boot this is one data sector,
@@ -183,11 +217,18 @@ static int write_note(const char *path, const char *boot, const char *release)
     int len = snprintf(note, sizeof note, "running %.36s %.64s", boot, release);
     memset(note + len, ' ', NOTE_SIZE - len);
     note[NOTE_SIZE - 1] = '\n';
+    errno = 0;
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
     if (fd < 0)
-        return -1;
-    int ok = pwrite(fd, note, NOTE_SIZE, 0) == NOTE_SIZE && !fsync(fd) ? 0 : -1;
-    return close(fd) ? -1 : ok;
+        return not_written();
+    int ok = pwrite(fd, note, NOTE_SIZE, 0) == NOTE_SIZE && !fsync(fd);
+    if (close(fd) || !ok)
+        return not_written();
+    if (not_kept(path, note)) {
+        fprintf(stderr, "bird-crashlog: the card gives back something else\n");
+        card_refuses();
+    }
+    return 0;
 }
 
 static void remove_tree(const char *dir)
@@ -886,6 +927,8 @@ int main(int argc, char **argv)
             strcpy(root, argv[2]);
         return report_main();
     }
+    if (argc == 2 && !strcmp(argv[1], "refused"))
+        return card_refuses() ? 1 : 0;
     if (argc > 2 || (argc == 2 && strlen(argv[1]) >= sizeof root)) {
         fprintf(stderr, "usage: bird-crashlog [ROOT]\n");
         return 2;
@@ -1012,6 +1055,7 @@ int main(int argc, char **argv)
 
     int status = 0;
     if (mkdir(log, 0755) && errno != EEXIST) {
+        not_written();
         perror("bird-crashlog: log");
         return 1;
     }
@@ -1023,6 +1067,7 @@ int main(int argc, char **argv)
         char dir[512];
         if (!FMT(dir, "%s/%.36s-%s", crash, boot, kind) ||
             (mkdir(crash, 0755) && errno != EEXIST) || (mkdir(dir, 0755) && errno != EEXIST)) {
+            not_written();
             perror("bird-crashlog: crash");
             return 1;
         }

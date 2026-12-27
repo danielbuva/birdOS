@@ -429,7 +429,7 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
+    -I/contract -o usr/bin/bird-crashlog /recipe/bird-crashlog.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \

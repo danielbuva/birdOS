@@ -61,6 +61,8 @@ static const char *const first_shells[] = {
     BIRD_RUN "/netplay", FIRST_STATE "/link-resume", FIRST_STATE "/link-bt-was-off", FIRST_PSP,
     /* No game on an empty battery (battery_may_start). */
     BIRD_RUN "/battery-empty",
+    /* A card that takes nothing: the person is told first (card_may_start). */
+    BIRD_RUN "/card-refuses",
 };
 
 /* An app has work after a game: its line `on ID after-game FLAG PROGRAM` and the

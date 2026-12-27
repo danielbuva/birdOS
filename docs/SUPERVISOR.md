@@ -516,6 +516,8 @@ trials need the Mac.
    returning before a daemon was ready. A SIMPLE service can now name a
    `ready_bus`; it reports `starting` until `dbus-send` finds the name on
    the bus (polled every 20 ms, 10 s limit), as systemd's `Type=dbus`.
+   An on-demand service can name a counter of the kernel's in `counts`: it starts once, when that
+   file no longer says 0. bird-init sleeps on the file (`EPOLLPRI`), nobody looks again.
    PipeWire's Pulse socket is at `/run/0-runtime-dir/pulse/native`, where
    its clients look; systemd's socket unit also made `/run/pulse/native`.
    In this emulated guest iwd sometimes waits in the kernel's

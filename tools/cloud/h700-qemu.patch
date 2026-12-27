@@ -862,7 +862,35 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  static bool sd_get_inserted(SDState *sd)
  {
      return sd->blk && blk_is_inserted(sd->blk);
-@@ -2260,7 +2275,7 @@
+@@ -789,9 +804,27 @@
+     }
+ }
+ 
++/*
++ * The end of a card's life. From this time in ms on nothing is stored any more:
++ * H700_CARD_REFUSES=MS says so with every write, H700_CARD_DROPS=MS says nothing.
++ */
++static bool sd_worn_out(const char *name)
++{
++    const char *from = getenv(name);
++
++    return from && qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) >= atoi(from);
++}
++
+ static void sd_blk_write(SDState *sd, uint64_t addr, uint32_t len)
+ {
+     trace_sdcard_write_block(addr, len);
++    if (sd_worn_out("H700_CARD_DROPS")) {
++        return;
++    }
++    if (sd_worn_out("H700_CARD_REFUSES")) {
++        sd->card_status |= R_CSR_ERROR_MASK;
++        return;
++    }
+     if (!sd->blk || blk_pwrite(sd->blk, addr, len, sd->data, 0) < 0) {
+         fprintf(stderr, "sd_blk_write: write error on host side\n");
+     }
+@@ -2260,7 +2293,7 @@
      dc->realize = sd_realize;
      device_class_set_props(dc, sd_properties);
      dc->vmsd = &sd_vmstate;

@@ -230,6 +230,11 @@ def main():
         words = root / "sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"
         words.parent.mkdir(parents=True)
         words.write_bytes(b"BGM1" + b"-" * 20 + b"\1FSBkeep")
+        # A pipe stands in for the kernel's file: that its writer has gone wakes the reader too.
+        (root / "counted").write_text("2\n")
+        os.mkfifo(root / "counter")
+        counter = os.open(root / "counter", os.O_RDWR)
+        os.write(counter, b"0")
         init = subprocess.Popen([binary], env=env)
         try:
             order = root / "order"
@@ -251,6 +256,16 @@ def main():
             wait_for(lambda: (root / "after-bus").exists(), "a service ordered after an unrequested one")
             assert not (root / "bus").exists(), "an on-demand service started for ordering alone"
             assert (root / "var-run").is_symlink()
+            wait_for(lambda: (root / "counted-ran").exists(), "a counter that was up already")
+            wait_for(lambda: (root / "slow").exists(), "what the counter's service comes after")
+            time.sleep(0.2)
+            assert not (root / "counter-ran").exists(), "started though nothing was counted"
+            os.write(counter, b"1")
+            os.close(counter)
+            wait_for(lambda: (root / "counter-ran").exists(), "a counter that goes up")
+            time.sleep(0.2)
+            assert lines(root / "counter-ran") == lines(root / "counted-ran") == ["x"], "said twice"
+            assert not (root / "no-counter-ran").exists(), "started without a counter"
 
             ctl = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
             me = tmp / "client.sock"

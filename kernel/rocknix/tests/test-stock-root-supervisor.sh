@@ -256,7 +256,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^dpad_reset() {$/,/^}$/p;/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_load() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^dpad_reset() {$/,/^}$/p;/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_load() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^card_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -404,6 +404,33 @@ run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
 rm "$BATTERY_EMPTY"
 printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+# A card that takes nothing asks before a game until the person plays anyway,
+# and never before a song. A question that can't be drawn stops nobody.
+ask_with() { printf '#!/bin/sh\nprintf "ask %%s\\n" "$2" >>%s\nexit %s\n' "$CALLS" "$1" >"$TMP/ask"; chmod +x "$TMP/ask"; : >"$CALLS"; }
+CARD_REFUSES=$TMP/card-refuses CARD_ASKED= GAME_NOTICE_PROGRAM=$TMP/ask
+run_content "$REQUEST" >/dev/null || :
+: >"$CARD_REFUSES"
+ask_with 1
+run_content "$REQUEST" >/dev/null
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = "ask THIS CARD CAN'T SAVE
+ask THIS CARD CAN'T SAVE" ]
+printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+! grep -q '^ask ' "$CALLS"
+grep -q '^runner ' "$CALLS"
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
+ask_with 0
+run_content "$REQUEST" >/dev/null || :
+run_content "$REQUEST" >/dev/null || :
+[ "$(grep -c '^ask ' "$CALLS")" = 1 ]
+[ "$(grep -c '^runner ' "$CALLS")" = 2 ]
+CARD_ASKED= GAME_NOTICE_PROGRAM=$TMP/no-such-program
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null 2>&1 || :
+grep -q '^runner ' "$CALLS"
+rm "$CARD_REFUSES"
 echo 1 >"$CALLS.players"
 : >"$CALLS"
 player_enter >/dev/null

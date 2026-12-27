@@ -282,3 +282,50 @@ cp "$log/session.txt" "$tmp/note"
 if "$tmp/crashlog" "$root" >/dev/null 2>&1; then echo "expected failure" >&2; exit 1; fi
 cmp "$tmp/note" "$log/session.txt"
 echo "ok - a damaged note is replaced and an unreported one stays"
+
+# The card refuses, takes nothing without a word, or is full. The first two are said once a start,
+# in the menu and before the next game (bird-refuses.h). The note of a healthy card reads back.
+cat >"$tmp/card.h" <<'EOF'
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static int is(const char *how) { return !strcmp(getenv("CARD") ? getenv("CARD") : "", how); }
+static int bad_fsync(int fd) { errno = is("full") ? ENOSPC : EIO; return is("full") || is("error") ? -1 : fsync(fd); }
+static ssize_t old_data(int fd, void *to, size_t size, off_t at)
+{
+    ssize_t n = pread(fd, to, size, at);
+    if (is("silent") && n > 20) ((char *)to)[20] ^= 1;
+    return n;
+}
+#define fsync bad_fsync
+#define pread old_data
+#undef O_DIRECT
+#define O_DIRECT 0
+EOF
+"$CC" -std=gnu11 -Os -Wall -Wextra -Werror -include "$tmp/card.h" -DBIRD_NOTICE_FILE="\"$tmp/notice\"" \
+    -DCARD_REFUSES="\"$tmp/refuses\"" -o "$tmp/badcard" "$here/tools/system/bird-crashlog.c"
+NOTICE=$tmp/notice REFUSES=$tmp/refuses
+export CARD
+for CARD in good full error silent; do
+    for before in "" "running 11111111-2222-3333-4444-555555555555 v0"; do
+        fresh
+        mkdir -p "$log"
+        [ -z "$before" ] || note running
+        rm -f "$NOTICE" "$REFUSES"
+        "$tmp/badcard" "$root" >/dev/null 2>"$tmp/err" || [ "$CARD" != good ]
+        case $CARD in
+            good|full) [ ! -e "$NOTICE" ] && [ ! -e "$REFUSES" ] || { echo "$CARD: a notice" >&2; exit 1; } ;;
+            *) [ "$(cat "$NOTICE")" = "warning 10000 nothing-saved" ] && [ -e "$REFUSES" ] || { echo "$CARD: no notice" >&2; exit 1; }
+                rm "$NOTICE"
+                "$tmp/badcard" refused
+                [ ! -e "$NOTICE" ] ;;
+        esac
+    done
+done
+rm "$REFUSES"
+"$tmp/badcard" refused
+[ "$(cat "$NOTICE")" = "warning 10000 nothing-saved" ]
+echo "ok - a card that refuses or drops what is written is said once"
