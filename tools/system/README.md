@@ -266,6 +266,22 @@ volume that holds no keys yet. Nothing proves that choice, so no published relea
 [test-core-recipe.py](../../kernel/rocknix/tests/test-core-recipe.py) runs every emulator's steps
 with stand-ins, from the whole script and from its own, and holds what they read to its key.
 
+**Side by side.** `BIRD_SIDE_BY_SIDE=1` runs `boot`, `cores` and `apps` at the same time: each
+writes folders of its own in the volume and only reads the base. `providers` waits for them, because
+it installs libraries into the base. A failed step ends the run once the others are done, so no
+container is left at work. It needs memory for all three, and no build on the Mac has run this way yet.
+
+**Kept steps.** `BIRD_KEEP=1` leaves out `boot`, `apps`, `providers` or `dsperate` when
+`changed-steps.py` finds that no file the step or the base reads has changed since the volume's
+output was made. A changed emulator also counts for `apps`, whose checks start the emulators. It is
+for fast builds: a published release builds its steps.
+
+**Checks beside the signing.** `BIRD_CHECKS_AFTER=1`, in a run that goes from `system` to `sign`,
+goes on to make and sign the build while the guest checks of the whole SYSTEM still run. The starts in
+the guest are still waited for. The run ends with the checks' verdict, and a failed one renames the
+update file to `.failed`, so a build is installed only once the run has ended well. A release build
+waits as before.
+
 **Ahead of a release.** [prebuild.sh](prebuild.sh) builds changed emulators on the Mac while it
 is quiet, one at a time, into the volume pair named with `prebuild.sh use`. It stops when the Mac
 is used, and `release.sh` ends it at once and takes over. `install VOLUME` starts it every 15

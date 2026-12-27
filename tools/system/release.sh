@@ -34,8 +34,11 @@
 # added again (docs/CHOICES.md). It is made after the whole one has passed its
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
+# BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time.
+# BIRD_CHECKS_AFTER=1 signs beside the guest checks of SYSTEM; a failed one marks the file .failed.
+# BIRD_KEEP=1 keeps boot, apps, providers and dsperate where nothing they read has changed.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,36s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,39s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -82,9 +85,35 @@ fi
 if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
+# BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time. Each writes folders of its own
+# in the volume and only reads the base.
+pids=()
+aside() {
+    if [[ -z ${BIRD_SIDE_BY_SIDE:-} ]]; then "$@"; return; fi
+    [[ ${#pids[@]} -gt 0 ]] || idle
+    "$@" &
+    pids+=($!)
+}
+# Every one is waited for, so a failed step never leaves another at work behind a closed run.
+join() {
+    local pid bad=0
+    for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || bad=1; done
+    pids=()
+    [[ $bad = 0 ]] || { echo 'FAILED: a step that ran side by side, see above'; exit 1; }
+}
+checks=
+verdict() {
+    local pid=$checks
+    checks=
+    [[ -n $pid ]] || return 0
+    if wait "$pid"; then echo 'the checks of SYSTEM passed'; return 0; fi
+    echo "FAILED: the checks of SYSTEM, see $out/system-multilib-test.log. Don't hand this build on."
+    [[ -z ${file:-} || ! -f $file ]] || mv "$file" "$file.failed"
+    return 1
+}
 on=
 step() {
-    if [[ -n ${ended:-} ]]; then echo "stopped after $last"; exit 0; fi
+    if [[ -n ${ended:-} ]]; then join; echo "stopped after $last"; exit 0; fi
     if [[ $from = "$1" ]]; then on=1; fi
     if [[ $last = "$1" ]]; then ended=1; fi
     [[ -n $on ]] || return 1
@@ -121,12 +150,17 @@ name_pair() {
 # clear STEP FOLDER...: the recipes refuse to write into an older output, so it goes before the step runs again.
 # Only where this script has kept the base's record: in any other volume the recipe stops, as it always did.
 # Nothing goes while a container still has one of the volumes, or if they are not one pair.
-clear() {
-    local step=$1 abi busy; shift
+idle() {
+    local abi busy
     for abi in '' -armhf; do
         busy=$(docker ps -q --filter "volume=$BIRD_SOURCE_VOLUME$abi")
         [[ -z $busy ]] || { echo "container ${busy//$'\n'/ } still works in $BIRD_SOURCE_VOLUME$abi"; exit 1; }
     done
+}
+clear() {
+    local step=$1 abi; shift
+    # Side by side, the steps have their own containers in the volume: aside looked before the first.
+    [[ -n ${BIRD_SIDE_BY_SIDE:-} ]] || idle
     for abi in '' -armhf; do
         docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work:ro" \
             "$image" bash -ec '[[ ! -s /record/built/base || $(cat /work/built/pair 2>/dev/null) = "$1" ]]' same "$BIRD_SOURCE_VOLUME" ||
@@ -154,13 +188,25 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
-if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
-if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
-# Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
-# a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores_volume() {
     docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
 }
+# BIRD_KEEP=1, for a fast build, leaves boot, apps, providers or dsperate as the volume holds it
+# when no file that the step or the base reads has changed since it was made.
+kept() {
+    local was
+    [[ -n ${BIRD_KEEP:-} ]] || return 1
+    was=$(echo | cores_volume :ro "cat /work/built/$1 2>/dev/null || true")
+    [[ -n $was ]] || return 1
+    python3 -B "$here/changed-steps.py" --check "$commit" "base=$was" "$1=$was" >/dev/null || return 1
+    built "$1" "$commit"
+    echo "$1 kept, built from ${was:0:9}" | tee -a "$out/times.txt"
+}
+if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
+boot() { if kept boot; then return; fi; clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
+if step boot; then aside boot; fi
+# Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
+# a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores() {
     local base wanted plan name total kept=0 names=() gone=() prove=() ok=1
     base=$(echo | cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
@@ -247,16 +293,22 @@ cores() {
             return 1; }
     fi
 }
-if step cores; then
+emulators() {
     partial=
     cores
     [[ -n $partial ]] || built cores "$commit"
-fi
-if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
-if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
+}
+if step cores; then aside emulators; fi
+apps() { if kept apps; then return; fi; clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
+if step apps; then aside apps; fi
+providers() { if kept providers; then return; fi; clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; }
+# Alone: it installs libraries into the base, which the three before it read.
+if step providers; then join; providers; fi
 # A step of its own: its patches change more often than the other programs.
-if step dsperate; then clear dsperate dsperate; run dsperate; built dsperate "$commit"; fi
+dsperate() { if kept dsperate; then return; fi; clear dsperate dsperate; run dsperate; built dsperate "$commit"; }
+if step dsperate; then dsperate; fi
 if step system; then
+    join
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()
     for one in base boot cores apps providers dsperate; do
@@ -271,7 +323,13 @@ if step system; then
     rm -f "$out/check-ppsspp"
     BIRD_PPSSPP_PROBE=$out/check-ppsspp run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
-    wait "$checks"
+    # A fast build is signed beside them and hears the verdict at its end. Never a release build,
+    # and only when this run signs.
+    if [[ -n ${BIRD_CHECKS_AFTER:-} && $last = sign && ! -f $keys/release ]]; then
+        trap 'code=$?; verdict || code=1; exit $code' EXIT
+    else
+        wait "$checks"; checks=
+    fi
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib-alpha-parts
     LOG=system-parts BIRD_ALPHA_PARTS=1 run system-multilib
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work:ro" -v "$here:/recipe:ro" \
@@ -343,11 +401,15 @@ PY
     done
     # The parts files themselves, started before they count as a build: PID 1 is
     # compiled for parts, so the whole build's start says nothing about it.
+    # Its PPSSPP probe is built early in the checks of SYSTEM, which may still run.
+    while [[ -n $checks && ! -f $out/check-ppsspp ]] && kill -0 "$checks" 2>/dev/null; do sleep 5; done
+    started=$SECONDS
     "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
         "$out/check-ppsspp" >"$out/parts-guest.log" 2>&1 || {
         rm -rf "${out:?}/scratch/signed"
         echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
         tail -25 "$out/parts-guest.log"; exit 1; }
+    echo "parts-guest $((SECONDS - started)) s" | tee -a "$out/times.txt"
     # What turns a crash log's addresses back into names stays here, never on a card. It has to
     # be of this very KERNEL (docs/CRASH_LOG.md#names-for-the-addresses).
     rm -rf "${out:?}/names-b$number"
@@ -389,4 +451,5 @@ PY
             --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"
     fi
 fi
+verdict || exit 1
 echo "done $(date +%T)"
