@@ -10,6 +10,7 @@ back to 24. No hands.
 | `now` | 24's | 24's own files, read off the unit by `take`, laid the same way, so that no arm wins by reading from memory |
 | `all` | `KERNEL.zst`: folder_links, late_super, write_errors | both menus, bird-init, bird-scope, bird-ready (own files first, two readers), bird-crashlog, bird-powerstate, the list of a first game's files, supervisor.sh, run-content.sh, first-frame-prep.sh; bird-tables in the early archive |
 | `more` | `KERNEL-more.zst`: also retry_early, graphics_beside, power_chip_blocks, files_later, map_later | as `all`, and the reader ahead without the map of free space |
+| `one` | as `more` | as `more`, but one process reads a first game's files ahead, as the build has it (`readers=1`) |
 | `held` | as `all` | as `more`, but the starter waits 30 s before the sound server, so the game never comes. Only `gb-straight-held`, once: the starter's limit has to end it after 10 s and the menu has to come |
 
 `more` is what 25 would be. It has `/init`'s hand-over in one program also when the menu has already ended: a start straight into a game took the old way until now, about 0.16 s more.

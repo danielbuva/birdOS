@@ -35,6 +35,8 @@ LEAVE = "14000 314+315"
 # What a start has: 24's own files; everything the supervisor has read, with 24's kernel and three switches; the same with the kernel with five more, its
 # reader ahead and /init's hand-over in one program also when the menu has already ended. A start straight into a game starts it beside the shell in both.
 SETS = {"now": (), "all": ("new",), "more": ("new", "more"),
+        # As `more`, but one process reads a first game's files ahead, as the build has it (console.sh, readers=1).
+        "one": ("new", "one"),
         # A game that never comes: its starter waits 30 s before the sound server. The limit of a start straight into a game ends it after 10 s.
         "held": ("new", "held")}
 # A start: what it has, and how the game opens. None: no game. `straight` with 24's own files is 24's Resume Game, with its menu.
@@ -166,7 +168,7 @@ def make(repo, boot, out):
     init = init.replace(HOOK, "/lab/lay /sysroot || printf 'lab: failed\\n' >/sysroot/dev/kmsg\n" + HOOK)
     own, new = {name: (out / "own" / name).read_bytes() for name in OVER}, new_files(out)
     print("the same in both:", *(name for name in OVER if own[name] == new[name]))
-    for every, files in (("now", own), ("all", new), ("more", new),
+    for every, files in (("now", own), ("all", new), ("more", new), ("one", new | {"bird-ready": (HERE / "new/bird-ready-1").read_bytes()}),
                          ("held", new | {"bird-scope": (HERE / "new/bird-scope-held").read_bytes()})):
         for how in ("", *PRESSES):
             more = record("init", init.encode(), 0o100755) + record("lab", b"", 0o40755) + record("lab/lay", (HERE / "bin/lay").read_bytes(), 0o100755)
@@ -176,9 +178,9 @@ def make(repo, boot, out):
             more += record("opt/bird/bird-launcher", (HERE / "new/bird-launcher-early").read_bytes() if every != "now" else have["opt/bird/bird-launcher"], 0o100755)
             if every != "now":
                 more += record("usr/sbin/bird-tables", (HERE / "new/bird-tables").read_bytes(), 0o100755)
-            if every in ("held", "more"):
+            if every in ("held", "more", "one"):
                 more += record("opt/bird/bird-hand-over", (HERE / "new/bird-hand-over").read_bytes(), 0o100755)
-            if every == "more":     # it does not ask for the map of free space, which this kernel reads later
+            if every in ("more", "one"):     # it does not ask for the map of free space, which this kernel reads later
                 more += record("usr/sbin/bird-ahead", (HERE / "new/bird-ahead-more").read_bytes(), 0o100755)
             if how:
                 more += record("lab/start", ("game.txt game-start 16 watch retroarch ppsspp PPSSPPSDL bird-kiosk\n"
@@ -309,9 +311,10 @@ def run(repo, payload, boot, out, arms, rounds):
             if how == "straight" and has:
                 on_unit(repo, "cat >/run/lab-word.py", WORD.encode())
                 print(on_unit(repo, "python3 -B /run/lab-word.py set").decode().strip())
-            every = next((e for e in ("more", "held") if e in has), "all" if has else "now")
+            every = next((e for e in ("more", "one", "held") if e in has), "all" if has else "now")
             kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"],
-                      "held": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
+                      "held": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"],
+                      "one": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
             command = [sys.executable, "-B", repo / "kernel/uboot-fast/jump/trial.py", boot, payload, here, "--sample", "--minutes", "0.4", "--initrd",
                        out / f"{how or 'plain'}-{every}.cpio.gz", "--check", CHECK, *kernel]
             done = subprocess.run(command, stdout=subprocess.PIPE, text=True, errors="replace")
