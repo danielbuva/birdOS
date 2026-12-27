@@ -57,15 +57,23 @@ static void wait_ns(void *io, unsigned long long ns)
 #define PORT_I_CFG(pin)	((void *)(ulong)(SUNXI_PIO_BASE + 8 * 0x24 + (pin) / 8 * 4))
 #define PORT_I_DATA	((void *)(ulong)(SUNXI_PIO_BASE + 8 * 0x24 + 0x10))
 
+/* Pins that are ours to drive already. 2,600 bits with three levels each: a second register doubles the time. */
+static u32 driven __section(".data");
+
+/* The level's own read waits until the level before it has reached the pin, so a wait between two holds there too. */
 static void out(void *io, int pin, int level)
 {
 	clrsetbits_le32(PORT_I_DATA, 1u << pin, (u32)level << pin);
+	if (driven & 1u << pin)
+		return;
 	clrsetbits_le32(PORT_I_CFG(pin), 0xfu << (pin % 8 * 4),
 			SUNXI_GPIO_OUTPUT << (pin % 8 * 4));
+	driven |= 1u << pin;
 }
 
 static void in(void *io, int pin)
 {
+	driven &= ~(1u << pin);
 	clrsetbits_le32(PORT_I_CFG(pin), 0xfu << (pin % 8 * 4),
 			SUNXI_GPIO_INPUT << (pin % 8 * 4));
 }

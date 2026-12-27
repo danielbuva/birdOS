@@ -37,8 +37,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
 4. `/extlinux/extlinux.conf`, the device tree, then the kernel and the early
-   archive by DMA. Once the kernel's read is running, the
-   [panel](../uboot-fast/panel/README.md) wakes and the device tree gets the
+   archive by DMA. The [panel](../uboot-fast/panel/README.md)'s wake begins with the device
+   tree, or in a `START` that also knows zstd kernels once the kernel's read is running. During that read the tree gets the
    memory size, the arguments, the early archive's place, and room for the
    panel's mark and the timing reports `bird-bench.py` reads. Then the CPU
    unpacks the zstd kernel as it arrives.
