@@ -220,9 +220,18 @@ BOOT = (
     ("Linux", ("linux",)),
     ("Menu", ("menu",)),
 )
+# The parts of the memory in use; together they are its sum.
+PARTS = {"reserve": "Kept free on purpose", "kernel": "Kernel's tables", "drivers": "Drivers and the rest",
+         "sound": "Sound", "menu": "Menu", "network": "Network", "programs": "Other programs",
+         "shared": "Shared memory", "unsplit": "Programs, not told apart"}
+# The overview has six colors: these parts share one.
+GROUPS = (("Kept free on purpose", ("reserve",)), ("Kernel and drivers", ("kernel", "drivers")),
+          ("Sound", ("sound",)), ("Menu", ("menu",)), ("Network", ("network",)),
+          ("Other programs", ("programs", "shared", "unsplit")))
 # Every measure the graphs draw, and the unit it has to come in.
 UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", start_game="ms", back="ms",
-             press="ms", mem_in_use="MB", mem_processes="MB", storage_used="MB", image_size="MB",
+             press="ms", mem_in_use="MB", mem_processes="MB",
+             mem_link="MB", mem_cache="MB", mem_fixed="MB", **{f"mem_part_{n}": "MB" for n in PARTS}, storage_used="MB", image_size="MB",
              emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz",
              **{f"start.stage.{name}": "ms" for name in INSIDE})
 LONGEST_NAME = 28
@@ -264,7 +273,9 @@ def load(path):
                 blank.add(metric)
                 continue
             if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not math.isfinite(value) or value <= 0):
+                    or not math.isfinite(value) or value < 0
+                    # A part of the memory can really be nothing.
+                    or value == 0 and not metric.startswith(("mem_part_", "mem_link"))):
                 raise SystemExit(f"{name}: {metric} is {value!r}. A measure nobody took has no row")
             where = (row.get("console"), row.get("game"), row.get("emulator"))
             values.setdefault(metric, {}).setdefault(where, []).append(float(value))
@@ -499,12 +510,12 @@ def boot_of(system):
             "one_part": not steps and 0 not in missing}
 
 
-def stacked_pages(data, theme, title, parts, found, what):
+def stacked_pages(data, theme, title, parts, found, what, unit="ms"):
     """One bar per system, cut into parts. `what` is the whole bar, for screen readers."""
     found = sorted(found, key=lambda s: (not s["whole"], not s["stages"], s["end"]))
     # A bar that isn't whole always leaves room for the part nobody measured.
     scale = max([s["end"] / (1 if s["whole"] else .8) for s in found] + [1.0])
-    how = style(scale, "ms")
+    how = style(scale, unit)
     color = THEMES[theme]
     used = {stage for s in found for stage, _, _ in s["stages"]}
     used.update(stage for s in found for stage in s["missing"])
@@ -555,7 +566,7 @@ def stacked_pages(data, theme, title, parts, found, what):
                 page.out.append(f'<rect class="unknown" x="{x:.1f}" y="{top}" '
                                 f'width="{RIGHT - x:.1f}" height="44" fill="url(#unknown)"/>')
             page.y += 44
-            told = [(stage, number(b - a, how) if b > a else "0 s") for stage, a, b in system["stages"]]
+            told = [(stage, number(b - a, how) if b > a else "0 s" if unit == "ms" else "0") for stage, a, b in system["stages"]]
             told += [(stage, MISSING) for stage in system["missing"]]  # last, as on the bar
             flow(page, [(color["gray"] if stage is None else color["stages"][stage], words)
                         for stage, words in told])
@@ -692,12 +703,44 @@ def games_pages(data, theme):
     return paginate(data, theme, "Games and button delay", one, [], panels, spread_note(data, metrics))
 
 
+def memory_of(system):
+    """One system's memory in use as a bar of parts, or of one unsplit part."""
+    def one(metric):
+        return median(cells(system, metric).get(None))
+
+    parts = {name: one(f"mem_part_{name}") for name in PARTS}
+    stages, last = [], 0.0
+    if any(value is not None for value in parts.values()):
+        for index, (_, names) in enumerate(GROUPS):
+            size = sum(parts[name] or 0 for name in names)
+            if size:
+                stages.append((index, last, last + size))
+                last += size
+    elif one("mem_in_use"):
+        stages, last = [(None, 0.0, one("mem_in_use"))], one("mem_in_use")
+    return {"name": system["name"], "stages": stages, "end": last, "whole": bool(stages), "missing": [],
+            "steps": [], "one_part": False, "early": None}
+
+
 def memory_pages(data, theme):
-    shown = (("Memory in use", "mem_in_use"), ("Held by processes", "mem_processes"), ("Storage used", "storage_used"),
-             ("Image size", "image_size"))
-    return paginate(data, theme, "Memory and storage", "", [],
-                    [bar_panel(data, theme, title, ((metric, ""),)) for title, metric in shown],
-                    spread_note(data, [metric for _, metric in shown]))
+    pages = []
+    if any(name.startswith("mem_part_") for s in data["systems"] for name in s["values"]):
+        pages += stacked_pages(data, theme, "What the memory in use is made of",
+                               [words for words, _ in GROUPS], [memory_of(s) for s in data["systems"]],
+                               "memory in use at the menu", "MB")
+    shown = (("Memory in use", "mem_in_use"), ("Held by processes", "mem_processes"),
+             *((words, f"mem_part_{name}") for name, words in PARTS.items()),
+             ("Given back when asked: file cache", "mem_cache"),
+             ("Taken before Linux counts: firmware and kernel", "mem_fixed"),
+             ("Our test connection, left out", "mem_link"),
+             ("Storage used", "storage_used"), ("Image size", "image_size"))
+    # A part nobody measured on any system has no panel.
+    shown = [(title, metric) for title, metric in shown
+             if not metric.startswith(("mem_part_", "mem_cache", "mem_fixed", "mem_link"))
+             or any(metric in s["values"] for s in data["systems"])]
+    return pages + paginate(data, theme, "Memory and storage", "", [],
+                            [bar_panel(data, theme, title, ((metric, ""),)) for title, metric in shown],
+                            spread_note(data, [metric for _, metric in shown]))
 
 
 # ---- Processor time ----

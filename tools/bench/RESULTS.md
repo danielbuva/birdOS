@@ -37,11 +37,30 @@ A measure that wasn't taken has no row. Never write 0 or a guess for it.
 - The system's own marks, from the chip's clock, log: `start.stage.first_stage`, `.uboot`, `.kernel_read`,
   `.initramfs`, `.dtb_early`, `.before_linux`, `.linux`, `.menu` (each the stage's own length).
 - At the menu, shell: `mem_in_use`, and `mem_processes` (what the processes hold, PSS; shown beside it). On the computer: `image_size`, `storage_used`.
+- What the memory in use is made of: see [Memory in parts](#memory-in-parts).
 - Per console and emulator: `emu_cpu_ms_per_picture`, `sound_cpu_ms_per_s`, `display_cpu_ms_per_s`,
   `emu_speed` (%), `emu_pictures` (/s), `emu_mem`, `cpu_khz_mean`.
 
 [results.py](results.py) makes a system's file and adds to it: film readings (`film.py read -o`), `kit.sh mem`
 and `kit.sh cpu` outputs, and single numbers from logs.
+
+## Memory in parts
+
+`kit.sh mem` only reads, so it works on any system that gives a shell. It keeps all of `/proc/meminfo` and every
+process's memory; results.py makes the parts the same way for every system. They add up to `mem_in_use`.
+
+| Metric | What it is |
+| --- | --- |
+| `mem_part_reserve` | counted free or cache, but the kernel doesn't offer it: free + file cache - available |
+| `mem_part_kernel` | unreclaimable slab, kernel stacks, page tables |
+| `mem_part_sound`, `_menu`, `_network`, `_programs` | private memory of the processes, grouped by name (the list is in results.py; unknown names are programs, and large ones are printed to check) |
+| `mem_part_shared` | shared memory and files kept in memory |
+| `mem_part_drivers` | the rest: what drivers and the graphics chip took, and anything the kernel doesn't name |
+| `mem_part_unsplit` | program memory, where the processes can't be read |
+
+Not in `mem_in_use`, shown apart: `mem_cache` (file cache, given back when asked), `mem_fixed` (2048 MB less what
+Linux counts), `mem_link` (our SSH server and session, left out of `mem_in_use` and `mem_processes`). The
+program code itself is in the file cache. A system with no shell has at most `mem_in_use`, drawn as one part.
 
 ## The graphs: every system in one file
 
