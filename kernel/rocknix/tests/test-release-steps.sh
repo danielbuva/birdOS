@@ -157,6 +157,15 @@ KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'after the
 [[ $(built_now) = 'stage cores three' ]] || fail 'the failed named one was kept'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+# Side by side: every step runs, and one that fails ends the run
+# after the others have finished.
+( export BIRD_SIDE_BY_SIDE=1; release s boot dsperate ) || fail 'side by side'
+for stage in firmware kernel early clients saves providers port-libs reader dsperate; do
+    grep -q "^stage $stage\b" "$CALLS" || fail "side by side left out $stage"
+done
+grep -q 'stopped after dsperate' "$work/said" || fail 'it did not wait and stop'
+! ( export BIRD_SIDE_BY_SIDE=1 FAIL=clients; release s boot dsperate ) || fail 'a failed step passed side by side'
+grep -q 'a step that ran side by side' "$work/said" && ! grep -q '^stage providers' "$CALLS" || fail 'it went on after a failed step'
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
 grep -q '^--check one base= boot= cores= apps= providers= dsperate=$' "$CALLS" || fail 'nobody asked how old the outputs are'

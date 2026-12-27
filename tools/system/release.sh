@@ -34,8 +34,9 @@
 # added again (docs/CHOICES.md). It is made after the whole one has passed its
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
+# BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,36s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,37s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -82,9 +83,25 @@ fi
 if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
+# BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time. Each writes folders of its own
+# in the volume and only reads the base.
+pids=()
+aside() {
+    if [[ -z ${BIRD_SIDE_BY_SIDE:-} ]]; then "$@"; return; fi
+    [[ ${#pids[@]} -gt 0 ]] || idle
+    "$@" &
+    pids+=($!)
+}
+# Every one is waited for, so a failed step never leaves another at work behind a closed run.
+join() {
+    local pid bad=0
+    for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || bad=1; done
+    pids=()
+    [[ $bad = 0 ]] || { echo 'FAILED: a step that ran side by side, see above'; exit 1; }
+}
 on=
 step() {
-    if [[ -n ${ended:-} ]]; then echo "stopped after $last"; exit 0; fi
+    if [[ -n ${ended:-} ]]; then join; echo "stopped after $last"; exit 0; fi
     if [[ $from = "$1" ]]; then on=1; fi
     if [[ $last = "$1" ]]; then ended=1; fi
     [[ -n $on ]] || return 1
@@ -121,12 +138,17 @@ name_pair() {
 # clear STEP FOLDER...: the recipes refuse to write into an older output, so it goes before the step runs again.
 # Only where this script has kept the base's record: in any other volume the recipe stops, as it always did.
 # Nothing goes while a container still has one of the volumes, or if they are not one pair.
-clear() {
-    local step=$1 abi busy; shift
+idle() {
+    local abi busy
     for abi in '' -armhf; do
         busy=$(docker ps -q --filter "volume=$BIRD_SOURCE_VOLUME$abi")
         [[ -z $busy ]] || { echo "container ${busy//$'\n'/ } still works in $BIRD_SOURCE_VOLUME$abi"; exit 1; }
     done
+}
+clear() {
+    local step=$1 abi; shift
+    # Side by side, the steps have their own containers in the volume: aside looked before the first.
+    [[ -n ${BIRD_SIDE_BY_SIDE:-} ]] || idle
     for abi in '' -armhf; do
         docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work:ro" \
             "$image" bash -ec '[[ ! -s /record/built/base || $(cat /work/built/pair 2>/dev/null) = "$1" ]]' same "$BIRD_SOURCE_VOLUME" ||
@@ -155,7 +177,8 @@ if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
-if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
+boot() { clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
+if step boot; then aside boot; fi
 # Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
 # a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores_volume() {
@@ -247,16 +270,22 @@ cores() {
             return 1; }
     fi
 }
-if step cores; then
+emulators() {
     partial=
     cores
     [[ -n $partial ]] || built cores "$commit"
-fi
-if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
-if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
+}
+if step cores; then aside emulators; fi
+apps() { clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
+if step apps; then aside apps; fi
+providers() { clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; }
+# Alone: it installs libraries into the base, which the three before it read.
+if step providers; then join; providers; fi
 # A step of its own: its patches change more often than the other programs.
-if step dsperate; then clear dsperate dsperate; run dsperate; built dsperate "$commit"; fi
+dsperate() { clear dsperate dsperate; run dsperate; built dsperate "$commit"; }
+if step dsperate; then dsperate; fi
 if step system; then
+    join
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()
     for one in base boot cores apps providers dsperate; do
