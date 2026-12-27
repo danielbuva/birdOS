@@ -662,6 +662,7 @@ static bool searching;          /* the page's own discovery runs */
 static struct bird_row rows[BIRD_ROWS];
 static int row_count, selected, first;
 static char held[18];           /* the device under the highlight */
+static char connecting[18];     /* the device being connected to */
 /* What each place on the panel shows, so a signal redraws only changes. */
 static char drawn[SLOTS][64];
 static int drawn_end = LIST_Y;
@@ -775,6 +776,10 @@ static void draw_row(const struct bird_row *row, int y, bool is_selected)
     const struct bird_device *d = &devices[row->device];
     bird_screen_text(name, sizeof(name), d->name[0] ? d->name : d->address);
     bird_screen_line(line, name, d->paired && d->connected ? "CONNECTED" : "");
+    if (!strcasecmp(connecting, d->address)) {
+        line[18] = 0;       /* the word beside it is smaller, so the name keeps its room */
+        bird_screen_draw(fb, FB_STRIDE, 612 - 13 * 12, y + 15, "CONNECTING...", 2, ink);
+    }
     bird_screen_draw(fb, FB_STRIDE, 108, y + 12, line, 3, ink);
 }
 
@@ -790,8 +795,9 @@ static void draw(void)
         const struct bird_device *d = row->kind == BIRD_ROW_DEVICE ? &devices[row->device] : NULL;
         if (y + bird_row_height(row) > LIST_END)
             break;
-        snprintf(look, sizeof(look), "%d %d %d %d%d%d%.40s", y, row->kind, i == selected, screen_on,
-                 searching, d && d->paired && d->connected, d ? d->name[0] ? d->name : d->address : "");
+        snprintf(look, sizeof(look), "%d %d %d %d%d%d%d%.40s", y, row->kind, i == selected,
+                 screen_on, searching, d && d->paired && d->connected,
+                 d && !strcasecmp(connecting, d->address), d ? d->name[0] ? d->name : d->address : "");
         if (strcmp(look, drawn[slot])) {
             draw_row(row, y, i == selected);
             strcpy(drawn[slot], look);
@@ -852,6 +858,32 @@ static bool reopen_bus(void)
     return false;
 }
 
+/* Off, there is no daemon to ask: the paired devices are read from its bonds. */
+static void load_bonds(void)
+{
+    glob_t g;
+    int n = 0;
+    memset(devices, 0, sizeof(devices));
+    if (glob(BIRD_BONDS "/*/*/info", 0, NULL, &g) == 0)
+        for (size_t i = 0; i < g.gl_pathc && n < BIRD_DEVICES; i++)
+            n += bird_read_bond(g.gl_pathv[i], &devices[n]);
+    globfree(&g);
+    changed = true;
+}
+
+/* Forgetting while off: what BlueZ kept for the device goes, and the daemon
+ * stays stopped. */
+static bool forget_bond(const char *folder)
+{
+    static const char *const files[] = { "info", "attributes" };
+    char path[160];
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%s/%s", folder, files[i]);
+        unlink(path);
+    }
+    return !rmdir(folder);
+}
+
 /* What is nearby is listed while the page is open, as on a phone. BlueZ ends
  * a search by itself when the program leaves the bus. */
 static void search_start(void)
@@ -894,6 +926,42 @@ static void switch_off(void)
     close_bus();
     status = off() ? "COULDN'T TURN IT OFF" : NULL;
     screen_on = bird_enabled(BIRD_SETTINGS);
+    if (!screen_on)
+        load_bonds();
+}
+
+/* A known device picked while Bluetooth is off: on, then to that device. */
+static void connect_from_off(const char *address)
+{
+    snprintf(connecting, sizeof(connecting), "%s", address);
+    screen_on = true;       /* the switch and the row say what is happening */
+    say("CONNECTING. B CANCELS");
+    struct bird_device *d = NULL;
+    if (!on()) {
+        memset(devices, 0, sizeof(devices));    /* the daemon has them now */
+        if (reopen_bus() && wait_adapter()) {
+            long until = now() + 3000;
+            do
+                for (int i = 0; i < BIRD_DEVICES && !d; i++)
+                    if (devices[i].paired && !strcasecmp(devices[i].address, connecting))
+                        d = &devices[i];
+            while (!d && serve(until));
+        }
+    }
+    if (d) {
+        char path[sizeof(d->path)];
+        strcpy(path, d->path);
+        say("CONNECTING. B CANCELS");
+        if (bird_device_kind(d) == BIRD_AUDIO)
+            unit("start", "wireplumber-bluetooth");
+        status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT TURNED ON?";
+    } else {
+        screen_on = bird_enabled(BIRD_SETTINGS);
+        status = "BLUETOOTH DIDN'T RESPOND";
+        if (!screen_on)
+            load_bonds();
+    }
+    connecting[0] = 0;
 }
 
 static void pair_from_screen(const char *address)
@@ -924,6 +992,11 @@ static void device_from_screen(int key)
         return;
     }
     strcpy(path, d->path);
+    if (!screen_on && key == BTN_EAST) {
+        connect_from_off(d->address);
+        armed[0] = 0;
+        return;
+    }
     if (key == BTN_NORTH) {                 /* the X legend */
         if (strcasecmp(armed, d->address)) {
             snprintf(armed, sizeof(armed), "%s", d->address);
@@ -932,17 +1005,24 @@ static void device_from_screen(int key)
         }
         say("FORGETTING");
         search_stop();
-        status = forget(strcpy(allowed, path)) ? "DEVICE FORGOTTEN" : "COULDN'T FORGET THE DEVICE";
-        allowed[0] = 0;
+        if (screen_on) {
+            status = forget(strcpy(allowed, path)) ? "DEVICE FORGOTTEN" : "COULDN'T FORGET THE DEVICE";
+            allowed[0] = 0;
+        } else {
+            status = forget_bond(path) ? "DEVICE FORGOTTEN" : "COULDN'T FORGET THE DEVICE";
+            load_bonds();
+        }
     } else if (d->connected) {
         say("DISCONNECTING");
         status = simple(path, DEVICE, "Disconnect", 10000, NULL, 0) ? NULL : "COULDN'T DISCONNECT";
     } else {
+        snprintf(connecting, sizeof(connecting), "%s", d->address);
         say("CONNECTING. B CANCELS");
         search_stop();
         if (bird_device_kind(d) == BIRD_AUDIO)
             unit("start", "wireplumber-bluetooth");
         status = join(path, 3) ? NULL : "NOT CONNECTED. IS IT TURNED ON?";
+        connecting[0] = 0;
     }
     armed[0] = 0;
 }
@@ -971,7 +1051,7 @@ static void press(int key)
     if (rows[selected].kind == BIRD_ROW_SWITCH) {
         if (key == BTN_EAST)
             screen_on ? switch_off() : switch_on();
-    } else if (bus) {
+    } else if (bus || !screen_on) {
         device_from_screen(key);
     }
     busy = false;
@@ -1005,6 +1085,8 @@ static int screen(void)
     busy = true;            /* B leaves even while the bus opens */
     if (screen_on && !open_bus())
         close_bus();
+    else if (!screen_on)
+        load_bonds();
     busy = false;
     draw();
     while (!stop) {
@@ -1029,6 +1111,8 @@ static int screen(void)
         if (bus && p[1].revents && !dbus_connection_read_write_dispatch(bus, 0)) {
             close_bus();            /* the daemon or the bus went away */
             screen_on = bird_enabled(BIRD_SETTINGS);
+            if (!screen_on)
+                load_bonds();
         }
         while (!stop && (key = read_key()) >= 0) {
             if (key == BTN_SOUTH)   /* the B legend */

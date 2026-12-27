@@ -1,5 +1,6 @@
 /* bird-bluetooth.h on the host. Run by test-bird-bluetooth.py. */
 #define _GNU_SOURCE
+#include <sys/stat.h>
 #include "bird-bluetooth.h"
 #undef NDEBUG
 #include <assert.h>
@@ -102,8 +103,10 @@ int main(void)
         { .path = "/u", .address = "00:00:00:00:00:03", .icon = "input-gaming", .seen = true },
     };
     struct bird_row rows[BIRD_ROWS];
+    /* Off: the switch and the paired devices that are not connected. */
     int n = bird_page_rows(list, false, rows);
-    assert(n == 1 && rows[0].kind == BIRD_ROW_SWITCH);
+    assert(n == 4 && rows[0].kind == BIRD_ROW_SWITCH && rows[1].kind == BIRD_ROW_KNOWN &&
+           rows[2].device == 2 && rows[3].device == 4);
     n = bird_page_rows(list, true, rows);
     assert(n == 7 && rows[1].device == 0 && rows[2].kind == BIRD_ROW_KNOWN && rows[3].device == 2 &&
            rows[4].device == 4 && rows[5].kind == BIRD_ROW_OTHER && rows[6].device == 1);
@@ -113,6 +116,20 @@ int main(void)
     /* No other known device, no section; nothing heard, a note. */
     assert(n == 6 && rows[1].device == 2 && rows[2].device == 4 && rows[3].device == 0 &&
            rows[4].kind == BIRD_ROW_OTHER && rows[5].kind == BIRD_ROW_NOTE);
+
+    /* A bond on the card, read while the daemon is stopped. */
+    struct bird_device known;
+    assert(!mkdir("00:AA:01:01:00:07", 0700));
+    FILE *f = fopen("00:AA:01:01:00:07/info", "w");
+    assert(f && fputs("[General]\nName=Pad\nServices=00001124-0000-1000-8000-00805f9b34fb;\n"
+                      "[LinkKey]\nKey=00\n", f) >= 0 && !fclose(f));
+    assert(bird_read_bond("./00:AA:01:01:00:07/info", &known) && known.paired &&
+           !strcmp(known.name, "Pad") && !strcmp(known.address, "00:AA:01:01:00:07") &&
+           !strcmp(known.path, "./00:AA:01:01:00:07") && bird_device_kind(&known) == BIRD_OTHER);
+    f = fopen("00:AA:01:01:00:07/info", "w");
+    assert(f && fputs("[General]\nName=Heard once\n", f) >= 0 && !fclose(f));
+    assert(!bird_read_bond("./00:AA:01:01:00:07/info", &known) && !known.path[0]);
+    assert(!bird_read_bond("./cache/info", &known) && !bird_read_bond("info", &known));
 
     /* The selected row stays on the panel, with its heading. */
     assert(bird_first_shown(rows, 0, 3, 260) == 0);

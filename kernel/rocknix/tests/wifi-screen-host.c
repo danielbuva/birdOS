@@ -753,6 +753,25 @@ int main(void) {
         script(on, 2);
         wifi_application(envp);
         ok &= check(!strcmp(last_action, "on") && scan_count == 1, "A turns it on and lists");
+        /* Off, the known networks stay: X forgets one, and Wi-Fi stays off. A
+         * on one turns it on and joins that one. */
+        saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
+        static const u16 forget[] = {BTN_DPAD_DOWN, BIRD_BUTTON_X, BIRD_BUTTON_A, BIRD_BUTTON_B};
+        forget_count = 0;
+        script(forget, 4);
+        wifi_application(envp);
+        ok &= check(forget_count == 1 && !strcmp(forgot, "43616665") && scan_count == 0 &&
+                        join_count == 0 && press_next == press_count,
+                    "a known network is forgotten while off");
+        saved_answer = "0\t0\tpsk\t43616665\n";
+        static const u16 join[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_A};
+        script(join, 3);
+        join_status = 0;
+        wifi_application(envp);
+        ok &= check(join_count == 2 && !strcmp(last_action, "wifi-connect") &&
+                        !strcmp(argv_seen[3], "43616665") && press_next == press_count,
+                    "picked while off: on, then joined");
+        saved_answer = "";
         marked_off = 0;
     }
 

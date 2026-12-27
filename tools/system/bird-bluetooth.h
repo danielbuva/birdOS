@@ -98,6 +98,38 @@ static inline bool bird_bond_audio(const char *info)
     return audio;
 }
 
+/* A paired device as BlueZ wrote it down, for the screen while the daemon is
+ * stopped: its info file, in a folder named by its address. Only a device
+ * with a key is paired. */
+static inline bool bird_read_bond(const char *info, struct bird_device *d)
+{
+    char line[4096];
+    bool keyed = false;
+    size_t n = strlen(info);
+    FILE *f;
+    memset(d, 0, sizeof(*d));
+    if (n < 23 || strcmp(info + n - 5, "/info") || n - 5 >= sizeof(d->path))
+        return false;
+    memcpy(d->address, info + n - 22, 17);
+    if (!bird_address(d->address) || !(f = fopen(info, "re")))
+        return false;
+    memcpy(d->path, info, n - 5);   /* its folder */
+    while (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "Name=", 5))
+            bird_clean(d->name, sizeof(d->name), line + 5);
+        else if (!strncmp(line, "Services=", 9) && strcasestr(line, "0000110b-"))
+            strcpy(d->icon, "audio-headset");
+        else if (line[0] == '[' && (strstr(line, "LinkKey]") || strstr(line, "LongTermKey]")))
+            keyed = true;
+    }
+    fclose(f);
+    d->paired = keyed;
+    if (!keyed)
+        d->path[0] = 0;
+    return keyed;
+}
+
 /* ---- Tools > Bluetooth: what the screen shows, without a bus or a panel ----
  * Text is the launcher's 5x7 face at three times its size, so a 544-pixel row
  * with 20 pixels of margin each side holds 28 characters. */
@@ -227,14 +259,15 @@ static inline int bird_page_rows(const struct bird_device *d, bool on, struct bi
 {
     int n = 0, before;
     rows[n++] = (struct bird_row){ BIRD_ROW_SWITCH, -1 };
-    if (!on)
-        return n;
-    n = bird_add_section(d, 0, rows, n);
+    if (on)
+        n = bird_add_section(d, 0, rows, n);
     before = n;
     rows[n] = (struct bird_row){ BIRD_ROW_KNOWN, -1 };
     n = bird_add_section(d, 1, rows, before + 1);
     if (n == before + 1)
         n = before;         /* no other known device, no section */
+    if (!on)
+        return n;           /* off, the known ones stay, to be used or forgotten */
     rows[n++] = (struct bird_row){ BIRD_ROW_OTHER, -1 };
     before = n;
     n = bird_add_section(d, 2, rows, n);
