@@ -16,6 +16,7 @@ With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, a
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
 tested too.
+With START_FILE, the START that a build ships, that one is used instead of one from this source.
 With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
@@ -51,8 +52,8 @@ SELECTOR = f'''LABEL BIRD
   APPEND {shared['APPEND']}
 '''
 TWO = bool(os.environ.get('TWO_PARTS'))
-if TWO:     # a build with a START has a Linux that says when it runs
-    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 ')
+if TWO:     # a build with a START has a Linux that says when it runs, and may wait for its archive
+    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 bird.archive=late ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
@@ -388,7 +389,7 @@ def main():
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
         if TWO:
-            good['START'] = (work / 'build/START').read_bytes()
+            good['START'] = Path(os.environ.get('START_FILE') or work / 'build/START').read_bytes()
         damaged = bytearray(kernel)
         damaged[len(kernel) // 2] ^= 1
         ours, theirs = 'bird-boot', 'U-Boot'
@@ -419,7 +420,8 @@ def main():
             ('the FAT never arrives', {}, {'lost': 'FAT'}, theirs, 1),
             ('the selector never arrives', {}, {'lost': 'selector'}, theirs, 1),
             ('the tree never arrives', {}, {'lost': 'dtb.img'}, theirs, 1),
-            ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz'}, theirs, 1),
+            # START leaves it to a Linux that may wait, which restarts by itself.
+            ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz', **({'again': True} if TWO else {})}, theirs, 0 if TWO else 1),
             ('a kernel without a checksum', {'KERNEL': (work / 'unchecked').read_bytes()}, {}, theirs, 0),
             ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
             # A new build's one try (kernel/bird-boot/README.md). ARMED, TRIED and FAILED are boot.h's.
