@@ -772,12 +772,11 @@ def bring(card, archive, files):
     if any(map(PACKAGE.fullmatch, files)):
         try:
             # It names the new ones in the list of apps, then deletes the old.
-            done = subprocess.run([STORE, "index"], timeout=100)
-            # It ends with 1 too when not all fit. That is no failed write.
-            if done.returncode and not list_is_full(card):
-                done.check_returncode()
+            subprocess.run([STORE, "index"], check=True, timeout=100)
         except (OSError, subprocess.SubprocessError) as error:
-            missing.append(error)
+            # It ends with 1 too when not all fit. That is no failed write.
+            if not (isinstance(error, subprocess.CalledProcessError) and list_is_full(card)):
+                missing.append(error)
     # It passes over a look that it can't use, without a word. During an update it is
     # the old build's, which may not know the key of the new looks. Then the new build
     # lists it later, and the person's copy stays until it has.
