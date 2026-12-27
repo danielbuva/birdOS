@@ -40,6 +40,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert order(tmp / "list", "=====\n  .data : { }\n=====\n").returncode == 1
     (tmp / "plain").write_text("words\n")
     assert blocks(tmp, ["# a", "/plain", "/gone", "GB /plain"]) == ["# a", "/plain", "/gone", "GB /plain"]
+    # A font: its tables, and of its letters only the block they begin in.
+    font = bytearray(8*BLOCK)
+    tables = ((b"cmap", 300, 900), (b"glyf", BLOCK + 50, 5*BLOCK), (b"post", 6*BLOCK + 50, 900))
+    struct.pack_into(">4s4H", font, 0, b"\0\1\0\0", len(tables), 0, 0, 0)
+    for k, (name, at, size) in enumerate(tables):
+        struct.pack_into(">4s3I", font, 12 + 16*k, name, 0, at, size)
+    (tmp / "font.ttf").write_bytes(font)
+    assert blocks(tmp, ["/font.ttf"]) == ["/font.ttf 0-1 6-7"]
 
     linker = shutil.which("ld") and subprocess.run(["ld", "--version"], capture_output=True, text=True).stdout
     if not (linker and "GNU ld" in linker and shutil.which("gcc")):
