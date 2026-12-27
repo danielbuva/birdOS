@@ -6,10 +6,30 @@ from copy import copy
 import csv
 import json
 from pathlib import Path
+import re
 from statistics import mean
+import subprocess
 from audit import locations, verify_record
 from report import INTERVALS, collect, timing
 from run import CONFIG, FRAMES, LOADS, invoke, require, sha
+
+
+# Each symbol pair identifies a single direct BL in the pinned executable.
+# The final two columns give calls per swap and applicable homebrew inputs.
+SITES = {
+    "voices": ("_ZN11SasInstance3MixEjjiib", "_ZN11SasInstance8MixVoiceER8SasVoice", 32, ("sas", "vag")),
+    "samples": ("_ZN11SasInstance8MixVoiceER8SasVoice", "_ZN8SasVoice11ReadSamplesEPsi", 32, ("sas", "vag")),
+    "atrac3": ("_ZN11Atrac3Audio6DecodeEPKhiPiiPsS2_", "_Z19atrac3_decode_frameP13ATRAC3ContextPPfPiPKhi",
+               1, ("atrac",)),
+}
+
+
+def direct_site(binary, prefix, name):
+    parent, target, calls, _ = SITES[name]
+    listing = subprocess.check_output([prefix + "objdump", "-d", "--disassemble=" + parent, binary], text=True)
+    branches = re.findall(r"^\s*([0-9a-f]+):\s+[0-9a-f]+\s+bl\s+[0-9a-f]+ <" + target + ">$", listing, re.M)
+    require(len(branches) == 1, f"expected exactly one direct call to {target} in {parent}")
+    return f",site={branches[0]}:{calls}"
 
 
 def read_window(path, mode):
@@ -37,6 +57,11 @@ def measure(args):
     options = {k: locations(v, args.prefix) for k, v in builds.items()}
     manifest = dict(binaries={k: sha(v) for k, v in builds.items()}, plugin=sha(args.plugin),
                     repeat=args.repeat, loads={})
+    sites = {k: "" for k in builds}
+    if args.call:
+        require(set(args.only) <= set(SITES[args.call][3]), "choose matching inputs with --only")
+        sites = {k: direct_site(v, args.prefix, args.call) for k, v in builds.items()}
+        manifest.update(call=args.call, sites=sites)
     if args.audits:
         manifest["audits"] = {
             k: verify_record(audit, manifest["binaries"][k], control, args.only)
@@ -54,7 +79,7 @@ def measure(args):
                 trial = copy(args)
                 trial.binary = builds[label]
                 trial.graphics = inputs["graphics"]
-                trial.plugin = f"{args.plugin},{options[label]},mode={mode}"
+                trial.plugin = f"{args.plugin},{options[label]},mode={mode}{sites[label]}"
                 tag = f"{label}-count" if i < 0 else f"{label}-time{i}"
                 path = args.out / f"{name}-{tag}.csv"
                 invoke(trial, name, tag, [elf], plugin=path, symbols=True)
@@ -64,6 +89,10 @@ def measure(args):
 
 def report(folder):
     manifest = json.loads((folder / "window.json").read_text())
+    if "call" in manifest:
+        site = manifest["call"]
+        count = SITES[site][2]
+        print(f"Measured {count} call{'s' if count != 1 else ''} per picture at `{site}`, including nested calls.\n")
     print("| Load | Build | Pictures | Mean instructions | Peak | Mean memory | CPU ms | Wall ms |")
     print("|---|---|---|---:|---:|---:|---:|---:|")
     for name in manifest["loads"]:
@@ -87,6 +116,7 @@ def main():
     run.add_argument("--prefix", default="aarch64-linux-gnu-")
     run.add_argument("--repeat", type=int, default=2, help="timings per binary in alternating order")
     run.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    run.add_argument("--call", choices=SITES, help="measure one direct call with site.so")
     for arg in ("loads", "plugin", "out"):
         run.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
     for arg in ("binaries", "checks"):

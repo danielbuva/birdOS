@@ -39,6 +39,60 @@ static uint64_t now(clockid_t clock) {
     return (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
+#ifdef BIRD_CALL_SITE
+// A second plugin, site.so. Measure one direct call including its callees.
+// The counter increment at the start of the caller TB includes the BL.
+// Read after that increment and before the increment for the return site.
+static uint64_t site;
+static unsigned expected, calls;
+static bool active;
+static struct Sample start, sum;
+
+static struct Sample sample(unsigned cpu) {
+    if (count)
+        return (struct Sample){.insns = qemu_plugin_u64_get(instructions, cpu),
+                              .memory = qemu_plugin_u64_get(memory, cpu)};
+    return (struct Sample){.cpu = now(CLOCK_THREAD_CPUTIME_ID), .wall = now(CLOCK_MONOTONIC)};
+}
+
+static void enter(unsigned cpu, void *unused) {
+    if (!owner)
+        return;
+    if (cpu + 1 != owner || active)
+        abort();
+    if (boundaries >= 1 && boundaries <= Frames) {
+        active = true;
+        start = sample(cpu);
+    }
+}
+
+static void leave(unsigned cpu, void *unused) {
+    // Other branches can also reach the instruction following a BL.
+    if (cpu + 1 != owner || !active)
+        return;
+    struct Sample end = sample(cpu);
+    sum.insns += end.insns - start.insns;
+    sum.memory += end.memory - start.memory;
+    sum.cpu += end.cpu - start.cpu;
+    sum.wall += end.wall - start.wall;
+    active = false;
+    ++calls;
+}
+
+static void watch(struct qemu_plugin_tb *tb, uint64_t offset) {
+    if (offset == site + 4)
+        qemu_plugin_register_vcpu_tb_exec_cb(tb, leave, QEMU_PLUGIN_CB_NO_REGS, NULL);
+    struct qemu_plugin_insn *last = qemu_plugin_tb_get_insn(tb, qemu_plugin_tb_n_insns(tb) - 1);
+    if (qemu_plugin_insn_vaddr(last) - bias == site) {
+        uint32_t op;
+        if (qemu_plugin_insn_data(last, &op, sizeof op) != 4 ||
+            (GUINT32_FROM_LE(op) >> 26) != 0x25)  // A64 BL immediate
+            abort();
+        qemu_plugin_register_vcpu_insn_exec_cb(last, enter, QEMU_PLUGIN_CB_NO_REGS, NULL);
+    }
+}
+#endif
+
 static void init(qemu_plugin_id_t id, unsigned cpu) {
     if (cpu >= Threads)
         abort();
@@ -76,6 +130,13 @@ static void swap(unsigned cpu, void *unused) {
         (boundaries >= 2 && address != samples[boundaries-2].address))
         abort();
     struct Sample *s = &samples[boundaries++];
+#ifdef BIRD_CALL_SITE
+    if (active || calls != (boundaries > 1 ? expected : 0))
+        abort();
+    calls = 0;
+    *s = sum;
+    s->address = address;
+#else
     s->address = address;
     if (count) {
         s->insns = qemu_plugin_u64_get(instructions, cpu);
@@ -84,6 +145,7 @@ static void swap(unsigned cpu, void *unused) {
         s->cpu = now(CLOCK_THREAD_CPUTIME_ID);
         s->wall = now(CLOCK_MONOTONIC);
     }
+#endif
 }
 
 static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
@@ -99,6 +161,9 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
     }
     if (pc - bias == target)
         qemu_plugin_register_vcpu_tb_exec_cb(tb, swap, QEMU_PLUGIN_CB_R_REGS, NULL);
+#ifdef BIRD_CALL_SITE
+    watch(tb, pc - bias);
+#endif
     if (!count)
         return;
     uint64_t n = qemu_plugin_tb_n_insns(tb), mem = 0;
@@ -133,12 +198,19 @@ static void finish(qemu_plugin_id_t id, void *unused) {
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *info,
                                            int argc, char **argv) {
-    if (argc != 4 || strcmp(info->target_name, "aarch64") || info->system_emulation ||
+#ifdef BIRD_CALL_SITE
+    if (argc != 5 || sscanf(argv[3], "site=%" SCNx64 ":%u", &site, &expected) != 2 || !expected)
+        return -1;
+#else
+    if (argc != 4)
+        return -1;
+#endif
+    if (strcmp(info->target_name, "aarch64") || info->system_emulation ||
         sscanf(argv[0], "entry=%" SCNx64, &entry) != 1 ||
         sscanf(argv[1], "swap=%" SCNx64, &target) != 1 ||
-        (strcmp(argv[2], "mode=count") && strcmp(argv[2], "mode=time")) || strncmp(argv[3], "out=", 4))
+        (strcmp(argv[2], "mode=count") && strcmp(argv[2], "mode=time")) || strncmp(argv[argc-1], "out=", 4))
         return -1;
-    output = fopen(argv[3] + 4, "wx");
+    output = fopen(argv[argc-1] + 4, "wx");
     if (!output)
         return -1;
     count = !strcmp(argv[2], "mode=count");

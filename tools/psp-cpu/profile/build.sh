@@ -9,6 +9,8 @@ for name in count scan copies window footprint; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
+cc -std=c11 -O2 -Wall -Werror -shared -fPIC -DBIRD_CALL_SITE -I"$include" $(pkg-config --cflags glib-2.0) \
+    "$here/window.c" -o site.so
 if [[ -n ${2:-} ]]; then
     # The independent state reader uses the release's own XXH3 implementation.
     test -f "$2/ext/xxhash.h"
@@ -63,6 +65,20 @@ for mode in count time; do
     ' "$dir/$mode.csv"
 done
 echo "16 swap intervals matched"
+site=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testCall" {print $1}')
+for mode in count time; do
+    "$qemu" -cpu cortex-a53 -d plugin -D /dev/null \
+        -plugin "$PWD/site.so,entry=$entry,swap=$swap,mode=$mode,site=$site:1,out=$dir/site-$mode.csv" \
+        ./smoke test one call site
+    awk -F, -v mode="$mode" '
+        NR == 1 { next }
+        $1 != NR - 1 { exit 1 }
+        mode == "count" && ($2 != 6 || $3 != 3 || $4 || $5) { exit 1 }
+        mode == "time" && ($2 || $3 || $4 <= 0 || $5 <= 0) { exit 1 }
+        END { if (NR != 17) exit 1 }
+    ' "$dir/site-$mode.csv"
+done
+echo "16 nested call intervals matched"
 "$qemu" -cpu cortex-a53 -plugin "$PWD/footprint.so,out=$dir/blocks.csv" ./smoke test block trace
 # Avoid importing the QEMU plugin as a Python extension from the build directory.
 cd "$dir"

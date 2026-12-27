@@ -21,7 +21,7 @@ from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer,
 from screens import alpha_fault, check_faults, check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
-from window import read_window
+from window import SITES, direct_site, read_window
 
 
 def sample():
@@ -94,6 +94,17 @@ class Readers(unittest.TestCase):
                 path.write_text(header + bad)
                 with self.assertRaises(ValueError):
                     list(block_counts(path))
+
+    def test_call_sites(self):
+        for site, (parent, target, calls, _) in SITES.items():
+            line = f"  123abc:\t9405173f \tbl\t321980 <{target}>\n"
+            with patch("window.subprocess.check_output", return_value=line) as listing:
+                self.assertEqual(direct_site("exe", "test-", site), f",site=123abc:{calls}")
+                self.assertIn("--disassemble=" + parent, listing.call_args.args[0])
+                for wrong in ("", line + line, line.replace(target, parent), line.replace("bl\t", "b\t")):
+                    listing.return_value = wrong
+                    with self.assertRaises(ValueError):
+                        direct_site("exe", "test-", site)
 
     def test_window(self):
         with tempfile.TemporaryDirectory() as tmp:

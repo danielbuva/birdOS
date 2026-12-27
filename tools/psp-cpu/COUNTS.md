@@ -161,3 +161,79 @@ areas need not coincide. Softpipe is excluded.
   charged to voices, and `mix` measures the output mixer. The ATRAC row
   measures the containing HLE dispatch including other system calls.
   The measurement switches only observe the audio path.
+
+## Isolating audio calls
+
+The `syscall` count includes a lot of work besides decoding. The
+separate `site.so` plugin can measure just the call to
+`atrac3_decode_frame` inside `Atrac3Audio::Decode`. It can also
+measure `MixVoice` inside the SAS mixer and `ReadSamples` inside
+`MixVoice`. Each count **includes nested calls**. Do not add the
+sample reader to the voice total or the decoder to the HLE total.
+
+Use the [whole-picture procedure](WINDOWS.md#reproduction) to prepare
+and check the same uninstrumented pair. Keep the same loads, executables,
+checks and audits. Change the plugin and pass one selector per run.
+
+```sh
+measure_calls() {
+    site=$1
+    shift
+    python3 -B "$lab/window.py" measure --loads loads --plugin site.so --call "$site" \
+        --binaries raw-off-build/PPSSPPHeadless raw-on-build/PPSSPPHeadless \
+        --checks reference-gl experiment-gl --audits raw-off-audit raw-on-audit \
+        --only "$@" --out "site-$site"
+}
+measure_calls atrac3 atrac
+measure_calls voices sas vag
+measure_calls samples sas vag
+```
+
+[window.py](window.py) finds the one matching direct ARM64 BL in
+each caller. In counting mode the [plugin](profile/window.c) samples
+the emulation thread's counters just after accounting for that BL
+and before counting the block at its return address. It requires
+one decoder call or 32 voice or sample calls per picture, all on
+that thread, with none crossing a swap. Missing symbols, inlining,
+extra call sites or a different number of calls invalidate the check.
+The separate timing pass reads the calling thread's CPU clock at
+the two boundaries without block counters. It still runs under QEMU.
+The plugin test uses a nested call with exactly six instructions and
+three memory instructions on every one of 16 intervals.
+
+### Direct audio results
+
+This pair used the software renderer, the provider link order and
+no source probes. The control and the build with all twelve switches
+gave the same instruction and memory counts on each picture, including
+the variations from one picture to the next. For this renderer, use
+the corresponding `reference-sw` and `experiment-sw` checks and
+software-rendered audits in the example. Each entry gives the total
+on **picture 1 / pictures 2–16**. Peaks are individual pictures after
+startup. These are emulation-thread counts inside the calls.
+
+| Input and call | Instructions, both | Memory instructions, both | Peak instructions |
+|---|---:|---:|---:|
+| PCM voices | 1,587,912 / 24,599,522 | 635,280 / 9,903,636 | 1,640,879 (#12) |
+| PCM sample reads | 10,344 / 222,242 | 4,244 / 85,236 | 15,727 (#12) |
+| VAG voices | 2,117,166 / 33,481,360 | 757,004 / 11,979,020 | 2,259,429 (#16) |
+| VAG sample reads | 546,047 / 9,103,600 | 128,833 / 2,160,620 | 634,245 (#16) |
+| ATRAC3 frame decode | 412,353 / 6,185,295 | 92,109 / 1,381,635 | 412,353 (all) |
+
+Subtracting `ReadSamples` from `MixVoice` leaves 1,625,152 instructions
+on **each** later picture for PCM and 1,625,184 for VAG. The difference
+between these two test inputs comes almost entirely from reading and
+decoding the samples. The 412,353 instructions for the synthetic ATRAC3
+frame omit the HLE wrapper, queue and stereo output mixer.
+
+The table below gives **mean / slowest** CPU ms inside those calls on the
+QEMU host, two runs per build in off, on, on, off order. Other processes
+were active. Identical work counts still gave quite different host maxima.
+
+| Call | Off, 1 | All, 1 | Off, 2–16 | All, 2–16 |
+|---|---:|---:|---:|---:|
+| PCM voices | 7.40 / 7.46 | 11.33 / 14.18 | 5.48 / 17.79 (#13) | 5.05 / 8.71 (#15) |
+| PCM reads | 1.83 / 3.27 | 1.02 / 1.58 | 0.46 / 4.84 (#8) | 0.46 / 3.23 (#15) |
+| VAG voices | 35.14 / 58.14 | 8.58 / 8.81 | 5.45 / 12.27 (#7) | 6.29 / 12.30 (#5) |
+| VAG reads | 1.83 / 2.75 | 2.89 / 4.86 | 1.19 / 4.37 (#2) | 2.15 / 10.28 (#8) |
+| ATRAC3 frame decode | 4.44 / 5.28 | 5.19 / 7.33 | 3.29 / 6.50 (#8) | 3.56 / 10.13 (#6) |

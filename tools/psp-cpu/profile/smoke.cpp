@@ -32,12 +32,26 @@ asm(".text\n.p2align 2\n.global testSwap\n.type testSwap, %function\n"
     ".rept 16\neor x1, x1, #0x80\nldr xzr, [sp]\nbl testSwap\n.endr\n"
     "ldp x29, x30, [sp], #16\nret\n");
 
+// One call per interval. The target and its callee together execute six
+// instructions, including three memory instructions. Exclude the outer BL.
+extern "C" void calls();
+asm(".text\n.p2align 2\n.global testCall\n"
+    "outerTarget:\nstp x29, x30, [sp, #-16]!\nbl firstRange\nldp x29, x30, [sp], #16\nret\n"
+    "calls:\nstp x29, x30, [sp, #-16]!\n"
+    "mov x1, #0x100\nmov x2, #512\nmov x3, #3\nmov w4, #16\nbl testSwap\n"
+    "testCall:\nbl outerTarget\neor x1, x1, #0x80\nbl testSwap\n"
+    "subs w4, w4, #1\nb.ne testCall\nldp x29, x30, [sp], #16\nret\n");
+
 // Exactly two 64-byte regions. Either outcome of the test reaches 1.
 extern "C" void traceRange();
 asm(".text\n.p2align 6\n.space 56\n.global traceRange\n"
     "traceRange:\nmov w10, w0\ntbz w25, #31, 1f\n1: b 2f\n2: br x30\n");
 
 int main(int argc, char **) {
+    if (argc == 5) {
+        calls();
+        return 0;
+    }
     if (argc == 4) {
         long start = (long)traceRange;
         birdMark(1, start - 24, start, start + 16);

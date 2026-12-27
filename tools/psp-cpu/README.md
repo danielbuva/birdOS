@@ -53,6 +53,8 @@ reached 2,078 HLE dispatches per picture, including 2,048 explicit
 thread queries. SAS ran one mix with 32 voices. Textures made 256
 texture applications and 257 palette calls. See the [work by area,
 memory counts, wall times and repeated profiles](COUNTS.md).
+The [audio call measurements](COUNTS.md#isolating-audio-calls)
+separate the ATRAC3 decoder from its surrounding HLE call.
 An independent [copy trace](COPIES.md) breaks down calls into libc.
 The [code coverage check](BLOCKS.md) counts visited 64-byte regions
 and branch instructions in translated blocks.
