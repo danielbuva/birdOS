@@ -370,6 +370,15 @@ static void said_once(int t) {
     if (t == 1300) { assert(warnings == 1); put(ONLINE, "0\n"); put(STATUS, "Discharging\n"); event("axp20x-usb", "0"); }
     if (t == 1400) { assert(warnings == 2); finish(); }
 }
+/* A warning about saves that waits for the menu is not replaced. */
+static void save_waits(void) { unplugged(); put("/run/bird/menu-notice", "warning 10000 saves-may-be-lost\n"); }
+static void waits_its_turn(int t) {
+    if (t == 420) {
+        assert(!notices && is("/run/bird/menu-notice", "warning 10000 saves-may-be-lost"));
+        drop("/run/bird/menu-notice"); /* the menu has shown it */
+    }
+    if (t == 1260) { assert(notices == 1 && is("/run/bird/menu-notice", "warning 5000 battery-low")); finish(); }
+}
 static void on_kiosk(void) { unplugged(); no_kiosk = 0; put(OSD_TARGET, "kiosk\n"); }
 static void said_on_kiosk(int t) { if (t == 5) { assert(kiosk_says == 1 && !notices && !warnings); finish(); } }
 static void kiosk_gone(void) { on_kiosk(); no_kiosk = 1; }
@@ -556,6 +565,7 @@ int main(int argc, char **argv) {
         {"the power light turned off", 1, green_turned_off, dark},
         {"the low battery light turned off", 1, stays_green_and_says, no_red},
         {"low is said once until the cable", 1, said_once, in_retroarch},
+        {"low waits behind a warning about saves", 1, waits_its_turn, save_waits},
         {"low is said on the kiosk", 1, said_on_kiosk, on_kiosk},
         {"no kiosk: the menu says it", 1, said_in_menu, kiosk_gone},
         {"an odd level file", 1, stays_red, odd},
