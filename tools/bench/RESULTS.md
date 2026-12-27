@@ -68,7 +68,7 @@ program code itself is in the file cache. A system with no shell has at most `me
 and `--emulator` for a game). The system's clock rule (`governor`) is kept in its file; the highest clock allowed,
 the processor and graphics clocks, the processor's voltage and the battery's power are `menu_*` and `game_*`
 metrics, drawn on the `clocks` graphs. Clocks are time held where the kernel counts it, else a sample a second.
-Battery power exists only for a run that stayed on the battery (start it detached, unplug, read afterwards) on a
+Battery power exists only for a run that stayed on the battery (start it detached, unplug, read afterward) on a
 kernel that reports the current; else it reads "not measured". Same scene, brightness, volume and radio on every
 system.
 
