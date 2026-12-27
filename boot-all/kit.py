@@ -2,7 +2,7 @@
 """All finished start-up work at once on a handheld, from memory over build 24, against 24's own files. README.md says more.
 
   kit.py take REPO OUT                       from the unit, reads only: 24's own files, the list of a first game's files, and whether the new programs find their libraries
-  kit.py make REPO BOOT OUT                  the six archives, from BOOT, the installed build's boot/ tree
+  kit.py make REPO BOOT OUT                  the archives, from BOOT, the installed build's boot/ tree
   kit.py run REPO PAYLOAD BOOT OUT ARM... [--rounds N]     starts from memory, the arms by turns
   kit.py game-on REPO OUT GB/NAME.gb         before the arms with a game: copies the saves to OUT, keeps Recent and the note.
                                              With PSP/BIRD-TEST.ISO it also puts our own disc on the card
@@ -32,11 +32,13 @@ OURS = ("BIRD-TEST", "ULUS99999", *(hashlib.sha256(b"/storage/" + place + b"/PSP
 # Recent is there. At 14 s Select + Start leaves the game.
 PRESSES = {"press": "600 544 630 544 660 544 700 305 760 305 ", "soon": "250 544 280 544 310 544 345 305 385 305 ", "straight": ""}
 LEAVE = "14000 314+315"
-# What a start has: 24's own files; everything the supervisor has read; and with it the kernel with six more switches and its reader ahead; or the first
+# What a start has: 24's own files; everything the supervisor has read; and with it the kernel with five more switches and its reader ahead; or the first
 # game beside the shell; or also the sound server after that game; or that kernel and the first game. The two games' words are files in Bird/dev on the
 # card, there only for those starts.
 SETS = {"now": (), "all": ("new",), "more": ("new", "more"), "first": ("new", "first-game"), "late": ("new", "first-game", "sound-late"),
-        "full": ("new", "more", "first-game")}
+        # `more` has it too: /init's hand-over in one program also when the menu has already ended, as in a start straight into a game.
+        "quick": ("new", "hand", "first-game"), "quicklate": ("new", "hand", "first-game", "sound-late"),
+        "full": ("new", "more", "first-game"), "fulllate": ("new", "more", "first-game", "sound-late")}
 # A start: what it has, and how the game opens. None: no game. `straight` with 24's own files is 24's Resume Game, with its menu.
 ARMS = {name: (has, None) for name, has in SETS.items() if name in ("now", "all", "more")}
 ARMS |= {f"{kind}-{how}-{name}": (has, how) for kind in ("gb", "psp") for how in PRESSES for name, has in SETS.items()}
@@ -154,6 +156,8 @@ def make(repo, boot, out):
     stays_on = runpy.run_path(str(repo / "kernel/uboot-fast/jump/trial.py"))["stays_on"]
     early = (boot / "bird-initramfs.cpio.gz").read_bytes()
     have = pieces(early)
+    if "opt/bird/bird-hand-over" not in have:
+        stop("this build's early archive has no bird-hand-over")
     init = have["init"].decode()
     if init.count(HOOK) != 1 or "opt/bird/bird-launcher" not in have:
         stop("the early archive is not laid out as this kit knows it")
@@ -164,7 +168,7 @@ def make(repo, boot, out):
     init = init.replace(HOOK, "/lab/lay /sysroot || printf 'lab: failed\\n' >/sysroot/dev/kmsg\n" + HOOK)
     own, new = {name: (out / "own" / name).read_bytes() for name in OVER}, new_files(out)
     print("the same in both:", *(name for name in OVER if own[name] == new[name]))
-    for every, files in (("now", own), ("all", new), ("more", new)):
+    for every, files in (("now", own), ("all", new), ("hand", new), ("more", new)):
         for how in ("", *PRESSES):
             more = record("init", init.encode(), 0o100755) + record("lab", b"", 0o40755) + record("lab/lay", (HERE / "bin/lay").read_bytes(), 0o100755)
             more += record("lab/list", "".join(f"{n} {path}\n" for n, path in enumerate(OVER.values())).encode())
@@ -173,6 +177,8 @@ def make(repo, boot, out):
             more += record("opt/bird/bird-launcher", (HERE / "new/bird-launcher-early").read_bytes() if every != "now" else have["opt/bird/bird-launcher"], 0o100755)
             if every != "now":
                 more += record("usr/sbin/bird-tables", (HERE / "new/bird-tables").read_bytes(), 0o100755)
+            if every in ("hand", "more"):
+                more += record("opt/bird/bird-hand-over", (HERE / "new/bird-hand-over").read_bytes(), 0o100755)
             if every == "more":     # it does not ask for the map of free space, which this kernel reads later
                 more += record("usr/sbin/bird-ahead", (HERE / "new/bird-ahead-more").read_bytes(), 0o100755)
             if how:
@@ -231,8 +237,6 @@ def game_on(repo, out, game):
     if [p for p in before if any(o in p for o in OURS)]:
         stop("our disc or a save of it is on the card already")
     names = sorted(p for p, (_, _, digest) in before.items() if digest)
-    if RECENT not in names:
-        stop("this card has no list of recent games")
     with open(here / "saves.tar.new", "wb") as copy:
         state(repo, "copy", data=b"".join(p.encode(errors="surrogateescape") + b"\0" for p in names), to=copy)
     with tarfile.open(here / "saves.tar.new") as tar:
@@ -306,8 +310,8 @@ def run(repo, payload, boot, out, arms, rounds):
             if how == "straight" and has:
                 on_unit(repo, "cat >/run/lab-word.py", WORD.encode())
                 print(on_unit(repo, "python3 -B /run/lab-word.py set").decode().strip())
-            every = "more" if "more" in has else "all" if has else "now"
-            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
+            every = next((e for e in ("more", "hand") if e in has), "all" if has else "now")
+            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"], "hand": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
             command = [sys.executable, "-B", repo / "kernel/uboot-fast/jump/trial.py", boot, payload, here, "--sample", "--minutes", "0.4", "--initrd",
                        out / f"{how or 'plain'}-{every}.cpio.gz", "--check", CHECK, *kernel]
             done = subprocess.run(command, stdout=subprocess.PIPE, text=True, errors="replace")
@@ -332,7 +336,7 @@ def times(folder):
     menu, _, content = menu.partition("\nCONTENT\n")
     for name, text in (("BIRD open", "bird-init step=mount_flash"), ("BIRD-DATA and SYSTEM open", "bird-init step=mount_sysroot"),
                        ("release check begins", "bird-init release=inventory"), ("release check over", "bird-init release=wait_images"),
-                       ("storage image attached", r"loop\d: detected capacity change"), ("/storage open", r"EXT4-fs \(loop\d\): mounted"), ("SYSTEM takes over", r"lab: laid")):
+                       ("hand-over begins", r"bird-handoff mark=before-handoff"), ("hand-over ends", r"bird-handoff mark=switch-root"), ("storage image attached", r"loop\d: detected capacity change"), ("/storage open", r"EXT4-fs \(loop\d\): mounted"), ("SYSTEM takes over", r"lab: laid")):
         found = re.findall(r"^\[ *(\d+\.\d+)\][^\n]*" + text, log, re.M)
         if found:
             # The storage image is the last loop device before it is mounted.

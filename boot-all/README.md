@@ -12,7 +12,9 @@ back to 24. No hands.
 | `more` | `KERNEL-more.zst`: also retry_early, graphics_beside, power_chip_blocks, files_later, map_later | as `all`, and the reader ahead without the map of free space |
 | `first` | as `all` | as `all`, and `Bird/dev/first-game` on the card for this start: the first game starts beside the shell |
 | `late` | as `all` | as `first`, and `Bird/dev/sound-late` |
-| `full` | as `more` | as `first`: what 25 would be, without the two below |
+| `quick` | as `all` | as `first`, and `/init`'s hand-over in one program also when the menu has already ended. A start straight into a game took the old way until now, about 0.16 s more. `more` and `full` have it too |
+| `quicklate` | as `all` | as `quick`, and `Bird/dev/sound-late`: the emulator starts beside the sound server |
+| `full` | as `more` | as `first`: what 25 would be, without the two below. `fulllate`: with sound-late |
 
 Two switches of 25 can't be laid over 24: unused_parts_off, because its kernel needs its own modules, and late_archive, because it needs 25's START and a loader that jumps to
 Linux before the archive is there. Their first numbers come from 25 itself.
@@ -59,7 +61,7 @@ before anything else**, because Recent and the note are changed until then. OUT 
 
 ## Tried so far
 
-Host tests of all parts. In the emulated handheld with SYSTEM 18 and 24's /init: a plain start with each kernel, a start straight into a Game Boy game beside the shell, and one opened by presses. RetroArch ran, the
+Host tests of all parts. In the emulated handheld with SYSTEM 18 and 24's /init: a plain start with each kernel, a start straight into a Game Boy game beside the shell, also with the quick hand-over, and one opened by presses. RetroArch ran, the
 exit chord ended it, its position was stored, the menu came back. There is no graphics chip there, so no picture. `game-start` and `take` have run on no unit yet.
 
 ## If something is wrong
