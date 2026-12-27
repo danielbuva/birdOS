@@ -390,6 +390,7 @@ class Supervisor(unittest.TestCase):
             os.chmod(folder/"mount", 0o755)
             env = dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", BIRD_START_MENUS=str(folder/"menus"),
                        START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state",
+                       BIRD_WALL_OURS=str(folder/"wall-ours"),  # not the one of the computer that runs this
                        RELEASE_ID="v2")
             subprocess.run(["bash", "-euc", lines + "show_start_picture\nwait\n"], env=env, check=True)
             return (folder/"mounted").read_text() if (folder/"mounted").exists() else None
