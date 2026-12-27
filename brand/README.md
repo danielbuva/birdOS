@@ -15,6 +15,7 @@ release page, and the start picture behind the menu (`firmware/assets/`, for the
   lids, no face patch. From the front the beak is a plain oval that opens as an O.
 - **In three dimensions** it stands only in the welcome of a new card: big blocks, large hard pixels, drawn live by
   [quail3d.h](../apps/welcome/quail3d.h) (the owner picked the blockiest of three, 2026-12-25).
+- **As pixel art**, in whole scenes, it stands in the two [menu backgrounds](menu-backgrounds/README.md), in no build yet.
 - The outline is even and dark. On dark grounds the quail gets a pale edge around it.
 
 ```sh
