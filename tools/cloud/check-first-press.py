@@ -38,6 +38,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -187,6 +188,28 @@ def unpack(data):
     return found
 
 
+def linux(packed):
+    """The Image in a build's KERNEL, which QEMU starts itself: a zstd frame, or two halves (kernel/bird-boot/pair.py)."""
+    if packed[:4] == b"\x28\xb5\x2f\xfd":
+        return run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout
+    pair = runpy.run_path(str(ROOT/"kernel/bird-boot/pair.py"))
+    if not packed.startswith(pair["MARK"]):
+        return packed
+    need(pair["known"](packed), "KERNEL is not whole")
+    size, cut, *sizes = struct.unpack_from("<4I", packed, 16)
+    turn, body, parts = pair["TURN"], packed[64:], [b"", b""]
+    turned = min(sizes)//turn*2*turn    # the two take turns so far, then come the first one's rest and the second's
+    for at in range(0, turned, turn):
+        parts[at//turn % 2] += body[at:at+turn]
+    rest = turned+sizes[0]-len(parts[0])
+    parts = parts[0]+body[turned:rest], parts[1]+body[rest:]
+    with tempfile.TemporaryDirectory() as work:
+        unpack = pair["encoder"](ROOT/"kernel/work/composition/boot/brotli.tgz", Path(work))[1]
+        image = unpack(parts[0], cut)+unpack(parts[1], size-cut)
+    need(len(image) == size, "KERNEL's halves are not a kernel")
+    return runpy.run_path(str(ROOT/"kernel/bird-boot/branch.py"))["change"](image, -1)
+
+
 class Bench:
     more = {}  # further files of the new card's data partition, by path
 
@@ -195,8 +218,7 @@ class Bench:
         self.release = json.loads((options.build/"build.json").read_bytes())["release"]
         boot = options.build/"boot"
         with (work/"Image").open("wb") as f:
-            packed = (boot/"KERNEL").read_bytes()
-            f.write(run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout if packed[:4] == b"\x28\xb5\x2f\xfd" else packed)
+            f.write(linux((boot/"KERNEL").read_bytes()))
         self.tree()
         line, = re.findall(r"^\s*APPEND (.*)$", (boot/"extlinux/extlinux.conf").read_text(), re.M)
         self.line = line+" rdinit=/check/begin console=ttyS0,115200"

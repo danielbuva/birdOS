@@ -6,6 +6,7 @@ sync app, then draw it with the existing bird-ask component. No sync engine,
 network, transfer, authentication, background hook or user profile runs.
 """
 import argparse
+import os
 import ast
 from pathlib import Path
 import shutil
@@ -19,7 +20,7 @@ SYNC, KIT = ROOT / "tools/apps/sync", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
 from try_app import App  # noqa: E402
 
-CC = shutil.which("clang") or shutil.which("gcc")
+CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "No Wi-Fi. Set it up in Settings > Network > Wi-Fi first."
 GENERIC = "Couldn't join the Wi-Fi network."
 CASES = ((75, GUIDE), (77, GUIDE), (69, "This system has no Wi-Fi"),

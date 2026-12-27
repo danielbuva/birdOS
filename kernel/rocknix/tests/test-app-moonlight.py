@@ -13,6 +13,8 @@ import threading
 import time
 from pathlib import Path
 
+from host_words import words_before
+
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT / "apps" / "moonlight"
 KIT = ROOT / "apps" / "kit"
@@ -226,6 +228,7 @@ def wait_for(what, limit=6.0):
 
 
 def main():
+    words_before("apps/moonlight/network-test.py")
     work = Path(tempfile.mkdtemp(prefix="bird-moonlight-"))
     try:
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",

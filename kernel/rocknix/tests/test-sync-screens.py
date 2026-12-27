@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 import unittest
 
+from host_words import run_words
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 spec = importlib.util.spec_from_file_location("engine_tests", HERE/"test-sync-engine.py")
@@ -229,6 +231,14 @@ class Screens(T.Server):
         self.assertEqual(self.after(None), 1)               # Wi-Fi came on for something else
         self.assertEqual(self.path(self.one, T.OTHER).read_bytes(), T.save(4))
         self.assertEqual(self.path(self.one, T.GAME).read_bytes(), T.save(3))
+
+
+class NetworkWords(unittest.TestCase):
+    def test_network_words(self):
+        status = run_words("tools/apps/sync/online-words-test.py")
+        if status == 77:
+            self.skipTest("native foreground message requires Linux and a C compiler")
+        self.assertEqual(status, 0)
 
 
 if __name__ == "__main__":

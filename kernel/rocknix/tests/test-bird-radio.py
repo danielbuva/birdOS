@@ -11,6 +11,8 @@ import threading
 import time
 from pathlib import Path
 
+from host_words import words_before
+
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT / "apps" / "radio"
 
@@ -202,6 +204,7 @@ case $1 in */csv/countries*) cp {tmp}/countries "$out";; */stations/search*) cp 
 
 
 def main() -> None:
+    words_before("apps/radio/network-test.py")
     cc = shutil.which("clang") or shutil.which("gcc")
     with tempfile.TemporaryDirectory() as name:
         tmp = Path(name)

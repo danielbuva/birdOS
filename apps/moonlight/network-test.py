@@ -18,7 +18,7 @@ APP, KIT = ROOT / "apps/moonlight", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
 from try_app import App  # noqa: E402
 
-CC = shutil.which("clang") or shutil.which("gcc")
+CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
 CASES = ("75", "77", "78", "69", "ready")
 WITNESS = r'''
