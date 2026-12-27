@@ -36,7 +36,7 @@ A measure that wasn't taken has no row. Never write 0 or a guess for it.
 - From a press, film: `game_first`, `game_again`, `start_game` (power press to the last game's picture), `back`, `off`, `press` (button to changed picture).
 - The system's own marks, from the chip's clock, log: `start.stage.first_stage`, `.uboot`, `.kernel_read`,
   `.initramfs`, `.dtb_early`, `.before_linux`, `.linux`, `.menu` (each the stage's own length).
-- At the menu, shell: `mem_in_use`. On the computer: `image_size`, `storage_used`.
+- At the menu, shell: `mem_in_use`, and `mem_processes` (what the processes hold, PSS; shown beside it). On the computer: `image_size`, `storage_used`.
 - Per console and emulator: `emu_cpu_ms_per_picture`, `sound_cpu_ms_per_s`, `display_cpu_ms_per_s`,
   `emu_speed` (%), `emu_pictures` (/s), `emu_mem`, `cpu_khz_mean`.
 
@@ -59,7 +59,7 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
 | `boot` | `start.stage.*`: loader (all before Linux), Linux, menu. The loader is cut into its steps where a system has them |
 | `games` | `game_first`, `game_again`, `start_game`, `back`, `press`, for each console and game |
 | `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |
-| `memory` | `mem_in_use`, `storage_used`, `image_size` |
+| `memory` | `mem_in_use`, `mem_processes`, `storage_used`, `image_size` |
 
 - A measure without a row, or with `null`, reads "not measured". A start without `start_usable` has no total and
   comes after the whole ones. A mark missing in between makes one gray part.

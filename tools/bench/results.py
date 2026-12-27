@@ -40,6 +40,11 @@ def mem_rows(path):
         raise SystemExit(f"{path}: no in_use_kb; not the output of kit.sh mem")
     yield {"metric": "mem_in_use", "value": round(int(found[1]) / 1024, 1), "of": "MB",
            "source": "shell", "method": "kit.sh mem " + Path(path).name}
+    # Beside it what the processes really hold: a kernel's kept-back reserve isn't in this one.
+    held = re.search(r"^pss_total_kb (\d+)$", Path(path).read_text(), re.M)
+    if held and int(held[1]):
+        yield {"metric": "mem_processes", "value": round(int(held[1]) / 1024, 1), "of": "MB",
+               "source": "shell", "method": "kit.sh mem " + Path(path).name}
 
 
 def cpu_rows(path, process, pictures):

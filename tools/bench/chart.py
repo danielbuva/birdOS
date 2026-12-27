@@ -222,7 +222,7 @@ BOOT = (
 )
 # Every measure the graphs draw, and the unit it has to come in.
 UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", start_game="ms", back="ms",
-             press="ms", mem_in_use="MB", storage_used="MB", image_size="MB",
+             press="ms", mem_in_use="MB", mem_processes="MB", storage_used="MB", image_size="MB",
              emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz",
              **{f"start.stage.{name}": "ms" for name in INSIDE})
 LONGEST_NAME = 28
@@ -693,7 +693,7 @@ def games_pages(data, theme):
 
 
 def memory_pages(data, theme):
-    shown = (("Memory in use", "mem_in_use"), ("Storage used", "storage_used"),
+    shown = (("Memory in use", "mem_in_use"), ("Held by processes", "mem_processes"), ("Storage used", "storage_used"),
              ("Image size", "image_size"))
     return paginate(data, theme, "Memory and storage", "", [],
                     [bar_panel(data, theme, title, ((metric, ""),)) for title, metric in shown],

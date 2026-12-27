@@ -20,7 +20,7 @@ class Results(unittest.TestCase):
                                       ("start", 1500), ("start_usable", 1600))]
             spans.append({"metric": "game_first", "status": "review", "reason": "two clicks"})
             (tmp / "take1.json").write_text(json.dumps({"film": "IMG_1.MOV", "measures": spans}))
-            (tmp / "mem.txt").write_text("total_kb 1000000\nin_use_kb 102400\n")
+            (tmp / "mem.txt").write_text("total_kb 1000000\nin_use_kb 102400\npss_total_kb 20480\n")
             (tmp / "cpu.txt").write_text(
                 "seconds 60.00\ncpu_khz_mean 1416000\nall_busy_ms 9000\n-- process: ms mcycles pid name\n"
                 "7200 10195 12 retroarch\n60 84 13 pipewire\n-- threads of 12: ms\n7000 9912 12 retroarch\n")
@@ -36,8 +36,9 @@ class Results(unittest.TestCase):
                 "--pictures", "60", "--console", "GB", "--game", "2048", "--emulator", "x 1")
             add("--row", "start.stage.linux=900", "--method", "dmesg")
             rows = {r["metric"]: r for r in json.loads(out.read_text())["rows"]}
-            self.assertEqual(len(json.loads(out.read_text())["rows"]), 8)
+            self.assertEqual(len(json.loads(out.read_text())["rows"]), 9)
             self.assertEqual(rows["mem_in_use"]["value"], 100.0)
+            self.assertEqual(rows["mem_processes"]["value"], 20.0)
             self.assertEqual(rows["emu_cpu_ms_per_picture"]["value"], 2.0)
             self.assertEqual(rows["emu_cpu_ms_per_picture"]["console"], "GB")
             self.assertNotIn("console", rows["start"])
