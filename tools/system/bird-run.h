@@ -1374,6 +1374,38 @@ static pid_t restore_volume(const struct game *g)
                                   "3s", "/flash/bird/bird-volume.sh", "restore", (char *)g->token, NULL });
 }
 
+/* Whether the start still reads ahead what the first game and the menu use
+ * (bird-readahead). Not known counts as no. */
+static bool still_reading(void)
+{
+    char state[64];
+    return native && native_ask("state", "bird-readahead", state, sizeof(state)) &&
+           (!strncmp(state, "waiting", 7) || !strncmp(state, "starting", 8) || !strncmp(state, "running", 7));
+}
+
+/* The same for a game that opens while the start still reads. The worker's shell,
+ * tools and Pulse libraries are 2 MB more from a card that the game waits for, and
+ * the audio session has just put the saved level, the speaker and no mute on a fresh
+ * codec by itself (bird-audio.c). So the worker looks after that, 4 s later at most.
+ * Ending the game ends the wait too. */
+static pid_t restore_volume_later(const struct game *g)
+{
+    if (!still_reading())
+        return restore_volume(g);
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid)
+        return pid;
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    for (int64_t end = now_us() + 4 * SECOND; now_us() < end && still_reading();)
+        usleep(50000);
+    execl("/usr/bin/timeout", "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
+          "/flash/bird/bird-volume.sh", "restore", g->token, NULL);
+    _exit(127);
+}
+
 /* Lets a game that runs beside the sound server's start into it: once the
  * server answers and the volume is back, or after 3 s, when the game plays
  * without sound and is not refused. A game that ends or a stop ends the wait.
@@ -1522,7 +1554,7 @@ static int play(struct game *g, struct scope *s)
     if (g->join)
         volume = join_sound(g, pid_fd);
     else if (needs_audio(g))
-        volume = restore_volume(g);
+        volume = restore_volume_later(g);
     pid_t clip = clip_start(g);
     if (!kiosk(g))
         menu_may_come_first(g);

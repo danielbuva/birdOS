@@ -153,7 +153,7 @@ class Ready(unittest.TestCase):
         self.same_result("start")
         # The apps' contract comes last, after everything a game reads or holds.
         steps = re.findall(r"^bird-ready (\w+) ", (self.root/"var/log/boot.log").read_text(), re.M)
-        self.assertEqual(steps, ["files", "gpu", "prepare", "speed", "controls", "volume", "finish"])
+        self.assertEqual(steps, ["files", "gpu", "prepare", "speed", "controls", "finish"])
 
     def same_result(self, *halves):
         want = self.controls(self.made)
@@ -176,12 +176,8 @@ class Ready(unittest.TestCase):
         self.assertEqual(words.read_bytes(), b"-" * 24 + b"\0\0\0\0keep")
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()
                                   for p in (self.root/"storage").rglob("*") if p.is_file()})
-        for _ in range(100):
-            if not (self.root/"run/bird/boot-volume-pending").exists():
-                break
-            time.sleep(.02)
-        else:
-            self.fail("the volume worker kept its lock file")
+        # The audio session sets the saved volume itself, so nothing waits for a worker.
+        self.assertFalse((self.root/"run/bird/boot-volume-pending").exists())
 
     def handed_over(self, half):
         for name in ("profile-contract-ready", "application-contract-ready"):
