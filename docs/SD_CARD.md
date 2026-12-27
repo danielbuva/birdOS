@@ -142,7 +142,8 @@ for a name in it, makes one or removes it gets the same error, within a few roun
 folder no longer hides the whole folder, only what comes behind it.
 
 - [check-exfat-links.py](../tools/cloud/check-exfat-links.py): folders made, moved, replaced and removed, `fsck.exfat` clean, and folders with three kinds of circles, each ended in
-  under 3 s for all of it together.
+  under 3 s for all of it together. A folder that grows after it was walked to its end must not be taken for a circle: with clusters of 512 bytes one long name is
+  enough to show it, and the first version of the patch failed there and made the card read-only.
 - [check-exfat-replace.py](../tools/cloud/check-exfat-replace.py), saves replaced while power is cut: passes with it.
 - [check-folder-writes.py](../tools/cloud/check-folder-writes.py), the same work with both kernels: 48 of 48 rounds end the same byte for byte, but for times, once
   both give freed space back at a fixed moment. As they are, Linux gives it back a little later, by the clock, so on a full volume with clusters of 512 bytes

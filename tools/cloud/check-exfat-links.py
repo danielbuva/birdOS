@@ -6,11 +6,12 @@
 
 QEMU has the h700 machine (tools/cloud/README.md). IMAGE is the uncompressed kernel built with
 folder_links=1. With OLD_IMAGE the reads of a kernel without the change are printed beside it.
-Needs mkfs.exfat and fsck.exfat. About 20 s.
+Needs mkfs.exfat and fsck.exfat. About 25 s.
 
 1. What opening a folder reads, and that every name is still found.
 2. Folders made, moved, replaced and removed: link counts, no warning, a clean card.
 3. A folder whose chain of clusters runs in a circle ends with an error, quickly, whoever walks it.
+4. A folder that grows after it was walked to its end is not taken for such a circle.
 """
 import os
 from pathlib import Path
@@ -137,6 +138,34 @@ static void circle(void)
            list("/m/ROMS/log"), to.tv_sec - from.tv_sec < 3 ? "quickly" : "SLOWLY");
     umount("/m");
 }
+/* On a card with clusters of 512 bytes, 16 entries. A name of 200 letters takes them all. */
+static const char *full(int n)
+{
+    int at = snprintf(name, sizeof name, "/m/names/%d", n);
+    memset(name + at, 'n', 199), name[at + 199] = 0;
+    return name;
+}
+static void forget(void)
+{
+    int fd = open("/proc/sys/vm/drop_caches", O_WRONLY);
+    for (int i = 0; i < 4; i++) must(write(fd, "2", 1) == 1, "drop_caches");
+    close(fd);
+}
+static void grown(void)
+{
+    card(0, "errors=remount-ro");
+    mkdir("/m/names", 0755);
+    int open_one = open("/m/names", O_RDONLY | O_DIRECTORY);        /* so Linux doesn't forget where it was in it */
+    file(full(0), 1), file(full(1), 1);
+    int before = links("/m/names/no");                              /* walks to the end, behind the second cluster */
+    file(full(2), 1);
+    forget();
+    int first = links(full(0)), second = links(full(1));            /* the next look starts in the third */
+    int after = links("/m/names/neither"), listed = list("/m/names"), made = mkdir("/m/new", 0755) ? -errno : 0;
+    printf("GROWN missing %d, found %d %d, missing %d, listed %d, made %d\n", before, first, second, after, listed, made);
+    close(open_one);
+    umount("/m");
+}
 int main(void)
 {
     static char log[1 << 18];
@@ -144,7 +173,7 @@ int main(void)
     mount("devtmpfs", "/dev", "devtmpfs", 0, NULL), mount("proc", "/proc", "proc", 0, NULL), mount("sysfs", "/sys", "sysfs", 0, NULL);
     dup2(open("/dev/console", O_RDWR), 1), dup2(1, 2), setvbuf(stdout, NULL, _IONBF, 0);
     for (int i = 0; i < 300 && access("/dev/mmcblk0", F_OK); i++) usleep(10000);
-    if (getenv("circle")) circle(); else make();
+    if (getenv("circle")) circle(); else if (getenv("grown")) grown(); else make();
     int n = klogctl(3, log, sizeof log - 1);
     for (char *line = strtok(log, "\n"); n > 0 && line; line = strtok(NULL, "\n"))
         if (strstr(line, "WARNING") || strstr(line, "BUG") || strstr(line, "exFAT-fs")) printf("LOG %s\n", line);
@@ -228,6 +257,21 @@ def circles(qemu, image, dtb, work):
         yield name, re.search(r"^CIRCLE (.*)$", text, re.M)[1]
 
 
+def grown(qemu, image, dtb, work):
+    small = work / "small"
+    with open(small, "wb") as card:
+        card.truncate(64 << 20)
+    subprocess.run(["mkfs.exfat", "-c", "512", small], check=True, stdout=subprocess.DEVNULL)
+    found = re.search(r"^GROWN (.*)$", boot(qemu, image, dtb, work, small, "grown=1"), re.M)[1]
+    if "-5" not in found:       # after an error Linux writes nothing more, so the card is not complete
+        card = Card(small)
+        if card.cluster != 512 or len(card.folder("names")) != 3:
+            sys.exit("the folder is not as large as this case needs")
+        card.file.close()
+        subprocess.run(["fsck.exfat", "-n", small], check=True, stdout=subprocess.DEVNULL)
+    return found
+
+
 def main():
     if len(sys.argv) not in (4, 5):
         sys.exit(__doc__)
@@ -251,6 +295,10 @@ def main():
                 print(f"  back to {name}: {found}")
                 if kernel == image and found != "opened 1 listed -5 found 1 missing -5 removed -5 made -5, other 222, quickly":
                     sys.exit("FAIL")
+            found = grown(qemu, kernel, dtb, work)
+            print(f"  a folder that grew: {found}")
+            if kernel == image and found != "missing -2, found 1 1, missing -2, listed 5, made 0":
+                sys.exit("FAIL")
             if kernel == image and set(re.findall(r"^LINKS (.*)$", text, re.M)) != {"1 1 1 1"}:
                 sys.exit("FAIL: link counts")
     print("PASS")

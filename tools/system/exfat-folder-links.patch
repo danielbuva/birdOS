@@ -5,7 +5,7 @@ that it is not known, as on btrfs and overlayfs. That walk also found a chain of
 folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only to count it". SPDX-License-Identifier: GPL-2.0-only
 --- a/fs/exfat/dir.c
 +++ b/fs/exfat/dir.c
-@@ -66,6 +66,30 @@ static int exfat_get_uniname_from_ext_en
+@@ -66,6 +66,34 @@ static int exfat_get_uniname_from_ext_en
  	return 0;
  }
  
@@ -20,6 +20,10 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
 +{
 +	if (exfat_get_next_cluster(sb, clu))
 +		return -EIO;
++
++	/* The end is no cluster, and at another place once the folder has grown. */
++	if (*clu == EXFAT_EOF_CLUSTER)
++		return 0;
 +
 +	if (*clu == mark->clu && off != mark->off) {
 +		exfat_fs_error(sb, "The cluster chain of a directory has a loop");
@@ -36,7 +40,7 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
  /* read a directory entry from the opened directory */
  static int exfat_readdir(struct inode *inode, loff_t *cpos, struct exfat_dir_entry *dir_entry)
  {
-@@ -106,10 +130,10 @@ static int exfat_readdir(struct inode *i
+@@ -106,10 +134,10 @@ static int exfat_readdir(struct inode *i
  		}
  
  		while (clu_offset > 0 && clu.dir != EXFAT_EOF_CLUSTER) {
@@ -50,7 +54,7 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
  		}
  	}
  
-@@ -167,7 +191,8 @@ static int exfat_readdir(struct inode *i
+@@ -167,7 +195,8 @@ static int exfat_readdir(struct inode *i
  			else
  				clu.dir = EXFAT_EOF_CLUSTER;
  		} else {
@@ -60,7 +64,7 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
  				return -EIO;
  		}
  	}
-@@ -1026,7 +1051,6 @@ int exfat_find_dir_entry(struct super_bl
+@@ -1026,7 +1055,6 @@ int exfat_find_dir_entry(struct super_bl
  	struct exfat_hint_femp candi_empty;
  	struct exfat_sb_info *sbi = EXFAT_SB(sb);
  	int num_entries = exfat_calc_num_entries(p_uniname);
@@ -68,7 +72,7 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
  
  	if (num_entries < 0)
  		return num_entries;
-@@ -1162,12 +1186,9 @@ rewind:
+@@ -1162,12 +1190,9 @@ rewind:
  			else
  				clu.dir = EXFAT_EOF_CLUSTER;
  		} else {
@@ -83,7 +87,7 @@ folder finds it now, without reading more. docs/SD_CARD.md, "A folder read only 
  		}
  	}
  
-@@ -1225,56 +1246,6 @@ found:
+@@ -1225,56 +1250,6 @@ found:
  	return dentry - num_ext;
  }
  
