@@ -17,7 +17,7 @@ commits. A mounted file that no recipe names counts as read by every step that u
 and sign steps always run, so files only they read are not listed.
 
 --one-core prints the emulator to build again if switches of that one, such as n64_corner=1, are
-all that changed for the emulators since BUILT, and nothing otherwise.
+all that changed for the emulators since BUILT, comments aside, and nothing otherwise.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
@@ -222,7 +222,8 @@ def switched_core(old, new):
         return None
     switches = set()
     for a, b in zip(*lines):
-        if a != b:
+        # A comment beside the switch says why it is on. It reaches no compiler.
+        if a != b and not (a.startswith("# ") and b.startswith("# ")):
             one, two = (re.fullmatch(r"(\w+)=[01]", x) for x in (a, b))
             if not one or not two or one[1] != two[1]:
                 return None
