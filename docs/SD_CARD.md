@@ -437,8 +437,10 @@ the four cards with the kernel and the real `bird-crashlog` in 20 s. Not tried w
    Which blocks of a program [laid out by use](../tools/system/start-order.awk) count is worked out from its sections at each
    build, by [start-blocks.py](../tools/system/start-blocks.py). It stops the build if a new version has left its list behind.
    `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
-   goes on for what the game itself needs next and ends before its first frame. Nothing is left running. Two
-   processes are no faster, since the card is the limit, and only the blocks a start really touches (42 MB) save 50 ms.
+   goes on for what the game itself needs next and ends before its first frame. Nothing is left running. Only
+   the blocks a start really touches (42 MB) save 50 ms. Two processes at the list were no faster in the first trial, but on build 24 they are, because the card brings a block while another is
+   unpacked: in whole starts on A (2026-12-27, 8 with and 8 without, by turns) `unpack` is done 0.12 s sooner and `last` 0.16 s, applications no later. Off until a game that is opened at once
+   has been tried with it: `readers=2` in [console.sh](../tools/system/console.sh).
 
    PSP on A, build 17 with its own PPSSPP, the lines `PSP` and `kiosk` of the list, a stand-in again,
    medians in ms. The whole list takes 2.3 s to read and holds 58 MB until memory is short:

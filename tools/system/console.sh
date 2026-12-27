@@ -445,7 +445,10 @@ install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
 # whole starts and full memory have been tried with it.
 large_pieces=0
 [ "$large_pieces" = 0 ] || pieces=-DBIRD_LARGE_PIECES
-alone -Os ${pieces:+"$pieces"} -o usr/bin/bird-ready /recipe/bird-ready.c
+# How many processes read a first game's files ahead (docs/SD_CARD.md). 2 is done 0.12 s sooner in starts on A.
+# Off until a game that is opened at once has been tried with it.
+readers=1
+alone -Os ${pieces:+"$pieces"} -DBIRD_READERS="$readers" -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone

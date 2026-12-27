@@ -53,6 +53,9 @@ class Ready(unittest.TestCase):
         flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
         subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", *flags,
                         "-DBIRD_READY_TEST", "-o", cls.tool, REPO/"tools/system/bird-ready.c"], check=True)
+        cls.two = cls.top/"bird-ready-two"      # two processes at the lists
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", *flags, "-DBIRD_READERS=2",
+                        "-DBIRD_READY_TEST", "-o", cls.two, REPO/"tools/system/bird-ready.c"], check=True)
         # Probe an independent clean binary, never the tested startup helper.
         # Keep ASan/UBSan and every assertion even when leak checks cannot run.
         control = cls.top/"sanitizer-control"
@@ -262,6 +265,61 @@ class Ready(unittest.TestCase):
         return list(dict.fromkeys(x for x in self.opens(way) if Path(x).exists()))
 
     @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
+    def test_two_readers(self):
+        self.tool = self.two
+        self.test_first_and_last_game_in_memory()
+
+    def test_two_readers_share(self):
+        """Each block is read once, by whichever process is free, and each process keeps the list's order. Without a
+        second one nothing is left out."""
+        if not shutil.which("strace"):
+            self.skipTest("needs strace")
+        names = []
+        for n in range(6):
+            file = self.root/f"usr/lib/file{n}"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"x"*((n + 3 << 17) - 5))
+            names.append(file)
+        (self.root/"usr/lib/bird").mkdir()
+        (self.root/"usr/lib/bird/first-game").write_text("".join(f"/usr/lib/{f.name}{' 0-1 3-9' if f.name == 'file4' else ''}\n" for f in names))
+        wanted = [(str(f), k << 17) for n, f in enumerate(names) for k in range(n + 3) if n != 4 or k != 2]
+
+        def reads(*more):
+            traces = Path(tempfile.mkdtemp(dir=self.root))      # a file for each process, or their lines are cut in two
+            subprocess.run(["strace", "-ff", "-y", "-o", traces/"trace", "-e", "trace=pread64,clone,clone3,fork,vfork", *more, self.two, "unpack"],
+                           env={"BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
+            return [(trace.name, name, int(at)) for trace in traces.iterdir() for name, at in
+                    re.findall(r'^pread64\(\d+<([^>]*/usr/lib/file\d)>.*?, 1, (\d+)', trace.read_text(), re.M)]
+
+        both = reads("-e", "inject=pread64:delay_enter=10000")     # as slow as a card, or one is done before the other begins
+        self.assertEqual(sorted((name, at) for _, name, at in both), sorted(wanted))
+        self.assertEqual(len({who for who, _, _ in both}), 2)
+        for one in {who for who, _, _ in both}:
+            order = [wanted.index((name, at)) for who, name, at in both if who == one]
+            self.assertEqual(order, sorted(order))
+        # A chosen game's own files come first, shared in the same way.
+        own = [self.root/f"usr/lib/file{n}" for n in (7, 8)]
+        for file in own:
+            file.write_bytes(b"x"*(5 << 17))
+        with (self.root/"usr/lib/bird/first-game").open("a") as f:
+            f.write("PSP /usr/lib/file7\nPSP /usr/lib/file8\n")
+        request = self.root/"run/bird/bird-launch-request"
+        request.parent.mkdir(parents=True, exist_ok=True)
+        request.write_text("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso\n")
+        shared, wanted = wanted, [(str(f), k << 17) for f in own for k in range(5)] + wanted
+        both = reads("-e", "inject=pread64:delay_enter=10000")
+        self.assertEqual(sorted((name, at) for _, name, at in both), sorted(wanted))
+        for one in {who for who, _, _ in both}:
+            order = [wanted.index((name, at)) for who, name, at in both if who == one]
+            self.assertEqual(order, sorted(order))
+            self.assertLess(order[0], 10)
+        request.unlink()
+        wanted = shared
+        # No second process: the first one does all of it.
+        for call in ("clone", "clone3"):
+            alone = reads("-e", f"inject={call}:error=EAGAIN")
+            self.assertEqual(sorted((name, at) for _, name, at in alone), sorted(wanted))
+
     def test_first_and_last_game_in_memory(self):
         """Every 128 KiB of the listed files, then the last game and its core. A bad list does no harm."""
         libc = ctypes.CDLL(None, use_errno=True)
@@ -445,10 +503,11 @@ class Ready(unittest.TestCase):
             psp.rename(away)
             request.write_text("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso\n")
             tried = [x for x, _ in itertools.groupby(Path(x) for x in self.opens("unpack") if Path(x) in (psp, one, two, iso))]
-            self.assertEqual(tried, [psp, iso, one, psp, two, psp, iso])
+            if self.tool != self.two:    # there two walks lie in each other
+                self.assertEqual(tried, [psp, iso, one, psp, two, psp, iso])
             away.rename(psp)
             tried = [Path(x) for x in self.opens("unpack") if Path(x) in (psp, one, two, iso)]
-            self.assertEqual(tried, [psp, psp, iso, one, two])    # its two lines of the list, and nothing twice
+            self.assertEqual(sorted(tried), sorted([psp, psp, iso, one, two]*(2 if self.tool == self.two else 1)))    # its two lines of the list, and nothing twice
             request.unlink()
         # Without the game running, the list alone says nothing.
         recent.write_text(ours)
@@ -690,6 +749,7 @@ class Ready(unittest.TestCase):
         finally:
             type(self).tool = plain
         self.assertIn("\nlarge_pieces=0\n", (REPO/"tools/system/console.sh").read_text())
+        self.assertIn("\nreaders=1\n", (REPO/"tools/system/console.sh").read_text())
 
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")

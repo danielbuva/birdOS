@@ -29,7 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -803,6 +805,33 @@ static bool in_the_way(bool large)
     return !begun;
 }
 
+/* A block is read, then unpacked, and only then is the next one asked for. With two
+ * processes at the same list the card brings a block while another is unpacked: 0.67
+ * instead of 0.78 s for "unpack" (A, build 24, docs/SD_CARD.md). Each takes the next step
+ * that nobody has taken. A step is a block of SYSTEM, or a whole file of the card, which
+ * comes soonest when one reads it from its beginning to its end. */
+#ifndef BIRD_READERS
+#define BIRD_READERS 1
+#endif
+/* The list itself, a chosen game's own files between two of its lines, and those after it. The
+ * processes may come to the second one at different places of the first: each list has its count. */
+enum { LIST, OWN, AFTER, LISTS };
+static struct {
+    unsigned at, mine;
+    bool taken;    /* the step it took still lies ahead */
+} walk[LISTS];
+static int walking = LIST;    /* LISTS: a walk that only this process makes */
+static _Atomic unsigned *steps;    /* how many of each list are taken. NULL: this process is alone */
+static bool my_step(void)
+{
+    if (!steps || walking == LISTS)
+        return true;
+    if (!walk[walking].taken)
+        walk[walking].mine = steps[walking]++;
+    walk[walking].taken = walk[walking].at++ != walk[walking].mine;
+    return !walk[walking].taken;
+}
+
 static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
     static char block[128 << 10];
@@ -811,7 +840,8 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
-    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= most)) {
+    bool packed = each == 1;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= most) && (packed || my_step())) {
         long from = 0, to = st.st_size >> 17;
         do {
             if (parts) {
@@ -821,15 +851,32 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
                     to = strtol(end + 1, &end, 10);
                 parts = *end == ' ' && end > parts ? end + 1 : NULL;
             }
-            for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
+            bool over = false, look = true;
+            for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block) {
+                look |= at % (1 << 20) == 0;
+                if ((packed && !my_step()) || over)
+                    continue;    /* over: counted all the same, so that both keep the same count */
                 /* A large file is asked about at every block, so that a game gets the card sooner. */
-                if (give_way() || (last && (st.st_size > DISC || at % (1 << 20) == 0) && in_the_way(st.st_size > DISC)) ||
-                    (st.st_size > DISC && at % (1 << 20) == 0 && short_of_memory()) ||
-                    pread(file, block, each, at) <= 0)
-                    break;
+                over = give_way() || (last && (st.st_size > DISC || look) && in_the_way(st.st_size > DISC)) ||
+                       (st.st_size > DISC && look && short_of_memory()) || pread(file, block, each, at) <= 0;
+                look = false;
+            }
         } while (parts);
     }
     close(file);
+}
+
+/* From here on two processes do the same work. Without a second one this one does all of it. */
+static pid_t second_reader(void)
+{
+    pid_t self = getpid(), other = -1;
+    steps = mmap(NULL, LISTS * sizeof *steps, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (steps == MAP_FAILED || (other = fork()) < 0)
+        steps = NULL;
+    /* It only reads, and ends with the first one. */
+    if (!other && (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != self))
+        _exit(0);
+    return other;
 }
 
 /* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
@@ -908,21 +955,25 @@ static void unpack(const char *list)
         size_t n = strcspn(at, "\n");
         snprintf(line, sizeof line, "%.*s", (int)n, at);
         if (*at == '/' && n < sizeof line) {
-            if (!there)
+            if (!there) {
+                walking = LISTS;
                 there = group(list, game + strlen(GAMES), folder);
-            else if (!ahead && !folder && (now = chosen()) && strlen(now) < sizeof game) {
+            } else if (!ahead && !folder && (now = chosen()) && strlen(now) < sizeof game) {
                 strcpy(game, now);
                 folder = strcspn(game + strlen(GAMES), "/");
                 kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
                 begun = folder;
+                walking = OWN;
                 if (kiosk)
                     there = own_files(list, game, folder, kiosk);
             }
+            walking = LIST;
             const char *file = strsep(&parts, " ");
             in_memory(file, 1, ahead, parts);
         }
         at += n + !!at[n];
     }
+    walking = AFTER;
     if (folder && (!kiosk || !there))
         own_files(list, game, folder, kiosk);
 }
@@ -993,7 +1044,10 @@ int main(int argc, char **argv)
         wished = *argv[1] == 'l' && load(DATA "Bird/state/read-ahead", wish, sizeof wish) >= 2 && !strncmp(wish, "on", 2);
         if (wished)
             close(open(path(AHEAD_ON), O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+        pid_t other = BIRD_READERS > 1 ? second_reader() : 0;
         (*argv[1] == 'u' ? unpack : last_game)(list);
+        if (other > 0)
+            waitpid(other, NULL, 0);
         return 0;
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
