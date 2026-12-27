@@ -1,4 +1,17 @@
 {
+  "boot/brotli.tgz": {
+    "evidence": [
+      "kernel/bird-boot/build.sh: the decoder in START, which unpacks the kernel's two halves",
+      "kernel/bird-boot/pair.py: encoder and decoder, run once in the build",
+      "boot/brotli.tgz:LICENSE, sha256:3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    ],
+    "license": "MIT",
+    "patches": [
+      "kernel/bird-boot/brotli.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff"
+  },
   "boot/linux.tar.xz": {
     "evidence": [
       "tools/system/kernel.sh: pinned archive, patch order, generated configuration and both DTBs",

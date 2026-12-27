@@ -14,6 +14,7 @@ KERNEL = Path(__file__).resolve().parents[2] / "kernel"
 sys.path.insert(0, str(KERNEL / "uboot-fast"))
 headroom = import_module("headroom")
 oracle = runpy.run_path(str(KERNEL / "rocknix/trim/check-release-boot.py"))
+pair = runpy.run_path(str(KERNEL / "bird-boot/pair.py"))
 
 
 def early_commands(boot):
@@ -46,13 +47,17 @@ def validate(boot):
     headroom.validate_image(image, staging)
     if image != (boot / "linux/Image").read_bytes():
         raise ValueError("decoded Image mismatch")
-    # The card's KERNEL is the zstd frame. The LZ4 one above only starts this
-    # guest, whose test firmware has no zstd decoder.
+    # The LZ4 frame above only starts this guest, whose test firmware has no zstd decoder.
     stored = (boot / "linux/Image.zst").read_bytes()
     if stored[:4] != headroom.ZSTD_MAGIC or not len(stored) < len(frame) <= bound:
         raise ValueError("stored kernel is not the smaller zstd frame")
     if headroom.decode_kernel(stored, bound) != image:
         raise ValueError("decoded zstd Image mismatch")
+    # The card's KERNEL is that frame or the same Image in two halves for two cores.
+    # pair.py has unpacked those again as it wrote them. Here: whole, and of this size.
+    card = (boot / "linux/names/KERNEL").read_bytes()
+    if card != stored and pair["known"](card) != len(image):
+        raise ValueError("the card's kernel is neither")
     return image
 
 

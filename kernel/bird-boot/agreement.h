@@ -10,7 +10,18 @@
 #ifndef AGREEMENT_H
 #define AGREEMENT_H
 
-#define AGREED_VERSION	1
+/*
+ * 2: START's second core finds a table of 32 bits on a 64-byte boundary. For a START
+ * of version 1 it was one of 39 bits on 4 KiB. Without a second core START sets
+ * no memory map, needs 1 and runs on both. No build has had one of version 1 with two.
+ * A START asks for no more than it needs: updaters refuse what is newer than they know.
+ */
+#define AGREED_VERSION	2
+#ifdef PAIR
+#define START_NEEDS	2
+#else
+#define START_NEEDS	1
+#endif
 #define START_MAGIC	0x54525453u	/* "STRT" */
 #define START_PLACE	0x4a100000	/* the locked part is below, and stays whole */
 #define START_ROOM	0x00100000
@@ -60,8 +71,10 @@ _Static_assert(sizeof(struct start_told) == 88, "START knows it");
  * second core runs, and memory map, vectors and caches are as it found them.
  * After BROKEN the system restarts, so nothing of that matters.
  * START's second core runs on the same map (pair.c): the table that TTBR0_EL2 names,
- * read with start.S's MAIR_EL2 and TCR_EL2. So its place below START_PLACE, its
- * format and what its attribute numbers mean are agreed too.
+ * read with start.S's MAIR_EL2 0xff00 and TCR_EL2 0x80813520. Agreed too, and never
+ * to change once a loader with a locked part is out: 32 bits of address in blocks of
+ * 1 GiB, so four entries, on a 64-byte boundary below START_PLACE. Attribute 0 is
+ * device memory, 1 write-back. A START that wants another map makes its own.
  */
 typedef int start_fn(const struct start_told *told);
 

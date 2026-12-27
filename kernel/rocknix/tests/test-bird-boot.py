@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 BOOT = ROOT / 'kernel/bird-boot'
 FIRST = 32768 * 512
 MISSING = [tool for tool in ('mkfs.vfat', 'mcopy', 'mmd', 'mdel') if not shutil.which(tool)]
+WITHOUT_BROTLI = {name: value for name, value in os.environ.items() if name != 'BROTLI_TGZ'}
 
 
 def run(*command, **more):
@@ -282,7 +283,7 @@ class BirdBoot(unittest.TestCase):
         uboot = self.work / 'uboot'
         uboot.write_bytes(bytes(1000) + b'bird.unfinished=1')
         out = self.work / 'build'
-        run(BOOT / 'build.sh', archive, uboot, 640, out)
+        run(BOOT / 'build.sh', archive, uboot, 640, out, env=WITHOUT_BROTLI)
         image = (out / 'bird-boot.bin').read_bytes()
         self.assertLess(len(image), 100_000)
         self.assertEqual(struct.unpack_from('<QQ', image, 8), (0x4a000000, len(image)))
@@ -297,17 +298,26 @@ class BirdBoot(unittest.TestCase):
             return
         uboot = self.work / 'uboot'
         uboot.write_bytes(bytes(1000) + b'bird.unfinished=1')
-        for alone in (0, 1):
-            out = self.work / f'two-{alone}'
-            run(BOOT / 'build.sh', archive, uboot, 640, out, env={**os.environ, 'TWO_PARTS': '1', 'START_ALONE': str(alone)})
+        brotli = Path(os.environ.get('BROTLI_TGZ', ROOT / 'kernel/work/composition/boot/brotli.tgz'))
+        kinds = [(0, 1, {}), (1, 1, {})]
+        if brotli.is_file():
+            kinds.append((0, 2, {'HALVES_ONLY': '1', 'BROTLI_TGZ': str(brotli)}))    # as a build has it
+        else:
+            print('skip - START for a kernel in two halves: no pinned Brotli archive')
+        for alone, needs, more in kinds:
+            out = self.work / f'two-{alone}-{needs}'
+            run(BOOT / 'build.sh', archive, uboot, 640, out, env={**WITHOUT_BROTLI, 'TWO_PARTS': '1', 'START_ALONE': str(alone), **more})
             image, start = (out / 'bird-boot.bin').read_bytes(), (out / 'START').read_bytes()
             self.assertLess(len(image), 24 << 10)
             self.assertEqual((struct.unpack_from('<QQ', image, 8), len(image) % 64), ((0x4a000000, len(image)), 8))
             magic, total, version, size, entry, flags = struct.unpack_from('<4IQI', start)
-            self.assertEqual((magic, total, version, size, flags), (0x54525453, zlib.crc32(start[8:]), 1, len(start), alone))
+            self.assertEqual((magic, total, version, size, flags), (0x54525453, zlib.crc32(start[8:]), needs, len(start), alone))
             self.assertTrue(0x4a100040 <= entry < 0x4a100000 + size)
             # The first part must not know how a kernel is packed or what a tree is.
             self.assertNotIn(b'pmic', image)
+            # Only a START with the second core knows two halves, and that one reads no zstd.
+            names = run('aarch64-linux-gnu-nm', out / 'START.elf')
+            self.assertEqual(('BrotliDecoder' in names, 'ZSTD_' in names), (needs == 2, needs == 1))
 
     def test_chains(self):
         """Start after start, with U-Boot's own count: every chain ends in a system that runs or at the light."""

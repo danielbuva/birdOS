@@ -393,9 +393,11 @@ if [ "$files_later" = 1 ]; then
 fi
 [ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
 [ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
-# Take over the core that helped the loader unpack this kernel. Only a kernel file
-# from kernel/bird-boot/pair.py needs it (kernel/bird-boot/README.md). Off with that.
-held_core=0
+# The card's KERNEL is two halves for two cores (kernel/bird-boot/pair.py), 14% less to read,
+# and Linux takes over the core that helped the loader unpack it. On for build 26. 0 goes back to
+# zstd, with halves=0 in start.sh. Only a loader whose U-Boot has the item small-kernel can start
+# such a build after a fault, so offline.py's LOADERS names no other.
+held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
@@ -769,9 +771,10 @@ grep -Fxq kernel/drivers/input/joystick/rocknix-singleadc-joypad.ko "$out/module
 # bird-early.sh writes the backlight without waiting for its driver.
 grep -Fxq kernel/drivers/video/backlight/pwm_bl.ko "$out/modules.builtin"
 unlink "$out/lib/modules/7.0.11/build"
-# The card's KERNEL is the zstd frame: 42 ms of reading less per MB, and the
-# loader decodes it while it reads. The check adds the frame's checksum, which
-# the loader verifies. The LZ4 frame stays for the guest's test firmware.
+# A zstd frame is 42 ms of reading less per MB, and the loader decodes it while
+# it reads. The check adds the frame's checksum, which the loader verifies. With
+# held_core the card's KERNEL is smaller still, and this frame is only compared
+# with it. The LZ4 frame stays for the guest's test firmware.
 /work/root/host/bin/lz4 -9 -T1 "$out/Image" "$out/Image.lz4"
 zstd=/work/root/host/bin/zstd
 [ -x "$zstd" ] || zstd=$(command -v zstd)
@@ -784,5 +787,12 @@ mkdir "$out/names"
 cp System.map "$out/names/"
 python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
 cd "$out"
-sha256sum Image.zst | sed 's/Image.zst$/KERNEL/' >names/KERNEL.sha256
+# The card's file lies with its own names: build.sh hands that folder on as a whole.
+if [ "$held_core" = 1 ]; then
+    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
+    test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
+else
+    cp Image.zst names/KERNEL
+fi
+(cd names && sha256sum KERNEL >KERNEL.sha256)
 sha256sum Image Image.lz4 Image.zst *.dtb config
