@@ -415,11 +415,14 @@ class SecondCard:
         marks = []
         for path, status in files:
             try:
-                name = os.path.normpath(path.relative_to(top).as_posix())
+                relative = path.relative_to(top)
             except ValueError:
                 return []
-            if name == ".." or name.startswith("../"):
-                return []  # Compare again next time instead of caching an outside name.
+            # Even "folder/../track" needs that folder to exist. A shorter
+            # spelling cannot prove that a disc list can still open the file.
+            if ".." in relative.parts:
+                return []
+            name = relative.as_posix()
             marks.append([name, None, None] if status is None else [name, status.st_size, status.st_mtime_ns])
         return marks
 

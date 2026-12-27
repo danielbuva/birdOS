@@ -491,6 +491,24 @@ class IndexerTests(unittest.TestCase):
                     run_index(*args)
                 self.assertCountEqual(checked, [first / "Part.bin", second / "Part.bin"])
 
+    def test_card_overlap_keeps_the_path_a_cue_actually_follows(self) -> None:
+        other = self.card.parent / "other"
+        for folder in (self.card / "ROMS/PS", other / "PS"):
+            (folder / "Disc").mkdir(parents=True)
+            (folder / "List.cue").write_bytes(b'FILE "Disc/../Part.bin" BINARY\n')
+            (folder / "Part.bin").write_bytes(b"track")
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        # The final file still exists, but this cue can no longer reach it.
+        (other / "PS/Disc").rename(other / "PS/Else")
+        run_index(*args)
+        warm = self.catalog.read_bytes()
+        run_index("--force", *args)
+        self.assertIn(b"LIST (CARD 2)", self.catalog.read_bytes())
+        self.assertEqual(warm, self.catalog.read_bytes())
+
     def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
         touch(self.card / "ROMS/GBA/nested/Match.gba")
         other = self.card.parent / "other"
