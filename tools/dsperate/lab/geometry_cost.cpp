@@ -83,10 +83,12 @@ int main(int argc, char** argv) {
       mix(p.nverts); mix(p.sort_key); mix(p.attr); mix(p.texparam); mix(p.texpal);
       mix(p.vtop); mix(p.vbot); mix(p.xtop); mix(p.ytop); mix(p.xbot); mix(p.ybot);
       mix(p.facing); mix(p.degenerate); mix(p.translucent); mix(p.wbuffer);
+      mix(p.shadow_mask); mix(p.shadow);
       for (u32 k = 0; k < p.nverts; ++k) {
         const gpu::Vertex& v = gx.vertex(p.vtx[k]);
         mix(p.vtx[k]); mix(p.z[k]); mix(p.w[k]);
         for (auto a : v.pos) mix(a);
+        for (auto a : v.col) mix(a);
         for (auto a : v.tex) mix(a);
         for (auto a : v.fcol) mix(a);
         mix(v.sx); mix(v.sy); mix(v.fx); mix(v.fy); mix(v.clipped);

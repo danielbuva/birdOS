@@ -26,7 +26,7 @@ def run(args, build, mode, command, lines, redraw=False):
     process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
                              env=env, stdout=subprocess.PIPE, check=True)
     rows = process.stdout.splitlines()
-    label = f"{build} {mode} {command[0]}"
+    label = f"{build} {mode} {' '.join(map(str, command))}"
     if len(rows) != lines:
         raise SystemExit(f"{label} printed {len(rows)} lines, expected {lines}")
     if command[0] == "test_gpu" and rows != [b"gpu: ok"]:
@@ -44,6 +44,7 @@ def main():
     p.add_argument("--seeds", type=int, default=200)
     p.add_argument("--again", type=int, default=14)
     p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    p.add_argument("--extra", action="store_true", help="also compare kernel, geometry and 2D results")
     args = p.parse_args()
     if min(args.seeds, args.again, args.first) <= 0:
         p.error("use positive seed counts and first seed")
@@ -55,10 +56,26 @@ def main():
         (("raster_cost", 4, "short"), 4),
         (("raster_cost", 4, "long"), 4),
     ]
-    for cmd, lines in tests:
+    checks = [(cmd, lines, args.modes) for cmd, lines in tests]
+    if args.extra:
+        # Direct calls. Varying the number of band workers would only
+        # repeat the same work. test_gpu3d includes its own threaded test.
+        extra = [
+            (("test_gpu3d",), 2),
+            (("test_kernels",), 1),
+            (("geometry_cost", 4, "short"), 4),
+            (("geometry_cost", 4, "long"), 4),
+            (("geometry_cost", 4, "strip"), 4),
+            (("geometry_cost", 4, "wide"), 4),
+            (("layers_cost", 4), 8),
+            (("display_cost", 64), 1),
+            (("layers_cost", 1200, 0, 7305), 2400),
+        ]
+        checks.extend((cmd, lines, ["whole"]) for cmd, lines in extra)
+    for cmd, lines, modes in checks:
         expected = run(args, args.reference, "whole", cmd, lines, redraw=True)
         for build in args.builds:
-            for mode in args.modes:
+            for mode in modes:
                 actual = run(args, build, mode, cmd, lines)
                 if actual != expected:
                     i = next(i for i, row in enumerate(actual) if row != expected[i])

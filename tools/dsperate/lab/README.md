@@ -89,3 +89,47 @@ inline drawing alongside the geometry thread, and pools with one and
 three band workers. The GPU unit test includes direct 2D scanline calls.
 Only the scenes exercise the full raster split. For a native run omit
 `--qemu`. Compare builds with the same target and compiler.
+
+Add `--extra` to check the kernel tests, the geometry thread test,
+list order and vertex values, both 2D engines, and the display register
+journal. The 2,400-image 2D test temporarily holds about 450 MiB of
+output to keep hashing outside the cycle counter. To measure the display
+journal alone, pass `display_cost 64` to count.py. Each batch queues
+and replays 192 writes on each engine, cycling through byte, halfword
+and word writes. This isolates cost per write. A game may write the
+display register only a handful of times.
+
+For the six [test programs](../programs/README.md), run the ARM64 JIT and
+the interpreter for 1,810 pictures each. The script uses new directories,
+checks the programs' completion signals and compares both screens' hashes,
+the final pixels and **all** raw PCM against the corresponding control.
+
+```sh
+QEMU=qemu-aarch64 "$lab/programs.sh" "$out/base/build" "$out/base-play"
+QEMU=qemu-aarch64 "$lab/programs.sh" "$out/new/build" "$out/new-play" "$out/base-play"
+```
+
+Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
+frequency (`cntfrq_el0`). A zero value prevents the profiler printing
+the capture count the blend test requires.
+
+## Sanitizers
+
+Use separate native builds on Linux. The native renderer also allows
+ThreadSanitizer to observe the actual host threads. Raise the stack limit
+for the tests that put an entire machine on the stack.
+
+```sh
+ulimit -s 65536
+for kind in address thread; do
+    flags="-O1 -g1 -DNDEBUG -fno-omit-frame-pointer -fno-pie -fsanitize=$kind"
+    CROSS=0 "$lab/build.sh" "$out/$name" "$out/$kind" \
+        -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF -DCMAKE_EXE_LINKER_FLAGS=-no-pie \
+        "-DCMAKE_C_FLAGS_RELEASE=$flags" "-DCMAKE_CXX_FLAGS_RELEASE=$flags"
+    python3 -B "$lab/compare.py" "$out/$kind/build" "$out/$kind/build" --seeds 3 --again 1
+done
+```
+
+For the ARM64 vector kernels, repeat the address build with `CROSS=1` and
+a matching ARM64 libasan. When using QEMU user mode set
+`ASAN_OPTIONS=detect_leaks=0` and check leaks in the native build.

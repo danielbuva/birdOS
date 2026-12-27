@@ -34,7 +34,7 @@ if [[ ${CROSS:-1} == 1 ]]; then
     opts+=(-DCMAKE_TOOLCHAIN_FILE="$out/src/cmake/aarch64-linux-gnu.cmake" -DDSPERATE_TUNE=-mcpu=cortex-a53)
 fi
 targets=(render3d_scenes again_scenes test_gpu test_gpu3d test_kernels dsperate-headless)
-for prog in raster_cost geometry_cost layers_cost; do
+for prog in raster_cost geometry_cost layers_cost display_cost; do
     targets+=("$prog")
     echo "add_executable($prog \"$lab/$prog.cpp\")" >> "$out/src/tests/CMakeLists.txt"
     echo "target_link_libraries($prog PRIVATE dsperate_core)" >> "$out/src/tests/CMakeLists.txt"
