@@ -1,0 +1,182 @@
+GLideN64: a rectangle's texture has the size that the rectangle reads.
+
+A tile has a far corner, and past the loaded dots its last ones go on up to there. Some games leave the
+corner at its limit, 1023 and 255, for a strip of 274 by 3 dots. GLideN64 took it at its word: a texture of
+1,024 by 256, decoded and handed to the driver, 6.5 ms for one strip on B, and up to 30 of them in one picture.
+
+Now such a side is halved as long as the rectangle, and the filter's next dot, stay inside. Only halves, so
+that a coordinate divides to the same bits as before. Only for textures larger than texture memory can hold
+dots (8,192), only for rectangles, and what is drawn next looks its texture up again.
+
+Check: tools/cloud/check-n64-corner.py.
+
+--- a/mupen64plus-video-gliden64/src/DrawerRect.c
++++ b/mupen64plus-video-gliden64/src/DrawerRect.c
+@@ -100,9 +100,20 @@
+ 	return _FIXED2FLOAT(_c, 5);
+ }
+ 
+-/* Tile @_t's s0, t0, s1, t1; returns its clamp bits */
+-static u32 tile_st(u32 _t, const gli_texrect_params *_p, const gli_tex *_tex,
+-		f32 _offsetX, f32 _offsetY, f32 *_st)
++/* How far rect @_p goes in s and in t */
++static void offsets(const gli_texrect_params *_p, f32 *_offsetX, f32 *_offsetY)
++{
++	if (_p->flip) {
++		*_offsetX = (_p->lry - _p->uly) * _p->dsdx;
++		*_offsetY = (_p->lrx - _p->ulx) * _p->dtdy;
++	} else {
++		*_offsetX = (_p->lrx - _p->ulx) * _p->dsdx;
++		*_offsetY = (_p->lry - _p->uly) * _p->dtdy;
++	}
++}
++
++/* Tile @_t's s0, t0, s1, t1 in texels */
++static void tile_texels(u32 _t, const gli_texrect_params *_p, f32 _offsetX, f32 _offsetY, f32 *_st)
+ {
+ 	const gDPTile *tile = gSP.textureTile[_t];
+ 	f32 shiftScaleS, shiftScaleT;
+@@ -110,7 +121,6 @@
+ 	const f32 lrs = uls + _offsetX * shiftScaleS;
+ 	const f32 ult = shifted(_p->t, tile->shiftt, &shiftScaleT);
+ 	const f32 lrt = ult + _offsetY * shiftScaleT;
+-	u32 clamp = 0;
+ 
+ 	_st[0] = uls - tile->fuls;
+ 	_st[2] = lrs - tile->fuls;
+@@ -125,6 +135,25 @@
+ 		_st[1] -= _p->dtdy * shiftScaleT;
+ 		_st[3] -= _p->dtdy * shiftScaleT;
+ 	}
++}
++
++void gli_drawer_texrect_reach(u32 _t, const gli_texrect_params *_p, f32 *_reach)
++{
++	f32 st[4], offsetX, offsetY;
++
++	offsets(_p, &offsetX, &offsetY);
++	tile_texels(_t, _p, offsetX, offsetY, st);
++	_reach[0] = st[0] > st[2] ? st[0] : st[2];
++	_reach[1] = st[1] > st[3] ? st[1] : st[3];
++}
++
++/* Tile @_t's s0, t0, s1, t1; returns its clamp bits */
++static u32 tile_st(u32 _t, const gli_texrect_params *_p, const gli_tex *_tex,
++		f32 _offsetX, f32 _offsetY, f32 *_st)
++{
++	u32 clamp = 0;
++
++	tile_texels(_t, _p, _offsetX, _offsetY, _st);
+ 
+ 	if (_tex->frameBufferTexture != GLI_TEX_FB_NONE) {
+ 		_st[0] = _tex->offsetS + _st[0];
+@@ -163,13 +192,7 @@
+ 
+ 	positions(_v, &_p->ulx, _scale);
+ 
+-	if (_p->flip) {
+-		offsetX = (_p->lry - _p->uly) * _p->dsdx;
+-		offsetY = (_p->lrx - _p->ulx) * _p->dtdy;
+-	} else {
+-		offsetX = (_p->lrx - _p->ulx) * _p->dsdx;
+-		offsetY = (_p->lry - _p->uly) * _p->dtdy;
+-	}
++	offsets(_p, &offsetX, &offsetY);
+ 
+ 	for (t = 0; t < 2; ++t) {
+ 		if (_tex[t] != NULL)
+--- a/mupen64plus-video-gliden64/src/GraphicsDrawer.cpp
++++ b/mupen64plus-video-gliden64/src/GraphicsDrawer.cpp
+@@ -740,8 +740,25 @@
+ // Return true if actuial rendering is not necessary
+ static bool(*texturedRectSpecial)(const GraphicsDrawer::TexturedRectParams & _params) = nullptr;
+ 
++namespace {
++/* Names the rect to the texture cache while it is drawn. A texture cut to it
++ * is looked up again by whatever is drawn next. */
++struct RectNow
++{
++	explicit RectNow(const gli_texrect_params *_rect) { gli_texrect_now = _rect; }
++	~RectNow()
++	{
++		gli_texrect_now = nullptr;
++		if (gli_texrect_own_texture)
++			gDP.changed |= CHANGED_TILE;
++		gli_texrect_own_texture = false;
++	}
++};
++}
++
+ void GraphicsDrawer::drawTexturedRect(const TexturedRectParams & _params)
+ {
++	const RectNow rectNow(&_params);
+ 	gSP.changed &= ~CHANGED_GEOMETRYMODE; // Don't update cull mode
+ 	m_drawingState = DrawingState::TexRect;
+ 
+--- a/mupen64plus-video-gliden64/src/Textures.c
++++ b/mupen64plus-video-gliden64/src/Textures.c
+@@ -760,6 +760,39 @@
+ 	gli_textures_activate(0, tex);
+ }
+ 
++const gli_texrect_params *gli_texrect_now;
++bool gli_texrect_own_texture;
++
++/* Half of @_size as long as a rect that reads up to texel @_reach, and the
++ * filter's next one, stays inside. Only halves: the coordinates then divide
++ * to the same bits */
++static u32 halved(u32 _size, f32 _reach)
++{
++	while ((_size & 1) == 0 && _reach + 2.0f <= (f32)(_size >> 1))
++		_size >>= 1;
++	return _size;
++}
++
++/* A game can leave a tile's far corner at its limit, 1024 by 256, for a rect
++ * of a few lines. More texels than texture memory holds are not made for a
++ * rect that doesn't read them. */
++static void only_what_the_rect_reads(u32 _t, const gDPTile *_tile, gli_tile_sizes *_sizes)
++{
++	const u32 width = _sizes->realWidth, height = _sizes->realHeight;
++	f32 reach[2];
++
++	if (gli_texrect_now == NULL || width * height <= 8192 || gSP.texture.level > 0 ||
++			gDP.otherMode.textureLOD == G_TL_LOD || gDP.otherMode.cycleType == G_CYC_COPY)
++		return;
++	gli_drawer_texrect_reach(_t, gli_texrect_now, reach);
++	if (_tile->clamps != 0 && _tile->masks == 0)
++		_sizes->realWidth = halved(width, reach[0]);
++	if (_tile->clampt != 0 && _tile->maskt == 0)
++		_sizes->realHeight = halved(height, reach[1]);
++	if (_sizes->realWidth != width || _sizes->realHeight != height)
++		gli_texrect_own_texture = true;
++}
++
+ void gli_textures_update(u32 _t)
+ {
+ 	const gDPTile *tile = gSP.textureTile[_t];
+@@ -797,6 +830,7 @@
+ 	}
+ 
+ 	gli_tex_tile_sizes(_t, &sizes, gDP.loadTile);
++	only_what_the_rect_reads(_t, tile, &sizes);
+ 	crc = gli_tex_crc(_t, &sizes);
+ 
+ 	if (gli_texture_current[_t] != NULL && gli_texture_current[_t]->crc == crc) {
+--- a/mupen64plus-video-gliden64/src/gli_drawer.h
++++ b/mupen64plus-video-gliden64/src/gli_drawer.h
+@@ -93,6 +93,14 @@
+ u32 gli_drawer_texrect_vertices(RectVertex *_v, const gli_texrect_params *_p,
+ 		const gli_tex *const *_tex, const f32 *_scale, int _adjustScreen, f32 _adjustScale);
+ 
++/* The furthest s and t, in texels, that rect @_p reads of tile @_t */
++void gli_drawer_texrect_reach(u32 _t, const gli_texrect_params *_p, f32 *_reach);
++
++/* The rect being drawn, NULL outside of one, and whether a texture was made
++ * that is only good for it (Textures.c) */
++extern const gli_texrect_params *gli_texrect_now;
++extern bool gli_texrect_own_texture;
++
+ /* Writes the four screen space vertices of a line from vertex @_v0 to @_v1,
+  * @_halfWidth either side, into @_out; colors the ends by the shading mode,
+  * flat shading from vertex @_flag */

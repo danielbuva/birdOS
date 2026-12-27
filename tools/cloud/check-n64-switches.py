@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SWITCHES = ("second", "area", "sky", "mask", "nearer", "left", "boss", "page", "shorter", "translate")
+SWITCHES = ("second", "area", "sky", "mask", "nearer", "left", "boss", "page", "shorter", "translate", "corner")
 
 
 def lines(cores):
