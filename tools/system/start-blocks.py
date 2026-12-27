@@ -8,13 +8,16 @@ tables stay on the card: "/usr/bin/retroarch 0-14 48-56 65". A name may stand be
 
 "PSP /usr/lib/libavcodec.so.60 linked" is a library that a program's start only links: the blocks
 with its lists of names, its data and the functions that run when it is loaded, not its other code.
+
+A font is mapped, and a start draws few letters of it: its tables and the block in which its letters
+begin, where Latin ones lie. The menu's font is 2.2 MB, and 13 of its 17 blocks are letters of Asia.
 """
 import pathlib
 import struct
 import sys
 
 BLOCK = 128 << 10       # SYSTEM's block size (docs/SD_CARD.md)
-WAIT = {".text", ".later", ".eh_frame"}
+WAIT = {".text", ".later", ".eh_frame", "glyf"}
 WAIT_LINKED = WAIT | {".rodata", ".eh_frame_hdr", ".gcc_except_table"}
 # A list holds names, so a new version of a program slowly leaves it behind. Below this many
 # bytes in .start, record the list again (docs/SD_CARD.md) and set the number anew.
@@ -22,7 +25,10 @@ LEAST = {"/usr/lib/dri/sun4i-drm_dri.so": 1_700_000}
 
 
 def sections(data):
-    """{name: (its first byte, its end)} of a 64-bit program."""
+    """{name: (its first byte, its end)} of a 64-bit program, or of a TrueType font."""
+    if data[:4] == b"\0\1\0\0":
+        tables = [struct.unpack_from(">4s3I", data, 12 + 16*k) for k in range(struct.unpack_from(">H", data, 4)[0])]
+        return {name.decode("latin-1"): (at, at + size) for name, _, at, size in tables}
     if data[:6] != b"\x7fELF\x02\x01":
         return {}
     table, = struct.unpack_from("<Q", data, 40)
@@ -54,7 +60,7 @@ def loaded(data, found):
 def blocks(data, linked=False):
     """The first and last block of each stretch that a start needs, or nothing to say."""
     found = sections(data)
-    if ".start" not in found and not (linked and ".text" in found):
+    if not {".start", "glyf"} & found.keys() and not (linked and ".text" in found):
         return []
     need = [True] * -(-len(data)//BLOCK)
     for name in (WAIT_LINKED if linked else WAIT) & found.keys():
