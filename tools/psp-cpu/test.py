@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Fast checks for the readers. The executable also injects faults into real captures."""
 import copy
+import configparser
 import tempfile
 import unittest
 from pathlib import Path
 from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
-from run import FIELDS, FRAMES, PARTS, SIZES, read_checks, read_counts, read_times, differences
+from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
 
 
@@ -17,6 +18,25 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_readback_only(self):
+        config = configparser.ConfigParser()
+        config.optionxform = str
+        config.read(CONFIG)
+        self.assertEqual(config.sections(), ["Graphics"])
+        self.assertEqual(dict(config["Graphics"]), {"SkipGPUReadbackMode": "1"})
+
+    def test_activity(self):
+        cases = {"sas": dict(sas=1, voice=32), "textures": dict(texture=256, palette=256),
+                 "calls": dict(syscall=2048)}
+        for name, calls in cases.items():
+            rows = [dict(picture=i, part=k, calls=n) for i in FRAMES for k, n in calls.items()]
+            check_activity(rows, name, "gles")
+            for row in rows[-len(calls):]:
+                row["calls"] -= 1
+                with self.assertRaises(ValueError):
+                    check_activity(rows, name, "gles")
+                row["calls"] += 1
+
     def test_summary_partitions(self):
         self.assertCountEqual([p for parts in GROUPS.values() for p in parts], PARTS)
         self.assertEqual([i for interval in INTERVALS for i in interval], list(FRAMES))

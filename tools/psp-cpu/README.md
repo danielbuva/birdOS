@@ -33,6 +33,10 @@ The reference failures prevent a claim of full PSP conformance.
 
 ## Build the control
 
+For a quick check without either toolchain, run
+`./run-host-tests.sh psp-cpu` at the repository root. It tests the
+readers, failure detection and reporting rules on small fixtures.
+
 From the repository root, with CMake 3.31, Ninja and a Linux AArch64 toolchain
 with GLES, EGL, zlib and libpng, run
 

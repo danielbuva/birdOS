@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from statistics import mean
-from run import FRAMES, LOADS, PARTS, differences, read_counts, read_checks, read_times, require
+from run import FRAMES, LOADS, PARTS, check_activity, differences, read_counts, read_checks, read_times, require
 
 INTERVALS = ((1,), range(2, 17))
 GROUPS = {
@@ -31,7 +31,10 @@ def validated(folder, name):
     for i, run in enumerate(result["times"]):
         raw = (folder / f"{name}-time{i}.log").read_text(errors="replace")
         require(read_times(raw) == run, "timing does not match " + name)
-    return result, read_counts(folder / (name + ".csv"))
+    rows = read_counts(folder / (name + ".csv"))
+    check_activity(rows, name, result["inputs"]["graphics"])
+    read_times((folder / (name + "-profile.log")).read_text(errors="replace"))
+    return result, rows
 
 
 def totals(rows, key, emu=True, part=None):

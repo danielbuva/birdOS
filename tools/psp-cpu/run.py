@@ -98,6 +98,19 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def check_activity(rows, name, graphics):
+    # The synthetic work must actually reach the relevant emulator code.
+    for i in FRAMES:
+        calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
+                 for k in ("sas", "voice", "syscall", "texture", "palette")}
+        if name == "sas":
+            require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
+        if name == "textures" and graphics == "gles":
+            require(min(calls["texture"], calls["palette"]) >= 256, f"missing texture switches {i}: {calls}")
+        if name == "calls":
+            require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
+
+
 def invoke(args, name, label, files, flags=(), plugin=None, **env):
     prefix = [args.qemu, "-cpu", "cortex-a53"]
     if plugin:
@@ -137,16 +150,7 @@ def run(args, name):
         return
     counts = args.out / (name + ".csv")
     read_times(invoke(args, name, "profile", files, plugin=counts, BIRD_MEASURE="1"))
-    rows = read_counts(counts)
-    for i in FRAMES:
-        calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
-                 for k in ("sas", "voice", "syscall", "texture", "palette")}
-        if name == "sas":
-            require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
-        if name == "textures" and args.graphics == "gles":
-            require(min(calls["texture"], calls["palette"]) >= 256, f"missing texture switches {i}: {calls}")
-        if name == "calls":
-            require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
+    check_activity(read_counts(counts), name, args.graphics)
     times = [read_times(invoke(args, name, f"time{n}", files, BIRD_MEASURE="1"))
              for n in range(args.repeat)]
     result = dict(inputs=inputs, binary=sha(args.binary), check=check, times=times)
