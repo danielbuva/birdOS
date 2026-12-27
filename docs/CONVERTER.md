@@ -63,6 +63,8 @@ The installer requires an expanded GPT partition 7 labeled BASEOS with `baseos.c
 It makes a separate backup, checks the official package, copies the outer archive,
 leaves `MinUI.zip` zipped and keeps both README files. Let the handheld finish setting up
 NextUI, shut down, and use the backup from **before BaseOS** for your games.
+The installer refuses to add games while the root `MinUI.zip` update is still pending,
+even if setup has already created `.system`.
 
 For [Anbernic stock](https://win.anbernic.com/download/586.html), unpack the RG34XXSP English 16 GB release yourself.
 Anbernic lists no checksum there. The installer cannot authenticate it or fetch it for you.

@@ -15,12 +15,16 @@ import (
 // A protective MBR, a GPT, a FAT32 partition 7 and space for the backup
 // table. No contents from either project.
 func baseFixture(t *testing.T, expanded bool) imageCard {
+	return baseFixtureWith(t, expanded, map[string]string{"baseos.conf": "settings", "README.txt": "BaseOS instructions"})
+}
+
+func baseFixtureWith(t *testing.T, expanded bool, files map[string]string) imageCard {
 	t.Helper()
 	size := int64(64 * mib)
 	if expanded {
 		size += 8 * mib
 	}
-	card := partitionedSize(t, sampleTree(t, map[string]string{"baseos.conf": "settings", "README.txt": "BaseOS instructions"}), "FAT32", "BASEOS", size)
+	card := partitionedSize(t, sampleTree(t, files), "FAT32", "BASEOS", size)
 	table := make([]byte, 4*sector)
 	mbrEntry(table, 1, 0xee, 1, int(card.Size()/sector+32))
 	h := table[sector:]

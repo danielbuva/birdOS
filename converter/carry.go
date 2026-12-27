@@ -38,6 +38,10 @@ func initialized(c *Contents, target string) (*Volume, error) {
 		}
 		roms, system := false, false
 		for _, f := range v.Files {
+			// The updater can create .system before it finishes unpacking.
+			if target == "baseos" && !f.Dir && strings.EqualFold(f.Path, "MinUI.zip") {
+				return nil, errors.New("NextUI setup is still pending. Finish starting it on the handheld and shut down before bringing files")
+			}
 			if f.Dir {
 				switch strings.ToLower(f.Path) {
 				case "roms":

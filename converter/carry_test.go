@@ -3,8 +3,10 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,92 @@ func sourceFixture(t *testing.T, from string) string {
 	must(t, err)
 	must(t, b.Close())
 	return name
+}
+
+// Stand in for setup on the handheld. Use a different loader, layout and
+// directory, keeping the very same card file throughout the round trip.
+func simulateSetup(t *testing.T, card, setup imageCard) {
+	t.Helper()
+	if card.Size() != setup.Size() {
+		t.Fatal("wrong size for first start")
+	}
+	c, err := look(setup, setup.Size())
+	must(t, err)
+	for _, span := range c.Used {
+		_, err := io.CopyN(io.NewOffsetWriter(card, span.Off), io.NewSectionReader(setup, span.Off, span.Len), span.Len)
+		must(t, err)
+	}
+	must(t, card.Sync())
+}
+
+func TestStagedRoundTrip(t *testing.T) {
+	for _, target := range []string{"muos", "knulli", "rocknix-ddr3", "rocknix-ddr4", "baseos", "stock"} {
+		t.Run(target, func(t *testing.T) {
+			useTempRecords(t)
+			dir, data := t.TempDir(), dataSystem(target)
+			var setup imageCard
+			if data == "baseos" {
+				setup = baseFixture(t, true)
+			} else {
+				setup = afterStart(t, data, "exFAT", nil)
+			}
+			card := fatFixture(t, sampleTree(t, exampleFiles("birdos")), setup.Size())
+			r, err := published(target)
+			must(t, err)
+			j := Job{Target: target, Card: card.Name(), Backup: filepath.Join(dir, "old.birdbackup")}
+			if target == "stock" {
+				j.Image, j.NoChecksum = filepath.Join(dir, r.File), true
+				must(t, os.WriteFile(j.Image, fakeImage(target), 0600))
+			} else {
+				j.Image, _ = standIn(t, r, fakeImage(target))
+			}
+			plan, err := j.run(quiet)
+			must(t, err)
+			expectKept(t, plan, examples["birdos"].save, "published image")
+			bring := carryJob(t, card, j.Backup, data)
+			if _, err := bring.preview(); err == nil {
+				t.Fatal("offered a transfer before first start")
+			}
+			simulateSetup(t, card, setup)
+			if target == "baseos" {
+				frontend := Job{Target: "nextui", Card: card.Name(), Image: bundleFixture(t, ""), Backup: filepath.Join(dir, "base.birdbackup")}
+				_, err := frontend.run(quiet)
+				must(t, err)
+				files := map[string]string{"baseos.conf": "settings", "MinUI.zip": "unpacking", ".system/frontend": "started", "Roms/readme": "empty", "Saves/readme": "empty"}
+				simulateSetup(t, card, baseFixtureWith(t, true, files))
+				if _, err = bring.preview(); err == nil || !strings.Contains(err.Error(), "NextUI") {
+					t.Fatal("offered a transfer during NextUI setup")
+				}
+				blocked := &cutCard{Card: card}
+				if _, err = bring.runOn(blocked, quiet); err == nil || blocked.made != 0 {
+					t.Fatal("wrote during NextUI setup", err)
+				}
+				delete(files, "MinUI.zip")
+				simulateSetup(t, card, baseFixtureWith(t, true, files))
+			}
+			choices := suggestions(card)
+			if !slices.ContainsFunc(otherRecords(choices), func(a About) bool { return a.Path == j.Backup && !a.Own }) {
+				t.Fatal("the original backup was not listed after setup changed the loader")
+			}
+			cutTransfer(t, bring, card)
+			_, err = bring.run(quiet)
+			must(t, err)
+			c, err := look(card, card.Size())
+			must(t, err)
+			v, err := initialized(c, data)
+			must(t, err)
+			got := filesAt(t, card, v)
+			if got[examples[data].game] != "rom" || got[examples[data].save] != sampleSave {
+				t.Fatal("missing game or progress after setup")
+			}
+			keep := filepath.Join(dir, "current.birdbackup")
+			must(t, goBackOn(card, j.Backup, keep, loseNothing, quiet))
+			old, err := openBackup(j.Backup)
+			must(t, err)
+			defer old.Close()
+			must(t, old.verify(card, quiet("compare")))
+		})
+	}
 }
 
 func afterStart(t *testing.T, target, kind string, extra map[string]string) imageCard {
