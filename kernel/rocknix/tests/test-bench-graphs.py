@@ -74,7 +74,7 @@ class Graphs(unittest.TestCase):
         self.assertIn(words, str(stop.exception))
 
     def test_sample_file(self):
-        """Eight systems, four sets, light and dark; each one marked and none too tall or wide."""
+        """Eight systems, five sets, light and dark; each one marked and none too tall or wide."""
         self.assertEqual([s["system"] for s in self.sample["systems"]], list("ABCDEFGH"))
         written = chart.draw_all(self.load(self.sample), self.root / "graphs")
         names = {path.name for path in written}
@@ -93,6 +93,15 @@ class Graphs(unittest.TestCase):
                 self.assertLessEqual(x + width, chart.RIGHT + 1)
             for system in "ABCDEFGH":
                 self.assertRegex(page.find(SVG + "desc").text, rf"\b{system}\b")
+
+    def test_few_words(self):
+        """The write-up says which handheld and version; the pictures don't."""
+        self.sample["systems"][0]["version"] = "9.8.7"
+        for theme in chart.THEMES:
+            for pages in chart.SETS.values():
+                for svg in pages(self.load(self.sample), theme):
+                    for words in ("RG34", "unit", "9.8.7", "made-up<"):
+                        self.assertNotIn(words, svg)
 
     def test_real_numbers_are_not_marked(self):
         for pages in chart.SETS.values():
@@ -140,21 +149,50 @@ class Graphs(unittest.TestCase):
 
     def test_missing_mark_in_between(self):
         words = self.words("start", bench(A=start(100, None, 900, 2000, 2500)))
-        self.assertIn("Not measured apart: 0.80 s", words)
-        self.assertNotIn("Power light to first picture", words)
+        self.assertIn("Not split: 0.80 s", words)
+        self.assertNotIn("To first picture", words)
 
     def test_menu_that_reacts_before_it_is_full(self):
         data = bench(A=start(100, 300, 900, 2000, 1500))
         self.assertIn("reacting 1.50 s", self.words("start", data))
         svg, = chart.SETS["start"](self.load(data), "light")
-        self.assertIn("Full at 2.00 s", svg)
+        self.assertIn("Full menu: 2.00 s", svg)
+
+    def test_boot_alone(self):
+        """Loader, Linux and menu from the marks; the film's times stay out of it."""
+        def marks(**more):
+            return [row(f"start.stage.{name}", ms) for name, ms in more.items()]
+        data = bench(
+            Split=start(100, 300, 900, 8000, 9000)
+            + marks(first_stage=400, uboot=1000, kernel_read=600, linux=3000, menu=1000),
+            Whole=marks(before_linux=1500, linux=2000, menu=500),
+            No_menu=marks(before_linux=100, linux=200),
+            Half_loader=marks(uboot=100, linux=200, menu=300),
+            Unread=marks(first_stage=1, uboot=1, kernel_read=None, linux=2, menu=3),
+            None_=start(100, 300, 900, 8000, 9000))
+        words = self.words("boot", data)
+        self.assertIn("Split: chip reset to menu 6.00 s. Loader: 2.00 s. Linux: 3.00 s. Menu: 1.00 s.", words)
+        self.assertIn("Whole: chip reset to menu 4.00 s. Loader: 1.50 s.", words)
+        self.assertIn("No_menu: chip reset to menu not measured. Loader: 0.10 s. Linux: 0.20 s. "
+                      "Menu: not measured.", words)
+        for name in ("Half_loader", "Unread"):
+            self.assertRegex(words, f"{name}: chip reset to menu not measured. Linux: [^:]*Menu: [^:]*"
+                                    "Loader: not measured.")
+        self.assertIn("None_: chip reset to menu not measured.", words)
+        self.assertLess(words.index("Split"), words.index("No_menu"))
+        svg, = chart.SETS["boot"](self.load(data), "light")
+        unknown = [item for item in ET.fromstring(svg).iter() if item.get("class") == "unknown"]
+        self.assertEqual(len(unknown), 4)
+        for item in unknown:
+            self.assertAlmostEqual(float(item.get("x")) + float(item.get("width")), chart.RIGHT, delta=.2)
+        self.refuses(bench(A=marks(firmware=5)), "unknown stage")
 
     def test_missing_measure_has_words_and_no_bar(self):
         data = bench(A=[row("mem_in_use", 100, "MB")], B=[row("mem_in_use", None, "MB")], C=[])
         words = self.words("memory", data)
-        self.assertIn("Memory in use at the menu, A: 100 MB.", words)
+        self.assertIn("Memory in use, A: 100 MB.", words)
         for name in "BC":
-            self.assertIn(f"Memory in use at the menu, {name}: not measured.", words)
+            self.assertIn(f"Memory in use, {name}: not measured.", words)
         svg, = chart.SETS["memory"](self.load(data), "light")
         self.assertEqual(len(bars(svg)), 1)
         self.assertNotRegex(words, r"\b0(\.0+)? ")
@@ -199,7 +237,7 @@ class Graphs(unittest.TestCase):
         rows = [row("emu_cpu_ms_per_picture", 5, console=f"C{i}", game="g", emulator="e") for i in range(40)]
         pages = chart.SETS["cpu"](self.load(bench(A=rows, B=rows)), "light")
         self.assertGreater(len(pages), 1)
-        self.assertIn(f"Picture 1 of {len(pages)}.", pages[0])
+        self.assertIn(f"1 of {len(pages)}<", pages[0])
         said = " ".join(pages)
         for i in range(40):
             self.assertIn(f"C{i} · g", said)

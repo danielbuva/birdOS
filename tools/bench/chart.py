@@ -5,9 +5,10 @@
   chart.py bench.json -o DIR [--png]            draw every graph from that file
   chart.py runs.jsonl -o start.svg [--dark] [--png]   only the start, from a run log
 
-From one file (format in tools/bench/RESULTS.md) come four sets, light and dark:
+From one file (format in tools/bench/RESULTS.md) come five sets, light and dark:
 
-  start    one stacked bar per system, from the press to a menu that reacts
+  start    one stacked bar per system, from the press to a menu that reacts, by film
+  boot     the boot alone, by each system's own marks: loader, Linux, menu
   games    opening a game, leaving it, button to changed picture
   cpu      processor time per picture for each emulator, with the clock
   memory   memory in use at the menu, storage used, size of the image
@@ -144,9 +145,6 @@ def draw(found, dark):
 
     write(PAD, y, "Power button to menu", size=54, weight=700)
     y += 46
-    write(PAD, y, f"RG34XX-SP, one handheld (unit {found[0]['unit']}), filmed in slow motion",
-          color=dim)
-    y += 44
     used = [k for k in FILM if any(k == key for s in found for key, _ in s["film"])]
     for key in used:
         out.append(f'<circle cx="{PAD + 12}" cy="{y - 10}" r="12" fill="{FILM[key][1]}"/>')
@@ -204,16 +202,24 @@ THEMES = {
 MISSING = "not measured"
 # The film's marks in the order they happen, and the stage that ends at each.
 STAGES = (
-    ("hold", "Button held until the chip switches on"),
-    ("start_light", "Chip on to power light"),
-    ("start_first_picture", "Power light to first picture"),
-    ("start", "First picture to full menu"),
-    ("start_usable", "Full menu to menu reacting"),
+    ("hold", "Button held"),
+    ("start_light", "To power light"),
+    ("start_first_picture", "To first picture"),
+    ("start", "To full menu"),
+    ("start_usable", "To menu reacting"),
+)
+# The boot alone, from the chip's reset. Systems split the part before Linux differently,
+# so that only its sum compares.
+BOOT = (
+    ("Loader", ("first_stage", "uboot", "kernel_read", "initramfs", "dtb_early", "before_linux")),
+    ("Linux", ("linux",)),
+    ("Menu", ("menu",)),
 )
 # Every measure the graphs draw, and the unit it has to come in.
 UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", back="ms",
              press="ms", mem_in_use="MB", storage_used="MB", image_size="MB",
-             emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz")
+             emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz",
+             **{f"start.stage.{name}": "ms" for name in INSIDE})
 LONGEST_NAME = 28
 
 
@@ -239,25 +245,28 @@ def load(path):
         if name in [other["name"] for other in found]:
             raise SystemExit(f"{name}: in the file twice")
         units.add(entry["unit"])
-        values = {}
+        values, blank = {}, set()
         for row in entry["rows"]:
             metric, value = row["metric"], row["value"]
+            if metric.startswith("start.stage.") and metric not in UNITS:
+                raise SystemExit(f"{name}: unknown stage {metric}; its boot would look shorter")
             if metric not in UNITS:
                 unknown.setdefault(metric, set()).add(name)
                 continue
             if row["of"] != UNITS[metric]:
                 raise SystemExit(f"{name}: {metric} is in {row['of']}, not {UNITS[metric]}")
             if value is None:
+                blank.add(metric)
                 continue
             if (isinstance(value, bool) or not isinstance(value, (int, float))
                     or not math.isfinite(value) or value <= 0):
                 raise SystemExit(f"{name}: {metric} is {value!r}. A measure nobody took has no row")
             where = (row.get("console"), row.get("game"), row.get("emulator"))
             values.setdefault(metric, {}).setdefault(where, []).append(float(value))
-        found.append({"name": name, "version": str(entry["version"]), "values": values})
+        found.append({"name": name, "values": values, "blank": blank})
     if len(units) > 1:
         raise SystemExit(f"more than one handheld in one picture: {sorted(units)}")
-    return {"systems": found, "unit": units.pop(), "unknown": unknown,
+    return {"systems": found, "unknown": unknown,
             "sample": data["sample"] or any(e.get("sample") for e in data["systems"])}
 
 
@@ -339,7 +348,7 @@ class Page:
                         f'text-anchor="{anchor}">{escape(words)}</text>')
 
     def named(self, name, more, size, room):
-        """A system's name in bold, with its version or emulator after it."""
+        """A system's name in bold, with its emulator after it."""
         name = fit(name, size, room, 700)
         room -= text_width(name, size, 700) + 16
         more = fit(more or "", SMALL, room) if room > 120 else ""
@@ -375,16 +384,21 @@ class Page:
         for line in wrap(title, TITLE, RIGHT - PAD, 700):
             self.y += 62
             self.text(PAD, line, TITLE, weight=700)
-        self.y += 6
-        self.paragraph(notes)
+        if notes:
+            self.y += 6
+            self.paragraph(notes)
 
     def legend(self, entries):
-        self.y += 14
+        self.y += 60
+        x = PAD
         for fill, words in entries:
-            self.y += 46
-            self.out.append(f'<rect x="{PAD}" y="{self.y - 26}" width="30" height="30" rx="5" '
+            need = 46 + text_width(words, SMALL)
+            if x > PAD and x + need > RIGHT:
+                x, self.y = PAD, self.y + 48
+            self.out.append(f'<rect x="{x:.1f}" y="{self.y - 26:.1f}" width="30" height="30" rx="5" '
                             f'fill="{fill}"/>')
-            self.text(PAD + 46, words)
+            self.text(x + 46, words)
+            x += need + 28
 
     def value(self, x, words, at, weight=600):
         self.text(x, words, NORMAL, weight=weight, at=at)
@@ -444,24 +458,44 @@ def start_of(system):
             index, skipped = index - 1, False  # it reacts while the menu is still filling
         stages.append((None if skipped else index, last, at))
         last, before = at, index
-    return {"name": system["name"], "version": system["version"], "stages": stages, "end": last,
-            "whole": marks["start_usable"] is not None, "early": early,
-            "takes": cells(system, "start_usable").get(None, [])}
+    return {"name": system["name"], "stages": stages, "end": last, "missing": [],
+            "whole": marks["start_usable"] is not None, "early": early}
 
 
-def start_pages(data, theme):
-    found = sorted((start_of(s) for s in data["systems"]),
-                   key=lambda s: (not s["whole"], not s["stages"], s["end"]))
+def boot_of(system):
+    """The same for the boot alone. A part is its marks added up, or unknown if one of them is."""
+    def one(name):
+        return median(cells(system, f"start.stage.{name}").get(None))
+
+    stages, missing, last = [], [], 0.0
+    for index, (_, names) in enumerate(BOOT):
+        known = {name: one(name) for name in names if one(name) is not None}
+        whole = bool(known) and not any(f"start.stage.{name}" in system["blank"] for name in names)
+        if index == 0:  # a first stage or U-Boot alone is not the whole way to Linux
+            whole = whole and ("before_linux" in known or {"first_stage", "uboot"} <= set(known))
+        if not whole:
+            missing.append(index)
+            continue
+        stages.append((index, last, last + sum(known.values())))
+        last = stages[-1][2]
+    return {"name": system["name"], "stages": stages, "end": last, "whole": not missing,
+            "missing": missing if stages else [], "early": None}
+
+
+def stacked_pages(data, theme, title, parts, found, what):
+    """One bar per system, cut into parts. `what` is the whole bar, for screen readers."""
+    found = sorted(found, key=lambda s: (not s["whole"], not s["stages"], s["end"]))
     # A bar that isn't whole always leaves room for the part nobody measured.
     scale = max([s["end"] / (1 if s["whole"] else .8) for s in found] + [1.0])
     how = style(scale, "ms")
     color = THEMES[theme]
     used = {stage for s in found for stage, _, _ in s["stages"]}
-    legend = [(color["stages"][i], STAGES[i][1]) for i in range(len(STAGES)) if i in used]
+    used.update(stage for s in found for stage in s["missing"])
+    legend = [(color["stages"][i], words) for i, words in enumerate(parts) if i in used]
     if None in used:
-        legend.append((color["gray"], "Several stages, not measured apart"))
+        legend.append((color["gray"], "Not split"))
     if any(not s["whole"] for s in found):
-        legend.append(("url(#unknown)", "Not measured, so its length is unknown"))
+        legend.append(("url(#unknown)", "Not measured"))
 
     def block(system):
         def draw_it(page):
@@ -472,7 +506,7 @@ def start_pages(data, theme):
                 page.text(RIGHT, total, HEAD, weight=700, anchor="end")
             else:
                 page.text(RIGHT, total, SMALL, "dim", anchor="end")
-            page.named(name, system["version"], HEAD, RIGHT - PAD - 240)
+            page.named(name, "", HEAD, RIGHT - PAD - 240)
             page.y += 20
             wide, top = RIGHT - PAD, page.y
             for stage, a, b in system["stages"]:
@@ -486,11 +520,12 @@ def start_pages(data, theme):
                 page.out.append(f'<rect class="unknown" x="{x:.1f}" y="{top}" '
                                 f'width="{RIGHT - x:.1f}" height="44" fill="url(#unknown)"/>')
             page.y += 44
+            told = [(stage, number(b - a, how) if b > a else "0 s") for stage, a, b in system["stages"]]
+            told += [(stage, MISSING) for stage in system["missing"]]  # last, as on the bar
             x = PAD
-            if system["stages"]:
+            if told:
                 page.y += 42
-            for stage, a, b in system["stages"]:
-                words = number(b - a, how) if b > a else "0 s"
+            for stage, words in told:
                 need = 32 + text_width(words, SMALL)
                 if x + need > RIGHT:
                     x, page.y = PAD, page.y + 42
@@ -499,28 +534,26 @@ def start_pages(data, theme):
                 page.text(x + 30, words, SMALL)
                 x += need + 24
             if system["early"]:
-                page.paragraph(f"Already reacts while the menu fills. Full at {number(system['early'], how)}.")
-            page.said.append(f"{name}: press to menu reacting {total}. " + " ".join(
-                f"{'Not measured apart' if s is None else STAGES[s][1]}: "
-                f"{number(b - a, how) if b > a else '0 s'}."
-                for s, a, b in system["stages"]) + ("" if system["whole"] else " The rest: not measured."))
+                page.paragraph(f"Full menu: {number(system['early'], how)}")
+            page.said.append(f"{name}: {what} {total}. " + " ".join(
+                f"{'Not split' if stage is None else parts[stage]}: {words}." for stage, words in told)
+                + ("" if system["whole"] or system["missing"] else " The rest: not measured."))
         return draw_it
 
-    return paginate(data, theme, "From power button to menu",
-                    f"Until the menu reacts to a press. Filmed on one RG34XX-SP (unit {data['unit']}). "
-                    "Fastest first.",
-                    legend, [block(s) for s in found], takes_note(s["takes"] for s in found))
+    return paginate(data, theme, title, "", legend, [block(s) for s in found], "")
+
+
+def start_pages(data, theme):
+    return stacked_pages(data, theme, "Power button to menu", [words for _, words in STAGES],
+                         [start_of(s) for s in data["systems"]], "press to menu reacting")
+
+
+def boot_pages(data, theme):
+    return stacked_pages(data, theme, "Boot", [words for words, _ in BOOT],
+                         [boot_of(s) for s in data["systems"]], "chip reset to menu")
 
 
 # ---- Plain bars: games, memory, storage ----
-
-def takes_note(all_takes):
-    counts = {len(takes) for takes in all_takes if takes}
-    if not counts or counts == {1}:
-        return ""
-    many = str(max(counts)) if len(counts) == 1 else f"{min(counts)} to {max(counts)}"
-    return f"Each bar shows the middle one of {many} takes."
-
 
 def contexts(data, metrics):
     """Every console and game that any system has for these measures, in the file's order."""
@@ -607,10 +640,8 @@ def takes_of(data, metrics):
 
 
 def spread_note(data, metrics):
-    words = takes_note(takes_of(data, metrics))
-    if any(max(takes) > min(takes) for takes in takes_of(data, metrics)):
-        words += " A thin line runs from the lowest to the highest."
-    return words
+    spread = any(max(takes) > min(takes) for takes in takes_of(data, metrics))
+    return "Thin line: lowest to highest" if spread else ""
 
 
 GAMES = (("Opening a game", (("game_first", "First time"), ("game_again", "Again"))),
@@ -625,17 +656,13 @@ def games_pages(data, theme):
     one = " · ".join(part for part in played[0] if part) if len(played) == 1 else ""
     panels = [bar_panel(data, theme, title, series, context, not one) for title, series in GAMES
               for context in (played if one else contexts(data, [metric for metric, _ in series]))]
-    return paginate(data, theme, "Games and button delay",
-                    f"{f'{one}. ' if one else ''}From the press to the changed picture, filmed on one "
-                    f"RG34XX-SP (unit {data['unit']}). Shorter is better.", [], panels,
-                    spread_note(data, metrics))
+    return paginate(data, theme, "Games and button delay", one, [], panels, spread_note(data, metrics))
 
 
 def memory_pages(data, theme):
-    shown = (("Memory in use at the menu", "mem_in_use"), ("Storage used on the card", "storage_used"),
-             ("Size of the downloaded image", "image_size"))
-    return paginate(data, theme, "Memory and storage",
-                    f"One RG34XX-SP (unit {data['unit']}). Smaller is better.", [],
+    shown = (("Memory in use", "mem_in_use"), ("Storage used", "storage_used"),
+             ("Image size", "image_size"))
+    return paginate(data, theme, "Memory and storage", "", [],
                     [bar_panel(data, theme, title, ((metric, ""),)) for title, metric in shown],
                     spread_note(data, [metric for _, metric in shown]))
 
@@ -666,8 +693,8 @@ def cpu_panel(data, theme, context, clock_top):
             page.y += 50 if i else 0
             page.text(PAD, line, HEAD, weight=700)
         page.y += 50
-        page.text(PAD, "Time per picture", SMALL, "dim")
-        page.text(second, "Processor clock", SMALL, "dim")
+        page.text(PAD, "Time", SMALL, "dim")
+        page.text(second, "Clock", SMALL, "dim")
         for name, emulator, one, khz in rows:
             page.y += 46
             page.named(name, emulator, NORMAL, RIGHT - PAD)
@@ -699,11 +726,9 @@ def cpu_pages(data, theme):
     metrics = ("emu_cpu_ms_per_picture", "cpu_khz_mean")
     clocks = [median(takes) for takes in takes_of(data, metrics[1:])]
     top = max(clocks, default=1.0)
-    return paginate(data, theme, "Processor time per picture",
-                    "A processor with a higher clock needs less time for the same work, so read "
-                    "both bars together.", [],
+    return paginate(data, theme, "Processor time per picture", "A higher clock shortens the time.", [],
                     [cpu_panel(data, theme, context, top) for context in contexts(data, metrics)],
-                    f"One RG34XX-SP (unit {data['unit']}). " + spread_note(data, metrics[:1]))
+                    spread_note(data, metrics[:1]))
 
 
 # ---- Pictures ----
@@ -731,12 +756,14 @@ def paginate(data, theme, title, notes, legend, blocks, foot):
         empty = False
     pages.append(page)
     for i, page in enumerate(pages, 1):
-        page.y += 20
-        page.paragraph(f"{foot} {f'Picture {i} of {len(pages)}.' if len(pages) > 1 else ''}")
+        count = f"{i} of {len(pages)}" if len(pages) > 1 else ""
+        if foot or count:
+            page.y += 20
+            page.paragraph(" · ".join(part for part in (foot, count) if part))
     return [page.svg(title) for page in pages]
 
 
-SETS = {"start": start_pages, "games": games_pages, "cpu": cpu_pages, "memory": memory_pages}
+SETS = {"start": start_pages, "boot": boot_pages, "games": games_pages, "cpu": cpu_pages, "memory": memory_pages}
 
 
 def draw_all(data, folder):

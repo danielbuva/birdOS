@@ -10,7 +10,7 @@ The film reader, the kit, the graphs and the write-up meet in this file. One fil
 | --- | --- |
 | `format` | 1 |
 | `sample` | `true` when the numbers are made up; left out for real ones |
-| `system`, `version` | names as printed on graphs |
+| `system`, `version` | names. Graphs print the version only to tell two of one system apart |
 | `image`, `sha256` | the file written to the card |
 | `unit` | which handheld. Graphs never mix two |
 | `date`, `settings` | the day; what was set (volume, brightness, Wi-Fi) |
@@ -52,15 +52,18 @@ from it, as SVG and with `--png` as pictures, each in light and dark:
 | Picture | Measures |
 | --- | --- |
 | `start` | `hold`, `start_light`, `start_first_picture`, `start`, `start_usable`: one bar cut at each mark |
+| `boot` | `start.stage.*` summed to loader (all before Linux), Linux, menu: the boot alone |
 | `games` | `game_first`, `game_again`, `back`, `press`, for each console and game |
 | `cpu` | `emu_cpu_ms_per_picture` beside `cpu_khz_mean`, for each console, system and emulator |
 | `memory` | `mem_in_use`, `storage_used`, `image_size` |
 
 - A measure without a row, or with `null`, reads "not measured". A start without `start_usable` has no total and
   comes after the whole ones. A mark missing in between makes one gray part.
+- `boot` has a loader only with `before_linux`, or `first_stage` and `uboot`. Write `null` for a step the system
+  has but nobody measured, such as `kernel_read`, or its boot looks shorter than it is.
 - Zero, a wrong unit of measure, marks out of order or two handhelds in one file stop the run.
 - One sample file makes the whole picture a sample, and it says so.
-- Measures on no graph are named when the graphs are drawn. `start.stage.*` is drawn from a run log only.
+- Measures on no graph are named when the graphs are drawn.
 - [bench-sample.json](bench-sample.json) has made-up numbers for eight systems, A to H.
 - `--png` uses Playwright, or `rsvg-convert` where Playwright is missing.
 
