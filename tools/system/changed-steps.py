@@ -50,6 +50,10 @@ RECIPES = {"base": ["armhf.mk", "rg34xx_sp_defconfig", "armhf_defconfig"],
            "system": ["image.sh", "console.sh", "prune.sh", "alpha-parts.py", "check-parts.sh"]}
 FOLDERS = {"boot": ["kernel/uboot-fast/"], "dsperate": ["tools/dsperate/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
+# Versions of a file that give every step the same outputs as an older one: {blob: the older blob}.
+# Such a change sends no step round again and leaves every emulator's key as it was. Only for an edit
+# of how a step is run. The next edit of the file counts as any other.
+SAME = {"60787d7535efde83258e4f3ad076604ae3cd5963": "dea5be370c1a0f054c0bb94c1ba33548fd133135"}   # compose.sh: the volume's lock is shared
 # The commands of build.sh that each step runs. Any other command belongs to system or to a person.
 COMMANDS = {"base": "base armhf", "boot": "firmware kernel early start", "cores": "cores", "apps": "apps-armhf apps clients saves",
             "providers": "providers port-libs reader", "dsperate": "dsperate"}
@@ -258,12 +262,20 @@ def part_changed(part, built, now):
     return False
 
 
+def blobs(commit):
+    """{file: its blob, or the one that SAME says it stands for}."""
+    found = dict(row.split("\t", 1)[::-1] for row in git("ls-tree", "-r", commit, text=True).splitlines())
+    return {name: "100644 blob "+SAME.get(row.split()[2], row.split()[2]) if row.split()[1] == "blob" else row
+            for name, row in found.items()}
+
+
 def changed(built, now):
     """{step: [files]} for the steps before system, whose files differ between two commits."""
     old, new = at(built), at(now)
     result = {}
+    before, after = blobs(old.commit), blobs(new.commit)
     for name in git("diff", "--name-only", "--no-renames", old.commit, new.commit, text=True).splitlines():
-        if name not in old.seen | new.seen:
+        if name not in old.seen | new.seen or before.get(name) == after.get(name):
             continue
         # The base has its own check in compose.sh, which wants a new volume.
         steps = set().union(*(tree.readers(name) for tree in (old, new) if name in tree.seen))
@@ -290,7 +302,7 @@ def core_keys(commit, base, files=None):
     spec = importlib.util.spec_from_file_location("core_recipe", Path(__file__).with_name("core-recipe.py"))
     slicer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(slicer)
-    ids = dict(row.split("\t", 1)[::-1] for row in git("ls-tree", "-r", tree.commit, text=True).splitlines())
+    ids = blobs(tree.commit)
     script, lock = SYSTEM+"cores.sh", SYSTEM+"cores.lock"
     text, rows = tree.text(script), [row.split() for row in tree.text(lock).splitlines()]
     # The whole script would bring every emulator's patches back. The lock counts by its rows,

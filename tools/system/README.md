@@ -266,10 +266,12 @@ volume that holds no keys yet. Nothing proves that choice, so no published relea
 [test-core-recipe.py](../../kernel/rocknix/tests/test-core-recipe.py) runs every emulator's steps
 with stand-ins, from the whole script and from its own, and holds what they read to its key.
 
-**Side by side.** `BIRD_SIDE_BY_SIDE=1` runs `boot`, `cores` and `apps` at the same time: each
-writes folders of its own in the volume and only reads the base. `providers` waits for them, because
-it installs libraries into the base. A failed step ends the run once the others are done, so no
-container is left at work. It needs memory for all three, and no build on the Mac has run this way yet.
+**Side by side.** `BIRD_SIDE_BY_SIDE=1` runs `boot`, `cores` and the building of `apps` at the same
+time: each writes folders of its own in the volume and only reads the base, so they share the volume's
+lock (`compose.sh`), which every other stage takes alone. The save checks of `apps` start the
+emulators, so they wait for them, and so does `providers`, which installs libraries into the base. A
+failed step ends the run once the others are done, so no container is left at work. It needs memory
+for all three, and no build on the Mac has run this way yet.
 
 **Kept steps.** `BIRD_KEEP=1` leaves out `boot`, `apps`, `providers` or `dsperate` when
 `changed-steps.py` finds that no file the step or the base reads has changed since the volume's

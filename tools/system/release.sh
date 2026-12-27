@@ -85,12 +85,14 @@ fi
 if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
-# BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time. Each writes folders of its own
-# in the volume and only reads the base.
+# BIRD_SIDE_BY_SIDE=1 runs boot, cores and the building of apps at the same time. Each writes folders
+# of its own in the volume and only reads the base (compose.sh shares the volume's lock with them).
 pids=()
+beside=
 aside() {
     if [[ -z ${BIRD_SIDE_BY_SIDE:-} ]]; then "$@"; return; fi
-    [[ ${#pids[@]} -gt 0 ]] || idle
+    [[ -n $beside ]] || idle
+    beside=1
     "$@" &
     pids+=($!)
 }
@@ -99,6 +101,7 @@ join() {
     local pid bad=0
     for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" || bad=1; done
     pids=()
+    beside=
     [[ $bad = 0 ]] || { echo 'FAILED: a step that ran side by side, see above'; exit 1; }
 }
 checks=
@@ -160,7 +163,7 @@ idle() {
 clear() {
     local step=$1 abi; shift
     # Side by side, the steps have their own containers in the volume: aside looked before the first.
-    [[ -n ${BIRD_SIDE_BY_SIDE:-} ]] || idle
+    [[ -n $beside ]] || idle
     for abi in '' -armhf; do
         docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work:ro" \
             "$image" bash -ec '[[ ! -s /record/built/base || $(cat /work/built/pair 2>/dev/null) = "$1" ]]' same "$BIRD_SOURCE_VOLUME" ||
@@ -299,8 +302,13 @@ emulators() {
     [[ -n $partial ]] || built cores "$commit"
 }
 if step cores; then aside emulators; fi
-apps() { if kept apps; then return; fi; clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
-if step apps; then aside apps; fi
+if step apps && ! kept apps; then
+    clear apps apps clients box86 compat
+    aside both apps-armhf apps
+    # What follows starts the emulators, so it waits for them.
+    join
+    run clients; run saves; built apps "$commit"
+fi
 # Each of the three has a folder of its own, so a fast build can build one of them alone.
 providers() {
     local was part

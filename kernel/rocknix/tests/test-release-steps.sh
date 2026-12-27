@@ -184,8 +184,11 @@ for stage in firmware kernel early clients saves providers port-libs reader dspe
     grep -q "^stage $stage\b" "$CALLS" || fail "side by side left out $stage"
 done
 grep -q 'stopped after dsperate' "$work/said" || fail 'it did not wait and stop'
-! ( export BIRD_SIDE_BY_SIDE=1 FAIL=clients; release s boot dsperate ) || fail 'a failed step passed side by side'
-grep -q 'a step that ran side by side' "$work/said" && ! grep -q '^stage providers' "$CALLS" || fail 'it went on after a failed step'
+# The save checks of apps start the emulators, so they come after them.
+[[ $(grep -n '^stage cores' "$CALLS" | cut -d: -f1) -lt $(grep -n '^stage saves$' "$CALLS" | cut -d: -f1) ]] || fail 'saves before the emulators'
+! ( export BIRD_SIDE_BY_SIDE=1 FAIL=kernel; release s boot dsperate ) || fail 'a failed step passed side by side'
+grep -q 'a step that ran side by side' "$work/said" && grep -q '^stage cores' "$CALLS" || fail 'it did not wait for the others'
+! grep -q '^stage \(clients\|providers\)$' "$CALLS" || fail 'it went on after a failed step'
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
 grep -q '^--check one base= boot= cores= apps= providers= dsperate=$' "$CALLS" || fail 'nobody asked how old the outputs are'
