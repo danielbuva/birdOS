@@ -36,6 +36,14 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
   with no license. Our build has none (`no-stick-codes`), and a person can still put
   a file of their own beside the games.
 
+## Measuring drawing without a game
+
+The [drawing lab](../tools/dsperate/lab/README.md) builds the patched core,
+generates scenes with many short polygon lines or fewer long ones, and
+compares every picture across builds and worker counts. It measures
+geometry, software 3D and both 2D engines separately in the Cortex-A53
+model. A handheld still has to measure time and button response.
+
 ## Our speed patches
 
 The owner asked for this work on 2026-12-25: DraStic is the baseline to beat. The

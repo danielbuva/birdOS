@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Compare every result with a full inline redraw from a reference build."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+
+
+MODES = {
+    "whole": dict(DS_HOST_CORES=1, DS_GX_THREAD=0),
+    "fwd": dict(DS_HOST_CORES=1, DS_GX_THREAD=0, DS_DEBUG_R3D_BINS="fwd"),
+    "each": dict(DS_HOST_CORES=1, DS_GX_THREAD=0, DS_DEBUG_R3D_BINS="each"),
+    "geometry": dict(DS_HOST_CORES=1, DS_GX_THREAD=1),
+    "pool1": dict(DS_HOST_CORES=1, DS_R3D_BANDS=1, DS_GX_THREAD=0),
+    "pool3": dict(DS_HOST_CORES=4, DS_R3D_BANDS=3, DS_GX_THREAD=1, DS_2D_BWORKER=1),
+}
+
+
+def run(args, build, mode, command, lines, redraw=False):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
+    env.update({k: str(v) for k, v in MODES[mode].items()})
+    if redraw:
+        env["DS_3D_KEEP"] = "0"
+    process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
+                             env=env, stdout=subprocess.PIPE, check=True)
+    rows = process.stdout.splitlines()
+    label = f"{build} {mode} {command[0]}"
+    if len(rows) != lines:
+        raise SystemExit(f"{label} printed {len(rows)} lines, expected {lines}")
+    if command[0] == "test_gpu" and rows != [b"gpu: ok"]:
+        raise SystemExit(f"{label} did not report success")
+    print(label, lines, hashlib.sha256(process.stdout).hexdigest()[:16], flush=True)
+    return rows
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("reference", type=Path, help="control CMake build folder")
+    p.add_argument("builds", type=Path, nargs="+", help="CMake build folders to check, including control")
+    p.add_argument("--qemu", help="path to qemu-aarch64 (set QEMU_LD_PREFIX for dynamic binaries)")
+    p.add_argument("--first", type=int, default=1)
+    p.add_argument("--seeds", type=int, default=200)
+    p.add_argument("--again", type=int, default=14)
+    p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    args = p.parse_args()
+    if min(args.seeds, args.again, args.first) <= 0:
+        p.error("use positive seed counts and first seed")
+    args.runner = [args.qemu] if args.qemu else []
+    tests = [
+        (("test_gpu",), 1),
+        (("render3d_scenes", args.first, args.seeds), args.seeds * 6),
+        (("again_scenes", args.first, args.again), args.again * 90),
+        (("raster_cost", 4, "short"), 4),
+        (("raster_cost", 4, "long"), 4),
+    ]
+    for cmd, lines in tests:
+        expected = run(args, args.reference, "whole", cmd, lines, redraw=True)
+        for build in args.builds:
+            for mode in args.modes:
+                actual = run(args, build, mode, cmd, lines)
+                if actual != expected:
+                    i = next(i for i, row in enumerate(actual) if row != expected[i])
+                    raise SystemExit(f"{build} {mode} {cmd[0]} line {i+1} differs\n"
+                                     f"expected {expected[i]!r}\nreceived {actual[i]!r}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,91 @@
+# Count DSperate drawing on a Cortex-A53
+
+These are generated workloads. They contain no game data. The lab uses
+[the same source](../source.lock), omits the analog database, applies
+`save-writer` and then [the series](../series). It builds the headless
+program and tests. Nothing here runs in a game.
+
+## Build two versions
+
+On Linux with CMake, Ninja, an AArch64 cross GCC and a plugin-enabled
+qemu-aarch64, start in the birdOS root. Use a new folder for each version.
+The example uses Debian's cross libraries.
+
+```sh
+lab=tools/dsperate/lab
+out=$PWD/kernel/work/ds-model
+mkdir -p "$out"
+read -r sha name url < tools/dsperate/source.lock
+curl -fL "$url" -o "$out/$name"
+THROUGH=state-arrays "$lab/build.sh" "$out/$name" "$out/base"
+"$lab/build.sh" "$out/$name" "$out/new"
+export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
+python3 -B tools/a53/cycles.py build "$out/cycles.so" --headers "$QEMU_PLUGIN_HEADERS"
+```
+
+`THROUGH` stops after the named patch. Use `-DCMAKE_CXX_FLAGS=-DDS_NO_...`
+as the last argument to disable a change in a complete build.
+For quicker comparisons add `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF`
+to **both** builds. The system normally links with LTO. Use `CROSS=0`
+for the host's scalar renderer, useful with sanitizers.
+
+## Measure the work
+
+```sh
+bin=$out/new/build/tests
+for shape in short long town race flat; do
+    DS_PROFILE=2 DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/raster_cost" 32 "$shape"
+    python3 -B "$lab/count.py" --plugin "$out/cycles.so" --top 15 "$bin/raster_cost" 2 "$shape"
+done
+python3 -B "$lab/count.py" --plugin "$out/cycles.so" --bins fwd "$bin/raster_cost" 2 short
+python3 -B "$lab/count.py" --plugin "$out/cycles.so" "$bin/geometry_cost" 2 short
+python3 -B "$lab/count.py" --plugin "$out/cycles.so" "$bin/layers_cost" 4
+```
+
+[shapes.h](shapes.h) sends perspective quads with sloping edges,
+textures, random palettes, varying color, alpha and depth through the DS
+command port. The two calibrated scenes vary sizes, counts and where
+polygons overlap. The last two rows keep the original kart.cpp sizes.
+These counts come from 32 pictures each on the patched AArch64 control.
+Dots are clipped span lengths before the depth test. A hidden line has
+dots but passes depth at neither layer, including the layer under an edge.
+
+| Scene | Polygons per picture | Lines per picture | Dots per line | Hidden lines |
+| --- | ---: | ---: | ---: | ---: |
+| short | 1,332 | 8,618 | 8.49 | 24.54% |
+| long | 435 | 2,022 | 35.38 | 7.21% |
+| town | 1,340 | 10,029 | 25.70 | 18.62% |
+| race | 704 | 3,068 | 30.63 | 9.29% |
+
+`flat` keeps town but removes perspective slopes. The optional final
+argument of raster_cost selects one size group from 0 to 6. The geometry
+test also takes `strip` and `wide` for tied keys, manual translucent
+ordering and large viewport products. It checks stable order and hashes
+the sorted lists and vertices. The 2D test drives both engines, including
+the mix of 3D and backgrounds. Use `layers_cost 1200 0 7305` to vary
+registers and sprites and compare 2,400 hashes.
+
+[The model](../../a53/README.md#where-a-program-would-lose-cycles)
+starts with cold caches at the first marker. The last picture alone is
+marked for raster and geometry. The raster includes texture preparation
+and the final pass. Geometry covers command replay and sorting at VBlank.
+For layers divide the total by the picture count. The hashes and scene
+generation for 3D are outside the markers. Profile counters are off.
+Each run uses one caller. `--bins fwd` draws eight bins on one renderer,
+`--bins each` initializes the worker for each bin. Neither measures
+scheduling, cache sharing or time waiting on the handheld.
+
+## Compare
+
+```sh
+python3 -B "$lab/compare.py" "$out/base/build" "$out/base/build" "$out/new/build" --qemu qemu-aarch64
+```
+
+The first path supplies an inline redraw with reuse disabled. Each following
+build runs the three tests and the calibrated scenes. Default coverage
+is 1,200 random render pictures and 1,260 reuse pictures per mode.
+The modes cover inline drawing, two ways to draw eight bins inline,
+inline drawing alongside the geometry thread, and pools with one and
+three band workers. The GPU unit test includes direct 2D scanline calls.
+Only the scenes exercise the full raster split. For a native run omit
+`--qemu`. Compare builds with the same target and compiler.
