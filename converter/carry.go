@@ -28,6 +28,9 @@ func (t *transfer) Close() {
 }
 
 func initialized(c *Contents, target string) (*Volume, error) {
+	if target == "nextui" {
+		return baseStorage(c)
+	}
 	var data *Volume
 	for _, v := range c.Volumes {
 		if v.Span.Off < sector || v.Bad != "" || v.Whole != "" || dataSystem(detect(&Contents{Volumes: []*Volume{v}})) != target {
@@ -99,6 +102,9 @@ func (p *Plan) additions(r io.ReaderAt, v *Volume) error {
 }
 
 func (j Job) planCarry(old *Backup, r io.ReaderAt, c *Contents) (*transfer, error) {
+	if j.Target == "nextui" {
+		return j.planNextUI(r, c)
+	}
 	target := dataSystem(j.Target)
 	if destinations[target] == nil {
 		return nil, errors.New("choose a supported destination system for the files")
@@ -157,6 +163,13 @@ func (j Job) planCarry(old *Backup, r io.ReaderAt, c *Contents) (*transfer, erro
 }
 
 func (j Job) sourceBackup() (*Backup, error) {
+	if j.Target == "nextui" {
+		if j.Unsaved || j.Source != "" || j.Backup == "" || sameFile(j.Card, j.Backup) ||
+			j.Image != "" && (sameFile(j.Card, j.Image) || sameFile(j.Backup, j.Image)) {
+			return nil, errors.New("adding NextUI needs the package and a separate backup of BaseOS")
+		}
+		return nil, apart(j.Card, j.Backup, j.Image)
+	}
 	if j.Unsaved || j.Answers.Fresh || j.Backup == "" || j.Source == "" || sameFile(j.Card, j.Source) || sameFile(j.Card, j.Backup) || sameFile(j.Source, j.Backup) {
 		return nil, errors.New("bringing files needs a source backup and a separate backup of the initialized card")
 	}
@@ -168,7 +181,11 @@ func (j Job) sourceBackup() (*Backup, error) {
 
 func (j Job) checkTransfer(id string, old *Backup) error {
 	rec := recorded(id)
-	if rec.Returning || rec.SourceID != old.ID || rec.Target != dataSystem(j.Target) {
+	sourceID := ""
+	if old != nil {
+		sourceID = old.ID
+	}
+	if rec.Returning || rec.SourceID != sourceID || rec.Target != dataSystem(j.Target) {
 		return errOtherBackup
 	}
 	return nil
@@ -179,7 +196,9 @@ func (j Job) previewCarry(card Card, s *studied) (*Preview, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer old.Close()
+	if old != nil {
+		defer old.Close()
+	}
 	var r io.ReaderAt = card
 	c := s.c
 	if s.half {
@@ -213,7 +232,9 @@ func (j Job) carryOn(card Card, say func(string) Progress) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer old.Close()
+	if old != nil {
+		defer old.Close()
+	}
 	id, half := whose(card, card.Size())
 	if half {
 		if err = j.checkTransfer(id, old); err != nil {
@@ -228,15 +249,19 @@ func (j Job) carryOn(card Card, say func(string) Progress) (*Plan, error) {
 			return nil, err
 		}
 	}
-	if err = old.verify(nil, say("source")); err != nil {
-		return nil, err
+	if old != nil {
+		if err = old.verify(nil, say("source")); err != nil {
+			return nil, err
+		}
+	} else if j.Image == "" {
+		return nil, errors.New("choose the NextUI base package")
 	}
 	b, err := snapshot(card, j.Backup, say)
 	if err != nil {
 		return nil, err
 	}
 	defer b.Close()
-	if b.ID == old.ID {
+	if old != nil && b.ID == old.ID {
 		return nil, errOtherBackup
 	}
 	c, err := look(b, b.Size)
@@ -265,11 +290,15 @@ func (j Job) carryOn(card Card, say func(string) Progress) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	source, err := filepath.Abs(j.Source)
-	if err != nil {
-		return nil, err
+	rec := receipt{Target: t.Target, Loader: key}
+	if old != nil {
+		rec.Source, err = filepath.Abs(j.Source)
+		if err != nil {
+			return nil, err
+		}
+		rec.SourceID = old.ID
 	}
-	if err = recordBackup(b, receipt{Target: t.Target, Loader: key, Source: source, SourceID: old.ID}); err != nil {
+	if err = recordBackup(b, rec); err != nil {
 		return nil, err
 	}
 	first, err := readAt(b, 0, sector)

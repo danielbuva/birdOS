@@ -33,6 +33,7 @@ use the longer name that "look" prints for it.
 
   -to paperplane,muos,knulli,rocknix-ddr3,rocknix-ddr4,baseos,stock
                        use a published RG34XX SP image with get, preview or convert (default birdos)
+  -to nextui           add the verified base package to BaseOS after first start
   -same SYSTEM,...     the old system used the destination emulator for these
   -same-build SYSTEM,...  allow states only with the same exact build and state format
   -fresh               install just the system and still make a backup

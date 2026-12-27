@@ -4,7 +4,7 @@
 780165de6dc12b78  converter/convert.go:finish
 80134f9b00bc5a6b  converter/convert.go:writeBird
 f3e9007be3d6b6a4  converter/convert.go:putBack
-4fc313a6dd56b544  converter/convert.go:runOn
+ade3cddc6c1cf3c5  converter/convert.go:runOn
 f12aa00126ea9508  converter/convert.go:runUnsaved
 1b40d012a5af8f53  converter/convert.go:goBackOn
 461ab65587909fde  converter/convert.go:saveNow
@@ -12,8 +12,8 @@ f12aa00126ea9508  converter/convert.go:runUnsaved
 ac4bf68bf1969eca  converter/backup.go:verify
 9a170e32e0a7e328  converter/flash.go:snapshot
 f49df84a1418d0a6  converter/flash.go:writeImage
-07bad96795ca4506  converter/carry.go:carryOn
-1d9f5bc34ab2db6c  converter/carry.go:checkTransfer
+63fd94f9c4a5dac1  converter/carry.go:carryOn
+6b69dd623109435b  converter/carry.go:checkTransfer
 8f6cc747844d9cbd  converter/carry.go:restoreData
 c4387f06146cb148  converter/recovery.go:recordBackup
 c79578565278c6a8  converter/recovery.go:recorded

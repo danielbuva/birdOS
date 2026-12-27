@@ -675,7 +675,7 @@ func study(card Card) (*studied, error) {
 // previewOn works without a birdOS image too: then nothing is known about room
 // on the new card and about parts that are missing.
 func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
-	if j.Source != "" {
+	if j.Source != "" || j.Target == "nextui" {
 		return j.previewCarry(card, s)
 	}
 	base := &baseImage{cores: starts}
@@ -738,7 +738,7 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 }
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
-	if j.Source != "" {
+	if j.Source != "" || j.Target == "nextui" {
 		return j.carryOn(card, say)
 	}
 	if j.Unsaved {

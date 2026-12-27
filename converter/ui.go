@@ -161,7 +161,9 @@ func (s *server) open(name string) (any, error) {
 	if !seen.half {
 		out.System = detect(seen.c)
 		target := dataSystem(out.System)
-		if destinations[target] != nil {
+		if _, e := baseStorage(seen.c); e == nil {
+			out.Initialized, out.System = "nextui", "baseos-setup"
+		} else if destinations[target] != nil {
 			if _, e := initialized(seen.c, target); e == nil {
 				out.Initialized = target
 			}
@@ -307,7 +309,7 @@ func home() string {
 }
 
 var systemNames = map[string]string{"muos": "muOS", "knulli": "Knulli", "rocknix": "ROCKNIX", "stock": "Anbernic", "minui": "MinUI",
-	"paperplane": "PaperPlane", "rocknix-ddr3": "ROCKNIX (DDR3)", "rocknix-ddr4": "ROCKNIX (DDR4)", "baseos": "BaseOS with NextUI", "plorpos": "plorpOS", "birdos": "birdOS"}
+	"paperplane": "PaperPlane", "rocknix-ddr3": "ROCKNIX (DDR3)", "rocknix-ddr4": "ROCKNIX (DDR4)", "baseos": "BaseOS with NextUI", "nextui": "NextUI", "baseos-setup": "BaseOS", "plorpos": "plorpOS", "birdos": "birdOS"}
 
 // freshName is a file that doesn't exist yet, in words a person knows again.
 func freshName(folder, system string) string {
@@ -453,7 +455,7 @@ func browse(folder, kind string) (any, error) {
 	if err != nil {
 		return nil, errors.New("this folder can't be opened")
 	}
-	ends := map[string][]string{"image": {".img", ".img.gz", ".img.xz", ".img.zip"}, "card": {".img"}, "backup": {".birdbackup"}}[kind]
+	ends := map[string][]string{"package": {".zip"}, "image": {".img", ".img.gz", ".img.xz", ".img.zip"}, "card": {".img"}, "backup": {".birdbackup"}}[kind]
 	out := struct {
 		Folder  string  `json:"folder"`
 		Up      string  `json:"up"`
@@ -680,6 +682,9 @@ func (s *server) handler() http.Handler {
 				}
 			} else if j.foreign() {
 				r, e := published(j.Target)
+				if j.Target == "nextui" {
+					r, e = nextUI, nil
+				}
 				if e != nil {
 					return nil, e
 				}

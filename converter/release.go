@@ -50,7 +50,7 @@ var releases = []release{
 		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
 	{"baseos", "https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2",
 		"baseos-rg34xxsp-1.7.2.img.zip", "04ed28a5f021481e5a496cf564c49dc9862ce01be745009b198a3a09f48bb3eb", "6738a886d67e47860c126641248a1e6a5c8071eca11f686ad553a12455c1ffb2", 101262945, 4000000000,
-		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Copy the contents of NextUI base to BASEOS, keeping MinUI.zip zipped. Start it again."},
+		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Reconnect the card and choose BaseOS again, then “Already started BaseOS? Add NextUI”."},
 	{"stock", "https://win.anbernic.com/download/586.html",
 		"RG34XXSP-V1.0.6-EN16GB-260526.img", "", "", 0, 0,
 		"Start Anbernic's system once and shut it down from its menu."},
@@ -60,7 +60,7 @@ const noStockSum = "Anbernic publishes no checksum on its RG34XX SP page. The in
 
 var nextUI = release{"nextui", "https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0",
 	"NextUI-20261013-0-base.zip", "d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e", "", 130448580, 0,
-	"Copy the contents to BASEOS after first start. Leave MinUI.zip zipped."}
+	"Start the handheld with TF2 empty. Let NextUI finish setting up. If it shuts down, turn it on again. Then shut down from the menu before bringing your files."}
 
 func imageInZip(f *os.File, size int64) (io.ReadCloser, error) {
 	z, err := zip.NewReader(f, size)
