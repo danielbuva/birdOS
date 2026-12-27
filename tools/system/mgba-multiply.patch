@@ -1,0 +1,54 @@
+Count a GBA multiplication's cycles with one instruction and settle its wait in place. Needs mgba-near.h.
+
+--- a/include/mgba/internal/arm/isa-inlines.h
++++ b/include/mgba/internal/arm/isa-inlines.h
+@@ -38,36 +38,22 @@
+ #define ARM_V_ADDITION(M, N, D) (!(ARM_SIGN((M) ^ (N))) && (ARM_SIGN((M) ^ (D))))
+ #define ARM_V_SUBTRACTION(M, N, D) ((ARM_SIGN((M) ^ (N))) && (ARM_SIGN((M) ^ (D))))
+ 
+-#define ARM_WAIT_SMUL(R, WAIT)                                            \
+-	{                                                                     \
+-		int32_t wait = WAIT;                                              \
+-		if ((R & 0xFFFFFF00) == 0xFFFFFF00 || !(R & 0xFFFFFF00)) {        \
+-			wait += 1;                                                    \
+-		} else if ((R & 0xFFFF0000) == 0xFFFF0000 || !(R & 0xFFFF0000)) { \
+-			wait += 2;                                                    \
+-		} else if ((R & 0xFF000000) == 0xFF000000 || !(R & 0xFF000000)) { \
+-			wait += 3;                                                    \
+-		} else {                                                          \
+-			wait += 4;                                                    \
+-		}                                                                 \
+-		currentCycles += cpu->memory.stall(cpu, wait);                    \
+-	}
++#include <mgba/internal/arm/near.h>
++#include <mgba-util/math.h>
++// A multiplication takes a cycle for each byte of R that is more than its sign.
++static inline int32_t ARMMultiplyWait(struct ARMCore* cpu, uint32_t significant, int32_t wait) {
++	wait += (39 - (int32_t) clz32(significant | 0x80)) >> 3;
++	return ARMWorkStall(cpu, (struct GBA*) cpu->master, cpu->gprs[ARM_PC], wait);
++}
+ 
+-#define ARM_WAIT_UMUL(R, WAIT)                                            \
+-	{                                                                     \
+-		int32_t wait = WAIT;                                              \
+-		if (!(R & 0xFFFFFF00)) {        \
+-			wait += 1;                                                    \
+-		} else if (!(R & 0xFFFF0000)) { \
+-			wait += 2;                                                    \
+-		} else if (!(R & 0xFF000000)) { \
+-			wait += 3;                                                    \
+-		} else {                                                          \
+-			wait += 4;                                                    \
+-		}                                                                 \
+-		currentCycles += cpu->memory.stall(cpu, wait);                    \
++#define ARM_WAIT_SMUL(R, WAIT) \
++	{ \
++		int32_t signedR = R; \
++		currentCycles += ARMMultiplyWait(cpu, signedR ^ (signedR >> 31), WAIT); \
+ 	}
+ 
++#define ARM_WAIT_UMUL(R, WAIT) currentCycles += ARMMultiplyWait(cpu, R, WAIT);
++
+ #define ARM_STUB cpu->irqh.hitStub(cpu, opcode)
+ #define ARM_ILL cpu->irqh.hitIllegal(cpu, opcode)
+ 

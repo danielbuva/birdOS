@@ -60,12 +60,14 @@ mgba_rest=0
 # Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld").
 light_changes="gambatte-palette gambatte-steps nestopia-sprites genesis-envelopes genesis-planes \
 pce-io pce-rows pce-ram pce-wave snes9x-backdrop snes9x-voices snes9x-palette snes9x-half \
-mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region"
+mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region \
+mgba-jump mgba-change mgba-flags mgba-multiply mgba-blocks mgba-thumb-hold mgba-thumb-ram mgba-arm-hold mgba-arm-ram"
 light() {
     [[ " $light_changes " = *" $1 "* ]] || return 0
     case "$1" in
         nestopia-sprites) sed -i 's/\r$//' source/core/NstPpu.[ch]pp ;;
         genesis-envelopes) sed -i 's/\r$//' core/sound/ym2612.c ;;
+        mgba-multiply|mgba-thumb-ram|mgba-arm-ram) cp "$recipe/mgba-near.h" include/mgba/internal/arm/near.h ;;
     esac
     recipe_patch "$recipe/$1.patch" -p1 --fuzz=0
 }
@@ -136,7 +138,16 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
             light mgba-region
-            recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0
+            light mgba-jump
+            light mgba-change
+            light mgba-flags
+            light mgba-multiply
+            light mgba-blocks
+            light mgba-thumb-hold
+            light mgba-thumb-ram
+            light mgba-arm-hold
+            light mgba-arm-ram ;;
         # Code that a game replaces while the second thread still translates it, and return addresses left out.
         pcsx_rearmed)
             recipe_patch "$recipe/pcsx-thread.patch" -p1 --fuzz=0

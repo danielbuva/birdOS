@@ -9,6 +9,9 @@ fell on each of 41 programs. A count says how many instructions ran. It cannot t
 which frame took the most time, how long the panel waited or how much
 power the handheld used.
 
+Nine more GBA switches came later and are [on too](#nine-more-for-the-game-boy-advance).
+Their counts are on [their own page](GBA.md), and the totals here do not include them.
+
 The branch started at `c6799c7a67c4fc2dd1fe051b26390835dd5e9223` and
 merged `683446854cae27700798492e2268676f0c636852` in `e383d993a`.
 **Old** uses that merged main revision, including its GBA tilt patch.
@@ -80,9 +83,38 @@ day and in the same way, 12 comparisons without a difference:
 | `pce-wave` | `modulation.pce` -11.0, `noise.pce` -10.9, `layers.pce` -0.3, `Frame.pce` -0.3 |
 | `mgba-wram` | `switch.gba` +2.4, `waits.gba` +0.1, `work.gba` -0.9, `Frame.gba` -0.8 |
 
-The time
-of a whole game under RetroArch, with its picture and sound, was not measured.
-Neither was the battery.
+### Nine more for the Game Boy Advance
+
+2026-12-27, B with build 24, the emulator of build 25 without and with the
+[nine switches of GBA.md](GBA.md#the-nine-switches), measured the same way. Percent
+of processor time a picture, all nine on. Every picture, sound sample, saved position
+and the console's memory were the same.
+
+| | Percent |
+| --- | --- |
+| Three real games, A, B and C | -10.7, -28.6, -17.6 |
+| `Frame`, `game`, `switch`, `tiles`, `waits`, `work` | -26.6, -11.7, -12.9, -17.0, -9.1, -8.9 |
+
+The slowest picture of game A went from 10.7 to 8.6 ms.
+
+Then all nine against all nine **without** one group. A plus is what a picture costs more
+without it, so what the group is worth where it stands. Three rounds, 110 runs, all the same
+bit for bit.
+
+| Left out | Game A | Game B | Game C | Mean of the six programs | Range of the six |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `mgba-jump`, `mgba-change` | +1.9 | +21.1 | +7.7 | +2.6 | -3.6 to +11.4 |
+| `mgba-arm-hold`, `mgba-arm-ram` | +1.7 | +17.6 | +7.8 | +2.5 | -1.3 to +7.9 |
+| `mgba-flags` | +0.5 | +9.2 | +2.4 | +2.1 | +0.4 to +4.3 |
+| `mgba-blocks` | +2.7 | -0.1 | +1.5 | +0.9 | -1.3 to +3.9 |
+| `mgba-multiply` | +0.4 | -2.3 | -1.0 | +2.8 | -0.2 to +8.5 |
+
+`mgba-multiply` is the closest call: it helps programs that multiply in a tight loop and
+brings nothing in these three games: the slowest picture is 2% shorter in C and 1% longer in A.
+It stays for the games that do multiply. The two Thumb switches were timed alone only, on top of the older ones: +0.1 to -12.4%.
+
+The time of a whole game under RetroArch, with its picture and sound, was not
+measured. Neither was the battery.
 
 ## Which changes to time first
 
