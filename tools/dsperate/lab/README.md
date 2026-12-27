@@ -528,33 +528,29 @@ for version in before after; do
 done
 ```
 
-In a scratch directory on the device, name the two executables
-`before` and `after`. Start from an environment without DS overrides.
-Leave the DS runtime profiler off. A census can take different
-rendering paths, even at the same compiler settings. Check both
-pictures and costs at 1416 MHz, then repeat in reverse order at a
-comparable temperature.
+Copy the two executables and [measure.sh](measure.sh) into a scratch
+directory on the device. Name the executables `before` and `after`.
+Start without DS overrides. Leave the runtime profiler off. A census
+can take different rendering paths even with the same compiler settings.
+At 1,416 MHz and a stable temperature run the following in that directory.
 
 ```sh
-set -e
-for shape in short long mixed-short mixed-long; do
-    for workers in 3 0; do
-        p=$shape.$workers
-        for version in before after; do
-            ./"$version" 3624 "$shape" "$workers" 24 >"$p.$version" 2>"$p.$version.time"
-        done
-        cmp "$p.before" "$p.after"
-        cat "$p.before.time" "$p.after.time"
-    done
-    cmp "$shape.3.before" "$shape.0.before"
-done
+sh measure.sh ./before ./after results
 ```
 
-All 3,624 hashes must agree. The first 24 pictures warm up the
-renderer. The summary covers the remaining 3,600. Zero workers means
-inline, one means a single pool worker. At 60 pictures per second,
-multiply the **mean process microseconds** by 0.06 for milliseconds
-of one core per second. Check elapsed p95 and p99 for stragglers.
+Use a new output directory each time. For each calibrated and mixed shape
+the script runs three workers and then inline, in order **before, after,
+after, before**. It saves each hash and timing file and compares all
+3,624 pictures to the first control run, including the 24 warmup pictures.
+A missing or different picture fails the run. The summary reports the
+two orders separately, always printing the control first. Check that
+both orders agree on the direction of the change. Investigate a higher
+elapsed p95 or p99 even if total CPU time falls.
+
+At 60 pictures per second, multiplying mean process microseconds by
+0.06 gives milliseconds of one core per second. The per-run `.time`
+files also show time on the caller. For a quick check set
+`PICTURES=3 WARMUP=1`. Use the default counts for measurements.
 This run has a synchronization point after every raster. It cannot
 measure scanline deadlines or input latency in the frontend. Host and
 QEMU runs only check the pictures and the reporting code.
