@@ -382,11 +382,15 @@ func (b *Build) texts(p *cardPlan) (chosen []string, texts map[*[2]int64]string,
 			rows++
 		}
 	}
-	if max(rows, apps) > 64 {
-		return nil, nil, errors.New("too many apps and looks for one card")
+	full := errors.New("too many apps and looks for one card")
+	if max(rows, apps) > 128 {
+		return nil, nil, full
 	}
 	if p.List[1] > 0 {
 		list, end := "bird-apps 1\n"+strings.Join(append(lines, "pad\t"), "\n"), fmt.Sprintf("\nend\t%d\n", len(lines)+1)
+		if len(list)+len(end) > int(p.List[1]) {
+			return nil, nil, full
+		}
 		texts[&p.List] = list + strings.Repeat(" ", max(0, int(p.List[1])-len(list)-len(end))) + end
 	}
 	return chosen, texts, nil

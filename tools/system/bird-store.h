@@ -49,7 +49,7 @@ typedef unsigned long long u64;
 #define SAY_UNTRUSTED "NOT SIGNED FOR THIS HANDHELD"
 #define SAY_OLDER "A NEWER VERSION IS ALREADY ADDED"
 #define SAY_SAME "ALREADY ADDED"
-#define SAY_FULL "TOO MANY APPS"
+#define SAY_FULL "TOO MANY APPS AND THEMES. REMOVE SOME"
 #define SAY_NETWORK "THE CONNECTION WAS LOST"
 
 /* Called during long work. False stops it: the person pressed B. */
@@ -325,7 +325,8 @@ static bool store_name(const char *name, char id[APP_ID + 1], unsigned long *num
 }
 
 /* ---- the list ---- */
-struct store_found { char id[APP_ID + 1]; unsigned long number; };
+/* at, len: its lines, once it is in the list. */
+struct store_found { char id[APP_ID + 1]; unsigned long number; size_t at, len; };
 
 static int store_order(const void *a, const void *b)
 {
@@ -337,7 +338,7 @@ static int store_order(const void *a, const void *b)
 static bool store_put(char *out, size_t *used, int *lines, const char *text)
 {
     size_t n = strlen(text);
-    if (*used + n + 16 > APP_LIST_TEXT)
+    if (*used + n + 32 > APP_LIST_TEXT) /* the left and end lines too */
         return false;
     memcpy(out + *used, text, n + 1);
     *used += n;
@@ -420,14 +421,16 @@ static void store_unmount(const char *id, unsigned long number)
         rmdir(path);
 }
 
-/* Make the list agree with the packages, and finish what a cut left behind. */
+/* Make the list agree with the packages, and finish what a cut left behind.
+ * What is listed stays listed. Of the others, each that still fits comes in, in
+ * the alphabet's order, and a "left" line counts those that did not. */
 static const char *store_index(void)
 {
     static struct app_package p;
-    static char old[APP_LIST_TEXT + 1], text[APP_LIST_TEXT + 1];
+    static char old[APP_LIST_TEXT + 1], lines_text[APP_LIST_TEXT + 1], text[APP_LIST_TEXT + 1];
     struct store_found found[APP_MOST * 3];
-    size_t count = 0, used;
-    int lines = 0, rows = 0, apps = 0;
+    size_t count = 0, used = strlen("bird-apps 1\n");
+    int lines = 0, rows = 0, apps = 0, left = 0;
     char path[512];
     if (!store_folders(APP_DIR, 0755))
         return SAY_CARD;
@@ -438,59 +441,71 @@ static const char *store_index(void)
     if (!dir)
         return SAY_CARD;
     while ((e = readdir(dir)))
-        if (count < sizeof(found) / sizeof(*found) && store_name(e->d_name, found[count].id, &found[count].number))
+        if (count < sizeof(found) / sizeof(*found) && store_name(e->d_name, found[count].id, &found[count].number)) {
+            found[count].len = 0;
             count++;
+        }
     closedir(dir);
     qsort(found, count, sizeof(*found), store_order);
-    const char *problem = NULL, *kept;
-again:
-    strcpy(text, "bird-apps 1\n");
-    used = strlen(text);
-    kept = "";
-    lines = rows = apps = 0;
-    for (size_t i = 0; i < count; i++) {
-        struct store_app a;
-        unsigned long number = 0;
-        uint64_t bytes = 0;
-        if (!strcmp(found[i].id, kept))
-            continue;  /* older than one that is whole */
-        if (problem && *old && !app_find(old, found[i].id, &number, &bytes))
-            continue;  /* new, and there is no room */
-        app_file(path, sizeof(path), found[i].id, found[i].number);
-        int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-        if (fd < 0)
-            continue;
-        /* One the list already names was checked when it came. */
-        const char *why = NULL;
-        if (*old && app_find(old, found[i].id, &number, &bytes) && number == found[i].number) {
-            if (!app_read(fd, &p) || p.file_bytes != bytes || !store_about(&p, &a))
-                why = SAY_DAMAGED;
-        } else {
-            why = store_check(fd, &p, &a);
-        }
-        close(fd);
-        if (why && !strcmp(why, SAY_STOPPED))
-            return why;
-        if (why || strcmp(a.id, found[i].id) || a.number != found[i].number)
-            continue;
-        size_t before = used;
-        int lines_before = lines, rows_before = rows;
-        if (apps == APP_MOST || !store_lines(&p, &a, text, &used, &lines, &rows)) {
-            text[used = before] = 0;
-            lines = lines_before;
-            rows = rows_before;
-            /* Files that came by hand must not push out an app that is in. */
-            if (!problem && *old) {
-                problem = SAY_FULL;
-                goto again;
+    for (int pass = 0; pass < 2; pass++) { /* 0: what is listed, 1: the rest */
+        const char *done = "", *full = "";
+        for (size_t i = 0; i < count; i++) {
+            struct store_app a;
+            unsigned long number = 0;
+            uint64_t bytes = 0;
+            bool listed = *old && app_find(old, found[i].id, &number, &bytes);
+            if (listed != !pass || !strcmp(found[i].id, done))
+                continue;  /* or older than one that is whole */
+            app_file(path, sizeof(path), found[i].id, found[i].number);
+            int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+            if (fd < 0)
+                continue;
+            /* One the list already names was checked when it came. */
+            const char *why = NULL;
+            if (listed && number == found[i].number) {
+                if (!app_read(fd, &p) || p.file_bytes != bytes || !store_about(&p, &a))
+                    why = SAY_DAMAGED;
+            } else {
+                why = store_check(fd, &p, &a);
             }
-            problem = SAY_FULL;
-            continue;
+            close(fd);
+            if (why && !strcmp(why, SAY_STOPPED))
+                return why;
+            if (why || strcmp(a.id, found[i].id) || a.number != found[i].number)
+                continue;
+            size_t before = used;
+            int lines_before = lines, rows_before = rows;
+            if (apps == APP_MOST || !store_lines(&p, &a, lines_text, &used, &lines, &rows)) {
+                used = before;
+                lines = lines_before;
+                rows = rows_before;
+                /* An older one of it may still fit. */
+                if (strcmp(found[i].id, full))
+                    left++;
+                full = found[i].id;
+                continue;
+            }
+            found[i].at = before;
+            found[i].len = used - before;
+            apps++;
+            done = found[i].id;
+            if (!strcmp(full, done))
+                left--;
         }
-        apps++;
-        kept = found[i].id;
     }
-    snprintf(text + used, sizeof(text) - used, "end\t%d\n", lines);
+    size_t n = strlen("bird-apps 1\n");
+    memcpy(text, "bird-apps 1\n", n);
+    for (size_t i = 0; i < count; i++)
+        if (found[i].len) {
+            memcpy(text + n, lines_text + found[i].at, found[i].len);
+            n += found[i].len;
+        }
+    if (left) {
+        n += (size_t)snprintf(text + n, sizeof(text) - n, "left\t%d\n", left);
+        lines++;
+    }
+    snprintf(text + n, sizeof(text) - n, "end\t%d\n", lines);
+    const char *problem = left ? SAY_FULL : NULL;
     if (strcmp(text, old)) {
         const char *why = store_write(APP_LIST, text);
         if (why)

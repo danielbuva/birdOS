@@ -161,7 +161,7 @@ SOURCE_SEED = "5abb9fca7fde0d7f95219822f2a2112784fcb9c260714872d3d49e7b7afe5980"
 
 # Bird/apps/installed.tsv before the page writes it: spaces and a newline
 # (card_parts.py, docs/CHOICES.md).
-APPS_LIST_BYTES = 8192
+APPS_LIST_BYTES = 16384
 
 
 def early_is_good(package, app, build_keys):

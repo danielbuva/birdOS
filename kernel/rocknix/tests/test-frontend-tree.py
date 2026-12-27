@@ -114,6 +114,8 @@ class Tree(unittest.TestCase):
         apps = [("tools", "CLOCK"), ("create.music", "KERF")]
         self.assertEqual(self.rows({place: rows + "end\t2\n"}), self.expected(self.usual, apps=apps))
         self.assertEqual(self.rows({place: rows}), self.expected(self.usual))
+        # The count of what did not fit is not a row.
+        self.assertEqual(self.rows({place: rows + "left\t3\nend\t3\n"}), self.expected(self.usual, apps=apps))
 
     def test_locked(self):
         lock = "storage/bird-data/Bird/state/lock"

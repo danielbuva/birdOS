@@ -226,24 +226,40 @@ class Store(unittest.TestCase):
 
     def test_too_many(self):
         rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
-        for i in range(8):
-            self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i}", 1, more=rows, size=1000))), 0, self.said)
+        more = lambda i: self.package(f"many{i:02}", 1, more=rows, size=1000)
+        for i in range(16):  # eight rows each: 128 rows
+            self.assertEqual(self.run_tool("add", self.copy(more(i))), 0, self.said)
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
-        self.assertEqual(self.said, "TOO MANY APPS")
-        self.assertEqual(len(self.installed()), 8)
+        self.assertEqual(self.said, "TOO MANY APPS AND THEMES. REMOVE SOME")
+        self.assertEqual(len(self.installed()), 16)
         self.assertNotIn("clock-1.birdapp", self.names())
-        # Nor may a package laid there by hand push out one that is in, by the alphabet.
+        # Laid there by hand: what is listed stays, and the list counts what is left.
         before = self.installed()
-        listed = (self.apps/"installed.tsv").read_bytes()
         shutil.copy(self.one, self.apps/"clock-1.birdapp")
         self.assertEqual(self.run_tool("index"), 1)
-        self.assertEqual(self.said, "TOO MANY APPS")
+        self.assertEqual(self.said, "TOO MANY APPS AND THEMES. REMOVE SOME")
         self.assertEqual(self.installed(), before)
-        self.assertEqual((self.apps/"installed.tsv").read_bytes(), listed)
+        self.assertIn("\nleft\t1\nend\t", (self.apps/"installed.tsv").read_text())
         # It comes in once there is room.
-        self.assertEqual(self.run_tool("remove", "many7"), 0, self.said)
+        self.assertEqual(self.run_tool("remove", "many15"), 0, self.said)
         self.assertEqual(self.run_tool("index"), 0, self.said)
-        self.assertEqual(sorted(self.installed()), ["clock"] + [f"many{i}" for i in range(7)])
+        self.assertIn("clock", self.installed())
+        self.assertNotIn("\nleft\t", (self.apps/"installed.tsv").read_text())
+
+    def test_as_many_new_ones_as_fit(self):
+        rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
+        for i in range(15):  # 120 rows: room for eight more
+            self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i:02}", 1, more=rows, size=1000))),
+                             0, self.said)
+        # By the alphabet: one that fits, one too big for what is then left, one that still fits.
+        big = self.package("big", 1, more=rows, size=1000)  # eight rows
+        for package in (self.package("alone", 1, size=1000), big, self.package("small", 1, size=1000)):
+            shutil.copy(package, self.apps/package.name)
+        self.assertEqual(self.run_tool("index"), 1)
+        installed = self.installed()
+        self.assertEqual((len(installed), "alone" in installed, "small" in installed, "big" in installed),
+                         (17, True, True, False))
+        self.assertIn("\nleft\t1\nend\t", (self.apps/"installed.tsv").read_text())
 
     def cuts(self, start, action, states, finish):
         """Stop at every change. What is left must be one of `states`, and doing

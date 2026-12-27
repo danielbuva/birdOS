@@ -6974,6 +6974,12 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
         return menu_word[WORD_OPTIONS_HINT];
     if (view != VIEW_MENU) return 0;
     if (code_wrong) return menu_word[WORD_WRONG_CODE];
+    /* Said where the themes and the apps are, while some are left out. */
+    if (app_rows_left && (menu_page == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
+                          menu_page == MENU_NODE_MANAGE_APPLICATIONS ||
+                          selected_node() == MENU_NODE_MANAGE_APPEARANCE_THEMES ||
+                          selected_node() == MENU_NODE_MANAGE_APPLICATIONS))
+        return menu_word[WORD_APPS_LEFT];
     /* A card that was read and holds no game: Play says where games go. */
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
         (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
