@@ -164,6 +164,30 @@ and instruction-cache misses on the device. The eight extra branch
 tests, including the cache invalidation case, reproduced the original
 five passes and three failures.
 
+### Register exits
+
+[`--indirect`](patches/indirect.patch) uses the original mapped
+32-bit register for both the PC store and the masked lookup instead
+of copying it into W16. The store and downcount test leave the
+source intact. The inlined branch per return, the slow dispatcher
+and cache miss path are unchanged.
+
+| Calls | Off | With indirect |
+|---|---:|---:|
+| Block instructions | 238,708 / 3,584,236 | 234,571 / 3,522,181 |
+| Block memory instructions | 43,644 / 654,627 | 43,644 / 654,627 |
+| Compiler instructions | 12,405,848 / 76,387 | 12,389,415 / 76,337 |
+| 32-bit register MOVs | 14,554 / 218,295 | 10,417 / 156,240 |
+| Indirect branches | 3,866 / 62,047 | 3,866 / 62,047 |
+| Distinct executed bytes | 57,728 / 57,664 | 56,656 / 56,592 |
+| 64-byte regions touched | 1,321 / 1,322 | 1,304 / 1,307 |
+
+The 62,055 fewer moves after startup account for the whole reduction
+in translated instructions in this pair. A register exit can reach the
+dispatcher before executing BR. Host branch prediction still matters.
+The extra branch and cache tests, including the unaligned jump case,
+matched the baseline transcript.
+
 ## Generated skinning decoder
 
 [`--bones`](patches/bones.patch) uses the end pointer left by the
