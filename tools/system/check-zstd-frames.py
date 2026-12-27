@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""check-zstd-frames.py OUT: 1,500 frames of many sizes, levels and shapes for check-zstd.c.
+"""check-zstd-frames.py OUT: 1,500 frames of many sizes, levels and shapes for check-zstd.c,
+and 400 packed against a dictionary of 700 KB, as the split kernel's late code is.
 
 The same frames every time. The shapes aim at what a decoder treats apart: short and
 repeated offsets, long literals and matches, streams that end soon, more than one block."""
@@ -8,11 +9,12 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 rng = random.Random(5)
-COUNT = 1500
+COUNT, WITH = 1500, 400
 
 
 def short_offsets(n):
@@ -59,6 +61,26 @@ def code(n):
     return out
 
 
+def against(known, n):
+    """Pieces of the dictionary, some from its very end, of what was just made, and new bytes."""
+    out = bytearray()
+    while len(out) < n:
+        length = rng.choice((4, 8, 8, 12, 16, 20, 33, 64, 400))
+        kind = rng.random()
+        if kind < .6:
+            at = rng.randrange(0, len(known) - length, 4)
+            out += known[at:at + length]
+        elif kind < .65:
+            out += known[-rng.randrange(1, 100):]
+        elif kind < .85 and out:
+            back = rng.randrange(1, min(len(out), 5000) + 1)
+            for _ in range(length):
+                out.append(out[-back])
+        else:
+            out += rng.randbytes(rng.choice((1, 4, 4, 17, 40)))
+    return bytes(out[:n])
+
+
 def main():
     zstd = shutil.which("zstd") or sys.exit("check-zstd-frames: no zstd")
     rows = []
@@ -67,18 +89,24 @@ def main():
         data = bytes(rng.choice((code, code, short_offsets, long_runs, repeated_offsets, letters))(size)[:size])
         rows.append((data, rng.choice(("--fast=5", "-1", "-2", "-3", "-5", "-7", "-9", "-12", "-16", "-19", "-19", "-19"))))
 
-    def pack(row):
-        data, level = row
-        return subprocess.run([zstd, "-q", "--no-check", f"--stream-size={len(data)}", level, "-c"], input=data, stdout=subprocess.PIPE, check=True).stdout
+    known = bytes(code(700 << 10))
+    rows += [(against(known, int(2 ** rng.uniform(4, 17))), rng.choice(("-1", "-3", "-9", "-19", "-19"))) for _ in range(WITH)]
 
-    with ThreadPoolExecutor(4) as pool:
-        frames = list(pool.map(pack, rows))
-    offset, head = 4 + 12 * COUNT, struct.pack("<I", COUNT)
+    def pack(row, *more):
+        data, level = row
+        return subprocess.run([zstd, "-q", "--no-check", f"--stream-size={len(data)}", level, "-c", *more], input=data, stdout=subprocess.PIPE, check=True).stdout
+
+    with ThreadPoolExecutor(4) as pool, tempfile.NamedTemporaryFile() as file:
+        file.write(known)
+        file.flush()
+        frames = list(pool.map(pack, rows[:COUNT])) + list(pool.map(lambda row: pack(row, "-D", file.name), rows[COUNT:]))
+    offset, head = 16 + 12 * len(rows), b""
     for frame, (data, _) in zip(frames, rows):
         assert len(frame) <= 1 << 20
         head += struct.pack("<III", offset, len(frame), len(data))
         offset += len(frame)
-    Path(sys.argv[1]).write_bytes(head + b"".join(frames))
+    head = struct.pack("<4I", COUNT, WITH, offset, len(known)) + head
+    Path(sys.argv[1]).write_bytes(head + b"".join(frames) + known)
 
 
 main()

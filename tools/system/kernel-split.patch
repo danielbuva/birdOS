@@ -1100,7 +1100,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1360 @@
+@@ -0,0 +1,1373 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1573,6 +1573,16 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++/* Is one of these two words a call or a page address? Four of five pairs have neither, so asking both at once is quicker. */
++static __always_inline bool branch_in(u64 two)
++{
++	const u64 each = 0x100000001;
++	u64 call = (two & 0xfc000000 * each) ^ 0x94000000 * each, page = (two & 0x9f000000 * each) ^ 0x90000000 * each;
++
++	/* A half that isn't 0 sets its own top bit here, and nothing runs over into the other half. */
++	return ~(((call >> 1) + 0x7e000000 * each) & ((page >> 1) + 0x7f800000 * each)) & (0x80000000 * each);
++}
++
 +/* The other way round, as branch.py did for the packer. */
 +static __always_inline u32 branch_do(u32 word, u32 at)
 +{
@@ -1837,11 +1847,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (!context || ZSTD_decompress_usingDict(context, code, size, (void *)(packed + table.block[i].at), table.block[i].bytes,
 +						  against, (void *)known_fixed + (bird_fixed_end - bird_fixed) - (void *)against) != size)
 +		bird_late_restart("a block can't be unpacked");
-+	for (n = 0; n < size / 4; n++) {
-+		/* Two may do this at once. They write the same. */
++	/* Blocks begin and end with a page. Two may do this at once. They write the same. */
++	for (n = 0; n < size / 8; n++, at += 8) {
++		u64 two = ((u64 *)code)[n];
++
 +		if (keep)
-+			WRITE_ONCE(keep[n], code[n]);
-+		code[n] = branch_undo(code[n], at + n * 4);
++			WRITE_ONCE(((u64 *)keep)[n], two);
++		if (unlikely(branch_in(two)))
++			((u64 *)code)[n] = branch_undo(two, at) | (u64)branch_undo(two >> 32, at + 4) << 32;
 +	}
 +	return true;
 +}
@@ -3436,16 +3449,3 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#endif
 +
 +#endif
---- a/lib/zstd/decompress/zstd_decompress_block.c
-+++ b/lib/zstd/decompress/zstd_decompress_block.c
-@@ -2352,7 +2352,9 @@
-          */
- #if !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT) && \
-     !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_LONG)
--        int usePrefetchDecoder = dctx->ddictIsCold;
-+        /* birdOS: late code is packed against 1 to 2.5 MB of other code (bird-late.c), and the A53's cache holds 512 KB.
-+         * Fetching that ahead takes 22 % less time. No other user of this has so much behind it. */
-+        int usePrefetchDecoder = dctx->ddictIsCold || totalHistorySize > (1u << 19);
- #else
-         /* Set to 1 to avoid computing offset info if we don't need to.
-          * Otherwise this value is ignored.
