@@ -8,7 +8,7 @@ import shutil
 import socket
 import struct
 import subprocess
-from host_wait import process_communicate, process_wait
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -86,13 +86,20 @@ with tempfile.TemporaryDirectory() as temporary:
             sender.sendto(what.encode(), "\0" + name)
 
         def loudest(seconds, action):
-            capture = subprocess.Popen(["parec", "--device=out.monitor", "--format=s16le", "--rate=48000",
-                                        "--channels=2", "--latency-msec=20"], env=env, stdout=subprocess.PIPE)
-            time.sleep(0.3)
-            action()
-            time.sleep(seconds)
-            capture.terminate()
-            data = process_communicate(capture, "audio capture EOF after terminate", 30)[0]
+            # Into a file: a pipe that nobody reads is full after 0.3 s, and the rest was lost.
+            with open(tmp / "heard", "w+b") as heard:
+                capture = subprocess.Popen(["parec", "--device=out.monitor", "--format=s16le", "--rate=48000",
+                                            "--channels=2", "--latency-msec=20"], env=env, stdout=heard)
+                end = time.time() + 10
+                while not heard.seek(0, os.SEEK_END):
+                    assert time.time() < end, "the recorder did not start"
+                    time.sleep(0.02)
+                action()
+                time.sleep(seconds)
+                capture.terminate()
+                process_wait(capture, "audio capture end after terminate")
+                heard.seek(0)
+                data = heard.read()
             samples = array.array("h", data[:len(data) // 2 * 2])
             return max((abs(v) for v in samples), default=0)
 
