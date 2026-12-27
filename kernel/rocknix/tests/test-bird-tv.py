@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 from host_wait import socket_read_until
 import sys
@@ -292,8 +293,89 @@ def screen(tmp: Path, mpv: str) -> None:
     assert [row["channel"] for row in rows] == ["1", "2", "1", "2"], times
     assert all(int(row["picture_ms"]) >= 0 and row["size"] != "0x0" and row["codec"] == "h264" for row in rows), times
     assert "http" not in times and "Sizes" not in times, times
+    assert all(row["stalls"] == "0" and row["underruns"] == "0" for row in rows), times
     print("ok - screen: list from a link, guide, size chosen, next, back, favorite, from the menu")
     print("ok - measuring: a tour of every channel twice, timed, with no name or address written")
+    secure(tmp, app, www, env)
+
+
+def secure(tmp: Path, app: Path, www: Path, env: dict) -> None:
+    """A .m3u8 list on the card, and one behind HTTPS: it is taken only from a server the system trusts."""
+    from try_app import App
+
+    key, cert = tmp / "key.pem", tmp / "cert.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test",
+                    "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", cert], check=True, capture_output=True)
+    asked: list = []
+    server = Server(("127.0.0.1", 0), lambda *a: Quiet(*a, directory=str(www), asked=asked))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.handle_error = lambda *a: None
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"https://127.0.0.1:{server.server_address[1]}"
+    (www / "secure.m3u").write_text(f"#EXTM3U\n#EXTINF:-1,Locked\n{url}/plain.ts\n")
+
+    for trusted in (False, True):
+        home, media, files, run = (tmp / f"{n}-{trusted:d}" for n in ("home", "media", "files", "run"))
+        for folder in (home, media / "WATCH" / "TV", files, run):
+            folder.mkdir(parents=True)
+        (media / "WATCH" / "TV" / "secure.txt").write_text(f"{url}/secure.m3u\n")
+        here = {**env, "BIRD_HOME": str(home), "BIRD_MEDIA": str(media), "BIRD_FILES": str(files), "BIRD_TV_RUN": str(run)}
+        if trusted:
+            here["CURL_CA_BUNDLE"] = str(cert)
+            (files / "measure").write_text("2\n")
+        ui = App([str(app)], env=here)
+        try:
+            if trusted:
+                end = time.monotonic() + 30
+                while not ((files / "times.txt").exists() and len((files / "times.txt").read_text().splitlines()) == 1):
+                    assert time.monotonic() < end, asked
+                    time.sleep(0.1)
+                assert "codec=h264" in (files / "times.txt").read_text()
+            else:
+                time.sleep(2)
+                assert not list(files.glob("list-*")) and not asked, asked
+            ui.press("b")
+            assert ui.end(8) == 0
+        finally:
+            if ui.process.poll() is None:
+                ui.process.terminate()
+                ui.process.wait(10)
+    # An .m3u8 file of channels in the folder is a list like any other. (One channel alone is a favorite.)
+    listed = media / "WATCH" / "TV" / "card.m3u8"
+    listed.write_text(f"#EXTM3U\n#EXTINF:-1,One\n{url}/plain.ts\n#EXTINF:-1,Two\n{url}/576.m3u8\n")
+    home, files = tmp / "home-card", tmp / "files-card"
+    home.mkdir()
+    files.mkdir()
+    (media / "WATCH" / "TV" / "secure.txt").unlink()
+    (files / "measure").write_text("2\n")
+    ui = App([str(app)], env={**here, "BIRD_HOME": str(home), "BIRD_FILES": str(files)})
+    try:
+        end = time.monotonic() + 30
+        while not ((files / "times.txt").exists() and len((files / "times.txt").read_text().splitlines()) == 4):
+            assert time.monotonic() < end
+            time.sleep(0.1)
+        ui.press("b")
+        assert ui.end(8) == 0
+    finally:
+        if ui.process.poll() is None:
+            ui.process.terminate()
+            ui.process.wait(10)
+    print("ok - .m3u8 lists; a list over HTTPS is taken from a trusted server and refused from another")
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, directory, asked):
+        self.asked = asked
+        super().__init__(*a, directory=directory)
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        self.asked.append(self.path)
+        super().do_GET()
 
 
 def main() -> None:

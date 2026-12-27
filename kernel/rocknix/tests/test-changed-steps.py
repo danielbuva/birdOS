@@ -91,40 +91,43 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     third = steps.at("HEAD").commit
     found = steps.changed(second, third)
     assert set(found) == {"boot", "providers"} and S+"brand-new.patch" in found["boot"], found
-    # One emulator alone: only when nothing but its own switches differ.
+    # Each emulator's key changes with what goes into it, and with nothing else.
     recipe = steps.ROOT/S/"cores.sh"
     plain = recipe.read_text()
-    def core_after(text, more=None):
-        recipe.write_text(text)
-        if more:
-            more.write_text(more.read_text()+"\n")
-        git("commit", "-qam", "switch")
-        found = steps.one_core(third, "HEAD")
+    before = steps.core_keys(third, "base")
+    def rebuilt(change):
+        change()
+        git("add", "-A")
+        git("commit", "-qm", "one change")
+        now = steps.core_keys("HEAD", "base")
         git("reset", "-q", "--hard", third)
-        return found
-    def flip(text, *names):
+        return {core for core in before if now[core] != before[core]}
+    def edit(name, old=None, new="\n"):
+        path = steps.ROOT/name
+        text = path.read_text()
+        assert old is None or text.count(old) == 1, (name, old)
+        return lambda: path.write_text(text+new if old is None else text.replace(old, new))
+    def flip(*names):
+        text = plain
         for name in names:
             text, found = re.subn(rf"^{name}=([01])$", lambda m: f"{name}={1-int(m[1])}", text, flags=re.M)
             assert found == 1, name
-        return text
-    assert core_after(flip(plain, "n64_corner", "n64_translate")) == "mupen64plus_next"
-    assert core_after(flip(plain, "mgba_rest")) == "mgba"
-    note = "# A rectangle's texture is no larger"
-    assert plain.count(note) == 1
-    assert core_after(flip(plain, "n64_corner").replace(note, "# Off again")) == "mupen64plus_next"
-    assert core_after(flip(plain, "n64_corner").replace(note, "true "+note)) is None
-    assert core_after(flip(plain, "saturn_fast")) == "yabasanshiro"
-    assert core_after(flip(plain, "n64_corner", "mgba_rest")) is None
-    assert core_after(flip(plain, "n64_corner"), core) is None
-    assert core_after(flip(plain, "n64_corner")+"\n") is None
-    assert core_after(flip(plain, "n64_corner").replace("--fuzz=0", "--fuzz=1", 1)) is None
-    assert steps.one_core(third, third) is None
-    # A switch that two emulators ask for, and one outside the list of patches.
-    ask = "            if (( n64_corner )); then recipe_patch"
-    assert plain.count(ask) == 1
-    for other in (plain.replace("        snes9x)\n", "        snes9x)\n            (( n64_corner )) || true\n", 1),
-                  plain+"\necho $n64_corner\n"):
-        assert other != plain and steps.switched_core(other, flip(other, "n64_corner")) is None
+        return lambda: recipe.write_text(text)
+    assert rebuilt(flip("n64_corner", "n64_translate")) == {"mupen64plus_next"}
+    assert rebuilt(flip("mgba_rest")) == {"mgba"}
+    assert rebuilt(flip("saturn_fast")) == {"yabasanshiro"}
+    assert rebuilt(flip("n64_corner", "mgba_rest")) == {"mupen64plus_next", "mgba"}
+    assert rebuilt(edit(S+"parallel-renderer.patch")) == {"mupen64plus_next"}
+    assert rebuilt(edit(S+"snes9x-load.patch")) == {"snes9x"}
+    assert rebuilt(edit(S+"cores.sh", "recipe_patch \"$recipe/mame-start.patch\" -p1 --fuzz=0",
+                        "recipe_patch \"$recipe/mame-start.patch\" -p1 --fuzz=1")) == {"mame2003_plus"}
+    assert rebuilt(edit(S+"cores.sh", new="\n# A word on it.\n")) == set()
+    assert rebuilt(edit(S+"apps.sh")) == set()
+    assert rebuilt(edit(S+"check-runahead.c")) == set(before)
+    assert rebuilt(edit(S+"sources")) == set(before)
+    row = next(x for x in (steps.ROOT/S/"cores.lock").read_text().splitlines() if x.split()[1] == "stella")
+    assert rebuilt(edit(S+"cores.lock", row, row[:-1]+("0" if row[-1] != "0" else "1"))) == {"stella"}
+    assert steps.core_keys(third, "another base")["stella"] != before["stella"]
     # What release.sh asks before it packs a system.
     quiet = open(os.devnull, "w")
     out, sys.stdout = sys.stdout, quiet
