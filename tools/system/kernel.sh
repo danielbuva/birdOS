@@ -798,10 +798,10 @@ if [ "$kernel_split" = 1 ]; then
     # The same objects linked once more, late code last and nothing in there that Linux patches. Image stays
     # whole, for the guests. The addresses of a crash log are those of the card's kernel.
     export PATH="$(dirname "$zstd"):$PATH"
-    python3 -B /tools/kernel-split/order.py . "$checks/ordered" settled
-    python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/settled/vmlinux"
-    python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/settled" "$checks/split"
-    "${CROSS_COMPILE}nm" -n "$checks/ordered/settled/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
+    python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
+    python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
 fi

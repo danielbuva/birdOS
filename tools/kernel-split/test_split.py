@@ -68,6 +68,20 @@ class Split(unittest.TestCase):
         # A probe that order.py would follow would come to the front and test nothing.
         self.assertTrue(re.search(r'REPORTS = .*bird_probe_', (HERE / 'order.py').read_text()))
 
+    def test_the_list_of_a_start(self):
+        mark, = re.findall(r"^ARRIVES = '(.*?)'", (HERE / 'order.py').read_text(), re.M)
+        lines = (HERE / 'before-mount.txt').read_text().splitlines()
+        self.assertEqual(lines.count(mark), 1)
+        names = [x for x in lines if x and x[0] != '#']
+        self.assertEqual(len(names), len(set(names)))
+        # What brings the late code in can't come with it.
+        front = lines[:lines.index(mark)]
+        patch = (HERE.parent / 'system/kernel-split.patch').read_text()
+        for name in ('bird_late_call', 'bird_archive_finish', 'sched_set_fifo_low', 'sched_set_normal', 'enqueue_task_rt'):
+            self.assertIn(name, front)
+        self.assertEqual(patch.count('+	PROVIDE(bird_soon_end = _etext)'), 1)
+        self.assertIn("'bird_soon_end'", (HERE / 'split.py').read_text())
+
 
 if __name__ == '__main__':
     unittest.main()
