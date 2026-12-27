@@ -90,15 +90,21 @@ same generated scenes. Both builds have to improve for a change to stay.
 `drawing`, including read-only data. It varies with link order.
 Mutable memory is additional to that figure.
 
-| Plain build through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| state-arrays | 16,859,186 | 7,470,233 | 17,369,171 | 7,578,260 | — | — |
-| edge-cache | 16,500,978 | 7,331,527 | 16,992,166 | 7,435,497 | −4,104 | 0 |
+Compare down each column within one compiler. This first pass used
+GCC 14.4 for plain builds and GCC 14.2 for the independently profiled
+pairs. The early GCC 14.2 plain runs are recorded in the next section.
 
-| Independently profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| GCC 14.4 plain through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| state-arrays | 16,789,688 | 7,459,645 | 17,280,249 | 7,563,222 | — | — |
+| edge-cache | 16,489,081 | 7,355,215 | 16,964,183 | 7,454,455 | +4,536 | 0 |
+| fixed-sides | 14,270,543 | 6,882,608 | 14,574,532 | 6,958,595 | +11,072 | 0 |
+
+| GCC 14.2 profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | state-arrays | 15,766,354 | 7,287,353 | 16,231,533 | 7,387,221 | — | — |
 | edge-cache | 15,466,566 | 7,174,239 | 15,915,595 | 7,272,672 | −11,424 | 0 |
+| fixed-sides | 13,724,773 | 6,869,800 | 14,022,914 | 6,943,991 | +3,136 | 0 |
 
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
@@ -107,6 +113,25 @@ Mutable memory is additional to that figure.
   profiled fit falls to 1,205 cycles per line plus 69.3 per dot. The
   two builds collected 101 profile files apiece. All 94 lines of training
   output matched. See [train.sh](train.sh) for seeds and workloads.
+* [fixed-sides](../fixed-sides.patch) (`DS_NO_FIXED_SIDES`) evaluates
+  two immutable edges at the requested row. This replaces stepping,
+  re-entering and rewinding cursors for triangles and quads with
+  Y-major sides, a level bottom and at most one row in the top connector.
+  It uses the original truncated reciprocal for X, ten significant
+  bits for edge Z and nine fractional bits for the projected weight.
+  Crossing, clipping, W buffering, linear sides and inconsistent loaded
+  bounds stay on the walker. The flag fits existing padding. Edge size
+  remains 464 bytes and the renderer 1,483,248 bytes on AArch64. The
+  profiled line fit fell from 1,205 to 986 cycles. Check the [mixed
+  shapes](#how-representative-are-the-shapes) before extrapolating.
+
+  The [field test](fixed_cases.cpp) matched all 185,880 spans across
+  4,280 polygons, including re-entry and a slot changing from fixed to
+  flat. The AArch64 run included 360 directly evaluated triangles and
+  480 one-row connectors. Perturbing connector coverage failed in
+  case 7. A separate loaded-list experiment caught an early version
+  that accepted a bottom index at the top of the polygon. Keep the
+  index guard even if normal geometry always computes a consistent one.
 
 ## Separating the line costs
 
@@ -176,6 +201,11 @@ picture is `5e0edf50c8466137`.
 | Patch | Planted fault | Pictures changed out of 30 | First changed picture |
 | --- | --- | ---: | --- |
 | edge-cache | Use current Z for the next left endpoint | 25 | 0, `42435c4835502cfb` |
+| fixed-sides | Set left Z to zero in the direct row loop | 7 | 3, `94241c3965100d81` |
+
+The fixed-side fault also changed 81 of 90 `again_scenes 1 1` pictures
+and all four short pictures. The unmodified random picture 3 ends in
+`53af50cafbe70457`.
 
 ## Tried and dropped
 
