@@ -38,7 +38,7 @@ echo "include(\"$lab/drawing.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
     targets=(drawing)
 else
-    targets+=(raster_cost geometry_cost layers_cost display_cost)
+    targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost)
 fi
 cmake -S "$out/src" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DDSPERATE_SDL=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF "${opts[@]}" "$@"

@@ -25,10 +25,12 @@ def run(args, build, mode, command, lines, redraw=False):
         env["DS_3D_KEEP"] = "0"
     process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
                              env=env, stdout=subprocess.PIPE, check=True)
-    rows = process.stdout.splitlines()
+    pixels = command[-1] == "--pixels"
+    rows = process.stdout if pixels else process.stdout.splitlines()
     label = f"{build} {mode} {' '.join(map(str, command))}"
     if len(rows) != lines:
-        raise SystemExit(f"{label} printed {len(rows)} lines, expected {lines}")
+        unit = "bytes" if pixels else "lines"
+        raise SystemExit(f"{label} printed {len(rows)} {unit}, expected {lines}")
     if command[0] == "test_gpu" and rows != [b"gpu: ok"]:
         raise SystemExit(f"{label} did not report success")
     print(label, lines, hashlib.sha256(process.stdout).hexdigest()[:16], flush=True)
@@ -58,6 +60,8 @@ def main():
     ]
     checks = [(cmd, lines, args.modes) for cmd, lines in tests]
     if args.extra:
+        for shape in ("short", "long"):
+            checks.append((("varied_cost", 24, shape, "--pixels"), 24 * 256 * 192 * 4, args.modes))
         # Direct calls. Varying the number of band workers would only
         # repeat the same work. test_gpu3d includes its own threaded test.
         extra = [
@@ -79,7 +83,8 @@ def main():
                 actual = run(args, build, mode, cmd, lines)
                 if actual != expected:
                     i = next(i for i, row in enumerate(actual) if row != expected[i])
-                    raise SystemExit(f"{build} {mode} {cmd[0]} line {i+1} differs\n"
+                    unit = "byte" if cmd[-1] == "--pixels" else "line"
+                    raise SystemExit(f"{build} {mode} {cmd[0]} {unit} {i+1} differs\n"
                                      f"expected {expected[i]!r}\nreceived {actual[i]!r}")
 
 

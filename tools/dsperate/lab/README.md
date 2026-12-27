@@ -157,8 +157,15 @@ Only the scenes exercise the full raster split. For a native run omit
 
 Add `--extra` to check the kernel tests, the geometry thread test,
 list order and vertex values, both 2D engines, and the display register
-journal. The 2,400-image 2D test temporarily holds about 450 MiB of
-output to keep hashing outside the cycle counter. To measure the display
+journal. It also compares all 32 bits of every dot of 48 additional
+pictures in each mode. [varied_cost.cpp](varied_cost.cpp) mixes triangles
+and quads, reverses the winding and moves the top and bottom corners
+independently. It varies clipping, texture formats, alpha tests, W and Z
+depth, edge marking and anti-aliasing. These pictures are kept out of
+training. Use `varied_cost 24 short` or `varied_cost 24 long` for the
+hashes and add `--pixels` for the original 256 × 192 words per picture.
+
+The 2,400-image 2D test temporarily holds about 450 MiB of output to keep hashing outside the cycle counter. To measure the display
 journal alone, pass `display_cost 64` to count.py. Each batch queues
 and replays 192 writes on each engine, cycling through byte, halfword
 and word writes. This isolates cost per write. A game may write the

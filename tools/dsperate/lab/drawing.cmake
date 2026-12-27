@@ -13,3 +13,7 @@ endforeach()
 if(DSPERATE_PGO STREQUAL "use")
     target_link_options(drawing PRIVATE "-Wl,-Map,${CMAKE_BINARY_DIR}/drawing.map")
 endif()
+
+# These additional mixed pictures never contribute to the training profile.
+add_executable(varied_cost "${CMAKE_CURRENT_LIST_DIR}/varied_cost.cpp")
+target_link_libraries(varied_cost PRIVATE dsperate_core)
