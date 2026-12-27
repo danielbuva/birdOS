@@ -115,8 +115,6 @@ tried one step at a time. 6 also times 4,000 draws.
 ## Owed on a handheld
 
 1. A recomp with a game, and the sound of an ordinary port with the app installed.
-2. The page as it is now, which keeps its shaders in `shaders/` like the ports do. The one that ran was older.
-3. Patch 53, a position far outside of a picture with layers or depth. It has run in emulation only.
 
 ## Shown on a handheld
 
@@ -127,7 +125,9 @@ tried one step at a time. 6 also times 4,000 draws.
 - Recordings that a program sends again while they still run (40 and 41), 20 rounds: right without a fault. In upstream's
   order most runs had faults, and all runs that compute or draw gave a wrong result.
 - Pictures written and read at places outside their edge, 216 runs: no fault. One place, x = -2147483648, came back in
-  at 0 when the picture had layers or depth. Patch 53 is for that.
+  at 0 when the picture had layers or depth. With patch 53 none of 342 runs did that, and 480 Khronos cases with
+  layers, cubes and 3D pictures had no failure and no fault.
+- The whole app with all 50 patches: the page at 60 pictures a second, and its own checks all passed.
 - Khronos' [Vulkan tests](../../tools/cloud/vulkan-cts/README.md): 3,000 cases with patches 1 to 29 gave 1,652 passed,
   1,344 that asked for something the driver doesn't offer, 4 failed and no crash. The four ask for 712 texel buffers in
   one list. The chip's table holds 256, and the chip was restarted each time, with patch 30 too. With patch 52 they pass
