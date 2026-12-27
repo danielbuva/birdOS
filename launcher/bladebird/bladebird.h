@@ -867,7 +867,13 @@ static void blade_list(int x, int right, const struct blade_look *look) {
             continue;
         }
         end = blade_text(&blade_mid, text_x, under ? y - 7 : y, name, ink, a, limit, from);
-        if (under) {
+        if (under && !is_name && blade_coded(under)) {
+            /* The menu's own letters are twice as tall as the small type:
+             * at half size the note stays under the name. */
+            draw_text_limited(text_x, y + 9, under, 1,
+                              blade_mix(blade_back[(y + 11) * BW + text_x], ink, a * 3U / 4U),
+                              (u32)limit / 6U);
+        } else if (under) {
             char note[96];
             (void)blade_text(&blade_small, text_x, y + 11,
                              is_name ? under : blade_note(under, note, sizeof(note)),
