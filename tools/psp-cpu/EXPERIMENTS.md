@@ -112,6 +112,20 @@ The slowest host CPU sample got worse. Both builds made 256 texture
 applications per picture. The separately counted hash work was unchanged
 at 667,904 / 10,018,560 instructions.
 
+### Shorter range scans
+
+[`--extent`](patches/extent.patch) tracks the largest small texture span
+inserted since the last clear. An overlap can start at most that far
+before the address under test. It keeps the existing half-size estimate,
+the overlap predicate and both indexes. A removal can leave the bound
+loose. A 64 KiB span makes the search window as wide as before.
+
+On 8,192 scattered queries the count fell from 44,882,313 to 6,649,271
+instructions. The corresponding 4,096 inserts grew from 13,708,130 to
+13,724,515. See [the direct check](RANGES.md) for the other layouts
+and the interaction with `--batch`. The effect on a draw depends on
+whether it issues any invalidations.
+
 ## Generated skinning decoder
 
 [`--bones`](patches/bones.patch) uses the end pointer left by the

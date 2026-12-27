@@ -73,3 +73,32 @@ matches and detected the deliberately swapped pair.
 The query phase includes any outstanding merge. Sparse queries increased
 by 9.8% even without a pending batch. This is a reason to measure the
 actual insertion and invalidation rates on the handheld.
+
+## Bounding the backward search
+
+[`--extent`](patches/extent.patch) tracks the largest span of a small
+entry added since the last clear. Let that bound be M. For a query at S,
+a small entry starting below S − M must end before S. Clamp at zero to
+avoid underflow. Width changes still remove and add the entry. Erasing a
+large entry needs no recomputation of M. As before, all entries above
+64 KiB are checked separately. Memory here counts executed memory
+instructions. Both builds reproduced all 373,427 ordered matches and
+detected the swapped pair.
+
+| Layout | Operation | Control | With extent | Memory with extent | With both | Memory with both |
+|---|---|---:|---:|---:|---:|---:|
+| Scattered | Insert | 13,708,130 | 13,724,515 | 7,734,802 | 4,801,225 | 1,701,965 |
+| Scattered | Query | 44,882,313 | 6,649,271 | 1,666,698 | 6,769,282 | 1,726,843 |
+| Scattered | Erase | 11,538,744 | 11,542,840 | 5,374,746 | 11,579,751 | 5,399,335 |
+| Sequential | Insert | 4,232,627 | 4,249,012 | 1,502,890 | 3,706,051 | 1,478,444 |
+| Sequential | Query | 2,611,089 | 1,360,319 | 155,671 | 1,442,226 | 204,819 |
+| Sequential | Erase | 19,878,181 | 19,882,277 | 9,526,151 | 19,919,094 | 9,550,714 |
+| Sparse | Insert | 488,442 | 490,491 | 183,122 | 447,743 | 178,539 |
+| Sparse | Query | 1,007,841 | 944,995 | 85,081 | 1,026,902 | 134,229 |
+| Sparse | Erase | 630,207 | 630,719 | 271,016 | 635,327 | 274,088 |
+
+The synthetic entries in this phase are small. With both switches,
+scattered queries used 84.9% fewer instructions and sparse queries used
+1.9% more. The maximum can remain at 64 KiB for a long time in a mixed
+cache. Check the width of the actual search window and the number of
+invalidation queries before drawing a device conclusion.
