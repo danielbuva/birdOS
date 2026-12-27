@@ -68,11 +68,13 @@ with tempfile.TemporaryDirectory() as folder:
             (tree / name).write_text(text)
         return subprocess.run(["python3", "-B", DISC / "disc-fast.py", tree], capture_output=True, text=True)
 
-    own = tree.parent / "Asm/arm64/LzmaDecOpt.S"
-    own.parent.mkdir(parents=True)
-    own.write_text("LzmaDec_DecodeReal_3:\n")
+    # Beside the decoder's folder, or one further up, as in pcsx_rearmed (src/real/LzmaDec.c).
+    owns = [tree / "Asm/arm64/LzmaDecOpt.S", tree.parent / "Asm/arm64/LzmaDecOpt.S"]
+    for own in owns:
+        own.parent.mkdir(parents=True)
+        own.write_text("LzmaDec_DecodeReal_3:\n")
     done = run()
-    assert "LzmaDec_DecodeReal_3" not in own.read_text()
+    assert not any("LzmaDec_DecodeReal_3" in own.read_text() for own in owns)
     assert done.stdout == "disc-fast: 1 x ecc, 1 x crc, 2 x lzma\n", done
     text = (tree / "libchdr_cdrom.c").read_text()
     assert "slow" not in text and "cd_ecc(sector);" in text and text.endswith("int after;\n")
