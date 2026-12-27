@@ -28,6 +28,7 @@ then, and UBOOT_DIRECTORY needs the item small-kernel.
 With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
+import functools
 import gzip
 import hashlib
 import os
@@ -298,13 +299,52 @@ def card_session(files, ran):
     ))
 
 
+# What /init says besides (INIT in check-loader-start.py), and what some tests of late code want of it.
+MORE = r"""    property("loader", T "chosen/bird,boot-loader");
+    printf("supply=%02x\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));
+    property("spl", T "chosen/bird,spl-ticks");
+    property("held", T "chosen/bird,held-core");
+    property("rounds", T "chosen/bird,two-cores");
+    property("cores", "/sys/devices/system/cpu/online");
+    int mem = open("/dev/mem", O_RDONLY | O_SYNC);
+    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);
+    printf("count=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
+    printf("trial=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);
+    property("args", T "chosen/bootargs");
+    clear_unfinished("");
+    printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
+    /* With code still on the card, sleep or switch off. */
+    klogctl(3, log, sizeof log - 1);
+    if (strstr(log, "bird.late_wait=")) {
+        for (int i = 0; i < 1000 && !strstr(log, "test: code stays"); i++) usleep(10000), klogctl(3, log, sizeof log - 1);
+    }
+    if (strstr(log, "bird.late_wait=1")) {
+        int f = open("/sys/power/state", O_WRONLY);
+        printf("slept=%d\n", (int)write(f, "freeze", 6));
+        f = open("/dev/mmcblk0", O_RDONLY);
+        lseek(f, 3 << 20, SEEK_SET);
+        printf("then=%d\n", (int)read(f, log, 1 << 19));
+    }
+    /* Linux reads the rest of its code when it likes. */
+    for (int i = 0; i < 6000 && klogctl(3, log, sizeof log - 1) > 0 && strstr(log, "bird.late_") && !strstr(log, "bird.late_wait=2") && !strstr(log, "bird-late: all"); i++) usleep(10000);
+"""
+THEN = r"""    if (strstr(log, "bird.late_wait=2")) klogctl(8, 0, 8), reboot(RB_POWER_OFF);
+"""
+
+
+@functools.cache
+def divided(linked):
+    """What split.py makes of a kernel that order.py linked: the front, and the packed blocks."""
+    return runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['split'](Path(linked))
+
+
 def late_code(linked, late, work):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
-    front, late_part = split['split'](Path(linked))
+    front, late_part = divided(linked)
     two = os.environ.get('BROTLI_TGZ')
     if two:
         (work / 'front').write_bytes(front)
@@ -359,7 +399,56 @@ def out_of_time(trace):
     return 8000 < bite - first < 15000      # a program that hangs meets the 16 s watchdog
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None):
+def code_place(linked, length, name):
+    """In a file of that length, the middle of the packed block with that function (tools/kernel-split/split.py)."""
+    at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
+    front = divided(linked)[0]
+    table = at['bird_late_table'] - at['_text']
+    packed, block = struct.unpack_from('<I', front, table)[0], (at[name] >> 17) - (at['bird_late'] >> 17)
+    start, size = struct.unpack_from('<2I', front, table + 16 + 16 * block)
+    return length - packed + start + size // 2
+
+
+def rest_of_code(files, place, ran):
+    """The card's driver begins while late code is still on the card. Linux reads that itself, and a core that needs some of it
+    in between the driver's own commands. files: of a kernel with BIRD_LATE_TEST. place: where in the archive's file the
+    code of a probe is."""
+    right = r'bird-late: rest test fff, \d+ misses, \d+ reads, \d+ writes, 0 wrong'
+    rounds = r'bird-late: rest rounds: (\d+) of \1 right'
+    gap = 'gap test {}, [1-9]\\d* slept'.format
+    slow = 16       # with 10 all of it may be there before the card's driver is due, with 25 it may take more than its 3 s
+
+    def case(name, words='bird.late_rest=7 ', who='bird-boot', restarts=0, **options):
+        return (f'code still on the card{name}', files(words), {**ran, 'split': False, 'session': 0x4567, 'slow': slow, 'reset': False, 'lines': (right, 'bird-late: Linux read on from sector'),
+                                                               **options}, who, restarts)
+
+    def bad(what, times, probe=2):
+        return {'spoiled': (what, 'bird-initramfs.cpio.gz', place(f'bird_probe_rest_{probe}'), times)}
+    return (
+        case(', needed at any moment'),
+        case(', needed at any moment, and 300 reads more', 'bird.late_rest=7 bird.late_rounds=300 ', lines=(right, rounds)),
+        *(case(f', and a read of it {how}', **bad(what, 4)) for what, how in (
+            ('crc', 'damaged four times'), ('none', 'not answered four times'), ('stop', 'cut off four times'), ('late:300', '0.3 s late four times'))),
+        case(', and one that nobody waits for is damaged four times', **bad('crc', 4, 1)),
+        # Early, or /init has already told the loader that this start went well, and the next one isn't U-Boot's.
+        ('code still on the card, and it can\'t be read', files('bird.late_gap=1 '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+        # Between the loader's read and the driver's first one nobody can read the card.
+        case(', needed right before the driver begins', 'bird.late_gap=1 ', lines=(gap('7'), 'bird-late: Linux read on from sector')),
+        case(', needed right before the driver begins, and a read of it damaged four times', 'bird.late_gap=1 ',
+             lines=(gap('7'), 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
+        *((f'code still on the card, needed right before the driver begins, {who}', files(f'bird.late_gap={gap} '), {
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': why}, 'U-Boot', 1) for gap, who, why in (
+                (2, 'on core 0 with interrupts off', 'missing code did not arrive in time'), (3, 'by the thread that begins it', 'nobody could read the card'))),
+        case(', and the card is not the one that the loader names', session=0x1234, reset=True),
+        case(', and Linux resets the card in between', bad='crc@0x5', reset=True),
+        case(', and all of it is overwritten', 'bird.late_over=1 ', lines=(r'test: \d{4} KB overwritten, (\d+) of \1 right, 0 wrong',)),
+        case(', and Linux sleeps', 'bird.late_wait=1 ', lines=('test: all code is there before 3', 'slept=6', 'then=524288', 'bird-late: all'), reset=True),
+        case(', and Linux switches off', 'bird.late_wait=2 ', lines=('test: all code is there before 3', 'reboot: Power down')),
+    )
+
+
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -371,7 +460,7 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
          '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
          '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / stage},cpu-num=0'],
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
-            **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
+            **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': str(slow),
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
             'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
             **({'H700_CARD_BAD': bad} if bad else {})})
@@ -398,7 +487,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = f'#include <sys/mman.h>\n#include "{BOOT.parents[1] / "tools/system/bird-unfinished.h"}"\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    printf("trial=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);\n    property("args", T "chosen/bootargs");\n    clear_unfinished("");\n    printf("cleared=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
+        source = f'#include <sys/mman.h>\n#include <sys/reboot.h>\n#include "{BOOT.parents[1] / "tools/system/bird-unfinished.h"}"\n' + shared['INIT'].replace('    int n = klog', MORE + '    int n = klog').replace('    pause();', THEN + '    pause();')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -544,6 +633,12 @@ def main():
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
             session = cases[0][1:3]
+
+            def late_files(words):
+                return {**session[0], 'selector': late['selector'].replace(b'APPEND ', b'APPEND ' + words.encode())}
+
+            def late_place(name):
+                return code_place(os.environ['SPLIT'], len(session[0]['bird-initramfs.cpio.gz']), name)
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
@@ -554,6 +649,8 @@ def main():
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
         if os.environ.get('SESSION'):
             cases += card_session(*session)
+            if os.environ.get('SPLIT'):
+                cases += rest_of_code(late_files, late_place, session[1])
         if HALVES:      # U-Boot starts what START does not know
             cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
                           for name, change, options, who, restarts in cases)
@@ -587,6 +684,9 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            # The loader's read comes over that place too, and is ended before it gets there.
+            what, file, at, times = options.get('spoiled', (None,) * 4)
+            spoilt = what and f'{what}@{start[file] + at // 512}+1x{times}'
             dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
@@ -605,11 +705,12 @@ def main():
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                                   options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
-                                  options.get('lines', ()), options.get('bad'), second)
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10))
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
-            found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
+            # Of the last start: one that Linux ends itself may have got as far as this too.
+            found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
@@ -669,7 +770,7 @@ def main():
             if options.get('split') and (not re.search(r'bird-late: test f, 4 cores', text) or 'bird-late: all' not in text):
                 bad.append('late code')
             # The kernel ends such a start itself, long before the loader's 16 s are over.
-            ready = re.search(r'bird-late: all \d+ blocks at (\d+) ms', text)
+            ready = re.search(r'bird-late: all \d+ blocks in place at (\d+) ms', text)
             if options.get('again') and options.get('split') and ready and int(ready[1]) > 15000:
                 bad.append('restarted by the loader\'s watchdog')
             for line in re.findall(r'bird-late: (?:all|test).*', text) if options.get('split') else ():

@@ -5,8 +5,11 @@
 Checks the linked records, not merely the order.py input object classification.
 No runtime or mapping changes; an empty, missing or malformed table fails.
 Nothing may be patched in bird_fixed either: Linux unpacks the late code with what stands there.
+And nothing that a core runs while it brings in missing code may be late, however many calls away.
 """
 import argparse
+import bisect
+import re
 import struct
 from pathlib import Path
 
@@ -39,6 +42,41 @@ def sites(data, address, kind):
         yield target, size
 
 
+# Where a core in missing code begins (bird-late.c, sunxi-mmc.c), and what it only calls before a restart.
+URGENT = ("bird_late_miss", "bird_late_serve", "bird_late_has", "bird_late_take_card", "bird_late_part", "bird_late_restart", "bird_card_read", "bird_card_ready")
+REPORTS = re.compile(r"_*printk|v?panic|__warn\w*|warn_\w*|__stack_chk_fail|bird_probe_\w+")
+
+
+def branches(code, address):
+    """Where the direct calls and jumps in this code lead."""
+    for off in range(0, len(code) - 3, 4):
+        word, = struct.unpack_from("<I", code, off)
+        if word >> 26 & 0x1f == 5:                                              # b, bl
+            shift, bits = 0, 26
+        elif word >> 24 == 0x54 or word >> 25 & 0x3f == 0x1a:                   # b.cond, cbz, cbnz
+            shift, bits = 5, 19
+        elif word >> 25 & 0x3f == 0x1b:                                         # tbz, tbnz
+            shift, bits = 5, 14
+        else:
+            continue
+        far = word >> shift & (1 << bits) - 1
+        yield address + off + 4 * (far - (far >> bits - 1 << bits))
+
+
+def reached(starts, functions, read):
+    """All functions that these run, through direct calls. functions: sorted (address, name), read: the bytes from, to."""
+    places = [at for at, _ in functions]
+    todo, seen = [bisect.bisect_right(places, at) - 1 for at in starts], set()
+    while todo:
+        i = todo.pop()
+        if i in seen or i < 0 or i + 1 == len(places):
+            continue
+        seen.add(i)
+        if not REPORTS.fullmatch(functions[i][1]):
+            todo += {bisect.bisect_right(places, at) - 1 for at in branches(read(places[i], places[i + 1]), places[i])} - seen
+    return {functions[i] for i in seen}
+
+
 def audit(path):
     with path.open("rb") as f:
         elf = ELFFile(f)
@@ -55,12 +93,13 @@ def audit(path):
         if fixed >= fixed_end or (fixed | fixed_end) & 3 or overlap(fixed, fixed_end - fixed, low, high):
             raise ValueError("the fixed range must be nonempty and in front")
 
+        loaded = [(section["sh_addr"], section.data()) for section in elf.iter_sections()
+                  if section["sh_type"] != "SHT_NOBITS" and section["sh_flags"] & 2]
+
         def read(a, b):
-            for section in elf.iter_sections():
-                start = section["sh_addr"]
-                if section["sh_type"] != "SHT_NOBITS" and section["sh_flags"] & 2 \
-                        and start <= a < b <= start + section["sh_size"]:
-                    return section.data()[a - start:b - start]
+            for start, data in loaded:
+                if start <= a < b <= start + len(data):
+                    return data[a - start:b - start]
             raise ValueError(f"no linked table bytes at {a:#x}..{b:#x}")
 
         # A miss there would overwrite ESR, FAR and ELR before they are read.
@@ -69,9 +108,23 @@ def audit(path):
                 raise ValueError(f"entry code is late or empty: {start}")
         print("entry code: in front")
         # What brings the late code in can't wait for itself.
-        own = [name for name, at in syms.items() if name.startswith("bird_late_") and name != "bird_late_end" and low <= at < high]
-        if own:
-            raise ValueError(f"late code of bird-late.c itself: {', '.join(own)}")
+        named = {}
+        for symbol in symtab.iter_symbols():
+            if symbol["st_info"]["type"] == "STT_FUNC" and symbol["st_shndx"] != "SHN_UNDEF":
+                named.setdefault(symbol["st_value"], symbol.name)
+        found = reached([syms[name] for name in URGENT], sorted(named.items()), read)
+        own = sorted(name for at, name in found if low <= at < high and not name.startswith("bird_probe_"))
+        if own or len(found) < 2 * len(URGENT):
+            raise ValueError(f"a core in missing code runs {len(found)} functions, of these late: {', '.join(own)}")
+        print(f"a core in missing code: {len(found)} functions, all in front")
+        # One that sleeps until the card can be read calls only what is there before the card's driver begins.
+        ordered = sorted(named.items())
+        places = [at for at, _ in ordered]
+        at = bisect.bisect_right(places, syms["bird_late_sleep"])
+        found = {ordered[bisect.bisect_right(places, to) - 1] for to in branches(read(places[at - 1], places[at]), places[at - 1])}
+        own = sorted(name for to, name in found if syms["bird_driver_end"] <= to < high)
+        if own or low <= places[at - 1] < high or len(found) < 2:
+            raise ValueError(f"bird_late_sleep() is late, or calls what may still be on the card: {', '.join(own)}")
 
         tables = [("alternatives", "__alt_instructions", "__alt_instructions_end"),
                   ("switches", "__start___jump_table", "__stop___jump_table")]
