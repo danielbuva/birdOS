@@ -132,6 +132,10 @@ nothing depends on the card, and nothing is mounted before all late code is ther
 - **On C from memory, two starts of the recording kernel, 2026-12-27:** both clean, C went back to its installed build by itself. Six functions weren't in the list, the same six in both, and the longest wait was 36 ms: a clock's
   fractional rate, the chip's name, a pin's interrupt, and what udev needs so early. They and everything they and the other early ones call are in front now, 140 functions, 28 KB, 11.7 KB packed.
   The last late byte was there about 101 ms after Linux began, and all of it in place 56 ms later.
+- **Then a rule instead of single functions.** Two more starts on C with that front were clean too, but one missed one function and the other two: a power domain's switch and the thread of an interrupt,
+  up to 4 ms. Others may come up in any start, because Linux calls them only through a pointer. So the late code now begins with everything that the functions of an early start take the address of (interrupt
+  handlers, timers, work, a driver's operations) and what those call: 1,545 functions, 309 KB, there about 5 ms after the first late byte (E). In front all this would cost every start about 4 ms (E), at the
+  beginning of the late code it costs nothing. The second thread then has it in place long before C asked for the first of them, at 46 ms (E, not on C yet).
 - All 20 emulated cases pass with it: late, missing, short and damaged code, through bird-boot and U-Boot. So does a complete start from memory as `trial.py --late` does it.
 - What decides now is the last byte. Storage waits for it, about 125 ms after Linux begins (E).
 
