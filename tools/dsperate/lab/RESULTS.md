@@ -108,6 +108,42 @@ Mutable memory is additional to that figure.
   two builds collected 101 profile files apiece. All 94 lines of training
   output matched. See [train.sh](train.sh) for seeds and workloads.
 
+## Separating the line costs
+
+A first experiment limited direct edges to four vertices with both
+edges filled. A second processed textured perspective spans up to
+16 dots wide in a single pass over a polygon's lines. It left longer
+lines to the old staging functions. These were development versions.
+They tell us how much of the original cost was in walking and
+interpolating the sides, and how much in staging a short line.
+
+Each row below includes the previous row's changes, with GCC 14.2,
+LTO, pictures 2–4, and a fresh set of generated counts per PGO build.
+
+| Experiment | Plain short | Plain long | PGO short | PGO long | PGO cycles per line | PGO cycles per dot |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 16,859,186 | 7,470,233 | 15,766,354 | 7,287,353 | 1,232 | 70.1 |
+| Cache changed endpoints | 16,500,978 | 7,331,527 | 15,466,566 | 7,174,239 | 1,205 | 69.3 |
+| Evaluate the two sides directly | 14,318,202 | 6,907,177 | 13,439,304 | 6,767,699 | 958 | 70.6 |
+| Stage short lines together | 12,288,172 | 6,600,142 | 11,606,561 | 6,442,413 | 729 | 72.6 |
+
+The two-term fit includes the cost of an entire picture. For example,
+the shorter path helps small polygons disproportionately. Attributing
+that difference to line setup lowers the fitted line cost while
+raising the fitted dot cost. The two total costs both fell. Taken
+alone on top of edge-cache, staging short lines cost 13,679,534 and
+6,897,932 cycles with PGO. Combining the two changes preserved most
+of their separate gains.
+
+The short scene strongly favours these paths. Of the 11,666,798 cycles
+of the profiled fourth row on picture 2, 4,647,777 went to
+`render_chunk` including the inlined staging, 2,305,415 to
+`resolve_batch_vec`, 1,879,831 to `flush_batch` and 1,110,904 to
+the direct edges. On the long scene the three general staging functions
+still took 1,300,867 of 6,280,586 cycles. This motivated testing a wider
+version. The direct edges needed further checks on loaded depths and
+bottom vertices before use.
+
 ## Fault checks
 
 Each change below was made only to a temporary test build. Compare
@@ -136,3 +172,24 @@ picture is `5e0edf50c8466137`.
   Combining adjacent six-line masks to accommodate arbitrary bins also
   put the short picture above 17.65M. Repeating a test this way would
   need to save more than a scan and a sort.
+* Fusing the direct edge evaluator into short-line staging saved
+  roughly two thousand instructions on a short picture. In a separate
+  non-LTO screen it raised cycles from 12,449,367 to 12,592,715 short
+  and 6,442,870 to 6,579,054 long. Instruction cache misses went from
+  16,516 to 46,356 short. Keep the two passes separate.
+* Extending the one-line upper edge to arbitrary heights handled more
+  slanted polygons. It raised non-LTO costs from 14,686,426 to
+  15,781,658 short and 6,857,371 to 7,060,761 long and grew the edge
+  evaluator's stack from 128 to 528 bytes. On deliberately slanted
+  short quads it helped (16,905,107 to 16,002,345) while short triangles
+  got worse (16,327,992 to 16,942,563).
+* Do not substitute a direct quotient on an equal-W line. The first
+  wider version passed both calibrated hashes and failed a differential
+  test on batch 22. The [six-dot case](span_cases.cpp) reproduced S =
+  256 instead of 254. Even when both W values are positive and the
+  quotient is exactly representable, the existing step can truncate.
+* Replacing the exact first and last depth hits with a wider job and
+  relying on its pass mask for all clipping cost 12,591,416 versus
+  12,357,367 short and 6,411,253 versus 6,422,161 long in the isolated
+  non-LTO staging test. Keeping the bounds avoids resolve work on dead
+  fringes.
