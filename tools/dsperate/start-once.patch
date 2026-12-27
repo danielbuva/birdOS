@@ -1,0 +1,396 @@
+diff --git a/src/core/cpu/cp15.cpp b/src/core/cpu/cp15.cpp
+index 9691e3f..af100ef 100644
+--- a/src/core/cpu/cp15.cpp
++++ b/src/core/cpu/cp15.cpp
+@@ -39,7 +39,10 @@ void cp15_update_pu_map(CpuContext& cpu) {
+   mem::Timing::PuMemo& memo = t.pu_memo;
+   bool changed = false;
+ 
+-  if ((ctl & 1) && memo.valid && (memo.ctl & 1)) {
++  if (memo.valid && !((ctl | memo.ctl) & 1) && !((ctl ^ memo.ctl) & ((1u << 2) | (1u << 12)))) {
++    // PU off before and after, caches as they were: every page keeps its one value. A game's start
++    // writes its eight regions and the masks this way before it turns the PU on.
++  } else if ((ctl & 1) && memo.valid && (memo.ctl & 1)) {
+     // PU on before and after: only the old and new extents of changed
+     // regions need rescanning, avoiding a full 1 MB rebuild/compare.
+     PuRegion cur[8], prev[8];
+diff --git a/src/core/io/dsi_camera.cpp b/src/core/io/dsi_camera.cpp
+index e83aab8..1164f77 100644
+--- a/src/core/io/dsi_camera.cpp
++++ b/src/core/io/dsi_camera.cpp
+@@ -76,10 +76,7 @@ void DsiCamera::frame_from_rgb(const u8* rgb, int w, int h, u32* yuyv) {
+ }
+ 
+ void DsiCamModule::set_image(const u32* yuyv) {
+-  if (yuyv) { cam_[0].set_frame(yuyv); cam_[1].set_frame(yuyv); return; }
+-  std::vector<u32> bars(DsiCamera::W * DsiCamera::H / 2);
+-  DsiCamera::colour_bars(bars.data());
+-  cam_[0].set_frame(bars.data()); cam_[1].set_frame(bars.data());
++  for (DsiCamera& c : cam_) if (yuyv) c.set_frame(yuyv); else c.no_frame();
+ }
+ 
+ bool DsiCamera::activated() const {
+@@ -106,6 +103,7 @@ int DsiCamera::transfer_scanline(u32* buffer, int maxlen, int& nlines) {
+   nlines = 0;
+   if (transfer_y_ >= frame_height_ || internal_y_ >= 480) return 0;
+   if (frame_width_ > 640 || frame_height_ > 480 || frame_width_ < 2 || frame_height_ < 2 || (frame_width_ & 1)) return 0;
++  if (frame_.empty()) { frame_.resize(W * H / 2); colour_bars(frame_.data()); }
+   const int retlen = frame_width_ >> 1;
+   int sy = internal_y_;
+   if (frame_read_mode_ & 2) sy = 479 - sy;
+diff --git a/src/core/io/dsi_camera.h b/src/core/io/dsi_camera.h
+index cc6d4b7..6bc5a17 100644
+--- a/src/core/io/dsi_camera.h
++++ b/src/core/io/dsi_camera.h
+@@ -20,10 +20,11 @@ namespace ds::io {
+ class DsiCamera {
+  public:
+   static constexpr int W = 640, H = 480;   // the sensor's own frame; games ask for it scaled
+-  explicit DsiCamera(u32 num) : num_(num), frame_(W * H / 2) { colour_bars(frame_.data()); }
++  explicit DsiCamera(u32 num) : num_(num) {}
+   // The picture in front of the sensor: W x H, YUV 4:2:2, two pixels a word
+   // (Y0 | U << 8 | Y1 << 16 | V << 24). Not machine state: a save state leaves it.
+-  void set_frame(const u32* yuyv) { std::copy(yuyv, yuyv + W * H / 2, frame_.begin()); }
++  void set_frame(const u32* yuyv) { frame_.assign(yuyv, yuyv + W * H / 2); }
++  void no_frame() { frame_.clear(); }   // the test card
+   // A television test card's seven bars over a grey ramp, into a frame.
+   static void colour_bars(u32* yuyv);
+   // Any RGB picture (3 bytes a pixel) into a frame: scaled to fill it, the
+@@ -58,7 +59,7 @@ class DsiCamera {
+   u16 frame_width_ = 0, frame_height_ = 0, frame_read_mode_ = 0, frame_format_ = 0;
+   int internal_y_ = 0, transfer_y_ = 0;
+   // Heap-allocated (NDS lives on the stack in unit tests); not saved to state.
+-  std::vector<u32> frame_;
++  std::vector<u32> frame_;   // the test card until set_frame(), made when a camera first sends a line
+ };
+ 
+ class DsiCamModule {
+diff --git a/src/core/mem/bus.cpp b/src/core/mem/bus.cpp
+index 429bd30..f6da5e8 100644
+--- a/src/core/mem/bus.cpp
++++ b/src/core/mem/bus.cpp
+@@ -93,8 +93,13 @@ u8* Bus::vram_bank(int i) {
+ }
+ 
+ void Bus::reset() {
+-  std::memset(main_ram.get(), 0, main_ram_size());
+-  for (auto& b : nwram) std::memset(b.get(), 0, NWRAM_BANK_SIZE);
++  // Before the first reset nothing has run: what take_buf() handed out is still zero, and stays untouched memory.
++  const bool used = used_; used_ = true;
++  if (used) {
++    std::memset(main_ram.get(), 0, main_ram_size());
++    for (auto& b : nwram) std::memset(b.get(), 0, NWRAM_BANK_SIZE);
++    std::memset(vram.get(), 0, VRAM_TOTAL);
++  }
+   std::memset(nwram_map_, 0, sizeof nwram_map_);
+   wram_key_[0] = wram_key_[1] = ~0u;   // next apply lays everything
+   timing_.clock9_shift = nds_.dsi ? 2 : 1;   // SCFG_CLK9 bit 0 set at DSi reset
+@@ -102,7 +107,6 @@ void Bus::reset() {
+   std::memset(arm7_wram.get(), 0, ARM7_WRAM_SIZE);
+   std::memset(itcm.get(), 0, ITCM_SIZE);
+   std::memset(dtcm.get(), 0, DTCM_SIZE);
+-  std::memset(vram.get(), 0, VRAM_TOTAL);
+   std::memset(palette.get(), 0, PALETTE_SIZE);
+   std::memset(oam.get(), 0, OAM_SIZE);
+   timing_.reset();
+@@ -118,9 +122,7 @@ void Bus::reset() {
+   nds_.cpu(Cpu::ARM7).timing7 = timing_.cpu7();
+   nds_.cpu(Cpu::ARM7).cost7 = timing_.cost7();
+   map_fixed_regions();
+-  update_nwram();
+-  update_vram();
+-  update_tcm(nds_.cpu(Cpu::ARM9), true);
++  update_tcm(nds_.cpu(Cpu::ARM9), true);   // lays the ARM9's side, and WRAM and VRAM for both
+   if (nds_.dsi) update_vram_timings();
+   gba_slot_applied_ = -1;
+   update_gba_slot_timings();
+@@ -179,25 +181,16 @@ void Bus::map_page_aligned(PageTable& pt, u32 guest, u32 size, u8* host, u32 fla
+ }
+ 
+ void Bus::map_fixed_regions() {
+-  PageTable& pt9 = nds_.cpu(Cpu::ARM9).page_table;
+   PageTable& pt7 = nds_.cpu(Cpu::ARM7).page_table;
+-  const u32 RW = PAGE_READABLE | PAGE_WRITABLE, RO = PAGE_READABLE;
++  const u32 RW = PAGE_READABLE | PAGE_WRITABLE;
+ 
+-  for (PageTable* pt : {&pt9, &pt7}) {
+-    pt->unmap(0x00000000, 0x10000000);
+-    map_main_ram(*pt);
+-    pt->map_mmio(0x04000000, 0x01000000);
+-  }
+-  update_bios_map();
+-  // Palette/OAM read directly but store through the slow path: the 2D
+-  // engines render lazily from their own copies and need every store
+-  // journaled (Gpu::palette_store / oam_store).
+-  map_page_aligned(pt9, 0x05000000, PALETTE_SIZE, palette.get(), RO, 0x06000000);
+-  map_page_aligned(pt9, 0x07000000, OAM_SIZE, oam.get(), RO, 0x08000000);
++  // The ARM7's; update_tcm(force) takes the ARM9's low 256 MB out and lays them again whole.
++  pt7.unmap(0x00000000, 0x10000000);
++  map_main_ram(pt7);
++  pt7.map_mmio(0x04000000, 0x01000000);
+   // ARM7 private WRAM (default; WRAMCNT may put shared WRAM in
+   // 03000000-037FFFFF, handled in update_wram).
+   map_page_aligned(pt7, 0x03800000, ARM7_WRAM_SIZE, arm7_wram.get(), RW, 0x04000000);
+-  pt9.map_mmio(0x08000000, 0x02000000);   // GBA slot, no cart: open bus via slow path
+   pt7.map_mmio(0x08000000, 0x02000000);
+ }
+ 
+diff --git a/src/core/mem/bus.h b/src/core/mem/bus.h
+index b9fac0e..3e3501d 100644
+--- a/src/core/mem/bus.h
++++ b/src/core/mem/bus.h
+@@ -188,6 +188,7 @@ private:
+   u8* wram_cells_[2][0x400] = {};   // what the last apply mapped, per cell
+   void apply_wram(bool nwram, bool windows_only);
+   u32 wram_key_[2] = {~0u, ~0u};   // what the last apply laid under the windows (~0: nothing yet)
++  bool used_ = false;                 // reset() has run once: guest memory may hold something
+   u32 wram_win_[2][3][2] = {};     // and the windows it laid
+ public:
+   // Non-RAM access path (I/O, VRAM slow blocks, GBA slot). The JIT's
+diff --git a/src/core/mem/page_table.cpp b/src/core/mem/page_table.cpp
+index aa9fa63..d212a70 100644
+--- a/src/core/mem/page_table.cpp
++++ b/src/core/mem/page_table.cpp
+@@ -71,6 +71,7 @@ static Entry make_entry(u32 guest_page_addr, u8* host, u32 flags) {
+ 
+ void PageTable::map(u32 guest, u32 size, u8* host, u32 flags) {
+   assert((guest % PAGE_SIZE) == 0 && (size % PAGE_SIZE) == 0);
++  low_laid_ |= guest < 0x10000000;
+   for (u32 off = 0; off < size; off += PAGE_SIZE) {
+     u32 g = guest + off;
+     const u32 p = g >> PAGE_SHIFT;
+@@ -87,6 +88,7 @@ void PageTable::map(u32 guest, u32 size, u8* host, u32 flags) {
+ 
+ void PageTable::remap(u32 guest, u32 size, u8* const* hosts, u32 flags) {
+   assert((guest % PAGE_SIZE) == 0 && (size % PAGE_SIZE) == 0 && !(flags & PAGE_MMIO));
++  low_laid_ |= guest < 0x10000000;
+   const bool writable = flags & PAGE_WRITABLE;
+   for (u32 off = 0, i = 0; off < size; off += PAGE_SIZE, ++i) {
+     const u32 g = guest + off;
+@@ -119,6 +121,7 @@ void PageTable::map_mmio(u32 guest, u32 size) {
+ 
+ void PageTable::unmap(u32 guest, u32 size) {
+   assert((guest % PAGE_SIZE) == 0 && (size % PAGE_SIZE) == 0);
++  if (!low_laid_ && u64{guest} + size <= 0x10000000) return;   // a new table: its zero pages are not even read
+   for (u32 off = 0; off < size; off += PAGE_SIZE) {
+     const u32 p = (guest + off) >> PAGE_SHIFT;
+     if (!table_[p]) continue;
+diff --git a/src/core/mem/page_table.h b/src/core/mem/page_table.h
+index 0d1f9af..8a8a30c 100644
+--- a/src/core/mem/page_table.h
++++ b/src/core/mem/page_table.h
+@@ -143,6 +143,7 @@ public:
+ 
+ private:
+   Entry* table_;   // PAGE_COUNT entries, mmap'd: untouched pages cost no RSS
++  bool low_laid_ = false;   // something has been mapped below 256 MB
+   GuestView* view_ = nullptr;
+   void note_view(u32 page);
+   void flush_view();
+diff --git a/src/core/mem/timing.cpp b/src/core/mem/timing.cpp
+index dd2c70a..9637a97 100644
+--- a/src/core/mem/timing.cpp
++++ b/src/core/mem/timing.cpp
+@@ -24,7 +24,6 @@ Timing::Timing()
+       tim7_(new u8[COST7_OFFSET + COST7_BYTES]), regions7_(new u8[0x20000]) {
+   std::memset(retime_flags_.get(), 0, 0x100000);
+   share9();
+-  reset();
+ }
+ 
+ void Timing::reset() {
+@@ -53,14 +52,15 @@ void Timing::reset() {
+   // CPU table: no PU yet -> nothing cached. One slot per 16 KB bus entry,
+   // stored as a word (byte stores here were a visible share of boot time).
+   for (u32 g = 0; g < 0x40000; ++g) {
++    if (shared_ && g * 4 > SHARED_LO && g * 4 < SHARED_HI) { g = SHARED_HI / 4 - 1; continue; }   // done with its first entry, below
+     const u8* b = &bus9_[g * 8];
+     u8 slot[8];
+     const u32 sh = clock9_shift;
+     slot[0] = static_cast<u8>(b[2] << sh); slot[1] = static_cast<u8>(b[0] << sh); slot[2] = static_cast<u8>(b[2] << sh); slot[3] = static_cast<u8>(b[3] << sh);
+     slot[4] = slot[0]; slot[5] = slot[1]; slot[6] = slot[2]; slot[7] = slot[3];
+     u64 w; std::memcpy(&w, slot, 8);
+-    if (shared_ && g * 4 >= SHARED_LO && g * 4 < SHARED_HI) {   // one region up there (REGION_NONE, above): one page of slots
+-      if (g * 4 == SHARED_LO) for (size_t k = 0; k < host_page_ / 8; ++k) std::memcpy(&cpu9_[(SHARED_LO + k) * 8], &w, 8);
++    if (shared_ && g * 4 == SHARED_LO) {   // one region up there (REGION_NONE, above): one page of slots
++      for (size_t k = 0; k < host_page_ / 8; ++k) std::memcpy(&cpu9_[(SHARED_LO + k) * 8], &w, 8);
+       continue;
+     }
+     u64* c = reinterpret_cast<u64*>(&cpu9_[g * 4 * 8]);
+diff --git a/src/core/mem/timing.h b/src/core/mem/timing.h
+index 7e974ec..2cafee8 100644
+--- a/src/core/mem/timing.h
++++ b/src/core/mem/timing.h
+@@ -60,7 +60,7 @@ public:
+   static constexpr u32 REFILL9_OFFSET = CPU9_BYTES;
+   static constexpr u32 REFILL9_BYTES  = 0x100000 * 4;
+ 
+-  Timing();
++  Timing();   // the tables hold nothing before reset()
+   ~Timing();
+   Timing(const Timing&) = delete;
+   Timing& operator=(const Timing&) = delete;
+diff --git a/src/core/nds.cpp b/src/core/nds.cpp
+index e291dfc..0331a4e 100644
+--- a/src/core/nds.cpp
++++ b/src/core/nds.cpp
+@@ -31,7 +31,7 @@ static std::vector<u8> slurp(const std::string& path) {
+   return v;
+ }
+ 
+-NDS::NDS()
++NDS::NDS(bool now)
+     : run_arm9(&interp::run), run_arm7(&interp::run),
+       arm9(new CpuContext), arm7(new CpuContext),
+       bus(*this), sched(*this), gpu(*this), gpu3d(*this), spu(*this), io(*this), dma(*this), ndma(*this) {
+@@ -39,7 +39,7 @@ NDS::NDS()
+   arm7->reset(Cpu::ARM7, this);
+   arm9->hot.other_cpu = reinterpret_cast<u64>(arm7.get());
+   arm7->hot.other_cpu = reinterpret_cast<u64>(arm9.get());
+-  reset();
++  if (now) reset();
+ }
+ 
+ // gpu3d is declared after gpu and so destroyed first: the 2D side's worker and
+diff --git a/src/core/nds.h b/src/core/nds.h
+index cecec3e..7f8a8a5 100644
+--- a/src/core/nds.h
++++ b/src/core/nds.h
+@@ -31,7 +31,8 @@ namespace state { class Writer; class Reader; }
+ using TraceFn = void (*)(CpuContext& cpu, u32 instr, void* user);
+ 
+ struct NDS {
+-  NDS();
++  // now = false: the machine is not usable before the first reset(), which the caller does once its BIOS and firmware are in.
++  explicit NDS(bool now = true);
+   ~NDS();
+ 
+   void reset();
+diff --git a/src/frontend/headless/main.cpp b/src/frontend/headless/main.cpp
+index 376364e..1afcefa 100644
+--- a/src/frontend/headless/main.cpp
++++ b/src/frontend/headless/main.cpp
+@@ -482,7 +482,7 @@ int main(int argc, char** argv) {
+     if (sched_setscheduler(0, SCHED_RR, &sp) != 0) std::fprintf(stderr, "real-time priority %d not permitted\n", sp.sched_priority);
+     ds::latch_worker_sched();
+   }
+-  ds::NDS nds;
++  ds::NDS nds(false);
+   if (frameskip_capture) nds.gpu.set_frameskip_capture(true);
+   if (hide_screen) nds.gpu.set_screen_visible(!std::strcmp(hide_screen, "bottom") ? 1 : 0, false);
+   {
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 9daa540..33035e7 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -2201,7 +2201,7 @@ static int run(int argc, char** argv) {
+     VLOG("thread layout: %s\n", on ? "pinned" : "free");
+   }
+ 
+-  NDS nds;
++  NDS nds(false);   // reset() below, with the BIOS and the firmware in
+ #if DSPERATE_JIT
+   // The recompiler's runtime outlives the machine (one per process): let go of this one's CPUs before it goes, for the
+   // next run() of an in-process restart to attach its own.
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index b52264a..4ad1ca9 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -7,6 +7,10 @@ add_executable(test_timing_share timing_share_test.cpp)
+ target_link_libraries(test_timing_share PRIVATE dsperate_core)
+ add_test(NAME timing_share COMMAND test_timing_share)
+ 
++add_executable(test_first_reset first_reset_test.cpp)
++target_link_libraries(test_first_reset PRIVATE dsperate_core)
++add_test(NAME first_reset COMMAND test_first_reset)
++
+ add_executable(test_scheduler scheduler_test.cpp)
+ target_link_libraries(test_scheduler PRIVATE dsperate_core)
+ add_test(NAME scheduler COMMAND test_scheduler)
+diff --git a/tests/first_reset_test.cpp b/tests/first_reset_test.cpp
+new file mode 100644
+index 0000000..17382b5
+--- /dev/null
++++ b/tests/first_reset_test.cpp
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// A machine built without its own reset (NDS(false)) and reset once has to be the machine a second reset makes after
++// something has run on it: the page tables of both CPUs, the ARM9's and ARM7's timing tables, and empty memory.
++#include "check.h"
++#include "core/cpu/cp15.h"
++#include "core/nds.h"
++
++#include <cstring>
++#include <memory>
++#include <vector>
++
++using namespace ds;
++
++namespace {
++struct Machine {
++  std::vector<mem::Entry> table[2];
++  std::vector<u8> cpu9, cpu7, cost7, pu;
++};
++void take(NDS& n, Machine& m) {
++  for (int c = 0; c < 2; ++c) { const mem::Entry* t = n.cpu(c ? Cpu::ARM7 : Cpu::ARM9).page_table.raw(); m.table[c].assign(t, t + mem::PAGE_COUNT); }
++  mem::Timing& t = n.bus.timing();
++  const u8* p9 = reinterpret_cast<const u8*>(t.cpu9()); m.cpu9.assign(p9, p9 + mem::Timing::CPU9_BYTES + mem::Timing::REFILL9_BYTES);
++  const u8* p7 = reinterpret_cast<const u8*>(t.cpu7()); m.cpu7.assign(p7, p7 + mem::Timing::BUS7_BYTES);
++  m.cost7.assign(t.cost7(), t.cost7() + mem::Timing::COST7_BYTES);
++  m.pu.assign(t.pu_map.get(), t.pu_map.get() + 0x100000);
++}
++bool zero(const u8* p, size_t n) { return p[0] == 0 && std::memcmp(p, p + 1, n - 1) == 0; }
++void empty(NDS& n) {
++  CHECK(zero(n.bus.main_ram.get(), mem::Bus::MAIN_RAM_SIZE));
++  CHECK(zero(n.bus.shared_wram.get(), mem::Bus::SHARED_WRAM_SIZE));
++  CHECK(zero(n.bus.arm7_wram.get(), mem::Bus::ARM7_WRAM_SIZE));
++  CHECK(zero(n.bus.vram.get(), mem::Bus::VRAM_TOTAL));
++  CHECK(zero(n.bus.itcm.get(), mem::Bus::ITCM_SIZE));
++  CHECK(zero(n.bus.dtcm.get(), mem::Bus::DTCM_SIZE));
++}
++}  // namespace
++
++int main() {
++  const auto n = std::make_unique<NDS>(false);
++  CHECK(n->load_bios("", "", ""));
++  n->reset();
++  empty(*n);
++  Machine first; take(*n, first);
++
++  // What a game's start does: TCM windows, protection regions, WRAM, VRAM banks, and memory everywhere.
++  CpuContext& a9 = n->cpu(Cpu::ARM9);
++  cp15_write(a9, 0, 9, 1, 0, 0x027C000A); cp15_write(a9, 0, 9, 1, 1, 0x00000020);
++  static const u32 region[8] = {0x04000033, 0x0200002B, 0x027C0021, 0x08000035, 0x027C001B, 0x01000000, 0xFFFF001D, 0x02FFF017};
++  for (u32 r = 0; r < 8; ++r) cp15_write(a9, 0, 6, r, 0, region[r]);
++  cp15_write(a9, 0, 2, 0, 0, 0x42); cp15_write(a9, 0, 2, 0, 1, 0x42); cp15_write(a9, 0, 1, 0, 0, 0x0005707D);
++  n->io.write(Cpu::ARM9, 0x04000247, 8, 3);
++  for (u32 b = 0; b < 4; ++b) n->io.write(Cpu::ARM9, 0x04000240 + b, 8, 0x81 + b * 8);
++  for (u32 a = 0; a < mem::Bus::MAIN_RAM_SIZE; a += 4096) n->bus.dma_write32(Cpu::ARM9, 0x02000000 + a, a | 1);
++  std::memset(n->bus.vram.get(), 0x5A, mem::Bus::VRAM_TOTAL);
++  Machine played; take(*n, played);
++  CHECK(played.table[0] != first.table[0] && played.table[1] != first.table[1]);
++  CHECK(played.cpu9 != first.cpu9 && played.pu != first.pu);
++
++  n->reset();
++  empty(*n);
++  Machine again; take(*n, again);
++  for (int c = 0; c < 2; ++c) CHECK(again.table[c] == first.table[c]);
++  CHECK(again.cpu9 == first.cpu9);
++  CHECK(again.cpu7 == first.cpu7);
++  CHECK(again.cost7 == first.cost7);
++  CHECK(again.pu == first.pu);
++  std::puts("first reset: ok");
++  return 0;
++}
+diff --git a/tests/timing_share_test.cpp b/tests/timing_share_test.cpp
+index 896a4dc..35f703d 100644
+--- a/tests/timing_share_test.cpp
++++ b/tests/timing_share_test.cpp
+@@ -37,6 +37,7 @@ void clock(u32 shift) { a.clock9_shift = b.clock9_shift = shift; update(0, 0xFFF
+ }  // namespace
+ 
+ int main() {
++  a.reset(); b.reset();
+   b.unshare9();
+   CHECK(!b.shared9());
+   const bool sharing = a.shared9();   // false where the platform has no shared mapping: the test then compares like with like

@@ -1,0 +1,47 @@
+diff --git a/src/core/cpu/cpu.h b/src/core/cpu/cpu.h
+index c9f8dea..56b546d 100644
+--- a/src/core/cpu/cpu.h
++++ b/src/core/cpu/cpu.h
+@@ -90,7 +90,7 @@ struct CpuContext {
+   // Debug single-stepping: interpreter stops after step_limit instructions if nonzero.
+   u32 step_limit, steps;
+   // Budget when the CPU halted, for comparing consumed cycles across engines.
+-  s32 budget_at_halt;
++  s32 budget_at_halt = 0;
+ 
+   mem::PageTable page_table;
+ 
+diff --git a/src/core/nds.cpp b/src/core/nds.cpp
+index 0331a4e..12aa91b 100644
+--- a/src/core/nds.cpp
++++ b/src/core/nds.cpp
+@@ -656,6 +656,7 @@ bool NDS::save_state(state::Writer& w, std::string& err) {
+   spu.catch_up();
+   io.cart_catch_up();
+ 
++  w.data().reserve(w.data().size() + (dsi ? 24u << 20 : 6400u << 10));   // a position's usual size, so that it is not copied over and over as it grows
+   w.blob("DSST", 4);
+   w.put(state::FORMAT_VERSION);
+   w.begin("HEAD");
+diff --git a/src/core/state/state.h b/src/core/state/state.h
+index 74d8d62..8271579 100644
+--- a/src/core/state/state.h
++++ b/src/core/state/state.h
+@@ -32,10 +32,15 @@ public:
+ 
+   template <class T> void put(const T& v) {
+     if constexpr (std::is_arithmetic_v<T> || std::is_enum_v<T>) blob(&v, sizeof v);
+-    else if constexpr (std::is_array_v<T>) for (const auto& e : v) put(e);
+-    else if constexpr (is_std_array<T>::value) for (const auto& e : v) put(e);
++    else if constexpr (std::is_array_v<T>) put_n(v, std::extent_v<T>);
++    else if constexpr (is_std_array<T>::value) put_n(v.data(), v.size());
+     else static_assert(sizeof(T) == 0, "sync_state: list the struct's fields, not the struct");
+   }
++  // As put() for each element, which for plain numbers is the array's own bytes.
++  template <class E> void put_n(const E* e, size_t n) {
++    if constexpr (std::is_arithmetic_v<E> || std::is_enum_v<E>) blob(e, n * sizeof(E));
++    else for (size_t i = 0; i < n; ++i) put(e[i]);
++  }
+   template <class... T> void fields(const T&... v) { (put(v), ...); }
+   void blob(const void* p, size_t n) { const u8* b = static_cast<const u8*>(p); buf_.insert(buf_.end(), b, b + n); }
+   template <class T> void vec(const std::vector<T>& v) {
