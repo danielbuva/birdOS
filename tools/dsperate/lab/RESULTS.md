@@ -416,6 +416,40 @@ the results directly.
   vector cost 12,418,060 / 6,220,020. These screens use the split
   non-LTO build with unchanged gather and resolve functions.
 
+### Coefficients at a vertex
+
+These tests replaced mutable slopes by two 96-byte coefficient records
+in the same storage. A record was valid up to the next vertex in the
+original winding. The test reused the same edge for successive polygons,
+including changes back to ordinary slopes. Picture 2 in a split non-LTO
+build gave these results. The control already had direct sides, one-sided
+refresh and the wider staging experiment.
+
+| Scene | Original edge work | Coefficients | Original picture | With coefficients |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 1,601,837 | 1,476,004 | 12,396,668 | 12,327,333 |
+| Long | 486,338 | 446,592 | 6,219,860 | 6,160,462 |
+| Mixed short | 3,355,784 | 2,252,286 | 34,903,882 | 33,646,199 |
+| Mixed long | 966,774 | 643,314 | 12,214,452 | 11,829,787 |
+
+The important difference is how many interior vertices the sides have.
+The new records took over **all** remaining one-sided refresh work on
+both calibrated pictures. Adding the standalone edge-cache saving to
+this one would double count. The mixed tests gave much more weight to
+the ordinary walker.
+
+* Filling both records at setup for the fixed case cost 525,254 cycles
+  in short setup against 351,724 without that work.
+* Adding reciprocal and connector tables and restricting pointer aliasing
+  took the totals to 12,454,496 short and 6,257,605 long. A 3 KiB table
+  for short-slope coverage also lost.
+* Test the signed rounding of a falling edge separately from the
+  projection. Reversing endpoints changes the final result when the
+  displacement is truncated. A one-row edge with W = 1 can have a
+  zero denominator. The reference returns the first Z there. Faults
+  in this case, signed floor, negative origin, crossed edge length,
+  falling Z and antialiasing were all detected by the row comparison.
+
 ### Texture and fringe work
 
 These are GCC 14.2 non-LTO screens of picture 2. The change in each
@@ -436,6 +470,36 @@ palette and modulation loop saved 684 bytes of code and 144 bytes of
 pointers against a dedicated address table. It cost 13,050,883 /
 5,948,824 cycles against 12,934,624 / 5,925,540. The version with the extra branch in
 the general gather retired 11,648 / 4,025 fewer instructions.
+
+### Compressed texture layout
+
+All numbers here are from split AArch64 experiments without LTO or
+compiler training. Use the [compressed-texture scenes](README.md#check-compressed-textures)
+for the final decision.
+
+* Keep distinct format-5 keys for the two alpha0 values. Merging them
+  saved 1 MiB of decoded words on an alternating-key test and reduced
+  warm cycles from 19,440,047 / 9,641,945 to 18,982,385 / 9,421,655.
+  It also **changed a pixel**. At base `0x5fff8`, changing the wrapped
+  control at `0x30000` and switching alpha0 returned `0x1f1b12` in
+  place of `0x1fcd34` at pixel 32. Even merging only non-crossing keys
+  could change eviction of an unrelated crossing texture.
+* Replacing the decoded words with interleaved halfwords brought the
+  warm totals from 19,445,644 / 9,643,591 to 18,498,701 / 9,183,202.
+  Other consumers still read the original words, including the scalar
+  renderer and texture dumps. A second view can preserve them but costs
+  memory and rebuild time. Against block decoding alone, a 32-view
+  cold long picture went from 24,225,482 to 24,787,721 cycles.
+* Specializing a packed reader for nine wrapping combinations moved the
+  warm totals from 18,417,274 / 9,113,886 to 18,760,150 / 9,222,457.
+  L1 instruction misses went from 21,045 / 11,734 to 57,466 / 21,610.
+  The specializations added 5,180 text bytes and a 72-byte table.
+  Sharing only the final load loop still took 18,796,405 / 9,258,444.
+* Building the transparency grid while packing a second view cost
+  20,414,835 / 9,230,373 on **32 / 2 views of the cold long scene**.
+  Using selectors alone took 20,336,996 / 9,213,689 and avoided
+  depending on a successful allocation. Grouping the row reads
+  brought those figures to 18,608,064 / 9,104,487.
 
 ### Geometry replay
 
