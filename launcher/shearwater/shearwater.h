@@ -133,21 +133,19 @@ static void sw_read_face(int slot) {
     pt_into(sw_face[slot], SW_FACE_W, SW_FACE_H);
     int high = (int)(ah * SW_FACE_W / aw);
     if (high > SW_FACE_H) high = SW_FACE_H;
-    int below = SW_FACE_H - high;
+    int below = SW_FACE_H - high, down = 0;
     if (below >= 56) {
-        const char *name = item_name(item);
-        u32 colour = pt_mix(pt_colour(item), 0U, 150U);
-        pt_fill(0, 0, SW_FACE_W, SW_FACE_H, colour);
-        u32 most = 2U;
-        u32 lines = pt_wrapped(PT_ROW, SW_FACE_W / 2, 0, name, SW_FACE_W - 20, most, 26,
-                               0xff000000U, 1);
-        (void)pt_wrapped(PT_ROW, SW_FACE_W / 2, high + (below - (int)lines * 26) / 2 + 6, name,
-                         SW_FACE_W - 20, most, 26, PT_INK, 1);
+        /* A wide cover stands in the middle of its card, on its console's
+         * colour, the console named under it. The name is under the shelf. */
+        const char *console = catalog_system_name(catalog_entry_system(item));
+        pt_fill(0, 0, SW_FACE_W, SW_FACE_H, pt_mix(pt_colour(item), 0U, 150U));
+        down = (below - 36) / 2;
+        pt_centred(PT_SMALL, SW_FACE_W / 2, SW_FACE_H - 30, console, SW_FACE_W - 16, PT_QUIET);
     } else {
         pt_fill(0, 0, SW_FACE_W, SW_FACE_H, 0x0b1216U);
         high = SW_FACE_H;
     }
-    if (pt_picture(item, 0, 0, 0, SW_FACE_W, high)) sw_slot[slot].state = SW_ART;
+    if (pt_picture(item, 0, 0, down, SW_FACE_W, high)) sw_slot[slot].state = SW_ART;
     else sw_paint_face(sw_face[slot], item);
     pt_into_screen();
     sw.pictures++;

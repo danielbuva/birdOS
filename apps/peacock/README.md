@@ -2,7 +2,8 @@
 
 A [look](../../docs/FRONTENDS.md#adding-a-look) for the menu: one level at a time, as a row of very large
 cards. The chosen card stands in the middle, its neighbors half as large at both sides. A opens a card
-and the next level rises out of it; B lets it fall back. **In the source, in no build, on no unit.**
+and the next level rises out of it; B lets it fall back. **In the source, in no build, on no unit.** It opens
+on your games, as large art; Settings > Appearance > Home can put the whole menu there instead.
 
 The idea of a menu that is mostly large art, one level at a time, with moving changes between levels, is
 that of **iiSU** for the AYN Thor. It states no license and we have only read about it: no code, picture

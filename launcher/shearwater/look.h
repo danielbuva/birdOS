@@ -4,6 +4,7 @@
 #define LOOK_NAME "shearwater"
 #define LOOK_CODE "shearwater/shearwater.h"
 #define LOOK_PICTURES 2
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* the shelf opens on the games */
 #define LOOK_FILM_COST(wave) ((void)(wave), sw_redraw())
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
