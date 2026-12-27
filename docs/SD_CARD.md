@@ -346,6 +346,7 @@ left, and before the next game a screen asks once whether to play anyway. In no 
 
 One refused write is enough. It can also be a single bad place while other saves still arrive, so no text says that nothing is saved.
 The advice is the same for both: copy the saves to a computer, then use a new card.
+A good card whose files are damaged gets [other advice](#good-card-damaged-files).
 
 | The card | Who notices | When |
 | --- | --- | --- |
@@ -360,6 +361,9 @@ The advice is the same for both: copy the saves to a computer, then use a new ca
   then get the same errors, EROFS and EIO, from a healthy card, and the next start checks and repairs BIRD. So an error in a program says
   nothing here. Only what the card itself refused is counted, and only what it gives back wrong. One case is told all the same, because nothing repairs it at a
   start and every save would be refused: the data partition itself is read-only, or its [map of free space](#the-map-of-free-space) can't be read.
+- <a id="good-card-damaged-files"></a>**A good card with damaged files needs no new card.** When the data partition is closed and the kernel counted no refused write, the mark holds the
+  word `files`, and the screen before the next game says that nothing can be saved, to copy the saves to a computer and repair the card there, and to use a new card only if this happens again.
+  If the card itself then refuses or drops a write, the mark becomes empty and the advice is a new card.
 - **The second card is not watched.** Nothing a person would lose is only there: games run from it [read-only](SECOND_CARD.md), and all saves
   are on the first card. The one program that writes on it is the [backup app](../apps/backup/README.md). It reads each file back from
   the card before the file takes its name. On a card that refuses or drops writes the older copy there stays as it was, the app lists the

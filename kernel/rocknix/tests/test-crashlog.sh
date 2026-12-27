@@ -310,7 +310,7 @@ static int bad_volume(const char *path, struct statvfs *fs)
 {
     if (is("no map")) { errno = EIO; return -1; }
     int result = statvfs(path, fs);
-    fs->f_flag = is("closed") ? ST_RDONLY : 0;
+    fs->f_flag = is("closed") || is("worn") ? ST_RDONLY : 0;
     return result;
 }
 #define fsync bad_fsync
@@ -323,23 +323,28 @@ EOF
     -DCARD_REFUSES="\"$tmp/refuses\"" -o "$tmp/badcard" "$here/tools/system/bird-crashlog.c"
 NOTICE=$tmp/notice REFUSES=$tmp/refuses
 export CARD
-for CARD in good full read-only error silent closed 'no map'; do
+errors=$root/sys/block/mmcblk0/write_errors
+for CARD in good full read-only error silent closed 'no map' worn; do
     for before in "" "running 11111111-2222-3333-4444-555555555555 v0"; do
         fresh
         mkdir -p "$log"
         [ -z "$before" ] || note running
-        rm -f "$NOTICE" "$REFUSES"
+        rm -f "$NOTICE" "$REFUSES" "$errors"
+        mkdir -p "${errors%/*}"
+        case $CARD in worn) echo 12 >"$errors" ;; closed) echo 0 >"$errors" ;; esac
         "$tmp/badcard" "$root" >/dev/null 2>"$tmp/err" || [ "$CARD" != good ]
         case $CARD in
             good|full|read-only|error) [ ! -e "$NOTICE" ] && [ ! -e "$REFUSES" ] || { echo "$CARD: a notice" >&2; exit 1; } ;;
             *) [ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ] && [ -e "$REFUSES" ] || { echo "$CARD: no notice" >&2; exit 1; }
+                case $CARD in closed|'no map') why=files ;; *) why= ;; esac
+                [ "$(cat "$REFUSES")" = "$why" ] || { echo "$CARD: the wrong advice" >&2; exit 1; }
                 rm "$NOTICE"
                 "$tmp/badcard" refused
-                [ ! -e "$NOTICE" ] ;;
+                [ ! -e "$NOTICE" ] && [ ! -s "$REFUSES" ] ;;    # now it is the card
         esac
     done
 done
 rm "$REFUSES"
 "$tmp/badcard" refused
 [ "$(cat "$NOTICE")" = "warning 10000 saves-may-be-lost" ]
-echo "ok - a card that drops what is written and a closed BIRD-DATA are said once, and an error is no such card"
+echo "ok - a card that drops what is written and a closed BIRD-DATA are said once, a good card with damaged files is told apart, and an error is no such card"

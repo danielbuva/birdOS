@@ -51,11 +51,13 @@ static void step(const char *name, int fd, void (*what)(void))
     if (!child) what(), _exit(0);
     struct pollfd wait = { .fd = fd, .events = POLLPRI };
     waitpid(child, &status, 0);
+    struct stat mark;
     int woken = poll(&wait, 1, 300);
     if (woken && !fork()) refused(); /* as bird-init does */
     if (woken) wait4(-1, &status, 0, NULL);
-    printf("%s: %d refused, %s, mark %d, notice %d\n", name, count(fd) - before, woken ? "woken" : "asleep",
-           !access("/run/bird/card-refuses", F_OK), !access("/run/bird/menu-notice", F_OK));
+    printf("%s: %d refused, %s, mark %d, notice %d%s\n", name, count(fd) - before, woken ? "woken" : "asleep",
+           !access("/run/bird/card-refuses", F_OK), !access("/run/bird/menu-notice", F_OK),
+           !stat("/run/bird/card-refuses", &mark) && mark.st_size ? ", a good card" : "");
 }
 static void log_start(void) { execl("/bird-crashlog", "bird-crashlog", (char *)NULL); _exit(9); }
 static void save(void)
@@ -109,7 +111,7 @@ def boot(qemu, image, dtb, work, name, worn):
     finally:
         guest.kill()
         guest.wait()
-    steps = re.findall(r"^(?:log|save|again): (\d+) refused, (\w+), mark (\d), notice (\d)$", text, re.M)
+    steps = re.findall(r"^(?:log|save|again): (\d+) refused, (\w+), mark (\d), notice (\d)(?:, a good card)?$", text, re.M)
     if len(steps) != 3:
         sys.exit(f"FAIL {name}: no answer\n{text[-3000:]}")
     return steps, text
@@ -136,7 +138,7 @@ def main():
             got = [(int(refused) > 0, mark == "1") for refused, _, mark, _ in steps]
             woken = [(int(refused) > 0) == (woken == "woken") for refused, woken, _, _ in steps]
             print(f"{name}: " + "; ".join(f"{r} refused, {w}, mark {m}" for r, w, m, _ in steps))
-            if got != wanted or not all(woken) or any(mark != notice for _, _, mark, notice in steps):
+            if "a good card" in text or got != wanted or not all(woken) or any(mark != notice for _, _, mark, notice in steps):
                 sys.exit(f"FAIL {name}\n{text[-3000:]}")
     print("PASS")
 

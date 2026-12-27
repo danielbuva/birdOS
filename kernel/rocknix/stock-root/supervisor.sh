@@ -488,10 +488,13 @@ battery_may_start() {
 # answer, such as from a kit that can't draw, the game starts.
 CARD_ASKED=
 card_may_start() {
+	local what= say='The card failed to save something. Copy your saves to a computer, then use a new card.'
 	case "$1" in [1-5]|--portmaster) ;; *) return 0 ;; esac
 	[ -z "$CARD_ASKED" ] || return 0
-	"$GAME_NOTICE_PROGRAM" confirm "SAVES MAY BE LOST" \
-		'The card failed to save something. Copy your saves to a computer, then use a new card.' \
+	{ read -r what <"${CARD_REFUSES:-/run/bird/card-refuses}"; } 2>/dev/null || :
+	# The card is good, only what is on it is damaged, as after pulled power.
+	[ "$what" != files ] || say='Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.'
+	"$GAME_NOTICE_PROGRAM" confirm "SAVES MAY BE LOST" "$say" \
 		'PLAY ANYWAY' 'BACK' >/dev/null || [ "$?" -ne 1 ] || return 1
 	CARD_ASKED=1
 }

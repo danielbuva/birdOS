@@ -11,7 +11,8 @@ Needs mkfs.exfat and fsck.exfat. About a minute a kernel, and 60 MB for a card o
 1. What opening the card reads, and that lists and files are read without the map.
 2. Each thing that needs the map first, and four programs at once: nothing takes a cluster that is
    in use, the free space is right and the card is clean.
-3. A damaged map: the card opens, its files are read, nothing is written, and bird-crashlog says so.
+3. A damaged map: the card opens, its files are read, nothing is written, and bird-crashlog says so and
+   blames the files, not the card.
 """
 import os
 from pathlib import Path
@@ -140,12 +141,13 @@ static void first(const char *how)
 static void damaged(void)
 {
     int mounted = card(), read = right(file(5)), made = put("new", 1, 0), again = put("new", 1, 0), known;
+    struct stat mark;
     mkdir("/run/bird", 0755);
     long free = unused();
     if (!fork()) execl("/bird-crashlog", "bird-crashlog", (char *)NULL), _exit(9);
     wait(&known);
-    printf("DAMAGED mount %d, a file %d, a save %d, again %d, free %s, said %d\n", mounted, read, made, again, free < 0 ? "unknown" : "known",
-           !access("/run/bird/card-refuses", F_OK));
+    printf("DAMAGED mount %d, a file %d, a save %d, again %d, free %s, said %s\n", mounted, read, made, again, free < 0 ? "unknown" : "known",
+           stat("/run/bird/card-refuses", &mark) ? "nothing" : mark.st_size ? "files" : "card");
     umount(DATA);
 }
 int main(void)
@@ -266,9 +268,9 @@ def main():
                 copy()
                 clean(boot(qemu, kernel, dtb, work, card, how))
             print(f"  first of all: {', '.join(FIRST)}: clean")
-            for name, wanted in (("its own clusters are not marked", "mount 0, a file 26, a save -5, again -30, free unknown, said 1"),
-                                 ("the root folder is not marked", "mount 0, a file 26, a save 0, again 0, free known, said 0"),
-                                 ("it lies nowhere", "mount 0, a file 26, a save -5, again -30, free unknown, said 1")):
+            for name, wanted in (("its own clusters are not marked", "mount 0, a file 26, a save -5, again -30, free unknown, said files"),
+                                 ("the root folder is not marked", "mount 0, a file 26, a save 0, again 0, free known, said nothing"),
+                                 ("it lies nowhere", "mount 0, a file 26, a save -5, again -30, free unknown, said files")):
                 copy()
                 bad = Map(card)
                 if "own" in name:

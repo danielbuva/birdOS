@@ -1171,4 +1171,5 @@ COULD NOT SAVE	无法保存
 Hello there!	欢迎！
 SAVES MAY BE LOST	存档可能丢失
 The card failed to save something. Copy your saves to a computer, then use a new card.	有数据未能保存到存储卡。请把存档复制到电脑，然后换一张新卡。
+Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	存储卡上的文件已损坏，无法保存。请把存档复制到电脑，并在电脑上修复存储卡。如果再次出现，请换一张新卡。
 PLAY ANYWAY	仍然开始

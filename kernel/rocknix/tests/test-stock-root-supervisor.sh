@@ -415,6 +415,15 @@ run_content "$REQUEST" >/dev/null
 run_content "$REQUEST" >/dev/null
 [ "$(cat "$CALLS")" = "ask SAVES MAY BE LOST
 ask SAVES MAY BE LOST" ]
+# A good card with damaged files needs a repair, not a new card.
+printf '#!/bin/sh\nprintf "%%s\\n" "$3" >>%s\nexit 1\n' "$CALLS" >"$TMP/ask"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+echo files >"$CARD_REFUSES"
+run_content "$REQUEST" >/dev/null
+[ "$(sed 's/.*, then/then/; s/.*computer and/and/' "$CALLS")" = "then use a new card.
+and repair the card there. If this happens again, use a new card." ]
+ask_with 1
 printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :

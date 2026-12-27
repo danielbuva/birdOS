@@ -55,6 +55,8 @@
 #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
+/* Writes the card refused in this start (card-write-errors.patch). */
+#define WRITE_ERRORS "/sys/block/mmcblk0/write_errors"
 #define DATA "/storage/bird-data"
 #define LOG DATA "/Bird/log"
 #define LAST_RESTART LOG "/last-restart.txt"
@@ -213,21 +215,30 @@ static int write_note(const char *path, const char *boot, const char *release)
         return -1;
     if (not_kept(path, note)) {
         fprintf(stderr, "bird-crashlog: the card gives back something else\n");
-        card_refuses();
+        card_refuses(BAD_CARD);
     }
     return 0;
 }
 
 /* Once this program is done, whatever it found. Linux reads the map of BIRD-DATA's free space no
- * later than here (docs/SD_CARD.md, "The map of free space"), behind everything else. */
+ * later than here (docs/SD_CARD.md, "The map of free space"), behind everything else. A card that
+ * refused no write is taken for a good one with damaged files. */
 static void data_closed(void)
 {
     struct statvfs fs;
     char path[256];
     at(path, sizeof path, DATA);
     if (statvfs(path, &fs) ? errno == EIO : fs.f_flag & ST_RDONLY) {
+        char refused = '0';
         fprintf(stderr, "bird-crashlog: nothing can be written to BIRD-DATA\n");
-        card_refuses();
+        at(path, sizeof path, WRITE_ERRORS);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            if (read(fd, &refused, 1) != 1)
+                refused = '0';
+            close(fd);
+        }
+        card_refuses(refused == '0' ? BAD_FILES : BAD_CARD);
     }
 }
 
@@ -928,7 +939,7 @@ int main(int argc, char **argv)
         return report_main();
     }
     if (argc == 2 && !strcmp(argv[1], "refused"))
-        return card_refuses() ? 1 : 0;
+        return card_refuses(BAD_CARD) ? 1 : 0;
     if (argc > 2 || (argc == 2 && strlen(argv[1]) >= sizeof root)) {
         fprintf(stderr, "usage: bird-crashlog [ROOT]\n");
         return 2;
