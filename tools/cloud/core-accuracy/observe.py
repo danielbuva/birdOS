@@ -195,7 +195,7 @@ def md_status(image, ram):
 
 
 def observe(core_path, spec, assets, output, checkpoint=None, restore=None,
-            audio_checkpoint=None, capture_restore=False):
+            audio_checkpoint=None, capture_restore=False, video_checkpoint=None):
     fmt = 0
     picture = None
     errors = []
@@ -391,6 +391,10 @@ def observe(core_path, spec, assets, output, checkpoint=None, restore=None,
                 captured_audio.clear()
             if checkpoint is not None:
                 checkpoint(frame + 1, snapshot(), memory(), picture)
+            # This independent observer does not request state or RAM. The
+            # original state checkpoint still runs (with its guard) if set.
+            if video_checkpoint is not None:
+                video_checkpoint(frame + 1, picture)
             if pad_test:
                 ram = memory()
                 sample = None
