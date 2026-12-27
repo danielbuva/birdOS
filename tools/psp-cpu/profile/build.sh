@@ -9,6 +9,12 @@ for name in count scan copies window footprint; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
+if [[ -n ${2:-} ]]; then
+    # The independent state reader uses the release's own XXH3 implementation.
+    test -f "$2/ext/xxhash.h"
+    cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" -I"$2" $(pkg-config --cflags glib-2.0) \
+        "$here/state.c" -o state.so
+fi
 "${CXX:-aarch64-linux-gnu-g++}" -mcpu=cortex-a53 -O2 -fno-builtin-memcpy -fno-builtin-memmove \
     "$here/smoke.cpp" -o smoke
 dir=$(mktemp -d "$PWD/smoke.XXXXXXXX")

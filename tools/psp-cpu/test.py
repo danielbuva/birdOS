@@ -10,8 +10,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 from pathlib import Path
+from audit import pixels, verify, verify_record
 from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
@@ -30,6 +32,54 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_external_state(self):
+        original = read_checks(sample())
+        rows = [f"{i} {k} {original[i-1][k][0]} {i:032x}" + (f" {i+1:032x}" if i == 3 else "")
+                for i in FRAMES for k in FIELDS]
+        raw = "\n".join(rows)
+        self.assertEqual(set(verify(raw, original)), set(FIELDS))
+        for bad in (raw + "\n" + rows[0], "\n".join(rows[1:]), raw.replace(f"{1:032x}", f"{2:032x}", 1),
+                    raw.replace(f"{3:032x} {4:032x}", f"{3:032x} {3:032x}", 1),
+                    raw.replace("3 ram", "3 picture", 1), raw.replace("scratch 16384", "scratch 16383", 1)):
+            with self.assertRaises(ValueError):
+                verify(bad, original)
+
+    def test_headless_bitmap(self):
+        data = bytearray(54 + 512 * 272 * 4)
+        data[:2] = b"BM"
+        struct.pack_into("<IIiiHHI", data, 10, 54, 40, 512, 272, 1, 32, 0)
+        data[54:58] = b"abcd"
+        data[-132:-128] = b"efgh"
+        data[-128:] = b"x" * 128
+        visible = pixels(data)
+        self.assertEqual(len(visible), 480 * 272 * 4)
+        self.assertNotIn(b"x", visible)
+        self.assertEqual(visible[479*4:480*4], b"gfeh")
+        self.assertEqual(visible[-480*4:-479*4], b"cbad")
+        for bad in (data[:-1], b"ZZ" + data[2:], data + b"x"):
+            with self.assertRaises(ValueError):
+                pixels(bad)
+
+    def test_audit_binding(self):
+        samples = read_checks(sample())
+        results = {"skin": {"ref": (dict(check=samples, inputs=dict(graphics="gles")), [])}}
+        fields = [f"{i} {k} {samples[i-1][k][0]} {i:032x}" + (f" {i+1:032x}" if i == 3 else "")
+                  for i in FRAMES for k in FIELDS]
+        raw = "\n".join(fields)
+        record = dict(binary="test", graphics="gles", reference=capture_digest(results),
+                      faults={"skin": verify(raw, samples)})
+        with tempfile.TemporaryDirectory() as tmp, patch("audit.collect", return_value=results):
+            folder = Path(tmp)
+            path = folder / "audit.json"
+            (folder / "skin.txt").write_text(raw)
+            path.write_text(json.dumps(record))
+            self.assertEqual(len(verify_record(folder, "test", Path("ref"), ["skin"])), 64)
+            for changes in (dict(binary="another"), dict(graphics="software"), dict(reference="changed"),
+                            dict(faults={}), dict(faults={"skin": {}})):
+                path.write_text(json.dumps({**record, **changes}))
+                with self.assertRaises(ValueError):
+                    verify_record(folder, "test", Path("ref"), ["skin"])
+
     def test_code_regions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "trace.csv"

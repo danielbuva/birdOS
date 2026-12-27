@@ -5,9 +5,10 @@ lose a tail call. Use [window.py](window.py) to check a pair of builds
 without `--probe`, `--work` or `--callouts`. First make the ordinary
 correctness runs with the same optimization switches as in
 [EXPERIMENTS.md](EXPERIMENTS.md). They provide the expected input,
-settings, pixels, audio and state. The raw executables must be separate
-builds of the same pair. They cannot supply their own memory or sound
-captures. The extra [GLES screenshot checks](screens.py) work on both.
+settings, pixels, audio and state. Build the same pair without markers.
+[audit.py](audit.py) checks **those very executables** in a separate
+pass. No capture code, QEMU register reads or screenshots from this
+audit enter the timing and counting passes.
 
 ## Display call
 
@@ -45,6 +46,36 @@ The corresponding host CPU means and maxima were 17.29 / 77.94 ms
 and 565.94 / 643.34 ms. Use software rendering for correctness. Use
 GLES for whole-picture comparisons in this setup.
 
+## Checking the timing builds
+
+[state.c](profile/state.c) observes the initial display enable and 16
+swaps at function entry. It checks X0 against the relocated `mipsr4k`
+symbol. It also finds the pointers to PSP memory and the stereo mix by
+symbol. When `__AudioUpdate` stores zero to `audioMixing`, the plugin
+reads the 64 stereo pairs that were just mixed. This works with the
+headless sound output disabled. The guest still mixes all voices.
+
+The plugin reads the CPU state, 32 or 64 MiB of RAM, VRAM and scratchpad
+at each swap. The software renderer's 480×272 pixels come directly from
+the alternating framebuffers. On GLES the external check uses the
+release's own `--screenshot-at` and `--screenshot-render-target`. These
+loads wait for vertical blank before each swap. The check requests a
+render-target capture at 16.68 ms intervals in **emulated** time. It
+discards startup images and requires the last 16 in order, with the
+same RGBA bytes including alpha. It reads the headless writer's
+bottom-up 512-pixel BGRA bitmap rows, keeping the visible 480. The
+same run independently checks VRAM. It never uses VRAM as the GLES image.
+
+This depends on the pinned field offsets, symbols, unstripped executable,
+hardware block size and the swap pattern of these specific loads.
+An unrelated program could present at different times. Every buffer
+length and XXH3-128 digest must equal its original source-probe capture.
+For each buffer on picture 3 a second digest after flipping its middle
+byte's low bit must differ. Only private copies are changed. The raw
+screenshots are temporary. `--audits` verifies the two SHA-256 binary
+identities, reference digests, coverage of all requested loads, sample
+records and fault results before starting the paired measurements.
+
 ## Reproduction
 
 From the [README](README.md) working directory, `reference-gl` and
@@ -52,6 +83,9 @@ From the [README](README.md) working directory, `reference-gl` and
 trees from the same archive. The following example isolates `--normals`.
 Use the same switches on the instrumented and uninstrumented pairs.
 Set `CXX` to the same AArch64 compiler or wrapper as in the toolchain.
+Install the host's `libxxhash.so.0` for the GLES bitmap reader. Pass
+the prepared PPSSPP directory as the second argument of the plugin
+build so it also compiles `state.so` against the release's XXH3 header.
 
 ```sh
 export CXX=aarch64-linux-gnu-g++
@@ -60,6 +94,7 @@ for src in raw-off raw-on; do
 done
 "$lab/enable.sh" raw-off --egl --layout
 "$lab/enable.sh" raw-on --egl --layout --normals
+"$lab/profile/build.sh" /path/to/qemu/include/qemu raw-off
 for src in raw-off raw-on; do
     "$lab/configure.sh" "$src" "$src-build" -DCMAKE_TOOLCHAIN_FILE="$lab/cross.cmake"
     python3 -B "$lab/../system/opt-check.py" "$src-build" 2
@@ -67,10 +102,14 @@ for src in raw-off raw-on; do
     ninja -C "$src-build" PPSSPPHeadless PPSSPPUnitTest
     aarch64-linux-gnu-readelf -hSWd "$src-build/PPSSPPHeadless" | grep -E 'Type:|Machine:| \.start |\(RELR\)'
     python3 -B "$lab/screens.py" "$src" "$src-build" "$src-screens" --control screens-control
+    control=reference-gl
+    if [ "$src" = raw-on ]; then control=experiment-gl; fi
+    python3 -B "$lab/audit.py" --binary "$src-build/PPSSPPHeadless" --plugin state.so \
+        --loads loads --control "$control" --out "$src-audit"
 done
 python3 -B "$lab/window.py" measure --loads loads --plugin window.so \
     --binaries raw-off-build/PPSSPPHeadless raw-on-build/PPSSPPHeadless \
-    --checks reference-gl experiment-gl --out windows
+    --checks reference-gl experiment-gl --audits raw-off-audit raw-on-audit --out windows
 python3 -B "$lab/window.py" report windows
 ```
 

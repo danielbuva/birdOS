@@ -100,6 +100,14 @@ python3 -B "$lab/compare.py" --loads loads --faults --graphics software --contro
     --out bytes-sw --binaries off-build/PPSSPPHeadless on-build/PPSSPPHeadless
 ```
 
+For the builds **without** source probes, [an independent QEMU
+reader](WINDOWS.md#checking-the-timing-builds) checks the same ten
+buffers. It uses the headless screenshot command on GLES. Include
+`--audits` in the paired run to tie the checks to the exact timing
+executables. The headless audio backend is off. Tests cover the stereo
+mix up to that point. Playback, resampling and deadlines still require
+the device.
+
 ## Reference results
 
 The provider-patched control and the detailed `--probe --egl --work`

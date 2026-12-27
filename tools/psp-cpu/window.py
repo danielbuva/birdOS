@@ -6,23 +6,10 @@ from copy import copy
 import csv
 import json
 from pathlib import Path
-import re
 from statistics import mean
-import subprocess
+from audit import locations, verify_record
 from report import INTERVALS, collect, timing
 from run import CONFIG, FRAMES, LOADS, invoke, require, sha
-
-
-def locations(binary, prefix):
-    listing = subprocess.check_output([prefix + "nm", binary], text=True)
-    require("birdSamples" not in listing, f"rebuild {binary} without --probe")
-
-    def symbol(name):
-        result = re.findall(r"^([a-f0-9]+) T " + name + "$", listing, re.M)
-        require(len(result) == 1, f"expected one {name} in unstripped {binary}")
-        return result[0]
-
-    return f"entry={symbol('_start')},swap={symbol('_Z21sceDisplaySetFramebufP9MIPSStatejiii')}"
 
 
 def read_window(path, mode):
@@ -44,12 +31,17 @@ def measure(args):
     require(args.repeat >= 2 and args.repeat % 2 == 0, "use an even number of timing runs")
     require(len(set(args.only)) == len(args.only), "duplicate load")
     # Require matching captures from the corresponding measurement builds.
-    # A binary without probes cannot produce RAM, mixer or CPU captures itself.
+    # The optional external captures bind these results to the raw executables.
     checks = collect(args.checks, args.only)
     builds = dict(zip(("off", "on"), args.binaries))
     options = {k: locations(v, args.prefix) for k, v in builds.items()}
     manifest = dict(binaries={k: sha(v) for k, v in builds.items()}, plugin=sha(args.plugin),
                     repeat=args.repeat, loads={})
+    if args.audits:
+        manifest["audits"] = {
+            k: verify_record(audit, manifest["binaries"][k], control, args.only)
+            for k, audit, control in zip(builds, args.audits, args.checks)
+        }
     args.out.mkdir(parents=True)
     for name, controls in checks.items():
         inputs = next(iter(controls.values()))[0]["inputs"]
@@ -100,6 +92,8 @@ def main():
     for arg in ("binaries", "checks"):
         run.add_argument("--" + arg, type=lambda s: Path(s).resolve(), nargs=2, required=True,
                          metavar=("OFF", "ON"))
+    run.add_argument("--audits", type=lambda s: Path(s).resolve(), nargs=2, metavar=("OFF", "ON"),
+                     help="also require external audit.py captures of both timing executables")
     sub.add_parser("report").add_argument("out", type=Path)
     args = parser.parse_args()
     if args.action == "measure":
