@@ -582,7 +582,7 @@ type Job struct {
 	SHA256     string  `json:"sha256"`
 	Backup     string  `json:"backup"`
 	Answers    Answers `json:"answers"`
-	Unsaved    bool    `json:"unsaved"` // reject requests from old windows that skipped the backup
+	Unsaved    bool    `json:"unsaved"` // start fresh without a backup: the person said that nothing is needed
 }
 
 // Preview says what would happen. It changes nothing.
@@ -656,7 +656,7 @@ func (j Job) previewOn(card Card, s *studied) (*Preview, error) {
 		}
 		from = b
 	}
-	p.Used = c.Size
+	p.Used = total(c.Used)
 	var err error
 	if p.Plan, err = j.plan(c, from, base); err != nil || j.Image == "" {
 		return p, err
@@ -689,7 +689,7 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 
 func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 	if j.Unsaved {
-		return nil, errors.New("a backup is required, even when starting fresh")
+		return j.runUnsaved(card, say)
 	}
 	if j.Backup == "" || sameFile(j.Card, j.Backup) || sameFile(j.Card, j.Image) || sameFile(j.Backup, j.Image) {
 		return nil, errors.New("choose separate files for the card, image and backup")
@@ -755,6 +755,43 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 		err = writeBird(card, base, v, b.ID, say)
 	}
 	return plan, err
+}
+
+// runUnsaved puts a system alone on a card and saves nothing first. A run that is
+// cut off can only be started again, and needs nothing from the card for that.
+func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
+	if !j.Answers.Fresh {
+		return nil, errors.New("only a card that starts fresh can go without a backup")
+	}
+	if sameFile(j.Card, j.Image) {
+		return nil, errors.New("choose separate files for the card and the image")
+	}
+	if err := apart(j.Card, j.Backup, j.Image); err != nil {
+		return nil, err
+	}
+	if _, half := whose(card, card.Size()); half {
+		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
+	}
+	base, err := j.openBase(card.Size())
+	if err != nil {
+		return nil, err
+	}
+	defer base.Close()
+	plan, err := j.plan(&Contents{}, card, base)
+	if err != nil {
+		return nil, err
+	}
+	if j.foreign() {
+		return plan, writeImage(card, base, card, unsaved, say)
+	}
+	if err := fits(base, plan, card.Size()); err != nil {
+		return nil, err
+	}
+	v, err := newData(base, plan, Note{From: plan.System, When: time.Now().UTC().Truncate(time.Second), Image: base.sum}, card.Size())
+	if err != nil {
+		return nil, err
+	}
+	return plan, writeBird(card, base, v, unsaved, say)
 }
 
 func fits(base *baseImage, plan *Plan, size int64) error {
@@ -858,10 +895,6 @@ func goBackOn(card Card, backup, keep string, lose loss, say func(string) Progre
 	}
 	if err := b.verify(nil, say("verify")); err != nil {
 		return err
-	}
-	if !half && keep == "" {
-		keep = freshName(filepath.Dir(backup), "")
-		fmt.Fprintln(os.Stderr, "Saving the current card in", keep)
 	}
 	if keep != "" && !half {
 		if err := saveNow(card, keep, say); err != nil {

@@ -61,7 +61,9 @@ jobs:
           PATH="$(brew --prefix llvm)/bin:$PATH" python3 converter/package.py "$PWD/apps"
           ditto -x -k apps/birdOS-Installer-mac.zip app
           codesign --verify --strict --verbose=2 "app/birdOS Installer.app"
-          sh converter/check-mac.sh "$PWD/app/birdOS Installer.app/Contents/MacOS/bird-converter" "$PWD/cards"
+          mkdir other
+          PAPERPLANE=$("app/birdOS Installer.app/Contents/MacOS/bird-converter" get -to paperplane "$PWD/other")
+          sh converter/check-mac.sh "$PWD/app/birdOS Installer.app/Contents/MacOS/bird-converter" "$PWD/cards" "$PAPERPLANE"
           mv "app/birdOS Installer.app" "app/birdOS Installer 21BN-3.app"
           codesign --verify --strict --verbose=2 "app/birdOS Installer 21BN-3.app"
           sh converter/check-name.sh "app/birdOS Installer 21BN-3.app/Contents/MacOS/bird-converter" 21BN-3

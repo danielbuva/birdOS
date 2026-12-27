@@ -40,6 +40,7 @@ type server struct {
 	stop      bool
 	job       string    // "convert" or "back": kept with its result until the page moves on
 	saves     bool      // the job makes a backup
+	unsaved   bool      // the person let it go without one
 	touched   bool      // the card is marked, now or by an earlier run
 	told      bool      // the page has seen the result
 	away      bool      // the person is choosing on the website
@@ -77,7 +78,7 @@ func (s *server) start(job, stage string, work func() (any, error)) error {
 		return errors.New("still busy")
 	}
 	s.busy, s.stop, s.failed, s.result, s.stage, s.done, s.all = true, false, "", nil, stage, 0, 0
-	s.job, s.saves, s.told, s.touched = job, true, false, s.seen != nil && s.seen.half
+	s.job, s.saves, s.unsaved, s.told, s.touched = job, true, false, false, s.seen != nil && s.seen.half
 	go func() {
 		result, err := work()
 		s.mu.Lock()
@@ -640,7 +641,7 @@ func (s *server) handler() http.Handler {
 			}
 			s.mu.Lock()
 			o := s.offer
-			s.saves = !seen.half
+			s.saves, s.unsaved = !seen.half && !j.Unsaved, j.Unsaved
 			s.mu.Unlock()
 			if j.Image == "" { // until this is done the card stays open: the page can try again
 				if o == nil {
@@ -656,6 +657,10 @@ func (s *server) handler() http.Handler {
 			}
 			defer s.release()
 			j.Card = name
+			if j.Unsaved {
+				_, err := j.runOn(card, s.say)
+				return map[string]any{"copy": copyOfCard(card, name)}, err
+			}
 			remember(filepath.Dir(j.Backup))
 			plan, err := j.runOn(card, s.say)
 			if b, e := openBackup(j.Backup); e == nil {
@@ -687,10 +692,10 @@ func (s *server) handler() http.Handler {
 			}
 			defer s.release()
 			s.mu.Lock()
-			s.saves = !seen.half
+			s.saves = j.Keep && !seen.half
 			s.mu.Unlock()
 			keep, lose := "", loseBird
-			if !seen.half {
+			if j.Keep && !seen.half {
 				keep, lose = freshName(filepath.Dir(j.Backup), detect(seen.c)), loseNothing
 			}
 			if err := apart(name, j.Backup); err != nil {
@@ -715,7 +720,7 @@ func (s *server) handler() http.Handler {
 		defer s.mu.Unlock()
 		s.told = !s.busy
 		return map[string]any{"stage": s.stage, "done": s.done, "all": s.all, "busy": s.busy, "failed": s.failed, "result": s.result,
-			"job": s.job, "saves": s.saves, "touched": s.touched, "open": s.card != nil}, nil
+			"job": s.job, "saves": s.saves, "unsaved": s.unsaved, "touched": s.touched, "open": s.card != nil}, nil
 	})
 	api("stop", func(*json.Decoder) (any, error) {
 		s.mu.Lock()

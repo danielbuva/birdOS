@@ -109,7 +109,7 @@ func TestReleaseWrite(t *testing.T) {
 			img, packed := standIn(t, r, raw)
 			dir := t.TempDir()
 			job := Job{Card: filepath.Join(dir, "copy.img"), Backup: filepath.Join(dir, "before.birdbackup"), Image: img, Target: r.Target}
-			old := bytes.Repeat([]byte{0xaa}, 4*mib)
+			old := bytes.Repeat([]byte{0xaa}, 24*mib)
 			must(t, os.WriteFile(job.Card, old[:len(raw)-sector], 0600))
 			if _, err := job.run(quiet); !errors.Is(err, errFull) {
 				t.Fatal("too small", err)
@@ -132,7 +132,7 @@ func TestReleaseWrite(t *testing.T) {
 			must(t, os.WriteFile(img, packed, 0600))
 			p, err := job.preview()
 			must(t, err)
-			if p.Used != int64(len(old)) || p.Next == "" || p.Target != r.Target {
+			if p.Used == 0 || p.Next == "" || p.Target != r.Target {
 				t.Fatal(p)
 			}
 			card, err := openCardImage(job.Card, true)
@@ -172,14 +172,10 @@ func TestReleaseWrite(t *testing.T) {
 			if plan.Report == "" || len(plan.Kept) == 0 {
 				t.Fatal("no report")
 			}
-			want := bytes.Clone(old)
-			copy(want, raw)
-			clear(want[len(want)-33*sector:])
-			if r.Target == "paperplane" {
-				// Partition 4 begins after the image.
-				clear(want[7168*sector : (7168+24)*sector])
-				clear(want[7168*sector+64*1024 : 7168*sector+68*1024])
-			}
+			// The rest is as it was, apart from where something old could be found.
+			want := append(bytes.Clone(raw), old[len(raw):]...)
+			clear(want[len(raw) : 11*mib+max(0, end(raw)-len(raw))])
+			clear(want[len(want)-mib:])
 			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
 				t.Fatal("image, stale headers or unallocated space changed")
 			}
@@ -200,6 +196,48 @@ func TestReleaseWrite(t *testing.T) {
 				t.Fatal("restore differs")
 			}
 		})
+	}
+}
+
+func end(raw []byte) (n int) {
+	parts, _ := partitions(bytesAt(raw), 1<<40)
+	for _, p := range parts {
+		n = max(n, int(p.span.end()))
+	}
+	return
+}
+
+// The box that nothing on the card is needed: no backup, and after a cut only a new start.
+func TestReleaseUnsaved(t *testing.T) {
+	useTempRecords(t)
+	r, err := published("paperplane")
+	must(t, err)
+	raw := fakeImage(r.Target)
+	img, _ := standIn(t, r, raw)
+	dir := t.TempDir()
+	job := Job{Card: filepath.Join(dir, "card.img"), Backup: filepath.Join(dir, "none"), Image: img, Target: r.Target, Unsaved: true}
+	must(t, os.WriteFile(job.Card, bytes.Repeat([]byte{0xaa}, 24*mib), 0600))
+	card, err := openCardImage(job.Card, true)
+	must(t, err)
+	defer card.Close()
+	if _, err = job.runOn(&cutCard{Card: card, left: 0}, quiet); err == nil || errors.Is(err, errCut) {
+		t.Fatal("went without a backup and without being told", err)
+	}
+	job.Answers.Fresh = true
+	if _, err = job.runOn(&cutCard{Card: card, left: 2}, quiet); !errors.Is(err, errCut) || !cutShort(card) {
+		t.Fatal(err)
+	}
+	_, err = job.runOn(card, quiet)
+	must(t, err)
+	if got, _ := os.ReadFile(job.Card); !bytes.Equal(got[:len(raw)], raw) {
+		t.Fatal("not the image")
+	}
+	if _, err := os.Lstat(job.Backup); err == nil {
+		t.Fatal("there is a backup")
+	}
+	must(t, mark(card, newID())) // half done with a backup: that one is still needed
+	if _, err = job.runOn(card, quiet); err == nil {
+		t.Fatal("went over a card whose backup is needed")
 	}
 }
 
@@ -304,7 +342,7 @@ func TestLocalUnpacked(t *testing.T) {
 type guardGap struct{ Card }
 
 func (c guardGap) inGap(off int64, n int) bool {
-	return off+int64(n) > 8*mib && off < c.Size()-33*sector
+	return off+int64(n) > 16*mib && off < c.Size()-mib
 }
 func (c guardGap) ReadAt(p []byte, off int64) (int, error) {
 	if c.inGap(off, len(p)) {
@@ -321,9 +359,9 @@ func (c guardGap) WriteAt(p []byte, off int64) (int, error) {
 func TestSkipUnusedSpace(t *testing.T) {
 	dir := t.TempDir()
 	cardName := filepath.Join(dir, "large.img")
-	old := bytes.Repeat([]byte{0xa1}, 8*mib)
+	old := bytes.Repeat([]byte{0xa1}, 14*mib)
 	clear(old[:sector])
-	mbrEntry(old, 1, 0xc, 8192, 2048)
+	mbrEntry(old, 1, 0xc, 24576, 2048)
 	must(t, os.WriteFile(cardName, old, 0600))
 	must(t, os.Truncate(cardName, 64*1024*mib))
 	card, err := openCardImage(cardName, true)
@@ -338,7 +376,7 @@ func TestSkipUnusedSpace(t *testing.T) {
 	must(t, err)
 	defer b.Close()
 	must(t, writeImage(guardGap{card}, b, card, newID(), quiet))
-	for _, at := range []int64{4 * mib, card.Size() - sector} {
+	for _, at := range []int64{12 * mib, card.Size() - sector} {
 		got, err := readAt(card, at, sector)
 		must(t, err)
 		if !zero(got) {

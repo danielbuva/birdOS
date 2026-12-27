@@ -10,19 +10,6 @@ import (
 	"path/filepath"
 )
 
-// A complete backup covers even unallocated sectors. Keep the original
-// BIRDBAK1 format so older readers can restore these backups as well.
-func (b *Backup) complete() bool {
-	var off int64
-	for _, r := range b.rows {
-		if r.off != off {
-			return false
-		}
-		off += int64(r.length)
-	}
-	return off == b.Size && off >= sector
-}
-
 // A retry can reuse only this card's backup. Once marked, only the named
 // backup can stand in for the card.
 func snapshot(card Card, name string, say func(string) Progress) (*Backup, error) {
@@ -37,11 +24,11 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 		if err != nil {
 			return nil, err
 		}
-		need := card.Size()
+		need := total(c.Used)
 		if free := freeSpace(filepath.Dir(name)); free >= 0 && free < need+need/100+64*mib {
 			return nil, fmt.Errorf("the backup needs up to %s, and there is room for %s. Nothing was changed", human(need), human(free))
 		}
-		if err = makeBackup(card, []Span{{0, need}}, Header{System: detect(c), Size: need}, name, say("backup")); err != nil {
+		if err = makeBackup(card, c.Used, Header{System: detect(c), Size: card.Size()}, name, say("backup")); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
@@ -54,8 +41,6 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	switch {
 	case b.Size != card.Size() || half && id != b.ID:
 		err = errOtherBackup
-	case !b.complete() && !half:
-		err = errors.New("this backup does not cover the whole card. Choose a new backup file")
 	case !half && !created:
 		err = b.verify(card, say("compare"))
 	}
@@ -82,7 +67,7 @@ func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
 	}
 	// Usual alternate GPT (128 entries and its header), including the case
 	// where the previous primary is unreadable.
-	clear(size-33*sector, 33*sector)
+	clear(size-mib, mib)
 	if h, err := readAt(old, sector, sector); err == nil && string(h[:8]) == "EFI PART" {
 		// A smaller image may have left another alternate inside this card.
 		if last := le.Uint64(h[32:]); last > 0 && last < uint64(size/sector) {
@@ -95,11 +80,7 @@ func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
 	}
 	// Boot sectors and their copies (FAT32 and exFAT), ext superblocks
 	// and the Btrfs signature. Include starts omitted from short images.
-	for _, r := range []io.ReaderAt{old, base.f} {
-		parts, err := partitions(r, size)
-		if err != nil {
-			continue
-		}
+	if parts, err := partitions(old, size); err == nil {
 		for _, p := range parts {
 			clear(p.span.Off, min(p.span.Len, 24*sector))
 			if p.span.Len >= 68*1024 {
@@ -122,6 +103,24 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 	if err != nil {
 		return err
 	}
+	parts, err := partitions(base.f, card.Size())
+	if err != nil {
+		return err
+	}
+	blank, end := append(spans, Span{base.size, mib}), base.size
+	for _, p := range parts {
+		if p.span.end() > base.size {
+			blank = append(blank, Span{max(p.span.Off, base.size), 4 * mib})
+		}
+		end = max(end, p.span.end())
+	}
+	blank = append(blank, Span{end, 8 * mib}) // where a first start makes its own
+	for i := range blank {
+		s := &blank[i]
+		s.Off = max(s.Off, base.size)
+		s.Len = min(s.Len, card.Size()-s.Off)
+	}
+	spans = merge(blank)
 	if err = say("write")(0, 1); err != nil {
 		return err
 	}
