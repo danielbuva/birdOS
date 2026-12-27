@@ -66,21 +66,31 @@ def timing(runs, column, pictures=FRAMES):
 
 
 def threads(rows, pictures):
+    def peak(values, milliseconds=False):
+        i = max(pictures, key=lambda i: values[i - 1])
+        n = values[i - 1]
+        if not n:
+            return "–"
+        value = f"{n/1e6:.3f}" if milliseconds else f"{n:,}"
+        return f"{value} (#{i})"
+
     by_thread = defaultdict(list)
     for r in rows:
         if r["picture"] in pictures:
             by_thread[r["thread"]].append(r)
     for thread, group in sorted(by_thread.items()):
         label = "emu" if group[0]["emu"] else "worker"
-        for part in PARTS + EVENTS:
+        for part in (None, *PARTS, *EVENTS):
             counts = totals(group, "insns", False, part)
-            calls = totals(group, "calls", False, part)
-            if not sum(counts) and not sum(calls):
+            calls = sum(totals(group, "calls", False, part)) if part else None
+            if not sum(counts) and not calls:
                 continue
             ns = totals(group, "cpu_ns", False, part)
             mem = totals(group, "mem_ops", False, part)
-            print(f"| {label} {thread} | {part} | {sum(calls):,} | {sum(counts):,} | "
-                  f"{max(counts):,} | {sum(mem):,} | {sum(ns)/1e6:.3f} |")
+            entries = "–" if calls is None else f"{calls:,}"
+            ms = sum(ns) / 1e6
+            print(f"| {label} {thread} | {part or 'Total'} | {entries} | {sum(counts):,} | "
+                  f"{peak(counts)} | {sum(mem):,} | {ms:.3f} | {ms/len(pictures):.3f} | {peak(ns, True)} |")
 
 
 def collect(folders, loads):
@@ -214,8 +224,9 @@ def main():
                     print(f"| {part} | " + " | ".join(f"{n:,}" for n in counts) + " |")
             for label, rows in selected.items():
                 print(f"\n#### {label} by thread\n")
-                print("| Thread | Part | Scope entries | Instructions | Peak per picture | Memory ops | Profile CPU ms |")
-                print("|---|---|---:|---:|---:|---:|---:|")
+                print("| Thread | Part | Scope entries | Instructions | Peak instructions | Memory ops | "
+                      "Profile CPU ms | Mean ms | Slowest ms |")
+                print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
                 threads(rows, pictures)
                 print()
                 if not args.threads:

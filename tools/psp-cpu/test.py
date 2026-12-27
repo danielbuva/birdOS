@@ -2,6 +2,8 @@
 """Fast checks for the readers. The executable also injects faults into real captures."""
 import copy
 import configparser
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import struct
 import subprocess
@@ -13,7 +15,7 @@ from pathlib import Path
 from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
-from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, timing, totals
+from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -260,6 +262,19 @@ class Readers(unittest.TestCase):
             filtered = exclude_renderer(rows, "gles")
             self.assertEqual(totals(filtered, "insns", False), [115] * 16)
             self.assertEqual(totals(filtered, "insns"), [100] * 16)
+            output = StringIO()
+            for row in filtered:
+                if row["emu"]:
+                    row["cpu_ns"] = 100000
+                if row["part"] == "draw":
+                    row["cpu_ns"] += {1: 99000000, 4: 15000000}.get(row["picture"], 0)
+                    row["insns"] += {1: 9000, 8: 50}.get(row["picture"], 0)
+            with redirect_stdout(output):
+                threads(filtered, range(2, 17))
+            self.assertIn("| emu 1 | Total | – | 1,550 | 150 (#8) | 600 | 22.500 | 1.500 | 15.500 (#4) |",
+                          output.getvalue())
+            self.assertIn("| worker 3 | Total | – | 225 | 15 (#2) |", output.getvalue())
+            self.assertNotIn("worker 2", output.getvalue())
             with self.assertRaises(ValueError):
                 exclude_renderer(filtered, "gles")
             for broken in (raw.replace("block", "other"), raw + raw.splitlines()[-1] + "\n",

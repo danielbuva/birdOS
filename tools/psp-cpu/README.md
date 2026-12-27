@@ -357,6 +357,11 @@ Compare only within one renderer. Run
 of both builds. The report checks the ELF, settings, capture logs and
 timing records before comparing. It rejects a directory that mixes
 different binaries, configurations, renderers or repetition counts.
+Each thread has a total and one row per active area. The CPU columns
+show the sum, mean per picture in the interval, and maximum with its
+picture number in the **instrumented** run. The instruction peak can
+occur on a different picture. Use the separate runs without counters
+for whole-picture timing. No softpipe thread enters either CPU total.
 For a compact comparison of several candidates, run
 `python3 -B "$lab/report.py" reference-gl first-gl second-gl --changes`.
 It gives the reference instruction counts and signed differences for
