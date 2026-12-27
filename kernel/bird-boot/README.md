@@ -60,6 +60,8 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   would unpack what isn't there yet.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
+  A [split kernel](../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) (in no build) can leave the archive file's end to Linux: the last eight bytes of KERNEL's header say how much, and
+  bird-boot obeys only with the boot ROM's own card session.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
   stale cache lines. The card's driver waits for the same point, because it resets the controller.
 - **Nobody in Linux uses the card's clock yet**, and Linux switches unused clocks off late in its driver starts. One step before
