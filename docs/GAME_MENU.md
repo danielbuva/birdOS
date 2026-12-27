@@ -59,7 +59,7 @@ Menu + Y showed RetroArch's speed before. With this menu that has a row of its o
 ## Power mode
 
 POWER MODE, in every game: Balanced, Performance, or Saver where Saver does something (the light cores of RetroArch).
-Left, right or A changes it, at once and for this game from now on. What the modes do: [gaming stack](GAMING_STACK.md#modes).
+Left, right or A changes it, for this game from now on: the processor at once, the graphics as the game goes on. What the modes do: [gaming stack](GAMING_STACK.md#modes).
 The row is the menu program's own, so no emulator was changed for it; the program that starts a game says in
 `BIRD_PERF_CHOICE` which mode was chosen for it. Host tests only, on no handheld yet.
 

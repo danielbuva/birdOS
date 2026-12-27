@@ -27,6 +27,8 @@
  * record is /run/bird/perf.state, and whoever finds it restores and then
  * removes it: the owner after a game, or recover() after a dead owner. */
 
+#include <sys/file.h>
+
 #ifndef BIRD_PERF_ROOT
 #define BIRD_PERF_ROOT ""
 #endif
@@ -35,6 +37,13 @@
 #define PERF_MODE BIRD_PERF_ROOT "/storage/bird-data/Bird/state/power-mode"
 #define PERF_RECORD BIRD_RUN "/perf.state"
 #define PERF_SETTLE_MS 3000
+/* The owner and the in-game menu are two programs and both write. One at a time. */
+#define PERF_LOCK BIRD_RUN "/perf.lock"
+/* While it is there a game is closing behind the menu (bird-behind.h, CLOSING). */
+#define PERF_CLOSING BIRD_RUN "/content-runner-closing.state"
+#ifndef PERF_SETTLE_HOOK
+#define PERF_SETTLE_HOOK() /* a test's: between the settle's reading and writing */
+#endif
 /* Vagrant Story held about 60 fps at 1008 MHz on B and drew less than at
  * 1416 (IDLE_POWER.md, first unplugged run). No cap goes below it. */
 #define PERF_FLOOR_KHZ 1008000
@@ -155,10 +164,24 @@ static unsigned perf_step(const char *offered, unsigned floor_khz)
     return answer;
 }
 
+/* Held until the descriptor is closed. -1 goes on without: no worse than no lock. */
+static int perf_lock(void)
+{
+    int fd = open(PERF_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    while (fd >= 0 && flock(fd, LOCK_EX) && errno == EINTR) {}
+    return fd;
+}
+
+static void perf_unlock(int fd)
+{
+    if (fd >= 0)
+        close(fd);
+}
+
 /* Put things back as the menu expects them. scaling_max_freq reads back
  * the effective limit, heat included, so the record never stores it: the
  * menu has no user ceiling, and the hardware maximum lifts ours. */
-static void bird_perf_end(void)
+static void perf_restore(void)
 {
     char text[128], top[16], gpu[32] = "";
     int n = perf_read(PERF_RECORD, text, sizeof(text));
@@ -192,6 +215,19 @@ static void bird_perf_end(void)
     }
     unlink(PERF_RECORD);
     puts("Bird power mode restored");
+}
+
+static void bird_perf_end(void)
+{
+    /* No record: nothing to do, and no lock. */
+    if (access(PERF_RECORD, F_OK)) {
+        bird_perf.cap_khz = 0;
+        bird_perf.hold = false;
+        return;
+    }
+    int lock = perf_lock();
+    perf_restore();
+    perf_unlock(lock);
 }
 
 /* Whether Saver slows this one down. */
@@ -244,61 +280,102 @@ static void bird_perf_begin(const char *core, bool reader)
 static void bird_perf_settle(void)
 {
     char text[192];
+    if (!bird_perf.cap_khz && !bird_perf.hold)
+        return;
+    int lock = perf_lock();
     /* A mode chosen in the game since the start counts, not the one that waited. */
-    if ((bird_perf.cap_khz || bird_perf.hold) && perf_read(PERF_RECORD, text, sizeof(text)) > 0 &&
-        strstr(text, " live=1")) {
+    if (perf_read(PERF_RECORD, text, sizeof(text)) > 0 && strstr(text, " live=1")) {
         bird_perf.cap_khz = 0;
         bird_perf.hold = false;
     }
+    PERF_SETTLE_HOOK();
     snprintf(text, sizeof(text), "%u\n", bird_perf.cap_khz);
     if (bird_perf.cap_khz && !perf_write(PERF_CPU "scaling_max_freq", text))
         puts("Bird power mode CPU cap unavailable");
     if (bird_perf.hold && !perf_write(PERF_GPU, "performance\n"))
         puts("Bird power mode GPU hold unavailable");
+    perf_unlock(lock);
     bird_perf.cap_khz = 0;
     bird_perf.hold = false;
 }
 
-/* The mode of the running game, at once. For the in-game menu, which is another
- * program than the owner: the record says what to restore, and the owner does it
- * after the game. A new mode is a new word in enum perf_mode and a line here.
- * False: nothing was changed. */
-__attribute__((unused)) static bool bird_perf_now(const char *core, const char *mode)
+/* The mode of the running game, for the in-game menu, which is another program than
+ * the owner: the record says what to restore, and the owner does it after the game.
+ * It comes in two halves. The CPU ceiling changes at once. The GPU's governor waits
+ * until the game goes on (bird_perf_gpu): with the menu open the GPU sleeps, and a
+ * write to it then takes 70 ms. A new mode is a new word in enum perf_mode and a
+ * line in the menu's power_modes. */
+
+/* The record's GPU governor from before anything changed it, else the one in force. */
+static void perf_gpu_before(char *gpu, size_t size)
 {
-    char record[192], gpu[32] = "", offered[192], cpu[16] = "";
+    char record[192];
     char *g = perf_read(PERF_RECORD, record, sizeof(record)) > 0 ? strstr(record, "gpu=") : NULL;
     size_t length = g ? strspn(g + 4, "abcdefghijklmnopqrstuvwxyz_") : 0;
-    /* What it was before anything here changed it. */
-    if (length && length < sizeof(gpu))
-        snprintf(gpu, sizeof(gpu), "%.*s", (int)length, g + 4);
-    else if (perf_read(PERF_GPU, gpu, sizeof(gpu)) <= 0)
+    if (length && length < size)
+        snprintf(gpu, size, "%.*s", (int)length, g + 4);
+    else if (perf_read(PERF_GPU, gpu, size) <= 0)
         gpu[0] = 0;
+}
+
+/* lives says whether the game is still there to be changed. False: the speed is as
+ * it was, because the game is ending or a file could not be written. */
+__attribute__((unused)) static bool bird_perf_now(const char *core, const char *mode, bool (*lives)(void))
+{
+    char record[192], gpu[32], offered[192], cpu[16] = "";
+    int lock = perf_lock();
+    bool had = !access(PERF_RECORD, F_OK), ok = false;
+    perf_gpu_before(gpu, sizeof(gpu));
     snprintf(record, sizeof(record), "version=1 cpu=1 gpu=%s live=1\n", gpu);
     int fd = open(PERF_RECORD ".now", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0)
-        return false;
+        goto out;
     bool written = write(fd, record, strlen(record)) == (ssize_t)strlen(record);
     if (close(fd) || !written || rename(PERF_RECORD ".now", PERF_RECORD))
-        return false;
+        goto out;
+    /* Asked only now: an owner that saw no record had seen the game end. */
+    if (!lives() || !access(PERF_CLOSING, F_OK)) {
+        if (!had)
+            unlink(PERF_RECORD);
+        goto out;
+    }
+    const char *before = perf_override;
     perf_override = mode;
-    enum perf_mode now = perf_mode();
     unsigned cap = 0;
-    if (now == PERF_SAVER && perf_caps(core) &&
+    if (perf_mode() == PERF_SAVER && perf_caps(core) &&
         perf_read(PERF_CPU "scaling_available_frequencies", offered, sizeof(offered)) > 0)
         cap = perf_step(offered, PERF_FLOOR_KHZ);
     if (cap)
         snprintf(cpu, sizeof(cpu), "%u", cap);
     else if (perf_read(PERF_CPU "cpuinfo_max_freq", cpu, sizeof(cpu)) <= 0)
         cpu[0] = 0;
-    bool ok = true;
+    ok = true;
     if (*cpu) {
         strcat(cpu, "\n");
         ok = perf_write(PERF_CPU "scaling_max_freq", cpu);
     }
-    if (*gpu) {
-        char want[40];
-        snprintf(want, sizeof(want), "%s\n", now == PERF_PERFORMANCE ? "performance" : gpu);
-        ok &= perf_write(PERF_GPU, want);
-    }
+    if (!ok)
+        perf_override = before;
+out:
+    perf_unlock(lock);
     return ok;
+}
+
+/* The GPU's half of the mode last given to bird_perf_now, once the game goes on. */
+__attribute__((unused)) static void bird_perf_gpu(const char *mode, bool (*lives)(void))
+{
+    char gpu[32], now[32], want[40], record[192];
+    int lock = perf_lock();
+    perf_override = mode;
+    if (perf_read(PERF_RECORD, record, sizeof(record)) > 0 && strstr(record, " live=1") &&
+        lives() && access(PERF_CLOSING, F_OK)) {
+        perf_gpu_before(gpu, sizeof(gpu));
+        snprintf(want, sizeof(want), "%s", perf_mode() == PERF_PERFORMANCE ? "performance" : gpu);
+        if (*want && perf_read(PERF_GPU, now, sizeof(now)) > 0 && strcmp(now, want)) {
+            strcat(want, "\n");
+            if (!perf_write(PERF_GPU, want))
+                puts("Bird power mode GPU governor unchanged");
+        }
+    }
+    perf_unlock(lock);
 }

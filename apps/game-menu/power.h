@@ -10,6 +10,7 @@
 #pragma GCC diagnostic ignored "-Wunused-function"
 #include "bird-perf.h"
 #pragma GCC diagnostic pop
+#include <sys/syscall.h>
 
 #define POWER_CHOICES BIRD_PERF_ROOT "/storage/bird-data/Bird/state/play-choices"
 #define POWER_MOST 32767 /* more and the menu can't change the file (launcher/bird-choices.h) */
@@ -20,6 +21,75 @@ static const struct { const char *word, *label, *note; } power_modes[] = {
     [PERF_PERFORMANCE] = { "performance", "PERFORMANCE", "GRAPHICS STAY AT FULL SPEED" },
     [PERF_SAVER] = { "saver", "SAVER", "LONGER BATTERY LIFE" },
 };
+
+/* The program whose game it is: the one the host says it has paused, else the host. */
+static pid_t power_host, power_game;
+
+static bool power_lives(void)
+{
+    char path[40], text[256];
+    snprintf(path, sizeof(path), "/proc/%d/stat", (int)(power_game > 1 ? power_game : power_host));
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof(text) - 1);
+    if (fd >= 0)
+        close(fd);
+    if (n <= 0)
+        return false;
+    text[n] = 0;
+    const char *state = strrchr(text, ')');
+    return state && state[1] == ' ' && state[2] != 'Z' && state[2] != 'X';
+}
+
+/* The GPU's half waits until the game goes on. A small program of this one does it:
+ * it hears the chosen mode through a pipe, whose end it sees however the menu ends
+ * (a host ends it soon after a row is picked), and then writes, when the game has
+ * drawn again. */
+#ifndef POWER_GO_ON_MS
+#define POWER_GO_ON_MS 300 /* the GPU stays awake 50 ms after a picture */
+#endif
+static int power_pipe = -1;
+
+static void power_later(int mode)
+{
+    if (power_pipe < 0) {
+        int ends[2];
+        if (pipe2(ends, O_CLOEXEC))
+            return;
+        pid_t pid = fork();
+        if (!pid) {
+            /* Nothing of the menu's: its socket's end tells the host to go on. */
+            if (ends[0] != 3)
+                dup2(ends[0], 3);
+            syscall(SYS_close_range, 4u, ~0u, 0);
+            signal(SIGPIPE, SIG_IGN);
+            signed char word, last = -1;
+            ssize_t n;
+            while ((n = read(3, &word, 1)) == 1 || (n < 0 && errno == EINTR))
+                if (n == 1)
+                    last = word;
+            if (last >= 0 && last < (int)(sizeof(power_modes) / sizeof(*power_modes))) {
+                usleep(POWER_GO_ON_MS * 1000);
+                bird_perf_gpu(power_modes[last].word, power_lives);
+            }
+            _exit(0);
+        }
+        close(ends[0]);
+        if (pid < 0) {
+            close(ends[1]);
+            return;
+        }
+        power_pipe = ends[1];
+    }
+    signed char word = (signed char)mode;
+    if (write(power_pipe, &word, 1) != 1) {}
+}
+
+/* The game is ending: nothing is left to do. */
+static void power_forget(void)
+{
+    signed char none = -1;
+    if (power_pipe >= 0 && write(power_pipe, &none, 1) != 1) {}
+}
 
 /* The file's line for this game: its mode field, or NULL. */
 static char *power_line(char *text, const char *path)

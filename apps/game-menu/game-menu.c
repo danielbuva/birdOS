@@ -276,6 +276,7 @@ static bool listen_to_host(void)
             if (!paused)
                 atexit(go_on);
             paused = atoi(text + 7);
+            power_game = paused;
             continue;
         }
         if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
@@ -434,17 +435,24 @@ static void change_power(struct row *r, int by)
 {
     const char *core = power_core();
     int most = perf_caps(core) ? 3 : 2;
-    const char *word = power_modes[((int)power_now(game, core) + by + most) % most].word;
-    bool done = bird_perf_now(core, word);
-    snprintf(r->value, sizeof(r->value), "%s", done ? power_modes[perf_mode()].label : "");
-    snprintf(r->note, sizeof(r->note), "%s", done ? power_modes[perf_mode()].note : "COULDN'T CHANGE IT");
+    int mode = ((int)power_now(game, core) + by + most) % most;
+    const char *word = power_modes[mode].word;
+    snprintf(r->value, sizeof(r->value), "%s", power_modes[mode].label);
+    snprintf(r->note, sizeof(r->note), "%s", power_modes[mode].note);
     draw_row(selected);
     draw_note();
     kit_show();
-    if (done && !power_keep(game, word)) {
+    if (!bird_perf_now(core, word, power_lives)) {
+        r->value[0] = 0;
+        snprintf(r->note, sizeof(r->note), "COULDN'T CHANGE IT");
+    } else {
+        power_later(mode);
+        if (power_keep(game, word))
+            return;
         snprintf(r->note, sizeof(r->note), "COULDN'T SAVE IT FOR THIS GAME");
-        draw_note();
     }
+    draw_row(selected);
+    draw_note();
 }
 
 static void draw(void)
@@ -595,6 +603,7 @@ int main(void)
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
+    power_host = getppid();
     locked = !access(MENU_LOCK, F_OK);
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
@@ -724,6 +733,8 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
+    if (quit || gone_on)
+        power_forget();
     if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
     else if (!gone_on)

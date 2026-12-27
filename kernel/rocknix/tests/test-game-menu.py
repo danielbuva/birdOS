@@ -341,10 +341,9 @@ class Menu(unittest.TestCase):
         self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
         self.box(host)
         host.press(*["down"] * (len(ROWS) + 1))
-        for button, mode, top, governor in (("right", "performance", "1416000", "performance"),
-                                            ("a", "saver", "1008000", "simple_ondemand"),
-                                            ("right", "balanced", "1416000", "simple_ondemand"),
-                                            ("left", "saver", "1008000", "simple_ondemand")):
+        for button, mode, top in (("right", "performance", "1416000"), ("a", "saver", "1008000"),
+                                  ("right", "balanced", "1416000"), ("left", "saver", "1008000"),
+                                  ("left", "performance", "1416000")):
             before = host.pixels()
             host.press(button)
             want = others + f"{game}\tmgba\t{mode}\tfastest\n"
@@ -354,7 +353,7 @@ class Menu(unittest.TestCase):
                 time.sleep(0.02)
             self.assertEqual(choices.read_text(), want)
             self.assertEqual((cpu / "scaling_max_freq").read_text().split("\n")[0], top)
-            self.assertEqual(gpu.read_text().split("\n")[0], governor)
+            self.assertEqual(gpu.read_text(), "simple_ondemand\n")     # not while the menu is up
             self.assertNotEqual(host.pixels(), before)
         self.assertEqual((root / "run/perf.state").read_text(), "version=1 cpu=1 gpu=simple_ondemand live=1\n")
         host.press("b")
@@ -363,6 +362,11 @@ class Menu(unittest.TestCase):
             word = host.hear()
         self.assertEqual(word, [])
         self.assertEqual(host.end(), 0)
+        for _ in range(200):    # the game goes on: now the graphics
+            if gpu.read_text().startswith("performance"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(gpu.read_text().split("\n")[0], "performance")
 
         # A game with no line yet, and a heavy one: no Saver to offer.
         choices.unlink()
