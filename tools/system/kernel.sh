@@ -623,9 +623,8 @@ if [ "$on_demand" = 1 ]; then
         diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
 fi
 # Parts that nothing on this handheld can use: hardware the board doesn't have and doors no program opens. See
-# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu. On for build 25, whose first starts have to show that the picture stays for
-# some minutes and over standby: without the address translator's driver Linux may switch off that block's clock, and
-# the display's reads pass through the block.
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu. The address translator's driver stays, though no device is behind it:
+# the display's reads pass through that block, and without a driver Linux may switch its clock off.
 unused_parts_off=1
 if [ "$unused_parts_off" = 1 ]; then
     cp .config .config.before
