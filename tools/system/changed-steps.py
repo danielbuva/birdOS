@@ -44,10 +44,10 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh",
+    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"check-start-lists\.py",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
-    re.escape(STOCK)+r"(?:supervisor\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
+    re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
     r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))
 
 
