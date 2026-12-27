@@ -341,7 +341,7 @@ def get(card, url):
             if number < desc["follows"]:
                 console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE DOWNLOAD PAGE")
                 return
-            missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free
+            missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free - u.held_room(card.data)
             u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
             if not console.ask("DOWNLOAD IT?", *label(desc["release"]), f"{size >> 20} MB", "",
                                "SAVES AND GAMES ARE KEPT", "", "A  DOWNLOAD", "B  NOT NOW"):
@@ -546,7 +546,7 @@ def fetch_update(card):
             whole = card.data/FOLDER/f"{desc['build']}{SUFFIX}"
             if not whole.is_file():
                 missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free
-                u.require(missing <= 0, "the card is full")
+                u.require(missing <= 0 or u.give_room(card.data, missing), "the card is full")
                 whole = download(card, desc, address, size)
             room = shutil.disk_usage(card.data).free - need(card, desc, archive, 0)
             looks = {n: r for n, r in sorted(wanted.items()) if PACKAGE.fullmatch(n)}

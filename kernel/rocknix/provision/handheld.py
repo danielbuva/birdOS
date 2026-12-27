@@ -579,9 +579,12 @@ def plain(error):
     return str(error)
 
 
-def free_up(volume, need):
-    """Refuse before anything is written, and say how much is missing."""
+def free_up(volume, need, *, room=False):
+    """Refuse before anything is written, and say how much is missing. `room`: what is
+    held back for saves may go, because `need` leaves them as much."""
     missing = need - shutil.disk_usage(volume).free
+    if room and u.give_room(volume, missing):
+        missing = need - shutil.disk_usage(volume).free
     u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
 
 
@@ -1092,7 +1095,7 @@ def apply(card, path, trust):
              for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc, add)))
              for name, record in listed.items()}
     u.clear(card.incoming)
-    free_up(card.data, need(add))
+    free_up(card.data, need(add), room=True)  # SPARE stays free.
     if not others and half_gone(card, desc):
         others = [desc["release"]]
     if others:  # A version the user went back from.

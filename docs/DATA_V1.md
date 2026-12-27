@@ -58,6 +58,8 @@ at once, so nothing is written into it. For the build after 26, host-tested and 
 - **Looked at** once a start by `bird-crashlog`, behind the menu, and after each game and app. It costs one question to Linux, and nobody waits.
 - **Less than 32 MB left:** the file goes, so the next game has at least 64 MB for its saves, and the menu says "Card almost full. Make room".
 - **A save finds no room behind the menu:** the file goes at once and the save is tried again. A power off that has to keep a save does the same.
+- **An update or a repair lacks just that much:** Updates and the rescue mode give the file up instead of asking the person to make room
+  (`give_room` in offline.py, `room_for` in bird-rescue.c). Each leaves a margin of its own.
 - **256 MB free again:** the room is held again.
 - **A power cut:** the file's blocks are marked used on the card before its name leads to them, and freed after the name is gone, as for every synced file
   ([check](../tools/cloud/README.md#room-for-saves-check)). If a fault is found all the same, `card_map.py` moves the file aside and nothing deletes it.
