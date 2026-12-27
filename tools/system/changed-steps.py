@@ -17,7 +17,7 @@ commits. A mounted file that no recipe names counts as read by every step that u
 and sign steps always run, so files only they read are not listed.
 
 --one-core prints the emulator to build again if switches of that one, such as n64_corner=1, are
-all that changed for the emulators since BUILT, and nothing otherwise.
+all that changed for the emulators since BUILT, comments aside, and nothing otherwise.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
@@ -48,7 +48,7 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"check-start-lists\.py",
+    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
@@ -222,7 +222,8 @@ def switched_core(old, new):
         return None
     switches = set()
     for a, b in zip(*lines):
-        if a != b:
+        # A comment beside the switch says why it is on. It reaches no compiler.
+        if a != b and not (a.startswith("# ") and b.startswith("# ")):
             one, two = (re.fullmatch(r"(\w+)=[01]", x) for x in (a, b))
             if not one or not two or one[1] != two[1]:
                 return None

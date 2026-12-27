@@ -67,6 +67,10 @@ with tempfile.TemporaryDirectory() as temporary:
     assert code == 1 and "WRONG sum core=" in log and "bits=0000000100000000" in log, log
     assert log.count("WRONG") <= 50, "a broken core must not fill the card"
 
+    state = subprocess.run([qemu, program, "--root", root, "--regs"], capture_output=True, text=True, check=True).stdout
+    assert state.startswith("state khz=1416000 uv=1100000 mC=45000") and "r81=" not in state, state
+    assert (root / f"{POLICY}/scaling_governor").read_text().strip() == "ondemand"
+
     (root / "run/bird/content-runner-1.state").write_text("")
     code, log = run()
     assert code == 0 and "end: a game is running" in log, log

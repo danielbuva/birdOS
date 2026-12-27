@@ -63,6 +63,12 @@ frame of a single sustained match. `hold` defaults to three consecutive frames.
 | `red`, `green` | At the 98th percentile, the channel exceeds both other channels by at least 25 or 20, respectively. |
 | `click` | One sharp sound in a quiet window. Inspect possible sounds with `film.py clicks take.mov`. Game audio can sound like a button. |
 
+With the stand, the handheld and the framing unchanged, one spec can serve every film. Copy the
+rectangles. Add `"ref_film": "menu.mov"` to a `match` event to take its `ref_frame` or `ref` from that
+film (a path beside the spec), if the take has no settled view of its own. Where every take has the same
+presses in the same order, give each `click` event `"nth": 3, "of": 8` instead of its own window: the third
+click of exactly eight. Any other count is left for review. Game sounds count too, so look at the sheet.
+
 You can repeat the same kind under different names for launch, return or
 power presses. For an explicit mark by hand, use `{"name": "press", "frame": 123}`
 or `"at"` in seconds for the first frame at or after that time. Use `frame` or

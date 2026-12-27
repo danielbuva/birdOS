@@ -81,6 +81,26 @@ def run(*args):
     return subprocess.check_output([sys.executable, "-B", TOOL, *args], text=True)
 
 
+def check_shared(film, directory):
+    """A click by its place in a known script, and a reference from another file."""
+    source = reader.Film(film, 1)
+    source.__dict__["sounds"] = [(source.times[i], 9.0) for i in (30, 60, 90)]
+    press = {"name": "press", "kind": "click", "nth": 2, "of": 3}
+    rows = reader.read(source, {"events": [press]})["events"]
+    assert (rows[0]["status"], rows[0]["frame"]) == ("ok", 60), rows
+    rows = reader.read(source, {"events": [dict(press, of=4)]})["events"]
+    assert rows[0]["status"] == "review" and "(3)" in rows[0]["reason"], rows
+
+    other = directory / "reference.mkv"
+    shutil.copy(film, other)
+    spec = json.loads(SPEC.read_text())
+    event = next(e for e in spec["events"] if e["name"] == "menu_visible")
+    event = {k: v for k, v in event.items() if k not in ("after", "within")}
+    event.update(ref_film=str(other), to=0.4)
+    rows = reader.read(reader.Film(film, 1), {"events": [event]})["events"]
+    assert (rows[0]["status"], rows[0]["frame"]) == ("ok", EXPECTED["menu_visible"]), rows
+
+
 def check_take(directory, film, slow):
     source = reader.Film(film, slow)
     ids = list(EXPECTED.values())
@@ -257,6 +277,7 @@ def main():
         check_review(directory, film)
         check_stamps(directory, film)
         check_clicks(directory, film)
+        check_shared(film, directory)
     print("ok - handheld film times and contact sheet")
 
 

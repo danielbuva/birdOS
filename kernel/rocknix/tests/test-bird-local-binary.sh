@@ -126,7 +126,7 @@ legacy_launcher() {
 		-ffreestanding -ffunction-sections -fdata-sections \
 		-fno-builtin -fno-stack-protector -fno-unwind-tables \
 		-fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden \
-		-nostdlib -Wall -Wextra -Werror -Wno-unused-function \
+		-nostdlib -Wall -Wextra -Werror -Wno-unused-function -DBIRD_STRAIGHT \
 		'-DROM_ROOT="/storage/roms"' \
 		'-DLIVE_STORAGE_ROOT="/storage"' \
 		'-DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt"' \

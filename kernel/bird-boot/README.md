@@ -70,6 +70,8 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   left behind. A lost archive, a card that stops after the jump, and a restart while the card still sends all lead to U-Boot.
   The real `/init`, menu and release check start this way too, with BIRD as folder and as pack, and with both lines
   ([check-two-lines.py](../../tools/cloud/check-two-lines.py) `--late`). Without the clock's step or without the stop the check fails.
+- **With build 25's kernel and the loader file it waits for (2026-12-27):** all 97 kinds of emulated starts that apply to it end as they
+  should ([check-bird-boot.py](../../tools/cloud/check-bird-boot.py), `TWO_PARTS=1`), those with a broken late read five times or more.
 - **It can't show** what a real cache holds, how the boot ROM takes a card that is still sending, or whether Linux's clock
   driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has.
 - **On A from memory (M, 2026-12-25, 28 of 28 starts clean, medians in ms).** Linux found the archive complete each time and lost 0.1 ms on

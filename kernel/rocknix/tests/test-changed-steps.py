@@ -7,6 +7,7 @@ is missed: a file by its name, by a name put together in a loop, by an include, 
 from pathlib import Path
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -103,11 +104,15 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
         return found
     def flip(text, *names):
         for name in names:
-            assert text.count(f"\n{name}=0\n") == 1, name
-            text = text.replace(f"\n{name}=0\n", f"\n{name}=1\n")
+            text, found = re.subn(rf"^{name}=([01])$", lambda m: f"{name}={1-int(m[1])}", text, flags=re.M)
+            assert found == 1, name
         return text
     assert core_after(flip(plain, "n64_corner", "n64_translate")) == "mupen64plus_next"
     assert core_after(flip(plain, "mgba_rest")) == "mgba"
+    note = "# A rectangle's texture is no larger"
+    assert plain.count(note) == 1
+    assert core_after(flip(plain, "n64_corner").replace(note, "# Off again")) == "mupen64plus_next"
+    assert core_after(flip(plain, "n64_corner").replace(note, "true "+note)) is None
     assert core_after(flip(plain, "saturn_draw")) == "yabasanshiro"
     assert core_after(flip(plain, "n64_corner", "mgba_rest")) is None
     assert core_after(flip(plain, "n64_corner"), core) is None

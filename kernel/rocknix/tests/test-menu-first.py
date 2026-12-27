@@ -443,11 +443,12 @@ def psp_full(tools):
     leaving = program("exit")
     in_front(owner, PSP)
     assert program("closed").wait(8) == 0
+    # The menu that the person came back to says it, from the writer in the background. A
+    # power off that is quicker than the writer says it itself, so it comes second here.
+    until((RUN / "menu-notice").exists, "nobody says that the save isn't on the card")
     program("save").wait(5)
     assert leaving.wait(2) == 0
     # What stays there makes a power off refuse, and say why (select_shutdown_mode()).
-    # The menu that the person came back to says it, from the writer in the background.
-    until((RUN / "menu-notice").exists, "nobody says that the save isn't on the card")
     assert (RUN / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
     assert [(p / "failed").exists() for p in left()] == [True] and not point(), log()
     owner, _ = psp_next(PSP)

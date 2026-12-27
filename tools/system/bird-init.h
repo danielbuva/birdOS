@@ -222,7 +222,8 @@ static const struct service services[] = {
     /* A game chosen before the shell (essway) is there (bird-first.h): a start
      * straight into the last game, whose menu has ended by now and left this
      * file. On B 0.1 s to the game's picture with /init's quick hand-over
-     * (docs/APPS_READY_PATH.md). In any other start the file isn't there yet,
+     * (docs/APPS_READY_PATH.md). The same if somebody chose a game before PID 1
+     * comes to this line. In any other start the file isn't there yet,
      * no program runs for it, and the shell starts the game. */
     { .name = "bird-first-game", .kind = ONESHOT, .after = "rocknix-automount seatd", .ignore_failure = true,
       /* Shorter than essway's, whose shell waits for a stuck one to be killed. */
