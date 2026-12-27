@@ -25,6 +25,7 @@ import tempfile
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
 TABLES, TABLE = 5, 2 << 20                      # as in map_kernel.c: Linux's first page tables, one for each 2 MB
 HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
+FURTHER = 0xffff                                # as in bird-late.c
 MAGIC = bytes.fromhex('37a430ec')               # of a dictionary made by zstd itself, which this must not look like
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
@@ -50,6 +51,31 @@ def fits(start, end, blocks):
                  f'(at most {TABLES}). Put more in front, or raise BLOCKS in bird-late.c, EARLY_SEGMENT_EXTRA_PAGES and the numbers here together.')
 
 
+def functions(linked):
+    """Where the late functions begin, from bird_late on, and in a recording kernel also where its list of them stands and its size."""
+    from elftools.elf.elffile import ELFFile
+    with open(linked / 'vmlinux', 'rb') as f:
+        elf = ELFFile(f)
+        late, start = elf.get_section_index('.bird_late'), elf.get_section_by_name('.bird_late')['sh_addr']
+        symbols = list(elf.get_section_by_name('.symtab').iter_symbols())
+    found = {s['st_value'] - start: s.name for s in symbols if s['st_info']['type'] == 'STT_FUNC' and s['st_shndx'] == late}
+    return dict(sorted(found.items())), next((s for s in symbols if s.name == 'bird_late_functions'), None)
+
+
+def listed(places, room):
+    """The same as bird-late.c reads it: words of 16 bits, each the distance from the last function in instructions."""
+    words, last = [], 0
+    for at in places:
+        further, last = (at - last) // 4, at
+        while further >= FURTHER:
+            words.append(FURTHER)
+            further -= FURTHER - 1
+        words.append(further)
+    if len(words) >= room:
+        sys.exit(f'{len(words)} late functions, and the recording kernel has room for {room - 1}: raise FUNCTIONS in bird-late.c')
+    return struct.pack(f'<{len(words)}H', *words)
+
+
 def split(linked):
     """The Image with its table of the blocks, and the blocks."""
     from elftools.elf.elffile import ELFFile    # not needed to join
@@ -63,6 +89,10 @@ def split(linked):
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
     fits(start, end, len(cuts) - 1)
     assert not any(image[table:table + 16 + 16 * BLOCKS])
+    places, recorder = functions(linked)
+    if recorder:
+        words, to = listed(places, recorder['st_size'] // 2), recorder['st_value'] - at['_text']
+        image = image[:to] + words + image[to + len(words):]
     whole = image + bytes(start - len(image)) + behind      # with what Linux clears, as calls are packed by place
     changed = branch['change'](whole, 1)
     # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).
@@ -87,6 +117,18 @@ def split(linked):
     return image[:table] + words + image[table + len(words):], b''.join(frames)
 
 
+def rest(linked, front):
+    """So many bytes at the end of the archive's file START leaves to Linux: the blocks that the card's driver doesn't wait for."""
+    from elftools.elf.elffile import ELFFile
+    with open(linked / 'vmlinux', 'rb') as f:
+        at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
+              if s.name in (*NAMES, 'bird_driver_end')}
+    table = at['bird_late_table'] - at['_text']
+    packed, blocks = struct.unpack_from('<2I', front, table)
+    driver = -(-at['bird_driver_end'] // BLOCK) - at['bird_late'] // BLOCK
+    return packed - struct.unpack_from('<I', front, table + 16 + 16 * driver)[0] if driver < blocks else 0
+
+
 def named(kernel, late):
     """The late code behind its 64 bytes: a name, its size, the KERNEL it belongs to and its own sum."""
     return struct.pack('<8sQ', NAME, len(late)) + hashlib.sha256(kernel).digest() + hashlib.sha256(late).digest()[:16] + late
@@ -97,11 +139,13 @@ def join(archive, late):
     return archive + bytes(-(len(archive) + HEAD) % PAGE) + late
 
 
-def halves(tgz, image, late, out):
-    """The front for two cores. The late blocks stay in zstd: Linux unpacks them, and has no Brotli."""
+def halves(tgz, image, late, left, out):
+    """The front for two cores. The late blocks stay in zstd: Linux unpacks them, and has no Brotli.
+
+    late: their bytes. left: so many of them, at the end, START leaves to Linux (rest())."""
     subprocess.run([sys.executable, '-B', PAIR, tgz, image, out], check=True)
     kernel = bytearray(out.read_bytes())
-    struct.pack_into('<Q', kernel, 48, late)    # offline.py misses the late part by it
+    struct.pack_into('<2Q', kernel, 48, late, left)     # offline.py misses the late part by the first, START reads the second
     out.write_bytes(kernel)
 
 
@@ -119,7 +163,7 @@ def main():
     front, late = split(linked)
     (out / 'Image').write_bytes(front)
     if tgz:
-        halves(tgz, out / 'Image', len(late), out / 'KERNEL')
+        halves(tgz, out / 'Image', len(late), rest(linked, front), out / 'KERNEL')
     else:
         (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
     late = named((out / 'KERNEL').read_bytes(), late)
