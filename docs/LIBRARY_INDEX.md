@@ -246,7 +246,9 @@ mkdir -p /tmp/none && ./generate-launcher-catalog.py --allow-empty --media-root 
 If several [files were renamed](COLLECTIONS.md#renamed-files), the indexer
 looks for all of them in one pass over the games and one over the media.
 It reads a file only if its size matches a missing file it is still
-looking for. Two matches leave the old address in the list.
+looking for. Two matches leave the old address in the list. If a file
+cannot be checked, it might be another match. The indexer leaves the
+lists alone and tries again on the next scan.
 
 The menu reads the lists again when the catalog changes. The indexer
 updates every player's lists before replacing the catalog. If the menu

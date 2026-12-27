@@ -1499,7 +1499,11 @@ def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
         for offset in offsets:
             gate.wait()
             handle.seek(offset)
-            digest.update(handle.read(MARK_BLOCK))
+            block = handle.read(MARK_BLOCK)
+            if len(block) != min(MARK_BLOCK, size - offset):
+                raise OSError(errno.EIO, "short read", str(path))
+            digest.update(block)
+            del block  # Release this block before reading the next one.
     return digest.hexdigest()
 
 
@@ -1523,13 +1527,10 @@ def renamed_files(paths: Paths, missing: dict, files, gate: ContentGate) -> Iter
             for i, path in enumerate(folder):
                 if i % 256 == 0:
                     gate.wait()
-                try:
-                    size = path.stat().st_size
-                    if size not in wanted:
-                        continue
-                    digest = file_digest(path, size, gate)
-                except OSError:
+                size = path.stat().st_size
+                if size not in wanted:
                     continue
+                digest = file_digest(path, size, gate)
                 matches = wanted[size]
                 if digest not in matches:
                     continue
@@ -1635,10 +1636,19 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int | None:
             if files:
                 missing[address] = mark
     if missing:
-        for address, target in renamed_files(paths, missing, files, gate):
-            moved[address.encode("utf-8")] = target.encode("utf-8")
-            del marks[address]
-            marks.setdefault(target, missing[address])
+        try:
+            for address, target in renamed_files(paths, missing, files, gate):
+                moved[address.encode("utf-8")] = target.encode("utf-8")
+                del marks[address]
+                marks.setdefault(target, missing[address])
+        except OSError:
+            # An unreadable file could be a second match. Keep every
+            # address in place until the whole search can finish. What
+            # was noted about the other listed files is kept.
+            marks.update(missing)
+            if marks != old:
+                CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
+            return None
     for path, data in lists if moved else ():
         # Recent is a launch log, newest last. A collection called "recent" is
         # an ordinary list.

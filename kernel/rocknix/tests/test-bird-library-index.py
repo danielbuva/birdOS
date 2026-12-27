@@ -1039,6 +1039,46 @@ index["main"](["--no-normalize", str(card)])
         self.assertCountEqual(stats, candidates.keys())
         self.assertCountEqual([call.args[0] for call in digest.call_args_list], reads)
 
+    def test_unreadable_copy_cannot_make_a_rename_unique(self) -> None:
+        old = b"/storage/roms/GBA/Before.gba\n"
+        for fault in ("stat", "read", "short"):
+            with self.subTest(fault=fault):
+                card = self.card / fault
+                folder = card / "ROMS/GBA"
+                a, b = folder / "First.gba", folder / "Second.gba"
+                favorites = card / "Bird/state/favorites.txt"
+                touch(favorites)
+                favorites.write_bytes(old)
+                folder.mkdir(parents=True)
+                (folder / "Before.gba").write_bytes(b"copy")
+                age_tree(card)
+                run_index(str(card))
+                (folder / "Before.gba").rename(a)
+                b.write_bytes(b"copy")
+                os.utime(folder, (OLD + 60,) * 2)
+                stat, digest = pathlib.Path.stat, INDEX.file_digest
+
+                def measure(path, *args, **kwargs):
+                    if path == b and fault == "stat":
+                        raise OSError(errno.EIO, "stat")
+                    return stat(path, *args, **kwargs)
+
+                def sample(path, size, gate):
+                    if path == b:
+                        if fault == "read":
+                            raise OSError(errno.EIO, "read")
+                        if fault == "short":
+                            return digest(path, size + 1, gate)
+                    return digest(path, size, gate)
+
+                with patch.object(pathlib.Path, "stat", measure), patch.object(INDEX, "file_digest", sample):
+                    run_index(str(card))
+                self.assertEqual(favorites.read_bytes(), old)
+                # No folder timestamp changes before the retry.
+                b.write_bytes(b"else")
+                run_index(str(card))
+                self.assertEqual(favorites.read_bytes(), b"/storage/roms/GBA/First.gba\n")
+
     def test_tilt_cartridge_gets_mgba_once(self) -> None:
         def cartridge(kind: int) -> bytes:
             rom = bytearray(0x8000)
