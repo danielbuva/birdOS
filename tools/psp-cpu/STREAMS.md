@@ -101,3 +101,59 @@ sizes, hashes and binary identities to `stream-check/streams.json`.
 
 Use these checks only with a GLES 3 context. They are separate from
 the birdOS build and from its `SkipGPUReadbackMode=1` setting.
+
+## Write to a mapped vertex buffer
+
+[`--mapped`](patches/mapped.patch) is off by default. Only the GLES
+draw engine opts its vertex stream in. On Linux GLES 3 or newer,
+when PPSSPP would otherwise use subdata, the GL thread asks for a
+write-only mapping of the single mutable buffer in the slot. It
+invalidates the old store, explicitly flushes the used range and
+unmaps before drawing. This keeps the existing synchronization and
+gives GL the option to wait or replace storage. There is no
+unsynchronized access or new fence. The emulation thread writes
+through the existing allocation interface. Index uploads stay local.
+
+Keep aligned local memory for new, growing or replaced buffers and
+for null or misaligned mappings. A mid-picture sync also drops the
+old pointer and resets the offset before trying again. There is a
+limit to recovery. If GL reports lost contents on unmap (`GL_FALSE`)
+the bytes for that submission are already lost. Log the error and
+stop mapping that stream. A failed map before any writes still has
+an exact fallback.
+
+Add `--mapped` to the second build and to the `streams.py` command.
+The latter requires actual mapped writes and repeats the checks
+with failed maps. All four runs matched the ten fields and all
+26,339,676 GL bytes. Each caught both stream faults.
+
+| Run on `upload` | Vertex chunks mapped / total | Mapped bytes | Vertex subdata bytes |
+|---|---:|---:|---:|
+| Off | 0 / 17 | 0 | 25,520,508 |
+| On | 15 / 17 | 23,543,676 | 1,976,832 |
+| Every map fails | 0 / 17 | 0 | 25,520,508 |
+| Every second map fails | 8 / 17 | 12,299,040 | 13,221,468 |
+
+Picture 1 used 1,537,380 mapped bytes. On 2–16, 22,006,296 bytes
+were mapped. The second buffer on #12 (439,452 bytes) and the
+larger replacement on #14 (1,537,380 used bytes) needed subdata.
+This avoided 92.3% of explicit vertex upload bytes across the run.
+The 819,168 index bytes still went through subdata.
+
+The detailed build counted 5,445,859 → 5,445,697 emulation
+instructions on #1 and 2,041,539 → 2,041,509 per picture on 2–16
+(peak 3,036,219 → 3,036,081 on #2). Without internal probes, the
+inclusive `Flush` count from `scopes.py` was 464,838 either way
+on #1 and 5,531,430 → 5,531,244 total on 2–16. The emulation
+thread still copies from scratch. Its host CPU mean / slowest on
+the instrumented build went to 104.76 / 134.34 ms for picture 1
+and 60.23 / 136.28 ms (#13) for 2–16. Host jobs ran concurrently.
+The external state audit matched the control and caught all ten
+faults. Driver time and map stalls need a board measurement.
+
+For deterministic failure cases run `"$lab/profile/check-mapped.sh"
+fresh map-test` on the host. It compiles PPSSPP's actual push-buffer
+code with a fake GL backend. This includes mid-picture sync, poisoned
+storage, bad alignment, growth, lost contents, and contexts that
+must stay local. Local / mapped bytes went from 904 / 0 to 440 / 464.
+The harness caught the planted corruption in each build.
