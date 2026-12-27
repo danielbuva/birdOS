@@ -216,7 +216,7 @@ static void am_icon_small(int x, int y, u32 icon, u32 tone) {
  * only its own letters know. */
 static int am_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

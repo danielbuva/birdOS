@@ -425,7 +425,7 @@ static const struct gn_font gn_small = {gn_small_glyphs, gn_small_bits, GN_SMALL
  * only its own letters know. */
 static int gn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

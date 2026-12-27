@@ -264,7 +264,7 @@ static const struct fn_font fn_small = {fn_small_glyphs, fn_small_bits, FN_SMALL
  * only its own letters of dots know. */
 static int fn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

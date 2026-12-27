@@ -262,7 +262,7 @@ static const struct pg_font pg_small = {pg_small_glyphs, pg_small_bits, PG_SMALL
  * only its own letters know. */
 static int pg_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

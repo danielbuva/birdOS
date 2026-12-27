@@ -69,7 +69,7 @@ static u32 sp_overs;
 
 static int sp_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -614,7 +614,8 @@ static void sp_present(u32 now, int whole) {
     for (u32 row = 0U; row < SP_ROWS; row++) {
         for (u32 column = 0U; column < SP_COLS; column++)
             if (cells[row] >> column & 1U) sp_cell_draw(sp_back, row, column, now);
-        for (u32 i = 0U; whole && i < sp_overs; i++) {
+        /* a row whose flaps were drawn again lost the letters on them */
+        for (u32 i = 0U; (whole || cells[row]) && i < sp_overs; i++) {
             if (sp_over[i].row != (int)row) continue;
             volatile u8 *display = fb;
             fb = (volatile u8 *)sp_back;
@@ -660,7 +661,11 @@ static int look_frame(void) {
         for (u32 row = 0U; row < SP_ROWS; row++) sp_dirty[row] = SP_WHOLE_ROW;
     }
     /* Rows that had letters or a postcard over them are drawn whole. */
-    for (u32 i = 0U; i < sp_overs; i++) sp_dirty[sp_over[i].row] = SP_WHOLE_ROW;
+    for (u32 i = 0U; i < sp_overs; i++) {
+        u32 top = sp_row_top((u32)sp_over[i].row);
+        sp_band((int)top - 2, (int)top + SP_CELL_H + 3); /* between the flaps too */
+        sp_dirty[sp_over[i].row] = SP_WHOLE_ROW;
+    }
     /* A postcard also covered the gaps between flaps: clear those first. */
     if (sp_covered < SP_ROWS) {
         sp_band(SP_BODY_Y - 1, SP_H);

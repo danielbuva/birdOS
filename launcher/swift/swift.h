@@ -136,7 +136,7 @@ static const u8 sw_cap[4] = {14, 20, 32, 64};
 static int sw_plain(const char *text) {
     if (look_marked(text)) return 1;
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

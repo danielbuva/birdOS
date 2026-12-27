@@ -286,7 +286,7 @@ static u32 abn_utf8(const char **text) {
 /* A text in another language than English is in the menu's own codes. */
 static int abn_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

@@ -88,7 +88,9 @@ static int cw_text(const struct ink_font *font, int x, int y, const char *text, 
 static u32 cw_letter(const char **text) {
     const u8 *s = (const u8 *)*text;
     u32 n = 1U, c = s[0];
-    if (!ink_coded(*text) && c >= 0xc0U)
+    /* one of the menu's wide letters is two bytes, and takes one square */
+    if (menu_glyphs && c < 0x20U && c > menu_glyphs[0] && s[1]) c |= (u32)s[1] << 8, n = 2U;
+    else if (!ink_coded(*text) && c >= 0xc0U)
         while (n < 4U && (s[n] & 0xc0U) == 0x80U) c |= (u32)s[n] << (8U * n), n++;
     *text += n;
     return c;
@@ -121,7 +123,9 @@ static void cw_square(struct cw_tile t, u32 letter, u32 paper, u32 ink) {
     ink_fill(t.x + 2, t.y + 2, t.x + t.w, t.y + t.h, paper, 256U);
     if (letter) {
         int width = ink_width(font, text);
-        (void)cw_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink, t.w);
+        /* a two-byte letter is measured by the byte: give both room */
+        (void)cw_text(font, t.x + 1 + (t.w - width) / 2, t.y + 2 + t.h / 2, text, ink,
+                      ink_coded(text) ? 4 * t.w : t.w);
     }
 }
 

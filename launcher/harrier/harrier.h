@@ -147,7 +147,8 @@ static void hr_turn(const struct fk *s) {
     u32 tone = hr_tone(item_on_row((u32)at));
     char words[96], line[24];
     fk_gradient(0, 0, FW, FH, ink_mix(tone, INK_PAPER, 64U), INK_PAPER);
-    ink_fill(0, cy + 108, FW, cy + 184, 0x000000U, 110U);
+    if (look_theme == 1U) ink_fill(0, cy + 108, FW, cy + 184, 0xffffffU, 170U); /* paper: dark letters, a light band */
+    else ink_fill(0, cy + 108, FW, cy + 184, 0x000000U, 110U);
     for (int k = -2; k <= 2; k++) {
         /* A ring: the last console stands left of the first. */
         int i = at + k;

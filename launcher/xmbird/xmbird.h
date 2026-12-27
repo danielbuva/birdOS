@@ -241,7 +241,7 @@ static const struct xmb_font xmb_small = {xmb_small_glyphs, xmb_small_bits, XMB_
  * only its own letters know. */
 static int xmb_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -475,7 +475,9 @@ static struct xmb_date xmb_now(void) {
 }
 
 /* One colour for each month, darker at night. Our own choice of tones near the
- * ones a person remembers: silver, gold, green, pink and so on. */
+ * ones a person remembers: silver, gold, green, pink and so on. That is the
+ * first theme; the other two keep one color all year (Settings > Appearance >
+ * Theme): 1 black, 2 wine. */
 static void xmb_background(const struct xmb_date *now) {
     static const u32 month_tone[12] = {
         0x8c96a4, 0xb89a1c, 0x5c9a1e, 0xc4607e, 0x1a7a2a, 0x7a52ac,
@@ -486,12 +488,14 @@ static void xmb_background(const struct xmb_date *now) {
         256, 256, 252, 244, 230, 205, 170, 140, 120, 108, 98, 92,
     };
     u32 tone, top, bottom;
-    if (now->month == xmb_month && now->hour == xmb_hour) return;
-    xmb_month = now->month;
+    if (look_theme * 100U + now->month == xmb_month && now->hour == xmb_hour) return;
+    xmb_month = look_theme * 100U + now->month;
     xmb_hour = now->hour;
     tone = xmb_mix(0U, month_tone[(now->month - 1U) % 12U], hour_light[now->hour % 24U]);
     top = xmb_mix(tone, 0U, 150U);
     bottom = xmb_mix(tone, 0xffffffU, 18U);
+    if (look_theme == 1U) top = 0x000000U, bottom = 0x23262eU;
+    else if (look_theme == 2U) top = 0x17040cU, bottom = 0x8c1f46U;
     for (int y = 0; y < XH; y++) xmb_colors[y] = xmb_mix(top, bottom, (u32)y * 256U / XH);
 }
 

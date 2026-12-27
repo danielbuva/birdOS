@@ -416,7 +416,7 @@ static const struct lk_font lk_small = {lk_small_glyphs, lk_small_bits, LK_SMALL
  * only its own letters know. */
 static int lk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

@@ -249,8 +249,15 @@ static int kf_wave(int at) {
     return p < 512 ? y : -y;
 }
 
+/* The water the person chose (Settings > Appearance > Theme): 0 lagoon,
+ * 1 midnight, 2 sunset. */
 static u32 kf_depth(int y, int odd) {
-    static const u32 stop[5] = {0xbdf0ff, 0x52c4f2, 0x1784cf, 0x0b5594, 0x0a4a7a};
+    static const u32 waters[3][5] = {
+        {0xbdf0ff, 0x52c4f2, 0x1784cf, 0x0b5594, 0x0a4a7a},
+        {0x3d5f9e, 0x243f78, 0x132650, 0x0a1632, 0x070f24},
+        {0xffdfae, 0xf4906c, 0xb04a82, 0x582a72, 0x33195a},
+    };
+    const u32 *stop = waters[look_theme < 3U ? look_theme : 0U];
     static const int at[5] = {0, 90, 260, 410, KF_H};
     int i = y < at[1] ? 0 : y < at[2] ? 1 : y < at[3] ? 2 : 3;
     u32 share = (u32)(y - at[i]) * 4096U / (u32)(at[i + 1] - at[i]);
@@ -342,7 +349,9 @@ static void kf_water(void) {
     /* Sand, in two soft dunes. A column shares the same depth ramp. */
     u32 sand[34];
     for (u32 depth = 0; depth < 34; depth++)
-        sand[depth] = depth < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U, depth * 8U);
+        sand[depth] = look_theme == 1U
+            ? (depth < 3 ? 0x8d93b8U : kf_mix(0x5c6288U, 0x363b59U, depth * 8U))
+            : depth < 3 ? 0xfff1c4U : kf_mix(0xe9d59aU, 0xb89c67U, depth * 8U);
     for (int x = kf_x0 & ~3; x < kf_x1; x += 4) {
         int top = KF_H - 26 + kf_wave(x * 3 + 100) * 7 / 256;
         int left = x < kf_x0 ? kf_x0 : x, right = x + 4 < kf_x1 ? x + 4 : kf_x1;
@@ -373,7 +382,7 @@ static const struct kf_font kf_small = {kf_small_glyphs, kf_small_bits, KF_SMALL
  * only its own letters know. */
 static int kf_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 
@@ -899,8 +908,8 @@ static void kf_pane_make(void) {
 }
 
 static void kf_pane(void) {
-    static int made;
-    if (!made) {
+    static u32 made; /* the theme it was made for, and one */
+    if (made != look_theme + 1U) {
         u32 *to = kf_to;
         int x0 = kf_x0, y0 = kf_y0, x1 = kf_x1, y1 = kf_y1;
         kf_to = kf_blank;
@@ -908,7 +917,7 @@ static void kf_pane(void) {
         kf_pane_make();
         kf_to = to;
         kf_clip(x0, y0, x1, y1);
-        made = 1;
+        made = look_theme + 1U;
     }
     for (int y = kf_y0; y < kf_y1; y++) {
         const u64 *in = (const u64 *)(kf_blank + (long)y * KF_W + (kf_x0 & ~1));
@@ -1195,7 +1204,7 @@ static u32 kf_tiles_mark(void) {
 static void kf_scene_all(void) {
     static u32 kept;
     if (kf_at_home()) {
-        u32 mark = kf_tiles_mark();
+        u32 mark = kf_tiles_mark() + look_theme * 2U; /* other water */
         if (mark == kept) {
             kf_scene(0, 0, KF_W, 44);
             kf_scene(0, 420, KF_W, KF_H);
@@ -1493,6 +1502,9 @@ static int look_frame(void) {
     int home = kf_at_home();
     u32 key = view_code() << 12 | (home ? selection / KF_CELLS : viewport_first(view, selection));
     u32 pending = (u32)pending_launch.kind << 4 | (u32)pending_replacement;
+    static u32 of;
+    if (of != look_theme) kf.shown = 0; /* other water: the whole room anew */
+    of = look_theme;
     int move = kf_motion_allowed();
     int same = kf.shown && !kf.popping && key == kf.key && selection != kf.selection &&
                pending == kf.pending && battery_percent == kf.battery &&

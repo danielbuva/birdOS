@@ -238,7 +238,7 @@ static const struct ln_font ln_note = {ln_note_glyphs, ln_note_bits, 5, 2};
  * only its own letters know. */
 static int ln_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

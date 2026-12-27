@@ -291,7 +291,7 @@ static const struct pk_font pk_small = {xmb_small_glyphs, xmb_small_bits, XMB_SM
  * only its own letters know. */
 static int pk_coded(const char *text) {
     for (; *text; text++)
-        if (language_byte(*text)) return 1;
+        if (look_menu_byte(*text)) return 1;
     return 0;
 }
 

@@ -6,6 +6,8 @@
 #define LOOK_NAME "kingfisher"
 #define LOOK_CODE "kingfisher/kingfisher.h"
 #define LOOK_PICTURES 1
+#define LOOK_THEMES 3
+#define LOOK_THEME_NAMES "LAGOON", "MIDNIGHT", "SUNSET"
 #define LOOK_MOVES 1
 /* For FILM_COST: a whole scene and screen, or one overlay frame. */
 #define LOOK_FILM_COST(wave) do { if (wave) kf_present(0); else { kf_scene_all(); kf_present(1); } } while (0)

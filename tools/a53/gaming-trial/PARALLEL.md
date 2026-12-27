@@ -508,9 +508,12 @@ The same pauses picture by picture (the shorter of both rounds, the longest paus
 In all six games together 160 pictures of more than 40 ms became shorter by more than 4 ms, 5.3 s altogether, 19 became longer, 0.2 s. The speed between the pauses
 stays. What is left has other causes: RS shows one scene at a picture every 117 ms because it is that slow, and MT
 stands still four times when a match begins ([textures](#textures-larger-than-what-is-drawn)). The new one always ran after the old one,
-so a part of the difference could be the order. The memory of the six games says less: only WD leaves the same memory
-twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
-**Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
+so a part of the difference could be the order.
+
+The memory of all six games is the same with both (B, December 26): 77 looks up to picture 4,200, each in pieces of 64 KB, 10,759 sums a run.
+Today's translator ran twice and the new one once, with the saves put back before each run. Without that, five of the games differ from themselves.
+The new emulator of that run also held the quicker textures that were dropped since.
+**Owed:** the pictures on C.
 
 ## Textures larger than what is drawn
 
