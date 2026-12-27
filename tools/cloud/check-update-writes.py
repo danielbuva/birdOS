@@ -1474,18 +1474,23 @@ def main():
         damage(after)
         # A repair replaces its log. The other repairs start without one.
         (after/"data"/rescue_guest.LOG).write_text("an older repair\n"*90)
-        # Both builds and the new one's files again: more than the usual guest can unpack.
-        usual = rescue_guest.MEMORY
-        rescue_guest.MEMORY = max(usual, 5632) if options.new else usual
-        damaged = guest.card("damaged", after)
-        rescue_guest.MEMORY = usual
+        # Both builds and the new one again, as files or as the update file: more than the usual guest can unpack.
+        def damaged_card(name):
+            usual = rescue_guest.MEMORY
+            rescue_guest.MEMORY = max(usual, 5632) if options.new else usual
+            try:
+                return guest.card(name, after)
+            finally:
+                rescue_guest.MEMORY = usual
+
+        damaged = damaged_card("damaged")
         (after/"data"/rescue_guest.LOG).unlink()
         if not options.since:
             # The same damage, repaired from the update file that a person copied. It stays.
             shutil.rmtree(after/"data/Bird/incoming"/new)
             beside = Path(options.new).resolve().parent/"along" if options.new else None    # As release.sh leaves it.
             handheld.pack(work/new, after/"data"/REPAIR_FILE, beside if beside and beside.is_dir() else None)
-            case("repair-file", guest.card("damaged-file", after),
+            case("repair-file", damaged_card("damaged-file"),
                  lambda card: rescuer.boot(card, "A", release=new), (new,), (new,), kept)
             (after/"data"/REPAIR_FILE).unlink()
             shutil.copytree(work/new, after/"data/Bird/incoming"/new)
