@@ -265,8 +265,8 @@ if [ "$late_archive" = 1 ]; then
 fi
 # Code that no start runs before the first mount arrives after the jump, behind the early archive in the same
 # file (docs/KERNEL_SPLIT.md#version-a-as-built): the menu 40 to 60 ms sooner (estimate). The patch alone changes
-# nothing. The two files are made at the end of this script. Off until C has measured it.
-kernel_split=0
+# nothing. The two files are made at the end of this script. On in the film build for one handheld.
+kernel_split=1
 if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
@@ -353,7 +353,7 @@ card_find=1
 [ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
 # Linux takes over the card as the loader left it instead of beginning again, about 14 ms to storage and
 # applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
-card_kept=0
+card_kept=1
 [ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
