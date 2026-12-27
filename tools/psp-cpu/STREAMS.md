@@ -35,8 +35,9 @@ Run `"$lab/loads/build.sh" strips --upload`. Use `--loads strips
 --only upload` with the ordinary GLES runners. The ten main ELFs
 remain unchanged. [The source](loads/upload.h) generates two-weight
 triangle strips, with and without index arrays. Four groups change a
-bone halfway through so the first 512 vertices can already be skinned
-at the final flush. The runner checks that the decoder actually ran
+bone after the first 512 vertices. The direct list stalls between the
+two parts. See the queued case below for a partial decode within one
+batch. The runner checks that the decoder actually ran
 at least 24 times and at least 36 times on picture 12.
 
 A skinned UV pair, color, normal and position take 36 decoded bytes.
@@ -176,3 +177,37 @@ thread, so queued work can land outside them. Use the GL readback
 above for complete volume. This secondary check neither identifies
 every caller in the driver nor measures the handheld. No render
 thread figures are included in emulation totals.
+
+## Test a bone change within a batch
+
+The SDK's `GU_DIRECT` code updates the stall address at each draw.
+GLES finishes deferred work there. In a second test the program
+records the strips with `GU_CALL` and invokes that list from a short
+direct list. This leaves the same four bone changes between strips
+but lets them share a batch. The draw buffer still switches through
+the direct list. A trial using `GU_SEND` failed the control capture
+on picture 2 and was discarded. No check was relaxed.
+
+```sh
+"$lab/loads/build.sh" queued --queued
+python3 -B "$lab/run.py" --binary off-build/PPSSPPHeadless --plugin count.so \
+    --loads queued --only upload --out qref-gl
+```
+
+Use a fresh control and `--loads queued --only upload` for all the
+paired checks. The pre-existing ten default ELFs and both optional
+copy inputs were byte-identical after adding this alternative.
+The queued GLES control digest was
+`ee29a12e37737b6ef4f1db14042356b960f12ff2d0a89a92a91f4bb38872bc00`.
+
+| Control on emulation thread | Pictures | Large copies from `Flush` | Large bytes | Instruction mean | Peak | CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|
+| Direct | 1 | 24 | 1,537,380 | 5,445,859 | 5,445,859 | 77.56 / 79.12 |
+| Queued | 1 | 20 | 1,537,380 | 5,627,880 | 5,627,880 | 116.52 / 146.63 |
+| Direct | 2–16 | 372 | 23,983,128 | 2,041,539 | 3,036,219 (#2) | 50.31 / 145.63 (#12) |
+| Queued | 2–16 | 312 | 23,983,128 | 2,032,863 | 3,029,060 (#2) | 45.29 / 179.40 (#12) |
+
+The 64 fewer large calls correspond to four joins per picture.
+The same number of vertex bytes reached `memcpy`. Counts are from
+separate `--traffic` and detailed passes. Timing uses three host runs
+of the detailed builds with the counting plugin off.

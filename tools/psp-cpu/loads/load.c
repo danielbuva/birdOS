@@ -84,7 +84,13 @@ static unsigned step(unsigned frame) {
 
 typedef struct { unsigned color; short x, y, z, pad; } Vertex;
 static void draw(unsigned frame, unsigned seed) {
+#ifdef QUEUED
+    // Submit the whole list at once. A bone change can now split the
+    // decode of one batch without a list stall after the first strip.
+    sceGuStart(GU_CALL, list);
+#else
     sceGuStart(GU_DIRECT, list);
+#endif
     sceGuScissor(0, 0, 480, 272);
     sceGuClearColor(0xff000000 | (seed & 0xffffff));
     sceGuClear(GU_COLOR_BUFFER_BIT);
@@ -118,6 +124,13 @@ static void draw(unsigned frame, unsigned seed) {
     sceGuPixelMask(0);
 #endif
     sceGuFinish();
+#ifdef QUEUED
+    static unsigned submit[128] __attribute__((aligned(64)));
+    sceKernelDcacheWritebackAll();
+    sceGuStart(GU_DIRECT, submit);
+    sceGuCallList(list);
+    sceGuFinish();
+#endif
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 }
 

@@ -2,12 +2,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-if [[ $# == 2 && ($2 == --transfer || $2 == --upload) ]]; then
+if [[ $# == 2 && ($2 == --transfer || $2 == --upload || $2 == --queued) ]]; then
     load=${2#--}
+    if [[ $load == queued ]]; then load=upload; fi
     mkdir "$1"
     cd "$1"
     cp "$here"/{Makefile,probe.h} "$here/$load.h" .
-    cp "$here/load.c" "$load.c"
+    {
+        if [[ $2 == --queued ]]; then echo '#define QUEUED 1'; fi
+        cat "$here/load.c"
+    } >"$load.c"
     make TARGET="$load" MODE="${load^^}" "$load.elf"
     exit 0
 fi
@@ -44,7 +48,7 @@ PY
     exit 0
 fi
 if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm|--transfer|--upload]" >&2
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--pcm|--transfer|--upload|--queued]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"
