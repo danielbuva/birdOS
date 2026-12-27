@@ -891,8 +891,12 @@ static void report(void)
 
 #include "bird-amp.h"
 
+/* A handheld that sleeps is no hang (docs/HANG_GUARD.md). */
+#define HANG_ASLEEP "/sys/kernel/bird_hang/asleep"
+
 static void park(void)
 {
+    put(HANG_ASLEEP, "1\n");
     if (*saved.cpu)
         put(CPU_GOV, "powersave\n");
     if (*saved.gpu)
@@ -913,6 +917,7 @@ static void unpark(void)
     for (unsigned i = 0; i < 3; i++)
         if ((saved.parked & (1u << i)) && value(online[i]) == 0)
             set_level(online[i], 1);
+    put(HANG_ASLEEP, "0\n");
 }
 
 #define WIFI_SWITCH "/storage/bird-data/Bird/state/wifi-on"

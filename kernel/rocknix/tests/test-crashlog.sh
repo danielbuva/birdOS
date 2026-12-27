@@ -47,6 +47,12 @@ grep -qx 'records console-ramoops-0 dmesg-ramoops-0\|records dmesg-ramoops-0 con
 echo "ok - panic kept with both records"
 
 fresh
+printf 'Panic#1 Part1\n<0>bird-hang: core 1 takes no interrupts, running game (77), card at rest\n<0>Kernel panic - not syncing: bird-hang: core 1 hung in a game\n' \
+    >"$root/sys/fs/pstore/dmesg-ramoops-0"
+expect hang
+echo "ok - a restart after a hang says so"
+
+fresh
 printf 'Oops#1 Part1\n<4>Unable to handle kernel NULL pointer dereference\n' \
     >"$root/sys/fs/pstore/dmesg-ramoops-0"
 expect kernel-oops
