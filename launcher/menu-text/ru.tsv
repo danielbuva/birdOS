@@ -59,6 +59,7 @@ LANGUAGE	ЯЗЫК
 IMPORT SAVES	ИМПОРТ
 CHARGE LIMIT	ЗАРЯД ДО
 BYPASS CHARGE	ПИТАНИЕ USB
+POWER LIGHT	ИНДИКАТОР
 RED LIGHT AT	КРАСНЫЙ С
 POWER	РЕЖИМ
 OFF AFTER	АВТОВЫКЛ
@@ -106,6 +107,8 @@ THE SCREEN DOESN'T DIM IN THE MENU	МЕНЮ ВСЕГДА ЯРКОЕ
 APPLIES TO THE NEXT GAME YOU OPEN	СО СЛЕДУЮЩЕЙ ИГРЫ
 FASTEST GRAPHICS. APPLIES TO THE NEXT GAME	МАКС. ГРАФИКА, ПОТОМ
 LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME	ДОЛЬШЕ БАТАРЕЯ, ПОТОМ
+SHOWS GREEN, OR RED WHEN THE BATTERY IS LOW	ЗЕЛЕНЫЙ, А ПРИ НИЗКОМ ЗАРЯДЕ КРАСНЫЙ
+STAYS OFF, EVEN WHEN THE BATTERY IS LOW	НЕ ГОРИТ, ДАЖЕ ПРИ НИЗКОМ ЗАРЯДЕ
 LIGHT TURNS RED AT THIS LEVEL	ВЫШЕ ЗЕЛЕНЫЙ, НИЖЕ КРАСНЫЙ
 AUTO SLEEP IS OFF	МЕНЮ НЕ ЗАСЫПАЕТ
 SLEEPS AFTER THIS LONG WHEN UNPLUGGED	СПИТ В ПРОСТОЕ БЕЗ КАБЕЛЯ

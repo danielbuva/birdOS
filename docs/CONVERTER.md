@@ -42,7 +42,7 @@ Use `-to rocknix-ddr3` for [ROCKNIX H700 DDR3](https://github.com/ROCKNIX/distri
 
 Use `-to rocknix-ddr4` for [ROCKNIX H700 DDR4](https://github.com/ROCKNIX/distribution/releases/tag/20261202). Use this only for a unit with LPDDR4. Both variants need the [RG34XX SP device tree](https://rocknix.org/configure/h700-installation/) copied to `dtb.img` on ROCKNIX before the first start.
 
-Use `-to baseos` for [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2). Use the SP `.img.zip` and `get -to nextui FOLDER` for the separate [NextUI 6.15.0 package](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). [First start expands BASEOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide). Follow the instructions to add NextUI afterwards.
+Use `-to baseos` for [BaseOS 1.7.2](https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2). Use the SP `.img.zip` and `get -to nextui FOLDER` for the separate [NextUI 6.15.0 package](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0). [First start expands BASEOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide). Follow the instructions to add NextUI afterward.
 
 For [Anbernic stock](https://win.anbernic.com/download/586.html), unpack the RG34XXSP English 16 GB release yourself.
 Anbernic lists no checksum there. The installer cannot authenticate it or fetch it for you.
@@ -50,9 +50,8 @@ Keep RG34XXSP in the image name. Use `-to stock -no-checksum` only after checkin
 An optional `-sha256` checks a local copy. The report records its SHA-256.
 
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
-What the card held behind the image stays there, as with any program that writes images. Only the places where an old file system or
-partition table could be taken for a new one are cleared: the start of each partition the image leaves out, the first 8 MiB behind the last one and
-the very end. First start creates GAMES.
+Beyond the image it clears only stale headers, including the old backup GPT. It checks those writes
+and leaves the rest alone. This is not a secure erase. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user

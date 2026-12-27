@@ -107,7 +107,7 @@ are on the handhelds, but most have not been opened there.
 Later:
 
 - **More handhelds:** the Anbernic RG SP and RG35XXSP.
-
+- **Convert a card** from any supported system to another, not only to birdOS.
 
 ## Not planned
 

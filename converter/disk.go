@@ -439,7 +439,7 @@ func utf16le(b []byte) string {
 }
 
 // dosTime decodes the time FAT and exFAT share. They store no time zone, or
-// one we add afterwards.
+// one we add afterward.
 func dosTime(stamp uint32) time.Time {
 	if stamp == 0 {
 		return time.Time{}

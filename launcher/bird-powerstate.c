@@ -45,7 +45,8 @@ typedef signed long s64;
 #define NETLINK_KOBJECT_UEVENT 15
 #define CLOCK_BOOTTIME 7
 
-/* The power light is green, and red at or below this charge. */
+/* The power light is green, and red at or below this charge, unless the
+ * menu's POWER LIGHT row turned it off. */
 #define LOW_PERCENT 35
 #define CAPACITY_SECONDS 40
 
@@ -66,6 +67,8 @@ typedef signed long s64;
 #define STANDBY_STATE "/run/bird/standby.state"
 #define LOW_LIGHT_NAME "low-light"
 #define LOW_LIGHT_PATH BATTERY_STATE "/" LOW_LIGHT_NAME
+#define POWER_LIGHT_NAME "power-light"
+#define POWER_LIGHT_PATH BATTERY_STATE "/" POWER_LIGHT_NAME
 /* The estimate the menus read, the rate kept over a restart, and the mark
  * bird-standby leaves when the screen went off. */
 #define LEFT_PATH "/run/bird/battery-left"
@@ -102,6 +105,7 @@ static int timer_fd = -1;
 static int discharging = -1;
 static int capacity = -1;
 static int low_state;
+static int lights_off;
 
 static long syscall6(long number, long a0, long a1, long a2,
                      long a3, long a4, long a5) {
@@ -333,6 +337,13 @@ static int low_percent(void) {
     return value >= 1 && value <= 99 ? value : LOW_PERCENT;
 }
 
+/* The menu's POWER LIGHT row: the word off, or no file. */
+static int light_turned_off(void) {
+    char value[8];
+    long count = read_text(POWER_LIGHT_PATH, value, sizeof(value));
+    return count > 0 && string_equal_bounded(value, (u64)count, "off");
+}
+
 static void write_led(const char *path, int value) {
     int now = read_integer(path);
     if (now >= 0 && !now != !value) write_text(path, value ? "1\n" : "0\n");
@@ -342,8 +353,8 @@ static void write_led(const char *path, int value) {
  * next check after the wake corrects them. */
 static void show_light(void) {
     if (path_exists(STANDBY_STATE)) return;
-    write_led(GREEN_LED, !low_state);
-    write_led(RED_LED, low_state);
+    write_led(GREEN_LED, !lights_off && !low_state);
+    write_led(RED_LED, !lights_off && low_state);
 }
 
 static void log_power_state(const char *reason) {
@@ -576,6 +587,7 @@ static void refresh_power_state(int log_mode) {
      * a gauge that wavers at the limit doesn't switch the light. An
      * unreadable gauge leaves it as it was. */
     if (capacity >= 0) low_state = capacity <= limit + low_state;
+    lights_off = light_turned_off();
     show_light();
     refresh_time_left();
     look_for_empty();
@@ -939,7 +951,8 @@ static int settings_changed(int fd) {
         if (event->mask & 0x4000) changed = POLICY_EDIT | LIGHT_EDIT;
         if (file_named(event, BATTERY_POLICY_NAME, sizeof(BATTERY_POLICY_NAME)))
             changed |= POLICY_EDIT;
-        if (file_named(event, LOW_LIGHT_NAME, sizeof(LOW_LIGHT_NAME)))
+        if (file_named(event, LOW_LIGHT_NAME, sizeof(LOW_LIGHT_NAME)) ||
+            file_named(event, POWER_LIGHT_NAME, sizeof(POWER_LIGHT_NAME)))
             changed |= LIGHT_EDIT;
         i += event->length;
     }
