@@ -1,0 +1,53 @@
+From 531a02aca3ef1447839188e6e3d4f487fc862606 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 08:24:32 +0000
+Subject: [PATCH 42/45] panvk/jm: say so when the kernel refuses a job
+
+Without asserts a refused job chain was dropped silently, and its fragment job
+still ran. A wait for an event that nothing has set yet is such a case.
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index 162e9da7bd5..509cd380fc9 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -29,6 +29,8 @@
+ 
+ #include "kmod/pan_kmod.h"
+ 
++#include "util/log.h"
++
+ #include "drm-uapi/panfrost_drm.h"
+ 
+ static void
+@@ -86,7 +88,13 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+       };
+ 
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_PANFROST_SUBMIT, &submit);
+-      assert(!ret);
++      if (ret) {
++         /* For example a wait for an event that nothing has set yet. The
++          * fragment job must not run without this one. */
++         mesa_loge_once("panvk: the kernel refused a job chain: %m");
++         batch->issued = true;
++         return;
++      }
+ 
+       if (PANVK_DEBUG(TRACE) || PANVK_DEBUG(SYNC)) {
+          ret = pan_kmod_sync_wait(dev->kmod.dev, &submit.out_sync, 1,
+@@ -131,7 +139,12 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
+       }
+ 
+       ret = pan_kmod_ioctl(dev->drm_fd, DRM_IOCTL_PANFROST_SUBMIT, &submit);
+-      assert(!ret);
++      if (ret) {
++         mesa_loge_once("panvk: the kernel refused a fragment job: %m");
++         batch->issued = true;
++         return;
++      }
++
+       if (PANVK_DEBUG(TRACE) || PANVK_DEBUG(SYNC)) {
+          ret = pan_kmod_sync_wait(dev->kmod.dev, &submit.out_sync, 1,
+                                   INT64_MAX, 0, NULL);

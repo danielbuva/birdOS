@@ -74,6 +74,31 @@ Each case has its own notice, so nobody deletes a healthy game (`tell()` in [bir
 
 After a yes the copy is tried once more first, and what can be read comes along. The game then gets a place of its own and nothing writes under the old name again. Only where the name is already this game's and another emulator's old save is the one that can't be read, that one file gets another name beside it (`.bird-1`). What can be read, the save states and anything newer than the note `@was` stay where they are. A yes answers only its own question.
 
+## Saves from another system
+
+Written, in no build yet. Tried on a computer and in the ARM64 emulator, not on a handheld.
+
+A game on the second card that has no save here goes on where the card's old system left it. birdOS copies the save to the first card when the card is put in, and the menu says once "Copied your saves from KNULLI" (or MUOS, ROCKNIX, MINUI, or CARD 2 where the card doesn't tell). `Bird/library/other-saves.txt` names every file: taken over, or why not.
+
+- **The old card is only read.** Later progress stays on the first card. If the old system is played again, its newer save is not taken over.
+- **Nothing here is replaced.** A game that has a save of any emulator, a save state or a DS slot here keeps it. Only a save of nothing but 00 or FF counts as none. A copy that was deleted here doesn't come back (`Bird/state/other-saves.json`).
+- **Only what is certain.** The save must have the game's name, and only one game on the card may fit. Its emulator must be ours, by the folder or the old system's settings for that folder or game, or [the file must prove itself](DATA_V1.md#when-nobody-says-which-emulator-it-was). Of two different saves for one game, our own emulator's is taken, else neither. So is the save of a game whose name belongs to another game here ([whose save it is](#saves)): `bird-scope claim` writes down whose it is before the copy.
+- **Where it looks:** muOS `MUOS/save/file/<emulator>` and its DraStic folders. Knulli, Batocera and MinUI `saves/<console>`. Anbernic `saves_RA/Roms/<console>`. ROCKNIX, ArkOS and others beside the game.
+- **Which games:** those of the second card, also when the first card has the same one. RetroArch's battery saves and DraStic's. Not PSP, Dreamcast, Sega CD, arcade and ports. Save states need the exact same emulator build and are never taken.
+- **Whose:** the first player's. While anybody else plays, nothing is copied.
+- **When:** [other_saves.py](../kernel/rocknix/provision/other_saves.py) runs in the library index, after the menu and applications are ready and never during a game. Copies made in the first two seconds are there before the games are listed. Before that it only lists the folders of saves, and opens none. The rest follows, so a card with very many saves can't hold up its list. A game started before its save is there keeps what it makes itself. A card whose saves and games have not changed is not gone through again. One pulled out partway is, once it is back. A start of the handheld or of a game does nothing new. It can wait for one copy at most, as with a sync.
+
+## Favorites, collections and box art from another system
+
+Written, in no build yet. Tried on a computer and in the ARM64 emulator, not on a handheld.
+
+- **Favorites and collections** of the second card's old system come into Favorites and Play > Collections when the card is put in. A collection of the same name grows. Each game is added to a list once: taken out here, or deleted with its collection, it stays out. A game on both cards is the first card's. Without the card its rows stay and work again with it.
+- **From:** muOS (its favourites and collections, one that lies outside a collection is a favorite), Knulli, Batocera, ROCKNIX and ArkOS (`gamelist.xml` in the system's folder or beside the games, and `custom-*.cfg`), MinUI (`Collections`). Not RetroArch's own favorites list.
+- **Left out and named** in `Bird/library/other-lists.txt`: games the menu doesn't list, and collections past the 32 the menu reads. Letters a file name can't hold become `_`.
+- **Box art** beside the games (`images`, `media/images`, `.media` and the [scraper's other names](SCRAPER.md#pictures-on-the-card-come-first)) and in muOS's catalogue is used by the Scraper, so nothing has to be downloaded for those games. The menu shows only pictures the Scraper has prepared, so they appear after its next run with the card in, and stay on the first card in that small form (about 40 KB a game). muOS calls its picture folders by a list of its own. The one that fits most games of a system is taken for it (`Bird/library/card-art`).
+- **When and whose:** as with [saves](#saves-from-another-system): [other_lists.py](../kernel/rocknix/provision/other_lists.py), in the library index, only when something on the card changed, for the first player. The old card is only read.
+- **Not read:** recent games, playtime and save states.
+
 ## Not from the second card
 
 | What | Why |
@@ -100,7 +125,7 @@ Compared with others: ROCKNIX merges cards only on ext4 and btrfs, and checks an
 ## Checks
 
 ```sh
-./run-host-tests.sh second-card library-index bird-dev bird-init
+./run-host-tests.sh second-card other-saves other-lists scraper library-index bird-dev bird-init
 python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see its head
 ```
 
@@ -111,6 +136,8 @@ python3 tools/cloud/check-second-card-guest.py ROOT   # about 90 seconds, see it
 - **C3** Pull it in the menu, ten times, and swap it for another card ten times: in the emulator everything once stood still after a swap, probably the emulator's own [fault](ONE_BUILD_UPDATE.md), not proven. Pull it in a SNES and a PlayStation game, then load the save with the card back.
 - **C4** Backup with the card in, then choose a game from it.
 - **C5** Sleep with a card in, change the card while asleep, wake.
+- **C6** A copy of a real card of muOS, and of Knulli or ROCKNIX: the line in the menu, seconds until the rows appear, and one save each of Game Boy, GBA, SNES, PlayStation and DS loaded in its game.
+- **C7** The same cards: their favorites and collections are there, one taken out stays out after pulling the card and putting it back, and the Scraper shows their pictures with Wi-Fi off.
 
 ## Next
 

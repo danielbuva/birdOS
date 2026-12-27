@@ -53,6 +53,13 @@ def table():
         yield "\t".join(("starts", name, "", core))
     for alias, core in saves.CORE_ALIASES.items():
         yield "\t".join(("core", core, "", alias))
+    # When a save is good without knowing the old emulator.
+    for core, folders in saves.PLAYS.items():
+        yield "\t".join(("plays", core, folders, ""))
+    for folder, sizes in saves.CARTRIDGE.items():
+        yield "\t".join(("fits", folder, " ".join(str(int(kb*1024)) for kb in sizes), saves.HEAD.get(folder, b"").decode()))
+    for folder, suffix in sorted(saves.ONLY_ONE):
+        yield "\t".join(("only", folder, suffix, ""))
 
 
 if __name__ == "__main__":

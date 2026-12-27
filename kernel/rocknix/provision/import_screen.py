@@ -14,6 +14,8 @@ import subprocess
 import sys
 import time
 
+# In the system for every card, as the second card uses it too (docs/SECOND_CARD.md).
+sys.path.append("/usr/lib/bird-saves")
 import import_os_saves as ios
 
 DATA = Path("/storage/bird-data")

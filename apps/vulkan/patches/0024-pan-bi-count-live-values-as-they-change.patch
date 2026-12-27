@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:36:06 +0000
+Subject: [PATCH] pan/bi: count live values as they change
+
+Liveness counted every bit of the live set again before each instruction. A
+ninth of all compile work for RT64's general shader. The count is the same.
+
+diff --git a/src/panfrost/compiler/bifrost/bi_liveness.c b/src/panfrost/compiler/bifrost/bi_liveness.c
+index 1f58b776e07..4075f501640 100644
+--- a/src/panfrost/compiler/bifrost/bi_liveness.c
++++ b/src/panfrost/compiler/bifrost/bi_liveness.c
+@@ -8,19 +8,33 @@
+ #include "util/u_memory.h"
+ #include "compiler.h"
+ 
+-void
+-bi_liveness_ins_update_ssa(BITSET_WORD *live, const bi_instr *I)
++/* Returns how many more values are live before the instruction than after */
++static int
++liveness_ins_update(BITSET_WORD *live, const bi_instr *I)
+ {
+-   bi_foreach_dest(I, d)
++   int more = 0;
++
++   bi_foreach_dest(I, d) {
++      more -= BITSET_TEST(live, I->dest[d].value) ? 1 : 0;
+       BITSET_CLEAR(live, I->dest[d].value);
++   }
+ 
+    bi_foreach_ssa_src(I, s) {
+       /* If the source is not live after this instruction, but becomes live
+        * at this instruction, this is the use that kills the source
+        */
+       I->src[s].kill_ssa = !BITSET_TEST(live, I->src[s].value);
++      more += I->src[s].kill_ssa;
+       BITSET_SET(live, I->src[s].value);
+    }
++
++   return more;
++}
++
++void
++bi_liveness_ins_update_ssa(BITSET_WORD *live, const bi_instr *I)
++{
++   liveness_ins_update(live, I);
+ }
+ 
+ void
+@@ -49,6 +63,7 @@ bi_compute_liveness_ssa(bi_context *ctx)
+ 
+       /* Update its liveness information */
+       __bitset_copy(blk->ssa_live_in, blk->ssa_live_out, words);
++      unsigned live = __bitset_count(blk->ssa_live_in, words);
+ 
+       bi_foreach_instr_in_block_rev(blk, I) {
+          /* Phi nodes are handled separately, so we skip them. As phi nodes are
+@@ -58,9 +73,9 @@ bi_compute_liveness_ssa(bi_context *ctx)
+          if (I->op == BI_OPCODE_PHI)
+             break;
+ 
+-         blk->ssa_max_live =
+-            MAX2(__bitset_count(blk->ssa_live_in, words), blk->ssa_max_live);
+-         bi_liveness_ins_update_ssa(blk->ssa_live_in, I);
++         blk->ssa_max_live = MAX2(live, blk->ssa_max_live);
++         live += liveness_ins_update(blk->ssa_live_in, I);
++         assert(live == __bitset_count(blk->ssa_live_in, words));
+       }
+ 
+       /* Propagate the live in of the successor (blk) to the live out of

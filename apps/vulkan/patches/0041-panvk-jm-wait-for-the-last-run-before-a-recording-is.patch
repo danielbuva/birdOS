@@ -1,0 +1,91 @@
+From 5c548b7c9131431445f0f6af6ff97ac56fa98a4d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 08:24:32 +0000
+Subject: [PATCH 41/45] panvk/jm: wait for the last run before a recording is
+ issued again
+
+For a command buffer with SIMULTANEOUS_USE, a new submission put job headers
+and tiler descriptors back to their start values while the last run could
+still use them. That gives job faults, or a wrong picture without any fault.
+
+Wait for the queue's last fence first, once for each submission of such a
+command buffer. Nobody else pays: without the flag the last run has to be over.
+Command buffers with only events keep their overlap.
+
+The fault and the place of the wait were found with a model of the driver and
+the kernel's scheduler, which says that a wait after the reset doesn't help.
+---
+ src/panfrost/vulkan/jm/panvk_cmd_buffer.h    |  4 ++++
+ src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c |  2 ++
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c  | 23 ++++++++++++++++++++
+ 3 files changed, 29 insertions(+)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+index e4b55f52deb..1982c2c6c63 100644
+--- a/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
++++ b/src/panfrost/vulkan/jm/panvk_cmd_buffer.h
+@@ -86,6 +86,10 @@ struct panvk_cmd_event_op {
+ struct panvk_cmd_buffer {
+    struct vk_command_buffer vk;
+ 
++   /* Begun with SIMULTANEOUS_USE: a run may still be at work when the next is
++    * submitted. */
++   bool simultaneous_use;
++
+    struct panvk_pool desc_pool;
+    struct panvk_pool varying_pool;
+    struct panvk_pool tls_pool;
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+index 4c0b9b7cce7..e61a63ff986 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_buffer.c
+@@ -537,6 +537,8 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+ 
+    vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
++   cmdbuf->simultaneous_use =
++      pBeginInfo->flags & VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
+ 
+    return VK_SUCCESS;
+ }
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index b7522874ffe..162e9da7bd5 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -238,6 +238,24 @@ panvk_signal_event_syncobjs(struct panvk_gpu_queue *queue,
+    }
+ }
+ 
++/* Re-issuing a batch writes to job headers and tiler descriptors that its last
++ * run uses until it ends. Only SIMULTANEOUS_USE allows a submission before
++ * that. queue->sync is the fence of the last job submitted, so it covers that
++ * run. Events alone don't need this, their NULL job is packed anew. */
++static bool
++panvk_cmdbuf_must_wait_for_last_run(const struct panvk_cmd_buffer *cmdbuf)
++{
++   if (!cmdbuf->simultaneous_use)
++      return false;
++
++   list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
++      if (batch->issued && !batch->event_only)
++         return true;
++   }
++
++   return false;
++}
++
+ VkResult
+ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_submit *submit)
+ {
+@@ -260,6 +278,11 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+       struct panvk_cmd_buffer *cmdbuf =
+          container_of(submit->command_buffers[j], struct panvk_cmd_buffer, vk);
+ 
++      if (panvk_cmdbuf_must_wait_for_last_run(cmdbuf) &&
++          pan_kmod_sync_wait(dev->kmod.dev, &queue->sync, 1, INT64_MAX,
++                             DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL, NULL))
++         return vk_queue_set_lost(vk_queue, "waiting for the last run failed");
++
+       list_for_each_entry(struct panvk_batch, batch, &cmdbuf->batches, node) {
+          /* JM writes completion into the header. An in-fence orders the GPU
+           * jobs but cannot protect a CPU reset during simultaneous use.

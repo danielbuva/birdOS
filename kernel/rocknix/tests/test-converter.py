@@ -11,6 +11,7 @@ import functools
 import hashlib
 import http.server
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
@@ -112,6 +114,8 @@ SYSTEM = {"etc/os-release": "NAME=old\n", "usr/bin/thing": b"\x7fELF"*999, "bin/
 GAME = {n: rng.randbytes(size) for n, size in
         (("red", 300_000), ("zelda", 700_001), ("metroid", 1_500_000), ("mario", 262_144), ("sonic", 512_000), ("disc", 5_000_000))}
 SAVE = {n: rng.randbytes(32768) for n in ("red", "zelda", "metroid", "mario", "sonic")}
+SAVE["mario"] = SAVE["mario"][:5000]    # no cartridge has this size, so the emulator matters
+MEGA = b"\0"*0x100 + b"SEGA MEGA DRIVE ".ljust(0xB0) + b"RA%b" + b"\0"*80
 SONG, BOOK, PNG = rng.randbytes(400_000), rng.randbytes(90_000), b"\x89PNG" + rng.randbytes(2000)
 
 
@@ -129,6 +133,9 @@ def mucollection(path):
 
 
 def muos(work, card, extra=None):
+    with zipfile.ZipFile(archive := io.BytesIO(), "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("Read me.txt", "hello"), out.writestr("Zip.md", MEGA % b"\xb0")
+    zipped = archive.getvalue()
     table(card, ((16, 64, "c"), (80, 256, "83"), (400, 2500, "7")))
     place(card, fat(work, write(work/"m1", {"boot.img": b"boot"*99}), 64), 16)
     place(card, ext4(work, write(work/"m2", SYSTEM), 256), 80)
@@ -141,6 +148,19 @@ def muos(work, card, extra=None):
         "MUOS/save/file/Gambatte/Red (USA).srm": SAVE["red"],
         "MUOS/save/file/mGBA/Zelda.srm": SAVE["zelda"],              # two games of this name
         "MUOS/save/file/Snes9x 2005/Mario.srm": SAVE["mario"],       # another emulator
+        # Files that say themselves that any emulator reads them, and some that don't.
+        "ROMS/snes/Luigi.sfc": b"luigi", "MUOS/save/file/Snes9x 2005/Luigi.srm": SAVE["red"][:8192],
+        "ROMS/gba/Wars.gba": b"wars", "MUOS/save/file/gpSP/Wars.srm": SAVE["red"]*4,
+        # Two different saves of one game: our own emulator's, wherever it stands, else neither. Two alike are one.
+        "ROMS/gba/Two.gba": b"two", "MUOS/save/file/gpSP/Two.srm": SAVE["red"]*4, "MUOS/save/file/mGBA/Two.srm": SAVE["zelda"]*4,
+        "ROMS/snes/Doubt.sfc": b"doubt", "MUOS/save/file/Snes9x 2005/Doubt.srm": SAVE["red"][:8192],
+        "MUOS/save/file/Snes9x 2010/Doubt.srm": SAVE["zelda"][:8192],
+        "ROMS/snes/Alike.sfc": b"alike", "MUOS/save/file/Snes9x 2005/Alike.srm": SAVE["red"][:8192],
+        "MUOS/save/file/Snes9x 2010/Alike.srm": SAVE["red"][:8192],
+        "ROMS/megadrive/Plain.md": MEGA % b"\xf8", "MUOS/save/file/PicoDrive/Plain.srm": SAVE["red"][:700],
+        "ROMS/megadrive/Chip.md": MEGA % b"\xe8", "MUOS/save/file/PicoDrive/Chip.srm": SAVE["red"][:512],
+        "ROMS/megadrive/Zip.zip": zipped, "MUOS/save/file/PicoDrive/Zip.srm": SAVE["red"][:8192],
+        "MUOS/save/file/PCSX-ReARMed/Disc.srm": b"no card" + SAVE["red"]*4,
         "MUOS/save/state/Gambatte/Red (USA).state1": b"state"*100,
         "MUOS/info/catalogue/Nintendo Game Boy/box/Red (USA).png": PNG,
         "MUOS/info/catalogue/Nintendo Game Boy/box/Gone.png": PNG,
@@ -159,12 +179,20 @@ def muos(work, card, extra=None):
         "ROMS/bios/scph1001.bin": b"bios"*1000, "ROMS/GB/images/Red (USA).png": PNG,
         "Saves/gambatte_p2/GB/Red (USA).gb/Red (USA).srm": SAVE["red"],
         "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"],
+        "ROMS/SNES/Luigi.sfc": b"luigi", "Saves/snes9x_p2/SNES/Luigi.sfc/Luigi.srm": SAVE["red"][:8192],
+        "ROMS/GBA/Wars.gba": b"wars", "Saves/mgba_p2/GBA/Wars.gba/Wars.srm": SAVE["red"]*4,
+        "ROMS/GBA/Two.gba": b"two", "Saves/mgba_p2/GBA/Two.gba/Two.srm": SAVE["zelda"]*4, "ROMS/SNES/Doubt.sfc": b"doubt",
+        "ROMS/SNES/Alike.sfc": b"alike", "Saves/snes9x_p2/SNES/Alike.sfc/Alike.srm": SAVE["red"][:8192],
+        "ROMS/MD/Plain.md": MEGA % b"\xf8", "Saves/genesis_plus_gx_p2/MD/Plain.md/Plain.srm": SAVE["red"][:700],
+        "ROMS/MD/Zip.zip": zipped, "Saves/genesis_plus_gx_p2/MD/Zip.zip/Zip.srm": SAVE["red"][:8192],
+        "ROMS/MD/Chip.md": MEGA % b"\xe8", "Saves/pcsx_rearmed_p2/PS/Disc/Disc.cue/Disc.srm": b"no card" + SAVE["red"]*4,
         "Bird/state/favorites.txt": b"/storage/roms/SNES/Mario.sfc\n",
         "Bird/state/collections/Best of.txt": b"/storage/roms/SNES/Mario.sfc\n/storage/roms/GB/Red (USA).gb\n",
         "MEDIA/LISTEN/Music/Album/01 Söng.mp3": SONG,
         "MEDIA/LISTEN/Music/mix.m3u": "#EXTM3U\nAlbum/01 Söng.mp3\nAlbum/01 Söng.mp3\ngone.mp3\n".encode(),
         "MEDIA/READ/Books/Story.epub": BOOK,
-    }, {"3:ROMS/Homebrew/thing.xyz", "3:MUOS/save/file/Snes9x 2005/Mario.srm", "3:MUOS/save/state/Gambatte/Red (USA).state1",
+    }, {"3:ROMS/Homebrew/thing.xyz", "3:MUOS/save/file/Snes9x 2005/Mario.srm", "3:MUOS/save/file/PicoDrive/Chip.srm", "3:MUOS/save/file/gpSP/Two.srm",
+        "3:MUOS/save/file/Snes9x 2005/Doubt.srm", "3:MUOS/save/file/Snes9x 2010/Doubt.srm", "3:MUOS/save/state/Gambatte/Red (USA).state1",
         "3:MUOS/info/catalogue/Nintendo Game Boy/box/Gone.png", "3:MUOS/theme/active.txt", "3:note.txt", "1: 1 file", "2: all 3 files",
         "3:MUOS/info/collection/Lost-22222222.cfg > /mnt/mmc/ROMS/snes/Lost.sfc", "3:Music/mix.m3u > gone.mp3"},
         {("folder", "Homebrew")}, [])

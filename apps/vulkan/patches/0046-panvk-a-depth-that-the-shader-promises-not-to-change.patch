@@ -1,0 +1,65 @@
+From 58833570de6459255fd194e714ecf850ee8b3723 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:03:07 +0000
+Subject: [PATCH 46/47] panvk: a depth that the shader promises not to change needs
+ no late tests
+
+PPSSPP writes gl_FragDepth = gl_FragCoord.z with layout(depth_unchanged) in
+its draws that touch the stencil without the depth, against a fault of Arm's
+own driver. On Mali every such write moves the depth and stencil tests, and
+the update of both, behind the shader, so hidden pixels are shaded.
+---
+ src/panfrost/vulkan/panvk_vX_shader.c | 30 +++++++++++++++++++++++++++
+ 1 file changed, 30 insertions(+)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 963428d5dc7..46901bee827 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -429,6 +429,33 @@ panvk_get_spirv_options(UNUSED struct vk_physical_device *vk_pdev,
+    };
+ }
+ 
++/* With DepthUnchanged the shader promises to write the depth its fragment has
++ * already, and the tests may use the interpolated one. Forget the write then:
++ * it would move the depth and stencil tests of the draw behind the shader, for
++ * nothing.
++ */
++static bool
++drop_unchanged_depth(nir_shader *nir)
++{
++   if (nir->info.fs.depth_layout != FRAG_DEPTH_LAYOUT_UNCHANGED)
++      return false;
++
++   nir_variable *var = nir_find_variable_with_location(nir, nir_var_shader_out,
++                                                       FRAG_RESULT_DEPTH);
++   if (!var)
++      return nir_no_progress(nir_shader_get_entrypoint(nir));
++
++   var->data.mode = nir_var_shader_temp;
++   var->data.location = 0;
++   nir_fixup_deref_modes(nir);
++   nir->info.outputs_written &= ~BITFIELD64_BIT(FRAG_RESULT_DEPTH);
++
++   nir_foreach_function_impl(impl, nir)
++      nir_progress(true, impl, nir_metadata_control_flow);
++
++   return true;
++}
++
+ static void
+ panvk_preprocess_nir(struct vk_physical_device *vk_pdev,
+                      nir_shader *nir,
+@@ -447,6 +474,9 @@ panvk_preprocess_nir(struct vk_physical_device *vk_pdev,
+                nir_var_shader_temp | nir_var_function_temp);
+    }
+ 
++   if (nir->info.stage == MESA_SHADER_FRAGMENT)
++      NIR_PASS(_, nir, drop_unchanged_depth);
++
+    /* Ensure to regroup output variables at the same location */
+    if (nir->info.stage == MESA_SHADER_FRAGMENT)
+       NIR_PASS(_, nir, nir_opt_vectorize_io_vars, nir_var_shader_out);
+-- 
+2.43.0
+

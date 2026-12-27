@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Knifethrower <andersenpeters@gmail.com>
+Date: Fri, 13 Nov 2026 02:33:27 -0500
+Subject: [PATCH] bifrost: 64-bit atomic arithmetic as compare-exchange loops
+ on v6-v8
+
+The 64-bit ATOM_C path (add, and, or, xor, min, max) has never run on
+Bifrost: GL and panvk expose no int64 atomics there. With them on, CTS
+glsl.atomic_operations.*64bit* arithmetic failed or lost the device on
+the G31 and G52, while 64-bit exchange and compare-exchange passed.
+nir_lower_atomics makes the arithmetic a load + ACMPXCHG loop, before
+nir_lower_int64 lowers the loop's 64-bit ALU.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index 01f61ffa186..ea26eb67e8b 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -19,6 +19,18 @@
+ #include "compiler.h"
+ #include "../kraid/kraid.h"
+ 
++/* Bifrost's 64-bit ATOM_C arithmetic gives wrong results or faults; 64-bit
++ * exchange and compare-exchange (AXCHG.i64, ACMPXCHG.i64) work. Everything
++ * else is native. */
++static bool
++bi_atomic_native(const nir_instr *instr, const void *data)
++{
++   const nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++   const nir_atomic_op op = nir_intrinsic_atomic_op(intr);
++   return intr->def.bit_size != 64 || op == nir_atomic_op_xchg ||
++          op == nir_atomic_op_cmpxchg;
++}
++
+ static bool
+ bi_use_kraid(nir_shader *nir, unsigned arch)
+ {
+@@ -999,6 +1011,11 @@ bifrost_postprocess_nir(nir_shader *nir,
+    };
+    NIR_PASS(_, nir, nir_lower_ssbo, &ssbo_opts);
+ 
++   /* 64-bit atomic arithmetic as compare-exchange loops on Bifrost; before
++    * nir_lower_int64, which lowers the loop's 64-bit ALU. */
++   if (gpu_arch <= 8)
++      NIR_PASS(_, nir, nir_lower_atomics, bi_atomic_native);
++
+    /*
+     * Lower subgroups ops before lowering int64: nir_lower_int64 doesn't know
+     * how to lower imul reductions and scans.

@@ -36,11 +36,14 @@ var (
 	folders = map[string]string{} // any name, lower case, to a system folder
 	shelves = map[string]string{} // the same for media
 	cores   = map[string]string{}
-	routes  = map[string]string{} // extensions only one system uses
-	needs   = map[string]option{} // folders that work only with a part of birdOS
-	called  = map[string]string{} // system folder to what people call the console
-	starts  = map[string]string{} // game folder to RetroArch core, when no image says it
-	makers  *regexp.Regexp        // "Nintendo - ", in front of a console's name
+	plays   = map[string][]string{} // an emulator to the game folders it can play
+	fitting = map[string]fit{}      // game folder to the saves any emulator reads
+	onlyOne = map[string]string{}   // game folder to the ending only one emulator writes
+	routes  = map[string]string{}   // extensions only one system uses
+	needs   = map[string]option{}   // folders that work only with a part of birdOS
+	called  = map[string]string{}   // system folder to what people call the console
+	starts  = map[string]string{}   // game folder to RetroArch core, when no image says it
+	makers  *regexp.Regexp          // "Nintendo - ", in front of a console's name
 )
 
 func table(text string, fields int, use func([]string)) {
@@ -78,6 +81,15 @@ func init() {
 				id, name, _ := strings.Cut(f[3], "|")
 				needs[d] = option{f[1], id, name}
 			}
+			return
+		case "plays":
+			plays[f[1]] = k.exts
+			return
+		case "fits":
+			fitting[f[1]] = fit{k.exts, f[3]}
+			return
+		case "only":
+			onlyOne[f[1]] = f[2]
 			return
 		case "called":
 			called[f[1]] = f[3]
@@ -201,6 +213,12 @@ func cutBattery(name string) (stem, suffix string) {
 		}
 	}
 	return "", ""
+}
+
+// fit is the size of the cartridge's memory and how the file begins.
+type fit struct {
+	sizes []string
+	head  string
 }
 
 func coreName(name string) string {

@@ -1,0 +1,213 @@
+From 688099ef7ff28216ea2d928e3dd5885ebdd2c529 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:45:08 +0000
+Subject: [PATCH 50/50] panvk/jm: many threads look for the index range of a
+ big draw, in the shared job
+
+A draw with more than 1024 indices still had three jobs of its own, each waiting
+for the one before, and in the second a thread went through up to 1024 indices
+one load after the other. However few big draws a batch has, it waits half a
+millisecond for each.
+
+Now such a draw takes several places in the shared job, one for every 1 KB of
+indices, and whoever finishes last patches it. The place where they put their
+results together is left as it was found, because the commands may run again.
+Draws with more than 65536 indices, or with a number that only the GPU knows,
+stay as they were.
+---
+ src/panfrost/libpan/draw_helper.cl         | 42 ++++++++++++---
+ src/panfrost/libpan/draw_helper.h          | 15 +++++-
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c | 60 +++++++++++++++++-----
+ 3 files changed, 97 insertions(+), 20 deletions(-)
+
+diff --git a/src/panfrost/libpan/draw_helper.cl b/src/panfrost/libpan/draw_helper.cl
+index 2c143f1..f33beb2 100644
+--- a/src/panfrost/libpan/draw_helper.cl
++++ b/src/panfrost/libpan/draw_helper.cl
+@@ -625,18 +625,46 @@ panlib_draw_indexed_indirect_helper(
+                              index_min_max_res->max);
+ }
+ 
+-/* One thread for each draw: finds its lowest and highest index and patches it.
+- */
++/* One thread for each draw, or for each piece of one with many indices: finds
++ * the lowest and highest index. Whoever is the last of a draw patches it. */
+ KERNEL(1)
+ panlib_draw_indexed_helper(global struct libpan_draw_indexed *draws)
+ {
+    const struct libpan_draw_indexed args = draws[cl_group_id.x];
+-   const uint64_t at = (uint64_t)args.index_buffer_ptr +
+-                       (uint64_t)args.cmd->firstIndex * args.index_size;
+-   const uint2 range =
++   const uint64_t at =
++      (uint64_t)args.index_buffer_ptr +
++      ((uint64_t)args.cmd->firstIndex + args.piece_first) * args.index_size;
++   uint2 range =
+       args.index_size == 2
+-         ? index_scan_16(at, args.cmd->indexCount, args.primitive_restart)
+-         : index_scan_32(at, args.cmd->indexCount, args.primitive_restart);
++         ? index_scan_16(at, args.piece_count, args.primitive_restart)
++         : index_scan_32(at, args.piece_count, args.primitive_restart);
++
++   if (args.range) {
++      global struct libpan_index_range *all = args.range;
++      global atomic_uint *lo = (global atomic_uint *)&all->min;
++      global atomic_uint *hi = (global atomic_uint *)&all->max;
++
++      /* A piece of nothing but restarts says (1, 0), which is no index. */
++      if (range.x > range.y)
++         range = (uint2)(UINT32_MAX, 0);
++
++      /* Always one, but only known once both results have arrived: a thread
++       * counts itself out after that. */
++      const uint32_t old_lo = atomic_fetch_min(lo, range.x);
++      const uint32_t old_hi = atomic_fetch_max(hi, range.y);
++      const uint32_t one = min(old_lo | old_hi | 1u, 1u);
++
++      if (atomic_fetch_sub((global atomic_uint *)&all->left, one) != 1)
++         return;
++
++      /* Read them where the atomics are done, not from a cache, and leave
++       * them ready for the next run. */
++      range.x = atomic_exchange(lo, UINT32_MAX);
++      range.y = atomic_exchange(hi, 0);
++      atomic_exchange((global atomic_uint *)&all->left, all->threads);
++      if (range.x == UINT32_MAX)
++         range = args.primitive_restart ? (uint2)(1, 0) : range;
++   }
+ 
+    panlib_patch_indexed_draw(&args, range.x, range.y);
+ }
+diff --git a/src/panfrost/libpan/draw_helper.h b/src/panfrost/libpan/draw_helper.h
+index f82e770..d9282a2 100644
+--- a/src/panfrost/libpan/draw_helper.h
++++ b/src/panfrost/libpan/draw_helper.h
+@@ -39,8 +39,17 @@ struct libpan_draw_helper_attrib_info {
+     uint32_t stride;
+ };
+ 
++/* Where the threads of a draw with many indices put their results together.
++ * The last one leaves it as it was before the first, because the commands may
++ * run again. */
++struct libpan_index_range {
++    uint32_t min, max;
++    uint32_t left;
++    uint32_t threads;
++};
++
+ /* An indexed draw whose jobs and descriptors wait for its lowest and highest
+- * index */
++ * index, or one piece of its indices */
+ struct libpan_draw_indexed {
+     DEVICE(VkDrawIndexedIndirectCommand) cmd;
+     DEVICE(uint8_t) index_buffer_ptr;
+@@ -61,5 +70,9 @@ struct libpan_draw_indexed {
+     uint32_t index_size;
+     uint16_t primitive_vertex_count;
+     uint16_t primitive_restart;
++    /* What one thread looks at: piece_count indices from piece_first of the
++     * draw on. Without a range it is the whole draw. */
++    uint32_t piece_first, piece_count;
++    DEVICE(struct libpan_index_range) range;
+ };
+ #endif
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index aeb2e2d..c3953d3 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1487,10 +1487,15 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+    clear_dirty_after_draw(cmdbuf);
+ }
+ 
+-/* Up to this many indices, one thread looks for the lowest and highest one and
+- * patches the draw, in a job that is shared with the draws that follow. For
+- * more indices many threads look, in jobs of the draw's own. */
+-#define PANVK_INDEX_SCAN_MAX 1024
++/* Up to this many indices, a job that is shared with the draws that follow
++ * looks for the lowest and highest one and patches the draw. More, or a number
++ * that only the GPU knows, take jobs of the draw's own, in which a thread looks
++ * at 1024 indices one by one: 0.5 ms even for a single draw. */
++#define PANVK_INDEX_SCAN_MAX 65536
++
++/* What one thread of the shared job looks at, in bytes. A draw with more gets
++ * several threads, but never more than one job has. */
++#define PANVK_INDEX_PIECE_SIZE 1024
+ 
+ /* How many draws share one job. The first job of a batch takes few, because
+  * many batches have few draws. */
+@@ -1506,14 +1511,36 @@ panvk_cmd_draw(struct panvk_cmd_buffer *cmdbuf, struct panvk_draw_data *draw)
+  * work than draws. Returns the index of the job, 0 if there is no memory. */
+ static unsigned
+ share_index_range_job(struct panvk_cmd_buffer *cmdbuf, unsigned local_dep,
+-                      const struct libpan_draw_indexed *args)
++                      const struct libpan_draw_indexed *args,
++                      uint32_t index_count)
+ {
+    struct panvk_batch *batch = cmdbuf->cur_batch;
++   const uint32_t piece =
++      MAX2(PANVK_INDEX_PIECE_SIZE / args->index_size,
++           DIV_ROUND_UP(index_count, PANVK_SHARED_DRAWS_MAX));
++   const uint32_t pieces = DIV_ROUND_UP(index_count, piece);
++   uint64_t range = 0;
++
++   if (pieces > 1) {
++      struct pan_ptr mem = panvk_cmd_alloc_dev_mem(
++         cmdbuf, desc, sizeof(struct libpan_index_range), 16);
++      if (!mem.gpu)
++         return 0;
+ 
+-   if (batch->shared_draws.used == batch->shared_draws.size) {
++      *(struct libpan_index_range *)mem.cpu = (struct libpan_index_range){
++         .min = UINT32_MAX,
++         .left = pieces,
++         .threads = pieces,
++      };
++      range = mem.gpu;
++   }
++
++   /* A draw waits for one job, so all of its pieces are in the same. */
++   if (batch->shared_draws.used + pieces > batch->shared_draws.size) {
+       const uint32_t size =
+-         CLAMP(batch->shared_draws.size * 2, PANVK_SHARED_DRAWS_MIN,
+-               PANVK_SHARED_DRAWS_MAX);
++         MAX2(CLAMP(batch->shared_draws.size * 2, PANVK_SHARED_DRAWS_MIN,
++                    PANVK_SHARED_DRAWS_MAX),
++              pieces);
+       struct pan_ptr draws =
+          panvk_cmd_alloc_dev_mem(cmdbuf, desc, size * sizeof(*args), 64);
+       if (!draws.gpu)
+@@ -1534,10 +1561,18 @@ share_index_range_job(struct panvk_cmd_buffer *cmdbuf, unsigned local_dep,
+       batch->shared_draws.used = 0;
+    }
+ 
+-   ((struct libpan_draw_indexed *)
+-       batch->shared_draws.cpu)[batch->shared_draws.used++] = *args;
++   for (uint32_t i = 0; i < pieces; i++) {
++      struct libpan_draw_indexed *slot =
++         (struct libpan_draw_indexed *)batch->shared_draws.cpu +
++         batch->shared_draws.used++;
++
++      *slot = *args;
++      slot->piece_first = i * piece;
++      slot->piece_count = MIN2(piece, index_count - i * piece);
++      slot->range = range;
++   }
+ 
+-   /* One thread more */
++   /* One thread more, or a few */
+    pan_pack_work_groups_compute(pan_section_ptr(batch->shared_draws.job,
+                                                 COMPUTE_JOB, INVOCATION),
+                                 batch->shared_draws.used, 1, 1, 1, 1, 1, false,
+@@ -1731,7 +1766,8 @@ panvk_cmd_draw_indirect(struct panvk_cmd_buffer *cmdbuf,
+ 
+          if (shared_job) {
+             helper_job_id =
+-               share_index_range_job(cmdbuf, init_heap_job_id, &args);
++               share_index_range_job(cmdbuf, init_heap_job_id, &args,
++                                     known_index_count);
+             if (!helper_job_id)
+                return;
+          } else {
+-- 
+2.43.0
+

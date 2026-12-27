@@ -1,0 +1,33 @@
+From 7d3bfd0fbe49fde86fd3b67edb7a74a8fd0532d0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 08:46:45 +0000
+Subject: [PATCH 45/45] panvk/jm: don't compare the pools' own buffers with
+ each other at submit
+
+They are three pools with buffers of their own, so none is there twice. Only
+images and the heap can be. Found by Codex by reading the source.
+---
+ src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+index 509cd380fc9..d10f8272969 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_gpu_queue.c
+@@ -323,6 +323,7 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+ 
+          panvk_pool_get_bo_handles(&cmdbuf->tls_pool, &bos[bo_idx]);
+          bo_idx += panvk_pool_num_bos(&cmdbuf->tls_pool);
++         const unsigned pool_count = bo_idx;
+ 
+          for (unsigned i = 0; i < batch->fb.bo_count; i++)
+             bos[bo_idx++] = pan_kmod_bo_handle(batch->fb.bos[i]);
+@@ -350,7 +351,7 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
+ 
+          /* Merge identical BO entries. */
+          for (unsigned x = 0; x < nr_bos; x++) {
+-            for (unsigned y = x + 1; y < nr_bos;) {
++            for (unsigned y = MAX2(pool_count, x + 1); y < nr_bos;) {
+                if (bos[x] == bos[y])
+                   bos[y] = bos[--nr_bos];
+                else

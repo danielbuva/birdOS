@@ -414,7 +414,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 18 | ≈0.0 MB | 18 |
+| ours | 19 | ≈0.0 MB | 19 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 40 | ≈151 MB | 5 |
 | part | 37 | ≈578 MB | 9 |
@@ -442,6 +442,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-music | ? | Sound that goes on after its app is left | ours | The player that keeps radio, music and podcasts going |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
+| Saves of other systems | ? | The library index, only with a card in the second slot. Also Import saves | ours | Takes over the save another system left for a game ([SECOND_CARD](SECOND_CARD.md)) |
 | Import saves | 0.0 MB | Settings > Games > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 

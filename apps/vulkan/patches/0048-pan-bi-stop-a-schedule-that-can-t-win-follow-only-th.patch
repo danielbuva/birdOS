@@ -1,0 +1,243 @@
+From f28ffc1a909e88058d75ac45a8f82b1db82f2652 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 09:33:58 +0000
+Subject: [PATCH 48/50] pan/bi: stop a schedule that can't win, follow only the
+ nearest write; panvk/jm: a refused dispatch leaves no shared job
+
+---
+ .../compiler/bifrost/bi_pressure_schedule.c   | 48 +++++++++---------
+ .../compiler/bifrost/bifrost/bi_schedule.c    | 49 +++++++++++--------
+ src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c    |  3 ++
+ 3 files changed, 55 insertions(+), 45 deletions(-)
+
+diff --git a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+index a21f25d..476420f 100644
+--- a/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
++++ b/src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+@@ -31,10 +31,9 @@ add_dep(struct sched_node *a, struct sched_node *b)
+ }
+ 
+ static struct dag *
+-create_dag(bi_context *ctx, bi_block *block, struct sched_node **last_write,
+-           void *memctx)
++create_dag(bi_block *block, struct sched_node **last_write, void *memctx)
+ {
+-   struct dag *dag = dag_create(ctx);
++   struct dag *dag = dag_create(memctx);
+ 
+    struct sched_node *coverage = NULL;
+    struct sched_node *preload = NULL;
+@@ -52,7 +51,7 @@ create_dag(bi_context *ctx, bi_block *block, struct sched_node **last_write,
+ 
+       assert(I->branch_target == NULL);
+ 
+-      struct sched_node *node = rzalloc(memctx, struct sched_node);
++      struct sched_node *node = rzalloc(dag, struct sched_node);
+       node->instr = I;
+       dag_init_node(dag, &node->dag);
+ 
+@@ -214,7 +213,7 @@ calculate_pressure_delta(bi_instr *I, BITSET_WORD *live)
+  * heuristic: choose the instruction that has the best effect on liveness.
+  */
+ static struct sched_node *
+-choose_instr(struct sched_ctx *s)
++choose_instr(struct sched_ctx *s, int32_t *best_delta)
+ {
+    int32_t min_delta = INT32_MAX;
+    struct sched_node *best = NULL;
+@@ -228,11 +227,13 @@ choose_instr(struct sched_ctx *s)
+       }
+    }
+ 
++   *best_delta = min_delta;
+    return best;
+ }
+ 
+ static void
+-pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s)
++pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s,
++                        struct sched_node **last_write, void *memctx)
+ {
+    /* off by a constant, that's ok */
+    signed pressure = 0;
+@@ -248,38 +249,37 @@ pressure_schedule_block(bi_context *ctx, bi_block *block, struct sched_ctx *s)
+       nr_ins++;
+    }
+ 
+-   memcpy(s->live, block->ssa_live_out, BITSET_BYTES(ctx->ssa_alloc));
++   if (orig_max_pressure == 0 || nr_ins < 2)
++      return;
+ 
+-   /* off by a constant, that's ok */
+-   signed max_pressure = 0;
++   s->dag = create_dag(block, last_write, memctx);
++   memcpy(s->live, block->ssa_live_out, BITSET_BYTES(ctx->ssa_alloc));
+    pressure = 0;
+ 
+-   struct sched_node **schedule = calloc(nr_ins, sizeof(struct sched_node *));
++   struct sched_node **schedule =
++      ralloc_array(s->dag, struct sched_node *, nr_ins);
+    nr_ins = 0;
+ 
+    while (!list_is_empty(&s->dag->heads)) {
+-      struct sched_node *node = choose_instr(s);
+-      pressure += calculate_pressure_delta(node->instr, s->live);
+-      max_pressure = MAX2(pressure, max_pressure);
+-      dag_prune_head(s->dag, &node->dag);
++      int32_t delta;
++      struct sched_node *node = choose_instr(s, &delta);
++      pressure += delta;
++      if (pressure >= orig_max_pressure)
++         goto finish;
+ 
++      dag_prune_head(s->dag, &node->dag);
+       schedule[nr_ins++] = node;
+       bi_liveness_ins_update_ssa(s->live, node->instr);
+    }
+ 
+-   /* Bail if it looks like it's worse */
+-   if (max_pressure >= orig_max_pressure) {
+-      free(schedule);
+-      return;
+-   }
+-
+    /* Apply the schedule */
+    for (unsigned i = 0; i < nr_ins; ++i) {
+       bi_remove_instruction(schedule[i]->instr);
+       list_add(&schedule[i]->instr->link, &block->instructions);
+    }
+ 
+-   free(schedule);
++finish:
++   ralloc_free(s->dag);
+ }
+ 
+ void
+@@ -295,10 +295,8 @@ bi_pressure_schedule(bi_context *ctx)
+       rzalloc_array(memctx, struct sched_node *, ctx->ssa_alloc);
+ 
+    bi_foreach_block(ctx, block) {
+-      struct sched_ctx sctx = {.dag = create_dag(ctx, block, last_write, memctx),
+-                               .live = live};
+-
+-      pressure_schedule_block(ctx, block, &sctx);
++      struct sched_ctx sctx = {.live = live};
++      pressure_schedule_block(ctx, block, &sctx, last_write, memctx);
+    }
+ 
+    ralloc_free(memctx);
+diff --git a/src/panfrost/compiler/bifrost/bifrost/bi_schedule.c b/src/panfrost/compiler/bifrost/bifrost/bi_schedule.c
+index 160f6ab..f1a57a7 100644
+--- a/src/panfrost/compiler/bifrost/bifrost/bi_schedule.c
++++ b/src/panfrost/compiler/bifrost/bifrost/bi_schedule.c
+@@ -199,14 +199,30 @@ bi_is_sched_barrier(bi_instr *I)
+    }
+ }
+ 
++static void
++bi_record_write(struct bi_worklist st, struct util_dynarray *reads,
++                unsigned *writer, unsigned reg, unsigned idx)
++{
++   assert(reg < 64);
++   if (writer[reg] == idx)
++      return;
++
++   add_dependency(reads, reg, idx, st.dependents, st.dep_counts);
++   util_dynarray_clear(&reads[reg]);
++   if (writer[reg] != ~0u)
++      bi_push_dependency(writer[reg], idx, st.dependents, st.dep_counts);
++   writer[reg] = idx;
++}
++
+ static void
+ bi_create_dependency_graph(struct bi_worklist st, bool inorder, bool is_blend)
+ {
+-   struct util_dynarray last_read[64], last_write[64];
++   struct util_dynarray last_read[64];
++   unsigned last_write[64];
+ 
+    for (unsigned i = 0; i < 64; ++i) {
+       last_read[i] = UTIL_DYNARRAY_INIT;
+-      last_write[i] = UTIL_DYNARRAY_INIT;
++      last_write[i] = ~0u;
+    }
+ 
+    /* Initialize dependency graph */
+@@ -227,9 +243,12 @@ bi_create_dependency_graph(struct bi_worklist st, bool inorder, bool is_blend)
+             continue;
+          unsigned count = bi_count_read_registers(ins, s);
+ 
+-         for (unsigned c = 0; c < count; ++c)
+-            add_dependency(last_write, ins->src[s].value + c, i, st.dependents,
+-                           st.dep_counts);
++         for (unsigned c = 0; c < count; ++c) {
++            assert(ins->src[s].value + c < 64);
++            unsigned writer = last_write[ins->src[s].value + c];
++            if (writer != ~0u)
++               bi_push_dependency(writer, i, st.dependents, st.dep_counts);
++         }
+       }
+ 
+       /* Keep message-passing ops in order. (This pass only cares
+@@ -260,24 +279,16 @@ bi_create_dependency_graph(struct bi_worklist st, bool inorder, bool is_blend)
+ 
+          unsigned count = bi_count_write_registers(ins, d);
+ 
+-         for (unsigned c = 0; c < count; ++c) {
+-            add_dependency(last_read, dest + c, i, st.dependents,
+-                           st.dep_counts);
+-            add_dependency(last_write, dest + c, i, st.dependents,
+-                           st.dep_counts);
+-            mark_access(last_write, dest + c, i);
+-         }
++         for (unsigned c = 0; c < count; ++c)
++            bi_record_write(st, last_read, last_write, dest + c, i);
+       }
+ 
+       /* Blend shaders are allowed to clobber R0-R15. Treat these
+        * registers like extra destinations for scheduling purposes.
+        */
+       if (ins->op == BI_OPCODE_BLEND && !is_blend) {
+-         for (unsigned c = 0; c < 16; ++c) {
+-            add_dependency(last_read, c, i, st.dependents, st.dep_counts);
+-            add_dependency(last_write, c, i, st.dependents, st.dep_counts);
+-            mark_access(last_write, c, i);
+-         }
++         for (unsigned c = 0; c < 16; ++c)
++            bi_record_write(st, last_read, last_write, c, i);
+       }
+ 
+       bi_foreach_src(ins, s) {
+@@ -301,10 +312,8 @@ bi_create_dependency_graph(struct bi_worklist st, bool inorder, bool is_blend)
+    }
+ 
+    /* Free the intermediate structures */
+-   for (unsigned i = 0; i < 64; ++i) {
++   for (unsigned i = 0; i < 64; ++i)
+       util_dynarray_fini(&last_read[i]);
+-      util_dynarray_fini(&last_write[i]);
+-   }
+ }
+ 
+ /* Scheduler pseudoinstruction lowerings to enable instruction pairings.
+diff --git a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+index fdd2914..9d3759d 100644
+--- a/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/jm/panvk_vX_cmd_draw.c
+@@ -1515,10 +1515,13 @@ share_index_range_job(struct panvk_cmd_buffer *cmdbuf, unsigned local_dep,
+       if (!draws.gpu)
+          return 0;
+ 
++      const unsigned before = batch->vtc_jc.job_index;
+       struct panvk_precomp_ctx ctx = panvk_per_arch(precomp_cs)(cmdbuf);
+       panlib_draw_indexed_helper(&ctx, panlib_1d_with_jm_deps(1, local_dep, 0),
+                                  PANLIB_BARRIER_JM_SUPPRESS_PREFETCH,
+                                  draws.gpu);
++      if (batch->vtc_jc.job_index == before)
++         return 0;
+ 
+       batch->shared_draws.cpu = draws.cpu;
+       batch->shared_draws.job = *util_dynarray_top_ptr(&batch->jobs, void *);
+-- 
+2.43.0
+

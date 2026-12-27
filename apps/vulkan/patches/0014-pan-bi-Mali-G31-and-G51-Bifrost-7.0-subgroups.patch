@@ -1,0 +1,181 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Knifethrower <andersenpeters@gmail.com>
+Date: Sun, 15 Nov 2026 16:03:33 -0500
+Subject: [PATCH] pan/bi: Mali-G31 and G51 (Bifrost 7.0) subgroups, and
+ LD_VAR's registers
+
+The Bifrost GPUs before 7.2 (the BIFROST_LIMITED_CLPER ones: Mali-G31
+and G51 at 7.0) run 4-wide warps, not pan_subgroup_size's 8, and have no
+WMASK:
+
+- bifrost_subgroup_size gives 4 for them; the subgroup lowering and
+  load_subgroup_size use it, so the lane ID and subgroup ID match the
+  warp.
+- ballot gathers the warp's bits with the old CLPER (inactive lanes read
+  zero) instead of WMASK, which faults with INSTR_INVALID_ENC on a G31.
+- read_invocation uses the old CLPER at subgroup4.
+
+LD_VAR on v7 must not write its staging registers over its own sources:
+a sample-mode load whose result took the register of its sample index
+read the wrong varying (CTS multisample_interpolation.
+nonuniform_interpolant_indexing.sample on a G31). Registers allocation
+now makes them interfere.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/src/panfrost/compiler/bifrost/bi_quirks.h b/src/panfrost/compiler/bifrost/bi_quirks.h
+index 2d0bbc3b4c0..24acc8ad6c7 100644
+--- a/src/panfrost/compiler/bifrost/bi_quirks.h
++++ b/src/panfrost/compiler/bifrost/bi_quirks.h
+@@ -7,6 +7,7 @@
+ #define __BI_QUIRKS_H
+ 
+ #include "panfrost/model/pan_model.h"
++#include "panfrost/compiler/pan_compiler.h"
+ 
+ /* Model-specific quirks requiring compiler workarounds/etc. Quirks
+  * may be errata requiring a workaround, or features. We're trying to be
+@@ -49,4 +50,16 @@ bifrost_get_quirks(unsigned arch, const struct pan_model *model)
+    return quirks;
+ }
+ 
++/* The subgroup size of a Bifrost GPU: its warp width. The GPUs before 7.2
++ * (Mali-G31 and G51 at 7.0) run 4-wide warps, not pan_subgroup_size's 8:
++ * on a G31 the lane ID counts 0..3 in every group of 4 invocations. They
++ * are the BIFROST_LIMITED_CLPER GPUs, whose CLPER is fixed at subgroup4. */
++static inline unsigned
++bifrost_subgroup_size(unsigned arch, const struct pan_model *model)
++{
++   if (arch < 9 && (bifrost_get_quirks(arch, model) & BIFROST_LIMITED_CLPER))
++      return 4;
++   return pan_subgroup_size(arch);
++}
++
+ #endif
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index b156b364183..8619a05a58d 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -385,6 +385,22 @@ bi_mark_interference(bi_block *block, struct lcra_state *l, uint8_t *live,
+          }
+       }
+ 
++      /* Bifrost (v7): LD_VAR must not write its staging registers over its
++       * own sources. A sample-mode load whose result took the register of
++       * its sample index read the wrong varying (CTS
++       * multisample_interpolation.nonuniform_interpolant_indexing.sample,
++       * Mali-G31).
++       */
++      if (arch < 9 && (ins->op == BI_OPCODE_LD_VAR || ins->op == BI_OPCODE_LD_VAR_IMM)) {
++         bi_foreach_dest(ins, d) {
++            bi_foreach_ssa_src(ins, s) {
++               lcra_add_node_interference(l, ins->dest[d].value, bi_writemask(ins, d),
++                                          ins->src[s].value,
++                                          BITFIELD_MASK(bi_count_read_registers(ins, s)) << ins->src[s].offset);
++            }
++         }
++      }
++
+       /* MMUL must not write its result into a multiply operand, but the
+        * accumulator (src2) may be reused.
+        */
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 3586b2436f2..9a46414e23e 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -2004,6 +2004,20 @@ bi_emit_intrinsic(bi_builder *b, nir_intrinsic_instr *instr)
+    case nir_intrinsic_ballot:
+    case nir_intrinsic_ballot_relaxed: {
+       assert(instr->src[0].ssa->bit_size == 32);
++      if (b->shader->quirks & BIFROST_LIMITED_CLPER) {
++         /* No WMASK before 7.2 (a G31 faults with INSTR_INVALID_ENC on
++          * it): gather the 4-wide warp's bits with the old CLPER, whose
++          * inactive lanes read as zero. */
++         bi_index bit = bi_lshift_and_i32(b, bi_src_index(&instr->src[0]),
++                                          bi_imm_u32(1), bi_imm_u8(0));
++         bi_index acc = bi_clper_old_i32(b, bit, bi_imm_u8(0));
++         for (unsigned lane = 1; lane < 4; lane++) {
++            bi_index v = bi_clper_old_i32(b, bit, bi_imm_u8(lane));
++            acc = bi_lshift_or_i32(b, v, acc, bi_imm_u8(lane));
++         }
++         bi_mov_i32_to(b, dst, acc);
++         break;
++      }
+       enum bi_subgroup subgroup =
+          bi_subgroup_from_cluster_size(pan_subgroup_size(b->shader->arch));
+       bi_wmask_to(b, dst, bi_src_index(&instr->src[0]), subgroup, 0);
+@@ -2012,6 +2026,13 @@ bi_emit_intrinsic(bi_builder *b, nir_intrinsic_instr *instr)
+ 
+    case nir_intrinsic_read_invocation: {
+       assert(instr->src[0].ssa->bit_size <= 32);
++      if (b->shader->quirks & BIFROST_LIMITED_CLPER) {
++         /* The old CLPER: subgroup4, inactive lanes zero, no lane op. */
++         bi_mov_i32_to(b, dst,
++                       bi_clper_old_i32(b, bi_src_index(&instr->src[0]),
++                                        bi_byte(bi_src_index(&instr->src[1]), 0)));
++         break;
++      }
+       enum bi_inactive_result inactive_result = BI_INACTIVE_RESULT_ZERO;
+       enum bi_lane_op lane_op = BI_LANE_OP_NONE;
+       enum bi_subgroup subgroup =
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index 64819be1299..a9ecc995503 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -16,6 +16,7 @@
+ #include "panfrost/model/pan_model.h"
+ #include "valhall/valhall.h"
+ #include "bi_debug.h"
++#include "bi_quirks.h"
+ #include "bifrost_compile.h"
+ #include "bifrost_nir.h"
+ #include "compiler.h"
+@@ -478,7 +479,8 @@ bifrost_preprocess_nir(nir_shader *nir, unsigned arch)
+ static bool
+ bi_lower_subgroups(nir_builder *b, nir_intrinsic_instr *intr, void *data)
+ {
+-   unsigned int arch = *(unsigned *)data;
++   /* The subgroup size (bifrost_subgroup_size), not the arch. */
++   const unsigned subgroup_size = *(unsigned *)data;
+ 
+    b->cursor = nir_before_instr(&intr->instr);
+ 
+@@ -510,16 +512,15 @@ bi_lower_subgroups(nir_builder *b, nir_intrinsic_instr *intr, void *data)
+        * nir_udiv_imm with a power of two divisor, which pan_subgroup_size is,
+        * will construct a right shift instead of an udiv.
+        */
+-      val = nir_udiv_imm(b, flat_local_id, pan_subgroup_size(arch));
++      val = nir_udiv_imm(b, flat_local_id, subgroup_size);
+       break;
+    }
+ 
+    case nir_intrinsic_load_subgroup_size:
+-      val = nir_imm_int(b, pan_subgroup_size(arch));
++      val = nir_imm_int(b, subgroup_size);
+       break;
+ 
+    case nir_intrinsic_load_num_subgroups: {
+-      uint32_t subgroup_size = pan_subgroup_size(arch);
+       assert(!b->shader->info.workgroup_size_variable);
+       uint32_t workgroup_size =
+          b->shader->info.workgroup_size[0] *
+@@ -1120,8 +1121,9 @@ bifrost_postprocess_nir(nir_shader *nir,
+     * we can implement reductions and scans on f16vec2 values without splitting
+     * to scalar first.
+     */
++   const unsigned subgroup_size = bifrost_subgroup_size(gpu_arch, inputs->model);
+    const nir_lower_subgroups_options lower_subgroup_opts = {
+-      .subgroup_size = pan_subgroup_size(gpu_arch),
++      .subgroup_size = subgroup_size,
+       .ballot_bit_size = 32,
+       .ballot_components = 1,
+       .lower_to_scalar = true,
+@@ -1152,7 +1154,7 @@ bifrost_postprocess_nir(nir_shader *nir,
+       NIR_PASS(_, nir, nir_lower_vars_to_ssa);
+ 
+    NIR_PASS(_, nir, nir_shader_intrinsics_pass, bi_lower_subgroups,
+-            nir_metadata_control_flow, (void *) &gpu_arch);
++            nir_metadata_control_flow, (void *) &subgroup_size);
+ 
+    /* Lower constant idiv before we lower 64-bit integers */
+    NIR_PASS(_, nir, nir_opt_idiv_const, 8);

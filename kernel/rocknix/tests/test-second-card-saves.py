@@ -282,6 +282,31 @@ with tempfile.TemporaryDirectory() as tmp:
     kept(data/"Saves/.games/NDS/Mario.dsv@was")
     assert (roms/"NDS/Mario@was.dsv").read_text() == "stars"
 
+    # other_saves.py asks before it puts an old card's save under a game's name: 0 yes, 3 no, 1 can't be read.
+    def claim(path, code):
+        said.unlink(missing_ok=True), (tmp/"asked").unlink(missing_ok=True)
+        got = subprocess.run([client, "claim", roms/path], capture_output=True, text=True)
+        assert got.returncode == code and not said.exists() and not (tmp/"asked").exists(), (path, got)
+    DS = "NDS/.sd2/nds/Mario.nds"
+    fresh()
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game a"), put(tmp/"two/nds/Mario.nds", "game a")
+    claim(SFC, 0), claim(SFC, 0), claim(DS, 0), claim(DS, 0)
+    assert start(SFC)[0] == ONE and start(DS)[1] == str(roms/DS) and not list(data.rglob("*@*"))
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), put(tmp/"two/nds/Mario.nds", "game b")
+    claim(SFC, 3), claim(DS, 3), claim("SNES/.sd2/sfc/Gone.sfc", 1), claim("NOWHERE/x.sfc", 1), claim("SNES/../x.sfc", 1)
+    fresh()
+    put(roms/ONE, "game a"), put(tmp/"two/sfc/Shelf/Zelda.sfc", "game a")
+    claim(SFC, 0)
+    assert not list(data.rglob(".games/SNES"))                          # the first card's game stays unwritten
+    put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b")
+    claim(SFC, 3)
+    # Saves of a game nobody wrote down: whose they are can't be said, so nothing joins them.
+    for save, path in ((SAVES/ONE/"Zelda.srm", SFC), (roms/"NDS/Mario.dsv", DS), (STATES/ONE/"Zelda.state.auto", SFC)):
+        fresh()
+        put(tmp/"two/sfc/Shelf/Zelda.sfc", "game b"), put(tmp/"two/nds/Mario.nds", "game b"), put(save, "whose?")
+        claim(path, 3)
+        assert save.read_text() == "whose?" and not list(data.rglob("*@*"))
+
     # Two games of one name on two cards that take turns.
     fresh()
     for turn in range(2):
