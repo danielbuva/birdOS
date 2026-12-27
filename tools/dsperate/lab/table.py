@@ -3,6 +3,7 @@
 """Compare a series of plain and independently trained drawing builds."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 from statistics import mean
 import subprocess
@@ -47,15 +48,52 @@ def check(path, trained):
     return build / "tests" / "drawing"
 
 
+
+def census(qemu, binary, case, expected):
+    """Get totals for pictures 2–4. Keep profiling out of the priced runs."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
+    env.update(DS_PROFILE="2", DS_HOST_CORES="1", DS_GX_THREAD="0")
+
+    def totals(n):
+        rows = subprocess.check_output(
+            [qemu, "-R", "256G", "-0", "drawing", binary.resolve(), "raster", str(n), case],
+            env=env, stderr=subprocess.PIPE).splitlines()
+        if len(rows) != n + 1 or rows[:-1] != expected.splitlines()[:n]:
+            raise SystemExit(f"different pictures in the {case} census")
+        pairs = rows[-1].decode().split()
+        counts = dict(zip(pairs[::2], map(int, pairs[1::2])))
+        if counts["pictures"] != n:
+            raise SystemExit("wrong picture count")
+        return counts["lines"], counts["dots"], counts["hidden"]
+
+    first, last = totals(1), totals(4)
+    return tuple(b - a for a, b in zip(first, last))
+
+
+def fit(work, costs):
+    """Solve the two line × dot equations. Inputs are sums, never rounded means."""
+    a, b, _ = work["short"]
+    c, d, _ = work["long"]
+    x, y = costs["short"], costs["long"]
+    divisor = a * d - b * c
+    if not divisor:
+        raise SystemExit("the two workloads cannot distinguish line and dot costs")
+    return (x * d - y * b) / divisor, (a * y - c * x) / divisor
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plugin", type=Path, required=True)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--size", default="aarch64-linux-gnu-size")
+    p.add_argument("--fit", action="store_true", help="fit one cost per polygon line and per dot to the two whole rasters")
     p.add_argument("suite", choices=["raster", "geometry", "layers", "display"])
     p.add_argument("versions", nargs="+", help="paths without the -plain or -pgo suffix")
     args = p.parse_args()
+    if args.fit and args.suite != "raster":
+        p.error("--fit requires raster")
     args.top = args.families = 0
+    work = {}
 
     expected = {}
     first = None
@@ -75,6 +113,7 @@ def main():
         for label, binary in (("plain", plain), ("PGO", trained)):
             size = subprocess.check_output([args.size, binary], text=True).splitlines()[-1].split()
             print(label, "text data bss", *size[:3])
+            totals = {}
             for bins, case, pictures in workload(args.suite):
                 args.bins = bins
                 costs = []
@@ -85,8 +124,18 @@ def main():
                     if expected.setdefault(tuple(cmd), output) != output:
                         raise SystemExit(f"output differs in {version} {label} {bins} {cmd}")
                     costs.append(result["cycles"])
+                if args.fit and bins is None and case in ("short", "long"):
+                    witness = expected[("raster", "4", case)]
+                    data = census(args.qemu, binary, case, witness)
+                    if work.setdefault(case, data) != data:
+                        raise SystemExit(f"different line, dot or hidden totals in {version} {label} {case}")
+                    totals[case] = sum(costs)
+                    print(case, "totals for 2–4", data[0], "lines", data[1], "dots", data[2], "hidden")
                 print(f"{bins or 'whole':<6} {case or 'all':<6} {mean(costs):11,.0f}",
                       "for", *pictures, flush=True)
+            if args.fit:
+                line, dot = fit(work, totals)
+                print(f"Fitted cycles per line {line:,.1f} and per dot {dot:.2f}", flush=True)
 
 
 if __name__ == "__main__":

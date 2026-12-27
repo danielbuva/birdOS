@@ -58,8 +58,16 @@ version. It reports mean cycles per marked interval and the executable's
 section sizes. Use [count.py](count.py) for the individual measurements.
 
 ```sh
-python3 -B "$lab/table.py" --plugin "$out/cycles.so" raster "$out/state-arrays" "$out/edge-cache"
+python3 -B "$lab/table.py" --fit --plugin "$out/cycles.so" raster "$out/state-arrays" "$out/edge-cache"
 ```
+
+For `raster`, `--fit` also runs a separate census on each binary.
+It subtracts the first picture from the first four to count exactly the
+lines and dots that contributed to the three measurements. It checks
+that the census did not change a picture or the amount of work. The
+reader solves `cycles = lines × line_cost + dots × dot_cost` on the two
+scenes using the unrounded totals. Setup per polygon, overdraw and
+frame overhead are folded into the two coefficients.
 
 The four subcommands are `raster`, `geometry`, `layers` and `display`.
 They take the same arguments as the standalone cost programs below.
