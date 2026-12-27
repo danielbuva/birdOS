@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies window footprint; do
+for name in count scan copies window footprint scopes; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -79,6 +79,19 @@ for mode in count time; do
     ' "$dir/site-$mode.csv"
 done
 echo "16 nested call intervals matched"
+outer=$(aarch64-linux-gnu-nm smoke | awk '$3 == "outerTarget" {print $1}')
+inner=$(aarch64-linux-gnu-nm smoke | awk '$3 == "firstRange" {print $1}')
+"$qemu" -cpu cortex-a53 -d plugin -D /dev/null \
+    -plugin "$PWD/scopes.so,entry=$entry,limit=200000,swap=$swap,run=$outer,xxh3=$inner,out=$dir/scopes.csv" \
+    ./smoke test nested call layers
+awk -F, '
+    NR == 1 { next }
+    $1 != int(NR / 2) || $4 != 1 { exit 1 }
+    NR % 2 == 0 && ($2 != "xxh3" || $3 != "run" || $5 != ($1 % 2 ? 256 : 384) || $6 != 2 || $7 != 1) { exit 1 }
+    NR % 2 == 1 && ($2 != "run" || $3 != "other" || $5 != 0 || $6 != 6 || $7 != 3) { exit 1 }
+    END { if (NR != 33) exit 1 }
+' "$dir/scopes.csv"
+echo "16 nested function counts and sizes matched"
 "$qemu" -cpu cortex-a53 -plugin "$PWD/footprint.so,out=$dir/blocks.csv" ./smoke test block trace
 # Avoid importing the QEMU plugin as a Python extension from the build directory.
 cd "$dir"

@@ -18,6 +18,8 @@ inflated drawing costs and no trustworthy timing of short audio threads.
 
 [Opt-in patches and paired measurements](EXPERIMENTS.md) show the work
 saved and the regressions. Each switch is independent and defaults off.
+The [function counts](REPEATED.md) trace repeated work in the linked
+executable, including shader keys and the GLES palette hash.
 
 ## GLES control
 

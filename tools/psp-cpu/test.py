@@ -19,6 +19,7 @@ from copy_report import read_sites, summarize
 from footprint import counts as block_counts
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
+from scopes import read as read_scopes
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
 from window import SITES, direct_site, read_window
@@ -32,6 +33,26 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_scopes(self):
+        header = "picture,part,parent,calls,bytes,instructions,memory,cpu_ns"
+        records = [f"{i},{part},other,1,0,6,3,5" for i in FRAMES for part in ("vs", "fs", "run", "state")]
+        child = "1,xxh3,vs,2,16,4,2,3"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "scopes.csv"
+
+            def read(lines, load="draws"):
+                path.write_text("\n".join([header, *lines]))
+                return read_scopes(path, load)
+
+            self.assertEqual(read(records + [child])[-1]["bytes"], 16)
+            for malformed in (records[1:], records + [child, child], records + [child.replace(",16,", ",12,")],
+                              records + [child.replace(",vs,", ",swap,")], records + ["1,run,vs,1,0,1,2,3"]):
+                with self.assertRaises(ValueError):
+                    read(malformed)
+            for load in ("textures", "geometry"):
+                with self.assertRaises(ValueError):
+                    read(records, load)
+
     def test_external_state(self):
         original = read_checks(sample())
         rows = [f"{i} {k} {original[i-1][k][0]} {i:032x}" + (f" {i+1:032x}" if i == 3 else "")

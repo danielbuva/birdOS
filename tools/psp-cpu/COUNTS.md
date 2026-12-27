@@ -154,6 +154,9 @@ areas need not coincide. Softpipe is excluded.
   `state` are charged separately. `project` excludes any separately
   marked clipping. The geometry load made no calls to the marked
   `ClipCullPrims` path. Direct tests cover clipped output as well.
+* `palette` covers `LoadClut`. GLES overrides the function marked by
+  `cluthash`. The [external counters](REPEATED.md) measure the actual
+  GLES implementation and the lengths passed to XXH3.
 * The texture worker's time was outside named scopes. Its identity in
   this process does not establish its role on the device.
 * The VAG load made 32 `VagDecoder::GetSamples` calls per picture.
