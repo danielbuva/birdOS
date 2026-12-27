@@ -18,7 +18,7 @@ APP, KIT = ROOT / "apps/games", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
 from try_app import App  # noqa: E402
 
-CC = shutil.which("clang") or shutil.which("gcc")
+CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
 CASES = (("75", "Couldn't join Wi-Fi", GUIDE), ("77", "Wi-Fi is off", GUIDE),
          ("78", GUIDE, ""), ("69", "This card has no Wi-Fi", ""),

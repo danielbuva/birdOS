@@ -19,7 +19,7 @@ from try_app import App  # noqa: E402
 
 APP = ROOT / "apps/radio"
 KIT = ROOT / "apps/kit"
-CC = shutil.which("clang") or shutil.which("gcc")
+CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
 SERVER = "Couldn't load. Press A to try again"
 CASES = (

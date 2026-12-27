@@ -5,6 +5,8 @@ import hashlib
 import importlib.util
 import os
 from pathlib import Path
+
+from host_words import words_before
 import shutil
 import subprocess
 import sys
@@ -14,6 +16,7 @@ import time
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT/"apps/games"
 sys.dont_write_bytecode = True
+words_before("apps/games/network-test.py")
 spec = importlib.util.spec_from_file_location("games_pack", APP/"pack.py")
 pack = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pack)

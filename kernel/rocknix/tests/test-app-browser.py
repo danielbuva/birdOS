@@ -14,6 +14,8 @@ import sys
 import tempfile
 import unittest
 
+from host_words import run_words
+
 HERE = Path(__file__).resolve().parents[3]/"apps/browser"
 PROBE = r"""
 #define _GNU_SOURCE
@@ -162,6 +164,14 @@ class Page(unittest.TestCase):
         self.assertEqual(said["near"], ["two", ""])
         self.assertEqual(said["field"].split("\n"), ["go", "40", "Search games", "old"])
         self.assertEqual(said["again"], ["y", ""])
+
+
+class NetworkWords(unittest.TestCase):
+    def test_network_words(self):
+        status = run_words("apps/browser/network-test.py")
+        if status == 77:
+            self.skipTest("native foreground message requires Linux and a C compiler")
+        self.assertEqual(status, 0)
 
 
 if __name__ == "__main__":

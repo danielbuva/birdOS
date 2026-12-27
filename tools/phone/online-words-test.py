@@ -4,6 +4,7 @@
 No phone program, network, connection, authentication or remote app runs.
 """
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ PHONE, KIT = ROOT / "tools/phone", ROOT / "apps/kit"
 sys.path.insert(0, str(KIT))
 from try_app import App  # noqa: E402
 
-CC = shutil.which("clang") or shutil.which("gcc")
+CC = shutil.which(os.environ["CC"]) if "CC" in os.environ else shutil.which("clang") or shutil.which("gcc")
 GUIDE = "Set up Wi-Fi in Settings > Network > Wi-Fi"
 GENERIC = "Couldn't connect to Wi-Fi. Is the handheld near the router?"
 CASES = ((75, "Couldn't join Wi-Fi", GUIDE), (77, "", ""),
