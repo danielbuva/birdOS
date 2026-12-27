@@ -238,8 +238,8 @@ And code that can't be read after `/init` has cleared the loader's count, and wh
 Nobody knows yet where it ended. The emulated card shows neither how the real controller takes the stop in the middle of a read nor what only a handheld needs in the moments without a card.
 
 So a recording kernel now leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
-the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. A start in which all of the code came
-clears them and has the same lines in its own log. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. When all of the code came, the start
+empties the crash record and has the same lines in its own log. The clock's words stay as they are. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
 
 `bird_card_read()` no longer asks for one bit of the controller, "a piece has been received". The loader never used it, and nobody has seen whether it is set while its interrupt is off.
 
