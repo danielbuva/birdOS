@@ -276,8 +276,8 @@ class StartPicture(themed.Themes):
         self.assertTrue(shown[0].startswith("USE YOUR PHOTO BEHIND THE MENU?"), shown)
         kept = t.kept(self.data, self.number())
         self.assertEqual(t.number_of(kept.read_bytes()), self.number())
-        content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        content = t.start_archive(self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz")
+        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
         self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # The photo again (for its colours), the flat colour, black, then ours,
         # which takes every trace away.
@@ -299,8 +299,8 @@ class StartPicture(themed.Themes):
         self.assertNotEqual(self.number(), plain_number)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept[t.BASE_BYTES:], t.trailer(t.menu_colors(PHOTO)))
-        content = (self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz").read_bytes()
-        signed = (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        content = t.start_archive(self.flash/f"bird-menu/v1/start-picture-{self.number()}.cpio.gz")
+        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
         self.assertLessEqual(len(content), len(signed) + t.room(signed))
         # Asked for again, nothing changes.
         status, shown = self.pick(True, True)
@@ -369,7 +369,7 @@ class StartPicture(themed.Themes):
         self.assertEqual(self.started("v2"), (t.PICTURE, number))
 
     def test_power_cuts_with_a_picture(self):
-        base, _ = t.fitted((self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes(), PHOTO)
+        base, _ = t.fitted(t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE), PHOTO)
         number = t.keep_picture(self.data, base, self.root/"run")
         self.cuts(lambda: self.use(t.PICTURE), [None, (t.PICTURE, number)])
 

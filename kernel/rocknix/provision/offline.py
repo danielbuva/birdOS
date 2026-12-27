@@ -388,6 +388,28 @@ def check_start(boot, files, own):
             and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
 
 
+# Behind a start archive may stand the part of the kernel that arrives after the
+# menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
+# size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
+LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
+
+
+def apart(archive):
+    """(the start archive, the kernel's late part with its 64 bytes or None)"""
+    for at in range(LATE_PAGE - LATE_HEAD, len(archive), LATE_PAGE):
+        if archive.startswith(LATE, at):
+            late = archive[at:]
+            require(len(late) == LATE_HEAD + int.from_bytes(late[8:16], "little")
+                    and hashlib.sha256(late[LATE_HEAD:]).digest()[:16] == late[48:64], "damaged start archive")
+            return archive[:at], late
+    return archive, None
+
+
+def together(archive, late):
+    """The other way round. The late part always starts a page and ends the file."""
+    return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late
+
+
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
     signed = expected
     if signed is not None:
@@ -454,7 +476,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         import packed
         body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
     readable = signed is None or not inside
-    with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
+    archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
+    # With another kernel's part Linux restarts for good, and U-Boot starts the same two files.
+    require(late is None or late[16:48].hex() == files["KERNEL"][1], "the kernel's two parts don't belong together")
+    with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
             overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and

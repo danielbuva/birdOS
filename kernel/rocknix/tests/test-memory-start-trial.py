@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The feeder trial.py leaves on the handheld: a lease nobody renews ends in an orderly restart."""
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -41,6 +42,25 @@ def early_script(files):
     at = files.rindex(b"bird-early.sh\0")
     return files[at + 14:files.rindex(b"070701")].strip(b"\0")
 
+
+# The late code of a kernel in two parts ends the archive's file, and only its own kernel starts with it.
+with tempfile.TemporaryDirectory() as folder:
+    boot = Path(folder)
+    (boot / "extlinux").mkdir()
+    (boot / "extlinux/extlinux.conf").write_text("LABEL BIRD\n  APPEND bird_release=v1\n")
+    for name, data in (("KERNEL", b"whole"), ("dtb.img", b"tree"), ("bird-initramfs.cpio.gz", b"\x1f\x8barchive"), ("split", b"front")):
+        (boot / name).write_bytes(data)
+    late = b"BIRDLATE" + (4096).to_bytes(8, "little") + hashlib.sha256(b"front").digest() + hashlib.sha256(b"late" * 1024).digest()[:16] + b"late" * 1024
+    disk = TRIAL["image"](boot, boot / "split", fed=True, late=late)[1]
+    at = disk.index(b"\x1f\x8barchive")
+    assert disk[at:at + 8192] == b"\x1f\x8barchive".ljust(4032, b"\0") + late
+    assert b"BIRDLATE" not in TRIAL["image"](boot, fed=True)[1]
+    try:
+        TRIAL["image"](boot, fed=True, late=late)
+    except SystemExit as error:
+        assert "another kernel" in str(error)
+    else:
+        raise AssertionError("a kernel started with the late code of another")
 
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]
