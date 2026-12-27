@@ -432,8 +432,16 @@ can change. Measure this switch independently, using the same ELF and
 For matched optimization comparisons add `--work` to `--probe --egl` on
 both builds. [work.patch](profile/work.patch) splits out bounding-box
 checks, primitive submission, nonempty GLES flushes, software transform,
-projection, clipping, texture and palette hashing, depth rasterization
-and VAG sample decoding. Events have zero instructions. `empty` counts
+projection, clipping, texture hashing, depth rasterization and VAG
+sample decoding. In the [detailed control](COUNTS.md#detailed-control-by-area-and-thread),
+the textures load recorded 257 `LoadClut` calls and 256 `ComputeTextureHash`
+calls per picture. These took 51,914 and 667,904 instructions on picture 1
+and 778,710 and 10,018,560 in total on pictures 2–16, respectively.
+The `cluthash` probe is in `TextureCacheCommon::UpdateCurrentClut`.
+GLES overrides that method. An empty `cluthash` row cannot tell us how
+much work GLES did hashing palettes.
+
+Events have zero instructions. `empty` counts
 empty flushes. The first sufficient reason for each software transform
 is recorded as `through`, `simple` (rectangles, lines, points), `flat`
 (constant depth), `clipped` or `fallback`. In the geometry control,
