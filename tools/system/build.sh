@@ -192,6 +192,8 @@ case "$cmd" in
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
+    # release.sh's keys, for cores.sh to put beside each emulator.
+    cores) extra+=(-e "BIRD_CORE_KEYS=${BIRD_CORE_KEYS:-}") ;;
 esac
 # n64-ready.sh runs the Nintendo 64 emulator, which keeps its lists there.
 case "$cmd" in system|system-native|system-full|system-multilib|system-packs) extra+=(--tmpfs /storage:mode=1777) ;; esac
@@ -451,7 +453,7 @@ if [[ $cmd = fetch* ]]; then
     docker build --platform linux/arm64 -t "$image" "$here"
     network=bridge
 fi
-docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
+docker run --platform linux/arm64 --rm --pull never --network "$network" --init ${BIRD_PREBUILD:+--label bird.prebuild} \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
     -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
     -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \

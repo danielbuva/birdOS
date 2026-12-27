@@ -25,6 +25,7 @@ FAKE = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -58,17 +59,26 @@ int main(int argc, char **argv)
     sigfillset(&all);
     sigprocmask(SIG_SETMASK, &all, NULL);
     pid_t pid = restore_volume_later(&g);
+    int status;
+    if (!strcmp(argv[2], "lets-go")) {
+        usleep(200000);
+        volume_stop(pid);
+        return !(waitpid(pid, &status, WNOHANG) < 0 && errno == ECHILD);   /* collected */
+    }
+    if (!strcmp(argv[2], "dies")) {
+        usleep(200000);
+        _exit(0);
+    }
     if (!strcmp(argv[2], "ends")) {
         usleep(200000);
         kill(pid, SIGTERM);
     }
-    int status;
     return waitpid(pid, &status, 0) != pid || status;
 }
 '''
 source = (ROOT / "tools/system/bird-run.h").read_text()
 functions = "".join(re.search(rf"^static [^\n;]*\b{name}\([^;]*?\)\n.*?^}}\n", source, re.M | re.S)[0]
-                    for name in ("spawn", "restore_volume", "still_reading", "restore_volume_later"))
+                    for name in ("spawn", "restore_volume", "still_reading", "restore_volume_later", "volume_stop"))
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     worker, log, state = tmp / "timeout", tmp / "log", tmp / "state"
@@ -102,3 +112,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (code, text) == (0, ran) and 4 <= took < 6, ("a read that hangs", code, text, took)
     code, text, took = game("running oneshot 5", "ends")
     assert (code, text) == (1, "") and took < 2, ("a game that ends", code, text, took)
+    # A game let go to close behind the menu: the waiting worker is ended and collected.
+    code, text, took = game("running oneshot 5", "lets-go")
+    assert (code, text) == (0, "") and took < 2, ("a game let go", code, text, took)
+    # Its owner gone without a word: the worker goes too, and never runs the check.
+    code, text, took = game("running oneshot 5", "dies")
+    time.sleep(4.5)
+    assert code == 0 and not log.exists(), ("an owner that dies", code, log.exists())
+    # Every place that lets a game go has stopped the check first.
+    for stop, before in enumerate(source.split("\n        let_go(g, clip);\n")[:-1]):
+        nearby = before[-200:]
+        assert "volume_stop(volume);" in nearby or "stopped above" in nearby, stop

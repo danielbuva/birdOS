@@ -65,8 +65,16 @@ A handheld says where the line belongs. A kernel compiled with `-DBIRD_LATE_RECO
 and `used.py LINKED/timed LOG` puts names to it. The scheduler, timers and what else depends on the
 moment need no names, `order.py` finds them (`MOMENT`).
 
-`handheld-ran.txt` lists what a handheld ran and no emulated start did, from the same records. The card's driver begins when everything down to the line in it is there, and Linux reads the rest itself. A function
-that a handheld needs before the first mount belongs into `before-mount.txt`, beside the ones it ran with.
+`handheld-ran.txt` lists every late function that a handheld used in its first ten seconds, in the order of first use, from the same
+records. It decides which late code comes first. Two lines divide it: what is above the first was used before the card was, and
+what is above the second before the applications were ready. The card's driver begins when that much is there, and Linux reads the rest itself.
+A new list from the logs of clean starts, with both moments in ms of Linux's clock:
+
+```sh
+python3 -B $S/used.py --names=80,255 LINKED/timed LOG...
+```
+
+The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 `test_split.py` and `test_audit_settled.py` check the tools.

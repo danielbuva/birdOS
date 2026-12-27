@@ -6,8 +6,7 @@
 #
 # After those come the lines with a name in front. PSP: PPSSPP and what it opens before its
 # first picture, when a PSP game was played last (psp-start-list.txt, same branch).
-# NDS: the person's own DraStic on the card, if they added one, our touch library and SDL2. The
-# build adds DSperate.
+# NDS: the person's own DraStic on the card, if they added one, our touch library and SDL2.
 # PSP+: read last of all. The start only links these libraries ("linked", start-blocks.py), a film
 # or a sound in the game uses more of them.
 # kiosk: what shows every program but RetroArch.

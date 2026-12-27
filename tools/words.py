@@ -47,7 +47,7 @@ SCREENS = {
     "tools/system/bird-stats.h": "Speed display in a game", "tools/system/bird-store-screen.h": "App store",
     "tools/system/bird-store.h": "App store", "tools/system/bird-together.c": "Play together",
     "tools/system/bird-players.c": "Players", "apps/game-menu/game-menu.c": "Menu in a game", "apps/game-menu/switcher.h": "Menu in a game",
-    "apps/game-menu/game-menu.h": "Menu in a game", "tools/system/bird-menu.h": "Menu in a game",
+    "apps/game-menu/game-menu.h": "Menu in a game", "apps/game-menu/power.h": "Menu in a game", "tools/system/bird-menu.h": "Menu in a game",
     "kernel/rocknix/stock-root/bird-kiosk.c": "Menu in a game",
 }
 LINE = 51  # letters on the help or status line of a screen (bird-kit.c)

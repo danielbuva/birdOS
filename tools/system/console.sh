@@ -259,7 +259,7 @@ install -m755 "$scripts"/{runemu.sh,suspendmode,setsettings.sh,volume,chksysconf
 # every login, standalone emulator start and settings cache miss.
 {
     cat <<'EOF'
-cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
+85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb
 EOF
     console_script_hashes
 } | sha256sum -c -
@@ -448,10 +448,7 @@ install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
 # whole starts and full memory have been tried with it.
 large_pieces=0
 [ "$large_pieces" = 0 ] || pieces=-DBIRD_LARGE_PIECES
-# How many processes read a first game's files ahead (docs/SD_CARD.md). 2 is done 0.12 s sooner in starts on A.
-# Off until a game that is opened at once has been tried with it.
-readers=1
-alone -Os ${pieces:+"$pieces"} -DBIRD_READERS="$readers" -o usr/bin/bird-ready /recipe/bird-ready.c
+alone -Os ${pieces:+"$pieces"} -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone
@@ -643,10 +640,6 @@ mkdir -p usr/lib/bird
 {
     python3 -B /recipe/start-blocks.py . </recipe/first-game.txt
     sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
-    # Not in every build. It draws by itself and needs little that RetroArch doesn't.
-    for file in usr/bin/dsperate usr/share/dsperate/birdos.ini; do
-        if [ -e "$file" ]; then echo "NDS /$file"; fi
-    done
 } >usr/lib/bird/first-game
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game

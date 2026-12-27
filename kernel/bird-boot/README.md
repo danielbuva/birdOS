@@ -66,7 +66,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   stale cache lines. The card's driver waits for the same point, because it resets the controller.
 - **Nobody in Linux uses the card's clock yet**, and Linux switches unused clocks off late in its driver starts. One step before
   that waits for the archive too, so this doesn't depend on `boot-order.patch`.
-- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. Linux first tells the card to stop
+- **A failed read** restarts the unit from Linux after 3 s in which nothing new arrived, with nothing mounted. Linux first tells the card to stop
   sending. The count is still there, so U-Boot starts next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
 - **Emulated board, with all of build 19's kernel cuts on:** Linux waited and got a whole archive. An archive in pieces is not
   left behind. A lost archive, a card that stops after the jump, and a restart while the card still sends all lead to U-Boot.

@@ -925,6 +925,7 @@ static void menu_may_come_first(const struct game *g)
 static bool kiosk_start(struct game *g)
 {
     char listening[32], game[sizeof("BIRD_GAME=") + sizeof(g->path)];
+    char perf_word[sizeof("BIRD_PERF_CHOICE=") + 16];
     const char *const env[] = {
         "HOME=/storage", "PATH=/usr/bin:/usr/sbin", "XDG_RUNTIME_DIR=/var/run/0-runtime-dir",
         "WLR_DRM_DEVICES=/dev/dri/card1", "WLR_BACKENDS=drm,libinput",
@@ -933,7 +934,7 @@ static bool kiosk_start(struct game *g)
         /* The in-game menu is for these three (docs/GAME_MENU.md). */
         g->app == PSP ? "BIRD_GAME_KIND=psp" : g->app == DS ? "BIRD_GAME_KIND=ds" :
         g->app == PORT ? "BIRD_GAME_KIND=port" : NULL,
-        game, NULL,
+        game, perf_word, NULL,
     };
     const struct sockaddr_un address = { AF_UNIX, DISPLAY_SOCKET };
     pid_t owner = getpid();
@@ -946,6 +947,7 @@ static bool kiosk_start(struct game *g)
     unlink(BIRD_RUN "/menu-pick");
     menu_may_come_first(g);
     snprintf(game, sizeof(game), "BIRD_GAME=%s", g->path);
+    snprintf(perf_word, sizeof(perf_word), "BIRD_PERF_CHOICE=%s", perf_override ? perf_override : "");
     display = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (display < 0 || bind(display, (const struct sockaddr *)&address, sizeof(address)) ||
         listen(display, 128))
@@ -1234,8 +1236,8 @@ static bool left_behind(int events)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 14] = {0};
-    char id[33], program[64], extra[7][4200], song[4200], vulkan[VULKAN_ENV][256];
+    const char *env[sizeof(profile) / sizeof(*profile) + 15] = {0};
+    char id[33], program[64], perf_word[sizeof("BIRD_PERF_CHOICE=") + 16], extra[7][4200], song[4200], vulkan[VULKAN_ENV][256];
     size_t used = 0;
     /* While the compositor starts */
     int vulkans = g->app == PORT ? package_vulkan(vulkan) : 0;
@@ -1263,6 +1265,7 @@ static void child(struct game *g, int gate)
     snprintf(extra[5], sizeof(*extra), "BIRD_PROVIDER_STATES=%s", g->states);
     snprintf(extra[6], sizeof(*extra), "LIBRETRO_DIRECTORY=%s", g->directory);
     snprintf(song, sizeof(song), "BIRD_SONG=%s", g->song);
+    snprintf(perf_word, sizeof(perf_word), "BIRD_PERF_CHOICE=%s", perf_override ? perf_override : "");
     memcpy(env, profile, sizeof(profile));
     const char **more = env + fixed; /* no gap: the first NULL ends it */
     *more++ = extra[0];
@@ -1289,6 +1292,7 @@ static void child(struct game *g, int gate)
         *more++ = SDL_OWN_SEARCH;
     for (int i = 1; !g->app && i < 7; i++)
         *more++ = extra[i];
+    *more++ = perf_word; /* the in-game menu's POWER MODE row */
     if (g->app == PSP) /* its own SDL (sdl3-pipewire.patch); SDL3 asks this name before SDL_AUDIODRIVER */
         *more++ = "SDL_AUDIO_DRIVER=pipewire,pulseaudio";
     /* start_saves() will finish what it leaves in its claim. */
@@ -1393,17 +1397,35 @@ static pid_t restore_volume_later(const struct game *g)
     if (!still_reading())
         return restore_volume(g);
     fflush(stdout);
-    pid_t pid = fork();
+    pid_t owner = getpid(), pid = fork();
     if (pid)
         return pid;
+    /* While it waits it is a copy of us, with the compositor's lock among what it holds.
+     * So it never outlives us. */
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner)
+        _exit(1);
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
     for (int64_t end = now_us() + 4 * SECOND; now_us() < end && still_reading();)
         usleep(50000);
+    /* The check is the game's to end, with all it started (volume_stop). */
+    prctl(PR_SET_PDEATHSIG, 0);
     execl("/usr/bin/timeout", "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
           "/flash/bird/bird-volume.sh", "restore", g->token, NULL);
     _exit(127);
+}
+
+/* The timeout supervises the whole restore process group. Ends what remains of the
+ * check, and collects it. Before a game is let go, too: a worker that still waits
+ * holds what the next game needs. */
+static void volume_stop(pid_t volume)
+{
+    int status;
+    if (volume > 0 && waitpid(volume, &status, WNOHANG) == 0) {
+        kill(volume, SIGTERM);
+        waitpid(volume, &status, 0);
+    }
 }
 
 /* Lets a game that runs beside the sound server's start into it: once the
@@ -1607,6 +1629,7 @@ static int play(struct game *g, struct scope *s)
     hang_guard_off();
     stopped = p[1].revents ? interrupted(g, 0) : 0;
     if (stopped == LET_GO) {
+        volume_stop(volume);
         let_go(g, clip);
         result = TOLD;
         goto out;
@@ -1619,13 +1642,8 @@ static int play(struct game *g, struct scope *s)
              WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
     if (clip > 0)
         kill(clip, SIGTERM);
-    /* The timeout supervises the whole restore process group. Cancel its
-     * remaining work before giving the controls back to the menu. */
-    int audio_status;
-    if (volume > 0 && waitpid(volume, &audio_status, WNOHANG) == 0) {
-        kill(volume, SIGTERM);
-        waitpid(volume, &audio_status, 0);
-    }
+    /* Before the controls go back to the menu. */
+    volume_stop(volume);
     if (result > 128 && result <= 192) {
         snprintf(text, sizeof(text), result == 143 ? "sigterm" : result == 137 ? "sigkill" :
                  "signal-%d", result - 128);
@@ -1639,6 +1657,7 @@ static int play(struct game *g, struct scope *s)
     if (!stopped && g->app == PACKAGE && left_behind(events))
         stop_scope(g->unit, hex);
     if (!stopped && (stopped = wait_empty(g, events)) == LET_GO) {
+        /* The check was stopped above. */
         let_go(g, clip);
         result = TOLD;
         goto out;

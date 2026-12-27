@@ -122,8 +122,7 @@ A faster format loses: what it saves in unpacking it pays on the card. One packe
 RetroArch's and Mesa's 128 KiB blocks in memory, and a block is the least that is read.
 
 What could win is **overlap**. `unpack` takes 0.9 to 1.0 s for about 0.75 s of card time, because one block is read,
-then unpacked, then the next. A second reader that brings the packed bytes in ahead would save up to about 0.2 s (E). Two processes that share the
-list save 0.12 s on A (M, build 24, [off](SD_CARD.md)).
+then unpacked, then the next. A second reader that brings the packed bytes in ahead would save up to about 0.2 s (E).
 
 ### The second start, about 185 ms to sound and 242 to picture (M)
 

@@ -97,6 +97,12 @@ WAYS = {
 }
 
 
+# Bin 5 as Linux has it, and as this study was made and measured on B. bird-perf.h now holds
+# the maker's voltages for it (tools/system/cpu-volts.dtso).
+STUDIED = [(480000, 900000), (720000, 900000), (1008000, 900000), (1104000, 950000),
+           (1200000, 1020000), (1320000, 1100000), (1416000, 1100000)]
+
+
 def steps(text=None):
     """bird-perf.h's table by speed bin: {bin: [(kHz, microvolts), ...]}."""
     text = PERF.read_text() if text is None else text
@@ -551,7 +557,7 @@ def guesses_from(found):
         return {}
     share = max(0.0, statistics.fmean(m["cores"]["low"] for m in trusted))
     mid = likely()
-    rows = steps()[5]
+    rows = STUDIED
     w = worth(max(useful(rows)[:1]), max(rows), mid["leak_ratio"])
     was = (mid["clock_mw"] * (1 - w["clock"]) + mid["leak_mw"] * (1 - w["leak"])) / mid["core_mw"]
     scale = share / was if was else 0

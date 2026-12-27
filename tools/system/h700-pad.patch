@@ -64,7 +64,7 @@
 +   }
 
     if (     (dir_autoconfig && *dir_autoconfig)
-@@ -663,9 +707,14 @@
+@@ -663,9 +707,18 @@
     input_config_reset_autoconfig_binds(port);
 
 -   /* If an autoconfig file is available, load its
@@ -79,7 +79,11 @@
 +         input_config_set_autoconfig_binds(port,
 +               autoconfig_handle->autoconfig_file);
 +      else
++      {
++         extern void bird_pad_bound(unsigned port);
 +         bird_bind_pad(port);
++         bird_pad_bound(port);
++      }
 +   }
 
  #ifdef HAVE_CONFIGFILE

@@ -6,7 +6,10 @@
 #   kit.sh info                     kernel, system name, cards, input devices
 #   kit.sh boot DIR                 save what the system itself logged of its
 #                                   start; run right after a timed start
-#   kit.sh mem                      memory in use, and the biggest processes
+#   kit.sh mem                      memory in use, /proc/meminfo and every process
+#   kit.sh clocks SECONDS           governors, clocks, processor voltage and, unplugged,
+#                                   the battery's power over that long; at the idle
+#                                   menu or in a game
 #   kit.sh storage [dir...]         size and use of each mounted card directory
 #   kit.sh watch SECONDS            clocks, temperature and processor use, 1/s
 #   kit.sh cpu SECONDS [NAME]       processor time of every process over that long,
@@ -93,18 +96,72 @@ boot)
 	wc -c "$1"/*
 	;;
 mem)
+	# Reads only. All of meminfo, so that the parts can be worked out later.
+	cat "$PROC/meminfo"
 	awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { avail = $2 }
-	     /^(MemFree|Buffers|Cached|Shmem|Slab|CmaTotal|SwapTotal|SwapFree):/ { print }
 	     END { printf "total_kb %d\navailable_kb %d\nin_use_kb %d\n", total, avail, total - avail }' "$PROC/meminfo"
-	echo "-- pss_kb pid name"
+	echo "-- pss_kb anon_kb pid name"
 	# Not the kit's own processes: its shell, sort and awk hold a megabyte or two.
 	session() { sed 's/.*) //' "$1/stat" 2>/dev/null | awk '{ print $4 }'; }
 	own=$(session "$PROC/$$")
 	for d in "$PROC"/[0-9]*; do
 		[ -n "$own" ] && [ "$(session "$d")" = "$own" ] && continue
-		pss=$(awk '/^Pss:/ { print $2 }' "$d/smaps_rollup" 2>/dev/null) || continue
-		[ -n "$pss" ] && echo "$pss ${d##*/} $(cat "$d/comm" 2>/dev/null)"
-	done | sort -rn | awk '{ sum += $1 } NR <= 15 { print } END { print "pss_total_kb " sum }'
+		# Kernels before 4.14 have no summary file: add up the long one.
+		file=$d/smaps_rollup
+		[ -e "$file" ] || file=$d/smaps
+		# anon_kb: the share of private memory no file backs; "Anonymous" where
+		# the kernel doesn't give the share.
+		sizes=$(awk '/^Pss:/ { pss += $2 } /^Pss_Anon:/ { share += $2; has = 1 } /^Anonymous:/ { anon += $2 }
+			END { if (pss) print pss, (has ? share : anon) + 0 }' "$file" 2>/dev/null) || continue
+		[ -n "$sizes" ] && echo "$sizes ${d##*/} $(cat "$d/comm" 2>/dev/null)"
+	done | sort -rn | awk '{ sum += $1; print } END { print "pss_total_kb " sum + 0 }'
+	;;
+clocks)
+	# Reads only. A sample a second wakes the processor a little, on every system the same.
+	policy=$SYS/devices/system/cpu/cpu0/cpufreq
+	first() { cat "$@" 2>/dev/null | head -n 1; }
+	echo "governor $(first "$policy/scaling_governor")"
+	echo "cpu_min_khz $(first "$policy/scaling_min_freq")"
+	echo "cpu_max_khz $(first "$policy/scaling_max_freq")"
+	gpu=""
+	for d in "$SYS"/class/devfreq/*gpu*; do [ -r "$d/cur_freq" ] && gpu=$d; done
+	echo "gpu_governor $([ -n "$gpu" ] && first "$gpu/governor")"
+	battery=""
+	for d in "$SYS"/class/power_supply/*; do [ "$(first "$d/type")" = Battery ] && battery=$d; done
+	volts=""
+	for d in "$SYS"/class/regulator/regulator.*; do
+		[ -r "$d/microvolts" ] || continue
+		echo "regulator $(first "$d/name") $(first "$d/microvolts")"
+		case $(first "$d/name") in *cpu*) volts=$d/microvolts ;; esac
+	done
+	# How long each clock was held, where the kernel counts it: better than samples.
+	stats=$policy/stats/time_in_state
+	t=${TMPDIR:-/tmp}/kit.$$
+	cat "$stats" > "$t" 2>/dev/null || true
+	echo "-- samples: uptime cpu_khz gpu_hz cpu_uv battery_status battery_uv battery_ua"
+	n=0
+	while [ "$n" -lt "$1" ]; do
+		sleep 1
+		n=$((n + 1))
+		status=- uv=- ua=- v=- hz=-
+		if [ -n "$battery" ]; then
+			status=$(first "$battery/status") uv=$(first "$battery/voltage_now") ua=$(first "$battery/current_now")
+		fi
+		[ -n "$volts" ] && v=$(first "$volts")
+		[ -n "$gpu" ] && hz=$(first "$gpu/cur_freq")
+		echo "$(now) $(khz) ${hz:--} ${v:--} ${status:--} ${uv:--} ${ua:--}" | tee -a "$t.s"
+	done
+	# Battery power only if every sample ran on the battery and gave both numbers.
+	awk '{ n++; khz += $2; if ($3 != "-") { hz += $3; g++ } if ($4 != "-") { cv += $4; c++ }
+	       if ($5 == "Discharging" && $6 != "-" && $7 != "-") { a = $7 < 0 ? -$7 : $7; mw += $6 * a / 1000000000; b++ } }
+	     END { if (n) printf "cpu_khz_sampled %d\n", khz / n
+	           if (g) printf "gpu_hz_mean %d\n", hz / g
+	           if (c) printf "cpu_uv_mean %d\n", cv / c
+	           if (b == n && b) printf "battery_mw %d\n", mw / b }' "$t.s"
+	cat "$stats" 2>/dev/null | awk 'NR == FNR { was[$1] = $2; next }
+		{ d = $2 - was[$1]; sum += d * $1; ticks += d }
+		END { if (ticks > 0) printf "cpu_khz_resident %d\n", sum / ticks }' "$t" -
+	rm -f "$t" "$t.s"
 	;;
 storage)
 	[ $# -gt 0 ] || set -- /
