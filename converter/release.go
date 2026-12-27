@@ -34,7 +34,7 @@ type release struct {
 
 var releases = []release{
 	{"paperplane", "https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0",
-		"paperplane-rg34xx-sp-0.2.0.img.xz", "f01cef1f1b2a0ff182e87cca71da1943685b80a2148bf425bb43f1d930e055b5", "b634fe3909ffbf2ccb15323f3cc4163249c693cca7efba7931fd53d57e39a42d", 180492620, 4751360*sector + 64*mib,
+		"paperplane-rg34xx-sp-0.2.0.img.xz", "f01cef1f1b2a0ff182e87cca71da1943685b80a2148bf425bb43f1d930e055b5", "b634fe3909ffbf2ccb15323f3cc4163249c693cca7efba7931fd53d57e39a42d", 180492620, paperGames*sector + 64*mib,
 		"Start PaperPlane once to create GAMES, then shut down from its menu."},
 	{"muos", "https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA",
 		"MustardOS_RG34XX-SP_2612_SUPERNOVA-3b415fa0b.img.xz", "96a23d58269027ec7a3fd5068defbdfd122353c0377f682c9658f834b26096f9", "ae0437f121c28ea01969dc1317dd9366f349d49b5d82b735304d80c6d87275e5", 873591332, 0,

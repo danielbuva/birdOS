@@ -44,7 +44,8 @@ Keep RG34XXSP in the image name. Use `-to stock -no-checksum` only after checkin
 An optional `-sha256` checks a local copy. The report records its SHA-256.
 
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
-Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
+Beyond the image it clears only stale headers, including the old backup GPT. It checks those writes
+and leaves the rest alone. This is not a secure erase. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.
 
 Before the first card write the installer records the verified backup's ID and path in the computer's user

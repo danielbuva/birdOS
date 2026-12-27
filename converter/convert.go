@@ -750,7 +750,7 @@ func (j Job) runOn(card Card, say func(string) Progress) (*Plan, error) {
 		return nil, err
 	}
 	if j.foreign() {
-		err = writeImage(card, base, b.ID, say)
+		err = writeImage(card, base, b, b.ID, say)
 	} else {
 		err = writeBird(card, base, v, b.ID, say)
 	}

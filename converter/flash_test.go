@@ -172,9 +172,16 @@ func TestReleaseWrite(t *testing.T) {
 			if plan.Report == "" || len(plan.Kept) == 0 {
 				t.Fatal("no report")
 			}
-			want := append(bytes.Clone(raw), make([]byte, len(old)-len(raw))...)
+			want := bytes.Clone(old)
+			copy(want, raw)
+			clear(want[len(want)-33*sector:])
+			if r.Target == "paperplane" {
+				// Partition 4 begins after the image.
+				clear(want[7168*sector : (7168+24)*sector])
+				clear(want[7168*sector+64*1024 : 7168*sector+68*1024])
+			}
 			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
-				t.Fatal("image or zero tail changed")
+				t.Fatal("image, stale headers or unallocated space changed")
 			}
 			choices := suggestions(card)
 			if len(choices) != 1 || choices[0].Own || choices[0].Path != job.Backup {
@@ -289,5 +296,53 @@ func TestLocalUnpacked(t *testing.T) {
 				t.Fatal("accepted a different image")
 			}
 		})
+	}
+}
+
+// Refuse even a read in the gap. On a large card a pass over that space
+// would dwarf the image write. This guard wraps only the write phase.
+type guardGap struct{ Card }
+
+func (c guardGap) inGap(off int64, n int) bool {
+	return off+int64(n) > 8*mib && off < c.Size()-33*sector
+}
+func (c guardGap) ReadAt(p []byte, off int64) (int, error) {
+	if c.inGap(off, len(p)) {
+		return 0, errors.New("read unused space")
+	}
+	return c.Card.ReadAt(p, off)
+}
+func (c guardGap) WriteAt(p []byte, off int64) (int, error) {
+	if c.inGap(off, len(p)) {
+		return 0, errors.New("wrote unused space")
+	}
+	return c.Card.WriteAt(p, off)
+}
+func TestSkipUnusedSpace(t *testing.T) {
+	dir := t.TempDir()
+	cardName := filepath.Join(dir, "large.img")
+	old := bytes.Repeat([]byte{0xa1}, 8*mib)
+	clear(old[:sector])
+	mbrEntry(old, 1, 0xc, 8192, 2048)
+	must(t, os.WriteFile(cardName, old, 0600))
+	must(t, os.Truncate(cardName, 64*1024*mib))
+	card, err := openCardImage(cardName, true)
+	must(t, err)
+	defer card.Close()
+	_, err = card.WriteAt([]byte("EFI PART"), card.Size()-sector)
+	must(t, err)
+	r, _ := published("baseos")
+	img, _ := standIn(t, r, fakeImage(r.Target))
+	j := Job{Target: r.Target, Image: img, Backup: filepath.Join(dir, "before")}
+	b, err := j.openBase(card.Size())
+	must(t, err)
+	defer b.Close()
+	must(t, writeImage(guardGap{card}, b, card, newID(), quiet))
+	for _, at := range []int64{4 * mib, card.Size() - sector} {
+		got, err := readAt(card, at, sector)
+		must(t, err)
+		if !zero(got) {
+			t.Fatal("stale header", at)
+		}
 	}
 }
