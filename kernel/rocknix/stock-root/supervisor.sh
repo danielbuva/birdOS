@@ -2197,8 +2197,10 @@ start_save_adoption() {
 	(
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
+		# Not sooner: the start's first write to the card holds up its reads.
+		exec >"$LOG_DIR/save-adoption.log" 2>&1 || exit 0
 		exec nice -n 19 "$CONTENT_CLIENT" adopt
-	) >"$LOG_DIR/save-adoption.log" 2>&1 </dev/null &
+	) >/dev/null 2>&1 </dev/null &
 	ADOPTION_PID=$!
 }
 # A copy that is cut off is made again by the next pass.
@@ -2216,6 +2218,7 @@ start_library_index() {
 		trap - TERM HUP INT
 		sleep "$LIBRARY_INDEX_DELAY"
 		while library_index_content_running; do sleep 5; done
+		exec >"$LIBRARY_INDEX_LOG" 2>&1 || exit 0
 		nice -n 19 python3 "$LIBRARY_INDEX" \
 			--pause-while "$CONTENT_STATE_DIR/content-runner-*.state" \
 			/storage/bird-data
@@ -2229,7 +2232,7 @@ start_library_index() {
 		library_index_content_running && exit 0
 		# It runs as SCHED_IDLE, which also makes its card access idle.
 		exec nice -n 19 python3 /flash/bird/bird-log-prune.py
-	) >"$LIBRARY_INDEX_LOG" 2>&1 </dev/null &
+	) >/dev/null 2>&1 </dev/null &
 }
 
 # An installed app's own work: an alarm to set again, a timer to wait for. A

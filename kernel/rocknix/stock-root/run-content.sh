@@ -2781,7 +2781,7 @@ close_portmaster_kept_cache() {
 # transiently return ETIMEDOUT; publish the last value already acquired by
 # Bird's long-lived power owner so a provider launch never performs that read.
 prepare_portmaster_battery_cache() {
-	PORTMASTER_POWER_LOG=${BIRD_PORTMASTER_POWER_LOG:-/storage/bird-data/Bird/log/powerstate-latest.log}
+	PORTMASTER_POWER_LOG=${BIRD_PORTMASTER_POWER_LOG:-/run/bird/log/powerstate}
 	PORTMASTER_BATTERY_CACHE=${BIRD_PORTMASTER_BATTERY_CACHE:-/tmp/battery.percent}
 	PORTMASTER_BATTERY_PERCENT=
 	PORTMASTER_BATTERY_LINE=
