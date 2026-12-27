@@ -1,0 +1,122 @@
+Run ARM instructions up to the next event in one loop, including failed conditions.
+
+--- a/include/mgba/internal/arm/isa-arm.h
++++ b/include/mgba/internal/arm/isa-arm.h
+@@ -16,4 +16,3 @@
+ 
+-typedef void (*ARMInstruction)(struct ARMCore*, uint32_t opcode);
+-extern const ARMInstruction _armTable[0x1000];
++void ARMInstructionLoop(struct ARMCore* cpu, bool single);
+ 
+--- a/src/arm/arm.c
++++ b/src/arm/arm.c
+@@ -181,38 +181,4 @@
+ 
+-static const uint16_t conditionLut[16] = {
+-	0xF0F0, // EQ [-Z--]
+-	0x0F0F, // NE [-z--]
+-	0xCCCC, // CS [--C-]
+-	0x3333, // CC [--c-]
+-	0xFF00, // MI [N---]
+-	0x00FF, // PL [n---]
+-	0xAAAA, // VS [---V]
+-	0x5555, // VC [---v]
+-	0x0C0C, // HI [-zC-]
+-	0xF3F3, // LS [-Z--] || [--c-]
+-	0xAA55, // GE [N--V] || [n--v]
+-	0x55AA, // LT [N--v] || [n--V]
+-	0x0A05, // GT [Nz-V] || [nz-v]
+-	0xF5FA, // LE [-Z--] || [Nz-v] || [nz-V]
+-	0xFFFF, // AL [----]
+-	0x0000 // NV
+-};
+-
+ static inline void ARMStep(struct ARMCore* cpu) {
+-	uint32_t opcode = cpu->prefetch[0];
+-	cpu->prefetch[0] = cpu->prefetch[1];
+-	cpu->gprs[ARM_PC] += WORD_SIZE_ARM;
+-	LOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
+-
+-	unsigned condition = opcode >> 28;
+-	if (condition != 0xE) {
+-		unsigned flags = cpu->cpsr.flags >> 4;
+-		bool conditionMet = conditionLut[condition] & (1 << flags);
+-		if (!conditionMet) {
+-			cpu->cycles += ARM_PREFETCH_CYCLES;
+-			return;
+-		}
+-	}
+-	ARMInstruction instruction = _armTable[((opcode >> 16) & 0xFF0) | ((opcode >> 4) & 0x00F)];
+-	instruction(cpu, opcode);
++	ARMInstructionLoop(cpu, true);
+ }
+@@ -248,4 +214,4 @@
+ 	} else {
+-		while (cpu->cycles < cpu->nextEvent) {
+-			ARMStep(cpu);
++		if (cpu->cycles < cpu->nextEvent) {
++			ARMInstructionLoop(cpu, false);
+ 		}
+--- a/src/arm/isa-arm.c
++++ b/src/arm/isa-arm.c
+@@ -277,4 +277,48 @@
+ 
++static const uint16_t conditionLut[16] = {
++	0xF0F0, // EQ [-Z--]
++	0x0F0F, // NE [-z--]
++	0xCCCC, // CS [--C-]
++	0x3333, // CC [--c-]
++	0xFF00, // MI [N---]
++	0x00FF, // PL [n---]
++	0xAAAA, // VS [---V]
++	0x5555, // VC [---v]
++	0x0C0C, // HI [-zC-]
++	0xF3F3, // LS [-Z--] || [--c-]
++	0xAA55, // GE [N--V] || [n--v]
++	0x55AA, // LT [N--v] || [n--V]
++	0x0A05, // GT [Nz-V] || [nz-v]
++	0xF5FA, // LE [-Z--] || [Nz-v] || [nz-V]
++	0xFFFF, // AL [----]
++	0x0000 // NV
++};
++
++// Keep the original decode table and instruction bodies. A failed
++// condition also has to advance the pipeline and test the event deadline.
++#undef DECLARE_INSTRUCTION_ARM
++#define DECLARE_INSTRUCTION_ARM(EMITTER, NAME) &&EMITTER ## NAME
++void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
++	static const void* const targets[0x1000] = {
++		DECLARE_ARM_EMITTER_BLOCK(op)
++	};
++	do {
++		uint32_t opcode = cpu->prefetch[0];
++		cpu->prefetch[0] = cpu->prefetch[1];
++		cpu->gprs[ARM_PC] += WORD_SIZE_ARM;
++		LOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
++
++		unsigned condition = opcode >> 28;
++		if (condition != 0xE) {
++			unsigned flags = cpu->cpsr.flags >> 4;
++			bool conditionMet = conditionLut[condition] & (1 << flags);
++			if (!conditionMet) {
++				cpu->cycles += ARM_PREFETCH_CYCLES;
++				continue;
++			}
++		}
++		goto *targets[((opcode >> 16) & 0xFF0) | ((opcode >> 4) & 0x00F)];
++
+ #define DEFINE_INSTRUCTION_ARM(NAME, BODY) \
+-	static void _ARMInstruction ## NAME (struct ARMCore* cpu, uint32_t opcode) { \
++	op ## NAME: { \
+ 		int currentCycles = ARM_PREFETCH_CYCLES; \
+@@ -282,2 +326,3 @@
+ 		cpu->cycles += currentCycles; \
++		continue; \
+ 	}
+@@ -781,4 +826,3 @@
+ 
+-const ARMInstruction _armTable[0x1000] = {
+-	DECLARE_ARM_EMITTER_BLOCK(_ARMInstruction)
+-};
++	} while (!single && cpu->cycles < cpu->nextEvent);
++}

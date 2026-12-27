@@ -52,6 +52,6 @@ b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
 26ff39eaecdd6859  bird-second-card.py
 ae2e66af3f8c1954  kernel/rocknix/provision/two_lines.py
-f6fc68747b73352b  kernel/rocknix/stock-root/post-flash.sh
+0edcbca6f51fa55b  kernel/rocknix/stock-root/post-flash.sh
 e66477483655a733  tools/system/early-ahead.c:ahead
 575293d0ffdab482  kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end

@@ -2,6 +2,9 @@
 
 How the menu finds the games, music, videos and books on any card without slowing down the start.
 
+The [large library tests](../tools/large-library/README.md) check the index,
+menu and scraper on a computer with 100 to 30,000 generated games.
+
 Why it changed: the launcher's catalog used to be generated from one card on
 a Mac and compiled into the launcher, so the menu only ever showed that card's
 files. That kept boot fast (no scan, browse before storage mounts), but a
@@ -76,6 +79,26 @@ matches can show “Same games.” If the result is unchanged, the indexer
 checks the status file in `/run` and writes it only if it is missing or
 different.
 
+A file can change on either card without changing the folder time. For
+names that overlap, the indexer keeps the original spelling on both cards
+and checks the file sizes and times again. This includes the first track
+named in a cue sheet or playlist. If that track was missing, the indexer
+checks for it again, even if it found another file to use in its place.
+It reads samples again when a pair changes, an earlier read failed or
+an older cache lacks those details. For a file of 4,096 bytes or less,
+one read supplies all eight samples. The first scan with an older cache
+checks even a pair that failed to read and left no record.
+A track path that goes up a folder with `..` is checked again each time.
+Shortening the path could hide a missing folder.
+
+Replacing a file while keeping its size and modification time can leave
+the old comparison in the cache. Use `--force` to take new samples.
+For large files the samples cover only part of the file.
+
+If two folders on the second card have the same game, the first folder
+checked supplies the menu entry. The indexer compares their order as
+well as their contents before reusing that choice.
+
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.
 
@@ -101,6 +124,10 @@ alone) are copied to the games drive.
 - With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed
   once, from birdOS's own folder (else the first folder by name), and `report.txt` names the other: the two would
   share their saves. Deleting the listed one lists the other next time, with the same saves.
+  The comparison uses the same spelling as the catalog, so an accent stored
+  separately from its letter still counts as the same name.
+  The folder cache keeps the names left out of the catalog so the warning
+  stays in the report until the conflict is gone.
 - RetroArch's settings by folder go by the folder's own name. Box art a person keeps in `ROMS/<folder>/images`
   is found by the box art app. ES-DE keeps its own media outside `ROMS`, and that is not read yet.
 - Save import looks in these folders too and files a save under the system's name. Sync and backup were not
@@ -119,11 +146,20 @@ content folder and re-lists only new or changed folders. It rechecks a folder
 modified within 2 s of the scan on the next run to account for filesystem
 timestamp granularity. The two top-level folders are listed each time, for loose files and new folders.
 
-On a single card with standard folders and no DS folder, a folder time
-can change without changing the list. For example, someone may have added
-a text file beside the games. The indexer checks the folder, updates the
-cache and keeps the existing catalog when all the names still match.
+A folder time can change without changing the list. For example, someone
+may have added a text file beside the games. With standard folders and
+no DS folder, the indexer can update the folder time and keep the catalog
+when the names and any matches between cards still agree. With two cards,
+a folder change still prompts a check for changed Game Boy and Game Boy
+Color cartridges. The indexer can do that without rebuilding the catalog.
 A file that changed can still help identify a renamed favorite.
+
+When the catalog needs rebuilding, the indexer works out each folder's
+relative path once. It reuses the names it already read if it needs to
+look for a renamed game or try again with one card. It keeps names for
+comparison only for systems and media that have a second source. When
+the second card has fewer files for a system, its names tell the indexer
+which paths to keep from the first card.
 
 The old cache saved directory reads but still sorted and encoded every title
 on each boot. Now the indexer compares the complete folder set, including
@@ -229,7 +265,22 @@ mkdir -p /tmp/none && ./generate-launcher-catalog.py --allow-empty --media-root 
 
 ## Unavailable favorites
 
-A renamed file is found again where it can be told apart: [renamed files](COLLECTIONS.md#renamed-files).
+If several [files were renamed](COLLECTIONS.md#renamed-files), the indexer
+looks for all of them in one pass over the games and one over the media.
+It reads a file only if its size matches a missing file it is still
+looking for. Two matches leave the old address in the list. So does
+a match hidden by a file of the same name in another folder. If a file
+cannot be checked, it might be another match. The indexer leaves the
+lists alone and tries again on the next scan.
+
+The menu reads the lists again when the catalog changes. The indexer
+updates every player's lists before replacing the catalog. A run the menu
+waits for (after an app, with a time limit) replaces the catalog first. If the menu
+changes a list in the meantime, the indexer reads it again and retries.
+After three conflicts or a read or write error on a list, it publishes the
+catalog all the same, so new games never wait for a list, and notes
+`lists_pending` in its state. The next scan tries the lists again even if
+no folder changed.
 
 Favorites v1 remains a newline-separated list of exact absolute catalog
 paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping

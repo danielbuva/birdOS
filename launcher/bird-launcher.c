@@ -9464,8 +9464,10 @@ static __attribute__((noinline, minsize)) void take_welcome(void) {
 #include "bird-straight.h"
 #define STRAIGHT(...) __VA_ARGS__
 #define STRAIGHT_BEGAN straight_began
+#define STRAIGHT_TIMED_OUT straight_timed_out()
 #else
 #define STRAIGHT(...)
+#define STRAIGHT_TIMED_OUT 0
 #define STRAIGHT_BEGAN 0
 #endif
 
@@ -9575,7 +9577,7 @@ static void probe_storage(void) {
     if (STORAGE_READY_SIGNAL[0]) {
         take_resume_note();
         take_welcome();
-    } else (void)fixed_unlink(RESUME_TRIED);
+    } else if (!STRAIGHT_TIMED_OUT) (void)fixed_unlink(RESUME_TRIED);
     STRAIGHT(straight_show_game();)
 }
 

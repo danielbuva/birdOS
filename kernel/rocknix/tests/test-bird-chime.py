@@ -112,6 +112,16 @@ with tempfile.TemporaryDirectory() as temporary:
         settled(0, "a game starts")
         tell("s")          # only the menu says it, so the menu is back
         settled(1, "a press")
+        tell("g")
+        settled(0, "another game starts")
+        for _ in range(20):  # the press that starts a game, and the menu gone while its stream is still being made
+            tell("s")
+            tell("g")
+            time.sleep(0.03)
+        time.sleep(0.5)
+        settled(0, "twenty games started", seconds=1)
+        tell("m")
+        settled(1, "a press after them")
         (run / "standby.state").write_text("x")
         settled(0, "standby")
         tell("m")
@@ -149,6 +159,14 @@ with tempfile.TemporaryDirectory() as temporary:
         settled(0, "our tune over kept music")
         (run / "music.now").unlink()
         settled(1, "the kept music is over")
+        for _ in range(10):  # the menu there and gone at once
+            tell("g")
+            tell("h")
+            tell("g")
+            time.sleep(0.03)
+        settled(0, "ten games started", seconds=1)
+        tell("h")
+        settled(1, "the menu is back after them")
         tell("g")
         settled(0, "a game starts")
         chime.kill()
@@ -207,6 +225,11 @@ with tempfile.TemporaryDirectory() as temporary:
         # The clicks keep their way, also at 0. The sound process gone and back changes nothing.
         chime = start("both", program=soon)
         stays(0, "both at volume 0", 0.4)
+        for _ in range(10):
+            tell("s")
+            tell("g")
+            time.sleep(0.03)
+        settled(0, "ten games started at volume 0", seconds=1)
         tell("m")
         settled(1, "a press at volume 0", seconds=1)
         settled(0, "no press for a while", seconds=4)

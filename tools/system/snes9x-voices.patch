@@ -1,0 +1,38 @@
+Skip interpolation when a voice uses noise or has a zero envelope.
+Keep decoding, pitch modulation, key events and echo on the same clocks.
+
+--- a/apu/bapu/dsp/SPC_DSP.cpp
++++ b/apu/bapu/dsp/SPC_DSP.cpp
+@@ -820,16 +820,12 @@
+ 	}
+ 
+-	// Gaussian interpolation
+-	{
+-		int output = interpolate( v );
+-
+-		// Noise
+-		if ( m.t_non & v->vbit )
+-			output = (int16_t) (m.noise * 2);
+-
+-		// Apply envelope
++	// A zero envelope discards the sample. Noise replaces it.
++	m.t_output = 0;
++	if ( v->env )
++	{
++		int output = (m.t_non & v->vbit) ? (int16_t) (m.noise * 2) : interpolate( v );
+ 		m.t_output = (output * v->env) >> 11 & ~1;
+-		v->t_envx_out = (uint8_t) (v->env >> 4);
+-	}
++	}
++	v->t_envx_out = (uint8_t) (v->env >> 4);
+ 
+ 	// Immediate silence due to end of sample or soft reset
+@@ -861,4 +857,8 @@
+ inline void SPC_DSP::voice_output( voice_t const* v, int ch )
+ {
++	// Both sums are already clamped after every addition.
++	if ( !m.t_output )
++		return;
++
+ 	// Apply left/right volume
+ 	int amp = (m.t_output * (int8_t) VREG(v->regs,voll + ch)) >> 7;

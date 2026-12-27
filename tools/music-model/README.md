@@ -40,8 +40,12 @@ Headphones pulled out also stop an app without sound, as nothing tells `bird-sta
 ## The menu's own music
 
 `menu.blood` is `bird-chime`: clicks, the person's files or the built-in tune, and who makes them silent. `menu-replay.py` runs its
-real functions with a sound process that only counts and a player that only sleeps: on 2026-12-26, 1,200 of 1,200 random runs of up to 30
-events agree, also with the volume going to 0 and back. Whenever the music still plays at volume 0, the timer that ends it runs.
+real functions with a sound process that counts streams and a player that only sleeps: on 2026-12-27, 1,200 of 1,200 random runs of up
+to 30 events agree, also with the volume going to 0 and back. Whenever the music still plays at volume 0, the timer that ends it runs.
+
+A stream takes a moment to be made, and the sound process refuses to end one before that. Until 680e5e71d the press that starts a game
+could leave one behind so. A handheld showed it, not this model: its sound process always obeyed. Now it refuses too, the model counts
+the streams that are left, and the program before the repair disagrees in 78 of 300 runs.
 
 Found where the two meet: with Menu sound on Music or Both, a song kept from Listen and the menu's own music would have sounded at
 once. Repaired before kept music came to `main`: while there is a `/run/bird/music.now`, also a paused one, the menu's music is silent

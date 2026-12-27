@@ -1,0 +1,47 @@
+Reuse the SNES backdrop color across eight pixels with no contribution from the second screen.
+
+--- a/tileimpl-n1x1.cpp
++++ b/tileimpl-n1x1.cpp
+@@ -22,4 +22,42 @@
+ 
+ 
++	// The no-math specialization in tileimpl.h already fills eight
++	// pixels together. With math we can still reuse one color wherever
++	// the second screen does not contribute to the result.
++	template<class MATH>
++	struct BackdropRow< Normal1x1<MATH> >
++	{
++		static alwaysinline void Draw(uint32 left, uint32 right, uint32 offset, uint32 inLine)
++		{
++			typedef TileRow< Normal1x1<Blend_None> > Row;
++			const uint16 color = MATH::Calc(GFX.ScreenColors[0], 0, 0);
++			uint32 x = left;
++			for (; x + 8 <= right; x += 8)
++			{
++				uint64 sub;
++				__builtin_memcpy(&sub, GFX.SubZBuffer + offset + x, 8);
++				if (sub & 0x2020202020202020ULL)
++				{
++					for (uint32 i = x; i < x + 8; ++i)
++						Normal1x1<MATH>::Draw(i, 1, offset, inLine, 0, 1, 1);
++					continue;
++				}
++
++				Row::bytes depth;
++				Row::words pixels;
++				__builtin_memcpy(&depth, GFX.DB + offset + x, 8);
++				__builtin_memcpy(&pixels, GFX.S + offset + x, 16);
++				const Row::sbytes draw = depth == 0;
++				const Row::words mask = (Row::words) __builtin_convertvector(draw, Row::swords);
++				pixels = (mask & color) | (pixels & ~mask);
++				depth |= (Row::bytes) draw & 1;
++				__builtin_memcpy(GFX.S + offset + x, &pixels, 16);
++				__builtin_memcpy(GFX.DB + offset + x, &depth, 8);
++			}
++			for (; x < right; ++x)
++				Normal1x1<MATH>::Draw(x, 1, offset, inLine, 0, 1, 1);
++		}
++	};
++
+ 	// normal width
+ 	template struct Renderers<DrawTile16, Normal1x1>;

@@ -1,0 +1,30 @@
+Check four sprite pixels at once when the GBA cannot blend them with the previous layer.
+
+--- a/src/gba/renderers/software-obj.c
++++ b/src/gba/renderers/software-obj.c
+@@ -422,5 +422,24 @@
+ 		return;
+ 	}
+-	for (x = renderer->start; x < renderer->end; ++x, ++pixel) {
++	x = renderer->start;
++	if (!flags) {
++		// Clearing the window bit also clears FLAG_TARGET_2. Without it
++		// the compositor can only choose the front pixel or keep the back.
++		typedef uint32_t Pixels __attribute__((vector_size(16)));
++		for (; x + 4 <= renderer->end; x += 4, pixel += 4) {
++			Pixels color, current;
++			memcpy(&color, renderer->spriteLayer + x, sizeof(color));
++			memcpy(&current, pixel, sizeof(current));
++			color &= ~FLAG_OBJWIN;
++			Pixels match = (Pixels) ((color & FLAG_UNWRITTEN) != FLAG_UNWRITTEN) &
++			               (Pixels) ((color >> OFFSET_PRIORITY) == priority);
++			Pixels front = (Pixels) (color < current);
++			Pixels behind = current & (0x00FFFFFF | FLAG_REBLEND | FLAG_OBJWIN);
++			Pixels result = (color & front) | (behind & ~front);
++			result = (result & match) | (current & ~match);
++			memcpy(pixel, &result, sizeof(result));
++		}
++	}
++	for (; x < renderer->end; ++x, ++pixel) {
+ 		uint32_t color = renderer->spriteLayer[x] & ~FLAG_OBJWIN;
+ 		uint32_t current = *pixel;

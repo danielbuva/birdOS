@@ -8,8 +8,10 @@
 
 /* ---- the sound process ---- */
 static pa_context_state_t line = PA_CONTEXT_CONNECTING;
-static int streams;
-static char a_stream, a_context, an_event, an_operation;
+/* What it has of ours. It refuses to end a stream that it is still making. */
+static struct a_stream { bool there, made; pa_stream_notify_cb_t told; } streams[64];
+static int asked_for;
+static char a_context, an_event, an_operation;
 static pa_sink_info_cb_t question; /* about the volume */
 static bool idle_set, second_look;
 
@@ -27,9 +29,41 @@ pa_operation *pa_context_get_sink_info_by_name(pa_context *c, const char *n, pa_
 { (void)c, (void)n, (void)u; question = f; return (pa_operation *)&an_operation; }
 pa_volume_t pa_cvolume_max(const pa_cvolume *v) { return v->values[0]; }
 pa_stream *pa_stream_new(pa_context *c, const char *n, const pa_sample_spec *s, const pa_channel_map *m)
-{ (void)c, (void)n, (void)s, (void)m; streams++; return (pa_stream *)&a_stream; }
+{
+    (void)c, (void)n, (void)s, (void)m;
+    streams[asked_for].there = true;
+    return (pa_stream *)&streams[asked_for++];
+}
 void pa_stream_set_write_callback(pa_stream *s, pa_stream_request_cb_t f, void *u) { (void)s, (void)f, (void)u; }
-int pa_stream_disconnect(pa_stream *s) { (void)s; streams--; return 0; }
+void pa_stream_set_state_callback(pa_stream *s, pa_stream_notify_cb_t f, void *u) { (void)u; ((struct a_stream *)s)->told = f; }
+pa_stream_state_t pa_stream_get_state(const pa_stream *s)
+{
+    const struct a_stream *it = (const struct a_stream *)s;
+    return !it->there ? PA_STREAM_TERMINATED : it->made ? PA_STREAM_READY : PA_STREAM_CREATING;
+}
+int pa_stream_disconnect(pa_stream *s)
+{
+    if (pa_stream_get_state(s) != PA_STREAM_READY)
+        return -1;
+    ((struct a_stream *)s)->there = false;
+    return 0;
+}
+static int there_are(void)
+{
+    int n = 0;
+    for (int i = 0; i < asked_for; i++)
+        n += streams[i].there;
+    return n;
+}
+static void make_streams(void)
+{
+    for (int i = 0; i < asked_for; i++)
+        if (streams[i].there && !streams[i].made) {
+            streams[i].made = true;
+            if (streams[i].told)
+                streams[i].told((pa_stream *)&streams[i], NULL);
+        }
+}
 void pa_stream_unref(pa_stream *s) { (void)s; }
 int pa_stream_connect_playback(pa_stream *s, const char *d, const pa_buffer_attr *b, pa_stream_flags_t f, const pa_cvolume *v, pa_stream *o)
 { (void)s, (void)d, (void)b, (void)f, (void)v, (void)o; return 0; }
@@ -91,9 +125,9 @@ static void answer(void)
 static void see(void)
 {
     answer();
-    printf("    assert c.stream == %s && c.player == %s\n", yes(stream && streams == 1), yes(player && !kill(player, 0)));
+    printf("    assert c.stream == %s && streams(c) == %du8 && c.player == %s\n", yes(stream), there_are(), yes(player && !kill(player, 0)));
     /* Volume 0 with music still on: the timer that ends it must be running. */
-    if (streams != !!stream || (music && quiet && !unheard && !idle_set))
+    if (music && quiet && !unheard && !idle_set)
         exit(2);
 }
 
@@ -122,7 +156,7 @@ static void run(int number)
     take_socket();
     see();
     for (int i = 0; i < 30; i++) {
-        switch (one_of(15)) {
+        switch (one_of(18)) {
         case 0: menu_there(true); say(out, 'h'); puts("    c = step(c, .Here)"); break;
         case 1: case 2: case 3: say(out, "msb"[one_of(3)]); puts("    c = step(c, .Press)"); break;
         case 4: say(out, 'g'); puts("    c = step(c, .Leaves)"); break;
@@ -171,6 +205,8 @@ static void run(int number)
             }
             up = !up;
             line = up ? PA_CONTEXT_READY : PA_CONTEXT_FAILED;
+            if (!up)
+                memset(streams, 0, sizeof(streams)); /* nothing of ours outlives it */
             on_context(context, NULL);
             printf("    c = step(c, .Sound%s)\n", up ? "Up" : "Gone");
             if (!up)
@@ -182,6 +218,12 @@ static void run(int number)
             if (!up || !music)
                 continue;
             on_sound_changed(context, PA_SUBSCRIPTION_EVENT_SINK | PA_SUBSCRIPTION_EVENT_CHANGE, 0, NULL);
+            break;
+        case 14: case 15: case 16:
+            if (!up)
+                continue;
+            make_streams();
+            puts("    c = step(c, .Made)");
             break;
         default:
             songs = !songs;

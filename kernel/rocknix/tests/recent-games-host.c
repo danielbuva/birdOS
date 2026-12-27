@@ -2103,6 +2103,7 @@ static void black(void) {
 }
 static void menu_shown(void) {
     expect(!panel_is_black() && find("bird-first-frame-ready", 0), "no menu");
+    expect(!find("bird-black-ready", 0), "the black start's mark stayed under its menu");
 }
 /* The signal interrupts the wait, so the loop's own check runs next. */
 static void card_comes(void) { receive_storage_handoff_signal(); probe_storage(); straight_check(); }

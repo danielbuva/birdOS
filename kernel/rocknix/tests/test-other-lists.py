@@ -205,7 +205,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # The same when it is the game that can't be read, as one on both cards is while they are compared.
     whole = INDEX.fingerprint
-    def broken(path, *_):
+    def broken(path, *_, **__):
         raise OSError(5, "Input/output error")
     for out in (False, "late"):
         waited.clear()

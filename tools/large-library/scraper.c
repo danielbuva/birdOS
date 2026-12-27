@@ -36,6 +36,7 @@ static ssize_t count(struct traffic *t, ssize_t bytes)
 #undef read
 
 /* Take one look at the rows the app would show, then leave. */
+const char *kit_word(const char *english) { return english; }
 void kit_page(const char *text) { (void)text; }
 void kit_status(const char *text) { (void)text; }
 void kit_help(const char *text) { (void)text; }

@@ -1,0 +1,24 @@
+Test common GBA jump conditions together and set the alignment bit directly.
+
+--- a/src/gba/memory.c
++++ b/src/gba/memory.c
+@@ -385,13 +385,12 @@
+ 	struct GBAMemory* memory = &gba->memory;
+ 	int newRegion = address >> BASE_OFFSET;
+-	if (LIKELY(newRegion == memory->activeRegion && address != gba->idleLoop && gba->idleOptimization < IDLE_LOOP_DETECT &&
+-	           (newRegion < GBA_REGION_ROM0 || (address & (GBA_SIZE_ROM0 - 1)) < memory->romSize))) {
++	bool simple = (newRegion == memory->activeRegion) & (address != gba->idleLoop) &
++	              (gba->idleOptimization < IDLE_LOOP_DETECT);
++	if (LIKELY(simple && ((address & (GBA_SIZE_ROM0 - 1)) < memory->romSize || newRegion < GBA_REGION_ROM0))) {
+ 		gba->lastJump = address;
+ 		memory->lastPrefetchedPc = 0;
+-		if (cpu->cpsr.t) {
+-			cpu->memory.activeMask |= WORD_SIZE_THUMB;
+-		} else {
+-			cpu->memory.activeMask &= -WORD_SIZE_ARM;
+-		}
++		// Both instruction sets use even addresses. Bit 1 distinguishes
++		// Thumb alignment from ARM alignment, including a mode switch.
++		cpu->memory.activeMask = (cpu->memory.activeMask & -WORD_SIZE_ARM) | (cpu->cpsr.t << 1);
+ 		return;
+ 	}
