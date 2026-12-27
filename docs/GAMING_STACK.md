@@ -91,6 +91,8 @@ A, B and C are all bin 5, by the speeds Linux offers, and chip revision 2. For
 that chip we use the maker's own voltages
 ([cpu-volts.dtso](../tools/system/cpu-volts.dtso)): 1008 MHz 0.95 V, 1104 1.00,
 1200 1.05, 1320 1.10, 1416 1.15. Linux gives it 0.90, 0.95, 1.02, 1.10 and 1.10.
+They hold from the moment Linux's speed driver starts
+([cpu-first-volts.patch](../tools/system/cpu-first-volts.patch)).
 
 | Clock | Voltage |
 | --- | --- |

@@ -233,6 +233,8 @@ recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
 recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0
 # A program that ended while the graphics chip still worked for it could have a buffer freed twice.
 recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0
+# The loader's processor voltage stayed until the first change of speed, for a game chosen early all the time.
+recipe_patch "$recipe/cpu-first-volts.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
