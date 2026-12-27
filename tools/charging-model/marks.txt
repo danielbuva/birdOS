@@ -17,5 +17,5 @@ ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
 b211fecf3d8d748f  launcher/bird-powerstate.c:charge_tick
 87566f39b473b7c4  launcher/bird-powerstate.c:power_event
 ad4fb92350fc4555  launcher/bird-powerstate.c:gauge_changed
-8fb8c5d19dfcc0c6  launcher/bird-powerstate.c:run
+43e420e894d9788f  launcher/bird-powerstate.c:run
 c0c6685caf2e9953  tools/system/axp717-charge.h:axp717_charge
