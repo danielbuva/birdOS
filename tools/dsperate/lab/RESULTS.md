@@ -9,7 +9,8 @@ whether a scanline was late or when a button press reached the screen.
 
 The [lab instructions](README.md) reproduce the tests. The control is
 6e87946d with save-writer and the [series](../series) through state-arrays,
-including small-polygons. The cross compiler here was AArch64 GCC 14.2.0
+including small-polygons. This control used the AArch64 cross compiler from Debian
+GCC 14.4.0-6, the same GCC release as the handheld toolchain,
 at `-O3 -mcpu=cortex-a53` with LTO. The [cycle
 model](../../a53/README.md) ran in QEMU 10.1.0. Only the caller is counted.
 The picture before each measurement establishes ordinary texture and
@@ -23,53 +24,56 @@ a row. Inlined code belongs to its caller, notably the edge walk in
 
 | Function | Short cycles | Long cycles |
 | --- | ---: | ---: |
-| render_band | 3,955,488 | 1,098,161 |
-| resolve_batch_vec | 2,993,332 | 1,322,305 |
-| stage_line | 2,025,024 | 770,877 |
-| span_stage | 1,498,987 | 711,178 |
-| setup_shade | 1,144,432 | 377,986 |
-| span_attrs | 1,093,582 | 598,616 |
-| gatherN_impl | 1,085,518 | 1,014,945 |
-| flush_batch | 954,867 | 596,425 |
-| setup_left_edge + setup_right_edge | 704,491 | 191,569 |
-| refresh_edge_state | 222,107 | 56,564 |
-| **All functions** | **16,936,074** | **7,317,240** |
+| render_band | 3,907,240 | 1,087,703 |
+| resolve_batch_vec | 2,952,895 | 1,323,962 |
+| stage_line | 2,031,313 | 776,814 |
+| span_stage | 1,381,417 | 673,730 |
+| span_attrs | 1,106,422 | 598,152 |
+| setup_shade | 1,098,288 | 361,908 |
+| gatherN_impl | 1,085,841 | 1,015,872 |
+| flush_batch | 1,024,499 | 609,524 |
+| setup_left_edge + setup_right_edge | 733,817 | 200,462 |
+| texture_fields | 343,551 | 125,457 |
+| refresh_edge_state | 225,207 | 56,156 |
+| **All functions** | **16,861,099** | **7,309,409** |
 
-The band walk and the two line stages account for 44.2% on short spans
-and 35.3% on long spans. Texture reads are almost the same absolute cost
+The band walk and the two line stages account for 43.4% on short spans
+and 34.7% on long spans. Texture reads are almost the same absolute cost
 on both. They account for 6.4% and 13.9% respectively.
 
 Pictures 2–4 average 8,619.3 lines and 73,408.3 dots short, 2,014
-lines and 68,556.7 dots long. Subtract picture 1's census from the
-four-picture census to get the totals. Fitting the same two terms
-as the handheld estimate to the plain control gives **1,371 cycles per
-line plus 68.7 per dot**. This is only a way to describe the difference
-between these workloads. Polygon setup, visibility and fixed frame
-costs are folded into both coefficients.
+lines and 68,556.7 dots long. The measured means are 8.52 and 34.04
+dots per line. Depth rejects the entire line 24.58% and 7.12% of the
+time respectively. Subtract picture 1's census from the four-picture
+census to get the totals. Fitting the same two terms as the handheld
+estimate to the plain control gives **1,362 cycles per line plus
+68.8 per dot**. This is only a way to describe the difference between
+these workloads. Polygon setup, visibility and fixed frame costs are
+folded into both coefficients.
 
 ### With a compiler profile
 
-On the same GCC 14.2.0 control, training on other generated pictures
-reduced the mean cost by 6.5% short and 2.4% long. The fit became
-**1,232 cycles per line plus 70.1 per dot**. The table again shows
+On the same GCC 14.4.0 control, training on other generated pictures
+reduced mean cycles by 5.7% short and 2.2% long. The fit became
+**1,241 cycles per line plus 70.0 per dot**. The table again shows
 picture 2 alone. The linked binary has no separate `setup_shade`
 symbol. The share attributed to `flush_batch` grew while that for
 `gatherN_impl` fell. Read the two together when pricing texture work.
 
 | Function | Short cycles | Long cycles |
 | --- | ---: | ---: |
-| render_band | 5,196,593 | 1,524,279 |
-| resolve_batch_vec | 2,392,641 | 1,159,103 |
-| flush_batch | 1,938,909 | 1,410,271 |
-| stage_line | 1,896,435 | 753,692 |
-| span_stage | 1,336,021 | 664,564 |
-| span_attrs | 964,426 | 557,520 |
-| setup_left_edge + setup_right_edge | 924,224 | 247,431 |
-| render | 535,054 | 180,322 |
-| gatherN_impl | 238,866 | 327,841 |
-| final_pass | 174,932 | 201,501 |
-| build_edges | 163,905 | 56,077 |
-| **All functions** | **15,840,983** | **7,121,127** |
+| render_band | 5,239,063 | 1,530,585 |
+| resolve_batch_vec | 2,391,788 | 1,158,378 |
+| flush_batch | 1,936,809 | 1,408,667 |
+| stage_line | 1,893,296 | 754,402 |
+| span_stage | 1,340,738 | 663,560 |
+| span_attrs | 972,616 | 559,640 |
+| setup_left_edge + setup_right_edge | 938,613 | 250,839 |
+| render | 535,038 | 180,306 |
+| gatherN_impl | 240,596 | 329,641 |
+| final_pass | 176,103 | 201,440 |
+| build_edges | 163,710 | 55,779 |
+| **All functions** | **15,907,496** | **7,132,233** |
 
 ## Changes in series order
 
@@ -133,12 +137,26 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
   that accepted a bottom index at the top of the polygon. Keep the
   index guard even if normal geometry always computes a consistent one.
 
+  The independent GCC 14.4 profiled builds through state-arrays and
+  fixed-sides used the same 94 training outputs. Their short means were
+  15,834,599 and 13,796,284, long 7,297,856 and 6,885,735. The fitted
+  line term fell from 1,241 to 994 cycles, the dot term rose from 70.0
+  to 71.2. Plain builds went from 1,362 to 1,068 per line. In these
+  comparisons both edge-cache and fixed-sides are active together.
+
+  To test the picture comparison itself, a disposable AArch64 build with
+  block staging assigned zero to the left Z in the fixed-side loop.
+  The intact version matched a full redraw. Breaking the left Z changed
+  7 of the first 30 `render3d_scenes` pictures (first at seed 1, picture
+  3), 81 of 90 `again_scenes` pictures and all four short pictures.
+  Both tests ran with one host core and synchronous geometry.
+
 ## Separating the line costs
 
 A first experiment limited direct edges to four vertices with both
 edges filled. A second processed textured perspective spans up to
 16 dots wide in a single pass over a polygon's lines. It left longer
-lines to the old staging functions. These were development versions.
+lines to the old staging functions. These were GCC 14.2 development versions.
 They tell us how much of the original cost was in walking and
 interpolating the sides, and how much in staging a short line.
 
