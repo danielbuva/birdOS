@@ -61,6 +61,13 @@ with tempfile.TemporaryDirectory() as folder:
         assert "another kernel" in str(error)
     else:
         raise AssertionError("a kernel started with the late code of another")
+    (boot / "split").write_bytes(bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0" + bytes(32) + (4096).to_bytes(8, "little") + bytes(8))
+    try:
+        TRIAL["image"](boot, boot / "split", fed=True)
+    except SystemExit as error:
+        assert "needs its late code" in str(error)
+    else:
+        raise AssertionError("a kernel started without its late code")
 
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]

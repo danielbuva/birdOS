@@ -142,6 +142,8 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
     # Linux finds its late part from the end of the file, so whatever is added comes before it.
     if late and late[16:48] != hashlib.sha256(kernel).digest():
         raise SystemExit("this late code belongs to another kernel")
+    if not late and not offline.belong(kernel[:64], "", None):
+        raise SystemExit("this kernel needs its late code: --late")
     build = [(b"KERNEL     ", kernel),
              (b"INITRD     ", offline.together(early if initrd or fed else stays_on(early), late)),
              (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
