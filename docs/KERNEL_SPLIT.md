@@ -139,6 +139,35 @@ nothing depends on the card, and nothing is mounted before all late code is ther
 - All 20 emulated cases pass with it: late, missing, short and damaged code, through bird-boot and U-Boot. So does a complete start from memory as `trial.py --late` does it.
 - What decides now is the last byte. Storage waits for it, about 125 ms after Linux begins (E).
 
+### In the order of a start
+
+2026-12-27, emulator only. **On C the third kernel ran as hoped:** two recording starts, both clean, the pointer functions in place long before their use. The record also gave each block's time: the first was there
+19.7 ms after the late code's thread began, then one every 2.4 to 3.3 ms, and putting one in place took about 2.8 ms (M). So the late code is there far sooner than most of what stood in front was needed, and the front
+can end where the late code begins to arrive, not at the first mount.
+
+| Two halves, bytes (M) | Read before Linux | After the jump |
+| --- | ---: | ---: |
+| What runs before the first mount, as above | 1,493,350 | 2,254,663 and the archive |
+| What runs before late code arrives | 1,005,211 | |
+| **The same, and the late functions' texts and tables late too** | **891,111** | **2,998,920** and the archive |
+
+- **Not true yet, by count the same day:** the front still holds zeros where the late code goes, 6.9 MB, and bird-boot's Brotli makes those byte by byte, 72 ms of one core (E). They have to leave the Image first.
+- **About 25 ms less to read before Linux** (E). The last late byte comes about 6 ms later, because the blocks pack worse than the front does.
+- **The late code comes in the order of a start.** [before-mount.txt](../tools/kernel-split/before-mount.txt) is sorted by first use, and one line in it says where the late code is there in time. A function that is only
+  called through a pointer stands beside whoever takes its address. What a start needs before the first mount ends at `bird_soon_end`.
+- **Texts and tables travel with their functions,** when no other code refers to them. GCC gives each function's texts a section of its own. The linker would merge equal texts and leave them anywhere, so in a copy of
+  `vmlinux.o` they are marked as ordinary data. Linux asks in places whether an address is constant (`kfree_const`), so `is_kernel_rodata()` knows the late part too.
+- **What depends on the moment stays in front.** Without that, eight emulated starts were complete, but in each one to seven functions waited for their block: a scheduler class, a sleeping thread's timer, a check in
+  the kernel log. Those run sooner or later from one start to the next. So whatever the scheduler, timers, interrupts, RCU, locks, work queues and the log may call from the front, and any start has used, is in front:
+  16 KB packed, 0.7 ms (E). A list of single functions would never have ended.
+- **Blocks after `bird_soon_end` are packed against the soon code as well,** which Linux still has in memory then: about 4 ms less to read (E).
+- **The two threads run ahead of ordinary work until the soon blocks are in place,** then only when a core has nothing else to do. On C the second one had waited 14 ms for its turn, and nothing else needs that core
+  so early.
+- Whoever comes too early still waits for its block and goes on. The checks and the card's wait for the last sum are as before. Three complete emulated starts with the final files had no miss,
+  and all 21 emulated cases with late, missing and damaged code pass.
+- **The restart could be canceled.** It sets the watchdog to half a second. The other cores run on in that time, and Linux's own driver for the watchdog could begin just then and set 16 s: one of the emulated cases ended in
+  a start with one core lost, and fed on. The core that gave up now looks every millisecond and sets the half second again, up to 100 times. The test kernel does what that driver does, so the case can't pass by luck.
+
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,

@@ -259,9 +259,9 @@ late_archive=1
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
-# Code that no start runs arrives after the jump, behind the early archive in the same file
-# (docs/KERNEL_SPLIT.md#version-a-as-built). An experiment, emulator only. The patch alone changes nothing:
-# tools/kernel-split/order.py and split.py, run by hand, make the two files from this tree.
+# Code that no start runs before the first mount arrives after the jump, behind the early archive in the same
+# file (docs/KERNEL_SPLIT.md#version-a-as-built): the menu 40 to 60 ms sooner (estimate). The patch alone changes
+# nothing. The two files are made at the end of this script. Off until C has measured it.
 kernel_split=0
 if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
@@ -401,6 +401,8 @@ fi
 # such a build after a fault, so offline.py's LOADERS names no other.
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
+# order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
+[ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
 # depend on who is first. driver_async_probe= on the command line brings the old order back.
@@ -788,13 +790,24 @@ test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
 mkdir "$out/names"
 cp System.map "$out/names/"
 python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
+if [ "$kernel_split" = 1 ]; then
+    # The same objects linked once more, late code last and nothing in there that Linux patches. Image stays
+    # whole, for the guests. The addresses of a crash log are those of the card's kernel.
+    export PATH="$(dirname "$zstd"):$PATH"
+    python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
+    python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
+    # updates.py puts late-code behind a finished early archive.
+    cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
+fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
-if [ "$held_core" = 1 ]; then
-    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
-    test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
-else
+if [ "$held_core" = 0 ]; then
     cp Image.zst names/KERNEL
+elif [ "$kernel_split" = 0 ]; then
+    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
 fi
+[ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
 (cd names && sha256sum KERNEL >KERNEL.sha256)
 sha256sum Image Image.lz4 Image.zst *.dtb config
