@@ -32,7 +32,9 @@ compile() {
 		'-DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp"' \
 		"$@" -o "$output" "$root/launcher/bird-launcher.c"
 }
-compile "$out/bird-launcher" "$@"
+# After a game it keeps RESUME GAME: LAST off a game that ran into its starter's time
+# limit (launcher/bird-straight.h). The early one draws no black start yet.
+compile "$out/bird-launcher" -DBIRD_STRAIGHT "$@"
 compile "$out/bird-launcher-early" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 	'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
 	'-DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready"' -DDEVICE_WAIT_MS=20000UL "$@"

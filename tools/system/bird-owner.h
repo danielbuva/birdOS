@@ -253,6 +253,58 @@ static bool not_copied(void)
     return adopting.trouble > 0 ? not_written(adopting.trouble) : no(WHY_READ);
 }
 
+/* A start straight into a game (launcher/bird-straight.h) keeps a picture up with no
+ * menu behind it. So the game has this long to reach its emulator. Then our own TERM
+ * ends the waits that watch for one, and the menu comes. Never KILL: saves are settled
+ * on the way. Time a screen waits on the person (shown) doesn't count. */
+#ifndef LIMIT_SECONDS
+#define LIMIT_SECONDS 10
+#endif
+static timer_t limit_timer;
+static struct itimerspec limit_left;
+static bool limit_on, limit_ran_out;
+
+/* Whether this game is the one a black start goes into: no menu was drawn for it. The
+ * mark is taken away as it is read. Every later menu removes the first-frame mark when
+ * it leaves for a game, so a mark left here would give each of those games the limit. */
+static bool limit_wanted(void)
+{
+    bool black = !unlink(BIRD_RUN "/bird-black-ready");
+    return black && access(BIRD_RUN "/bird-first-frame-ready", F_OK);
+}
+
+/* Only with the signals held back and watched (own_signals). */
+static void limit_start(void)
+{
+    struct sigevent event = { .sigev_notify = SIGEV_SIGNAL, .sigev_signo = SIGTERM };
+    struct itimerspec when = { .it_value.tv_sec = LIMIT_SECONDS };
+    limit_on = !timer_create(CLOCK_MONOTONIC, &event, &limit_timer);
+    if (limit_on && timer_settime(limit_timer, 0, &when, NULL))
+        limit_on = timer_delete(limit_timer) != 0;
+}
+
+static void limit_hold(void)
+{
+    if (limit_on)
+        timer_settime(limit_timer, 0, &(struct itimerspec){0}, &limit_left);
+}
+
+static void limit_go(void)
+{
+    if (limit_on)
+        timer_settime(limit_timer, 0, &limit_left, NULL);
+}
+
+static void limit_stop(void)
+{
+    struct itimerspec left;
+    if (!limit_on)
+        return;
+    limit_ran_out = !timer_gettime(limit_timer, &left) && !left.it_value.tv_sec && !left.it_value.tv_nsec;
+    timer_delete(limit_timer);
+    limit_on = false;
+}
+
 /* Waits for a screen. TURNED_OFF: the handheld is turned off meanwhile. This process
  * holds its signals back, so it passes them on. -1: the screen could not run. */
 #define TURNED_OFF (-2)
@@ -262,6 +314,7 @@ static int shown(pid_t pid, int signals)
     struct pollfd p[] = { { .fd = fd, .events = POLLIN }, { .fd = signals, .events = POLLIN } };
     struct signalfd_siginfo info;
     bool leave = false;
+    limit_hold();
     while (fd >= 0 && (poll(p, 2, -1) < 0 ? errno == EINTR : !p[0].revents))
         if (p[1].revents && read(signals, &info, sizeof(info)) == sizeof(info)) {
             leave = true;
@@ -270,6 +323,7 @@ static int shown(pid_t pid, int signals)
     if (fd >= 0)
         close(fd);
     bool ended = pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status);
+    limit_go();
     return leave ? TURNED_OFF : ended ? WEXITSTATUS(status) : -1;
 }
 
