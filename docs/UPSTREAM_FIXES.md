@@ -103,7 +103,6 @@ One core at a time.
 
 | Core | What we would gain |
 | --- | --- |
-| PCSX-ReARMed | At `e18c574` 6 to 8% less time for a picture in two games on a handheld, positions and memory cards open both ways. Longer runs and fifteen games come before it goes in |
 | Snes9x | Nothing as a whole: since August it is another program, with the chips and the tiles of Snes9x 2010. The overrun in interlaced Mode 7 came with that and isn't in ours. Taken alone, for build 27: three repairs of the chips ([snes9x-chips.patch](../tools/system/snes9x-chips.patch)). With our own repairs of its processor ([snes9x-cpu.patch](../tools/system/snes9x-cpu.patch)) it passes all 1,610 cases of gilyon's free test program, before it stopped at case 39 |
 | PicoDrive | The 32X's processors, picture and interrupts in step in many more places, a crash in video transfers, FM voices after a load. Fitted at `dbdec26` (commit aabc98c28): 1.1% more work for a 32X test program, none for the Mega Drive, positions open both ways. A 32X game on a handheld comes first |
 | Beetle PCE Fast | Nothing as a whole: rewritten in C it needs 15% more work for a picture. Taken alone, for build 27: lists of discs and two memory repairs ([pce-discs.patch](../tools/system/pce-discs.patch)). Two games on a handheld as before |
