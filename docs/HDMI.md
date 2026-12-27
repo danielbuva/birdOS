@@ -111,6 +111,10 @@ the TV on the same audio clock words, and the panel's light off exactly while a 
 picture. The kernels with and without the patch told the display the same 134 words, in the same
 order, over a start and a mode set.
 
+Passed again on 2026-12-27, on the kernels of builds 26 and 27 built in the cloud with `tv_out=1`. 27's needed
+the module's patch fitted once more: the plane's wait for its address had moved the lines around one of its
+changes. That wait takes its blank from whatever paces the picture, so it follows the TV.
+
 The first runs found a fault. The HDMI encoder can only divide a video PLL, never set
 one, so it ran at 26 MHz beside a 27 MHz picture. The module now gives it the video PLL that
 nobody uses.
