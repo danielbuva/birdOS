@@ -142,6 +142,10 @@ static int load(const struct start_told *from)
 	if (fdt_check_header(tree) || fdt_totalsize(tree) > file.bytes ||
 	    fdt_open_into(tree, tree, TREE_ROOM))
 		return ODD;
+#ifdef HALVES_ONLY
+	/* Never a kernel for U-Boot, so nothing to look at first. Its reset pause passes while the kernel is found. */
+	panel_started = bird_panel_start(tree);
+#endif
 	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
 	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
 		return err;
@@ -362,7 +366,9 @@ static void arriving(u64 bytes, u64 to_come)
 	if (kernel_kind == UNSEEN) {
 		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
 		if (kernel_kind == KNOWN) {
+#ifndef HALVES_ONLY
 			panel_started = bird_panel_start((void *)TREE);
+#endif
 			told.err = tell_linux();
 		}
 	}
