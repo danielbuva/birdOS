@@ -59,7 +59,7 @@ menu. Since 7e5041df it always comes back, and in the model a press is then stil
 everything after it still starts, the drivers load, the second card is looked at and a power off ends. A late end starts nothing
 twice. Without the limit the drivers never load.
 
-### The first game beside the supervisor (`bird-first-game`, off)
+### The first game beside the supervisor (`bird-first-game`)
 
 A game chosen before `supervisor.sh` is there may be started by `bird-scope first`. Every order of both, with up to two crashes or killed
 owners and a power off at any moment (613 states):
