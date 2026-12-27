@@ -1,9 +1,10 @@
 # Instruction counts for six console cores
 
-**All 19 changes are off in the system recipe.** These are experiments
-in [the AArch64 lab](README.md). With all switches on, the largest count
-fell on each of 41 programs. That gives a reason to time the changes on
-a Cortex-A53. A count says how many instructions ran. It cannot tell
+**Sixteen of the 19 changes are on in the system recipe**, after [times on a
+handheld](#on-a-handheld). `snes9x-half`, `pce-wave` and `mgba-wram` are off.
+Everything below that section was counted in [the AArch64 lab](README.md)
+before those times. With all switches on, the largest count
+fell on each of 41 programs. A count says how many instructions ran. It cannot tell
 which frame took the most time, how long the panel waited or how much
 power the handheld used.
 
@@ -22,6 +23,56 @@ sides. mGBA used link-time optimization. The guest used its own C
 library and compiler. The counts come from QEMU 10.0.13 in user mode
 with `-cpu cortex-a53`. The byte comparisons ran directly on AArch64.
 Neither run included the birdOS frontend or display.
+
+## On a handheld
+
+Handheld B with build 24, December 27, 2026, at 1416 MHz. Each core ran without
+RetroArch, a screen or sound, on a core of its own. It played our training
+cartridge first and then up to three games from the card. For 2,400 pictures the
+sums of every picture, sample and saved position were compared with those of the
+core without changes: **98 comparisons, none different.** Then two rounds by turns
+measured the processor time of a picture, 1,800 pictures each.
+
+Change of the processor time a picture in percent, all 19 switches on:
+
+| Core | Training cartridge | Game A | Game B | Game C |
+| --- | ---: | ---: | ---: | ---: |
+| Gambatte | -35.2 | -32.3 | -36.0 | |
+| Nestopia | -0.5 | -2.3 | -6.2 | |
+| Snes9x | -9.5 | -6.1 | | |
+| Genesis Plus GX | -7.5 | -5.2 | -5.1 | |
+| Beetle PCE Fast | -15.8 | -1.7 | -12.8 | -1.8 |
+| mGBA | -14.0 | -5.0 | -8.2 | -10.8 |
+
+Each switch alone, the same programs in the same order. Differences below about
+half a percent are noise.
+
+| Switch | Percent | In the recipe |
+| --- | --- | --- |
+| `gambatte-steps` | between -31 and -34 | on |
+| `gambatte-palette` | between -1.5 and -1.8 | on |
+| `nestopia-sprites` | -0.5, -2.3, -6.2 | on |
+| `snes9x-voices` | -5.6, -1.4 | on |
+| `snes9x-palette` | -2.7, +0.3 | on |
+| `snes9x-backdrop` | -0.3, -2.3 | on |
+| `snes9x-half` | -0.4, +1.2 | off |
+| `genesis-planes` | -4.2, -4.0, -3.2 | on |
+| `genesis-envelopes` | -2.3, -0.3, -1.8 | on |
+| `pce-io` | -0.5, -0.8, -11.9, -0.3 | on |
+| `pce-ram` | -11.3, -0.2, -1.6, -0.4 | on |
+| `pce-rows` | -4.2, -0.8, -0.2, -0.8 | on |
+| `pce-wave` | -0.4, +0.4, +0.1, +0.6 | off |
+| `mgba-thumb` | -7.2, -0.4, -0.4, -1.5 | on |
+| `mgba-arm` | +0.7, -3.0, -4.7, -8.2 | on |
+| `mgba-stall` | -4.2, -0.1, +0.2, -1.7 | on |
+| `mgba-objects` | -0.2, -3.5, -0.4, -0.3 | on |
+| `mgba-region` | -0.3, -0.6, -4.8, -1.0 | on |
+| `mgba-wram` | -0.4, -0.3, -0.4, +0.2 | off |
+
+The three that are off showed nothing on these programs. In the lab they help a kind of
+program that was not among them, so they are timed again on such ones. The time
+of a whole game under RetroArch, with its picture and sound, was not measured.
+Neither was the battery.
 
 ## Which changes to time first
 

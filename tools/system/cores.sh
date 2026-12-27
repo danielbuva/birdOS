@@ -56,9 +56,12 @@ n64_corner=0
 # A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
-# List the changes to use in the six light cores, separated by spaces.
-# All are off pending handheld timings. See tools/a53/light/README.md.
-light_changes=
+# Less work in the six light cores, the same pictures, sound and states bit for bit. Each name is a patch.
+# Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld"). Off, because no program shows a gain
+# yet: snes9x-half pce-wave mgba-wram.
+light_changes="gambatte-palette gambatte-steps nestopia-sprites genesis-envelopes genesis-planes \
+pce-io pce-rows pce-ram snes9x-backdrop snes9x-voices snes9x-palette \
+mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region"
 light() {
     [[ " $light_changes " = *" $1 "* ]] || return 0
     case "$1" in

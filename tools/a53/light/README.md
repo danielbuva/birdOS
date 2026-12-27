@@ -23,9 +23,11 @@ LIGHT_CHANGES='' tools/a53/light/build.sh "$INPUTS" "$lab/tools/system" "$lab/ol
 LIGHT_CHANGES=all tools/a53/light/build.sh "$INPUTS" tools/system "$lab/new"
 ```
 
-The system recipe leaves every change off. For a lab build only, set
+The system recipe names the changes it uses in `light_changes`
+([why these](RESULTS.md#on-a-handheld)). For a lab build only, set
 `LIGHT_CHANGES` to `all` or to a space-separated list such as
-`"mgba-thumb mgba-objects"`. An empty list gives the ordinary build.
+`"mgba-thumb mgba-objects"`. An empty list builds the cores
+without any of them.
 The output file `changes` lists the selection. Find the available names
 with `awk '$1 == "light" {print $2}' tools/system/cores.sh`.
 
