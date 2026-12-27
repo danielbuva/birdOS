@@ -6,7 +6,7 @@
 // entry points eight bytes apart, with one load and one return at each.
 extern "C" void firstRange();
 extern "C" void secondRange();
-asm(".text\n.p2align 2\n"
+asm(".text\n.p2align 2\n.global firstRange\n.global secondRange\n"
     "firstRange:\n.rept 4\nldr xzr, [sp]\nret\n.endr\n"
     "secondRange:\n.rept 4\nldr xzr, [sp]\nret\n.endr\n");
 
@@ -32,7 +32,24 @@ asm(".text\n.p2align 2\n.global testSwap\n.type testSwap, %function\n"
     ".rept 16\neor x1, x1, #0x80\nldr xzr, [sp]\nbl testSwap\n.endr\n"
     "ldp x29, x30, [sp], #16\nret\n");
 
+// Exactly two 64-byte regions. Either outcome of the test reaches 1.
+extern "C" void traceRange();
+asm(".text\n.p2align 6\n.space 56\n.global traceRange\n"
+    "traceRange:\nmov w10, w0\ntbz w25, #31, 1f\n1: b 2f\n2: br x30\n");
+
 int main(int argc, char **) {
+    if (argc == 4) {
+        long start = (long)traceRange;
+        birdMark(1, start - 24, start, start + 16);
+        birdMark(3, start - 16, start - 8);
+        for (int i = 1; i <= 16; ++i) {
+            birdMark(2, i);
+            traceRange();
+            birdMark(2, 0);
+            traceRange();
+        }
+        return 0;
+    }
     if (argc == 3) {
         swaps();
         return 0;

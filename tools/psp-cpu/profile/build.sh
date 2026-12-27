@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies window; do
+for name in count scan copies window footprint; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -57,3 +57,16 @@ for mode in count time; do
     ' "$dir/$mode.csv"
 done
 echo "16 swap intervals matched"
+"$qemu" -cpu cortex-a53 -plugin "$PWD/footprint.so,out=$dir/blocks.csv" ./smoke test block trace
+# Avoid importing the QEMU plugin as a Python extension from the build directory.
+cd "$dir"
+PYTHONPATH="$here/.." python3 -B - "$dir/blocks.csv" <<'PY'
+from footprint import counts
+from pathlib import Path
+import sys
+
+for run, visits in zip(counts(Path(sys.argv[1])), (1, 15)):
+    if run != (4 * visits, 16, 2, 2, visits, visits, visits, visits):
+        raise SystemExit(f"unexpected branch counts {run}")
+print("Two code regions and four instruction forms matched")
+PY

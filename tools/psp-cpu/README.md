@@ -54,6 +54,8 @@ thread queries. SAS ran one mix with 32 voices. Textures made 256
 texture applications and 257 palette calls. See the [work by area,
 memory counts, wall times and repeated profiles](COUNTS.md).
 An independent [copy trace](COPIES.md) breaks down calls into libc.
+The [code coverage check](BLOCKS.md) counts visited 64-byte regions
+and branch instructions in translated blocks.
 
 ### Exactness
 

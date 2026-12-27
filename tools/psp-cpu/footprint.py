@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Count the instructions and 64-byte regions visited in JIT blocks."""
+import argparse
+from collections import Counter
+import csv
+from pathlib import Path
+
+from report import INTERVALS, collect, totals
+from run import CONFIG, LOADS, invoke, read_times, require, sha
+
+
+def counts(path):
+    with path.open() as f:
+        reader = csv.reader(f)
+        require(next(reader, []) == "region offset count first later b tbz br mov".split(),
+                "wrong block columns")
+        blocks = [tuple(map(int, row)) for row in reader]
+    for part in range(2):
+        addresses = set()
+        regions = Counter()
+        instructions = [0] * 4
+        for region, offset, length, first, later, b, tbz, br, mov in blocks:
+            require(0 <= region < 8 and offset >= 0 and offset % 4 == 0 and 0 < length <= 4096
+                    and min(first, later, b, tbz, br, mov) >= 0 and first + later > 0
+                    and b + tbz + br + mov <= length, "invalid translated block")
+            hits = (first, later)[part]
+            if not hits:
+                continue
+            for i, n in enumerate((b, tbz, br, mov)):
+                instructions[i] += n * hits
+            for pc in range(offset, offset + length * 4, 4):
+                addresses.add((region, pc))
+                regions[region, pc // 64] += hits
+        total = sum(regions.values())
+        require(total > 0, "missing translated code")
+        covered = 0
+        for n, (_, hits) in enumerate(regions.most_common(), 1):
+            covered += hits
+            if 10 * covered >= 9 * total:
+                break
+        yield (total, 4 * len(addresses), len(regions), n, *instructions)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    for arg in ("binary", "loads", "plugin", "out", "control"):
+        p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
+    p.add_argument("--qemu", default="qemu-aarch64")
+    p.add_argument("--only", nargs="+", choices=LOADS, default=LOADS)
+    args = p.parse_args()
+    require(len(set(args.only)) == len(args.only), "duplicate load")
+    controls = collect([args.control], args.only)
+    args.out.mkdir(parents=True)
+    binary = sha(args.binary)
+    rows = []
+    for name, builds in controls.items():
+        data, reference = builds[args.control.name]
+        inputs = data["inputs"]
+        elf = args.loads / (name + ".elf")
+        require(data["binary"] == binary and sha(CONFIG) == inputs["config"] and sha(elf) == inputs["elf"],
+                "unmatched binary, configuration or ELF")
+        args.graphics = inputs["graphics"]
+        path = args.out / (name + ".csv")
+        read_times(invoke(args, name, "blocks", [elf], plugin=path, BIRD_MEASURE="1"))
+        expected = totals(reference, "insns", part="block")
+        for window, label, result in zip(INTERVALS, ("1", "2–16"), counts(path)):
+            # The same executable can emit different sequences for different
+            # host addresses. Retain and flag the difference on every run.
+            delta = result[0] - sum(expected[i-1] for i in window)
+            rows.append(f"| {name} | {label} | " + " | ".join(f"{v:,}" for v in result) + f" | {delta:+,} |")
+    print("| Load | Pictures | Instructions | Bytes touched | Regions | 90% | B | TBZ W25, #31 | BR | MOV W | Repeat difference |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print(*rows, sep="\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -12,6 +12,7 @@ import zlib
 from pathlib import Path
 from compare import compare_bytes
 from copy_report import read_sites, summarize
+from footprint import counts as block_counts
 from report import GROUPS, INTERVALS, changes, exclude_renderer, timing, totals
 from screens import check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
@@ -27,6 +28,21 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_code_regions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.csv"
+            header = "region,offset,count,first,later,b,tbz,br,mov\n"
+            # Split a translated path at a 64-byte boundary. Revisiting
+            # the suffix must not count the same instruction bytes twice.
+            raw = "0,60,2,1,15,1,0,0,1\n0,64,1,8,0,1,0,0,0\n1,64,1,0,2,0,0,1,0\n"
+            path.write_text(header + raw)
+            self.assertEqual(list(block_counts(path)), [(10, 8, 2, 1, 9, 0, 0, 1),
+                                                        (32, 12, 3, 2, 15, 0, 2, 15)])
+            for bad in ("", raw.replace("60,", "61,"), raw.replace("2,1,15", "1,1,15")):
+                path.write_text(header + bad)
+                with self.assertRaises(ValueError):
+                    list(block_counts(path))
+
     def test_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "frames.csv"
