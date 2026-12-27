@@ -458,6 +458,9 @@ static struct {
     int steps, channel;
     unsigned long long player_ticks, app_ticks;
     long dropped, late, width, height;
+    long stalls, stalled_at, stalled_ms, underruns;
+    long sample_at, samples;
+    long long current_ua;
     char codec[24], hwdec[24];
 } meter;
 
@@ -494,21 +497,77 @@ static long long number_in(const char *path, const char *word)
     return number;
 }
 
+#define BATTERY "/sys/class/power_supply/battery/"
+#define SAMPLE_MS 5000
+
+/* The battery's current, read now and then: one reading says little. Its sign is the driver's. */
+static void meter_sample(void)
+{
+    meter.sample_at = kit_now() + SAMPLE_MS;
+    long long ua = number_in(BATTERY "current_now", "");
+    if (ua == -1)
+        return;
+    meter.current_ua += ua;
+    meter.samples++;
+}
+
+/* Wi-Fi's signal in dBm, or 0. */
+static int meter_signal(void)
+{
+    char text[1024];
+    FILE *f = fopen("/proc/net/wireless", "re");
+    size_t n = f ? fread(text, 1, sizeof(text) - 1, f) : 0;
+    if (f)
+        fclose(f);
+    text[n] = 0;
+    const char *at = strstr(text, "wlan0:");
+    int level = 0;
+    if (!at || sscanf(at + 6, " %*s %*d. %d", &level) != 1)
+        return 0;
+    return level;
+}
+
+/* A stop in the middle of a channel: the buffer ran dry or the stream broke off. */
+static void meter_stall(bool stalled)
+{
+    if (!meter.from)
+        return;
+    if (stalled && !meter.stalled_at) {
+        meter.stalls++;
+        meter.stalled_at = kit_now();
+    } else if (!stalled && meter.stalled_at) {
+        meter.stalled_ms += kit_now() - meter.stalled_at;
+        meter.stalled_at = 0;
+    }
+}
+
 /* One line for the channel that is being left. No name and no address. */
 static void meter_line(void)
 {
     if (!meter.out || !meter.from)
         return;
     long held = kit_now() - meter.from;
+    meter_stall(false);
+    meter_sample();
+    char battery[24] = "-";
+    FILE *charge = fopen(BATTERY "status", "re");
+    if (charge) {
+        if (fscanf(charge, "%23s", battery) != 1)
+            strcpy(battery, "-");
+        fclose(charge);
+    }
     char status[40];
     snprintf(status, sizeof(status), "/proc/%d/status", (int)player.pid);
     fprintf(meter.out, "channel=%d picture_ms=%ld held_ms=%ld size=%ldx%ld codec=%s hwdec=%s dropped=%ld late=%ld "
-            "player_cpu_ms=%llu app_cpu_ms=%llu player_kb=%lld free_kb=%lld temp_mc=%lld cpu_khz=%lld\n", meter.channel, meter.picture, held, meter.width, meter.height,
+            "player_cpu_ms=%llu app_cpu_ms=%llu player_kb=%lld free_kb=%lld temp_mc=%lld cpu_khz=%lld "
+            "stalls=%ld stalled_ms=%ld underruns=%ld signal_dbm=%d battery=%s current_ua=%lld voltage_uv=%lld\n", meter.channel, meter.picture, held, meter.width, meter.height,
             *meter.codec ? meter.codec : "-", *meter.hwdec ? meter.hwdec : "-", meter.dropped, meter.late,
             cpu_ms(player.pid) - meter.player_ticks, cpu_ms(getpid()) - meter.app_ticks,
             number_in(status, "VmRSS:"), number_in("/proc/meminfo", "MemAvailable:"),
             number_in("/sys/class/thermal/thermal_zone0/temp", ""),
-            number_in("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", ""));
+            number_in("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", ""),
+            meter.stalls, meter.stalled_ms, meter.underruns, meter_signal(), battery,
+            meter.samples ? meter.current_ua / meter.samples : -1, number_in(BATTERY "voltage_now", ""));
     fflush(meter.out);
     meter.from = 0;
 }
@@ -523,6 +582,9 @@ static void meter_channel(void)
     meter.picture = -1;
     meter.channel = position + 1;
     meter.dropped = meter.late = meter.width = meter.height = 0;
+    meter.stalls = meter.stalled_at = meter.stalled_ms = meter.underruns = meter.samples = 0;
+    meter.current_ua = 0;
+    meter.sample_at = kit_now() + SAMPLE_MS;
     meter.codec[0] = meter.hwdec[0] = 0;
     meter.player_ticks = cpu_ms(player.pid);
     meter.app_ticks = cpu_ms(getpid());
@@ -530,6 +592,12 @@ static void meter_channel(void)
 
 static void meter_heard(const char *line)
 {
+    /* The player's own warning when the sound ran out of data. */
+    if (strstr(line, "\"event\":\"log-message\"")) {
+        if (strstr(line, "underrun"))
+            meter.underruns++;
+        return;
+    }
     static const struct { const char *name; long *number; char *text; } wanted[] = {
         { "\"name\":\"decoder-frame-drop-count\"", &meter.dropped, NULL },
         { "\"name\":\"frame-drop-count\"", &meter.late, NULL },
@@ -554,6 +622,7 @@ static void meter_heard(const char *line)
 
 static void meter_watch(void)
 {
+    radio_send(&player, "{\"command\":[\"request_log_messages\",\"warn\"]}\n");
     static const char *const properties[] = { "decoder-frame-drop-count", "frame-drop-count", "width", "height",
                                               "video-format", "hwdec-current" };
     for (size_t i = 0; i < sizeof(properties) / sizeof(*properties); i++) {
@@ -880,6 +949,8 @@ static void ready(void *data)
         snprintf(opened, sizeof(opened), "%s", address);
         radio_play(&player, opened);
     }
+    if (meter.out && watching && was != player.state && (was == RADIO_PLAYING || player.state == RADIO_PLAYING))
+        meter_stall(was == RADIO_PLAYING && player.state == RADIO_RECONNECTING);
     if (watching && (was != player.state || picture != shown_picture)) {
         if (player.state == RADIO_PLAYING && was != RADIO_PLAYING)
             banner_until = now + BANNER_MS;
@@ -955,7 +1026,11 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
     long asleep = -1;
     for (;;) {
         long left = meter.tour_ms ? meter.tour_at - kit_now() : 30000;
+        if (meter.out && left > meter.sample_at - kit_now())
+            left = meter.sample_at - kit_now();
         struct kit_event e = kit_wait(left > 0 ? (int)left : 0);
+        if (meter.out && kit_now() >= meter.sample_at)
+            meter_sample();
         /* The tour: every channel once, then every one again, then back to the home page. */
         if (meter.tour_ms && kit_now() >= meter.tour_at) {
             if (++meter.steps >= 2 * order_count)
