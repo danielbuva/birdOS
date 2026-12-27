@@ -325,4 +325,20 @@ with tempfile.TemporaryDirectory() as tmp:
     look()
     assert len(saves()) == 5 and seen == [True] * 5, (seen, said())
     INDEX.take_saves, other_saves.ios.apply_one = take, one
+    # And none of them is opened before that.
+    fresh()
+    for n in range(5):
+        put(card/f"roms/gba/Game {n}.gba"), put(card/f"saves/gba/Game {n}.srm", full(32*KB))
+        put(card/f"roms/nds/Game {n}.nds"), put(card/f"saves/nds/Game {n}.dsv", full(9*KB) + FOOTER)
+    attach()
+    bad = {f"Game {n}.{end}": 99 for n in range(5) for end in ("srm", "dsv")}
+    real, other_saves.Path, other_saves.ios.Path = other_saves.Path, Bad, Bad
+    facts = json.loads((run/"second-card.json").read_text())
+    finder = other_saves.Finder(INDEX, data, facts)
+    finder.look({})
+    finder.plan([(d, f".sd2/{d.lower()}/Game {n}.{e}", card/f"roms/{d.lower()}/Game {n}.{e}", f"Game {n}.{e}")
+                 for d, e in (("GBA", "gba"), ("NDS", "nds")) for n in range(5)])
+    assert len(finder.todo) == 10 and not finder.copy(lambda: None, clock()) and set(bad.values()) == {99}, bad
+    assert finder.copy(lambda: None) and finder.copied == 10 and max(bad.values()) < 99
+    other_saves.Path = other_saves.ios.Path = real
 print("ok")

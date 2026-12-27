@@ -168,7 +168,7 @@ class Finder:
         return os.path.relpath(path, top) if top else str(path)
 
     def plan(self, games):
-        """Which save goes to which game. One game has at most one of each kind."""
+        """Which saves could go to which game, by their names alone: no save is opened here."""
         routes = ios.read_routes(self.routes)
         usual = {place: ios.canonical(core) for place, (core, _owner) in routes.items()}
         systems, by_game = config(self.tops)
@@ -203,53 +203,55 @@ class Finder:
             if not found:
                 self.left(save, "no game on the card that it surely belongs to")
             for game in found:
-                try:
-                    if game.directory == "NDS":
-                        if save.suffix != ".dsv" or not self.drastic(save.path):
-                            self.left(save, "not a save of DraStic")
-                        else:
-                            wanted.setdefault((game.address, ".dsv"), (game, []))[1].append(save)
-                        continue
-                    if game.directory not in routes:
-                        self.left(save, f"saves of {game.directory} games can't be taken over")
-                        continue
-                    # By the folder's own name only: genesis and megadrive have settings of their own.
-                    said = core or by_game.get((save.called, ios.nfc(game.path.name))) or systems.get(save.called)
-                    suffix = ".srm" if save.suffix == ".sav" else save.suffix
-                    same = said is not None and ios.canonical(said) == usual[game.directory] and save.suffix != ".sav"
-                    if not same and not ios.readable(game.directory, suffix, save.path, game.path):
-                        self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
-                        continue
-                    save.ours = same
-                    wanted.setdefault((game.address, suffix), (game, []))[1].append(save)
-                except OSError:             # only this one: the others go on
-                    self.left(save, "can't be read")
-        for (_address, suffix), (game, saves) in sorted(wanted.items(), key=lambda item: item[0]):
-            try:
-                at = {save.path: save for save in saves}
-                good, others, sums = ios.which([(save.path, save.ours) for save in saves])
-                blank = good and ios.blank(good[0])
-                ios.safe(self.data, f"Saves/{game.title}")
-            except OSError:
-                for save in saves:
-                    self.left(save, "can't be read")
-                continue
-            except ValueError as error:
-                for save in saves:
-                    self.left(save, f"can't be taken over: {error}")
-                continue
-            for path in others:
-                self.left(at[path], "two different saves of one game")
-            if not good or blank:
+                if game.directory == "NDS" and save.suffix != ".dsv":
+                    self.left(save, "not a save of DraStic")
+                    continue
+                if game.directory != "NDS" and game.directory not in routes:
+                    self.left(save, f"saves of {game.directory} games can't be taken over")
+                    continue
+                # By the folder's own name only: genesis and megadrive have settings of their own.
+                said = core or by_game.get((save.called, ios.nfc(game.path.name))) or systems.get(save.called)
+                suffix = ".srm" if save.suffix == ".sav" else save.suffix
+                ours = said is not None and ios.canonical(said) == usual.get(game.directory) and save.suffix != ".sav"
+                wanted.setdefault((game.address, suffix), (game, []))[1].append((save, said, ours))
+        for (address, suffix), (game, saves) in sorted(wanted.items(), key=lambda item: (item[0][0], item[0][1] == ".rtc")):
+            # A clock is worth nothing without its save.
+            if suffix == ".rtc" and not any(a == address and s != ".rtc" for a, s in wanted):
                 continue
             stem = Path(game.title).stem
             dest = (f"ROMS/NDS/{stem}.dsv" if suffix == ".dsv" else
                     f"Saves/{routes[game.directory][1]}/{game.title}/{stem}{suffix}")
-            self.todo.append((game, at[good[0]], sums[good[0]], dest))
-        # A clock is worth nothing without its save, and must not go to another one.
-        batteries = {game.address for game, save, _, dest in self.todo if not dest.endswith(".rtc")}
-        self.todo = [item for item in self.todo if not item[3].endswith(".rtc") or item[0].address in batteries]
-        self.todo.sort(key=lambda item: (item[0].address, item[3].endswith(".rtc")))
+            self.todo.append((game, saves, suffix, dest))
+
+    def pick(self, game, saves, suffix):
+        """The save to take and its sum, or None with the reasons said. This opens the files,
+        so it is part of copy() and its time."""
+        good = []
+        for save, said, ours in saves:
+            try:
+                if suffix == ".dsv":
+                    if self.drastic(save.path):
+                        good.append((save.path, True))
+                    else:
+                        self.left(save, "not a save of DraStic")
+                elif ours or ios.readable(game.directory, suffix, save.path, game.path):
+                    good.append((save.path, ours))
+                else:
+                    self.left(save, f"written by {said}, not sure to work here" if said else "not sure which emulator wrote it")
+            except OSError:                 # only this one: the others go on
+                self.left(save, "can't be read")
+        at = {save.path: save for save, _, _ in saves}
+        try:
+            take, others, sums = ios.which(good)
+            blank = take and ios.blank(take[0])
+            ios.safe(self.data, f"Saves/{game.title}")
+        except (OSError, ValueError) as error:
+            for path, _ in good:
+                self.left(at[path], "can't be read" if isinstance(error, OSError) else f"can't be taken over: {error}")
+            return None
+        for path in others:
+            self.left(at[path], "two different saves of one game")
+        return (at[take[0]], sums[take[0]]) if take and not blank else None
 
     @staticmethod
     def drastic(path):
@@ -282,12 +284,16 @@ class Finder:
             if until is not None and time.monotonic() >= until:
                 return False
             wait()
-            game, save, sha, dest = self.todo[0]
-            where = self.on_card(save.path)
+            game, saves, suffix, dest = self.todo[0]
+            where = self.on_card(saves[0][0].path)
             clock = dest.endswith(".rtc")
             if clock and before != game.address:
                 self.todo.pop(0)
                 continue
+            # The last game is still being saved: the menu's list doesn't wait for that.
+            if until is not None and ((self.run/"content-runner-closing.state").exists()
+                                      or any(self.run.glob("unsaved-*/job"))):
+                return False
             here = self.there(dest)
             if dest in self.ledger["taken"]:
                 when = self.ledger["taken"][dest][2]
@@ -299,16 +305,18 @@ class Finder:
                 self.said.append(f"left      {where}  (this game has a save here)")
                 self.todo.pop(0)
                 continue
+            picked = self.pick(game, saves, suffix)
+            if picked is None:
+                self.todo.pop(0)
+                continue
+            save, sha = picked
+            where = self.on_card(save.path)
             code = subprocess.run([self.scope, "claim", str(self.roms/game.address)], stdin=subprocess.DEVNULL).returncode
             if code:
                 self.said.append(f"left      {where}  (" + ("another game here has this name" if code == 3
                                                              else "the game can't be read") + ")")
                 self.todo.pop(0)
                 continue
-            # The last game is still being saved: the menu's list doesn't wait for that.
-            if until is not None and ((self.run/"content-runner-closing.state").exists()
-                                      or any(self.run.glob("unsaved-*/job"))):
-                return False
             with ios.saves_still(self.run):
                 # A game that began meanwhile has its saves to itself.
                 if any(self.run.glob("content-runner-*.state")):
