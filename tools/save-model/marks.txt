@@ -89,7 +89,7 @@ bb041dc810b63453  tools/system/bird-save-queue.h:requeue_failed
 c421b18996050b35  tools/system/bird-save-queue.h:drain_saves
 8f53465b9f48b4d6  tools/system/bird-handover.patch
 d0f5196264a5c69f  tools/system/ext4-closed-list.patch
-c9b766f461ac8f89  tools/system/ext4-late-super.patch
+2c11d5d85c606658  tools/system/ext4-late-super.patch
 9c936ded74cf019f  tools/system/bird-run.h:drop_claim
 d8641fff4ebc81a1  tools/system/bird-run.h:recover
 824376e9f03b05d8  kernel/rocknix/stock-root/supervisor.sh:claim_running
