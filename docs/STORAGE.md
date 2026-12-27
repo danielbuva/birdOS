@@ -184,7 +184,7 @@ What A still has to show: the mount reads no block of the list after a clean pow
 
 ## `/storage` without a write when it opens
 
-`late_super` in [kernel.sh](../tools/system/kernel.sh), 2026-12-27, **off, on no handheld yet**. When ext4 opens a volume to write on it, it first puts
+`late_super` in [kernel.sh](../tools/system/kernel.sh), 2026-12-27, **on for build 25**, tried on A from memory. When ext4 opens a volume to write on it, it first puts
 a mark in its superblock, `needs_recovery`, and waits until the card has it. On A opening `/storage` takes 13 ms, and in 4 of 24
 starts 28 to 60 ms more. In a complete emulated start this is the only write between the menu and ready applications, and a
 card that writes also holds up every read behind it.
@@ -207,7 +207,9 @@ Whoever makes that first change waits for the card then, as the start does today
 | [check-storage-mark.py](../tools/cloud/check-storage-mark.py): the mark against four programs that change something at the same moment, freezes, read-only turns and closing | 0 faults in 600 openings, with the two seconds cut to 20 ms so that everything meets. A kernel that only claims to have written the mark is caught at once. With a disk that fails every write the volume opens, whoever waits at `errors_count` is woken, and a new file is refused |
 | [check-storage-list.py](../tools/cloud/check-storage-list.py): power cuts with writes missing, repairs, errors, kernels with and without the patch in turn | 0 faults: 60 volumes, 8,302 cut cards opened, 3,085 deleted or shortened files left to free |
 
-Owed: A, 24 starts by turns. Wanted: no start with the extra 60 ms, and applications ready some ms sooner in the others (estimate).
+**On A** (2026-12-27, 12 starts with and 12 without, by turns, build 23 from memory): opening takes 10.3 to 10.6 ms instead of 12.9 to 13.2, and `/storage` is ready at 160.5
+instead of 163.0. No error, no recovery after a restart, the saves equal to their copy. The rare slow openings came in neither kind that day, so whether they are gone is open.
+Owed: a full power off with it.
 
 ## Fresh-account audit
 

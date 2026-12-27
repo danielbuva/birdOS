@@ -220,8 +220,9 @@ map_later=0
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
 closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
-# And without a write that it waits for: docs/STORAGE.md#storage-without-a-write-when-it-opens. Off, not tried on a handheld.
-late_super=0
+# And without a write that it waits for: docs/STORAGE.md#storage-without-a-write-when-it-opens.
+# On for build 25: 24 starts on A by turns, /storage 2.6 ms sooner. Goes on and off with write_errors.
+late_super=1
 [ "$late_super" = 0 ] || { [ "$closed_list$write_errors" = 11 ]; recipe_patch "$recipe/ext4-late-super.patch" -p1 --fuzz=0; }
 # Drivers that start side by side counted the users of a pin bank's supply wrong.
 recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
