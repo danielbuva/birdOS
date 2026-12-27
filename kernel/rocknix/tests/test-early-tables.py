@@ -83,5 +83,5 @@ with tempfile.TemporaryDirectory() as directory:
         print("skip - no mksquashfs or zstd for a real image")
 
 recipe = (ROOT / "tools/system/early.sh").read_text()
-assert "\nearly_tables=0\n" in recipe and recipe.count("early-tables.c") == 1
-print("ok - the part of SYSTEM's folder lists that a start reads, opt-in")
+assert "\nearly_tables=1\n" in recipe and recipe.count("early-tables.c") == 1
+print("ok - the part of SYSTEM's folder lists that a start reads")

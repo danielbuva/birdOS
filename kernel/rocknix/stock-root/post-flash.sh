@@ -357,8 +357,8 @@ mount_data_images() {
 	mount -t exfat -o rw,exec,noatime,fmask=0022,dmask=0022 \
 		"$BIRD_DATA_DEVICE" "$BIRD_DATA_MOUNT" || return 1
 	[ -f "$SYSTEM_SOURCE" ] || return 2
-	# Ask for SYSTEM's folder lists in one read. A hint: it waits for nothing,
-	# keeps nothing open, and no build needs it (early_tables in early.sh).
+	# Ask for the part of SYSTEM's folder lists that a start reads. A hint: it waits
+	# for nothing, keeps nothing open, and no start needs it (early_tables in early.sh).
 	[ ! -x /usr/sbin/bird-tables ] || /usr/sbin/bird-tables "$SYSTEM_SOURCE" || :
 	[ -f "$STORAGE_SOURCE" ] || return 3
 }
