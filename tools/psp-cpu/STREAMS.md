@@ -184,9 +184,13 @@ The SDK's `GU_DIRECT` code updates the stall address at each draw.
 GLES finishes deferred work there. In a second test the program
 records the strips with `GU_CALL` and invokes that list from a short
 direct list. This leaves the same four bone changes between strips
-but lets them share a batch. The draw buffer still switches through
-the direct list. A trial using `GU_SEND` failed the control capture
-on picture 2 and was discarded. No check was relaxed.
+but lets them share a batch. Only the strips go into the sublist.
+The render target and clear remain in the direct list. A trial using
+`GU_SEND` failed capture on picture 2. Putting the clear in the
+sublist also failed the software control's framebuffer check on #1.
+With the clear back in the direct list, all 16 pictures and stereo
+mixes matched the original strips on **both** renderers. The two
+ELFs still need separate memory and register references.
 
 ```sh
 "$lab/loads/build.sh" queued --queued
@@ -197,15 +201,20 @@ python3 -B "$lab/run.py" --binary off-build/PPSSPPHeadless --plugin count.so \
 Use a fresh control and `--loads queued --only upload` for all the
 paired checks. The pre-existing ten default ELFs and both optional
 copy inputs were byte-identical after adding this alternative.
-The queued GLES control digest was
-`ee29a12e37737b6ef4f1db14042356b960f12ff2d0a89a92a91f4bb38872bc00`.
+Run the same command with `--graphics software --out qref-sw` in
+place of `--out qref-gl` for a second control.
+
+| Renderer | Queued digest |
+|---|---|
+| GLES | `6c54bee2e5be5e99bf8b1aaf7c74749f416a312901356e9d83e0213e7cb4e7d0` |
+| Software | `19747fde9927734178297317d9b1f60a3f4933c5594ec306686f307ed2286816` |
 
 | Control on emulation thread | Pictures | Large copies from `Flush` | Large bytes | Instruction mean | Peak | CPU ms mean / slowest |
 |---|---|---:|---:|---:|---:|---:|
 | Direct | 1 | 24 | 1,537,380 | 5,445,859 | 5,445,859 | 77.56 / 79.12 |
-| Queued | 1 | 20 | 1,537,380 | 5,627,880 | 5,627,880 | 116.52 / 146.63 |
+| Queued | 1 | 20 | 1,537,380 | 5,598,179 | 5,598,179 | 120.78 / 138.49 |
 | Direct | 2–16 | 372 | 23,983,128 | 2,041,539 | 3,036,219 (#2) | 50.31 / 145.63 (#12) |
-| Queued | 2–16 | 312 | 23,983,128 | 2,032,863 | 3,029,060 (#2) | 45.29 / 179.40 (#12) |
+| Queued | 2–16 | 312 | 23,983,128 | 2,035,002 | 3,031,137 (#2) | 32.05 / 67.79 (#12) |
 
 The 64 fewer large calls correspond to four joins per picture.
 The same number of vertex bytes reached `memcpy`. Counts are from

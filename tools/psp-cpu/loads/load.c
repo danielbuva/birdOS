@@ -85,12 +85,15 @@ static unsigned step(unsigned frame) {
 typedef struct { unsigned color; short x, y, z, pad; } Vertex;
 static void draw(unsigned frame, unsigned seed) {
 #ifdef QUEUED
-    // Submit the whole list at once. A bone change can now split the
-    // decode of one batch without a list stall after the first strip.
-    sceGuStart(GU_CALL, list);
-#else
-    sceGuStart(GU_DIRECT, list);
+    // Record the strips as one list, leaving the render target and
+    // clear in the usual direct list. Do not stall between strips.
+    static unsigned strips[4096] __attribute__((aligned(64)));
+    sceGuStart(GU_CALL, strips);
+    upload(frame);
+    sceGuFinish();
+    sceKernelDcacheWritebackAll();
 #endif
+    sceGuStart(GU_DIRECT, list);
     sceGuScissor(0, 0, 480, 272);
     sceGuClearColor(0xff000000 | (seed & 0xffffff));
     sceGuClear(GU_COLOR_BUFFER_BIT);
@@ -101,6 +104,8 @@ static void draw(unsigned frame, unsigned seed) {
     textured_grid(frame);
 #elif defined(GEOMETRY)
     geometry(frame);
+#elif defined(QUEUED)
+    sceGuCallList(strips);
 #elif defined(UPLOAD)
     upload(frame);
 #elif defined(DRAWS)
@@ -124,13 +129,6 @@ static void draw(unsigned frame, unsigned seed) {
     sceGuPixelMask(0);
 #endif
     sceGuFinish();
-#ifdef QUEUED
-    static unsigned submit[128] __attribute__((aligned(64)));
-    sceKernelDcacheWritebackAll();
-    sceGuStart(GU_DIRECT, submit);
-    sceGuCallList(list);
-    sceGuFinish();
-#endif
     sceGuSync(GU_SYNC_FINISH, GU_SYNC_WHAT_DONE);
 }
 
