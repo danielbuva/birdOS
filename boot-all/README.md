@@ -14,6 +14,7 @@ back to 24. No hands.
 | `late` | as `all` | as `first`, and `Bird/dev/sound-late` |
 | `quick` | as `all` | as `first`, and `/init`'s hand-over in one program also when the menu has already ended. A start straight into a game took the old way until now, about 0.16 s more. `more` and `full` have it too |
 | `quicklate` | as `all` | as `quick`, and `Bird/dev/sound-late`: the emulator starts beside the sound server |
+| `held` | as `all` | as `quick`, but the starter waits 30 s before the sound server, so the game never comes. Only `gb-straight-held`, once: the starter's limit has to end it after 10 s and the menu has to come |
 | `full` | as `more` | as `first`: what 25 would be, without the two below. `fulllate`: with sound-late |
 
 Two switches of 25 can't be laid over 24: unused_parts_off, because its kernel needs its own modules, and late_archive, because it needs 25's START and a loader that jumps to

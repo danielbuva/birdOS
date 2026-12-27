@@ -38,6 +38,8 @@ LEAVE = "14000 314+315"
 SETS = {"now": (), "all": ("new",), "more": ("new", "more"), "first": ("new", "first-game"), "late": ("new", "first-game", "sound-late"),
         # `more` has it too: /init's hand-over in one program also when the menu has already ended, as in a start straight into a game.
         "quick": ("new", "hand", "first-game"), "quicklate": ("new", "hand", "first-game", "sound-late"),
+        # A game that never comes: its starter waits 30 s before the sound server. The limit of a start straight into a game ends it after 10 s.
+        "held": ("new", "held", "first-game"),
         "full": ("new", "more", "first-game"), "fulllate": ("new", "more", "first-game", "sound-late")}
 # A start: what it has, and how the game opens. None: no game. `straight` with 24's own files is 24's Resume Game, with its menu.
 ARMS = {name: (has, None) for name, has in SETS.items() if name in ("now", "all", "more")}
@@ -168,7 +170,8 @@ def make(repo, boot, out):
     init = init.replace(HOOK, "/lab/lay /sysroot || printf 'lab: failed\\n' >/sysroot/dev/kmsg\n" + HOOK)
     own, new = {name: (out / "own" / name).read_bytes() for name in OVER}, new_files(out)
     print("the same in both:", *(name for name in OVER if own[name] == new[name]))
-    for every, files in (("now", own), ("all", new), ("hand", new), ("more", new)):
+    for every, files in (("now", own), ("all", new), ("hand", new), ("more", new),
+                         ("held", new | {"bird-scope": (HERE / "new/bird-scope-held").read_bytes()})):
         for how in ("", *PRESSES):
             more = record("init", init.encode(), 0o100755) + record("lab", b"", 0o40755) + record("lab/lay", (HERE / "bin/lay").read_bytes(), 0o100755)
             more += record("lab/list", "".join(f"{n} {path}\n" for n, path in enumerate(OVER.values())).encode())
@@ -177,7 +180,7 @@ def make(repo, boot, out):
             more += record("opt/bird/bird-launcher", (HERE / "new/bird-launcher-early").read_bytes() if every != "now" else have["opt/bird/bird-launcher"], 0o100755)
             if every != "now":
                 more += record("usr/sbin/bird-tables", (HERE / "new/bird-tables").read_bytes(), 0o100755)
-            if every in ("hand", "more"):
+            if every in ("hand", "held", "more"):
                 more += record("opt/bird/bird-hand-over", (HERE / "new/bird-hand-over").read_bytes(), 0o100755)
             if every == "more":     # it does not ask for the map of free space, which this kernel reads later
                 more += record("usr/sbin/bird-ahead", (HERE / "new/bird-ahead-more").read_bytes(), 0o100755)
@@ -310,8 +313,9 @@ def run(repo, payload, boot, out, arms, rounds):
             if how == "straight" and has:
                 on_unit(repo, "cat >/run/lab-word.py", WORD.encode())
                 print(on_unit(repo, "python3 -B /run/lab-word.py set").decode().strip())
-            every = next((e for e in ("more", "hand") if e in has), "all" if has else "now")
-            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"], "hand": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
+            every = next((e for e in ("more", "hand", "held") if e in has), "all" if has else "now")
+            kernel = {"now": [], "all": ["--kernel", HERE / "new/KERNEL.zst"], "hand": ["--kernel", HERE / "new/KERNEL.zst"],
+                      "held": ["--kernel", HERE / "new/KERNEL.zst"], "more": ["--kernel", HERE / "new/KERNEL-more.zst"]}[every]
             command = [sys.executable, "-B", repo / "kernel/uboot-fast/jump/trial.py", boot, payload, here, "--sample", "--minutes", "0.4", "--initrd",
                        out / f"{how or 'plain'}-{every}.cpio.gz", "--check", CHECK, *kernel]
             done = subprocess.run(command, stdout=subprocess.PIPE, text=True, errors="replace")
@@ -371,6 +375,13 @@ def verdict(arm, folder):
     lab, (has, how), t = (folder / "lab.txt").read_text(errors="replace"), ARMS[arm], times(folder)
     black, shown, game = "black_usable" in t, "usable" in t, "FIRST PICTURE OF THE GAME" in t
     straight = has and how == "straight"
+    if "held" in has:
+        said = [("PASS " if black and not game else "FAIL ") + "black, and no game"]
+        after = lab.rpartition("\nAFTER\n")[2]
+        said.append(("PASS " if "\nmenu there" in "\n" + after else "FAIL ") + "the menu afterward")
+        word = re.search(r"^word ([0-9a-f]{8})", lab.rpartition("WORD\n")[2], re.M)
+        said.append(("PASS " if word and word[1] == "00000000" else "FAIL ") + f"the word afterward: {word[1] if word else 'not read'}")
+        return said + ["LOOK " + l for l in re.findall(r"^(?:owner|log|written) .*$", after, re.M)]
     said = [("PASS " if (black and not shown and game if straight else shown and not black and (game or not how)) else "FAIL ")
             + ("black, never the menu, then the game" if straight else "the menu" + (", then the game" if how else ""))]
     word = re.search(r"^word ([0-9a-f]{8})", lab.rpartition("WORD\n")[2], re.M)
