@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run the seven known homebrew loads in private headless processes."""
+"""Run bounded homebrew loads in private headless processes."""
 import argparse
 import csv
 import hashlib
@@ -11,14 +11,17 @@ import re
 import subprocess
 import tempfile
 
-LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls")
+LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
              fpr=128, vfpu=512, prefix=64, control=24)
 PARTS = ("other", "block", "fixed", "compile", "vertex", "skin", "transform", "draw", "state", "mix", "render", "dot", "multi",
          "texture", "palette", "sas", "voice", "syscall",
-         "interpret", "quad", "ir", "kernel_load", "kernel_store")
+         "interpret", "quad", "ir", "kernel_load", "kernel_store",
+         "bounds", "software", "project", "clip", "flush", "submit",
+         "texhash", "cluthash", "depth", "vag")
+EVENTS = ("empty", "through", "simple", "flat", "clipped", "fallback")
 CONFIG = Path(__file__).resolve().with_name("bird.ini")
 
 
@@ -77,10 +80,11 @@ def read_counts(path):
         for k in r.keys() - {"part"}:
             r[k] = int(r[k])
         key = r["picture"], r["thread"], r["part"]
-        require(key not in seen and key[0] in FRAMES and key[2] in PARTS, str(key))
+        require(key not in seen and key[0] in FRAMES and key[2] in PARTS + EVENTS, str(key))
         seen.add(key)
-        require(0 <= r["mem_ops"] <= r["insns"] and r["insns"] > 0 and
+        require(0 <= r["mem_ops"] <= r["insns"] and (r["insns"] > 0 or r["calls"] > 0) and
                 r["cpu_ns"] >= 0 and r["calls"] >= 0, str(key))
+        require(key[2] not in EVENTS or (r["insns"] == r["cpu_ns"] == 0), f"event has work {key}")
         identity = r["tid"], r["emu"]
         require(r["emu"] in (0, 1) and r["tid"] > 0 and r["thread"] >= 0 and
                 identity == threads.setdefault(r["thread"], identity), f"bad thread {key}")
@@ -101,11 +105,21 @@ def sha(path):
 
 def check_activity(rows, name, graphics):
     # The synthetic work must actually reach the relevant emulator code.
+    detailed = any(r["part"] in ("bounds", "flush", "submit", "vag") for r in rows)
     for i in FRAMES:
         calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
-                 for k in ("sas", "voice", "syscall", "texture", "palette")}
-        if name == "sas":
+                 for k in ("sas", "voice", "syscall", "texture", "palette",
+                           "vag", "bounds", "software", "submit", *EVENTS)}
+        if name in ("sas", "vag"):
             require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
+            if name == "vag" and detailed:
+                require(calls["vag"] == 32, f"missing VAG samples {i}")
+        if detailed and graphics == "gles":
+            require(sum(calls[k] for k in EVENTS if k != "empty") == calls["software"],
+                    f"unexplained software transform {i}: {calls}")
+            if name == "geometry":
+                require(calls["bounds"] and calls["flat"] and calls["submit"],
+                        f"missing geometry work {i}: {calls}")
         if name == "textures" and graphics == "gles":
             require(min(calls["texture"], calls["palette"]) >= 256, f"missing texture switches {i}: {calls}")
         if name == "calls":

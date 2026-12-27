@@ -25,6 +25,7 @@ int main() {
     birdMark(2, 1);
     {
         BirdScope<BirdDraw> draw;
+        birdEvent<BirdEmpty>();
         asm volatile("nop\nnop");
         {
             BirdScope<BirdState> state;

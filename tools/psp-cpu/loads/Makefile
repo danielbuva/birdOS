@@ -2,7 +2,7 @@
 OBJS = $(TARGET).o
 CFLAGS = -O2 -Wall -D$(MODE)
 LIBS = -lpspgum -lpspgu -lpspaudio -lm
-ifeq ($(MODE),SAS)
+ifneq ($(filter SAS VAG,$(MODE)),)
 LIBS += -lpspsascore
 endif
 PSPSDK = $(shell psp-config --pspsdk-path)

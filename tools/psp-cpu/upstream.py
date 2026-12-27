@@ -28,6 +28,7 @@ TESTS = {
     "threads/threads": "change refer",
 }
 UNIT = ["Arm64Emitter", "VertexJit", "IRPassSimplify", "CPUEquivalence", "CPURoundingMode", "VFPUDotJit"]
+UNIT += ["BoundingBoxFast", "DepthRaster", "QuickTexHash", "GEMath", "VFPUDot", "ColorConv"]
 
 
 def signature(root, cases, config, rows, log):

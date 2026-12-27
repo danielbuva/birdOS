@@ -7,7 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 from statistics import mean
-from run import FRAMES, LOADS, PARTS, check_activity, differences, read_counts, read_checks, read_times, require
+from run import EVENTS, FRAMES, LOADS, PARTS, check_activity, differences, read_counts, read_checks, read_times, require
 
 INTERVALS = ((1,), range(2, 17))
 GROUPS = {
@@ -15,9 +15,12 @@ GROUPS = {
     "Dispatch + helpers": ("fixed",),
     "Translate": ("compile",),
     "Vertex": ("vertex", "skin", "transform"),
-    "Draw + state": ("draw", "state"),
-    "Texture + palette": ("texture", "palette"),
-    "Audio + SAS": ("mix", "voice", "sas"),
+    "Bounds": ("bounds",),
+    "Software transform": ("software", "project", "clip"),
+    "Draw + state": ("draw", "state", "flush", "submit"),
+    "Texture + palette": ("texture", "palette", "texhash", "cluthash"),
+    "Audio + SAS": ("mix", "voice", "sas", "vag"),
+    "Depth": ("depth",),
     "HLE dispatch": ("syscall",),
     "CPU callouts": ("interpret", "quad", "ir", "kernel_load", "kernel_store"),
     "Remaining": ("other", "render"),
@@ -69,12 +72,12 @@ def threads(rows, pictures):
             by_thread[r["thread"]].append(r)
     for thread, group in sorted(by_thread.items()):
         label = "emu" if group[0]["emu"] else "worker"
-        for part in PARTS:
+        for part in PARTS + EVENTS:
             counts = totals(group, "insns", False, part)
-            if not sum(counts):
+            calls = totals(group, "calls", False, part)
+            if not sum(counts) and not sum(calls):
                 continue
             ns = totals(group, "cpu_ns", False, part)
-            calls = totals(group, "calls", False, part)
             mem = totals(group, "mem_ops", False, part)
             print(f"| {label} {thread} | {part} | {sum(calls):,} | {sum(counts):,} | "
                   f"{max(counts):,} | {sum(mem):,} | {sum(ns)/1e6:.3f} |")

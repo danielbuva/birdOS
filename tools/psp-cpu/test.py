@@ -26,7 +26,7 @@ class Readers(unittest.TestCase):
             for marker in ("bird-cheevos.h", "bird-psp.h"):
                 (src / marker).touch()
             before = sorted(src.iterdir())
-            for options, expected in [((), 0), (("--callouts",), 2), (("--unknown",), 2)]:
+            for options, expected in [((), 0), (("--callouts",), 2), (("--work",), 2), (("--unknown",), 2)]:
                 outcome = subprocess.run([enable, src, *options], capture_output=True, text=True)
                 self.assertEqual(outcome.returncode, expected, outcome.stderr)
                 self.assertEqual(sorted(src.iterdir()), before)
@@ -39,7 +39,9 @@ class Readers(unittest.TestCase):
         self.assertEqual(dict(config["Graphics"]), {"SkipGPUReadbackMode": "1"})
 
     def test_activity(self):
-        cases = {"sas": dict(sas=1, voice=32), "textures": dict(texture=256, palette=256),
+        cases = {"sas": dict(sas=1, voice=32), "vag": dict(sas=1, voice=32, vag=32),
+                 "geometry": dict(bounds=1, submit=1, software=1, flat=1),
+                 "textures": dict(texture=256, palette=256),
                  "calls": dict(syscall=2048)}
         for name, calls in cases.items():
             rows = [dict(picture=i, part=k, calls=n) for i in FRAMES for k, n in calls.items()]

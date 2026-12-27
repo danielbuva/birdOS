@@ -6,7 +6,10 @@
 enum BirdPart {
     BirdOther, BirdBlock, BirdFixed, BirdCompile, BirdVertex, BirdSkin, BirdTransform, BirdDraw, BirdState, BirdMix, BirdRender,
     BirdDot, BirdMulti, BirdTexture, BirdPalette, BirdSas, BirdVoice, BirdSyscall,
-    BirdInterpret, BirdQuad, BirdIR, BirdKernelLoad, BirdKernelStore, BirdParts
+    BirdInterpret, BirdQuad, BirdIR, BirdKernelLoad, BirdKernelStore,
+    BirdBounds, BirdSoftware, BirdProject, BirdClip, BirdFlush, BirdSubmit,
+    BirdTexHash, BirdClutHash, BirdDepth, BirdVag,
+    BirdEmpty, BirdThrough, BirdSimple, BirdFlat, BirdClipped, BirdFallback, BirdParts
 };
 #define BIRD_MAGIC 0x50535042
 #define BIRD_TAG 0xb100
@@ -18,6 +21,12 @@ template <int Part> struct BirdScope {
     BirdScope() { asm volatile("movz xzr, %0" :: "i"(BIRD_TAG + Part) : "memory"); }
     ~BirdScope() { asm volatile("movz xzr, %0" :: "i"(BIRD_TAG + BIRD_END) : "memory"); }
 };
+
+// Point event. It counts an occurrence without changing the active scope.
+template <int Part> static inline void birdEvent() {
+    static_assert(Part >= BirdEmpty && Part < BirdParts && BirdParts < 127);
+    asm volatile("movz xzr, %0" :: "i"(BIRD_TAG + 128 + Part) : "memory");
+}
 
 // Linux ignores getpid's extra arguments. Pass JIT bounds once, outside
 // the hot loop, and a picture number at each buffer swap.

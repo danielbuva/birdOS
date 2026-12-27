@@ -8,6 +8,14 @@ submodules. See the [A53 review](../../docs/PPSSPP_2_0_2_A53_REVIEW.md).
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
+The [handheld profile](PROFILE.md) guides the choice of experiments.
+In scene 2 with all pictures drawn, software transform, bounding boxes
+and the command loop accounted for 13.0%, 7.2% and 7.0% of the emulation
+thread. Generated code was spread over thousands of sampled regions.
+This points to repeated work across draws and common block operations.
+The profile has a single sample run per condition, an overlay that
+inflated drawing costs and no trustworthy timing of short audio threads.
+
 ## GLES control
 
 **No handheld speedup has been measured.** These are executed AArch64
@@ -32,8 +40,10 @@ sample was 539.94 ms on picture 1 of calls. Among pictures 2–16 it was
 | textures | 53 | 14,226,590 | 12,549,111 | 13,353,096 (#16) | 217.22 / 266.15 | 42.63 / 83.41 (#2) |
 | sas | 48 | 4,349,898 | 1,848,725 | 2,970,360 (#2) | 114.49 / 142.06 | 6.07 / 27.06 (#2) |
 | calls | 562 | 14,384,027 | 665,166 | 1,797,175 (#2) | 457.87 / 539.94 | 10.95 / 41.97 (#2) |
+| geometry | 76 | 4,937,267 | 1,230,542 | 2,300,472 (#2) | 162.01 / 251.67 | 18.98 / 54.08 (#2) |
+| vag | 48 | 4,878,778 | 2,440,800 | 3,526,875 (#2) | 153.20 / 222.21 | 8.83 / 33.50 (#3) |
 
-All seven loads made three additional compiler calls on picture 2 and
+All nine loads made three additional compiler calls on picture 2 and
 none on 3–16. These counts begin at display enable. The calls load
 reached 2,078 HLE dispatches per picture, including 2,048 explicit
 thread queries. SAS ran one mix with 32 voices. Textures made 256
@@ -44,7 +54,7 @@ memory counts, wall times and repeated profiles](COUNTS.md).
 
 Two independent runs matched on all 112 pictures per renderer. That is
 2,240 comparisons across ten captured buffers, seven loads, 16 swaps and
-two renderers. Each load had 16 different pictures and 16 different
+two renderers in the original seven-load set. Each had 16 different pictures and 16 different
 audio buffers. All 20 one-bit injections (ten per renderer) were
 detected only on picture 3 and only in the intended buffer. Omitting
 the readback setting also stopped the capture as expected.
@@ -56,10 +66,13 @@ pixels and VRAM differed.
 ## Reference results
 
 The provider-patched control and the same build with `--probe --egl` both
-passed **6/6 native tests**. VertexJit covered 240,300 formats, including
+passed the **six original native tests**. VertexJit covered 240,300 formats, including
 48,017 JIT formats, with no mismatching kinds. Strict CPUEquivalence
 reported zero differences in 2,000 cases each for IR and JIT. The ARM64
 dot test included the two-, three- and four-term helpers.
+Six more native tests passed on the provider control. BoundingBoxFast
+checked 30,000 randomized draws, of which 5,990 were culled and 24,010
+passed. DepthRaster checked 53,921,713 covered pixels.
 
 Both builds passed **60/74 pspautotests** using the software renderer.
 Their verbose output matched byte for byte, including the failures
@@ -96,7 +109,7 @@ The reference failures prevent a claim of full PSP conformance.
 
 ## What the handheld still needs to measure
 
-Use an anonymized thread profile to decide which work to change. Keep the
+Repeat the anonymized profile with the overlay removed. Keep the
 first picture separate. Distinguish generated blocks, dispatch and helpers,
 interpreter calls, translation, vertex decoding, draw setup, textures,
 driver work, audio mixing and waits. The homebrew boot path, deliberately
@@ -144,7 +157,7 @@ Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20
 (`pspdev-debian-latest.tar.gz`, SHA-256
 `63ace3d6269e5ab213dcb787237f4904ffc01a91c5dbedbc83cf616cf4ec892b`).
 Export `PSPDEV` pointing to its extracted directory and put `$PSPDEV/bin`
-on PATH. Run `"$lab/loads/build.sh" loads`. Only the seven resulting ELF
+on PATH. Run `"$lab/loads/build.sh" loads`. Only the nine resulting ELF
 files are run. No downloaded art, music, user input or card data is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
@@ -163,6 +176,15 @@ files are run. No downloaded art, music, user input or card data is needed.
 * **calls** makes 2,048 indirect calls per picture across 256 short functions
   in changing order. Every target queries the kernel for thread ID or
   priority. Its result contributes to RAM, pixels and samples.
+* **geometry** submits 48 moving 3D meshes. It alternates flat and varied
+  depth, indexed and non-indexed positions, triangles crossing the near
+  plane and objects outside the frustum. Every other group of four uses
+  explicit conditional rendering. One format has vertex normals and
+  color with lighting disabled.
+* **vag** exercises 32 looping compressed SAS voices. It generates raw
+  ADPCM blocks from deterministic non-musical test data, cycling through
+  all five predictors, and passes the mixed stereo samples to the PSP
+  audio queue. No media files are used.
 
 All run for 16 buffer swaps. Picture 12 doubles the loop count in integer,
 vector and draws. Each load queues 704 stereo sample pairs
@@ -218,7 +240,8 @@ The capture and measurement paths reject any effective
 the separate correctness pass. Each invocation gets a new empty memory stick. Use a fresh output directory
 for each build. [upstream.py](upstream.py) selects 74 shipped PRXs and requires
 their reference files and successful comparisons, plus Arm64Emitter, VertexJit,
-IRPassSimplify, strict CPUEquivalence, CPURoundingMode and VFPUDotJit.
+IRPassSimplify, strict CPUEquivalence, CPURoundingMode, VFPUDotJit,
+BoundingBoxFast, DepthRaster, QuickTexHash, GEMath, VFPUDot and ColorConv.
 It checks the full verbose transcript against `--control`, including the
 actual text of failed comparisons. It normalizes the source root in that
 transcript and ignores test duration in the status table. Exit 1 reports
@@ -244,6 +267,18 @@ kernel memory helpers are `kernel_load` and `kernel_store`. The marker
 instructions are excluded, but surrounding code and register allocation
 can change. Measure this switch independently, using the same ELF and
 `--control`. The regular control keeps this switch off.
+
+For matched optimization comparisons add `--work` to `--probe --egl` on
+both builds. [work.patch](profile/work.patch) splits out bounding-box
+checks, primitive submission, nonempty GLES flushes, software transform,
+projection, clipping, texture and palette hashing, depth rasterization
+and VAG sample decoding. Events have zero instructions. `empty` counts
+empty flushes. The first sufficient reason for each software transform
+is recorded as `through`, `simple` (rectangles, lines, points), `flat`
+(constant depth), `clipped` or `fallback`. In the geometry control,
+every picture recorded 71 bounding-box checks and 44 submissions.
+Of 22 software transforms, 21 were flat and one was through-mode.
+No clip or depth decision is changed by these counters.
 
 ### What is counted
 

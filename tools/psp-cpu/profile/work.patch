@@ -1,0 +1,120 @@
+--- a/GPU/Common/DrawEngineCommon.cpp
++++ b/GPU/Common/DrawEngineCommon.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <algorithm>
++#include "bird-probe.h"
+ #include <cfloat>
+ #include <cmath>
+@@ -193,4 +194,5 @@
+ //   - Only requires six plane evaluations then.
+ bool DrawEngineCommon::TestBoundingBox(const void *vdata, const void *inds, int vertexCount, const VertexDecoder *dec, u32 vertType) {
++	BirdScope<BirdBounds> birdScope;
+ 	// The scratch buffer is sized for 1024 vertices. Although this may lead to drawing that shouldn't happen,
+ 	// the viewport is more complex on VR, and the 3D camera hacks show what the game thinks is off screen.
+@@ -751,4 +753,5 @@
+ 
+ bool DrawEngineCommon::TestBoundingBoxFast(const float *cullMatrix, const void *vdata, const void *idata, int vertexCount, const VertexDecoder *dec, u32 vertType, ClipInfoFlags *flags, bool cpuCullSupported, bool *behindNear) {
++	BirdScope<BirdBounds> birdScope;
+ 	// Although this may lead to drawing that shouldn't happen, the viewport is more complex on VR.
+ 	// Let's always say objects are within bounds.
+@@ -813,4 +816,5 @@
+ // Only supports non-indexed draws with float positions. TODO: Add more float formats.
+ bool DrawEngineCommon::TestBoundingBoxThrough(GEPrimitiveType prim, const void *vdata, const void *idata, int vertexCount, const VertexDecoder *dec, u32 vertType, int *bytesRead, ClipInfoFlags *flags, DrawnBounds *bounds) {
++	BirdScope<BirdBounds> birdScope;
+ 	// For through mode, we only check FlatZ.
+ 	*flags |= ClipInfoFlags::Valid;
+@@ -1114,4 +1118,5 @@
+ 
+ int DrawEngineCommon::ClipCullPrims(GEPrimitiveType prim, u8 *verts, const DecVtxFormat &fmt, int *numVerts, u16 *inds, int indexCount) {
++	BirdScope<BirdClip> birdScope;
+ 	// The indices are forced (DecodeIndsAndGetData), which makes strips and fans lists.
+ 	int perPrim;
+@@ -1460,4 +1465,5 @@
+ // vertTypeID is the vertex type but with the UVGen mode smashed into the top bits.
+ bool DrawEngineCommon::SubmitPrim(const void *verts, const void *inds, GEPrimitiveType prim, int vertexCount, const VertexDecoder *dec, u32 vertTypeID, bool clockwise, int *bytesRead, ClipInfoFlags clipInfoFlags) {
++	BirdScope<BirdSubmit> birdScope;
+ 	const GEPrimitiveType realPrim = prim != GE_PRIM_KEEP_PREVIOUS ? prim : (prevPrim_ == GE_PRIM_INVALID ? GE_PRIM_POINTS : prevPrim_);
+ 	const int expanded = ExpandedVertexCount(realPrim, vertexCount);
+--- a/GPU/Common/SoftwareTransformCommon.cpp
++++ b/GPU/Common/SoftwareTransformCommon.cpp
+@@ -17,4 +17,5 @@
+ 
+ #include <algorithm>
++#include "bird-probe.h"
+ #include <cmath>
+ 
+@@ -160,4 +161,5 @@
+ 
+ SoftwareTransformAction RunSoftwareTransform(SoftwareTransformParams &params, int prim, u32 vertType, const DecVtxFormat &decVtxFormat, int numDecodedVerts, int vertsSize, int vertexCount, u16 *&inds, int indsSize, SoftwareTransformResult *result) {
++	BirdScope<BirdSoftware> birdScope;
+ 	// These primitive are not handled.
+ 	_dbg_assert_(prim != GE_PRIM_KEEP_PREVIOUS && prim != GE_PRIM_TRIANGLE_FAN && prim != GE_PRIM_TRIANGLE_STRIP && prim != GE_PRIM_LINE_STRIP);
+@@ -776,4 +778,5 @@
+ 
+ static SoftwareTransformAction ProjectClipAndExpand(SoftwareTransformParams &params, int prim, int vertexCount, u32 vertType, u16 *&inds, int indsSize, int numDecodedVerts, int vertsSize, SoftwareTransformResult *result) {
++	BirdScope<BirdProject> birdScope;
+ 	TransformedVertex *transformed = params.transformed;
+ 	TransformedVertex *transformedExpanded = params.transformedExpanded;
+--- a/GPU/Common/TextureCacheCommon.cpp
++++ b/GPU/Common/TextureCacheCommon.cpp
+@@ -427,4 +427,5 @@
+ 
+ static u32 ComputeTextureHash(TextureReplacer &replacer, u32 addr, int bufw, int w, int h, bool swizzled, const TexCacheEntry *entry) {
++	BirdScope<BirdTexHash> birdScope;
+ 	const GETextureFormat format = entry->format;
+ 	// Swizzled CLUT4 glyph atlases can fill below the visible UV range while remaining
+@@ -468,4 +469,5 @@
+ // NOTE: this is overridden in TextureCacheGLES, with some extra color conversion.
+ void TextureCacheCommon::UpdateCurrentClut(GEPaletteFormat clutFormat, u32 clutBase, bool clutIndexIsSimple) {
++	BirdScope<BirdClutHash> birdScope;
+ 	const u32 clutBaseBytes = clutFormat == GE_CMODE_32BIT_ABGR8888 ? (clutBase * sizeof(u32)) : (clutBase * sizeof(u16));
+ 	// Technically, these extra bytes weren't loaded, but hopefully it was loaded earlier.
+--- a/GPU/Common/DepthRaster.cpp
++++ b/GPU/Common/DepthRaster.cpp
+@@ -1,3 +1,4 @@
+ #include <algorithm>
++#include "bird-probe.h"
+ #include <cstring>
+ #include <cstdint>
+@@ -103,4 +104,5 @@
+ template<ZCompareMode compareMode, bool lowQ>
+ void DepthRaster4Triangles(int stats[3], uint16_t *depthBuf, int stride, DepthScissor scissor, const int *tx, const int *ty, const float *tz) {
++	BirdScope<BirdDepth> birdScope;
+ 	// Triangle setup. This is done using SIMD, four triangles at a time.
+ 	// 16x16->32 multiplications are doable on SSE2, which should be all we need.
+--- a/Core/HW/SasAudio.cpp
++++ b/Core/HW/SasAudio.cpp
+@@ -132,4 +132,5 @@
+ 
+ void VagDecoder::GetSamples(s16 *outSamples, int numSamples) {
++	BirdScope<BirdVag> birdScope;
+ 	if (end_) {
+ 		memset(outSamples, 0, numSamples * sizeof(s16));
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -234,6 +234,8 @@
+ 	BirdScope<BirdDraw> birdScope;
+ 	if (!numDrawVerts_) {
++		birdEvent<BirdEmpty>();
+ 		return;
+ 	}
++	BirdScope<BirdFlush> birdFlush;
+ 	PROFILE_THIS_SCOPE("flush");
+ 	FrameData &frameData = frameData_[render_->GetCurFrame()];
+@@ -446,4 +448,15 @@
+ 		params.trianglesReversed = BatchTrianglesReversed();
+ 
++		// Record the first sufficient reason for the software path.
++		if (gstate.isModeThrough())
++			birdEvent<BirdThrough>();
++		else if (prim <= GE_PRIM_LINE_STRIP || prim == GE_PRIM_RECTANGLES)
++			birdEvent<BirdSimple>();
++		else if (clipInfoFlags_ & ClipInfoFlags::FlatZ)
++			birdEvent<BirdFlat>();
++		else if (clipInfoFlags_ & ClipInfoFlags::SoftClipCull)
++			birdEvent<BirdClipped>();
++		else
++			birdEvent<BirdFallback>();
+ 		const SoftwareTransformAction action = RunSoftwareTransform(params, prim, dec_->VertexType(), dec_->GetDecVtxFmt(), numDecodedVerts_, VERTEX_BUFFER_MAX, vertexCount, inds, RemainingIndices(inds), &result);
+ 		if (textureNeedsApply) {

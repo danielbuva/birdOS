@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <pspdisplay.h>
 #include <pspgu.h>
+#ifdef VAG
+#define SAS 1
+#endif
 #include "probe.h"
 
 PSP_MODULE_INFO("CPU probe", 0, 1, 0);
@@ -14,6 +17,8 @@ static unsigned data[4096] __attribute__((aligned(64)));
 
 #ifdef TEXTURES
 #include "textures.h"
+#elif defined(GEOMETRY)
+#include "geometry.h"
 #endif
 
 #if defined(SAS)
@@ -79,12 +84,14 @@ static void draw(unsigned frame, unsigned seed) {
     sceGuClear(GU_COLOR_BUFFER_BIT);
 #ifdef TEXTURES
     textured_grid(frame);
+#elif defined(GEOMETRY)
+    geometry(frame);
 #elif defined(DRAWS)
     int n = frame == 11 ? 1024 : 512;
 #else
     int n = 8;
 #endif
-#ifndef TEXTURES
+#if !defined(TEXTURES) && !defined(GEOMETRY)
     for (int i = 0; i < n; i++) {
         Vertex *p = sceGuGetMemory(2*sizeof(Vertex));
         int x = (i*17 + frame) % 466, y = (i*29 + frame*7) % 258;
@@ -109,6 +116,8 @@ int main(void) {
     voices_init();
 #elif defined(TEXTURES)
     images_init();
+#elif defined(GEOMETRY)
+    mesh_init();
 #endif
     sceGuInit();
     sceGuStart(GU_DIRECT, list);

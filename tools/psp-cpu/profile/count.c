@@ -18,6 +18,9 @@ static const char *const names[BirdParts] = {
     "draw", "state", "mix", "render", "dot", "multi",
     "texture", "palette", "sas", "voice", "syscall",
     "interpret", "quad", "ir", "kernel_load", "kernel_store",
+    "bounds", "software", "project", "clip", "flush", "submit",
+    "texhash", "cluthash", "depth", "vag",
+    "empty", "through", "simple", "flat", "clipped", "fallback",
 };
 enum { Frames = 16, Threads = 256 };
 typedef struct {
@@ -78,6 +81,12 @@ static void segment(unsigned cpu, void *opaque) {
         if (!t->depth)
             abort();
         --t->depth;
+    } else if (tag >= 128) {
+        tag -= 128;
+        if (tag < BirdEmpty || tag >= BirdParts)
+            abort();
+        if (f)
+            t->bucket[f][tag].entries++;
     } else if (tag) {
         if (tag >= BirdParts || t->depth >= 31)
             abort();
@@ -169,7 +178,7 @@ static void finish(qemu_plugin_id_t id, void *data) {
         for (unsigned cpu = 0; cpu < Threads; ++cpu)
             for (unsigned p = 0; p < BirdParts; ++p) {
                 Bucket b = threads[cpu].bucket[f][p];
-                if (b.insns)
+                if (b.insns || b.entries)
                     fprintf(output, "%u,%u,%d,%u,%s,%lu,%lu,%lu,%lu\n", f, cpu,
                             threads[cpu].tid, cpu == owner, names[p], b.insns, b.memory, b.ns, b.entries);
             }
