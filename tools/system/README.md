@@ -271,6 +271,11 @@ writes folders of its own in the volume and only reads the base. `providers` wai
 it installs libraries into the base. A failed step ends the run once the others are done, so no
 container is left at work. It needs memory for all three, and no build on the Mac has run this way yet.
 
+**Kept steps.** `BIRD_KEEP=1` leaves out `boot`, `apps`, `providers` or `dsperate` when
+`changed-steps.py` finds that no file the step or the base reads has changed since the volume's
+output was made. A changed emulator also counts for `apps`, whose checks start the emulators. It is
+for fast builds: a published release builds its steps.
+
 **Ahead of a release.** [prebuild.sh](prebuild.sh) builds changed emulators on the Mac while it
 is quiet, one at a time, into the volume pair named with `prebuild.sh use`. It stops when the Mac
 is used, and `release.sh` ends it at once and takes over. `install VOLUME` starts it every 15

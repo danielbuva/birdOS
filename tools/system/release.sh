@@ -35,8 +35,9 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 # BIRD_SIDE_BY_SIDE=1 runs boot, cores and apps at the same time.
+# BIRD_KEEP=1 keeps boot, apps, providers and dsperate where nothing they read has changed.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,37s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,38s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -176,14 +177,25 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-dsperate fetch-armhf check; do run $stage; done
 fi
-if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
-boot() { clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
-if step boot; then aside boot; fi
-# Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
-# a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores_volume() {
     docker run --rm -i --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work$1" "$image" bash -ec "$2" cores "${@:3}"
 }
+# BIRD_KEEP=1, for a fast build, leaves boot, apps, providers or dsperate as the volume holds it
+# when no file that the step or the base reads has changed since it was made.
+kept() {
+    local was
+    [[ -n ${BIRD_KEEP:-} ]] || return 1
+    was=$(echo | cores_volume :ro "cat /work/built/$1 2>/dev/null || true")
+    [[ -n $was ]] || return 1
+    python3 -B "$here/changed-steps.py" --check "$commit" "base=$was" "$1=$was" >/dev/null || return 1
+    built "$1" "$commit"
+    echo "$1 kept, built from ${was:0:9}" | tee -a "$out/times.txt"
+}
+if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
+boot() { if kept boot; then return; fi; clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
+if step boot; then aside boot; fi
+# Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
+# a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
 cores() {
     local base wanted plan name total kept=0 names=() gone=() prove=() ok=1
     base=$(echo | cores_volume :ro 'cat /work/built/base 2>/dev/null || true')
@@ -276,13 +288,13 @@ emulators() {
     [[ -n $partial ]] || built cores "$commit"
 }
 if step cores; then aside emulators; fi
-apps() { clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
+apps() { if kept apps; then return; fi; clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
 if step apps; then aside apps; fi
-providers() { clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; }
+providers() { if kept providers; then return; fi; clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; }
 # Alone: it installs libraries into the base, which the three before it read.
 if step providers; then join; providers; fi
 # A step of its own: its patches change more often than the other programs.
-dsperate() { clear dsperate dsperate; run dsperate; built dsperate "$commit"; }
+dsperate() { if kept dsperate; then return; fi; clear dsperate dsperate; run dsperate; built dsperate "$commit"; }
 if step dsperate; then dsperate; fi
 if step system; then
     join

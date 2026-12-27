@@ -102,7 +102,7 @@ for name; do
     awk -v name="$name" '$1 == name {print $2}' <<<"$BIRD_CORE_KEYS" >"$dir/core-key"
 done
 STUB
-printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1")+"-"+sys.argv[3])\n' >"$work/repo/tools/system/changed-steps.py"
+printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1")+"-"+sys.argv[3])\nelse:\n    sys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
 rm -rf "$VOLUMES"; mkdir -p "$VOLUMES/test-pair/built" "$VOLUMES/test-pair-armhf/built" "$VOLUMES/test-pair/cores/core-dropped"
 echo test-pair >"$VOLUMES/test-pair/built/pair"; echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
 echo base1 >"$VOLUMES/test-pair/built/base"
@@ -155,6 +155,17 @@ KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'a folder 
 ! ( export KEY_one=k10 KEY_three=k10 KEY_two_b=k10 BIRD_CORES_BUILD=three FAIL_AT=three; release k cores cores ) || fail 'a failed named one passed'
 KEY_one=k10 KEY_three=k10 KEY_two_b=k10 release k cores cores || fail 'after the failed named one'
 [[ $(built_now) = 'stage cores three' ]] || fail 'the failed named one was kept'
+# A fast build keeps a whole step where nothing it reads has changed, and takes over its record.
+release k boot dsperate || fail 'the other steps'
+( export BIRD_KEEP=1 COMMIT=one; release k boot boot ) || fail 'kept'
+[[ -z $(grep '^stage' "$CALLS") ]] && grep -q '^boot kept, built from one$' "$work/said" || fail 'the kernel was built again'
+[[ $(cat "$VOLUMES/test-pair/built/boot") = one ]] || fail 'the record of a kept step'
+rm "$VOLUMES/test-pair/built/apps"
+( export BIRD_KEEP=1; release k apps providers ) || fail 'one without a record'
+grep -q '^stage clients$' "$CALLS" && ! grep -q '^stage providers$' "$CALLS" || fail 'not the one without a record alone'
+( export BIRD_KEEP=1 STALE=1; release k providers providers ) || fail 'a changed step'
+grep -q '^stage providers$' "$CALLS" || fail 'a changed step was kept'
+release k dsperate dsperate && grep -q '^stage dsperate$' "$CALLS" || fail 'kept without being asked'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 # Side by side: every step runs, and one that fails ends the run
