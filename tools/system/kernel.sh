@@ -351,6 +351,11 @@ card_find=1
 # applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
 card_kept=0
 [ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
+# The memory card at 1.8 V, for games that load faster: docs/CARD_1V8.md. Off, emulator only. With 1 a start is as
+# before, and the card is switched only when somebody writes to /sys/block/mmcblk0/signal_1v8. Nothing in birdOS does yet.
+card_1v8=0
+[ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8.patch" -p1 --fuzz=0
+[ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8-tuning.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.

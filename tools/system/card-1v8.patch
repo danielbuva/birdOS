@@ -1,0 +1,1004 @@
+Linux 7.0.11 on the H700. TF1's memory card at 1.8 V, only when somebody asks, and back to 3.3 V and 50 MHz at the first
+error with the same request done again (docs/CARD_1V8.md). Port F's pins have two registers, which the pin driver now
+switches together and keeps when it writes a port's voltage. sunxi-mmc gets the voltage switch, a time limit for answers and
+SDR50 at 100 MHz. Writing "sdr50" to /sys/block/mmcblk0/signal_1v8 switches, "off" goes back. Until then a start writes the
+two registers with the values they have, and nothing else is different. SPDX-License-Identifier: GPL-2.0-only
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -35,6 +35,7 @@
+ #include <linux/scatterlist.h>
+ #include <linux/string.h>
+ #include <linux/string_helpers.h>
++#include <linux/syscalls.h>
+ #include <linux/delay.h>
+ #include <linux/capability.h>
+ #include <linux/compat.h>
+@@ -61,6 +62,7 @@
+ #include "bus.h"
+ #include "mmc_ops.h"
+ #include "quirks.h"
++#include "sd.h"
+ #include "sd_ops.h"
+ 
+ MODULE_ALIAS("mmc:block");
+@@ -365,10 +367,70 @@
+ 	blk_mq_end_request(req, BLK_STS_IOERR);
+ }
+ 
++/*
++ * birdOS: the card at 1.8 V (docs/CARD_1V8.md). Write "sdr50" or "off". Reads as what
++ * the card runs at now and what the last change was for. Nothing in Linux writes here.
++ */
++static ssize_t signal_1v8_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct mmc_blk_data *md = mmc_blk_get(dev_to_disk(dev));
++	struct mmc_host *host = md->queue.card->host;
++	int ret = sysfs_emit(buf, "%s %u %s%s\n",
++			     !host->v18_on ? "off" :
++			     host->ios.timing == MMC_TIMING_UHS_SDR104 ? "sdr104" : "sdr50",
++			     host->ios.clock, host->v18_why ?: "-",
++			     host->v18_pins ? ", pins at 1.8 V" : "");
++
++	mmc_blk_put(md);
++	return ret;
++}
++
++static ssize_t signal_1v8_store(struct device *dev, struct device_attribute *attr,
++				const char *buf, size_t count)
++{
++	struct mmc_blk_data *md;
++	struct request *req;
++	unsigned long caps;
++	int ret;
++
++	if (sysfs_streq(buf, "off"))
++		caps = 0;
++	else if (sysfs_streq(buf, "sdr50"))
++		caps = MMC_CAP_UHS_SDR50;
++	else
++		return -EINVAL;
++
++	/*
++	 * A card can fall silent half way through the switch, and then only taking its
++	 * power away helps. So whatever is waiting to be written is written first.
++	 */
++	if (caps)
++		ksys_sync();
++
++	md = mmc_blk_get(dev_to_disk(dev));
++	req = blk_mq_alloc_request(md->queue.queue, REQ_OP_DRV_OUT, 0);
++	if (IS_ERR(req)) {
++		ret = PTR_ERR(req);
++		goto out_put;
++	}
++	req_to_mmc_queue_req(req)->drv_op = MMC_DRV_OP_V18;
++	req_to_mmc_queue_req(req)->drv_op_data = (void *)caps;
++	req_to_mmc_queue_req(req)->drv_op_result = -EIO;
++	blk_execute_rq(req, false);
++	ret = req_to_mmc_queue_req(req)->drv_op_result;
++	blk_mq_free_request(req);
++out_put:
++	mmc_blk_put(md);
++	return ret ?: count;
++}
++
++static DEVICE_ATTR_RW(signal_1v8);
++
+ static struct attribute *mmc_disk_attrs[] = {
+ 	&dev_attr_force_ro.attr,
+ 	&dev_attr_ro_lock_until_next_power_on.attr,
+ 	&dev_attr_write_errors.attr,
++	&dev_attr_signal_1v8.attr,
+ 	NULL,
+ };
+ 
+@@ -1192,6 +1254,12 @@
+ 		ext_csd = mq_rq->drv_op_data;
+ 		ret = mmc_get_ext_csd(card, ext_csd);
+ 		break;
++	case MMC_DRV_OP_V18:
++		if (mq_rq->drv_op_data)
++			ret = mmc_sd_v18_enter(card, (unsigned long)mq_rq->drv_op_data);
++		else
++			ret = mmc_sd_v18_leave(card, NULL);
++		break;
+ 	default:
+ 		pr_err("%s: unknown driver specific operation\n",
+ 		       md->disk->disk_name);
+@@ -1232,7 +1300,8 @@
+ 		}
+ 		if (!err)
+ 			err = mmc_erase(card, from, nr, erase_arg);
+-	} while (err == -EIO && !mmc_blk_reset(md, card->host, type));
++	} while ((err == -EIO && !mmc_blk_reset(md, card->host, type)) ||
++		 (err && card->host->v18_on && !mmc_sd_v18_leave(card, "erase")));
+ 	if (err)
+ 		status = BLK_STS_IOERR;
+ 	else
+@@ -1938,6 +2007,20 @@
+ 	int err;
+ 
+ 	/*
++	 * The first error at 1.8 V, whatever it is, sends the card back to 3.3 V, and
++	 * the whole request is done again there with all its tries before it. Doing a
++	 * write again is safe: it is the same data for the same place, and nobody has
++	 * been told that it is stored.
++	 */
++	if (card->host->v18_on) {
++		brq->data.bytes_xfered = 0;
++		mmc_retune_release(card->host);
++		if (!mmc_sd_v18_leave(card, "error"))
++			mqrq->flags |= MQRQ_V18_REPEAT;
++		return;
++	}
++
++	/*
+ 	 * Some errors the host driver might not have seen. Set the number of
+ 	 * bytes transferred to zero in that case.
+ 	 */
+@@ -2123,6 +2206,9 @@
+ 			__blk_mq_end_request(req, BLK_STS_OK);
+ 	} else if (!blk_rq_bytes(req)) {
+ 		__blk_mq_end_request(req, BLK_STS_IOERR);
++	} else if (mqrq->flags & MQRQ_V18_REPEAT) {
++		mqrq->flags &= ~MQRQ_V18_REPEAT;
++		blk_mq_requeue_request(req, true);
+ 	} else if (mqrq->retries++ < MMC_MAX_RETRIES) {
+ 		if (rq_data_dir(req) == WRITE)
+ 			mqrq->flags |= MQRQ_XFER_SINGLE_BLOCK;
+--- a/drivers/mmc/core/queue.h
++++ b/drivers/mmc/core/queue.h
+@@ -52,6 +52,7 @@
+  * @MMC_DRV_OP_BOOT_WP: write protect boot partitions
+  * @MMC_DRV_OP_GET_CARD_STATUS: get card status
+  * @MMC_DRV_OP_GET_EXT_CSD: get the EXT CSD from an eMMC card
++ * @MMC_DRV_OP_V18: birdOS: the card to 1.8 V, or back
+  */
+ enum mmc_drv_op {
+ 	MMC_DRV_OP_IOCTL,
+@@ -59,9 +60,11 @@
+ 	MMC_DRV_OP_BOOT_WP,
+ 	MMC_DRV_OP_GET_CARD_STATUS,
+ 	MMC_DRV_OP_GET_EXT_CSD,
++	MMC_DRV_OP_V18,
+ };
+ 
+ #define	MQRQ_XFER_SINGLE_BLOCK		BIT(0)
++#define	MQRQ_V18_REPEAT			BIT(1)
+ 
+ struct mmc_queue_req {
+ 	struct mmc_blk_request	brq;
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -7,6 +7,7 @@
+  *  Copyright (C) 2005-2007 Pierre Ossman, All Rights Reserved.
+  */
+ 
++#include <linux/delay.h>
+ #include <linux/err.h>
+ #include <linux/sizes.h>
+ #include <linux/slab.h>
+@@ -14,6 +15,7 @@
+ #include <linux/string.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/random.h>
++#include <linux/sched/mm.h>
+ #include <linux/scatterlist.h>
+ #include <linux/sysfs.h>
+ 
+@@ -889,6 +891,14 @@
+ 	if (!mmc_host_is_spi(host) && (ocr & SD_OCR_S18R) &&
+ 	    rocr && (*rocr & SD_ROCR_S18A)) {
+ 		err = mmc_set_uhs_voltage(host, pocr);
++		if (err && host->v18_caps) {
++			/* The card's power can't be cut, so a second CMD11 is no fresh try. */
++			host->v18_why = "refused";
++			host->caps &= ~MMC_CAP_UHS;
++			ocr &= ~SD_OCR_S18R;
++			retries = 0;
++			goto try_again;
++		}
+ 		if (err == -EAGAIN) {
+ 			retries--;
+ 			goto try_again;
+@@ -1574,8 +1584,14 @@
+ 			goto free_card;
+ 	}
+ 
+-	/* Enable internal SD cache if supported. */
+-	if (card->ext_perf.feature_support & SD_EXT_PERF_CACHE) {
++	/*
++	 * Enable internal SD cache if supported. Not at 1.8 V: the way back resets the
++	 * card, and what it had said yes to and not yet stored could be gone.
++	 */
++	if (card->ext_perf.feature_support & SD_EXT_PERF_CACHE &&
++	    host->v18_caps && host->ios.signal_voltage == MMC_SIGNAL_VOLTAGE_180) {
++		card->ext_perf.feature_enabled &= ~SD_EXT_PERF_CACHE;
++	} else if (card->ext_perf.feature_support & SD_EXT_PERF_CACHE) {
+ 		err = sd_enable_cache(card);
+ 		if (err)
+ 			goto free_card;
+@@ -1610,11 +1626,219 @@
+ }
+ 
+ /*
++ * birdOS: TF1's card at 1.8 V, asked for while Linux runs (docs/CARD_1V8.md).
++ *
++ * The board can't cut the card's power, so nothing here is undone by a power cycle:
++ * mmc_power_cycle() only moves the pins and stops the clock. A card that went to
++ * 1.8 V signals at 1.8 V until the handheld is off, whatever happens later. CMD0 does
++ * reset everything else about it.
++ */
++#define V18_CHECK_SECTORS	64
++
++static bool mmc_sd_v18_card_gone(struct mmc_host *host)
++{
++	return mmc_card_removed(host->card) ||
++	       (host->ops->get_cd && !host->ops->get_cd(host));
++}
++
++/* Wait until the card has stored what it is storing. Errors are expected here. */
++static void mmc_sd_v18_settle(struct mmc_host *host)
++{
++	unsigned long end = jiffies + msecs_to_jiffies(2000);
++	struct mmc_command cmd = {
++		.opcode = MMC_STOP_TRANSMISSION,
++		.flags = MMC_RSP_R1B | MMC_CMD_AC,
++	};
++	u32 status;
++
++	/* Slowly, because full speed is what may have failed. */
++	mmc_set_clock(host, UHS_SDR12_MAX_DTR);
++	mmc_wait_for_cmd(host, &cmd, 0);
++	do {
++		if (!__mmc_send_status(host->card, &status, 1) && mmc_ready_for_data(status))
++			return;
++		usleep_range(1000, 2000);
++	} while (time_before(jiffies, end) && !mmc_sd_v18_card_gone(host) &&
++		 host->ops->card_busy && host->ops->card_busy(host));
++}
++
++static int mmc_sd_v18_back(struct mmc_host *host)
++{
++	unsigned long end = jiffies + msecs_to_jiffies(10000);
++	int i, err = -ENOMEDIUM;
++
++	host->caps &= ~MMC_CAP_UHS;
++	host->v18_on = false;
++	/*
++	 * If this fails, whatever is not yet stored is lost, so it does not give up early.
++	 * Every fourth try is for a card that hears nothing but its own voltage.
++	 */
++	for (i = 0; !mmc_sd_v18_card_gone(host); i++) {
++		host->v18_pins = i % 4 == 3;
++		mmc_power_cycle(host, host->card->ocr);
++		err = mmc_sd_init_card(host, host->card->ocr, host->card);
++		if (!err || time_after(jiffies, end))
++			break;
++		msleep(min(20 * (i + 1), 500));
++	}
++	return err;
++}
++
++/* The host is claimed and no request is under way. "why" is NULL for an orderly return. */
++int mmc_sd_v18_leave(struct mmc_card *card, const char *why)
++{
++	struct mmc_host *host = card->host;
++	unsigned int noio;
++	int err;
++
++	if (!host->v18_on)
++		return 0;
++
++	noio = memalloc_noio_save();
++	mmc_sd_v18_settle(host);
++	err = mmc_sd_v18_back(host);
++	memalloc_noio_restore(noio);
++
++	host->v18_why = why ?: "asked";
++	if (why)
++		host->v18_down = true;
++	pr_warn("%s: back from 1.8 V (%s): %s\n", mmc_hostname(host), host->v18_why,
++		err ? "the card does not answer" :
++		host->v18_pins ? "50 MHz, pins at 1.8 V" : "50 MHz, 3.3 V");
++	return err;
++}
++
++static int mmc_sd_v18_read(struct mmc_card *card, u8 *buf)
++{
++	struct mmc_request mrq = {};
++	struct mmc_command cmd = {
++		.opcode = MMC_READ_MULTIPLE_BLOCK,
++		.flags = MMC_RSP_R1 | MMC_CMD_ADTC,
++	};
++	struct mmc_command stop = {
++		.opcode = MMC_STOP_TRANSMISSION,
++		.flags = MMC_RSP_R1B | MMC_CMD_AC,
++	};
++	struct mmc_data data = {
++		.blksz = 512,
++		.blocks = V18_CHECK_SECTORS,
++		.flags = MMC_DATA_READ,
++	};
++	struct scatterlist sg;
++
++	mrq.cmd = &cmd;
++	mrq.data = &data;
++	mrq.stop = data.stop = &stop;
++	data.sg = &sg;
++	data.sg_len = 1;
++	sg_init_one(&sg, buf, V18_CHECK_SECTORS * 512);
++	mmc_set_data_timeout(&data, card);
++	mmc_wait_for_req(card->host, &mrq);
++
++	return cmd.error ?: data.error;
++}
++
++/*
++ * Every request before this one has ended, and none starts before it returns: it runs
++ * in the card's own queue. Zero means that the card runs at 1.8 V. Anything else means
++ * that it is back where it was.
++ */
++int mmc_sd_v18_enter(struct mmc_card *card, u32 caps)
++{
++	struct mmc_host *host = card->host;
++	unsigned int noio;
++	u8 *before, *after;
++	u32 status;
++	int i, err;
++
++	WARN_ON(!host->claimed);
++	caps &= host->v18_caps;
++	if (!caps || !mmc_card_sd(card) || mmc_card_ult_capacity(card))
++		return -EOPNOTSUPP;
++	if (host->v18_down)
++		return -EHOSTDOWN;
++	if (host->v18_on)
++		return -EALREADY;
++
++	noio = memalloc_noio_save();
++	before = kmalloc(2 * V18_CHECK_SECTORS * 512, GFP_KERNEL);
++	if (!before) {
++		err = -ENOMEM;
++		goto out;
++	}
++	after = before + V18_CHECK_SECTORS * 512;
++
++	/* Nothing may be on its way into the card: CMD0 comes next. */
++	err = sd_flush_cache(host);
++	if (!err)
++		err = mmc_send_status(card, &status);
++	if (!err && !mmc_ready_for_data(status))
++		err = -EBUSY;
++	if (!err)
++		err = mmc_sd_v18_read(card, before);
++	if (err) {
++		host->v18_why = "not ready";
++		goto out;
++	}
++
++	host->v18_why = "no 1.8 V";
++	host->caps |= caps;
++	mmc_power_cycle(host, card->ocr);
++	err = mmc_sd_init_card(host, card->ocr, card);
++	if (!err && (host->ios.signal_voltage != MMC_SIGNAL_VOLTAGE_180 ||
++		     (host->ios.timing != MMC_TIMING_UHS_SDR50 &&
++		      host->ios.timing != MMC_TIMING_UHS_SDR104)))
++		err = -EPROTO;
++	else if (err && !strcmp(host->v18_why, "no 1.8 V"))
++		host->v18_why = "start";
++	for (i = 0; !err && i < 4; i++) {
++		err = mmc_sd_v18_read(card, after);
++		if (!err && memcmp(before, after, V18_CHECK_SECTORS * 512))
++			err = -EIO;
++		if (err)
++			host->v18_why = "check";
++	}
++	if (!err) {
++		host->v18_on = true;
++		host->v18_why = "ready";
++		goto out;
++	}
++
++	host->v18_down = true;
++	i = mmc_sd_v18_back(host);
++	pr_warn("%s: no 1.8 V (%s, %d): %s\n", mmc_hostname(host), host->v18_why, err,
++		i ? "the card does not answer" :
++		host->v18_pins ? "50 MHz, pins at 1.8 V" : "50 MHz, 3.3 V");
++out:
++	kfree(before);
++	memalloc_noio_restore(noio);
++	return err;
++}
++
++/* The next card starts from nothing. */
++static void mmc_sd_v18_forget(struct mmc_host *host)
++{
++	if (!host->v18_caps)
++		return;
++	host->caps &= ~MMC_CAP_UHS;
++	host->v18_on = false;
++	host->v18_down = false;
++	host->v18_pins = false;
++	host->v18_why = NULL;
++}
++
++/*
+  * Card detection - card is alive.
+  */
+ static int mmc_sd_alive(struct mmc_host *host)
+ {
+-	return mmc_send_status(host->card, NULL);
++	int err = mmc_send_status(host->card, NULL);
++
++	/* A card that is only unhappy at 1.8 V is not a card that was taken out. */
++	if (err && host->v18_on && !mmc_sd_v18_card_gone(host) &&
++	    !mmc_sd_v18_leave(host->card, "alive"))
++		err = mmc_send_status(host->card, NULL);
++	return err;
+ }
+ 
+ /*
+@@ -1634,6 +1858,7 @@
+ 	mmc_put_card(host->card, NULL);
+ 
+ 	if (err) {
++		mmc_sd_v18_forget(host);
+ 		mmc_remove_card(host->card);
+ 		host->card = NULL;
+ 
+@@ -1720,6 +1945,9 @@
+ 	if (mmc_card_suspended(card))
+ 		goto out;
+ 
++	/* Asleep and restarted as always: at 3.3 V. Whoever wants 1.8 V asks again. */
++	mmc_sd_v18_leave(card, NULL);
++
+ 	if (sd_can_poweroff_notify(card))
+ 		err = sd_poweroff_notify(card);
+ 	else if (!mmc_host_is_spi(host))
+@@ -1740,6 +1968,7 @@
+  */
+ static void mmc_sd_remove(struct mmc_host *host)
+ {
++	mmc_sd_v18_forget(host);
+ 	get_device(&host->card->dev);
+ 	mmc_remove_card(host->card);
+ 
+@@ -1830,6 +2059,9 @@
+ 
+ static int mmc_sd_hw_reset(struct mmc_host *host)
+ {
++	if (host->v18_on)
++		return mmc_sd_v18_leave(host->card, "reset");
++
+ 	mmc_power_cycle(host, host->card->ocr);
+ 	return mmc_sd_init_card(host, host->card->ocr, host->card);
+ }
+--- a/drivers/mmc/core/sd.h
++++ b/drivers/mmc/core/sd.h
+@@ -18,5 +18,7 @@
+ 	bool reinit);
+ unsigned mmc_sd_get_max_clock(struct mmc_card *card);
+ int mmc_sd_switch_hs(struct mmc_card *card);
++int mmc_sd_v18_enter(struct mmc_card *card, u32 caps);
++int mmc_sd_v18_leave(struct mmc_card *card, const char *why);
+ 
+ #endif
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -29,6 +29,7 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/of_address.h>
+ #include <linux/of_platform.h>
++#include <linux/pinctrl/sunxi-pf.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/regulator/consumer.h>
+@@ -72,6 +73,7 @@
+ /* New registers introduced in A64 */
+ #define SDXC_REG_A12A		0x058 /* SMC Auto Command 12 Register */
+ #define SDXC_REG_SD_NTSR	0x05C /* SMC New Timing Set Register */
++#define SDXC_REG_THLD		0x100 /* Card Threshold Control Register */
+ #define SDXC_REG_DRV_DL		0x140 /* Drive Delay Control Register */
+ #define SDXC_REG_SAMP_DL_REG	0x144 /* SMC sample delay control */
+ #define SDXC_REG_DS_DL_REG	0x148 /* SMC data strobe delay control */
+@@ -233,6 +235,27 @@
+ 
+ #define SDXC_CAL_TIMEOUT	3	/* in seconds, 3s is enough*/
+ 
++/*
++ * birdOS: above 50 MHz as Allwinner's own driver does it (sunxi-mmc-v4p1x.c):
++ * commands leave half a clock early, data a quarter, and a read starts only when
++ * the FIFO has room for a whole block. The point where the card's answers are
++ * read is a phase of the clock (0 to 2, for commands and data) and a delay.
++ */
++#define SDXC_DRV_CMD_180	BIT(16)
++#define SDXC_DRV_DATA_180	BIT(17)
++#define SDXC_THLD_READ		BIT(0)
++#define SDXC_THLD_SIZE_SHIFT	16
++#define SDXC_SAMP_PHASE_MASK	((3 << 4) | (3 << 8))
++#define SDXC_SAMP_PHASE(p)	((p) << 4 | (p) << 8)
++
++#define SUNXI_V18_MAX_HZ	150000000
++
++/* How long an answer may take once 1.8 V was asked for, in ms. */
++#define SUNXI_LIMIT_CMD11	1000
++#define SUNXI_LIMIT_TUNING	20
++#define SUNXI_LIMIT_V18		5000
++#define SUNXI_LIMIT_V33		30000
++
+ struct sunxi_mmc_clk_delay {
+ 	u32 output;
+ 	u32 sample;
+@@ -303,6 +326,19 @@
+ 
+ 	/* timings */
+ 	bool		use_new_timings;
++
++	/* birdOS: 1.8 V on the memory card's pins (docs/CARD_1V8.md) */
++	bool		v18;		/* the pins are at 1.8 V */
++	bool		switching;	/* between CMD11 and the next command */
++	bool		limited;	/* answers have a time limit: from the first CMD11 on */
++	bool		stuck;		/* the controller itself did not answer */
++	bool		saved;		/* the three below hold what 3.3 V runs with */
++	u32		save_ntsr;
++	u32		save_drv;
++	u32		save_thld;
++	u8		phase, delay;	/* where to read the card's answers */
++	struct timer_list limit;
++	unsigned long	limit_at;
+ };
+ 
+ static int sunxi_mmc_reset_host(struct sunxi_mmc_host *host)
+@@ -525,8 +561,12 @@
+ 
+ 		if (data) {
+ 			data->error = -ETIMEDOUT;
+-			host->manual_stop_mrq = mrq;
++			/* A tuning block ends by itself, and most of them fail. */
++			if (!host->v18 || mrq->cmd->opcode != MMC_SEND_TUNING_BLOCK)
++				host->manual_stop_mrq = mrq;
+ 		}
++		if (host->stuck)
++			host->manual_stop_mrq = mrq;
+ 
+ 		if (mrq->stop)
+ 			mrq->stop->error = -ETIMEDOUT;
+@@ -560,6 +600,8 @@
+ 
+ 	mmc_writel(host, REG_RINTR, 0xffff);
+ 
++	if (host->limited)
++		timer_delete(&host->limit);
+ 	host->mrq = NULL;
+ 	host->int_sum = 0;
+ 	host->wait_dma = false;
+@@ -624,6 +666,33 @@
+ 	return ret;
+ }
+ 
++/*
++ * No interrupt came. At 3.3 V that has never been seen and Linux would wait for ever.
++ * After a voltage switch it is one of the ways to fail, so it becomes an error like the
++ * others, and the thread below brings the controller back.
++ */
++static void sunxi_mmc_limit(struct timer_list *t)
++{
++	struct sunxi_mmc_host *host = timer_container_of(host, t, limit);
++	unsigned long flags;
++
++	spin_lock_irqsave(&host->lock, flags);
++	/* A request that ended leaves its timer to the next one. */
++	if (host->mrq && time_after_eq(jiffies, host->limit_at)) {
++		dev_err(mmc_dev(host->mmc), "no answer to command %u\n",
++			host->mrq->cmd->opcode);
++		host->int_sum |= SDXC_RESP_TIMEOUT | SDXC_COMMAND_DONE;
++		host->stuck = true;
++		sunxi_mmc_finalize_request(host);
++		irq_wake_thread(host->irq, host);
++	}
++	spin_unlock_irqrestore(&host->lock, flags);
++}
++
++static int sunxi_mmc_init_host(struct sunxi_mmc_host *host);
++static void sunxi_mmc_set_bus_width(struct sunxi_mmc_host *host, unsigned char width);
++static void sunxi_mmc_set_clk(struct sunxi_mmc_host *host, struct mmc_ios *ios);
++
+ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+ {
+ 	struct sunxi_mmc_host *host = dev_id;
+@@ -639,6 +708,16 @@
+ 		return IRQ_HANDLED;
+ 	}
+ 
++	if (host->stuck) {
++		dev_err(mmc_dev(host->mmc), "restarting the controller\n");
++		sunxi_mmc_init_host(host);
++		sunxi_mmc_set_bus_width(host, host->mmc->ios.bus_width);
++		sunxi_mmc_set_clk(host, &host->mmc->ios);
++		host->stuck = false;
++		if (!mrq->data || mrq->cmd->opcode == MMC_SEND_TUNING_BLOCK)
++			goto done;
++	}
++
+ 	dev_err(mmc_dev(host->mmc), "data error, sending stop command\n");
+ 
+ 	/*
+@@ -651,6 +730,7 @@
+ 	 */
+ 	sunxi_mmc_send_manual_stop(host, mrq);
+ 
++done:
+ 	spin_lock_irqsave(&host->lock, iflags);
+ 	host->manual_stop_mrq = NULL;
+ 	spin_unlock_irqrestore(&host->lock, iflags);
+@@ -679,6 +759,9 @@
+ 	mmc_writel(host, REG_CLKCR, rval);
+ 
+ 	rval = SDXC_START | SDXC_UPCLK_ONLY | SDXC_WAIT_PRE_OVER;
++	/* The card holds its lines low until the clock is back at 1.8 V. */
++	if (host->switching)
++		rval |= SDXC_VOLTAGE_SWITCH;
+ 	mmc_writel(host, REG_CMDR, rval);
+ 
+ 	do {
+@@ -759,6 +842,40 @@
+ 	return 0;
+ }
+ 
++static bool sunxi_mmc_fast(struct sunxi_mmc_host *host, struct mmc_ios *ios)
++{
++	return host->v18 && (ios->timing == MMC_TIMING_UHS_SDR50 ||
++			     ios->timing == MMC_TIMING_UHS_SDR104);
++}
++
++/*
++ * The clock is off. A controller that comes out of its reset, as after every 50 ms
++ * without a request, has lost all of this, so it is written at every clock change.
++ */
++static void sunxi_mmc_v18_timing(struct sunxi_mmc_host *host, struct mmc_ios *ios)
++{
++	if (!host->saved)
++		return;
++
++	if (sunxi_mmc_fast(host, ios)) {
++		mmc_writel(host, REG_DRV_DL,
++			   (host->save_drv & ~SDXC_DRV_DATA_180) | SDXC_DRV_CMD_180);
++		/* The phase is taken over while the new timing mode is off. */
++		mmc_writel(host, REG_SD_NTSR,
++			   (host->save_ntsr & ~(SDXC_SAMP_PHASE_MASK | SDXC_2X_TIMING_MODE)) |
++			   SDXC_SAMP_PHASE(host->phase));
++		mmc_writel(host, REG_SD_NTSR,
++			   (host->save_ntsr & ~SDXC_SAMP_PHASE_MASK) |
++			   SDXC_SAMP_PHASE(host->phase) | SDXC_2X_TIMING_MODE);
++		mmc_writel(host, REG_SAMP_DL_REG, SDXC_CAL_DL_SW_EN | host->delay);
++	} else {
++		mmc_writel(host, REG_DRV_DL, host->save_drv);
++		mmc_writel(host, REG_SD_NTSR, host->save_ntsr & ~SDXC_2X_TIMING_MODE);
++		mmc_writel(host, REG_SD_NTSR, host->save_ntsr | SDXC_2X_TIMING_MODE);
++		mmc_writel(host, REG_THLD, host->save_thld);
++	}
++}
++
+ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 				  struct mmc_ios *ios)
+ {
+@@ -770,6 +887,13 @@
+ 	ret = sunxi_mmc_oclk_onoff(host, 0);
+ 	if (ret)
+ 		return ret;
++	/*
++	 * A card that said yes to CMD11 holds its lines low until its clock has been off
++	 * for 5 ms and is back, also when the board has given up meanwhile. So "switching"
++	 * stays until the next command. With the pins at 1.8 V the core has waited.
++	 */
++	if (host->switching && clock && !host->v18)
++		usleep_range(6000, 7000);
+ 
+ 	/* Our clock is gated now */
+ 	mmc->actual_clock = 0;
+@@ -810,6 +934,8 @@
+ 	}
+ 	dev_dbg(mmc_dev(mmc), "setting clk to %d, rounded %ld\n",
+ 		clock, rate);
++	if (host->v18 && rate > SUNXI_V18_MAX_HZ)
++		return -EINVAL;
+ 
+ 	/* setting clock rate */
+ 	ret = clk_set_rate(host->clk_mmc, rate);
+@@ -850,6 +976,8 @@
+ 	if (ret)
+ 		return ret;
+ 
++	sunxi_mmc_v18_timing(host, ios);
++
+ 	/*
+ 	 * FIXME:
+ 	 *
+@@ -932,6 +1060,10 @@
+ 	case MMC_POWER_OFF:
+ 		dev_dbg(mmc_dev(mmc), "Powering card off\n");
+ 
++		/* The way back from 1.8 V starts with a controller that knows nothing. */
++		if (host->limited)
++			sunxi_mmc_init_host(host);
++
+ 		if (!IS_ERR(mmc->supply.vmmc))
+ 			mmc_regulator_set_ocr(mmc, mmc->supply.vmmc, 0);
+ 
+@@ -956,10 +1088,40 @@
+ 	sunxi_mmc_set_clk(host, ios);
+ }
+ 
++/* The core has stopped the clock, and waits after this. */
++static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
++{
++	struct sunxi_mmc_host *host = mmc_priv(mmc);
++	int ret;
++
++	if (ios->signal_voltage == MMC_SIGNAL_VOLTAGE_330 && !mmc->v18_pins) {
++		host->v18 = false;
++		ret = sunxi_pinctrl_pf_1v8(false);
++		/* No pin driver yet, so nothing has switched them either. */
++		return ret == -ENODEV ? 0 : ret;
++	}
++	if (ios->signal_voltage == MMC_SIGNAL_VOLTAGE_120)
++		return -EINVAL;
++
++	if (!host->saved) {
++		host->save_ntsr = mmc_readl(host, REG_SD_NTSR);
++		host->save_drv = mmc_readl(host, REG_DRV_DL);
++		host->save_thld = mmc_readl(host, REG_THLD);
++		host->saved = true;
++	}
++	ret = sunxi_pinctrl_pf_1v8(true);
++	host->v18 = !ret;
++	host->limited = true;
++	return ret;
++}
++
+ static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
+ {
+ 	int ret;
+ 
++	if (mmc->v18_caps)
++		return sunxi_mmc_v18_switch(mmc, ios);
++
+ 	/* vqmmc regulator is available */
+ 	if (!IS_ERR(mmc->supply.vqmmc)) {
+ 		ret = mmc_regulator_set_vqmmc(mmc, ios);
+@@ -1070,6 +1232,15 @@
+ 		imask |= SDXC_COMMAND_DONE;
+ 	}
+ 
++	/* Whether this chip then says "command done" or "voltage changed", take either. */
++	host->switching = cmd->opcode == SD_SWITCH_VOLTAGE &&
++			  mmc_cmd_type(cmd) == MMC_CMD_AC && mmc->v18_caps;
++	if (host->switching) {
++		cmd_val |= SDXC_VOLTAGE_SWITCH;
++		imask |= SDXC_VOLTAGE_CHANGE_DONE;
++		host->limited = true;
++	}
++
+ 	dev_dbg(mmc_dev(mmc), "cmd %d(%08x) arg %x ie 0x%08x len %d\n",
+ 		cmd_val & 0x3f, cmd_val, cmd->arg, imask,
+ 		mrq->data ? mrq->data->blksz * mrq->data->blocks : 0);
+@@ -1092,11 +1263,23 @@
+ 	if (data) {
+ 		mmc_writel(host, REG_BLKSZ, data->blksz);
+ 		mmc_writel(host, REG_BCNTR, data->blksz * data->blocks);
++		if (sunxi_mmc_fast(host, &mmc->ios))
++			mmc_writel(host, REG_THLD, data->flags & MMC_DATA_READ ?
++				   data->blksz << SDXC_THLD_SIZE_SHIFT | SDXC_THLD_READ : 0);
+ 		sunxi_mmc_start_dma(host, data);
+ 	}
+ 
+ 	host->mrq = mrq;
+ 	host->wait_dma = wait_dma;
++	if (host->limited) {
++		unsigned int ms = host->switching ? SUNXI_LIMIT_CMD11 :
++				  !host->v18 ? SUNXI_LIMIT_V33 :
++				  cmd->opcode == MMC_SEND_TUNING_BLOCK ?
++				  SUNXI_LIMIT_TUNING : SUNXI_LIMIT_V18;
++
++		host->limit_at = jiffies + msecs_to_jiffies(ms);
++		mod_timer(&host->limit, host->limit_at);
++	}
+ 	mmc_writel(host, REG_IMASK, host->sdio_imask | imask);
+ 	mmc_writel(host, REG_CARG, cmd->arg);
+ 	mmc_writel(host, REG_CMDR, cmd_val);
+@@ -1108,6 +1291,10 @@
+ {
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+ 
++	/* During the switch the card holds all four data lines low; bit 8 is the fourth. */
++	if (host->switching && !(mmc_readl(host, REG_STAS) & SDXC_CARD_PRESENT))
++		return 1;
++
+ 	return !!(mmc_readl(host, REG_STAS) & SDXC_CARD_DATA_BUSY);
+ }
+ 
+@@ -1385,6 +1572,7 @@
+ 	host->dev = &pdev->dev;
+ 	host->mmc = mmc;
+ 	spin_lock_init(&host->lock);
++	timer_setup(&host->limit, sunxi_mmc_limit, 0);
+ 
+ 	ret = sunxi_mmc_resource_request(host, pdev);
+ 	if (ret)
+@@ -1474,6 +1662,15 @@
+ 		mmc->ios.power_delay_ms = 1;
+ 
+ 	/*
++	 * TF1 can run at 1.8 V. The core keeps to 3.3 V until somebody asks,
++	 * because none of these is in caps (docs/CARD_1V8.md).
++	 */
++	if (res && res->start == 0x04020000 && host->use_new_timings) {
++		mmc->v18_caps = MMC_CAP_UHS_SDR50;
++		mmc->f_max = min_t(unsigned int, mmc->f_max, SUNXI_V18_MAX_HZ);
++	}
++
++	/*
+ 	 * If we don't support delay chains in the SoC, we can't use any
+ 	 * of the higher speed modes. Mask them out in case the device
+ 	 * tree specifies the properties for them, which gets added to
+@@ -1518,6 +1715,7 @@
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+ 
+ 	mmc_remove_host(mmc);
++	timer_shutdown_sync(&host->limit);
+ 	pm_runtime_disable(&pdev->dev);
+ 	if (!pm_runtime_status_suspended(&pdev->dev)) {
+ 		disable_irq(host->irq);
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -16,6 +16,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
+ #include <linux/irqchip/chained_irq.h>
++#include <linux/iopoll.h>
+ #include <linux/irqdomain.h>
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+@@ -30,6 +31,7 @@
+ #include <linux/pinctrl/pinconf.h>
+ #include <linux/pinctrl/pinctrl.h>
+ #include <linux/pinctrl/pinmux.h>
++#include <linux/pinctrl/sunxi-pf.h>
+ 
+ #include <dt-bindings/pinctrl/sun4i-a10.h>
+ 
+@@ -723,6 +725,70 @@
+ 	.pin_config_group_set	= sunxi_pconf_group_set,
+ };
+ 
++/*
++ * birdOS: the memory card's pins, port F, at 3.3 or 1.8 V (docs/CARD_1V8.md).
++ *
++ * Two registers belong together. PIO_PF_POW picks the supply and the bank's bit
++ * in PIO_POW_MOD_SEL what the pins stand. The pins must never stand less than
++ * they get, so the supply goes down first and comes up last. Both are written
++ * under pctl->lock, and sunxi_pinctrl_set_io_bias_cfg(), which takes the bank's
++ * voltage from a regulator that knows nothing of this, keeps the choice.
++ */
++static struct sunxi_pinctrl *sunxi_pf_pctl;
++static bool sunxi_pf_1v8;
++
++static void sunxi_pf_write(struct sunxi_pinctrl *pctl, u32 offset, u32 mask, bool set)
++{
++	void __iomem *reg = pctl->membase + pctl->pow_mod_sel_offset + offset;
++	unsigned long flags;
++	u32 val;
++
++	raw_spin_lock_irqsave(&pctl->lock, flags);
++	val = readl(reg);
++	writel(set ? val | mask : val & ~mask, reg);
++	raw_spin_unlock_irqrestore(&pctl->lock, flags);
++}
++
++int sunxi_pinctrl_pf_1v8(bool on)
++{
++	/* Pairs with sunxi_pinctrl_init_with_flags(). */
++	struct sunxi_pinctrl *pctl = smp_load_acquire(&sunxi_pf_pctl);
++	u32 sel, val;
++
++	if (!pctl)
++		return -ENODEV;
++
++	if (!on) {
++		WRITE_ONCE(sunxi_pf_1v8, false);
++		sunxi_pf_write(pctl, 0, BIT(PIO_BANK_F), false);
++		sunxi_pf_write(pctl, PIO_PF_POW_OFS, BIT(0), true);
++		return 0;
++	}
++
++	sunxi_pf_write(pctl, PIO_PF_POW_OFS, BIT(0), false);
++	/* The supply has to discharge first. How long that takes is a question for a handheld. */
++	usleep_range(2000, 2500);
++	if (readl(pctl->membase + pctl->pow_mod_sel_offset + PIO_PF_POW_OFS) & BIT(0))
++		goto back;
++	WRITE_ONCE(sunxi_pf_1v8, true);
++	sunxi_pf_write(pctl, 0, BIT(PIO_BANK_F), true);
++
++	/* The chip says itself what it measures: 1 for 1.8 V. */
++	if (readl_poll_timeout(pctl->membase + pctl->pow_mod_sel_offset + PIO_POW_VAL_OFS,
++			       val, val & BIT(PIO_BANK_F), 50, 1000))
++		goto back;
++	sel = readl(pctl->membase + pctl->pow_mod_sel_offset);
++	val = readl(pctl->membase + pctl->pow_mod_sel_offset + PIO_PF_POW_OFS);
++	if (!(sel & BIT(PIO_BANK_F)) || val & BIT(0))
++		goto back;
++	return 0;
++
++back:
++	sunxi_pinctrl_pf_1v8(false);
++	return -EIO;
++}
++EXPORT_SYMBOL_GPL(sunxi_pinctrl_pf_1v8);
++
+ static int sunxi_pinctrl_set_io_bias_cfg(struct sunxi_pinctrl *pctl,
+ 					 unsigned pin,
+ 					 struct regulator *supply)
+@@ -783,6 +849,9 @@
+ 		val = uV <= 1800000 ? 1 : 0;
+ 
+ 		raw_spin_lock_irqsave(&pctl->lock, flags);
++		/* The memory card's switch is not the regulator's to undo. */
++		if (pctl == sunxi_pf_pctl && bank == PIO_BANK_F && READ_ONCE(sunxi_pf_1v8))
++			val = 1;
+ 		reg = readl(pctl->membase + pctl->pow_mod_sel_offset);
+ 		reg &= ~(1 << bank);
+ 		writel(reg | val << bank,
+@@ -1784,6 +1853,9 @@
+ 
+ 	/* Pairs with sunxi_pinctrl_gpio_request(). */
+ 	smp_store_release(&pctl->ready, true);
++	/* Pairs with sunxi_pinctrl_pf_1v8(). */
++	if (of_device_is_compatible(node, "allwinner,sun50i-h616-pinctrl"))
++		smp_store_release(&sunxi_pf_pctl, pctl);
+ 
+ 	dev_info(&pdev->dev, "initialized sunXi PIO driver\n");
+ 
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
+@@ -97,6 +97,10 @@
+ #define PIO_POW_MOD_SEL_REG		0x340
+ #define PIO_11B_POW_MOD_SEL_REG		0x380
+ #define PIO_POW_MOD_CTL_OFS		0x004
++#define PIO_POW_VAL_OFS			0x008
++/* Port F's own supply: bit 0 is 1 for 3.3 V and 0 for 1.8 V. */
++#define PIO_PF_POW_OFS			0x010
++#define PIO_BANK_F			5
+ 
+ #define PIO_BANK_K_OFFSET		0x500
+ 
+--- a/include/linux/mmc/host.h
++++ b/include/linux/mmc/host.h
+@@ -578,6 +578,13 @@
+ 
+ 	u32			err_stats[MMC_ERR_MAX];
+ 	u32			max_sd_hs_hz;
++
++	/* birdOS: 1.8 V only when asked, in use, and back at the first error (docs/CARD_1V8.md) */
++	u32			v18_caps;	/* the UHS modes this host can run */
++	bool			v18_on;		/* the card was switched and is in use */
++	bool			v18_down;	/* it failed: 3.3 V until the next start or card */
++	bool			v18_pins;	/* the last resort: 1.8 V pins, ordinary speed */
++	const char		*v18_why;	/* what the last switch or return was for */
+ 	unsigned long		private[] ____cacheline_aligned;
+ };
+ 
+--- a/include/linux/pinctrl/sunxi-pf.h
++++ b/include/linux/pinctrl/sunxi-pf.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _LINUX_PINCTRL_SUNXI_PF_H_
++#define _LINUX_PINCTRL_SUNXI_PF_H_
++
++#include <linux/types.h>
++
++/* birdOS: the H616's memory card pins at 1.8 V, or back at 3.3 V. May sleep when on. */
++int sunxi_pinctrl_pf_1v8(bool on);
++
++#endif
