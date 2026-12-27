@@ -1,7 +1,7 @@
 # GLES control measurements
 
 [Setup, loads and correctness checks](README.md). The tables use the
-same seven 16-picture captures, with no optimization enabled. The two
+same nine 16-picture captures, with no optimization enabled. The two
 sets of timings come from different processes.
 
 ## Memory instructions and elapsed time
@@ -9,7 +9,7 @@ sets of timings come from different processes.
 Memory counts include pairs as one instruction and include prefetch.
 Wall times are **mean / slowest** in ms with no profiler or capture
 readbacks. They include waits for a software GL driver under emulation.
-The largest elapsed sample was 16,683.97 ms on integer picture 2.
+The largest elapsed sample was 20,508.14 ms on VAG picture 3.
 These waits make elapsed time a poor guide to CPU work on a handheld.
 
 | Load | Memory instructions on 1 | Mean on 2–16 | Wall ms on 1 | Wall ms on 2–16 | Largest absolute repeat difference in instructions on 2–16 |
@@ -21,9 +21,11 @@ These waits make elapsed time a poor guide to CPU work on a handheld.
 | textures | 5,186,897 | 5,051,597 | 226.95 / 273.62 | 1323.02 / 3717.74 (#2) | 8,073 |
 | sas | 1,402,379 | 722,575 | 124.38 / 153.75 | 1159.55 / 11744.32 (#2) | 417 |
 | calls | 4,370,794 | 218,459 | 477.45 / 569.74 | 1354.43 / 13143.86 (#3) | 411 |
+| geometry | 1,433,299 | 382,572 | 167.41 / 255.64 | 313.79 / 981.61 (#2) | 318 |
+| vag | 1,523,914 | 860,901 | 203.53 / 304.85 | 1615.93 / 20508.14 (#3) | 224 |
 
 The last column compares individual pictures between two profiles of the
-same executable. The largest picture 1 difference was 13 instructions.
+same executable. The largest picture 1 difference was 107 instructions.
 Translated block, fixed code, dot, compile, vertex, mixer and SAS counts
 repeated exactly on all pictures. There was variation in draw, state,
 texture, HLE and unscoped counts. A small change there needs a matched
@@ -50,6 +52,8 @@ separate inside each group.
 | textures | 147,221 / 20.594 | 34,001 / 12.586 | 1,596,813 / 36.325 | 24,380 / 2.581 | 2,060,896 / 126.383 | 9,937,427 / 170.125 | 13,843 / 1.360 | 311,732 / 12.953 | 100,277 / 8.172 |
 | sas | 6,167 / 13.469 | 3,641 / 6.382 | 1,270,555 / 11.509 | 540 / 0.248 | 1,403,271 / 75.814 | 1 / 0.001 | 1,614,451 / 7.544 | 20,781 / 5.172 | 30,491 / 5.500 |
 | calls | 230,815 / 264.573 | 72,559 / 73.063 | 12,397,640 / 239.996 | 540 / 0.243 | 1,402,999 / 123.305 | 1 / 0.001 | 13,891 / 0.430 | 197,156 / 5.084 | 68,426 / 8.455 |
+| geometry | 60,563 / 16.039 | 6,519 / 5.250 | 2,433,915 / 30.475 | 92,044 / 1.672 | 2,259,719 / 85.450 | 1 / 0.000 | 13,677 / 0.519 | 38,461 / 23.455 | 32,368 / 1.308 |
+| vag | 6,178 / 10.969 | 3,667 / 2.949 | 1,269,539 / 22.715 | 540 / 0.528 | 1,403,092 / 94.296 | 1 / 0.001 | 2,143,915 / 83.678 | 20,956 / 3.539 | 30,890 / 4.342 |
 
 ### Pictures 2–16
 
@@ -62,6 +66,8 @@ separate inside each group.
 | textures | 147,216 / 5.357 | 32,216 / 2.598 | 4,297 / 0.118 | 24,380 / 0.501 | 820,103 / 13.168 | 11,087,841 / 70.714 | 13,843 / 0.038 | 312,070 / 5.502 | 107,145 / 2.844 |
 | sas | 6,155 / 1.891 | 2,059 / 0.416 | 4,405 / 0.064 | 540 / 0.007 | 113,422 / 2.140 | 1 / 0.001 | 1,673,276 / 6.196 | 20,909 / 1.212 | 27,958 / 2.661 |
 | calls | 231,056 / 9.026 | 55,256 / 3.800 | 5,094 / 0.358 | 540 / 0.009 | 113,595 / 2.658 | 1 / 0.008 | 13,891 / 0.060 | 196,812 / 2.775 | 48,919 / 4.383 |
+| geometry | 60,515 / 0.986 | 3,903 / 0.354 | 4,419 / 0.085 | 91,191 / 2.394 | 986,893 / 16.046 | 1 / 0.001 | 13,891 / 0.081 | 38,590 / 0.984 | 31,138 / 1.405 |
+| vag | 6,148 / 0.822 | 2,046 / 0.290 | 4,422 / 0.043 | 540 / 0.012 | 113,558 / 1.814 | 1 / 0.001 | 2,265,395 / 5.401 | 20,897 / 0.891 | 27,793 / 1.128 |
 
 ### Other threads
 

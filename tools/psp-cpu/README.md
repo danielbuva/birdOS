@@ -52,10 +52,10 @@ memory counts, wall times and repeated profiles](COUNTS.md).
 
 ### Exactness
 
-Two independent runs matched on all 112 pictures per renderer. That is
-2,240 comparisons across ten captured buffers, seven loads, 16 swaps and
-two renderers in the original seven-load set. Each had 16 different pictures and 16 different
-audio buffers. All 20 one-bit injections (ten per renderer) were
+Two independent control runs matched on all 144 pictures per renderer.
+That is 2,880 comparisons across ten captured buffers, nine loads,
+16 swaps and two renderers. Each had 16 different pictures and 16
+different audio buffers. All 20 one-bit injections (ten per renderer) were
 detected only on picture 3 and only in the intended buffer. Omitting
 the readback setting also stopped the capture as expected.
 
@@ -65,19 +65,20 @@ pixels and VRAM differed.
 
 ## Reference results
 
-The provider-patched control and the same build with `--probe --egl` both
-passed the **six original native tests**. VertexJit covered 240,300 formats, including
+The provider-patched control and the detailed `--probe --egl --work`
+control passed **all 12 native tests**. The original `--probe --egl`
+control passed the first six. VertexJit covered 240,300 formats, including
 48,017 JIT formats, with no mismatching kinds. Strict CPUEquivalence
 reported zero differences in 2,000 cases each for IR and JIT. The ARM64
 dot test included the two-, three- and four-term helpers.
-Six more native tests passed on the provider control. BoundingBoxFast
+BoundingBoxFast
 checked 30,000 randomized draws, of which 5,990 were culled and 24,010
 passed. DepthRaster checked 53,921,713 covered pixels.
 
-Both builds passed **60/74 pspautotests** using the software renderer.
+All three builds passed **60/74 pspautotests** using the software renderer.
 Their verbose output matched byte for byte, including the failures
 (normalized SHA-256 `ac19592efd970ee928f54c9cc126fa2224eddb5c1a53cccf52e2137699bc949c`).
-The following 14 reference mismatches remain failures in both runs.
+The following 14 reference mismatches remain failures in each run.
 
 | Group | Cases |
 |---|---|
