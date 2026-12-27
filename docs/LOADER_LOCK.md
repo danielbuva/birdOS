@@ -143,7 +143,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. On for build 25 |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 15 ms (M, build 24's kernel from memory, 5 starts with it and 4 without, 2026-12-27). Smaller kernels before it: 29, 33 with two halves | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. On for build 25 |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`.** Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |

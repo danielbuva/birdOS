@@ -249,8 +249,8 @@ small_parts=1
 # With nameless=1 a crash log says which module an address lies in. A kernel with names compiles none of it.
 recipe_patch "$recipe/module-place.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
-# and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
-# on A from memory. On since build 25, whose selector says bird.unfinished=1
+# and the selector say so (kernel/bird-boot/README.md): the menu about 15 ms sooner
+# (A, 24's kernel from memory, 5 starts with it and 4 without). On since build 25, whose selector says bird.unfinished=1
 # bird.archive=late. Those words may only come with a kernel that has this. A loader
 # that waits itself leaves no mark, and then nothing here waits.
 late_archive=1
