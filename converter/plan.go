@@ -706,7 +706,7 @@ func (p *planner) progress() {
 	}
 	for _, to := range sortedKeys(wanted) {
 		alike := func(all []one) bool {
-			return !slices.ContainsFunc(all, func(o one) bool {
+			return len(all) < 2 || !slices.ContainsFunc(all[1:], func(o one) bool {
 				return !same(all[0].f.open(p.card), o.f.open(p.card), all[0].f.Size == o.f.Size)
 			})
 		}
