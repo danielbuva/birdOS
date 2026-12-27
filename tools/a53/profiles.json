@@ -290,6 +290,12 @@
     "scope": "Software raster through fixed-sides. QEMU 10.1 estimates on generated scenes only.",
     "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
   },
+  "dsperate-drawing-span-runs": {
+    "sha256": "5d10ea2186de6e361b3fff205607d99bbbd23a4c5322c5c6445294cb9d4779bf",
+    "recipe": "THROUGH=span-runs tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through span-runs. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
   "ppsspp-native": {
     "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
     "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",

@@ -129,7 +129,7 @@ Mutable memory is additional to that figure.
 
 Both tables use GCC 14.4, AArch64, LTO and the same drawing driver.
 Each profiled build has 101 counter files of its own. All 94 lines of
-training output match across the three builds (SHA-256 prefix
+training output match across these builds (SHA-256 prefix
 `271c59f134ef76cc`). The [binary records](../../a53/profiles.json)
 identify the linked controls. The early GCC 14.2 runs are recorded
 separately below.
@@ -139,12 +139,14 @@ separately below.
 | state-arrays | 16,789,688 | 7,459,645 | 17,280,249 | 7,563,222 | — | — |
 | edge-cache | 16,489,081 | 7,355,215 | 16,964,183 | 7,454,455 | +4,536 | 0 |
 | fixed-sides | 14,270,543 | 6,882,608 | 14,574,532 | 6,958,595 | +11,072 | 0 |
+| span-runs | 12,454,131 | 6,300,586 | 12,754,490 | 6,377,089 | +628 | 0 |
 
 | GCC 14.4 profiled through | Short | Long | Fwd short | Fwd long | Δ text | Mutable memory |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | state-arrays | 15,834,599 | 7,297,856 | 16,297,097 | 7,397,627 | — | — |
 | edge-cache | 15,409,968 | 7,164,285 | 15,859,341 | 7,261,574 | −7,752 | 0 |
 | fixed-sides | 13,796,284 | 6,885,735 | 14,095,738 | 6,960,887 | +3,232 | 0 |
+| span-runs | 12,173,097 | 6,392,440 | 12,467,754 | 6,471,913 | +5,336 | 0 |
 
 * `DS_NO_EDGE_CACHE` restores the two-sided refresh every time either
   edge crosses a vertex. Otherwise only the changed edge reloads its
@@ -178,6 +180,26 @@ separately below.
   a gain. With GCC 14.2 and independent profiles, fixed-sides on top of
   edge-cache took 13,724,773 / 6,869,800 against 15,466,566 /
   7,174,239 with edge-cache alone.
+
+* [span-runs](../span-runs.patch) (`DS_NO_SPAN_RUNS`) stages a run of
+  distinct rows of the same polygon. For widths up to 16, two eight-dot
+  tests find the surviving interval on either layer. Each width has
+  precomputed reciprocal products in both directions (2,176 read-only
+  bytes included in text). Wider rows reuse the depth kernels. The
+  first exceptional row and the rest of that visit use the old path.
+  Fully hidden rows consume no interpolation or batch space. Color
+  and texture interpolation stop after the last hit. A short row can
+  still interpolate a gap before the first hit.
+
+  The profiled fit changed from 994 + 71.2 per dot to 825 + 69.0.
+  The profiled short and long means fell 11.77% and 7.16%. Flat
+  pictures with constant W cannot use this path. Their average rose
+  from 20,307,990 to 20,383,797 profiled (+0.37%) and 20,848,852 to
+  21,402,465 plain (+2.66%). The old batch storage is initialized
+  once per renderer so vector reads of discarded lanes have a defined
+  value. No renderer or per-thread allocation grew. Plain data shrank
+  16 bytes and BSS grew 16. See [factor rounding](#integer-perspective-factors)
+  and the [fault results](#checking-the-wider-path).
 
 ### Can the fixed sides cross?
 
