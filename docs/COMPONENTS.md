@@ -521,7 +521,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | udev | ≈11.9 MB | bird-dev starts udevd after the menu and around device events | keep | USB and Bluetooth pads, cards and sound devices still need its rules. A small birdOS handler can replace it after the accessory list is known |
 | Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Settings > Network > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
 | systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
-| libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
+| libsystemd | ≈1.0 MB | bluetoothd, NetworkManager, systemd's own small programs | keep | No program of a game's start or of its sound links it any more, since the build after 25 (`buildroot.patch`, [bird-no-systemd.h](../tools/system/bird-no-systemd.h)). Until then bird-scope, libdbus, Pulse's client library and libseat did |
 | systemd unit files and settings | ? | Nobody. bird-init runs a fixed table | remove | A few hundred small files |
 | D-Bus | ≈0.8 MB | PID 1, only for Bluetooth or the network; bird-init calls dbus-send | keep | Both daemons need it. Build without X11 |
 | Other D-Bus tools | ≈0.3 MB | Nobody | remove | Session and debugging tools |

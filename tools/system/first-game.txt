@@ -62,7 +62,6 @@
 /usr/bin/bird-gain
 /usr/lib/libpulse.so.0
 /usr/lib/pulseaudio/libpulsecommon-17.0.so
-/usr/lib/libdbus-1.so.3
 /usr/lib/libsndfile.so.1
 /usr/bin/flock
 small /usr/bin/bird-scope

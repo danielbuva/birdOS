@@ -655,10 +655,10 @@ on 1.2.8, plain and patched 1.6.12, and 79, 84 and 79 ms for a Pulse client.
 **Libraries nobody used.** The Pulse server linked GLib's settings (GIO, GObject,
 GLib and what they need) for a module that is not in `bird.conf`, and D-Bus for a
 name on a session bus that does not exist. The realtime module linked D-Bus for
-RTKit, which SYSTEM does not have. D-Bus and Pulse's own client library linked
-libsystemd. A first game that opens early waited while the card read them: about
+RTKit, which SYSTEM does not have. Pulse's own client library linked D-Bus for the
+same two purposes, and it, D-Bus and seatd's library linked libsystemd. A first game that opens early waited while the card read them: about
 1.5 MB packed, 60 ms of the card's time at A's 24 MB/s (an estimate, for the build
-after 25). GSettings and libsystemd are configured out in `buildroot.patch`,
+after 25). GSettings, libsystemd and the Pulse client's D-Bus are configured out in `buildroot.patch`,
 [pipewire-no-bus.patch](../tools/system/pipewire-no-bus.patch) takes D-Bus out of the
 two modules, and `client.conf` no longer loads it in every client. Bluetooth sound
 keeps its D-Bus. Host check on x86: the modules link neither library, the sound

@@ -314,13 +314,13 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 # Scope ownership is common to every provider. Keep the client next to
 # the exact systemd ABI, outside the early launcher and selectable packs.
 mkdir -p /tmp/scope
-scope_flags=()
+scope_flags=(-DBIRD_NO_SYSTEMD)
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
+    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse

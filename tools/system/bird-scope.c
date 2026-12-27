@@ -24,8 +24,12 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef BIRD_NO_SYSTEMD    /* the build that ships (console.sh) */
+#include "bird-no-systemd.h"
+#else
 #include <systemd/sd-bus.h>
 #include <systemd/sd-id128.h>
+#endif
 
 #define SERVICE "org.freedesktop.systemd1"
 #define MANAGER SERVICE ".Manager"
