@@ -1,13 +1,14 @@
 --- a/ext/xxhash.c
 +++ b/ext/xxhash.c
-@@ -39,4 +39,8 @@
- #define XXH_STATIC_LINKING_ONLY /* access advanced declarations */
+@@ -40,3 +40,9 @@
  #define XXH_IMPLEMENTATION      /* access definitions */
+ 
++/* With GCC 14, using eight lanes alone leaves a loop that reloads
++ * the accumulators from the stack for every pair of vectors. */
 +#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && !defined(XXH3_NEON_LANES)
 +#define XXH3_NEON_LANES 8
 +#define BIRD_UNROLL_NEON
 +#endif
- 
  #include "xxhash.h"
 --- a/ext/xxhash.h
 +++ b/ext/xxhash.h
@@ -15,7 +16,7 @@
          i = 0;
          /* 4 NEON lanes at a time. */
 +#ifdef BIRD_UNROLL_NEON
-+#pragma GCC unroll 2
++#  pragma GCC unroll 2
 +#endif
          for (; i+1 < XXH3_NEON_LANES / 2; i+=2) {
              /* data_vec = xinput[i]; */
@@ -23,7 +24,7 @@
              XXH3_scalarScrambleRound(acc, secret, i);
          }
 +#ifdef BIRD_UNROLL_NEON
-+#pragma GCC unroll 4
++#  pragma GCC unroll 4
 +#endif
          for (i=0; i < XXH3_NEON_LANES / 2; i++) {
              /* xacc[i] ^= (xacc[i] >> 47); */

@@ -8,13 +8,18 @@ fi
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 out=$4
 qemu=${QEMU:-qemu-aarch64}
+object=ext/CMakeFiles/xxhash.dir/xxhash.c.o
+if cmp -s "$2/$object" "$3/$object"; then
+    echo "The two xxhash objects are identical" >&2
+    exit 1
+fi
 mkdir "$out"
 for mode in off on; do
     build=$2
     if [[ $mode == on ]]; then build=$3; fi
     "${CXX:-aarch64-linux-gnu-g++}" -mcpu=cortex-a53 -O2 -DNDEBUG -std=gnu++17 \
         -fno-strict-aliasing -ffunction-sections -Wl,--gc-sections -I"$1" \
-        "$here/lanes.cpp" "$build/ext/CMakeFiles/xxhash.dir/xxhash.c.o" -o "$out/$mode"
+        "$here/lanes.cpp" "$build/$object" -o "$out/$mode"
     "$qemu" -cpu cortex-a53 "$out/$mode" >"$out/$mode.values"
     test "$(wc -c <"$out/$mode.values")" = $((16 * (4098 + 16) * 48))
     "$qemu" -cpu cortex-a53 -plugin "$PWD/count.so,out=$out/$mode.csv" \
