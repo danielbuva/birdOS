@@ -76,6 +76,12 @@ matches can show “Same games.” If the result is unchanged, the indexer
 checks the status file in `/run` and writes it only if it is missing or
 different.
 
+A file can change on either card without changing the folder time. For
+names that overlap, the indexer keeps the original spelling on both cards
+and checks the file sizes and times again. This includes the first track
+named in a cue sheet or playlist. It reads samples again when a pair
+changes, an earlier read failed or an older cache lacks those details.
+
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.
 

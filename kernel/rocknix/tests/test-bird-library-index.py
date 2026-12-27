@@ -305,6 +305,156 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_card_overlap_tracks_changed_files_without_folder_changes(self) -> None:
+        other = self.card.parent / "other"
+        first = self.card / "ROMS"
+        pairs = []
+        for system in ("GBA", "GB"):
+            left = first / system / "Set/Twin.zip"
+            right = other / system / "Set/twin.zip"
+            for game in (left, right):
+                touch(game)
+                game.write_bytes(b"left")
+                os.utime(game, (OLD, OLD))
+            pairs.append((left, right))
+        for i in range(120):
+            touch(first / f"GBA/Set/Only {i}.gba")
+        age_tree(first)
+        age_tree(other)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        original = self.catalog.read_bytes()
+
+        # Rechecking the same card reads no game and checks only the pairs.
+        checked = []
+        stat = os.stat
+
+        def counted(path, *args, **kwargs):
+            if str(path).endswith((".zip", ".gba")):
+                checked.append(pathlib.Path(path))
+            return stat(path, *args, **kwargs)
+
+        with patch.object(os, "stat", counted), \
+             patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")), \
+             patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+            run_index(second, str(self.card))
+
+        left, right = pairs[0]
+        right.write_bytes(b"next")
+        os.utime(right, (OLD + 20,) * 2)
+        self.assertEqual(right.parent.stat().st_mtime_ns, left.parent.stat().st_mtime_ns)
+        with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+            run_index(second, str(self.card))
+        self.assertEqual(self.said(), "files 1")
+        self.assertCountEqual(checked, [file for pair in pairs for file in pair])
+        self.assertCountEqual([call.args[0] for call in read.call_args_list], [left, right])
+        self.assertIn(b"GBA/.sd2/", self.catalog.read_bytes())
+        self.assertNotIn(b"GB/.sd2/", self.catalog.read_bytes())
+
+        left.write_bytes(b"next")
+        os.utime(left, (OLD + 40,) * 2)
+        run_index(second, str(self.card))
+        self.assertEqual(self.catalog.read_bytes(), original)
+        self.assertEqual(self.said(), "same")
+
+    def test_card_overlap_replaces_old_or_invalid_comparisons(self) -> None:
+        other = self.card.parent / "other"
+        game = other / "GBA/Item.gba"
+        touch(game)
+        touch(self.card / "ROMS/GBA/Item.gba")
+        age_tree(self.card)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        cache = self.card / "Bird/library/index-state.json"
+        original = json.loads(cache.read_text())
+        pairs = original["second"]["compared"]
+        key, = pairs
+        self.assertNotIn(str(self.card.parent), json.dumps(pairs))
+        outside = self.card / "outside"
+        stat = os.stat
+
+        def guarded(path, *args, **kwargs):
+            if str(path).endswith("outside"):
+                self.fail("used an untrusted path from the cache")
+            return stat(path, *args, **kwargs)
+
+        for bad in ({"ROMS/GBA/item.gba": [0, 0, 0, 0, True]},
+                    {key: [[[str(outside), 0, 0]], pairs[key][1], True]},
+                    {key: [[["../outside", 0, 0]], pairs[key][1], True]}):
+            edited = json.loads(cache.read_text())
+            edited["second"]["compared"] = bad
+            cache.write_text(json.dumps(edited))
+            with patch.object(os, "stat", guarded):
+                run_index(second, str(self.card))
+            self.assertEqual(json.loads(cache.read_text()), original)
+        game.rename(game.with_name("Only.gba"))
+        run_index(second, str(self.card))
+        self.assertEqual(json.loads(cache.read_text())["second"]["compared"], {})
+        with patch.object(CATALOG, "write_atomic", side_effect=AssertionError("repeated write")):
+            run_index(second, str(self.card))
+
+    def test_card_overlap_tracks_a_changed_disc_behind_a_list(self) -> None:
+        other = self.card.parent / "other"
+        for root in (self.card / "ROMS/PS", other / "PS"):
+            root.mkdir(parents=True)
+            (root / "Set.m3u").write_bytes(b"Disc.cue\n")
+            (root / "Disc.cue").write_bytes(b'FILE "Part.bin" BINARY\n')
+            (root / "Part.bin").write_bytes(b"old")
+        age_tree(self.card)
+        age_tree(other)
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        self.assertEqual(self.said(), "same")
+        with patch.object(INDEX, "fingerprint", side_effect=AssertionError("repeated sample")), \
+             patch.object(INDEX, "named_file", side_effect=AssertionError("reread list")):
+            run_index(second, str(self.card))
+        track = other / "PS/Part.bin"
+        track.write_bytes(b"new")
+        os.utime(track, (OLD + 60,) * 2)
+        run_index(second, str(self.card))
+        catalog = self.catalog.read_bytes()
+        self.assertIn(b"SET (CARD 2)", catalog)
+        self.assertIn(b"DISC (CARD 2)", catalog)
+
+    def test_card_overlap_checks_original_folders_and_retries_read_errors(self) -> None:
+        other = self.card.parent / "other"
+        pairs = ((self.card / "ROMS/megadrive/Item.md", other / "MD/Item.md"),
+                 (self.card / "MEDIA/Music/Sound.mp3", other / "music/Sound.mp3"))
+        for left, right in pairs:
+            for path in (left, right):
+                touch(path)
+                path.write_bytes(b"same")
+        age_tree(self.card)
+        age_tree(other)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        self.assertIn(b"MD/.as/megadrive/Item.md", self.catalog.read_bytes())
+        self.assertIn(b"LISTEN/.as/Music/Sound.mp3", self.catalog.read_bytes())
+
+        for i, (left, right) in enumerate(pairs):
+            left.write_bytes(b"edit")
+            os.utime(left, (OLD + 60,) * 2)
+            with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+                run_index(*args)
+            self.assertCountEqual([call.args[0] for call in read.call_args_list], [left, right])
+            self.assertEqual(self.said(), f"files {i + 1}")
+            warm = self.catalog.read_bytes()
+            run_index("--force", *args)
+            self.assertEqual(self.catalog.read_bytes(), warm)
+
+        # A failed sample is not a lasting decision about the two copies.
+        left, right = pairs[0]
+        right.write_bytes(b"more")
+        os.utime(right, (OLD + 120,) * 2)
+        with patch.object(INDEX, "fingerprint", side_effect=OSError(errno.EIO, "read")):
+            run_index(*args)
+        self.assertEqual(self.said(), "some 1")
+        run_index(*args)
+        self.assertEqual(self.said(), "files 2")
+        self.assertEqual(self.catalog.read_bytes(), warm)
+
     def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
         touch(self.card / "ROMS/GBA/nested/Match.gba")
         other = self.card.parent / "other"

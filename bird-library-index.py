@@ -307,13 +307,16 @@ def named_file(path: pathlib.Path, text: bytes) -> pathlib.Path | None:
     return next((file for file in [named, *beside] if file.is_file()), None)
 
 
-def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
+def fingerprint(path: pathlib.Path, depth: int = 0, tracks: list | None = None) -> bytes:
     """A game's size and eight pieces of it, and the same of the first file a
     disc's list names: the lists of two discs can read the same. bird-owner.h
     judges a save's owner by the same facts."""
 
     with open(path, "rb", buffering=0) as file:
-        size = os.fstat(file.fileno()).st_size
+        status = os.fstat(file.fileno())
+        size = status.st_size
+        if depth and tracks is not None:
+            tracks.append((path, status))
         pieces = [struct.pack("<Q", size)]
         for piece in range(8):
             file.seek(max(0, size - 4096) * piece // 7)
@@ -321,7 +324,7 @@ def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
             if len(pieces[-1]) != min(size, 4096):
                 raise OSError(errno.EIO, "short read", str(path))
     if depth < 2 and (other := named_file(path, pieces[1])):
-        pieces.append(fingerprint(other, depth + 1))
+        pieces.append(fingerprint(other, depth + 1, tracks))
     return b"".join(pieces)
 
 
@@ -338,13 +341,16 @@ class SecondCard:
         if facts.get("roots"):
             self.id, self.roots = facts["id"], facts["roots"]
         old = state.get("second") if isinstance(state.get("second"), dict) else {}
-        old = old if old.get("id") == self.id else {}
+        self.same_id = old.get("id") == self.id
+        old = old if self.same_id else {}
         self.old = old.get("dirs", {})
         self.scanner = Scanner({}, gate, started_ns)
         self.scanner.links = False
         self.gate = gate
-        # Which games on both cards are the same one: found out once.
+        # Keep comparisons until one of the files changes.
         self.compared = old.get("compared", {})
+        if not isinstance(self.compared, dict):
+            self.compared, self.same_id = {}, False
         self.twins: dict[str, list] = {}
         self.unlisted: list[str] = old.get("unlisted", [])
         self.listed, self.said = 0, old.get("said")
@@ -371,7 +377,7 @@ class SecondCard:
 
     def state(self) -> dict | None:
         return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted, "said": self.said,
-                            "compared": self.twins or self.compared}
+                            "compared": self.twins}
 
     def sum_up(self) -> None:
         """What the row in Settings > System > Storage says."""
@@ -397,25 +403,85 @@ class SecondCard:
                     pass
             CATALOG.write_atomic(self.row, data)
 
-    def same_game(self, name: str, mine: pathlib.Path, theirs: pathlib.Path) -> bool:
-        a, b = os.stat(mine), os.stat(theirs)
-        facts = [a.st_size, a.st_mtime_ns, b.st_size, b.st_mtime_ns]
-        old = self.compared.get(name)
-        if not (isinstance(old, list) and old[:4] == facts and len(old) == 5):
-            self.gate.wait()
-            old = facts + [a.st_size == b.st_size and fingerprint(mine) == fingerprint(theirs)]
-        self.twins[name] = old
-        return old[4]
+    @staticmethod
+    def marks(top: pathlib.Path, files: list) -> list:
+        """Keep only names within the current library, including any disc tracks."""
+        marks = []
+        for path, status in files:
+            try:
+                name = os.path.normpath(path.relative_to(top).as_posix())
+            except ValueError:
+                return []
+            if name == ".." or name.startswith("../"):
+                return []  # Compare again next time instead of caching an outside name.
+            marks.append([name, status.st_size, status.st_mtime_ns])
+        return marks
 
-    def unchanged(self, state: dict) -> bool:
-        return (state.get("second") or {}).get("id") == self.id and self.names() == self.old
+    @staticmethod
+    def current(pair, first: pathlib.Path, other: pathlib.Path, rest: str,
+                mine: str | None = None) -> bool:
+        # Older caches lack the original spelling and the disc tracks. Compare
+        # those pairs once more, even if the folders still have the same names.
+        if not (isinstance(pair, list) and len(pair) == 3 and isinstance(pair[2], bool)):
+            return False
+        for files, top, expected in ((pair[0], first, mine), (pair[1], other, rest)):
+            if not isinstance(files, list) or not 1 <= len(files) <= 3:
+                return False
+            for i, mark in enumerate(files):
+                if not isinstance(mark, list) or len(mark) != 3:
+                    return False
+                name, size, stamp = mark
+                if not isinstance(name, str) or any(p in ("", ".", "..") for p in name.split("/")):
+                    return False
+                if i == 0 and expected is not None and name != expected:
+                    return False
+                try:
+                    status = os.stat(top / name)
+                except (OSError, ValueError):
+                    return False
+                if status.st_size != size or status.st_mtime_ns != stamp:
+                    return False
+        return True
+
+    def same_game(self, key: str, first: pathlib.Path, other: pathlib.Path,
+                  mine: pathlib.Path, theirs: pathlib.Path) -> bool:
+        old = self.compared.get(key)
+        if old and self.current(old, first, other, theirs.relative_to(other).as_posix(),
+                                mine.relative_to(first).as_posix()):
+            self.twins[key] = old
+            return old[2]
+        self.gate.wait()
+        # An interrupted read must leave the pair due for another check.
+        self.twins[key] = []
+        a, b = os.stat(mine), os.stat(theirs)
+        left, right = [(mine, a)], [(theirs, b)]
+        same = (a.st_size == b.st_size and
+                fingerprint(mine, tracks=left) == fingerprint(theirs, tracks=right))
+        self.twins[key] = [self.marks(first, left), self.marks(other, right), same]
+        return same
+
+    def unchanged(self, paths: "Paths") -> bool:
+        if not self.same_id or self.names() != self.old:
+            return False
+        if self.compared:
+            roots = {(root, directory, label): top for root, directory, label, top, _ in self.found}
+            for i, (key, pair) in enumerate(self.compared.items()):
+                if i % 256 == 0:
+                    self.gate.wait()
+                parts = key.split("/", 3)
+                top = roots.get(tuple(parts[:3]))
+                first = paths.roms if parts[0] == "ROMS" else paths.media
+                if len(parts) != 4 or top is None or not self.current(pair, first, top, parts[3]):
+                    return False
+        return True
 
     @staticmethod
     def key(name: str, by_name: bool = False) -> str:
         name = unicodedata.normalize("NFC", name).casefold()
         return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
 
-    def files(self, root: str, directory: str, first: dict[str, pathlib.Path], by_name: bool = False):
+    def files(self, root: str, directory: str, first_root: pathlib.Path,
+              first: dict[str, pathlib.Path], by_name: bool = False):
         """(file, path inside the birdOS folder). A game that is on both cards
         is there once. by_name: this system's saves go by file name alone."""
 
@@ -434,7 +500,8 @@ class SecondCard:
                         self.unlisted.append(f"{label}/{rest} (this card has it twice)")
                         continue
                     if name in first:
-                        if self.same_game(f"{root}/{directory}/{name}", first[name], path):
+                        pair = f"{root}/{directory}/{label}/{rest}"
+                        if self.same_game(pair, first_root, top, first[name], path):
                             if root == "ROMS":
                                 self.own_games.append((directory, f".sd2/{label}/{rest}", path, rest))
                                 self.addressed.append((directory, path, first[name], inside))
@@ -1269,7 +1336,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                                                              f"game entry {relative!r}"),
                                 relative))
         if compare:
-            for path, inside, twice in second.files("ROMS", directory, taken, by_name):
+            for path, inside, twice in second.files("ROMS", directory, paths.roms, taken, by_name):
                 relative = f"{directory}/{inside}"
                 entries.append((CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
                                 f"/storage/roms/{relative}", relative))
@@ -1325,7 +1392,7 @@ def build_model(paths: Paths, game_files, media_files, second: SecondCard, as_fi
                     CATALOG.checked_catalog_path(f"/storage/media/{relative}", f"media entry {relative!r}"),
                     relative))
         if compare:
-            for path, inside, twice in second.files("MEDIA", directory, taken):
+            for path, inside, twice in second.files("MEDIA", directory, paths.media, taken):
                 parts = inside.split("/")[2:]
                 relative = f"{directory}/{inside}"
                 grouped.setdefault(
@@ -1864,6 +1931,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
     folders_changed = scanner.new != scanner.old
+    same_second = (not folders_changed or not second.found) and second.unchanged(paths)
     # A recheck of a recent timestamp or a file outside the list need
     # not rebuild the catalog. Keep all checks that compare file contents.
     if (previous and state.get("catalog_id") == previous[0].hex()
@@ -1871,7 +1939,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             and state.get("same_names") and state.get("cart_cores")
             and (not folders_changed or (not second.found and not as_sources
                                          and "ROMS/NDS" not in scanner.new and scanner.same_files()))
-            and second.unchanged(state)):
+            and same_second):
         new_id, system_count, games, media = previous
         changed = False
     else:
@@ -1956,7 +2024,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate)
     if renamed:
         print(f"library index followed {renamed} renamed files in lists")
-    if (changed or folders_changed or not second.unchanged(state)
+    if (changed or folders_changed or not same_second
             or state.get("catalog_id") != new_id.hex() or not state.get("same_names")
             or state.get("cart_cores") != seeded):
         CATALOG.write_atomic(
