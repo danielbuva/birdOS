@@ -216,9 +216,10 @@ bottom vertices before use.
 ### Wider lines with GCC 14.4
 
 The next experiment walked contiguous rows of a polygon until the
-first exceptional row, staging only the visible part of each line. It
-kept both depth layers, tested up to 16 dots with precomputed ramps
-and used the original depth kernels above 16. An unequal-W line could
+first exceptional row. The depth test still checked both layers. It
+dropped fully hidden rows and trimmed the right end after the last
+hit. It kept gaps between hits. It used precomputed ramps up to 16
+dots and the original depth kernels above 16. An unequal-W line could
 use this path even at the full screen width. Four-vertex color and
 texture constancy checks used vector loads. This experiment still
 used the original six-row chunks, worker assignment, texture reads and
@@ -304,6 +305,33 @@ picture is `5e0edf50c8466137`.
 The fixed-side fault also changed 81 of 90 `again_scenes 1 1` pictures
 and all four short pictures. The unmodified random picture 3 ends in
 `53af50cafbe70457`.
+
+### Checking the wider path
+
+The [span test](README.md#check-depth-and-interpolation) compared
+181,185 lines with the original single-line path in the six-row build.
+It reached the new code on 118,192 lines. Across the test there were
+31,876 fully hidden lines and 2,958,029 hits, including 468,252 on the
+lower layer. Flipping bit 4 of S on a lower-layer hit was detected at
+batch 257, job 2, x = 91.
+
+A separate change to the first depth pass byte altered 6 of the 30
+random pictures. Picture 3 changed to `a075f9b9d1421d64`. It also
+changed 47 of 90 reuse pictures and all four short pictures. Forcing
+the constant-color path on every polygon changed 28 of 30 random
+pictures and **none** of the 90 reuse pictures. A clean reuse test
+alone would have missed that fault.
+
+For comparison, these are the first 16 hex digits of SHA-256 over
+standard output from the unmodified, full-redraw AArch64 control.
+The [comparison tool](compare.py) runs the control and compares all
+the results directly.
+
+| Command | Output lines | SHA-256 prefix |
+| --- | ---: | --- |
+| `render3d_scenes 1 200` | 1,200 | `4b21f8dfe0f8f394` |
+| `again_scenes 1 14` | 1,260 | `7182fa9c60ca18c9` |
+| `test_gpu` | 1 | `0d8a3eed44a82e1b` |
 
 ## Tried and dropped
 
