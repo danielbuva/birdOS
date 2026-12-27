@@ -52,8 +52,9 @@ def cut(name):
 
 
 class Save:
-    def __init__(self, path, stem, suffix, core=None, system=None, sub=None, beside=None):
+    def __init__(self, path, stem, suffix, core=None, system=None, sub=None, beside=None, called=""):
         self.path, self.stem, self.suffix = path, ios.nfc(stem).casefold(), suffix
+        self.called = called.lower()        # the console's folder on that card, as its settings name it
         self.core, self.system, self.sub, self.beside, self.ours = core, system, sub, beside, False
         status = path.stat()
         self.size, self.facts = status.st_size, [str(path), status.st_size, status.st_mtime_ns]
@@ -91,7 +92,8 @@ def collect(index, tops, roots):
                 core = None if system else place.name       # RetroArch can sort by either
                 for path, stem, suffix in listed([place], seen):
                     sub = path.relative_to(place).parent.as_posix()
-                    saves.append(Save(path, stem, suffix, core=core, system=system, sub=sub.removeprefix(".").casefold()))
+                    saves.append(Save(path, stem, suffix, core=core, system=system, sub=sub.removeprefix(".").casefold(),
+                                      called=place.name))
     for root, directory, _label, place, only in roots:
         if root != "ROMS":
             continue
@@ -103,7 +105,8 @@ def collect(index, tops, roots):
             if only is not None and not 0 < path.stat().st_size <= LIMIT:
                 continue
             # DraStic has a folder of its own, often in the games' folder.
-            saves.append(Save(path, stem, suffix, system=directory, beside=None if suffix == ".dsv" else path.parent))
+            saves.append(Save(path, stem, suffix, system=directory, beside=None if suffix == ".dsv" else path.parent,
+                              called=place.name))
     return saves
 
 
@@ -206,10 +209,8 @@ class Finder:
                 if game.directory not in routes:
                     self.left(save, f"saves of {game.directory} games can't be taken over")
                     continue
-                said = core or by_game.get(((save.system or "").lower(), ios.nfc(game.path.name)))
-                if said is None and save.system:
-                    # The settings name a console as the folder on the card is called.
-                    said = next((c for name, c in systems.items() if self.index.system_for(name) == save.system), None)
+                # By the folder's own name only: genesis and megadrive have settings of their own.
+                said = core or by_game.get((save.called, ios.nfc(game.path.name))) or systems.get(save.called)
                 suffix = ".srm" if save.suffix == ".sav" else save.suffix
                 same = said is not None and ios.canonical(said) == usual[game.directory] and save.suffix != ".sav"
                 if not same and not ios.readable(game.directory, suffix, save.path, game.path):

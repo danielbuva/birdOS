@@ -163,6 +163,19 @@ with tempfile.TemporaryDirectory() as tmp:
         "PCE/Rondo.pce/Rondo.srm", "MD/Sonic.md/Sonic.srm", "MD/Phantasy.zip/Phantasy.srm", "LYNX/Chips.lnx/Chips.srm"}, saves().keys()
     assert "Chip.srm  (not sure which emulator wrote it)" in said()
 
+    # Its settings call a console as its folder is called there, and a game's own setting goes first.
+    for beside in (False, True):
+        fresh()
+        chip = mega_drive(b"RA\xe8\x40")
+        for folder in ("megadrive", "genesis"):
+            for name in ("Chip", "Other"):
+                put(card/f"roms/{folder}/{folder} {name}.md", chip)
+                put(card/(f"roms/{folder}" if beside else f"saves/{folder}")/f"{folder} {name}.srm", full(512))
+        put(card/"system/batocera.conf", b'megadrive.core=genesisplusgx\nmegadrive["megadrive Chip.md"].core=picodrive\n')
+        look()
+        assert {k.split("/", 2)[2] for k in saves()} == {"MD/megadrive Other.md/megadrive Other.srm"}, (beside, saves().keys(), said())
+        assert "megadrive Chip.srm  (written by picodrive" in said() and "genesis Other.srm  (not sure" in said()
+
     fresh()             # ROCKNIX and ArkOS: beside the game
     put(card/"gba/Metroid.gba"), put(card/"gba/Metroid.srm", full(32*KB))
     put(card/"psx/Final.cue"), put(card/"psx/Final.chd"), put(card/"psx/Final.srm", b"MC" + full(128*KB - 2))
