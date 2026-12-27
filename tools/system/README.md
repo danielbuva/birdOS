@@ -273,7 +273,8 @@ container is left at work. It needs memory for all three, and no build on the Ma
 
 **Kept steps.** `BIRD_KEEP=1` leaves out `boot`, `apps`, `providers` or `dsperate` when
 `changed-steps.py` finds that no file the step or the base reads has changed since the volume's
-output was made. A changed emulator also counts for `apps`, whose checks start the emulators. It is
+output was made. Inside `providers`, the port libraries and the reader are each kept on their own.
+A changed emulator also counts for `apps`, whose checks start the emulators. It is
 for fast builds: a published release builds its steps.
 
 **Checks beside the signing.** `BIRD_CHECKS_AFTER=1`, in a run that goes from `system` to `sign`,
