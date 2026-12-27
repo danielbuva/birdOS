@@ -6,7 +6,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | System | Here | More |
 | --- | --- | --- |
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
-| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [tilt and turn games](TILT.md) | |
+| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [a start without a white flash](#a-start-without-a-white-flash), [tilt and turn games](TILT.md) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
 | PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
@@ -127,6 +127,23 @@ Without a zip, those Pokémon headers wait for the sum that tells a hack from th
 whose size is no power of two (mGBA copies it), and one pirate cartridge starts again when its sum shows
 what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
 instead of 752.
+
+### A start without a white flash
+
+In no build yet. A Game Boy Advance is white while its display is off, and a game that has
+just started hasn't switched it on yet. On the console its maker's logo is there before that. mGBA leaves the logo out,
+so the white came right after the menu. C with build 24, its screen read at every refresh: 33 ms in one game, 450 ms in another,
+and 33 ms for a game that goes on from its position. [mgba-first.patch](../tools/system/mgba-first.patch) draws black until the game
+shows its first line, after a restart too. A display that a game switches off later is white as before.
+
+x86 host, five test cartridges of our own, 600 pictures each, the old core against the new one: only the white pictures
+at the beginning differ (7 in one, 1 in each of the others), and sound and the saved position are the same byte for byte
+after every picture. [check-mgba.c](../tools/system/check-mgba.c) checks start, restart, a loaded position and a
+display that comes on in the middle of a picture.
+
+On a handheld with build 24 (2026-12-27), the panel watched in 19 starts of two games: white for 283 and 33 ms when a game began anew and for 33 to 47 ms from
+a position; none in ten starts of the new core. The game's own first picture comes when it did: 585 to 617 ms after the press instead of 586 to 605, from a
+position 173 to 190 instead of 200 to 202. In the second game it is 816 to 853 instead of 814.
 
 ### DS games start on black
 
