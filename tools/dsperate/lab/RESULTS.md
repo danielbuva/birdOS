@@ -185,7 +185,16 @@ pairs of sides and 2,523,400,288 rows. There were 24,127,346 ties and
 no reversals. This checks the X formula. The field test above exercises
 the compiled renderer as well.
 
-To repeat the check, put the top of the left side at (0, 0) and the
+Run `node tools/dsperate/lab/edge_math.js` for the optional
+[standalone sweep](edge_math.js). It first compares stepping against
+the direct X and coverage on 9,473,984 side rows and checks all 254
+connector lengths. It also verifies three planted faults. Dividing
+the slope directly gives 8 instead of 7 at the top of a left edge
+with height 6 and displacement −3. Wrapping coverage gives 4 instead
+of 31 on the next row of a left edge with height 4 and displacement
+−3. The third fault is the crossing in step 4 below.
+
+For the ordering check, put the top of the left side at (0, 0) and the
 right at (g, c). Translate the polygon into the screen after checking
 its width. Let h be the height to the common base, a and b the signed
 horizontal changes of the two sides. Use integer ranges including
