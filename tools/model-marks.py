@@ -152,7 +152,7 @@ MODELS = {
         SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
     },
     "tools/music-model": {
-        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_room open_stream on_idle rest_later apply heard on_datagram
+        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_song_room open_stream play_click on_presses pause_presses open_presses may_play on_idle rest_later apply heard on_datagram
             on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
         "tools/music/bird-music.c": ("f", """settle load hold content message event watch_over keep keep_awake"""),
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),

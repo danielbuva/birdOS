@@ -8,6 +8,8 @@ test "built, nothing fails" { built("built, nothing fails", .{ fails: false, own
 // After the drivers only a step that needs missing code itself restarts.
 test "built, no step needs missing code" { built("built, no step needs missing code", .{ strict: true, own_miss: false }, Expect.Holds) }
 test "built, a step needs missing code" { built("built, a step needs missing code", .{ strict: true }, Expect.Unsafe) }
+// The second thread gives way to everything. Nobody waits for it but the memory that is given back.
+test "built, second thread gets no turn" { built("built, second thread gets no turn", .{ starved: true }, Expect.Holds) }
 // One rule less each.
 test "built, counts at once" { built("built, counts at once", .{ next_too: false }, Expect.Unsafe) }
 test "built, counts at once and one try" { built("built, counts at once and one try", .{ next_too: false, tries_again: false }, Expect.Unsafe) }
@@ -21,3 +23,4 @@ test "built, thread does not look again" { built("built, thread does not look ag
 test "built, still coming" { built("built, still coming", .{ quiets: false }, Expect.Unsafe) }
 test "built, no call before the drivers" { built("built, no call before the drivers", .{ kicks_first: false }, Expect.Unsafe) }
 test "built, no wait for the archive" { built("built, no wait for the archive", .{ archive_first: false }, Expect.Unsafe) }
+test "built, second thread takes unchecked code" { built("built, second thread takes unchecked code", .{ only_checked: false }, Expect.Unsafe) }

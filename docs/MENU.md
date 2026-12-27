@@ -148,8 +148,8 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24. For games in RetroArch only on a card that asks for it; otherwise
-the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24, for DS games and those in RetroArch ([tried](RETURN_PATH.md#retroarch-the-menu-first)) from build 27.
+When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
@@ -172,14 +172,14 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost` and, with a name after it, `unknown-folder` and
+  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost`, `battery-low` (from `bird-powerstate`) and, with a name after it, `unknown-folder` and
   `saves-copied`; a new one is a word in
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
 - **A card that did not store what it was given:** "Card problem: saves may be lost" for ten seconds, once a start. It can't be turned off
   either. Before the next game a screen says more ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
-- **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
-  full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
+- **A save that did not reach the card:** when the write behind the menu has failed twice, or a RetroArch game that closed behind the menu
+  could not write its own save, most likely because the card is full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a
   power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
 - **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits

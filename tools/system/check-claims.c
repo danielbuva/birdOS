@@ -46,7 +46,7 @@ static bool bird_keep_auto;
 static struct { const void *state; size_t size; uLong crc; int fd; } bird_early = { NULL, 0, 0, -1 };
 static void bird_early_drop(void) { bird_early.state = NULL; }
 static bool bird_thumbnail_describe(struct screenshot_task_state *s, const char *p, struct bird_image *i)
-{ (void)s; (void)p; (void)i; return false; }
+{ (void)s; (void)p; i->size = 1; return true; }
 static bool bird_thumbnail_pack(struct screenshot_task_state *s, struct bird_image *i, int fd)
 { (void)s; (void)i; (void)fd; return false; }
 static bool bird_thumbnail_write(const char *p, const struct bird_image *i, const void *d, const char *n)
@@ -248,6 +248,38 @@ int main(void)
    leave(12, 'l', true);
    clock_set_back(12);
    assert(resumes() == 'l');
+
+   /* A battery save lies in the claim, and then a state finds no room in RAM. What the state left
+    * there goes, the save stays. An ordinary exit doesn't get here: see bird_claim_clear(). */
+   {
+      int status;
+      pid_t child = fork();
+      struct bird_record record = { .slot = 1 };
+      char data[5] = {0};
+      int fd;
+      assert(child >= 0);
+      if (!child)
+      {
+         setenv("INVOCATION_ID", "0000000000000000000000000000000d", 1);
+         setenv("BIRD_SAVE_WRITER", "1", 1);
+         assert(bird_save_start());
+         bird_save_closing();
+         memset(state, 'm', sizeof(state));
+         memcpy(state, "RASTATE\1", 8);
+         assert(bird_rescue(1, "/a/game.srm", "save", 4, NULL, 0, false));
+         assert(!bird_record_handover(game, state, sizeof(state), &record, false, (void*)state));
+         unlink(bird_saving);
+         _exit(0);
+      }
+      assert(waitpid(child, &status, 0) == child && !status);
+      assert((fd = open("run/unsaved-0000000000000000000000000000000d/1.data", O_RDONLY)) >= 0 &&
+            read(fd, data, 4) == 4 && !strcmp(data, "save"));
+      close(fd);
+      assert(!access("run/unsaved-0000000000000000000000000000000d/1.path", F_OK));
+      assert(access("run/unsaved-0000000000000000000000000000000d/0.data", F_OK) &&
+            access("run/unsaved-0000000000000000000000000000000d/0.path", F_OK));
+      assert(resumes() == 'l');
+   }
    puts("claims: ok");
    return 0;
 }

@@ -180,17 +180,36 @@ static void requeue_failed(void)
         closedir(dir);
 }
 
+/* Does this claim hold a save that the card refused, with no writer to come? A state is
+ * marked `failed`. A game's battery save has no writer and no mark: it just lies there.
+ * The rule is that of save_notice() in supervisor.sh. A game that is closing looks the
+ * same for a moment, and then a message stays until the next game has ended. */
+static bool refused_claim(const char *entry)
+{
+    struct stat st;
+    char path[64];
+    bool held = false;
+    if (!claim_name(entry) || claim_part(entry, "job", &st) || claim_part(entry, "superseded", &st))
+        return false;
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s", entry);
+    DIR *dir = opendir(path);
+    struct dirent *e;
+    while (!held && dir && (e = readdir(dir)))
+        held = *e->d_name != '.';
+    if (dir)
+        closedir(dir);
+    return held;
+}
+
 /* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
  * taken back when none is left that the card refused. */
 static void notice_over(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
-    struct stat st;
     bool over = dir != NULL;
     while (over && (e = readdir(dir)))
-        over = !claim_name(e->d_name) || !claim_part(e->d_name, "failed", &st) ||
-               claim_part(e->d_name, "superseded", &st);
+        over = !refused_claim(e->d_name);
     if (dir)
         closedir(dir);
     if (over)

@@ -1,5 +1,5 @@
 cf9a8e04895f2bc4  launcher/bird-battery-policy.h
-7891a90b76301869  launcher/bird-powerstate.c:refresh_power_state
+b418102c83827bb6  launcher/bird-powerstate.c:refresh_power_state
 86ffc5f89df725ab  launcher/bird-powerstate.c:reload_settings
 bb5d48b294610e32  launcher/bird-powerstate.c:healthy_supplies
 fcc8caaa472aca8e  launcher/bird-powerstate.c:data_link

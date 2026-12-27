@@ -860,16 +860,23 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > BATTERY LIGHT. The charge
 alone decides, on the cable or off it, with one percent of slack on the way
 back to green. It is steady, as on the Game Boy Advance SP.
 
-Settings > Power & sleep > POWER LIGHT > OFF (`Bird/state/power-light`) keeps
-both colors dark, the low-battery red too. It takes effect once
-`bird-powerstate` runs, which is after storage, so the light is on during the
-start. Failure blinks and the screen time warning still blink. The charging
-light is not driven by birdOS. Until the charging
-thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
+Settings > Power & sleep has a row for each color: POWER LIGHT
+(`Bird/state/power-light`) for the green one and BATTERY LIGHT
+(`Bird/state/low-light`: a level, or `off`) for the red one. Both are on by
+default. With both off no light comes on. They take effect once
+`bird-powerstate` runs, after storage, so the light is on during the start.
+Failure blinks and the screen time warning still blink. The charging light is
+not driven by birdOS.
+
+At the red light's level (35% when that light is off) "Battery low. Plug in."
+also shows, once until the cable comes: by RetroArch in its games, by
+`bird-kiosk` for DS, PSP and ports, else as the menu's toast. It is sent from
+the battery check there already is, and takes no button. Apps that draw the
+screen themselves don't show it; the menu does when you're back.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
 standby can't save a color that changed under it. The next battery check after
