@@ -41,7 +41,11 @@ opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release
 # Counts from real games, made on a handheld by the same version of the compiler:
 # it ignores those of another one. The recorded flags name folders and so differ
 # in every build, which upstream's check refuses.
-if [[ -f $ours/profile.tar.xz ]]; then
+if [[ -n ${DSPERATE_COUNT:-} ]]; then
+    # Only the program that makes those counts, with this build's own flags and folder: GCC
+    # finds the counts of a file's private functions by the path it was given.
+    opts+=(-DDSPERATE_PGO=generate -DDSPERATE_PGO_DIR="$work/profile")
+elif [[ -f $ours/profile.tar.xz ]]; then
     mkdir profile
     tar -xf "$ours/profile.tar.xz" -C profile
     opts+=(-DDSPERATE_PGO=use -DDSPERATE_PGO_DIR="$work/profile" -DDSPERATE_PGO_STRICT=ON
@@ -53,6 +57,7 @@ fi
 cmake -S src -B build "${opts[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 python3 -B "$recipe/opt-check.py" build 3 --last
 ninja -C build -j"${JOBS:-3}" >build.log 2>&1 || { tail -30 build.log >&2; exit 1; }
+[[ -z ${DSPERATE_COUNT:-} ]] || exit 0
 if [[ -d profile ]]; then
     # The counts belong to these files, and at most a few functions differ from what was counted.
     if grep -q 'gpu3d.*profile count data file not found' build.log; then echo 'the counts have no gpu3d' >&2; exit 1; fi
