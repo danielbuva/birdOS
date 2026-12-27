@@ -149,6 +149,14 @@ itself keeps its compiled files in `/storage/.cache/portmaster-pycache`, on the
 system's own partition, and starts them afresh after a power cut. Shutdown
 from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
+PortMaster draws without waiting for Wi-Fi. When the card has its port lists, an
+opening without Wi-Fi's answer shows them as they are and puts off PortMaster's
+own hourly refresh and update question; Options > Update Ports and Update
+PortMaster ask when the player wants. A download waits for Wi-Fi, and Select +
+Start ends that wait. Leaving while Wi-Fi connects ends the whole attempt, so the
+menu never waits for it
+([the hook](tools/system/portmaster-sitecustomize.py)).
+
 The active boot path has no animation or startup sound while earliest
 interaction is being optimized. The fixed controls worker owns manual
 brightness. Its stable low-end ticks are 5, 3 and 1 percent. The accepted
