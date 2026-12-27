@@ -57,10 +57,9 @@ n64_corner=1
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
 # Less work in the six light cores, the same pictures, sound and states bit for bit. Each name is a patch.
-# Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld"). Off, because no program shows a gain
-# yet: snes9x-half pce-wave mgba-wram.
+# Timed on B with build 24 (tools/a53/light/RESULTS.md, "On a handheld").
 light_changes="gambatte-palette gambatte-steps nestopia-sprites genesis-envelopes genesis-planes \
-pce-io pce-rows pce-ram snes9x-backdrop snes9x-voices snes9x-palette \
+pce-io pce-rows pce-ram pce-wave snes9x-backdrop snes9x-voices snes9x-palette snes9x-half \
 mgba-objects mgba-thumb mgba-arm mgba-stall mgba-region"
 light() {
     [[ " $light_changes " = *" $1 "* ]] || return 0
@@ -135,7 +134,6 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
             light mgba-stall
             recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
-            light mgba-wram
             if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi
             light mgba-region
             recipe_patch "$recipe/mgba-tilt.patch" -p1 --fuzz=0 ;;
