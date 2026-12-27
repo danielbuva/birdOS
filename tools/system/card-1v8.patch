@@ -170,15 +170,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	struct mmc_blk_request	brq;
 --- a/drivers/mmc/core/sd.c
 +++ b/drivers/mmc/core/sd.c
-@@ -7,6 +7,7 @@
-  *  Copyright (C) 2005-2007 Pierre Ossman, All Rights Reserved.
-  */
- 
-+#include <linux/delay.h>
- #include <linux/err.h>
- #include <linux/sizes.h>
- #include <linux/slab.h>
-@@ -14,6 +15,7 @@
+@@ -14,6 +14,7 @@
  #include <linux/string.h>
  #include <linux/pm_runtime.h>
  #include <linux/random.h>
@@ -186,7 +178,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  #include <linux/scatterlist.h>
  #include <linux/sysfs.h>
  
-@@ -889,6 +891,14 @@
+@@ -889,6 +890,14 @@
  	if (!mmc_host_is_spi(host) && (ocr & SD_OCR_S18R) &&
  	    rocr && (*rocr & SD_ROCR_S18A)) {
  		err = mmc_set_uhs_voltage(host, pocr);
@@ -201,7 +193,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		if (err == -EAGAIN) {
  			retries--;
  			goto try_again;
-@@ -1574,8 +1584,14 @@
+@@ -1574,8 +1583,14 @@
  			goto free_card;
  	}
  
@@ -218,7 +210,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		err = sd_enable_cache(card);
  		if (err)
  			goto free_card;
-@@ -1610,11 +1626,219 @@
+@@ -1610,11 +1625,228 @@
  }
  
  /*
@@ -263,14 +255,20 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	unsigned long end = jiffies + msecs_to_jiffies(10000);
 +	int i, err = -ENOMEDIUM;
 +
++	/* The core knows 1.8 V only after the card and the pins have both switched. */
++	if (host->ios.signal_voltage == MMC_SIGNAL_VOLTAGE_180)
++		host->v18_card = true;
 +	host->caps &= ~MMC_CAP_UHS;
 +	host->v18_on = false;
 +	/*
 +	 * If this fails, whatever is not yet stored is lost, so it does not give up early.
-+	 * Every fourth try is for a card that hears nothing but its own voltage.
++	 * A card that is at 1.8 V stays there without a power cut, so the pins stay with it:
++	 * that is not slower at 50 MHz, and 1.8 V is close to where 3.3 V pins begin to see
++	 * a one. The other voltage is for a card that has restarted by itself, or that
++	 * switched and nobody noticed.
 +	 */
 +	for (i = 0; !mmc_sd_v18_card_gone(host); i++) {
-+		host->v18_pins = i % 4 == 3;
++		host->v18_pins = host->v18_card ? i % 2 == 0 : i % 4 == 3;
 +		mmc_power_cycle(host, host->card->ocr);
 +		err = mmc_sd_init_card(host, host->card->ocr, host->card);
 +		if (!err || time_after(jiffies, end))
@@ -396,6 +394,8 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	}
 +	if (!err) {
 +		host->v18_on = true;
++		host->v18_card = true;
++		host->v18_pins = false;
 +		host->v18_why = "ready";
 +		goto out;
 +	}
@@ -420,6 +420,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	host->v18_on = false;
 +	host->v18_down = false;
 +	host->v18_pins = false;
++	host->v18_card = false;
 +	host->v18_why = NULL;
 +}
 +
@@ -439,7 +440,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  }
  
  /*
-@@ -1634,6 +1858,7 @@
+@@ -1634,6 +1866,7 @@
  	mmc_put_card(host->card, NULL);
  
  	if (err) {
@@ -447,17 +448,30 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		mmc_remove_card(host->card);
  		host->card = NULL;
  
-@@ -1720,6 +1945,9 @@
+@@ -1720,6 +1953,9 @@
  	if (mmc_card_suspended(card))
  		goto out;
  
-+	/* Asleep and restarted as always: at 3.3 V. Whoever wants 1.8 V asks again. */
++	/* Whoever wants 1.8 V asks again after waking. */
 +	mmc_sd_v18_leave(card, NULL);
 +
  	if (sd_can_poweroff_notify(card))
  		err = sd_poweroff_notify(card);
  	else if (!mmc_host_is_spi(host))
-@@ -1740,6 +1968,7 @@
+@@ -1727,6 +1963,12 @@
+ 
+ 	if (!err) {
+ 		mmc_power_off(host);
++		/* Asleep, off or restarting: 3.3 V pins, as at every start. The card may lose its power. */
++		if (host->v18_card) {
++			host->v18_card = false;
++			host->v18_pins = false;
++			mmc_set_initial_signal_voltage(host);
++		}
+ 		mmc_card_set_suspended(card);
+ 	}
+ 
+@@ -1740,6 +1982,7 @@
   */
  static void mmc_sd_remove(struct mmc_host *host)
  {
@@ -465,12 +479,15 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	get_device(&host->card->dev);
  	mmc_remove_card(host->card);
  
-@@ -1830,6 +2059,9 @@
+@@ -1830,6 +2073,12 @@
  
  static int mmc_sd_hw_reset(struct mmc_host *host)
  {
 +	if (host->v18_on)
 +		return mmc_sd_v18_leave(host->card, "reset");
++	/* The way back may have ended at 1.8 V pins, and now that doesn't work any more. */
++	if (host->v18_card)
++		return mmc_sd_v18_back(host);
 +
  	mmc_power_cycle(host, host->card->ocr);
  	return mmc_sd_init_card(host, host->card->ocr, host->card);
@@ -827,14 +844,15 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  
  	ret = sunxi_mmc_resource_request(host, pdev);
  	if (ret)
-@@ -1474,6 +1662,15 @@
+@@ -1474,6 +1662,16 @@
  		mmc->ios.power_delay_ms = 1;
  
  	/*
 +	 * TF1 can run at 1.8 V. The core keeps to 3.3 V until somebody asks,
 +	 * because none of these is in caps (docs/CARD_1V8.md).
 +	 */
-+	if (res && res->start == 0x04020000 && host->use_new_timings) {
++	if (host->use_new_timings &&
++	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {
 +		mmc->v18_caps = MMC_CAP_UHS_SDR50;
 +		mmc->f_max = min_t(unsigned int, mmc->f_max, SUNXI_V18_MAX_HZ);
 +	}
@@ -843,7 +861,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  	 * If we don't support delay chains in the SoC, we can't use any
  	 * of the higher speed modes. Mask them out in case the device
  	 * tree specifies the properties for them, which gets added to
-@@ -1518,6 +1715,7 @@
+@@ -1518,6 +1716,7 @@
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  
  	mmc_remove_host(mmc);
@@ -975,7 +993,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  
 --- a/include/linux/mmc/host.h
 +++ b/include/linux/mmc/host.h
-@@ -578,6 +578,13 @@
+@@ -578,6 +578,14 @@
  
  	u32			err_stats[MMC_ERR_MAX];
  	u32			max_sd_hs_hz;
@@ -984,7 +1002,8 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	u32			v18_caps;	/* the UHS modes this host can run */
 +	bool			v18_on;		/* the card was switched and is in use */
 +	bool			v18_down;	/* it failed: 3.3 V until the next start or card */
-+	bool			v18_pins;	/* the last resort: 1.8 V pins, ordinary speed */
++	bool			v18_card;	/* the card signals at 1.8 V until its power goes */
++	bool			v18_pins;	/* the pins with it, at ordinary speed */
 +	const char		*v18_why;	/* what the last switch or return was for */
  	unsigned long		private[] ____cacheline_aligned;
  };

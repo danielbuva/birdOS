@@ -40,12 +40,14 @@ def case(fault, do, state, **want):
 # Each case: what is planted, what the guest does, and the last state it has to report.
 # rules: lines that begin with BAD are allowed. switch: what the switch itself has to say.
 DOWN = r"off 50000000 "
+# A card that went to 1.8 V stays there without a power cut, and so do the pins, at 50 MHz.
+STAYS = ", pins at 1.8 V"
 UP = {"sdr50": r"sdr50 100000000 ready", "sdr104": r"sdr104 150000000 ready"}
 CASES = {
     "nobody asks": case("card=18", "mount,load,more:20,stop,check,state", DOWN + "-", board="-supply|-asked"),
     "sdr104 on a slower card": case("modes=7", WORK.format("sdr104"), UP["sdr50"], switch="done"),
     # Three points wide at 150 MHz: it would work today and not when the handheld is warm.
-    "sdr104 with a narrow window": case("eye=62:12", WORK.format("sdr104"), DOWN + "tuning", board="supply 1.8"),
+    "sdr104 with a narrow window": case("eye=62:12", WORK.format("sdr104"), DOWN + "tuning" + STAYS, board="supply 1.8"),
     "sdr104 with a window at the edge": case("eye=108:40", WORK.format("sdr104"), UP["sdr104"], switch="done"),
 }
 for speed, up in UP.items():
@@ -54,24 +56,25 @@ for speed, up in UP.items():
         "good card": case("on", work, up, switch="done"),
         "left at 1.8 V": case("card=18", work, up, switch="done", board="is there already"),
         "card without 1.8 V": case("offer=0", work, DOWN + "no 1.8 V"),
-        "card with DDR50 only": case("modes=0x13", work, DOWN + "no 1.8 V"),
+        "card with DDR50 only": case("modes=0x13", work, DOWN + "no 1.8 V" + STAYS),
         "command 11 refused": case("cmd11=refuse", work, DOWN + "refused"),
         "lines stay high": case("cmd11=nolow", work, DOWN + "refused"),
         "no interrupt": case("cmd11=noirq", work, DOWN + "refused"),
         "done by bit 10": case("cmd11=done10", work, up, switch="done"),
         "lines stay low": case("low=2", work, DOWN + "refused"),
         "deaf for a while": case("cmd11=noirq,mute=3", work, DOWN + "refused"),
-        "deaf at 3.3 V": case("eye=80:1,deaf33=1", work, DOWN + "tuning, pins at 1.8 V"),
+        "deaf at 3.3 V": case("eye=80:1,deaf33=1", work, DOWN + "tuning" + STAYS),
         "pins stuck": case("pins=stuck", work, DOWN + "refused"),
         "pins blind": case("pins=blind", work, DOWN + "refused"),
-        "no reading point": case("eye=50:0", work, DOWN + "tuning"),
-        "bad reads later": case("fail=rcrc@20", work, DOWN + "error"),
-        "bad writes later": case("fail=wcrc@20", work, DOWN + "error"),
-        "silence later": case("fail=resp@30", work, DOWN + "error"),
-        "controller hangs": case("fail=hang@30", work, DOWN + "error"),
+        "no reading point": case("eye=50:0", work, DOWN + "tuning" + STAYS),
+        "bad reads later": case("fail=rcrc@20", work, DOWN + "error" + STAYS),
+        "bad writes later": case("fail=wcrc@20", work, DOWN + "error" + STAYS),
+        "silence later": case("fail=resp@30", work, DOWN + "error" + STAYS),
+        "controller hangs": case("fail=hang@30", work, DOWN + "error" + STAYS),
         "card restarts": case("fail=reset@30", work, DOWN + "error"),
-        "window moves": case("eye2=15:20@40", work, DOWN + "error"),
-        "bad reads and deaf at 3.3 V": case("fail=rcrc@20,deaf33=1", work, DOWN + "error, pins at 1.8 V"),
+        "card restarts after the way back": case("fail=rcrc@20,late=20", work, DOWN + "error"),
+        "window moves": case("eye2=15:20@40", work, DOWN + "error" + STAYS),
+        "bad reads and deaf at 3.3 V": case("fail=rcrc@20,deaf33=1", work, DOWN + "error" + STAYS),
         "asked back": case("on", f"{work},load,switch:off,more:10,stop,check,switch:{speed},check,state", up),
         "quiet for a while": case("on", f"mount,switch:{speed},wait:300,check,wait:300,load,more:10,stop,check,state",
                                   up, switch="done"),

@@ -23,7 +23,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  
 --- a/drivers/mmc/host/sunxi-mmc.c
 +++ b/drivers/mmc/host/sunxi-mmc.c
-@@ -250,6 +250,19 @@
+@@ -250,6 +250,20 @@
  
  #define SUNXI_V18_MAX_HZ	150000000
  
@@ -36,6 +36,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +#define SUNXI_TUNE_DELAYS	16
 +#define SUNXI_TUNE_STEP		4
 +#define SUNXI_TUNE_WIDTH	4	/* the narrowest window that is taken */
++#define SUNXI_TUNE_ALL		GENMASK(SUNXI_TUNE_DELAYS - 1, 0)
 +#define SUNXI_TUNE_SURE		16	/* blocks at the point itself and beside it */
 +/* 1 ms at 150 MHz. The register is 335 ms at 50 MHz otherwise, and most points fail. */
 +#define SUNXI_TUNE_TMOUT	(150000 << 8 | 0xff)
@@ -43,7 +44,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  /* How long an answer may take once 1.8 V was asked for, in ms. */
  #define SUNXI_LIMIT_CMD11	1000
  #define SUNXI_LIMIT_TUNING	20
-@@ -1115,6 +1128,60 @@
+@@ -1115,6 +1129,83 @@
  	return ret;
  }
  
@@ -59,10 +60,26 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +	return !host->ferror;
 +}
 +
++/* How many quarters of a clock a phase is away from the next one that has a bad point. */
++static int sunxi_mmc_tune_far(const u32 *seen, int phase)
++{
++	int other, apart, far = 3;
++
++	for (other = 0; other < SUNXI_TUNE_PHASES; other++) {
++		apart = abs(other - phase);
++		if (seen[other] != SUNXI_TUNE_ALL)
++			far = min(far, min(apart, 4 - apart));
++	}
++	return far;
++}
++
 +static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
 +{
++	/* The one in the middle first: when all is good, the quarter that can't be tried is farthest from it. */
++	static const u8 order[SUNXI_TUNE_PHASES] = { 1, 0, 2 };
 +	struct sunxi_mmc_host *host = mmc_priv(mmc);
-+	int best = 0, best_phase = 0, best_first = 0, phase, step, run, middle, i;
++	int width[SUNXI_TUNE_PHASES] = {}, first[SUNXI_TUNE_PHASES] = {};
++	int best, best_phase = 1, phase, step, run, middle, i;
 +	u32 seen[SUNXI_TUNE_PHASES] = {};
 +
 +	/* The other hosts run without tuning, as before. */
@@ -77,14 +94,21 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +				continue;
 +			}
 +			seen[phase] |= BIT(step);
-+			if (++run > best) {
-+				best = run;
-+				best_phase = phase;
-+				best_first = step - run + 1;
++			if (++run > width[phase]) {
++				width[phase] = run;
++				first[phase] = step - run + 1;
 +			}
 +		}
 +	}
-+	middle = best_first + best / 2;
++	for (i = 1; i < SUNXI_TUNE_PHASES; i++) {
++		phase = order[i];
++		if (width[phase] > width[best_phase] ||
++		    (width[phase] == width[best_phase] &&
++		     sunxi_mmc_tune_far(seen, phase) > sunxi_mmc_tune_far(seen, best_phase)))
++			best_phase = phase;
++	}
++	best = width[best_phase];
++	middle = first[best_phase] + best / 2;
 +	dev_info(mmc_dev(mmc), "%d MHz: %04x %04x %04x, phase %d delay %d\n",
 +		 mmc->actual_clock / 1000000, seen[0], seen[1], seen[2],
 +		 best_phase, middle * SUNXI_TUNE_STEP);
@@ -104,7 +128,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  {
  	int ret;
-@@ -1307,6 +1374,7 @@
+@@ -1307,6 +1398,7 @@
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
  	.card_busy	 = sunxi_mmc_card_busy,
@@ -112,10 +136,10 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  };
  
  static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
-@@ -1666,7 +1734,7 @@
- 	 * because none of these is in caps (docs/CARD_1V8.md).
+@@ -1667,7 +1759,7 @@
  	 */
- 	if (res && res->start == 0x04020000 && host->use_new_timings) {
+ 	if (host->use_new_timings &&
+ 	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {
 -		mmc->v18_caps = MMC_CAP_UHS_SDR50;
 +		mmc->v18_caps = MMC_CAP_UHS_SDR50 | MMC_CAP_UHS_SDR104;
  		mmc->f_max = min_t(unsigned int, mmc->f_max, SUNXI_V18_MAX_HZ);

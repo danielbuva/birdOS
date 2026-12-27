@@ -20,15 +20,15 @@ SPDX-License-Identifier: GPL-2.0-or-later
  
  /*
   * The panel's side of its bus: an NV3052C on port I, as much as its driver can
-@@ -231,6 +233,7 @@
-         if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
+@@ -242,6 +244,7 @@
+         if ((a & ~3ULL) == 0x300b0a0 && drive_get(IF_SD, 0, 2)) w &= ~(1u << 22);
          break;
      case PI_DAT: w = pan_read(); break;
 +    case 0x300b348: if (v18_on(NULL)) w = v18_power_value(w); break;
      /* IOMMU self-clearing bits */
      case 0x30f0080: case 0x30f0090: case 0x30f0098: case 0x30f00a8:
          w = 0; break;
-@@ -343,6 +346,10 @@
+@@ -354,6 +357,10 @@
              if (!*w) qemu_irq_lower(spi_in[0x12]);
              return;
          }
@@ -39,7 +39,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
          *w = v;
          if (a == 0x700000c) *w = 16000000u << 7 | (v & 3);  /* the RC oscillator, as measured */
          if (a == 0x7000118 && !v) state_dump();
-@@ -422,8 +429,11 @@
+@@ -433,8 +440,11 @@
      R(0x3001500) = 0x03000001;
      R(0x7000000) = 0x4000 | 1 | (1 << 8);
      R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
@@ -51,7 +51,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
  static void h700_init(MachineState *m)
  {
      MemoryRegion *sys = get_system_memory(), *io = g_new0(MemoryRegion, 1), *sram = g_new0(MemoryRegion, 1);
-@@ -498,8 +508,13 @@
+@@ -510,8 +520,13 @@
          sysbus_realize_and_unref(SYS_BUS_DEVICE(d), &error_fatal);
          sysbus_mmio_map(SYS_BUS_DEVICE(d), 0, mmc[i]);
          sysbus_connect_irq(SYS_BUS_DEVICE(d), 0, spi_in[0x23 + i]);
@@ -75,17 +75,16 @@ SPDX-License-Identifier: GPL-2.0-or-later
  #include "migration/vmstate.h"
  #include "trace.h"
  #include "qom/object.h"
-@@ -113,6 +114,9 @@
-     SD_RISR_DATA_COMPLETE   = (1 << 3),
+@@ -116,6 +117,8 @@
+     SD_RISR_RESP_CRC        = (1 << 6),
      SD_RISR_CMD_COMPLETE    = (1 << 2),
      SD_RISR_NO_RESPONSE     = (1 << 1),
 +    SD_RISR_ANSWER_CRC      = (1 << 6),
-+    SD_RISR_DATA_CRC        = (1 << 7),
 +    SD_RISR_NO_ANSWER       = (1 << 8),
  };
  
  enum {
-@@ -243,7 +247,7 @@
+@@ -504,7 +507,7 @@
  {
      SDRequest request;
      uint8_t resp[16];
@@ -94,7 +93,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
  
      /* Auto clear load flag */
      s->command &= ~SD_CMDR_LOAD;
-@@ -256,6 +260,13 @@
+@@ -517,6 +520,13 @@
          request.arg = s->command_arg;
  
          /* Send request to SD bus */
@@ -102,28 +101,28 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            how = v18_command(s, request.cmd);
 +            if (how == V18_LOST) {
 +                s->irq_status |= SD_RISR_NO_ANSWER | SD_RISR_CMD_COMPLETE;
-+                return;
++                return false;
 +            }
 +        }
-         rlen = allwinner_sdhost_dead(s) ? -1 : sdbus_do_command(&s->sdbus, &request, resp);
+         rlen = allwinner_sdhost_dead(s) || lost ? -1 : sdbus_do_command(&s->sdbus, &request, resp);
          if (rlen < 0) {
              goto error;
-@@ -278,8 +289,13 @@
+@@ -539,8 +549,13 @@
          }
      }
  
 +    if (v18_on(s) && !(s->command & SD_CMDR_CLKCHANGE) && request.cmd == 11) {
 +        s->irq_status |= v18_cmd11_irq();
-+        return;
++        return true;
 +    }
 +
      /* Set interrupt status bits */
 -    s->irq_status |= SD_RISR_CMD_COMPLETE;
 +    s->irq_status |= SD_RISR_CMD_COMPLETE | (how == V18_CRC ? SD_RISR_ANSWER_CRC : 0);
-     return;
+     return true;
  
  error:
-@@ -384,6 +400,7 @@
+@@ -652,6 +667,7 @@
          /* Read from SD bus */
          } else {
              sdbus_read_data(&s->sdbus, buf, buf_bytes);
@@ -131,7 +130,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
              if (!losing) dma_memory_write(&s->dma_as,
                               (desc->addr & DESC_SIZE_MASK) + num_done, buf,
                               buf_bytes, MEMTXATTRS_UNSPECIFIED);
-@@ -449,6 +466,27 @@
+@@ -735,6 +751,27 @@
          return;
      }
      if (!is_write) allwinner_sdhost_lose(s);
@@ -157,12 +156,12 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        }
 +    }
      s->dma_next = desc_addr;
-     timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 300000);
- }
-@@ -478,10 +516,15 @@
-     s->byte_count -= MIN(bytes_done, s->byte_count);
-     if (s->byte_count && !(desc.status & DESC_STATUS_LAST)) {
-         s->dma_next = desc.next;
+     s->dma_done = 0;
+     if (card_on(s) && !is_write) {
+@@ -773,10 +810,15 @@
+             card_dma(s);
+             return;
+         }
 -        timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + bytes_done * 42ll * allwinner_sdhost_slow());
 +        timer_mod(s->dma_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + bytes_done * (v18_on(s) ? v18_byte_ns(s) : 42ll) * allwinner_sdhost_slow());
          return;
@@ -176,16 +175,16 @@ SPDX-License-Identifier: GPL-2.0-or-later
      /* Raise IRQ to signal DMA is completed */
      s->irq_status |= SD_RISR_DATA_COMPLETE | SD_RISR_SDIO_INTR;
  
-@@ -570,7 +613,7 @@
+@@ -868,7 +910,7 @@
          res = s->irq_status;
          break;
      case REG_SD_STAR:      /* Status */
 -        res = s->status;
 +        res = v18_on(s) ? v18_status(s->status) : s->status;
-         if (sdbus_data_ready(&s->sdbus)) {
+         if (sdbus_data_ready(&s->sdbus) && card_has(s)) {
              res |= SD_STAR_FIFO_LEVEL_1;
          } else {
-@@ -639,6 +682,9 @@
+@@ -937,6 +979,9 @@
      case REG_SD_FIFO:      /* Read/Write FIFO */
          res = allwinner_sdhost_fifo_read(s);
          break;
@@ -195,7 +194,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample Delay */
          if (sc->can_calibrate) {
              res = s->sample_delay;
-@@ -704,6 +750,9 @@
+@@ -1004,6 +1049,9 @@
          break;
      case REG_SD_CMDR:      /* Command */
          s->command = value;
@@ -205,7 +204,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
          if (value & SD_CMDR_LOAD) {
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
-@@ -800,6 +849,9 @@
+@@ -1100,6 +1148,9 @@
      case REG_SD_DATA0_CRC: /* CRC Data 0 from card/eMMC */
      case REG_SD_CRC_STA:   /* CRC status from card/eMMC in write operation */
          break;
@@ -215,7 +214,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample delay control */
          if (sc->can_calibrate) {
              s->sample_delay = value;
-@@ -951,6 +1003,18 @@
+@@ -1261,6 +1312,18 @@
      }
  }
  
@@ -234,9 +233,9 @@ SPDX-License-Identifier: GPL-2.0-or-later
  static void allwinner_sdhost_bus_class_init(ObjectClass *klass, void *data)
  {
      SDBusClass *sbc = SD_BUS_CLASS(klass);
---- a/hw/sd/h700-1v8.c
+--- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,310 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -264,6 +263,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *        hang      the controller never ends a transfer
 + *        reset     the card restarts by itself, at 3.3 V
 + *        wrong     a read with a wrong byte that nobody reports
++ *   late=N         the card restarts by itself at the Nth transfer after the way back
 + */
 +#include "qemu/osdep.h"
 +#include "qemu/timer.h"
@@ -282,7 +282,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    int64_t clock_off;
 +    bool clock;
 +    int eye_c, eye_w, eye2_c, eye2_w;
-+    unsigned eye2_at, fail_at, moved, fits;
++    unsigned eye2_at, fail_at, moved, fits, after;
 +    const char *fail;
 +} v;
 +
@@ -518,6 +518,15 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    unsigned id = s->command & 0x3f;
 +    bool fits;
 +
++    if (v.once_fast && !fast() && (id == 17 || id == 18 || id == 24 || id == 25) &&
++        ++v.after == number("late", 0)) {
++        SDRequest reset = { .cmd = 0 };
++        uint8_t answer[16];
++        say("fault: the card restarts after the way back, sector %u", s->command_arg);
++        sdbus_do_command(&s->sdbus, &reset, answer);
++        v.card18 = false;
++        return V18_CRC;
++    }
 +    if (!fast() || hertz(s) <= 50000000) return V18_FINE;
 +    if (!is_write && s->card_threshold != (s->block_size << 16 | 1)) bad(14, "a fast read without the read threshold");
 +    if (!is_write && !readable(s, s->newtiming_set >> 8 & 3)) return V18_CRC;
@@ -557,7 +566,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
  #include "hw/sd/sdcard_legacy.h"
  #include "migration/vmstate.h"
  #include "qapi/error.h"
-@@ -132,6 +133,7 @@
+@@ -137,6 +138,7 @@
      uint8_t pwd[16];
      uint32_t pwd_len;
      uint8_t function_group[6];
@@ -565,7 +574,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      uint8_t current_cmd;
      /* True if we will handle the next command as an ACMD. Note that this does
       * *not* track the APP_CMD status bit!
-@@ -559,7 +561,8 @@
+@@ -564,7 +566,8 @@
  
  static void sd_response_r3_make(SDState *sd, uint8_t *response)
  {
@@ -575,7 +584,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
  }
  
  static void sd_response_r6_make(SDState *sd, uint8_t *response)
-@@ -929,11 +932,17 @@
+@@ -956,11 +959,17 @@
      sd->data[10] = 0x80;    /* Supported group 2 functions */
      sd->data[11] = 0x43;
      sd->data[12] = 0x80;    /* Supported group 1 functions */
@@ -594,7 +603,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
          if (mode && new_func != 0x0f)
              sd->function_group[i] = new_func;
          sd->data[16 - (i >> 1)] |= new_func << ((i % 2) * 4);
-@@ -1062,7 +1071,8 @@
+@@ -1089,7 +1098,8 @@
  {
      if (sd->state != sd_inactive_state) {
          sd->state = sd_idle_state;
@@ -604,7 +613,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      }
  
      return sd_is_spi(sd) ? sd_r1 : sd_r0;
-@@ -1294,6 +1304,12 @@
+@@ -1321,6 +1331,12 @@
          }
          break;
  
@@ -617,7 +626,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case 12:  /* CMD12:  STOP_TRANSMISSION */
          switch (sd->state) {
          case sd_sendingdata_state:
-@@ -1704,6 +1720,7 @@
+@@ -1737,6 +1753,7 @@
               * unless it's an enquiry ACMD41 (bits 23:0 == 0).
               */
              sd->state = sd_ready_state;
@@ -625,7 +634,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
          }
  
          return sd_r3;
-@@ -2023,7 +2040,8 @@
+@@ -2056,7 +2073,8 @@
  
  static const uint8_t sd_tuning_block_pattern[SD_TUNING_BLOCK_SIZE] = {
      /* See: Physical Layer Simplified Specification Version 3.01, Table 4-2 */
@@ -637,15 +646,15 @@ SPDX-License-Identifier: GPL-2.0-or-later
      0xbf, 0xff, 0x7f, 0xff,         0x77, 0xf7, 0xbd, 0xef,
 --- a/include/hw/sd/allwinner-sdhost.h
 +++ b/include/hw/sd/allwinner-sdhost.h
-@@ -112,6 +112,7 @@
-     QEMUTimer *dma_timer;
-     uint64_t dma_next;
-     bool stalled;
+@@ -124,6 +124,7 @@
+     uint32_t cut_error;
+     uint32_t next_sector;       /* a read that starts here is one in a row */
+     int64_t pause_ns;
 +    int fault;                  /* h700-1v8.c */
      uint32_t desc_base;         /**< Descriptor List Base Address */
      uint32_t dmac_status;       /**< Internal DMA Controller Status */
      uint32_t dmac_irq;          /**< Internal DMA Controller IRQ Enable */
---- a/include/hw/sd/h700-1v8.h
+--- /dev/null
 +++ b/include/hw/sd/h700-1v8.h
 @@ -0,0 +1,37 @@
 +/*

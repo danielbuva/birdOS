@@ -11,7 +11,8 @@ nobody knows before a handheld has run it. birdOS starts at 3.3 V as always, and
 ## The one rule
 
 **The board cannot cut the card's power.** A card that went to 1.8 V stays there until the handheld is off, whatever Linux, a restart or a
-crash does. So every way out ends in the same place: 3.3 V on the pins, 50 MHz, and the request that failed done again. Nothing relies on a second try at 1.8 V.
+crash does. So every way out ends in the same place: 50 MHz, today's speed, and the request that failed done again. The pins stay at 1.8 V with a card that is there, and go to
+3.3 V with every other card and before every sleep, power off and restart. Nothing relies on a second try at a fast speed.
 
 ## What the chip does
 
@@ -39,28 +40,32 @@ ports it leaves the bit alone, as before.
 2. In the card's own queue, so that no request is under way and none starts: the card's cache is flushed, the card has to be idle, and 64 sectors are read at 3.3 V.
 3. Command 0, the question for 1.8 V, command 11, clock off, pins, clock on, the new speed. A card that is there already, after a restart, is
    found by the speeds it offers, and only the pins and the clock change.
-4. The reading point is searched ([card-1v8-tuning.patch](../tools/system/card-1v8-tuning.patch)): 3 phases with 16 delays, one command 19 each. The longest run that works wins, at least 4 long,
+4. The reading point is searched ([card-1v8-tuning.patch](../tools/system/card-1v8-tuning.patch)): 3 phases with 16 delays, one command 19 each. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken,
    and its middle and both neighbours then have to work 16 times each. This runs at every switch. **The result is never kept**, because it moves with the card, the voltage and the warmth.
 5. The 64 sectors are read four times and compared.
 
 Reading the file gives the speed now and the reason for the last change, such as `sdr104 150000000 ready` or `off 50000000 tuning`.
 
 **The way back.** At 1.8 V the first error of any kind ends it: a bad checksum, no answer, or no interrupt within 5 s (Linux has no such limit at 3.3 V and would wait forever).
-The card finishes what it is storing at a slow clock, the controller restarts, the pins go to 3.3 V, the card is set up at 50 MHz, and the whole
-request is done again with all its usual tries. 1.8 V then stays off until the next start. If the card does not answer, Linux keeps trying for 10 s.
+The card finishes what it is storing at a slow clock, the controller restarts, the card is set up at 50 MHz, and the whole
+request is done again with all its usual tries. The fast speeds then stay off until the next start. If the card does not answer, Linux keeps trying for 10 s.
+
+The pins stay at 1.8 V on this way, because the card does. At 3.3 V they would read a card that drives 1.8 V close to the level where a one begins. If the card
+does not answer, every second try has the pins at 3.3 V: a card that restarted by itself is there again. A card that never got as far as 1.8 V is the other way
+round, 3.3 V first and every fourth try at 1.8 V.
 
 | Case | What happens |
 | --- | --- |
 | The card can't do 1.8 V | It says so before anything changes |
 | Sleep, power off, restart | Back to 3.3 V first. After waking somebody has to ask again |
 | Crash, watchdog | The card stays at 1.8 V, the pins do not. The next start runs at 3.3 V pins, as every start |
+| The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins |
 | A card with a cache of its own (A2) | The cache is off while at 1.8 V: the way back resets the card, and what the card had accepted and not yet stored could be lost |
-| A card that answers only to 1.8 V pins | Every fourth try of the way back leaves the pins at 1.8 V, at 50 MHz. It is the one end that is not 3.3 V, and better than no card |
 
 ## What stays unsafe
 
-- **After the way back the card still signals at 1.8 V** and the pins read it at 3.3 V. The standard asks for a power cut there, which the board can't do. Whether such a card is read
-  well is the first thing to try on a handheld, with the switch and an immediate `off`. If it isn't, 1.8 V pins at 50 MHz would fit the card and be as fast as today.
+- **After a sleep, a restart or a crash the card still signals at 1.8 V** and the pins read it at 3.3 V. The standard asks for a power cut there, which the board can't do.
+  Each kind of card has to show that it is read well that way before it gets the switch.
 - **A card that falls silent in the middle of command 11** can stay silent until the power goes. What was not yet stored is then lost. That is why the switch
   writes everything first, and why it belongs right after the menu and never in a game.
 - **Wrong data with a right checksum** is not noticed, as at 3.3 V. The search and the comparison are there to never come near it.
@@ -77,12 +82,15 @@ outside it, and `fsck.exfat` checks the partition.
 | Nothing. A card left at 1.8 V. The controller says "voltage changed" in place of "command done" | SDR50, SDR104 |
 | 300 ms of quiet, in which the controller is switched off. Sleep. `off` and again. Restart. A crash | SDR50, SDR104 |
 | Pins of other ports are taken. The card's driver goes, another one takes a pin of port F, the card comes back | SDR50, SDR104 |
-| A card without 1.8 V, one with DDR50 only | 3.3 V, 50 MHz |
+| A card without 1.8 V | 3.3 V, 50 MHz |
+| A card with DDR50 only: it says so only once it is at 1.8 V | 1.8 V pins, 50 MHz |
 | Command 11: no answer, an answer and then nothing, no interrupt, lines that stay low, a card that misses its next three resets | 3.3 V, 50 MHz |
 | The supply's switch does nothing. The value register does not confirm it | 3.3 V, 50 MHz |
-| No point where the card can be read, a window that is too narrow | 3.3 V, 50 MHz |
-| In use, under load: bad checksums on reads, on writes, silence, a controller that never ends, a card that restarts by itself, a reading window that moves | 3.3 V, 50 MHz, the request done again |
-| The same with a card that hears nothing at 3.3 V | 50 MHz with 1.8 V pins |
+| No point where the card can be read, a window that is too narrow | 1.8 V pins, 50 MHz |
+| In use, under load: bad checksums on reads, on writes, silence, a controller that never ends, a reading window that moves | 1.8 V pins, 50 MHz, the request done again |
+| In use: a card that restarts by itself, and so is at 3.3 V again | 3.3 V, 50 MHz, the request done again |
+| The same, and the card restarts by itself some time after the way back | 3.3 V, 50 MHz, the request done again |
+| Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
 
 60 of 60 cases pass, and once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
 
@@ -120,7 +128,7 @@ the second slot at the same time, power use, and any speed.
 In this order. The first two can each end the idea.
 
 1. **Does a card at 1.8 V start again?** After `sdr50`: restart, a watchdog restart, and power off and on. If the boot ROM can't read it at 3.3 V, the handheld stays dark until its power goes. Only with a card whose data exists elsewhere.
-2. **Is the way back sound?** `sdr50`, then `off` at once, then read and compare a gigabyte: a card that signals at 1.8 V, read with 3.3 V pins.
+2. **Is the way back sound?** `sdr50`, then `off` at once, then read and compare a gigabyte at 50 MHz with 1.8 V pins.
 3. Does `0x0300b348` bit 5 say 1.8 V after the switch? If not, Linux always goes back (`refused`).
 4. Does the controller answer command 11, with which interrupt bit, and do the busy bits show the lines low?
 5. How fast does the supply fall? The patch waits 2 ms, a guess. A meter on the slot shows it.
@@ -135,5 +143,11 @@ In this order. The first two can each end the idea.
 
 - Someone has to write to the file after the menu is up, and again after waking. The place is one more row in [bird-init.h](../tools/system/bird-init.h) after `rocknix-autostart` and before
   `bird-readahead`. It is not there on purpose: no unit gets an electrical experiment by itself.
+- **At a start it comes before the first write.** The driver stores everything first and lets no request through while it switches. What programs write in that moment waits in memory and would be lost
+  with a card that never answers again. At a start nothing has been played yet, so nothing of value waits. After waking that isn't so: a game's save must be on the card first, or the
+  handheld stays at 50 MHz until the next start.
+- **A card that fell silent is never asked again.** That can't be noted afterwards, because the card is gone. So the row writes the card's serial number to a file on the card first, stores it, switches,
+  and removes it when the driver says `ready`. A start that finds the number of its own card there leaves the card at 3.3 V for good. Any error later in use writes the same note, from the reason in
+  `signal_1v8`. Not written yet, because nobody asks for the switch yet.
 - Then it is a choice: a switch in the configurator, hidden until the ten questions have answers.
-- A card that failed once may be noted by its serial number, so that no start tries it again. The reading point may never be noted.
+- The reading point may never be noted.
