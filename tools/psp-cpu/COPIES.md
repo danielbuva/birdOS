@@ -28,7 +28,8 @@ samples includes the SAS copies. No audio code was changed.
 * On **textures**, `TexCacheMap::AddRange` moved 249,440 bytes on
   picture 1. Inserting each new palette variant into a sorted array
   can shift the same entries repeatedly. Its largest single move on
-  pictures 2–16 was 63,648 bytes.
+  pictures 2–16 was 63,648 bytes. The [range index checks](RANGES.md)
+  test the tradeoff between insertion, lookup and removal.
 
 ## Coverage
 
