@@ -18,6 +18,8 @@ sh "$ROOT/apps/tanager/build.sh" "$TMP/theme"
 grep -q tanager "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" tanager "$TMP/still" -DTANAGER_MOTION=0
 sh "$ROOT/tools/look/build.sh" tanager "$TMP/later" -DLOOK_ANIMATE_AFTER_APPS
+clang -std=gnu11 -O2 -w -o "$TMP/date" "$ROOT/launcher/tanager/date-test.c"
+"$TMP/date"
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
 python3 -c 'import PIL' 2>/dev/null || { echo "skip - no Pillow, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" tanager "$TMP/out" >"$TMP/log"
