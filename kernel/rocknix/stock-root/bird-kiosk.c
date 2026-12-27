@@ -3,9 +3,9 @@
 //
 // Replaces Sway for providers that need a Wayland display server:
 // standalone emulators, MPV, PortMaster and native ports. It shows exactly one
-// fullscreen application on DSI-1, forwards keyboards, and draws Bird's
+// fullscreen application on DSI-1, forwards keyboards and mice, and draws Bird's
 // volume/brightness message itself. There is no X server, configuration
-// file, IPC protocol, bar, cursor, or window management. RetroArch does not use this: it drives KMS directly.
+// file, IPC protocol, bar, cursor of its own, or window management. RetroArch does not use this: it drives KMS directly.
 //
 // Readiness: the compositor creates READY_PATH only after the DRM output is
 // committed and the Wayland socket is listening. The content runner removes
@@ -46,11 +46,15 @@
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_pointer_constraints_v1.h>
+#include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_subcompositor.h>
@@ -110,6 +114,7 @@ struct kiosk {
 	const char *ready_path;
 
 	struct wl_list keyboards;
+	struct kiosk_pointer *pointer;	/* NULL until there is a mouse */
 
 	struct wl_listener new_output;
 	struct wl_listener new_input;
@@ -189,6 +194,8 @@ struct wlr_backend *wlr_libinput_backend_create(struct wlr_session *session);
 bool wlr_input_device_is_libinput(struct wlr_input_device *device);
 struct libinput_device *wlr_libinput_get_device_handle(struct wlr_input_device *device);
 int libinput_device_keyboard_has_key(struct libinput_device *device, uint32_t code);
+
+#include "bird-kiosk-pointer.h"
 
 /* Finding and opening the keyboards costs time that every program would wait
  * for before its first picture. Pads don't come this way, programs read them
@@ -309,6 +316,8 @@ static void leave(struct kiosk *kiosk, const struct sockaddr_un *from, socklen_t
 		return;
 	}
 	game_menu_close(kiosk, "");
+	if (kiosk->pointer)
+		pointer_hide(kiosk->pointer);
 	kiosk->left = LEAVING;
 	leave_panel(kiosk);
 }
@@ -529,6 +538,8 @@ static bool needs_all(struct wlr_input_device *device) {
 static void new_input(struct wl_listener *listener, void *data) {
 	struct kiosk *kiosk = wl_container_of(listener, kiosk, new_input);
 	struct wlr_input_device *device = data;
+	if (device->type == WLR_INPUT_DEVICE_POINTER)
+		new_mouse(kiosk, device);
 	if (device->type != WLR_INPUT_DEVICE_KEYBOARD)
 		return;
 
@@ -552,7 +563,7 @@ static void new_input(struct wl_listener *listener, void *data) {
 
 	wlr_seat_set_keyboard(kiosk->seat, keyboard->keyboard);
 	wl_list_insert(&kiosk->keyboards, &keyboard->link);
-	wlr_seat_set_capabilities(kiosk->seat, WL_SEAT_CAPABILITY_KEYBOARD);
+	seat_capabilities(kiosk);
 }
 
 /* ---- xdg-shell ------------------------------------------------------- */
@@ -569,8 +580,15 @@ static void toplevel_commit(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct kiosk_toplevel *view = wl_container_of(listener, view, commit);
 	view->kiosk->frames++;
-	if (!view->toplevel->base->initial_commit)
+	if (!view->toplevel->base->initial_commit) {
+		/* A mouse that was there before the window's first picture has
+		 * it now: a program may lock it before anyone moves it. */
+		struct kiosk_pointer *pointer = view->kiosk->pointer;
+		if (pointer && pointer->devices &&
+				!view->kiosk->seat->pointer_state.focused_surface)
+			pointer_focus(pointer, 0);
 		return;
+	}
 	wlr_xdg_toplevel_set_fullscreen(view->toplevel, true);
 	wlr_xdg_toplevel_set_size(view->toplevel, view->kiosk->width,
 		view->kiosk->height);
@@ -825,6 +843,8 @@ static void game_menu_open(struct kiosk *kiosk, bool guide) {
 		return;
 	}
 	kiosk->menu_pid = pid;
+	if (kiosk->pointer)
+		pointer_hide(kiosk->pointer);
 	kiosk->menu_seen = false;
 	kiosk->menu_leaving = false;
 	if (!kiosk->pick)
@@ -1189,6 +1209,7 @@ int main(void) {
 	wl_list_remove(&kiosk.new_popup.link);
 	wl_list_remove(&kiosk.new_input.link);
 	wl_list_remove(&kiosk.new_output.link);
+	pointer_end(&kiosk);
 	wlr_scene_node_destroy(&kiosk.scene->tree.node);
 	wlr_allocator_destroy(kiosk.allocator);
 	wlr_backend_destroy(kiosk.backend);

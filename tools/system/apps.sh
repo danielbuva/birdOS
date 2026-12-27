@@ -190,7 +190,7 @@ kiosk() (
     cp "${LEVEL_DRAW:-/project/launcher/bird-level-draw.h}" bird-level-draw.h
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \
-        -Wall -Wextra -Werror -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe /bird/bird-kiosk.c $flags \
+        -Wall -Wextra -Werror -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe -I/bird/kiosk-protocols /bird/bird-kiosk.c $flags \
         -Wl,-z,now,-z,relro,--gc-sections,--as-needed -o "$dest/usr/bin/bird-kiosk"
 )
 frontend() (
