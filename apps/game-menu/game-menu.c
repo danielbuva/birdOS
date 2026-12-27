@@ -38,6 +38,7 @@
 #else
 #define HAS_PATCHES 0
 #endif
+#include "power.h"
 
 #ifndef MENU_LOCK
 #define MENU_LOCK (getenv("BIRD_LOCK") ? getenv("BIRD_LOCK") : "/storage/bird-data/Bird/state/lock")
@@ -199,10 +200,30 @@ static void change_dpad(void)
     close(fd);
 }
 
+/* BIRD_PROVIDER_CORE is there for RetroArch's cores, the only ones Saver slows. */
+static const char *power_core(void)
+{
+    const char *core = getenv("BIRD_PROVIDER_CORE");
+    return core ? core : "";
+}
+
+static void power_row(struct row *r)
+{
+    enum perf_mode now = power_now(game, power_core());
+    snprintf(r->value, sizeof(r->value), "%s", power_modes[now].label);
+    snprintf(r->note, sizeof(r->note), "%s", power_modes[now].note);
+}
+
 /* What this program can do by itself, below the host's rows. */
 static void own_rows(void)
 {
     count = theirs;
+    if (*game && getenv("BIRD_PERF_CHOICE")) {
+        int before = count;
+        add("power", "POWER MODE", "", "<", "");
+        if (count > before)
+            power_row(rows + before);
+    }
     music_read();
     music_rows();
     int stick = dpad_stick();
@@ -406,6 +427,24 @@ static void draw_note(void)
         draw_keys(r->note + 1);
     else
         kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
+}
+
+/* The speed first, then what the person sees, then the card. */
+static void change_power(struct row *r, int by)
+{
+    const char *core = power_core();
+    int most = perf_caps(core) ? 3 : 2;
+    const char *word = power_modes[((int)power_now(game, core) + by + most) % most].word;
+    bool done = bird_perf_now(core, word);
+    snprintf(r->value, sizeof(r->value), "%s", done ? power_modes[perf_mode()].label : "");
+    snprintf(r->note, sizeof(r->note), "%s", done ? power_modes[perf_mode()].note : "COULDN'T CHANGE IT");
+    draw_row(selected);
+    draw_note();
+    kit_show();
+    if (done && !power_keep(game, word)) {
+        snprintf(r->note, sizeof(r->note), "COULDN'T SAVE IT FOR THIS GAME");
+        draw_note();
+    }
 }
 
 static void draw(void)
@@ -621,6 +660,9 @@ int main(void)
             change_dpad();
             own_rows();
             draw();
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
+                 !strcmp(r->id, "power")) {
+            change_power(rows + selected, e.code == KIT_LEFT ? -1 : 1);
         } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
             say(e.code == KIT_LEFT ? "left" : "right", r->id);
             if (!gone && listen_to_host())

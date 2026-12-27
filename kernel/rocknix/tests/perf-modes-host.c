@@ -193,6 +193,48 @@ int main(void)
         assert(!exists(PERF_RECORD));
     }
     assert(!chmod(BIRD_RUN, 0755));
+    /* The in-game menu changes a running game: at once, and put back after it. */
+    put(PERF_MODE, "balanced\n");
+    fresh();
+    assert(bird_perf_now("gambatte", "performance"));
+    expect(PERF_GPU, "performance");
+    expect(CPU_MAX, "1416000");
+    expect(PERF_RECORD, "version=1 cpu=1 gpu=simple_ondemand live=1");
+    assert(bird_perf_now("gambatte", "saver"));
+    expect(PERF_GPU, "simple_ondemand");                           /* what it was, not what we set */
+    expect(CPU_MAX, "1008000");
+    assert(bird_perf_now("mupen64plus_next", "saver"));            /* Saver slows light cores only */
+    expect(CPU_MAX, "1416000");
+    assert(bird_perf_now("gambatte", "saver") && bird_perf_now("gambatte", "balanced"));
+    expect(CPU_MAX, "1416000");
+    assert(bird_perf_now("gambatte", "saver"));
+    bird_perf_end();
+    expect(CPU_MAX, "1416000");
+    expect(PERF_GPU, "simple_ondemand");
+    assert(!exists(PERF_RECORD));
+
+    /* Chosen in the game before the start's own mode was due: that one is dropped. */
+    fresh();
+    perf_override = "saver";
+    bird_perf_begin("gambatte", false);
+    assert(owed());
+    assert(bird_perf_now("gambatte", "balanced"));
+    bird_perf_settle();
+    assert(!owed());
+    expect(CPU_MAX, "1416000");
+    bird_perf_end();
+    assert(!exists(PERF_RECORD));
+    fresh();
+    perf_override = "performance";
+    bird_perf_begin("gambatte", false);
+    assert(bird_perf_now("gambatte", "saver"));
+    bird_perf_settle();
+    expect(PERF_GPU, "simple_ondemand");
+    expect(CPU_MAX, "1008000");
+    bird_perf_end();
+    expect(CPU_MAX, "1416000");
+    perf_override = NULL;
+
     puts("perf modes ok");
     return 0;
 }

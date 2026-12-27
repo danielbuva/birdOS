@@ -15,6 +15,10 @@
  *              the lowest voltage at or above 1008 MHz for this unit's bin.
  *              Everything else keeps full speed.
  *
+ * The in-game menu changes the mode of a running game (bird_perf_now below,
+ * docs/GAMING_STACK.md#modes). It writes the same record first, marked live=1,
+ * so the owner restores it like any other and drops a mode that still waits.
+ *
  * Launch and return always run at full speed: both start a few seconds
  * after the provider runs, and the owner lifts them before the menu returns.
  * Heat limits stay in the kernel (cpu-cooling.dtso) and still apply on top.
@@ -190,6 +194,15 @@ static void bird_perf_end(void)
     puts("Bird power mode restored");
 }
 
+/* Whether Saver slows this one down. */
+static bool perf_caps(const char *core)
+{
+    for (size_t i = 0; i < sizeof(perf_light) / sizeof(*perf_light); i++)
+        if (!strcmp(core, perf_light[i]))
+            return true;
+    return false;
+}
+
 /* Before the provider starts. The default mode returns at once. */
 static void bird_perf_begin(const char *core, bool reader)
 {
@@ -198,11 +211,8 @@ static void bird_perf_begin(const char *core, bool reader)
     bool hold = mode == PERF_PERFORMANCE, cap = false;
     bird_perf.cap_khz = 0;
     bird_perf.hold = false;
-    if (mode == PERF_SAVER) {
-        cap = reader;
-        for (size_t i = 0; !cap && i < sizeof(perf_light) / sizeof(*perf_light); i++)
-            cap = !strcmp(core, perf_light[i]);
-    }
+    if (mode == PERF_SAVER)
+        cap = reader || perf_caps(core);
     if ((!hold && !cap) || (hold && perf_read(PERF_GPU, gpu, sizeof(gpu)) <= 0))
         return;
     /* Write the record whole, then link it into place. One left by an owner
@@ -233,7 +243,13 @@ static void bird_perf_begin(const char *core, bool reader)
 
 static void bird_perf_settle(void)
 {
-    char text[16];
+    char text[192];
+    /* A mode chosen in the game since the start counts, not the one that waited. */
+    if ((bird_perf.cap_khz || bird_perf.hold) && perf_read(PERF_RECORD, text, sizeof(text)) > 0 &&
+        strstr(text, " live=1")) {
+        bird_perf.cap_khz = 0;
+        bird_perf.hold = false;
+    }
     snprintf(text, sizeof(text), "%u\n", bird_perf.cap_khz);
     if (bird_perf.cap_khz && !perf_write(PERF_CPU "scaling_max_freq", text))
         puts("Bird power mode CPU cap unavailable");
@@ -241,4 +257,48 @@ static void bird_perf_settle(void)
         puts("Bird power mode GPU hold unavailable");
     bird_perf.cap_khz = 0;
     bird_perf.hold = false;
+}
+
+/* The mode of the running game, at once. For the in-game menu, which is another
+ * program than the owner: the record says what to restore, and the owner does it
+ * after the game. A new mode is a new word in enum perf_mode and a line here.
+ * False: nothing was changed. */
+__attribute__((unused)) static bool bird_perf_now(const char *core, const char *mode)
+{
+    char record[192], gpu[32] = "", offered[192], cpu[16] = "";
+    char *g = perf_read(PERF_RECORD, record, sizeof(record)) > 0 ? strstr(record, "gpu=") : NULL;
+    size_t length = g ? strspn(g + 4, "abcdefghijklmnopqrstuvwxyz_") : 0;
+    /* What it was before anything here changed it. */
+    if (length && length < sizeof(gpu))
+        snprintf(gpu, sizeof(gpu), "%.*s", (int)length, g + 4);
+    else if (perf_read(PERF_GPU, gpu, sizeof(gpu)) <= 0)
+        gpu[0] = 0;
+    snprintf(record, sizeof(record), "version=1 cpu=1 gpu=%s live=1\n", gpu);
+    int fd = open(PERF_RECORD ".now", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0)
+        return false;
+    bool written = write(fd, record, strlen(record)) == (ssize_t)strlen(record);
+    if (close(fd) || !written || rename(PERF_RECORD ".now", PERF_RECORD))
+        return false;
+    perf_override = mode;
+    enum perf_mode now = perf_mode();
+    unsigned cap = 0;
+    if (now == PERF_SAVER && perf_caps(core) &&
+        perf_read(PERF_CPU "scaling_available_frequencies", offered, sizeof(offered)) > 0)
+        cap = perf_step(offered, PERF_FLOOR_KHZ);
+    if (cap)
+        snprintf(cpu, sizeof(cpu), "%u", cap);
+    else if (perf_read(PERF_CPU "cpuinfo_max_freq", cpu, sizeof(cpu)) <= 0)
+        cpu[0] = 0;
+    bool ok = true;
+    if (*cpu) {
+        strcat(cpu, "\n");
+        ok = perf_write(PERF_CPU "scaling_max_freq", cpu);
+    }
+    if (*gpu) {
+        char want[40];
+        snprintf(want, sizeof(want), "%s\n", now == PERF_PERFORMANCE ? "performance" : gpu);
+        ok &= perf_write(PERF_GPU, want);
+    }
+    return ok;
 }

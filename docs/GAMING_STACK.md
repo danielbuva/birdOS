@@ -178,6 +178,11 @@ a normal exit, a forced stop and a killed owner all restore the defaults.
   `scaling_max_freq` read at launch, because that reading includes heat.
 - **One game or system** can have its own mode, chosen with Start ([Emulator and power](MENU.md#emulator-and-power)). It
   counts over the one below.
+- **In a running game** the menu has a POWER MODE row ([the menu inside a game](GAME_MENU.md#power-mode)). It takes
+  effect at once and writes this game's own choice. The menu is another program than the launch owner, so it writes the
+  owner's record first, marked `live=1`: the owner restores after the game as usual, and drops a mode that was still
+  waiting from the start. Saver is offered only for the cores it slows. A fourth mode is a word in `enum perf_mode`, a
+  line in `power_modes` ([power.h](../apps/game-menu/power.h)) and its launcher word.
 - **The choice** is one word in `Bird/state/power-mode` on BIRD-DATA,
   absent by default, like [menu dimming](IDLE_POWER.md#menu-dimming).
   **Settings > Power & sleep > POWER** cycles balanced, performance and saver in place; the
@@ -189,7 +194,7 @@ a normal exit, a forced stop and a killed owner all restore the defaults.
   the device ([feature policy](../DEV_PLAN.md#feature-policy)).
 
 `test-perf-modes.sh` checks bin detection for all six bins, the default
-writing nothing, the hold, the deferred cap, restore after heat lowered the
+writing nothing, the hold, the deferred cap, a change from the menu, restore after heat lowered the
 limit, a dead owner's record and a damaged one, against a fake sysfs.
 
 ## Benchmarks
