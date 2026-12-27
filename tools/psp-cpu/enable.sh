@@ -20,7 +20,8 @@ for option in "$@"; do
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
-        --normals|--bounds|--batch|--depth|--bones|--extent|--link|--indirect|--flush|--dot|--positions)
+        --normals|--positions|--colors|--bounds|--flush|--batch|--extent|\
+        --link|--indirect|--dot|--bones|--depth)
             changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac

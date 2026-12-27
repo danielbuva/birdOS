@@ -99,6 +99,52 @@ All twelve groups used fewer instructions. Count savings depend on
 how often the emulator transforms in software and on the compiler's
 register allocation.
 
+### Packing vertex colors
+
+[`--colors`](patches/colors.patch) uses the same multiply by 255,
+round-to-nearest-even and two saturating narrows as `Vec4f::ToRGBA`.
+It puts both colors in one NEON register for the last narrow. Each
+keeps its own output field. GCC emitted `sqxtun`, `sqxtun2` and one
+`uqxtn` followed by a 64-bit store. On the same direct transform test
+the change saved one instruction per input vertex in all twelve groups.
+It does not save a memory instruction. Check the dependency between
+the narrows on the A53 before considering it.
+
+| Lighting | Instructions off | With colors | Memory either way |
+|---|---:|---:|---:|
+| Off | 29,666,387 | 29,565,011 | 9,964,222 |
+| On | 62,232,112 | 62,130,736 | 23,257,201 |
+| All | 91,898,499 | 91,695,747 | 33,221,423 |
+
+Bypassing the color conversion on unlit byte colors looked attractive
+in isolation. Across the full set that prototype used **93,443,459**
+instructions and **34,517,551** memory instructions. Moving conversion
+earlier still used 92,025,219 and 33,494,063 respectively, even without
+the format check. We dropped those variants. All three produced the
+same bytes as the control.
+
+### Interaction between transform changes
+
+The direct transform comparisons below used identical inputs. Add each
+switch to a fresh `--egl --layout --vertices` build, with no source
+probes in the transform. Run `profile/compare-vertices.sh --count` as
+in the README. Sum groups 1–3 and 7–9 for unlit draws, 4–6 and 10–12
+for lit draws. The first six groups have no input normals. Each triple
+varies color source in the order material, RGBA bytes and float.
+
+| Switches | Instructions unlit | Lit | All | Memory unlit | Lit | All |
+|---|---:|---:|---:|---:|---:|---:|
+| Off | 29,666,387 | 62,232,112 | 91,898,499 | 9,964,222 | 23,257,201 | 33,221,423 |
+| normals | 26,579,795 | 63,258,160 | 89,837,955 | 8,882,878 | 24,108,145 | 32,991,023 |
+| normals + positions | 24,862,739 | 60,812,464 | 85,675,203 | 8,727,742 | 23,205,361 | 31,933,103 |
+| normals + positions + colors | 24,558,611 | 60,508,336 | 85,066,947 | 8,727,742 | 23,205,361 | 31,933,103 |
+
+The normal shortcut alone raised both counts with lighting on. The
+combination used fewer instructions than the control in all twelve
+groups. Groups without input normals still used 1,312 more memory
+instructions per group with lighting off and 1,824 more with it on.
+The savings from individual changes do not add linearly.
+
 ## Bounding boxes
 
 In the linked AArch64 scan GCC 14.2 hoisted twelve lane broadcasts for
