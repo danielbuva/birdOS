@@ -200,6 +200,31 @@ picture is `5e0edf50c8466137`.
   non-LTO screen it raised cycles from 12,449,367 to 12,592,715 short
   and 6,442,870 to 6,579,054 long. Instruction cache misses went from
   16,516 to 46,356 short. Keep the two passes separate.
+* On the wider block path we tried moving the **edge** color, W and
+  texture interpolation after both depth tests. Even a whole hidden
+  line still needs its true X and Z at both ends. This removed 101,419
+  instructions from short picture 2, but its instruction cache misses
+  rose from 20,452 to 32,523. The table below uses a split non-LTO
+  build with the same gather and resolve objects. Every hash matched.
+  No fused version improved both shapes.
+
+  | Edge and depth experiment | Short | Long |
+  | --- | ---: | ---: |
+  | Two passes | 12,395,057 | 6,218,450 |
+  | Interpolate only after a hit | 12,392,972 | 6,233,990 |
+  | Leave runs with upper connectors on the old path | 12,635,200 | 6,335,984 |
+  | Interpolate before testing, still in one pass | 12,395,315 | 6,189,791 |
+  | Force the deferred loop out of line | 12,393,629 | 6,234,547 |
+
+* Skipping all vertex constancy checks made setup shorter but delayed
+  vertex loads until the edge walk. The non-LTO short cost rose from
+  16,617,616 to 17,144,509. A separate array of 32-byte vertex records
+  saved load stalls, but copying them took the total to 16,675,650
+  and required up to 192 KiB per picture buffer. Caching just the
+  coordinator's texture lookup in a direct map cost 16,991,293.
+  Reading the polygon list in fours with a mask of live polygons
+  reduced load stalls again but raised instruction cache misses from
+  41,274 to 81,656 and cost 188,451 extra cycles.
 * Extending the one-line upper edge to arbitrary heights handled more
   slanted polygons. It raised non-LTO costs from 14,686,426 to
   15,781,658 short and 6,857,371 to 7,060,761 long and grew the edge
