@@ -20,6 +20,10 @@ It needs these rules. Without any one of them the model finds a way to break it:
 
 The model found the last four on 3cf876a64. They were read again on 1d95a5e78, the program itself is not run against the model.
 
+Read again on 2026-12-27, when the installer learned to write other systems: `writeImage` keeps the same order, and the backup's place is
+written down on the computer before the card is marked. A going back that was cut off can only be gone on with, not turned into a
+conversion. Both allow less than the model does, so it holds as it is.
+
 Assumed: a card keeps one sector whole or not at all, a backup isn't damaged while a card is half written, and the person keeps the file.
 Left out: starting fresh without a backup (`runUnsaved`), where the person said that nothing on the card is needed; which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.
 
