@@ -220,3 +220,78 @@ The 64 fewer large calls correspond to four joins per picture.
 The same number of vertex bytes reached `memcpy`. Counts are from
 separate `--traffic` and detailed passes. Timing uses three host runs
 of the detailed builds with the counting plugin off.
+
+## Decode skinned vertices into the push buffer
+
+[`--decode`](patches/decode.patch) is a second independent switch,
+also off. It targets the emulation thread. With `--mapped` enabled
+as well, the decoder can write directly into the driver's mapping.
+
+A first attempt changed only `DrawEngineGLES::Flush`. It removed
+**zero** of the 396 large copies on the direct input. Detailed
+emulation counts grew from 5,445,859 to 5,445,946 on #1 and
+2,041,539 to 2,041,686 per picture on 2–16. The [end of
+`Execute_Prim`](https://github.com/hrydgard/ppsspp/blob/v2.0.2/GPU/GPUCommonHW.cpp#L1314-L1328)
+had already called `FlushSkin` and decoded into scratch. The
+[skin check](https://github.com/hrydgard/ppsspp/blob/v2.0.2/GPU/Common/DrawEngineCommon.h#L120-L128)
+must run before a change to the bones.
+
+The revised patch defers that partial decode only for weighted
+draws on the GLES fast path when a full flush is imminent.
+
+* At the list's stall address, GLES goes through `FinishDeferred`.
+* A changed command marked `FLAG_FLUSHBEFOREONCHANGE` flushes first.
+* A world matrix load flushes before writing a changed component.
+  Check only a complete, valid range before the stall. Stop on the
+  first other command. An unchanged matrix does not qualify.
+
+There is no new draw or change to list position, guest cycle
+accounting or stall handling. Leave partial decoding in place
+before bone updates. At the existing flush, after the shader choice,
+reserve space for the exact bounds of the pending vertices. Retain
+any already skinned prefix byte for byte, then continue the original
+decoder with the current bones. A final vector store for XYZ can
+write a fourth lane. Reserve 16 extra bytes even at rollover, then
+rewind the unused space. Do not read the output mapping. CPU
+clipping, software transform, completed decodes, predecoded tails
+and out-of-range counts keep the old path.
+
+Run `"$lab/profile/check-decode.sh" fresh guard-test` to compare
+the decision with the original world matrix handler. Of 2,928
+cases, 0 → 736 deferred. The harness checks changed and unchanged
+words, short lists, invalid ranges, other commands, other backends
+and the slow interpreter. It rejected an unsafe forced deferral in
+both builds. The patched harness also passed ASan and UBSan.
+
+### Copies returning to Flush
+
+The following `traffic.py` runs compare `--decode` alone with off.
+“Sample” is the SDK `skin` load. Bytes include all `memcpy` calls
+from `DrawEngineGLES::Flush`, including index copies. Large means at
+least 16 KiB. The last column is the highest byte total on a single
+picture in that interval. The instructions are just those inside libc.
+Each candidate matched the ten-field GLES control for its input.
+
+| Input and switch | Pictures | Calls | Bytes | Large calls | Large bytes | Instructions in memcpy | Peak bytes |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Direct Off | 1 | 29 | 1,594,210 | 24 | 1,537,380 | 199,486 | 1,594,210 |
+| Direct Off | 2–16 | 447 | 24,796,154 | 372 | 23,983,128 | 3,102,754 | 2,513,822 (#12) |
+| Direct Decode | 1 | 5 | 56,830 | 0 | 0 | 7,142 | 56,830 |
+| Direct Decode | 2–16 | 75 | 813,026 | 0 | 0 | 102,202 | 56,830 (#2) |
+| Queued Off | 1 | 29 | 1,645,360 | 20 | 1,537,380 | 205,886 | 1,645,360 |
+| Queued Off | 2–16 | 447 | 25,563,404 | 312 | 23,983,128 | 3,198,754 | 2,564,972 (#12) |
+| Queued Decode | 1 | 13 | 210,364 | 4 | 102,384 | 26,390 | 210,364 |
+| Queued Decode | 2–16 | 196 | 3,134,468 | 61 | 1,554,192 | 393,232 | 225,980 (#12) |
+| Sample Off | 1 | 8 | 440,064 | 8 | 440,064 | 55,056 | 440,064 |
+| Sample Off | 2–16 | 120 | 6,600,960 | 120 | 6,600,960 | 825,840 | 440,064 (#2) |
+| Sample Decode | 1 | 4 | 108,288 | 4 | 108,288 | 13,560 | 108,288 |
+| Sample Decode | 2–16 | 60 | 1,624,320 | 60 | 1,624,320 | 203,400 | 108,288 (#2) |
+
+On the direct input, 25,520,508 bytes disappeared from these calls.
+All 17 vertex buffers and 16 index buffers read back identically,
+and both fault checks fired. On the queued input, 23,863,932 bytes
+disappeared. Some copies must remain, including prefixes decoded
+under earlier bones. The SDK sample saved 5,308,416 bytes, exactly
+its vertex volume. Its 1,732,608 index bytes remained. These
+figures concern the copy into the push buffer. The mapping trial
+measures a different copy on the way from there to GL.
