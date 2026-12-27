@@ -79,8 +79,6 @@ file on the card with the channel's address in it, like the list it came from. A
 untrusted: only `http` and `https` addresses are ever opened.
 
 A list and a guide fetched over HTTPS are taken only from a server whose certificate is good.
-**A channel's own stream is not checked** ([why](../../docs/SECURITY.md#open)): on a network you
-don't trust, someone in between could read its address, a login included.
 
 ## Parts
 
