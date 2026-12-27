@@ -12,6 +12,13 @@ Prepare two fresh trees as in the README. Enable the same probes on
 both before building. Omit all three measurement switches for an
 uninstrumented build. A command with no switches leaves the tree alone.
 
+To check patch selection without building, run
+`python3 -B "$lab/check-patches.py" reference` **before** applying
+anything to the prepared tree. It uses temporary copies and compares
+the results of applying each pair and the full set in both orders,
+with and without probes. Add `--layout` to check the generated linker
+script as well, with `CXX` set as in [WINDOWS.md](WINDOWS.md).
+
 ```sh
 "$lab/enable.sh" reference --probe --egl --work
 "$lab/enable.sh" experiment --probe --egl --work --normals
