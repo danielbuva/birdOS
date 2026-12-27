@@ -153,8 +153,8 @@ folder no longer hides the whole folder, only what comes behind it.
 
 ### The map of free space
 
-**Found on 2026-12-27, off (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
-ran well and gained less than the spread. It waits for a measurement on a large card. exFAT keeps one bit for
+**Found on 2026-12-27, on for build 25 (`map_later` in [kernel.sh](../tools/system/kernel.sh) and, the same, in [early.sh](../tools/system/early.sh)).** On A with a card of 32 GB eight starts with it
+ran well and gained less than the spread. Its gain on a large card is an estimate until one is measured. exFAT keeps one bit for
 each cluster of the card, used or free. Linux reads all of it when the card is opened, and the start waits. So the start grows with the card, though nothing has to know
 what is free before something is stored:
 

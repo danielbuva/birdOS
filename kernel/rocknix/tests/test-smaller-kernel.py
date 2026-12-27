@@ -27,9 +27,8 @@ PATCHES = {
     "drop_unreached": ("drop-unreached", ["arch/arm64/Kconfig", "arch/arm64/kernel/vmlinux.lds.S",
                                           "include/asm-generic/vmlinux.lds.h"]),
 }
-WAITING = {"files_later", "retry_early", "power_chip_blocks"}    # until a handheld has run the others
 for switch, (name, files) in PATCHES.items():
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0" if switch in WAITING else "1"], switch
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["1"], switch
     line = f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
     assert RECIPE.count(line) == 1, switch
     assert f'[ "${switch}" = 0 ] || {line}' in RECIPE or switch == "files_later", switch
@@ -39,7 +38,7 @@ assert re.findall(r"^boot_waits=(.*)$", RECIPE, re.M) == ["0"], "a test kernel's
 order = [RECIPE.index(f"/{name}.patch") for name in ("driver-match", "sysfs-activate", "boot-order", "nodes-beside", "start-names")]
 assert order == sorted(order), "the patches build on each other"
 # The graphics chip goes on the list of drivers that start side by side, and only with that list.
-assert "\ngraphics_beside=0\n" in RECIPE
+assert "\ngraphics_beside=1\n" in RECIPE
 beside = RECIPE.split('if [ "$drivers_beside" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
 assert '[ "$graphics_beside" = 0 ] || beside+=,panfrost\n' in beside and beside.index("panfrost") < beside.index("sed -i")
 # Both would move the files of the device tree.
@@ -80,7 +79,7 @@ for stays in ("CRYPTO_USER_API_HASH", "FUSE_FS", "CUSE", "SND_SEQUENCER", "HID",
     assert stays not in changes, stays
 
 # unused_parts_off leaves out for good, so it names every option and may take none that a feature of ours needs.
-assert re.findall(r"^unused_parts_off=(.*)$", RECIPE, re.M) == ["0"]
+assert re.findall(r"^unused_parts_off=(.*)$", RECIPE, re.M) == ["1"]
 step = RECIPE.split('if [ "$unused_parts_off" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
 assert "bird-unused.config" in step and "expected/unused-parts.txt" in step
 off = re.findall(r"^# CONFIG_(\w+) is not set$", (TRIM / "bird-unused.config").read_text(), re.M)
