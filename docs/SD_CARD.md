@@ -419,7 +419,10 @@ the four cards with the kernel and the real `bird-crashlog` in 20 s. Not tried w
    longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
    `bird-ready last` then reads the program and the file
    of the game played last, up to 32 MB (192 MB for arcade and N64 with the setting "Read ahead"), and the kiosk that shows every program but RetroArch.
-   It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
+   It stops when another game starts. **A game that is chosen before all of this is read** (the start goes straight into one, or
+   somebody presses A at once; 2026-12-27, host and emulator, on no handheld yet): a PSP or DS game or a port has its program, the kiosk and its file read
+   before what only RetroArch's games share. For one of RetroArch's games the core and the game come right after that. Both go on beside the game they belong to. A start without a
+   chosen game reads as before (13 emulated starts each, by turns: applications 400 and 394 ms, `unpack` 0.45 and 0.44 s). A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
    and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
    begins with a picture, the other two with black:
 

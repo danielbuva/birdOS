@@ -250,6 +250,13 @@ class Ready(unittest.TestCase):
                 self.assertEqual(state(), before)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
+    def opened(self, way):
+        """The files it could open, each once, in this order."""
+        trace = self.root/"trace"
+        subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, way],
+                       env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
+        return list(dict.fromkeys(re.findall(r'openat\(AT_FDCWD, "([^"]+)".* = \d', trace.read_text())))
+
     def test_first_and_last_game_in_memory(self):
         """Every 128 KiB of the listed files, then the last game and its core. A bad list does no harm."""
         libc = ctypes.CDLL(None, use_errno=True)
@@ -385,24 +392,51 @@ class Ready(unittest.TestCase):
             recent.write_text(f"/storage/roms/{played}\n")
             check("last", *wanted)
             if shutil.which("strace"):
-                trace = self.root/"trace"
-                subprocess.run(["strace", "-f", "-o", trace, "-e", "trace=openat", self.tool, "last"],
-                               env={**self.sanitizer_env, "BIRD_ROOT": str(self.root), "ASAN_OPTIONS": "detect_leaks=0"}, check=True, timeout=60)
-                opened = re.findall(r'openat\(AT_FDCWD, "([^"]+)".* = \d', trace.read_text())
-                self.assertEqual(list(dict.fromkeys(x for x in opened if Path(x) in wanted)), [str(x) for x in wanted])
+                self.assertEqual([x for x in self.opened("last") if Path(x) in wanted], [str(x) for x in wanted])
         order.write_text(kept)
         files.remove(film)
-        # A game that starts needs the card for itself. What every game shares goes on.
+        # A game that starts needs the card for itself, unless it is this one. What every game shares goes on.
         lease = self.root/"run/bird/content-runner-1-2.state"
         lease.parent.mkdir(parents=True, exist_ok=True)
-        recent.write_text("/storage/roms/GB/Sub (E)/A game.gb\n")
-        for name, stops in (("content-runner-1-2.state", True), ("content-runner.state", False),
-                            ("content-runner-1-2.tmp", False)):
-            lease = lease.with_name(name)
-            lease.write_text("")
-            check("last", *([] if stops else [core, game, kiosk]))
-            check("unpack", one, two)
-            lease.unlink()
+        ours, film = "/storage/roms/GB/Sub (E)/A game.gb\n", "/storage/media/WATCH/A film.mkv\n"
+        for name, text, loaded in (("content-runner-1-2.state", ours, [core, game]),
+                                   ("content-runner-1-2.state", ours + "\n" + film, []),
+                                   ("content-runner.state", ours + "\n" + film, [core, game, kiosk]),
+                                   ("content-runner-1-2.tmp", ours, [core, game, kiosk])):
+            with self.subTest(name=name, text=text):
+                recent.write_text(text)
+                lease = lease.with_name(name)
+                lease.write_text("")
+                check("last", *loaded)
+                lease.unlink()
+        # One that is chosen already has its own files read too: RetroArch's games after what they
+        # share, the others before it. The menu's request says which, and is gone once the game runs.
+        request = self.root/"run/bird/bird-launch-request"
+        lease = lease.with_name("content-runner-1-2.state")
+        recent.write_text(film)
+        for text, loaded in (
+                ("2\nmgba\nA game\n" + ours, [one, two, core, game]), ("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso\n", [psp, kiosk, iso, one, two]),
+                ("1\nppsspp\nA game\n/storage/roms/PSP/A game.iso", [one, two]), ("2\nmgba\n", [one, two]), ("", [one, two]),
+                ("6\nmpv\nA film\n" + film, [one, two]), ("app:clock\n", [one, two]), ("2\nx\nx\n/storage/roms/\n", [one, two]),
+                ("2\nx\nx\n/storage/roms/GB/Disc.gb\n", [one, two, core])):
+            for way in ("request", "running"):
+                if way == "running" and not text.endswith("\n"):
+                    continue
+                with self.subTest(way=way, text=text):
+                    if way == "request":
+                        request.write_text(text)
+                    else:    # the shell took the request, and the game's line stands last in the list
+                        request.unlink()
+                        lease.write_text("")
+                        recent.write_text("/storage/roms/GBC/A game.gbc\n\n" + (text.split("\n", 3)[-1] or text))
+                    check("unpack", *loaded)
+                    if shutil.which("strace"):
+                        opened = self.opened("unpack")
+                        self.assertEqual([x for x in opened if Path(x) in loaded], [str(x) for x in loaded])
+            lease.unlink(missing_ok=True)
+        # Without the game running, the list alone says nothing.
+        recent.write_text(ours)
+        check("unpack", one, two)
 
         # The switch of the next part is looked at once, here.
         switch, mark = self.root/"storage/bird-data/Bird/state/read-ahead", self.root/"run/bird/ahead-on"
@@ -419,6 +453,9 @@ class Ready(unittest.TestCase):
         # Then an N64 game or an arcade set played last is read whole, though it is large.
         recent.write_text("/storage/roms/N64/Big.z64\n")
         check("last", kiosk, whole)
+        lease.write_text("")    # and not beside that game, which reads it itself
+        check("last", kiosk)
+        lease.unlink()
         # A console somebody rests on: its lines, the kiosk's unless it is a core, and what all
         # games share, as long as the menu's wish lies there and no game starts, and only into
         # free memory.

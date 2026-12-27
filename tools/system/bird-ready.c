@@ -763,6 +763,44 @@ static off_t most = DISC;    /* of one file, for "last" */
  * only with the setting "Read ahead". */
 static bool wished;
 
+/* The game played last, NULL without one. "now": only if nothing else was opened since, such as
+ * a film. The menu adds a line before it hands over, so while a game runs that line is its own. */
+static const char *played(bool now)
+{
+    static char recent[8193];    /* newest last, the menu's own limit */
+    char id[PLAYER_ID + 1] = "", theirs[96], *rest = recent;
+    const char *game = NULL;
+    snprintf(theirs, sizeof theirs, DATA "Bird/players/%s/recent.txt", player_read(path(PLAYER), id) ? id : (*id = 0, ""));
+    int file = open(path(*id ? theirs : RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    ssize_t size = 0;
+    if (file >= 0) {
+        if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
+            lseek(file, 0, SEEK_SET);
+        size = read(file, recent, sizeof recent - 1);
+        close(file);
+    }
+    recent[size > 0 ? size : 0] = 0;
+    for (char *line; (line = strsep(&rest, "\n"));)
+        if (!strncmp(line, GAMES, strlen(GAMES)))
+            game = line;
+        else if (now && *line)
+            game = NULL;
+    return game;
+}
+
+/* A game that starts needs the card for itself, unless it is the one these files belong to.
+ * A large file is in its way even then: its core reads that one from end to end by itself. */
+static const char *playing;
+static bool begun;    /* that game starts or runs */
+static bool in_the_way(bool large)
+{
+    if ((begun && !large) || !any("/run/bird", "content-runner-", ".state"))
+        return false;
+    const char *game = playing && !large ? played(true) : NULL;
+    begun = game && !strcmp(game, playing);
+    return !begun;
+}
+
 static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
     static char block[128 << 10];
@@ -783,23 +821,13 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
             }
             for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
                 /* A large file is asked about at every block, so that a game gets the card sooner. */
-                if (give_way() || (last && (st.st_size > DISC || at % (1 << 20) == 0) &&
-                                   any("/run/bird", "content-runner-", ".state")) ||
+                if (give_way() || (last && (st.st_size > DISC || at % (1 << 20) == 0) && in_the_way(st.st_size > DISC)) ||
                     (st.st_size > DISC && at % (1 << 20) == 0 && short_of_memory()) ||
                     pread(file, block, each, at) <= 0)
                     break;
         } while (parts);
     }
     close(file);
-}
-
-/* The files of any first game: the lines of the list that begin with a path. The blocks a
- * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). */
-static void unpack(char *list)
-{
-    for (char *line; (line = strsep(&list, "\n"));)
-        if (*line == '/')
-            in_memory(strsep(&line, " "), 1, ahead, line);
 }
 
 /* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
@@ -827,36 +855,84 @@ static bool with_kiosk(const char *list, const char *folder, size_t length)
     return !strstr(list, core);
 }
 
-/* What the game played last needs on top: the program of its folder, the kiosk if it needs
- * one, and the game itself. One above 32 MB is a disc, which a core reads as it goes. Then
- * what is needed later in such a game ("PSP+"), and the kiosk for all the others. */
-static void last_game(char *list)
+/* A game can be chosen before any of this is read: the start goes straight into one
+ * (docs/RECENT_GAMES.md), or somebody was quick. The menu's request is there until the game
+ * starts. NULL without one, and while the menu has not written all of it. */
+#define REQUEST "/run/bird/bird-launch-request"
+static const char *chosen(void)
 {
-    char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
-    char id[PLAYER_ID + 1] = "", theirs[96];
-    snprintf(theirs, sizeof theirs, DATA "Bird/players/%s/recent.txt", player_read(path(PLAYER), id) ? id : (*id = 0, ""));
-    int file = open(path(*id ? theirs : RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
-    ssize_t size = 0;
-    if (file >= 0) {
-        if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
-            lseek(file, 0, SEEK_SET);
-        size = read(file, recent, sizeof recent - 1);
-        close(file);
+    static char text[8192];
+    ssize_t size = load(REQUEST, text, sizeof text - 1);
+    if (size < 0)
+        return any("/run/bird", "content-runner-", ".state") ? played(true) : NULL;
+    text[size] = 0;
+    char *game = strstr(text, "\n" GAMES), *end = game ? strchr(++game, '\n') : NULL;
+    if (end)
+        *end = 0;
+    return end ? game : NULL;
+}
+
+/* What one game needs on top: the program of its folder, the kiosk if it needs one, and the
+ * game itself. One above 32 MB is a disc, which a core reads as it goes. */
+static void own_files(const char *list, const char *game, size_t folder, bool kiosk)
+{
+    playing = game;
+    group(list, game + strlen(GAMES), folder);
+    if (kiosk)
+        group(list, "kiosk", 5);
+    most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
+    in_memory(game, 128 << 10, true, NULL);
+    most = DISC;
+    playing = NULL;
+    begun = false;
+}
+
+/* The files of any first game: the lines of the list that begin with a path. The blocks a
+ * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). RetroArch needs
+ * them, so a chosen game of another program has its own files first. Afterward the chosen
+ * game's own files: for RetroArch its core. For the others it is a second look, as their
+ * program may have been attached only now, and what is in memory costs nothing. */
+static void unpack(const char *list)
+{
+    static char game[4096];
+    size_t folder = 0;
+    bool kiosk = false;
+    const char *now;
+    for (const char *at = list; *at; ) {
+        char line[1024], *parts = line;
+        size_t n = strcspn(at, "\n");
+        snprintf(line, sizeof line, "%.*s", (int)n, at);
+        if (*at == '/' && n < sizeof line) {
+            if (!ahead && !folder && (now = chosen()) && strlen(now) < sizeof game) {
+                strcpy(game, now);
+                folder = strcspn(game + strlen(GAMES), "/");
+                kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
+                begun = true;
+                if (kiosk)
+                    own_files(list, game, folder, kiosk);
+            }
+            const char *file = strsep(&parts, " ");
+            in_memory(file, 1, ahead, parts);
+        }
+        at += n + !!at[n];
     }
-    recent[size > 0 ? size : 0] = 0;
-    for (char *line; (line = strsep(&rest, "\n"));)
-        if (!strncmp(line, GAMES, strlen(GAMES)))
-            game = line;
-    size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    if (folder) {
+        begun = true;
+        own_files(list, game, folder, kiosk);
+    }
+}
+
+/* What the game played last needs. Then what is needed later in such a game ("PSP+"), and
+ * the kiosk for all the others. */
+static void last_game(const char *list)
+{
+    static char game[4096];
+    const char *last = played(false);
+    size_t folder = last && strlen(last) < sizeof game ? strcspn(strcpy(game, last) + strlen(GAMES), "/") : 0;
     bool kiosk = folder && with_kiosk(list, game + strlen(GAMES), folder);
     if (folder) {
         char later[32];
-        group(list, game + strlen(GAMES), folder);
-        if (kiosk)
-            group(list, "kiosk", 5);
-        most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
-        in_memory(game, 128 << 10, true, NULL);
-        most = DISC;
+        own_files(list, game, folder, kiosk);
         if ((size_t)snprintf(later, sizeof later, "%.*s+", (int)folder, game + strlen(GAMES)) < sizeof later)
             group(list, later, folder + 1);
     }
