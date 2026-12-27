@@ -200,6 +200,10 @@ chain_ahead=0
 # the updater places SYSTEM itself, which also helps with an update installed under an older kernel.
 one_piece=0
 [ "$one_piece" = 0 ] || recipe_patch "$recipe/exfat-one-piece.patch" -p1 --fuzz=0
+# A folder on the data partition is opened without a walk through all of it, which only counted the folders
+# inside: docs/SD_CARD.md#a-folder-read-only-to-count-it. Off, not tried on a handheld.
+folder_links=0
+[ "$folder_links" = 0 ] || recipe_patch "$recipe/exfat-folder-links.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0

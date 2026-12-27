@@ -121,6 +121,33 @@ at a time for about 40 ms, which the kernel fix does not, so that should gain mo
 [check-folder-writes.py](../tools/cloud/check-folder-writes.py) does the same work with both kernels on copies of one card: folders that grow and get holes,
 full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 60 rounds both ended the same byte for byte, but for times.
 
+### A folder read only to count it
+
+**Found on 2026-12-27, off (`folder_links` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** Every folder has a link count, two and one more
+for each folder inside. exFAT does not keep that number, so Linux reads the folder from its first to its last entry when somebody first
+looks it up, though nobody asked what is in it. At every start that is `Bird/log`, which
+grows to 220 files: 44 KB, about 4.5 ms on A's recording of the card, while applications wait. In front of a first game it is the folder with that system's games.
+
+[exfat-folder-links.patch](../tools/system/exfat-folder-links.patch) gives every folder the count 1. It means that the number is not known, as on btrfs and overlayfs, and
+programs such as `find` then look for themselves. Nothing of ours reads it.
+
+| Read from the card (clusters of 4 KB, emulator) | Before | After |
+| --- | ---: | ---: |
+| Open a folder of 220 files | 36 KB | 4 KB, which are its parent's |
+| Open a folder of 3,000 games | 484 KB | 4 KB |
+| Find the last of 3,000 games | 484 KB | 488 KB: here every name has to be read |
+
+**What the walk also did:** a damaged folder whose clusters run in a circle was refused as soon as it was looked up. Now it opens, and whoever lists it, looks
+for a name in it, makes one or removes it gets the same error, within a few rounds of the circle and without reading more. One bad place in a
+folder no longer hides the whole folder, only what comes behind it.
+
+- [check-exfat-links.py](../tools/cloud/check-exfat-links.py): folders made, moved, replaced and removed, `fsck.exfat` clean, and folders with three kinds of circles, each ended in
+  under 3 s for all of it together.
+- [check-exfat-replace.py](../tools/cloud/check-exfat-replace.py), saves replaced while power is cut: passes with it.
+- [check-folder-writes.py](../tools/cloud/check-folder-writes.py), the same work with both kernels: 48 of 48 rounds end the same byte for byte, but for times, once
+  both give freed space back at a fixed moment. As they are, Linux gives it back a little later, by the clock, so on a full volume with clusters of 512 bytes
+  one of 40 rounds had files in other places. All of them were whole and `fsck.exfat` found nothing.
+
 ## The FAT read for nothing
 
 **Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows

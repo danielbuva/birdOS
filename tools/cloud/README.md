@@ -492,6 +492,7 @@ python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
 python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 python3 tools/cloud/check-card-refuses.py QEMU IMAGE DTB    # a kernel with write_errors=1
+python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with folder_links=1
 ```
 
 It fails when a built-in device gets another number than
