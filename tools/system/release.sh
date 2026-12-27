@@ -301,7 +301,24 @@ emulators() {
 if step cores; then aside emulators; fi
 apps() { if kept apps; then return; fi; clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; }
 if step apps; then aside apps; fi
-providers() { if kept providers; then return; fi; clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; }
+# Each of the three has a folder of its own, so a fast build can build one of them alone.
+providers() {
+    local was part
+    if kept providers; then return; fi
+    was=$(echo | cores_volume :ro 'cat /work/built/providers 2>/dev/null || true')
+    local build=()
+    for part in providers port-libs reader; do
+        if [[ -n ${BIRD_KEEP:-} && -n $was ]] && python3 -B "$here/changed-steps.py" --part "$part" "$was" "$commit" &&
+            echo | cores_volume :ro "[[ -d /work/$part ]]"; then
+            echo "$part kept, built from ${was:0:9}" | tee -a "$out/times.txt"
+        else build+=("$part"); fi
+    done
+    if [[ ${#build[@]} -gt 0 ]]; then
+        clear providers "${build[@]}"
+        for part in "${build[@]}"; do run "$part"; done
+    fi
+    built providers "$commit"
+}
 # Alone: it installs libraries into the base, which the three before it read.
 if step providers; then join; providers; fi
 # A step of its own: its patches change more often than the other programs.

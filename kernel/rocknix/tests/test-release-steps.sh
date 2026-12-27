@@ -102,7 +102,7 @@ for name; do
     awk -v name="$name" '$1 == name {print $2}' <<<"$BIRD_CORE_KEYS" >"$dir/core-key"
 done
 STUB
-printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1")+"-"+sys.argv[3])\nelse:\n    sys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
+printf 'import os, sys\nif sys.argv[1] == "--core-keys":\n    for name in ("one", "two_b", "three"):\n        print(name, os.environ.get("KEY_"+name, "k1")+"-"+sys.argv[3])\nelse:\n    stale = os.environ.get("STALE"); print(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\n    sys.exit(bool(stale) and (stale == "1" or sys.argv[1] == "--check" and "providers=one" in sys.argv or sys.argv[1:3] == ["--part", stale]))\n' >"$work/repo/tools/system/changed-steps.py"
 rm -rf "$VOLUMES"; mkdir -p "$VOLUMES/test-pair/built" "$VOLUMES/test-pair-armhf/built" "$VOLUMES/test-pair/cores/core-dropped"
 echo test-pair >"$VOLUMES/test-pair/built/pair"; echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
 echo base1 >"$VOLUMES/test-pair/built/base"
@@ -166,6 +166,15 @@ grep -q '^stage clients$' "$CALLS" && ! grep -q '^stage providers$' "$CALLS" || 
 ( export BIRD_KEEP=1 STALE=1; release k providers providers ) || fail 'a changed step'
 grep -q '^stage providers$' "$CALLS" || fail 'a changed step was kept'
 release k dsperate dsperate && grep -q '^stage dsperate$' "$CALLS" || fail 'kept without being asked'
+# The port libraries and the reader are kept on their own where the rest of their step changed.
+mkdir -p "$VOLUMES"/test-pair/{providers,port-libs,reader}
+( export BIRD_KEEP=1 STALE=1; release k providers providers ) || fail 'all three changed'
+[[ $(grep -c '^stage \(providers\|port-libs\|reader\)$' "$CALLS") = 3 ]] || fail 'not all three'
+mkdir -p "$VOLUMES"/test-pair/{providers,port-libs,reader}
+( export BIRD_KEEP=1 STALE=providers; release k providers providers ) || fail 'one of the three'
+grep -q '^stage providers$' "$CALLS" && ! grep -q '^stage \(port-libs\|reader\)$' "$CALLS" || fail 'not the changed part alone'
+[[ -d $VOLUMES/test-pair/reader && -d $VOLUMES/test-pair/port-libs ]] || fail 'a kept part was cleared'
+[[ $(cat "$VOLUMES/test-pair/built/providers") = one ]] || fail 'the record of the step'
 cp "$work/docker-plain" "$work/bin/docker"; cp "$work/steps-plain" "$work/repo/tools/system/changed-steps.py"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 # Side by side: every step runs, and one that fails ends the run
