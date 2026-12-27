@@ -111,7 +111,7 @@ func (p *planner) knownSystem(folder string) string {
 	if s := systemFor(folder); s != "" {
 		return s
 	}
-	if d := destinations[p.System]; d != nil {
+	if d := destinations[dataSystem(p.System)]; d != nil {
 		for _, s := range sortedKeys(d.consoles) {
 			if strings.EqualFold(d.consoles[s].folder, folder) {
 				return s
@@ -161,6 +161,18 @@ func (p *planner) fromBird(s source) {
 	default:
 		p.keep(s, "No known "+p.targetName()+" folder for this file")
 	}
+}
+
+// Unlike a plain Game.srm, these birdOS paths also identify the folder
+// and extension. Never attach an orphan to a lookalike in another folder.
+func (p *planner) boundGames(f found, games []int) []int {
+	if p.System != "birdos" || (!strings.HasPrefix(f.f.Path, "Saves/") && !strings.HasPrefix(f.f.Path, "States/")) {
+		return games
+	}
+	title := path.Join("ROMS", f.system, f.sub, path.Base(path.Dir(f.f.Path)))
+	return slices.DeleteFunc(slices.Clone(games), func(i int) bool {
+		return !strings.EqualFold(p.Moves[i].To, title)
+	})
 }
 
 func (p *planner) outputGame(s source, system, folder, rest string) bool {
@@ -246,7 +258,7 @@ func (p *planner) render() {
 			why = "Another file already goes to " + m.To
 		}
 		if why != "" {
-			p.Kept = append(p.Kept, Kept{Path: m.From, Why: why, Size: m.size})
+			p.skipped(m, why)
 			continue
 		}
 		p.add(m)
@@ -256,7 +268,18 @@ func (p *planner) render() {
 func (p *Plan) remove(m Move, reason string) {
 	p.Counts[m.Kind]--
 	p.Bytes -= m.size
-	p.Kept = append(p.Kept, Kept{Path: m.From, Why: reason, Size: m.size})
+	p.skipped(m, reason)
+}
+
+func (p *Plan) skipped(m Move, reason string) {
+	k := Kept{Path: m.From, Why: reason, Size: m.size}
+	if m.Kind == "saves" || m.Kind == "states" {
+		k.Kind = strings.TrimSuffix(m.Kind, "s")
+	}
+	p.Kept = append(p.Kept, k)
+	for _, title := range m.entries {
+		p.Details = append(p.Details, Kept{Path: m.From + " > " + title, Why: reason})
+	}
 }
 
 // Extra detail for aggregate rows, unreadable partitions and ignored files.
@@ -267,6 +290,9 @@ func (p *Plan) account(c *Contents) {
 		seen[m.From] = true
 	}
 	for _, k := range p.Kept {
+		seen[k.Path] = true
+	}
+	for _, k := range p.Details {
 		seen[k.Path] = true
 	}
 	if c.Table != "" && !seen["Whole card"] {
@@ -280,7 +306,7 @@ func (p *Plan) account(c *Contents) {
 			}
 			continue
 		}
-		why := "Original file retained in the backup, including any metadata that could not be translated"
+		why := "Only supported list entries can move. The backup keeps the original list and its metadata"
 		for _, k := range p.Kept {
 			if k.N > 0 && strings.HasPrefix(k.Path, prefix) {
 				why = k.Why

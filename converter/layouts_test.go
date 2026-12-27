@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -263,6 +264,60 @@ func TestDirectTransfers(t *testing.T) {
 				defer b.Close()
 				must(t, b.verify(card, quiet("compare")))
 			})
+		}
+	}
+}
+
+func TestExactProgressOwner(t *testing.T) {
+	e := examples["birdos"]
+	for _, game := range []string{"ROMS/GB/Hacks/One & Two.gb", "ROMS/GB/One & Two.zip"} {
+		files := exampleFiles("birdos")
+		delete(files, e.game)
+		files[game] = "unrelated"
+		card := fatFixture(t, sampleTree(t, files), 64*mib)
+		c, err := look(card, card.Size())
+		must(t, err)
+		p, err := planFiles(c, card, "paperplane", Answers{Builds: map[string]bool{"GB": true}})
+		must(t, err)
+		if p.Counts["saves"]+p.Counts["states"] != 0 {
+			t.Fatal("attached progress to", game)
+		}
+		expectKept(t, p, e.save, "No game")
+		expectKept(t, p, e.state, "No single game")
+	}
+}
+
+func TestIdenticalGames(t *testing.T) {
+	files := exampleFiles("knulli")
+	files["roms/Game Boy (GB)/One & Two.gb"] = "rom"
+	card := fatFixture(t, sampleTree(t, files), 64*mib)
+	c, err := look(card, card.Size())
+	must(t, err)
+	p, err := planFiles(c, card, "muos", Answers{})
+	must(t, err)
+	if p.Counts["games"] != 1 || p.Counts["twice"] != 1 || p.Counts["saves"] != 1 || p.Counts["favorites"] != 1 {
+		t.Fatal(p.Counts, p.Kept)
+	}
+	expectKept(t, p, "One & Two.gb", "Identical")
+}
+
+func TestBlockedLists(t *testing.T) {
+	useTempRecords(t)
+	old := sourceFixture(t, "birdos")
+	for _, target := range []string{"knulli", "rocknix", "baseos", "stock"} {
+		e := examples[target]
+		card := afterStart(t, target, "FAT32", map[string]string{e.list: "unreadable list", e.save: "other progress"})
+		j := carryJob(t, card, old, target)
+		p, err := j.run(quiet)
+		must(t, err)
+		expectKept(t, p, sampleTitle+".gb", "already uses "+e.list)
+		if !slices.ContainsFunc(p.Kept, func(k Kept) bool { return k.Kind == "save" && strings.Contains(k.Why, "Two different saves") }) {
+			t.Fatal("save missing from warning", p.Kept)
+		}
+		c, err := look(card, card.Size())
+		must(t, err)
+		if filesAt(t, card, c.Volumes[0])[e.list] != "unreadable list" {
+			t.Fatal("changed list")
 		}
 	}
 }

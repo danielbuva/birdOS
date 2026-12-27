@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -294,11 +295,11 @@ func newData(base *baseImage, plan *Plan, note Note, size int64) (*volume, error
 	for _, m := range plan.Moves {
 		// birdOS keeps its own files. Everything else has room.
 		if n := t.find(m.To); n != nil && !n.dir() {
-			plan.Kept = append(plan.Kept, Kept{Path: m.From, Why: "birdOS brings its own " + m.To, Size: m.size})
+			plan.remove(m, "birdOS brings its own "+m.To)
 			continue
 		}
 		if err := t.put(m.To, m.time, m.size, m.open); err != nil {
-			plan.Kept = append(plan.Kept, Kept{Path: m.From, Why: err.Error(), Size: m.size})
+			plan.remove(m, err.Error())
 			continue
 		}
 		kept = append(kept, m)
@@ -861,6 +862,7 @@ func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
 
 func fits(base *baseImage, plan *Plan, size int64) error {
 	copyOf := *plan
+	copyOf.Counts = maps.Clone(plan.Counts)
 	v, err := newData(base, &copyOf, Note{When: time.Now()}, size)
 	if err == errFull {
 		return fmt.Errorf("birdOS and your files need %s, and this card holds %s. Nothing was changed",

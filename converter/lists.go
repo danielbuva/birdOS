@@ -19,12 +19,13 @@ func (p *planner) supportsList(name string) bool {
 	return p.dest.paths["collections"] != ""
 }
 
-func (p *planner) textMove(kind, from, to, text string) {
+func (p *planner) textMove(kind, from, to, text string, entries ...string) {
+	m := Move{Kind: kind, From: from, To: to, size: int64(len(text)), time: time.Now(), open: func() io.Reader { return strings.NewReader(text) }, entries: entries}
 	if _, ok := p.taken[strings.ToLower(to)]; ok {
-		p.Kept = append(p.Kept, Kept{Path: from, Why: "Another file already goes to " + to})
+		p.skipped(m, "Another file already goes to "+to)
 		return
 	}
-	p.add(Move{Kind: kind, From: from, To: to, size: int64(len(text)), time: time.Now(), open: func() io.Reader { return strings.NewReader(text) }})
+	p.add(m)
 }
 
 func (p *planner) targetGame(title string) (system, rest, to string) {
@@ -75,21 +76,23 @@ func (p *planner) esLists(favorites []string) error {
 	}
 	for _, to := range sortedKeys(lists) {
 		list := lists[to]
-		useful := false
+		var entries []string
 		for _, game := range list.Games {
-			if game.Favorite || game.Image != "" {
-				useful = true
-				break
+			if game.Favorite {
+				entries = append(entries, "Favorite "+game.Path)
+			}
+			if game.Image != "" {
+				entries = append(entries, "Picture for "+game.Path)
 			}
 		}
-		if !useful {
+		if len(entries) == 0 {
 			continue
 		}
 		text, err := xml.MarshalIndent(list, "", "  ")
 		if err != nil {
 			return err
 		}
-		p.textMove("lists", "Game list for "+path.Dir(to), to, xml.Header+string(text)+"\n")
+		p.textMove("lists", "Game list for "+path.Dir(to), to, xml.Header+string(text)+"\n", entries...)
 	}
 	return nil
 }
@@ -137,14 +140,14 @@ func (p *planner) writeLists(collections map[string][]string) error {
 		switch d.name {
 		case "knulli", "rocknix":
 			if list != "" {
-				p.textMove(kind, from, path.Join(d.paths[kind], "custom-"+safeName(list)+".cfg"), strings.Join(lines, "\n")+"\n")
+				p.textMove(kind, from, path.Join(d.paths[kind], "custom-"+safeName(list)+".cfg"), strings.Join(lines, "\n")+"\n", lines...)
 			}
 		case "baseos":
 			name := d.paths[kind]
 			if list != "" {
 				name = path.Join(name, safeName(list)+".txt")
 			}
-			p.textMove(kind, from, name, strings.Join(lines, "\n")+"\n")
+			p.textMove(kind, from, name, strings.Join(lines, "\n")+"\n", lines...)
 		case "stock":
 			items := make([]map[string]string, 0, len(lines))
 			for _, line := range lines {
@@ -154,7 +157,7 @@ func (p *planner) writeLists(collections map[string][]string) error {
 			if err != nil {
 				return err
 			}
-			p.textMove(kind, from, d.paths[kind], string(text)+"\n")
+			p.textMove(kind, from, d.paths[kind], string(text)+"\n", lines...)
 		}
 	}
 	return nil

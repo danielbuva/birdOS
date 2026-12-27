@@ -37,12 +37,13 @@ type Question struct {
 }
 
 type Move struct {
-	Kind string `json:"kind"`
-	From string `json:"from"`
-	To   string `json:"to"`
-	size int64
-	time time.Time
-	open func() io.Reader
+	Kind    string `json:"kind"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	size    int64
+	time    time.Time
+	open    func() io.Reader
+	entries []string // individual entries to report if a generated list cannot be placed
 }
 
 type Kept struct {
@@ -287,6 +288,8 @@ func (p *planner) move(kind string, s source, to string) int {
 	if i, ok := p.taken[key]; ok {
 		if same(p.Moves[i].open(), s.f.open(p.card), p.Moves[i].size == s.f.Size) {
 			p.Counts["twice"]++
+			p.Details = append(p.Details, Kept{Path: s.String(), Size: s.f.Size, Why: "Identical to " + p.Moves[i].From + ". Only one copy is needed"})
+			p.paths[strings.ToLower(s.f.Path)] = i
 			return i
 		}
 		p.keep(s, "Another file already goes to "+to)
@@ -437,14 +440,21 @@ func (p *planner) game(s source, system, folder, rest string) {
 		p.save(s, "", folder, rest)
 		return
 	}
+	before := len(p.Moves)
 	i := p.move("games", s, "ROMS/"+system+"/"+rest)
 	if i < 0 {
 		return
 	}
 	p.games[strings.ToLower(folder+"/"+rest)] = i
+	if i < before { // two paths to one identical game still name just one game
+		return
+	}
 	if !p.isGame(i) {
 		p.Counts["games"]--
 		p.Counts["extras"]++
+		if p.dest == nil {
+			p.Moves[i].Kind = "extras"
+		}
 	} else {
 		if p.stems[system] == nil {
 			p.stems[system] = map[string][]int{}
@@ -703,6 +713,7 @@ func (p *planner) progress() error {
 				}
 			}
 		}
+		games = p.boundGames(f, games)
 		if strings.HasPrefix(strings.ToLower(f.f.Path), "muos/pickles/sram/") {
 			games = slices.DeleteFunc(games, func(i int) bool {
 				_, source, _ := strings.Cut(p.Moves[i].From, ":")
@@ -920,7 +931,6 @@ func (p *planner) readLists() error {
 	if p.dest != nil {
 		return p.writeLists(collections)
 	}
-	now := time.Now()
 	for _, name := range sortedKeys(collections) {
 		games := collections[name]
 		if len(games) == 0 {
@@ -930,12 +940,7 @@ func (p *planner) readLists() error {
 		if name != "" {
 			to, kind = "Bird/state/collections/"+safeName(name)+".txt", "collections"
 		}
-		if _, ok := p.taken[strings.ToLower(to)]; ok {
-			continue
-		}
-		text := []byte(strings.Join(games, "\n") + "\n")
-		p.add(Move{Kind: kind, From: "lists on the old card", To: to, size: int64(len(text)), time: now,
-			open: func() io.Reader { return strings.NewReader(string(text)) }})
+		p.textMove(kind, "lists on the old card", to, strings.Join(games, "\n")+"\n", games...)
 	}
 	return nil
 }

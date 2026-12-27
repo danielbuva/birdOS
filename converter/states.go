@@ -46,7 +46,7 @@ func (p *planner) stateMoves() {
 				}
 			}
 		}
-		games := p.stems[system][safeName(f.stem)]
+		games := p.boundGames(f, p.stems[system][safeName(f.stem)])
 		if len(games) != 1 {
 			p.keep(f.source, "No single game matches this save state")
 			continue
