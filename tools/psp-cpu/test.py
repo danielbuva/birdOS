@@ -13,7 +13,7 @@ from pathlib import Path
 from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
-from report import GROUPS, INTERVALS, changes, exclude_renderer, timing, totals
+from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -147,6 +147,22 @@ class Readers(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_activity(rows, name, "gles")
                 row["calls"] += 1
+
+    def test_capture_digest(self):
+        inputs = dict(elf="a" * 64, config="b" * 64, graphics="gles")
+        data = dict(inputs=inputs, check=read_checks(sample()), times=[1])
+        reference = capture_digest({"calls": {"off": (data, [])}})
+        data["times"] = [2]
+        run = {"calls": {"trial": (data, [])}}
+        self.assertEqual(capture_digest(run), reference)
+        for key in inputs:
+            changed = copy.deepcopy(run)
+            changed["calls"]["trial"][0]["inputs"][key] += "x"
+            self.assertNotEqual(capture_digest(changed), reference)
+        for field in FIELDS:
+            changed = copy.deepcopy(run)
+            changed["calls"]["trial"][0]["check"][-1][field][1] = "f" * 32
+            self.assertNotEqual(capture_digest(changed), reference)
 
     def test_changes(self):
         def run(cold, later):

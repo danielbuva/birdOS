@@ -104,6 +104,16 @@ def collect(folders, loads):
     return results
 
 
+def capture_digest(results):
+    """Stable across labels, measurement builds and timings, after collect has compared them."""
+    records = {}
+    for name, builds in results.items():
+        data, _ = next(iter(builds.values()))
+        records[name] = {"inputs": data["inputs"], "check": data["check"]}
+    payload = json.dumps(records, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 def summary(results):
     print("| Load | Build | Pictures | Emu instructions | Peak | Memory ops | Emu CPU ms | Wall ms |")
     print("|---|---|---|---:|---:|---:|---:|---:|")
@@ -165,9 +175,13 @@ def main():
     group.add_argument("--threads", action="store_true", help="show every thread for every build")
     group.add_argument("--summary", action="store_true", help="two emulation-thread tables for all loads")
     group.add_argument("--changes", action="store_true", help="instruction differences from the first build")
+    group.add_argument("--digest", action="store_true", help="SHA-256 of the checked inputs and captured results")
     args = parser.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
     results = collect(args.folders, args.only)
+    if args.digest:
+        print(capture_digest(results))
+        return
     if args.changes:
         print(changes(results))
         return

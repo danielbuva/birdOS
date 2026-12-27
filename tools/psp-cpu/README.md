@@ -70,6 +70,19 @@ Compare each build against the control on the **same renderer**. Across
 GLES and software, RAM, scratchpad, sound and CPU state agreed, while
 pixels and VRAM differed.
 
+Run `python3 -B "$lab/report.py" control candidate --digest` for one
+SHA-256 after the complete comparison. It covers the ten ELF hashes,
+renderer, INI hash, sizes, sample hashes and format and activity checks
+at all 16 swaps. Timings, build identities and directory names can
+change independently. Use the original ten inputs and compare within
+one renderer. Replacing the ELF or changing toolchains can change the
+result even with the same emulator.
+
+| Renderer | Digest of the ten checked runs |
+|---|---|
+| GLES | `c59f9a66fbefbd9b8ac95a4530c24d16a274aaac1acf0218ff38a987ad54723c` |
+| Software | `b75c45a14b849a82280e3935afcf783009e662b9bd42b6152576ee75fa0f9b91` |
+
 For a second check that reads every sample byte, enable `--probe --bytes`
 on two builds and use [compare.py](compare.py). It first checks both
 builds against the existing control. It then compares the full buffers
