@@ -57,10 +57,11 @@ def measure(args, binary, arguments):
         return result, output
 
 
-def compare(args, first, last):
+def compare(args, index, first, last):
     before, after = [], []
     for n in range(first, last + 1):
-        case = [str(n), *args.arguments[1:]]
+        case = args.arguments.copy()
+        case[index] = str(n)
         a, expected = measure(args, args.against, case)
         b, actual = measure(args, args.binary, case)
         if expected != actual:
@@ -83,19 +84,20 @@ def main():
     parser.add_argument("--top", type=int, default=0)
     parser.add_argument("--families", type=int, default=0, help="top functions, combining template variants")
     parser.add_argument("--against", type=Path, help="compare outputs and counts with this reference binary")
-    parser.add_argument("--through", type=int, help="last value of the first binary argument, inclusive")
+    parser.add_argument("--through", type=int, help="last picture or batch count, inclusive")
     parser.add_argument("binary", type=Path)
     parser.add_argument("arguments", nargs="+")
     args = parser.parse_args()
     if args.against:
+        index = int(args.arguments[0] in ("raster", "geometry", "layers", "display"))
         try:
-            first = int(args.arguments[0])
-        except ValueError:
+            first = int(args.arguments[index])
+        except (ValueError, IndexError):
             parser.error("expected a picture or batch count")
         last = first if args.through is None else args.through
         if not 1 <= first <= last:
             parser.error("use positive counts in ascending order")
-        compare(args, first, last)
+        compare(args, index, first, last)
     else:
         if args.through is not None:
             parser.error("--through requires --against")

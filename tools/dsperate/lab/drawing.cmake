@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+add_executable(drawing "${CMAKE_CURRENT_LIST_DIR}/drawing.cpp")
+target_compile_definitions(drawing PRIVATE DS_DRAWING_LAB=1)
+target_link_libraries(drawing PRIVATE dsperate_core)
+foreach(prog raster_cost geometry_cost layers_cost display_cost)
+    set(source "${CMAKE_CURRENT_LIST_DIR}/${prog}.cpp")
+    target_sources(drawing PRIVATE "${source}")
+    add_executable(${prog} "${source}")
+    target_link_libraries(${prog} PRIVATE dsperate_core)
+endforeach()

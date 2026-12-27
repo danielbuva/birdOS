@@ -2,6 +2,7 @@
 // raster_cost PICTURES short|long|town|race|flat [PART]
 // HINT #42 around the final raster only. Run inline with DS_HOST_CORES=1.
 // Separately use DS_PROFILE=2 to count work, never to price it.
+#include "driver.h"
 #include "shapes.h"
 #include "core/profile.h"
 #include <cstdio>
@@ -16,7 +17,7 @@ static inline void mark() {
 #endif
 }
 
-int main(int argc, char** argv) {
+int LAB_ENTRY(raster_cost)(int argc, char** argv) {
   if (argc < 3 || argc > 4) return 2;
   const int pics = std::atoi(argv[1]);
   const int part = argc > 3 ? std::atoi(argv[3]) : -1;
@@ -27,7 +28,7 @@ int main(int argc, char** argv) {
   prof::set_level(std::getenv("DS_PROFILE"));
   auto machine = std::make_unique<NDS>();
   NDS& nds = *machine;
-  u32 x = 12345;
+  u32 x = scene_seed(12345);
   texture(nds, x);
   auto& gx = nds.gpu3d;
   for (int i = 1; i <= pics; ++i) {
@@ -56,4 +57,5 @@ int main(int argc, char** argv) {
                 (unsigned long long)prof::count(prof::C_SPAN_EMPTY),
                 (unsigned long long)prof::count(prof::C_CHUNK_ENTRIES));
   }
+  return 0;
 }

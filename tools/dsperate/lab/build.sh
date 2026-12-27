@@ -34,11 +34,12 @@ if [[ ${CROSS:-1} == 1 ]]; then
     opts+=(-DCMAKE_TOOLCHAIN_FILE="$out/src/cmake/aarch64-linux-gnu.cmake" -DDSPERATE_TUNE=-mcpu=cortex-a53)
 fi
 targets=(render3d_scenes again_scenes test_gpu test_gpu3d test_kernels dsperate-headless)
-for prog in raster_cost geometry_cost layers_cost display_cost; do
-    targets+=("$prog")
-    echo "add_executable($prog \"$lab/$prog.cpp\")" >> "$out/src/tests/CMakeLists.txt"
-    echo "target_link_libraries($prog PRIVATE dsperate_core)" >> "$out/src/tests/CMakeLists.txt"
-done
+echo "include(\"$lab/drawing.cmake\")" >> "$out/src/tests/CMakeLists.txt"
+if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
+    targets=(drawing)
+else
+    targets+=(raster_cost geometry_cost layers_cost display_cost)
+fi
 cmake -S "$out/src" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DDSPERATE_SDL=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF "${opts[@]}" "$@"
 ninja -C "$out/build" -j"${JOBS:-3}" "${targets[@]}"

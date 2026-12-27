@@ -1,0 +1,53 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Finish one instrumented build created by profile.sh.
+set -euo pipefail
+out=$(realpath "${1:?Need the instrumented lab folder}")
+cd "$out"
+mkdir -p profile
+[[ -z $(find profile -type f -print -quit) ]] || { echo "Need an empty profile directory" >&2; exit 1; }
+grep -qx 'DSPERATE_PGO:STRING=generate' build/CMakeCache.txt
+grep -Fxq "DSPERATE_PGO_DIR:PATH=$out/profile" build/CMakeCache.txt
+runner=()
+if [[ ${CROSS:-1} == 1 ]]; then runner=("${QEMU:-qemu-aarch64}" -R 256G); fi
+# A different seed from measurements. Include both worker preparation
+# paths while keeping assignment of work deterministic across runs.
+scene() {
+    echo "Training $*" >&2
+    "${runner[@]}" build/tests/drawing "$@"
+}
+(
+    for name in ${!DS_@}; do unset "$name"; done
+    export DS_GX_THREAD=0 DS_HOST_CORES=1 DS_LAB_SEED=8675309
+    for kind in short long; do scene raster 8 "$kind"; done
+    export DS_DEBUG_R3D_BINS=fwd DS_LAB_SEED=481516
+    for kind in short long; do scene raster 8 "$kind"; done
+    export DS_DEBUG_R3D_BINS=each DS_LAB_SEED=43027
+    for kind in short long town race flat; do scene raster 3 "$kind"; done
+    unset DS_DEBUG_R3D_BINS
+    export DS_LAB_SEED=96529
+    for kind in short long; do scene geometry 4 "$kind"; done
+    for kind in strip wide; do scene geometry 1 "$kind"; done
+    scene layers 6 100
+    scene layers 12 101 7319
+    scene display 4
+) > training.out
+# GCC identifies private functions by path. Keep source and build in
+# place and use the fingerprint produced by the generate configuration.
+for unit in render3d gpu3d kernels_neon engine2d; do
+    [[ ${CROSS:-1} == 1 || $unit != kernels_neon ]] || continue
+    find profile -name "*$unit.cpp.gcda" -size +0c -print -quit | grep -q . || {
+        echo "No training counts for $unit" >&2; exit 1
+    }
+done
+(
+    cd profile
+    echo "fingerprint $(cat ../build/pgo-fingerprint)"
+    find . -name '*.gcda' -type f -print0 | sort -z | xargs -0 sha256sum
+) > profile/MANIFEST
+cmake -S src -B build -DDSPERATE_PGO=use -DDSPERATE_PGO_STRICT=ON
+ninja -C build -j"${JOBS:-3}" drawing 2>&1 | tee use.log
+if grep -E 'coverage-mismatch|control flow of function|profile count data file not found' use.log; then
+    echo "Rejected or missing profile data" >&2
+    exit 1
+fi

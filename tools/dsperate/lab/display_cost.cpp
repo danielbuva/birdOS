@@ -2,6 +2,7 @@
 // display_cost [batches [width]]. Measure real, stamped DISPCNT writes
 // and replay, isolated from drawing. A batch is 192 writes per engine.
 // Width 0 cycles through 8/16/32. The hash covers both final render words.
+#include "driver.h"
 #include "core/nds.h"
 
 #include <cinttypes>
@@ -11,7 +12,7 @@
 
 using namespace ds;
 
-int main(int argc, char** argv) {
+int LAB_ENTRY(display_cost)(int argc, char** argv) {
   const int batches = argc > 1 ? std::atoi(argv[1]) : 64;
   const int width = argc > 2 ? std::atoi(argv[2]) : 0;
   if (batches <= 0 || batches > 4096 || (width && width != 8 && width != 16 && width != 32)) return 2;
@@ -19,7 +20,7 @@ int main(int argc, char** argv) {
   struct Write { u32 addr, width, value; };
   std::vector<Write> writes(batches * 384);
   std::vector<u32> result(batches * 2);
-  u32 seed = 0x9927603u;
+  u32 seed = scene_seed(0x9927603u);
   for (u32 i = 0; i < writes.size(); ++i) {
     seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
     const u32 bits = width ? width : 8u << (i % 3);
@@ -48,4 +49,5 @@ int main(int argc, char** argv) {
   u64 hash = 0xcbf29ce484222325ULL;
   for (const u32 word : result) hash = (hash ^ word) * 0x100000001b3ULL;
   std::printf("%016" PRIx64 "\n", hash);
+  return 0;
 }

@@ -4,6 +4,7 @@
 // Pass a nonzero seed to vary the registers and sprite attributes for
 // differential tests. Leave it out for the four pairs in the cost model.
 // Frame hashes include both outputs after master brightness and colour expansion.
+#include "driver.h"
 #include "core/nds.h"
 #include "core/gpu/kernels.h"
 
@@ -121,7 +122,7 @@ void draw(gpu::Engine2D& en, int engine, u32 frame, Picture& out) {
 }
 } // namespace
 
-int main(int argc, char** argv) {
+int LAB_ENTRY(layers_cost)(int argc, char** argv) {
   const int pictures = argc > 1 ? std::atoi(argv[1]) : 4;
   const int first = argc > 2 ? std::atoi(argv[2]) : 0;
   if (pictures < 1 || pictures > 2048 || first < 0) return 2;
@@ -148,4 +149,5 @@ int main(int argc, char** argv) {
     for (auto pixel : p) hash = (hash ^ pixel) * 0x100000001b3ULL;
     std::printf("%016" PRIx64 "\n", hash);
   }
+  return 0;
 }

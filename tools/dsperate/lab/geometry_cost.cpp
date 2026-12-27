@@ -2,6 +2,7 @@
 // geometry_cost PICTURES short|long|town|race|flat|strip|wide
 // With DS_HOST_CORES=1 the two hint markers bracket only the last geometry
 // replay, including its polygon sort. Earlier pictures exercise reuse.
+#include "driver.h"
 #include "shapes.h"
 
 #include <cstdio>
@@ -43,7 +44,7 @@ static inline void mark() {
 #endif
 }
 
-int main(int argc, char** argv) {
+int LAB_ENTRY(geometry_cost)(int argc, char** argv) {
   if (argc != 3) return 2;
   const int pics = std::atoi(argv[1]);
   const char* kind = argv[2];
@@ -54,7 +55,7 @@ int main(int argc, char** argv) {
   NDS& nds = *machine;
   auto& gx = nds.gpu3d;
   gx.set_ahead(false);
-  u32 x = 12345;
+  u32 x = scene_seed(12345);
   texture(nds, x);
   for (int f = 0; f < pics; ++f) {
     if (strip) strips(gx, f, wide);
@@ -97,4 +98,5 @@ int main(int argc, char** argv) {
     std::printf("%s %d polygons %u %016llx\n", kind, f + 1, n, static_cast<unsigned long long>(hash));
     ++nds.frame_count;
   }
+  return 0;
 }

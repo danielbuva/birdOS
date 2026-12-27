@@ -29,6 +29,44 @@ For quicker comparisons add `-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF`
 to **both** builds. The system normally links with LTO. Use `CROSS=0`
 for the host's scalar renderer, useful with sanitizers.
 
+## Repeat with a fresh compiler profile
+
+Use [profile.sh](profile.sh) in a new directory per version. Each pair
+gets exactly the same generated training inputs. The instrumented code
+and its counts come from that version alone. Do this **again** for each
+switch under test. The plain builds below also use the combined
+`drawing` executable to keep the link layout comparable.
+
+```sh
+for version in state-arrays edge-cache; do
+    THROUGH=$version DRAWING_ONLY=1 "$lab/build.sh" "$out/$name" "$out/$version-plain"
+    THROUGH=$version "$lab/profile.sh" "$out/$name" "$out/$version-pgo"
+done
+cmp "$out/state-arrays-pgo/training.out" "$out/edge-cache-pgo/training.out"
+for mode in plain pgo; do
+    before=$out/state-arrays-$mode/build/tests/drawing
+    after=$out/edge-cache-$mode/build/tests/drawing
+    python3 -B "$lab/count.py" --plugin "$out/cycles.so" --against "$before" --through 4 "$after" raster 2 short
+    python3 -B "$lab/count.py" --plugin "$out/cycles.so" --against "$before" --through 4 "$after" raster 2 long
+done
+```
+
+The four subcommands are `raster`, `geometry`, `layers` and `display`.
+They take the same arguments as the standalone cost programs below.
+[train.sh](train.sh) runs them without the plug-in, using separate
+random seeds for training, inline drawing and both bin preparation paths.
+The strip and wide tests use fixed commands. The profile has no frame
+captures or game input. Generated counts stay in the build directory.
+
+The compiler collects atomic counters with `-fprofile-generate`, then
+uses `-fprofile-use`, `-fprofile-correction` and
+`-fprofile-partial-training` as in
+[the recipe](../../system/dsperate.sh). Both configurations use the
+same source and object paths. The build checks the compiler fingerprint,
+records hashes of the counts, and rejects missing or mismatched counts.
+Keep `use.log`, the profile directory and `training.out` with each
+measurement. Do not ship this lab profile.
+
 ## Measure the work
 
 ```sh
