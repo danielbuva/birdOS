@@ -294,12 +294,24 @@ def glyphs() -> dict[str, list[int]]:
     return out
 
 
+def shaped(text: str) -> str:
+    """A translated text with the look-alike Russian letters as Latin ones. A
+    word of only those keeps one of its own, so that a look can tell it is not
+    English and does not write it small, where the two differ."""
+    out = text.translate(LOOKALIKE)
+    cyrillic = re.search("[\u0400-\u04ff]", text)
+    if cyrillic and not re.search("[\u0400-\u04ff]", out):
+        at = cyrillic.start()
+        out = out[:at] + text[at] + out[at + 1:]
+    return out
+
+
 def menu_block(key: list[int], own: list[str]) -> bytes:
     """A count, that many keys in rising order, their texts, then the glyphs
     they need. A Cyrillic letter with its own
     shape is one byte from 1 up. A wide character is two: a byte above those,
     below a space, and one from 0x80 up. Names on a card hold neither."""
-    own = [t.translate(LOOKALIKE).translate(MARKS) for t in own]
+    own = [shaped(t).translate(MARKS) for t in own]
     used = dict.fromkeys(c for t in own for c in t if ord(c) > 0x7F)
     narrow = [c for c in used if not wide(c)]
     broad = [c for c in used if wide(c)]
