@@ -26,7 +26,8 @@
  * when that size changes, so it's set first, before a byte is read. For that
  * moment Linux holds the device for this program alone, and a mount would be
  * refused. MARK is made when that is over. /init looks for it before its
- * first check and stops this program if it isn't there.
+ * first check, waits for it if the card is later than the shell, and stops
+ * this program if it doesn't come.
  *
  * It ends when /init stops it: when both are mounted, or before card mode and
  * before the first start makes the data partition larger, which need the
@@ -40,7 +41,7 @@
 #include "early-fatseal.c"
 
 #define WAIT 10
-#define TRIES 40                /* for a card that answers later than /init starts */
+#define TRIES 2000              /* for a card that answers later than /init starts: 0.5 s, as bird-wait-tf1 */
 #define FIRST 4096u             /* of a folder: 40 to 60 names */
 #define MOST_MAP (1u << 20)     /* of the map of free space */
 #define MOST_FILE (1u << 20)
@@ -59,7 +60,7 @@ static int another(long fd) { (void)fd; return 0; }
 static long inside_of(long folder, const char *name) { return openat((int)folder, name, O_RDONLY | O_CLOEXEC); }
 static long folder_at(const char *path) { return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
 static long length(long fd) { return lseek((int)fd, 0, SEEK_END); }
-static void moment(void) { usleep(500); }
+static void moment(void) { usleep(200); }
 #else
 static int small_blocks(long fd) {
     int size = SECTOR;
@@ -73,7 +74,7 @@ static long rest(struct pollfd *what, long seconds, long nanoseconds) {
     return syscall6(73, (long)what, what != 0, (long)limit, 0, 0); /* ppoll */
 }
 static void stay(void) { rest(0, WAIT, 0); }
-static void moment(void) { rest(0, 0, 500000); }
+static void moment(void) { rest(0, 0, 200000); }
 static long mounts(void) { return sys_open("/proc/self/mounts", 0); }
 /* Wait until something is mounted. POLLPRI is Linux's sign for that. No after WAIT seconds. */
 static int another(long fd) {
