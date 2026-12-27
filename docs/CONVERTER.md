@@ -25,6 +25,8 @@ bird-converter convert -to paperplane CARD IMAGE OLD.birdbackup
 bird-converter back -keep CURRENT.birdbackup CARD OLD.birdbackup
 ```
 
+Use `-to muos` for [muOS 2612 Supernova](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA). Choose the RG34XX-SP `.img.xz` from the full release. Let it finish setting up on the handheld.
+
 The image writer checks partitions against the card. PaperPlane's system partitions extend beyond the archive.
 Everything after the image reads as zero, including the old GPT at the end. First start creates GAMES.
 This step installs only the system. The report lists what stays in the backup.
