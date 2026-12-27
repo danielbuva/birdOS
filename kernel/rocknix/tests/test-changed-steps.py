@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory(prefix="bird-steps.") as tmp:
     assert plain.count(note) == 1
     assert core_after(flip(plain, "n64_corner").replace(note, "# Off again")) == "mupen64plus_next"
     assert core_after(flip(plain, "n64_corner").replace(note, "true "+note)) is None
-    assert core_after(flip(plain, "saturn_draw")) == "yabasanshiro"
+    assert core_after(flip(plain, "saturn_fast")) == "yabasanshiro"
     assert core_after(flip(plain, "n64_corner", "mgba_rest")) is None
     assert core_after(flip(plain, "n64_corner"), core) is None
     assert core_after(flip(plain, "n64_corner")+"\n") is None

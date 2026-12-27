@@ -6,14 +6,14 @@ parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVI
 | Part | State |
 | --- | --- |
 | [Save states that go on exactly](#saturn-save-states) | On |
-| [Speed: three patches, our translator, our drawing](#saturn-games-at-speed) | On main, off |
+| [Speed: three patches, our translator, our drawing](#saturn-games-at-speed) and [twelve smaller changes](#twelve-smaller-changes) | On main, off, one switch for all |
 | [The sound chip in batches](#saturns-sound-chip-in-batches) | An option of the core, off |
 
 ## Saturn games at speed
 
-2026-12-24. **On main, off, in no build:** `saturn_nuub=1` in
-[cores.sh](../tools/system/cores.sh) adds three patches from nuubOS and one of ours to
-the core. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
+2026-12-24. **On main, off, in no build:** `saturn_fast=1` in
+[cores.sh](../tools/system/cores.sh) takes every change in its list `saturn_changes`. The first four are
+three patches from nuubOS and one of ours. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
 keeps the parts of a picture in one large image, wrote it straight into the GPU's memory,
 and the driver read it back from there, which is slow memory without a cache.
 
@@ -57,7 +57,7 @@ Saved positions and save files go both ways between today's core and the one wit
 nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back unchanged.
 What is owed before it is switched on: [the list below](#before-the-saturn-changes-go-on).
 
-**Next step, on main, off, measured on B:** `saturn_sh2=1` beside `saturn_nuub=1`. Build 19's RetroArch,
+**Our translator (`sh2` in the list), measured on B** with the four before it in both. Build 19's RetroArch,
 the first 7,000 pictures of each game's own opening, two rounds by turns, both within 2%:
 
 | Game | Game's thread, ms a picture | Speed (full is 60) | Memory of the player, MB |
@@ -87,7 +87,7 @@ when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w`
 saturation loses the upper half of the sum: kept as it is, so that both give the same
 results, and to be corrected in both at once.
 
-**Tiles and sprites, on main, off:** `saturn_draw=1` adds
+**Tiles and sprites (`draw` in the list):**
 [shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
 into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
 8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
@@ -98,7 +98,7 @@ sixteen numbers into colors at a time. What hangs on the single pixel stays with
 (emulated, no measure of speed). Saved positions don't hold any of it.
 
 Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
-of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's own thread for one picture:
+of the same scenes, the translator and the four before it in both. Time of the game's own thread for one picture:
 
 | Game | Old driver, old drawing | New driver, new drawing |
 | --- | --- | --- |
@@ -106,16 +106,39 @@ of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's o
 | Virtua Fighter 2 | 13.6 ms | 12.2 ms |
 | NiGHTS | 13.0 ms | 11.4 ms |
 
+### Twelve smaller changes
+
+By Codex (branch `codex/saturn-speed`, 78b418e7c), checked again here and measured on B on 2026-12-27 with build 24:
+
+| Where | Changes | What goes away |
+| --- | --- | --- |
+| The two SH-2s | `decode`, `block-bases`, `high`, `read` | A table filled by trial at each start, four pointers set again each time slice, a call for reads of low RAM and the uncached mirrors |
+| Copies and timers | `scu-rest`, `transfer` | Three calls in a slice where nothing runs, and the route of each word through the memory table on its way to the video chips |
+| Picture | `scroll`, `map01` | A scroll table only the software renderer reads, and the walk through scrolling cells one by one |
+| Sound thread | `slots`, `dsp-run`, `effects`, `musashi-bus` | Five steps for a voice that is silent, empty steps of the effects, and a pointer call for each access of the sound processor |
+
+Processor time of the game's own thread for a picture, two rounds in turn:
+
+| Game | With the six older ones | With all eighteen |
+| --- | ---: | ---: |
+| NiGHTS | 16.8 ms | 12.1 ms |
+| Virtua Fighter 2 | 17.4 ms | 13.9 ms |
+| Sega Rally | 24.4 ms | 22.2 ms (38 to 44 pictures drawn a second) |
+
+Four small games of our own and one check for each kind of change: [tools/a53/saturn](../tools/a53/saturn/README.md).
+Eleven more of Codex's changes are not taken. Ten of them brought at most 0.2 ms more, and with them NiGHTS lost a thin
+yellow line on its name screen. The eleventh brought nothing.
+
 ### Before the Saturn changes go on
 
-`saturn_nuub`, `saturn_sh2` and `saturn_draw` go on together or not at all. "Old" is the core of build 20.
+The changes go on together or not at all. "Old" is the core of build 20.
 
 | # | What has to pass | Games | Time on B | State |
 | --- | --- | --- | --- | --- |
 | 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Panzer Dragoon Saga (first disc) and up to six more | 10 to 15 min a game | queued |
 | 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | queued |
 | 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | queued |
-| 4 | The same between build 20's core and the new one with all patches, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
+| 4 | The same between build 20's core and the new one with all changes, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
 | 5 | Out of the game and in again through birdOS, three times each way between the two cores; the picture goes on where it was | the same three | 35 min | queued |
 | 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | queued |
 | 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |

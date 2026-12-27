@@ -1,0 +1,88 @@
+Read low RAM and both uncached mirrors in the SH-2 memory helper
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
+@@ -504,4 +504,56 @@
+ static Block *none;     // what ran last, when nobody can say
+
++// These three ranges need only their data and the charge in memGetByte,
++// memGetWord and memGetLong. w0 holds the full address. Leave w4 (MAC),
++// w14 (a delayed jump) and the guest registers alone.
++static void ram_read(int width)
++{
++	Fix peripheral = jump_bit(0, 24, true);     // 05xxxxxx and 25xxxxxx
++	// Leave unaligned accesses, including ones across the end of RAM, to C++.
++	Fix misaligned = {};
++	if (width != BYTE)
++	{
++		logic(ANDS, ZR, 0, (1u << width) - 1, 2);
++		misaligned = jump(NE);
++	}
++	lsr(2, 0, 20);
++	subsi(ZR, 2, 0x260);
++	Fix high = jump(EQ);
++	logic(AND, 2, 2, ~0x200u, 3);
++	subsi(ZR, 2, 2);
++	Fix device = jump(NE);
++	ldrx(3, CTX, O_LOW);
++	Fix cached = jump_bit(0, 29, false);
++	Fix low_alias = jump(-1);
++
++	land(high);
++	rrr(0xaa000000, 3, ZR, HIGH);                   // mov x3, HIGH
++	land(low_alias);
++	// A write to the input capture register can run the other SH-2 inside
++	// this one. The core charges CurrentContext, even after that nested run.
++	// Use the ordinary call whenever it points at the other processor.
++	ldpx(1, 2, CTX, offsetof(tagSH2, owner));
++	ldrx(2, 2, 0);
++	rrr(0xeb000000, ZR, 1, 2);                      // cmp x1, x2
++	Fix nested = jump(NE);
++	ldrw(1, CTX, O_MEMCYCLE);
++	addi(1, 1, 2);
++	Fix charged = jump_bit(0, 26, true);             // 260xxxxx costs 2
++	addi(1, 1, 2);                                 // 202xxxxx costs 4
++	land(charged);
++	strw(1, CTX, O_MEMCYCLE);
++
++	land(cached);
++	ubfx(2, 0, 0, 20);
++	if (width == BYTE) logic(EOR, 2, 2, 1, 1);
++	put((width == BYTE ? 0x38606800 : width == WORD ? 0x78606800 : 0xb8606800) | 2 << 16 | 3 << 5);
++	if (width == LONG) ror(0, 0, 16);
++	put(0xd65f03c0);                                 // ret, caller sign extends
++	land(peripheral);
++	if (width != BYTE) land(misaligned);
++	land(device);
++	land(nested);
++}
++
+ // Jumps to C++ and back. leave: w0 the console's next address, x1 the block that ran last.
+ static void frame()
+@@ -531,1 +583,2 @@
+-		slow[kind][width] = out;
++		slow[kind][width] = out;
++		if (kind == 0) ram_read(width);
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+@@ -1261,6 +1261,8 @@
+ }
+
+ DynarecSh2::DynarecSh2() : m_pDynaSh2(new tagSH2()), memcycle_(m_pDynaSh2->memcycle) {
++  m_pDynaSh2->owner = this;
++  m_pDynaSh2->current = &CurrentContext;
+   m_pDynaSh2->getmembyte = (uintptr_t)memGetByte;
+   m_pDynaSh2->getmemword = (uintptr_t)memGetWord;
+   m_pDynaSh2->getmemlong = (uintptr_t)memGetLong;
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
+@@ -128,6 +128,7 @@
+   u32 exitcount;
+   void *table, *bits;       // for bird_sh2.h
+   u8 *high, *low;
++  void *owner, *current;  // this processor and the address of CurrentContext
+ };
+
+ // Instruction
