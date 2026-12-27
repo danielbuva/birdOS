@@ -98,8 +98,9 @@ are on the handhelds, but most have not been opened there.
 - **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
 - **The installer** can choose birdOS, PaperPlane, muOS, Knulli, ROCKNIX,
-  BaseOS with NextUI or Anbernic stock, carry compatible games and saves
-  between known layouts and put back a saved card. [File tests only](docs/CONVERTER.md).
+  BaseOS with NextUI or Anbernic stock. It can bring games, compatible saves
+  and states, art and favorites between known layouts and put back a saved
+  card. [File tests only](docs/CONVERTER.md).
 - **Choose what goes on your card** with a
   [configurator](configurator/README.md) on the release page.
 - **A public release** once updates, recovery and other units and cards are

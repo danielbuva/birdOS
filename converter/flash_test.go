@@ -394,6 +394,13 @@ func TestSkipUnusedSpace(t *testing.T) {
 	must(t, err)
 	defer b.Close()
 	must(t, writeImage(guardGap{card}, b, card, newID(), quiet))
+	// Skipping that space while writing doesn't make it disposable in
+	// a later backup. The system hasn't started and claimed the tail.
+	unstarted, err := look(guardGap{card}, card.Size())
+	must(t, err)
+	if got := total(unstarted.Used); got != card.Size() {
+		t.Fatalf("counted %d of %d bytes before first start", got, card.Size())
+	}
 	for _, at := range []int64{4 * mib, card.Size() - sector} {
 		got, err := readAt(card, at, sector)
 		must(t, err)
