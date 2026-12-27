@@ -40,7 +40,7 @@ ports it leaves the bit alone, as before.
 2. In the card's own queue, so that no request is under way and none starts: the card's cache is flushed, the card has to be idle, and 64 sectors are read at 3.3 V.
 3. Command 0, the question for 1.8 V, command 11, clock off, pins, clock on, the new speed. A card that is there already, after a restart, is
    found by the speeds it offers, and only the pins and the clock change.
-4. The reading point is searched ([card-1v8-tuning.patch](../tools/system/card-1v8-tuning.patch)): 3 phases with 16 delays, one command 19 each. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken,
+4. The reading point is searched ([card-1v8-tuning.patch](../tools/system/card-1v8-tuning.patch)): 3 phases with 16 delays, one command 19 each. After each point that fails, the controller is reset: it can go on waiting for the block it could not read, and then no clock change ends. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken,
    and its middle and both neighbours then have to work 16 times each. This runs at every switch. **The result is never kept**, because it moves with the card, the voltage and the warmth.
 5. The 64 sectors are read four times and compared.
 

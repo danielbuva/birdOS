@@ -223,7 +223,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample Delay */
          if (sc->can_calibrate) {
              res = s->sample_delay;
-@@ -976,6 +1022,7 @@
+@@ -976,11 +1022,13 @@
      bool out_of_bounds = false;
  
      trace_allwinner_sdhost_write(offset, value, size);
@@ -231,7 +231,13 @@ SPDX-License-Identifier: GPL-2.0-or-later
  
      switch (offset) {
      case REG_SD_GCTL:      /* Global Control */
-@@ -1004,7 +1051,11 @@
+         if (card_on(s) && value & SD_GCTL_SOFT_RST) card_stops(s);
+         if (value & (SD_GCTL_DMA_RST | SD_GCTL_SOFT_RST)) timer_del(s->dma_timer);
++        if (v18_on(s) && value & SD_GCTL_SOFT_RST) v18_reset();
+         s->global_ctl = value;
+         s->global_ctl &= ~(SD_GCTL_DMA_RST | SD_GCTL_FIFO_RST |
+                            SD_GCTL_SOFT_RST);
+@@ -1004,7 +1052,11 @@
          break;
      case REG_SD_CMDR:      /* Command */
          s->command = value;
@@ -243,7 +249,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
              if (!timer_pending(s->dma_timer) && !s->stalled && s->cut == UINT32_MAX) allwinner_sdhost_auto_stop(s);
-@@ -1100,6 +1151,9 @@
+@@ -1100,6 +1152,9 @@
      case REG_SD_DATA0_CRC: /* CRC Data 0 from card/eMMC */
      case REG_SD_CRC_STA:   /* CRC status from card/eMMC in write operation */
          break;
@@ -253,7 +259,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      case REG_SD_SAMP_DL: /* Sample delay control */
          if (sc->can_calibrate) {
              s->sample_delay = value;
-@@ -1261,6 +1315,18 @@
+@@ -1261,6 +1316,18 @@
      }
  }
  
@@ -274,7 +280,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,359 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -295,6 +301,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *   low=N          the same, and it holds its lines low until then
 + *   deaf33=1       a card at 1.8 V hears nothing from 3.3 V pins
 + *   turns=N        the same, but only from its Nth transfer with 3.3 V pins on
++ *   held=0         a tuning block that nobody could read is forgotten at once. Without this word
++ *                  the controller waits for it, and no clock change ends, until its reset
 + *   pins=stuck     the supply's switch does nothing
 + *        blind     it works, and the value register doesn't say so
 + *   eye=C:W        a fast answer can be read W percent of a clock wide around C percent
@@ -314,7 +322,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +#define STEP_PS 70          /* one of the 64 delay steps. Nobody has measured it. */
 +
 +static struct {
-+    bool turned, on, card18, moving, low, offered, once_fast;
++    bool held, turned, on, card18, moving, low, offered, once_fast;
 +    AwSdHostState *host;
 +    uint32_t (*reg)(hwaddr);
 +    FILE *log;
@@ -454,6 +462,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        bad(3, "a clock change that waits while the card holds its lines low");
 +        return true;
 +    }
++    if (v.held) {
++        say("a clock change waits for a block that was given up");
++        return true;
++    }
 +    if (v.clock && !on) v.clock_off = now;
 +    if (!v.clock && on) {
 +        uint32_t hz = hertz(s), mode = v.mode;
@@ -471,6 +483,12 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    }
 +    v.clock = on;
 +    return false;
++}
++
++/* The controller's own reset */
++void v18_reset(void)
++{
++    v.held = false;
 +}
 +
 +/* ---- the card */
@@ -569,7 +587,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        if (failing("resp") && v.moved >= v.fail_at) return V18_LOST;
 +        if (!(v.drive >> 16 & 1) || v.drive >> 17 & 1) bad(11, "commands or data leave at the wrong half of the clock");
 +        if (!(s->newtiming_set >> 31)) bad(12, "the new timing mode is off");
-+        if (!readable(s, s->newtiming_set >> 4 & 3)) return V18_CRC;
++        if (!readable(s, s->newtiming_set >> 4 & 3)) {
++            v.held = id == 19 && number("held", 1);
++            return V18_CRC;
++        }
 +    } else if (v.once_fast && !fast() &&
 +               (s->newtiming_set & 0x330 || v.drive || s->sample_delay & 0x3f || s->card_threshold & 1)) {
 +        bad(13, "the fast timing is still set at an ordinary speed");
@@ -599,7 +620,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    }
 +    if (!fast() || hertz(s) <= 50000000) return V18_FINE;
 +    if (!is_write && s->card_threshold != (s->block_size << 16 | 1)) bad(14, "a fast read without the read threshold");
-+    if (!is_write && !readable(s, s->newtiming_set >> 8 & 3)) return V18_CRC;
++    if (!is_write && !readable(s, s->newtiming_set >> 8 & 3)) {
++        v.held = id == 19 && number("held", 1);
++        return V18_CRC;
++    }
 +    if (id != 17 && id != 18 && id != 24 && id != 25) return V18_FINE;
 +    v.moved++;
 +    fits = failing("rcrc") || failing("wrong") ? !is_write : failing("wcrc") ? is_write :
@@ -726,7 +750,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      uint32_t dmac_irq;          /**< Internal DMA Controller IRQ Enable */
 --- /dev/null
 +++ b/include/hw/sd/h700-1v8.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,41 @@
 +/*
 + * The memory card at 1.8 V on the h700 board: the card's side, the pins and the
 + * controller's reading point. Off unless H700_1V8 is set (tools/cloud/README.md).
@@ -760,6 +784,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +uint32_t v18_status(uint32_t w);
 +uint32_t v18_cmd11_irq(void);
 +uint32_t v18_echo(void);
++void v18_reset(void);
 +void v18_answer(AwSdHostState *s, const uint32_t *before);
 +uint32_t v18_answered(AwSdHostState *s, unsigned n);
 +int v18_byte_ns(AwSdHostState *s);

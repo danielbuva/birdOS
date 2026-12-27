@@ -49,7 +49,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  /* How long an answer may take once 1.8 V was asked for, in ms. */
  #define SUNXI_LIMIT_CMD11	1000
  #define SUNXI_LIMIT_TUNING	20
-@@ -1112,6 +1126,83 @@
+@@ -1112,6 +1126,95 @@
  	return ret;
  }
  
@@ -61,8 +61,20 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +	sunxi_mmc_set_clk(host, &host->mmc->ios);
 +	while (!host->ferror && blocks--)
 +		if (mmc_send_tuning(host->mmc, MMC_SEND_TUNING_BLOCK, NULL))
-+			return false;
-+	return !host->ferror;
++			goto bad;
++	if (!host->ferror)
++		return true;
++bad:
++	/*
++	 * The controller may still wait for the block that it could not read. Then no change
++	 * of the clock ends, and the next point would look bad whatever it is. The reset ends
++	 * that. The card gets time to finish what it sends.
++	 */
++	sunxi_mmc_init_host(host);
++	sunxi_mmc_set_bus_width(host, host->mmc->ios.bus_width);
++	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
++	usleep_range(2000, 3000);
++	return false;
 +}
 +
 +/* How many quarters of a clock a phase is away from the next one that has a bad point. */
@@ -133,7 +145,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  {
  	int ret;
-@@ -1311,6 +1402,7 @@
+@@ -1311,6 +1414,7 @@
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
  	.card_busy	 = sunxi_mmc_card_busy,
@@ -141,7 +153,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  };
  
  static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
-@@ -1671,7 +1763,7 @@
+@@ -1671,7 +1775,7 @@
  	 */
  	if (host->use_new_timings &&
  	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {
