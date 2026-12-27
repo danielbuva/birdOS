@@ -2143,13 +2143,17 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # Replacing the catalog tells the menu to reload every list, so finish
     # their edits first. An edit or a search that could not finish still
     # publishes the catalog, and the next scan looks again.
+    # A run the menu waits for has a time limit and no menu to tell, so its
+    # catalog goes out first: a search that is cut off must not cost it.
+    if changed and not args.pause_while:
+        CATALOG.write_atomic(paths.catalog, binary)
     renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate, twice_named)
     pending = renamed is None
     if pending:
         print("library index will retry the lists on the next scan")
     if renamed:
         print(f"library index followed {renamed} renamed files in lists")
-    if changed:
+    if changed and args.pause_while:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
     # its inventory and final state. Bring those files forward together.

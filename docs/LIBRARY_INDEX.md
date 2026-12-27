@@ -274,7 +274,8 @@ cannot be checked, it might be another match. The indexer leaves the
 lists alone and tries again on the next scan.
 
 The menu reads the lists again when the catalog changes. The indexer
-updates every player's lists before replacing the catalog. If the menu
+updates every player's lists before replacing the catalog. A run the menu
+waits for (after an app, with a time limit) replaces the catalog first. If the menu
 changes a list in the meantime, the indexer reads it again and retries.
 After three conflicts or a read or write error on a list, it publishes the
 catalog all the same, so new games never wait for a list, and notes

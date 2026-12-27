@@ -1459,6 +1459,8 @@ index["main"](["--no-normalize", str(card)])
         old = b"/storage/roms/MD/.as/megadrive/Before.md\r\n"
         new = b"/storage/roms/MD/.as/megadrive/After.md\r\n"
         extra = b"/storage/roms/MD/.as/megadrive/Other.md\n"
+        # Behind a running menu, which reads the lists again with a new catalog.
+        behind = ("--pause-while", str(self.card / "no-game-*"))
         for fault in ("none", "list read", "marks read", "list write", "one launch", "busy"):
             with self.subTest(fault=fault):
                 card = self.card / fault
@@ -1509,7 +1511,7 @@ index["main"](["--no-normalize", str(card)])
                 with patch.object(pathlib.Path, "read_bytes", read_list), \
                      patch.object(pathlib.Path, "read_text", read_marks), \
                      patch.object(CATALOG, "write_atomic", observe):
-                    run_index(str(card))
+                    run_index(*behind, str(card))
                     failed = fault not in ("none", "one launch")
                     if failed:
                         # New games don't wait for a list: the catalog is out,
@@ -1521,14 +1523,35 @@ index["main"](["--no-normalize", str(card)])
                         if fault == "busy":
                             self.assertEqual(len(launches), 3)
                         fault = "none"
-                        run_index(str(card))
-                    run_index(str(card))
+                        run_index(*behind, str(card))
+                    run_index(*behind, str(card))
                 self.assertEqual((read(favorites), read(recent), read(group)),
                                  (new, new * 2 + b"".join(launches), new))
                 self.assertNotIn("lists_pending", json.loads(read(cache)))
                 if not failed:
                     self.assertEqual(seen, [(new, new * 2 + b"".join(launches), new)])
                 self.assertIn(new.rstrip(), catalog.read_bytes())
+
+    def test_a_run_the_menu_waits_for_publishes_before_the_search(self) -> None:
+        """It has a time limit: a search cut off must not cost the new list."""
+        games = self.card / "ROMS/GBA"
+        touch(self.card / "Bird/state/favorites.txt")
+        (self.card / "Bird/state/favorites.txt").write_bytes(b"/storage/roms/GBA/Before.gba\n")
+        games.mkdir(parents=True)
+        (games / "Before.gba").write_bytes(b"game")
+        age_tree(self.card)
+        run_index(str(self.card))
+        (games / "Before.gba").rename(games / "After.gba")
+        os.utime(games, (OLD + 60,) * 2)
+
+        class Cut(BaseException):
+            pass
+
+        with patch.object(INDEX, "renamed_files", side_effect=Cut), self.assertRaises(Cut):
+            run_index(str(self.card))
+        self.assertIn(b"After.gba", (self.card / "Bird/state/library.catalog").read_bytes())
+        run_index(str(self.card))
+        self.assertEqual((self.card / "Bird/state/favorites.txt").read_bytes(), b"/storage/roms/GBA/After.gba\n")
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
