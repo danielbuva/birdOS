@@ -1593,8 +1593,8 @@ awk '
 	/^fast_checkpoint\(\) \{/,/^}/ {print; next}
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
-	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|SAVE_ROOM|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
+	/^(CLOSING|SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|SAVE_ROOM|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_ASK_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|MENU_NOTICE|START_LOOK)=/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|battery_on_card|card_work|game_refused_once|tell_refused|save_notice|use_start_look|home_write_wait|theme_write_again)\(\) \{/,/^}/ {print; next}
 	/^(closing_wait|close_game)\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -1630,7 +1630,7 @@ run_shutdown_case() (
 		BIRD_CONTENT_GROUPS="$TMP/groups" BIRD_GAME_REFUSED="$TMP/refused-game" \
 		BIRD_UPTIME_PATH="$TMP/uptime"
 	BOOT_ID=deadbeef BIRD_START_LOOK=$TMP/no-look
-	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told" BIRD_SAVE_WAITED="$TMP/save-waited"
+	export BIRD_KEPT_SAVES="$TMP/kept" BIRD_SAVE_REFUSED="$TMP/refused-save" BIRD_SAVE_TOLD="$TMP/save-told" BIRD_SAVE_WAITED="$TMP/save-waited" BIRD_MENU_NOTICE="$TMP/menu-notice"
 	export BIRD_CARD_SILENT="$TMP/silent" BIRD_CARD_SILENT_LIMIT="${BIRD_CARD_SILENT_LIMIT:-1}"
 	CONTENT_STATE_DIR=$TMP
 	SHUTDOWN_LOG=$TMP/shutdown.log
@@ -1838,9 +1838,55 @@ mkdir "$later"; printf '/a/States/Zelda.state.auto' >"$later/0.path"; : >"$later
 run_shutdown_case save_notice >"$TMP/out"
 [ ! -s "$EVENTS" ]
 rm -r "$later"
+# The same while the game itself still closes behind the menu, before its save has a `job`.
+rm -f "$TMP"/save-waited-*
+printf 'version=4\nstate=closing\npath=/storage/roms/gb/Zelda.gb\n' >"$TMP/content-runner-closing.state"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ]
+rm -f "$TMP"/save-waited-*
+printf 'version=4\nstate=closing\npath=/storage/roms/gb/Zelda 2.gb\n' >"$TMP/content-runner-closing.state"
 run_shutdown_case save_notice >"$TMP/out"
 [ "$(sed -n 1p "$EVENTS.text")" = Zelda ]
-rm -r "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-* "$TMP"/save-waited-*
+rm "$TMP/content-runner-closing.state" "$TMP"/save-told-*; : >"$EVENTS.text"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(sed -n 1p "$EVENTS.text")" = Zelda ]
+# The card has a newer one: the menu says it in passing and isn't held up. An older one: named.
+rm "$TMP"/save-told-*; : >"$EVENTS"
+printf '%s' "$TMP/Zelda.srm" >"$full/1.path"; printf old >"$full/1.data"; printf new >"$TMP/Zelda.srm"
+touch -d '2026-01-01 10:00:00' "$full/1.data"; touch -d '2026-01-01 10:00:01' "$TMP/Zelda.srm"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ] && [ ! -e "$full/superseded" ]
+[ "$(cat "$TMP/menu-notice")" = 'warning 8000 save-not-on-card' ]
+rm "$TMP/menu-notice"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ] && [ ! -e "$TMP/menu-notice" ]
+rm "$TMP"/save-told-*; touch -d '2026-01-01 09:59:59' "$TMP/Zelda.srm"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ ! -e "$TMP/menu-notice" ]
+# Dated later than now, by a clock that was ahead: nobody knows if it is newer.
+rm "$TMP"/save-told-*; : >"$EVENTS"; touch -d '+1 day' "$TMP/Zelda.srm"
+run_shutdown_case save_notice >"$TMP/out"
+[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ ! -e "$TMP/menu-notice" ]
+# A card that doesn't answer is given one moment, for two saves too. No CARD_SILENT stays from it.
+printf '#!/bin/sh\nexec sleep 30\n' >"$FAKE_BIN/cmp"; chmod +x "$FAKE_BIN/cmp"
+touch -d '2026-01-01 10:00:01' "$TMP/Zelda.srm"; cp -r "$full" "$later"
+rm "$TMP"/save-told-*; : >"$EVENTS"; SECONDS=0
+BIRD_CARD_ASK_LIMIT=2 run_shutdown_case save_notice >"$TMP/out" 2>/dev/null
+[ "$(cat "$EVENTS")" = 'notice bl_power=0 A SAVE IS NOT ON THE CARD' ] && [ ! -e "$TMP/silent" ]
+[ "$SECONDS" -ge 1 ] && [ "$SECONDS" -lt 4 ] && [ "$(ls "$TMP" | grep -c save-told)" -eq 2 ]
+rm -r "$FAKE_BIN/cmp" "$later"
+# Two battery saves, only one of them on the card.
+rm "$TMP"/save-told-*; : >"$EVENTS"
+printf old >"$TMP/Zelda.srm"
+printf '%s' "$TMP/Zelda.rtc" >"$full/2.path"; printf clock >"$full/2.data"
+run_shutdown_case save_notice >"$TMP/out"
+[ -s "$EVENTS" ] && [ ! -e "$full/superseded" ]
+# Both are there, byte for byte: nothing is said. A power off still copies them, as any claim.
+rm "$TMP"/save-told-*; : >"$EVENTS"
+printf clock >"$TMP/Zelda.rtc"
+run_shutdown_case save_notice >"$TMP/out"
+[ ! -s "$EVENTS" ] && [ -e "$full/superseded" ] && [ ! -e "$TMP/menu-notice" ]
+rm -rf "$full" "$TMP/unsaved-3123456789abcdef3123456789abcdef" "$TMP"/save-told-* "$TMP"/save-waited-* "$TMP"/Zelda.*
 
 # A state still being written turns the screen off at once, then holds the
 # power on until its writer is done. A failed one that can't be kept lights the

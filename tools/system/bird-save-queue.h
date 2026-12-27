@@ -209,19 +209,16 @@ static bool refused_claim(const char *entry)
     return held;
 }
 
-/* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
- * taken back when none is left that the card refused. */
-static void notice_over(void)
+static bool any_refused(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
-    bool over = dir != NULL;
-    while (over && (e = readdir(dir)))
-        over = !refused_claim(e->d_name);
+    bool any = !dir;
+    while (!any && (e = readdir(dir)))
+        any = refused_claim(e->d_name);
     if (dir)
         closedir(dir);
-    if (over)
-        bird_notice_over("save-not-on-card");
+    return any;
 }
 
 /* Another player's folders could not be put in place, or are just being changed
@@ -286,8 +283,10 @@ static int drain_saves(bool again)
         printf("Bird background save id=%s result=%s\n", id, left || !access(failed, F_OK) ? "failed" : "done");
         fflush(stdout);
     }
-    if (!result)
-        notice_over();
+    /* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
+     * taken back when none is left that the card refused. */
+    if (!result && !any_refused())
+        bird_notice_over("save-not-on-card");
     close(lock);
     return result;
 }
@@ -412,7 +411,7 @@ static void start_saves(bool played)
         sleep(1);                   /* the menu reads the card as it comes back */
         if (!access(OSD, F_OK))
             sleep(5);               /* and so does a game that is starting already */
-        room_look(SAVE_DATA, result != 0);
+        room_look(SAVE_DATA, result != 0 || any_refused());
         if (!sync_volumes())
             perror("Bird sync after a game");
         write_films();

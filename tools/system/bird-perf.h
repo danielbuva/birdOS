@@ -231,12 +231,6 @@ static void bird_perf_begin(const char *core, bool reader)
     fflush(stdout);
 }
 
-/* How long the owner's wait may block before settle() is due. */
-static int bird_perf_wait(void)
-{
-    return bird_perf.cap_khz || bird_perf.hold ? PERF_SETTLE_MS : -1;
-}
-
 static void bird_perf_settle(void)
 {
     char text[16];

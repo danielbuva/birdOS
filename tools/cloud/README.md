@@ -715,6 +715,7 @@ Linux 7.0.11, 2026-12-27; in brackets with every write in order):
 | As in the recipe | 364 | 0 | 0 | 0 |
 
 87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
 
 ## exFAT append check
 

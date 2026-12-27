@@ -51,6 +51,14 @@ int main(int argc, char **argv)
         return 9;
     if (!strcmp(argv[1], "give"))
         return room_give(argv[2]) ? 0 : 1;
+    if (argc == 5) {
+        room_for_folders(argv[2], argv[3], argv[4]);
+        return 0;
+    }
+    if (!strcmp(argv[1], "game")) {
+        room_for_game(argv[2]);
+        return 0;
+    }
     room_look(argv[2], !strcmp(argv[1], "quiet"));
     return 0;
 }
@@ -58,13 +66,15 @@ int main(int argc, char **argv)
 
 with tempfile.TemporaryDirectory() as tmp:
     card, notice, program = Path(tmp) / "card", Path(tmp) / "notice", Path(tmp) / "room"
+    given = Path(tmp) / "given"
     (Path(tmp) / "room.c").write_text(HARNESS)
     subprocess.run([os.environ.get("CC", "cc"), "-Os", "-Wall", "-Wextra", "-Werror", f'-DBIRD_NOTICE_FILE="{notice}"',
+                    f'-DROOM_GIVEN="{given}"',
                     f"-I{ROOT}", "-o", program, Path(tmp) / "room.c"], check=True)
     room = card / "Bird/room-for-saves"
 
-    def look(free, how="look", **more):
-        return subprocess.run([program, how, card], env={"FREE": str(free), **more}).returncode
+    def look(free, how="look", *folders, **more):
+        return subprocess.run([program, how, card, *folders], env={"FREE": str(free), **more}).returncode
 
     def held():
         return room.stat().st_size // 1024 if room.exists() else 0
@@ -96,9 +106,29 @@ with tempfile.TemporaryDirectory() as tmp:
     # A save waits for room: given at once, and never while there is room anyway.
     assert look(64 + 64, "give") == 1 and held() == 64
     assert look(64 + 63, "give") == 0 and held() == 0 and not notice.exists()
+    # The person hears of it once, when nothing plays any more, also if there is enough for now.
+    assert given.exists() and look(64 + 63) == 0 and notice.read_text() == "warning 8000 almost-full\n"
+    notice.unlink()
+    assert look(64 + 63) == 0 and not notice.exists()
 
-    # "A save is not on the card" is worse: the room goes and this keeps quiet.
+    # The card was filled from the menu: the next game has the room before it can save.
+    assert look(300) == 0 and look(64 + 32, "game") == 0 and held() == 64
+    assert look(64 + 31, "game") == 0 and held() == 0 and not notice.exists()
+    assert look(64 + 31) == 0 and notice.exists()
+    notice.unlink()
+
+    # A game that was never played makes its folders first. One that has them isn't held up.
+    assert look(300) == 0 and look(64, "folders", card, card) == 0 and held() == 64
+    assert look(64 + 32, "folders", card, card / "none") == 0 and held() == 64
+    assert look(64, "folders", card, card / "none") == 0 and held() == 0 and not notice.exists()
+    assert look(300) == 0 and notice.exists() and look(64, "folders", card / "none", card) == 0 and held() == 0
+    assert look(200) == 0
+    notice.unlink()
+
+    # "A save is not on the card" is worse: the room goes and this keeps quiet, and says it later.
     assert look(300) == 0 and look(64, "quiet") == 0 and held() == 0 and not notice.exists()
+    assert look(200) == 0 and notice.exists() and not given.exists()
+    notice.unlink()
 
     # A card that can't be written, or doesn't say what is free, is left alone.
     assert look(300) == 0 and held() == 64

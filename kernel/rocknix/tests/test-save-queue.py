@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (Path(tmp) / "content-tuples.h").write_text('{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n')
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra",
                     "-Werror", "-Wno-format-truncation", f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"',
-                    f'-DSAVE_PSP="{psp}"', "-DSAVE_SECONDS=1", f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)",
+                    f'-DSAVE_PSP="{psp}"', "-DSAVE_SECONDS=1", f'-DROOM_GIVEN="{tmp}/given"', f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)",
                     f"-I{tmp}", "-o", client, ROOT / "tools/system/bird-scope.c", *SYSTEMD_LIBS], check=True)
 
     def claim(number, job):
@@ -228,7 +228,7 @@ int main(int argc, char **argv)
         (Path(tmp) / name).mkdir()
     subprocess.run([CC, *SYSTEMD_CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
                     f'-DBIRD_RUN="{run}"', f'-DSAVE_PROGRAM="{writer}"', f'-DSAVE_VOLUMES="{tmp}/storage","{tmp}/data"',
-                    f'-DCGROUP_SLICE="{tmp}/slice/"', f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)", f"-I{tmp}", f"-I{ROOT}", "-Wl,--wrap=syncfs,--wrap=fsync,--wrap=sleep", "-o", Path(tmp) / "sync",
+                    f'-DCGROUP_SLICE="{tmp}/slice/"', f'-DROOM_GIVEN="{tmp}/given"', f'-DSAVE_DATA="{tmp}/card"', "-DROOM_MB=(1ULL<<50)", f"-I{tmp}", f"-I{ROOT}", "-Wl,--wrap=syncfs,--wrap=fsync,--wrap=sleep", "-o", Path(tmp) / "sync",
                     probe, *SYSTEMD_LIBS], check=True)
     room.write_text("held")
     subprocess.run([Path(tmp) / "sync"], check=True)
@@ -240,6 +240,15 @@ int main(int argc, char **argv)
     (run / "menu-notice").unlink()
     synced = ["syncfs storage", "fsync storage", "syncfs data", "fsync data", ""]
     assert order.read_text().split("\n") == ["menu ", *synced]
+    # A save the card refused is worse news, and is the one that is said.
+    battery = run / f"unsaved-{13:032x}"
+    battery.mkdir()
+    (battery / "1.data").write_text("progress")
+    (run / "menu-notice").write_text("warning 8000 save-not-on-card\n")
+    subprocess.run([Path(tmp) / "sync", "played"], check=True)
+    assert (run / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
+    shutil.rmtree(battery)
+    (run / "menu-notice").unlink()
     order.unlink()
     (run / "osd-target").write_text("retroarch\n")     # the next game is already starting
     subprocess.run([Path(tmp) / "sync", "played"], check=True)
