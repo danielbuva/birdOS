@@ -48,8 +48,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**Off in build 21 (`late_archive=0`, neither word), on again in the build that goes with the new loader. It needs the next loader file, which no unit has yet: the one
-on A is built from `5939d035` and waits itself.** The card's
+**On for build 25 (`late_archive=1` and both words in [extlinux.conf](../rocknix/stock-root/extlinux.conf)). It needs the next loader file. A loader before it, like the
+one on A built from `5939d035`, waits itself, and then everything is as before.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
