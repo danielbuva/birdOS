@@ -96,8 +96,11 @@ def fixture(folder, size, old, new):
         if system.directory == "GB":
             pictures(folder, "GB.snap", addresses, 32768)
         first += len(entries)
+    # The scrolling test uses GBA. Put those games within the 512 displayed rows.
+    gb_count = len(systems[0][1])
+    finished = paths[gb_count:] + paths[:gb_count]
     for name, items in (("favorites", paths[:9]), ("recent", paths[:36]),
-                        ("Trip", paths), ("Finished", paths)):
+                        ("Trip", paths), ("Finished", finished)):
         (folder / f"{name}.txt").write_text("".join(p + "\n" for p in items), encoding="utf-8")
     return paths
 

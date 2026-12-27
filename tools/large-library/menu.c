@@ -213,6 +213,20 @@ static void navigation(u32 amber) {
     assert(!search_count);
 }
 
+static void check_ticks(void) {
+    struct launcher_palette palette;
+    load_launcher_palette(&palette);
+    u32 first = viewport_first(view, selection);
+    for (u32 i = 0; i < MENU_PAGE_ROWS; i++) {
+        u32 item = item_on_row(first + i);
+        assert(item == catalog_system_first(1) + first + i && is_finished(item));
+        /* The first stroke of each tick, including the highlighted row. */
+        u32 y = MENU_CONTENT_Y + i * MENU_ROW_SPACING + 5 + 6;
+        u32 color = first + i == selection ? palette.ink : palette.primary;
+        assert(pixels[y * RG34XX_FB_WIDTH + MENU_CONTENT_RIGHT - 36] == color);
+    }
+}
+
 static void lists(void) {
     view = VIEW_FAVORITES;
     selection = 0;
@@ -242,15 +256,19 @@ static void lists(void) {
     begin();
     read_finished();
     report("finished");
-    assert(finished_count == shown && is_finished(shown - 1U));
+    assert(finished_count == shown);
+    for (u32 i = 0; i < 36 + MENU_PAGE_ROWS; i++)
+        assert(is_finished(catalog_system_first(1) + i));
     view = VIEW_GAMES;
     active_system = 1;
     selection = 0;
     show_view();
+    check_ticks();
     begin();
     for (int i = 0; i < 36; i++) move_selection(1, 1);
     report("ticks-down-36");
     assert(selection == 36U && !io.opens && !io.reads && !io.writes);
+    check_ticks();
     menu_lock = MENU_LOCK_KIDS;
     assert(set_item_favorite(ITEM_SYSTEM | 2U, 1));
     begin();
