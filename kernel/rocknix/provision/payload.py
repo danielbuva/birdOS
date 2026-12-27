@@ -342,9 +342,11 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         run("gzip", "-n", "-9", "-c", archive, stdout=out)
     if gz.stat().st_size > limit:
         raise ValueError("overlay grew past original")
-    if late is not None:
-        import offline
-        gz.write_bytes(offline.together(gz.read_bytes(), late.read_bytes()))
+    import offline
+    late = late and late.read_bytes()
+    if not offline.belong((card/"KERNEL").read_bytes()[:64], digest(card/"KERNEL"), late):
+        raise ValueError("KERNEL has another late part, or is missing its own")
+    gz.write_bytes(offline.together(gz.read_bytes(), late))
     for row in rows:
         if row[0] == "file":
             path = card/row[1]

@@ -172,7 +172,8 @@ files and the unit restarts for ever (emulator: every 3 s). So 64 bytes in front
 (`apart()` in [offline.py](../kernel/rocknix/provision/offline.py)). A start archive that the handheld makes itself, for a theme, a picture or Home, gets the build's late code behind it again.
 
 - **Builds up to 26 refuse an update with late code,** before anything is written: their check knows only gzip. So the first build with the split has to come from a computer, or after one that has this check.
-- A KERNEL that needs late code, with an archive that has none, isn't seen by this check. The release's own emulated start sees it.
+- **The other way round too:** a KERNEL in two halves says in its 64 bytes how much late code it needs (`late` in [pair.h](../kernel/bird-boot/pair.h), 0 for a whole one). Without exactly that, `belong()` refuses the build as it's made and
+  the updater refuses it before it writes, and `trial.py` starts nothing. A split kernel in one zstd piece can't say so. It's for tests only.
 
 **Limits.** The emulator has no caches, so only a unit decides. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.

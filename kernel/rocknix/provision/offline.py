@@ -392,6 +392,8 @@ def check_start(boot, files, own):
 # menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
 # size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
 LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
+# A KERNEL in two halves (kernel/bird-boot/pair.h) says how long its late part is.
+HALVES = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
 
 
 def apart(archive):
@@ -403,6 +405,17 @@ def apart(archive):
                     and hashlib.sha256(late[LATE_HEAD:]).digest()[:16] == late[48:64], "damaged start archive")
             return archive[:at], late
     return archive, None
+
+
+def belong(head, digest, late):
+    """Does the KERNEL that begins with head and has this sha256 fit its late part, or having none?
+
+    With another kernel's part, or without its own, Linux restarts before the
+    menu, and U-Boot starts the same two files again."""
+    size = int.from_bytes(head[48:56], "little") if head[:16] == HALVES else 0
+    if late is None:
+        return not size
+    return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
 
 
 def together(archive, late):
@@ -477,8 +490,8 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
     readable = signed is None or not inside
     archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
-    # With another kernel's part Linux restarts for good, and U-Boot starts the same two files.
-    require(late is None or late[16:48].hex() == files["KERNEL"][1], "the kernel's two parts don't belong together")
+    with (boot/"KERNEL").open("rb") as src:
+        require(belong(src.read(64), files["KERNEL"][1], late), "the kernel's two parts don't belong together")
     with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
