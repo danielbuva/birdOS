@@ -193,7 +193,9 @@ The app says so before anything happens. The answers, best first:
 
 One Go program of about 8 MB that needs nothing else, built for all three systems from one computer with Go and the BSD-licensed [XZ reader](https://github.com/ulikunitz/xz) for compressed releases. It has
 its own small readers for FAT, exFAT and ext4, because macOS and Windows can't open ext4. The window answers only
-on this computer and only to the link it opened. It fetches birdOS from the release page and sends nothing about the card or the person.
+on this computer and only to the link it opened. It fetches images from the respective release pages and sends nothing about the card or the person.
+The FAT32 data writer shares its file tree with exFAT. `TestMakeFAT32` also checks a made-up volume
+using `fsck.fat` and mtools when installed.
 The page's side of that is `catalog.json` and `card/card.json`; `BIRD_PAGE` points to another address for a test.
 
 `converter/package.py OUT VERSION` makes the four files people would download: a Mac app for both kinds of Mac, a Windows program, and Linux for

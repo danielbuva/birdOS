@@ -457,41 +457,31 @@ func finish(card Card, first []byte) error {
 	return err
 }
 
-// writeBird puts birdOS and the person's files on the card.
-func writeBird(card Card, base *baseImage, v *volume, id string, say func(string) Progress) error {
-	first, err := readAt(base.f, 0, sector)
-	if err != nil {
-		return err
+// dataLayout streams either FAT32 or exFAT without filling unused space.
+type dataLayout struct {
+	*volume
+	start, cluster int64
+}
+
+func (d dataLayout) written() int64 {
+	n := int64(len(d.head))
+	for _, p := range d.parts {
+		n += p.size
 	}
-	le.PutUint32(first[446+16+12:], uint32(v.bytes/sector))
-	if err := say("write")(0, 1); err != nil { // the last moment to stop with nothing changed
-		return err
-	}
-	if err := mark(card, id); err != nil {
-		return err
-	}
-	w := &writer{card: card, progress: say("write"), at: sector, buf: make([]byte, 0, piece)}
-	w.all = base.start + int64(len(v.head)) + mib
-	for _, p := range v.parts {
-		w.all += p.size
-	}
-	// A partition table's copy may sit at the very end. Take it away.
-	if tail := v.bytes + base.start - mib; tail > base.start+v.heap+v.used*newCluster {
-		w.at = tail
-		if _, err := w.Write(make([]byte, mib)); err != nil {
+	return n
+}
+
+func (d dataLayout) write(w *writer) error {
+	v := d.volume
+	if w.at+int64(len(w.buf)) != d.start {
+		if err := w.seek(d.start); err != nil {
 			return err
 		}
-	}
-	if err := w.seek(sector); err != nil {
-		return err
-	}
-	if _, err := io.Copy(w, io.NewSectionReader(base.f, sector, base.start-sector)); err != nil {
-		return err
 	}
 	if _, err := w.Write(v.head); err != nil {
 		return err
 	}
-	at := base.start + v.heap
+	at := d.start + v.heap
 	for _, p := range v.parts {
 		if p.size == 0 {
 			continue
@@ -506,7 +496,42 @@ func writeBird(card Card, base *baseImage, v *volume, id string, say func(string
 		if err != nil {
 			return fmt.Errorf("%s: %w", p.name, err)
 		}
-		at += clustersOf(p.size) * newCluster
+		at += (p.size + d.cluster - 1) / d.cluster * d.cluster
+	}
+	return nil
+}
+
+// writeBird puts birdOS and the person's files on the card.
+func writeBird(card Card, base *baseImage, v *volume, id string, say func(string) Progress) error {
+	first, err := readAt(base.f, 0, sector)
+	if err != nil {
+		return err
+	}
+	le.PutUint32(first[446+16+12:], uint32(v.bytes/sector))
+	if err := say("write")(0, 1); err != nil { // the last moment to stop with nothing changed
+		return err
+	}
+	if err := mark(card, id); err != nil {
+		return err
+	}
+	w := &writer{card: card, progress: say("write"), at: sector, buf: make([]byte, 0, piece)}
+	data := dataLayout{v, base.start, newCluster}
+	w.all = base.start + data.written() + mib
+	// A partition table's copy may sit at the very end. Take it away.
+	if tail := v.bytes + base.start - mib; tail > base.start+v.heap+v.used*newCluster {
+		w.at = tail
+		if _, err := w.Write(make([]byte, mib)); err != nil {
+			return err
+		}
+	}
+	if err := w.seek(sector); err != nil {
+		return err
+	}
+	if _, err := io.Copy(w, io.NewSectionReader(base.f, sector, base.start-sector)); err != nil {
+		return err
+	}
+	if err := data.write(w); err != nil {
+		return err
 	}
 	if err := w.flush(); err != nil {
 		return err
