@@ -94,6 +94,7 @@ static const struct xmb_glyph *ink_next_glyph(const struct ink_font *font, const
 static int ink_width(const struct ink_font *font, const char *text) {
     int width = 0;
     if (ink_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ink_next_glyph(font, &text)->advance;
     return width;
 }
@@ -423,6 +424,7 @@ static int ink_text(const struct ink_font *font, int x, int y, const char *text,
                               y - 13 * font->old_scale / 2 + row + 1, tone, 256U);
         return x + width;
     }
+    text = look_said(text);
     cut = ink_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {

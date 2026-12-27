@@ -262,6 +262,7 @@ static const struct xmb_glyph *dp_glyph(const struct dp_font *font, char c) {
 }
 
 static int dp_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;

@@ -87,6 +87,7 @@ static int sp_write(u32 column, u32 row, const char *text, u32 room, u8 style) {
         }
         return 1;
     }
+    text = look_said(text);
     u32 length = sp_length(text), cut = length > room;
     for (u32 i = 0U; i < room && *text; i++) {
         u32 face = sp_face_of(sp_upper(sp_utf8(&text)));
@@ -283,6 +284,7 @@ static void sp_find(void) {
 static int sp_small_width(const char *text) {
     int width = 0;
     if (sp_coded(text)) return (int)string_length(text) * 12;
+    text = look_said(text);
     while (*text) width += sp_glyphs[sp_face_of(sp_utf8(&text))].advance;
     return width;
 }
@@ -312,7 +314,7 @@ static int sp_small(int x, int y, const char *text, u32 tone, int limit) {
         draw_text_limited(x, y - 7, text, 2, tone, (u32)limit / 12U);
         return x + sp_small_width(text);
     }
-    return sp_small_letters(x, y, text, tone, limit);
+    return sp_small_letters(x, y, look_said(text), tone, limit);
 }
 
 static void sp_band(int top, int end) {
@@ -405,6 +407,7 @@ static void sp_print(void) {
                 } else if (fits) (void)sp_small(SP_LEFT + 1, SP_FOOT_Y, note, 0xf1ece0U, room);
             } else {
                 int dots = 3 * sp_glyphs['.' - 32].advance, need = 0;
+                note = look_said(note);
                 const char *at = note;
                 while (*at && need <= room)
                     need += sp_glyphs[sp_face_of(sp_utf8(&at))].advance;

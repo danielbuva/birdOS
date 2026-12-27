@@ -76,6 +76,7 @@ static const struct xmb_glyph *dp_glyph(const struct dp_font *font, char c) {
 }
 
 static int dp_coded(const char *text) {
+    if (look_marked(text)) return 1;
     for (; *text; text++)
         if (language_byte(*text) || (u8)*text >= 0x7fU) return 1;
     return 0;
@@ -695,7 +696,16 @@ static void pb_list(u32 root, u32 level) {
         return;
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE) pb_waiting(30, 402, 300);
-    else if (note) (void)dp_text(&dp_small, 30, 402, note, DP_DIM, 256U, 230);
+    else if (note && dp_coded(note) && string_length(note) > 19U) {
+        /* The menu's letters are wider: two lines, broken between words. */
+        char head[20];
+        u32 cut = 19U;
+        while (cut > 8U && note[cut] != ' ') cut--;
+        for (u32 i = 0U; i < cut; i++) head[i] = note[i];
+        head[cut] = 0;
+        (void)dp_text(&dp_small, 30, 392, head, DP_DIM, 256U, 230);
+        (void)dp_text(&dp_small, 30, 410, note + cut + (note[cut] == ' '), DP_DIM, 256U, 230);
+    } else if (note) (void)dp_text(&dp_small, 30, 402, note, DP_DIM, 256U, 230);
     if (level && chosen < count) {
         u32 length = append_number(words, 0U, chosen + 1U);
         words[length++] = '/';

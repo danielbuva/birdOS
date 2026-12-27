@@ -181,6 +181,7 @@ static const struct ch_glyph *ch_next_glyph(const struct ch_font *font, const ch
 static int ch_width(const struct ch_font *font, const char *text) {
     int width = 0;
     if (ch_coded(text)) return (int)string_length(text) * 6 * font->old_scale;
+    text = look_said(text);
     while (*text) width += ch_next_glyph(font, &text)->advance;
     return width;
 }
@@ -200,6 +201,7 @@ static int ch_text(const struct ch_font *font, int x, int y, const char *text,
                           ch_mix(under, tone, alpha), fits);
         return x + ch_width(font, text);
     }
+    text = look_said(text);
     cut = ch_width(font, text) > limit;
     if (cut) end -= 3 * font->glyphs['.' - 32].advance;
     while (*text) {
