@@ -177,6 +177,36 @@ pairs. The early GCC 14.2 plain runs are recorded in the next section.
   to 71.2. Plain builds went from 1,362 to 1,068 per line. In these
   comparisons both edge-cache and fixed-sides are active together.
 
+### Can the fixed sides cross?
+
+The direct code omits the walker's exchange of left and right X.
+An independent arithmetic check of that omission covered 17,747,841
+pairs of sides and 2,523,400,288 rows. There were 24,127,346 ties and
+no reversals. This checks the X formula. The field test above exercises
+the compiled renderer as well.
+
+To repeat the check, put the top of the left side at (0, 0) and the
+right at (g, c). Translate the polygon into the screen after checking
+its width. Let h be the height to the common base, a and b the signed
+horizontal changes of the two sides. Use integer ranges including
+both endpoints.
+
+1. Take c in {0, 1}, h in [c + 1, 192], |a| < h and |b| < h − c.
+2. For c = 0 use g = max(0, a − b), increased to 1 if a = b. For
+   c = 1 use g = max(2, max(0, a) − min(0, b)). Reject
+   g + max(0, b) − min(0, a) > 255. Only the smallest allowed g
+   matters. Increasing g moves each right X by exactly that increase.
+3. For y from c through h − 1 evaluate each side with (d, k, H)
+   equal to (a, y, h) or (b, y − c, h − c). The displacement is
+   sign(d) × floor(k × |d| × floor(262144 / H) / 262144).
+   Subtract one for a negative slope and for a vertical right side.
+   Add the top X and compare the two sides. The one-row connector
+   itself ends at g − 1 and has g ≥ 2.
+4. Remove the negative bias on the left. The first failure is a
+   triangle with h = 2, c = g = b = 0 and a = −1. Translating by one
+   puts its first row at left X = 1 and right X = 0. Keeping the bias
+   gives the required tie.
+
 ## Separating the line costs
 
 A first experiment limited direct edges to four vertices with both
