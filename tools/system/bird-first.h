@@ -103,8 +103,8 @@ static void first_note(char what, const char *about)
     if (!first_logs || load(FIRST_BOOT_ID, boot, sizeof(boot)) <= 0 || clock_gettime(CLOCK_BOOTTIME, &up))
         return;
     boot[strcspn(boot, "-\n")] = 0;
-    int n = snprintf(line, sizeof(line), "\n%c %s %lld.%02ld %lld %s\n", what, boot, (long long)up.tv_sec,
-                     up.tv_nsec / 10000000, (long long)time(NULL), about);
+    int n = snprintf(line, sizeof(line), "\n%c %s %lld %lld %s\n", what, boot, (long long)up.tv_sec,
+                     (long long)time(NULL), about); /* whole seconds: its readers skip any other line */
     int fd = open(FIRST_PLAY_LOG, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
     if (fd >= 0) {
         if (n <= 0 || n >= (int)sizeof(line) || write(fd, line, n) != n)

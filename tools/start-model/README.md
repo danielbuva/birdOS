@@ -10,7 +10,7 @@ A side check like [kernel-split/model](../kernel-split/model): no birdOS build o
 | `pid1.blood` | PID 1's schedule, the services, a chosen game or app, power off, faults |
 | `early.blood` | Before PID 1: the two-lines start (off today) and the menu's storage hand-over |
 | `restart.blood` | The supervisor ending and starting again: a crash, emergency recovery's restart, a power off, the early menu |
-| `first.blood`, `first.py` | The first game beside the supervisor (off), and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
+| `first.blood`, `first.py` | The first game beside the supervisor, and the same with the real `supervisor.sh` and `bird-first.h`, killed at random |
 | `theme.blood` | A theme the person converted: which start, and which crash, takes it out |
 | `switch.blood` | Another menu chosen on the handheld, without a restart: which menu comes back, and what the next start shows |
 | `ahead.blood` | The reader ahead (off): which program has a partition open or for itself while `/init` checks, mounts, fills the card or offers it |
@@ -73,6 +73,8 @@ owners and a power off at any moment (613 states):
 
 `first.py` runs the whole real `supervisor.sh` and the real `bird-first.h` with stand-ins for the menus, the game and PID 1, and kills or
 stops both at random: 3,000 runs clean, three in four with the program as the owner. Five planted mistakes (`--plant`) are all noticed.
+Half of the runs have the Playtime app. On 2026-12-27 those found that Playtime skipped every line `bird-scope first` wrote, because of
+a fraction in its time, so such a game was never counted. Repaired; 900 of 900 runs then had each game in the journal once.
 Not in it: the real `run_game()`, the display, the card.
 
 ### A theme the person converted
