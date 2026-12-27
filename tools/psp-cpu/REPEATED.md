@@ -105,3 +105,27 @@ offsets, including transfers ending exactly at a protected page.
 Both builds matched 1,040 cases, detected the injected bit in the
 1,024-byte case and used 145,434 → 83,994 instructions for 1,024
 such copies. The 64-byte case showed no reduction.
+
+## Long hashes
+
+`--neonhash` selects all eight NEON lanes and unrolls the two long-input
+loops in the standalone AArch64 GCC xxHash object. The stock object
+mixes six vector and two scalar lanes. The arithmetic, input lengths
+and keys stay the same. There is no change to shader lookup policy.
+
+| Input per hash | AArch64 instructions for 512 hashes, off → on |
+|---|---:|
+| 1,024 bytes (palette) | 350,746 → 297,498 |
+| 4,096 bytes (texture) | 1,310,746 → 1,068,570 |
+
+These are direct counts with GCC 14.2. Selecting eight lanes alone
+regressed to 1,714,714 at 4,096 bytes. The two- and four-lane trials
+also cost more. Count the linked caller separately, and check on a
+device before assuming this instruction mix saves time.
+
+From the plugin build directory run
+`"$lab/profile/check-lanes.sh" SOURCE OFF_BUILD ON_BUILD NEW_OUTPUT_DIR`.
+It links the two actual objects, checks 65,824 cases at 16 alignments
+with lengths up to 1 MiB and compares the 64- and 128-bit outputs,
+including seeds and streaming checks. The output matched byte for
+byte. A one-bit fault was detected at byte 49,153.
