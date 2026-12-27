@@ -1,18 +1,24 @@
 /*
- * Read SYSTEM's folder and inode lists ahead, in one piece.
+ * Read the part of SYSTEM's folder and inode lists that a start needs ahead, in one piece.
  *
  *   bird-tables SYSTEM
  *
- * SYSTEM is a SquashFS file. Its lists stand together at the end, 244 KB in
- * build 18, and the start fetches them in about 30 reads of 4 to 24 KB, each
- * one waited for. This asks Linux for all of them and leaves: the card
- * delivers while the release is still being checked, and mounting SYSTEM and
- * opening programs find them in memory. What the mount itself reads, the last
- * tables and the root folder's entry, is asked for first and like any other
- * read. Only the rest has idle card priority, so the check's own reads go
- * first: a mount that waits for an idle read would wait for the whole check.
- * Nothing depends on it, nothing stays open.
- * A file that does not look like SYSTEM is left alone.
+ * SYSTEM is a SquashFS file. Its lists stand together at the end, 220 to 240 KB,
+ * and a start fetches about 17 pieces of 4 KB from them, one after the other,
+ * each one waited for. mksquashfs writes the inodes of all files, then those of
+ * the folders, and then the folders' names. So what a start looks at, which is
+ * the folders on the way to its programs, lies around the place where the names
+ * begin. Beside that it needs the first inodes (the files that
+ * system-boot-order.txt puts in front), the root folder's names at the end, and
+ * the last tables, which the mount reads. That is 120 KB.
+ *
+ * This asks Linux for those and leaves. It waits for nothing but the first 4 KB
+ * of SYSTEM, which the mount reads anyway. Asking for all of the lists gained
+ * nothing: the rest delays the release check as much as it helps later.
+ * check-start-lists.py says whether a built SYSTEM still fits.
+ *
+ * Nothing depends on it, nothing stays open. A file that does not look like
+ * SYSTEM is left alone.
  * Exit status: 0 asked, 1 nothing asked. Freestanding AArch64 Linux.
  */
 typedef unsigned char u8;
@@ -20,7 +26,11 @@ typedef unsigned long long u64;
 
 /* Four times today's lists. More than that is not what this was made for. */
 #define MOST (1024 * 1024ull)
-#define BLOCK (8192 + 2ull) /* A block of a list, with its length. */
+/* check-start-lists.py reads these four. */
+#define FIRST (4 * 1024ull)     /* from the first inode on */
+#define BEFORE (36 * 1024ull)   /* the folders' inodes, in front of the names */
+#define BEHIND (64 * 1024ull)   /* and the names behind that place */
+#define LAST (16 * 1024ull)     /* in front of the last tables: the root folder's names */
 
 #ifdef BIRD_HOST
 #include <fcntl.h>
@@ -28,7 +38,6 @@ typedef unsigned long long u64;
 #include <unistd.h>
 static long open_file(const char *path) { return open(path, O_RDONLY | O_CLOEXEC); }
 static long read_at(long fd, void *to, u64 size, u64 at) { return pread((int)fd, to, size, (off_t)at); }
-static void idle(void) { puts("idle"); }
 static long ask(long fd, u64 at, u64 size) { (void)fd; return printf("%llu %llu\n", at, size) < 0; }
 #else
 static long syscall4(long number, long a0, long a1, long a2, long a3) {
@@ -42,7 +51,6 @@ static long syscall4(long number, long a0, long a1, long a2, long a3) {
 }
 static long open_file(const char *path) { return syscall4(56, -100, (long)path, 02000000, 0); }
 static long read_at(long fd, void *to, u64 size, u64 at) { return syscall4(67, fd, (long)to, (long)size, (long)at); }
-static void idle(void) { syscall4(30, 1, 0, 3 << 13, 0); } /* ioprio_set: this process */
 static long ask(long fd, u64 at, u64 size) { return syscall4(213, fd, (long)at, (long)size, 0); } /* readahead */
 #endif
 
@@ -54,24 +62,24 @@ static u64 le(const u8 *p, int bytes) {
 
 static int run(long argc, const char *const *argv) {
     u8 head[96];
-    u64 used, lists, root, last;
+    u64 used, lists, names, last, from, to;
     long fd;
     if (argc != 2 || (fd = open_file(argv[1])) < 0) return 1;
     if (read_at(fd, head, sizeof head, 0) != (long)sizeof head) return 1;
-    /* "hsqs", version 4.0, its length, and where the inode list begins. */
+    /* "hsqs", version 4.0, its length, where the inodes begin, the names, and the fragments' index. */
     if (le(head, 4) != 0x73717368 || le(head + 28, 4) != 4) return 1;
     used = le(head + 40, 8);
     lists = le(head + 64, 8);
-    if (lists < sizeof head || lists >= used || used - lists > MOST) return 1;
-    /* The root's inode block, and from the fragments' index to the end. */
-    root = lists + (le(head + 32, 8) >> 16);
+    names = le(head + 72, 8);
     last = le(head + 80, 8);
-    if (root < used && last > lists && last < used) {
-        ask(fd, last, used - last);
-        ask(fd, root, used - root < BLOCK ? used - root : BLOCK);
-    }
-    idle();
-    return ask(fd, lists, used - lists) != 0;
+    if (lists < sizeof head || used - lists > MOST || lists >= names || names >= last || last >= used) return 1;
+    from = names - lists > BEFORE ? names - BEFORE : lists;
+    to = last - names > BEHIND ? names + BEHIND : last;
+    if (ask(fd, from, to - from)) return 1;
+    if (from > lists) ask(fd, lists, FIRST);
+    from = last - to > LAST ? last - LAST : to;
+    ask(fd, from, used - from);
+    return 0;
 }
 
 #ifdef BIRD_HOST

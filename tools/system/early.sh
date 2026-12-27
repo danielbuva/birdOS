@@ -148,8 +148,9 @@ if [ "$early_ahead" = 1 ]; then
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
         -DMAP_LATER="$map_later" /recipe/early-ahead.c -o usr/sbin/bird-ahead
 fi
-# SYSTEM's folder lists in one read instead of about 30. Off until A has shown
-# what it gives: early_tables=1 here, and a call after the data mount in post-flash.sh.
+# The part of SYSTEM's folder lists that a start reads, in three reads instead of about 17. The call stands
+# after the data mount in post-flash.sh. Off until a handheld has shown what it gives. check-start-lists.py
+# says whether a built SYSTEM still fits.
 early_tables=0
 if [ "$early_tables" = 1 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
