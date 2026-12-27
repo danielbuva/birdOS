@@ -245,9 +245,8 @@
 +#include "bird-capture.h"
  
  #if PPSSPP_PLATFORM(SWITCH)
-@@ -1280,4 +1282,5 @@
+@@ -1280,3 +1282,4 @@
  	}
  
 +	BirdCapture::present(mips, topaddr, linesize, pixelformat);
  	__DisplaySetFramebuf(topaddr, linesize, pixelformat, sync);
- 

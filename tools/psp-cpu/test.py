@@ -2,8 +2,10 @@
 """Fast checks for the readers. The executable also injects faults into real captures."""
 import copy
 import configparser
+import json
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
@@ -23,6 +25,20 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_build_flags(self):
+        source = "Arm64IRJit.cpp"
+        flags = "c++ -O2 -mcpu=cortex-a53 -DNDEBUG -DUSING_GLES2 -ffp-contract=off"
+        with tempfile.TemporaryDirectory() as directory:
+            for bad, failure in (("", "missing translation units"), (" -mcpu=other", "unexpected provider"),
+                                 (" -O3", "unexpected provider"), (" -ffast-math", "unsafe FP"),
+                                 (" -ffp-contract=fast", "disable FP contraction")):
+                path = Path(directory) / "compile_commands.json"
+                path.write_text(json.dumps([{"file": source, "command": flags + bad}]))
+                check = subprocess.run([sys.executable, "-B", CONFIG.with_name("check-build.py"), directory],
+                                       text=True, capture_output=True)
+                self.assertNotEqual(check.returncode, 0)
+                self.assertIn(failure, check.stderr)
+
     def test_screenshots(self):
         def chunk(name, data):
             return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
