@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"
+printf '%s  %s\n' 056af75e1b067b9ecfad59644b098a9995c6dc9952be7cc3d30502c547e17b74 "$sample" | sha256sum -c -
+mkdir -p "${1:?usage: loads/build.sh OUT}"
+cd "$1"
+cp "$here"/{Makefile,probe.h} .
+# Keep the sample and its copyright header local. Bound its run and feed audio.
+sed -e '/^#include <pspuser.h>/a #include "probe.h"' \
+    -e '/^[[:space:]]*SetupCallbacks();$/a\	signal_init();' \
+    -e 's/for(;;)/for(; val < PICTURES;)/' \
+    -e '/^[[:space:]]*sceGuSwapBuffers();/i\		signal_frame(val, val * 157);' \
+    "$sample" > skin.c
+for load in integer vector skin draws; do
+    if [[ $load != skin ]]; then cp "$here/load.c" "$load.c"; fi
+    make TARGET="$load" MODE="${load^^}" "$load.elf"
+done
