@@ -457,7 +457,7 @@ sed -n '/^BIRD_AHEAD_PID=$/,/^}/p' "$PAYLOAD/init" | sed 's|/usr/sbin/bird-ahead
 # Card mode and the first start's larger partition come after its end, and so does the mark behind both mounts.
 sed -n '/bird_ahead_end$/p; /bird_ahead_end;/p; /bird-card-mode.sh check$/p; /step=release_loader_done/p; /^  mount_part "$boot"/p' "$PAYLOAD/init" >"$PAYLOAD/actual"
 cat >"$PAYLOAD/expected" <<'EOF'
-  [ -e /run/bird/ahead ] || bird_ahead_end
+  [ -e /run/bird/ahead ] || [ -z "$BIRD_AHEAD_PID" ] || /opt/bird/bird-wait-tf1 /run/bird/ahead || bird_ahead_end
       [ "$FSCK_RET" = 0 ] || bird_ahead_end
   mount_part "$boot" "/flash" "ro,noatime" "$BIRD_BOOT_TYPE"
     bird_ahead_end
@@ -470,8 +470,8 @@ diff -u "$PAYLOAD/expected" "$PAYLOAD/actual"
 
 # Run the production disk selection against a fake block device and blkid.
 sed -n '/^check_disks() {/,/^}/p' "$PAYLOAD/init" |
-    sed -e 's|/run/bird/ahead|$PAYLOAD/ahead-mark|' -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
-        -e 's|/opt/bird/bird-wait-tf1|wait_mock|' \
+    sed -e 's|/run/bird/ahead|$PAYLOAD/ahead-mark|g' -e 's|\[ -b /dev/mmcblk0p1 \]|[ "$PRESENT" = yes ]|g' \
+        -e 's|/opt/bird/bird-wait-tf1 [$]PAYLOAD/ahead-mark|reader_mock|' -e 's|/opt/bird/bird-wait-tf1|wait_mock|' \
         -e 's|/opt/bird/bird-card-keys|sample_keys|' \
         -e 's|/proc/mounts|"$PAYLOAD/mount-table"|' \
         -e 's|\[ -x /usr/sbin/fsck.vfat \]|[ "$CHECKER" = yes ]|' \
@@ -537,8 +537,21 @@ check_target() {
     fi
 }
 fixed='-p -n vfat -s LABEL -o value /dev/mmcblk0p1'
-(READER_ENDS=0; [ ! -e "$PAYLOAD/ahead-mark" ]; PRESENT=no boot= disk= RUN_FSCK_DISKS=; check_disks; [ "$READER_ENDS" = 1 ]) ||
-    fail 'a reader without its mark may be holding a partition'
+# Without its mark the reader ahead may be holding a partition. It gets the time to make it, and
+# is ended if it doesn't. A build without the reader waits for nothing.
+(reader_mock() { WAITED=reader; return "$MARKED"; }
+    PRESENT=no boot= disk= RUN_FSCK_DISKS=
+    while read -r BIRD_AHEAD_PID MARKED WANTED; do
+        [ "$BIRD_AHEAD_PID" != - ] || BIRD_AHEAD_PID=
+        READER_ENDS=0 WAITED=no
+        check_disks
+        [ "$READER_ENDS $WAITED" = "$WANTED" ] || fail "reader '$BIRD_AHEAD_PID' marked=$MARKED: $READER_ENDS $WAITED"
+    done <<-'EOF'
+	12 0 0 reader
+	12 1 1 reader
+	- 1 0 no
+	EOF
+) || exit 1
 # A chord still needs confirmation after mount. Missing input, failed
 # workers and an explicit one-shot flag must also run the original hook.
 for KEY_STATUS in 0 1 127 143; do
