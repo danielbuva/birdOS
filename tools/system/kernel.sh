@@ -127,6 +127,8 @@ recipe_patch "$recipe/uart-number.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rtw88-sdio-tx-padding.patch" -p1 --fuzz=0
+# A warning with a trace at the first sound of some starts.
+recipe_patch "$recipe/dma-pool-flag.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
 # The power key hold that starts the unit (docs/POWER_KEY.md).
 recipe_patch "$recipe/axp717-power-key.patch" -p1 --fuzz=0
