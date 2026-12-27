@@ -26,6 +26,9 @@ image against the SHA-256 derived from that exact verified archive. `-sha256` ca
 never replace one. The pins are in [release.go](../converter/release.go).
 Before downloading, the window checks the card against the known unpacked size or the larger setup requirement.
 The optional `get` command uses that same release and checks a cached file again.
+With `-erase`, the command line warns before writing and lists the readable files
+in the result. It saves neither a backup nor a report. An interrupted erase can
+only start over. Its original directory may already be gone.
 
 ```sh
 bird-converter get -to paperplane FOLDER

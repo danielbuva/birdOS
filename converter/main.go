@@ -269,6 +269,7 @@ func command(args []string) error {
 	if job.Unsaved {
 		job.Answers.Fresh = true
 		job.Backup = filepath.Join(os.TempDir(), "none") // only its folder is used, to unpack
+		fmt.Fprintln(os.Stderr, "You chose to erase the card. No backup will be made and there is no way back.")
 	} else {
 		job.Backup = filepath.Clean(set.Arg(2))
 	}

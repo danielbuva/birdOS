@@ -875,7 +875,8 @@ func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
 	if err := apart(j.Card, j.Backup, j.Image); err != nil {
 		return nil, err
 	}
-	if id, err := recoveryMark(card); err != nil {
+	id, err := recoveryMark(card)
+	if err != nil {
 		return nil, err
 	} else if id != "" && id != unsaved {
 		return nil, errors.New("this card is half converted. Choose the backup that was made of it")
@@ -888,6 +889,17 @@ func (j Job) runUnsaved(card Card, say func(string) Progress) (*Plan, error) {
 	plan, err := j.plan(&Contents{}, card, base)
 	if err != nil {
 		return nil, err
+	}
+	// The window has already shown the inventory. The command line also
+	// needs an itemized result, even though there will be no backup report.
+	// A retry has no intact old directory to list.
+	if id == "" {
+		c, err := look(card, card.Size())
+		if err != nil {
+			return nil, err
+		}
+		lost := inventory(c, j.Target, "You chose to erase the card without a backup")
+		plan.System, plan.Kept = lost.System, lost.Kept
 	}
 	if j.foreign() {
 		return plan, writeImage(card, base, card, unsaved, say)

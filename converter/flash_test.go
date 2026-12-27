@@ -239,6 +239,26 @@ func TestReleaseUnsaved(t *testing.T) {
 	}
 }
 
+func TestReleaseEraseInventory(t *testing.T) {
+	useTempRecords(t)
+	r, err := published("knulli")
+	must(t, err)
+	img, _ := standIn(t, r, fakeImage(r.Target))
+	card := fatFixture(t, sampleTree(t, exampleFiles("birdos")), 64*mib)
+	j := Job{Card: card.Name(), Image: img, Backup: filepath.Join(t.TempDir(), "none"), Target: r.Target, Unsaved: true, Answers: Answers{Fresh: true}}
+	p, err := j.runOn(card, quiet)
+	must(t, err)
+	if p.System != "birdos" || p.Report != "" || len(p.Moves) != 0 {
+		t.Fatal(p)
+	}
+	for name := range exampleFiles("birdos") {
+		expectKept(t, p, name, "erase the card without a backup")
+	}
+	if _, err := os.Stat(j.Backup); !os.IsNotExist(err) {
+		t.Fatal("made a backup despite the erase choice", err)
+	}
+}
+
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
