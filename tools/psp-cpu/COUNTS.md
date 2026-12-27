@@ -103,3 +103,61 @@ executable the marker around `MIPSInterpretTrampoline` alone turns a tail
 branch into a call with a stack frame. Counts in generated blocks, fixed
 code, dot helpers and the compiler were unchanged. This overhead is why
 the main control and candidate comparisons leave the extra scopes off.
+
+## Detailed control by area and thread
+
+This is a second GLES control with `--probe --egl --work`. It uses the
+same inputs and all its captures match. Use the detailed control for
+comparisons with [instrumented experiments](EXPERIMENTS.md). The extra
+markers affect register allocation and the CPU profile.
+
+These are selected rows of `report.py --threads`. They belong to the
+emulation thread except for the named worker. Entries and instruction
+counts are **picture 1 / sum of pictures 2–16**. A dash means the code
+range was measured directly without entry markers. The last column
+is the mean and slowest instrumented host CPU sample per picture, with
+its index. It includes QEMU and counting overhead. Peaks in different
+areas need not coincide. Softpipe is excluded.
+
+| Load | Area | Entries | Instructions | CPU ms on 1 | CPU ms on 2–16 |
+|---|---|---:|---:|---:|---:|
+| calls | compile | 562 / 3 | 12,396,968 / 76,412 | 190.583 | 0.249 / 3.736 (#2) |
+| calls | block | – | 230,815 / 3,465,841 | 194.583 | 15.786 / 29.574 (#3) |
+| calls | fixed | – | 72,559 / 828,845 | 77.754 | 8.115 / 18.891 (#3) |
+| calls | syscall | 2,078 / 31,170 | 196,925 / 2,952,383 | 8.847 | 7.894 / 53.731 (#3) |
+| vector | dot | – | 589,824 / 9,437,184 | 14.024 | 9.663 / 15.304 (#4) |
+| skin | vertex | 5 / 75 | 562,684 / 8,440,260 | 30.126 | 35.780 / 54.624 (#15) |
+| geometry | bounds | 71 / 1,065 | 164,975 / 2,476,869 | 41.154 | 6.583 / 11.973 (#13) |
+| geometry | software | 22 / 330 | 551,981 / 8,172,435 | 8.501 | 16.228 / 26.331 (#4) |
+| geometry | project | 21 / 315 | 71,727 / 1,069,689 | 2.021 | 0.880 / 2.315 (#11) |
+| draws | draw | 5,515 / 88,259 | 2,034,891 / 14,220,558 | 109.777 | 15.155 / 27.476 (#12) |
+| draws | submit | 513 / 8,207 | 104,646 / 1,674,228 | 3.157 | 1.623 / 5.200 (#14) |
+| draws | flush | 513 / 8,207 | 622,090 / 7,752,545 | 51.617 | 16.932 / 63.271 (#16) |
+| draws | state | 1,026 / 16,414 | 223,843 / 3,833,663 | 20.090 | 7.253 / 27.971 (#7) |
+| textures | texture | 256 / 3,840 | 9,216,419 / 155,527,787 | 100.223 | 82.865 / 133.097 (#10) |
+| textures | palette | 257 / 3,855 | 51,914 / 778,710 | 0.754 | 0.703 / 2.305 (#14) |
+| textures | texhash | 256 / 3,840 | 667,904 / 10,018,560 | 2.405 | 2.680 / 5.359 (#14) |
+| textures worker 18 | other | – | 0 / 12,367,876 | 0.000 | 5.094 / 72.185 (#4) |
+| sas | voice | 32 / 480 | 1,587,592 / 24,592,802 | 10.770 | 8.745 / 13.712 (#11) |
+| sas | sas | 1 / 15 | 19,861 / 297,915 | 5.583 | 0.109 / 0.135 (#11) |
+| sas | mix | 12 / 180 | 6,994 / 208,365 | 3.007 | 0.300 / 3.230 (#10) |
+| vag | vag | 32 / 480 | 544,959 / 9,087,280 | 3.279 | 3.972 / 13.008 (#10) |
+| vag | voice | 32 / 480 | 1,571,887 / 24,387,360 | 17.927 | 9.256 / 15.122 (#14) |
+| vag | sas | 1 / 15 | 19,861 / 297,915 | 3.425 | 0.500 / 2.981 (#7) |
+| vag | mix | 13 / 180 | 7,208 / 208,365 | 1.387 | 0.565 / 4.102 (#16) |
+| atrac | syscall | 31 / 465 | 460,076 / 6,892,358 | 16.542 | 7.276 / 16.017 (#2) |
+| atrac | mix | 12 / 180 | 13,891 / 208,365 | 0.584 | 0.097 / 0.772 (#10) |
+
+* `block` is generated code. `fixed` includes dispatch and other fixed
+  helpers. `dot` counts the ARM64 dot helper by its own address range.
+* `draw` includes the command loop. `submit`, nonempty `flush` and
+  `state` are charged separately. `project` excludes any separately
+  marked clipping. The geometry load made no calls to the marked
+  `ClipCullPrims` path. Direct tests cover clipped output as well.
+* The texture worker's time was outside named scopes. Its identity in
+  this process does not establish its role on the device.
+* The VAG load made 32 `VagDecoder::GetSamples` calls per picture.
+  `voice` excludes those samples' decoding, `sas` excludes work already
+  charged to voices, and `mix` measures the output mixer. The ATRAC row
+  measures the containing HLE dispatch including other system calls.
+  The measurement switches only observe the audio path.
