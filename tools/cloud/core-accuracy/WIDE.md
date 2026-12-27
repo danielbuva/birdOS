@@ -4,7 +4,9 @@ Task H expands [the nine existing cases](README.md) by ten without changing the 
 
 ## Reproduce
 
-In addition to the original [requirements](README.md), the optional Holy Mapperel archive reader requires `py7zr==0.22.0`; install in a disposable Python environment. The native-CGB row fetches the pinned official Linux x86_64 RGBDS assembler; on other host architectures it is explicitly blocked, not counted as success. Other wide rows do not require either. The source/diagnostic payloads are author-original and explicitly licensed; blargg and kevtris nestest were not selected because a usable author-stated redistribution license was not established in the inspected originals (third-party public-domain labels disagree). No permission inferred from a download or a mirror.
+In addition to the original [requirements](README.md), the optional Holy Mapperel archive reader requires `py7zr==0.22.0`. Install it in a disposable Python environment. The native CGB test uses the pinned Linux x86-64 RGBDS tools. On other Linux architectures, install `qemu-x86_64` to run those same tools. Both builds must match the expected bytes for the ROM and its symbols. Without the tools, the test is blocked. Other wide tests need neither dependency.
+
+The source and diagnostic files have explicit licenses from their authors. We left out blargg and kevtris nestest because we could not establish permission to redistribute them from the originals. Third-party public domain labels disagree. Access to a download or mirror alone gives no such permission.
 
 On a new scratch path, with the six current pinned host libraries:
 

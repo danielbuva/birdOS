@@ -1,0 +1,29 @@
+Check once per batch whether any of the 24 operators uses an SSG envelope.
+
+--- a/core/sound/ym2612.c
++++ b/core/sound/ym2612.c
+@@ -2033,4 +2033,16 @@
+   refresh_fc_eg_chan(&ym2612.CH[5]);
+ 
++  /* Only a register write between calls can enable an SSG envelope.
++     For a single sample the ordinary check already visits each slot once. */
++  int check_ssg = length <= 1;
++  if (!check_ssg)
++  {
++    for (i = 0; i < 6; ++i)
++    {
++      const FM_SLOT *slot = ym2612.CH[i].SLOT;
++      check_ssg |= (slot[0].ssg | slot[1].ssg | slot[2].ssg | slot[3].ssg) & 8;
++    }
++  }
++
+   /* buffering */
+   for(i=0; i<length; i++)
+@@ -2045,5 +2057,6 @@
+ 
+     /* update SSG-EG output */
+-    update_ssg_eg_channels(&ym2612.CH[0]);
++    if (check_ssg)
++      update_ssg_eg_channels(&ym2612.CH[0]);
+ 
+     /* calculate FM */
