@@ -341,12 +341,13 @@ battery_on_card() {
 		{ IFS= read -r -d '' save <"$file"; } 2>/dev/null || :
 		file=${file%path}data
 		[ -n "$save" ] && [ -f "$file" ] || return 1
+		# Not our output: one stuck in the card outlives KILL, and whoever reads us would wait for it.
 		# shellcheck disable=SC2016
 		/usr/bin/timeout --signal=KILL "${CARD_ASK_LIMIT}s" "$BASH" -c '
 			[ -f "$1" ] || exit 3
 			cmp -s "$1" "$2" && exit 0
 			[ "$1" -nt "$2" ] && [ ! "$1" -nt "$3" ] || exit 3
-			exit 2' ask "$save" "$file" "$2" || result=$?
+			exit 2' ask "$save" "$file" "$2" >/dev/null || result=$?
 		case "$result" in 0) ;; 2) answer=newer ;; *) return "$result" ;; esac
 	done
 	printf '%s' "$answer"
