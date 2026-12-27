@@ -79,8 +79,10 @@ different.
 A file can change on either card without changing the folder time. For
 names that overlap, the indexer keeps the original spelling on both cards
 and checks the file sizes and times again. This includes the first track
-named in a cue sheet or playlist. It reads samples again when a pair
-changes, an earlier read failed or an older cache lacks those details.
+named in a cue sheet or playlist. If that track was missing, the indexer
+checks for it again, even if it found another file to use in its place.
+It reads samples again when a pair changes, an earlier read failed or
+an older cache lacks those details.
 
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.

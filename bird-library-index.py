@@ -290,7 +290,7 @@ def find_libraries(top: pathlib.Path) -> list[Found]:
     return found
 
 
-def named_file(path: pathlib.Path, text: bytes) -> pathlib.Path | None:
+def named_file(path: pathlib.Path, text: bytes, tracks: list | None = None) -> pathlib.Path | None:
     """The first file a disc's list names, as named_file() in bird-owner.h reads it."""
 
     text = text.split(b"\0")[0].removeprefix(b"\xef\xbb\xbf")
@@ -304,7 +304,13 @@ def named_file(path: pathlib.Path, text: bytes) -> pathlib.Path | None:
         return None
     named = path.parent / os.fsdecode(name.replace(b"\\", b"/"))
     beside = [path.with_suffix(suffix) for suffix in (".bin", ".img", ".iso")]
-    return next((file for file in [named, *beside] if file.is_file()), None)
+    for file in [named, *beside]:
+        if file.is_file():
+            return file
+        if tracks is not None:
+            # A later copy here would take precedence over the fallback.
+            tracks.append((file, None))
+    return None
 
 
 def fingerprint(path: pathlib.Path, depth: int = 0, tracks: list | None = None) -> bytes:
@@ -323,7 +329,7 @@ def fingerprint(path: pathlib.Path, depth: int = 0, tracks: list | None = None) 
             pieces.append(file.read(4096))
             if len(pieces[-1]) != min(size, 4096):
                 raise OSError(errno.EIO, "short read", str(path))
-    if depth < 2 and (other := named_file(path, pieces[1])):
+    if depth < 2 and (other := named_file(path, pieces[1], tracks)):
         pieces.append(fingerprint(other, depth + 1, tracks))
     return b"".join(pieces)
 
@@ -414,7 +420,7 @@ class SecondCard:
                 return []
             if name == ".." or name.startswith("../"):
                 return []  # Compare again next time instead of caching an outside name.
-            marks.append([name, status.st_size, status.st_mtime_ns])
+            marks.append([name, None, None] if status is None else [name, status.st_size, status.st_mtime_ns])
         return marks
 
     @staticmethod
@@ -425,7 +431,8 @@ class SecondCard:
         if not (isinstance(pair, list) and len(pair) == 3 and isinstance(pair[2], bool)):
             return False
         for files, top, expected in ((pair[0], first, mine), (pair[1], other, rest)):
-            if not isinstance(files, list) or not 1 <= len(files) <= 3:
+            # The file itself, then at most four candidates at each of two levels.
+            if not isinstance(files, list) or not 1 <= len(files) <= 9:
                 return False
             for i, mark in enumerate(files):
                 if not isinstance(mark, list) or len(mark) != 3:
@@ -436,6 +443,10 @@ class SecondCard:
                 if i == 0 and expected is not None and name != expected:
                     return False
                 try:
+                    if i and size is None and stamp is None:
+                        if (top / name).is_file():
+                            return False
+                        continue
                     status = os.stat(top / name)
                 except (OSError, ValueError):
                     return False

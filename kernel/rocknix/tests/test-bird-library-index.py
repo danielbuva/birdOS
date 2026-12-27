@@ -455,6 +455,42 @@ class IndexerTests(unittest.TestCase):
         self.assertEqual(self.said(), "files 2")
         self.assertEqual(self.catalog.read_bytes(), warm)
 
+    def test_card_overlap_notices_when_a_missing_track_arrives(self) -> None:
+        for fallback in (False, True):
+            with self.subTest(fallback=fallback):
+                card = self.card / str(fallback)
+                other = self.card.parent / f"slot-{fallback}"
+                first, second = card / "ROMS/PS", other / "PS"
+                for folder in (first, second):
+                    folder.mkdir(parents=True)
+                    (folder / "Sheet.cue").write_bytes(b'FILE "Part.bin" BINARY\n')
+                    if fallback:
+                        (folder / "Sheet.bin").write_bytes(b"fallback")
+                age_tree(card)
+                age_tree(other)
+                args = self.second_card(other), str(card)
+                run_index(*args)
+                self.assertEqual(self.said(), "same")
+                for folder, status in ((second, "files 1"), (first, "same")):
+                    (folder / "Part.bin").write_bytes(b"new")
+                    os.utime(folder, (OLD, OLD))
+                    run_index(*args)
+                    self.assertEqual(self.said(), status)
+
+                # With both parts in place the fallback needs no more checks.
+                stat = os.stat
+                checked = []
+
+                def counted(path, *args, **kwargs):
+                    if str(path).endswith((".bin", ".img", ".iso")):
+                        checked.append(path)
+                    return stat(path, *args, **kwargs)
+
+                with patch.object(os, "stat", counted), \
+                     patch.object(INDEX, "fingerprint", side_effect=AssertionError("read again")):
+                    run_index(*args)
+                self.assertCountEqual(checked, [first / "Part.bin", second / "Part.bin"])
+
     def test_empty_second_card_and_all_duplicates_are_different(self) -> None:
         touch(self.card / "ROMS/GBA/nested/Match.gba")
         other = self.card.parent / "other"
