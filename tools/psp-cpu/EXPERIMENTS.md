@@ -1,0 +1,68 @@
+# Isolated changes for AArch64
+
+All changes are **off**. Each switch in [enable.sh](enable.sh) applies
+one patch to an extracted, provider-patched source tree. The birdOS
+recipe never calls this script. See [the handheld profile](PROFILE.md)
+for priorities and the [README](README.md) for the pinned setup, tests
+and remaining device measurements.
+
+## Comparing one switch
+
+Prepare two fresh trees as in the README. Enable the same probes on
+both before building. Omit all three measurement switches for an
+uninstrumented build. A command with no switches leaves the tree alone.
+
+```sh
+"$lab/enable.sh" reference --probe --egl --work
+"$lab/enable.sh" experiment --probe --egl --work --normals
+for src in reference experiment; do
+    "$lab/configure.sh" "$src" "$src-build" -DCMAKE_TOOLCHAIN_FILE="$lab/cross.cmake"
+    python3 -B "$lab/check-build.py" "$src-build"
+    ninja -C "$src-build" PPSSPPHeadless PPSSPPUnitTest
+    python3 -B "$lab/run.py" --binary "$src-build/PPSSPPHeadless" --plugin count.so \
+        --loads loads --control control --out "$src-gl"
+    python3 -B "$lab/run.py" --binary "$src-build/PPSSPPHeadless" --plugin count.so \
+        --loads loads --graphics software --control software --out "$src-sw"
+done
+python3 -B "$lab/report.py" reference-gl experiment-gl --threads
+python3 -B "$lab/report.py" reference-sw experiment-sw --summary
+```
+
+The `--control` directories are the simple controls from the README.
+For the work comparisons below, **both** sides include `--work`. It
+changes generated host code around the counters. Compare the two rows
+of each pair, using the same ELF, renderer and readback setting.
+
+Each pair of instruction counts gives **picture 1 / sum of pictures 2–16**.
+The named area excludes nested work. The total covers the emulation
+thread alone, excluding the softpipe thread. Memory counts are executed
+load/store instructions, including pairs and prefetch. Timings are
+**mean / slowest host CPU ms** on the emulation thread from three
+separate runs without the counting plugin. These ran under QEMU on a
+shared host during other jobs. Large timing swings occur even with
+unchanged work. Neither the counts nor those timings measure A53 time.
+
+## Software transform
+
+The GLES geometry load issued 22 software transforms per picture. Flat
+depth selected this path 21 times, and through mode once. It is important
+to keep the original choice of where to transform and clip.
+
+[`--normals`](patches/normals.patch) moves the draw's lighting and UV mode
+tests out of the vertex loop. Lighting and environment mapping still get
+the normalized world-space normal. Texture matrices still get the source
+normal, including reversal. Skip the normal work only when unused.
+
+| Load and build | Software instructions | Software memory | Total instructions | CPU ms on 1 | CPU ms on 2–16 |
+|---|---:|---:|---:|---:|---:|
+| geometry off | 551,981 / 8,172,435 | 217,185 / 3,214,575 | 4,993,310 / 19,285,560 | 206.71 / 306.86 | 32.82 / 78.41 (#2) |
+| geometry normals | 460,990 / 6,809,730 | 179,739 / 2,654,325 | 4,902,319 / 17,923,867 | 255.14 / 287.55 | 39.15 / 134.25 (#3) |
+| draws off | 70,347 / 1,125,349 | 35,906 / 574,430 | 5,679,198 / 51,042,329 | 166.90 / 180.88 | 19.53 / 50.77 (#2) |
+| draws normals | 67,782 / 1,084,314 | 34,880 / 558,016 | 5,676,633 / 50,995,518 | 274.91 / 358.66 | 31.28 / 101.33 (#12) |
+
+Just skipping the normal calculation in an earlier build left two extra
+memory instructions per through draw. That raised the later software
+memory count on draws to 590,844. Reusing the flags removed this cost.
+The worst measured geometry picture after startup was slower on the host
+even though the work count fell. Measure the distribution of actual
+lighting and normal use before estimating a device benefit.

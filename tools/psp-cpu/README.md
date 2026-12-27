@@ -16,6 +16,9 @@ This points to repeated work across draws and common block operations.
 The profile has a single sample run per condition, an overlay that
 inflated drawing costs and no trustworthy timing of short audio threads.
 
+[Opt-in patches and paired measurements](EXPERIMENTS.md) show the work
+saved and the regressions. Each switch is independent and defaults off.
+
 ## GLES control
 
 **No handheld speedup has been measured.** These are executed AArch64
