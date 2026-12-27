@@ -66,6 +66,7 @@ func standIn(t *testing.T, r release, raw []byte) (string, []byte) {
 		if old.Target == r.Target {
 			t.Cleanup(func() { releases[i] = old })
 			r.Bytes, r.Minimum = int64(buf.Len()), int64(len(raw))
+			r.Raw = fmt.Sprintf("%x", sha256.Sum256(raw))
 			r.Digest = fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
 			releases[i] = r
 			return name, buf.Bytes()
@@ -261,5 +262,32 @@ func TestStockNeedsConsent(t *testing.T) {
 	must(t, err)
 	if !strings.Contains(p.Warning, noStockSum) || !strings.Contains(p.Warning, j.SHA256) {
 		t.Fatal(p.Warning)
+	}
+}
+
+func TestLocalUnpacked(t *testing.T) {
+	for _, r := range releases {
+		if r.Digest == "" {
+			continue
+		}
+		t.Run(r.Target, func(t *testing.T) {
+			if len(r.Raw) != 64 || r.Raw == r.Digest {
+				t.Fatal("missing unpacked checksum")
+			}
+			raw := fakeImage(r.Target)
+			standIn(t, r, raw)
+			dir := t.TempDir()
+			j := Job{Target: r.Target, Image: filepath.Join(dir, "my copy.IMG"), Backup: filepath.Join(dir, "old.birdbackup")}
+			must(t, os.WriteFile(j.Image, raw, 0600))
+			b, err := j.openBase(4 * mib)
+			must(t, err)
+			b.Close()
+			raw[sector*30] ^= 1
+			must(t, os.WriteFile(j.Image, raw, 0600))
+			j.SHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+			if _, err := j.openBase(4 * mib); err == nil {
+				t.Fatal("accepted a different image")
+			}
+		})
 	}
 }

@@ -15,7 +15,10 @@ Nothing is published.
 
 The command line also takes the original RG34XX SP archive from the publisher.
 For [PaperPlane 0.2.0](https://github.com/PaperPlaneOS/paperplane/releases/tag/v0.2.0)
-use the `rg34xx-sp` file, still compressed. The installer checks its published SHA-256 even for a local file.
+use the `rg34xx-sp` file. For all the releases with checksums below, you can choose a local archive
+or a local unpacked `.img`. The installer checks the archive against the maker's SHA-256 and the
+image against the SHA-256 derived from that exact verified archive. `-sha256` can add a check,
+never replace one. The pins are in [release.go](../converter/release.go).
 The optional `get` command uses that same release and checks a cached file again.
 
 ```sh
