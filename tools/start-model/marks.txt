@@ -48,7 +48,7 @@ c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 7ae81b30a45494de  tools/system/bird-dev.c:second_card
-80f73c2ec7bc6f1d  tools/system/bird-dev.c:watch
+0cc909eb80ba46ee  tools/system/bird-dev.c:watch
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
 26ff39eaecdd6859  bird-second-card.py
 ae2e66af3f8c1954  kernel/rocknix/provision/two_lines.py
