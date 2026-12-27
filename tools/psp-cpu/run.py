@@ -14,6 +14,8 @@ import tempfile
 LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
+SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
+             fpr=128, vfpu=512, prefix=64, control=24)
 PARTS = ("other", "block", "fixed", "compile", "vertex", "skin", "transform", "draw", "state", "mix", "render", "dot", "multi",
          "texture", "palette", "sas", "voice", "syscall")
 CONFIG = Path(__file__).resolve().with_name("bird.ini")
@@ -40,9 +42,10 @@ def read_checks(log):
             row.update(format=int(fmt), active=int(active))
     for i, row in records.items():
         require(set(row) == set(FIELDS) | {"format", "active"}, f"incomplete picture {i}")
-        require(row["picture"][0] == 480 * 272 * 4 and row["sound"][0] % 8 == 0, f"bad AV {i}")
-        require(row["ram"][0] >= 32 << 20 and row["vram"][0] == 2 << 20, f"bad memory {i}")
-    require(sum(r["active"] for r in records.values()) >= 12, "missing stereo signal")
+        for kind, size in SIZES.items():
+            require(row[kind][0] == size, f"truncated {kind} on picture {i}")
+        require(row["sound"][0] % 8 == 0 and row["active"], f"bad stereo signal {i}")
+        require(row["ram"][0] in (32 << 20, 64 << 20), f"bad memory {i}")
     require(len({r["picture"][1] for r in records.values()}) >= 8, "static pictures")
     return list(records.values())
 
@@ -63,21 +66,31 @@ def read_times(log):
 
 def read_counts(path):
     with path.open() as f:
-        rows = list(csv.DictReader(f))
+        reader = csv.DictReader(f)
+        require(reader.fieldnames == "picture thread tid emu part insns mem_ops cpu_ns calls".split(),
+                "bad counter columns")
+        rows = list(reader)
     seen = set()
+    threads = {}
     for r in rows:
         for k in r.keys() - {"part"}:
             r[k] = int(r[k])
         key = r["picture"], r["thread"], r["part"]
         require(key not in seen and key[0] in FRAMES and key[2] in PARTS, str(key))
         seen.add(key)
-        require(0 <= r["mem_ops"] <= r["insns"] and r["cpu_ns"] >= 0, str(key))
+        require(0 <= r["mem_ops"] <= r["insns"] and r["insns"] > 0 and
+                r["cpu_ns"] >= 0 and r["calls"] >= 0, str(key))
+        identity = r["tid"], r["emu"]
+        require(r["emu"] in (0, 1) and r["tid"] > 0 and r["thread"] >= 0 and
+                identity == threads.setdefault(r["thread"], identity), f"bad thread {key}")
+    require(sum(emu for _, emu in threads.values()) == 1, "ambiguous emulation thread")
     for i in FRAMES:
         emu = [r for r in rows if r["picture"] == i and r["emu"]]
         require(len({r["thread"] for r in emu}) == 1, f"no unique emulation thread {i}")
         require({"block", "mix", "draw", "vertex"} <= {r["part"] for r in emu},
                 f"missing ARM64, mixer or graphics work {i}")
-    require(any(r["part"] == "compile" for r in rows), "no translation measured")
+    require(any(r["emu"] and r["picture"] == 1 and r["part"] == "compile" for r in rows),
+            "no first-picture translation measured")
     return rows
 
 
@@ -93,6 +106,8 @@ def invoke(args, name, label, files, flags=(), plugin=None, **env):
     with tempfile.TemporaryDirectory(dir=args.out) as stick, output.open("xb") as log:
         settings = {k: v for k, v in os.environ.items() if not k.startswith("BIRD_")}
         settings.update(env, HOME=stick, XDG_CONFIG_HOME=stick, XDG_CACHE_HOME=stick)
+        if args.graphics == "gles":
+            settings.update(EGL_PLATFORM="surfaceless", LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="softpipe")
         command = [*prefix, args.binary, "--cpu=jit", "--graphics=" + args.graphics,
                    f"--appendconfig={CONFIG}", "--memstick=" + stick, "--timeout-emulated=10", *flags, *files]
         print(name, label, flush=True)
@@ -109,6 +124,8 @@ def run(args, name):
     if args.control:
         prev = json.loads((args.control / (name + ".json")).read_text())
         require(prev["inputs"] == inputs, "different inputs")
+        original = read_checks((args.control / (name + "-check.log")).read_text(errors="replace"))
+        require(original == prev["check"], "control does not match its captured samples")
         diff = differences(prev["check"], check)
         require(not diff, f"{name}: mismatches {diff[:10]}")
     if args.faults and name == "integer":
@@ -116,6 +133,8 @@ def run(args, name):
             bad = read_checks(invoke(args, name, fault, files, BIRD_CHECK="1", BIRD_FAULT=fault))
             diff = differences(check, bad)
             require(diff == [(3, fault)], f"fault {fault}: {diff[:10]}")
+    if args.check_only:
+        return
     counts = args.out / (name + ".csv")
     read_times(invoke(args, name, "profile", files, plugin=counts, BIRD_MEASURE="1"))
     rows = read_counts(counts)
@@ -138,13 +157,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--qemu", default="qemu-aarch64")
     for arg in ("binary", "loads", "plugin", "out", "control"):
-        p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=arg != "control")
+        p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=arg not in ("plugin", "control"))
     p.add_argument("--graphics", choices=["gles", "software"], default="gles")
     p.add_argument("--repeat", type=int, default=3)
     p.add_argument("--faults", action="store_true")
+    p.add_argument("--check-only", action="store_true", help="only repeat captures against --control")
     p.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
     args = p.parse_args()
     require(args.repeat >= 1, "need a timing run")
+    if args.check_only and not args.control:
+        p.error("--check-only needs --control")
+    if not args.check_only and not args.plugin:
+        p.error("measurement needs --plugin")
+    if args.faults and "integer" not in args.only:
+        p.error("--faults needs the integer load")
     args.out.mkdir(parents=True, exist_ok=True)
     for name in args.only:
         run(args, name)

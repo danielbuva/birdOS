@@ -4,18 +4,23 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
-from report import exclude_renderer, timing, totals
-from run import FIELDS, FRAMES, read_checks, read_counts, read_times, differences
+from report import GROUPS, INTERVALS, exclude_renderer, timing, totals
+from run import FIELDS, FRAMES, PARTS, SIZES, read_checks, read_counts, read_times, differences
+from upstream import signature
 
 
 def sample():
-    sizes = dict(picture=480 * 272 * 4, ram=32 << 20, vram=2 << 20, sound=704 * 8)
-    return "\n".join(f"BIRD_HASH {i} {field} {sizes.get(field, 64)} {i:032x}"
+    sizes = dict(SIZES, ram=32 << 20, sound=704 * 8)
+    return "\n".join(f"BIRD_HASH {i} {field} {sizes[field]} {i:032x}"
                      for i in FRAMES for field in FIELDS) + "\n" + "\n".join(
                          f"BIRD_PCM {i} 3 1" for i in FRAMES)
 
 
 class Readers(unittest.TestCase):
+    def test_summary_partitions(self):
+        self.assertCountEqual([p for parts in GROUPS.values() for p in parts], PARTS)
+        self.assertEqual([i for interval in INTERVALS for i in interval], list(FRAMES))
+
     def test_corruption(self):
         original = read_checks(sample())
         for field in FIELDS:
@@ -28,7 +33,7 @@ class Readers(unittest.TestCase):
         data = sample()
         for broken in [data.rsplit("\n", 1)[0], data + "\n" + data,
                        data.replace(" 3 1", " 3 0"), data.replace("5632", "0"),
-                       data.replace("ram ", "unknown ")]:
+                       data.replace("ram ", "unknown "), data.replace("vfpu 512", "vfpu 508")]:
             with self.assertRaises(ValueError):
                 read_checks(broken)
 
@@ -61,10 +66,30 @@ class Readers(unittest.TestCase):
             self.assertEqual(totals(filtered, "insns"), [100] * 16)
             with self.assertRaises(ValueError):
                 exclude_renderer(filtered, "gles")
-            for broken in (raw.replace("block", "other"), raw + raw.splitlines()[-1] + "\n"):
+            for broken in (raw.replace("block", "other"), raw + raw.splitlines()[-1] + "\n",
+                           raw.replace("2,23,0", "2,23,1"), raw.replace("17,1,compile", "17,1,other", 1)):
                 path.write_text(broken)
                 with self.assertRaises(ValueError):
                     read_counts(path)
+
+    def test_reference_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def result(tree, elapsed, actual=b"x", status="failed", config=b"1"):
+                root = Path(folder) / tree
+                root.mkdir(exist_ok=True)
+                case = root / "sample.prx"
+                case.write_bytes(b"test")
+                case.with_suffix(".expected").write_bytes(b"y")
+                ini = root / "bird.ini"
+                ini.write_bytes(config)
+                log = root / "tests.log"
+                log.write_bytes(bytes(case) + b"\nO " + actual + b"\nE y\n")
+                return signature(root, [case], ini, [[str(case), status, elapsed, "0"]], log)
+
+            original = result("a", "100")
+            self.assertEqual(original, result("b", "200"))
+            for change in (dict(actual=b"z"), dict(status="ok"), dict(config=b"0")):
+                self.assertNotEqual(original, result("b", "200", **change))
 
 
 if __name__ == "__main__":

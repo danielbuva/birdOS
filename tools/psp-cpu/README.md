@@ -3,7 +3,35 @@
 Offline only. Nothing here runs in the provider recipe. The control starts from
 the SHA-256 in [providers.sources](../system/providers.sources) and applies the
 four patches and copied headers in [provider order](../system/providers.sh).
-Use the release archive, which includes pspautotests and the submodules.
+Use the release archive of 2.0.2, which includes pspautotests and the
+submodules. See the [A53 review](../../docs/PPSSPP_2_0_2_A53_REVIEW.md).
+These loads test correctness and work counts. Their frequencies are
+artificial, so they cannot determine priorities for the handheld.
+
+## Reference results
+
+The provider-patched control and the same build with `--probe --egl` both
+passed **6/6 native tests**. VertexJit covered 240,300 formats, including
+48,017 JIT formats, with no mismatching kinds. Strict CPUEquivalence
+reported zero differences in 2,000 cases each for IR and JIT. The ARM64
+dot test included the two-, three- and four-term helpers.
+
+Both builds passed **60/74 pspautotests** using the software renderer.
+Their verbose output matched byte for byte, including the failures
+(normalized SHA-256 `ac19592efd970ee928f54c9cc126fa2224eddb5c1a53cccf52e2137699bc949c`).
+The following 14 reference mismatches remain failures in both runs.
+
+| Group | Cases |
+|---|---|
+| CPU FPU | denormal, fcr |
+| CPU VFPU | fcr31, nan_gen, overlap_vcrsp, prefix_consume, prefix_sat, prefix_unpack, prefixes, specials, vector |
+| GPU | displaylist/state, textures/mipunset |
+| Audio | sascore/setadsr |
+
+Matching the control establishes equivalence for the checked outputs.
+The reference failures prevent a claim of full PSP conformance.
+
+## Build the control
 
 From the repository root, with CMake 3.31, Ninja and a Linux AArch64 toolchain
 with GLES, EGL, zlib and libpng, run
@@ -58,16 +86,20 @@ copy. Neither its source nor any SDK/test binaries are redistributed here.
 
 ## Measurement
 
-Use a disposable Linux working directory as above. The measurement and
+Use a disposable Linux working directory as above. First run the reference
+tests on the build without probes, then on the measurement build. Both
+commands preserve reference failures in their exit status. The measurement and
 offscreen GLES patches are separate, opt-in changes. The latter reuses
 PPSSPP's EGL pbuffer support in its Linux headless frontend. Enable both
 on the freshly prepared tree and rebuild. No board binary loads these probes.
 
 ```sh
+export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu  # or your AArch64 sysroot
+python3 -B "$lab/upstream.py" base build unmodified
 "$lab/enable.sh" base --probe --egl
 ninja -C build PPSSPPHeadless PPSSPPUnitTest
 python3 -B "$lab/test.py"
-python3 -B "$lab/upstream.py" base build control
+python3 -B "$lab/upstream.py" base build instrumented --control unmodified
 ```
 
 Use QEMU 10 Linux user mode with plugin support, the matching
@@ -77,7 +109,9 @@ Set `QEMU_LD_PREFIX` to the AArch64 sysroot. Put that QEMU on PATH.
 For GLES, install the target Mesa EGL and software rasterizer in that
 sysroot. Set the vendor and driver paths to those of the target if necessary.
 The smoke test compiles with `aarch64-linux-gnu-g++` (or `CXX`) and must
-count four outer and three inner instructions. The test does not require
+count four outer and three inner instructions. It also checks two JIT
+address ranges with four instructions and two loads per category across
+both ranges. The test does not require
 hardware performance counters.
 
 ```sh
@@ -88,18 +122,33 @@ run_psp_loads() {
 }
 run_psp_loads --out control --faults
 run_psp_loads --out software --graphics software
+run_psp_loads --out repeat --control control --check-only
 python3 -B "$lab/report.py" control
+python3 -B "$lab/report.py" control --summary
 ```
 
 Both runners append [bird.ini](bird.ini) after the headless defaults.
 The capture and measurement paths reject any effective
 `SkipGPUReadbackMode` other than 1. Explicit test readbacks run only in
 the separate correctness pass. Each invocation gets a new empty memory stick. Use a fresh output directory
-for each build. `upstream.py` requires all 54 shipped PRXs, the corresponding
-reference files and successful comparisons, plus Arm64Emitter, VertexJit,
+for each build. [upstream.py](upstream.py) selects 74 shipped PRXs and requires
+their reference files and successful comparisons, plus Arm64Emitter, VertexJit,
 IRPassSimplify, strict CPUEquivalence, CPURoundingMode and VFPUDotJit.
+It checks the full verbose transcript against `--control`, including the
+actual text of failed comparisons. It normalizes the source root in that
+transcript and ignores test duration in the status table. Exit 1 reports
+reference failures even if unchanged. Exit 2 reports a unit failure,
+unexpected emulator status or a difference from the control.
 This runs the release archive's own tests locally. Their placeholder license
 does not establish redistribution permission.
+
+Use `--control control --out candidate` on a candidate build. For software
+rendering use `--graphics software --control software` and another fresh
+output directory. Compare only within one renderer. Run
+`python3 -B "$lab/report.py" control candidate --threads` for every thread
+of both builds. The report checks the ELF, settings, capture logs and
+timing records before comparing. It rejects a directory that mixes
+different binaries, configurations, renderers or repetition counts.
 
 ### What is counted
 
@@ -113,8 +162,11 @@ does not establish redistribution permission.
    registers, VFPU controls and PC/HI/LO/FCR31/condition/address. Compare
    byte lengths and XXH3-128 for each part on each picture. The runner also
    checks format, activity and changing pixels. With `--faults`, ten extra
-   integer runs each flip one bit of a different captured buffer before
-   hashing. Each must fail only the expected part on picture 3.
+   integer runs each flip one bit of a private copy of a different captured
+   buffer before hashing. Each must fail only the expected part on picture 3.
+   The 704 sample pairs describe the submitted buffers. At a swap the mixer
+   can have processed a different count in whole hardware blocks. Lengths
+   and every sample in those blocks enter the check.
 3. A separate plugin run counts executed AArch64 instructions, memory
    instructions (including pairs and prefetch) and thread CPU ns by picture
    and Linux user-mode vCPU. The thread that swaps is marked `emu`. Fixed

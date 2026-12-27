@@ -9,6 +9,19 @@ from pathlib import Path
 from statistics import mean
 from run import FRAMES, LOADS, PARTS, differences, read_counts, read_checks, read_times, require
 
+INTERVALS = ((1,), range(2, 17))
+GROUPS = {
+    "Blocks + dot": ("block", "dot", "multi"),
+    "Dispatch + helpers": ("fixed",),
+    "Translate": ("compile",),
+    "Vertex": ("vertex", "skin", "transform"),
+    "Draw + state": ("draw", "state"),
+    "Texture + palette": ("texture", "palette"),
+    "Audio + SAS": ("mix", "voice", "sas"),
+    "HLE dispatch": ("syscall",),
+    "Remaining": ("other", "render"),
+}
+
 
 def validated(folder, name):
     result = json.loads((folder / (name + ".json")).read_text())
@@ -63,18 +76,16 @@ def threads(rows, pictures):
                   f"{max(counts):,} | {sum(mem):,} | {sum(ns)/1e6:.3f} |")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folders", type=Path, nargs="+", help="control, then candidates")
-    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
-    parser.add_argument("--threads", action="store_true", help="show every thread for every build")
-    args = parser.parse_args()
-    for name in args.only:
-        print(f"\n## {name}\n")
+def collect(folders, loads):
+    results = {}
+    binaries = {}
+    for name in loads:
         builds = {}
-        for folder in args.folders:
+        for folder in folders:
             data, rows = validated(folder, name)
             require(folder.name not in builds, "duplicate label")
+            identity = data["binary"], data["inputs"]["graphics"], data["inputs"]["config"], len(data["times"])
+            require(identity == binaries.setdefault(folder.name, identity), f"mixed runs in {folder}")
             if not builds:
                 ref = data
             require(ref["inputs"] == data["inputs"], "unmatched load or renderer")
@@ -82,10 +93,56 @@ def main():
             diff = differences(ref["check"], data["check"])
             require(not diff, f"{folder} {name}: {diff[:10]}")
             builds[folder.name] = data, exclude_renderer(rows, data["inputs"]["graphics"])
+        results[name] = builds
+    return results
+
+
+def summary(results):
+    print("| Load | Build | Pictures | Emu instructions | Peak | Memory ops | Emu CPU ms | Wall ms |")
+    print("|---|---|---|---:|---:|---:|---:|---:|")
+    grouped = []
+    for name, builds in results.items():
+        for pictures, interval in zip(INTERVALS, ("1", "2–16")):
+            for label, (data, rows) in builds.items():
+                title = f"| {name} | {label} | {interval} |"
+                selected = [r for r in rows if r["picture"] in pictures and r["emu"]]
+                n = len(pictures)
+                counts = totals(selected, "insns")
+                peak = counts.index(max(counts)) + 1
+                mem = sum(totals(selected, "mem_ops"))
+                times = " | ".join(timing(data["times"], c, pictures) for c in (1, 0))
+                print(f"{title} {sum(counts)/n:,.0f} | {max(counts):,} (#{peak}) | {mem/n:,.0f} | {times} |")
+                cells = []
+                for parts in GROUPS.values():
+                    group = [r for r in selected if r["part"] in parts]
+                    insns = sum(r["insns"] for r in group)
+                    ms = sum(r["cpu_ns"] for r in group) / 1e6
+                    cells.append(f"{insns/n:,.0f} / {ms/n:.3f}" if insns else "–")
+                grouped.append(title + " " + " | ".join(cells) + " |")
+    print("\nMean instructions / instrumented host thread CPU ms per picture.\n")
+    print("| Load | Build | Pictures | " + " | ".join(GROUPS) + " |")
+    print("|---|---|---|" + "---:|" * len(GROUPS))
+    print(*grouped, sep="\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folders", type=Path, nargs="+", help="control, then candidates")
+    parser.add_argument("--only", choices=LOADS, nargs="+", default=LOADS)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--threads", action="store_true", help="show every thread for every build")
+    group.add_argument("--summary", action="store_true", help="two emulation-thread tables for all loads")
+    args = parser.parse_args()
+    results = collect(args.folders, args.only)
+    if args.summary:
+        return summary(results)
+    for name, builds in results.items():
+        print(f"\n## {name}\n")
+        ref = next(iter(builds.values()))[0]
         signature = hashlib.sha256(json.dumps(ref["check"], sort_keys=True).encode()).hexdigest()
         print(f"{len(ref['times'])} timing runs per build. Capture SHA-256 "
               f"over all 16 pictures and associated samples and state is `{signature}`.\n")
-        for pictures in ((1,), range(2, 17)):
+        for pictures in INTERVALS:
             print("### Picture 1\n" if len(pictures) == 1 else "### Pictures 2–16\n")
             print("| Build | Emu instructions | Mean | Peak | Emu memory ops | Wall ms | Emu CPU ms |")
             print("|---|---:|---:|---:|---:|---:|---:|")

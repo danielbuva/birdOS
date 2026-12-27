@@ -12,5 +12,14 @@ dir=$(mktemp -d "$PWD/smoke.XXXXXXXX")
 "$qemu" -cpu cortex-a53 -plugin "$PWD/count.so,out=$dir/counts.csv" ./smoke
 # The no-op markers themselves are excluded. The three nested instructions
 # and their parent are attributed once, even inside a single QEMU block.
-awk -F, '$5=="draw" {draw+=$6} $5=="state" {state+=$6}
-    END {print "outer:", draw, "inner:", state; exit !(draw==4 && state==3)}' "$dir/counts.csv"
+awk -F, '{n[$5]+=$6; mem[$5]+=$7}
+    END {
+        print "outer:", n["draw"], "inner:", n["state"]
+        if (n["draw"] != 4 || n["state"] != 3) exit 1
+        split("fixed dot multi block", parts, " ")
+        for (i in parts) {
+            p = parts[i]
+            print p, n[p], "loads:", mem[p]
+            if (n[p] != 4 || mem[p] != 2) exit 1
+        }
+    }' "$dir/counts.csv"
