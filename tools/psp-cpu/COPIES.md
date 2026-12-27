@@ -21,6 +21,7 @@ samples includes the SAS copies. No audio code was changed.
 | calls | 2,693,281 | 291,161 | DrawEngineGLES::Flush | 99,488 / 254 |
 | geometry | 1,062,444 | 2,455,461 | DrawEngineGLES::Flush | 1,958,986 / 809 |
 | vag | 806,079 | 306,519 | DrawEngineGLES::Flush | 99,488 / 254 |
+| atrac | 838,726 | 675,444 | ff_atrac_gain_compensation | 122,880 / 120 |
 
 * On the first picture of **calls**, `IRNativeRegCacheBase::Start`
   copied 2,014,208 bytes. It copies 512 and 3,072 bytes for each of

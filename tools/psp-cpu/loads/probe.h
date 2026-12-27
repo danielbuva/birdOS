@@ -9,7 +9,7 @@ static short pcm[2][2 * SAMPLES] __attribute__((aligned(64)));
 // so the PSP never writes to the buffer still in use by the mixer.
 static void signal_frame(unsigned frame, unsigned value) {
     short *buf = pcm[frame & 1];
-#ifndef SAS
+#if !defined(SAS) && !defined(ATRAC)
     for (unsigned i = 0; i < SAMPLES; i++) {
         buf[2*i] = (int)((value + i*31) & 8191) - 4096;
         buf[2*i+1] = (int)((frame*71 + i*13) & 4095) - 2048;

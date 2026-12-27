@@ -1,7 +1,7 @@
 # GLES control measurements
 
 [Setup, loads and correctness checks](README.md). The tables use the
-same nine 16-picture captures, with no optimization enabled. The two
+same ten 16-picture captures, with no optimization enabled. The two
 sets of timings come from different processes.
 
 ## Memory instructions and elapsed time
@@ -9,7 +9,7 @@ sets of timings come from different processes.
 Memory counts include pairs as one instruction and include prefetch.
 Wall times are **mean / slowest** in ms with no profiler or capture
 readbacks. They include waits for a software GL driver under emulation.
-The largest elapsed sample was 20,508.14 ms on VAG picture 3.
+The largest elapsed sample was 31,760.14 ms on ATRAC picture 2.
 These waits make elapsed time a poor guide to CPU work on a handheld.
 
 | Load | Memory instructions on 1 | Mean on 2–16 | Wall ms on 1 | Wall ms on 2–16 | Largest absolute repeat difference in instructions on 2–16 |
@@ -23,9 +23,10 @@ These waits make elapsed time a poor guide to CPU work on a handheld.
 | calls | 4,370,794 | 218,459 | 477.45 / 569.74 | 1354.43 / 13143.86 (#3) | 411 |
 | geometry | 1,433,299 | 382,572 | 167.41 / 255.64 | 313.79 / 981.61 (#2) | 318 |
 | vag | 1,523,914 | 860,901 | 203.53 / 304.85 | 1615.93 / 20508.14 (#3) | 224 |
+| atrac | 942,191 | 168,002 | 588.98 / 658.58 | 3323.68 / 31760.14 (#2) | 590 |
 
 The last column compares individual pictures between two profiles of the
-same executable. The largest picture 1 difference was 107 instructions.
+same executable. The largest picture 1 difference was 459 instructions.
 Translated block, fixed code, dot, compile, vertex, mixer and SAS counts
 repeated exactly on all pictures. There was variation in draw, state,
 texture, HLE and unscoped counts. A small change there needs a matched
@@ -39,7 +40,8 @@ QEMU block translation, the counting callbacks and thread clock reads.
 It cannot be added to the independent timings in the README. Columns
 are exclusive, rounded separately and shown in execution categories.
 The more detailed `report.py --threads` tables keep the categories
-separate inside each group.
+separate inside each group. ATRAC3 decoding runs inside HLE dispatch.
+The audio column includes the mixer and SAS synthesis.
 
 ### Picture 1
 
@@ -54,6 +56,7 @@ separate inside each group.
 | calls | 230,815 / 264.573 | 72,559 / 73.063 | 12,397,640 / 239.996 | 540 / 0.243 | 1,402,999 / 123.305 | 1 / 0.001 | 13,891 / 0.430 | 197,156 / 5.084 | 68,426 / 8.455 |
 | geometry | 60,563 / 16.039 | 6,519 / 5.250 | 2,433,915 / 30.475 | 92,044 / 1.672 | 2,259,719 / 85.450 | 1 / 0.000 | 13,677 / 0.519 | 38,461 / 23.455 | 32,368 / 1.308 |
 | vag | 6,178 / 10.969 | 3,667 / 2.949 | 1,269,539 / 22.715 | 540 / 0.528 | 1,403,092 / 94.296 | 1 / 0.001 | 2,143,915 / 83.678 | 20,956 / 3.539 | 30,890 / 4.342 |
+| atrac | 50,360 / 29.113 | 3,696 / 6.550 | 1,486,993 / 34.295 | 540 / 1.375 | 1,404,045 / 169.885 | 1 / 0.001 | 13,891 / 0.482 | 460,147 / 12.897 | 31,833 / 7.686 |
 
 ### Pictures 2–16
 
@@ -68,6 +71,7 @@ separate inside each group.
 | calls | 231,056 / 9.026 | 55,256 / 3.800 | 5,094 / 0.358 | 540 / 0.009 | 113,595 / 2.658 | 1 / 0.008 | 13,891 / 0.060 | 196,812 / 2.775 | 48,919 / 4.383 |
 | geometry | 60,515 / 0.986 | 3,903 / 0.354 | 4,419 / 0.085 | 91,191 / 2.394 | 986,893 / 16.046 | 1 / 0.001 | 13,891 / 0.081 | 38,590 / 0.984 | 31,138 / 1.405 |
 | vag | 6,148 / 0.822 | 2,046 / 0.290 | 4,422 / 0.043 | 540 / 0.012 | 113,558 / 1.814 | 1 / 0.001 | 2,265,395 / 5.401 | 20,897 / 0.891 | 27,793 / 1.128 |
+| atrac | 50,331 / 1.594 | 2,033 / 1.202 | 3,602 / 0.099 | 540 / 0.012 | 113,091 / 3.064 | 1 / 0.001 | 13,891 / 0.322 | 459,533 / 8.632 | 29,156 / 2.139 |
 
 ### Other threads
 

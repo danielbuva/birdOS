@@ -42,8 +42,9 @@ sample was 539.94 ms on picture 1 of calls. Among pictures 2–16 it was
 | calls | 562 | 14,384,027 | 665,166 | 1,797,175 (#2) | 457.87 / 539.94 | 10.95 / 41.97 (#2) |
 | geometry | 76 | 4,937,267 | 1,230,542 | 2,300,472 (#2) | 162.01 / 251.67 | 18.98 / 54.08 (#2) |
 | vag | 48 | 4,878,778 | 2,440,800 | 3,526,875 (#2) | 153.20 / 222.21 | 8.83 / 33.50 (#3) |
+| atrac | 50 | 3,451,506 | 672,178 | 1,782,522 (#2) | 182.74 / 216.28 | 8.65 / 32.62 (#2) |
 
-All nine loads made three additional compiler calls on picture 2 and
+All ten loads made three additional compiler calls on picture 2 and
 none on 3–16. These counts begin at display enable. The calls load
 reached 2,078 HLE dispatches per picture, including 2,048 explicit
 thread queries. SAS ran one mix with 32 voices. Textures made 256
@@ -53,8 +54,8 @@ An independent [copy trace](COPIES.md) breaks down calls into libc.
 
 ### Exactness
 
-Two independent control runs matched on all 144 pictures per renderer.
-That is 2,880 comparisons across ten captured buffers, nine loads,
+Two independent control runs matched on all 160 pictures per renderer.
+That is 3,200 comparisons across ten captured buffers, ten loads,
 16 swaps and two renderers. Each had 16 different pictures and 16
 different audio buffers. All 20 one-bit injections (ten per renderer) were
 detected only on picture 3 and only in the intended buffer. Omitting
@@ -127,7 +128,8 @@ first picture separate. Distinguish generated blocks, dispatch and helpers,
 interpreter calls, translation, vertex decoding, draw setup, textures,
 driver work, audio mixing and waits. The homebrew boot path, deliberately
 chosen operation frequencies and software GL driver limit extrapolation.
-There is no ATRAC workload here.
+The generated ATRAC3 stream exercises stereo noise only. It cannot
+represent every bit rate, joint stereo, streaming or ATRAC3plus.
 
 For each candidate, compare matched runs with instrumentation off and
 one switch changed. Hold clocks, display mode, inputs, sound settings and
@@ -170,7 +172,7 @@ Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20
 (`pspdev-debian-latest.tar.gz`, SHA-256
 `63ace3d6269e5ab213dcb787237f4904ffc01a91c5dbedbc83cf616cf4ec892b`).
 Export `PSPDEV` pointing to its extracted directory and put `$PSPDEV/bin`
-on PATH. Run `"$lab/loads/build.sh" loads`. Only the nine resulting ELF
+on PATH. Run `"$lab/loads/build.sh" loads`. Only the ten resulting ELF
 files are run. No downloaded art, music, user input or card data is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
@@ -185,7 +187,7 @@ files are run. No downloaded art, music, user input or card data is needed.
   banks. The image and palette pairs change between pictures.
 * **sas** feeds the PSP SAS mixer 32 looping mono PCM sources with independent
   loop points, pitches and channel volumes. It checks that all voices are
-  still playing and queues the actual stereo mix. This does not test ATRAC.
+  still playing and queues the actual stereo mix.
 * **calls** makes 2,048 indirect calls per picture across 256 short functions
   in changing order. Every target queries the kernel for thread ID or
   priority. Its result contributes to RAM, pixels and samples.
@@ -198,6 +200,14 @@ files are run. No downloaded art, music, user input or card data is needed.
   ADPCM blocks from deterministic non-musical test data, cycling through
   all five predictors, and passes the mixed stereo samples to the PSP
   audio queue. No media files are used.
+* **atrac** builds a RIFF stream in RAM with independent, deterministic
+  noise in all four synthesis bands, at 384 bytes per stereo block.
+  It consumes the initial 955 sample pairs before measurement. Every
+  measured decode must return 1,024 pairs, with both channels active
+  and different. All pairs enter a checksum that determines pixel colors.
+  The first 704 go to the audio queue. The full decoded block remains in
+  the captured RAM. The HLE dispatch count includes decoding. The mixer
+  remains separate.
 
 All run for 16 buffer swaps. Picture 12 doubles the loop count in integer,
 vector and draws. Each load queues 704 stereo sample pairs
@@ -243,8 +253,9 @@ run_psp_loads() {
     python3 -B "$lab/run.py" --binary build/PPSSPPHeadless --plugin count.so --loads loads "$@"
 }
 run_psp_loads --out control --faults
-run_psp_loads --out software --graphics software
+run_psp_loads --out software --graphics software --faults
 run_psp_loads --out repeat --control control --check-only
+run_psp_loads --out repeat-sw --graphics software --control software --check-only
 python3 -B "$lab/report.py" control
 python3 -B "$lab/report.py" control --summary
 python3 -B "$lab/copy_report.py" --binary build/PPSSPPHeadless --plugin copies.so \
@@ -318,7 +329,8 @@ layout and non-inlined functions. Missing scans or incomplete output fail it.
    resampler, full mapped main RAM, VRAM, scratchpad, integer, FP and vector
    registers, VFPU controls and PC/HI/LO/FCR31/condition/address. Compare
    byte lengths and XXH3-128 for each part on each picture. The runner also
-   checks format, activity and changing pixels. With `--faults`, ten extra
+   checks format, activity and 16 distinct picture and audio digests.
+   With `--faults`, ten extra
    integer runs each flip one bit of a private copy of a different captured
    buffer before hashing. Each must fail only the expected part on picture 3.
    The 704 sample pairs describe the submitted buffers. At a swap the mixer

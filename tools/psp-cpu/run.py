@@ -11,7 +11,7 @@ import re
 import subprocess
 import tempfile
 
-LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag")
+LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag", "atrac")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
@@ -50,7 +50,8 @@ def read_checks(log):
             require(row[kind][0] == size, f"truncated {kind} on picture {i}")
         require(row["sound"][0] % 8 == 0 and row["active"], f"bad stereo signal {i}")
         require(row["ram"][0] in (32 << 20, 64 << 20), f"bad memory {i}")
-    require(len({r["picture"][1] for r in records.values()}) >= 8, "static pictures")
+    for part in ("picture", "sound"):
+        require(len({r[part][1] for r in records.values()}) == len(FRAMES), f"repeated {part} buffer")
     return list(records.values())
 
 

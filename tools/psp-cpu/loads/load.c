@@ -23,6 +23,8 @@ static unsigned data[4096] __attribute__((aligned(64)));
 
 #if defined(SAS)
 #include "sas.h"
+#elif defined(ATRAC)
+#include "atrac.h"
 #elif defined(CALLS)
 #include "calls.h"
 #elif defined(INTEGER)
@@ -114,6 +116,8 @@ int main(void) {
     signal_init();
 #ifdef SAS
     voices_init();
+#elif defined(ATRAC)
+    stream_init();
 #elif defined(TEXTURES)
     images_init();
 #elif defined(GEOMETRY)
@@ -140,6 +144,9 @@ int main(void) {
         sceGuSwapBuffers();
     }
     sceGuTerm();
+#ifdef ATRAC
+    sceAtracReleaseAtracID(stream_id);
+#endif
     sceKernelExitGame();
     return 0;
 }

@@ -5,5 +5,8 @@ LIBS = -lpspgum -lpspgu -lpspaudio -lm
 ifneq ($(filter SAS VAG,$(MODE)),)
 LIBS += -lpspsascore
 endif
+ifeq ($(MODE),ATRAC)
+LIBS += -lpspatrac3
+endif
 PSPSDK = $(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build.mak

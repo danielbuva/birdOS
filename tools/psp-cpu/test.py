@@ -86,7 +86,9 @@ class Readers(unittest.TestCase):
         data = sample()
         for broken in [data.rsplit("\n", 1)[0], data + "\n" + data,
                        data.replace(" 3 1", " 3 0"), data.replace("5632", "0"),
-                       data.replace("ram ", "unknown "), data.replace("vfpu 512", "vfpu 508")]:
+                       data.replace("ram ", "unknown "), data.replace("vfpu 512", "vfpu 508"),
+                       data.replace(f"picture 522240 {1:032x}", f"picture 522240 {2:032x}"),
+                       data.replace(f"sound 5632 {1:032x}", f"sound 5632 {2:032x}")]:
             with self.assertRaises(ValueError):
                 read_checks(broken)
 
