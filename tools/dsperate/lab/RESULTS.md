@@ -39,6 +39,14 @@ The band walk and the two line stages account for 44.2% on short spans
 and 35.3% on long spans. Texture reads are almost the same absolute cost
 on both. They account for 6.4% and 13.9% respectively.
 
+Pictures 2–4 average 8,619.3 lines and 73,408.3 dots short, 2,014
+lines and 68,556.7 dots long. Subtract picture 1's census from the
+four-picture census to get the totals. Fitting the same two terms
+as the handheld estimate to the plain control gives **1,371 cycles per
+line plus 68.7 per dot**. This is only a way to describe the difference
+between these workloads. Polygon setup, visibility and fixed frame
+costs are folded into both coefficients.
+
 ## Changes in series order
 
 Rebuild with the listed C++ definition to disable a change. Compare

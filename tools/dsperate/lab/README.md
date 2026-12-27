@@ -191,6 +191,26 @@ Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing
 the capture count the blend test requires.
 
+## Button to picture
+
+[response.py](response.py) builds an original [test scene](response.c)
+with Clang and LLD, using the same startup code and packer as the six
+test programs. It replays 90 pictures with 38 changes to the A button.
+Each sample sets engine B's palette and submits two coloured quads to
+engine A. The control shows the palette on the sampled picture and the
+quads after one geometry swap. A repeated or missing picture at a
+transition fails the test. This checks emulated picture boundaries.
+Measuring physical panel latency still needs a handheld.
+
+```sh
+python3 -B "$lab/response.py" "$out/base/build" "$out/new/build" --qemu qemu-aarch64 \
+    --modes whole fwd each geometry pool1 pool3
+```
+
+For a negative control add `--negative`. It selects the older line 0
+frame boundary through the existing headless option. The first press
+is then a picture late and the test must fail at picture 12.
+
 ## Sanitizers
 
 Use separate native builds on Linux. The native renderer also allows
