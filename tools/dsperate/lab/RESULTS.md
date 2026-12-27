@@ -318,3 +318,49 @@ and all four short pictures. The unmodified random picture 3 ends in
   6,218,450. Pairing only the two sets of texture coordinates in one
   vector cost 12,418,060 / 6,220,020. These screens use the split
   non-LTO build with unchanged gather and resolve functions.
+
+### Texture and fringe work
+
+These are GCC 14.2 non-LTO screens of picture 2. The change in each
+row was confined to the resolve function. All three used the same
+short-line staging and gather kernels. The second variant saved
+instructions by processing two overlapping groups of four. Neither
+reduced cycles on long lines.
+
+| Fully visible groups | Short | Long |
+| --- | ---: | ---: |
+| Ordinary resolve | 13,215,035 | 6,131,990 |
+| Copy a four-dot tail | 13,319,020 | 6,171,106 |
+| Overlap two copies on spans of 4–8 dots | 13,171,680 | 6,170,315 |
+
+Another test linked both the gather and the shading functions afresh.
+Using the existing `gather4` pointer to produce addresses for a combined
+palette and modulation loop saved 684 bytes of code and 144 bytes of
+pointers against a dedicated address table. It cost 13,050,883 /
+5,948,824 cycles against 12,934,624 / 5,925,540. The version with the extra branch in
+the general gather retired 11,648 / 4,025 fewer instructions.
+
+### Geometry replay
+
+These tests used the GCC 14.2 non-LTO geometry window. Each count
+covers a single replay, including the sort.
+
+* Collecting a polygon's unclipped vertices into one run enabled a
+  single commit, with color resolved during projection. This cut 48
+  bytes from the stack frame and 1,020 bytes of object code. A million
+  differential cases matched, including 21,160 zero-dot drops and
+  16,207 overflows. It lost on both long and strip pictures. The
+  instruction trace showed an extra wait on a viewport division.
+
+  | Replay with direct dispatch and two-pass ordering | Short | Long | Strip | Wide |
+  | --- | ---: | ---: | ---: | ---: |
+  | Write each vertex | 2,462,368 | 866,974 | 1,748,899 | 1,831,206 |
+  | Commit the run | 2,451,437 | 873,432 | 1,776,777 | 1,816,219 |
+
+* Reusing a projection quotient requires checking for wrapped products.
+  Testing the product and origin to halve the number of divisions on
+  the common path passed 15 million cases. Instruction counts fell,
+  but the wrapped cases got slower and the saving changed with link
+  layout. Combining the quotient test with a packed radix sort cost
+  3,019,787 / 1,042,491 versus 2,961,131 / 1,029,030 for the two-pass
+  sort alone.
