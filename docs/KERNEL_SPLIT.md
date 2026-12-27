@@ -23,7 +23,8 @@ It needs `bird-boot` in the loader and the [late archive](../tools/system/late-a
 What differs from the design further down:
 
 - **The late code rides at the end of the archive's file**, from a page's start on. So no loader changes and U-Boot starts the same two files. A table in the front has each block's place, size and sum.
-- **Three drivers register only when all late code is there and checked**, but not yet unpacked: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
+- **Unused clocks go off last**, when every block is in place and no core needs the card for code any more.
+- **Two drivers register only when all late code is there and checked**, but not yet unpacked: the card's and the watchdog's. So a restart for bad data can
   only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read. The sums are over the packed bytes. That they unpack to the
   right code is tested when split.py makes the files.
 - **A piece counts when the controller has finished the one after it.** The last one counts when controller and card say so.
@@ -357,7 +358,7 @@ The archive is 0.83 MB, 35 ms. What limits the rest is not memory but who touche
 | Limit | At, A | Room for late code, no margin | Saves about |
 | --- | ---: | ---: | ---: |
 | The card driver resets the controller, nothing else changed | 97 | 1.48 MB, so 1.2 with a margin | 50 ms |
-| The driver waits. Then the start stands still at its last step, because `boot-order.patch` waits for every driver there, and unused clocks go off right after | about 128 | 2.2 MB | 90 ms |
+| The driver waits. Then the start stands still at its last step, because `boot-order.patch` waits for every driver there | about 128 | 2.2 MB | 90 ms |
 | **That step no longer waits for the card, and the card's clock is held on purpose** | none before the menu | all 3.07 MB, there at about 164 | **120 ms** |
 
 **So the ceiling of 1.2 MB or 50 ms is right as long as Linux stays as it is, and one more small patch removes it.** Letting the card driver wait costs storage

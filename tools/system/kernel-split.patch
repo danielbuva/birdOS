@@ -1100,7 +1100,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1340 @@
+@@ -0,0 +1,1360 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -2073,6 +2073,21 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return wait ? 0 : call();
 +}
 +
++static int (*last_call)(void);
++static bool over;
++
++int bird_late_last(int (*call)(void))
++{
++	bool wait;
++
++	mutex_lock(&calls_lock);
++	wait = bird_late_split() && !over && !WARN_ON(last_call);
++	if (wait)
++		last_call = call;
++	mutex_unlock(&calls_lock);
++	return wait ? 0 : call();
++}
++
 +/* Block i, checked, by the thread with this memory. Later, if the ones that it was packed against are not there yet. */
 +static bool bird_late_next(unsigned int i, void *memory)
 +{
@@ -2385,6 +2400,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	mutex_unlock(&calls_lock);
 +	test_drivers();
 +	bird_late_rest(first);
++	mutex_lock(&calls_lock);
++	over = true;
++	mutex_unlock(&calls_lock);
++	if (last_call)
++		last_call();
 +	all = ms();
 +	trail_over();
 +
@@ -2536,10 +2556,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	return 0;
  }
 -late_initcall_sync(clk_disable_unused);
-+/* The card's clock looks unused while the loader's read goes on. */
++/* The card's clock looks unused until its driver has it, and up to then any core may read late code. */
 +static int __init clk_disable_unused_init(void)
 +{
-+	return bird_late_call(clk_disable_unused);
++	return bird_late_last(clk_disable_unused);
 +}
 +late_initcall_sync(clk_disable_unused_init);
  
@@ -3324,7 +3344,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  /**
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,91 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -3359,6 +3379,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +extern bool bird_archive_there;
 +/* Run it when nobody needs the loader's read of the card any more, now if so. In the order of the calls. */
 +int bird_late_call(int (*call)(void));
++/* The same when all of the code is in place, and no core reads it from the card any more. There is one such call. */
++int bird_late_last(int (*call)(void));
 +/* Is some late code still on the card? Then Linux reads it itself. */
 +bool bird_late_itself(void);
 +/*
