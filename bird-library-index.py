@@ -1570,11 +1570,12 @@ def with_new_names(data: bytes, moved: dict[bytes, bytes], log: bool = False) ->
     return b"\n".join(lines)
 
 
-def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
+def follow_renames(paths: Paths, files, gate: ContentGate) -> int | None:
     """Lists keep a file's path, so a file renamed on a computer would drop out
     of them. Each listed file's size and digest are noted while it is there;
     when it is gone, the one file that matches takes over its lines. `files`
     (games, media) is None when no folder changed, so nothing can have moved.
+    Return None to leave the previous marks and folder cache for a retry.
     """
     bird = paths.data_root / "Bird"
     lists = []
@@ -1585,18 +1586,21 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                 continue
             try:
                 lists.append((path, path.read_bytes()))
-            except OSError:
+            except (FileNotFoundError, IsADirectoryError):
                 pass
+            except OSError:
+                return None
     store = paths.library / "address-marks.json"
     try:
         old = json.loads(store.read_text(encoding="utf-8"))
         assert isinstance(old, dict)
-    except (OSError, ValueError, AssertionError):
+    except (FileNotFoundError, ValueError, AssertionError):
         old = {}
+    except OSError:
+        return None
     marks: dict = {}
     missing: dict = {}
     moved: dict[bytes, bytes] = {}
-    before: dict = {}
     for _path, data in lists:
         for line in data.split(b"\n"):
             try:
@@ -1633,7 +1637,7 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
     if missing:
         for address, target in renamed_files(paths, missing, files, gate):
             moved[address.encode("utf-8")] = target.encode("utf-8")
-            before[address] = marks.pop(address)
+            del marks[address]
             marks.setdefault(target, missing[address])
     for path, data in lists if moved else ():
         # Recent is a launch log, newest last. A collection called "recent" is
@@ -1648,10 +1652,9 @@ def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
                     break
                 data = path.read_bytes()    # the menu changed it meanwhile
             except OSError:
-                marks.update(before)        # the next run tries again
-                break
+                return None
         else:
-            marks.update(before)
+            return None
     if marks != old:
         CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
     append_moves(paths, [(a.decode(), b.decode()) for a, b in moved.items()])
@@ -1945,6 +1948,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
     folders_changed = scanner.new != scanner.old
+    # A rename search or list edit that did not finish last time.
+    folders_changed = folders_changed or bool(state.get("lists_pending"))
     same_second = (not folders_changed or not second.found) and second.unchanged(paths)
     # A recheck of a recent timestamp or a file outside the list need
     # not rebuild the catalog. Keep all checks that compare file contents.
@@ -2019,6 +2024,15 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         print(f"library index added {imported} favorites from ES-DE")
     if lists and not take_lists(lists, second, paths):
         lists = None
+    # Replacing the catalog tells the menu to reload every list, so finish
+    # their edits first. An edit or a search that could not finish still
+    # publishes the catalog, and the next scan looks again.
+    renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate)
+    pending = renamed is None
+    if pending:
+        print("library index will retry the lists on the next scan")
+    if renamed:
+        print(f"library index followed {renamed} renamed files in lists")
     if changed:
         CATALOG.write_atomic(paths.catalog, binary)
     # A previous run could have stopped after publishing the binary, before
@@ -2032,13 +2046,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
         take_saves(finder, second, gate)
     # After the catalogue: new games never wait for the Game Boy headers to be read.
     seeded = cart_cores(paths, systems, gate) if files else True
-    # Before the folder state: an interrupted run looks for the files again.
-    # A change of contents alone could settle a past ambiguous match.
-    # On a timestamp-only recheck the original iterators are still unused.
-    renamed = follow_renames(paths, (files or sources) if folders_changed else None, gate)
-    if renamed:
-        print(f"library index followed {renamed} renamed files in lists")
-    if (changed or folders_changed or not same_second
+    if (changed or folders_changed or not same_second or pending != bool(state.get("lists_pending"))
             or state.get("catalog_id") != new_id.hex() or not state.get("same_names")
             or state.get("cart_cores") != seeded):
         CATALOG.write_atomic(
@@ -2046,7 +2054,8 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             json.dumps(
                 {"version": STATE_VERSION, "schema": schema,
                  "catalog_id": new_id.hex(), "dirs": scanner.new,
-                 "second": second.state(), "same_names": True, "cart_cores": seeded},
+                 "second": second.state(), "same_names": True, "cart_cores": seeded,
+                 **({"lists_pending": True} if pending else {})},
                 separators=(",", ":"),
                 ensure_ascii=False,
             ).encode("utf-8"),

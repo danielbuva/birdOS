@@ -1074,13 +1074,17 @@ index["main"](["--no-normalize", str(card)])
         (snes / "Old.sfc").write_bytes(b"game")
         favorites = state / "favorites.txt"
         favorites.write_text("/storage/roms/SNES/Old.sfc\n")
+        age_tree(self.card)
         run_index(str(self.card))
         (snes / "Old.sfc").rename(snes / "New.sfc")
+        os.utime(snes, (OLD + 60,) * 2)
         flush, presses = os.fsync, []
+        temporary = state / ".favorites.txt.tmp"
 
         def press(fd) -> None:
             flush(fd)
-            if len(presses) < many and os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+            if (len(presses) < many and temporary.exists()
+                    and os.path.samestat(os.fstat(fd), temporary.stat())):
                 presses.append(f"system:S{len(presses)}\n")
                 favorites.write_text("/storage/roms/SNES/Old.sfc\n" + "".join(presses))
 
@@ -1089,13 +1093,87 @@ index["main"](["--no-normalize", str(card)])
             run_index(str(self.card))
         self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:S0\nsystem:S1\nsystem:S2\n")
         self.assertEqual([p.name for p in state.glob(".favorites*")], [])
-        # The next change on the card follows it, one press later.
+        # Retry even if no folder changed. The fourth press gets through too.
         many = 4
-        (snes / "Another.sfc").write_bytes(b"another")
         with patch.object(os, "fsync", press):
             run_index(str(self.card))
         self.assertEqual(favorites.read_text(),
                          "/storage/roms/SNES/New.sfc\nsystem:S0\nsystem:S1\nsystem:S2\nsystem:S3\n")
+
+    def test_all_lists_are_ready_when_the_catalog_changes(self) -> None:
+        old = b"/storage/roms/MD/.as/megadrive/Before.md\r\n"
+        new = b"/storage/roms/MD/.as/megadrive/After.md\r\n"
+        extra = b"/storage/roms/MD/.as/megadrive/Other.md\n"
+        for fault in ("none", "list read", "marks read", "list write", "one launch", "busy"):
+            with self.subTest(fault=fault):
+                card = self.card / fault
+                games, state = card / "ROMS/megadrive", card / "Bird/state"
+                touch(games / "Before.md")
+                (games / "Other.md").write_bytes(b"different")
+                favorites, recent = state / "favorites.txt", state / "recent.txt"
+                group = card / "Bird/players/2/collections/Group.txt"
+                group.parent.mkdir(parents=True)
+                state.mkdir(parents=True)
+                favorites.write_bytes(old)
+                recent.write_bytes(old * 2)
+                group.write_bytes(old)
+                age_tree(card)
+                run_index(str(card))
+                catalog = state / "library.catalog"
+                cache = card / "Bird/library/index-state.json"
+                marks = card / "Bird/library/address-marks.json"
+                before = catalog.read_bytes(), cache.read_bytes(), marks.read_bytes()
+                (games / "Before.md").rename(games / "After.md")
+                os.utime(games, (OLD + 60,) * 2)
+                write, read, read_text = CATALOG.write_atomic, pathlib.Path.read_bytes, pathlib.Path.read_text
+                seen, launches = [], []
+
+                def read_list(path):
+                    if fault == "list read" and path == recent:
+                        raise OSError(errno.EIO, "read")
+                    return read(path)
+
+                def read_marks(path, *args, **kwargs):
+                    if fault == "marks read" and path == marks:
+                        raise OSError(errno.EIO, "read")
+                    return read_text(path, *args, **kwargs)
+
+                def observe(path, data, expected=None):
+                    if path == recent:
+                        self.assertEqual(expected, read(path))
+                        if fault == "list write":
+                            raise OSError(errno.ENOSPC, "write")
+                        if fault == "busy" or (fault == "one launch" and not launches):
+                            launches.append(extra)
+                            recent.write_bytes(expected + extra)
+                    result = write(path, data, expected)
+                    if path == catalog:
+                        seen.append((read(favorites), read(recent), read(group)))
+                    return result
+
+                with patch.object(pathlib.Path, "read_bytes", read_list), \
+                     patch.object(pathlib.Path, "read_text", read_marks), \
+                     patch.object(CATALOG, "write_atomic", observe):
+                    run_index(str(card))
+                    failed = fault not in ("none", "one launch")
+                    if failed:
+                        # New games don't wait for a list: the catalog is out,
+                        # and the next scan looks again.
+                        self.assertIn(new.rstrip(), catalog.read_bytes())
+                        self.assertTrue(json.loads(read(cache))["lists_pending"])
+                        self.assertEqual(read(marks), before[2])
+                        self.assertEqual(read(recent), old * 2 + b"".join(launches))
+                        if fault == "busy":
+                            self.assertEqual(len(launches), 3)
+                        fault = "none"
+                        run_index(str(card))
+                    run_index(str(card))
+                self.assertEqual((read(favorites), read(recent), read(group)),
+                                 (new, new * 2 + b"".join(launches), new))
+                self.assertNotIn("lists_pending", json.loads(read(cache)))
+                if not failed:
+                    self.assertEqual(seen, [(new, new * 2 + b"".join(launches), new)])
+                self.assertIn(new.rstrip(), catalog.read_bytes())
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

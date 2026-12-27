@@ -248,6 +248,14 @@ looks for all of them in one pass over the games and one over the media.
 It reads a file only if its size matches a missing file it is still
 looking for. Two matches leave the old address in the list.
 
+The menu reads the lists again when the catalog changes. The indexer
+updates every player's lists before replacing the catalog. If the menu
+changes a list in the meantime, the indexer reads it again and retries.
+After three conflicts or a read or write error on a list, it publishes the
+catalog all the same, so new games never wait for a list, and notes
+`lists_pending` in its state. The next scan tries the lists again even if
+no folder changed.
+
 Favorites v1 remains a newline-separated list of exact absolute catalog
 paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping
 paths when a folder was absent. The loader now marks unresolved paths in
