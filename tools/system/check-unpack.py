@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Is a position unpacked by several threads the same as by one? (bird-unpack.patch)
+"""Is a position packed and unpacked by several threads the same as by one? (bird-unpack.patch)
 
 usage: check-unpack.py TREE [--sanitize thread|address] [--time FILE]
 
 TREE is RetroArch with our patches. Its reader is built twice, with threads and without, and both
 read whole, damaged, cut and unusual files in steps of several sizes. Every answer has to be the
-same: how much was read, what it was, and that a bad file is refused.
+same: how much was read, what it was, and that a bad file is refused. Then both write positions,
+also onto a card that is full at any point: the same file, byte for byte, or both say that it failed.
 """
 import argparse
 import os
@@ -36,15 +37,19 @@ def packed(data, chunk=CHUNK, size=None, level=1, cut=None, tail=b""):
     return b"".join(body)
 
 
+def content(rng, size):
+    """As in a position: runs of zeros, values that repeat, noise."""
+    out = bytearray()
+    while len(out) < size:
+        kind = rng.randrange(3)
+        many = rng.randrange(1, 60000)
+        out += bytes(many) if kind == 0 else rng.randbytes(rng.randrange(1, 40)) * (many // 20 + 1) if kind == 1 else rng.randbytes(many)
+    return bytes(out[:size])
+
+
 def files(rng):
     def data(size):
-        """As in a position: runs of zeros, values that repeat, noise."""
-        out = bytearray()
-        while len(out) < size:
-            kind = rng.randrange(3)
-            many = rng.randrange(1, 60000)
-            out += bytes(many) if kind == 0 else rng.randbytes(rng.randrange(1, 40)) * (many // 20 + 1) if kind == 1 else rng.randbytes(many)
-        return bytes(out[:size])
+        return content(rng, size)
 
     for size in (1, CHUNK - 1, CHUNK, 7 * CHUNK, 8 * CHUNK - 1, 8 * CHUNK, 8 * CHUNK + 1, 9 * CHUNK, 5_000_000, 27_262_976 + 77):
         yield f"whole {size}", packed(data(size))
@@ -97,11 +102,54 @@ def ways(size, step):
     return count
 
 
+def unpacked(data):
+    """What a file holds, by Python's own zlib."""
+    out, at = [], 20
+    while at < len(data):
+        size = struct.unpack_from("<I", data, at)[0]
+        out.append(zlib.decompress(data[at + 4 : at + 4 + size]))
+        at += 4 + size
+    return b"".join(out)
+
+
+def check_writing(one, many, work, rng):
+    """How many files were written and how many failed in both, or None."""
+    done = failed = 0
+    for size in (1, 7 * CHUNK, 8 * CHUNK, 8 * CHUNK + 1, 9 * CHUNK, 9 * CHUNK + 1, 21 * CHUNK, 5_000_000, 27_263_053):
+        body = content(rng, size)
+        (work / "body").write_bytes(body)
+        full = [-1]
+        if size == 5_000_000:
+            length = len(packed(body))
+            full += [0, 1, 19, 20, 21, 24, 30_000, length // 3, length // 2, length - 20_000, length - 1, length]
+        for limit in full:
+            for step in (0, 100 * 1024, CHUNK * 9 + 1) if limit < 0 else (0,):
+                said, wrote = [], []
+                for program in one, many:
+                    out = work / f"out-{program.name}"
+                    out.unlink(missing_ok=True)
+                    run = subprocess.run([program, "pack", work / "body", out, str(step), str(limit)], capture_output=True, text=True, timeout=120)
+                    if run.returncode:
+                        print(f"{run.stderr[-3000:]}\nFAIL: {program.name} ended with {run.returncode}")
+                        return None
+                    said.append(run.stdout.split(" | "))
+                    wrote.append(out.read_bytes() if out.exists() else b"")
+                good = said[0][0] == "written"
+                wide = size > 8 * CHUNK and (not step or step > 8 * CHUNK)
+                if (said[0][0] != said[1][0] or good and wrote[0] != wrote[1] or good and unpacked(wrote[1]) != body
+                        or wide and good and said[1][1][0] == "0"):
+                    print(f"FAIL: writing {size} bytes, step {step}, card full at {limit}: {said}")
+                    return None
+                done += good
+                failed += not good
+    return done, failed
+
+
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("tree", type=Path)
     ask.add_argument("--sanitize", choices=("thread", "address"))
-    ask.add_argument("--time", type=Path, help="a position, to time both ways on this computer")
+    ask.add_argument("--time", type=Path, help="a packed position, to time both ways on this computer")
     ask.add_argument("--seed", type=int, default=1)
     say = ask.parse_args()
     extra = [f"-fsanitize={say.sanitize}"] if say.sanitize else []
@@ -109,9 +157,13 @@ def main():
         work = Path(work)
         one, many = build(say.tree, work / "one", *extra), build(say.tree, work / "many", "-DHAVE_THREADS", *extra)
         if say.time:
+            (work / "body").write_bytes(unpacked(say.time.read_bytes()))
             for name, program in ("one thread", one), ("several", many):
                 times = subprocess.run([program, "time", "21", say.time], check=True, capture_output=True, text=True).stdout.split()
-                print(f"{name}: {statistics.median(map(float, times)):.1f} ms, middle of {len(times)}")
+                packs = [subprocess.run([program, "pack", work / "body", work / "out", "0", "-1"], check=True, capture_output=True,
+                                        text=True).stdout.split()[-1] for _ in times]
+                print(f"{name}: unpacked in {statistics.median(map(float, times)):.1f} ms, packed in "
+                      f"{statistics.median(map(float, packs)):.1f}, middle of {len(times)}")
             return 0
         names, sizes = [], []
         for name, body in files(random.Random(say.seed)):
@@ -139,8 +191,11 @@ def main():
                 if a != b:
                     wrong += 1
                     print(f"FAIL: {name}, step {step}\n  one:  {a}\n  many: {b}")
-        print(f"{'FAIL' if wrong else 'PASS'}: {len(names)} files in 4 steps, {refused} readings refused by both, {wrong} differ")
-        return bool(wrong)
+        written = check_writing(one, many, work, random.Random(say.seed))
+        bad = wrong or not written
+        print(f"{'FAIL' if bad else 'PASS'}: {len(names)} files in 4 steps, {refused} readings refused by both, {wrong} differ"
+              + (f"; {written[0]} files written alike, {written[1]} failed in both" if written else ""))
+        return bool(bad)
 
 
 if __name__ == "__main__":

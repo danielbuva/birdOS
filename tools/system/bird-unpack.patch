@@ -1,17 +1,18 @@
 --- a/libretro-common/streams/rzip_stream.c
 +++ b/libretro-common/streams/rzip_stream.c
-@@ -28,6 +28,10 @@
+@@ -28,6 +28,11 @@
  
  #include <streams/rzip_stream.h>
  
 +#ifdef HAVE_THREADS
 +#include <rthreads/rthreads.h>
++#include <sys/resource.h>
 +#endif
 +
  /* Current RZIP file format version */
  #define RZIP_VERSION 1
  
-@@ -544,6 +548,99 @@
+@@ -544,6 +549,99 @@
     return true;
  }
  
@@ -111,7 +112,7 @@
  /* Reads (a maximum of) 'len' bytes from an RZIP file.
   * Returns actual number of bytes read, or -1 in
   * the event of an error */
-@@ -561,6 +658,25 @@
+@@ -561,6 +659,25 @@
     if (!stream->is_compressed)
        return filestream_read(stream->file, data, len);
  
@@ -137,9 +138,187 @@
     /* Process input data */
     while (_len > 0)
     {
+@@ -805,6 +922,143 @@
+    return true;
+ }
+ 
++#ifdef HAVE_THREADS
++/* birdOS: the same for writing. Two helpers give way to a game and to the menu, so
++ * this thread never waits for one: it writes what is ready, in order, and packs the
++ * next chunk itself. Where a helper still has the one that is due, it packs that one
++ * too and the later copy is dropped. The file is the same, byte for byte. */
++#define RZIP_WIDE_SLOTS 12
++
++struct rzip_wide_out
++{
++   rzipstream_t *stream;
++   slock_t *lock;
++   scond_t *room;
++   const uint8_t *data;
++   int64_t chunks, taken, written;
++   uint8_t *packed[RZIP_WIDE_SLOTS]; /* A chunk's length and the packed chunk */
++   uint32_t ready[RZIP_WIDE_SLOTS];  /* Bytes to write, 0 as long as it is missing */
++   bool failed;
++};
++
++/* Packs chunk i into 'mine' and trades that for the slot's buffer if nobody was sooner.
++ * Holds the lock before and after. */
++static void rzipstream_pack_chunk(struct rzip_wide_out *wide, void *deflate, uint8_t **mine, int64_t i)
++{
++   rzipstream_t *stream = wide->stream;
++   const struct trans_stream_backend *backend = stream->deflate_backend;
++   uint32_t got = 0, put = 0;
++   int slot     = i % RZIP_WIDE_SLOTS;
++   uint8_t *to  = *mine;
++   bool ok;
++
++   slock_unlock(wide->lock);
++   backend->set_in(deflate, wide->data + i * stream->chunk_size, stream->chunk_size);
++   backend->set_out(deflate, to + RZIP_CHUNK_HEADER_SIZE, stream->out_buf_size);
++   ok    = backend->trans(deflate, true, &got, &put, NULL) && got == stream->chunk_size && put;
++   to[0] = put; to[1] = put >> 8; to[2] = put >> 16; to[3] = put >> 24;
++   slock_lock(wide->lock);
++
++   if (!ok)
++      wide->failed = true;
++   else if (i >= wide->written && !wide->ready[slot])
++   {
++      *mine              = wide->packed[slot];
++      wide->packed[slot] = to;
++      wide->ready[slot]  = RZIP_CHUNK_HEADER_SIZE + put;
++   }
++}
++
++static void rzipstream_pack_helper(void *arg)
++{
++   struct rzip_wide_out *wide = (struct rzip_wide_out*)arg;
++   const struct trans_stream_backend *backend = wide->stream->deflate_backend;
++   void *deflate              = backend->stream_new();
++   uint8_t *mine              = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + wide->stream->out_buf_size);
++
++   setpriority(PRIO_PROCESS, 0, 10); /* Of this thread alone, on Linux */
++   if (mine && deflate && backend->define(deflate, "level", RZIP_COMPRESSION_LEVEL))
++   {
++      slock_lock(wide->lock);
++      while (!wide->failed && wide->taken < wide->chunks)
++      {
++         if (wide->taken - wide->written < RZIP_WIDE_SLOTS)
++            rzipstream_pack_chunk(wide, deflate, &mine, wide->taken++);
++         else
++            scond_wait(wide->room, wide->lock);
++      }
++      slock_unlock(wide->lock);
++   }
++   if (deflate)
++      backend->stream_free(deflate);
++   free(mine);
++}
++
++/* Packs and writes the first whole chunks of 'data'. Zero if it can't begin: the
++ * ordinary way needs less memory. */
++static int64_t rzipstream_write_wide(rzipstream_t *stream, const uint8_t *data, int64_t chunks)
++{
++   sthread_t *threads[RZIP_WIDE_THREADS - 1] = {NULL};
++   struct rzip_wide_out wide = {0};
++   uint8_t *mine             = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + stream->out_buf_size);
++   unsigned i;
++   bool begun;
++
++   wide.stream = stream;
++   wide.data   = data;
++   wide.chunks = chunks;
++   wide.lock   = slock_new();
++   wide.room   = scond_new();
++   begun       = mine && wide.lock && wide.room;
++   for (i = 0; i < RZIP_WIDE_SLOTS; i++)
++      begun   &= (wide.packed[i] = (uint8_t*)malloc(RZIP_CHUNK_HEADER_SIZE + stream->out_buf_size)) != NULL;
++   if (begun)
++   {
++      for (i = 0; i < RZIP_WIDE_THREADS - 1; i++)
++         threads[i] = sthread_create(rzipstream_pack_helper, &wide);
++
++      slock_lock(wide.lock);
++      while (!wide.failed && wide.written < chunks)
++      {
++         int slot   = wide.written % RZIP_WIDE_SLOTS;
++         uint32_t n = wide.ready[slot];
++         if (n)
++         {
++            slock_unlock(wide.lock);
++            begun = filestream_write(stream->file, wide.packed[slot], n) == n;
++            slock_lock(wide.lock);
++            wide.failed     |= !begun;
++            wide.ready[slot] = 0;
++            wide.written++;
++            scond_signal(wide.room);
++         }
++         else if (wide.taken < chunks && wide.taken - wide.written < RZIP_WIDE_SLOTS)
++            rzipstream_pack_chunk(&wide, stream->deflate_stream, &mine, wide.taken++);
++         else
++            rzipstream_pack_chunk(&wide, stream->deflate_stream, &mine, wide.written);
++      }
++      scond_broadcast(wide.room);
++      slock_unlock(wide.lock);
++
++      for (i = 0; i < RZIP_WIDE_THREADS - 1; i++)
++         if (threads[i])
++            sthread_join(threads[i]);
++      chunks = wide.failed ? -1 : chunks;
++   }
++   else
++      chunks = 0;
++
++   for (i = 0; i < RZIP_WIDE_SLOTS; i++)
++      free(wide.packed[i]);
++   free(mine);
++   if (wide.room)
++      scond_free(wide.room);
++   if (wide.lock)
++      slock_free(wide.lock);
++   return chunks;
++}
++#endif
++
+ /* Writes 'len' bytes to an RZIP file.
+  * Returns actual number of bytes written, or -1
+  * in the event of an error */
+@@ -816,6 +1070,21 @@
+    if (!stream || !stream->is_writing || !data)
+       return -1;
+ 
++#ifdef HAVE_THREADS
++   /* The last chunk stays in the input buffer, as always */
++   if (!stream->in_buf_ptr && _len > RZIP_WIDE_CHUNKS * RZIP_DEFAULT_CHUNK_SIZE)
++   {
++      int64_t wide = rzipstream_write_wide(stream, data_ptr, (_len - 1) / stream->chunk_size);
++      if (wide < 0)
++         return -1;
++      wide                *= stream->chunk_size;
++      data_ptr            += wide;
++      _len                -= wide;
++      stream->size        += wide;
++      stream->virtual_ptr += wide;
++   }
++#endif
++
+    /* Process input data */
+    while (_len > 0)
+    {
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
-@@ -712,7 +712,11 @@
+@@ -552,7 +552,10 @@
+    }
+    if (success)
+    {
+-      size_t n = MIN(state->size - state->written, SAVE_STATE_CHUNK);
++      /* birdOS: all at once on the thread of the tasks, for the threads in rzip_stream.c */
++      size_t n = state->size - state->written;
++      if (undo || !task_queue_is_threaded())
++         n = MIN(n, SAVE_STATE_CHUNK);
+       if (undo)
+       {
+          n = MIN(n, UNDO_WINDOW);
+@@ -712,7 +715,11 @@
        task_set_flags(task, RETRO_TASK_FLG_CANCELLED, true);
  #endif
  

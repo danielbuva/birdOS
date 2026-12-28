@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Reads files the way RetroArch reads a position and prints what came of it (check-unpack.py). */
+ * Reads and writes files the way RetroArch does with a position, and says what came of it (check-unpack.py). */
+#include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <time.h>
 #include <zlib.h>
-#include <stdbool.h>
 #include <streams/file_stream.h>
 #include <streams/rzip_stream.h>
 
@@ -32,10 +34,44 @@ static double now(void)
    return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
 }
 
+/* Packs a file of bytes, as a position is written. LIMIT is where the card is full. */
+static int pack(const char *from, const char *to, int64_t step, long limit)
+{
+   FILE *file    = fopen(from, "rb");
+   uint8_t *data = malloc(1 << 28);
+   int64_t size  = fread(data, 1, 1 << 28, file), done = 0, got = 0;
+   struct rlimit most = {limit, limit};
+   double start  = now();
+   rzipstream_t *out;
+   fclose(file);
+   signal(SIGXFSZ, SIG_IGN);
+   if (limit >= 0)
+      setrlimit(RLIMIT_FSIZE, &most);
+   if (!(out = rzipstream_open(to, RETRO_VFS_FILE_ACCESS_WRITE)))
+      return printf("not opened\n"), 0;
+   while (done < size)
+   {
+      int64_t want = step && step < size - done ? step : size - done;
+      if ((got = rzipstream_write(out, data + done, want)) != want)
+         break;
+      done += got;
+   }
+   got = rzipstream_close(out);
+   if (done == size && !got)
+      printf("written | %d %.2f\n", wide, now() - start);
+   else
+      printf("failed | %d 0\n", wide);
+   free(data);
+   return 0;
+}
+
 /* check-unpack STEP FILE... : STEP 0 asks for all of it at once.
- * check-unpack time ROUNDS FILE */
+ * check-unpack time ROUNDS FILE
+ * check-unpack pack FROM TO STEP LIMIT : LIMIT -1 for none */
 int main(int argc, char **argv)
 {
+   if (argc == 6 && !strcmp(argv[1], "pack"))
+      return pack(argv[2], argv[3], atoll(argv[4]), atol(argv[5]));
    int rounds = argc == 4 && !strcmp(argv[1], "time") ? atoi(argv[2]) : 0, i;
    int64_t step = rounds ? 0 : atoll(argv[1]);
    for (i = rounds ? 3 : 2; i < argc || rounds > 0;)

@@ -103,7 +103,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-message.patch"
     # Undo load and the in-game saves on the card, a start at the title screen (docs/DATA_V1.md).
     recipe_git_apply "$recipe/bird-kept.patch"
-    # A saved position is unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
+    # A big position is packed and unpacked by three threads (docs/GAME_LAUNCH.md, A saved position).
     recipe_git_apply "$recipe/bird-unpack.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .

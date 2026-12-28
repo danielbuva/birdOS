@@ -414,7 +414,7 @@ GB, SNES, NES and Mega Drive normally use [two images and no video thread](GAMIN
 Keep overrides. In-play button measurements on B cannot stand in for any
 of these launches.
 
-### A saved position, unpacked by three threads
+### A saved position, packed and unpacked by three threads
 
 A game that was left opens at its position, and a big one takes long to unpack. On B with build 33 a Dreamcast
 position kept one processor core busy with zlib for about 300 ms, while the main thread waited for it for about 200.
@@ -430,7 +430,15 @@ This is for every position RetroArch opens, at a start and in a game. Small ones
 
 Host: 27 MB, 8 MB packed, 25.2 ms before and 9.1 after (middle of 21). [check-unpack.py](../tools/system/check-unpack.py)
 reads 129 whole, damaged and unusual files in four step sizes with and without the threads: the same bytes and
-the same refusals, also under the thread and address sanitizers. No handheld has run it.
+the same refusals, also under the thread and address sanitizers.
+
+**Writing** goes the same way for a position of more than 1 MB. On B a Dreamcast position was on the card 2.8 s after leaving, 2.5 of
+them behind the menu, almost all of it zlib on one core. Until then a power off waits and the next start reads the copy in RAM.
+Two helper threads now pack blocks too, at a low priority (nice 10), so they give way to a game or the menu. The thread that
+writes today still writes every byte, in order, and never waits for a helper: if the block that is due is missing, it packs that one
+itself. The file is the same, byte for byte. Host: 27 MB packed in 152 ms before, 57 after, and 160 while four other programs
+keep all four cores busy. `check-unpack.py` also fills the card at 11 places, and both ways say that the save failed.
+`check-handover.py` with a 26 MB position stops the writer and kills the game at every file change. No handheld has run either part.
 
 ### Which waits count
 
