@@ -22,7 +22,7 @@ ROOT = HERE.parent
 BACKDROP = ROOT / "firmware/assets/bird-launcher-backdrop.png"
 APP_PICTURES = ROOT / "configurator/held/apps"
 PAGE = ("index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json", "catalog.json",
-        "launcher.woff", "menu.png", "icon.svg", "logo.svg", "social.png",
+        "launcher.woff", "menu.png", "icon.svg", "favicon.png", "logo.svg", "social.png",
         "tangi.svg", "pad.js", "create.html", "create.js", "create.css")
 # The theme maker (create.html): its parts, and what it takes from tools/ to make a theme's files in the page.
 MAKER = {"create/model.js": "site/create/model.js", "create/templates.js": "site/create/templates.js",

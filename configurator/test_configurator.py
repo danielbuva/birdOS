@@ -289,7 +289,7 @@ class Site(unittest.TestCase):
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
         wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "pad.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
-                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
+                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "favicon.png", "logo.svg", "social.png",
                   "tangi.svg",
                   # The theme maker (create.html) and what it takes from tools/.
                   "create.html", "create.js", "create.css", "create/model.js", "create/templates.js", "create-lib/Nunito.ttf", "create-lib/Nunito-OFL.txt",
