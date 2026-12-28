@@ -50,6 +50,7 @@ vertices and equal keys, wide adds large W and viewport wrapping.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | state-arrays | 3,368,394 | 1,125,514 | 3,109,877 | 1,041,011 | 1,944,055 | 1,994,849 | — |
 | gx-order | 3,041,202 | 1,059,092 | 2,811,010 | 975,908 | 1,878,951 | 1,929,472 | +4,944 / +712 |
+| gx-direct | 2,553,185 | 894,780 | 2,525,779 | 881,156 | 1,776,454 | 1,832,743 | −5,464 / +1,352 |
 
 * [gx-order](../gx-order.patch) (`DS_NO_GX_RADIX`) links polygon
   indices in submission order by the low eight bits, then places them
@@ -61,3 +62,18 @@ vertices and equal keys, wide adds large W and viewport wrapping.
   checks the actual pointer order, even on ties. Reversing the low
   bucket with XOR 255 changed 20 of 30 random pictures in
   `render3d_scenes 1 5`, starting at seed 1 picture 0.
+* [gx-direct](../gx-direct.patch) (`DS_NO_GX_DIRECT`) handles
+  color, texture coordinates and full vertex commands directly in
+  replay. Other vertex formats share the same helper. Every command
+  still checks for an observation request on the geometry thread.
+  No extra persistent storage or replay stack space. Ignoring the
+  color operand changed 29 of 30 pictures, the first at seed 1
+  picture 0. Expect the gain to depend on the vertex formats used.
+
+  ThreadSanitizer found two reads in the old decoder that are unsafe
+  on the worker. Both switch positions keep the corrections. An
+  argument-free command no longer reads the next slot while the
+  producer can be writing it. Asynchronous `J_cmd` and `J_swap`
+  timeline events report line 65535 and the swap serial. Only the
+  scheduler reads the emulated line and frame for synchronous events.
+  A trace run checked all 18 pairs of events in three seeds.
