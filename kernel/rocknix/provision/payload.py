@@ -18,6 +18,9 @@ from storage_seed import digest, ENV, TREE
 
 # 1 opens the data partition beside the whole release check (two_lines.py). Has run on no handheld.
 TWO_LINES = 0
+# 1 lets one program do the ordinary way from the menu to PID 1 (early-onward.c), with the data partition opened beside
+# the release check whatever TWO_LINES says. Needs early_onward in early.sh. Has run on no handheld.
+ONWARD = 0
 # 1 lets a signed build have bird/ as one file (packed.py, docs/BIRD_PACK.md). Has run on no handheld.
 PACK_BIRD = 1
 
@@ -303,6 +306,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     if TWO_LINES and "SYSTEM" not in parts and "ROOTFS" not in parts:
         import two_lines
         two_lines.apply(hook, mount)
+    if ONWARD and "SYSTEM" not in parts and "ROOTFS" not in parts:
+        import onward
+        release, = [r[1] for r in rows if r[0] == "release"]
+        (overlay/onward.NAME).write_text(onward.facts(release, onward.layout(hook.read_bytes(), mount.read_bytes())))
     private = work/"launcher"
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
