@@ -327,3 +327,43 @@ Linked text changed −4,724 / +1,428 bytes. With shared bin lists
 the AArch64 renderer grew from 1,451,248 to 1,491,984 bytes including
 padding. Allow 40,736 bytes per renderer, 122,208 across three. Each
 additional helper allocated for stealing work also has a renderer.
+
+## Depth across the row
+
+[depth-run](../depth-run.patch) uses one depth loop for widths
+1 through 256 in the perspective span path. Advance the phase while
+testing up to eight candidates. Keep the first and last nonempty
+group. A fully hidden row needs no texture coordinates, colours,
+texture read or job. Preserve the second depth test at antialiased
+edges. [The calculation](RESULTS.md#one-depth-calculation-for-all-line-widths)
+keeps the original truncated reciprocal. `DS_NO_DEPTH_RUN` restores
+the 1–16 ramps and the separate long kernels.
+
+These are paired measurements from integration, including the
+14-row chunks, segment coefficients and the dot and texture trials.
+Only depth-run changes between columns. Each profile has its own
+150 generated outputs with texture and pool training. The inline
+measurements cover pictures 2–4, mixed covers 2–9. Each shape improved
+on all 12 further inline seeds with both compiler settings.
+
+| Window | Plain off | Plain on | PGO off | PGO on |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 9,629,254 | 9,517,592 | 9,442,793 | 9,071,525 |
+| Long | 5,146,048 | 5,074,297 | 5,060,943 | 4,927,056 |
+| Bins short | 9,855,542 | 9,711,596 | 9,645,423 | 9,273,789 |
+| Bins long | 5,191,712 | 5,117,698 | 5,103,952 | 4,972,873 |
+| Mixed short | 25,479,108 | 25,356,224 | 23,721,381 | 23,500,747 |
+| Mixed long | 9,446,710 | 9,316,330 | 9,244,948 | 9,075,529 |
+
+To check whether the earlier segment work still helped, leave the
+new depth loop on and set `DS_NO_SEGMENTS`. The PGO counts rose to
+9,223,019 / 4,997,743 inline, and 24,729,848 / 9,432,904 mixed.
+Plain counts rose to 9,613,753 / 5,145,898 and 26,820,398 / 9,743,146.
+Restoring segments saved work on both shapes across six more seeds
+in plain and profiled builds.
+
+The new step table is 1,028 read-only bytes, replacing 2,176.
+Linked text including constants changed −9,176 / +3,668 bytes.
+Static writable data, BSS and renderer storage were unchanged.
+Halving the signed step changed seed 1 picture 3 of the combined
+trial from `53af50cafbe70457` to `e4f21b979c5e73fb`.
