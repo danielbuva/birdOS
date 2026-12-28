@@ -382,7 +382,6 @@ compile_worker() {
 		# +8 KB: Wi-Fi as a page of the menu itself.
 		[ "$(file_bytes "$OUTPUT_PATH")" -le 69632 ] || \
 			fail 'input tester exceeded its binary budget'
-			fail 'input tester exceeded its binary budget'
 	fi
 }
 
