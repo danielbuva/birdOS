@@ -76,6 +76,9 @@ with tempfile.TemporaryDirectory() as folder:
     disk = TRIAL["image"](boot, fed=True, late=late)[1]
     assert disk.count(b"KERNEL     ") == disk.count(b"FAST       ") == 1 and b"whole" in disk and b"front" in disk
     assert b"FAST       " not in TRIAL["image"](boot, boot / "FAST", fed=True, late=late)[1]
+    (boot / "FAST").unlink()     # and both of another build beside an installed one that has only one
+    given = TRIAL["image"](boot, boot / "KERNEL", fed=True, late=late, fast=b"front")[1]
+    assert given == disk
     (boot / "FAST").write_bytes(b"other")
     try:
         TRIAL["image"](boot, fed=True, late=late)

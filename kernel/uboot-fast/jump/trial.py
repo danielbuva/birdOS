@@ -7,6 +7,7 @@
   --initrd FILE   start with FILE as the early archive, on the installed build too
   --late FILE     and with this late code of --kernel behind the early archive (tools/kernel-split/split.py)
   --middle FILE   and with this middle part of it in front of the archive
+  --fast FILE     both kernels of another build: FILE is its FAST, which --late and --middle belong to, and --kernel the whole one
   --append TEXT   add kernel arguments, after the ones in the selector. With bird.panel=original the archive lies last
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --whole         of a build with both kernels start the whole one. It needs --start, and PAYLOAD and START that know both
@@ -114,7 +115,7 @@ def stays_on(archive):
         record("bird-early.sh", ours, 0o100755) + record("TRAILER!!!"), mtime=0)
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None, middle=b""):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False, late=None, middle=b"", fast=None):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
     fed: Linux finds the watchdog and feeds it, as in every ordinary start.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
@@ -148,8 +149,8 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
 
     # A build with both kernels: the parts beside the archive are FAST's. A kernel of the caller's own is the only one.
     kernel_given, kernel, whole = kernel is not None, (kernel or boot / "KERNEL").read_bytes(), None
-    if not kernel_given and (boot / "FAST").is_file():
-        kernel, whole = (boot / "FAST").read_bytes(), kernel
+    if fast or not kernel_given and (boot / "FAST").is_file():
+        kernel, whole = fast or (boot / "FAST").read_bytes(), kernel
     early, own = offline.apart((initrd or boot / "bird-initramfs.cpio.gz").read_bytes())
     late = late or own
     # Linux finds its late part from the end of the file, so whatever is added comes before it.
@@ -532,6 +533,7 @@ def main():
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
     parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
+    parser.add_argument("--fast", type=Path, help="the split kernel beside --kernel, for a trial of both")
     parser.add_argument("--late", type=Path, help="late code of --kernel, to put behind the early archive")
     parser.add_argument("--middle", type=Path, help="middle part of --kernel, to put in front of the early archive")
     parser.add_argument("--start", type=Path, help="the START of a bird-boot in two parts")
@@ -558,11 +560,13 @@ def main():
     elif payload.count(LBA) != 1 or b"bird-harness-watchdog-kept" not in payload:
         raise SystemExit("not a trial payload")
     own = args.installed or args.way_back is not None
-    if own and (args.installed and args.way_back or args.hang or args.kernel or args.initrd or args.late or args.middle or args.append and not args.start):
+    if own and (args.installed and args.way_back or args.hang or args.kernel or args.fast or args.initrd or args.late or args.middle or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
         raise SystemExit("--ends goes with --way-back and --start, and spare with --spare")
-    both = not args.kernel and (args.boot / "FAST").is_file()
+    both = bool(args.fast or not args.kernel and (args.boot / "FAST").is_file())
+    if args.fast and not (args.kernel and args.late):
+        raise SystemExit("--fast is one of two kernels: it needs --kernel, the whole one, and its own --late")
     if both and (args.start or not own) and not (args.start and FORM_KNOWN in args.start.read_bytes()):
         raise SystemExit("this build has both kernels: --start needs a START that knows so")
     if args.whole and (not both or own):
@@ -575,7 +579,8 @@ def main():
                                     args.way_back.read_bytes() if args.way_back else None,
                                     args.start.read_bytes() if args.start else None,
                                     args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
-                                    args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"")
+                                    args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"",
+                                    args.fast.read_bytes() if args.fast else None)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
@@ -586,7 +591,7 @@ def main():
         raise SystemExit("BOOT is not the build the card selects")
     if not own and selected == release and not (args.kernel or args.initrd or args.append):
         raise SystemExit("the card already selects this build: a restart would not leave it")
-    files = ["KERNEL", *(["FAST"] if both else []), "bird-initramfs.cpio.gz", "deploy-manifest.tsv"]
+    files = ["KERNEL", *(["FAST"] if both and not args.fast else []), "bird-initramfs.cpio.gz", "deploy-manifest.tsv"]
     same = f"cd /flash/bird-releases/{shlex.quote(release)} && sha256sum {' '.join(files)}"
     ours = subprocess.check_output(["shasum", "-a", "256", *files],
                                    cwd=args.boot, text=True).split()
