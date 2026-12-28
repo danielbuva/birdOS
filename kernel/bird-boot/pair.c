@@ -132,6 +132,7 @@ static void middle_unpack(void)
 		while (!fed && counter() - since < 5 * TICKS_US)
 			;
 	}
+	TOLD[2] = counter();		/* only for Linux's log */
 	return;
 failed:
 	__atomic_store_n(&TOLD[0], MIDDLE_FAILED, __ATOMIC_RELEASE);

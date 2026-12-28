@@ -307,8 +307,8 @@ static int fast(u32 mhz)
 	slow_drive = readl(DRIVE);
 	slow_sample = readl(SAMPLE);
 	slow_room = readl(ROOM);
-	if (modes(0x80fffff0 | mode, words) && (words[4] & 15) == mode && fits(source, phase, 32 - 24) &&
-	    fits(source, phase, 32 + 24) && fits(source, phase, 32)) {
+	if (modes(0x80fffff0 | mode, words) && (words[4] & 15) == mode && CARD_STAMP(3) && fits(source, phase, 32 - 24) &&
+	    CARD_STAMP(4) && fits(source, phase, 32 + 24) && fits(source, phase, 32)) {
 		at(15);			/* what fails from here on is a read */
 		return mhz;
 	}
@@ -353,9 +353,11 @@ int card_faster(u32 mhz, u32 *rca)
 		return 0;
 	if (fast_modes(words)) {		/* a restart left it at 1.8 V */
 		at(3);
+		(void)CARD_STAMP(1);
 		if (!clock(false) || !pins())
 			return broken();
 		pause(100);
+		(void)CARD_STAMP(2);
 		return clock(true) && ready() ? noted(fast(mhz), note) : broken();
 	}
 

@@ -289,6 +289,9 @@ if [ "$middle_part" = 1 ]; then
     [ "$archive_in_two" = 1 ]
     recipe_patch "$recipe/middle-part.patch" -p1 --fuzz=0
 fi
+# Up to so many KB for that core, tables and texts too, and not only what a start needs before it has the other cores: 1000 is 4 to 7 ms
+# sooner at the menu (estimate). 0 until a handheld has tried it.
+middle_room=0
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -943,7 +946,7 @@ if [ "$kernel_split" = 1 ]; then
     mkdir "$checks/pyelftools"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
-    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo --middle) . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo "--middle=$middle_room") . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
     if [ "$archive_in_two" = 1 ]; then

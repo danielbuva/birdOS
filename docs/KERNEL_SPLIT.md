@@ -232,7 +232,7 @@ rest itself. So no read is ever stopped.
 - **After a read that failed** the driver's thread tells the card to stop, now with interrupts off, so nobody can find that half sent.
 - **A slow card may take its time.** Whoever waits gives up when the card has sent nothing new for 3 s, not 3 s after the beginning. The loader's watchdog ends a start after 16 s in all.
 - **If a sum is wrong,** all of the block is read again.
-- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has the 9,009 late functions that C used in ten seconds, in its order. Two starts differ in about eleven of them. The first 5,100 were used before
+- **What C ran is in the lists.** [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) has the late functions that A and C used in ten seconds, 11,463 from ten starts, in the order of the last four. The first six starts had 9,009. Two starts differ in about eleven of them. The first 5,100 were used before
   the card was, and the next 1,500 before applications were ready. The kernel before this one had 2.3 MB of functions in front of the driver.
 - **Two threads put blocks in place,** both only on cores with nothing else to do. One of them fell up to 26 ms behind the card.
 - **zstd fetches ahead.** The blocks refer to up to 2.5 MB of other code, far more than the cache holds. Told to ask for each piece eight steps early, it needs 2.1 ms for a block of 128 KB instead of 2.7 (M, C at the menu,
@@ -454,6 +454,9 @@ So 176 KB less have to arrive before the jump, 7.4 ms (E). In a model with C's t
 - **U-Boot** unpacks no middle part. For it the same bytes lie once more at the end of the file as one zstd frame. `START` leaves that on the card.
 - **Not in it:** what brings the late code in, entry code, what `bird_late_setup()` itself calls, and anything a start uses before it. The order comes from `before-mount.txt`, from
   `# From here on Linux can wait for code.` to `smp_init`. A function that is missing sooner restarts the handheld without a word, like every other one that is needed before the maps.
+- **More of it** (`middle_room=1000`, KB, off). That core has more time than those 401 KB take. With the switch [order.py](../tools/kernel-split/order.py) adds what a start uses next, up to 1,000 KB in all,
+  tables and texts among it. Those bytes then lie in front of the archive, and the core that unpacks them has nothing else to do. Without it the four cores unpack them block by block while they start the drivers.
+  4 to 7 ms at the menu (E). The log says how long before Linux took that core it was done (`the middle part: 1008 KB, there ... us before the other cores`). Below 0 it is too much.
 - **What fails.** A damaged piece, or a head of another build, ends in a restart with `the middle part is damaged`, and U-Boot starts the same build. A second core that never comes
   leaves both the second half and the middle part to the first one: later, but right.
 

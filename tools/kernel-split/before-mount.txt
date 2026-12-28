@@ -2933,6 +2933,7 @@ sysfs_remove_file_ns
 kernfs_remove_by_name_ns
 device_links_flush_sync_list
 driver_deferred_probe_del
+driver_deferred_probe_add.part.0
 rpm_drop_usage_count
 pm_runtime_put_suppliers
 regulator_coupler_register
@@ -8072,6 +8073,7 @@ rcu_end_inkernel_boot
 do_sysctl_args
 process_sysctl_arg
 files_later_start
+probe_later_start
 __entry_text_end
 __split_text_end
 __split_text_start

@@ -151,7 +151,15 @@ extern u64 arriving_ticks;
 int card_faster(u32 mhz, u32 *rca);
 void card_words(int mhz, u32 words[5]);
 void card_proven(void);
+#define CARD_AT_SPEED	6
+#ifdef WHY
+/* A trial wants to know more. Of a card that was at 1.8 V already: 1 its modes, 2 the pins, 3 the fast mode, 4 heard at the first point. */
+#define CARD_STEPS	10	/* 7 the kernel found, 8 the archive found, 9 the kernel's first piece */
+#define CARD_STAMP(n)	(!!(card_steps[n] = card_steps[n] ? card_steps[n] : counter()))	/* true */
+#else
 #define CARD_STEPS	7	/* asked, reset, its own waiting, ready, at 1.8 V, chosen, at speed */
+#define CARD_STAMP(n)	true
+#endif
 extern u64 card_steps[CARD_STEPS];
 extern u32 card_again;		/* commands asked once more after the switch */
 #define CARD_SWITCH 6

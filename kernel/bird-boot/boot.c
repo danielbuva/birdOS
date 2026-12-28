@@ -153,7 +153,7 @@ static int card_ahead(const struct start_told *from)
 	card_mhz = card_faster(mhz, &rca);
 	if (card_mhz < 0)
 		return BROKEN;
-	card_steps[CARD_STEPS - 1] = counter();
+	card_steps[CARD_AT_SPEED] = counter();
 	card_address = rca;
 	if (card_mhz)
 		arriving_ticks = card_mhz == 100 ? 521 : card_mhz == 150 ? 347 : 1041;
@@ -201,9 +201,16 @@ static int load(const struct start_told *from)
 	if ((err = card_ahead(from)))
 		return err;
 #endif
-	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
-	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
+	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)))
 		return err;
+#ifdef CARD18
+	(void)CARD_STAMP(7);
+#endif
+	if ((err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
+		return err;
+#ifdef CARD18
+	(void)CARD_STAMP(8);
+#endif
 	if (kernel.bytes > STAGED_ROOM - SECTOR || archive.bytes > ARCHIVE_MAX)
 		return ODD;
 	/*
@@ -485,6 +492,9 @@ static void arriving(u64 bytes, u64 to_come)
 	if (!bytes)
 		return;
 	if (kernel_kind == UNSEEN) {
+#ifdef CARD18
+		(void)CARD_STAMP(9);
+#endif
 		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
 		if (kernel_kind == KNOWN) {
 #ifndef HALVES_ONLY

@@ -185,6 +185,15 @@ class Order(unittest.TestCase):
         self.assertEqual(order['middle_part'](set(names), names, soon), [4, 3])
         self.assertEqual(order['middle_part']({3, 5}, names, soon), [3])
 
+    def test_more_of_the_middle_part(self):
+        order = self.order()
+        # Whole functions in their order, until the next one doesn't fit
+        sizes = {'a': 100, 'b': 50, 'c': 30, 'd': 10}
+        self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 185), (['a', 'b', 'c'], ['d']))
+        self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 120), (['a'], ['b', 'c', 'd']))
+        self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 90), (['a'], ['b', 'c', 'd']))
+        self.assertEqual(order['longer'](['a'], ['b', 'c', 'd'], sizes, 1000), (['a', 'b', 'c', 'd'], []))
+
     def test_the_lines_that_divide_the_list(self):
         order = self.order()
         lines = (HERE / 'before-mount.txt').read_text().splitlines()

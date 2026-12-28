@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Link a kernel with its never-run functions last and weigh what is left in front.
 
-    order.py TREE OUT NAME...    NAME is one of the fronts below
+    order.py [--middle[=KB]] TREE OUT NAME...    NAME is one of the fronts below
 
 TREE is a kernel built with KCFLAGS=-ffunction-sections and without names
 (nameless=1). It is only read. OUT/NAME gets the linker script, the kernel, its
@@ -29,6 +29,9 @@ With late functions come the texts and tables that nothing else refers to. Whoev
 someone who calls a missing function. All of it lies behind the memory that Linux clears itself, at the kernel's
 very end. In the middle it would leave a gap in the Image, and to fill 7 MB with zeros takes the loader as long as
 to unpack the rest.
+
+--middle gives timed a middle part, for START's second core: what a start runs before Linux takes that core. With KB so much of what
+comes next goes with it, texts and tables too. That core has about 11 ms, and Linux waits for it.
 
 The functions in front that Linux never patches stand together, from bird_fixed to bird_fixed_end:
 split.py packs the late code against them, and Linux unpacks it with what it has there.
@@ -304,9 +307,19 @@ def first_part(early, waiter, patched, moment, following, later=()):
     return front
 
 
-def fronts(tree, obj, middle=False):
-    """The sections of ordinary functions, and for every front the ones that come late. With MIDDLE the last of these
-    fronts leaves its middle part out too."""
+def longer(ahead, late, sizes, room):
+    """The middle part with what comes next, up to ROOM bytes in all, and the rest."""
+    room -= sum(sizes[name] for name in ahead)
+    for n, name in enumerate(late):
+        room -= sizes[name]
+        if room < 0:
+            return ahead + late[:n], late[n:]
+    return ahead + late, []
+
+
+def fronts(tree, obj, middle=None):
+    """The sections of ordinary functions, and for every front the ones that come late. With MIDDLE, a number of bytes, the last of
+    these fronts leaves its middle part out too. That is at least all that runs before the other cores."""
     whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (MAPS, ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     unit = with_cases(unit, (HERE / 'handheld-cases.txt').read_text())
@@ -502,11 +515,17 @@ def fronts(tree, obj, middle=False):
             if not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
                 setup.add(one)
                 todo.append(one)
-    ahead = middle_part((plain | starts_early) - late['timed'] - waiter - critical - {i for i, _ in setup}, matches, soon_listed) if middle else []
+    ahead = middle_part((plain | starts_early) - late['timed'] - waiter - critical - {i for i, _ in setup}, matches, soon_listed) if middle is not None else []
     apart_too = {name: ahead if name == 'timed' else [] for name in late}
-    return {name: ([key[i] for i in sorted((plain - some - set(apart_too[name])) & patched)],
-                   [key[i] for i in sorted(plain - some - set(apart_too[name]) - patched)],
-                   *arrive(some), files, [key[i] for i in apart_too[name]]) for name, some in late.items()}
+
+    def lists(name, some):
+        order, soon_end, driven = arrive(some)
+        first = [key[i] for i in apart_too[name]]
+        if first and middle:
+            first, order = longer(first, order, {key[i]: s['sh_size'] for i, s in enumerate(sections) if i in key}, middle)
+        return ([key[i] for i in sorted((plain - some - set(apart_too[name])) & patched)],
+                [key[i] for i in sorted(plain - some - set(apart_too[name]) - patched)], order, soon_end, driven, files, first)
+    return {name: lists(name, some) for name, some in late.items()}
 
 
 def spread(names, before):
@@ -568,7 +587,8 @@ def apart(path, out, late, soon, before, files, ahead=()):
             part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
             name = f'.bird_late.{part}.{n:06}{tag}'
         elif name in sooner:
-            name = f'.bird_late.m.{sooner[name]:06}'
+            tag = '.ro' if flags & 7 == 2 else '.cold' if COLD.fullmatch(name) else ''
+            name = f'.bird_late.m.{sooner[name]:06}{tag}'
         if i in files:
             origins[name] = files[i]
         texts += name.encode() + b'\0'
@@ -655,8 +675,9 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before, files, ahead)
 
 
 def main():
-    middle = '--middle' in sys.argv
-    tree, out, *wanted = (x for x in sys.argv[1:] if x != '--middle')
+    asked = [x for x in sys.argv[1:] if re.fullmatch(r'--middle(=\d+)?', x)]
+    middle = int(asked[0].partition('=')[2] or 0) << 10 if asked else None
+    tree, out, *wanted = (x for x in sys.argv[1:] if x not in asked)
     tree, out = Path(tree).resolve(), Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
