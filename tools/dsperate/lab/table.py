@@ -59,6 +59,8 @@ def check(path, trained, driver="drawing"):
             or ("-fprofile-use=" in flags) != trained or "-flto" not in flags):
         raise SystemExit(f"{build} needs LTO and DSPERATE_PGO={mode}")
     if trained:
+        if "DSPERATE_PGO_STRICT:BOOL=ON" not in config:
+            raise SystemExit(f"{build} needs strict profile validation")
         log = (path / "use.log").read_text()
         if not log or any(warning in log for warning in
                           ("coverage-mismatch", "control flow of function", "not found in profile data")):
@@ -166,6 +168,15 @@ def pool(args, binary, shape, workers, expected):
     print(f"{shape} mean including submission {mean(totals):,.0f}, submit + busiest worker {mean(tails):,.0f}", flush=True)
 
 
+def check_length(suite, n, output):
+    # The two engines have one line each. The journal emits one
+    # cumulative result per run, and every other driver one per frame.
+    rows = {"layers": 2 * n, "display": 1}.get(suite, n)
+    actual = len(output.splitlines())
+    if actual != rows:
+        raise SystemExit(f"{suite} {n} emitted {actual} rows, expected {rows}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plugin", type=Path, required=True)
@@ -196,8 +207,7 @@ def main():
                 for n in pictures:
                     cmd = ([args.suite] if driver == "drawing" else []) + [str(n), *case.split()]
                     result, output = count.measure(args, binary, cmd)
-                    if driver != "drawing" and len(output.splitlines()) != n:
-                        raise SystemExit(f"{binary} did not render all {n} pictures")
+                    check_length(args.suite, n, output)
                     # Bin order and compiler options must not affect a picture.
                     key = tuple(cmd[:-1] if driver == "workers" else cmd)
                     if expected.setdefault(key, output) != output:
