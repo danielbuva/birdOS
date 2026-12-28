@@ -32,6 +32,16 @@ static void test_play(void)
             slot_undo_load();
         else if (!strcmp(word, "unsave"))
             slot_undo_save();
+        else if (!strcmp(word, "last"))         /* LAST POSITION */
+            left_load();
+        else if (!strcmp(word, "games")) {      /* the in-game saves, newest first, or one of them */
+            struct bird_game_save saves[BIRD_GAME_SAVES];
+            const int n = bird_game_saves(saves);
+            if (a > 0 && a <= n)
+                game_save_load(saves[a - 1].place);
+            else
+                printf("games %d\n", n);
+        }
         else if (!strcmp(word, "reset"))
             restart();
         else if (!strcmp(word, "leave"))

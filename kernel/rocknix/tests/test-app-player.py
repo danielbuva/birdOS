@@ -109,7 +109,8 @@ class Player(unittest.TestCase):
         (cls.tmp / "retroarch").chmod(0o755)
         for name, flags in (("bird-play", []), ("test-play", ["-DPLAY_TEST"])):
             subprocess.run([PLAYER / "build.sh", cls.tmp / name, CC, "-O1", "-g", "-DPLAY_GUEST", f'-DPLAY_ROOT="{cls.root}"',
-                            f'-DPLAY_OTHER="{cls.tmp}/retroarch"', '-DBIRD_SAVE_RUN="run"', *flags], check=True)
+                            f'-DPLAY_OTHER="{cls.tmp}/retroarch"', '-DBIRD_SAVE_RUN="run"',
+                            f'-DBIRD_TITLE_ROMS="{cls.tmp}/card/roms/"', *flags], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -389,6 +390,45 @@ int main(void)
         self.assertEqual(self.play("run 1\nbattery\n").returncode, 0)
         self.assertEqual(self.battery(), 51)
 
+    def test_undo_load_in_a_later_session(self):
+        """The same files as RetroArch's (bird-kept.h), so either program can go back."""
+        saves, states = map(pathlib.Path, self.args[1:])
+        self.assertEqual(self.play("run 50\nsave\nrun 20\n").returncode, 0)
+        self.assertEqual(self.play("load\nrun 5\n").returncode, 0)
+        self.assertEqual(self.battery(), 55)
+        self.assertEqual([f.read_bytes()[8] for f in saves.glob("Game.srm.before-*")], [70])
+        before = (states / "Game.state.unload").read_bytes()
+        self.assertEqual(self.play("run 1\nunload\nrun 2\n").returncode, 0)
+        self.assertEqual(self.battery(), 72)
+        self.assertNotEqual((states / "Game.state.unload").read_bytes(), before)
+        self.assertEqual(self.play("unload\nrun 1\nunload\n").returncode, 0)       # there and back
+        self.assertEqual(self.battery(), 72)
+
+    def test_an_earlier_save_of_the_game(self):
+        self.assertEqual(self.play("run 50\nsave\nrun 20\n").returncode, 0)
+        p = self.play("load\nrun 5\nbattery\ngames\ngames 1\nbattery\n")
+        self.assertEqual((p.returncode, self.battery()), (0, 70), p.stderr)
+        self.assertRegex(p.stdout, r"games [12]\n")
+        self.assertEqual(self.play("unload\nrun 1\n").returncode, 0)
+        self.assertEqual(self.battery(), 56)
+
+    def test_a_start_at_the_title_screen(self):
+        states = pathlib.Path(self.args[2])
+        point, left = states / "Game.state.auto", states / "Game.state.left"
+        (self.config / "system/configs/system.cfg").write_text("system.autohotkeys=1\nglobal.autosave=1\n")
+        self.assertEqual(self.play("run 50\n").returncode, 0)
+        older = point.read_bytes()
+        (self.state / "play-choices").write_text("system:GB\t-\t-\t-\ttitle\n")
+        p = self.play("run 7\n")
+        self.assertEqual((p.returncode, self.battery()), (0, 7), p.stderr)      # this core counts from 0 without a state
+        self.assertEqual(left.read_bytes(), older)
+        self.assertEqual([f.read_bytes()[8] for f in pathlib.Path(self.args[1]).glob("Game.srm.was-*")], [50])
+        self.assertEqual(self.play("run 1\nlast\nrun 3\n").returncode, 0)      # where the last session was
+        self.assertEqual(self.battery(), 10)
+        (self.state / "play-choices").write_text(f"system:GB\t-\t-\t-\ttitle\n{self.args[0]}\t-\t-\t-\tresume\n")
+        self.assertEqual(self.play("run 5\n").returncode, 0)
+        self.assertEqual(self.battery(), 15)
+
     def test_a_card_that_does_not_answer_is_no_first_run(self):
         """A battery file or a state that can't be looked up once was taken for none, and the
         end of the game put an empty one in its place."""
@@ -420,7 +460,7 @@ int main(void)
             "system.autohotkeys=1\nglobal.autosave=0\nglobal.incrementalsavestates=1\nglobal.maxincrementalsaves=3\n")
         states = pathlib.Path(self.args[2])
         def places():
-            return sorted(f.name for f in states.iterdir() if f.suffix != ".png")
+            return sorted(f.name for f in states.iterdir() if f.suffix not in (".png", ".unload"))
         self.assertEqual(self.play("run 1\nsave\nrun 1\nsave\nrun 1\nsave\nrun 1\n").returncode, 0)
         self.assertEqual(places(), ["Game.state", "Game.state1", "Game.state2"])
         older = (states / "Game.state1").read_bytes()

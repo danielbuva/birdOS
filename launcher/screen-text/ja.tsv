@@ -1068,6 +1068,12 @@ THIS SLOT IS EMPTY	このスロットは空です
 NOTHING SAVED HERE	セーブはありません
 UNDO LOAD	ロードを取り消す
 BACK TO WHERE YOU WERE BEFORE LOADING	ロード前に戻る
+LAST POSITION	前回の続き
+WHERE YOU LEFT THIS GAME	前にやめたところ
+WHERE YOU WERE	続きの場所
+BACK TO WHERE YOU WERE	ロード前にもどる
+This in-game save couldn't be loaded.	このゲーム内セーブをロードできませんでした。
+IN-GAME SAVES	ゲーム内セーブ
 UNDO SAVE	セーブを取り消す
 RESTORES THE PREVIOUS SAVE STATE	置き換えた内容を戻す
 KEEP THIS SONG	この曲を残す

@@ -197,9 +197,9 @@ static bool slot_open(bool undo)
    void *data = NULL;
    int64_t size = 0;
    if (undo)
-      return state_load(undo_load.data, undo_load.size, true);
+      return state_load(undo_load.data, undo_load.size, true, true);
    assert(rzipstream_read_file(slot_file, &data, &size));
-   bool ok = state_load(data, size, false);
+   bool ok = state_load(data, size, false, false);
    free(data);
    return ok;
 }
@@ -224,7 +224,7 @@ typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t
 struct ram_type { const char *path; int type; };
 struct retro_system_info { const char *library_name, *library_version; };
 typedef struct {
-   struct { bool save_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
+   struct { bool save_file_compression, savestate_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
    struct { unsigned savestate_max_keep; } uints;
    struct { int state_slot; } ints;
 } settings_t;
@@ -445,6 +445,7 @@ static bool slot_open(bool undo)
    int64_t n = sizeof(*undo_load);
    struct state *candidate = serialize();
    struct bird_record *before = bird_slot_begin();
+   bool back = undo && !bird_slot_was_held(NULL, 0);
    if (!before)
    {
       free(candidate);
@@ -462,6 +463,8 @@ static bool slot_open(bool undo)
       free(undo_load);
    undo_load = candidate;
    bird_slot_end(before, true);
+   if (back)
+      bird_slot_restored();
    writer_anew();
    return true;
 }
@@ -485,6 +488,8 @@ static void play(int in, int out)
 #endif
    for (bool ok = true;;)
    {
+      /* One step after another: `sim` belongs to whoever moves. */
+      bird_unload_wait();
       ack[1] = machine[0];
       ack[2] = ram[0];
       ack[3] = (bird_held_count && bird_held[0].size && !memcmp(bird_held[0].data, ram, RAM_SIZE)) | (ok ? 0 : 2);

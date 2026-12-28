@@ -1068,6 +1068,12 @@ THIS SLOT IS EMPTY	ЭТОТ СЛОТ ПУСТ
 NOTHING SAVED HERE	ЗДЕСЬ ПУСТО
 UNDO LOAD	ОТМЕНИТЬ ЗАГРУЗКУ
 BACK TO WHERE YOU WERE BEFORE LOADING	ВЕРНУТЬСЯ ДО ЗАГРУЗКИ
+LAST POSITION	ПОСЛЕДНЕЕ МЕСТО
+WHERE YOU LEFT THIS GAME	ГДЕ ВЫ ОСТАНОВИЛИСЬ
+WHERE YOU WERE	ГДЕ ВЫ БЫЛИ
+BACK TO WHERE YOU WERE	ВЕРНУТЬСЯ ТУДА, ГДЕ БЫЛИ
+This in-game save couldn't be loaded.	НЕ УДАЛОСЬ ЗАГРУЗИТЬ ЭТО СОХРАНЕНИЕ.
+IN-GAME SAVES	СОХРАНЕНИЯ ИГРЫ
 UNDO SAVE	ОТМЕНИТЬ СОХРАНЕНИЕ
 RESTORES THE PREVIOUS SAVE STATE	ВЕРНЕТ ЗАМЕНЕННОЕ СОСТОЯНИЕ
 KEEP THIS SONG	СОХРАНИТЬ МЕЛОДИЮ

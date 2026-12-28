@@ -228,6 +228,8 @@ static void news(void)
     }
 }
 
+static int menu_save, menu_save_place;     /* which of the in-game saves, the newest first */
+
 static void menu_rows(const struct menu_host *m)
 {
     if (saves_supported()) {
@@ -245,13 +247,33 @@ static void menu_rows(const struct menu_host *m)
             menu_age(note, sizeof(note), "SAVED", st.st_mtime);
             menu_replaces(old, sizeof(old), st.st_mtime);
         }
+        if (left_path(path, sizeof(path))) {
+            char left[64] = "WHERE YOU LEFT THIS GAME";
+            if (!stat(path, &st))
+                menu_age(left, sizeof(left), "WHERE YOU WERE", st.st_mtime);
+            menu_row(m, "left", "LAST POSITION", "", "k", left);
+        }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
                  fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
         menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
-        if (undo_load.data)
-            menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
+        strcpy(note, "BACK TO WHERE YOU WERE BEFORE LOADING");
+        const bool before = !undo_load.data && unload_path(path, sizeof(path)) && !stat(path, &st);
+        if (before)
+            menu_age(note, sizeof(note), "BACK TO WHERE YOU WERE", st.st_mtime);
+        if (undo_load.data || before)
+            menu_row(m, "unload", "UNDO LOAD", "", before ? "k!" : "k", note);
         if (undo_save.fd >= 0)
             menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
+    }
+    struct bird_game_save saves[BIRD_GAME_SAVES];
+    const int count = access(BIRD_KEPT_ROW, F_OK) ? 0 : bird_game_saves(saves);
+    if (count) {
+        char place[32], note[64];
+        menu_save = (menu_save % count + count) % count;
+        menu_save_place = saves[menu_save].place;
+        snprintf(place, sizeof(place), kit_word("%d OF %d"), menu_save + 1, count);
+        menu_age(note, sizeof(note), "SAVED", saves[menu_save].written);
+        menu_row(m, "games", "IN-GAME SAVES", place, count > 1 ? "<!" : "!", note);
     }
     menu_row(m, "fast", "FAST FORWARD", core.fast ? "ON" : "OFF", "k", "GAME SHORTCUT: MENU + R2");
     menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(play.args[4])], "<",
@@ -283,6 +305,8 @@ static void menu_change(const char *id, int by)
         bird_zoom_word(&screen.zoom, by < 0 ? "back" : "next");
     else if (!strcmp(id, "save") || !strcmp(id, "load"))
         menu_turn(by);
+    else if (!strcmp(id, "games"))
+        menu_save -= by;
 }
 
 static void restart(void)
@@ -306,7 +330,12 @@ static void menu_pick(const char *id)
         slot_load();
     else if (!strcmp(id, "unload"))
         slot_undo_load();
-    else if (!strcmp(id, "unsave"))
+    else if (!strcmp(id, "left"))
+        left_load();
+    else if (!strcmp(id, "games")) {
+        game_save_load(menu_save_place);
+        menu_save = 0;
+    } else if (!strcmp(id, "unsave"))
         slot_undo_save();
     else if (!strcmp(id, "fast"))
         fast_forward();
