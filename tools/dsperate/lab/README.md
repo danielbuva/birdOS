@@ -409,7 +409,12 @@ is 1,200 random render pictures and 1,260 reuse pictures per mode.
 The modes cover inline drawing, two ways to draw eight bins inline,
 inline drawing alongside the geometry thread, and pools with one and
 three band workers. The GPU unit test includes direct 2D scanline calls.
-Only the scenes exercise the full raster split. For a native run omit
+Only the scenes exercise the full raster split. For both inline bin
+walks, the comparison enables `DS_DEBUG_R3D_BINS_LOG` on the random
+scenes. It checks all nine ordered cut points, including 0 and 192,
+and requires at least one picture with multiple nonempty bins.
+A binary that ignores the bin setting fails this check even when the
+picture hashes match. For a native run omit
 `--qemu`. Compare builds with the same target and compiler.
 
 Add `--extra` to check the kernel tests, the geometry thread test,

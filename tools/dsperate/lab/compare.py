@@ -6,6 +6,7 @@ import hashlib
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 
 MODES = {
@@ -18,6 +19,25 @@ MODES = {
 }
 
 
+def check_bins(log):
+    """Require evidence that the renderer actually used the requested bin walk."""
+    seen = 0
+    for line in log.splitlines():
+        if not line.startswith(b"[bins]"):
+            continue
+        fields = line.split()
+        if (len(fields) != 12 or fields[1] != b"frame" or
+                not all(v.isdigit() for v in fields[2:])):
+            raise SystemExit(f"Malformed raster bin record {line!r}")
+        cuts = [int(v) for v in fields[3:]]
+        if cuts[0] or cuts[-1] != 192 or cuts != sorted(cuts):
+            raise SystemExit(f"Invalid raster bin cuts {cuts}")
+        seen += len(set(cuts)) > 2
+    if not seen:
+        raise SystemExit("No picture was split into multiple raster bins")
+    return seen
+
+
 def run(args, build, mode, command, lines, redraw=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
     env.update({k: str(v) for k, v in MODES[mode].items()})
@@ -25,8 +45,18 @@ def run(args, build, mode, command, lines, redraw=False):
         env["DS_3D_KEEP"] = "0"
     if command[0] == "texture_cases":
         env["DS_TEXCACHE_VERIFY"] = "1"
+    trace = command[0] == "render3d_scenes" and mode in ("each", "fwd")
+    if trace:
+        env["DS_DEBUG_R3D_BINS_LOG"] = "1"
     process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
-                             env=env, stdout=subprocess.PIPE, check=True)
+                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if trace else None)
+    if trace:
+        for line in process.stderr.splitlines():
+            if not line.startswith(b"[bins]"):
+                print(line.decode(errors="replace"), file=sys.stderr)
+    process.check_returncode()
+    if trace:
+        check_bins(process.stderr)
     pixels = command[-1] == "--pixels"
     rows = process.stdout if pixels else process.stdout.splitlines()
     label = f"{build} {mode} {' '.join(map(str, command))}"
