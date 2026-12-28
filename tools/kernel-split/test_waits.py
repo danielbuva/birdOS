@@ -27,6 +27,10 @@ def look():
     # Core 1: the writer keeps it until 6 ms. Only then the helper runs, and wakes the menu's task at 7.
     cores[1] += [event(1, "s", 0, 0, WRITER, 0), event(6, "s", 0, WRITER, HELPER, 0), event(7, "w", 0, MENU, HELPER, 0),
                  event(7.1, "s", 1, HELPER, WRITER, 0, WAITS)]
+    # The helper and the writer ask for two pieces of the card that lie together, and it gets them as one.
+    card, ahead = 179 << 8, 1 << 19
+    cores[2] += [event(3, "b", 0, HELPER, 0, card, 100, 4096, ahead), event(3.1, "b", 0, WRITER, 0, card, 108, 8192, ahead),
+                 event(3.2, "r", 0, 9, 0, card, 100, 12288, ahead), event(5.2, "d", 0, 9, 0, card, 100, 12288, ahead)]
     names = {FIRST: b"init", MENU: b"menu", HELPER: b"helper", WRITER: b"writer"}
     return struct.pack("<8Q", 0, 0, LOOKS, NAMES, *map(len, cores)) + b"".join(names.get(n, b"").ljust(16, b"\0") for n in range(NAMES)) + \
         b"".join(b"".join(core).ljust(LOOKS * 32, b"\0") for core in cores)
@@ -51,6 +55,11 @@ class Waits(unittest.TestCase):
         lines = self.said("--ready=1").splitlines()
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("helper:6 core 1, woken by menu:5, behind writer:7 4.00", lines[0])
+
+    def test_what_the_card_did(self):
+        lines = [" ".join(x.split()) for x in self.said("--disk").splitlines()]
+        self.assertEqual(lines, ["3.20 2.00 card read ahead 12 KB at 100 helper:6 0.20 before, writer:7 0.10 before"])
+        self.assertEqual(self.said("--disk=4,9"), "")
 
 
 if __name__ == "__main__":

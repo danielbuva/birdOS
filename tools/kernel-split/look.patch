@@ -1,9 +1,99 @@
 Linux 7.0.11 as tools/system/kernel.sh makes it with the split. Trial kernels
 only, never in a build: /proc/bird-look says who ran on which core, who woke
-whom and what each one waited for, from the first switch on. waits.py reads it.
+whom, what each one waited for and what each disk was asked for, from the first
+switch on. waits.py reads it.
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -40,6 +40,7 @@
+  */
+ #define pr_fmt(fmt) "bird-late: " fmt
+ #include <linux/bird-late.h>
++#include <linux/bird-look.h>
+ #include <linux/cacheflush.h>
+ #include <linux/completion.h>
+ #include <linux/delay.h>
+@@ -975,6 +976,7 @@
+ 	record_plant(i);
+ 	publish(start, start + size);
+ 	record_time(&placed[i]);
++	bird_look('p', start, i);
+ 	smp_mb__before_atomic();
+ 	set_bit(i, done);
+ }
+@@ -1174,6 +1176,7 @@
+ 	if (serving[core])
+ 		bird_late_restart("waiting for code needs missing code");
+ 	serving[core] = true;
++	bird_look('m', address, in_middle(address));
+ 	/* Each piece of the middle part is put in place by a miss, so these are told apart. */
+ 	n = in_middle(address) ? ARRAY_SIZE(missed) : raw_atomic_fetch_inc_relaxed(&misses);
+ 	WRITE_ONCE(wanted, address);
+@@ -1188,6 +1191,7 @@
+ 	: "+r" (first), "+r" (second) : "r" (stacks + core * THREAD_ALIGN + THREAD_SIZE)
+ 	: "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
+ 	  "x17", "x18", "x19", "x30", "cc", "memory");
++	bird_look('M', address, 0);
+ 	WRITE_ONCE(serving[core], false);
+ 	return first & 1;
+ }
+@@ -1669,6 +1673,7 @@
+ 			bird_late_restart("it did not arrive in time");
+ 		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
+ 			record_time(&came[i]);
++			bird_look('t', block_start(i), i);
+ 			smp_store_release(&checked_blocks, ++i);
+ 		} else
+ 			usleep_range(100, 200);
+--- a/block/blk-core.c
++++ b/block/blk-core.c
+@@ -17,6 +17,7 @@
+ #include <linux/bio.h>
+ #include <linux/blkdev.h>
+ #include <linux/blk-pm.h>
++#include <linux/bird-look.h>
+ #include <linux/blk-integrity.h>
+ #include <linux/highmem.h>
+ #include <linux/mm.h>
+@@ -728,6 +729,8 @@
+ void submit_bio_noacct_nocheck(struct bio *bio, bool split)
+ {
+ 	blk_cgroup_bio_start(bio);
++	bird_look_disk('b', bio->bi_iter.bi_sector, bio->bi_iter.bi_size, bio->bi_opf, current->pid,
++		       disk_devt(bio->bi_bdev->bd_disk));
+ 
+ 	if (!bio_flagged(bio, BIO_TRACE_COMPLETION)) {
+ 		trace_block_bio_queue(bio);
+--- a/block/blk-mq.c
++++ b/block/blk-mq.c
+@@ -7,6 +7,7 @@
+  */
+ #include <linux/kernel.h>
+ #include <linux/module.h>
++#include <linux/bird-look.h>
+ #include <linux/backing-dev.h>
+ #include <linux/bio.h>
+ #include <linux/blkdev.h>
+@@ -959,6 +960,8 @@
+ 	int total_bytes;
+ 
+ 	trace_block_rq_complete(req, error, nr_bytes);
++	if (req->q->disk)
++		bird_look_disk('d', blk_rq_pos(req), nr_bytes, req->cmd_flags, req->tag, disk_devt(req->q->disk));
+ 
+ 	if (!req->bio)
+ 		return false;
+@@ -1370,6 +1373,8 @@
+ 	struct request_queue *q = rq->q;
+ 
+ 	trace_block_rq_issue(rq);
++	if (q->disk)
++		bird_look_disk('r', blk_rq_pos(rq), blk_rq_bytes(rq), rq->cmd_flags, rq->tag, disk_devt(q->disk));
+ 
+ 	if (test_bit(QUEUE_FLAG_STATS, &q->queue_flags) &&
+ 	    !blk_rq_is_passthrough(rq)) {
 --- /dev/null
 +++ b/include/linux/bird-look.h
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,123 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * birdOS, trial kernels only: who ran on which core from the first switch on, who woke whom and what each one waited for.
@@ -11,6 +101,7 @@ whom and what each one waited for, from the first switch on. waits.py reads it.
 + */
 +#ifndef _LINUX_BIRD_LOOK_H
 +#define _LINUX_BIRD_LOOK_H
++#include <linux/kdev_t.h>
 +#include <linux/sched.h>
 +#include <linux/sched/task_stack.h>
 +#include <linux/preempt.h>
@@ -64,6 +155,27 @@ whom and what each one waited for, from the first switch on. waits.py reads it.
 +	raw_local_irq_restore(flags);
 +}
 +
++/*
++ * The disks: b a read or write is asked for, by the task in one, r the card (or a loop device) begins with one, which may be
++ * several of the former in one, d it is done. more is the disk.
++ */
++static __always_inline void bird_look_disk(char what, u64 sector, unsigned int bytes, unsigned int flags, unsigned int one, dev_t disk)
++{
++	unsigned long irq;
++	struct bird_look *look;
++
++	raw_local_irq_save(irq);
++	look = bird_look_next(what);
++	if (look) {
++		look->one = one;
++		look->more = MAJOR(disk) << 8 | (MINOR(disk) & 255);
++		look->from[0] = sector;
++		look->from[1] = bytes;
++		look->from[2] = flags;
++	}
++	raw_local_irq_restore(irq);
++}
++
 +static __always_inline void bird_look_wake(struct task_struct *task)
 +{
 +	unsigned long flags;
@@ -115,7 +227,7 @@ whom and what each one waited for, from the first switch on. waits.py reads it.
  #include <linux/kernel.h>
  #include <linux/syscalls.h>
  #include <linux/stackprotector.h>
-@@ -1382,7 +1383,9 @@
+@@ -1383,7 +1384,9 @@
  		return -EPERM;
  
  	do_trace_initcall_start(fn);
@@ -125,6 +237,30 @@ whom and what each one waited for, from the first switch on. waits.py reads it.
  	do_trace_initcall_finish(fn, ret);
  
  	msgbuf[0] = 0;
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
+@@ -8,6 +8,7 @@
+  *
+  */
+ #include <linux/irq.h>
++#include <linux/bird-look.h>
+ #include <linux/slab.h>
+ #include <linux/export.h>
+ #include <linux/interrupt.h>
+@@ -716,7 +717,12 @@
+  */
+ int generic_handle_domain_irq(struct irq_domain *domain, irq_hw_number_t hwirq)
+ {
+-	return handle_irq_desc(irq_resolve_mapping(domain, hwirq));
++	int done;
++
++	bird_look('h', 0, hwirq);
++	done = handle_irq_desc(irq_resolve_mapping(domain, hwirq));
++	bird_look('H', 0, hwirq);
++	return done;
+ }
+ EXPORT_SYMBOL_GPL(generic_handle_domain_irq);
+ 
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
 @@ -88,6 +88,7 @@
@@ -219,69 +355,3 @@ whom and what each one waited for, from the first switch on. waits.py reads it.
 +	return proc_create("bird-look", 0400, NULL, &bird_look_ops) ? 0 : -ENOMEM;
 +}
 +device_initcall(bird_look_file);
---- a/kernel/irq/irqdesc.c
-+++ b/kernel/irq/irqdesc.c
-@@ -8,6 +8,7 @@
-  *
-  */
- #include <linux/irq.h>
-+#include <linux/bird-look.h>
- #include <linux/slab.h>
- #include <linux/export.h>
- #include <linux/interrupt.h>
-@@ -716,7 +717,12 @@
-  */
- int generic_handle_domain_irq(struct irq_domain *domain, irq_hw_number_t hwirq)
- {
--	return handle_irq_desc(irq_resolve_mapping(domain, hwirq));
-+	int done;
-+
-+	bird_look('h', 0, hwirq);
-+	done = handle_irq_desc(irq_resolve_mapping(domain, hwirq));
-+	bird_look('H', 0, hwirq);
-+	return done;
- }
- EXPORT_SYMBOL_GPL(generic_handle_domain_irq);
- 
---- a/arch/arm64/mm/bird-late.c
-+++ b/arch/arm64/mm/bird-late.c
-@@ -40,6 +40,7 @@
-  */
- #define pr_fmt(fmt) "bird-late: " fmt
- #include <linux/bird-late.h>
-+#include <linux/bird-look.h>
- #include <linux/cacheflush.h>
- #include <linux/completion.h>
- #include <linux/delay.h>
-@@ -972,6 +973,7 @@
- 	record_plant(i);
- 	publish(start, start + size);
- 	record_time(&placed[i]);
-+	bird_look('p', start, i);
- 	smp_mb__before_atomic();
- 	set_bit(i, done);
- }
-@@ -1171,6 +1173,7 @@
- 	if (serving[core])
- 		bird_late_restart("waiting for code needs missing code");
- 	serving[core] = true;
-+	bird_look('m', address, in_middle(address));
- 	/* Each piece of the middle part is put in place by a miss, so these are told apart. */
- 	n = in_middle(address) ? ARRAY_SIZE(missed) : raw_atomic_fetch_inc_relaxed(&misses);
- 	WRITE_ONCE(wanted, address);
-@@ -1185,6 +1188,7 @@
- 	: "+r" (first), "+r" (second) : "r" (stacks + core * THREAD_ALIGN + THREAD_SIZE)
- 	: "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16",
- 	  "x17", "x18", "x19", "x30", "cc", "memory");
-+	bird_look('M', address, 0);
- 	WRITE_ONCE(serving[core], false);
- 	return first & 1;
- }
-@@ -1653,6 +1657,7 @@
- 			bird_late_restart("it did not arrive in time");
- 		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
- 			record_time(&came[i]);
-+			bird_look('t', block_start(i), i);
- 			smp_store_release(&checked_blocks, ++i);
- 		} else
- 			usleep_range(100, 200);

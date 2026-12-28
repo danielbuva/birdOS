@@ -5,6 +5,7 @@
     waits.py SYMBOLS LOOK [--to=NAME | --to=NAME@MS]   the chain that ends when NAME first runs (the menu), or when it runs at MS
     waits.py SYMBOLS LOOK --ready=MS                   every task that could have run and had to wait for a core for longer than MS
     waits.py SYMBOLS LOOK --task=NAME                  what one task did
+    waits.py SYMBOLS LOOK --disk[=FROM,TO]             each request that a card or a loop device got: when, how long, where, who asked
 
 SYMBOLS is the kernel's vmlinux or System.map. Times are ms from the first event on. In a chain each line is one piece of the start:
 run (that task worked), ready (it could have, but its core was busy, and with whom), and an interrupt that woke it.
@@ -16,6 +17,7 @@ import subprocess
 import sys
 
 MHZ = 24000
+AHEAD = 19                # REQ_RAHEAD, a read that nobody waits for yet (include/linux/blk_types.h)
 NM = __import__('shutil').which('aarch64-birdos-linux-gnu-nm') or 'nm'
 
 
@@ -46,7 +48,7 @@ class Look:
         self.zero = self.events[0][0]
         self.offset = (clock / 1e6 - ((counter & 0xffffffff) - self.zero) / MHZ) if counter else 0
         self.on = {core: [] for core in range(4)}       # (begin, pid, prio)
-        self.runs, self.wakes, self.calls = {}, {}, []
+        self.runs, self.wakes, self.calls, self.disk = {}, {}, [], []
         now = [None] * 4
         for when, core, what, state, one, two, more, from_ in self.events:
             t = (when - self.zero) / MHZ + self.offset
@@ -58,6 +60,8 @@ class Look:
                 self.on[core].append((t, two))
             elif what == 'w':
                 self.wakes.setdefault(one, []).append((t, two, state, core, more))
+            elif what in 'brd':
+                self.disk.append((t, what, more, from_[0], from_[1], from_[2], one))
             elif what in 'ie':
                 self.calls.append((t, what, self.name(from_[0]), core))
         self.end = t
@@ -72,6 +76,21 @@ class Look:
     def where(self, from_):
         skip = 'schedule', 'schedule_timeout', '__wait_for_common', 'wait_for_completion', 'preempt_schedule_irq', '__schedule'
         return '<'.join(n for n in map(self.name, filter(None, from_)) if n not in skip) or '-'
+
+    def requests(self):
+        """(begin, end, disk, sector, bytes, flags, [(asked, who, sector, bytes)]) in the order of their begin"""
+        asked, open_, found = [], {}, []
+        for t, what, disk, sector, size, flags, one in self.disk:
+            if what == 'b':
+                asked.append((t, self.who(one), disk, sector, size))
+            elif what == 'r':
+                inside = [a for a in asked if a[2] == disk and sector <= a[3] < sector + max(size // 512, 1)]
+                asked = [a for a in asked if a not in inside]
+                open_[disk, one] = [t, None, disk, sector, size, flags, [(a[0], a[1], a[3], a[4]) for a in inside]]
+                found.append(open_[disk, one])
+            elif (disk, one) in open_:      # the last piece counts
+                open_[disk, one][1] = t
+        return found
 
     def busy(self, core, a, b):
         """who had that core between a and b"""
@@ -139,7 +158,7 @@ def chain(look, pid, t):
 def main():
     path, data, *words = sys.argv[1:]
     look = Look(symbols(path), open(data, 'rb').read())
-    word = dict(w[2:].split('=', 1) for w in words)
+    word = dict((w[2:] + '=').split('=')[:2] for w in words)
     if 'ready' in word:
         rows = []
         for pid, wakes in look.wakes.items():
@@ -151,6 +170,15 @@ def main():
                     rows.append((at, begins[i] - at, look.who(pid), core, look.who(by), look.busy(core, at, begins[i])))
         for at, ms, who, core, by, busy in sorted(rows):
             print(f'{at:8.2f} {ms:6.2f} {who} core {core}, woken by {by}, behind {busy}')
+        return
+    if 'disk' in word:
+        first, last = map(float, (word['disk'] or f'0,{look.end}').split(','))
+        for a, b, disk, sector, size, flags, asked in look.requests():
+            if first <= a <= last:
+                name = f'loop{disk & 255}' if disk >> 8 == 7 else f'card{disk & 255 or ""}'
+                by = ', '.join(f'{who} {(a - t):.2f} before' for t, who, *_ in asked[:3]) + (f' and {len(asked) - 3} more' if len(asked) > 3 else '')
+                kind = 'read' if not flags & 255 else 'write' if flags & 255 == 1 else f'op {flags & 255}'
+                print(f'{a:8.2f} {b - a if b else float("nan"):6.2f} {name} {kind}{" ahead" if flags & 1 << AHEAD else ""} {size // 1024:5} KB at {sector}  {by}')
         return
     if 'task' in word:
         for pid in look.runs:
