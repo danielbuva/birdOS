@@ -10,7 +10,7 @@ mkdir -p "$out/build"
 echo bird.unfinished=1 >"$out/no-uboot"
 # This build's own kernel is two halves for two cores (held_core=1 in kernel.sh), and START reads no other.
 halves=1
-zstd_halves=0        # as in kernel.sh. Its Linux has the decoder
+zstd_halves=1        # as in kernel.sh. Its Linux has the decoder
 if [ "$halves$zstd_halves" = 11 ]; then export HALVES_ONLY=1 ZSTD_HALVES=/work/boot/kernel
 elif [ "$halves" = 1 ]; then export HALVES_ONLY=1 BROTLI_TGZ=/inputs/boot/brotli.tgz; fi
 # The card at 1.8 V has one switch, in kernel.sh. A START that makes the switch needs a Linux that goes on with such a card.

@@ -297,7 +297,7 @@ Off (`FOUR_CORES=1`, with `ZSTD_HALVES` and `MIDDLE`), emulator only. With the c
 
 ### Both kernels in one build
 
-Off, emulator only. `both_kernels` in [kernel.sh](../../tools/system/kernel.sh) makes them, and start.sh and card.py go by it (`BESIDE=1` for `START`). An update can't carry such a build yet: offline.py doesn't know `FAST`. A `KERNEL` with zstd halves or in two parts is one that only `START` can start, so a card with nothing else on it has no other way after a failed start.
+On for build 38. `both_kernels` in [kernel.sh](../../tools/system/kernel.sh) makes them, and start.sh and card.py go by it (`BESIDE=1` for `START`). A handheld takes such an update from build 37 on: the updaters before it don't know `FAST` (offline.py). A `KERNEL` with zstd halves or in two parts is one that only `START` can start, so a card with nothing else on it has no other way after a failed start.
 With `BESIDE=1` a build has two kernels of the same source, and one start archive for both:
 
 | File | What it is | Who starts it |
