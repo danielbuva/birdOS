@@ -8,6 +8,30 @@ submodules. See the [A53 review](../../docs/PPSSPP_2_0_2_A53_REVIEW.md).
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
+## Current results
+
+All 22 performance patches are **off**. No provider, pacing, mixer,
+input or save code needs changing to run the computer tests.
+The [combined check](#all-22-together) covers 320 pictures and
+22,320,522,752 bytes across two renderers. These are test results
+under QEMU. There is no measured Cortex-A53 speedup.
+
+* On the [large skinned strips](STREAMS.md#both-switches-together),
+  `--decode` removed 396 large emulation-thread copies totaling
+  25,520,508 bytes. With `--mapped` as well, GL accepted 23,543,676
+  vertex bytes through mappings. These are two stages of the same
+  stream. Index uploads stayed local.
+* [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
+  every byte. Their inclusive emulation-thread count on pictures
+  2–16 went from 1,254,029 to 986,429 instructions. Check the
+  first-picture regression on the software renderer separately.
+* [Generated ARM64 code](BLOCKS.md) covers linked entries, indirect
+  exits, syscall register transfers and the cost of recompilation.
+  On 1,024 call targets `--entry` alone reduced taken downcount
+  branches from 136,105 to 62,053 on pictures 2–16.
+
+## How the work was chosen
+
 The [handheld profile](PROFILE.md) guides the choice of experiments.
 In scene 2 with all pictures drawn, software transform, bounding boxes
 and the command loop accounted for 13.0%, 7.2% and 7.0% of the emulation
@@ -130,12 +154,53 @@ mix up to that point. Playback, resampling and deadlines still require
 the device.
 
 The uninstrumented build with the [first twelve changes](RESULTS.md)
-matched both `--pcm` control digests. This was 160 pictures per renderer, with all 3,200
+matched both `--pcm` control digests. This was 160 pictures per
+renderer, with all 3,200
 buffer lengths and hashes equal. The external reader detected 100
 one-bit changes per renderer, one per buffer in every load. On the
 integer load, even the changed hashes matched those from the original
 source injections. The same executable also matched all 13 reference
 GLES screenshots, including alpha.
+
+### All 22 together
+
+The interaction test uses the **default mixed SAS** inputs. Compare
+each candidate with its own renderer's control. Keep the switches
+separate for performance decisions.
+
+| Area | Switches used together |
+|---|---|
+| [Transform, bounds and command processing](EXPERIMENTS.md) | `--normals --positions --colors --bounds --flush` |
+| [Texture ranges](RANGES.md) and [state hashing](REPEATED.md) | `--batch --extent --clut --neonhash --shaderkeys` |
+| [Translated code](BLOCKS.md) | `--link --indirect --context --sysregs --entry --miss` |
+| [Vector and vertex code](EXPERIMENTS.md#vector-dot-product) and [depth work](DEPTH.md) | `--dot --bones --depth` |
+| [Vertex writes](STREAMS.md) and [block transfers](COPIES.md) | `--mapped --decode --transfer` |
+
+For the full byte check, use `--egl --layout --vertices --probe
+--work --bytes` on both builds. Enable the 22 options only on the
+second one. Run the two `compare.py` commands above. Across 160
+pictures per renderer the following bytes matched. They include the
+entire captured stereo mix, even where the submitted and mixed
+sample counts differ.
+
+| Compared field | Bytes across both renderers |
+|---|---:|
+| RGBA including alpha | 167,116,800 |
+| Stereo mix | 1,964,032 |
+| Main RAM | 21,474,836,480 |
+| VRAM | 671,088,640 |
+| Scratchpad | 5,242,880 |
+| GPR, FPR, VFPU, prefixes and control | 273,920 |
+| Total | **22,320,522,752** |
+
+The twenty independent bit injections on `integer` each failed on
+exactly the expected byte on picture 3. In a second pair of builds
+with only `--egl --layout --vertices` as test options, the external
+reader reproduced both default digests. It caught all 100 injected
+faults per renderer per build. The faulty hashes for `integer` also
+matched those from the internal test. The [extra copy loads](STREAMS.md)
+and [GE input](COPIES.md#a-separate-block-transfer-input) passed the
+full byte comparison and external checks on both renderers too.
 
 ## Reference results
 
@@ -200,6 +265,11 @@ another and makes no claim that the control agrees with a PSP.
 
 ## What did not help
 
+* Changing the destination only at the final GLES flush removed
+  **zero** large copies. The decoder had already written scratch.
+  Deferring work across a bone change would skin earlier vertices
+  with the wrong matrix. [The queued test](STREAMS.md#test-a-bone-change-within-a-batch)
+  exercises this boundary.
 * The first normal shortcut helped the unlit geometry load but cost
   1,026,048 extra instructions with lighting on in the [direct
   test](EXPERIMENTS.md#interaction-between-transform-changes).
@@ -307,10 +377,10 @@ Build with [PSPDEV for Debian](https://github.com/pspdev/pspdev/releases/tag/v20
 `63ace3d6269e5ab213dcb787237f4904ffc01a91c5dbedbc83cf616cf4ec892b`).
 Export `PSPDEV` pointing to its extracted directory and put `$PSPDEV/bin`
 on PATH. Run `"$lab/loads/build.sh" loads`. By default the runner uses
-the ten resulting ELF files. Two optional inputs have their own
-directories and controls. [Large block transfers](COPIES.md#a-separate-block-transfer-input)
-use `--only transfer`. [Large skinned buffers](STREAMS.md) use
-`--only upload`. No downloaded art, music, user input or card data
+the ten resulting ELF files. Give each optional input its own
+directory and control. [Large block transfers](COPIES.md#a-separate-block-transfer-input)
+use `--only transfer`. The [direct and queued strips](STREAMS.md)
+use `--only upload` with different ELFs. No downloaded art, music, user input or card data
 is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
