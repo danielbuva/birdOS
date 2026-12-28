@@ -94,12 +94,37 @@ def code(files):
     return "\n".join(sources)
 
 
+def capacities(trial, measured):
+    """GLPushBuffer::TryAddBuffer uses the producer's capacity for glBufferData."""
+    packets = trial["vertex"]
+    if measured != ("access" in trial):
+        raise ValueError("inconsistent allocation measurements")
+    if not measured:
+        # Older stream traces have no allocation measurements.
+        sizes = [2 << 20] * len(packets)
+    else:
+        events = trial["access"]
+        if len(events) != len(packets):
+            raise ValueError("missing allocation measurements")
+        sizes = []
+        for i, (v, e) in enumerate(zip(packets, events), 1):
+            if (e["chunk"], e["mapped"], e["used"]) != (i, v["mapped"], v["bytes"]):
+                raise ValueError("allocation does not match upload")
+            sizes.append(e["capacity"])
+    for v, size in zip(packets, sizes):
+        if v["mapped"] not in (0, 1) or not 0 < v["bytes"] < size <= (512 << 20) or size % 64:
+            raise ValueError("invalid packet or allocation")
+    return sizes
+
+
 def replay(exe, path):
-    loads = json.loads(path.read_text())["loads"]
+    record = json.loads(path.read_text())
+    loads = record["loads"]
     if not loads:
         raise ValueError("empty stream trace")
     for name, trials in loads.items():
         control = trials["off"]["vertex"]
+        sizes = capacities(trials["off"], "access" in record)
         normal = sum(v["mapped"] for v in trials["on"]["vertex"])
         for label in ("off", "on", "failed", "alternate"):
             packets = trials[label]["vertex"]
@@ -107,21 +132,21 @@ def replay(exe, path):
             if len(packets) != len(control) or any(
                     a[k] != b[k] for a, b in zip(packets, control) for k in keys):
                 raise ValueError("mismatched vertex streams")
-            if any(v["mapped"] not in (0, 1) or not 0 < v["bytes"] < 2**21 for v in packets):
-                raise ValueError("invalid packet")
+            if capacities(trials[label], "access" in record) != sizes:
+                raise ValueError("inconsistent allocation sizes")
             mapped = sum(v["mapped"] for v in packets)
             if (label in ("off", "failed") and mapped) or (label == "alternate" and not 0 < mapped < normal):
                 raise ValueError("unexpected mapping coverage")
-            lines = "".join(f'{v["mapped"]} {v["bytes"]}\n' for v in packets)
+            lines = "".join(f'{v["mapped"]} {v["bytes"]} {size}\n' for v, size in zip(packets, sizes))
             print(path.parent.name, name, label, flush=True)
             subprocess.run([exe], text=True, input=lines, check=True)
         # Corrupt the last used byte of a copy and a mapping separately.
         for flag in ("0", "1"):
-            result = subprocess.run([exe, "fault"], text=True, input=f"{flag} 1537380\n",
+            result = subprocess.run([exe, "fault"], text=True, input=f"{flag} 1537380 2097152\n",
                                     capture_output=True)
             if result.returncode != 1 or result.stderr != "wrong vertex byte\n":
                 raise ValueError("missed vertex fault")
-        result = subprocess.run([exe, "shadow"], text=True, input="0 1537380\n", capture_output=True)
+        result = subprocess.run([exe, "shadow"], text=True, input="0 1537380 2097152\n", capture_output=True)
         if result.returncode != 1 or result.stderr != "changed trailing byte\n":
             raise ValueError("missed shadow fault")
         print("caught copied, mapped and shadow one-bit changes", flush=True)

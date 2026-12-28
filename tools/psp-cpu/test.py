@@ -5,6 +5,7 @@ import configparser
 from contextlib import redirect_stdout
 from io import StringIO
 import json
+import runpy
 import struct
 import subprocess
 import sys
@@ -78,6 +79,25 @@ class Readers(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(required, result.stderr)
             self.assertEqual({f.name for f in tree.iterdir()}, {"bird-cheevos.h", "bird-psp.h"})
+
+    def test_driver_sizes(self):
+        script = Path(__file__).parent / "profile" / "check-pan.py"
+        sizes = runpy.run_path(str(script))["capacities"]
+        trial = dict(vertex=[dict(mapped=1, bytes=1120), dict(mapped=0, bytes=2621760)],
+                     access=[dict(chunk=1, mapped=1, used=1120, capacity=2 << 20),
+                             dict(chunk=2, mapped=0, used=2621760, capacity=4 << 20)])
+        self.assertEqual(sizes(trial, True), [2 << 20, 4 << 20])
+        old = dict(vertex=trial["vertex"][:1])
+        self.assertEqual(sizes(old, False), [2 << 20])
+        for data, measured in ((old, True), (trial, False), (dict(vertex=trial["vertex"]), False)):
+            with self.assertRaises(ValueError):
+                sizes(data, measured)
+        for key, n in (("chunk", 1), ("mapped", 1), ("used", 2621761), ("capacity", 2 << 20),
+                       ("capacity", (4 << 20) - 1), ("capacity", 1 << 30)):
+            changed = copy.deepcopy(trial)
+            changed["access"][1][key] = n
+            with self.assertRaises(ValueError):
+                sizes(changed, True)
 
     def test_vertex_access(self):
         vertices = [dict(bytes=32, mapped=0, sync=0), dict(bytes=24, mapped=1, sync=0)]

@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CAPACITY = 2 << 20, PIPE_BUFFER = 0, PIPE_RESOURCE_FLAG_MAP_PERSISTENT = 1,
+enum { PIPE_BUFFER = 0, PIPE_RESOURCE_FLAG_MAP_PERSISTENT = 1,
        PAN_BO_SHARED = 1, PAN_BO_DELAY_MMAP = 2, PAN_DBG_TRACE = 1, PAN_DBG_SYNC = 2,
        PAN_DIRTY_STAGE_CONST = 1, PIPE_SHADER_VERTEX = 0, PIPE_SHADER_FRAGMENT = 1,
        DRM_FORMAT_MOD_LINEAR = 0, DRM_FORMAT_MOD_ARM_16X16_BLOCK_U_INTERLEAVED = 1 };
@@ -66,8 +66,9 @@ struct panfrost_device { unsigned debug; };
 
 static struct panfrost_device dev_mock;
 static struct panfrost_context ctx_mock;
-static _Alignas(64) uint8_t old[CAPACITY], fresh[CAPACITY], input[CAPACITY];
-static struct panfrost_bo original = {{old}, 0}, replacement = {{fresh}, 0};
+static unsigned capacity;
+static uint8_t *old, *fresh, *input;
+static struct panfrost_bo original, replacement;
 // Reads are pending in the current batch, or outstanding on a submitted
 // batch with/without replacement storage. A new range has no previous use.
 static enum { NEW, IDLE, READING, BUSY, NO_SPARE } state;
@@ -94,9 +95,9 @@ static void util_range_add(struct pipe_resource *res, unsigned *range, int start
     if (end > *range)
         *range = end;
 }
-#define panfrost_get_layer_stride(layout, level) CAPACITY
+#define panfrost_get_layer_stride(layout, level) capacity
 #define panfrost_minmax_cache_invalidate(cache, tr) assert(!(cache))
-#define panfrost_bo_size(b) CAPACITY
+#define panfrost_bo_size(b) capacity
 #define panfrost_bo_mmap(b) assert((b)->ptr.cpu)
 #define panfrost_any_batch_reads_rsrc(ctx, r) (state == READING)
 #define panfrost_dirty_state_all(ctx) ((void)(ctx))
@@ -125,16 +126,16 @@ static bool panfrost_bo_wait(struct panfrost_bo *bo, int64_t timeout, bool write
 }
 
 static void u_box_1d(unsigned x, unsigned n, struct pipe_box *box) {
-    assert(x == 0 && n && n <= CAPACITY);
+    assert(x == 0 && n && n <= capacity);
     *box = (struct pipe_box){0, 0, 0, n, 1, 1};
 }
 
 static void *counted(void *dst, const void *src, size_t n) {
     if (src == input) {
-        assert(n < CAPACITY && (dst == old || dst == fresh));
+        assert(n < capacity && (dst == old || dst == fresh));
         uploads += n;
     } else {
-        assert(n == CAPACITY && src == old && dst == fresh);
+        assert(n == capacity && src == old && dst == fresh);
         shadows += n;
     }
     return memcpy(dst, src, n);
@@ -149,17 +150,17 @@ static void run(unsigned mapped, unsigned n, const char *fault) {
                                 u_default_buffer_subdata};
     struct options opts = {0};
     struct gl_context gl = {.pipe = &pipe, .st_opts = &opts};
-    struct panfrost_resource r = {.base = {.target = PIPE_BUFFER, .width0 = CAPACITY},
-                                  .valid_buffer_range = state == NEW ? 0 : CAPACITY};
+    struct panfrost_resource r = {.base = {.target = PIPE_BUFFER, .width0 = capacity},
+                                  .valid_buffer_range = state == NEW ? 0 : capacity};
     r.image.data.bo = &original;
-    struct gl_buffer_object obj = {.Size = CAPACITY, .buffer = &r.base};
+    struct gl_buffer_object obj = {.Size = capacity, .buffer = &r.base};
     unsigned access = GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_FLUSH_EXPLICIT_BIT;
-    memset(old, 0x5a, CAPACITY);
-    memset(fresh, 0xbc, CAPACITY);
+    memset(old, 0x5a, capacity);
+    memset(fresh, 0xbc, capacity);
     uploads = shadows = waits = writer_waits = flushed = last_range = 0;
-    assert(n && n < CAPACITY && mapped <= 1);
+    assert(n && n < capacity && mapped <= 1);
     if (mapped) {
-        uint8_t *p = _mesa_bufferobj_map_range(&gl, 0, CAPACITY, access, &obj, MAP_USER);
+        uint8_t *p = _mesa_bufferobj_map_range(&gl, 0, capacity, access, &obj, MAP_USER);
         assert(p && p == r.image.data.bo->ptr.cpu);
         assert(obj.transfer[0]->usage == (PIPE_MAP_WRITE | PIPE_MAP_DISCARD_WHOLE_RESOURCE |
                                          PIPE_MAP_FLUSH_EXPLICIT));
@@ -182,23 +183,34 @@ static void run(unsigned mapped, unsigned n, const char *fault) {
         exit(1);
     }
     assert(uploads == (mapped ? 0 : n));
-    assert(shadows == (!mapped && state == READING ? CAPACITY : 0));
+    assert(shadows == (!mapped && state == READING ? capacity : 0));
     assert(writer_waits == (state == READING));
     assert(waits == (state == NO_SPARE || (!mapped && (state == IDLE || state == BUSY))));
     assert((bytes == fresh) == (state == READING || (mapped && state == BUSY)));
     // A range update must preserve the rest. Invalidated storage is unspecified.
-    if (!mapped && (bytes[n] != 0x5a || bytes[CAPACITY - 1] != 0x5a)) {
+    if (!mapped && (bytes[n] != 0x5a || bytes[capacity - 1] != 0x5a)) {
         fputs("changed trailing byte\n", stderr);
         exit(1);
     }
 }
 
 int main(int argc, char **argv) {
-    unsigned mapped, n, calls = 0;
+    unsigned mapped, n, size, calls = 0;
     unsigned long long total = 0, copied = 0, direct = 0, pending = 0;
-    for (unsigned i = 0; i < CAPACITY; ++i)
-        input[i] = (uint8_t)(i * 37 + (i >> 8));
-    while (scanf("%u %u", &mapped, &n) == 2) {
+    while (scanf("%u %u %u", &mapped, &n, &size) == 3) {
+        assert(size && size <= (512u << 20) && !(size & 63));
+        if (size != capacity) {
+            free(input);
+            free(fresh);
+            free(old);
+            capacity = size;
+            input = aligned_alloc(64, capacity);
+            replacement.ptr.cpu = fresh = aligned_alloc(64, capacity);
+            original.ptr.cpu = old = aligned_alloc(64, capacity);
+            assert(input && fresh && old);
+            for (unsigned i = 0; i < capacity; ++i)
+                input[i] = (uint8_t)(i * 37 + (i >> 8));
+        }
         for (state = NEW; state <= NO_SPARE; ++state) {
             run(mapped, n, argc > 1 ? argv[1] : NULL);
             if (state == READING)
@@ -209,6 +221,9 @@ int main(int argc, char **argv) {
         copied += uploads;
         direct += flushed;
     }
+    free(input);
+    free(fresh);
+    free(old);
     assert(calls && feof(stdin) && copied + direct == total);
     printf("%u ranges, %llu subdata bytes, %llu direct bytes, %llu shadow bytes with pending reads\n",
            calls, copied, direct, pending);

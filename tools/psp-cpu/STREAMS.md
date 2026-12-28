@@ -453,7 +453,7 @@ python3 -B "$lab/profile/check-pan.py" mesa-24.0.9.tar.xz routed/streams.json
 
 For each GL run above with `--mapped`, replay the vertex lengths and
 map decisions from `streams.json`. The [host harness](profile/pan.c)
-uses synthetic bytes in separate 2 MiB stores for each range. It
+uses synthetic bytes in separate stores for each range. It
 compiles the actual GL buffer operations, Gallium copy helper,
 Panfrost map, flush and linear unmap path. It verifies the dispatch
 and calls the transfer callbacks directly. Texture staging is excluded
@@ -461,6 +461,7 @@ and asserted absent. Storage, kernel waits and GPU activity are
 simulated. The test covers unused and idle ranges, a pending reader,
 and a submitted busy buffer with and without a replacement.
 
+This first replay used a fixed 2 MiB allocation for each range.
 The table counts the explicit upload copy. Each strip row applies
 independently to the direct and queued inputs. The last column is
 the extra copy **only in the artificial case where every range has
@@ -482,8 +483,43 @@ from 2,459,808 bytes on #12 to 1,537,380 on #14. In 12 trials, all
 1,000 range and state combinations matched. Corrupting one bit in
 a copied byte, a mapped byte or the preserved tail failed all three
 checks for each input. ASan, UBSan and LeakSanitizer passed. The
-sampled API, actual buffer sizes, GPU dependencies, frequency of
+sampled API, device buffer sizes, GPU dependencies, frequency of
 replacement and costs on the board remain open.
+
+### Replay growth of the vertex buffer
+
+Run the same command with [producer access traces](#count-producer-reads-and-writes).
+`GLPushBuffer::TryAddBuffer` uses the same capacity for the local
+allocation and `CreateBuffer`. The checker uses that capacity for
+both stores and verifies that packet order, used length and map
+decision agree with the upload trace. It requires the same sequence
+of capacities across all four trials. Older traces without `--access`
+still use the fixed 2 MiB model above.
+
+Growth leaves the explicit copy and mapped bytes unchanged. It
+matters when the driver has to preserve contents outside an update.
+The last two columns assume a pending reader and available spare
+storage on **every** range, as above. These are simulated bytes,
+not an estimate of the number of copies on the handheld.
+
+| Input | Ranges at 2 / 4 / 6 MiB | Subdata off → mapped | Extra off or failed → mapped | Extra alternating |
+|---|---:|---:|---:|---:|
+| Direct or queued strips | 15 / 2 / 0 | 25,520,508 → 1,976,832 | 39,845,888 → 6,291,456 | 20,971,520 |
+| Packed strips | 15 / 2 / 0 | 24,323,904 → 1,647,576 | 39,845,888 → 6,291,456 | 20,971,520 |
+| SDK skin | 16 / 0 / 0 | 5,308,416 → 0 | 33,554,432 → 0 | 16,777,216 |
+| Small draws | 16 / 0 / 0 | 1,392,640 → 0 | 33,554,432 → 0 | 16,777,216 |
+| Textures | 16 / 0 / 0 | 655,360 → 0 | 33,554,432 → 0 | 16,777,216 |
+| `--sprites` | 15 / 2 / 0 | 22,282,240 → 1,966,080 | 39,845,888 → 6,291,456 | 20,971,520 |
+| `--limits` | 8 / 2 / 8 | 10,521,920 → 5,248,480 | 75,497,472 → 20,971,520 | 44,040,192 |
+
+The four weighted inputs each had four traces (mapping alone,
+with direct decode, and with the first 24 or 25 switches). Four
+[rectangle inputs](RECTANGLES.md) added one trace each. The 20
+traces gave 1,340 upload ranges across 80 trials. All 6,700
+combinations with buffer states passed and all 60 one-bit faults
+were detected. ASan, UBSan and LeakSanitizer produced the same
+results. The driver model cannot determine whether the sampled
+driver instruction actually ran during a vertex upload.
 
 ## Emulation work for each vertex switch
 
@@ -837,6 +873,7 @@ The reader detected 112 payload faults, 56 wrong decoder lengths,
 56 holes and 28 reads from write-only mappings. Moving a byte
 across a picture boundary with the totals unchanged also failed
 the [reader test](test.py). Replaying the 268 weighted ranges
+with the original fixed 2 MiB stores
 through the [driver check](#reproduce-the-driver-check) agreed with
 the runs using only `--mapped --decode`. This exercises the source
 with simulated busy buffers. Actual driver calls, memory type and
