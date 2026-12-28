@@ -34,12 +34,13 @@ def rot(axis, turns):
 
 
 class Part:
-    def __init__(self, name, faces, at=(0, 0, 0), turn=(), screen=False):
+    def __init__(self, name, faces, at=(0, 0, 0), turn=(), screen=False, smooth=False):
         self.name, self.at, self.screen = name, np.array(at, float), screen
+        self.smooth = smooth                   # rounded: its faces share their normals
         m = np.eye(3)
         for axis, turns in turn:
             m = rot(axis, turns) @ m
-        self.faces = [(np.array(p, float) @ m.T + self.at, chart) for p, chart in faces]
+        self.faces = [(np.array(f[0], float) @ m.T + self.at, *f[1:]) for f in faces]
 
 
 def box(w, h, d, chamfer, charts):
@@ -120,6 +121,100 @@ def prism(outline, half, side, cap, chamfer=1.5):
                        [half - chamfer, b[1], b[0]], [-half + chamfer, b[1], b[0]]], side))
         for x, xi in ((-half + chamfer, -half), (half - chamfer, half)):
             faces.append(([[x, a[1], a[0]], [x, b[1], b[0]], [xi, ib[1], ib[0]], [xi, ia[1], ia[0]]], side))
+    return outward(faces)
+
+
+def loft(path, broad, deep, chart, sides=10, cap=None):
+    """A rounded limb: oval rings along a path in the x-y plane."""
+    p = [np.array(q, float) for q in path]
+    rings = []
+    for k, q in enumerate(p):
+        along = p[min(k + 1, len(p) - 1)] - p[max(k - 1, 0)]
+        along /= np.linalg.norm(along)
+        side = np.cross(along, (0, 0, 1.0))
+        side /= np.linalg.norm(side)
+        rings.append([q + side * broad[k] * math.cos(2 * math.pi * i / sides)
+                      + np.array((0, 0, deep[k] * math.sin(2 * math.pi * i / sides))) for i in range(sides)])
+    faces = []
+    for a, b in zip(rings, rings[1:]):
+        for i in range(sides):
+            faces.append(([a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]], chart))
+    faces += [(rings[0][::-1], cap or chart), (rings[-1], cap or chart)]
+    mid = np.mean(path, axis=0)
+    out = []
+    for ring, c in faces:   # outward from the nearest point of the path
+        q = np.array(ring)
+        m = q.mean(axis=0)
+        near = min(p, key=lambda o: np.linalg.norm(o - m))
+        n = sum(np.cross(q[k], q[(k + 1) % len(q)]) for k in range(len(q)))
+        ref = m - near if np.linalg.norm(m - near) > 1e-3 else m - mid
+        out.append((ring if np.dot(n, ref) > 0 else ring[::-1], c))
+    return out
+
+
+def dome(r, profile, side, face, sides=16):
+    """A round end of a controller, turned about z: (z, share of r) from back to front."""
+    rings = [[(r * k * math.cos(2 * math.pi * i / sides), r * k * math.sin(2 * math.pi * i / sides), z)
+              for i in range(sides)] for z, k in profile]
+    faces = [(rings[0], side), (rings[-1], face)]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(sides):
+            faces.append(([a[i], a[(i + 1) % sides], b[(i + 1) % sides], b[i]], side))
+    return outward(faces)
+
+
+def frustum(top, bottom, half, charts, edge):
+    """A box whose underside is smaller: top and bottom are (half width, back z, front z)."""
+    (wt, bt, ft), (wb, bb, fb) = top, bottom
+    t = [(-wt, -half, bt), (wt, -half, bt), (wt, -half, ft), (-wt, -half, ft)]
+    b = [(-wb, half, bb), (wb, half, bb), (wb, half, fb), (-wb, half, fb)]
+    return outward([(t, charts["top"]), (b, charts["bottom"]),
+                    ([t[3], t[2], b[2], b[3]], charts["front"]), ([t[1], t[0], b[0], b[1]], charts["back"]),
+                    ([t[0], t[3], b[3], b[0]], charts["left"]), ([t[2], t[1], b[1], b[2]], charts["right"])])
+
+
+def extrude(outline, back, front, face, side):
+    """A flat thing with any outline: one picture across its whole front."""
+    o = np.array(outline, float)
+    if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(o, np.roll(o, -1, axis=0))) < 0:
+        o = o[::-1]
+    lo, size = o.min(axis=0), np.ptp(o, axis=0)
+
+    def turns(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    left, ears = list(range(len(o))), []
+    while len(left) > 2:        # cut one ear after another
+        for k in range(len(left)):
+            i, j, l = left[k - 1], left[k], left[(k + 1) % len(left)]
+            a, b, c = o[i], o[j], o[l]
+            if turns(a, b, c) <= 1e-9 or any(turns(a, b, o[q]) >= -1e-9 and turns(b, c, o[q]) >= -1e-9
+                                             and turns(c, a, o[q]) >= -1e-9 for q in left if q not in (i, j, l)):
+                continue
+            ears.append((i, j, l))
+            del left[k]
+            break
+        else:
+            break
+    faces = []
+    for t in ears:
+        faces.append(([[o[i][0], o[i][1], front] for i in t], face, (o[list(t)] - lo) / size))
+        faces.append(([[o[i][0], o[i][1], back] for i in t[::-1]], side))
+    for a, b in zip(o, np.roll(o, -1, axis=0)):
+        faces.append(([[a[0], a[1], front], [a[0], a[1], back], [b[0], b[1], back], [b[0], b[1], front]], side))
+    return faces
+
+
+def hinged_lid():
+    """A round lid, straight where it is hinged at the back (x, z)."""
+    ring = [(28 * math.cos(math.radians(a)), 28 * math.sin(math.radians(a))) for a in range(-45, 226, 27)]
+    ring += [(-20, -30), (20, -30)]
+    top = [[x, -.3, z] for x, z in ring]
+    under = [[x, .3, z] for x, z in ring]
+    faces = [(top, "lid"), (under, "inner")]
+    for k in range(len(ring)):
+        a, b = k, (k + 1) % len(ring)
+        faces.append(([top[a], top[b], under[b], under[a]], "edge"))
     return outward(faces)
 
 
@@ -240,9 +335,19 @@ def tube(points, half, chart):
     return faces
 
 
+def lively(t, foot):
+    """The whole object, over its loop: always about the upright."""
+    crouch = pulse(t, .48, .10) + pulse(t, .72, .10)
+    air = pulse(t, .57, .17)
+    squash = 1 - .08 * crouch + .07 * air
+    m = rot("y", .055 * wave(t, 1) + .03 * wave(t, 2) * air) @ np.diag([1 / math.sqrt(squash), squash, 1 / math.sqrt(squash)])
+    return about((0, foot, 0), m, (0, -10 * air, 0))
+
+
 class Model:
-    def __init__(self, name, loop_ms, charts, parts, pose, screen_frames=None):
+    def __init__(self, name, loop_ms, charts, parts, pose, screen_frames=None, foot=None):
         self.name, self.loop, self.charts, self.parts = name, loop_ms, charts, parts
+        self.foot = foot                       # where it stands, if it hops
         self.pose = pose                       # (part name, 0..1) -> (3x3, shift)
         self.frames = screen_frames or (lambda k: (0, 0))
 
@@ -258,17 +363,23 @@ class Model:
             atlas.paste(im.resize((chart.w + 2, chart.h + 2)), (x - 1, y - 1))
             atlas.paste(im, (x, y))
         verts, uvs, flags, tris, owner = [], [], [], [], []
+        weld, shared_at = [], {}               # vertices that share one normal
         for part in self.parts:
-            for ring, chart in part.faces:
+            for ring, chart, *mapped in part.faces:
                 c = self.charts[chart]
                 x, y = at[chart]
-                uv = flat_uv(ring)
+                uv = mapped[0] if mapped else flat_uv(ring)
                 first = len(verts)
                 for point, (u, v) in zip(ring, uv):
                     verts.append(point)
                     uvs.append((int(round(x + 0.5 + u * (c.w - 1))), int(round(y + 0.5 + v * ((c.h // 4 if part.screen else c.h) - 1)))))
                     flags.append(1 if part.screen else 0)
                     owner.append(part.name)
+                    if part.smooth:
+                        key = (id(part), chart, tuple(np.round(point, 2)))
+                        weld.append(shared_at.setdefault(key, len(weld)))
+                    else:
+                        weld.append(len(weld))
                 for k in range(1, len(ring) - 1):
                     tris.append((first, first + k, first + k + 1))
         verts = np.array(verts, float)
@@ -283,10 +394,16 @@ class Model:
                 moved[pick] = verts[pick] @ m.T + shift
             m, shift = self.pose("", k / POSES)  # all of it
             moved = moved @ m.T + shift
+            if self.foot is not None:
+                m, shift = lively(k / POSES, self.foot)
+                moved = moved @ m.T + shift
             for a, b, c in tris:  # faces are flat: facets, as they were
                 n = np.cross(moved[b] - moved[a], moved[c] - moved[a])
                 for i in (a, b, c):
                     normals[i] += n
+            total = np.zeros_like(normals)
+            np.add.at(total, weld, normals)
+            normals = total[weld]
             normals /= np.maximum(1e-9, np.linalg.norm(normals, axis=1))[:, None]
             poses.append((moved, normals))
         colors = atlas.quantize(256, method=Image.MEDIANCUT, dither=Image.NONE)
@@ -310,7 +427,7 @@ class Model:
         seen = np.zeros((TALL, TEX), bool)
         shared = {}
         for part in self.parts:
-            for _, chart in part.faces:
+            for _, chart, *_ in part.faces:
                 shared[chart] = shared.get(chart, 0) + 1
         at = pack(self.charts)
 
@@ -417,9 +534,18 @@ def gameboy():
             d.line((w * .75, h * y, w * .87, h * y), fill=col, width=5)
         d.ellipse((w * .12, h * .235, w * .17, h * .265), fill=(236, 44, 44))
         x = w * .12
-        for wide in (.16, .14, .09, .14):   # lettering where a name would be
+        for wide in (.20, .34):   # lettering where a name would be
             d.rectangle((x, h * .515, x + w * wide - 10, h * .552), fill=(46, 48, 130))
             x += w * wide
+        def px(x, y):      # from the model's own units
+            return (w * (x + 30) / 60, h * (y + 49) / 98)
+
+        for x0, y0, x1, y1 in ((-23, 13.8, -9, 18.2), (-18.2, 9, -13.8, 23)):
+            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=black)
+        for x, y in ((20, 12), (7, 17)):
+            d.ellipse((*px(x - 4.4, y - 4.4), *px(x + 4.4, y + 4.4)), fill=maroon)
+        for x in (-9, 6):
+            d.line((*px(x - 4, 32.8), *px(x + 4, 29.4)), fill=(74, 72, 82), width=16)
         for k in range(5):   # the speaker's slanted slots
             x, y = w * (.56 + k * .075), h * (.915 - k * .010)
             d.line((x, y, x + w * .075, y - h * .095), fill=shade(body, .52), width=7)
@@ -455,18 +581,8 @@ def gameboy():
     }
     # 90 x 148 x 32 mm
     parts = [
-        Part("body", slab(rounded(-30, -49, 30, 49, (3, 3, 22, 3), 4), -10, 10, "front", "back", "side")),
+        Part("body", slab(rounded(-30, -49, 30, 49, (3, 3, 22, 3), 2), -10, 10, "front", "back", "side")),
         Part("screen", quad(14.5, 14, "screen"), at=(0, -18.6, 10.4), screen=True),
-        Part("cross", box(8, 2.8, 2.5, .8, {"front": "black", "edge": "black"}), at=(-16, 16, 11)),
-        Part("cross", box(2.8, 8, 2.5, .8, {"front": "black", "edge": "black"}), at=(-16, 16, 11.2)),
-        Part("a", cylinder(4.3, 2.5, 10, "maroon", "maroon", r2=3.7, axis="z"), at=(20, 12, 11)),
-        Part("b", cylinder(4.3, 2.5, 10, "maroon", "maroon", r2=3.7, axis="z"), at=(7, 17, 11)),
-        Part("select", box(6, 1.8, 1.6, .8, {"front": "rubber", "edge": "rubber"}), at=(-9, 31, 10.5),
-             turn=(("z", -.075),)),
-        Part("start", box(6, 1.8, 1.6, .8, {"front": "rubber", "edge": "rubber"}), at=(6, 31, 10.5),
-             turn=(("z", -.07),)),
-        Part("switch", box(6, 1.2, 3, .5, {"edge": "knob", "top": "knob", "front": "knob"}), at=(-15, -49.4, 3)),
-        Part("cart", box(19, 8, 5, 1, {"front": "cart", "back": "cart", "edge": "side"}), at=(0, -45.5, -5)),
     ]
 
     def pose(name, t):
@@ -478,19 +594,13 @@ def gameboy():
             return about((-16, 16, 9), rot("y", .035 * wave(t, 2)) @ rot("x", .035 * wave(t, 3)))
         if name == "cart":  # the game is pushed up and drops home
             return about((0, 0, 0), np.eye(3), (0, -9 * pulse(t, .62, .30), 0))
-        if name == "":
-            hop = pulse(t, .60, .22)
-            if hop == 0:
-                return about((0, 49, 0), rot("y", .045 * wave(t, 1)), (0, -2.5 * (1 + wave(t, 2)), 0))
-            squash = 1 + .06 * hop - .05 * (pulse(t, .52, .10) + pulse(t, .82, .12))
-            return about((0, 49, 0), np.diag([1 / math.sqrt(squash), squash, 1]), (0, -8 * hop, 0))
         return still()
 
-    return Model("gameboy", 2600, charts, parts, pose, lambda k: (0, (k // 3 % 4) * 25))
+    return Model("gameboy", 2600, charts, parts, pose, lambda k: (0, (k // 3 % 4) * 25), foot=49)
 
 
 def playstation():
-    grey, dark = (178, 180, 184), (62, 64, 72)
+    grey, dark = (138, 143, 152), (48, 52, 62)
 
     def top(d, w, h, rng):
         cx, cy, r = w * .5, h * .44, w * .30
@@ -503,7 +613,7 @@ def playstation():
         d.line((w * .02, h * .36, w * .17, h * .36), fill=shade(grey, .7), width=4)
         d.line((w * .83, h * .36, w * .98, h * .36), fill=shade(grey, .7), width=4)
         for x, y, rr in ((.14, .80, .085), (.86, .80, .085), (.12, .57, .045)):
-            d.ellipse((w * x - w * rr, h * y - w * rr, w * x + w * rr, h * y + w * rr), fill=shade(grey, .68))
+            d.ellipse((w * x - w * rr, h * y - w * rr, w * x + w * rr, h * y + w * rr), fill=shade(grey, 1.14), outline=shade(grey, .5), width=6)
 
     def front(d, w, h, rng):
         d.line((0, h * .08, w, h * .08), fill=shade(grey, .6), width=5)
@@ -526,7 +636,7 @@ def playstation():
         d.line((w * .30, h * .24, w * .70, h * .24), fill=(92, 94, 104), width=6)  # where a name would be
 
     def under_lid(d, w, h, rng):
-        d.ellipse((0, 0, w, h), fill=(128, 130, 138))
+        d.ellipse((0, 0, w, h), fill=(232, 234, 244))
         d.ellipse((w * .38, h * .38, w * .62, h * .62), fill=(150, 154, 168))
 
     def disc(d, w, h, rng):
@@ -537,70 +647,57 @@ def playstation():
         d.ellipse((w * .44, h * .44, w * .56, h * .56), fill=(150, 154, 166))
 
     def pad(d, w, h, rng):
-        d.rectangle((w * .30, h * .48, w * .42, h * .62), fill=dark)
-        d.polygon(((w * .58, h * .46), (w * .72, h * .55), (w * .58, h * .64)), fill=dark)
-        d.line((w * .34, h * .22, w * .66, h * .22), fill=shade(grey, .55), width=5)
+        def px(x, y):
+            return (w * (x + 37) / 74, h * (y + 15.5) / 46)
 
-    def padl(d, w, h, rng):
-        cx, cy = w * .5, h * .5
-        d.ellipse((w * .08, h * .08, w * .92, h * .92), fill=shade(grey, .86))
-        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):   # four separate keys, pointed inward
-            ax, ay = -dy, dx
-            pts = [(cx + w * (dx * a + ax * b), cy + h * (dy * a + ay * b))
-                   for a, b in ((.08, 0), (.18, -.10), (.34, -.10), (.34, .10), (.18, .10))]
-            d.polygon(pts, fill=dark)
+        def box_(x0, y0, x1, y1, fill):
+            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=fill)
 
-    def padr(d, w, h, rng):
-        d.ellipse((w * .08, h * .08, w * .92, h * .92), fill=shade(grey, .86))
-        for k, col in enumerate(((48, 200, 132), (240, 70, 80), (96, 140, 240), (232, 120, 196))):
-            dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[k]
-            x, y, r = w * (.5 + dx * .25), h * (.5 + dy * .25), w * .085
-            d.ellipse((x - w * .13, y - h * .13, x + w * .13, y + h * .13), fill=shade(grey, .62))
-            if k == 0:
-                d.line((x, y - r, x + r, y + r * .7, x - r, y + r * .7, x, y - r), fill=col, width=8)
-            elif k == 1:
-                d.ellipse((x - r, y - r, x + r, y + r), outline=col, width=8)
-            elif k == 2:
-                d.line((x - r, y - r, x + r, y + r), fill=col, width=8)
-                d.line((x - r, y + r, x + r, y - r), fill=col, width=8)
-            else:
-                d.rectangle((x - r * .85, y - r * .85, x + r * .85, y + r * .85), outline=col, width=8)
+        def disc_(x, y, r, fill=None, outline=None):
+            d.ellipse((*px(x - r, y - r), *px(x + r, y + r)), fill=fill, outline=outline, width=4)
+
+        box_(-37, -15.5, 37, -11.5, shade(grey, .72))           # the shoulder buttons
+        for x in (-20, 20):
+            disc_(x, 0, 11.6, shade(grey, 1.12))
+        for x0, y0, x1, y1 in ((-28.5, -2.8, -23, 2.8), (-17, -2.8, -11.5, 2.8), (-22.8, -8.5, -17.2, -3),
+                               (-22.8, 3, -17.2, 8.5)):
+            box_(x0, y0, x1, y1, dark)
+        for x, y, col in ((20, -6.6, (70, 232, 168)), (26.6, 0, (255, 92, 96)), (20, 6.6, (130, 176, 255)),
+                          (13.4, 0, (255, 140, 214))):
+            disc_(x, y, 3.7, dark)
+            disc_(x, y, 2.1, outline=col)
+        box_(-7.5, -1.6, -2.5, 1.4, dark)
+        d.polygon((px(2.5, -2), px(8, 0), px(2.5, 2)), fill=dark)
 
     charts = {
         "top": Chart(grey, 62, 44, top), "front": Chart(grey, 62, 15, front), "side": Chart(shade(grey, .95), 44, 15, side),
         "under": Chart(dark, 8, 8), "edge": Chart(shade(grey, .94), 6, 6), "lid": Chart(grey, 38, 38, lid),
-        "inner": Chart((128, 130, 138), 30, 30, under_lid), "disc": Chart((190, 195, 212), 30, 30, disc),
-        "button": Chart(shade(grey, .98), 10, 10), "pad": Chart(grey, 56, 30, pad), "padside": Chart(shade(grey, .86), 12, 12),
+        "inner": Chart((232, 234, 244), 30, 30, under_lid), "disc": Chart((190, 195, 212), 30, 30, disc),
+        "button": Chart(shade(grey, .98), 10, 10), "pad": Chart(grey, 74, 46, pad), "padside": Chart(shade(grey, .86), 12, 12),
         "cord": Chart((52, 54, 62), 6, 6), "black": Chart((32, 34, 42), 6, 6),
-        "padl": Chart(grey, 30, 30, padl), "padr": Chart(grey, 30, 30, padr),
-    }
+            }
     # 270 x 60 x 188 mm
     parts = [
         Part("body", box(50, 10.5, 35, 3, {"front": "front", "back": "side", "left": "side", "right": "side",
                                             "top": "top", "bottom": "under", "edge": "edge"}), at=(0, 6, -10)),
-        Part("disc", cylinder(20, .8, 14, "disc", "disc", axis="y"), at=(0, -5.5, -14)),
-        Part("hub", cylinder(3.5, 2, 8, "black", "black"), at=(0, -6, -14)),
-        Part("lid", cylinder(28, 2.2, 16, "edge", "lid", axis="y", under="inner"), at=(0, -7.5, -14)),
-        Part("power", cylinder(9.4, 1.8, 10, "button", "button", axis="y"), at=(-36, -6, 11)),
-        Part("open", cylinder(9.4, 1.8, 10, "button", "button", axis="y"), at=(36, -6, 11)),
-        Part("reset", cylinder(3.6, 1.4, 10, "button", "button", axis="y"), at=(-37, -5.5, -5)),
+        Part("disc", cylinder(20, .1, 10, "disc", "disc", axis="y"), at=(0, -4.62, -14)),
+        Part("hub", cylinder(3.5, .15, 6, "black", "black"), at=(0, -4.66, -14)),
+        Part("lid", hinged_lid(), at=(0, -5.02, -14)),
     ]
-    # its pad on a cord, lying in front
-    tilt = (("x", -.035),)
-    parts.append(Part("pad", slab(rounded(-17, -8, 17, 5, (2, 2, 2, 2)), -3, 2, "pad", "padside", "padside", 1.2),
-                      at=(0, 24, 40), turn=tilt))
-    for side_, face in ((-1, "padl"), (1, "padr")):
-        lobe = rounded(-11.5, -11.5, 11.5, 11.5, (11.2,) * 4)
-        parts.append(Part("pad", slab(lobe, -3.5, 3, face, "padside", "padside", 1.4), at=(side_ * 20, 23, 41), turn=tilt))
-        grip = rounded(-7.5, -4, 7.5, 24, (7, 7, 7.3, 7.3))
-        parts.append(Part("pad", slab(grip, -4, 2, "padside", "padside", "padside", 2),
-                          at=(side_ * 23, 29, 40), turn=(("z", side_ * -.07),) + tilt))
-    parts.append(Part("cord", tube(((-21, 9, 25), (-21, 13, 32), (-17, 16, 36), (-9, 16, 38), (-2, 16, 39), (0, 19, 40)), 1.3, "cord")))
+    # its pad on a cord, standing in front so that its face shows
+    place = {"at": (0, 24, 42), "turn": (("x", -.02),)}
+    def pad_(faces, **more):
+        parts.append(Part("pad", faces, **place, **more))
+    half = ((10, -8), (15, -15.5), (26, -15.5), (31.5, -8), (34, 2), (37, 20), (34.5, 26), (28.5, 26.5),
+            (23, 19), (18, 12.5), (10.5, 8))
+    outline = list(half) + [(-x, y) for x, y in half[::-1]]
+    pad_(extrude(outline, -3.2, 3, "pad", "padside"))
+    parts.append(Part("cord", tube(((-21, 9, 25), (-20, 12, 32), (-15, 13, 37), (-8, 13, 39), (-2, 14, 40), (0, 17.5, 41)), 1.3, "cord")))
 
     def pose(name, t):
         opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .84))) * 1.8))
         if name == "lid":  # hinged at the back
-            return about((0, -8, -42), rot("x", .13 * opened))
+            return about((0, -5, -44), rot("x", .14 * opened))
         if name == "disc":
             return about((0, -5.5, -14), rot("y", t * 4))
         if name == "hub":
@@ -610,9 +707,9 @@ def playstation():
             return about((0, 30, 40), rot("z", .03 * wave(t, 3) * jig), (0, -5 * jig, 0))
         if name == "open":
             return about((0, 0, 0), np.eye(3), (0, 1.4 * pulse(t, .02, .10), 0))
-        return about((0, 16, 0), rot("y", .03 * wave(t, 1)))
+        return still()
 
-    return Model("playstation", 3600, charts, parts, pose)
+    return Model("playstation", 3600, charts, parts, pose, foot=16)
 
 
 def nes():
@@ -620,91 +717,82 @@ def nes():
 
     def top(d, w, h, rng):
         for k in range(6):  # the ribs across the back
-            y = h * (.05 + k * .048)
-            d.line((w * .12, y, w * .66, y), fill=(84, 82, 90), width=7)
-        d.line((w * .02, h * .47, w * .98, h * .47), fill=shade(light, .65), width=4)
-
-    def flap(d, w, h, rng):  # the door's own front, with red where the name is
-        d.rectangle((0, 0, w - 1, h - 1), outline=shade(light, .62), width=4)
-        x = w * .14
-        for wide in (.06, .04, .05, .04, .06, .05):   # lettering where a name would be
-            d.rectangle((x, h * .50, x + w * wide * .72, h * .68), fill=red)
-            x += w * wide
-        d.line((w * .14, h * .80, w * .42, h * .80), fill=red, width=4)
+            y = h * (.07 + k * .056)
+            d.line((w * .08, y, w * .66, y), fill=(84, 82, 90), width=8)
+        d.line((w * .02, h * .48, w * .98, h * .48), fill=shade(light, .68), width=5)
+        d.rectangle((w * .72, 0, w * .90, h), fill=(34, 34, 40))
 
     def upper(d, w, h, rng):
-        d.rectangle((w * .06, h * .10, w * .66, h * .94), fill=(24, 24, 28))   # behind the door
-
-    def front(d, w, h, rng):
-        d.rectangle((0, 0, w, h * .10), fill=(70, 66, 76))
-        d.rectangle((w * .72, 0, w * .90, h * .90), fill=black)
-        for x in (.735, .815):  # two controller ports
-            d.rounded_rectangle((w * x, h * .26, w * (x + .065), h * .80), 8, fill=(70, 70, 80))
-            d.ellipse((w * x, h * .50, w * (x + .065), h * .90), fill=(70, 70, 80))
-            for k in range(3):
-                d.ellipse((w * (x + .008 + k * .017), h * .46, w * (x + .022 + k * .017), h * .60), fill=(150, 150, 160))
-        d.rectangle((w * .09, h * .30, w * .50, h * .82), fill=shade(dark, .72))
-        d.ellipse((w * .11, h * .48, w * .145, h * .62), fill=(244, 60, 50))
+        d.rectangle((w * .72, 0, w * .90, h), fill=(34, 34, 40))
+        d.rectangle((w * .12, h * .08, w * .66, h * .86), fill=shade(light, 1.03), outline=shade(light, .55), width=5)
+        x = w * .17
+        for wide in (.055, .035, .05, .035, .055, .045):   # lettering where a name would be
+            d.rectangle((x, h * .34, x + w * wide * .74, h * .56), fill=red)
+            x += w * wide
+        d.line((w * .17, h * .70, w * .44, h * .70), fill=red, width=5)
 
     def side(d, w, h, rng):
-        d.rectangle((0, 0, w, h * .20), fill=light)
         for k in range(10):
-            x = w * (.06 + k * .045)
-            d.line((x, h * .30, x, h * .80), fill=shade(dark, .55), width=5)
+            x = w * (.08 + k * .045)
+            d.line((x, h * .18, x, h * .72), fill=shade(dark, .6), width=6)
+
+    def front(d, w, h, rng):
+        d.rectangle((w * .72, 0, w * .90, h * .92), fill=(34, 34, 40))
+        for x in (.738, .818):  # two controller ports
+            d.rounded_rectangle((w * x, h * .28, w * (x + .064), h * .78), 14, fill=(70, 70, 80))
+            for k in range(3):
+                d.ellipse((w * (x + .008 + k * .017), h * .44, w * (x + .022 + k * .017), h * .58), fill=(160, 160, 170))
+        d.rectangle((w * .14, h * .22, w * .56, h * .82), outline=shade(dark, .72), width=5)
+        d.rectangle((w * .165, h * .46, w * .19, h * .60), fill=(214, 60, 50))
+        for x in (.23, .39):    # Power and Reset
+            d.rectangle((w * x, h * .34, w * (x + .13), h * .72), fill=(104, 98, 108), outline=(62, 58, 68), width=4)
+            d.line((w * (x + .025), h * .56, w * (x + .105), h * .56), fill=(216, 60, 66), width=7)
 
     def pad(d, w, h, rng):
-        d.rounded_rectangle((w * .05, h * .16, w * .95, h * .90), 14, fill=black)
-        for y in (.28, .40, .52):
-            d.rectangle((w * .37, h * y, w * .63, h * (y + .06)), fill=(150, 150, 156))
-        cx, cy = w * .21, h * .56
-        for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0), (0, 0)):
-            d.rectangle((cx + dx * 14 - 7, cy + dy * 14 - 7, cx + dx * 14 + 7, cy + dy * 14 + 7), fill=(70, 70, 78))
-        for x in (.42, .52):
-            d.rounded_rectangle((w * x, h * .70, w * (x + .07), h * .78), 5, fill=(96, 96, 104))
-        for x in (.71, .84):
-            d.rectangle((w * (x - .055), h * .56, w * (x + .055), h * .80), fill=(206, 206, 200))
-            d.ellipse((w * (x - .045), h * .575, w * (x + .045), h * .785), fill=red)
+        def px(x, y):
+            return (w * (x + 28) / 56, h * (y + 12.5) / 25)
+
+        d.rectangle((*px(-25.5, -9), *px(25.5, 10.5)), fill=black)
+        for y in (-7.5, -4.6, -1.7):
+            d.rectangle((*px(-8, y), *px(5, y + 1.8)), fill=(128, 128, 134))
+        d.rectangle((*px(-8, 2), *px(5, 7.5)), fill=(188, 186, 180))
+        for x in (-4.5, 1.5):
+            d.line((*px(x - 1.6, 4.8), *px(x + 1.6, 4.8)), fill=(44, 44, 52), width=9)
+        for x0, y0, x1, y1 in ((-20, -.2, -11, 3.2), (-17.2, -3, -13.8, 6)):
+            d.rectangle((*px(x0, y0), *px(x1, y1)), fill=(96, 96, 106))
+        for x in (10.5, 19.5):
+            d.rectangle((*px(x - 4.2, -.2), *px(x + 4.2, 8)), fill=(206, 202, 192))
+            d.ellipse((*px(x - 3.4, .5), *px(x + 3.4, 7.3)), fill=(214, 44, 52))
+        d.line((*px(8, -5), *px(22, -5)), fill=red, width=7)
 
     charts = {
         "top": Chart(light, 60, 48, top), "front": Chart(dark, 60, 18, front), "side": Chart(dark, 48, 18, side),
-        "upper": Chart(light, 60, 16, upper),
-        "flap": Chart(light, 36, 14, flap), "light": Chart(light, 12, 12), "dark": Chart(dark, 10, 10),
-        "black": Chart(black, 8, 8), "button": Chart((112, 106, 116), 12, 8, lambda d, w, h, r: d.line((w * .24, h * .5, w * .76, h * .5), fill=(216, 60, 66), width=5)),
-        "pad": Chart(light, 48, 22, pad),
+        "upper": Chart(light, 60, 16, upper), "light": Chart(light, 12, 12), "dark": Chart(dark, 10, 10),
+        "black": Chart(black, 8, 8),         "pad": Chart(light, 56, 25, pad),
+
         "padside": Chart(shade(light, .88), 10, 10), "cord": Chart((48, 48, 54), 6, 6),
     }
     # 256 x 89 x 203 mm: a light top over a grey base
-    stripe = [([[21, -17.8, -46], [37, -17.8, -46], [37, -17.8, 25], [21, -17.8, 25]], "black"),
-              ([[21, -17.8, 25], [37, -17.8, 25], [37, -15.5, 27.6], [21, -15.5, 27.6]], "black"),
-              ([[21, -15.5, 27.6], [37, -15.5, 27.6], [37, .5, 27.6], [21, .5, 27.6]], "black")]
     parts = [
-        Part("stripe", stripe),
-        Part("base", box(46, 9.5, 37, 3, {"front": "front", "back": "side", "left": "side", "right": "side",
-                                          "top": "dark", "bottom": "dark", "edge": "dark"}), at=(0, 8, -10)),
-        Part("top", box(47, 9, 38, 2.5, {"front": "upper", "top": "top", "bottom": "dark", "edge": "light",
-                                         "back": "light", "left": "light", "right": "light"}), at=(0, -8.5, -10)),
-        Part("flap", box(29, 8, 11, .8, {"front": "flap", "top": "light", "bottom": "black", "left": "light", "right": "light", "back": "black", "edge": "light"}), at=(-13, -9.5, 19)),
-        Part("power", box(8.5, 4.6, 2, .8, {"front": "button", "edge": "button"}), at=(-23, 10, 29)),
-        Part("reset", box(8.5, 4.6, 2, .8, {"front": "button", "edge": "button"}), at=(-5, 10, 29)),
+        Part("base", frustum((47, -47, 28), (41, -44, 22), 9.5,
+                             {"front": "front", "back": "side", "left": "side", "right": "side",
+                              "top": "dark", "bottom": "dark"}, "dark"), at=(0, 8, 0)),
+        Part("top", frustum((45, -46, 27), (47, -47, 28), 8,
+                            {"front": "upper", "back": "light", "left": "light", "right": "light",
+                             "top": "top", "bottom": "dark"}, "light"), at=(0, -9.5, 0)),
     ]
-    parts.append(Part("pad", box(27, 12.5, 3, 1.2, {"front": "pad", "back": "padside", "edge": "padside"}),
-                      at=(2, 29, 40), turn=(("x", -.06),)))
-    parts.append(Part("cord", tube(((14, 9, 28), (14, 13, 33), (10, 16, 37), (4, 16, 39), (2, 19, 40)), 1.3, "cord")))
+    parts.append(Part("pad", extrude(((-28, -10), (-25, -12.5), (25, -12.5), (28, -10), (28, 10), (25, 12.5),
+                                      (-25, 12.5), (-28, 10)), -3.2, 3, "pad", "padside"),
+                      at=(2, 30, 40), turn=(("x", -.02),)))
+    parts.append(Part("cord", tube(((27, 9, 24), (20, 14, 38), (9, 14, 39), (4, 18, 40)), 1.3, "cord")))
 
     def pose(name, t):
-        opened = min(1.0, max(0.0, math.sin(math.pi * min(1, max(0, (t - .08) / .60))) * 1.8))
-        if name == "flap":  # the door over the cartridge lifts on its back edge
-            return about((-13, -17, 6), rot("x", .11 * opened))
-        if name == "power":
-            return about((0, 0, 0), np.eye(3), (0, 0, -2.2 * pulse(t, .72, .12)))
-        if name == "reset":
-            return about((0, 0, 0), np.eye(3), (0, 0, -2.2 * pulse(t, .86, .10)))
         if name == "pad":
             jig = pulse(t, .18, .2) + pulse(t, .70, .2)
             return about((2, 36, 40), rot("z", .035 * wave(t, 3) * jig), (0, -5 * jig, 0))
-        return about((0, 16, 0), rot("y", .03 * wave(t, 1)))
+        return still()
 
-    return Model("nes", 3400, charts, parts, pose)
+    return Model("nes", 3400, charts, parts, pose, foot=18)
 
 
 # ---- the arcade cabinet: its side is its shape ----
