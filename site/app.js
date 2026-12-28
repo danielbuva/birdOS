@@ -268,9 +268,9 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "Classic consoles, music and video", standard: "Adds PSP, DS, arcade, ports and books", full: "Adds point-and-click adventure games", custom: "Choose every option" };
-  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "Requires a copy of DraStic", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
+  const DESC = { books: "Read EPUB, PDF and comics", arcade: "Neo Geo, CPS, MAME and more", psp: "Uses the PPSSPP emulator", nds: "For your own copy of DraStic, which isn\u2019t included", "nds-dsperate": "Open-source DS emulator", portmaster: "PC games adapted for handhelds. Needs Wi-Fi", "port-compat": "Needed by some ports, such as Shovel Knight, Super Meat Boy and Iconoclasts", scummvm: "Point-and-click adventure games",
     "scummvm-cjk": "Fonts for ScummVM games in these languages", "scummvm-ultima": "Data for five of the Ultima games" };
-  const NAMES = { books: "Books", nds: "DS with DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
+  const NAMES = { books: "Books", nds: "DS with your own DraStic", "nds-dsperate": "DS with DSperate", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
   // The best known ones stay in sight, under their short names.
   const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
@@ -566,6 +566,8 @@
       row("Preset", B.kind(), "start"),
       row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "look"),
       row("Systems", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". Also " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "games"),
+      S.sel.has("nds") && [h("dt", null, "DraStic"), h("dd", null, "Not included. " + (S.sel.has("nds-dsperate") ? "DS games open with DSperate until you add your own copy to the card."
+        : "Add your own copy to the card, or choose DSperate to play DS games.")), h("dd", { class: "edit" }, h("a", { href: "#q-drastic", "aria-label": "How to add DraStic" }, "How"))],
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home screen", (S.home ? HOMES[S.home][0] + " first" : B.usual() ? "Default order" : "Custom order") + (n ? ", " + n + " menu items hidden" : "") + ". " + B.tongue(S.start), "prefs"),
       (S.buttons !== B.catalog.menu.controllers[0].id || S.letters !== "plain") && row("Button layout", PADS[S.buttons].name + ", " + STYLES[S.letters].toLowerCase(), "prefs"),
@@ -813,6 +815,7 @@
     if (extra === "installer") more.push(h("p", { class: "acts" }, CONVERTER_URL ? h("a", { class: "btn", href: CONVERTER_URL }, "Download the installer") : btn("get", "Download the installer", e => { e.currentTarget.replaceWith(h("span", null, "Coming soon.")); })), ticket());
     if (extra === "code") more.push(ticket());
     if (extra === "look" && B.S.look && B.pkgs[B.S.look]) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
+    if (extra === "games" && B.S.sel.has("nds")) more.push(h("p", null, "DraStic isn\u2019t included. To use your own copy, make a folder named DraStic on BIRD-DATA, next to ROMS, and copy your DraStic files into it."));
     if (extra === "games") more.push(h("p", null, h("a", { href: "#systems" }, "Which folder?"), " ", h("a", { href: "#q-drastic" }, "Nintendo DS"), " ", h("a", { href: "#q-games" }, "Games not showing?")));
     redraw($("install-text"), texts.map((t, i) => h("p", { class: i ? "fine" : "" }, t)), more);
   }
