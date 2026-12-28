@@ -329,6 +329,8 @@ def card_faster(files, ran):
         # The window shrinks to a point as Linux begins. What START's read still brings comes well, the test to both sides fails.
         (', and Linux finds no room', at(100, 'eye2=35:3@4', mhz=100, says=["can't be taken over", 'new high speed', r'mmcblk0: p1\n'])),
         (', and Linux hears nothing', at(100, 'fail=resp@5', mhz=100, says=['new UHS-I speed SDR50', r'back from 1.8 V \(error\): 50 MHz', r'mmcblk0: p1\n'])),
+        (', from memory, 100 MHz, and Linux goes on', at(100, mhz=100, lines=[fast], says=['new UHS-I speed SDR50 .* at address 4567'], reset=False, session=0x1111, lab='files')),
+        (', from memory, 150 MHz, and Linux goes on', at(150, mhz=150, lines=[slow], says=['new UHS-I speed SDR104 .* at address 4567'], reset=False, session=0x1111, lab='files')),
     ) + tuple((f' by Linux{name}', linux(*case[:3], **{'v18': 'on', **case[3]})) for name, case in (    # bird.linux18, START leaves the card alone
         ('', (100, True, 0, {})), (' at 150 MHz', (150, True, 0, {})),
         (', left there by a restart', (150, True, 0, {'v18': 'card=18', 'without': ('command 11',)})),
@@ -341,7 +343,7 @@ def card_faster(files, ran):
         (', a start broke off in the middle', (150, False, never, {'before': 1, 'without': ('supply 1.8',)})),
         (', another card failed before', (150, True, 0, {'before': 3})),
         (', a start by U-Boot', (150, False, 0, {'who': theirs, 'without': ('supply 1.8',), 'unfinished': 1})),
-        # The controller is alive and the card is not: the start ends, and the next one leaves it at 3.3 V.
+        (', from memory', (100, True, 0, {'session': 0x1111, 'lab': 'files'})), (', from memory, at 150 MHz', (150, True, 0, {'session': 0x1111, 'lab': 'files'})),
     )) if os.environ['CARD18'] == 'kept' else ()
     return tuple((f'the card at 1.8 V{name}', *case) for name, case in goes_on + (
         (', 100 MHz', at(100, mhz=100, lines=[fast])),

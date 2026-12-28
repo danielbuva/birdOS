@@ -126,7 +126,7 @@ The switch could run beside the training of the memory, which only waits. The me
 ### Tested
 
 With `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py): both speeds, another reading point, a restart, a start from memory, a card that can't, a kernel in pieces, every failure of the switch, a chip that measures 3.3 V, damaged, silent and endless reads, and the three
-states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 38 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
+states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 42 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
 **Not tested:** the split kernel together with it, and any time.
 
 ## A restart with the card still at 1.8 V
