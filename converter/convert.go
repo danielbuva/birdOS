@@ -767,7 +767,7 @@ func (j Job) run(say func(string) Progress) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer card.Close()
+	defer closeCard(card)
 	return j.runOn(card, say)
 }
 
@@ -992,7 +992,7 @@ func goBack(cardPath, backup, keep, report string, lose loss, say func(string) P
 	if err != nil {
 		return err
 	}
-	defer card.Close()
+	defer closeCard(card)
 	if err := goBackOn(card, backup, keep, lose, say); err != nil || report == "" {
 		return err
 	}

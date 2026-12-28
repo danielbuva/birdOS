@@ -98,6 +98,15 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host-straight"
 "$TMP/recent-games-host-straight"
+# The start's own menu: its first Home is the one that stays.
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	-Wno-unused-function -Wno-unused-variable -DBIRD_FIRST_HOME \
+	-DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" \
+	-DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host-first"
+"$TMP/recent-games-host-first"
 
 build_and_run release
 build_and_run people -DBIRD_RELEASE_BUILD=1

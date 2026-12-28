@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,6 +44,7 @@ type server struct {
 	saves     bool      // the job makes a backup
 	unsaved   bool      // the person let it go without one
 	touched   bool      // the card is marked, now or by an earlier run
+	gone      bool      // the card was ejected after the job
 	told      bool      // the page has seen the result
 	away      bool      // the person is choosing on the website
 	asked     time.Time // when the page last said something
@@ -79,7 +81,7 @@ func (s *server) start(job, stage string, work func() (any, error)) error {
 		return errors.New("still busy")
 	}
 	s.busy, s.stop, s.failed, s.result, s.stage, s.done, s.all = true, false, "", nil, stage, 0, 0
-	s.target = ""
+	s.target, s.gone = "", false
 	s.job, s.saves, s.unsaved, s.told, s.touched = job, true, false, false, s.seen != nil && s.seen.half
 	go func() {
 		result, err := work()
@@ -104,6 +106,9 @@ func (s *server) release() {
 	s.mu.Unlock()
 	if card != nil {
 		card.Close()
+		s.mu.Lock()
+		s.gone = ejected(card)
+		s.mu.Unlock()
 	}
 }
 
@@ -440,6 +445,27 @@ type entry struct {
 	Size int64  `json:"size"`
 }
 
+// typed is a path as people paste it: from Terminal, in quotes, as a link, or from the home folder.
+func typed(path string) string {
+	path = strings.TrimSpace(path)
+	if n := len(path); n > 1 && path[0] == path[n-1] && (path[0] == '"' || path[0] == '\'') {
+		path = path[1 : n-1]
+	} else if rest, ok := strings.CutPrefix(path, "file://"); ok {
+		if plain, err := url.PathUnescape(rest); err == nil {
+			path = plain
+		}
+	} else if runtime.GOOS != "windows" {
+		path = strings.ReplaceAll(path, "\\ ", " ")
+	}
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		path = home() + path[1:]
+	}
+	if path != "" && !filepath.IsAbs(path) {
+		path = filepath.Join(home(), path)
+	}
+	return path
+}
+
 // browse lists a folder for choosing a file in the page: a browser never
 // tells a page where a file is.
 func browse(folder, kind string) (any, error) {
@@ -451,19 +477,32 @@ func browse(folder, kind string) (any, error) {
 			}
 		}
 	}
+	ends := map[string][]string{"package": {".zip"}, "image": {".img", ".img.gz", ".img.xz", ".img.zip"}, "card": {".img"}, "backup": {".birdbackup"}}[kind]
+	fits := func(name string) bool {
+		return slices.ContainsFunc(ends, func(x string) bool { return strings.HasSuffix(strings.ToLower(name), x) })
+	}
+	chosen := ""
+	if info, err := os.Stat(folder); err != nil {
+		return nil, fmt.Errorf("nothing was found at %s", folder)
+	} else if !info.IsDir() {
+		if !fits(folder) {
+			return nil, fmt.Errorf("%s is not the kind of file that is needed here", filepath.Base(folder))
+		}
+		folder, chosen = filepath.Dir(folder), folder
+	}
 	all, err := os.ReadDir(folder)
-	if err != nil {
+	if err != nil && chosen == "" {
 		return nil, errors.New("this folder can't be opened")
 	}
-	ends := map[string][]string{"package": {".zip"}, "image": {".img", ".img.gz", ".img.xz", ".img.zip"}, "card": {".img"}, "backup": {".birdbackup"}}[kind]
 	out := struct {
 		Folder  string  `json:"folder"`
+		Chosen  string  `json:"chosen"` // the file, when the path was one
 		Up      string  `json:"up"`
 		Free    int64   `json:"free"`
 		Folders []entry `json:"folders"`
 		Files   []entry `json:"files"`
 		Places  []entry `json:"places"`
-	}{Folder: folder, Free: freeSpace(folder), Folders: []entry{}, Files: []entry{}, Places: []entry{}}
+	}{Folder: folder, Chosen: chosen, Free: freeSpace(folder), Folders: []entry{}, Files: []entry{}, Places: []entry{}}
 	if up := filepath.Dir(folder); up != folder {
 		out.Up = up
 	}
@@ -475,7 +514,7 @@ func browse(folder, kind string) (any, error) {
 		}
 		if info.IsDir() {
 			out.Folders = append(out.Folders, entry{e.Name(), at, 0})
-		} else if slices.ContainsFunc(ends, func(x string) bool { return strings.HasSuffix(strings.ToLower(e.Name()), x) }) {
+		} else if fits(e.Name()) {
 			out.Files = append(out.Files, entry{e.Name(), at, info.Size()})
 		}
 	}
@@ -579,9 +618,15 @@ func (s *server) handler() http.Handler {
 		return true, nil
 	})
 	api("browse", func(d *json.Decoder) (any, error) {
-		var j struct{ Folder, Kind string }
+		var j struct {
+			Folder, Kind string
+			Typed        bool // a path from the person, also of a file
+		}
 		if err := d.Decode(&j); err != nil {
 			return nil, err
+		}
+		if j.Typed {
+			j.Folder = typed(j.Folder)
 		}
 		return browse(j.Folder, j.Kind)
 	})
@@ -779,7 +824,7 @@ func (s *server) handler() http.Handler {
 		defer s.mu.Unlock()
 		s.told = !s.busy
 		return map[string]any{"stage": s.stage, "done": s.done, "all": s.all, "busy": s.busy, "failed": s.failed, "result": s.result,
-			"job": s.job, "target": s.target, "saves": s.saves, "unsaved": s.unsaved, "touched": s.touched, "open": s.card != nil}, nil
+			"job": s.job, "target": s.target, "saves": s.saves, "unsaved": s.unsaved, "touched": s.touched, "open": s.card != nil, "ejected": s.gone}, nil
 	})
 	api("stop", func(*json.Decoder) (any, error) {
 		s.mu.Lock()

@@ -891,6 +891,44 @@ class Themes(console.Handheld):
         self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, tiles))
         self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
 
+    def test_the_first_picture_knows_which_roots_lead_nowhere(self):
+        """The start's menu leaves a line when its note was wrong: once the card has it, the note says so."""
+        card, seen = self.home_card(), self.root/"seen"
+        def again():
+            card.work = self.root/"run"
+            with patch.object(t, "HOME_SEEN", seen), patch.object(h.card_map, "look", return_value=[]), \
+                    patch.object(h, "check_loader"), contextlib.redirect_stdout(io.StringIO()):
+                t.update_home(card, True)
+        put(self.data, t.HOME_TILES, b"create watch play listen read tools recent manage quit\n")
+        own = (self.data/t.HOME_TILES).read_bytes()
+        seen.write_bytes(b"recent\n")
+        again()
+        self.assertEqual(t.built_home(self.flash), own+b"-recent\n")
+        self.assertEqual((self.data/t.HOME_QUIET).read_bytes(), b"recent\n")
+        self.assertFalse((self.data/t.HOME_RETRY).exists())
+        self.assertFalse(t.take_quiet(self.data, seen))  # The card knows it: nothing is asked again.
+        # Cut off once the card has the line: the next start still writes the note.
+        seen.write_bytes(b"read recent\n")
+        self.assertTrue(t.take_quiet(self.data, seen))
+        self.assertTrue((self.data/t.HOME_RETRY).is_file())
+        again()
+        self.assertEqual(t.built_home(self.flash), own+b"-read recent\n")
+        self.assertFalse((self.data/t.HOME_RETRY).exists())
+        # All of them lead somewhere, and Home as it came: the note is that line alone.
+        (self.data/t.HOME_TILES).unlink()
+        seen.write_bytes(b"\n")
+        again()
+        self.assertEqual(t.built_home(self.flash), b"-\n")
+        # A change of Home keeps what is known. A damaged line changes nothing.
+        put(self.data, t.HOME_SETTING, b"games")
+        self.assertTrue(t.follow_home(self.flash, self.data, "v1", self.root/"run"))
+        self.assertEqual(t.built_home(self.flash), b"games\n-\n")
+        for bad in (b"", b"recent", b"Recent\n", b"a\nb\n", b" \n", b"x"*5000):
+            seen.write_bytes(bad)
+            self.assertFalse(t.take_quiet(self.data, seen), bad)
+            put(self.data, t.HOME_QUIET, bad)
+            self.assertEqual(t.home_note(self.data), b"games\n", bad)
+
     def home_card(self, charged=lambda: True):
         return SimpleNamespace(flash=self.flash, data=self.data, running="v1", work=self.root/"run",
                                volume=None, disk=None, charged=charged,

@@ -937,6 +937,20 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	later
 	later
 	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;home again;settle;' ]
+	# The first picture had other roots than the card: written once, until the card knows.
+	eval "$(sed -n '/^home_is_new() {$/,/^}$/p' "$SUPERVISOR")"
+	rm "$HOME_RETRY"
+	HOME_SEEN=$TMP/seen-quiet HOME_QUIET=$TMP/card-quiet
+	again() { HOME_LATER=1; : >"$TMP/due"; later; tr '\n' ';' <"$TMP/due"; }
+	[ "$(again)" = 'settle;' ]
+	echo recent >"$HOME_SEEN"
+	[ "$(again)" = 'settle;home again;' ]
+	echo recent >"$HOME_QUIET"
+	[ "$(again)" = 'settle;' ]
+	echo >"$HOME_SEEN"
+	[ "$(again)" = 'settle;home again;' ]
+	echo >"$HOME_QUIET"
+	[ "$(again)" = 'settle;' ]
 )
 [ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"

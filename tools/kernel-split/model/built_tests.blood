@@ -30,3 +30,4 @@ test "built, nobody watches the watchdog" { built("built, nobody watches the wat
 test "built, does not wait for the first blocks" { built("built, does not wait for the first blocks", .{ asks_soon: false }, Expect.Unsafe) }
 // Looking at the watchdog also covers a message before the timer.
 test "built, message first but watched" { built("built, message first but watched", .{ timer_first: false }, Expect.Holds) }
+test "built, a cleared count stays" { built("built, a cleared count stays", .{ counts_again: false }, Expect.Unsafe) }

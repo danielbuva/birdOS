@@ -274,7 +274,7 @@ backup ID. The window checks it again before writing.
 
 | Host | How the installer opens the selected drive |
 | --- | --- |
-| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD |
+| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD. The window says that the card is ejected only once macOS has taken the drive away |
 | Linux | Unmount and use `pkexec` to pass back an exclusively open drive |
 | Windows | Ask for administrator permission, lock and dismount volumes, eject at the end |
 
@@ -339,7 +339,8 @@ like it had started. Those checks covered the earlier path into birdOS.
 - The [drive workflow](../.github/workflows/converter.yml) and
   `check-mac.sh`, `check-linux.sh` and `check-windows.ps1` in [converter/](../converter)
   exercise attached images and native drive handling. They were left out of this run.
-  Native permission prompts, ejection and device speed still need testing.
+  Ejecting passes there on macOS. The first real cards were written on a Mac on 2026-12-27.
+  Ejecting a real card on Windows still needs testing.
 
 ## Build and references
 
