@@ -68,10 +68,12 @@ against the ones before them:
 | Pokemon Black 2 | 90.7 to 75.8 s | 16.4% less | 18.2 to 14.9 ms |
 | Dogz, not counted | 84.5 to 71.2 s | 15.7% less | 10.1 to 8.5 ms |
 
-Pictures and sound were the same, also in Okamiden and Hotel Dusk. A minute of
-ordinary play gained less: 7.4% in Dogz and nothing in Black 2's scene, and Mario
-Kart's runs differed too much to say (two runs each). Time from a press to its picture
-hasn't been measured with them.
+Pictures and sound were the same, also in Okamiden and Hotel Dusk. The first minute
+from power-on at the game's own speed (3,600 pictures, two runs each) took 7.4% less
+in Dogz. Black 2 gained nothing there, because that minute is its opening film: only 3
+of the pictures have new 3D. Mario Kart's runs differed too much to say. Play at the
+game's own speed in a 3D scene, and the time from a press to its picture, haven't been
+measured with them.
 
 [check-same.sh](../tools/dsperate/check-same.sh) compares two builds without a game:
 random 2D and 3D pictures, six test programs with their sound and timing, and a
