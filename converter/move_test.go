@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -178,6 +179,46 @@ func TestMoveOldCard(t *testing.T) {
 				c.Close()
 				os.Remove(c.Name())
 			}
+			// The files that moved were renamed or deleted since the copy was
+			// made. What is left there is nowhere else.
+			moved := map[string]bool{}
+			for _, n := range b.Moving.Names {
+				moved[n] = true
+			}
+			for what, change := range map[string]func(v *Volume, f File) []File{
+				"folders renamed": func(v *Volume, f File) []File { f.Path = "Old/" + f.Path; return []File{f} },
+				"files deleted": func(v *Volume, f File) []File {
+					if moved[nameOf(source{v, &f}.String(), f.Size)] {
+						f.Path, f.Size = "Letters/one of mine.txt", 5
+					}
+					return []File{f}
+				},
+				"formatted since": func(v *Volume, f File) []File {
+					return []File{{Path: ".Spotlight-V100", Dir: true}, {Path: ".Spotlight-V100/store.db", Size: 9}}
+				},
+			} {
+				c, err := look(old, old.Size())
+				must(t, err)
+				for _, v := range c.Volumes {
+					if !slices.Contains(b.Moving.Volumes, v.Number) {
+						continue
+					}
+					var files []File
+					for _, f := range v.Files {
+						files = append(files, change(v, f)...)
+					}
+					v.Files = files
+				}
+				// A file system that can't be read may hold anything.
+				bad := slices.ContainsFunc(c.Volumes, func(v *Volume) bool { return v.Bad != "" })
+				want := what != "formatted since" || bad
+				if same, err := sameCard(old, c, b); same != want || err != nil {
+					t.Errorf("%s: taken for the old card: %v, %v", what, same, err)
+				}
+				if !want {
+					kinds[what] = true
+				}
+			}
 			// birdOS alone has the numbers of every birdOS card and none of the files.
 			fresh := copyOf(t, image)
 			s, err := study(fresh)
@@ -187,7 +228,7 @@ func TestMoveOldCard(t *testing.T) {
 			}
 		})
 	}
-	for _, what := range []string{"FAT pulled out", "exFAT pulled out", "FAT renamed"} {
+	for _, what := range []string{"FAT pulled out", "exFAT pulled out", "FAT renamed", "formatted since"} {
 		if !kinds[what] {
 			t.Errorf("no card to try %q on", what)
 		}

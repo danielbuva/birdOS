@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +30,9 @@ type Moving struct {
 	Image   string   `json:"image"`
 	Sum     string   `json:"sum"`
 	Answers Answers  `json:"answers"`
-	Names   []string `json:"names,omitempty"` // of files that moved, to know the old card by
+	Names   []string `json:"names,omitempty"`   // of files that moved, to know the old card by
+	Volumes []int    `json:"volumes,omitempty"` // that held them
+	Plain   []string `json:"plain,omitempty"`   // what the image itself has in those
 }
 
 // recorder remembers what was read from a card.
@@ -95,7 +98,10 @@ func (j Job) moveOff(card Card, say func(string) Progress) (*Plan, *Moving, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	m := &Moving{need, len(plan.Moves), image, base.sum, j.Answers, plan.names()}
+	m := &Moving{Need: need, Files: len(plan.Moves), Image: image, Sum: base.sum, Answers: j.Answers, Names: plan.names(), Volumes: plan.volumes()}
+	if m.Plain, err = base.names(m.Volumes); err != nil {
+		return nil, nil, err
+	}
 	if err = makeBackup(card, spans, Header{System: plan.System, Size: card.Size(), Moving: m}, j.Backup, say("copy")); err != nil {
 		return nil, nil, err
 	}
@@ -324,9 +330,27 @@ func sameCard(card Card, c *Contents, b *Backup) (bool, error) {
 	if !named {
 		return len(want) > 0 && found*2 >= len(want), nil
 	}
-	// The same numbers without any of the files: another card with the same
-	// image on it. Only what could be read in full proves that.
-	return unread || len(want) == 0 || found > 0, nil
+	// The same numbers: another card with the same image on it, or the old one
+	// after its folders were renamed or deleted. It is another card only if it
+	// could be read in full and has nothing of anyone's where the files were.
+	if unread || len(want) == 0 || len(b.Moving.Volumes) == 0 || found > 0 {
+		return true, nil
+	}
+	plain := map[string]bool{}
+	for _, n := range b.Moving.Plain {
+		plain[n] = true
+	}
+	for _, v := range c.Volumes {
+		if !slices.Contains(b.Moving.Volumes, v.Number) {
+			continue
+		}
+		for i := range v.Files {
+			if f := &v.Files[i]; !f.Dir && f.Path != upcaseName && !junk(f.Path) && !plain[nameOf(source{v, f}.String(), f.Size)] {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func nameOf(from string, size int64) string { return fmt.Sprintf("%s\t%d", from, size) }
@@ -340,6 +364,33 @@ func (p *Plan) names() (out []string) {
 		}
 	}
 	return
+}
+
+// volumes lists the file systems the files came from.
+func (p *Plan) volumes() (out []int) {
+	for _, m := range p.Moves {
+		n := 0
+		if _, err := fmt.Sscanf(m.From, "%d:", &n); err == nil && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return
+}
+
+// names lists what the image has in these file systems.
+func (b *baseImage) names(volumes []int) (out []string, err error) {
+	c, err := look(b.f, b.size)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range c.Volumes {
+		for i := range v.Files {
+			if f := &v.Files[i]; !f.Dir && slices.Contains(volumes, v.Number) {
+				out = append(out, nameOf(source{v, f}.String(), f.Size))
+			}
+		}
+	}
+	return out, nil
 }
 
 // sameNumbers looks where the old card had its table and file systems.
