@@ -119,6 +119,10 @@ and 198,870 in all three builds.
 
 ### Measured on GLES
 
+See the [paired runs without probes](PAIRED.md#generated-vertex-loop)
+for the full emulation thread, including the step after mapping
+and direct decoding.
+
 The same four [weighted inputs](STREAMS.md#access-sizes-on-the-weighted-inputs)
 were run with all performance patches off and then only `--vertexstep`.
 Vertex instructions and memory operations are **sums** for the
