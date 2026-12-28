@@ -34,6 +34,7 @@
 #define NJ_GREY 0x8d93a6U
 
 static u32 nj_back[NW * NH] __attribute__((aligned(4096)));
+static int nj_still_ok;               /* the kept grid is up to date */
 static int nj_shown;                 /* a frame is on the screen */
 static u64 nj_input_ms, nj_next_ms, nj_last_ms;
 static u32 nj_clock_ms;              /* the animation's own clock, which rests with it */
@@ -926,7 +927,9 @@ static void ni_name(int x, int y, const char *name, u32 tone) {
 }
 
 /* The things themselves: what moves. */
-static void ni_grid(u32 t, u64 now) {
+/* what: NI_ALL, or the others alone, or the chosen one alone. */
+enum { NI_ALL, NI_OTHERS, NI_ONE };
+static void ni_grid(u32 t, u64 now, int what) {
     u32 count = current_count();
     u32 row_of = count ? selection / NJ_COLUMNS : 0U;
     u32 rows = (count + NJ_COLUMNS - 1U) / NJ_COLUMNS;
@@ -943,7 +946,7 @@ static void ni_grid(u32 t, u64 now) {
         return;
     }
     ni_stamp++;
-    for (u32 pass = 0U; pass < 2U; pass++) /* the chosen one last, over its neighbours */
+    for (u32 pass = what == NI_ONE; pass < (what == NI_OTHERS ? 1U : 2U); pass++) /* the chosen one last */
         for (u32 row = nj_at.first; row < nj_at.first + NJ_ROWS; row++)
             for (u32 column = 0U; column < NJ_COLUMNS; column++) {
                 u32 i = row * NJ_COLUMNS + column;
@@ -996,6 +999,7 @@ static void ni_grid(u32 t, u64 now) {
                     nj_light(cx + 38, cy - 34, 4, 0xffffffU, 256U);
                 }
             }
+    if (what == NI_ONE) return;
     if (nj_at.first) ni_arrow(360, 108, 1);
     if (nj_at.first + NJ_ROWS < rows) ni_arrow(360, 408, 0);
 }
@@ -1015,7 +1019,7 @@ static void nj_browser(u32 t, u64 now) {
         in = nj_case(menu_node_label(view_node()), words, sizeof(words), 0);
     ni_card_mark(30, 28);
     ni_text(&nj_mid, 66, 34, in, 0xf2f2eeU, 300);
-    ni_grid(t, now);
+    ni_grid(t, now, NI_ALL);
     if (!count) return;
     u32 length = append_number(place, 0U, selection + 1U);
     place[length++] = ' ', place[length++] = '/', place[length++] = ' ';
@@ -1210,6 +1214,7 @@ static void nj_present(int y0, int y1) {
 
 static void nj_compose(void) {
     u64 now = boot_ms();
+    nj_still_ok = 0;
     u32 t = nj_clock_ms + 4000U;
     volatile u8 *display = fb;
     u32 place = view == VIEW_MENU ? menu_page : view == VIEW_GAMES ? active_system
@@ -1262,6 +1267,48 @@ static void nj_compose(void) {
     nj_present(0, NH);
 }
 
+/* The grid without its chosen thing, kept while only that one moves. */
+static u32 nj_still[NW * NH] __attribute__((aligned(4096)));
+#define NJ_REACH 83                  /* how far the chosen one and its light go */
+
+/* A frame of the chosen thing alone: its patch from the kept grid, then it. */
+static void nj_compose_chosen(void) {
+    u64 now = boot_ms();
+    u32 t = nj_clock_ms + 4000U;
+    volatile u8 *display = fb;
+    if (!nj_still_ok) { /* one whole grid, and its still part put aside */
+        ni_browser_wall(NJ_GRID_TOP, NJ_GRID_END);
+        fb = (volatile u8 *)nj_back;
+        ni_grid(t, now, NI_OTHERS);
+        for (u32 i = NW * NJ_GRID_TOP; i < NW * NJ_GRID_END; i++) nj_still[i] = nj_back[i];
+        ni_grid(t, now, NI_ONE);
+        fb = display;
+        nj_present(NJ_GRID_TOP, NJ_GRID_END);
+        nj_still_ok = 1;
+        return;
+    }
+    int cx = 104 + (int)(selection % NJ_COLUMNS) * 128;
+    int cy = 154 + (int)(selection / NJ_COLUMNS - nj_at.first) * 99;
+    int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
+    int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
+    if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;
+    if (y1 > NJ_GRID_END) y1 = NJ_GRID_END;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) nj_back[y * NW + x] = nj_still[y * NW + x];
+    fb = (volatile u8 *)nj_back;
+    ni_grid(t, now, NI_ONE);
+    fb = display;
+    u32 show = 0U;
+    (void)sys_ioctl(fb_fd, FBIO_WAIT_VSYNC, &show);
+    BIRD_PROFILE_RECTANGLE(x0, y0, x1 - x0, y1 - y0);
+    for (int y = y0; y < y1; y++) {
+        volatile u64 *to = (volatile u64 *)fb + (u32)(y * NW + x0) / 2U;
+        const u64 *from = (const u64 *)(nj_back + y * NW + x0);
+        for (int n = (x1 - x0) / 2; n > 0; n--) *to++ = *from++;
+    }
+    framebuffer_barrier();
+}
+
 /* Only the things moved: the wall behind them and they again. */
 static void nj_compose_grid(void) {
     u64 now = boot_ms();
@@ -1269,9 +1316,10 @@ static void nj_compose_grid(void) {
     volatile u8 *display = fb;
     ni_browser_wall(NJ_GRID_TOP, NJ_GRID_END);
     fb = (volatile u8 *)nj_back;
-    ni_grid(t, now);
+    ni_grid(t, now, NI_ALL);
     fb = display;
     nj_present(NJ_GRID_TOP, NJ_GRID_END);
+    nj_still_ok = 0;
 }
 
 /* A thing in view whose picture is still to be drawn, or its cover to be read. */
@@ -1421,7 +1469,8 @@ static void look_service(void) {
     nj_last_ms = alive ? now : 0U;
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
     if (nj_grid_view() && !nj_opening_at && now >= nj_at.changed + NJ_FAN_MS) {
-        if (now >= nj_at.moved + NJ_MOVE_MS) nj_compose_grid();
+        if (now >= nj_at.moved + NJ_BACK_MS) nj_compose_chosen();
+        else if (now >= nj_at.moved + NJ_MOVE_MS) nj_compose_grid();
         else nj_compose();
     } else {
         nj_compose();
