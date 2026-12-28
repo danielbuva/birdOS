@@ -33,7 +33,8 @@ for packed in "$FROM"/*.card.gz; do
 	name=$(basename "$packed" .card.gz)
 	say "== $name"
 	gzip -dc "$packed" > "$WORK/card.img"
-	attach "$WORK/card.img"
+	# macOS finds no partitions on a stock card, with the loader over its list, so there is nothing to mount.
+	case $name in stock) attach "$WORK/card.img" -nomount ;; *) attach "$WORK/card.img" ;; esac
 	BIRD_TEST_IMAGES=0 "$APP" look "$DISK" 2>/dev/null && fail "an attached image is taken for a card"
 	"$APP" convert "$DISK" "$FROM/birdos.img.gz" "$WORK/b" 2>/dev/null && fail "written without a look"
 	CODE=$(code)

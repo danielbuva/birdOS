@@ -90,7 +90,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "A7800": ("atari7800", "atari 7800", "7800"),
     "AMIGA": ("commodore amiga", "amiga500", "amiga1200"),
     "ARDUBOY": (),
-    "ATARI800": ("atari 800", "atari 8-bit", "eighthundred", "xegs"),
+    "ATARI800": ("atari 800", "a800", "atari 8-bit", "eighthundred", "xegs"),
     "ATARIST": ("atari st", "atari-st"),
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
@@ -131,7 +131,8 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "HBMAME": (),
     "INTV": ("intellivision",),
     "LYNX": ("atarilynx", "atari lynx"),
-    "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
+    "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus",
+             "varcade"),    # Anbernic: upright arcade games, the same sets as in its MAME folder
     "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd", "megadrivejp"),
     "MEGADUCK": ("mega duck", "duck"),
     "MS": ("sms", "mastersystem", "master system", "sega master system", "mark3"),
