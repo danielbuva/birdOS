@@ -45,7 +45,7 @@ ALSO = {
     "core/hatari.tgz": r"^(gpl|readme)\.txt$",
     "core/uzem.tgz": r"^(avr8|SDEmulator)\.h$",
     **{f"core/{core}-libretro-common.tgz": r"^include/boolean\.h$"
-       for core in ("easyrpg", "freechaf", "jaxe", "scummvm")},
+       for core in ("easyrpg", "freechaf", "hypseushw", "jaxe", "onscripter", "scummvm")},
     "core/picodrive-libpicofe.tgz": r"^(README|arm/neon_scale_license\.txt)$",
     "core/tic80-lpeg.tgz": r"^lptree\.c$",
     "core/tic80-lua.tgz": r"^lua\.h$",
