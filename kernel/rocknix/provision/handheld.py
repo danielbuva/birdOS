@@ -289,7 +289,7 @@ def settle_trial(card):
             return False
 
     def promote():
-        theme = themes.chosen(card.flash) if first else None
+        theme = themes.to_renew(card.flash, card.data) if first else None
         card.change(lambda flash, data: u.promote(flash, data, card.running))
         card.word.set(0)
         renew_theme(card, theme)
@@ -310,7 +310,7 @@ def settle_trial(card):
     if card.spared and not card.settled.exists():
         stayed = first != card.running
         if stayed:
-            theme = themes.chosen(card.flash) if first else None
+            theme = themes.to_renew(card.flash, card.data) if first else None
             if (gave_up := first or other) and gave_up != card.running:
                 not_started(gave_up)
             card.change(lambda flash, data: u.stay_on(flash, data, card.running))
@@ -1106,7 +1106,7 @@ def apply(card, path, trust):
     for name in u.BUILD_MEMBERS:
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
-    theme = themes.chosen(card.flash)
+    theme = themes.to_renew(card.flash, card.data)
     arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
     # The install writes "-name" for all it leaves out. Cut before the answer is
     # in place, these are still asked about again.
@@ -1131,7 +1131,7 @@ def apply(card, path, trust):
         except (OSError, ValueError) as error:  # The update itself is done.
             why = str(error)
         print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
-        if why:
+        if why and theme[0] != themes.HOME:  # Without its note the menu itself is the same.
             what = "THE START PICTURE" if theme[0] == themes.PICTURE else "THE THEME"
             listed = any((look := PACKAGE.fullmatch(name)) and look[1] == theme[0] for name in wanted)
             console.tell(what+" IS OFF FOR NOW", why, *(

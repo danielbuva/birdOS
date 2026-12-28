@@ -79,7 +79,7 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
         u.require(u.selected(flash/u.SELECTOR) == running, "restart into the new build before accepting it")
     with Writable(flash, Path("/run/bird-update/flash")) as bird:
         if action == "install":
-            theme = themes.chosen(bird)
+            theme = themes.to_renew(bird, data)
             result = u.install_build(bird, data, incoming, public, loader=loader)
             if theme:  # Or the new build starts with its own menu.
                 try:
