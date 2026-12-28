@@ -525,6 +525,36 @@ Omit `QEMU` on AArch64. Use a runner that reports the ARM counter
 frequency (`cntfrq_el0`). A zero value prevents the profiler printing
 the capture count the blend test requires.
 
+### Plant one error per patch
+
+[faults.py](faults.py) writes a diff against a **disposable** copy
+of the current series. The diff gives each error a number. Zero
+leaves the program unchanged and each subsequent process activates
+just one error. Keep this build out of the timings and profiles.
+
+```sh
+bad="$out/faults"
+DRAWING_ONLY=1 "$lab/build.sh" "$out/$name" "$bad" -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
+python3 -B "$lab/faults.py" patch "$bad/src" >"$bad/inject.diff"
+git -C "$bad/src" apply --whitespace=error-all <"$bad/inject.diff"
+ninja -j"${JOBS:-2}" -C "$bad/build" render3d_scenes test_gpu span_cases \
+    texture_cases geometry_cost display_cost texture_cost
+python3 -B "$lab/faults.py" check "$bad/build" --qemu qemu-aarch64
+```
+
+Expect one report per drawing patch. Each names the test and the
+first difference or specific failed check. For example, changing a
+strict depth comparison to accept equality changes the number of jobs
+in batch 8 of `span_cases`. To reproduce only that failure, add
+`--only strict-depth` to the last command. The same command on a clean
+build must report an undetected fault and exit 1.
+
+The checker rejects a crash, an incomplete output, an unchanged
+result or a broken zero-fault run. It checks the list against
+[series](../series). Keep using the independent full redraw for
+the normal builds. The zero-fault run alone cannot establish that the
+renderer is correct.
+
 ## Count how often a path applies
 
 Use [coverage](coverage.cpp) in a full lab build. It replays each
