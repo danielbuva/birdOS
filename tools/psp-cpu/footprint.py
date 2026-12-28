@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Count the instructions and 64-byte regions visited in JIT blocks."""
+"""Count the instructions and 64-byte regions visited in JIT blocks or fixed helpers."""
 import argparse
 from collections import Counter
 import csv
@@ -10,13 +10,15 @@ from report import INTERVALS, collect, totals
 from run import CHOICES, CONFIG, LOADS, invoke, read_times, require, sha
 
 
-def counts(path, arguments=False):
+def counts(path, arguments=False, fixed=False):
     with path.open() as f:
         reader = csv.reader(f)
         original = "region offset count first later b tbz br mov".split()
+        if fixed:
+            original[0] = "fixed"
         header = next(reader, [])
         require(header == original + "context wide relative call".split() or
-                (header == original and not arguments), "wrong block columns")
+                (header == original and not arguments and not fixed), "wrong block columns")
         blocks = [tuple(map(int, row)) for row in reader]
     for part in range(2):
         addresses = set()
@@ -52,12 +54,16 @@ def main():
         p.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--arguments", action="store_true", help="show context moves, wide immediates, ADR/P and calls")
+    p.add_argument("--fixed", action="store_true", help="measure the dispatcher and fixed helpers, including dot products")
     p.add_argument("--only", nargs="+", choices=CHOICES, default=LOADS)
     args = p.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
     controls = collect([args.control], args.only)
     args.out.mkdir(parents=True)
     binary = sha(args.binary)
+    areas = ("fixed", "dot", "multi") if args.fixed else ("block",)
+    if args.fixed:
+        args.plugin = f"{args.plugin},area=fixed"
     rows = []
     for name, builds in controls.items():
         data, reference = builds[args.control.name]
@@ -68,14 +74,15 @@ def main():
         args.graphics = inputs["graphics"]
         path = args.out / (name + ".csv")
         read_times(invoke(args, name, "blocks", [elf], plugin=path, BIRD_MEASURE="1"))
-        expected = totals(reference, "insns", part="block")
-        for window, label, result in zip(INTERVALS, ("1", "2–16"), counts(path, args.arguments)):
+        expected = totals([r for r in reference if r["part"] in areas], "insns")
+        for window, label, result in zip(INTERVALS, ("1", "2–16"), counts(path, args.arguments, args.fixed)):
             # The same executable can emit different sequences for different
             # host addresses. Retain and flag the difference on every run.
             delta = result[0] - sum(expected[i-1] for i in window)
             rows.append(f"| {name} | {label} | " + " | ".join(f"{v:,}" for v in result) + f" | {delta:+,} |")
     columns = "MOV from X27 | Wide | ADR/P | BL/R" if args.arguments else "B | TBZ W25, #31 | BR | MOV W"
-    print(f"| Load | Pictures | Instructions | Bytes touched | Regions | 90% | {columns} | Repeat difference |")
+    work = "Fixed instructions" if args.fixed else "Instructions"
+    print(f"| Load | Pictures | {work} | Bytes touched | Regions | 90% | {columns} | Repeat difference |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     print(*rows, sep="\n")
 

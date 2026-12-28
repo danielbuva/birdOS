@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// AArch64, QEMU 10 Linux user mode. Count executed paths in the generated
-// block area only. No addresses, opcodes or guest memory in the output.
+// AArch64, QEMU 10 Linux user mode. Count executed paths in one JIT area.
+// No addresses, opcodes or guest memory in the output.
 #define _GNU_SOURCE
 #include <qemu-plugin.h>
 #include <stdatomic.h>
@@ -22,6 +22,7 @@ struct Block {
 static _Atomic(struct Block *) blocks;
 static _Atomic unsigned frame, owner, regions;
 static struct Region { uint64_t start, limit; } ranges[8];
+static int fixed;
 static FILE *output;
 
 static void mark(qemu_plugin_id_t id, unsigned cpu, int64_t nr, uint64_t magic,
@@ -33,7 +34,7 @@ static void mark(qemu_plugin_id_t id, unsigned cpu, int64_t nr, uint64_t magic,
         // Range publication is serialized at JIT initialization.
         if (regions >= 8 || !(a < b && b < c))
             abort();
-        ranges[regions] = (struct Region){b, c};
+        ranges[regions] = fixed ? (struct Region){a, b} : (struct Region){b, c};
         ++regions;
     } else if (op == 2) {
         if (a > 16)
@@ -92,7 +93,8 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
 }
 
 static void finish(qemu_plugin_id_t id, void *data) {
-    fprintf(output, "region,offset,count,first,later,b,tbz,br,mov,context,wide,relative,call\n");
+    fprintf(output, "%s,offset,count,first,later,b,tbz,br,mov,context,wide,relative,call\n",
+            fixed ? "fixed" : "region");
     struct Block *block = blocks;
     while (block) {
         if (block->hits[0] || block->hits[1])
@@ -109,6 +111,11 @@ static void finish(qemu_plugin_id_t id, void *data) {
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *info,
                                            int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[0], "area=fixed")) {
+        fixed = 1;
+        --argc;
+        ++argv;
+    }
     if (argc != 1 || strcmp(info->target_name, "aarch64") || info->system_emulation ||
         strncmp(argv[0], "out=", 4))
         return -1;

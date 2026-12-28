@@ -47,6 +47,37 @@ identify a particular source line. The smoke test executes one of each
 across a 64-byte boundary on every picture and once more outside each
 window. It requires the exact counts, bytes and coverage in both periods.
 
+### Fixed code and helpers
+
+Add `--fixed` to the [footprint command](#method), using a fresh output
+directory. The plugin then follows the fixed region before the first
+translated block in each JIT. It includes the dispatcher, register and
+math helpers. The reader compares the total with the sum of the
+`fixed`, `dot` and `multi` parts of the separate instruction trace.
+It rejects a block trace supplied as a fixed trace and vice versa.
+Combine `--fixed` with `--arguments` to see the call counts.
+
+Before this mode the footprint pass excluded all fixed code. The new
+pass matched that independent sum in both intervals on each of the
+ten `--pcm` controls and four call layouts. The smoke test visited
+three two-instruction helpers and one adjacent two-instruction block
+in each of two regions. It counted exactly the 12 helper instructions.
+The default block pass still matched 241,574 and 3,638,748 instructions
+on `wide`.
+
+| Input | Pictures | Fixed without dot | Dot helpers | B | BR | BL or BLR | Fixed bytes touched |
+|---|---|---:|---:|---:|---:|---:|---:|
+| wide | 1 | 137,945 | 0 | 6,287 | 3,156 | 6,417 | 336 |
+| wide | 2–16 | 1,106,809 | 0 | 31,364 | 31,360 | 1,864 | 352 |
+| late | 1 | 200,386 | 0 | 10,382 | 4,180 | 12,558 | 352 |
+| late | 2–16 | 1,481,879 | 0 | 55,958 | 37,516 | 38,746 | 352 |
+| vector | 1 | 208,634 | 589,824 | 147 | 87 | 266 | 624 |
+| vector | 2–16 | 3,289,881 | 9,437,184 | 671 | 667 | 1,719 | 624 |
+
+The branch and byte columns cover the whole fixed region including
+dot products. B counts unconditional direct branches, BR counts
+indirect branches. Each instruction form can occur at multiple sites.
+
 ### Arguments at calls
 
 Add `--arguments` to the same command with a fresh output directory.

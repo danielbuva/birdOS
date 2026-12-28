@@ -217,6 +217,20 @@ class Readers(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(block_counts(path))
 
+    def test_fixed_helpers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fixed.csv"
+            trace = ("fixed,offset,count,first,later,b,tbz,br,mov,context,wide,relative,call\n"
+                     "0,0,4,1,15,1,0,0,0,1,0,0,1\n")
+            path.write_text(trace)
+            self.assertEqual(list(block_counts(path, fixed=True))[1], (60, 16, 1, 1, 15, 0, 0, 0))
+            self.assertEqual(list(block_counts(path, arguments=True, fixed=True))[0], (4, 16, 1, 1, 1, 0, 0, 1))
+            with self.assertRaises(ValueError):
+                list(block_counts(path))
+            path.write_text(trace.replace("fixed", "region"))
+            with self.assertRaises(ValueError):
+                list(block_counts(path, fixed=True))
+
     def test_call_sites(self):
         for site, (parent, target, calls, _) in SITES.items():
             line = f"  123abc:\t9405173f \tbl\t321980 <{target}>\n"

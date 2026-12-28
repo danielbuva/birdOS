@@ -95,6 +95,7 @@ awk -F, '
 ' "$dir/scopes.csv"
 echo "16 nested function counts and sizes matched"
 "$qemu" -cpu cortex-a53 -plugin "$PWD/footprint.so,out=$dir/blocks.csv" ./smoke test block trace
+"$qemu" -cpu cortex-a53 -plugin "$PWD/footprint.so,area=fixed,out=$dir/fixed.csv" ./smoke
 # Avoid importing the QEMU plugin as a Python extension from the build directory.
 cd "$dir"
 PYTHONPATH="$here/.." python3 -B - "$dir/blocks.csv" <<'PY'
@@ -102,6 +103,7 @@ from footprint import counts
 from flow import read as read_flow
 from traffic import read
 from pathlib import Path
+import csv
 import sys
 
 for args in (False, True):
@@ -109,6 +111,14 @@ for args in (False, True):
         if run != (10 * visits, 40, 2, 2, visits, (2 if args else 1) * visits, visits, visits):
             raise SystemExit(f"unexpected branch or argument counts {run}")
 print("Two code regions and eight instruction forms matched")
+with Path(sys.argv[1]).with_name("fixed.csv").open() as f:
+    helpers = list(csv.DictReader(f))
+for region in ("0", "1"):
+    hits = sorted((int(r["offset"]), int(r["count"]), int(r["first"]), int(r["later"]))
+                  for r in helpers if r["fixed"] == region)
+    if len(helpers) != 6 or len(hits) != 3 or hits != [(hits[0][0] + i * 8, 2, 1, 0) for i in range(3)]:
+        raise SystemExit(f"unexpected fixed helper counts {hits}")
+print("Both fixed regions included three helpers and excluded the adjacent block")
 rows = read(Path(sys.argv[1]).with_name("traffic.csv"))
 for i in range(1, 17):
     measured = [r for r in rows if r["picture"] == i]
