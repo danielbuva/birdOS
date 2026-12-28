@@ -8674,6 +8674,17 @@ static int run_served_page_tests(void) {
     }
     fake_sockets = 0;
     runtime_dir_fd = runtime;
+    /* "All" of Read can be longer than what a move keeps, and has no order of
+     * its own: Y offers no Move there. */
+    view = VIEW_COLLECTION;
+    selection = 0U;
+    open_count = COLLECTION_ROWS_MAX + 1U;
+    for (u32 by_name = 0U; by_name < 2U; by_name++) {
+        open_by_name = (u8)by_name;
+        add_home_rows(ITEM_NONE, HOME_MAX, 0U, 0U);
+        ok &= check((add_heads && add_head[0] == HOME_ROW_MOVE) == !by_name, "Move and the list of everything");
+    }
+    open_count = open_by_name = 0U;
     pending_launch.kind = PENDING_LAUNCH_NONE;
     (void)go_to_menu_page(MENU_NODE_HOME, 0U);
     return ok;
