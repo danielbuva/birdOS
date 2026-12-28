@@ -232,3 +232,35 @@ directions and every offset including the last endpoint. It compares
 the wrapped 32-bit multiply against the exact integer quotient.
 Truncating the reciprocal failed at height 3, omitting the sign mask
 at height 2 and reversing the Z step at height 1.
+
+## Resolving dots
+
+These rows add one change at a time to the original through span-runs.
+They start without shade-vertices or the other threads' changes. Each
+training run produced 94 drawing outputs. As in the line comparisons
+the window covers one picture, averaged over pictures 2–4. Both the
+whole raster and the forward bin walk use a single core. The profiled
+builds passed the six output checks above.
+
+| Through | Plain short | Plain long | PGO short | PGO long | Δ text |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| span-runs | 12,454,131 | 6,300,586 | 12,173,097 | 6,392,440 | — |
+| dot-pass | 12,121,034 | 6,235,747 | 12,087,630 | 6,376,485 | −308,024 / −295,784 |
+
+| Through in bins | Plain short | Plain long | PGO short | PGO long |
+| --- | ---: | ---: | ---: | ---: |
+| span-runs | 12,754,490 | 6,377,089 | 12,467,754 | 6,471,913 |
+| dot-pass | 12,417,763 | 6,314,809 | 12,387,604 | 6,454,643 |
+
+* [dot-pass](../dot-pass.patch) (`DS_NO_DOT_PASS`) uses the existing
+  hit byte. Each batch draws one polygon, once per output row. Nothing
+  in that batch writes the same location twice between the depth
+  check and the final write. Both layers have already been checked,
+  including the layer selected by the shadow stencil. Shading rejected
+  the textured dots below or at the alpha threshold. For an untextured
+  polygon the batch still tests its one alpha value. This leaves four
+  AArch64 vector routines in place of 32. No new renderer storage or
+  work arrays. Linked data fell 448 bytes, BSS changed −32 / 0 bytes.
+  Clearing the accepted lower-layer mask failed 4 of 6 pictures in
+  `render3d_scenes 1 1`. The second hash changed from
+  `33259da40216b7ed` to `2e6f7ee2e15eb139`.
