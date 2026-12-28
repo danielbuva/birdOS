@@ -166,7 +166,9 @@ GLES screenshots, including alpha.
 
 The interaction test uses the **default mixed SAS** inputs. Compare
 each candidate with its own renderer's control. Keep the switches
-separate for performance decisions.
+separate for performance decisions. [Combined counts and slowest
+pictures](INTEGRATION.md) show the work by area and the movement of
+tile work between threads on the software renderer.
 
 | Area | Switches used together |
 |---|---|
