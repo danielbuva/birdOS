@@ -1885,6 +1885,8 @@ ___task_rq_lock
 post_init_entity_util_avg
 enqueue_task_fair
 update_curr
+update_curr_fair
+update_curr_stop
 update_load_avg
 update_cfs_rq_load_avg
 __update_load_avg_cfs_rq
