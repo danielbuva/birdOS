@@ -11,7 +11,8 @@ from which the next theme's row is pressed, so the menu leaves as it does on a h
 by the code that draws it there (kernel/rocknix/provision/handheld.py). How long a handheld
 takes around the question is not measured, so the film says nothing about it.
 Writes OUT/themes.mp4 (1440x960, 60 frames a second, no sound), and OUT/marks.txt: the second
-each theme and each "p NAME" line is at. Needs clang and ffmpeg."""
+each theme and each "p NAME" line is at. OUT/chimes.txt has what the menu asked to sound, and when: sound.py makes
+the film's sound from it. Needs clang and ffmpeg."""
 import json
 import os
 import pathlib
@@ -86,6 +87,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         card.make(tmp / "storage", art, themes)
+        # Menu sound: Both, so the menu asks for its sounds (sound.py).
+        (tmp / "storage/bird-data/Bird/state/menu-sound").write_text("both\n")
         demo.make_handheld(tmp)
         programs = {theme: build(theme, tmp) for theme in themes}
         video = out / "themes.mp4"
@@ -93,7 +96,7 @@ def main():
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", "720x480",
              "-r", str(FPS), "-i", "-", "-vf", "scale=1440:960:flags=neighbor", "-c:v", "libx264", "-preset", "slow",
              "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", video], stdin=subprocess.PIPE)
-        frames, marks, last = 0, [], b""
+        frames, marks, chimes, last = 0, [], [], b""
 
         def put(data):
             nonlocal frames, last
@@ -130,13 +133,17 @@ def main():
                 words = line.split()
                 if words and words[0] == "frame":
                     marks.append((start + int(words[1]), f"{theme}-{words[2]}"))
+                elif words and words[0] == "chime":
+                    chimes.append(((start + int(words[1])) / FPS, theme, words[2]))
             marks.append((start, f"{theme}-0-start"))
+            chimes.append((frames / FPS, theme, "g"))  # whatever follows is not this menu
             print(f"{theme}: {(frames - start) / FPS:.1f} s {left[0] if left else ''}", flush=True)
         encoder.stdin.close()
         if encoder.wait():
             sys.exit("film: ffmpeg failed")
     marks.sort()
     (out / "marks.txt").write_text("".join(f"{number / FPS:8.2f} {name}\n" for number, name in marks))
+    (out / "chimes.txt").write_text("".join(f"{second:.3f} {theme} {what}\n" for second, theme, what in chimes))
     print(f"{video}: {frames / FPS:.1f} s")
 
 

@@ -122,6 +122,11 @@ static void note_look(void)
         close(fd);
     looking = look_sounds_good(&look, bytes, marker, n);
     theirs = looking ? look_sounds_tune(&look, bytes) : NULL;
+    static char was[sizeof(look.name)]; /* another look's tune starts at its beginning */
+    if (theirs && memcmp(was, look.name, sizeof(was))) {
+        memcpy(was, look.name, sizeof(was));
+        memset(&look_song, 0, sizeof(look_song));
+    }
 }
 
 /* ---- the level for the next start ---- */

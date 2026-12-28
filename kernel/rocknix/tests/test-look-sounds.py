@@ -41,7 +41,7 @@ if cc:
         subprocess.run([cc, "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-o", program,
                         ROOT/"tools/look/listen.c"], check=True)
         for look, make in m.TUNES.items():
-            (Path(tmp)/"tune").write_bytes(make())
+            (Path(tmp)/"tune").write_bytes(t.struct.pack("<8s24s9I", b"BSOUNDS1", look.encode(), *[0]*9) + make())
             out = subprocess.run([program, Path(tmp)/"tune", "6"], stdout=subprocess.PIPE, check=True).stdout
             values = array.array("h", out)
             assert len(values) == 2*6*48000 and 1000 < max(map(abs, values)) < 8192, f"{look}: its tune's level"
