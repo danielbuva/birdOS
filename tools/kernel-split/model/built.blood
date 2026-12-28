@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// Version A as built (tools/system/kernel-split.patch, bird-late.c). model.blood has Linux's locks, calls and panics.
 /// Here: when a piece counts, a try that came too early, who restarts, and what has to wait until the first two parts are there.
-/// card.blood goes on from there: the blocks that the driver leaves on the card.
+/// This is a start whose read brings all of it. card.blood has the one that leaves the last blocks on the card.
 namespace ks
 
 /// One CPU. `want`: missing block (+1). `pc`: 0 no step, 1 has the flag, 2 has unpacked, 3 puts the thread's block in place. `last`: it had
@@ -23,7 +23,7 @@ pub struct Unit {
     pub a: Core,
     pub b: Core,
     pub c: Core,
-    /// What the first thread is at: 0 checks the packed bytes, 2 has taken the card and set `coming` to 0, 3 the drivers run.
+    /// What the first thread is at: 0 checks the packed bytes, 2 has taken the controller (bird_late_take(), which sets `coming` to 0), 3 the drivers run.
     pub ph: u8,
     /// So many blocks are checked. `ck`: it reads the next one, `clast`: all had been sent before it began.
     pub chk: u8,
@@ -89,7 +89,7 @@ pub struct Built {
     /// Card driver, watchdog driver and unused clocks wait until all packed bytes are checked.
     pub drivers_wait: bool = true,
     /// Before the drivers the thread waits for the archive's own wait. Then it takes the flag, and if nobody has begun a restart
-    /// it sets `coming` to 0 (bird_late_take_card()).
+    /// it sets `coming` to 0 (bird_late_take()).
     pub archive_first: bool = true,
     pub quiets: bool = true,
     pub takes_flag: bool = true,
@@ -394,7 +394,7 @@ impl verify.Model<Unit, Ev> for Built {
         }
         if u.twice { broken.push(verify.FailureId.invariant("built-twice", verify.FailureKind.Custom("a block is written again under running code"))) }
         if u.driver && !u.over && !u.fin { broken.push(verify.FailureId.invariant("built-card", verify.FailureKind.Custom("a driver takes the card or its clock from the read"))) }
-        // A restart stops the card itself, unless `coming` is 0.
+        // A restart stops the card itself, unless the driver has it.
         if u.driver && (u.a.eye || u.b.eye || u.c.eye || u.teye || u.arc == 1u8 || (u.begun != 0u8 && !u.quiet)) { broken.push(verify.FailureId.invariant("built-reads", verify.FailureKind.Custom("somebody uses the controller that the driver has"))) }
         if u.driver && u.begun != 0u8 && (m.strict || !u.own) { broken.push(verify.FailureId.invariant("built-mounted", verify.FailureKind.Custom("a restart while the card may be mounted"))) }
         if u.begun != 0u8 && u.bad == 0u8 && !u.stalled && !u.own { broken.push(verify.FailureId.invariant("built-needless", verify.FailureKind.Custom("a restart although nothing is wrong"))) }
