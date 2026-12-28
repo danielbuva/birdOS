@@ -672,13 +672,15 @@ class Chooser(unittest.TestCase):
             tool = runpy.run_path(str(ROOT / "configurator/testers.py"))
             tool["encrypt"].__globals__["HERE"] = ROOT / "configurator"
             key = tool["key_from"](Path(tmp) / "key")
-            tool["encrypt"](parts, out, key)
+            source = Path(tmp) / "loader.tar.xz"
+            source.write_bytes(b"the changed loader")
+            tool["encrypt"](parts, out, key, source)
             with self.assertRaises(SystemExit):  # a key in the repository would be public
                 tool["key_from"](ROOT / "key")
             release = json.loads((parts / "card.json").read_text()) | {"name": "v0.1.0-alpha.1-i0000000"}
             (parts / "card.json").write_text(json.dumps(release))
             with self.assertRaises(SystemExit):  # a release goes out through offer.download
-                tool["encrypt"](parts, Path(tmp) / "not", key)
+                tool["encrypt"](parts, Path(tmp) / "not", key, source)
             self.files.update({"testers/" + p.name: p.read_bytes() for p in out.iterdir()})
         return ids, plan, base64.urlsafe_b64encode(key).decode().rstrip("=")
 
@@ -702,6 +704,13 @@ class Chooser(unittest.TestCase):
             self.key("get").click()
         self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1.img.gz")
         self.assertEqual(len(gzip.decompress(event.value.path().read_bytes())), plan["raw"])
+        # The bootloader's source, for them alone, beside the card file and in the banner.
+        for place in ("#build-fine", "#soon"):
+            with self.page.expect_download() as event:
+                self.page.locator(place).get_by_role("button", name="Download the bootloader source").click()
+            self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1-bootloader-source.tar.xz")
+            self.assertEqual(event.value.path().read_bytes(), b"the changed loader")
+        self.assertNotIn(b"the changed loader", self.files["testers/source"])
         # Writing the card: no installer, which can't fetch a build that is no release.
         self.page.locator("#next").click()
         expect(self.page.locator("#install-title")).to_have_text("Get your card file")

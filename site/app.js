@@ -519,6 +519,21 @@
     throw e;
   });
   const version = () => B.testing || B.offer.version;
+  // The changed bootloader source, which its license gives everyone who gets the card.
+  let sourceName = "";
+  function getSource(e) {
+    const from = e.currentTarget, says = from.textContent;
+    from.disabled = true;
+    from.textContent = "Getting it\u2026";
+    const done = text => { from.disabled = false; from.textContent = text; };
+    unlock("source").then(buf => {
+      const url = URL.createObjectURL(new Blob([buf]));
+      h("a", { href: url, download: sourceName }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      done(says);
+    }).catch(() => done("It didn\u2019t download. Try again"));
+  }
+  const sourceButton = () => h("button", { type: "button", class: "linkish", "data-k": "boot-source", onclick: getSource }, "Download the bootloader source");
   function getImage() {
     imageProblem = "";
     const { offer, catalog } = B, hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
@@ -644,6 +659,7 @@
       }
     }
     redraw($("build-acts"), acts);
+    if (B.testing) fine.push(" ", sourceButton());
     $("build-fine").replaceChildren(...fine);
     drawJob();
   }
@@ -1000,7 +1016,8 @@
     if (real) $("soon").hidden = true;
     if (B.testing || testFailed) {
       const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
-      $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave));
+      $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave,
+        B.testing ? [" \u00B7 ", sourceButton()] : []));
       $("soon").setAttribute("aria-label", "Development build");
       $("soon").hidden = false;
     }
@@ -1029,6 +1046,7 @@
     if (got[7]) {
       B.offer.download = { release: got[7].release, sha256: got[7].sha256 };
       B.testing = got[7].label;
+      sourceName = got[7].source;
     }
     return B.real() ? getImage() : null;
   }).then(() => {

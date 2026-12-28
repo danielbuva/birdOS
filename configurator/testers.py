@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Encrypt a card's parts for a few testers, and print their link (README.md, "A build for testers").
 
-usage: testers.py PARTS OUT --key KEYFILE [--page URL]
+usage: testers.py PARTS OUT --key KEYFILE --source ARCHIVE [--page URL]
 
 PARTS is what card_parts.py wrote. OUT must not exist. KEYFILE is made if it isn't there;
 it must stay outside the repository, and whoever has its contents can read the build.
+ARCHIVE is the changed bootloader source (.tar.gz, .tar.xz or .zip). Its license gives
+everyone who gets the card a right to it, so no build goes out without it.
 Needs the cryptography package.
 """
 import argparse
@@ -33,7 +35,7 @@ def key_from(path: Path) -> bytes:
     return base64.urlsafe_b64decode(text + "=")
 
 
-def encrypt(parts: Path, out: Path, key: bytes) -> dict:
+def encrypt(parts: Path, out: Path, key: bytes, source: Path) -> dict:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     check = runpy.run_path(str(HERE / "check-card.py"))["check"]
     offer = json.loads((HERE.parent / "site/catalog.json").read_text())["offer"]
@@ -43,10 +45,14 @@ def encrypt(parts: Path, out: Path, key: bytes) -> dict:
     if not name:
         raise SystemExit("only a development build (v1.2.3-dev.1-i0000000) goes to testers")
     build = dict(label=name[1], release=plan["name"], sha256=hashlib.sha256(raw).hexdigest())
+    kind = re.search(r"\.(tar\.gz|tar\.xz|zip)$", source.name)
+    if not kind or not source.is_file() or not 0 < source.stat().st_size < check.__globals__["FILE_LIMIT"]:
+        raise SystemExit("the source must be one .tar.gz, .tar.xz or .zip under 100 MB")
+    build["source"] = f"birdOS-{name[1]}-bootloader-source{kind[0]}"
     # The same checks as for a release, but testers get every theme the card holds.
     check(parts, dict(offer, cleared=sorted(plan.get("apps", {})), download=build))
     out.mkdir()
-    files = {"build": json.dumps(build).encode(), **{p.name: p.read_bytes() for p in parts.iterdir()}}
+    files = {"build": json.dumps(build).encode(), **{p.name: p.read_bytes() for p in parts.iterdir()}, "source": source.read_bytes()}
     for file, data in files.items():
         nonce = os.urandom(12)
         (out / file).write_bytes(nonce + AESGCM(key).encrypt(nonce, data, file.encode()))
@@ -58,10 +64,11 @@ def main():
     parser.add_argument("parts", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--key", type=Path, required=True)
+    parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--page", default=PAGE)
     args = parser.parse_args()
     key = key_from(args.key)
-    build = encrypt(args.parts, args.out, key)
+    build = encrypt(args.parts, args.out, key, args.source)
     size = sum(p.stat().st_size for p in args.out.iterdir())
     print(f"{build['release']}: {len(list(args.out.iterdir()))} files, {size / 1e6:.0f} MB in {args.out}")
     print(f"Testers' link (keep it private): {args.page}#testers={base64.urlsafe_b64encode(key).decode().rstrip('=')}")

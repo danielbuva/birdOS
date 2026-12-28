@@ -100,7 +100,7 @@ With it the page says "Development build", offers only what that card holds
 Raspberry Pi Imager. Without it the page is as it was.
 
 1. Cut the image with [card_parts.py](../kernel/rocknix/provision/card_parts.py).
-2. `python3 configurator/testers.py PARTS OUT --key KEYFILE` checks the parts like a
+2. `python3 configurator/testers.py PARTS OUT --key KEYFILE --source ARCHIVE` checks the parts like a
    release's, encrypts them into `OUT` and prints the link. Keep `KEYFILE` out of
    the repository. The same key keeps the same link for a later build.
 3. Attach everything in `OUT` to a pre-release, set `testers` to its tag and push.
@@ -108,7 +108,9 @@ Raspberry Pi Imager. Without it the page is as it was.
 Everyone can download the encrypted files and see that they are there. Anyone who
 has the link can read them, also when it was passed on. A new key and a new upload
 stop an old link, but a card file already downloaded stays with whoever has it.
-Who gets the files must also be able to get the source of what is in them.
+`ARCHIVE` is the changed bootloader source, which its license gives everyone who
+gets the card. It is encrypted like the rest, and the page offers it at the top and
+beside the card file. The other source is in this repository.
 
 The installation guide follows birdOS Installer ([CONVERTER](../docs/CONVERTER.md)). Change both together. On a phone
 the last wizard step sends the build to the computer. Making the card shows its progress, asks before the page is
