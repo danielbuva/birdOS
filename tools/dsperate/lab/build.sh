@@ -13,7 +13,9 @@ printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 mkdir "$out/src" "$out/build"
-tar -xf "$archive" -C "$out/src" --strip-components=1 --exclude='*/docs' --exclude='*/src/core/cheat/analog_db'
+tar -xf "$archive" -C "$out/src" --strip-components=1 \
+    --exclude='*/docs' --exclude='*/src/core/cheat/analog_db' \
+    --exclude='*/scenes' --exclude='*/pgo'
 (
     cd "$out/src"
     # Keep git apply rooted in the temporary source even inside another checkout.

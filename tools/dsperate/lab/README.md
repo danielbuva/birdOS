@@ -1,7 +1,8 @@
 # Count DSperate drawing on a Cortex-A53
 
 These are generated workloads. They contain no game data. The lab uses
-[the same source](../source.lock), omits the analog database, applies
+[the same source](../source.lock). It leaves out the analog database,
+upstream scenes and bundled compiler profiles. It applies
 `save-writer` and then [the series](../series). It builds the headless
 program and tests. Nothing here runs in a game.
 
