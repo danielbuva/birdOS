@@ -1,0 +1,452 @@
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -204,9 +204,46 @@
+     template <bool swapped> void edge_params(bool aa, s32* length, s32* coverage) const;
+   };
+
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  // Coefficients of one selected vertex pair. The winding indices still
++  // advance at a vertex, but none of these fields changes between rows.
++  struct Segment {
++    s32 lo[4], d[4], st[2], dt[2];   // r g b W and S T, only for the ordinary walk
++    u32 z0, za, zb, zs;              // for W-buffering just the two endpoints z0, za
++    u32 mul, den, add;               // perspective factor (k * mul) / (den + k * add)
++    s32 origin, step;                // signed X with 18 fractional bits
++    s16 sy, iy;                      // first y, first interpolation y (can be one earlier)
++    u16 cov, width;                  // X-major AA step and width, else inversion mask and 0
++    u32 inv;                         // linear reciprocal on the ordinary walk, else 0
++    template<bool right, bool fixed>
++    void start(const Vertex& a, const Vertex& b, s32 w0, s32 w1, s32 az, s32 bz, bool wbuffer = false);
++    s32 wz(u32 f) const {
++      return static_cast<s32>(z0) + static_cast<s32>(((static_cast<s64>(za) - z0) * f) >> 9);
++    }
++    s32 z(s32 k) const { return static_cast<s32>(z0 + (((za + static_cast<u32>(k) * zb) >> 22) << zs)); }
++    s32 xpos(s32 y) const { return origin + step * (y - sy); }
++    u32 project(u32 k) const {
++      const u32 divisor = den + k * add;
++      return divisor ? k * mul / divisor : 0u;
++    }
++    void put(u32 f, s32* a, s32* w) const;
++    void linear(s32 k, s32* a, s32* w) const;
++    s32 ycov(s32 x) const;
++    template<bool right>
++    void params(s32 x, s32 start, const Vertex& a, const Vertex& b,
++                bool aa, bool swap, s32& n, s32& c) const;
++  };
++  static_assert(sizeof(Segment) == sizeof(Slope<0>));
++#endif
++
+   struct Edge {
+     const Polygon* poly;
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++    union { Slope<0> left{}; Segment lplan; };
++    union { Slope<1> right{}; Segment rplan; };
++#else
+     Slope<0> left; Slope<1> right;
++#endif
+     s32 xl, xr;
+     u32 cur_vl, cur_vr, next_vl, next_vr;
+     Shade sh;
+@@ -225,8 +262,11 @@
+ #if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
+     // Fits in the tail padding. Set by init_edges. In this mode vcl/vnl
+     // and vcr/vnr are immutable side endpoints. There are no live cursor
+-    // indices, and only fixed_lines reads the two partial Slope records.
++    // indices. Only fixed_lines reads the two partial side records.
+     bool fixed_sides;
++#endif
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++    bool segments = false;   // true iff both unions hold a Segment, including fixed sides
+ #endif
+   };
+   std::array<Edge, 2048> edges_{};
+@@ -336,7 +376,12 @@
+   };
+   std::array<LineSpan, CHUNK> lines_{};
+   // Fills lines_[0..y1-y0) for scanlines [y0,y1); leaves edge cursors stepped
+-  // past y1-1 as the per-scanline path would. Fixed sides have no cursor.
++  // past y1-1 as the per-scanline path would. Segment coefficients
++  // depend only on the selected vertices. Fixed sides have no cursor.
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  void segment_lines(Edge& e, s32 y0, s32 y1);
++  void fallback_lines(Edge& e, s32 y0, s32 y1);
++#endif
+   void precompute_lines(Edge& e, s32 y0, s32 y1);
+ #if DSPERATE_NEON && defined(__arm__)
+   static bool edge_values_vec(const Interp<1>& in, s32 w0, s32 w1, const Vertex& vc, const Vertex& vn, s32* w, s32* a);
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -24,6 +24,9 @@
+ #include "core/profile.h"
+
+ #include <algorithm>
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++#include <new>
++#endif
+ #include <chrono>
+ #include <cstdlib>
+ #include <cmath>
+@@ -134,6 +137,9 @@
+ // The slope has an 18-bit fraction and is computed as (x1-x0) * (1/ylen),
+ // not as a direct division, which is what the hardware does.
+ template <int side>
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++[[gnu::cold, gnu::noinline]]
++#endif
+ s32 Renderer3D::Slope<side>::setup(s32 x0_, s32 x1_, s32 y0, s32 y1, s32 w0, s32 w1, s32 y_, bool wbuf) {
+   x0 = x0_; y = y_;
+   if (x1_ > x0_) { xmin = x0_; xmax = x1_ - 1; negative = false; }
+@@ -712,6 +718,171 @@
+   attr_[addr] = attr;
+ }
+
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++// n*floor(2^18/h) is the original stepped magnitude. The high bits
++// of floor(2^22/h) give the same reciprocal. A 45-degree slope has
++// a special exact step and can also shift the interpolation origin.
++template<bool right, bool fixed>
++void Renderer3D::Segment::start(const Vertex& a, const Vertex& b, s32 w0, s32 w1, s32 az, s32 bz, bool wbuffer) {
++  const s32 h = b.sy - a.sy, dx = b.sx - a.sx, n = std::abs(dx);
++  const u32 r = (1u << 22) / static_cast<u32>(h);
++  const s32 inc = !fixed && h == n ? 1 << 18 : n * static_cast<s32>(r >> 4);
++  step = fixed ? dx * static_cast<s32>(r >> 4) : dx < 0 ? -inc : inc;
++  sy = static_cast<s16>(a.sy);
++  const bool advance = right != (dx < 0);
++  if (!fixed) iy = static_cast<s16>(sy - (inc >= (1 << 18) && advance));
++  // Negative sides start at x0 - 1 - floor(t / 2^18) for displacement
++  // t. Subtracting one fractional unit before the signed shift does
++  // exactly that. Only a fixed right vertical may be pushed here.
++  origin = a.sx * (1 << 18) - (dx < 0);
++  if (!fixed && inc > (1 << 18)) {
++    // h*inc <= n*2^18 and 0 <= bias < inc. Every live displacement
++    // is below n*2^18, so only a step past the end would need clamping.
++    const s32 bias = advance ? inc - (1 << 17) : 1 << 17;
++    origin += dx < 0 ? -bias : bias;
++    width = static_cast<u16>(n);
++    cov = static_cast<u16>((h << 10) / n);
++  } else {
++    if (fixed && right) origin = (a.sx - (dx == 0)) * (1 << 18) - (dx < 0);
++    width = 0;
++    cov = (right ? dx <= 0 : dx >= 0) ? 31 : 0;
++  }
++
++  if (wbuffer) {
++    z0 = static_cast<u32>(az); za = static_cast<u32>(bz);
++  } else {
++    // Z keeps ten high bits of its displacement. h * r <= 2^22 and
++    // (disp >> zs) <= 1023, so even the largest product fits in u32.
++    const u32 disp = static_cast<u32>(std::abs(bz - az));
++    zs = 22 - __builtin_clz(disp | 512u);
++    z0 = static_cast<u32>(std::min(az, bz));
++    const u32 delta = (disp >> zs) * r;
++    za = bz < az ? static_cast<u32>(h) * delta : 0;
++    zb = bz < az ? -delta : delta;
++  }
++
++  // The unsigned numerator keeps the original 32-bit wrap. Since
++  // k <= h <= 255 and W < 2^21, the true denominator is below 2^28.
++  // Wrap can only reduce the factor, whose maximum is 512.
++  mul = static_cast<u32>(w0 >> 1) << 9;
++  den = static_cast<u32>((w1 >> 1) * h);
++  add = static_cast<u32>(((w0 + (w0 & ~w1 & 1)) >> 1) - (w1 >> 1));
++  if (!fixed) inv = 0;
++  if (!fixed && w0 == w1 && !(w0 & 0x7e)) {
++    if (h > 1) inv = recip_ceil32(static_cast<u32>(h));
++    else {
++      // A one-line linear side samples an exact endpoint. Its W-buffer
++      // depth uses the same factor except at equal W=0 or W=1, where
++      // the original denominator vanishes and the depth stays at az.
++      if (wbuffer && w0 < 2) za = z0;
++      mul = 512; den = 1; add = 0;
++    }
++  }
++  // Fixed sides can keep both sets of attributes in registers for
++  // the whole visit. On the ordinary walk cache them across visits
++  // and reload just the changed side at each internal vertex.
++  if (fixed) return;
++  const int32x4_t l = vsetq_lane_s32(w0, vld1q_s32(a.fcol), 3);
++  const int32x2_t t = vget_low_s32(vmovl_s16(vld1_s16(a.tex)));
++  vst1q_s32(lo, l); vst1_s32(st, t);
++  vst1q_s32(d, vsubq_s32(vsetq_lane_s32(w1, vld1q_s32(b.fcol), 3), l));
++  vst1_s32(dt, vsub_s32(vget_low_s32(vmovl_s16(vld1_s16(b.tex))), t));
++}
++
++[[gnu::always_inline]] inline void Renderer3D::Segment::put(u32 f, s32* a, s32* w) const {
++  const int32x4_t v = vaddq_s32(vld1q_s32(lo), vshrq_n_s32(vmulq_n_s32(vld1q_s32(d), static_cast<s32>(f)), 9));
++  const int32x2_t t = vadd_s32(vld1_s32(st), vshr_n_s32(vmul_n_s32(vld1_s32(dt), static_cast<s32>(f)), 9));
++  vst1q_s32(a, v); vst1_s32(a + 3, t); vst1q_lane_s32(w, v, 3);
++}
++
++[[gnu::noinline]] void Renderer3D::Segment::linear(s32 k, s32* a, s32* w) const {
++  // h <= 255, |n| = k * |delta| <= h * 65535, so h * |n| < 2^32.
++  // Multiplying by ceil(2^32/h) instead of 2^32/h raises n/h by
++  // less than 1/h. floor(-n/h) = ~floor((n-1)/h) for n positive.
++  const auto two = [=](int32x2_t delta) {
++    const int32x2_t n = vmul_n_s32(delta, k), mask = vshr_n_s32(n, 31);
++    const uint32x2_t m = vreinterpret_u32_s32(veor_s32(n, mask));
++    return veor_s32(vreinterpret_s32_u32(vshrn_n_u64(vmull_n_u32(m, inv), 32)), mask);
++  };
++  const int32x4_t v = vaddq_s32(vld1q_s32(lo), vcombine_s32(two(vld1_s32(d)), two(vld1_s32(d + 2))));
++  const int32x2_t t = vadd_s32(vld1_s32(st), two(vld1_s32(dt)));
++  vst1q_s32(a, v); vst1_s32(a + 3, t); *w = lo[3];
++}
++
++[[gnu::always_inline]] inline s32 Renderer3D::Segment::ycov(s32 x) const {
++  // Complement a negative slope's fraction back to the original
++  // unsigned displacement. A carry out of the fraction saturates.
++  const s32 pos = ((x ^ (step >> 31)) >> 9) & 511;
++  return std::min(31, (pos + (std::abs(step) >> 10)) >> 4) ^ cov;
++}
++
++template<bool right> [[gnu::always_inline]] inline void Renderer3D::Segment::params(
++    s32 x, s32 start, const Vertex& a, const Vertex& b, bool aa, bool swap, s32& n, s32& c) const {
++  if (!width) {
++    n = 1;
++    c = aa ? ycov(x) ^ (swap ? 31 : 0) : 0;
++  } else {
++    // Signed X absorbs the side-dependent direction. The right AA
++    // start needs the unswapped length even on a crossed row.
++    const s32 i = std::abs(step);
++    n = right ? start - ((x - i) >> 18) : ((x + i) >> 18) - start;
++    if (aa) {
++      const s32 u = start - std::min(a.sx, b.sx) - (right ? n - 1 : 0);
++      const s32 v = ((u * 1024 + 511) * (b.sy - a.sy)) / width;
++      c = static_cast<s32>(0x80000000u | ((v & 1023) << 12) | cov);
++    } else c = 0;
++    if (swap) n = 1;
++  }
++}
++
++[[gnu::noinline]] void Renderer3D::segment_lines(Edge& e, s32 y0, s32 y1) {
++  const Polygon& p = *e.poly;
++  const bool aa = e.sh.dispcnt & 16, wire = e.sh.wireframe, fill = e.sh.always_fill;
++  const s32 top = p.ytop, bottom = p.ybot - 1;
++  for (s32 y = y0; y < y1; ++y) {
++    if (y >= e.vnl->sy) setup_left_edge(e, y);
++    if (y >= e.vnr->sy) setup_right_edge(e, y);
++    const auto& l = e.lplan; const auto& r = e.rplan;
++    const s32 kl = y - l.iy, kr = y - r.iy;
++    const u32 lf = l.project(static_cast<u32>(kl)), rf = r.project(static_cast<u32>(kr));
++    const s32 x = l.xpos(y), u = r.xpos(y);
++    const s32 xl = x >> 18, xr = u >> 18;
++    const s32 xend = xr - (!r.step && (l.step || xl != xr) && xr != 0);
++    const bool swap = xl > xend;
++    auto& ls = lines_[static_cast<u32>(y - y0)];
++    const s32 x0 = swap ? xend : xl, x1 = swap ? xl : xend;
++    ls.xstart = x0; ls.xend = x1;
++    ls.xa = std::max(x0, 0); ls.xb = std::min(x1 + 1, 256);
++    ls.yedge = y == top ? 4 : y == bottom ? 8 : 0;
++    ls.wf_skip = wire && !ls.yedge;
++    s32 nl, nr, cl, cr;
++    l.params<false>(x, xl, *e.vcl, *e.vnl, aa, swap, nl, cl);
++    r.params<true>(u, xr, *e.vcr, *e.vnr, aa, swap, nr, cr);
++    const s32 zl = p.wbuffer ? l.wz(lf) : l.z(kl);
++    const s32 zr = p.wbuffer ? r.wz(rf) : r.z(kr);
++    ls.zl = swap ? zr : zl; ls.zr = swap ? zl : zr;
++    ls.l_len = swap ? nr : nl; ls.r_len = swap ? nl : nr;
++    ls.l_cov = swap ? cr : cl; ls.r_cov = swap ? cl : cr;
++    if (fill) { ls.l_fill = ls.r_fill = true; }
++    else {
++      const bool bot = y == bottom && e.vnl->sx != e.vnr->sx;
++      const bool pl = l.step > 0 && l.width, pr = r.step > 0 && r.width;
++      if (swap) {
++        ls.l_fill = !pr || bot;
++        ls.r_fill = pl || (!(l.step < 0 && l.width) && !r.step) || (bot && l.width);
++      } else {
++        ls.l_fill = !pl || bot || (std::abs(l.step) == std::abs(r.step) && xl + nl == xend + 1);
++        ls.r_fill = pr || !r.step || (bot && r.width);
++      }
++    }
++    auto* la = swap ? ls.ar : ls.al; auto* ra = swap ? ls.al : ls.ar;
++    auto* lw = swap ? &ls.wr : &ls.wl; auto* rw = swap ? &ls.wl : &ls.wr;
++    if (l.inv) l.linear(kl, la, lw); else l.put(lf, la, lw);
++    if (r.inv) r.linear(kr, ra, rw); else r.put(rf, ra, rw);
++  }
++}
++#endif
++
+ // ---- polygon setup ------------------------------------------------------------------
+
+ void Renderer3D::refresh_edge_state(Edge& e) const {
+@@ -742,6 +913,14 @@
+     else { e.next_vl = e.cur_vl - 1; if (static_cast<s32>(e.next_vl) < 0) e.next_vl = p.nverts - 1; }
+   }
+   const Vertex &a = gx_->vertex(p.vtx[e.cur_vl]), &b = gx_->vertex(p.vtx[e.next_vl]);
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  if (e.segments) {
++    e.vcl = &a; e.vnl = &b;
++    new (&e.lplan) Segment;
++    e.lplan.start<false, false>(a, b, p.w[e.cur_vl], p.w[e.next_vl], p.z[e.cur_vl], p.z[e.next_vl], p.wbuffer);
++    return;
++  }
++#endif
+   e.xl = e.left.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vl], p.w[e.next_vl], y, p.wbuffer);
+ #ifdef DS_NO_EDGE_CACHE
+   refresh_edge_state(e);
+@@ -765,6 +944,14 @@
+     else { e.next_vr = e.cur_vr + 1; if (e.next_vr >= p.nverts) e.next_vr = 0; }
+   }
+   const Vertex &a = gx_->vertex(p.vtx[e.cur_vr]), &b = gx_->vertex(p.vtx[e.next_vr]);
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  if (e.segments) {
++    e.vcr = &a; e.vnr = &b;
++    new (&e.rplan) Segment;
++    e.rplan.start<true, false>(a, b, p.w[e.cur_vr], p.w[e.next_vr], p.z[e.cur_vr], p.z[e.next_vr], p.wbuffer);
++    return;
++  }
++#endif
+   e.xr = e.right.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vr], p.w[e.next_vr], y, p.wbuffer);
+ #ifdef DS_NO_EDGE_CACHE
+   refresh_edge_state(e);
+@@ -814,6 +1001,9 @@
+     return;
+ #endif
+   }
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  if (e.segments) return;
++#endif
+   refresh_edge_state(e);
+ }
+
+@@ -873,6 +1063,15 @@
+         !linear(p.w[a], p.w[b]) && !linear(p.w[c], p.w[d])) {
+       e.fixed_sides = true;
+       e.vcl = &l0; e.vnl = &l1; e.vcr = &r0; e.vnr = &r1;
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++      e.segments = true;
++      e.wcl = p.w[a]; e.wnl = p.w[b]; e.wcr = p.w[c]; e.wnr = p.w[d];
++      e.zcl = p.z[a]; e.zcr = p.z[c];
++      new (&e.lplan) Segment;
++      new (&e.rplan) Segment;
++      e.lplan.start<false, true>(l0, l1, p.w[a], p.w[b], p.z[a], p.z[b]);
++      e.rplan.start<true, true>(r0, r1, p.w[c], p.w[d], p.z[c], p.z[d]);
++#else
+       e.wcl = p.w[a]; e.wnl = p.w[b]; e.wcr = p.w[c]; e.wnr = p.w[d];
+       e.zcl = p.z[a]; e.znl = p.z[b]; e.zcr = p.z[c]; e.znr = p.z[d];
+       // h is positive and <=192. Taking the high bits of floor(2^22/h)
+@@ -890,9 +1089,30 @@
+       };
+       side(e.left, l0.sx, ld, lh, e.wcl, e.wnl, false);
+       side(e.right, r0.sx, rd, rh, e.wcr, e.wnr, true);
++#endif
+       return;
+     }
+   }
++#endif
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  // A real bottom at ybot guarantees the winding loops find a
++  // strictly rising segment at every rendered y, even after crossing.
++  bool segments = !p.shadow_mask && p.ytop >= 0 && p.ybot <= 192 &&
++                 p.ytop < p.ybot && gx_->vertex(p.vtx[p.vtop]).sy == p.ytop &&
++                 gx_->vertex(p.vtx[p.vbot]).sy == p.ybot;
++  if (segments) for (u32 i = 0; i < n; ++i) {
++    const auto& v = gx_->vertex(p.vtx[i]);
++    if (static_cast<u32>(p.z[i]) >= (1u << 24) || static_cast<u32>(p.w[i]) >= (1u << 21) ||
++        static_cast<u32>(v.fcol[0] | v.fcol[1] | v.fcol[2] | v.sx) >= 512 ||
++        static_cast<u32>(v.sy) >= 256) { segments = false; break; }
++  }
++  // Recycle a coefficient slot as a pair of ordinary Slope objects
++  // before either setup, including when both sides are flat dummies.
++  if (e.segments && !segments) {
++    new (&e.left) Slope<0>;
++    new (&e.right) Slope<1>;
++  }
++  e.segments = segments;
+ #endif
+   e.cur_vl = vtop; e.cur_vr = vtop;
+   if (p.facing) {
+@@ -919,6 +1139,9 @@
+     return;
+ #endif
+   }
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  if (e.segments) return;
++#endif
+   refresh_edge_state(e);
+ }
+
+@@ -2133,6 +2356,61 @@
+ // Evaluate the original immutable endpoints at any y in a bin. Strictly
+ // Y-major sides have no interpolation offset. Their integer positions
+ // stay in the order established in init_edges.
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++template<class E, class Line>
++[[gnu::noinline]] void fixed_lines(const E& e, Line* line, s32 y0, s32 y1) {
++  const bool aa = (e.sh.dispcnt & 16) != 0;
++  const auto& l = e.lplan; const auto& r = e.rplan;
++  // EdgeEnds::load only distinguishes zero height here. Fixed sides
++  // always have two endpoints with a non-linear perspective factor.
++  const struct { s32 xdiff; bool linear; } active{1, false};
++  EdgeEnds el, er;
++  el.load(active, e.wcl, e.wnl, *e.vcl, *e.vnl);
++  er.load(active, e.wcr, e.wnr, *e.vcr, *e.vnr);
++  const s32 top = l.sy, bot = e.vnl->sy - 1;
++  if (y0 < r.sy) {
++    // The positive X-major one-row connector samples the last X.
++    // Its attribute source is the two long sides' first vertices.
++    auto& ls = *line++;
++    const s32 n = e.vcr->sx - e.vcl->sx;
++    ls.xa = ls.xstart = l.origin >> 18;
++    ls.xend = e.vcr->sx - 1; ls.xb = e.vcr->sx;
++    ls.l_len = 1; ls.l_cov = aa ? l.ycov(l.origin) : 0;
++    ls.r_len = n;
++    ls.r_cov = aa ? static_cast<s32>(0x80000000u | static_cast<u32>(((511 / n) << 12) | (1024 / n))) : 0;
++    ls.l_fill = ls.r_fill = true; ls.yedge = 4; ls.wf_skip = false;
++    ls.zl = l.z(0);
++    const s32 diff = e.zcr - e.zcl;
++    const s32 bits = 22 - __builtin_clz(static_cast<u32>(std::max(0, diff)) | 512u);
++    ls.zr = diff > 0 ? e.zcl + ((diff >> bits) << bits) : e.zcr;
++    el.put(0, ls.al, &ls.wl);
++    const s32 w0 = e.wcl, w1 = e.wcr;
++    const s32 num = w0 >> 1, den = (w0 + ((w0 & ~w1) & 1)) >> 1;
++    const bool linear = w0 == w1 && !(w0 & 0x7e);
++    const s32 f = linear ? 512 : den ? (num << 9) / den : 0;
++    const int32x4_t v = vaddq_s32(el.lo, vshrq_n_s32(vmulq_n_s32(vsubq_s32(er.lo, el.lo), f), 9));
++    const int32x2_t t = vadd_s32(el.tlo, vshr_n_s32(vmul_n_s32(vsub_s32(er.tlo, el.tlo), f), 9));
++    vst1q_s32(ls.ar, v); vst1_s32(ls.ar + 3, t); vst1q_lane_s32(&ls.wr, v, 3);
++    ++y0;
++  }
++  const bool right_fill = e.sh.always_fill || !r.step;
++  for (s32 y = y0; y < y1; ++y) {
++    auto& ls = *line++;
++    const s32 kl = y - top, kr = y - r.sy;
++    const u32 fl = l.project(static_cast<u32>(kl)), fr = r.project(static_cast<u32>(kr));
++    const s32 xl = l.origin + kl * l.step, xr = r.origin + kr * r.step;
++    ls.xa = ls.xstart = xl >> 18;
++    ls.xend = xr >> 18; ls.xb = ls.xend + 1;
++    ls.zl = l.z(kl); ls.zr = r.z(kr);
++    ls.l_len = ls.r_len = 1;
++    ls.l_cov = aa ? l.ycov(xl) : 0; ls.r_cov = aa ? r.ycov(xr) : 0;
++    ls.l_fill = true; ls.r_fill = right_fill;
++    ls.yedge = y == top ? 4 : y == bot ? 8 : 0;
++    ls.wf_skip = e.sh.wireframe && !ls.yedge;
++    el.put(fl, ls.al, &ls.wl); er.put(fr, ls.ar, &ls.wr);
++  }
++}
++#else
+ template <class E, class Line>
+ [[gnu::noinline]] void fixed_lines(const E& e, Line* line, s32 y0, s32 y1) {
+   const auto position = [](const auto& side, s32 dx) {
+@@ -2210,6 +2488,7 @@
+   }
+ }
+ #endif
++#endif
+ static_assert(offsetof(Vertex, fx) == offsetof(Vertex, fcol) + 12 && offsetof(Vertex, tex) + 8 <= sizeof(Vertex));
+ }
+ #endif
+@@ -2218,6 +2497,14 @@
+ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+ #if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
+   if (e.fixed_sides) { fixed_lines(e, lines_.data(), y0, y1); return; }
++#endif
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
++  if (e.segments) { segment_lines(e, y0, y1); return; }
++  fallback_lines(e, y0, y1);
++}
++
++[[gnu::cold, gnu::noinline]]
++void Renderer3D::fallback_lines(Edge& e, s32 y0, s32 y1) {
+ #endif
+   const Polygon& p = *e.poly;
+   const Shade& sh = e.sh;

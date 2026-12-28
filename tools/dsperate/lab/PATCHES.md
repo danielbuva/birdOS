@@ -170,3 +170,55 @@ exhausted claim, keep the debug renderer per machine and read worker
 timings after synchronization. No extra wait is introduced. Severing
 the chain after the first polygon in a row changed 29 of 30 random
 pictures and all 90 reuse pictures, starting at seed 1 picture 0.
+
+## Edge segments
+
+[segments](../segments.patch) stores the two endpoint differences,
+a signed X step and the Z and perspective coefficients for each side.
+A change of vertex rebuilds just that side. The same winding rules
+choose both vertices, including after a band restart. Slopes can
+cross, and either side can be X-major. A one-row connector
+uses the same last X sample as the original. Flat, shadow mask and
+out-of-range cases still take the old walk. `DS_NO_SEGMENTS`
+returns to the mutable slopes.
+
+In this comparison add only segments to the control through span-runs.
+Both profiled executables passed the six configurations. Training
+has 94 drawing outputs on each side. The first four rows average
+pictures 2–4. The [mixed test](mixed.h) varies
+winding, texture and depth mode and averages pictures 2–9.
+
+| Raster | Plain before | Plain after | PGO before | PGO after |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 12,454,131 | 12,404,814 | 12,173,097 | 11,574,967 |
+| Long | 6,300,586 | 6,275,157 | 6,392,440 | 6,187,848 |
+| Bins short | 12,754,490 | 12,689,858 | 12,467,754 | 11,850,000 |
+| Bins long | 6,377,089 | 6,347,263 | 6,471,913 | 6,259,428 |
+| Mixed short | 29,635,952 | 28,286,982 | 29,948,071 | 28,692,382 |
+| Mixed long | 10,944,361 | 10,541,041 | 11,261,419 | 10,917,985 |
+
+Each 96-byte record occupies the previous slope's storage.
+Placement new starts each new lifetime, including on a return to
+the old walk. Edge stayed at 464 bytes and the renderer at 1,483,248
+bytes. Linked drawing text changed −1,008 / +2,648 bytes, BSS −16 / 0.
+The isolated AArch64 stack measurements were 80 bytes in setup,
+64 for fixed sides, 128 for ordinary segments and 352 for fallback,
+previously 112 in setup, 128 for fixed sides and 208 for the walk.
+
+For height h the Z step keeps the high ten bits of the absolute
+difference. The total displacement before the shift is at most
+`h × floor(2^22 / h) × 1023`, which fits in 32 bits. Starting at
+that product and subtracting steps preserves the rounding on falling
+edges. For equal W and linear interpolation, let n be the signed
+channel difference times the row offset. Then
+`h × |n| ≤ 255² × 65535 < 2^32`. Taking the high word of
+`n × ceil(2^32 / h)` gives the exact floor for nonnegative n.
+Complement the input and result for negative n. Height one uses
+the endpoint, retaining zero denominator behavior at W = 0 or 1.
+
+A directed comparison checked 1,041,378 rows in 12,500 polygons.
+Six independent faults were caught. For example, omitting the negative
+X bias changed the first X from 1 to 2 in case 5 row 88. Removing the
+one-row depth guard changed left Z from 2,871,796 to 16,351,138 in
+case 81 row 157. The other four broke the signed floor, crossed edge
+length, falling Z or anti-alias coverage.
