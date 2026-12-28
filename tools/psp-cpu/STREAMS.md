@@ -88,54 +88,6 @@ python3 -B "$lab/streams.py" --loads strips --only upload \
   --binaries stream-off/PPSSPPHeadless stream-on/PPSSPPHeadless
 ```
 
-### Cost of packed vertices
-
-Use the same [four builds](#emulation-work-for-each-vertex-switch)
-and the packed ELF above. These are GLES emulation-thread counts.
-Times are mean / maximum whole-picture CPU ms across three runs
-per build, with other host jobs running.
-
-| Input and switches | Pictures | Mean instructions | Peak instructions | Mean memory instructions | Host CPU ms |
-|---|---|---:|---:|---:|---:|
-| Packed Off | 1 | 7,823,126 | 7,823,126 (#1) | 1,895,551 | 206.80 / 208.47 (#1) |
-| Packed Off | 2–16 | 3,859,746 | 5,738,489 (#12) | 803,110 | 95.23 / 152.74 (#2) |
-| Packed Map | 1 | 7,822,885 | 7,822,885 (#1) | 1,895,460 | 186.42 / 241.10 (#1) |
-| Packed Map | 2–16 | 3,859,746 | 5,738,100 (#12) | 803,097 | 81.37 / 162.74 (#5) |
-| Packed Decode | 1 | 7,662,698 | 7,662,698 (#1) | 1,813,557 | 135.48 / 166.89 (#1) |
-| Packed Decode | 2–16 | 3,693,337 | 5,487,143 (#12) | 717,961 | 55.26 / 144.90 (#12) |
-| Packed Both | 1 | 7,662,380 | 7,662,380 (#1) | 1,813,458 | 202.33 / 285.88 (#1) |
-| Packed Both | 2–16 | 3,693,087 | 5,485,993 (#12) | 717,902 | 86.76 / 202.33 (#2) |
-
-Mapping alone saved **three** emulation instructions over the
-whole later interval. The two means round to the same number.
-With both switches on, the mean dropped by 166,659 instructions
-per later picture. The decoder executed exactly 2,712,350
-instructions on picture 1 and 42,090,950 on 2–16 in each of the
-four builds. The separate flush count fell from 699,959 to 537,158
-on picture 1 and from 9,407,502 to 6,872,581 on the rest. The
-slowest host CPU samples regressed with both switches on.
-
-As a check on interactions, the [first 22 switches](README.md#all-22-together)
-together gave 7,585,344 instructions on picture 1, then a mean of
-3,665,981 and a peak of 5,453,081 on picture 12. CPU ms were
-225.73 / 241.42 on picture 1 and 74.46 / 135.57 on 2–16 (#2).
-
-The software renderer reached neither changed GLES path. Its
-vertex totals were identical with the two switches off and on.
-The mean whole-thread instruction count on 2–16 moved from
-184,630,736 to 160,467,564. Its slowest picture rose from 1,064.81
-to 1,071.88 CPU ms (both #12), and its first-picture CPU mean /
-maximum rose from 701.21 / 853.39 to 929.03 / 1,078.49 ms. See
-[software tile scheduling](COUNTS.md#why-the-software-renderer-varies-between-runs).
-
-All four GLES candidates and the two combined builds on the
-software renderer each matched 1,116,025,728 captured bytes.
-Across the six candidates and two controls, the independent
-reader checked 1,280 fields and detected all 80 one-bit changes.
-With `--timeout` added to the 22 switches, all four GLES
-mapping trials reproduced the packed stream lengths, used bytes
-and direct decoder counts above.
-
 The probe saves lengths at flush, then reads the GL buffers after
 upload and unmap, before the corresponding draws. It restores the
 previous binding. Vertex and index buffers are independent. The check
@@ -645,3 +597,68 @@ SHA-256 for the ELF and the two independent control capture sets
 53eebae95572f9a75d15c4966128717a7094c238c43979625e8103a73d84c4de  GLES
 90a0d48a693abfa45d1546c5d3c80b5f59bfd25a615eee3ca04bfeac6933af2a  software
 ```
+
+### Cost of packed vertices
+
+Use the same [four builds](#emulation-work-for-each-vertex-switch)
+and the packed ELF above. These are GLES emulation-thread counts.
+Times are mean / maximum whole-picture CPU ms across three runs
+per build, with other host jobs running.
+
+| Input and switches | Pictures | Mean instructions | Peak instructions | Mean memory instructions | Host CPU ms |
+|---|---|---:|---:|---:|---:|
+| Packed Off | 1 | 7,823,126 | 7,823,126 (#1) | 1,895,551 | 206.80 / 208.47 (#1) |
+| Packed Off | 2–16 | 3,859,746 | 5,738,489 (#12) | 803,110 | 95.23 / 152.74 (#2) |
+| Packed Map | 1 | 7,822,885 | 7,822,885 (#1) | 1,895,460 | 186.42 / 241.10 (#1) |
+| Packed Map | 2–16 | 3,859,746 | 5,738,100 (#12) | 803,097 | 81.37 / 162.74 (#5) |
+| Packed Decode | 1 | 7,662,698 | 7,662,698 (#1) | 1,813,557 | 135.48 / 166.89 (#1) |
+| Packed Decode | 2–16 | 3,693,337 | 5,487,143 (#12) | 717,961 | 55.26 / 144.90 (#12) |
+| Packed Both | 1 | 7,662,380 | 7,662,380 (#1) | 1,813,458 | 202.33 / 285.88 (#1) |
+| Packed Both | 2–16 | 3,693,087 | 5,485,993 (#12) | 717,902 | 86.76 / 202.33 (#2) |
+
+Mapping alone saved **three** emulation instructions over the
+whole later interval. The two means round to the same number.
+With both switches on, the mean dropped by 166,659 instructions
+per later picture. The decoder executed exactly 2,712,350
+instructions on picture 1 and 42,090,950 on 2–16 in each of the
+four builds. The separate flush count fell from 699,959 to 537,158
+on picture 1 and from 9,407,502 to 6,872,581 on the rest. The
+slowest host CPU samples regressed with both switches on.
+
+As a check on interactions, the [first 22 switches](README.md#all-22-together)
+together gave 7,585,344 instructions on picture 1, then a mean of
+3,665,981 and a peak of 5,453,081 on picture 12. CPU ms were
+225.73 / 241.42 on picture 1 and 74.46 / 135.57 on 2–16 (#2).
+
+The software renderer reached neither changed GLES path. Its
+vertex totals were identical with the two switches off and on.
+The mean whole-thread instruction count on 2–16 moved from
+184,630,736 to 160,467,564. Its slowest picture rose from 1,064.81
+to 1,071.88 CPU ms (both #12), and its first-picture CPU mean /
+maximum rose from 701.21 / 853.39 to 929.03 / 1,078.49 ms. See
+[software tile scheduling](COUNTS.md#why-the-software-renderer-varies-between-runs).
+
+All four GLES candidates and the two combined builds on the
+software renderer each matched 1,116,025,728 captured bytes.
+Across the six candidates and two controls, the independent
+reader checked 1,280 fields and detected all 80 one-bit changes.
+With `--timeout` added to the 22 switches, all four GLES
+mapping trials reproduced the packed stream lengths, used bytes
+and direct decoder counts above.
+
+### Cross-check with 23 switches
+
+Add `--timeout` to the [22-switch combination](README.md#all-22-together)
+and repeat the [decoder check](#measure-writes-from-the-decoder-to-gl).
+The direct, queued, packed and SDK inputs each ran with the control,
+normal maps, forced failures and alternating failures. Every field
+of the `streams.json` load records matched the corresponding
+`--decode --mapped` pair, including slots, sync flags, lengths,
+digests and decoder bytes per buffer. The 16 trials covered
+322,693,344 vertex bytes and 32,947,968 index bytes, including
+repeated controls. All 48 planted faults were detected.
+
+Counting only the four normal mapping runs, 71,339,112 of
+80,673,336 vertex bytes went from the decoder straight to a GL
+mapping. This total describes these inputs. Application frequencies
+and driver waits still need measurement.
