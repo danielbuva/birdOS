@@ -255,7 +255,7 @@ around every buffer. Five faults put in on purpose were all found within 61 file
 
 ### Halves that unpack sooner
 
-Off (`zstd_halves` in [kernel.sh](../../tools/system/kernel.sh) and [start.sh](../../tools/system/start.sh)), emulator only. With the card at 3.3 V the reading is the limit, so the smaller Brotli halves are right.
+Off (`zstd_halves` in [kernel.sh](../../tools/system/kernel.sh), and [start.sh](../../tools/system/start.sh) follows it) until build 38. With the card at 3.3 V the reading is the limit, so the smaller Brotli halves are right.
 At 1.8 V the card is quicker than Brotli. `pair.py zstd IMAGE OUT` packs the same file with zstd halves, and
 `HALVES_ONLY=1 ZSTD_HALVES=LINUX build.sh ...` builds the `START` that reads them, with the decoder of that Linux tree and its loops for this processor
 ([zstd-registers.patch](../../tools/system/zstd-registers.patch)).

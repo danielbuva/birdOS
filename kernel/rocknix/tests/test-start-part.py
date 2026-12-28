@@ -2,6 +2,7 @@
 """A build that carries START, the loader's part that comes with it (off, card.py)."""
 import re
 import runpy
+import subprocess
 import tempfile
 import zlib
 from pathlib import Path
@@ -14,9 +15,17 @@ build = (ROOT / "kernel/bird-boot/build.sh").read_text()
 stand_in = re.search(r'echo (.+) >"\$out/no-uboot"', (ROOT / "tools/system/start.sh").read_text())[1]
 asked = re.findall(r'grep -aqF (\S+) "\$uboot"', build)
 assert asked and all(word in stand_in for word in asked), "build.sh refuses the stand-in of start.sh"
-switch = re.compile(r"^zstd_halves=([01])\b", re.M)
-both = [switch.findall((ROOT / "tools/system" / name).read_text()) for name in ("kernel.sh", "start.sh")]
-assert len(both[0]) == 1 and both[0] == both[1], "kernel.sh and start.sh don't agree about the halves"
+# START and KERNEL are made for one kind of halves, by one switch.
+follows = "! on zstd_halves || zstd_halves=1\n"
+on, = re.findall(r"^on\(\) .*\n", (ROOT / "tools/system/start.sh").read_text(), re.M)
+assert (ROOT / "tools/system/start.sh").read_text().index(on) < (ROOT / "tools/system/start.sh").read_text().index(follows)
+with tempfile.TemporaryDirectory() as name:
+    for value in "01":
+        recipe = Path(name) / "kernel.sh"
+        recipe.write_text(re.sub(r"^zstd_halves=[01]$", f"zstd_halves={value}", (ROOT / "tools/system/kernel.sh").read_text(), count=1, flags=re.M))
+        said = subprocess.run(["sh", "-euc", on.replace("/recipe/kernel.sh", str(recipe)) + "zstd_halves=0\n" + follows + "echo $zstd_halves"],
+                              capture_output=True, text=True, check=True).stdout
+        assert said == value + "\n", "kernel.sh and start.sh don't agree about the halves"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
