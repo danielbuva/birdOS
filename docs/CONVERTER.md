@@ -355,8 +355,9 @@ like it had started. Those checks covered the earlier path into birdOS.
   The file tests cover examples of the documented layouts. A new release,
   a different frontend or a custom emulator may use other paths.
 - Unsupported consoles and files remain in the original backup. There is no
-  automatic state conversion, transfer of system settings, two-card workflow
-  or in-place conversion without a second copy. Leave TF2 out of the process.
+  automatic state conversion, transfer of system settings
+  or in-place conversion without a second copy. Using a new card works only for
+  birdOS, and was tried with card files, never with two real cards. Leave TF2 out of the process.
   MinUI layouts can be sources. plorpOS has recognition rows only.
 - No stock archive download, 7z decoder or maker checksum is available in this
   installer. No public birdOS download or signed installer has been published.
