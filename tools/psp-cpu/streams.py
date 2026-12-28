@@ -242,26 +242,35 @@ def check_expansion(log, rows, direct):
     def verify(row):
         if direct:
             require(not row["scratch_reads"] and not row["scratch_stores"], "still using expansion scratch")
+            # check_accesses already requires complete coverage. Also
+            # reject rewriting a corner, even if its final bytes match.
+            require(not row["reads"], "reading expanded output")
+            require(not row["tail"] and row["store_bytes"] == row["used"], "extra rectangle store")
         else:
             require(row["scratch_read_bytes"] >= row["used"] and row["scratch_store_bytes"] >= row["used"],
                     "incomplete expansion scratch control")
 
     for row in rows:
         verify(row)
-    # Keep every other chunk intact. A single extra access or a missing
-    # byte on the original path must be detected.
-    for kind in ("read", "store"):
-        bad = rows[-1].copy()
-        if direct:
-            bad[f"scratch_{kind}s"] = 1
-            bad[f"scratch_{kind}_bytes"] = 4
-        else:
-            bad[f"scratch_{kind}_bytes"] = bad["used"] - 1
+    # Change one observation. Check the reason for each rejection.
+    last = rows[-1]
+    if direct:
+        faults = [
+            (dict(scratch_reads=1, scratch_read_bytes=4), "still using expansion scratch"),
+            (dict(scratch_stores=1, scratch_store_bytes=4), "still using expansion scratch"),
+            (dict(reads=1), "reading expanded output"),
+            (dict(store_bytes=last["used"] + 4), "extra rectangle store"),
+        ]
+    else:
+        faults = [({f"scratch_{kind}_bytes": last["used"] - 1}, "incomplete expansion scratch control")
+                  for kind in ("read", "store")]
+    for change, error in faults:
         try:
-            verify(bad)
-        except ValueError:
-            continue
-        raise ValueError(f"missed expansion {kind} fault")
+            verify({**last, **change})
+        except ValueError as exc:
+            require(str(exc) == error, str(exc))
+        else:
+            raise ValueError(f"missed expansion fault {change}")
 
 
 def check_limits(log, pictures, indices, direct):

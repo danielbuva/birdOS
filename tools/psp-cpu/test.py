@@ -578,7 +578,7 @@ class Readers(unittest.TestCase):
         log = "BIRD_EXPANDED\n"
         old = dict(used=160, scratch_reads=12, scratch_stores=20,
                    scratch_read_bytes=160, scratch_store_bytes=220)
-        new = dict(used=160, scratch_reads=0, scratch_stores=0,
+        new = dict(used=160, reads=0, store_bytes=160, tail=0, scratch_reads=0, scratch_stores=0,
                    scratch_read_bytes=0, scratch_store_bytes=0)
         check_expansion(log, [old], False)
         check_expansion(log, [new], True)
@@ -587,6 +587,10 @@ class Readers(unittest.TestCase):
                 check_expansion(log, rows, direct)
         with self.assertRaisesRegex(ValueError, "missing expansion probe"):
             check_expansion("", [new], True)
+        for field, value, why in (("reads", 1, "reading expanded output"), ("tail", 4, "extra rectangle store"),
+                                  ("store_bytes", 164, "extra rectangle store")):
+            with self.assertRaisesRegex(ValueError, why):
+                check_expansion(log, [{**new, field: value}, new], True)
 
     def test_sprite_batches(self):
         rows = []
