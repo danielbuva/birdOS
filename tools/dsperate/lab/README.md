@@ -129,7 +129,7 @@ The training check for the linked drawing workload runs first.
 
 ```sh
 ninja -C "$out/edge-cache-pgo/build" render3d_scenes again_scenes test_gpu raster_cost \
-    fixed_cases span_cases footprint
+    fixed_cases segment_cases span_cases footprint
 ```
 
 ### Check a rollback in the complete series
@@ -467,6 +467,27 @@ direct path report zero fixed cases. On ARM64 with fixed sides enabled,
 add `DS_LAB_EDGE_FAULT=1` to change a one-row connector's coverage.
 The test must report a line mismatch and exit 2. Exit 3 means the fault
 was never caught. Exit 1 means a polygon bypassed a required check.
+
+[segment_cases](segment_cases.cpp) extends this comparison to sides
+with interior vertices. It reuses an edge across route changes, checks
+the top and bottom rows, restarts in the middle, revisits the first
+two rows and jumps over gaps between bins. One edge stays on the
+ordinary slope walker throughout. The test varies vertex order,
+height-one edges with W of zero or one, signed texture coordinates,
+45-degree slopes, clipping, W buffering and malformed list bounds.
+
+```sh
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/segment_cases" 12500
+```
+
+On AArch64 set `DS_LAB_REQUIRE_SEGMENTS=1` to require segment coverage.
+A control without the optimization must fail that requirement. The
+row count depends on the chunk height. In a 14-line chunk build
+12,500 polygons gave 1,110,386 row comparisons, including 878,179 on
+ordinary segments, 70,351 on fixed sides and 516,548 on repeated visits.
+With `DS_LAB_SEGMENT_FAULT=1`, trial zero caught the last right-hand
+texture coordinate changing from −32,768 to −32,767 on row 28. Expect
+exit 2 for the mismatch and 3 for a missed fault.
 
 ## Check depth and interpolation
 
