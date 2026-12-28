@@ -19,7 +19,8 @@ says birdOS. It takes the colors of the look in use.
 - **No menu first.** The new card's [Home note](../../docs/MENU.md#home-in-the-first-picture) in the start carries
   the word `welcome`. That start's first picture is one plain screen in the welcome's color, with the menu drawn
   into memory behind it, and buttons do nothing. The menu reaches the screen instead when there is no welcome to
-  open (no mark, a locked menu, the request fails) or the card is not ready after 3 seconds.
+  open (no mark, a locked menu, the request fails) or the card is not ready after 3 seconds. Power and volume work as ever: `bird-fixed-controls` reads them,
+  not the menu.
 - The menu of a start, once the card is ready, takes that file and asks for the welcome as it asks for any app.
   Behind a menu that is on the screen, with someone at the buttons, the file stays for a later start.
 - `run_welcome` in the supervisor runs it and brings the menu back. Exit 1 puts the file back. Around it, on a card
