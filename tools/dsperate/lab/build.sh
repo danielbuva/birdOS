@@ -46,7 +46,7 @@ if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
     if [[ ${TRAIN_TEXELS:-0} == 1 ]]; then targets+=(texture_cost); fi
     if [[ ${TRAIN_POOL:-0} == 1 ]]; then targets+=(dispatch); fi
 else
-    targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost dispatch workers order_cases fixed_cases segment_cases span_cases footprint coverage texture_cost texture_cases)
+    targets+=(raster_cost geometry_cost layers_cost display_cost varied_cost dispatch journal_cases workers order_cases fixed_cases segment_cases span_cases footprint coverage texture_cost texture_cases)
 fi
 cmake -S "$out/src" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DDSPERATE_SDL=OFF -DDSPERATE_VULKAN=OFF -DDSPERATE_WAYLAND=OFF "${opts[@]}" "$@"

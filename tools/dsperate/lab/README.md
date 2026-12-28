@@ -563,6 +563,33 @@ and allocated texel arrays separately. The thread and condition variable
 sizes help account for the slots reserved in a worker pool. Linked
 sections, heap capacities and thread stacks need separate measurements.
 
+## Cross the end of deferred 2D work
+
+[journal_cases](journal_cases.cpp) follows a deferred display-control
+write with an immediate one. Check the guest word and the renderer's
+word separately, including after draining the queue. The immediate
+write can reach the renderer before the earlier write. A precomputed
+replacement of the entire word can overwrite unrelated bytes changed
+in the meantime.
+
+```sh
+(
+    set -e
+    export DS_HOST_CORES=4 DS_GX_THREAD=0 DS_2D_BWORKER=1 DS_2D_EARLY=0
+    qemu-aarch64 "$bin/journal_cases"
+    qemu-aarch64 "$bin/journal_cases" jump
+)
+```
+
+Both cases check all seven byte, halfword and word writes against
+each possible following write on each engine, 98 pairs per run.
+The first test fills the journal after HBlank on the last visible
+line. The other moves VCOUNT from 202 back to 191 and ends the
+visible portion of the frame again with space left in the queue.
+In a discarded version that only accounted for overflow, the second
+case failed on engine A with a byte at offset 0 followed by a byte
+at offset 1. The drained value was `00010103` instead of `0001c303`.
+
 ## Workers across a state load
 
 Run [dispatch](dispatch.cpp) with the geometry thread disabled so the
