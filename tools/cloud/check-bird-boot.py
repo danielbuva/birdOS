@@ -591,7 +591,7 @@ def rest_of_code(files, place, ran):
         ('code still on the card, and it can\'t be read', files('bird.late_gap=1 '), {
             'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 7)}, 'U-Boot', 1),
         ("code still on the card, and it can't be read after the loader's count is cleared", files('bird.late_wait=3 '), {
-            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 11)}, 'U-Boot', 1),
         # The loader's read goes on or has just ended. Then the controller is as the loader left it.
         case(', needed as soon as threads run', 'bird.late_gap=4 ', lines=(r'gap test f, \d+ slept', 'bird-late: Linux read on from sector')),
         case(', needed when the loader has read and the driver isn\'t due', 'bird.late_gap=5 ',
@@ -978,7 +978,8 @@ def main():
             strange = options.get('strange')    # neither side has commands for this panel
             if who and not strange and (not status or (status[2], status[3]) != ('9c', 'c0')):
                 bad.append('panel status')
-            if who and any(line.startswith('BAD') for line in said):
+            # A restart can cut a frame short. The panel is without power and held in reset by then.
+            if who and any(line.startswith('BAD') and before != 'reset' for before, line in zip(['', *said], said)):
                 bad.append('panel')
             # bird-boot wakes the panel, or leaves all of it to Linux.
             # After many rounds its wake is too long ago for Linux, which wakes the panel itself.
