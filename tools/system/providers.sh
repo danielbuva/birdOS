@@ -106,6 +106,7 @@ ninja -C sdl3-ttf/build -j3 install
     git apply /recipe/psp-boot.patch
     git apply /recipe/psp-menu.patch
     git apply /recipe/psp-speed.patch
+    git apply /recipe/psp-levels.patch
     # What a start runs, and then what games use, lies in one stretch (docs/SD_CARD.md,
     # "Programs laid out by use"). The rest can stay on the card, and what nothing calls goes.
     echo 'int main(void) { return 0; }' | "$CXX" -xc++ - -Wl,--verbose -o /dev/null |

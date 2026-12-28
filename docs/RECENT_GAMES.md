@@ -220,6 +220,9 @@ A point is used only when it fits, and one that doesn't is never deleted:
 - No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
   before stays.
 
+**A texture with several levels is made once** ([psp-levels.patch](../tools/system/psp-levels.patch)). Mesa made each of them twice and copied it on
+the processor in between, some 45 ms of an opening, and as long as each such texture takes in play (14 ms at 256x256 on C).
+
 The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp-write.h](../tools/system/bird-psp-write.h).
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
 60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.
