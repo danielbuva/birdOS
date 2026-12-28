@@ -5,6 +5,9 @@ work of drawing a picture. The three threads can overlap with each other,
 the game and the 2D engines. Only a handheld can measure the elapsed time,
 whether a scanline was late or when a button press reached the screen.
 
+For the other patch groups and their individual rollback switches see
+[the patch measurements](PATCHES.md).
+
 ## Control
 
 The [lab instructions](README.md) reproduce the tests. The control is

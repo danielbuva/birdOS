@@ -1,0 +1,63 @@
+# Measurements by patch
+
+Use the [lab](README.md) and the [control through state-arrays](RESULTS.md#control).
+These are estimates of Cortex-A53 **cycles**, on generated inputs.
+The upper and lower screens, raster, geometry and texture cache have
+different measurement windows. Their percentages cannot be added.
+
+Each group starts from its stated control so changes to unrelated
+threads do not move the code being measured. Read down a table for the
+before and after counts. Both columns in a pair use GCC 14.4.0,
+`-O3 -mcpu=cortex-a53` and LTO. Plain has no training. Each PGO build
+generates **its own** counters on other pictures with [train.sh](train.sh)
+and rebuilds with `-fprofile-use -fprofile-partial-training`. The
+training hashes agree across versions. No handheld counts enter the
+measurements. Δ text is bytes in GNU size including read-only data,
+plain / PGO. Stack figures come from separate AArch64 builds with
+`-fstack-usage`. Inlining can change them.
+
+## Output checks
+
+Each version marked checked matched these reference outputs in all
+[six configurations](compare.py). The reference is a full redraw in
+one piece with reuse disabled. The runs cover inline, eight bins in
+order, independently restarted bins, the geometry worker, one band
+worker and three band workers with concurrent geometry and 2D.
+The direct GPU unit calls do not themselves dispatch a raster.
+Every run checked the exit status, length and bytes of the output.
+These are SHA-256 prefixes for repeating the comparison.
+
+| Program and arguments | Rows | Output |
+| --- | ---: | --- |
+| `render3d_scenes 1 200` | 1,200 | `4b21f8dfe0f8f394` |
+| `again_scenes 1 14` | 1,260 | `7182fa9c60ca18c9` |
+| `test_gpu` | 1 | `0d8a3eed44a82e1b` |
+
+Checked the plain and profiled control and the profiled steps through
+edge-cache, fixed-sides, span-runs and shade-vertices in the
+[initial raster comparison](RESULTS.md#software-raster).
+
+## Geometry replay
+
+Start at state-arrays. Measure `drawing geometry` with the normal
+command log, replayed inline. This includes clipping, vertex writes,
+depth and ordering. It excludes list submission, worker wakeup and
+raster time. Each entry averages pictures 2–4. The training pass
+contains the original 94 drawing results. Strip exercises shared
+vertices and equal keys, wide adds large W and viewport wrapping.
+
+| Checked PGO through | Plain short | Plain long | PGO short | PGO long | PGO strip | PGO wide | Δ text |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| state-arrays | 3,368,394 | 1,125,514 | 3,109,877 | 1,041,011 | 1,944,055 | 1,994,849 | — |
+| gx-order | 3,041,202 | 1,059,092 | 2,811,010 | 975,908 | 1,878,951 | 1,929,472 | +4,944 / +712 |
+
+* [gx-order](../gx-order.patch) (`DS_NO_GX_RADIX`) links polygon
+  indices in submission order by the low eight bits, then places them
+  by the upper nine. Manual translucent polygons share a key. Fewer
+  than 64 entries to sort or a nonstandard restored key use the old
+  comparator. The sort uses 9,728 bytes of local arrays (9,792-byte
+  helper frame), replacing a temporary allocation of up to 1,024
+  pointers. No persistent storage. [order_cases](order_cases.cpp)
+  checks the actual pointer order, even on ties. Reversing the low
+  bucket with XOR 255 changed 20 of 30 random pictures in
+  `render3d_scenes 1 5`, starting at seed 1 picture 0.
