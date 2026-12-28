@@ -851,3 +851,57 @@ cold counts.
 | Spread three components | 24,611,738 | 17,640,423 | 15,323,681 | 8,198,405 |
 | Two pairs and spread | 24,665,266 | 17,708,672 | 15,321,812 | 8,210,180 |
 | Little-endian pairs and spread | 24,650,110 | 17,682,663 | 15,324,366 | 8,199,562 |
+
+### Rejecting a run of hidden rows
+
+We tested the start of each pair of fixed sides and stopped at the
+first row that might write a dot or is wider than 16. If the closest
+possible Z is already behind every stored depth, including eligible
+underlayers, skip the row and advance the mask state. The next
+rows can start at any Y because the side coefficients are immutable.
+This avoids the cost of probing every row, but the very first hit
+ends the saving. The best calibrated short result was 0.22% cheaper.
+Every long result got worse.
+
+These and the opaque row experiments below are preliminary plain
+screens using the same compiler and common renderer as the single-visit
+trials. Each matched all 20 reference outputs.
+
+| Variant | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| Check the first dot, then mask groups of eight | 9,488,897 | 5,198,669 | 17,105,402 |
+| Also reject ties in the strict depth mode | 9,490,171 | 5,201,504 | 17,106,314 |
+| Compare two overlapping groups of four | 9,480,771 | 5,206,153 | 17,158,226 |
+| Skip the first-dot test | 9,544,141 | 5,237,915 | 17,391,112 |
+| Test both layers regardless of the edge flags | 9,746,354 | 5,222,110 | 17,576,791 |
+
+### Writing both ends and the middle together
+
+Calling out a second path for short opaque rows costs a branch even
+when the row has varying edge coverage or is too long. The scalar
+versions either inspected each dot or cleared one bit per hit. The
+group copies need full top hits, both fill flags and at most a single
+edge dot on each side. With anti-aliasing they must save any displaced
+dots before overwriting the top. The last variant requires both edge
+dots to be present.
+
+| Variant | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| One pass over up to eight dots | 9,577,092 | 5,168,791 | 17,415,330 |
+| Require both fill flags before the pass | 9,633,476 | 5,184,361 | 17,542,093 |
+| Walk the hit mask | 9,493,971 | 5,145,594 | 17,338,169 |
+| Overlapping copies for 4–8 dots | 9,477,018 | 5,166,797 | 17,290,853 |
+| Include 2–3 dots | 9,506,481 | 5,152,069 | 17,430,048 |
+| Extend to 4–16 dots | 9,493,416 | 5,152,601 | 17,271,356 |
+| 4–8 dots, no middle dot to save | 9,558,692 | 5,175,754 | 17,383,888 |
+| Include 2–3 dots, no middle dot to save | 9,594,045 | 5,190,954 | 17,472,706 |
+| Require both edges on 2–8 dots | 9,411,900 | 5,119,426 | 17,204,116 |
+
+The last case saved 0.94% and 0.26% on the calibrated pair but
+cost 0.23% on the town list. In the same screen, leaving the edges
+alone and grouping only the last 4–7 interior dots came to 9,317,328
+and 5,103,622 cycles. We took that smaller change to the compiler
+profile trials, with an explicit mask to exclude the shadow flag.
+These screens alone do not qualify a patch.
