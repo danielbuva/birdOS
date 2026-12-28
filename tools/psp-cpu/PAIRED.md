@@ -22,8 +22,11 @@ indicated performance patches only on the candidate.
   same settings, including `SkipGPUReadbackMode=1`. A separate
   counting pass for each build gives the instruction mean and
   highest single-picture count.
-* Time A and B in the order **A B B A A B B A**. No lab builds
-  or other benchmark runs were active at the same time. CPU and
+* Time A and B in the order **A B B A A B B A** for 167 pairs.
+  Another [16 pairs](#reversing-the-upload-order) start with B.
+  Together these cover 5,856 counted and 23,424 timed picture
+  intervals. No lab builds or other benchmark runs were active
+  at the same time. CPU and
   wall columns show **mean / slowest in ms**. Parentheses give
   the picture number. For each build the first row for an input
   has four clock samples. The later row has 60. None are dropped
@@ -381,7 +384,9 @@ the GLES renderer.
   [large copy trace](STREAMS.md#both-switches-together).
   In all eight comparisons with direct decoding, across the
   four inputs, the later mean and peak CPU samples **increased**
-  on the host.
+  on the host. In a [second pass](#reversing-the-upload-order)
+  this held for decoding alone. With mapping as well, only
+  Direct repeated both increases.
 * Packed strips with both switches went from 3,858,999 to
   3,692,330 instructions per later picture. CPU rose from
   64.68 to 98.17 ms on average and from 200.35 to 340.44 ms
@@ -758,5 +763,126 @@ to isolate that change.
 | recompile | 2–16 | 1,237,018 → 1,092,014 | 3,803,057 (#9) → 3,709,347 (#9) | 9.67 / 69.55 (#9) → 11.59 / 154.37 (#9) | 10.11 / 72.06 (#9) → 12.00 / 154.48 (#9) |
 | spread | 2–16 | 20,306,414 → 20,602,279 | 97,947,446 (#4) → 97,847,174 (#4) | 206.29 / 850.00 (#4) → 206.69 / 870.44 (#2) | 208.13 / 859.32 (#4) → 207.85 / 882.35 (#2) |
 | late | 2–16 | 20,346,977 → 20,168,583 | 97,712,770 (#4) → 98,035,739 (#4) | 205.56 / 936.63 (#2) → 230.83 / 1,275.13 (#3) | 207.19 / 938.98 (#2) → 232.51 / 1,276.36 (#3) |
+
+</details>
+
+## Reversing the upload order
+
+Repeat the [12 weighted pairs](#weighted-vertex-uploads) in
+**B A A B B A A B** order. A is the control. Add an unchanged
+A/A pair for each input. Use the [same executables and
+audits](WINDOWS.md#reverse-the-first-timing-round) and exchange
+both slots, including the corresponding captures. All arrows
+below still point from control to candidate. Repeat means both
+slots use the same control.
+
+Run SDK skin, Packed, Queued and Direct in that order. For
+SDK skin run Both, Decode, Map, Repeat. Rotate that list one
+place to the left at each new input. This puts each treatment
+first once. All 16 pairs passed the file checks, including the
+unchanged controls. The 12 pairs and Direct A/A also matched
+the earlier run’s identities in reverse order.
+
+On pictures 2–16 **direct decoding alone** saved instructions
+but raised mean and peak host CPU on all four inputs in **both**
+orders. For Direct, the second comparison saved 199,690
+instructions per later picture. Its worst CPU sample went
+from 154.96 to 208.45 ms on picture 12.
+
+With **both** switches, Direct and Packed still had higher
+mean CPU in the second comparison. Queued and SDK skin went
+the other way. Only Direct had a higher peak again. Mapping
+alone changed the direction of the mean on three of four
+inputs. It affects work on the GL thread outside this clock.
+
+The table counts rounds with **higher** mean CPU on pictures
+2–16 across the two sequences. Each input contributes four
+AB rounds and four BA rounds. This splits the rounds by which
+build ran first, independent of the sequence that contained them.
+Each entry uses the unrounded CPU times. The counts describe
+these repeated runs, with no weighting by scene frequency.
+
+| Switches | Control ran first | Candidate ran first | Total |
+|---|---:|---:|---:|
+| Map | 7/16 | 7/16 | 14/32 |
+| Decode | 13/16 | 12/16 | 25/32 |
+| Both | 10/16 | 9/16 | 19/32 |
+
+Even with identical binaries the mean, median and worst later
+CPU samples were lower for the slot labelled candidate in all
+four new A/A pairs. On Packed the mean instruction count changed
+by six while the maximum CPU time went from 262.91 to 189.79 ms.
+Keep these controls alongside the measurements. Neither the
+clock changes nor the [producer access counts](STREAMS.md#stores-to-driver-memory)
+establish how fast the A53 writes a driver mapping.
+
+<details>
+<summary>GLES with the candidate first, 12 comparisons and four unchanged pairs</summary>
+
+| Input | Pictures | Instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|
+| Direct map | 1 | 5,445,161 → 5,445,025 | 159.39 / 223.46 → 127.47 / 151.07 | 165.57 / 225.44 → 133.09 / 156.44 |
+| Queued map | 1 | 5,597,646 → 5,597,466 | 127.60 / 164.52 → 135.97 / 170.64 | 130.41 / 165.23 → 138.31 / 171.20 |
+| Packed map | 1 | 7,822,469 → 7,822,276 | 224.24 / 298.86 → 211.15 / 281.34 | 228.26 / 308.66 → 216.92 / 291.64 |
+| SDK skin map | 1 | 6,465,951 → 6,465,846 | 178.01 / 274.30 → 151.73 / 191.11 | 180.99 / 280.67 → 155.03 / 196.11 |
+| Direct decode | 1 | 5,445,117 → 5,253,251 | 163.26 / 213.82 → 127.62 / 162.12 | 166.06 / 216.60 → 130.22 / 163.39 |
+| Queued decode | 1 | 5,597,602 → 5,421,742 | 147.75 / 217.22 → 144.31 / 165.25 | 152.17 / 227.25 → 146.36 / 168.37 |
+| Packed decode | 1 | 7,822,412 → 7,662,033 | 168.91 / 202.88 → 190.67 / 262.51 | 174.46 / 206.82 → 193.58 / 266.43 |
+| SDK skin decode | 1 | 6,465,982 → 6,424,523 | 132.73 / 146.79 → 132.77 / 154.17 | 134.77 / 150.12 → 137.07 / 159.87 |
+| Direct both | 1 | 5,445,130 → 5,253,089 | 124.62 / 137.37 → 118.02 / 150.97 | 126.52 / 139.00 → 123.08 / 151.50 |
+| Queued both | 1 | 5,597,615 → 5,421,610 | 126.68 / 155.70 → 133.28 / 181.68 | 131.21 / 159.43 → 135.25 / 185.70 |
+| Packed both | 1 | 7,822,412 → 7,661,882 | 225.18 / 354.87 → 171.25 / 187.94 | 227.82 / 357.04 → 173.48 / 190.68 |
+| SDK skin both | 1 | 6,465,938 → 6,424,418 | 122.51 / 144.57 → 127.08 / 151.61 | 124.66 / 145.42 → 129.52 / 153.26 |
+| Direct repeat | 1 | 5,445,130 → 5,445,130 | 116.72 / 150.51 → 111.23 / 129.29 | 118.04 / 152.16 → 114.53 / 134.51 |
+| Queued repeat | 1 | 5,597,602 → 5,599,135 | 143.01 / 174.34 → 143.69 / 180.61 | 146.58 / 178.81 → 145.27 / 184.01 |
+| Packed repeat | 1 | 7,822,456 → 7,822,423 | 175.48 / 269.68 → 219.68 / 268.47 | 179.01 / 274.75 → 224.52 / 278.87 |
+| SDK skin repeat | 1 | 6,465,982 → 6,465,982 | 145.77 / 207.51 → 108.21 / 127.65 | 150.03 / 208.42 → 112.71 / 129.22 |
+
+| Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|---:|
+| Direct map | 2–16 | 2,040,795 → 2,040,653 | 3,035,370 (#2) → 3,035,314 (#2) | 42.00 / 115.57 (#2) → 52.29 / 119.04 (#2) | 1,338.28 / 2,159.76 (#13) → 1,296.21 / 2,371.88 (#2) |
+| Queued map | 2–16 | 2,034,384 → 2,034,240 | 3,030,528 (#2) → 3,030,402 (#2) | 49.86 / 135.19 (#5) → 52.50 / 161.63 (#12) | 1,459.71 / 2,371.18 (#13) → 1,534.61 / 2,594.94 (#2) |
+| Packed map | 2–16 | 3,859,022 → 3,858,937 | 5,737,477 (#12) → 5,737,080 (#12) | 99.56 / 303.16 (#12) → 95.51 / 204.67 (#2) | 1,245.90 / 2,034.25 (#13) → 1,442.54 / 2,609.04 (#2) |
+| SDK skin map | 2–16 | 1,667,573 → 1,667,467 | 2,715,610 (#2) → 2,715,469 (#2) | 25.20 / 104.14 (#2) → 24.53 / 57.18 (#6) | 910.11 / 1,791.89 (#2) → 913.91 / 2,057.23 (#2) |
+| Direct decode | 2–16 | 2,040,868 → 1,841,178 | 3,035,559 (#2) → 2,843,531 (#2) | 46.98 / 154.96 (#12) → 57.59 / 208.45 (#12) | 1,559.53 / 3,013.07 (#2) → 1,657.12 / 3,460.88 (#2) |
+| Queued decode | 2–16 | 2,034,397 → 1,851,174 | 3,030,866 (#2) → 2,854,616 (#2) | 41.16 / 87.74 (#2) → 43.92 / 113.02 (#12) | 1,405.41 / 2,268.62 (#13) → 1,475.54 / 2,763.76 (#8) |
+| Packed decode | 2–16 | 3,859,048 → 3,692,393 | 5,737,208 (#12) → 5,485,341 (#12) | 68.83 / 161.92 (#2) → 84.09 / 244.58 (#12) | 1,250.30 / 2,639.21 (#13) → 1,254.63 / 2,541.59 (#13) |
+| SDK skin decode | 2–16 | 1,667,496 → 1,626,160 | 2,715,605 (#2) → 2,674,222 (#2) | 23.80 / 63.89 (#2) → 27.32 / 101.61 (#14) | 811.21 / 1,439.25 (#2) → 845.49 / 1,620.93 (#2) |
+| Direct both | 2–16 | 2,040,763 → 1,841,185 | 3,035,476 (#2) → 2,843,395 (#2) | 46.10 / 116.29 (#15) → 47.31 / 139.79 (#12) | 1,363.00 / 2,133.56 (#2) → 1,490.71 / 2,531.83 (#2) |
+| Queued both | 2–16 | 2,034,390 → 1,850,946 | 3,030,538 (#2) → 2,854,485 (#2) | 55.83 / 146.82 (#11) → 47.62 / 116.39 (#12) | 1,384.54 / 2,940.48 (#4) → 1,459.65 / 3,471.99 (#13) |
+| Packed both | 2–16 | 3,859,064 → 3,692,325 | 5,737,216 (#12) → 5,484,944 (#12) | 92.96 / 234.76 (#15) → 95.56 / 232.34 (#10) | 1,380.49 / 2,272.03 (#3) → 1,319.23 / 2,225.96 (#2) |
+| SDK skin both | 2–16 | 1,667,571 → 1,625,938 | 2,715,509 (#2) → 2,674,016 (#2) | 22.49 / 44.85 (#2) → 19.38 / 40.84 (#2) | 795.10 / 1,421.23 (#2) → 854.90 / 1,532.23 (#2) |
+| Direct repeat | 2–16 | 2,040,777 → 2,040,791 | 3,035,515 (#2) → 3,035,515 (#2) | 48.97 / 128.83 (#3) → 38.04 / 91.12 (#4) | 1,468.47 / 2,695.82 (#13) → 1,337.10 / 3,070.06 (#3) |
+| Queued repeat | 2–16 | 2,034,494 → 2,034,489 | 3,030,538 (#2) → 3,030,611 (#2) | 44.84 / 90.15 (#16) → 42.42 / 90.11 (#3) | 1,376.25 / 2,167.66 (#13) → 1,423.50 / 2,312.55 (#13) |
+| Packed repeat | 2–16 | 3,859,058 → 3,859,064 | 5,737,216 (#12) → 5,737,216 (#12) | 103.27 / 262.91 (#12) → 93.88 / 189.79 (#2) | 1,528.33 / 2,524.82 (#2) → 1,475.25 / 3,280.97 (#13) |
+| SDK skin repeat | 2–16 | 1,667,470 → 1,667,645 | 2,715,525 (#2) → 2,715,605 (#2) | 25.40 / 88.27 (#13) → 22.53 / 85.83 (#3) | 761.97 / 1,469.13 (#2) → 825.03 / 1,767.67 (#2) |
+
+</details>
+
+<details>
+<summary>Median CPU time and matched changes on pictures 2–16, candidate first</summary>
+
+Here **lower** means less CPU with the candidate. The signed
+changes follow the order BA, AB, BA, AB. Each compares the
+same 15 picture numbers within a round.
+
+| Input | Switches | Median CPU ms | Rounds lower | Pictures lower | Four changes in mean CPU ms |
+|---|---|---:|---:|---:|---|
+| Direct | Map | 34.89 → 47.62 | 1/4 | 12/60 | -3.64 / +7.83 / +21.17 / +15.77 |
+| Queued | Map | 44.27 → 47.53 | 1/4 | 20/60 | -21.23 / +17.41 / +11.51 / +2.90 |
+| Packed | Map | 83.53 → 86.88 | 3/4 | 34/60 | +6.93 / -3.63 / -8.41 / -11.11 |
+| SDK skin | Map | 24.01 → 20.04 | 3/4 | 34/60 | -3.08 / -6.09 / +14.13 / -7.62 |
+| Direct | Decode | 43.08 → 50.09 | 1/4 | 24/60 | +39.64 / -12.19 / +13.09 / +1.87 |
+| Queued | Decode | 37.43 → 40.79 | 1/4 | 25/60 | +0.85 / +11.97 / +13.35 / -15.14 |
+| Packed | Decode | 59.99 → 84.24 | 1/4 | 20/60 | -12.94 / +34.58 / +37.86 / +1.53 |
+| SDK skin | Decode | 22.88 → 25.64 | 1/4 | 22/60 | +1.53 / +8.42 / -1.14 / +5.27 |
+| Direct | Both | 41.95 → 44.08 | 1/4 | 26/60 | -17.91 / +10.65 / +9.20 / +2.93 |
+| Queued | Both | 49.21 → 45.91 | 3/4 | 36/60 | -3.88 / -16.67 / +3.58 / -15.86 |
+| Packed | Both | 79.44 → 90.93 | 2/4 | 35/60 | -23.69 / +29.23 / +12.53 / -7.68 |
+| SDK skin | Both | 21.62 → 17.39 | 3/4 | 38/60 | -3.88 / -8.11 / +1.10 / -1.53 |
+| Direct | Repeat | 44.61 → 33.89 | 2/4 | 36/60 | -23.46 / +0.35 / +0.34 / -20.95 |
+| Queued | Repeat | 39.57 → 39.34 | 2/4 | 37/60 | -2.98 / +1.98 / -10.11 / +1.44 |
+| Packed | Repeat | 99.74 → 87.38 | 2/4 | 31/60 | -39.41 / +15.87 / +6.22 / -20.24 |
+| SDK skin | Repeat | 20.69 → 18.62 | 1/4 | 36/60 | +0.99 / -21.76 / +4.73 / +4.57 |
 
 </details>
