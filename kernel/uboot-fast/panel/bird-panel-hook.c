@@ -83,14 +83,10 @@ static int get(void *io, int pin)
 	return readl(PORT_I_DATA) >> pin & 1;
 }
 
-bool bird_panel_start(const void *fdt)
+/* WHICH: as bird_panel_which(). */
+bool bird_panel_begin(int which)
 {
-	int which;
-
-	if (bird_safe || mode[sizeof(mode) - 2] != '1' || fdt_check_header(fdt))
-		return false;
-	which = bird_panel_which(fdt);
-	if (which < 0)
+	if (bird_safe || mode[sizeof(mode) - 2] != '1' || which < 0)
 		return false;
 	panel.io = (struct bird_panel_io){ out, in, get, now_ns, wait_ns, NULL };
 	if (which ? bird_panel_file(&panel, bird_panel_revised, sizeof(bird_panel_revised)) :
@@ -99,6 +95,11 @@ bool bird_panel_start(const void *fdt)
 	stats[0] = counter();
 	bird_panel_poll();
 	return true;
+}
+
+bool bird_panel_start(const void *fdt)
+{
+	return !fdt_check_header(fdt) && bird_panel_begin(bird_panel_which(fdt));
 }
 
 void bird_panel_poll(void)
