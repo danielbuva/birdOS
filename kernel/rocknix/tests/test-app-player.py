@@ -398,18 +398,20 @@ int main(void)
     def test_the_battery_file_holds_whole_saves(self):
         """A game that takes a second for its save: wherever the ten seconds end in it and
         whenever the power goes, the save before it or the new one is on the card."""
+        card = self.root / "card-cores"
+        card.mkdir()
         subprocess.run([CC, "-shared", "-fPIC", "-DCARD", "-I", PLAYER, self.tmp / "core.c",
-                        "-o", self.cores / "pcsx_rearmed_libretro.so"], check=True)
+                        "-o", card / "gambatte_libretro.so"], check=True)
         file = pathlib.Path(self.args[1], "Game.srm")
         first = "run 1 0x100\nrun 99\n"       # A, and it is through
 
         def after(script):
-            p = self.play(script + "cut\n", platform="psx", core="pcsx_rearmed")
+            p = self.play(script + "cut\n", BIRD_PROVIDER_DIR=str(card))
             self.assertEqual(p.returncode, 9, p.stderr)
             data = file.read_bytes()
             self.assertEqual(len(data), 128 * 1024)
             return set(data[8192:16384])
-        self.assertEqual(self.play(first, platform="psx", core="pcsx_rearmed").returncode, 0)
+        self.assertEqual(self.play(first, BIRD_PROVIDER_DIR=str(card)).returncode, 0)
         whole, state = file.read_bytes(), pathlib.Path(self.args[2], "Game.state.auto").read_bytes()
         for at in (1, 24, 63):
             for later, expected in ((0, {1}), (59, {1}), (190, {2})):
@@ -418,7 +420,7 @@ int main(void)
                     pathlib.Path(self.args[2], "Game.state.auto").write_bytes(state)
                     self.assertEqual(after(f"run 1 0x100\nrun {at - 1}\ntick\nrun {later}\n"), expected)
         # Left in the middle of it: this moment, as always.
-        self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", platform="psx", core="pcsx_rearmed").returncode, 0)
+        self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", BIRD_PROVIDER_DIR=str(card)).returncode, 0)
         self.assertEqual(set(file.read_bytes()[8192:16384]), {2, 3})
 
     def test_a_game_that_never_stops_writing_is_saved(self):
