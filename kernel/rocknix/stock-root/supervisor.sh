@@ -908,6 +908,8 @@ close_game() {
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
+HOME_QUIET=${BIRD_HOME_QUIET:-/storage/bird-data/Bird/state/home-quiet}
+HOME_SEEN=${BIRD_HOME_SEEN:-/run/bird/home-quiet}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
 # else locks the start files, so whatever comes next waits for it, except a
 # game: that writes none of them, and the writing goes on beside it. A card that
@@ -936,6 +938,15 @@ theme_write_again() {
 	[ -n "${THEME_AGAIN:-}" ] || return 0
 	theme_write_start
 	home_write_wait
+}
+# The start's menu left word that its first picture had other roots than the card,
+# and the card has not been told yet. Without that this is one failed test.
+home_is_new() {
+	local seen had=-
+	[ -e "$HOME_SEEN" ] || return 1
+	{ read -r seen <"$HOME_SEEN"; } 2>/dev/null || return 1
+	{ read -r had <"$HOME_QUIET"; } 2>/dev/null || :
+	[ "$seen" != "$had" ]
 }
 # home_write_start [again]
 home_write_start() {
@@ -2504,7 +2515,7 @@ while :; do
 		theme_write_start
 	elif [ -n "$HOME_LATER" ]; then
 		HOME_LATER=
-		[ ! -e "$HOME_RETRY" ] || home_write_start again
+		if [ -e "$HOME_RETRY" ] || home_is_new; then home_write_start again; fi
 	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
