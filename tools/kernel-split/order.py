@@ -81,6 +81,8 @@ REGISTERS = {
                      'smp_call_function_many', 'smp_call_function_any', 'on_each_cpu_mask', 'on_each_cpu_cond_mask', 'call_rcu', 'call_rcu_hurry'), 1),
     **dict.fromkeys(('devm_request_irq', 'devm_request_threaded_irq', 'devm_request_any_context_irq', 'irq_set_chip_and_handler', 'call_srcu'), 2),
     'irq_domain_set_info': 4}
+# The function that a thread runs behind the interrupt.
+BEHIND = {'request_threaded_irq': 2, 'devm_request_threaded_irq': 3}
 REGISTER = re.compile(r'\b(' + '|'.join(REGISTERS) + r')\s*\(')
 # What a button's event goes through. The rest of that way is in use as soon as somebody listens.
 PRESS = re.compile(r'\.(?:events?|filter)\s*=\s*&?(\w+)\s*[,;}]')
@@ -96,6 +98,27 @@ def base(name):
     return re.sub(r'(?:\.(?:constprop|isra|part|cold)(?:\.[0-9a-f]+)?)+$', '', name)
 
 
+def with_cases(unit, text):
+    """handheld-ran.txt's names with those of handheld-cases.txt, each behind its after line, unless a unit used it sooner."""
+    unit, at = unit[:], None
+    for line in text.splitlines():
+        if not line or line[0] == '#':
+            continue
+        if line.startswith('after '):
+            if line[6:] not in unit:
+                sys.exit(f'handheld-cases.txt: {line[6:]} is not in handheld-ran.txt')
+            at = line[6:]
+            continue
+        for name in line.split():
+            if name in unit:
+                if unit.index(name) < unit.index(at):
+                    continue
+                unit.remove(name)
+            unit.insert(unit.index(at) + 1, name)
+            at = name
+    return unit
+
+
 def handlers(text):
     """The functions that a source hands over for interrupts, timers and the like."""
     text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
@@ -107,9 +130,10 @@ def handlers(text):
             if depth < 0:
                 break
             some.append('') if c == ',' and not depth else some.append(some.pop() + c)
-        name = re.fullmatch(r'\s*(?:\([\w\s*]+\))?\s*&?(\w+)\s*', some[REGISTERS[match[1]]]) if len(some) > REGISTERS[match[1]] else None
-        if name:
-            found.add(name[1])
+        for place in {REGISTERS[match[1]], BEHIND.get(match[1], REGISTERS[match[1]])}:
+            name = re.fullmatch(r'\s*(?:\([\w\s*]+\))?\s*&?(\w+)\s*', some[place]) if len(some) > place else None
+            if name:
+                found.add(name[1])
     return found
 
 
@@ -143,6 +167,7 @@ def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
     whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
+    unit = with_cases(unit, (HERE / 'handheld-cases.txt').read_text())
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
     first = set(missed + soon[:turn[ARRIVES]])
     storage, itself = unit.index(STORAGE), unit.index(ITSELF)
