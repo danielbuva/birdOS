@@ -140,3 +140,40 @@ on, off** timing order. Use `--repeat 4` for two such repetitions.
 The report separates picture 1 and gives the slowest individual sample
 and its picture index alongside the mean. It measures this host under
 emulation. Only the handheld can determine cycles per picture.
+
+## Reverse the first timing round
+
+Repeat the same comparison with the second binary first. Use
+fresh output directories and the same even `--repeat` for both
+orders. Reverse all three pairs of arguments together. For
+example, after preparing the builds above, use the following
+commands for the skinning input.
+
+```sh
+python3 -B "$lab/window.py" measure --repeat 4 --only skin --loads loads --plugin window.so \
+    --binaries raw-off-build/PPSSPPHeadless raw-on-build/PPSSPPHeadless \
+    --checks reference-gl experiment-gl --audits raw-off-audit raw-on-audit --out first
+python3 -B "$lab/window.py" measure --repeat 4 --only skin --loads loads --plugin window.so \
+    --binaries raw-on-build/PPSSPPHeadless raw-off-build/PPSSPPHeadless \
+    --checks experiment-gl reference-gl --audits raw-on-audit raw-off-audit --out second
+python3 -B "$lab/window.py" order first second
+```
+
+In a single `report` the labels `off` and `on` refer to the
+first and second argument slots. In `second` the candidate has
+the `off` label. The `order` reader always reports **control →
+candidate** with the control taken from the first slot of
+`first`. ABBA and BAAB each describe two rounds, so `--repeat 4`
+runs each sequence twice. A round starts one process per build.
+
+The reader checks the CSV hashes and intervals in both runs.
+It requires the same plugin, inputs and repetition count, with
+the two executable, capture and audit hashes exchanged. It
+rejects reused timing files. The test changes each identity,
+removes the trace list and copies a timed run under its new
+label with a matching hash. All fail. Keep the two `report`
+outputs for counts, means and worst pictures. Use `order` to
+compare the median CPU time, number of lower round means and
+number of lower matched pictures. The last column gives each
+round's change in mean thread CPU in ms, candidate minus control.
+All comparisons use nanoseconds before rounding.

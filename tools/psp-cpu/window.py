@@ -7,7 +7,7 @@ import csv
 import json
 from pathlib import Path
 import re
-from statistics import mean
+from statistics import mean, median
 import subprocess
 from audit import locations, verify_record
 from report import INTERVALS, collect, timing
@@ -124,6 +124,59 @@ def report(folder):
                       f"{timing(runs, 0, pictures)} | {timing(runs, 1, pictures)} |")
 
 
+def round_stats(runs, pictures):
+    """Compare thread CPU for the same pictures in the same round."""
+    def samples(trials):
+        return [[trial[i - 1][0] for i in pictures] for trial in trials]
+
+    off, on = map(samples, runs)
+    totals = [sum(y) - sum(x) for x, y in zip(off, on)]
+    flat = [[t for run in trials for t in run] for trials in (off, on)]
+    rounds = sum(t < 0 for t in totals)
+    lower = sum(y < x for x, y in zip(*flat))
+    med = " → ".join(f"{median(times) / 1e6:.2f}" for times in flat)
+    changes = " / ".join(f"{t / len(pictures) / 1e6:+.2f}" for t in totals)
+    return f"{med} | {rounds}/{len(totals)} | {lower}/{len(flat[0])} | {changes}"
+
+
+def order(first, second):
+    """Match two audited whole-picture runs in opposite orders."""
+    a, b = read_manifest(first), read_manifest(second)
+    require(first.resolve() != second.resolve(), "need a second measurement")
+    for m in (a, b):
+        require("traces" in m and "audits" in m and "call" not in m, "need audited whole pictures")
+    require(a["repeat"] == b["repeat"] and a["plugin"] == b["plugin"], "different timing protocol")
+    require(a["loads"].keys() == b["loads"].keys(), "different loads")
+    for field in ("binaries", "audits"):
+        require(set(a[field]) == set(b[field]) == {"off", "on"} and
+                a[field]["off"] == b[field]["on"] and a[field]["on"] == b[field]["off"],
+                f"{field} not reversed")
+    for name, control in a["loads"].items():
+        other = b["loads"][name]
+        require(control["inputs"] == other["inputs"], f"different inputs for {name}")
+        require(len(control["captures"]) == 2 and control["captures"] == other["captures"][::-1],
+                f"captures not reversed for {name}")
+
+    # A renamed directory can still contain the very same timing runs.
+    def timed(m):
+        return {digest for path, digest in m["traces"].items() if "-time" in path}
+
+    require(timed(a).isdisjoint(timed(b)), "reused timing run")
+    rows = []
+    for name in a["loads"]:
+        for folder, sequence, labels in ((first, "ABBA", ("off", "on")), (second, "BAAB", ("on", "off"))):
+            runs = []
+            for label in labels:
+                read_window(folder / f"{name}-{label}-count.csv", "count")
+                runs.append([read_window(folder / f"{name}-{label}-time{j}.csv", "time")
+                             for j in range(a["repeat"])])
+            for pictures, interval in zip(INTERVALS, ("1", "2–16")):
+                rows.append(f"| {name} | {sequence} | {interval} | {round_stats(runs, pictures)} |")
+    print("| Load | Order | Pictures | Median CPU ms | Rounds lower | Pictures lower | Change per round in ms |")
+    print("|---|---|---|---:|---:|---:|---|")
+    print("\n".join(rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True, dest="action")
@@ -141,7 +194,13 @@ def main():
     run.add_argument("--audits", type=lambda s: Path(s).resolve(), nargs=2, metavar=("OFF", "ON"),
                      help="also require external audit.py captures of both timing executables")
     sub.add_parser("report").add_argument("out", type=Path)
+    paired = sub.add_parser("order", help="compare two audited whole-picture pairs in opposite orders")
+    paired.add_argument("first", type=Path)
+    paired.add_argument("reversed", type=Path)
     args = parser.parse_args()
+    if args.action == "order":
+        order(args.first, args.reversed)
+        return
     if args.action == "measure":
         measure(args)
     report(args.out)

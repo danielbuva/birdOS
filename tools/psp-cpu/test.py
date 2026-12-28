@@ -31,7 +31,7 @@ import strides
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, differences, read_checks, read_counts, read_times, sha
 from upstream import signature
-from window import SITES, direct_site, read_manifest, read_window
+from window import SITES, direct_site, order, read_manifest, read_window
 
 
 def sample():
@@ -531,6 +531,61 @@ class Readers(unittest.TestCase):
             record.write_text(json.dumps(info))
             with self.assertRaisesRegex(ValueError, "wrong set of window traces"):
                 read_manifest(root)
+
+    def test_window_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ab, ba = Path(tmp) / "first", Path(tmp) / "second"
+            for folder, flip in ((ab, False), (ba, True)):
+                folder.mkdir()
+                info = dict(repeat=2, plugin="same", loads={"calls": dict(inputs={"elf": "input"}, captures=[])},
+                            binaries={}, audits={}, traces={})
+                for label in ("off", "on"):
+                    candidate = (label == "on") != flip
+                    build = "candidate" if candidate else "control"
+                    info["binaries"][label] = "binary-" + build
+                    info["audits"][label] = "audit-" + build
+                    info["loads"]["calls"]["captures"].append("capture-" + build)
+                    # Same CPU costs in each order, distinct wall times.
+                    for tag, later in (("count", 0), ("time0", 2), ("time1", 5)):
+                        if tag == "count":
+                            samples = ["4,1,0,0"] * 16
+                        else:
+                            times = [7] + [later] * 15 if candidate else [4] * 16
+                            samples = [f"0,0,{ms * 1000000},{10000000 + flip}" for ms in times]
+                        path = folder / f"calls-{label}-{tag}.csv"
+                        path.write_text("picture,instructions,memory,cpu_ns,wall_ns\n" +
+                                        "".join(f"{i},{row}\n" for i, row in zip(FRAMES, samples)))
+                        info["traces"][path.name] = sha(path)
+                (folder / "window.json").write_text(json.dumps(info))
+            text = StringIO()
+            with redirect_stdout(text):
+                order(ab, ba)
+            for sequence in ("ABBA", "BAAB"):
+                self.assertIn(f"| {sequence} | 1 | 4.00 → 7.00 | 0/2 | 0/2 | +3.00 / +3.00 |", text.getvalue())
+                self.assertIn(f"| {sequence} | 2–16 | 4.00 → 3.50 | 1/2 | 15/30 | -2.00 / +1.00 |", text.getvalue())
+            with self.assertRaisesRegex(ValueError, "second measurement"):
+                order(ab, ab)
+            for key, message in (("binaries", "binaries"), ("audits", "audits"), ("captures", "captures"),
+                                 ("inputs", "inputs"), ("plugin", "protocol"), ("traces", "audited"),
+                                 ("copy", "reused timing")):
+                bad = copy.deepcopy(info)
+                if key in ("binaries", "audits"):
+                    bad[key]["on"] = bad[key]["off"]
+                elif key == "captures":
+                    bad["loads"]["calls"][key].reverse()
+                elif key == "inputs":
+                    bad["loads"]["calls"][key]["elf"] = "other"
+                elif key == "plugin":
+                    bad[key] = "other"
+                elif key == "copy":
+                    path = ba / "calls-on-time1.csv"
+                    path.write_bytes((ab / "calls-off-time1.csv").read_bytes())
+                    bad["traces"][path.name] = sha(path)
+                else:
+                    del bad[key]
+                (ba / "window.json").write_text(json.dumps(bad))
+                with self.assertRaisesRegex(ValueError, message):
+                    order(ab, ba)
 
     def test_build_flags(self):
         source = "Arm64IRJit.cpp"
