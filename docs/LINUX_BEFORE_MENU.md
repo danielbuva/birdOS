@@ -24,7 +24,7 @@ A: use them to compare two variants, not as a forecast.
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
-| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a). [Its thread should give way](#the-thread-that-should-give-way): 3 to 5 ms more (E), written, off (`records_give_way`) |
 | 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
 | 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
 | 12 | Four in ten names in `/sys` after the menu. **On for build 25** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
@@ -215,6 +215,17 @@ twenty clean starts with everything together, each followed by filling 1.6 GB of
 patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5. The same kernel in
 [two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
+
+### The thread that should give way
+
+`records_beside` writes for 14 ms on one of cores 1 to 3, as a thread like any other. Early Linux often needs something from every core in turn, and waits
+for the answer. The core that writes answers only when the scheduler takes it away for a turn, about 4 ms later. In 11 of 15 starts of handheld C (M, build 33 and trial
+kernels, 2026-12-28) the first core stood still that long in the notice of the clock's event stream to each core (`cpuhp_setup_state`): its next line in the log
+came within 0.1 ms of the walk's end or of a turn's end. The split kernel's two unpacking threads are as patient as a thread can be, so one of them stood behind the walk as well.
+
+`records_give_way=1` (`records-give-way.patch`) gives the walk the same lowest rank. Whoever is woken on its core gets it at once. Nothing else changes: the same memory
+is free before it starts, no zone grows during it, and the first subsys initcall still waits for its end. That wait is the limit of the gain. Today the first core gets there 5 to 7 ms
+after the walk has ended (M), so up to about 5 ms can go (E). **It has run in the emulator only.**
 
 ## What a start does with names
 

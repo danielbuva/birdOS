@@ -125,7 +125,17 @@ and put what is missing there, with what it calls. A function that Linux only re
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 With `IN_TWO=1` as well the early archive is in two.
-`test_split.py` and `test_audit_settled.py` check the tools.
+`test_split.py`, `test_audit_settled.py` and `test_waits.py` check the tools.
+
+## Who waits for whom
+
+`look.patch` goes on top of the tree that [kernel.sh](../system/kernel.sh) makes with the split. A trial kernel with it keeps, from the first switch on, each switch and each wake on all four cores, the
+initcalls, the interrupts, and when each block came and was in place: 10,240 events of 32 bytes for each core, then it stops. `/proc/bird-look` hands them out. It is never in a build.
+
+```sh
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK              # backward from the menu's first turn: who held it up, who held that up
+python3 -B $S/waits.py LINKED/timed/vmlinux LOOK --ready=1    # everybody who could have run and got no core for over 1 ms, and who had it
+```
 
 ## Repeat on the host
 

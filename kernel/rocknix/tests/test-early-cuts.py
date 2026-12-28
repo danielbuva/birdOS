@@ -28,6 +28,13 @@ for name, files in FILES.items():
     assert sorted(re.findall(r"^\+\+\+ b/(.*)$", patch, re.M)) == files, name
 assert places == sorted(places)
 
+# The third one's thread gives way to others: a switch of its own behind it, off until a handheld has tried it.
+assert re.findall(r"^records_give_way=(.*)$", RECIPE, re.M) == ["0"]
+line = '[ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0\n'
+assert RECIPE.count("records-give-way.patch") == RECIPE.count(line) == 1 and RECIPE.index(line) > places[-1]
+patch = (ROOT / "tools/system/records-give-way.patch").read_text()
+assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == ["mm/mm_init.c"] and "SCHED_IDLE" in patch
+
 # The clock's number, rtc0's major, stays only if its driver keeps its place.
 assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 

@@ -392,6 +392,10 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# The thread of records_beside gives way to everybody. Without it the first core waited 4 to 5 ms in most starts for a thread
+# on its core (docs/LINUX_BEFORE_MENU.md, row 9). Has run on no handheld.
+records_give_way=0
+[ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0

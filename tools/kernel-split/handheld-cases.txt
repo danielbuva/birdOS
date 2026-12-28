@@ -60,7 +60,7 @@ clk_propagate_rate_change clk_core_is_enabled clk_core_prepare_enable
 
 # Later, and only on some starts: something writes a supply's settings, the card gets writes that belong together, a cable goes
 after exfat_fill_super
-elv_former_request exfat_get_cluster
+elv_former_request exfat_get_cluster elv_rb_former_request elv_rb_latter_request elv_latter_request dd_merged_requests dd_request_merged
 power_supply_store_property power_supply_match_string __sysfs_match_string axp717_battery_set_prop axp717_charge
 musb_g_suspend musb_g_resume musb_g_disconnect
 
@@ -69,3 +69,12 @@ musb_g_suspend musb_g_resume musb_g_disconnect
 # and two restarts, 3.5 ms each at 1.8 V)
 after exfat_fill_super
 __sync_dirty_buffer dapm_path_invalidate ext4_ioctl __ext4_ioctl ip_ignore_linkdown
+
+# A card that the loader has set to 1.8 V: Linux takes it over at that speed. No start in handheld-ran.txt had one. The first line is
+# what that takes, the second what it takes to set such a card up anew (33 on C)
+after mmc_sd_init_card
+mmc_sd_init_uhs_card mmc_execute_tuning sunxi_mmc_execute_tuning mmc_retune_enable
+mmc_set_uhs_voltage mmc_host_set_uhs_voltage sunxi_mmc_card_busy sunxi_mmc_tune_point mmc_send_tuning
+# After a start from switched off the PLL of the processor asks this once more
+after panfrost_devfreq_init
+clk_hw_is_enabled

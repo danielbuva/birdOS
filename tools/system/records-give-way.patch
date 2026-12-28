@@ -1,0 +1,33 @@
+Linux 7.0.11, after records-beside.patch. The walk that writes the page records
+beside the start was an ordinary thread. Whoever the first core waits for on
+that core got it only for a turn, or when the walk was over: 4 to 5 ms in 11 of
+15 starts of handheld C, in the notice of a timer to each core.
+docs/LINUX_BEFORE_MENU.md, row 9.
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2409,6 +2409,8 @@
+ void __init page_alloc_init_late(void)
+ {
+ #ifdef CONFIG_DEFERRED_STRUCT_PAGE_INIT
++	static const struct sched_param none __initconst;
++	struct task_struct *walk;
+ 	int nid;
+ 
+ 	/* There will be num_node_state(N_MEMORY) threads */
+@@ -2420,7 +2422,15 @@
+ 		while (global_zone_page_state(NR_FREE_PAGES) < PHYS_PFN(SZ_32M))
+ 			if (!deferred_grow_zone(pgdat->node_zones + pgdat->nr_zones - 1, 0))
+ 				break;
+-		kthread_run(deferred_init_memmap, pgdat, "pgdatinit%d", nid);
++		/*
++		 * It writes for 14 ms. As an ordinary thread it kept whoever this core waits for on that core waiting, for a
++		 * whole turn: 4 ms for a timer's notice to every core. So it makes room for everybody.
++		 */
++		walk = kthread_create(deferred_init_memmap, pgdat, "pgdatinit%d", nid);
++		if (IS_ERR(walk))
++			panic("no thread for the page records");
++		sched_setscheduler_nocheck(walk, SCHED_IDLE, &none);
++		wake_up_process(walk);
+ 	}
+ #endif
+ }

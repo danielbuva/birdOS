@@ -330,6 +330,9 @@ class Split(unittest.TestCase):
             self.assertEqual((found, i), (places, len(words) - 1))
         with self.assertRaisesRegex(SystemExit, 'raise FUNCTIONS'):
             split['listed']([0, 4, 8], 3)
+        self.assertEqual(split['with_list'](b'abcdef', b'XY', 2), b'abXYef')
+        with self.assertRaises(SystemExit):     # an address where an offset belongs put it behind the Image, and nothing was recorded
+            split['with_list'](b'abcdef', b'XY', 0xffff800080000002)
 
     def test_what_a_start_used(self):
         self.split()

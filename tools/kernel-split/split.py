@@ -63,14 +63,17 @@ def fits(start, end, blocks):
 
 
 def functions(linked):
-    """Where the late functions begin, from bird_late on, and in a recording kernel also where its list of them stands and its size."""
+    """Where the late functions begin, from bird_late on, and in a recording kernel also where in the Image its list of them stands and
+    its size."""
     from elftools.elf.elffile import ELFFile
     with open(linked / 'vmlinux', 'rb') as f:
         elf = ELFFile(f)
         late, start = elf.get_section_index('.bird_late'), elf.get_section_by_name('.bird_late')['sh_addr']
         symbols = list(elf.get_section_by_name('.symtab').iter_symbols())
     found = {s['st_value'] - start: s.name for s in symbols if s['st_info']['type'] == 'STT_FUNC' and s['st_shndx'] == late}
-    return dict(sorted(found.items())), next((s for s in symbols if s.name == 'bird_late_functions'), None)
+    text = next(s['st_value'] for s in symbols if s.name == '_text')
+    return (dict(sorted(found.items())),
+            next(((s['st_value'] - text, s['st_size']) for s in symbols if s.name == 'bird_late_functions'), None))
 
 
 def listed(places, room):
@@ -85,6 +88,12 @@ def listed(places, room):
     if len(words) >= room:
         sys.exit(f'{len(words)} late functions, and the recording kernel has room for {room - 1}: raise FUNCTIONS in bird-late.c')
     return struct.pack(f'<{len(words)}H', *words)
+
+
+def with_list(image, words, at):
+    if len(image) < at + len(words):
+        sys.exit('the recording kernel has no place for its list of functions')
+    return image[:at] + words + image[at + len(words):]
 
 
 def places_of(linked):
@@ -113,8 +122,7 @@ def split(linked, second=None, packer=None):
         sys.exit('A kernel with a middle part needs --halves: only START unpacks it')
     places, recorder = functions(linked)
     if recorder:
-        words, to = listed(places, recorder['st_size'] // 2), recorder['st_value'] - at['_text']
-        image = image[:to] + words + image[to + len(words):]
+        image = with_list(image, listed(places, recorder[1] // 2), recorder[0])
     whole = image + bytes(ahead - len(image)) + behind      # with what Linux clears, as calls are packed by place
     changed = branch['change'](whole, 1)
     # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).

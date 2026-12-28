@@ -406,7 +406,9 @@ static int tell_linux(void)
 		cells[2] = cpu_to_fdt64(ours - BASE);
 		cells[3] = cpu_to_fdt64(PAIR_MEMORY + PAIR_MEMORY_EACH);
 		cells[4] = cpu_to_fdt64(MIDDLE_ROOM);
-		if (fdt_add_mem_rsv(tree, BASE, ours - BASE) ||
+		/* Without a second core this one brought the middle part, and says so in that page too. */
+		if ((!pair_second_on() && fdt_add_mem_rsv(tree, PEN, PEN_ROOM)) ||
+		    fdt_add_mem_rsv(tree, BASE, ours - BASE) ||
 		    fdt_add_mem_rsv(tree, PAIR_MEMORY + PAIR_MEMORY_EACH, MIDDLE_ROOM) ||
 		    fdt_setprop(tree, node, "bird,middle", cells, 5 * 8))
 			return ODD;

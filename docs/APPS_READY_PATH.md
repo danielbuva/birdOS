@@ -119,7 +119,8 @@ it shows only 5 ms of overlap (n=3 each). On A the steps that leave the line too
 card and the changed hook in the early archive. With SYSTEM's early folder lists (`early_tables`) on top, all kinds of damage
 stop the same way too, and so they do with `/storage`'s lists (2026-12-28, forms `pack-lists-warm` and `pack-both-lists-warm`).
 **Less is left of it than the row says.** Marks of five starts on a handheld with the card at 1.8 V: the check of the release
-ends 4 to 5 ms after the data mount began, and that mount needs 7. So both lines would save only the steps in between, 4 to 6 ms (E). Order on A: the pack alone, then the two lines, then the lists, eight starts each.
+ends 4 to 5 ms after the data mount began, and that mount needs 7. So both lines would save only the steps in between, 4 to 6 ms (E).
+**Measured on C (2026-12-28), from memory, split kernel, three starts each: nothing.** Applications 193.2 ms with one line and with two. It stays off and can go.
 
 **Order I suggest:** build 18's marks on A first, as planned. Then 2, because it is small and independent. Then 1, which decides how much 4 is still worth. Then 3 with 5.
 

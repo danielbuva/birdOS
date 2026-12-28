@@ -70,6 +70,8 @@ if TWO:     # a build with a START has a Linux that says when it runs, and may w
     SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 bird.archive=late ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
+# pair.c: dsb sy, smc #0
+REFUSES = struct.pack('<2I', 0xd5033f9f, 0xd4000003)
 
 
 def run(*command, **more):
@@ -498,6 +500,8 @@ def late_code(linked, late, work, parts=None):
             *((f'the middle part damaged, {what}', files(data=spoiled(place)), {**(none if ALONE else again), 'why': 'the middle part is damaged'},
                *((None, 2) if ALONE else (theirs, 1)))
               for what, place in (('its head', 100), ('its first piece', 1000), ('in between', len(before) // 2), ('its last piece', len(before) - 5000))),
+            # The first core unpacks it then, and still says so in the page that is the second one's otherwise.
+            ('the second core is refused, with a middle part', files(), {**ran, 'held': False, 'split': True, 'refused': True}, ours, 0),
             ('U-Boot\'s copy of the middle part damaged', files(data=spoiled(len(both) - 1000)), {**ran, 'split': True}, ours, 0),
         )
     if parts:
@@ -910,6 +914,8 @@ def main():
                     files['START'] = signed(files['START'], at=files['START'].index(ARRIVE) + at, instruction=instruction)
                 else:
                     struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
+            if options.get('refused'):  # START's one call of BL31, for its second core, says no
+                files['START'] = signed(files['START'], files['START'][24], at=files['START'].index(REFUSES) + 4, instruction=0x92800000)
             if options.get('wrong'):    # an undefined instruction in the first part, or an endless loop
                 struct.pack_into('<I', program, symbols[options['wrong'][0]] - 0x4a000000, options['wrong'][1])
             (work / 'bird-boot.bin').write_bytes(program)
