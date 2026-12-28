@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Which SD card starts fastest: the same cold starts and reads for each, on one handheld over USB.
 
-    cards.py run NAME --request card-request [--cycles 3] [--out DIR]
+    cards.py run NAME --request card-request [--cycles 3] [--fresh] [--out DIR]
     cards.py table [--out DIR]
 
 The card holds birdOS and is in the handheld, just switched on with the power button. `run` reads
 that start, then switches the handheld off with its clock's alarm set to switch it on again, so
-further starts need no hands. Last it measures single reads with tools/bench/card-request.c
+further starts need no hands. --fresh, for a card just written: its first start sets the card up
+and is not counted. Last it measures single reads with tools/bench/card-request.c
 (--request is its AArch64 binary). Reads only; the card is not written by these measurements.
 BIRD_USB_SLOT picks the handheld, as for bird-usb.sh.
 """
@@ -80,6 +81,9 @@ def run(args):
     if path.exists():
         raise SystemExit(f"cards: {path} exists; give each card its own name")
     card = ssh("cd /sys/bus/mmc/devices/mmc0:* && grep . name manfid oemid date; cat /sys/block/mmcblk0/size")
+    if args.fresh:
+        ssh("sleep 45")  # the card is still being set up
+        args.wait_cycle(args.timeout)
     starts = []
     for n in range(args.cycles):
         if n:
@@ -128,6 +132,7 @@ def main(argv=None):
     one.add_argument("--request", type=Path, required=True)
     one.add_argument("--cycles", type=int, default=3)
     one.add_argument("--timeout", type=float, default=300)
+    one.add_argument("--fresh", action="store_true")
     for command in (one, commands.add_parser("table")):
         command.add_argument("--out", type=Path, default=ROOT / "kernel/work/cards")
     args = parser.parse_args(argv)
