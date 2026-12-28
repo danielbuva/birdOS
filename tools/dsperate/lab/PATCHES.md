@@ -109,3 +109,53 @@ These are totals for the indicated number of pairs.
   was 112 + 192 bytes, up from 288. Clearing the restore mask caused
   65,998 differences in the split comparison, 100 failed kernel
   checks and a mismatch at the third screen hash.
+
+## Sharing bins
+
+[bin-links](../bin-links.patch) links list indices by their first
+row during texture setup. Workers read that list and a pair of byte
+bounds. Their private active bits enumerate the surviving and entering
+polygons together in increasing list order. Duplicate border work,
+eight bin cuts, overlap for edge marking and the per-line completion
+test stay in place. `DS_NO_SHARED_BINS` restores the private bucket
+sort and local edge lists.
+
+For this first comparison both sides had the same experimental
+short-only span staging on top of fixed-sides. There were 110 training
+outputs with `TRAIN_POOL=1` (SHA-256 prefix `a69aab159127f7ca`).
+Both profiled builds passed the six configurations. These are means over
+pictures 2–4 in the [pool test](README.md#count-the-cost-of-handing-a-picture-to-the-workers).
+The total adds submission to the three worker replays. A busier caller
+on the long PGO picture costs 2,540 cycles, against 402,032 saved in
+the workers. With one inline renderer and 94 training outputs the
+change **cost** 1.64% / 1.26% plain and saved 5.10% / 2.18% profiled.
+This patch targets the three-worker configuration.
+
+| Window | Plain private | Plain shared | PGO private | PGO shared |
+| --- | ---: | ---: | ---: | ---: |
+| Total short | 15,176,738 | 14,090,306 | 15,335,044 | 14,378,604 |
+| Total long | 7,811,736 | 7,453,429 | 7,968,247 | 7,568,755 |
+| Workers short | 14,406,665 | 13,332,779 | 14,617,158 | 13,665,118 |
+| Workers long | 7,519,196 | 7,161,845 | 7,697,410 | 7,295,378 |
+| Submit short | 770,073 | 757,527 | 717,886 | 713,486 |
+| Submit long | 292,540 | 291,584 | 270,837 | 273,377 |
+
+A repeat with `table.py pool` also measured the sum of submission
+and the busiest worker per picture. It fell from 6,060,974 to
+5,758,583 short and from 3,109,319 to 2,984,279 long with PGO.
+Check the tail on a real scheduler. Exact wake and claim order can vary.
+
+The AArch64 renderer shrank from 1,483,248 to 1,451,248 bytes.
+With three workers, that saves 96,000 bytes across the three renderer
+instances, more if another one helps. A two-thread pinned pool reserves
+one extra condition variable and thread slot (56 bytes). Linked
+`dispatch` text changed +9,620 / +2,476 bytes and BSS −32 / −16.
+
+Both switch positions keep the [publication checks](README.md#count-the-cost-of-handing-a-picture-to-the-workers)
+for a schedule's lifetime. Keep the generation across a reset, output
+restore or worker count change. Grow the existing pool so a pending
+frame reference cannot outlive it. Recheck the requested mask on an
+exhausted claim, keep the debug renderer per machine and read worker
+timings after synchronization. No extra wait is introduced. Severing
+the chain after the first polygon in a row changed 29 of 30 random
+pictures and all 90 reuse pictures, starting at seed 1 picture 0.
