@@ -324,8 +324,13 @@ gzip parts. [compose.js](../site/compose.js) checks and joins them:
   source. The page writes the list for the chosen ones. Switch: `offer.parts.apps`, off.
 - A [menu look](FRONTENDS.md#choosing-one-and-keeping-it) is such an app, so only the picked ones are on the card. The
   person may name one of them to start with. The page writes its id into `Bird/state/start-look` (32 bytes), and
-  blank means the birdOS menu. The handheld puts it in place at the first Quit > Shutdown or Restart, so no start
-  waits for it. Holding Power in a game and the switch-off after a closed lid skip the step. Host-tested, on no unit.
+  blank means the birdOS menu. The look is there from the very first start: `card_parts.py` keeps, for each look, the
+  start archive that `themes.py` would write on the handheld, and the page puts the chosen one on the boot drive and
+  names it in the selector ([first_start.py](../kernel/rocknix/provision/first_start.py)). The parts all looks share are
+  kept once, so 84 looks add 17 MB to the site and one adds 0.2 MB to a card. `first` in `card.json` lists the pieces of
+  the archive and the few bytes of the drive's lists that change. A card whose `card.json` has no `first` gets its look at
+  the first Quit > Shutdown or Restart instead. The look's own menu sounds still come with the next time it is chosen.
+  Tested on a computer and in the emulator, on no unit.
 
 - Three words for the menu go into 16 bytes each: `Bird/state/home-style` (link key `home`: `games` or `systems`),
   `button-layout` (`buttons`: `xbox`, `playstation`, `dreamcast`, `gamecube` or `neogeo`) and `button-style` (`letters`: `colour`,
