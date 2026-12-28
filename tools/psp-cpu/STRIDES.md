@@ -157,3 +157,47 @@ The slowest later picture got worse on queued and packed strips
 in these shared runs. The A53 still has to execute the writeback
 addressing modes. Measure cycles per vertex, picture tails and
 the distribution of eligible batch sizes before considering it.
+
+## With direct decoding and mapping
+
+Leave `--mapped --decode` on in both builds. Add `--vertexstep` to
+only the second. Repeat the GLES comparison above and the
+[producer access test](STREAMS.md#count-producer-reads-and-writes)
+using the original copying build as the reference for each stream.
+The column definitions match the preceding table. CPU values are
+host milliseconds, mean / slowest (picture).
+
+| Input | Pictures | Vertex instructions | Vertex memory ops | Mean instructions | Peak instructions | CPU before | CPU after |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Direct | 1 | 1,325,283 → 1,239,873 | 384,797 | 5,253,785 → 5,168,982 | 5,253,785 (#1) → 5,168,982 (#1) | 139.70 / 165.88 (#1) | 349.23 / 726.42 (#1) |
+| Direct | 2–16 | 20,674,242 → 19,341,846 | 6,002,778 | 1,841,821 → 1,753,024 | 2,844,165 (#2) → 2,758,760 (#2) | 43.19 / 101.08 (#13) | 69.58 / 248.24 (#15) |
+| Queued | 1 | 1,325,283 → 1,239,873 | 384,797 | 5,422,191 → 5,337,432 | 5,422,191 (#1) → 5,337,432 (#1) | 102.42 / 131.51 (#1) | 149.53 / 191.85 (#1) |
+| Queued | 2–16 | 20,674,242 → 19,341,846 | 6,002,778 | 1,851,620 → 1,762,834 | 2,855,145 (#2) → 2,769,820 (#2) | 41.83 / 69.48 (#12) | 51.11 / 136.29 (#14) |
+| Packed | 1 | 2,712,350 → 2,630,638 | 440,434 | 7,662,380 → 7,589,347 | 7,662,380 (#1) → 7,589,347 (#1) | 202.33 / 285.88 (#1) | 451.43 / 924.96 (#1) |
+| Packed | 2–16 | 42,090,950 → 40,822,918 | 6,834,758 | 3,693,087 → 3,608,562 | 5,485,993 (#12) → 5,361,929 (#12) | 86.76 / 202.33 (#2) | 134.86 / 537.17 (#4) |
+| SDK | 1 | 562,684 → 562,684 | 119,944 | 6,424,618 → 6,424,835 | 6,424,618 (#1) → 6,424,835 (#1) | 84.64 / 86.53 (#1) | 160.88 / 180.65 (#1) |
+| SDK | 2–16 | 8,440,260 → 8,440,260 | 1,799,160 | 1,626,470 → 1,626,517 | 2,674,439 (#2) → 2,674,369 (#2) | 21.05 / 32.69 (#2) | 29.90 / 41.20 (#16) |
+
+The generated loops saved exactly as many instructions as they did
+with local decoding. No vertex memory operations were saved. All
+4,464,103,424 bytes matched again. The timing builds passed the ten
+independent fault checks on every input. The combined build also
+passed the 12 native tests, matched all 13 images and reproduced the
+control's 60/74 upstream result.
+
+The two stream runs agreed on every chunk, decoder destination
+and producer access count. In each run the four inputs under four
+conditions (control, normal, failed and alternating maps) gave 268
+vertex and 260 index chunks. The reader caught 32 changed payloads,
+16 bad decoder lengths, 16 holes and eight reads from write-only
+mappings. Real producer reads from the push buffer stayed at zero.
+
+| Pictures, normal maps | Vertex bytes | Mapped | Direct to mapped | Push store bytes | Scratch read bytes | Scratch store bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 4,879,080 | 4,879,080 | 4,623,012 | 5,906,604 | 256,384 | 313,100 |
+| 2–16 | 75,794,256 | 70,193,016 | 66,716,100 | 91,780,804 | 3,872,352 | 4,728,972 |
+
+The push store column includes local buffers and overlapping stores.
+The [extra writes to driver memory](STREAMS.md#stores-to-driver-memory)
+remain. The mixed host timings, including the slowest direct picture
+at 101.08 → 248.24 ms, leave the A53 timing question open.
