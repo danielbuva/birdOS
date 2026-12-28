@@ -135,6 +135,9 @@ def check_order(cc, tmp):
     assert named <= set(names), f"no longer in bird-init's table: {sorted(named - set(names))}"
     table = tmp / "table.h"
     table.write_text(text)
+    # PID 1 makes them before any program starts. One whose parent isn't there yet would only be missing.
+    folders = re.findall(r'^    \{ "(/[^"]+)", 0', text.split(" directories[] = {")[1].split("\n};")[0], re.M)
+    assert "/run/pipewire" in folders
     starts = []
     for late in sorted({n for what in uses.values() for n in what}) + ["nothing"]:
         root = tmp / f"late-{late}"
@@ -142,7 +145,9 @@ def check_order(cc, tmp):
             (root / folder).mkdir(parents=True)
         binary = tmp / f"init-{late}"
         script = ['made() { [ -e "$T/made/$1" ] || echo "$name before $1" >>"$T/early"; }',
-                  f"T='{root}' name=$1", "case $name in"]
+                  f"T='{root}' name=$1",
+                  f'[ $name != bird-mounts ] || for d in {" ".join(folders)}; do [ -d "$T$d" ] || echo "$name before $d" >>"$T/early"; done',
+                  "case $name in"]
         script += [f"{user}) " + "; ".join(f"made {n}" for n in what) + " ;;" for user, what in uses.items()]
         script += ["esac", f"[ $name != {late} ] || sleep 0.5", ": >$T/made/$name", "case $name in"]
         script += [f"{n}) mkdir -p $T{Path(path).parent}; : >$T{path} ;;" for n, path in ready.items()] + ["esac"]
