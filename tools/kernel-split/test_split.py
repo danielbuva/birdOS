@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""needed.py on a small start, and split.py's sum against known answers and its whole blocks."""
+"""needed.py on a small start, split.py's sum against known answers and its whole blocks, and what a recording kernel is told and says."""
 import hashlib
 import re
 import runpy
@@ -79,12 +79,44 @@ class Split(unittest.TestCase):
         # A probe that order.py would follow would come to the front and test nothing.
         self.assertTrue(re.search(r'REPORTS = .*bird_probe_', (HERE / 'order.py').read_text()))
 
+    def test_the_list_of_functions(self):
+        """As record_setup() in bird-late.c reads it."""
+        split = self.split()
+        patch = (HERE.parent / 'system/kernel-split.patch').read_text()
+        self.assertIn('+		at += (further == FURTHER ? FURTHER - 1 : further) * 4;', patch)
+        self.assertIn('+#define FURTHER 0xffff', patch)
+        for places in ([0, 4, 8, 400], [16, 20, 4 * 0xfffe, 4 * 0xfffe * 2, 4 * (0xfffe * 2 + 0xffff), 4 * (0xfffe * 7 + 5)]):
+            data, at, found = split['listed'](places, 100), 0, []
+            words = [int.from_bytes(data[i:i + 2], 'little') for i in range(0, len(data), 2)] + [0]
+            for i, further in enumerate(words):
+                if i and not further:
+                    break
+                at += (0xfffe if further == 0xffff else further) * 4
+                if further != 0xffff:
+                    found.append(at)
+            self.assertEqual((found, i), (places, len(words) - 1))
+        with self.assertRaisesRegex(SystemExit, 'raise FUNCTIONS'):
+            split['listed']([0, 4, 8], 3)
+
+    def test_what_a_start_used(self):
+        self.split()
+        uses = runpy.run_path(str(HERE / 'used.py'))['uses']
+        log = ('[ 1.0] bird-late: 4 of 30011 functions used, number.us.core.how\n[ 1.0] bird-late: used 7502.1a4.00 0.fffffff0.35\n'
+               '[ 1.0] bird-late: used a.20.18\n[ 1.0] bird-late: used b.0.20\n')
+        self.assertEqual(uses(log), ([(0x7502, 420, 0, 0), (0, 404, 3, 5), (10, 436, 1, 8), (11, 436, 2, 0)], 30011))
+        with self.assertRaisesRegex(SystemExit, 'no list'):
+            uses('[ 1.0] bird-late: all 54 blocks in place')
+
     def test_the_list_of_a_start(self):
         mark, = re.findall(r"^ARRIVES = '(.*?)'", (HERE / 'order.py').read_text(), re.M)
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
         self.assertEqual(lines.count(mark), 1)
         names = [x for x in lines if x and x[0] != '#']
         self.assertEqual(len(names), len(set(names)))
+        unit = (HERE / 'handheld-ran.txt').read_text().splitlines()
+        marks = [unit.index(x) for x in re.findall(r"^(?:STORAGE|ITSELF) = '(.*?)'", (HERE / 'order.py').read_text(), re.M)]
+        self.assertEqual((len(marks), marks), (2, sorted(marks)))
+        self.assertEqual(len(unit), len(set(unit)))
         # What brings the late code in can't come with it.
         front = lines[:lines.index(mark)]
         patch = (HERE.parent / 'system/kernel-split.patch').read_text()

@@ -3,10 +3,21 @@
 set -euo pipefail
 export BR2_DL_DIR=/work/cache SOURCE_DATE_EPOCH=1794939800
 cd /work
-# Buildroot rewrites shared metadata even for otherwise independent targets.
-# Lock the volume itself before opening any output, including on first use.
+# volume lock
+# Lock the volume itself before opening any output, including on first use. Stages that only read
+# the base and write folders of their own share it (release.sh, BIRD_SIDE_BY_SIDE); any other one
+# has it alone.
+case $1 in
+    kernel|firmware|start|early|cores|apps|apps-armhf|clients|saves) how=-s ;;
+    *) how=-x ;;
+esac
 exec 9<.
-flock -n 9 || { echo "Source volume already in use" >&2; exit 1; }
+flock $how -n 9 || { echo "Source volume already in use" >&2; exit 1; }
+# Buildroot rewrites shared files at the volume's top even for otherwise independent targets:
+# one stage at a time until its own work begins.
+exec 8>.prepare.lock
+flock 8
+# end of volume lock
 dpkg-query -W >host-packages
 case $1 in
     kernel|firmware|start|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
@@ -24,7 +35,7 @@ fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkb
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
-    fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+    fingerprint+=$(sha256sum /recipe/sdl2-{gamepad,pipewire}.patch)
 fi
 # The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
 # On, the base needs a fresh volume. Off, nothing here changes.
@@ -142,6 +153,14 @@ if [[ ! -f prepared ]]; then
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
     else
         cp /recipe/sdl2-gamepad.patch fresh/package/sdl2/0001-wait-gamepad.patch
+        # A second way to the sound process, without Pulse between, for a program whose SDL_AUDIODRIVER names it (bird-run.h).
+        # Everything else goes on through Pulse, SDL's first choice. PipeWire is built first now, so it does without the
+        # example program that wanted SDL2.
+        cp /recipe/sdl2-pipewire.patch fresh/package/sdl2/0004-bird-pipewire.patch
+        sed -i 's/^$(eval $(autotools-package))$/SDL2_CONF_OPTS += --enable-pipewire\nSDL2_DEPENDENCIES += pipewire\n\n&/' fresh/package/sdl2/sdl2.mk
+        sed -i 's/^ifeq ($(BR2_PACKAGE_SDL2),y)$/ifeq (,y)/' fresh/package/pipewire/pipewire.mk
+        [[ $(grep -cx 'SDL2_DEPENDENCIES += pipewire' fresh/package/sdl2/sdl2.mk) = 1 ]]
+        [[ $(grep -cx 'ifeq (,y)' fresh/package/pipewire/pipewire.mk) = 1 ]]
     fi
     make -s -C fresh O=/work/root BR2_DEFCONFIG="$config" defconfig
     echo "$fingerprint" >prepared
@@ -182,6 +201,7 @@ print(*sorted(paths), sep="\n")
 PY
 (cd "$BR2_DL_DIR" && xargs sha256sum </work/root/archives) >archives.sha256
 echo "$lock  archives.sha256" | sha256sum -c -
+exec 8>&-
 case $1 in
     fetch|fetch-armhf) exit 0 ;;
     fetch-native-apps|native-apps|fetch-providers|providers) exec bash /recipe/providers.sh "$1" ;;

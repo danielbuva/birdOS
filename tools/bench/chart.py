@@ -228,11 +228,18 @@ PARTS = {"reserve": "Kept free on purpose", "kernel": "Kernel's tables", "driver
 GROUPS = (("Kept free on purpose", ("reserve",)), ("Kernel and drivers", ("kernel", "drivers")),
           ("Sound", ("sound",)), ("Menu", ("menu",)), ("Network", ("network",)),
           ("Other programs", ("programs", "shared", "unsplit")))
+# What the speed numbers were taken at.
+CLOCKS = (("menu_cpu_khz", "Processor clock at the menu", "kHz"), ("game_cpu_khz", "Processor clock in a game", "kHz"),
+          ("cpu_max_khz", "Highest processor clock allowed", "kHz"), ("menu_gpu_mhz", "Graphics clock at the menu", "MHz"),
+          ("game_gpu_mhz", "Graphics clock in a game", "MHz"), ("menu_cpu_mv", "Processor voltage at the menu", "mV"),
+          ("game_cpu_mv", "Processor voltage in a game", "mV"), ("menu_power_mw", "Battery power at the menu", "mW"),
+          ("game_power_mw", "Battery power in a game", "mW"))
 # Every measure the graphs draw, and the unit it has to come in.
 UNITS = dict({name: "ms" for name, _ in STAGES}, game_first="ms", game_again="ms", start_game="ms", back="ms",
              press="ms", mem_in_use="MB", mem_processes="MB",
              mem_link="MB", mem_cache="MB", mem_fixed="MB", **{f"mem_part_{n}": "MB" for n in PARTS}, storage_used="MB", image_size="MB",
              emu_cpu_ms_per_picture="ms", cpu_khz_mean="kHz",
+             **{name: unit for name, _, unit in CLOCKS},
              **{f"start.stage.{name}": "ms" for name in INSIDE})
 LONGEST_NAME = 28
 
@@ -279,7 +286,7 @@ def load(path):
                 raise SystemExit(f"{name}: {metric} is {value!r}. A measure nobody took has no row")
             where = (row.get("console"), row.get("game"), row.get("emulator"))
             values.setdefault(metric, {}).setdefault(where, []).append(float(value))
-        found.append({"name": name, "values": values, "blank": blank})
+        found.append({"name": name, "values": values, "blank": blank, "governor": entry.get("governor")})
     if len(units) > 1:
         raise SystemExit(f"more than one handheld in one picture: {sorted(units)}")
     return {"systems": found, "unknown": unknown,
@@ -743,6 +750,17 @@ def memory_pages(data, theme):
                             spread_note(data, [metric for _, metric in shown]))
 
 
+def clocks_pages(data, theme):
+    shown = [(metric, title) for metric, title, _ in CLOCKS
+             if any(metric in s["values"] for s in data["systems"])] or [(CLOCKS[0][0], CLOCKS[0][1])]
+    governors = "; ".join(f"{s['name']}: {s['governor']}" for s in data["systems"] if s["governor"])
+    panels = [bar_panel(data, theme, title, ((metric, ""),), context, context != (None, None))
+              for metric, title in shown for context in contexts(data, [metric])]
+    return paginate(data, theme, "Clocks and power",
+                    f"Which clock rule each runs: {governors}." if governors else "", [], panels,
+                    spread_note(data, [metric for metric, _ in shown]))
+
+
 # ---- Processor time ----
 
 def cpu_panel(data, theme, context, clock_top):
@@ -839,7 +857,7 @@ def paginate(data, theme, title, notes, legend, blocks, foot):
     return [page.svg(title) for page in pages]
 
 
-SETS = {"start": start_pages, "boot": boot_pages, "games": games_pages, "cpu": cpu_pages, "memory": memory_pages}
+SETS = {"start": start_pages, "boot": boot_pages, "games": games_pages, "cpu": cpu_pages, "clocks": clocks_pages, "memory": memory_pages}
 
 
 def draw_all(data, folder):

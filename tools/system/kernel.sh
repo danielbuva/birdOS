@@ -825,6 +825,9 @@ if [ "$kernel_split" = 1 ]; then
     # The same objects linked once more, late code last and nothing in there that Linux patches. Image stays
     # whole, for the guests. The addresses of a crash log are those of the card's kernel.
     export PATH="$(dirname "$zstd"):$PATH"
+    mkdir "$checks/pyelftools"
+    tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
+    export PYTHONPATH="$checks/pyelftools"
     python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"

@@ -126,8 +126,11 @@ def exfat(root=5):
         body[at:at+len(data)] = data
 
     put(root, struct.pack("<BB18xIQ", 0x81, 0, 2, 125) + struct.pack("<BB18xIQ", 0x82, 0, 3, 5836) + b"\x83\4B\0I\0R\0D\0".ljust(32, b"\0") +
-        entries("ROMS", 20, CLUSTER, True) + entries("a-file", 21, 99, False) + entries("bird", 22, CLUSTER, True))
-    put(22, entries("state", 30, CLUSTER, True) + entries("Runtime", 31, CLUSTER, True) + entries("namespace-v1.tsv", 32, 53, False))
+        entries("ROMS", 20, CLUSTER, True) + entries("a-file", 21, 99, False) + entries("DCIM", 33, CLUSTER, True) +
+        entries("bird", 22, CLUSTER, True) + entries("MUOS", 23, CLUSTER, True))
+    put(22, entries("state", 30, CLUSTER, True) + entries("Runtime", 31, CLUSTER, True) + entries("namespace-v1.tsv", 32, 53, False) +
+        entries("themes", 34, CLUSTER, True) + entries("log", 35, CLUSTER, True))
+    put(23, entries("PortMaster", 36, CLUSTER, True) + entries("runtime", 37, CLUSTER, True))
     put(31, entries("v0.1.0-a-release-with-a-long-name", 40, CLUSTER, True))
     put(40, entries("ROCKNIX-SYSTEM", 50, 400000, False))
     return bytes(body)
@@ -180,10 +183,12 @@ def heap(cluster):
 
 
 need = [(0, 12*512), (TABLE*512, TABLE*512 + 512), (heap(5), heap(5) + 512), (heap(2), heap(2) + 125), (heap(3), heap(3) + 5836)] + \
-    [(heap(x), heap(x) + CLUSTER) for x in (20, 22, 30, 31, 40)]
+    [(heap(x), heap(x) + CLUSTER) for x in (20, 22, 23, 30, 31, 35, 37, 40)]
 for a, b in need:
     assert any(x <= a and b <= y for x, y in got), (a, b, got)
 assert not any(x < heap(50) + 1 and y > heap(50) or y > heap(41) for x, y in got)       # no file, nothing else
+# No folder that a start doesn't look into: each one is 0.75 ms in front of the release's files.
+assert not any(x < heap(n) + CLUSTER and y > heap(n) for x, y in got for n in (33, 34, 36))
 # The release: its files that the check reads, whole, in its order, and no other.
 places = {(release / x).stat().st_ino: x for x in FILES}
 wanted = [(places[x[1]], x[2], x[3]) for x in seen if x[1] in places]
@@ -192,6 +197,10 @@ for name, size in FILES.items():
     mine = [x[1:] for x in wanted if x[0] == name]
     assert mine[0][0] == 0 and all(a+n == b for (a, n), (b, _) in zip(mine, mine[1:])) and sum(mine[-1]) >= size
 assert (release / "KERNEL").stat().st_ino not in {x[1] for x in seen}
+# What a start opens later comes behind the release's files, and nothing on the way does.
+last = max(i for i, x in enumerate(seen) if x[1] in places)
+assert {n for n in (20, 22, 23, 30, 31, 35, 37, 40) for x in seen[last:] if x[:3] == ("ask", two, heap(n))} == {20, 30, 35}
+assert not any(x[:3] == ("ask", two, heap(n)) for n in (20, 30, 35) for x in seen[:last])
 assert [x for x in seen if x[1] in (one, two)] == [x for x in watch(tmp / "ahead", tmp / "mark5", tmp / "no-release", bird, data) if x[1] in (one, two)]
 # For a kernel that reads the map of free space later: the same, without the map.
 run("cc", *WARN, "-DMAP_LATER=1", ROOT / "tools/system/early-ahead.c", "-o", tmp / "ahead-later")
@@ -207,7 +216,7 @@ assert not (tmp / "mark2").exists()
 # Another file system on the second partition: a look at its start, no more.
 (tmp / "other").write_bytes(os.urandom(1 << 20))
 other = [x for x in watch(tmp / "ahead", tmp / "mark3", release, bird, tmp / "other") if x[1] == (tmp / "other").stat().st_ino]
-assert [x[0] for x in other] == ["ask", "read"] and all(where + size <= 12*512 for _, _, where, size in other)
+assert [x[0] for x in other] == ["ask", "read"]*2 and all(where + size <= 12*512 for _, _, where, size in other)
 
 # A file's entry that says it is a folder: not the whole file is fetched for it.
 wrong = bytearray(before[0])
@@ -239,7 +248,7 @@ print("ok - 150 damaged pairs of volumes, none changed")
 source = (ROOT / "tools/system/early-ahead.c").read_text()
 body = source[source.index("static int ahead(int argc"):]
 assert body.index("small_blocks(bird)") < body.index("small_blocks(data)") < body.index("mark(argv[1])") < \
-    body.index("measure(bird") < body.index("exfat(data)") < \
+    body.index("measure(bird") < body.index("exfat(data, 0)") < \
     body.index("release(argv[2])") < body.index("stay()")
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert re.search(r"^early_ahead=[01]$", recipe, re.M) and recipe.count("early-ahead.c") == 1

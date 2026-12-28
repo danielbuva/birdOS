@@ -583,6 +583,8 @@ def check(client, helper):
                 "EDITOR", "SYSTEMD_COLORS"):
             del expected[name]
     expected.update(LANG="C.UTF-8", USER="root", TERM="linux")
+    # The menu inside the game reads the power mode chosen for it here (docs/GAME_MENU.md). None is chosen.
+    expected["BIRD_PERF_CHOICE"] = ""
     # The guest is not an RG34XX-SP.
     expected["QUIRK_DEVICE"] = env["QUIRK_DEVICE"]
     assert env == expected, sorted(set(env.items()) ^ set(expected.items()))
@@ -789,6 +791,8 @@ def check_psp(client, helper):
     fixed = subprocess.run([client, "environment"], capture_output=True, text=True, check=True).stdout
     expected = dict(x.split("=", 1) for x in fixed.splitlines())
     expected["DRIRC_CONFIGDIR"] = "/dev/null"
+    # The power mode chosen for the game, and PPSSPP's own SDL goes to the sound process without Pulse between.
+    expected.update(BIRD_PERF_CHOICE="", SDL_AUDIO_DRIVER="pipewire,pulseaudio")
     if NATIVE:
         expected["BIRD_SAVE_WRITER"] = "1"      # without it no game goes on where it was left
     for name in ("PWD", "SHLVL", "_", "OLDPWD", "INVOCATION_ID"):

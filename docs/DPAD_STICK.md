@@ -3,7 +3,7 @@
 Menu + X in a game makes the D-pad the left stick, and back. For N64 games and for ports with a
 cursor, above all on a handheld without sticks such as the RG SP.
 
-**State: written, in no build, on no handheld.** It needs a new kernel. Tested on a computer only.
+**State: in every build from 23 on.** Up to 26 Menu + X opens RetroArch's own menu as well.
 
 ## For the player
 

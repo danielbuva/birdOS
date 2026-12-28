@@ -48,7 +48,8 @@ for at in range(52):
 assert check.crc16(b"123456789") == 0x29B1
 
 with tempfile.TemporaryDirectory() as folder:
-    tree = Path(folder)
+    tree = Path(folder) / "src"
+    tree.mkdir()
     table = "\tstatic const uint16_t s_table[256] = { 0 };\n"
     reader = ("uint16_t crc16(const void *data, uint32_t length)\n{\n\tuint16_t crc = 0xffff;\n" + table +
               "\tconst uint8_t *src = (uint8_t*)data;\n\twhile (length-- != 0)\n"
@@ -67,7 +68,13 @@ with tempfile.TemporaryDirectory() as folder:
             (tree / name).write_text(text)
         return subprocess.run(["python3", "-B", DISC / "disc-fast.py", tree], capture_output=True, text=True)
 
+    # Beside the decoder's folder, or one further up, as in pcsx_rearmed (src/real/LzmaDec.c).
+    owns = [tree / "Asm/arm64/LzmaDecOpt.S", tree.parent / "Asm/arm64/LzmaDecOpt.S"]
+    for own in owns:
+        own.parent.mkdir(parents=True)
+        own.write_text("LzmaDec_DecodeReal_3:\n")
     done = run()
+    assert not any("LzmaDec_DecodeReal_3" in own.read_text() for own in owns)
     assert done.stdout == "disc-fast: 1 x ecc, 1 x crc, 2 x lzma\n", done
     text = (tree / "libchdr_cdrom.c").read_text()
     assert "slow" not in text and "cd_ecc(sector);" in text and text.endswith("int after;\n")
@@ -78,6 +85,15 @@ with tempfile.TemporaryDirectory() as folder:
     text = (tree / "lzma-a53.s").read_text()
     macros = set(re.findall(r"^\s*\.macro\s+(\w+)", text, re.M))
     assert "shl" in macros and macros == set(re.findall(r"^\.purgem (\w+)$", text, re.M))
+    # A newer libchdr has the loop in a function that can also go on in the middle.
+    files["libchdr_chd.c"] = reader.replace("uint16_t crc16(", "static uint16_t crc16_update(uint16_t crc, ").replace(
+        "\tuint16_t crc = 0xffff;\n", "") + (
+        "uint16_t crc16(const void *data, uint32_t length)\n{\n\treturn crc16_update(0xffff, data, length);\n}\n")
+    assert run().stdout == done.stdout
+    assert "if (crc == 0xffff && length >= 16)\n\t{\n" in (tree / "libchdr_chd.c").read_text()
+    files["libchdr_chd.c"] = reader
+    run()
+    assert "\tif (length >= 16)\n\t{\n" in (tree / "libchdr_chd.c").read_text()
     for name, old, new in (("libchdr_cdrom.c", "void ecc_generate", "int ecc_generate"),
                            ("libchdr_chd.c", "^ *src++", "^ src[0]"), ("LzmaDec.c", "DecodeReal_3", "DecodeReal_4")):
         keep = files[name]
