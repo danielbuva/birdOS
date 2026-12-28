@@ -537,6 +537,14 @@ raise SystemExit({full})  # as bird-store when not all fit
             self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
         self.assertTrue((self.data/"linnet-2.birdapp").exists())
         (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        # A look leaves saves no room of their own: what is held back for them stays (bird-room.h).
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, h.SPARE)
+        usage = shutil.disk_usage(self.data)
+        with patch.object(h.shutil, "disk_usage", lambda path: usage._replace(free=0 if room.exists() else h.SPARE)):
+            self.assertIn("free up 2 mb more", self.press(True)[1][-1])
+        self.assertTrue(room.exists())
         with self.store():
             status, shown = self.press(True)
         self.assertEqual((status, shown[0].split(" / ")[0]), (0, "NEW VERSION OF 1 THEME"), shown)
@@ -801,7 +809,18 @@ raise SystemExit({full})  # as bird-store when not all fit
         with patch.object(h.shutil, "disk_usage", lambda path: full):
             # What is missing, not all of what an update takes.
             self.refused(f"free up {h.SPARE >> 20} mb more", True)
-        self.assertEqual(self.press(True)[0], h.RESTART)
+        # The space held back for saves goes when it is all that is missing (offline.give_room).
+        room = self.data/u.ROOM
+        put(self.data, u.ROOM, b"")
+        os.truncate(room, 1000)
+        with patch.object(h.shutil, "disk_usage", lambda path: full):
+            self.refused("free up", True)
+        self.assertTrue(room.exists())
+        os.truncate(room, h.SPARE)
+        usage = shutil.disk_usage(self.data)
+        with patch.object(h.shutil, "disk_usage", lambda path: full if room.exists() else usage):
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertFalse(room.exists())
 
     def test_no_room_for_what_left_system_changes_nothing(self):
         """A card with ports gets compat32 with the update (offline.MOVED). Without

@@ -28,7 +28,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -50,7 +49,6 @@
 #define PREPARED "/run/bird/profiles-prepared"
 #define PROFILES_READY "/run/bird/profile-contract-ready"
 #define APPS_READY "/run/bird/application-contract-ready"
-#define VOLUME_PENDING "/run/bird/boot-volume-pending"
 #define BOOTLOG "/var/log/boot.log"
 #define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
 #define RECENT DATA "Bird/state/recent.txt"
@@ -493,34 +491,6 @@ static bool any(const char *folder, const char *prefix, const char *suffix)
     return found;
 }
 
-/* The volume follows once the codec is there. A game that starts first waits
- * for this lock (bird-volume.sh), so it is held before anything is published. */
-static void start_volume(void)
-{
-    int fd = open(path(VOLUME_PENDING), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB))
-        scripts("boot volume");
-    pid_t pid = fork();
-    if (pid < 0)
-        scripts("boot volume");
-    if (pid) {
-        close(fd);
-        return;
-    }
-    static const char *const worker[] = { "/usr/bin/timeout", "--kill-after=1s", "2s",
-                                          FLASH "bird-volume.sh", "boot-route", NULL };
-#ifdef BIRD_READY_TEST
-    int status = 0;
-    (void)worker, (void)run;
-#else
-    int status = run(worker);
-#endif
-    if (status)
-        note("Bird autostart step failed: boot-volume status=%d\n", status);
-    unlink(path(VOLUME_PENDING));
-    _exit(0);
-}
-
 static void finish(void)
 {
     static const char *const gpu[] = { "performance", "powersave", "userspace", NULL };
@@ -552,8 +522,8 @@ static void finish(void)
     control("/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
             is("rumble.enabled", "0") ? "0\n" : "1\n");
     turbo();
-    start_volume();
-    step("volume");
+    /* The saved volume needs no worker here: the audio session sets it on the codec before the
+     * first sample (bird-audio.c), and every game checks it again (bird-run.h). */
     contract(APPS_READY, "bird-application-v1");
 #ifdef BIRD_LARGE_PIECES
     /* A game gets its memory in pieces of 64 KB instead of 4 (docs/CORTEX_A53.md). Only from

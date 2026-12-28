@@ -1,6 +1,8 @@
 /* Two builds of the kernel's zstd decoder must agree on every frame, good or damaged:
  * the same size or error code, the same bytes, and nothing read or written outside the
  * buffers. Both buffers lie against unmapped pages, at their start or at their end.
+ * Frames with a dictionary of 700 KB, and those above 512 KB, take another loop (zstd-ahead.patch), which carries
+ * out several sequences at once: there a damaged one has to be refused by both, but how is left to them.
  * check-zstd.sh builds it. usage: check-zstd FRAMES SEED TRIES */
 #define _GNU_SOURCE
 #include <signal.h>
@@ -16,22 +18,24 @@ struct out { void *dst; size_t size, pos; };
 #define DECODER(p) \
     void *p##_ZSTD_initStaticDCtx(void *, size_t); \
     size_t p##_ZSTD_decompressDCtx(void *, void *, size_t, const void *, size_t); \
+    size_t p##_ZSTD_decompress_usingDict(void *, void *, size_t, const void *, size_t, const void *, size_t); \
     void *p##_ZSTD_initStaticDStream(void *, size_t); \
     size_t p##_ZSTD_decompressStream(void *, struct out *, struct in *); \
     size_t p##_ZSTD_estimateDStreamSize(size_t);
 DECODER(old)
 DECODER(new)
-#define ROW(p) { #p, p##_ZSTD_initStaticDCtx, p##_ZSTD_decompressDCtx, \
+#define ROW(p) { #p, p##_ZSTD_initStaticDCtx, p##_ZSTD_decompressDCtx, p##_ZSTD_decompress_usingDict, \
     p##_ZSTD_initStaticDStream, p##_ZSTD_decompressStream }
 static const struct {
     const char *name;
     void *(*start)(void *, size_t);
     size_t (*whole)(void *, void *, size_t, const void *, size_t);
+    size_t (*with)(void *, void *, size_t, const void *, size_t, const void *, size_t);
     void *(*start_stream)(void *, size_t);
     size_t (*stream)(void *, struct out *, struct in *);
 } decoders[2] = { ROW(old), ROW(new) };
 
-enum { LARGEST = 1 << 20, WHOLE = 0, PIECES = 1 };
+enum { LARGEST = 1 << 20, WHOLE = 0, PIECES = 1, WITH = 2 };
 static uint64_t state;
 static unsigned long long seed, try;
 static int mode;
@@ -136,15 +140,23 @@ int main(int argc, char **argv)
     rewind(file);
     if (!all || fread(all, 1, bytes, file) != bytes)
         return 1;
-    /* count, then offset, packed size and size of each frame */
+    /* frames without and with the dictionary, its offset and size, then offset, packed size and size of each frame */
     const uint32_t *table = (const uint32_t *)(void *)all;
-    uint32_t count = *table++;
+    uint32_t plain = table[0], count = plain + table[1], known_size = table[3];
+    const uint8_t *known = all + table[2];
+    table += 4;
     size_t work_size = new_ZSTD_estimateDStreamSize(LARGEST) + 4096;
     uint8_t *work = guarded(work_size), *input = guarded(LARGEST + 4096);
     uint8_t *output[2] = { guarded(LARGEST), guarded(LARGEST) };
+    /* against the unmapped page behind it, and against the one in front */
+    size_t known_room = (known_size + 4095) & ~(size_t)4095;
+    uint8_t *behind = guarded(known_room) + known_room - known_size, *front = guarded(known_size);
+    memcpy(behind, known, known_size);
+    memcpy(front, known, known_size);
     unsigned long long decoded = 0, refused = 0;
     for (try = 0; try < tries; try++) {
-        const uint32_t *row = table + 3 * (try < count ? try : next() % count);
+        uint32_t which = try < count ? (uint32_t)try : next() % count;
+        const uint32_t *row = table + 3 * which;
         size_t size = row[1], room = row[2];
         int at_end = next() & 1;
         uint8_t *frame = at_end ? input + LARGEST + 4096 - size : input;
@@ -155,15 +167,18 @@ int main(int argc, char **argv)
             if (!(next() & 7))
                 room = next() % (room + 1);
         }
-        for (mode = WHOLE; mode <= PIECES; mode++) {
+        for (mode = which < plain ? WHOLE : WITH; mode <= (which < plain ? PIECES : WITH); mode++) {
             size_t in_step = 1 + next() % (next() & 1 ? 4096 : 64), out_step = 1 + next() % (next() & 1 ? 4096 : 300);
+            int far_end = next() & 1;
             size_t code[2];
             uint8_t *to[2];
             for (int i = 0; i < 2; i++) {
                 running = decoders[i].name;
                 to[i] = at_end ? output[i] + LARGEST - room : output[i];
                 memset(to[i], 0xa5, room);
-                code[i] = mode == PIECES
+                code[i] = mode == WITH
+                    ? decoders[i].with(decoders[i].start(work, work_size), to[i], room, frame, size, far_end ? behind : front, known_size)
+                    : mode == PIECES
                     ? pieces(i, work, work_size, frame, size, to[i], room, in_step, out_step)
                     : decoders[i].whole(decoders[i].start(work, work_size), to[i], room, frame, size);
             }
@@ -174,7 +189,10 @@ int main(int argc, char **argv)
                 same++;
             while (last > same && to[0][last - 1] == to[1][last - 1])
                 last--;
-            if (code[0] != code[1] || (failed(code[0]) ? last - same > 32 : same < code[0]) ||
+            int several = mode == WITH || row[2] > 1 << 19;
+            int alike = several && failed(code[0]) ? failed(code[1])
+                : code[0] == code[1] && (failed(code[0]) ? last - same <= 32 : same >= code[0]);
+            if (!alike ||
                 (try < count && code[0] != row[2])) {
                 printf("FAIL: seed %llu, try %llu, mode %d: old %zd, new %zd\n", seed, try, mode,
                        (ssize_t)code[0], (ssize_t)code[1]);

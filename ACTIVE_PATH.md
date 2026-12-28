@@ -152,8 +152,10 @@ Nothing reads systemd unit files, nor user units in
    prebuilt database is used. Then udevd starts, replays the remaining
    devices and stops after 30 quiet seconds. D-Bus, Bluetooth and the network
    stack start only on request.
-   `bird-volume.sh boot` prepares the audio sink while keeping the saved
-   level, mute state and content-time jack reconciliation separate.
+   When the scripts run (first start, repair), `bird-volume.sh boot` prepares
+   the audio sink while keeping the saved level, mute state and content-time
+   jack reconciliation separate. The quick start leaves that to the audio
+   session.
 
    In development both content owners pass their exact lease to the
    restore worker and cancel it on exit. Restore never writes settings.

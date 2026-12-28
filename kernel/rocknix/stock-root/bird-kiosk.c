@@ -73,6 +73,7 @@
 #define READY_PATH "/run/bird/kiosk-ready"
 #define OSD_SOCKET_NAME "bird-kiosk-osd"
 #define OSD_TIMEOUT_MS 1200
+#define OSD_WARNING_MS 4000
 #define KEYBOARDS_MS 1000
 #define MENU_LOOK_MS 100
 #define MENU_LEAVING_MS 4 /* another game was asked for: its end is coming */
@@ -296,8 +297,8 @@ static int left_frame(void *data) {
 
 /* "LEAVE": asked again later, it says how many pictures the game has drawn since. */
 static void leave(struct kiosk *kiosk, const struct sockaddr_un *from, socklen_t length) {
-	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) ||
-			(strcmp(kiosk->game_kind, "port") && strcmp(kiosk->game_kind, "psp")) ||
+	/* A kind is said for every game that may close behind the menu, and for nothing else. */
+	if (!kiosk->game || !kiosk->panel || length <= sizeof(sa_family_t) || !*kiosk->game_kind ||
 			(wlr_output_is_drm(kiosk->panel) &&
 			(!kiosk->before || !kiosk->before->buffer_id)))
 		return;
@@ -983,8 +984,8 @@ static void osd_level(struct kiosk *kiosk, int brightness, int percent) {
 	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
 }
 
-/* A line of text: what plays next (the radio and TV apps). */
-static void osd_show(struct kiosk *kiosk, const char *label) {
+/* A line of text: what plays next (the radio and TV apps), or a warning. */
+static void osd_show(struct kiosk *kiosk, const char *label, int ms) {
 	if (!kiosk->width || !kiosk->height)
 		return;
 	osd_hide(kiosk);
@@ -1007,7 +1008,7 @@ static void osd_show(struct kiosk *kiosk, const char *label) {
 	wlr_scene_node_set_position(&tree->node, panel_x, panel_y);
 	(void)wlr_scene_rect_create(tree, panel_w, panel_h, osd_panel_color);
 	osd_draw_text(tree, text, (panel_w - text_w) / 2, OSD_PAD);
-	wl_event_source_timer_update(kiosk->osd_timer, OSD_TIMEOUT_MS);
+	wl_event_source_timer_update(kiosk->osd_timer, ms);
 }
 
 static int osd_readable(int fd, uint32_t mask, void *data) {
@@ -1032,10 +1033,13 @@ static int osd_readable(int fd, uint32_t mask, void *data) {
 			osd_level(kiosk, *label == 'B', percent < 0 ? 0 : percent);
 		else if (strncmp(buffer, "NEXT ", 5) == 0 || strncmp(buffer, "STAY ", 5) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
-			osd_show(kiosk, buffer);
+			osd_show(kiosk, buffer, OSD_TIMEOUT_MS);
 		} else if (strncmp(buffer, "SAY ", 4) == 0) {
 			buffer[strcspn(buffer, "\n")] = '\0';
-			osd_show(kiosk, buffer + 4);
+			osd_show(kiosk, buffer + 4, OSD_TIMEOUT_MS);
+		} else if (strncmp(buffer, "WARN ", 5) == 0) {
+			buffer[strcspn(buffer, "\n")] = '\0';
+			osd_show(kiosk, buffer + 5, OSD_WARNING_MS);
 		} else if (!strcmp(buffer, "MENU\n") || !strcmp(buffer, "GUIDE\n"))
 			game_menu_open(kiosk, *buffer == 'G');
 		from_length = sizeof(from);

@@ -206,12 +206,15 @@ static bool bird_ram_spare(uint64_t need)
    return kib * 1024 >= need * 2;
 }
 
-static void bird_claim_clear(const char *claim)
+/* Empty a claim. Without `all`, a battery save (part 1 or later) stays: it is there because the
+ * card refused it. An exit whose own save was refused hands no state over, so this is a safeguard. */
+static void bird_claim_clear(const char *claim, bool all)
 {
    struct dirent *e;
    DIR *dir = opendir(claim);
    while (dir && (e = readdir(dir)))
-      if (*e->d_name != '.' || !strncmp(e->d_name, ".bird-save-", 11))
+      if ((*e->d_name != '.' || !strncmp(e->d_name, ".bird-save-", 11)) &&
+            (all || *e->d_name < '1' || *e->d_name > '9'))
          unlinkat(dirfd(dir), e->d_name, 0);
    if (dir)
       closedir(dir);
@@ -318,7 +321,7 @@ static bool bird_handover(const char *path, const void *state, size_t size,
    snprintf(file, sizeof(file), "%s/job", bird_pending);
    if (ok && bird_save_buffer(file, &job, sizeof(job), false))
       return bird_handed = true;
-   bird_claim_clear(bird_pending);
+   bird_claim_clear(bird_pending, false);
    return false;
 }
 
@@ -467,7 +470,7 @@ int bird_write_save(const char *id)
          if (!strncmp(e->d_name, "done-", 5) && bird_claim_id(e->d_name + 5))
          {
             snprintf(done, sizeof(done), BIRD_SAVE_RUN "/done-%.32s", e->d_name + 5);
-            bird_claim_clear(done);
+            bird_claim_clear(done, true);
             rmdir(done);
          }
       closedir(dir);

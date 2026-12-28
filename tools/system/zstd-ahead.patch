@@ -1,0 +1,241 @@
+SPDX-License-Identifier: GPL-2.0+ OR BSD-3-Clause
+birdOS: unpack the late half of Linux faster on the Cortex-A53.
+
+Late code is packed against 0.9 to 2.5 MB of other code, far more than the cache holds, so nearly every match waits
+for memory. zstd has a loop for that: it reads eight sequences ahead. It passes each through a queue in memory and
+keeps its state there. The new loop reads 16 sequences with everything in registers, as zstd-registers.patch does,
+asks for the first two lines of every match, and then carries the 16 out. A sequence that is not ordinary is carried
+out alone by zstd's own function, and the loop goes on. For the end of the stream the original loop takes over from
+the same state.
+
+It is used when more than 512 KB lie behind a block. SYSTEM, whose blocks stand alone, never gets here.
+
+Measured on handheld B at 1320 MHz, the 54 blocks of the split kernel's kit 8, one block of 128 KB: 1543 us instead
+of 2344 (zstd's own loop that reads ahead) and 3083 (without reading ahead). 8 and 12 sequences cost 6 and 2 % more,
+32 cost 1 % less for twice the memory on the stack. Asking only the second cache for the lines was slower.
+tools/system/check-zstd.sh compares it with the original, with frames packed against a dictionary too.
+
+--- a/lib/zstd/decompress/zstd_decompress_block.c
++++ b/lib/zstd/decompress/zstd_decompress_block.c
+@@ -1840,6 +1840,179 @@
+     seqState->DStream.bitContainer = MEM_read64(ptr);
+     return (size_t)(op - ostart);
+ }
++
++/* birdOS: for a block whose matches lie far back, in a dictionary larger than the cache. 16 sequences are read
++ * first and their matches asked for, then all of them are carried out, each part with its state in registers.
++ * Everything is checked while it is read. A sequence that isn't ordinary is carried out by itself, after those before it. */
++FORCE_INLINE_TEMPLATE size_t
++ZSTD_decompressSequences_ahead(seqState_t* const seqState, BYTE* op, BYTE* const oend,
++    const BYTE** const litPtrPtr, const BYTE* const litEnd, int* const nbSeqPtr,
++    const BYTE* const prefixStart, const BYTE* const vBase, const BYTE* const dictEnd)
++{
++    struct { const BYTE* match; U32 litLength, matchLength; } todo[16];
++    const ZSTD_seqSymbol* const llTable = seqState->stateLL.table;
++    const ZSTD_seqSymbol* const mlTable = seqState->stateML.table;
++    const ZSTD_seqSymbol* const ofTable = seqState->stateOffb.table;
++    size_t llState = seqState->stateLL.state, mlState = seqState->stateML.state, ofState = seqState->stateOffb.state;
++    size_t rep0 = seqState->prevOffset[0], rep1 = seqState->prevOffset[1], rep2 = seqState->prevOffset[2];
++    const char* ptr = seqState->DStream.ptr;
++    const char* const limit = seqState->DStream.limitPtr;
++    size_t used = seqState->DStream.bitsConsumed;
++    const BYTE* lit = *litPtrPtr;
++    BYTE* const ostart = op;
++    size_t const known = (size_t)(prefixStart - vBase);     /* bytes of the dictionary */
++    int nbSeq = *nbSeqPtr;
++
++    if (used > sizeof(U64) * 8 || ptr < limit) return 0;
++    ptr -= used >> 3;
++    used &= 7;
++    while (nbSeq > 1 && ptr >= limit) {
++        const BYTE* at = op;
++        const BYTE* const last = oend - op > WILDCOPY_OVERLENGTH ? oend - WILDCOPY_OVERLENGTH : op;
++        size_t n = 0, i, litLeft = (size_t)(litEnd - lit);
++        seq_t alone;
++
++        alone.matchLength = 0;
++        do {
++            U64 ll, ml, of, bits;
++            size_t ofBits, litLength, matchLength, offset, back;
++            const BYTE* match;
++
++            ll = MEM_read64(llTable + llState);
++            SEQ_NOW(ll);
++            ml = MEM_read64(mlTable + mlState);
++            SEQ_NOW(ml);
++            of = MEM_read64(ofTable + ofState);
++            SEQ_NOW(of);
++            bits = MEM_read64(ptr);
++            SEQ_NOW(bits);
++            bits <<= used;
++            ofBits = (of >> 16) & 0xff;
++            litLength = ll >> 32;
++            matchLength = ml >> 32;
++            offset = of >> 32;
++
++            if (LIKELY(ofBits > 1)) {
++                offset += SEQ_TOP(bits, ofBits);
++                rep2 = rep1;
++                rep1 = rep0;
++            } else {
++                size_t const ll0 = litLength == 0;
++                if (LIKELY(ofBits == 0)) {
++                    offset = ll0 ? rep1 : rep0;
++                    rep1 = ll0 ? rep0 : rep1;
++                } else {
++                    offset += ll0 + (bits >> 63);
++                    {   size_t temp = offset == 3 ? rep0 - 1 : offset == 2 ? rep2 : rep1;
++                        temp -= !temp;
++                        if (offset != 1) rep2 = rep1;
++                        rep1 = rep0;
++                        offset = temp;
++            }   }   }
++            rep0 = offset;
++            bits <<= ofBits;
++            used += ofBits;
++
++            if (UNLIKELY(((ll | ml) >> 16) & 0xff)) {
++                size_t const mlBits = (ml >> 16) & 0xff, llBits = (ll >> 16) & 0xff;
++                matchLength += SEQ_TOP(bits, mlBits);
++                bits <<= mlBits;
++                used += mlBits;
++                if (UNLIKELY(ofBits + mlBits + llBits >= STREAM_ACCUMULATOR_MIN_64 - (LLFSELog + MLFSELog + OffFSELog))) {
++                    ptr -= used >> 3;
++                    used &= 7;
++                    bits = MEM_read64(ptr) << used;
++                }
++                litLength += SEQ_TOP(bits, llBits);
++                bits <<= llBits;
++                used += llBits;
++            }
++
++            {   size_t const llNb = ll >> 24, mlNb = ml >> 24, ofNb = of >> 24;
++                llState = (ll & 0xffff) + SEQ_TOP(bits, llNb);
++                bits <<= llNb & 63;
++                mlState = (ml & 0xffff) + SEQ_TOP(bits, mlNb);
++                bits <<= mlNb & 63;
++                ofState = (of & 0xffff) + SEQ_TOP(bits, ofNb);
++                used += (llNb + mlNb + ofNb) & 0xff;
++            }
++            ptr -= used >> 3;
++            used &= 7;
++            nbSeq--;
++
++            match = at + litLength - offset;
++            back = (size_t)(at + litLength - prefixStart);
++            if (offset > back) {
++                size_t const before = offset - back;        /* so far from the dictionary's end */
++                match = dictEnd - before;
++                if (UNLIKELY(before > known || matchLength + WILDCOPY_OVERLENGTH > before)) match = NULL;
++            }
++            if (UNLIKELY(!match || litLength > litLeft || litLength + matchLength > (size_t)(last - at))) {
++                alone.litLength = litLength;
++                alone.matchLength = matchLength;
++                alone.offset = offset;
++                break;
++            }
++            PREFETCH_L1(match);
++            PREFETCH_L1(match + CACHELINE_SIZE);
++            litLeft -= litLength;
++            at += litLength + matchLength;
++            todo[n].match = match;
++            todo[n].litLength = (U32)litLength;
++            todo[n].matchLength = (U32)matchLength;
++        } while (++n < sizeof(todo) / sizeof(todo[0]) && nbSeq > 1 && ptr >= limit);
++
++        for (i = 0; i < n; i++) {
++            const BYTE* match = todo[i].match;
++            size_t const litLength = todo[i].litLength, matchLength = todo[i].matchLength;
++            BYTE* const oLitEnd = op + litLength;
++            BYTE* const oMatchEnd = oLitEnd + matchLength;
++
++            ZSTD_copyPair(op, lit);
++            if (UNLIKELY(litLength > 16))
++                ZSTD_wildcopy(op + 16, lit + 16, litLength - 16, ZSTD_no_overlap);
++            lit += litLength;
++            if (UNLIKELY((size_t)(oLitEnd - match) < WILDCOPY_VECLEN)) {
++                ZSTD_repeatMatch(oLitEnd, (size_t)(oLitEnd - match), (ptrdiff_t)matchLength);
++            } else {
++                ZSTD_copyPair(oLitEnd, match);
++                if (UNLIKELY(matchLength > 16)) {
++                    BYTE* to = oLitEnd + 16;
++                    do {
++                        match += 16;
++                        ZSTD_copyPair(to, match);
++                        match += 16;
++                        ZSTD_copyPair(to + 16, match);
++                        to += 32;
++                    } while (to < oMatchEnd);
++                }
++            }
++            op = oMatchEnd;
++        }
++        if (UNLIKELY(alone.matchLength)) {
++            size_t const size = ZSTD_execSequence_cold(op, oend, alone, &lit, litEnd, prefixStart, vBase, dictEnd);
++            if (UNLIKELY(ZSTD_isError(size))) return size;
++            op += size;
++        }
++    }
++
++    seqState->stateLL.state = llState;
++    seqState->stateML.state = mlState;
++    seqState->stateOffb.state = ofState;
++    seqState->prevOffset[0] = rep0;
++    seqState->prevOffset[1] = rep1;
++    seqState->prevOffset[2] = rep2;
++    *litPtrPtr = lit;
++    *nbSeqPtr = nbSeq;
++    if (ptr < seqState->DStream.start) {
++        used += 8 * (size_t)(seqState->DStream.start - ptr);
++        ptr = seqState->DStream.start;
++    }
++    seqState->DStream.ptr = ptr;
++    seqState->DStream.bitsConsumed = (unsigned)used;
++    seqState->DStream.bitContainer = MEM_read64(ptr);
++    return (size_t)(op - ostart);
++}
+ #endif
+ 
+ FORCE_INLINE_TEMPLATE size_t
+@@ -1992,10 +2165,10 @@
+ #define STORED_SEQS_MASK (STORED_SEQS-1)
+ #define ADVANCED_SEQS STORED_SEQS
+         seq_t sequences[STORED_SEQS];
+-        int const seqAdvance = MIN(nbSeq, ADVANCED_SEQS);
++        int seqAdvance;
+         seqState_t seqState;
+         int seqNb;
+-        size_t prefetchPos = (size_t)(op-prefixStart); /* track position relative to prefixStart */
++        size_t prefetchPos; /* track position relative to prefixStart */
+ 
+         dctx->fseEntropy = 1;
+         { int i; for (i=0; i<ZSTD_REP_NUM; i++) seqState.prevOffset[i] = dctx->entropy.rep[i]; }
+@@ -2008,6 +2181,17 @@
+         ZSTD_initFseState(&seqState.stateOffb, &seqState.DStream, dctx->OFTptr);
+         ZSTD_initFseState(&seqState.stateML, &seqState.DStream, dctx->MLTptr);
+ 
++#if defined(__aarch64__)
++        if (!isLongOffset && dctx->litBufferLocation != ZSTD_split)
++        {
++            size_t const done = ZSTD_decompressSequences_ahead(&seqState, op, oend, &litPtr, litBufferEnd, &nbSeq, prefixStart, dictStart, dictEnd);
++            if (ZSTD_isError(done)) return done;
++            op += done;
++        }
++#endif
++        seqAdvance = MIN(nbSeq, ADVANCED_SEQS);
++        prefetchPos = (size_t)(op-prefixStart);
++
+         /* prepare in advance */
+         for (seqNb=0; seqNb<seqAdvance; seqNb++) {
+             seq_t const sequence = ZSTD_decodeSequence(&seqState, isLongOffset, seqNb == nbSeq-1);
+@@ -2352,7 +2536,9 @@
+          */
+ #if !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT) && \
+     !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_LONG)
+-        int usePrefetchDecoder = dctx->ddictIsCold;
++        /* birdOS: late code is packed against 1 to 2.5 MB of other code (bird-late.c), and the A53's cache holds 512 KB.
++         * No other user of this has so much behind it. */
++        int usePrefetchDecoder = dctx->ddictIsCold || totalHistorySize > (1u << 19);
+ #else
+         /* Set to 1 to avoid computing offset info if we don't need to.
+          * Otherwise this value is ignored.

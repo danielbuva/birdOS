@@ -233,9 +233,8 @@ printf '%s\\n' "$RAD_SAVE" "$RAD_STATE"''', "bash", self.data, core], text=True,
             (work / "route.sh").write_bytes(route)
         else:
             require(runner == (source / "fixture/card/bird/run-content.sh").read_bytes(), "unexpected runner")
-        archive = (card / "bird-initramfs.cpio.gz").read_bytes()
-        base = (source / "early/base.cpio.gz").read_bytes()
-        prefix = base + bytes(-len(base) % 512)
+        archive, _ = self.offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())
+        prefix, _ = self.up.early_base(source)
         require(archive.startswith(prefix), "unexpected early archive")
         overlay = work / "overlay/card"
         overlay.mkdir(parents=True)

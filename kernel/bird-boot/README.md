@@ -37,8 +37,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
 4. `/extlinux/extlinux.conf`, the device tree, then the kernel and the early
-   archive by DMA. Once the kernel's read is running, the
-   [panel](../uboot-fast/panel/README.md) wakes and the device tree gets the
+   archive by DMA. The [panel](../uboot-fast/panel/README.md)'s wake begins with the device
+   tree, or in a `START` that also knows zstd kernels once the kernel's read is running. During that read the tree gets the
    memory size, the arguments, the early archive's place, and room for the
    panel's mark and the timing reports `bird-bench.py` reads. Then the CPU
    unpacks the zstd kernel as it arrives.
@@ -60,11 +60,13 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   would unpack what isn't there yet.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
+  A [split kernel](../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) (in no build) can leave the archive file's end to Linux: the last eight bytes of KERNEL's header say how much, and
+  bird-boot obeys only with the boot ROM's own card session.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
   stale cache lines. The card's driver waits for the same point, because it resets the controller.
 - **Nobody in Linux uses the card's clock yet**, and Linux switches unused clocks off late in its driver starts. One step before
   that waits for the archive too, so this doesn't depend on `boot-order.patch`.
-- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. Linux first tells the card to stop
+- **A failed read** restarts the unit from Linux after 3 s in which nothing new arrived, with nothing mounted. Linux first tells the card to stop
   sending. The count is still there, so U-Boot starts next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
 - **Emulated board, with all of build 19's kernel cuts on:** Linux waited and got a whole archive. An archive in pieces is not
   left behind. A lost archive, a card that stops after the jump, and a restart while the card still sends all lead to U-Boot.

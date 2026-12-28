@@ -10,7 +10,8 @@ struct pair_head {
 	u32 image, split;		/* bytes of the Image, and of its first half */
 	u32 packed[2];
 	u64 hash[2];			/* xxh64 of what is above and of each packed half */
-	u64 nothing[2];
+	u64 late;			/* bytes of a split kernel's other part behind the archive. For the tools */
+	u64 rest;			/* so many of them at the end Linux reads itself. 0 before there was such a kernel */
 };
 _Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
 
@@ -24,6 +25,7 @@ _Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
 
 #ifdef PAIR
 bool pair_known(const void *start);
+static inline u64 pair_rest(const struct pair_head *head) { return head->rest; }
 bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room);
 bool pair_second_on(void);
 void pair_unpack(u64 there, u64 to_come);
@@ -35,6 +37,7 @@ void second(void);
 extern char arrive[], pen_end[];
 #else
 static inline bool pair_known(const void *start) { return false; }
+static inline u64 pair_rest(const struct pair_head *head) { return 0; }
 static inline bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room) { return false; }
 static inline bool pair_second_on(void) { return false; }
 static inline void pair_unpack(u64 there, u64 to_come) { }

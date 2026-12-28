@@ -14,4 +14,4 @@ b0660ae12a6e7668  kernel/rocknix/provision/wireless.py:take
 9dd6a435093764ea  kernel/rocknix/provision/wireless.py:again
 509f415519a5e23c  kernel/rocknix/provision/wireless.py:download
 9364574c940c745d  kernel/rocknix/provision/wireless.py:leave_job
-9b1d6ce71b6dd901  kernel/rocknix/provision/wireless.py:fetch_update
+2bcaa3e49acef8c5  kernel/rocknix/provision/wireless.py:fetch_update

@@ -26,6 +26,8 @@ Each row has one [Blood example](model_tests.blood) with the same number.
 | M13 | If no word arrived at opening, the ordinary game menu checks again after 300 ms. Reading removes the word. It counts for up to two seconds. | [game-menu.c][menu] `main`<br>[switcher.h][cards] `told_twice` |
 | M14 | Once the menu hears the tap itself, it uses the press time. Less than 300 ms after opening and an available list give cards. Otherwise the tap closes the menu. | [bird-kit.c][kit] `kit_menu_at`<br>[game-menu.c][menu] `main`<br>[switcher.h][cards] `read_cards`<br>[bird-switch.h][sw] `switch_list`, `switch_ready` |
 | M15 | Left and Right choose a card. A asks to switch. B or Menu stays in the current game. | [switcher.h][cards] `switcher`, `go_to` |
+| M26 | In RetroArch the menu is drawn, unseen, while Menu is down alone. Released within 500 ms it is shown at once. Another button, a volume press or a longer hold makes RetroArch forget it, before the button does what it does. | [bird-fixed-controls.c][controls] `menu_ready`, `menu_not_alone`, `menu_now`<br>[bird-menu.h][ra] `bird_menu_prepare`, `bird_menu_waits`, `bird_menu_drop` |
+| M27 | Nothing is drawn ahead in a kiosk game, or when Start, Select or the switcher has the press. | [bird-fixed-controls.c][controls] `handle_menu`, `menu_ready` |
 
 ## Hold Menu and press another button
 

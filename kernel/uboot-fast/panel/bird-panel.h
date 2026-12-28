@@ -9,9 +9,10 @@
  * own reset and set-up. In every other case nothing is marked and Linux does
  * the whole sequence as today.
  *
- * bird_panel_step() does the next thing that is due, at most one command, and
- * never waits for a delay. The caller calls it where it would otherwise spin
- * waiting for the card, so the kernel read does not get longer.
+ * bird_panel_step() does the next thing that is due and never waits for a
+ * delay. All commands go out in one step of 1 to 4 ms. The caller calls it where
+ * it would otherwise spin waiting for the card. The card's controller goes on
+ * by itself for so long, so the kernel read does not get longer.
  */
 #ifndef BIRD_PANEL_H
 #define BIRD_PANEL_H
@@ -34,7 +35,7 @@ enum bird_panel_state {
 	BIRD_PANEL_READY,	/* file accepted, no pin touched */
 	BIRD_PANEL_RESETTING,
 	BIRD_PANEL_STARTING,	/* reset released, the controller's own start */
-	BIRD_PANEL_SENDING,
+	BIRD_PANEL_SENDING,	/* only inside a step */
 	BIRD_PANEL_WOKEN,	/* EXIT_SLEEP_MODE sent */
 	BIRD_PANEL_AWAKE,	/* and the panel has said so */
 	BIRD_PANEL_FAILED,

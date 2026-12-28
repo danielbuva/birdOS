@@ -234,17 +234,18 @@ class Model(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.bins = fp.steps()
-        cls.rows = cls.bins[5]
+        cls.rows = fp.STUDIED
         cls.table = fp.table(cls.rows, draws=600)
 
     def test_steps_are_the_launch_owners(self):
-        self.assertEqual(self.rows, [(480000, 900000), (720000, 900000), (1008000, 900000), (1104000, 950000),
-                                     (1200000, 1020000), (1320000, 1100000), (1416000, 1100000)])
+        self.assertEqual(self.bins[5], [(480000, 900000), (720000, 900000), (1008000, 950000), (1104000, 1000000),
+                                        (1200000, 1050000), (1320000, 1100000), (1416000, 1150000)])
+        self.assertEqual([khz for khz, _ in self.rows], [khz for khz, _ in self.bins[5]])
         self.assertEqual(fp.useful(self.rows), [(1008000, 900000), (1104000, 950000), (1200000, 1020000),
                                                 (1416000, 1100000)])
         # Each bin's lowest voltage ends at the step bird-perf.h would pick with no floor.
         self.assertEqual([fp.useful(self.bins[b])[0][0] for b in range(6)],
-                         [936000, 792000, 936000, 936000, 600000, 1008000])
+                         [936000, 792000, 936000, 936000, 600000, 720000])
         self.assertNotIn(1512000, [khz for rows in self.bins.values() for khz, _ in rows])
 
     def test_a_step_is_worth_its_voltage_squared(self):
@@ -325,7 +326,7 @@ class Model(unittest.TestCase):
         with contextlib.redirect_stdout(said):
             self.assertEqual(fp.main(["steps"]), 0)
         self.assertEqual(said.getvalue().count("\nbin "), 6)
-        self.assertIn("1008* MHz 0.90 V", said.getvalue())
+        self.assertIn("720* MHz 0.90 V", said.getvalue())
 
 
 @unittest.skipUnless(LAB, "the lab program needs Linux and a C compiler")
@@ -445,7 +446,7 @@ static void spin(long long loops)
         done, run = self.run_tool(*plan, "--label", "pays", saved_mw=40, drift_mc_s=3)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual((run["ended"], run["restored"], run["label"], run["version"]), ("ok", True, "pays", 2))
-        self.assertEqual(run["unit"], dict(run["unit"], top_khz=1416000, top_uv=1100000, low_khz=1008000,
+        self.assertEqual(run["unit"], dict(run["unit"], top_khz=1416000, top_uv=1150000, low_khz=720000,
                                            low_uv=900000, governor="ondemand"))
         self.as_found()
         done, second = self.run_tool(*plan, "--arms", "top,frame,rest", saved_mw=40, drift_mc_s=3)
@@ -468,7 +469,7 @@ static void spin(long long loops)
         self.assertAlmostEqual(rest["up_ns"]["p50"], SWITCH_US * 1000, delta=60000)
         # After a rest the work runs at the top step again; under the cap it takes 1416/1008 as long.
         self.assertAlmostEqual(work(second, "rest"), work(second, "frame"), delta=60000)
-        self.assertAlmostEqual(work(third, "cap") / work(third, "frame"), 1416 / 1008, delta=0.08)
+        self.assertAlmostEqual(work(third, "cap") / work(third, "frame"), 1416 / 720, delta=0.08)
 
         found = fp.judge([run, second, third])
         zone = found["meters"]["zone"]
@@ -492,8 +493,8 @@ static void spin(long long loops)
         self.assertFalse(found["meters"]["battery_mv"]["trusted"])
         # The measured saving replaces the guess in the table.
         measured = fp.guesses_from(found)
-        table = fp.table(fp.steps()[5], draws=200, guesses=measured)
-        self.assertGreater(table["light"]["rest"]["mw"], fp.table(fp.steps()[5], draws=200)["light"]["rest"]["mw"])
+        table = fp.table(fp.STUDIED, draws=200, guesses=measured)
+        self.assertGreater(table["light"]["rest"]["mw"], fp.table(fp.STUDIED, draws=200)["light"]["rest"]["mw"])
         text = fp.text_read(found)
         self.assertIn("of a busy core", text)
         # The first run alone already says whether the second is worth making.

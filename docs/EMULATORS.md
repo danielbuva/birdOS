@@ -6,13 +6,13 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | System | Here | More |
 | --- | --- | --- |
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
-| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [tilt and turn games](TILT.md) | |
+| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [a start without a white flash](#a-start-without-a-white-flash), [tilt and turn games](TILT.md) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
-| PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
+| PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) since build 27 | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
 | Dreamcast | [Soulcalibur's pictures and sound](#soulcalibur) | [KEPT_CODE](KEPT_CODE.md) |
 | PSP | [PPSSPP 2.0.2](#wipeout-on-psp) | [PPSSPP_HANG](PPSSPP_HANG.md) |
-| Nintendo DS | | [DSPERATE](DSPERATE.md) |
+| Nintendo DS | [A start on black](#ds-games-start-on-black) | [DSPERATE](DSPERATE.md) |
 | Saturn | | [SATURN](SATURN.md) |
 
 ## What a RetroArch start leaves out
@@ -128,6 +128,33 @@ whose size is no power of two (mGBA copies it), and one pirate cartridge starts 
 what it is. The patched RetroArch itself, built for x86, shows one picture and closes after 60 ms
 instead of 752.
 
+### A start without a white flash
+
+In no build yet. A Game Boy Advance is white while its display is off, and a game that has
+just started hasn't switched it on yet. On the console its maker's logo is there before that. mGBA leaves the logo out,
+so the white came right after the menu. C with build 24, its screen read at every refresh: 33 ms in one game, 450 ms in another,
+and 33 ms for a game that goes on from its position. [mgba-first.patch](../tools/system/mgba-first.patch) draws black until the game
+shows its first line, after a restart too. A display that a game switches off later is white as before.
+
+x86 host, five test cartridges of our own, 600 pictures each, the old core against the new one: only the white pictures
+at the beginning differ (7 in one, 1 in each of the others), and sound and the saved position are the same byte for byte
+after every picture. [check-mgba.c](../tools/system/check-mgba.c) checks start, restart, a loaded position and a
+display that comes on in the middle of a picture.
+
+On a handheld with build 24 (2026-12-27), the panel watched in 19 starts of two games: white for 283 and 33 ms when a game began anew and for 33 to 47 ms from
+a position; none in ten starts of the new core. The game's own first picture comes when it did: 585 to 617 ms after the press instead of 586 to 605, from a
+position 173 to 190 instead of 200 to 202. In the second game it is 816 to 853 instead of 814.
+
+### DS games start on black
+
+In no build yet. DraStic shows a screen that the game has not switched on as white: 784 ms of it
+at the start of one game on C, from 572 ms after the press. The library beside DraStic now leaves both screens black until one of them shows
+anything but white ([drastic-first.h](../tools/system/drastic-first.h)). It sees only the pictures DraStic hands to SDL. From the first
+one on it no longer looks at them.
+
+On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
+moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
+
 ## Arcade games: names, files and graphics
 
 In every build since 20. From loading FBNeo to its first picture, before and now,
@@ -163,7 +190,7 @@ Tobal 2, Wild Arms and Castlevania Chronicles draw and sound exactly the same wi
 **A call left its return address out.** This is what stopped the game. The translator keeps constants in registers. When the register for the return address held a
 constant right before a call, the call took that for its own address and didn't write it, and the function came back to a wrong place (here address 1). It depends on where a block of
 code begins. The emulator translates on a second thread and an interpreter goes on with the game meanwhile, so blocks begin at more places than without the thread.
-The project repaired it on December 19, 2026 (215c4a7, one line): [pcsx-return.patch](../tools/system/pcsx-return.patch).
+The project repaired it on December 19, 2026 (215c4a7, one line): [pcsx-fixes.patch](../tools/system/pcsx-fixes.patch).
 
 **Old code came back.** When a game wrote new code to the place that was being translated (loading its next part, for example), the old translation could be kept as the right one.
 The translation read the game's memory, and at the end took a copy of that memory to recognize the code later. With new code written
@@ -184,12 +211,10 @@ Build 22's version goes wrong in 23 of 100, the repaired one in 20, December's i
 
 ## PCSX-ReARMed version
 
-2026-12-26. **Proposal: move the pin** from 228c14e (Aug 2025) to e18c574
-(libretro/pcsx_rearmed, 14 Dec 2026, 304 commits later). The recipe is ready in commit 81c713096,
-which the following commit reverts, and waits for a comparison on a handheld. Until then the pin is unchanged. Everything here but the part "On C" ran in qemu-user on
-generated or freely licensed programs.
+Since build 27 the PlayStation emulator is e18c574 (libretro/pcsx_rearmed, 14 Dec 2026), 304 commits after 228c14e (Aug 2025), which
+builds up to 26 have ("the pin" below). Everything here but the parts "On C" ran in qemu-user on generated or freely licensed programs.
 
-**A mistake in today's build.** The AArch64 core draws everything on the
+**A mistake in builds up to 26.** The AArch64 core draws everything on the
 emulation thread. Our recipe sets the "threaded rendering" option to `sync`, but
 the H700 platform block never defines `THREAD_RENDERING`, so the option is not
 compiled in. The newer core has a new graphics thread that any plugin can use,
@@ -287,10 +312,23 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 At a fixed clock a picture takes 6 to 8 % less time (Tobal 2 at 1008 MHz: 12.93 ms old, 12.05 new). From a press to the next picture on the panel it is the same: 40 ms half the time, 50 at worst, 40 presses in play and
 40 after a pause for each. The new version stopped in none of 22 starts of Mortal Kombat Trilogy.
 
-**Still to do on a unit.** The start, positions and memory cards both ways with real games, and the 15-game comparison. Take the newer pin
-unless it loses on frame time, sound or a resume. If it wins, repeat the
-[short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b): PCSX kept the long queue only
-because it fell to 58.7 fps, and it now has less to do before the flip.
+**Fifteen games on C, 2026-12-27.** Build 23's emulator against the new one, two rounds, the second in reverse order, 85 s a run at 1416 MHz: 60 runs without a failure.
+
+- Full speed in both everywhere, no break in the sound, no wrong picture side by side.
+- Processor time 2.7% less in the middle, from 10% less to 2.6% more by game. Loading and leaving take as long as before.
+- Positions open both ways in all fifteen, and each game's memory card stays whole.
+- Deep in four games, from a position, 240 s each: 3 to 5% less work, no break in the sound.
+- A memory card saved in a game by the old one, saved over by the new one and read by the old one again: the same card each time.
+
+**Openings a moment later.** From switching on, one game shows a picture of its opening 74 refreshes later than with the old version and another 11, then
+both are within 4 refreshes again. The emulator isn't slower: the games read the memory cards, and that takes the time it takes on a console. Two changes, found on C with one
+build for each step from March to December 2026, on a card without BIOS files, so with the emulator's own BIOS:
+
+- The emulator's own BIOS reads and writes a card one sector after the other now. Before, all was there at once (886a15b6, April 25, 2026). With `psxbios.c` of the
+  week before, every picture comes when it did with the old version.
+- The old version always had a second card in the console, full of zeros, although the setting said none. Now the second slot is empty (034a72c9, May 2, 2026).
+
+Owed: the [short queue test](GAMING_STACK.md#retroarch-frame-queue-on-b) again. PCSX kept the long queue only because it fell to 58.7 pictures a second, and it now has less to do before the flip.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 

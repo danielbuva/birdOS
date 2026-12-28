@@ -3,6 +3,7 @@
 import difflib
 import hashlib
 import io
+import re
 from pathlib import Path
 import runpy
 import shutil
@@ -91,15 +92,19 @@ with tempfile.TemporaryDirectory() as tmp:
             '      "disabled",\n   },\n   {\n      "unrelated",\n      "disabled",\n   },\n')
     core_archive("pcsx_rearmed", "pcsx_rearmed-lr", ".",
                  {"frontend/libretro_core_options.h": pcsx, "libpcsxcore/misc.c": "stage=raw\n"}, revision)
-    (recipe / "pcsx-thread.patch").write_text(diff("libpcsxcore/misc.c", "stage=raw\n", "stage=thread\n"))
-    (recipe / "pcsx-return.patch").write_text(diff("libpcsxcore/misc.c", "stage=thread\n", "stage=return\n"))
+    threaded = pcsx.replace('"disabled"', '"enabled"', 1)
+    (recipe / "pcsx-options.patch").write_text(diff("frontend/libretro_core_options.h", pcsx, threaded))
+    (recipe / "pcsx-still.patch").write_text(diff("libpcsxcore/misc.c", "stage=raw\n", "stage=still\n"))
+    (recipe / "pcsx-bios.patch").write_text(diff("libpcsxcore/misc.c", "stage=still\n", "stage=bios\n"))
+    (recipe / "pcsx-fixes.patch").write_text(diff("libpcsxcore/misc.c", "stage=bios\n", "stage=fixes\n"))
+    (recipe / "pcsx-thread.patch").write_text(diff("libpcsxcore/misc.c", "stage=fixes\n", "stage=thread\n"))
 
     # Two dependent local patches after normalization.
     before = "begin\nstage=raw\nend\n"
     sound = before.replace("stage=raw", "stage=sound")
     state = sound.replace("stage=sound", "stage=state")
     core_archive("yabasanshiro", "yabasanshiro-lr", ".",
-                 {"yabause/src/yabause.c": before.replace("\n", "\r\n"), "yabause/src/vidogl.c": "old\r\n"}, revision)
+                 {"yabause/src/yabause.c": before.replace("\n", "\r\n"), "yabause/src/vidogl.c": "old\r\n", "yabause/src/scu.c": "old\r\n"}, revision)
     (recipe / "saturn-sound.patch").write_text(diff("yabause/src/yabause.c", before, sound))
     state_file = recipe / "saturn-state.patch"
     state_file.write_text(diff("yabause/src/yabause.c", sound, state))
@@ -127,8 +132,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "fbneo-names.py").write_text(
         "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
         "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
-    (recipe / "fbneo-start.patch").write_text(diff(
-        "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
+    stages = [before.replace("stage=raw", f"stage={stage}") for stage in ("raw", "start", "z80", "pan", "sh2", "cv1k", "patched")]
+    for name, old, new in zip(("start", "z80", "pan", "sh2", "cv1k", "vram"), stages, stages[1:]):
+        (recipe / f"fbneo-{name}.patch").write_text(diff("src/dep/generated/driverlist.h", old, new))
     GLIDEN = "mupen64plus-video-gliden64/src/"
     GL_FUNCTIONS = GLIDEN + "Graphics/OpenGLContext/GLFunctions.h"
     core_archive("mupen64plus_next", "parallel-n64", ".",
@@ -223,7 +229,7 @@ with tempfile.TemporaryDirectory() as tmp:
         prefix + "picodrive-lr/patches/0001-test.patch": diff("notes.txt", base, generic).replace("H700", "@DEVICE@"),
         prefix + "picodrive-lr/patches/aarch64/0001-test.patch": diff("notes.txt", generic, arm),
         prefix + "pcsx_rearmed-lr/patches/pcsx_rearmed-patch-enable-threaded-rendering.patch":
-            "This fixture selects the recipe's existing option transformation.\n",
+            "The recipe leaves this one out: the core has another drawing thread now.\n",
     })
     stage_vendor(inputs, vendor, recipe)
 
@@ -248,40 +254,28 @@ with tempfile.TemporaryDirectory() as tmp:
 
     work = fresh("pcsx")
     stage_core(inputs, work, vendor, "pcsx_rearmed", recipe)
-    assert (work / "frontend/libretro_core_options.h").read_text() == pcsx.replace('"disabled"', '"sync"', 1)
-    assert (work / "libpcsxcore/misc.c").read_text() == "stage=return\n"
+    assert (work / "frontend/libretro_core_options.h").read_text() == threaded
+    assert (work / "libpcsxcore/misc.c").read_text() == "stage=thread\n"
 
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == state.encode()
-    # Off: the recipe takes nuubOS's three patches and ours, in this order, only with saturn_nuub=1.
+    # Off: the recipe takes the changes in saturn_changes, in that order, only with saturn_fast=1.
+    cores = recipe / "cores.sh"
+    off = cores.read_text()
+    assert off.count("\nsaturn_fast=0\n") == 1
+    changes = re.search(r'^saturn_changes="([^"]*)"$', off, re.M)[1].replace("\\\n", " ").split()
+    assert changes[:5] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "sh2", "draw"]
+    assert changes[-1] == "wait-loop"
     last = state
-    for name in ("nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "wait-loop"):
+    for name in changes:
         following = last.replace("stage=", f"stage={name}+")
         (recipe / f"saturn-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))
         last = following
-    cores = recipe / "cores.sh"
-    off = cores.read_text()
-    assert off.count("\nsaturn_nuub=0\n") == 1
-    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n"))
-    work = fresh("saturn-nuub")
+    cores.write_text(off.replace("\nsaturn_fast=0\n", "\nsaturn_fast=1\n"))
+    work = fresh("saturn-fast")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
-    # Our translator comes after them, only with its own switch.
-    assert off.count("\nsaturn_sh2=0\n") == 1
-    ours = last.replace("stage=", "stage=sh2+")
-    (recipe / "saturn-sh2.patch").write_text(diff("yabause/src/yabause.c", last, ours))
-    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n").replace("\nsaturn_sh2=0\n", "\nsaturn_sh2=1\n"))
-    work = fresh("saturn-sh2")
-    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
-    assert (work / "yabause/src/yabause.c").read_bytes() == ours.encode()
-    # Tiles and sprites have a switch of their own.
-    assert off.count("\nsaturn_draw=0\n") == 1
-    (recipe / "saturn-draw.patch").write_text(diff("yabause/src/vidogl.c", "old\n", "eight at a time\n"))
-    cores.write_text(off.replace("\nsaturn_draw=0\n", "\nsaturn_draw=1\n"))
-    work = fresh("saturn-draw")
-    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
-    assert (work / "yabause/src/vidogl.c").read_text() == "eight at a time\n"
     cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")

@@ -38,7 +38,10 @@ MODELS = {
         "tools/apps/sync/sync_engine.py": ("p", """decide earlier older agree playing replace place settle finish unfinished begun
             set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
-        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue requeue_failed any_refused nobody_plays drain_saves"),
+        SYSTEM + "bird-save.h": ("f", "bird_save_room bird_save_begin bird_save_chunk"),
+        SYSTEM + "bird-room.h": ("a", ""),
+        SYSTEM + "exfat-deleted-name.patch": ("a", ""),
         SYSTEM + "bird-handover.patch": ("a", ""),
         SYSTEM + "ext4-closed-list.patch": ("a", ""),
         SYSTEM + "ext4-late-super.patch": ("a", ""),
@@ -97,7 +100,8 @@ MODELS = {
         SYSTEM + "bird-save-queue.h": ("f", "write_films start_saves"),
         SYSTEM + "bird-clip-save.c": ("f", "leave_game list_clip main"),
         SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
-        SYSTEM + "bird-menu.h": ("f", "bird_pip_sound bird_pip_reap bird_pip_open_now bird_pip_start bird_pip_focus bird_menu_run bird_menu_asked bird_menu_open"),
+        SYSTEM + "bird-menu.h": ("f", """bird_pip_sound bird_pip_reap bird_pip_open_now bird_pip_start bird_pip_focus bird_menu_run bird_menu_asked bird_menu_open
+            command_bird_menu bird_menu_waits bird_menu_early_end bird_menu_early_forget bird_menu_drop bird_menu_early_can bird_menu_prepare bird_menu_early_take"""),
         "tools/pip/bird-pip.c": ("f", "device_read main"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link closing_wait closing_watch close_game"),
@@ -142,17 +146,17 @@ MODELS = {
         "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
     "tools/menu-button-model": {
-        CONTROLS: ("f", """open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad move_video
+        CONTROLS: ("f", """menu_ready menu_not_alone menu_now open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad move_video
             handle_with_menu handle_gamepad menu_down handle_volume"""),
         "launcher/bird-quick.h": ("f", "quick_open quick_present quick_twice quick_press menu_cancel"),
         "apps/kit/bird-kit.c": ("f", "menu_button set_button volume_pressed pad_event"),
         "apps/game-menu/switcher.h": ("f", "told_twice read_games read_cards switcher close_music go_to"),
-        "apps/game-menu/game-menu.c": ("f", "main"),
+        "apps/game-menu/game-menu.c": ("f", "main wait_for_now host_ready"),
         SYSTEM + "bird-switch.h": ("f", "switch_ready switch_wait switch_game"),
         SYSTEM + "bird-session.h": ("f", "bird_pad_choices"),
     },
     "tools/music-model": {
-        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_room open_stream on_idle rest_later apply heard on_datagram
+        SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_song_room open_stream play_click on_presses pause_presses open_presses may_play on_idle rest_later apply heard on_datagram
             on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
         "tools/music/bird-music.c": ("f", """settle load hold content message event watch_over keep keep_awake"""),
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),

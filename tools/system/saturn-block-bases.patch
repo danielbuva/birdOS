@@ -1,0 +1,33 @@
+Set the SH-2 memory and code table addresses once at reset
+
+Every slice uses the same four pointers. Both CPUs reset after the core
+allocates work RAM. A state load changes the contents at those addresses.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+@@ -1289,6 +1289,12 @@
+ }
+
+ void DynarecSh2::ResetCPU(){
++  // The compiler owns its tables and work RAM stays put until shutdown.
++  m_pDynaSh2->table = m_pCompiler->LookupTable;
++  m_pDynaSh2->bits = m_pCompiler->parent_bits_;
++  m_pDynaSh2->high = HighWram;
++  m_pDynaSh2->low = LowWram;
++
+   memset((void*)m_pDynaSh2->GenReg, 0, sizeof(u32) * 16);
+   memset((void*)m_pDynaSh2->CtrlReg, 0, sizeof(u32) * 3);
+   memset((void*)m_pDynaSh2->SysReg, 0, sizeof(u32) * 6);
+@@ -1330,10 +1336,6 @@
+ #endif
+
+   m_pDynaSh2->exitcount = targetcnt;
+-  m_pDynaSh2->table = m_pCompiler->LookupTable;
+-  m_pDynaSh2->bits = m_pCompiler->parent_bits_;
+-  m_pDynaSh2->high = HighWram;
+-  m_pDynaSh2->low = LowWram;
+
+   //if ((GET_SR() & 0xF0) < GET_ICOUNT()) {
+   //  this->CheckInterupt();

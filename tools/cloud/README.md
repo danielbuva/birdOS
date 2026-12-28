@@ -376,6 +376,9 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
+[check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
+should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
+
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the handheld checks).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
@@ -546,6 +549,14 @@ To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
 register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
 the power chip.
 
+`H700_CARD=onn` (or `kioxia`, `sdu1`) gives the board's card the waits measured on our three cards, and
+`H700_CARD_BAD=stop@SECTOR` a fault. Both are off by default
+([what is in it, how far off it is](../../docs/EMULATED_CARD.md)). After a change to the card in the patch:
+
+```sh
+python3 tools/cloud/check-card.py QEMU
+```
+
 ## Audio guest
 
 [audio_guest.py](audio_guest.py) boots PipeWire on an emulated Cortex-A53 with
@@ -693,6 +704,21 @@ After a single save or delete the map of used blocks is written once more later,
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
 The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
+
+## Room for saves check
+
+`check-exfat-room.py IMAGE` loses power while [bird-room.h](../system/bird-room.h) holds room on a card, gives it to a save and holds it again
+([Room for saves](../../docs/DATA_V1.md#room-for-saves)). IMAGE is the Linux of the exFAT replace check. The danger is a held file on
+blocks that are marked free: a save gets them too, and deleting the held file frees them for a third. Half a minute. Result (guest,
+Linux 7.0.11, 2026-12-27; in brackets with every write in order):
+
+| Driver | Cards | A save not whole | Held on blocks marked free | On blocks of another file |
+| --- | --- | --- | --- | --- |
+| Without exfat-new-file and exfat-deleted-name | 461 | 0 | 6 (3) | 4 (1) |
+| As in the recipe | 364 | 0 | 0 | 0 |
+
+87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
 
 ## exFAT append check
 

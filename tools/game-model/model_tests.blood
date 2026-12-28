@@ -60,3 +60,11 @@ test "covered by no menu" { window("covered by no menu", .{ covers_late: false }
 test "a window in a bag" { window("a window in a bag", .{ drops: false }, true) }
 test "a button held for good" { window("a button held for good", .{ looks_again: false }, true) }
 test "a window opened again at once" { window("a window opened again at once", .{ file_first: false }, true) }
+
+test "ready before the release" { ready("ready before the release", .{}, false) }
+test "nobody says no" { ready("nobody says no", .{ says_no: false }, true) }
+test "shown before it is drawn" { ready("shown before it is drawn", .{ waits_drawn: false }, true) }
+test "shown before the release" { ready("shown before the release", .{ waits_now: false }, true) }
+test "the thread stays" { ready("the thread stays", .{ ends_thread: false }, true) }
+test "nobody passes the release on" { ready("nobody passes the release on", .{ passes: false }, true) }
+test "a prepared menu that isn't opened" { ready("a prepared menu that isn't opened", .{ drops: false }, true) }

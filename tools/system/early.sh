@@ -120,7 +120,7 @@ for name in sh bash; do ln -s busybox "usr/bin/$name"; done
 [ "$small_tools" = 1 ] || ln -s busybox usr/bin/bc
 ln -s ../bin/busybox usr/sbin/blockdev
 ln -s /proc/self/mounts etc/mtab
-touch device.init etc/fstab
+touch device.init
 printf 'hosts:\t\tdns\n' >etc/nsswitch.conf
 ln -s libc.so usr/lib/ld-musl-aarch64.so.1
 # On first boot or repair, mount-storage.sh invokes SYSTEM's glibc BusyBox

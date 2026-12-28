@@ -12,7 +12,7 @@ e4bafa7d2d5ef6d7  tools/system/bird-init.c:finish_shutdown
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
 cdb14660ad4862ac  tools/system/bird-run.h:wait_views
-26257b35bf4a5bbe  tools/system/bird-run.h:session
+ab1318f521b39c17  tools/system/bird-run.h:session
 30c09a767c8358f7  tools/system/bird-init.c:card_stuck
 7a1a4caebacfb832  tools/system/bird-init.c:arm_timer
 768efa8b8700bcd7  tools/system/bird-init.c:awaiting_end
@@ -48,10 +48,10 @@ c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
 b292513a91b01fad  kernel/rocknix/stock-root/bird-early.sh:watchdog
 7ae81b30a45494de  tools/system/bird-dev.c:second_card
-80f73c2ec7bc6f1d  tools/system/bird-dev.c:watch
+0cc909eb80ba46ee  tools/system/bird-dev.c:watch
 39f35741699ae4e1  tools/system/bird-owner.h:second_ready
 26ff39eaecdd6859  bird-second-card.py
 ae2e66af3f8c1954  kernel/rocknix/provision/two_lines.py
 0edcbca6f51fa55b  kernel/rocknix/stock-root/post-flash.sh
-e66477483655a733  tools/system/early-ahead.c:ahead
+8d830d27244d89f6  tools/system/early-ahead.c:ahead
 575293d0ffdab482  kernel/rocknix/build-stock-root-early-initramfs.sh:bird_ahead_end

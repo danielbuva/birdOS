@@ -158,3 +158,20 @@ test "M25 the video player changes its picture with shoulders and directions" {
     assert chord(v, .Left).request == .LessContrast && chord(v, .Right).request == .MoreContrast
     assert chord(v, .Down).request == .LessColor && chord(v, .Up).request == .MoreColor
 }
+test "M26 RetroArch draws its menu while Menu is down alone, and hears first when it was for something else" {
+    let held = step(playing(), .Menu, 100)
+    assert held.press == .Prepared && held.told == .Ready && held.request == .None && held.page == .Game
+    let shown = step(held, .Release, 600)
+    assert shown.told == .Now && shown.request == .Menu
+    assert step(held, .Release, 601).told == .No && step(held, .Release, 601).request == .None
+    let guide = step(held, .Y, 160)
+    assert guide.told == .No && guide.request == .Guide
+    assert step(guide, .B, 180).told == .None && step(guide, .Release, 200).told == .None
+    assert step(held, .VolumeUp, 160).told == .No
+}
+test "M27 nothing is drawn ahead in a kiosk game, or when Start, Select or the switcher has the press" {
+    assert step(.{ page: .Game, retro: false }, .Menu, 100).told == .None
+    assert step(step(playing(), .Select, 20), .Menu, 100).told == .None
+    assert step(tap(trial(), 100), .Menu, 270).told == .None
+    assert step(.{}, .Menu, 100).told == .None
+}
