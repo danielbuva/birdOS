@@ -294,6 +294,16 @@ class Unsure(Theirs):
         self.run_("minui:")
         self.assertEqual(self.there("GB/Block Drop.gb.rtc"), b"theirs")
 
+    def test_a_file_too_large_for_a_save_is_not_written_over(self):
+        rel, large = "mGBA/Test Quest (USA).srm", b"x"*(layouts.LIMIT + 1)
+        self.there(rel, large)
+        self.put(self.one, ADVANCE, save(1))
+        self.assertIn(ADVANCE, self.left())
+        self.assertEqual(self.there(rel), large)
+        self.there(rel, b"")                    # an empty one is nobody's progress
+        self.assertEqual(self.run_(), (1, 0, 0, 0))
+        self.assertEqual(self.there(rel), save(1))
+
     def test_two_games_of_one_name(self):
         """Nobody can say whose the one file of an emulator is."""
         card = self.card("two", ["GBA/Same.gba", "GB/Same.gb", "GBA/a/Twice.gba", "GBA/b/Twice.gba"])

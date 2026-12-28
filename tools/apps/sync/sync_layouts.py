@@ -325,7 +325,9 @@ class Theirs(Mirror):
                 return
             rel = path.relative_to(self.files).as_posix()
             owner = self.whose(card, self.file(card.index, path))
-            if not owner or owner[:2] != (item.title, item.suffix) or rel in self.taken(key):
+            # A file that says nothing to us, such as one far too large, is never written over either.
+            there = path.is_file() and path.stat().st_size and rel not in empty
+            if not owner or owner[:2] != (item.title, item.suffix) or rel in self.taken(key) or there:
                 item.note = f"On {self.device} another save has its place."
                 return
             spot = Spot(key, path, owner[2], seen)

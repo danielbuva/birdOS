@@ -200,7 +200,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (tmp / "test.c").write_text(PROGRAM)
     (tmp / "state").mkdir()
     (tmp / "languages").mkdir()
-    subprocess.run([compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+    subprocess.run([compiler, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-deprecated-declarations",
                     "-fsanitize=address,undefined", f'-DBIRD_OSD_DATA="{tmp}"',
                     "-I", ROOT / "tools/system", "-I", ROOT / "launcher",
                     tmp / "test.c", "-o", tmp / "test"], check=True)
