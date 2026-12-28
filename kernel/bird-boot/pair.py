@@ -25,9 +25,9 @@ HERE = Path(__file__).resolve().parent
 ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
 MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
 TURN = 1 << 16
-# Packed bytes. The second half's turns come last, so its core would finish 4 ms after the first.
-# With so much less to do both are done about 3 ms after the last byte (README.md).
-LEAD = 48 << 10
+# Packed bytes. The second half's turns come last, and it unpacks to twice as much, so with equal halves its core would finish
+# later. With so much less to do both are done about 2 ms after the last byte of a split kernel's first part (README.md).
+LEAD = 96 << 10
 EVEN = 1 << 13          # how near is near enough
 
 
