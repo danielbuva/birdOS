@@ -8,11 +8,15 @@
  * to it (apps/player). The next stream opens it again.
  * silence LIST ends the sound of the programs in a list of process numbers, for a port
  * that closes behind the menu (bird-behind.h). The mute goes with their streams, so
- * nobody has to take it back and the menu keeps its own sounds. */
+ * nobody has to take it back and the menu keeps its own sounds.
+ * restore TOKEN looks after the sound of the game that opens under that token, and hands
+ * over to bird-volume.sh when something has to change (in_order). */
 #include <pulse/pulseaudio.h>
+#include <sound/asound.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/ioctl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -178,14 +182,10 @@ static bool join_volume(void)
     return lock >= 0 && !flock(lock, LOCK_EX) && allowed(STANDBY);
 }
 
-/* The wake worker already has a bounded lifetime. Join any pending key
- * before reading its result, and hold the lock until process exit. Mirror
- * saved_volume's last value per key and system/local/global precedence.
- * No first-use defaults or writes on wake. */
-static int wake_level(void)
+/* Mirror saved_volume's last value per key and system/local/global
+ * precedence. No first-use defaults: below 0 without a proper level. */
+static int saved_level(void)
 {
-    if (!join_volume())
-        return -1;
     FILE *f = fopen(ROOT "/storage/.config/system/configs/system.cfg", "re");
     if (!f)
         return -1;
@@ -218,6 +218,14 @@ static int wake_level(void)
             if (level[i] != -1)
                 return level[i];
     return -1;
+}
+
+/* The wake worker already has a bounded lifetime. Join any pending key
+ * before reading its result, and hold the lock until process exit.
+ * No writes on wake. */
+static int wake_level(void)
+{
+    return join_volume() ? saved_level() : -1;
 }
 
 static bool apply(struct sink *s, int percent, const char *lease, bool boot)
@@ -290,8 +298,59 @@ static bool silence(const char *list)
     return ok;
 }
 
+static bool joined(void)
+{
+    loop = pa_mainloop_new();
+    if (!loop || !(context = pa_context_new(pa_mainloop_get_api(loop), "bird-volume")) ||
+        pa_context_connect(context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0)
+        return false;
+    while (pa_context_get_state(context) != PA_CONTEXT_READY)
+        if (!PA_CONTEXT_IS_GOOD(pa_context_get_state(context)) ||
+            pa_mainloop_iterate(loop, 1, NULL) < 0)
+            return false;
+    return true;
+}
+
+/* A switch of the codec: 1 on, 0 off, -1 when nothing says. */
+static int codec_switch(int card, int interface, const char *name)
+{
+    struct snd_ctl_elem_value v = { .id.iface = interface };
+    snprintf((char *)v.id.name, sizeof(v.id.name), "%s", name);
+    return ioctl(card, SNDRV_CTL_IOCTL_ELEM_READ, &v) < 0 ? -1 : !!v.value.integer.value[0];
+}
+
+/* bird-volume.sh checks the sound beside every game that opens, with a shell and five
+ * programs in the moment when the game needs the processor most. Nearly always nothing
+ * has to change. So look here first, by its rules, and write its line in the log. This
+ * changes nothing, so it needs neither the lock nor the game's lease. */
+static bool in_order(void)
+{
+    int percent = saved_level(), card = open(ROOT "/dev/snd/controlC0", O_RDONLY | O_CLOEXEC);
+    if (percent < 0 || card < 0)
+        return false;
+    int jack = codec_switch(card, SNDRV_CTL_ELEM_IFACE_CARD, "Headphone Jack");
+    int speaker = codec_switch(card, SNDRV_CTL_ELEM_IFACE_MIXER, "Speaker Switch");
+    struct sink s;
+    if (jack < 0 || speaker != !jack || !joined() || !current(&s) || s.muted || s.percent != percent)
+        return false;
+    printf("Bird audio restore jack=%s speaker=%s route=unchanged desired_volume=%d current_volume=%d "
+           "volume=unchanged mute=no mute_action=unchanged\n",
+           jack ? "on" : "off", speaker ? "on" : "off", percent, s.percent);
+    return true;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1], "restore")) {
+        alarm(2);
+        if (in_order())
+            return 0;
+        alarm(0);
+        /* timeout ends all that the script started when the game's owner ends this. */
+        execl(ROOT "/usr/bin/timeout", "timeout", "--signal=TERM", "--kill-after=1s", "3s",
+              ROOT "/flash/bird/bird-volume.sh", "restore", argv[2], NULL);
+        return 127;
+    }
     bool inspect = argc == 2 && !strcmp(argv[1], "audible");
     bool mute = argc == 3 && !strcmp(argv[1], "mute");
     bool wake = argc == 3 && !strcmp(argv[1], "wake");
@@ -307,14 +366,8 @@ int main(int argc, char **argv)
     alarm(2);
     if (wake && (percent = wake_level()) < 0)
         return 1;
-    loop = pa_mainloop_new();
-    if (!loop || !(context = pa_context_new(pa_mainloop_get_api(loop), "bird-volume")) ||
-        pa_context_connect(context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0)
+    if (!joined())
         return 1;
-    while (pa_context_get_state(context) != PA_CONTEXT_READY)
-        if (!PA_CONTEXT_IS_GOOD(pa_context_get_state(context)) ||
-            pa_mainloop_iterate(loop, 1, NULL) < 0)
-            return 1;
     if (quiet)
         return !silence(argv[2]);
     struct sink s;

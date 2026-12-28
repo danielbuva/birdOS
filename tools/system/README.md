@@ -1292,7 +1292,11 @@ See [audio ownership](../../ACTIVE_PATH.md) for the gain and mute rules.
 The independent SYSTEM builds [bird-gain](bird-gain.c) against its Pulse
 client. One call reads every channel, mute and the selected output. One
 key action uses a single connection for the write, readback and conditional
-unmute. A restore also checks the observed index, name, port and lease.
+unmute. Beside a game that opens, `bird-gain restore TOKEN` only looks, at the saved level,
+the output and the codec's jack and speaker switches. Nearly always nothing has to
+change, and one program replaces the script's shell and five. Otherwise it becomes
+`bird-volume.sh restore` under `timeout`. A restore also checks the observed
+index, name, port and lease.
 It reads the lease again after the gain reply, with the same owner, armed
 and start-time rules as `bird-volume.sh`, before releasing mute.
 Boot preserves mute. Close acts immediately on an audible sink. When

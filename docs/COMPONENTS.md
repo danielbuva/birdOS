@@ -427,7 +427,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-init | ? | Kernel, first program. Also answers systemctl and systemd-run | ours | PID 1 |
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
-| bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
+| bird-gain | ? | Beside each game (a look), bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
 | bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's color number |
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
@@ -490,7 +490,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | WirePlumber, Lua 5.4 | ≈3.3 MB | PID 1, only while Bluetooth is on | part | Goes with Bluetooth. Our session can take headsets over later |
 | ALSA library and data | ≈1.6 MB | PipeWire, aplay, SDL2 and ports | keep | The codec |
 | aplay | ≈0.1 MB | PID 1 once at start, to power the codec up | own | A few lines in bird-init's child could open and prepare the codec |
-| amixer | ≈0.1 MB | bird-volume.sh, jack and speaker checks | own | Three processes for each check; bird-gain can read the controls |
+| amixer | ≈0.1 MB | bird-volume.sh, jack and speaker checks | own | Runs only when bird-gain found something to change; bird-gain can switch the speaker too |
 | Other ALSA tools | ≈2.7 MB | Nobody | remove | Mixer screens, sequencer and test tools |
 | Sound file and codec libraries | ≈1.0 MB | Pulse's client library; FFmpeg, ports and Bluetooth | keep | Small |
 | SBC codec | ≈0.1 MB | Bluetooth sound | part | Goes with Bluetooth |
