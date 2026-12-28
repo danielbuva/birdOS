@@ -242,20 +242,34 @@ bool pair_second_on(void)
 	return second_on;
 }
 
+static u64 come_so_far(u64 there)
+{
+	if (there > sizeof(head) + (u64)head.packed[0] + head.packed[1])
+		there = sizeof(head) + (u64)head.packed[0] + head.packed[1];
+	__atomic_store_n(&arrived, there, __ATOMIC_RELEASE);
+	asm volatile("dsb ish; sev");
+	return there;
+}
+
+static bool one(u64 there)
+{
+	return feed(0, there) || (!(second_on && !taken) && feed(1, there));
+}
+
 /* As unpack(): nothing that would outlast to_come. */
 void pair_unpack(u64 there, u64 to_come)
 {
 	u64 until = counter() + (to_come >> 10) * ARRIVING;
 
-	if (there > sizeof(head) + (u64)head.packed[0] + head.packed[1])
-		there = sizeof(head) + (u64)head.packed[0] + head.packed[1];
-	__atomic_store_n(&arrived, there, __ATOMIC_RELEASE);
-	asm volatile("dsb ish; sev");
-	while (!to_come || counter() + FEED_TICKS < until) {
-		if (!feed(0, there) && ((second_on && !taken) || !feed(1, there)))
-			return;
+	there = come_so_far(there);
+	while ((!to_come || counter() + FEED_TICKS < until) && one(there))
 		bird_panel_poll();
-	}
+}
+
+/* While the card sends something else: a block, and back to the card. */
+void pair_unpack_one(u64 there)
+{
+	one(come_so_far(there));
 }
 
 /* Bytes of the Image, or 0. On return the second core uses no memory but its page. Or it goes on with the middle part, and only that. */

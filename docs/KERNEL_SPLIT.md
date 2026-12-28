@@ -463,6 +463,17 @@ So 176 KB less have to arrive before the jump, 7.4 ms (E). In a model with C's t
 A list of functions can go wrong in one more way now: a smaller `KERNEL` lets Linux begin sooner, but the blocks behind the archive don't come sooner. The tightest one, the first, has about as much time left on C as this takes.
 The record of a start with it shows whether the first block has to move in front of the archive.
 
+### Both kernels in one build
+
+Off, emulator only. Only `START` can start the split kernel, so a card that has nothing else has no way back after a start that failed. A build can therefore carry the same source twice:
+whole as `KERNEL`, which the loader's U-Boot starts too, and split as `FAST` beside it. How `START` picks one, what it remembers of failed starts and when it tries the fast one again is in
+[bird-boot](../kernel/bird-boot/README.md#both-kernels-in-one-build).
+
+- **One start archive serves both.** Its file has the split kernel's two pieces around it. The whole kernel steps over the middle part in front and stops at the late code ([both-kernels.patch](../tools/system/both-kernels.patch)).
+- **The whole one has the archive's second part inside,** linked in behind `usr/default_cpio_list`: a list of its own replaces Linux's, and without `/dev/console` no program gets a console.
+- **One SYSTEM serves both.** Source and configuration are the same, so modules and their checksums are too. That is reasoned, not yet compared for a real build.
+- **What it costs:** the whole kernel on the card, a little over 4 MB. A good start reads nothing of it.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |

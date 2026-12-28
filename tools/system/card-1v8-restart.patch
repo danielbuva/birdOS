@@ -1,0 +1,55 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: say before a restart that the card stays at 1.8 V.
+
+TF1's supply is never off, so a restart leaves a card at 1.8 V, and the
+chip's first program reads it like that. Every card of ours could be read. One
+that can't be would leave the screen dark after each restart until somebody
+switches the power off, and nothing would remember it. Now the clock chip's
+note about the card says "restarts" first. START finds out what became of it
+(kernel/bird-boot/faster.c). A restart that Linux doesn't order leaves no note.
+
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -1497,6 +1497,7 @@
+ #define V18_NOTE_IS	0x50000000
+ #define V18_TRYING	BIT(26)
+ #define V18_NEVER	BIT(27)
++#define V18_RESTARTS	(V18_TRYING | V18_NEVER)
+ 
+ static unsigned int start_mhz;
+ static u32 v18_asked;			/* the note of the card that is being switched, or 0 */
+@@ -2319,6 +2320,25 @@
+ 	return mmc_sd_init_card(host, host->card->ocr, host->card);
+ }
+ 
++/*
++ * birdOS: a restart leaves the card at 1.8 V, and the chip's first program has to read it like that. A card that it can't read
++ * stays dark until the power goes, and nothing would know why. So the clock chip's note says "restarts". START finds the card at
++ * 1.8 V if that went well. At 3.3 V, its power was off in between: this card isn't asked again (kernel/bird-boot/faster.c).
++ */
++static int mmc_sd_shutdown(struct mmc_host *host)
++{
++	bool fast = host->v18_caps && host->v18_card && system_state == SYSTEM_RESTART;
++	u32 *cid = host->card->raw_cid, number = cid[0] ^ cid[1] ^ cid[2] ^ cid[3], note;
++	int err = mmc_sd_suspend(host);
++
++	number = V18_NOTE_IS | ((number ^ number >> 26) & (V18_TRYING - 1));
++	/* "Never" stands for a card that also failed once at the fast speed. One from a start before this says nothing any more. */
++	note = mmc_sd_v18_note(false, 0);
++	if (fast ? note != (number | V18_NEVER) : note == (number | V18_RESTARTS))
++		mmc_sd_v18_note(true, fast ? number | V18_RESTARTS : 0);
++	return err;
++}
++
+ static const struct mmc_bus_ops mmc_sd_ops = {
+ 	.remove = mmc_sd_remove,
+ 	.detect = mmc_sd_detect,
+@@ -2327,7 +2346,7 @@
+ 	.suspend = mmc_sd_suspend,
+ 	.resume = mmc_sd_resume,
+ 	.alive = mmc_sd_alive,
+-	.shutdown = mmc_sd_suspend,
++	.shutdown = mmc_sd_shutdown,
+ 	.hw_reset = mmc_sd_hw_reset,
+ 	.cache_enabled = sd_cache_enabled,
+ 	.flush_cache = sd_flush_cache,

@@ -39,18 +39,18 @@ SPDX-License-Identifier: GPL-2.0-or-later
          *w = v;
          if (a == 0x700000c) *w = 16000000u << 7 | (v & 3);  /* the RC oscillator, as measured */
          if (a == 0x7000118 && !v) state_dump();
-@@ -421,20 +428,24 @@
+@@ -421,21 +428,27 @@
  #define R(a) regs[((a) - RBASE) >> 2]
  static void regs_reset(void)
  {
--    uint32_t word = R(0x7000118), trial = R(0x700011c), i;
-+    uint32_t word = R(0x7000118), trial = R(0x700011c), note = R(0x7000120), i;
++    static bool began;
+     uint32_t words[16], i;      /* the clock chip keeps its own over a restart */
  
+     for (i = 0; i < 16; i++) words[i] = R(0x7000100 + 4 * i);
      /* Most of it was never touched and takes no memory. */
      for (i = 0; i < RSIZE / 4; i++)
          if (regs[i]) regs[i] = 0;
--    R(0x7000118) = word; R(0x700011c) = trial;
-+    R(0x7000118) = word; R(0x700011c) = trial; R(0x7000120) = note;
+     for (i = 0; i < 16; i++) R(0x7000100 + 4 * i) = words[i];
      R(0x3001020) = 0xb8003100; R(0x3001010) = 0xb8003100; R(0x3001000) = 0xb8002900;
      R(0x3001028) = 0xb8003100; R(0x3001030) = 0xb8002301; R(0x3001040) = 0xb8006203;
      R(0x3001048) = 0xb8006203; R(0x3001060) = 0xb8002301; R(0x3001078) = 0xb8002301;
@@ -58,7 +58,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
      R(0x7000000) = 0x4000 | 1 | (1 << 8);
      R(0x3000024) = 0x1823; R(0x7010250) = 0x10;
 +    if (getenv("H700_1V8")) { R(0x300b350) = 1; v18_restart(); }
-+    if (getenv("H700_NOTE") && !note) R(0x7000120) = strtoul(getenv("H700_NOTE"), NULL, 0);
++    if (getenv("H700_NOTE") && !began) R(0x7000120) = strtoul(getenv("H700_NOTE"), NULL, 0);
++    began = true;
  }
  
 +static uint32_t reg_value(hwaddr a) { return REG(a); }
@@ -295,7 +296,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,371 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -330,6 +331,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *        dead      the same, and from then on at any speed, until the chip restarts
 + *        reset     the card restarts by itself, at 3.3 V
 + *        wrong     a read with a wrong byte that nobody reports
++ *   gone=1         the chip's first program can't read it at 1.8 V, so somebody switches off and on again
 + *   late=N         the card restarts by itself at the Nth transfer after the way back
 + */
 +#include "qemu/osdep.h"
@@ -451,6 +453,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    v.clock = v.moving = false;
 +    if (failing("dead") && v.fits >= v.fail_at) v.fail = NULL;
 +    say("the chip restarts, card %s", v.card18 ? "1.8" : "3.3");
++    if (v.card18 && number("gone", 0)) { say("the power was off"); v.card18 = false; }
 +}
 +
 +/* ---- the clock the card gets */
@@ -615,7 +618,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            return V18_CRC;
 +        }
 +    } else if (v.once_fast && !fast() &&
-+               (s->newtiming_set & 0x330 || v.drive || s->sample_delay & 0x3f || s->card_threshold & 1)) {
++               (s->newtiming_set & 0x330 || v.drive || s->sample_delay & 0x3f)) {      /* the loader has the read threshold on, too */
 +        bad(13, "the fast timing is still set at an ordinary speed");
 +    }
 +    return V18_FINE;

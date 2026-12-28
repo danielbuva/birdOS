@@ -41,6 +41,18 @@
 #define COUNT		0x07000118UL	/* an RTC word that survives a restart */
 #define COUNT_MAGIC	0x42534600u
 
+/*
+ * With BESIDE: which of the build's two kernels START takes. README.md, "The word", has the table, and
+ * tools/system/bird-unfinished.h moves it on once a start is done. The upper bytes are the build's name.
+ */
+#define FORM		0x0700010cUL
+#define FORM_FAST	0x00		/* and 0x01 */
+#define FORM_TRY	0x1a
+#define FORM_TRYING	0x21
+#define FORM_FAST_3V3	0x30		/* and 0x31 */
+#define FORM_UBOOT	0x40
+#define FORM_BATTERY	20		/* percent, for the one try */
+
 /* start.S */
 void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
 extern char leave_end[];
@@ -112,6 +124,7 @@ int card_going(void);
 #define LIST_ENTRY	16
 #define LIST_PIECE	0x10000UL
 int card_read_slowly(u32 sector, u64 to, u32 sectors);
+void card_meanwhile(void (*work)(void));
 void card_open(void);
 u64 card_opened(void);
 void card_resume(u64 opened);			/* its time limit began in the first part */
@@ -125,9 +138,10 @@ int files_open(void);
 void files_give(struct start_told *told);	/* what was read of the folders so far */
 int files_take(const struct start_told *told);
 /* Reads what file_find() is about to need, in one go. Leaving it out changes nothing but the time. */
-int files_ahead(const char *path);
+int files_ahead(const char *path, const char *other);
 int file_find(const char *path, struct file *file);
 int file_read(const struct file *file, u64 to, arrived_fn *arrived);
+int file_read_rest(const struct file *file, u64 to, u32 there, arrived_fn *arrived);	/* THERE: so many bytes have come already */
 
 /* choice.c, also built for the host's tests */
 struct choice { char kernel[256], archive[256], tree[256], arguments[1024]; };
@@ -138,6 +152,7 @@ int choice_parse(const char *text, u32 bytes, struct choice *choice);
 
 /* cpu.c */
 void cpu_voltage(void);
+int battery_percent(void);	/* or -1 */
 void cpu_clock(void);
 #define CPU_REPORT	48
 void cpu_report(void *to);
@@ -148,7 +163,7 @@ void cpu_report(void *to);
 /* faster.c */
 extern u64 arriving_ticks;
 #define ARRIVING	arriving_ticks
-int card_faster(u32 mhz, u32 *rca);
+int card_faster(u32 mhz, u32 *rca, int (*part)(u32 side));
 void card_words(int mhz, u32 words[5]);
 void card_proven(void);
 #define CARD_AT_SPEED	6
@@ -165,7 +180,7 @@ extern u32 card_again;		/* commands asked once more after the switch */
 #define CARD_SWITCH 6
 extern u32 card_switch[CARD_SWITCH];
 #endif
-#ifndef HALVES_ONLY
+#if !defined(HALVES_ONLY) || defined(BESIDE)
 /* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
 void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);

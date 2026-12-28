@@ -7,7 +7,7 @@
   --initrd FILE   start with FILE as the early archive, on the installed build too
   --late FILE     and with this late code of --kernel behind the early archive (tools/kernel-split/split.py)
   --middle FILE   and with this middle part of it in front of the archive
-  --append TEXT   add kernel arguments, after the ones in the selector
+  --append TEXT   add kernel arguments, after the ones in the selector. With bird.panel=original the archive lies last
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
   --linux-dog     Linux finds and takes the watchdog as in an ordinary start, and nobody feeds it from here
@@ -157,7 +157,7 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
         early = early[own[2]:]
     elif own:
         middle, early = early[:own[2]], early[own[2]:]
-    if len(middle) != (struct.unpack_from("<I", kernel, 60)[0] if kernel[8:16] == b"arm64-2\0" else 0):
+    if len(middle) != (struct.unpack_from("<I", kernel, 60)[0] if kernel[8:16] in (b"arm64-2\0", b"arm64-f\0") else 0):
         raise SystemExit("this kernel needs its own middle part: --middle")
     build = [(b"KERNEL     ", kernel),
              (b"INITRD     ", offline.together(middle + (early if initrd or fed else stays_on(early)), late)),
@@ -167,8 +167,16 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
         inside = b"".join(row(name, put(data)[0], len(data)) for name, data in [*build, (b"START      ", spare)])
         rows += row(b"SPARE      ", put(inside.ljust(1024, b"\0"))[0], 0, 0x10)
         build.append((b"SPARE   CON", conf("/SPARE", " bird.spare=1")))
-    for name, data in (*build, (b"TRIAL   CON", conf("")), *([(b"START      ", start)] if start else []),
-                       *([(b"UBOOT   BIN", uboot)] if uboot else [])):
+    named = re.search(r"\bbird\.panel=(\w+)", extra)
+    panels = {"original": b"anbernic,rg34xx-sp-panel\0", "revised": b"anbernic,rg34xx-sp-v2-panel\0"}
+    if named and (named[1] not in panels or panels[named[1]] not in build[2][1]):
+        raise SystemExit("bird.panel= names another panel than the device tree")
+    files = [*build, (b"TRIAL   CON", conf("")), *([(b"START      ", start)] if start else [])]
+    if "bird.panel=" in extra:
+        # The archive's chain fills several pieces of the FAT. With it last all others share the first one,
+        # which has the root's, and START reads the kernel without a look at the FAT.
+        files.sort(key=lambda file: file[0].startswith(b"INITRD"))
+    for name, data in (*files, *([(b"UBOOT   BIN", uboot)] if uboot else [])):
         first, at = put(data)
         rows += row(name, first, len(data))
     disk[root * 512 + 32:root * 512 + 32 + len(rows)] = rows

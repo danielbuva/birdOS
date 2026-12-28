@@ -913,7 +913,7 @@ int main(int argc, char **argv)
     if (way != 1) {
         finish();
         /* Only now, so nobody waits for it. The next start need not go through U-Boot. */
-        (void)clear_unfinished(path(""));
+        (void)clear_unfinished(path(""), 1);
     }
     return 0;
 }

@@ -5,7 +5,8 @@
     split.py LINKED [ARCHIVE] OUT   LINKED has vmlinux, Image and late. OUT gets Image, KERNEL and late-code,
                                     and with ARCHIVE bird-initramfs.cpio.gz. Needs pyelftools and zstd.
     split.py --halves BROTLI_TGZ LINKED [ARCHIVE] OUT   KERNEL as two Brotli halves, for a kernel
-                                    with held-core.patch too (kernel/bird-boot/pair.py). "zstd" in place of BROTLI_TGZ: zstd halves
+                                    with held-core.patch too (kernel/bird-boot/pair.py). "zstd" in place of BROTLI_TGZ: zstd halves,
+                                    "frames": many small zstd frames, for START on four cores
     split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
                                     A kernel with a middle part (middle.py) has a file OUT/middle too. It belongs in front of
                                     ARCHIVE, which has it already without --join.
@@ -106,9 +107,10 @@ def places_of(linked):
     return {name: at.get(name, at['bird_late']) - at['_text'] for name in (*NAMES, MIDDLE_END)}
 
 
-def split(linked, second=None, packer=None):
+def split(linked, second=None, packer=None, many=False):
     """The Image with its table of the blocks, the blocks, with the plain archive SECOND among them if there is one, and what
-    stands in front of the first archive: the middle part as PACKER, for START, packed it (pack and unpack), or nothing."""
+    stands in front of the first archive: the middle part as PACKER, for START, packed it (pack and unpack), or nothing.
+    many: that START works on four cores and wants many small frames."""
     image, behind = (linked / 'Image').read_bytes(), (linked / 'late').read_bytes()
     at = places_of(linked)
     ahead, end, table, fixed, fixed_end, soon, driver = (at[name] for name in NAMES[1:])
@@ -155,9 +157,12 @@ def split(linked, second=None, packer=None):
     before = b''
     if ahead < start:
         plain = changed[ahead:start]
-        packed = packer[0](plain)
-        assert packer[1](packed, len(plain)) == plain
-        head = middle['head'](ahead, whole[ahead:start], packed)
+        if many:
+            head, packed = middle['in_frames'](ahead, plain, packer)
+        else:
+            packed = packer[0](plain)
+            assert packer[1](packed, len(plain)) == plain
+            head = middle['head'](ahead, whole[ahead:start], packed)
         before = middle['wrap'](head + packed)
         # U-Boot doesn't unpack it, so it is here once more, behind all that START sends
         packed = pack(plain, '--no-check')
@@ -218,8 +223,8 @@ def main():
                 sys.exit(str(wrong))
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
-        packer = None if not tgz else pair['frames']() if tgz == 'zstd' else pair['encoder'](tgz, Path(work))
-        front, late, before = split(linked, second, packer)
+        packer = None if not tgz else pair['frames']() if tgz in ('zstd', 'frames') else pair['encoder'](tgz, Path(work))
+        front, late, before = split(linked, second, packer, tgz == 'frames')
     (out / 'Image').write_bytes(front)
     if tgz:
         halves(tgz, out / 'Image', len(late), rest(linked, front), out / 'KERNEL', len(before))
