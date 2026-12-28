@@ -430,6 +430,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             join_count++;
             memcpy(joined, argv_seen, sizeof(joined));
             snprintf(last_action, sizeof(last_action), "%s", wifi_argv[2]);
+            if (page_script && !strcmp(last_action, "off")) marked_off = 1; /* as the helper does */
             answer = join_status == 0 ? "connected\n" : "";
             exit_status = join_status;
         }
@@ -1004,9 +1005,23 @@ int main(void) {
         forget_count = 0;
         PAGE_RUN("X KITCHEN", "A FORGET", "Q");
         ok &= check(forget_count == 1 && !strcmp(forgot, "4B69746368656E"), page_seen[1]);
+        /* Off, the known networks stay in the list, and nothing else. */
         marked_off = 0;
+        saved_answer = "0\t0\tpsk\t43616665\n";
         PAGE_RUN("> WI-FI", "Q");
-        ok &= check(strstr(page_seen[1], "|WI-FI|TURN ON|") && !strstr(page_seen[1], "OTHER NETWORKS"), page_seen[1]);
+        ok &= check(!strcmp(last_action, "off") && marked_off, "the page's switch turns Wi-Fi off");
+        ok &= check(strstr(page_seen[1], "|WI-FI  OFF|WI-FI|TURN ON|") != 0 &&
+                        strstr(page_seen[1], "KNOWN NETWORKS") != 0 &&
+                        strstr(page_seen[1], "|CAFE|CAFE|CONNECT|FORGET|") != 0 &&
+                        !strstr(page_seen[1], "OTHER NETWORKS"), page_seen[1]);
+        /* The same when the page is opened with Wi-Fi off, and one can be forgotten there. */
+        forget_count = 0;
+        PAGE_RUN("X CAFE", "A FORGET", "Q");
+        ok &= check(strstr(page_seen[0], "|WI-FI  OFF|WI-FI|TURN ON|") != 0 && !scan_count &&
+                        strstr(page_seen[0], "|CAFE|CAFE|CONNECT|FORGET|") != 0 &&
+                        !strstr(page_seen[0], "OTHER NETWORKS"), page_seen[0]);
+        ok &= check(forget_count == 1 && marked_off, "forgotten while off");
+        marked_off = 0;
         radio_present = 0;
     }
 

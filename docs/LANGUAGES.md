@@ -95,6 +95,10 @@ name down the side lies on its side like the Latin ones, and Japanese uses the C
 A wrapped line may break between any two Chinese or Japanese characters, though not before a comma or full stop.
 Korean breaks at spaces.
 
+The line under the list has no room above a capital for its dots or accent, so a word there is chosen or spelled
+without: German says ZURUECK. `test-setting-values.py` checks that word against the screens' and that each setting
+says its value in every language.
+
 ## In games
 
 Where a console had a language of its own, a game that starts in it starts in the menu's. In build 20 and later,

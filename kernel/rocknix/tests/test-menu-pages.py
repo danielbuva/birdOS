@@ -236,9 +236,27 @@ def bluetooth(at):
         page.wait(lambda p: p["flags"] == "" and not any(r["note"] for r in p["rows"]))
         page.press("A", "WIRELESS CONTROLLER")
         has("WIRELESS CONTROLLER", "CONNECTED", "PAIRED")
+        # Off, the known devices stay in the list, from the bonds on the card, and nothing else.
+        bond = Path("/storage/.cache/bluetooth/00:AA:01:00:00:01/00:AA:01:01:00:01")
+        bond.mkdir(parents=True)
+        (bond/"info").write_text("[General]\nName=8BitDo Zero 2\n[LinkKey]\nKey=00\n")
         page.press(">", "BLUETOOTH")
         has("BLUETOOTH", "OFF")
+        page.wait(lambda p: p["flags"] == "")
         check("enabled=0" in settings.read_text(), settings.read_text())
+        check(page.labels() == ["BLUETOOTH", "KNOWN DEVICES", "8BITDO ZERO 2"], page.read())
+        known = page.row("8BITDO ZERO 2")
+        check((known["a"], known["x"], page.row("BLUETOOTH")["a"]) == ("CONNECT", "FORGET", "TURN ON"), known)
+        check(page.leave() == 0, "leaving ends it")
+        # The same when the page is opened with Bluetooth off, and one can be forgotten there.
+        page = Page([at/"bluetooth", "page"], env)
+        has("BLUETOOTH", "OFF")
+        check(page.labels() == ["BLUETOOTH", "KNOWN DEVICES", "8BITDO ZERO 2"], page.read())
+        page.press("X", "8BITDO ZERO 2")
+        page.wait(lambda p: "AGAIN" in "".join(r["note"] for r in p["rows"]))
+        page.press("X", "8BITDO ZERO 2")
+        page.wait(lambda p: len(p["rows"]) == 1)
+        check(not bond.exists() and page.row("BLUETOOTH")["value"] == "OFF", page.read())
         check(page.leave() == 0, "leaving ends it")
     finally:
         for process in (bluez, bus):
