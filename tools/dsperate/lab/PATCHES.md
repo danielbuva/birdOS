@@ -77,3 +77,25 @@ vertices and equal keys, wide adds large W and viewport wrapping.
   timeline events report line 65535 and the swap serial. Only the
   scheduler reads the emulated line and frame for synchronous events.
   A trace run checked all 18 pairs of events in three seeds.
+
+## Two-screen composition
+
+Start at state-arrays with the same 94 training outputs.
+`drawing layers 4` renders four pairs of pictures through the two
+2D engines, including empty and translucent backgrounds, text and
+objects, affine planes, windows and color effects. The 3D inputs are
+provided. This counts composition without the cost of the raster.
+The 8 and 12 pair tests repeat the sequence inside the timing window.
+These are totals for the indicated number of pairs.
+
+| Checked PGO through | Plain 4 | PGO 4 | Plain 8 | PGO 8 | Plain 12 | PGO 12 | Δ text |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| state-arrays | 25,150,556 | 25,524,607 | 50,095,697 | 50,841,970 | 75,108,958 | 76,226,502 | — |
+| bg0-3d | 24,426,139 | 25,106,187 | 48,652,502 | 50,030,555 | 72,949,600 | 75,022,387 | +4,120 / −4,420 |
+
+* [bg0-3d](../bg0-3d.patch) (`DS_NO_BG0_3D`) omits the discarded
+  text plane on engine A when BG0 carries 3D, including an empty or
+  split 3D line. Engine B still draws BG0. No added renderer or stack
+  storage. The profiled executable had 32 more BSS bytes. Clearing
+  the BG0 bit unconditionally failed 14 GPU checks and changed the
+  fourth screen hash in the 4-pair run.
