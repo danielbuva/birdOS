@@ -87,6 +87,10 @@ python3 -B $S/used.py --names=95,300 --and=$S/handheld-ran.txt LINKED/timed LOG.
 
 The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.
 
+`handheld-cases.txt` adds what no recording shows, because it is a start from memory: the power chip rings after the Power button, clocks and supplies stand elsewhere after a restart.
+Each group stands behind the function in its `after` line. After the first starts of an installed build, one from switched off and one after a restart, read its `bird-late: missed` lines
+and put what is missing there, with what it calls. A function that Linux only reaches through a table or an interrupt shows in no recording until it happens.
+
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
 With `IN_TWO=1` as well the early archive is in two.
 `test_split.py` and `test_audit_settled.py` check the tools.
