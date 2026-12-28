@@ -58,6 +58,7 @@ SELECTOR = f'''LABEL BIRD
   FDT {RELEASE}/dtb.img
   APPEND {shared['APPEND']}
 '''
+SECOND = b''     # the second part of the early archive, with IN_TWO
 TWO, HALVES = bool(os.environ.get('TWO_PARTS')), os.environ.get('HALVES')
 AGREED = int(re.search(r'^#define AGREED_VERSION\t(\d+)$', (BOOT / 'agreement.h').read_text(), re.M)[1])
 if TWO:     # a build with a START has a Linux that says when it runs, and may wait for its archive
@@ -335,10 +336,36 @@ THEN = r"""    if (strstr(log, "bird.late_wait=2")) klogctl(8, 0, 8), reboot(RB_
 @functools.cache
 def divided(linked):
     """What split.py makes of a kernel that order.py linked: the front, and the packed blocks."""
-    return runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['split'](Path(linked))
+    return runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['split'](Path(linked), SECOND or None)
 
 
-def late_code(linked, late, work):
+def newc(files):
+    """An archive of {name: (mode, content)}."""
+    out = b''
+    for name, (mode, data) in [*files.items(), ('TRAILER!!!', (0, b''))]:
+        out += ('070701' + ''.join(f'{n:08x}' for n in (0, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name) + 1, 0))).encode() + name.encode() + b'\0'
+        out += bytes(-len(out) % 4) + data
+        out += bytes(-len(out) % 4)
+    return out
+
+
+def archives(work, cc):
+    """The archive in two (docs/KERNEL_SPLIT.md#the-archive-in-two), with the real small /init. What stands in for BusyBox is this
+    check's own /init, so a start that says END has unpacked the second part. Returns that part, and the first one's files."""
+    source = BOOT.parent / 'rocknix/stock-root/bird-early-init.c'
+    run(cc, '-Os', '-ffreestanding', '-fno-builtin', '-fno-stack-protector', '-fno-pic', '-no-pie', '-static', '-nostdlib', '-o', work / 'small-init', source)
+    (work / 'sleep.c').write_text('#include <unistd.h>\nint main(void) { for (;;) pause(); }\n')
+    run(cc, '-O2', '-static', '-o', work / 'sleep', work / 'sleep.c')
+    folder, program, link = 0o40755, 0o100755, 0o120777
+    first = {**{name: (folder, b'') for name in ('dev', 'proc', 'sys', 'run', 'opt', 'opt/bird')}, 'init': (program, (work / 'small-init').read_bytes()),
+             'opt/bird/bird-launcher': (program, (work / 'sleep').read_bytes()), 'bird-init-shell': (link, b'/usr/bin/busybox'),
+             'bird-early.sh': (link, b'/usr/bin/sleep'), 'filler': (0o100644, (work / 'filler').read_bytes()[:200 << 10])}
+    second = {**{name: (folder, b'') for name in ('usr', 'usr/bin', 'usr/lib')}, 'usr/bin/busybox': (program, (work / 'init').read_bytes()),
+              'usr/bin/sleep': (program, (work / 'sleep').read_bytes()), 'usr/lib/filler': (0o100644, (work / 'filler').read_bytes()[200 << 10:])}
+    return newc(second), first
+
+
+def late_code(linked, late, work, parts=None):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
@@ -368,7 +395,30 @@ def late_code(linked, late, work):
     none = {'split': False}
     damaged = {**none, 'why': 'a block is damaged'}
     middle = (first + len(both)) // 2
-    return (
+    in_two = ()
+    if parts:
+        at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
+        place, size = struct.unpack_from('<2I', front, at['bird_late_table'] - at['_text'] + 16 + 16 * 64)
+
+        def without(change):
+            return split['join'](gzip.compress(newc({**parts, **change}), 1), split['named'](kernel, late_part))
+        ends = {'init': (0o100755, (work / 'sleep').read_bytes().replace(b'\x7fELF', b'\x7fELG', 1))}
+        # Each of those that end in a restart does so twice: from bird-boot, and from U-Boot behind it.
+        in_two = (
+            *((f'the second archive, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '), {**ran, 'split': True}, ours, 0) for ms in (0, 4000)),
+            *((f'the second archive with U-Boot, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '),
+               {'unfinished': 1, 'late': False, 'split': True}, theirs, 0) for ms in (0, 2900)),
+            ('the second archive never arrives', files('bird.late_archive=90000 '), {**none, 'why': 'it did not arrive in time'}, None, 2),
+            ('the second archive damaged', files(data=spoiled(first + place + size // 2)), {**none, 'why': 'the second archive is damaged'}, None, 2),
+            ('the reader of the second archive never comes back', files('bird.late_archive_read=1 '), {**none, 'why': 'nothing went on for 10 s'}, None, 2),
+            ('the menu is no program', files(data=without({'opt/bird/bird-launcher': (0o100755, b'nothing')})), {**none, 'why': 'no menu, starting over'}, None, 2),
+            ('a file of the second archive is there already', files(data=without({'usr': (0o40755, b''), 'usr/lib': (0o40755, b''), 'usr/lib/filler': (0o100644, b'')})),
+             {**none, 'why': 'no second part, starting over'}, None, 2),
+            ('no deadline can start', files(data=without({'bird-early.sh': (0o120777, b'/nowhere')})), {**none, 'why': 'no deadline, starting over'}, None, 2),
+            ('no shell can start', files(data=without({'bird-init-shell': (0o120777, b'/nowhere')})), {**none, 'why': 'no shell, starting over'}, None, 2),
+            ('the small /init is no program', files(data=without(ends)), {**none, 'why': 'Kernel panic'}, None, 2),
+        )
+    return in_two + (
         *((f'late code, {ms} ms after everything else', files(f'bird.late_hold={ms} '), {**ran, 'split': True}, ours, 0)
           for ms in (0, 300)),
         # U-Boot has read everything, so here the time is only what the test says.
@@ -485,7 +535,8 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
         end, text = time.monotonic() + patience, ''
         while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text or not all(re.search(line, text) for line in lines)):
             time.sleep(0.1)
-            text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
+            # The menu's screen clears the console, with codes that have no line of their own.
+            text = re.sub(r'\r|\x1b\[[?\d;]*[A-Za-z]', '', out.read_text(errors='replace')) if out.exists() else ''
         off = [] if guest.poll() is None else ['switched off']
         return text, off + ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
                       (work / 'card-state').read_text().splitlines())
@@ -646,9 +697,13 @@ def main():
         if os.environ.get('SPLIT'):
             # The emulated card is ten times slower than a real one, Linux's limit of 3 s is not.
             (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
-            archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
+            parts = None
+            if os.environ.get('IN_TWO'):
+                global SECOND
+                SECOND, parts = archives(work, cc)
+            archive_file = newc(parts) if parts else subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
-            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
+            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work, parts)
             session = cases[0][1:3]
 
             def late_files(words):

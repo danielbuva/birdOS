@@ -210,8 +210,8 @@ After base, run each build step once on the same volume. A recipe refuses to wri
 ```sh
 tools/system/build.sh fetch-boot
 tools/system/build.sh firmware
-tools/system/build.sh kernel
 tools/system/build.sh early
+tools/system/build.sh kernel
 ```
 
 After `system-full` run `tools/system/build.sh boot-test`. It builds a

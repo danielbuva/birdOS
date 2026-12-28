@@ -7,6 +7,8 @@
     split.py --halves BROTLI_TGZ LINKED [ARCHIVE] OUT   KERNEL as two Brotli halves, for a kernel
                                     with held-core.patch too (kernel/bird-boot/pair.py)
     split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
+    split.py --second FILE ...                  first of all: this archive (newc, gzip) among the late code, behind the blocks that
+                                    a start runs before its first mount (second.py). ARCHIVE is then the first one
 
 The front keeps a table with every block's place, size and sum, so late code of another
 kernel is refused. bird-late.c in kernel-split.patch reads it and brings the blocks in.
@@ -24,11 +26,13 @@ import tempfile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
 TABLES, TABLE = 5, 2 << 20                      # as in map_kernel.c: Linux's first page tables, one for each 2 MB
+ARCHIVE = 24                                    # the table's words about the second archive, behind those of all blocks
 HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
 FURTHER = 0xffff                                # as in bird-late.c
 MAGIC = bytes.fromhex('37a430ec')               # of a dictionary made by zstd itself, which this must not look like
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
+archives = runpy.run_path(str(Path(__file__).with_name('second.py')))
 xxh64 = runpy.run_path(str(PAIR))['xxh64']    # as in the kernel's lib/xxhash.c, with seed 0
 
 
@@ -76,8 +80,8 @@ def listed(places, room):
     return struct.pack(f'<{len(words)}H', *words)
 
 
-def split(linked):
-    """The Image with its table of the blocks, and the blocks."""
+def split(linked, second=None):
+    """The Image with its table of the blocks, and the blocks, with the plain archive SECOND among them if there is one."""
     from elftools.elf.elffile import ELFFile    # not needed to join
     image, behind = (linked / 'Image').read_bytes(), (linked / 'late').read_bytes()
     with open(linked / 'vmlinux', 'rb') as f:
@@ -88,7 +92,7 @@ def split(linked):
     assert table < len(image) <= start and len(behind) == end - start
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
     fits(start, end, len(cuts) - 1)
-    assert not any(image[table:table + 16 + 16 * BLOCKS])
+    assert not any(image[table:table + 16 + 16 * BLOCKS + ARCHIVE])
     places, recorder = functions(linked)
     if recorder:
         words, to = listed(places, recorder['st_size'] // 2), recorder['st_value'] - at['_text']
@@ -109,11 +113,17 @@ def split(linked):
         # Linux checks the packed bytes only, so here is where the finished code is compared.
         plain = b''.join(pool.map(lambda i: zstd(frames[i], '-d', '-D', against[i]), range(len(against))))
     assert branch['change'](changed[:start] + plain, -1) == whole
-    rows, place = [], 0
-    for frame in frames:
+    rows, place, other = [], 0, bytes(ARCHIVE)
+    for i, frame in enumerate(frames):
         rows.append(struct.pack('<2IQ', place, len(frame), xxh64(frame)))
         place += len(frame)
-    words = struct.pack('<2IQ', place, len(frames), xxh64(known)) + b''.join(rows)
+        if second and i == first - 1:
+            packed = pack(second, '--no-check')
+            assert zstd(packed, '-d') == second
+            other = struct.pack('<4IQ', place, len(packed), len(second), first, xxh64(packed))
+            place += len(packed)
+            frames[i] += packed
+    words = (struct.pack('<2IQ', place, len(frames), xxh64(known)) + b''.join(rows)).ljust(16 + 16 * BLOCKS, b'\0') + other
     return image[:table] + words + image[table + len(words):], b''.join(frames)
 
 
@@ -150,7 +160,10 @@ def halves(tgz, image, late, left, out):
 
 
 def main():
-    tgz = None
+    tgz = second = None
+    if sys.argv[1] == '--second':
+        second = archives['plain'](Path(sys.argv.pop(2)).read_bytes())
+        del sys.argv[1]
     if sys.argv[1] == '--halves':
         tgz = sys.argv.pop(2)
         del sys.argv[1]
@@ -159,8 +172,14 @@ def main():
         out.write_bytes(join(archive.read_bytes(), late.read_bytes()))
         return
     linked, *archive, out = map(Path, sys.argv[1:])
+    if second:
+        for one in archive or [None]:
+            try:
+                archives['fit'](one and archives['plain'](one.read_bytes()), second)
+            except ValueError as wrong:
+                sys.exit(str(wrong))
     out.mkdir(parents=True, exist_ok=True)
-    front, late = split(linked)
+    front, late = split(linked, second)
     (out / 'Image').write_bytes(front)
     if tgz:
         halves(tgz, out / 'Image', len(late), rest(linked, front), out / 'KERNEL')

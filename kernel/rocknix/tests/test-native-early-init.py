@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host model of ordinary native early dispatch; never mount the host."""
+"""The small /init of an early archive in two parts: every step that can fail, and the files it makes. Never mounts the host."""
 from pathlib import Path
 import os
 import runpy
@@ -37,7 +37,6 @@ exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd
 candidate = convert(shell)
 assert candidate.split("bird_console()")[1] == shell.split("bird_console()")[1]
 assert candidate.count("--bird-native-ready") == 1
-assert candidate.count("--bird-native-mounted") == 1
 try:
     convert(shell.replace("bird_start init-start\n", ""))
 except ValueError:
@@ -52,7 +51,9 @@ model = r'''
 #include "bird-early-init.c"
 static const char *paths[128];
 static int nextfd, mounts, unwinds, fifo, clones, pid_records, releases, kills, waits;
-static int mount_fail, unwind_fail, log_fail, clone_fail, record_fail, hook_present, panel_missing;
+static int mount_fail, unwind_fail, log_fail, clone_fail, record_fail, panel_missing;
+static int second_missing, second_refused, busybox_missing, trailer_at, umasks;
+static char second[128];
 static int brightness, blank, pipes, exec_fail, fifo_fail, mkdir_fail, pipe_fail;
 static int anchor_checks, anchor_sleeps, anchor_ready_at, anchor_unsupported, anchor_incomplete;
 static int sleep_interrupted, sleep_failed, anchor_empty;
@@ -93,6 +94,12 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
         assert(a == AT_FDCWD && (c & O_CLOEXEC));
         if (log_fail && !strcmp(path, LOG)) return -2;
         if (panel_missing && strstr(path, "/backlight/")) return -2;
+        if (!strcmp(path, SECOND_PART)) {
+            /* The menu runs, and nothing that needs a shell does. */
+            assert(clones == 2 && releases == 1);
+            if (second_missing) return -2;
+            if (second_refused) return -13;
+        }
         assert(nextfd < 128);
         paths[nextfd] = path;
         return nextfd++;
@@ -100,9 +107,17 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
     if (nr == SYS_close) return 0;
     if (nr == SYS_read) {
         if (paths[a] && !strcmp(paths[a], "status") && exec_fail == clones) return 1;
+        if (paths[a] && !strcmp(paths[a], SECOND_PART) && trailer_at < 124) {
+            long n = c < 7 ? c : 7;
+            if (n > 124 - trailer_at) n = 124 - trailer_at;
+            memcpy((void *)b, second + trailer_at, n);
+            trailer_at += n;
+            return n;
+        }
         return 0;
     }
-    if (nr == SYS_faccessat) return hook_present ? 0 : -2;
+    if (nr == SYS_faccessat) { assert(!strcmp((const char *)b, BUSYBOX)); return busybox_missing ? -2 : 0; }
+    if (nr == SYS_umask) { assert(a == (umasks++ % 2 ? 022 : 0)); return 022; }
     if (nr == SYS_mount) {
         assert(mounts < 4 && !strcmp((const char *)b, mount_paths[mounts]));
         if (mount_fail == mounts + 1) return -5;
@@ -134,8 +149,10 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
         return 0;
     }
     if (nr == SYS_clone) {
-        assert(fifo && (panel_missing || (brightness && blank)));
         clones++;
+        /* The guard comes first, the shell's deadline once the files are there. */
+        assert(fifo && (clones == 1 ? !brightness : panel_missing || (brightness && blank)));
+        assert(clones < 3 || second_missing || trailer_at == 124);
         if (clone_fail == clones) return -11;
         return 100 + clones;
     }
@@ -147,7 +164,7 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
             pid_records++;
             assert(c == 4);
             if (pid_records == record_fail) return -28;
-            assert(data[0] == '1' && data[1] == '0' && data[2] == '0' + pid_records && data[3] == '\n');
+            assert(data[0] == '1' && data[1] == '0' && data[2] == '1' + pid_records && data[3] == '\n');
         } else if (!strcmp(path, "barrier")) {
             assert(pid_records == releases + 1 && c == 1 && data[0] == '1');
             releases++;
@@ -164,29 +181,53 @@ long bird_test_call(long nr, long a, long b, long c, long d, long e) {
 }
 static void reset(void) {
     nextfd=3; mounts=unwinds=fifo=clones=pid_records=releases=kills=waits=0;
-    mount_fail=unwind_fail=log_fail=clone_fail=record_fail=hook_present=panel_missing=0;
+    mount_fail=unwind_fail=log_fail=clone_fail=record_fail=panel_missing=0;
+    second_missing=second_refused=busybox_missing=trailer_at=umasks=0; part_at=part_end=0;
+    memset(second, 0, sizeof(second));
+    sprintf(second, "070701%8d%8d%8d%8d%8d%8d%8d%8d%8d%8d%8d%08x%8dTRAILER!!!", 0,0,0,0,0,0,0,0,0,0,0,11,0);
+    for (int i = 0; i < 110; i++) if (second[i] == ' ') second[i] = '0';
     brightness=blank=pipes=exec_fail=fifo_fail=mkdir_fail=pipe_fail=0; memset(paths,0,sizeof(paths));
     anchor_checks=anchor_sleeps=anchor_ready_at=anchor_unsupported=anchor_incomplete=sleep_interrupted=sleep_failed=anchor_empty=0;
 }
-int main(void) {
-    reset(); assert(prepare(0)==READY_ARG && releases==2 && !kills && !unwinds);
-    for (int n=1; n<=4; n++) {
-        reset(); mount_fail=n; assert(!prepare(0)); assert(mounts==n-1 && unwinds==n-1 && !clones);
+static int cases;
+/* why: the reason, or 0 for a start that goes on. living: children that are left, the guard among them. */
+static void run(const char *why, int living) {
+    long guard = 0;
+    const char *got = prepare(0, &guard);
+    if (why ? !got || strcmp(got, why) : !!got || guard != 101) {
+        printf("%s instead of %s\n", got ? got : "went on", why ? why : "going on");
+        assert(0);
     }
-    reset(); mount_fail=3; unwind_fail=1; assert(prepare(0)==(const char *)-1 && !clones);
-    reset(); hook_present=1; assert(!prepare(0) && !mounts);
-    reset(); panel_missing=1; assert(prepare(0)==READY_ARG && releases==2);
-    reset(); log_fail=1; assert(prepare(0)==MOUNTED_ARG && !clones);
-    reset(); clone_fail=1; assert(prepare(0)==MOUNTED_ARG && !releases);
-    reset(); clone_fail=2; assert(prepare(0)==MOUNTED_ARG && releases==1 && kills==1 && waits==1);
-    reset(); record_fail=1; assert(prepare(0)==MOUNTED_ARG && !releases && kills==1 && waits==1);
-    reset(); record_fail=2; assert(prepare(0)==MOUNTED_ARG && releases==1 && kills==2 && waits==2);
-    reset(); mkdir_fail=1; assert(!prepare(0) && unwinds==4 && !clones);
-    reset(); fifo_fail=1; assert(!prepare(0) && unwinds==4 && !clones);
-    reset(); pipe_fail=1; assert(prepare(0)==MOUNTED_ARG && !clones);
-    reset(); pipe_fail=2; assert(prepare(0)==MOUNTED_ARG && !clones);
-    reset(); exec_fail=1; assert(prepare(0)==MOUNTED_ARG && releases==1 && kills==1 && waits==1);
-    reset(); exec_fail=2; assert(prepare(0)==MOUNTED_ARG && releases==2 && kills==2 && waits==2);
+    assert(umasks % 2 == 0 && kills == waits && clones - (clone_fail != 0) - kills == living);
+    cases++;
+}
+int main(void) {
+    /* The guard goes only when the shell's deadline runs, and stays in every start that can't go on. */
+    reset(); run(0, 2); assert(releases==2 && kills==1 && !unwinds && umasks==2);
+    for (int n=1; n<=4; n++) {
+        reset(); mount_fail=n; run("no early mounts", 0); assert(mounts==n-1 && unwinds==n-1);
+    }
+    reset(); mount_fail=3; unwind_fail=1; run("no early mounts", 0);
+    reset(); mkdir_fail=1; run("no early mounts", 0); assert(unwinds==4);
+    reset(); fifo_fail=1; run("no early mounts", 0); assert(unwinds==4);
+    reset(); panel_missing=1; run(0, 2); assert(releases==2);
+    reset(); clone_fail=1; run("no guard", 0);
+    reset(); log_fail=1; run("no early files", 1);
+    reset(); clone_fail=2; run("no menu", 1); assert(!releases);
+    reset(); record_fail=1; run("no menu", 1); assert(!releases);
+    reset(); pipe_fail=1; run("no menu", 1);
+    reset(); pipe_fail=2; run("no menu", 1);
+    reset(); exec_fail=2; run("no menu", 1); assert(releases==1);
+    reset(); clone_fail=3; run("no deadline", 2); assert(releases==1);
+    reset(); record_fail=2; run("no deadline", 2); assert(releases==1);
+    reset(); pipe_fail=3; run("no deadline", 2);
+    reset(); exec_fail=3; run("no deadline", 2); assert(releases==2);
+    /* A kernel in one piece has brought all files. */
+    reset(); second_missing=1; run(0, 2); assert(!umasks);
+    reset(); second_missing=1; busybox_missing=1; run("no second part", 2);
+    reset(); second_refused=1; run("no second part", 2);
+    reset(); second[0]='1'; run("no second part", 2);
+    reset(); trailer_at=50; run("no second part", 2);
     assert(!strcmp(WAIT_ARG, "--bird-native-wait-storage"));
     reset(); anchor_ready_at=1; assert(wait_storage_anchor()==0 && anchor_checks==1 && anchor_sleeps==0);
     reset(); anchor_ready_at=4; assert(wait_storage_anchor()==0 && anchor_checks==4 && anchor_sleeps==3);
@@ -199,8 +240,53 @@ int main(void) {
     reset(); anchor_empty=1; anchor_ready_at=3;
     assert(wait_storage_anchor()==0 && anchor_checks==3 && anchor_sleeps==2);
     reset(); sleep_failed=1; assert(wait_storage_anchor()==1 && anchor_checks==1 && anchor_sleeps==1);
-    puts("19 native early-init host model cases passed");
+    printf("%d starts of the small /init passed\n", cases);
     puts("9 native storage-anchor wait model cases passed");
+    return 0;
+}
+'''
+maker = r'''
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+int mkdirat(int, const char *, unsigned);
+unsigned umask(unsigned);
+#undef STATX_SIZE
+#undef O_RDONLY
+#undef O_WRONLY
+#undef O_CREAT
+#undef O_EXCL
+#undef O_TRUNC
+#undef O_APPEND
+#undef O_CLOEXEC
+#undef AT_FDCWD
+#undef S_IFIFO
+#undef ENOENT
+#undef EEXIST
+#undef EINTR
+#define BIRD_EARLY_INIT_HOST
+#include "bird-early-init.c"
+#define DONE(x) ({ long n_ = (x); n_ < 0 ? -errno : n_; })
+long bird_test_call(long nr, long a, long b, long c, long d, long e) {
+    (void)e;
+    switch (nr) {
+    case SYS_openat: return DONE(openat(a, (char *)b, c, d));
+    case SYS_close: return DONE(close(a));
+    case SYS_read: return DONE(read(a, (void *)b, c > 30011 ? 30011 : c));
+    case SYS_write: return DONE(write(a, (void *)b, c));
+    case SYS_mkdirat: return DONE(mkdirat(a, (char *)b, c));
+    case SYS_symlinkat: return DONE(symlinkat((char *)a, b, (char *)c));
+    case SYS_umask: return umask(a);
+    }
+    return -38;
+}
+int main(int argc, char **argv) {
+    int fd = argc == 3 ? open(argv[1], 0) : -1;
+    if (fd < 0 || chdir(argv[2])) return 1;
+    umask(0);
+    printf("%d\n", make(fd));
     return 0;
 }
 '''
@@ -212,6 +298,69 @@ with tempfile.TemporaryDirectory(prefix="bird-native-early-") as tmp:
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-I", ROCK / "stock-root", tmp / "model.c", "-o", tmp / "model"], check=True)
     subprocess.run([tmp / "model"], check=True)
+
+    # The files it makes, from archives as second.py lets them through, and from broken ones.
+    (tmp / "maker.c").write_text(maker)
+    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",
+                    "-I", ROCK / "stock-root", tmp / "maker.c", "-o", tmp / "maker"], check=True)
+
+    def entry(name, mode, data=b"", links=1):
+        head = "070701" + "".join(f"{n:08x}" for n in (0, mode, 0, 0, links, 0, len(data), 0, 0, 0, 0, len(name) + 1, 0))
+        part = head.encode() + name.encode() + b"\0"
+        part += bytes(-len(part) % 4) + data
+        return part + bytes(-len(part) % 4)
+
+    end = entry("TRAILER!!!", 0)
+    wanted = {"usr": (0o40755, b""), "usr/bin": (0o40711, b""), "usr/bin/large": (0o100755, bytes(range(256)) * 1031 + b"end"),
+              "usr/bin/empty": (0o100600, b""), "usr/bin/sh": (0o120777, b"large"), "usr/" + "n" * 249: (0o100644, b"x"),
+              "far": (0o120777, b"t" * 255)}
+    whole = b"".join(entry(name, *what) for name, what in wanted.items())
+    second = runpy.run_path(str(ROCK.parents[1] / "tools/kernel-split/second.py"))
+
+    def files(archive, before=()):
+        root = Path(tempfile.mkdtemp(dir=tmp))
+        (tmp / "archive").write_bytes(archive)
+        for name in before:
+            (root / name).mkdir()
+        done = subprocess.run([tmp / "maker", tmp / "archive", root], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
+        return done == "1", root
+
+    for before in ((), ("usr",)):
+        good, root = files(whole + end + bytes(300), before)
+        assert good
+        for name, (mode, data) in wanted.items():
+            path = root / name
+            assert path.lstat().st_mode == mode or before and name == "usr", name
+            assert (os.readlink(path).encode() if path.is_symlink() else path.read_bytes() if path.is_file() else b"") == data, name
+        assert {p.relative_to(root).as_posix() for p in root.rglob("*")} == set(wanted)
+    second["fit"](None, whole + end)
+    broken = {"cut": whole[:-5000] + end, "without its end": whole, "cut in a file": whole[:200000], "another format": b"070702" + whole[6:] + end,
+              "a file twice": whole + entry("usr/bin/large", 0o100755, b"other") + end, "a hard link": whole + entry("two", 0o100644, b"", 2) + end,
+              "a device": whole + entry("null", 0o20666) + end, "no folder": whole + entry("etc/file", 0o100644) + end,
+              "a long name": whole + entry("m" * 256, 0o100644) + end, "a long target": whole + entry("link", 0o120777, b"t" * 256) + end}
+    for what, archive in broken.items():
+        assert not files(archive)[0], what
+        try:
+            second["fit"](None, archive)
+        except ValueError:
+            continue
+        assert what in ("cut", "without its end"), what
+    first = entry("usr", 0o40755) + entry("init", 0o100755, b"i") + end
+    second["fit"](first, whole + end)
+    for more in (entry("init", 0o100755), entry("proc/x", 0o100644), entry("run", 0o120777, b"x"), entry("a/../b", 0o100644)):
+        for archive in (whole + more + end,):
+            try:
+                second["fit"](first, archive)
+            except ValueError:
+                continue
+            raise AssertionError(more[110:140])
+    try:
+        second["fit"](entry("usr", 0o40700) + end, whole + end)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("two modes")
+    print(f"the small /init makes {len(wanted)} files and folders, refuses {len(broken)} broken archives")
 
     busybox = shutil.which("busybox")
     if busybox:

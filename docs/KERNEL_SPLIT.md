@@ -308,6 +308,36 @@ files and the unit restarts for ever (emulator: every 3 s). So 64 bytes in front
 **Limits.** The emulator has no caches, so only a unit decides. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.
 
+### The archive in two
+
+2026-12-28, emulator only, `archive_in_two` in [kernel.sh](../tools/system/kernel.sh), off. The early archive lies in front of all late code, so the menu's own code waited until files had arrived that the menu doesn't use: BusyBox,
+its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms of the card (E). The menu comes up to 10 ms sooner without them (E). No handheld has run it.
+
+| Order on the card | What for |
+| --- | --- |
+| First archive | the small `/init`, the menu and its picture, the scripts |
+| Late blocks up to the first mount | what a start runs before the menu |
+| **Second archive**, `base.cpio.gz` of [early.sh](../tools/system/early.sh) packed with zstd | the shell and what it runs |
+| All other late blocks | the card's driver, then the rest |
+
+- **The small `/init`** ([bird-early-init.c](../kernel/rocknix/stock-root/bird-early-init.c)) mounts, starts the menu, reads `/proc/bird-archive` and makes the files. Then it runs the ordinary `/init`, whose questions all come in the
+  order they had: the menu, BIRD's check, card mode and L2 + R2, the release's check.
+- **`/proc/bird-archive`** exists only with a second archive and can be read once. The read begins when all of it is there and its sum is right. The memory is given back after that. Linux's own unpacker isn't used
+  a second time, so nothing of `init/` has to stay.
+- **Whatever goes wrong ends in a restart,** because without the second part there is no shell and no repair program. It doesn't arrive or is damaged: Linux restarts after 3 s, as for all late code. The small `/init` finds a fault: it
+  restarts at once. It hangs: a child of its own restarts after 10 s. Linux's driver stops the loader's watchdog as it begins, so nothing else would. That child ends when the shell's own deadline runs. The start is counted,
+  so the next one is U-Boot's, and L2 + R2 leads to the older build as ever.
+- **U-Boot starts the same two parts.** So a fault that is on the card itself comes back there.
+- **What may be in the second part** ([second.py](../tools/kernel-split/second.py)): folders, plain files and links. No name that the first has, no folder with another mode, nothing below `/dev`, `/proc`, `/sys` and `/run`, where the small `/init`
+  has mounted something by then. The build stops otherwise, and [updates.py](../tools/system/updates.py) looks again at each release's own first part.
+- **What Linux needs to make those files stands before them on the card.** The first whole starts came up without it, but waited: `simple_read_from_buffer` and 40 others lay behind the card's driver. They are in
+  [before-mount.txt](../tools/kernel-split/before-mount.txt) now, in their turn, and what checks the second part's sum is in front.
+- **A release's files are the same three.** The updater, a theme's archive, START and the loader need nothing new. With a kernel in one piece, as the guests have it, both archives lie in one file and the small `/init` finds
+  everything there.
+- **Tests:** `IN_TWO=1` with `SPLIT=` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py) has the real small `/init`: the second part late, never there and damaged, a reader that never comes back, a menu that can't start,
+  a file that is there already, each from bird-boot and again from U-Boot behind it. All 33 cases with this kernel pass, and so do ten whole starts from memory, one from the card by bird-boot, one by U-Boot, and the first start of a new card.
+  With a read that never ended, the handheld restarted, U-Boot started it, and L2 + R2 asked whether to go back to the build before.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |
