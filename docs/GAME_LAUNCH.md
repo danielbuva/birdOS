@@ -414,6 +414,24 @@ GB, SNES, NES and Mega Drive normally use [two images and no video thread](GAMIN
 Keep overrides. In-play button measurements on B cannot stand in for any
 of these launches.
 
+### A saved position, unpacked by three threads
+
+A game that was left opens at its position, and a big one takes long to unpack. On B with build 33 a Dreamcast
+position kept one processor core busy with zlib for about 300 ms, while the main thread waited for it for about 200.
+
+The file already holds blocks of 128 KB that don't need each other. [bird-unpack.patch](../tools/system/bird-unpack.patch)
+lets three threads share a read of 1 MB or more: each takes the next block from the file in turn and unpacks
+it straight into its place, so the card is also read while other blocks are being unpacked. The fourth core stays with
+the emulator, which starts at the same time. The file and what is written stay as they are, so older builds read them too.
+Anything that isn't an ordinary whole file, such as a damaged, cut or oddly packed one, is read again the old way,
+which alone decides whether to refuse it.
+
+This is for every position RetroArch opens, at a start and in a game. Small ones stay with one thread.
+
+Host: 27 MB, 8 MB packed, 25.2 ms before and 9.1 after (middle of 21). [check-unpack.py](../tools/system/check-unpack.py)
+reads 129 whole, damaged and unusual files in four step sizes with and without the threads: the same bytes and
+the same refusals, also under the thread and address sanitizers. No handheld has run it.
+
 ### Which waits count
 
 * **Already concurrent.** The parent restores volume beside the child and

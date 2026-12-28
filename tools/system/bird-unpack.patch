@@ -1,0 +1,154 @@
+--- a/libretro-common/streams/rzip_stream.c
++++ b/libretro-common/streams/rzip_stream.c
+@@ -28,6 +28,10 @@
+ 
+ #include <streams/rzip_stream.h>
+ 
++#ifdef HAVE_THREADS
++#include <rthreads/rthreads.h>
++#endif
++
+ /* Current RZIP file format version */
+ #define RZIP_VERSION 1
+ 
+@@ -544,6 +548,99 @@
+    return true;
+ }
+ 
++#ifdef HAVE_THREADS
++/* birdOS: the chunks of a file don't need each other. A long read is shared by
++ * three threads: each takes the next chunk from the file in turn, then unpacks
++ * it straight into its place while another one reads. */
++#define RZIP_WIDE_THREADS 3
++#define RZIP_WIDE_CHUNKS  8
++
++struct rzip_wide
++{
++   rzipstream_t *stream;
++   slock_t *lock;
++   uint8_t *data;
++   int64_t left;
++   bool failed;
++};
++
++static void rzipstream_wide_worker(void *arg)
++{
++   struct rzip_wide *wide = (struct rzip_wide*)arg;
++   const struct trans_stream_backend *backend = wide->stream->inflate_backend;
++   uint32_t chunk         = wide->stream->chunk_size;
++   uint8_t *in            = (uint8_t*)malloc(chunk * 2);
++   void *inflate          = backend->stream_new();
++   bool ok                = in && inflate;
++
++   for (;;)
++   {
++      uint8_t head[RZIP_CHUNK_HEADER_SIZE], *out;
++      uint32_t got = 0, put = 0, packed = 0, want;
++
++      slock_lock(wide->lock);
++      wide->failed |= !ok;
++      want          = wide->left < chunk ? (uint32_t)wide->left : chunk;
++      out           = wide->data;
++      if (!wide->failed && want)
++      {
++         if (filestream_read(wide->stream->file, head, sizeof(head)) == sizeof(head))
++            packed = head[0] | (uint32_t)head[1] << 8 | (uint32_t)head[2] << 16 | (uint32_t)head[3] << 24;
++         if (     !packed || packed > chunk * 2
++               || filestream_read(wide->stream->file, in, packed) != packed)
++            wide->failed = true;
++      }
++      if (wide->failed)
++         want = 0;
++      wide->data += want;
++      wide->left -= want;
++      slock_unlock(wide->lock);
++      if (!want)
++         break;
++
++      backend->set_in(inflate, in, packed);
++      backend->set_out(inflate, out, want);
++      ok = backend->trans(inflate, true, &got, &put, NULL) && got == packed && put == want;
++   }
++
++   if (inflate)
++      backend->stream_free(inflate);
++   free(in);
++}
++
++/* Fills 'data' with the next 'len' bytes: whole chunks, the last one of the
++ * file included. Zero leaves the stream where it was, and the ordinary way then
++ * reads the same bytes and judges a damaged or unusual file itself. */
++static int64_t rzipstream_read_wide(rzipstream_t *stream, uint8_t *data, int64_t len)
++{
++   sthread_t *threads[RZIP_WIDE_THREADS - 1];
++   struct rzip_wide wide;
++   unsigned i;
++   int64_t start = filestream_tell(stream->file);
++
++   if (start < 0 || !(wide.lock = slock_new()))
++      return 0;
++   wide.stream = stream;
++   wide.data   = data;
++   wide.left   = len;
++   wide.failed = false;
++
++   /* A thread that can't start leaves its share to the others */
++   for (i = 0; i < RZIP_WIDE_THREADS - 1; i++)
++      threads[i] = sthread_create(rzipstream_wide_worker, &wide);
++   rzipstream_wide_worker(&wide);
++   for (i = 0; i < RZIP_WIDE_THREADS - 1; i++)
++      if (threads[i])
++         sthread_join(threads[i]);
++   slock_free(wide.lock);
++
++   if (wide.failed)
++      return filestream_seek(stream->file, start, RETRO_VFS_SEEK_POSITION_START) ? -1 : 0;
++   stream->virtual_ptr += len;
++   return len;
++}
++#endif
++
+ /* Reads (a maximum of) 'len' bytes from an RZIP file.
+  * Returns actual number of bytes read, or -1 in
+  * the event of an error */
+@@ -561,6 +658,25 @@
+    if (!stream->is_compressed)
+       return filestream_read(stream->file, data, len);
+ 
++#ifdef HAVE_THREADS
++   if (     stream->chunk_size == RZIP_DEFAULT_CHUNK_SIZE
++         && stream->out_buf_ptr >= stream->out_buf_occupancy
++         && stream->virtual_ptr % RZIP_DEFAULT_CHUNK_SIZE == 0)
++   {
++      int64_t wide = stream->size - stream->virtual_ptr;
++      if (wide > _len)
++         wide = _len - _len % RZIP_DEFAULT_CHUNK_SIZE;
++      if (wide >= RZIP_WIDE_CHUNKS * RZIP_DEFAULT_CHUNK_SIZE)
++      {
++         if ((wide = rzipstream_read_wide(stream, data_ptr, wide)) < 0)
++            return -1;
++         data_ptr  += wide;
++         _len      -= wide;
++         data_read += wide;
++      }
++   }
++#endif
++
+    /* Process input data */
+    while (_len > 0)
+    {
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -712,7 +712,11 @@
+       task_set_flags(task, RETRO_TASK_FLG_CANCELLED, true);
+ #endif
+ 
+-   remaining          = MIN(state->size - state->bytes_read, SAVE_STATE_CHUNK);
++   /* birdOS: on the thread of the tasks nothing waits for a step of this one, and
++    * a whole state at once is unpacked by several threads (rzip_stream.c). */
++   remaining          = state->size - state->bytes_read;
++   if (!task_queue_is_threaded())
++      remaining       = MIN(remaining, SAVE_STATE_CHUNK);
+    bytes_read         = intfstream_read(state->file,
+          (uint8_t*)state->data + state->bytes_read, remaining);
+    state->bytes_read += bytes_read;
