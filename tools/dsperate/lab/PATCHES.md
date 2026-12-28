@@ -92,6 +92,7 @@ These are totals for the indicated number of pairs.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | state-arrays | 25,150,556 | 25,524,607 | 50,095,697 | 50,841,970 | 75,108,958 | 76,226,502 | — |
 | bg0-3d | 24,426,139 | 25,106,187 | 48,652,502 | 50,030,555 | 72,949,600 | 75,022,387 | +4,120 / −4,420 |
+| split-lookup | 21,728,246 | 22,504,476 | 43,254,634 | 44,839,761 | 64,819,619 | 67,221,911 | −824 / −5,480 |
 
 * [bg0-3d](../bg0-3d.patch) (`DS_NO_BG0_3D`) omits the discarded
   text plane on engine A when BG0 carries 3D, including an empty or
@@ -99,3 +100,12 @@ These are totals for the indicated number of pairs.
   storage. The profiled executable had 32 more BSS bytes. Clearing
   the BG0 bit unconditionally failed 14 GPU checks and changed the
   fourth screen hash in the 4-pair run.
+* [split-lookup](../split-lookup.patch) (`DS_NO_SPLIT_LOOKUP`)
+  resolves each of the two selected layers separately. If a block
+  mixes layers on one plane, the other can still use a single table
+  pointer. The lookup sets alpha to 255. Restore the original 3D
+  words wherever they are in front so blending sees their true
+  alpha. No persistent storage. The measured maximum nested stack
+  was 112 + 192 bytes, up from 288. Clearing the restore mask caused
+  65,998 differences in the split comparison, 100 failed kernel
+  checks and a mismatch at the third screen hash.
