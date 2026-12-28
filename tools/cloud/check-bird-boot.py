@@ -489,11 +489,11 @@ def late_code(linked, late, work, parts=None):
     none = {'split': False}
     damaged = {**none, 'why': 'a block is damaged'}
     middle = (first + len(both)) // 2
-    in_two, last = (), len(both) - 1000
+    in_two, in_middle, last = (), (), len(both) - 1000
     if before:      # START's second core unpacks this while Linux starts. U-Boot can't, so for that it is at the file's end once more
         at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
         last -= struct.unpack_from('<2I', front, at['bird_late_table'] - at['_text'] + 16 + 16 * 64 + 24)[1]
-        in_two = (
+        in_middle = (
             # Nobody but START starts zstd halves, and it finds the same damage again. The loader's spare build is for that, as for a damaged block.
             *((f'the middle part damaged, {what}', files(data=spoiled(place)), {**(none if ALONE else again), 'why': 'the middle part is damaged'},
                *((None, 2) if ALONE else (theirs, 1)))
@@ -508,7 +508,7 @@ def late_code(linked, late, work, parts=None):
             return split['join'](before + gzip.compress(newc({**parts, **change}), 1), split['named'](kernel, late_part))
         ends = {'init': (0o100755, (work / 'sleep').read_bytes().replace(b'\x7fELF', b'\x7fELG', 1))}
         # Each of those that end in a restart does so twice: from bird-boot, and from U-Boot behind it.
-        in_two += (
+        in_two = (
             *((f'the second archive, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '), {**ran, 'split': True}, ours, 0) for ms in (0, 4000)),
             *((f'the second archive with U-Boot, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '),
                {'unfinished': 1, 'late': False, 'split': True}, theirs, 0) for ms in (0, 2900)),
@@ -544,7 +544,7 @@ def late_code(linked, late, work, parts=None):
         ('the last block damaged', files(data=spoiled(last)), damaged, None, 2),
         ('the file is short', files(data=both[:last - 4000]), damaged, None, 2),
         ('the file has no late code', files(data=archive), {**none, 'why': 'a block is damaged|not in the archive'}, None, 2),
-    )
+    ) + in_middle     # not in front: main() takes its files from the first case
 
 
 def out_of_time(trace):
