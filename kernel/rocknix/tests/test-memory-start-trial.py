@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import tempfile
@@ -129,3 +130,35 @@ with tempfile.TemporaryDirectory() as name:
     assert "uptime 176, lease 175" in (tmp / "run/bird-data/Bird/lab/trial-ended").read_text()
     assert (tmp / "proc/sys/kernel/sysrq").read_text() == "1\n"
 print("ok - a lease that ends restarts in order, a hanging shutdown leaves the card read-only")
+
+# --keep: the next trial with the same bytes reads the file that lies there and writes nothing. Any other bytes are written anew.
+card, calls = {}, []
+
+
+def handheld(command, data=None, **_):
+    if "python3 -" in command:
+        calls.append("read")
+        size = re.search(r"= (\d+) \]", command)
+        there = card.get("file", b"")
+        return "" if size and len(there) != int(size[1]) else f"4096 {hashlib.sha256(there).hexdigest()}"
+    calls.append("write")
+    card["file"] = data[:-1] + b"?" if card.pop("bad", False) else data
+    return ""
+
+
+on_card = TRIAL["on_card"]
+on_card.__globals__["ssh"] = handheld
+for disk, keep, damage, want in ((b"one", True, None, ["read", "write", "read"]), (b"one", True, None, ["read"]), (b"two", True, None, ["read", "write", "read"]),
+                                 (b"two", True, b"tw0", ["read", "write", "read"]), (b"two", False, None, ["write", "read"]),
+                                 (b"longer", True, None, ["read", "write", "read"])):
+    card["file"] = damage or card.get("file", b"")
+    calls.clear()
+    assert on_card(disk, keep) == 4096 and card["file"] == disk
+    assert calls == want, (disk, calls)
+card["bad"] = True
+try:
+    on_card(b"three", True)
+except SystemExit as error:
+    assert "other bytes" in str(error)
+else:
+    raise AssertionError("a damaged file was taken")

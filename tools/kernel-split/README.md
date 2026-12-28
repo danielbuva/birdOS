@@ -73,6 +73,9 @@ can reach it and all references come from other late sections. Keep the card, de
 crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
 The shared assembly section `.text` stays intact.
 
+**A start that ends itself.** `BIRD_LATE_WHY` keeps Linux's reason in the clock's words, but moves the functions. `exchanged.S` does it in a
+finished kernel with 34 instructions put in place of others, for a fault that may hang on where things lie.
+
 **The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
 for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
 

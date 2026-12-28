@@ -11,7 +11,8 @@
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
   --linux-dog     Linux finds and takes the watchdog as in an ordinary start, and nobody feeds it from here
-  --keep          leave the trial's file on the card, for a caller that takes it away itself
+  --keep          leave the trial's file on the card, for a caller that takes it away itself. The next trial
+                  with the same bytes reads that file and writes nothing
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
@@ -206,6 +207,21 @@ lba = int(open("/sys/dev/block/%%d:%%d/start" %% (os.major(part), os.minor(part)
 raw = open("/dev/mmcblk0", "rb"); raw.seek(lba * 512)
 print(lba, hashlib.sha256(raw.read(size)).hexdigest())
 """ % IMAGE
+
+
+def on_card(disk, again):
+    """The trial's file on the card, whole and in one piece. Returns its first sector. With again, what the last trial left there
+    is used when a read from the card itself gives the same bytes. Then nothing is written."""
+    want, folder, found = hashlib.sha256(disk).hexdigest(), os.path.dirname(IMAGE), []
+    if again:
+        found = ssh(f'[ "$(stat -c %s {IMAGE} 2>/dev/null)" = {len(disk)} ] || exit 0; exec python3 -', EXTENT.encode()).split()
+    if found[1:] != [want]:
+        ssh(f"mkdir -p {folder} && rm -f {IMAGE} {folder}/trial-ended && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
+        found = ssh("python3 -", EXTENT.encode()).split()
+    if found[1:] != [want]:
+        raise SystemExit("the card holds other bytes than were sent")
+    return int(found[0])
+
 
 START = r"""set -eu
 cd /run/birdjump
@@ -455,14 +471,10 @@ def main():
     if args.installed:
         return own_build(args, payload, module, selected)
 
-    ssh(f"mkdir -p {os.path.dirname(IMAGE)} && rm -f {IMAGE} {os.path.dirname(IMAGE)}/trial-ended && fallocate -l {len(disk)} {IMAGE}; dd of={IMAGE} bs=64k conv=notrunc 2>/dev/null && sync", disk)
-    lba, sha = ssh("python3 -", EXTENT.encode()).split()
-    import hashlib
-    if sha != hashlib.sha256(disk).hexdigest():
-        raise SystemExit("the card holds other bytes than were sent")
-    payload = payload.replace(LBA, b"bird_fat_lba=%08x" % int(lba))
+    lba = on_card(disk, args.keep)
+    payload = payload.replace(LBA, b"bird_fat_lba=%08x" % lba)
     if args.way_back:
-        payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (int(lba) + uboot_at))
+        payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (lba + uboot_at))
         try:
             return own_build(args, payload, module, selected)
         finally:
