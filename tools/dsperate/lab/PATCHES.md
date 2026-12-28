@@ -367,3 +367,28 @@ Linked text including constants changed −9,176 / +3,668 bytes.
 Static writable data, BSS and renderer storage were unchanged.
 Halving the signed step changed seed 1 picture 3 of the combined
 trial from `53af50cafbe70457` to `e4f21b979c5e73fb`.
+
+## Opaque row writes
+
+[opaque-rows](../opaque-rows.patch) separates an opaque row into two fringes
+and an interior. Eight top hits can move together. Mixed hits still
+select the top or lower layer individually. Save the old top at
+antialiased edges and count coverage only on hits. A disabled
+`DS_3D_NARROW` or a heavy profiling build keeps the original walk.
+The comparison adds this after `dot-pass` in the dot trial.
+
+Independent 94-output profiles, pictures 2–4 in the inline raster test.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 12,121,034 | 11,386,289 | 6.06% | 12,087,630 | 11,507,233 | 4.80% |
+| Long | 6,235,747 | 5,954,926 | 4.50% | 6,376,485 | 6,125,493 | 3.94% |
+| Short bins | 12,417,763 | 11,679,065 | 5.95% | 12,387,604 | 11,805,505 | 4.70% |
+| Long bins | 6,314,809 | 6,033,782 | 4.45% | 6,454,643 | 6,202,567 | 3.91% |
+
+Linked `drawing` bytes, plain / PGO, including constants in text
+(text +10,080 / −4,420, data unchanged, BSS unchanged).
+No renderer or row storage was added. The injected error inverted
+the low colour bit in a single-dot store.
+The planted fault in the combined trial changed
+`5e0edf50c8466137` to `e0ffdefb3f892eba`.
