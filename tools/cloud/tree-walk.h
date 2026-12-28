@@ -24,15 +24,22 @@ struct property { char *name; int length; void *value; struct property *next; };
 struct device_node {
 	const char *name;
 	u32 phandle;
+	u32 name_mask;			/* absent-names.patch */
 	const char *full_name;
 	struct property *properties;
-	uint64_t name_mask;		/* absent-names.patch */
 	struct device_node *parent, *child, *sibling;
 	long rest[8];
 };
 
 static inline bool of_fdt_device_is_available(const void *blob, unsigned long node) { return true; }
-static inline uint64_t of_name_bit(const char *name) { return 1ULL << ((name[0] ? name[0] + 43 * name[1] : 0) & 63); }
+static inline u32 of_name_bit(const char *name)
+{
+	unsigned int bit = (unsigned char)name[0];
+
+	if (bit && name[1])
+		bit += 31 * (unsigned char)name[1] + 15 * (unsigned char)name[2];
+	return 1U << (bit & 31);
+}
 static inline bool str_same(const char *a, const char *b) { return !strcmp(a, b); }
 static inline const void *of_get_property(const struct device_node *node, const char *name, int *bytes)
 {

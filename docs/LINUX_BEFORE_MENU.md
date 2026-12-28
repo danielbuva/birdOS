@@ -288,7 +288,7 @@ taken out, and damaged: the same nodes to the last pointer, and what was refused
 finds the same memory in five layouts, the same 9,081 names in `/sys` and 502 events, and every copied record as the old code makes it.
 
 **What a node lacks.** `absent_names`, off too, needs `tree_once`. Drivers ask the tree 14,300 questions before `/init`, half of them for a property
-that isn't there. A node keeps 64 bits, one set for each name by its first two letters, so nine of ten such questions end at once. About 1 ms (E).
+that isn't there. A node keeps 32 bits, one set for each name by its first three letters, so seven of eight such questions end at once. About 1 ms (E).
 A node that gets or loses a property later is searched as before.
 
 With a [split kernel](KERNEL_SPLIT.md), `dt_walk_next` has to stand in `before-mount.txt`: Linux needs it long before the late code arrives.

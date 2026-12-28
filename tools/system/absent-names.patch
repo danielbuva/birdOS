@@ -5,9 +5,9 @@ of: know at once which properties a node lacks
 
 Drivers ask the device tree 14,300 questions before /init, half of them for a property that is not there. To find that
 out, Linux walked over all properties of the node, a line of memory for each, with a lock held and interrupts off. Each
-node from the loader's tree has 64 bits now, one of them set for each name by its first two letters. Nine of ten
+node from the loader's tree has 32 bits now, one of them set for each name by its first three letters. Seven of eight
 questions for something that is missing end there. Zero means not known, and a node that gets or loses a property later
-goes back to it.
+goes back to it. The bits fill a hole beside the node's number, so no other field moves.
 
 --- a/drivers/of/base.c
 +++ b/drivers/of/base.c
@@ -17,11 +17,11 @@ goes back to it.
  
 +/*
 + * birdOS: half of what drivers ask for is not there, and to find that out reads a line of memory for each of a node's
-+ * properties. A node from the loader's tree answers nine of ten such questions at once.
++ * properties. A node from the loader's tree answers seven of eight such questions at once.
 + */
 +static inline bool of_lacks_property(const struct device_node *np, const char *name)
 +{
-+	u64 mask = READ_ONCE(np->name_mask);
++	u32 mask = READ_ONCE(np->name_mask);
 +
 +	return mask && !(mask & of_name_bit(name));
 +}
@@ -89,27 +89,36 @@ goes back to it.
  			pp->value  = pp + 1;
 --- a/drivers/of/of_private.h
 +++ b/drivers/of/of_private.h
-@@ -40,6 +40,12 @@
+@@ -40,6 +40,16 @@
  
  extern struct mutex of_mutex;
  extern raw_spinlock_t devtree_lock;
 +
-+/* birdOS: one of 64 bits for a property's name, from its first two letters. */
-+static inline u64 of_name_bit(const char *name)
++/* birdOS: one of 32 bits for a property's name, from its first three letters. */
++static inline u32 of_name_bit(const char *name)
 +{
-+	return 1ULL << ((name[0] ? name[0] + 43 * name[1] : 0) & 63);
++	unsigned int bit = name[0];
++
++	if (bit && name[1])
++		bit += 31 * name[1] + 15 * name[2];
++	return 1U << (bit & 31);
 +}
  extern struct list_head aliases_lookup;
  extern struct kset *of_kset;
  
 --- a/include/linux/of.h
 +++ b/include/linux/of.h
-@@ -52,6 +52,8 @@
+@@ -48,6 +48,13 @@
+ struct device_node {
+ 	const char *name;
+ 	phandle phandle;
++#ifndef __GENKSYMS__
++	/*
++	 * birdOS: a bit for each property's name, 0: not made. See of_lacks_property(). It fills a hole, so modules that were built
++	 * without it still fit.
++	 */
++	u32	name_mask;
++#endif
+ 	const char *full_name;
  	struct fwnode_handle fwnode;
  
- 	struct	property *properties;
-+	/* birdOS: a bit for each property's name, 0: not made. See of_lacks_property() */
-+	u64	name_mask;
- 	struct	property *deadprops;	/* removed properties */
- 	struct	device_node *parent;
- 	struct	device_node *child;
