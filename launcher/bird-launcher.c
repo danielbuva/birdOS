@@ -3373,7 +3373,7 @@ static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
 #include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
-static int choices_opens(void);
+static u32 choices_rows(void);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
     state->magic = UI_RESUME_MAGIC;
@@ -4984,7 +4984,7 @@ static __attribute__((noinline, minsize)) u32 current_count(void) {
     if (view == VIEW_COLLECTION) return open_count;
     if (view == VIEW_ADD) return add_rows();
     if (view == VIEW_SEARCH) return search_count;
-    if (view == VIEW_CHOICES) return 2U + (u32)choices_opens();
+    if (view == VIEW_CHOICES) return choices_rows();
     if (view == VIEW_MEDIA_CATEGORIES) return media_row_count();
     return catalog_media_category_entry_count(active_media_category);
 }

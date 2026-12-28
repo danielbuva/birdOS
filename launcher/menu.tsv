@@ -80,6 +80,7 @@ manage.games.power	POWER	setting	power-mode
 manage.games.scraper	SCRAPER	later
 manage.games.recent	RECENT LIST	setting	recent-games
 manage.games.ahead	LOAD EARLY	setting	read-ahead
+manage.games.start	START	setting	game-start	own:Bird/dev/title-start
 manage.games.ds3d	DS 3D	setting	ds-3d	own:DraStic
 manage.games.language	GAME LANGUAGE	setting	game-language
 manage.games.folders	UNKNOWN FOLDERS	open	folders	own:Bird/library/unknown-folders
@@ -226,6 +227,8 @@ screensaver	word	OFF		NO SCREENSAVER. THE MENU ONLY DIMS
 screensaver	word	ON	on	STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES
 read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
 read-ahead	word	ON	on	GAMES LOAD FASTER, BUT USE MORE BATTERY
+game-start	word	RESUME		CONTINUES WHERE YOU STOPPED
+game-start	word	TITLE	title	OPENS AT THE TITLE SCREEN
 ds-3d	word	DS SIZE		3D AT THE DS'S ORIGINAL RESOLUTION
 ds-3d	word	SHARPER	sharper	SHARPER 3D, BUT SOME GAMES MAY STUTTER
 look-theme	word	FIRST		THE COLORS OF THIS LAYOUT
@@ -307,6 +310,13 @@ fastest-note	OPENS FASTEST. EXTRAS YOU
 fastest-more	TURN ON STILL WORK
 all-extras-note	FOR REWIND, SHADERS AND
 all-extras-more	CHEATS. OPENS MORE SLOWLY
+starts	STARTS AT
+last-position	LAST POSITION
+title-screen	TITLE SCREEN
+last-note	GOES ON WHERE YOU
+last-more	STOPPED PLAYING
+title-note	YOUR LAST POSITION IS
+title-more	THEN IN THE GAME'S MENU
 options-hint	START: EMULATOR, POWER
 replace	REPLACE
 keep	KEEP
