@@ -66,8 +66,10 @@ def main():
     from elftools.elf.elffile import ELFFile
     places, _ = split['functions'](linked)
     with open(linked / 'vmlinux', 'rb') as f:
-        at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
-              if s.name in ('bird_late', 'bird_driver_end')}
+        symbols = [(s['st_value'], s.name) for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
+                   if s['st_info']['type'] == 'STT_FUNC' or s.name in ('bird_late', 'bird_driver_end')]
+    at = {name: a for a, name in symbols if name in ('bird_late', 'bird_driver_end')}
+    copies = runpy.run_path(str(HERE / 'needed.py'))['file_names'](linked / 'vmlinux', symbols)
     block = split['BLOCK']
     first, driver = at['bird_late'] // block, -(-at['bird_driver_end'] // block)
     listed, seen = list(places.items()), {}
@@ -77,6 +79,7 @@ def main():
             sys.exit(f'{log} is of another kernel: {all_of_them} late functions, not {len(listed)}')
         for number, us, core, how in found:
             place, name = listed[number]
+            name = copies.get((at['bird_late'] + place, name), name)
             one = (at['bird_late'] + place) // block
             seen[name] = min(us, seen.get(name, us))
             if not names:
