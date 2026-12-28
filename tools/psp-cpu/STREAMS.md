@@ -701,6 +701,8 @@ comparison without stream reads.
   can touch the next vertex and be overwritten. Total store bytes
   include these writes. A hole, a read from a write-only mapping or
   a write more than 16 bytes past the used end fails the check.
+  An access straddling an allocation boundary aborts the run. Memory
+  accesses wholly outside the tracked ranges are out of scope.
   The probe requires aligned buffers and excludes mid-picture GL sync.
 * [The reader](streams.py) checks sizes and map flags against the GL
   thread. On the weighted inputs it groups consecutive chunks with
@@ -721,7 +723,7 @@ to cached memory may cost very differently from one to a driver
 mapping. Only hardware measurements can establish cache behavior,
 DRAM traffic or time.
 
-### Access sizes on the direct strips
+### Access sizes on the weighted inputs
 
 Mapping alone left producer access sizes unchanged on every chunk.
 Arrows go from off to `--mapped --decode`. Both versions made zero
@@ -731,17 +733,48 @@ reads from the push buffer.
 |---|---|---:|---:|---:|---:|---:|
 | Direct | 1 | 1,537,380 | 1,537,984 → 1,879,020 | 1,879,052 → 32 | 1,538,016 → 32 | 4,955,052 → 1,879,084 |
 | Direct | 2–16 | 23,983,128 | 23,992,512 → 29,312,712 | 29,313,192 → 480 | 23,992,992 → 480 | 77,298,696 → 29,313,672 |
+| Queued | 1 | 1,537,380 | 1,537,920 → 1,856,348 | 1,879,052 → 125,168 | 1,537,952 → 102,496 | 4,954,924 → 2,084,012 |
+| Queued | 2–16 | 23,983,128 | 23,991,552 → 28,968,552 | 29,313,192 → 1,900,048 | 23,992,032 → 1,555,888 | 77,296,776 → 32,424,488 |
+| Packed | 1 | 1,472,544 | 1,473,408 → 1,765,732 | 1,799,808 → 187,868 | 1,473,440 → 153,824 | 4,746,656 → 2,107,424 |
+| Packed | 2–16 | 22,851,360 | 22,864,768 → 27,416,980 | 27,929,920 → 2,827,964 | 22,865,248 → 2,315,504 | 73,659,936 → 32,560,448 |
+| SDK | 1 | 331,776 | 331,840 → 405,504 | 405,536 → 32 | 331,872 → 32 | 1,069,248 → 405,568 |
+| SDK | 2–16 | 4,976,640 | 4,977,600 → 6,082,560 | 6,083,040 → 480 | 4,978,080 → 480 | 16,038,720 → 6,083,520 |
 
-Direct decoding removed 51,060,992 bytes of accesses across 16
-pictures. This is twice the 25,530,496 bytes stored by the original
-copy, including its overlapping stores. The 396 large copies carried
+On the direct strips, decoding into the push buffer removed 51,060,992
+bytes of accesses across 16 pictures. This is twice the 25,530,496
+bytes stored by the original copy, including its overlapping stores.
+The 396 large copies carried
 25,520,508 useful bytes. The replacement wrote **31,191,732** bytes
 to the push buffer, of which 28,775,604 went to mappings. The
 difference between stores and useful bytes is why counting only
 `memcpy` lengths can give an incomplete picture.
 
-All eight trials across the two pairs matched their GL bytes.
-Every used byte was written. The largest write past the end of the
-submitted range was four bytes within the reserved padding. The
-checks detected 16 payload faults, eight decoder length faults,
-eight holes and four unexpected reads in the trace.
+All 32 trials across the two pairs and four loads matched their GL
+bytes. Every used byte in 536 chunks was written. The largest write
+past the end of the submitted range was four bytes within the reserved
+padding. The checks detected 64 payload faults, 32 decoder length
+faults, 32 holes and 16 unexpected reads in the trace.
+
+### Stores to driver memory
+
+Both normal mapping runs used the same 75,072,096 mapped bytes
+across the four loads. The decoder wrote directly to 71,339,112
+of them with both switches. The remaining 3,732,984 bytes went
+through scratch, including prefixes skinned before a bone change.
+Those bytes still need copying even if the push buffer is mapped.
+
+| Input | Used mapped bytes | Store bytes with mapping alone | Store bytes with mapping and direct decoding |
+|---|---:|---:|---:|
+| Direct | 23,543,676 | 23,552,864 | 28,775,604 |
+| Queued | 23,543,676 | 23,551,904 | 28,441,876 |
+| Packed | 22,676,328 | 22,689,632 | 27,222,448 |
+| SDK | 5,308,416 | 5,309,440 | 6,488,064 |
+| Total | 75,072,096 | 75,103,840 | 90,927,992 |
+
+Adding direct decoding reduced total accesses to the two producer
+buffers from 260,020,008 to 106,858,216 bytes. **Stores to mapped
+memory rose by 15,824,152 bytes** as overlapping decoder stores
+replaced copy loops. This difference matters if the driver supplies
+memory with a different cache policy. Keep mapping alone, direct
+decoding alone and the pair separate when measuring hardware.
+These are input totals, with no weighting by scene frequency.

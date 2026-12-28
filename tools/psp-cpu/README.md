@@ -25,7 +25,10 @@ under QEMU. There is no measured Cortex-A53 speedup.
   vertex bytes through mappings. These are two stages of the same
   stream. Index uploads stayed local. [Tracing producer accesses](STREAMS.md#count-producer-reads-and-writes)
   showed 82,253,748 → 31,192,756 bytes across the temporary and
-  vertex buffers. Mapping alone left this count unchanged.
+  vertex buffers. Mapping alone left this count unchanged. On the
+  [four weighted inputs](STREAMS.md#stores-to-driver-memory), direct
+  decoding increased stores to mapped memory by 15,824,152 bytes.
+  Check the cost of the overlapping stores on hardware.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the
