@@ -500,6 +500,22 @@ are outside the markers. A device can distribute those bins differently,
 share cache lines and run the threads simultaneously. Use the sum to
 compare processor work. Measure elapsed time and deadlines on the device.
 
+To include the caller's share, use the same builds and run
+
+```sh
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" pool "$out/control-pool" "$out/pool"
+```
+
+This cross-checks the worker replay against the actual dispatched
+picture. The first total adds submission and the work of all three
+workers. The second adds submission and the largest worker count on
+each picture **before** taking a mean. Use it to spot a change that
+saves total work but increases the cost of a busy band. It assumes a
+fixed distribution of bins, no overlap with submission, no work
+stealing and no contention. Neither total predicts button latency.
+Concurrent activity during dispatch can move the estimates slightly
+between runs.
+
 Set `DS_LAB_WORKER_FAULT=1` when invoking `workers 2 short 0` directly
 with `DS_GX_THREAD=0 DS_HOST_CORES=3 DS_R3D_BANDS=3`. It omits bin 0.
 Expect exit 1 and a mismatch at (0,0).

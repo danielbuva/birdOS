@@ -13,7 +13,8 @@ import count
 
 # Separate links keep the holdout executable out of training. The two
 # optional training drivers have their own maps and missing-count gates.
-DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch", "workers": "workers"}
+DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch",
+           "workers": "workers", "pool": "workers"}
 
 
 def workload(suite):
@@ -43,7 +44,7 @@ def workload(suite):
     elif suite in ("mixed", "submit"):
         for shape in ("short", "long"):
             yield None, shape, range(2, 10 if suite == "mixed" else 5)
-    elif suite == "workers":
+    elif suite in ("workers", "pool"):
         for shape in ("short", "long"):
             for worker in range(3):
                 yield None, f"{shape} {worker}", (2, 3, 4)
@@ -107,6 +108,26 @@ def fit(work, costs):
     return (x * d - y * b) / divisor, (a * y - c * x) / divisor
 
 
+def pool(args, binary, shape, workers, expected):
+    """Combine the submission and three disjoint bin replays picture by picture."""
+    submit = binary.with_name("dispatch")
+    print("dispatch sha256", hashlib.sha256(submit.read_bytes()).hexdigest())
+    totals, tails = [], []
+    for n, costs in sorted(workers.items()):
+        result, output = count.measure(args, submit, [str(n), shape])
+        rows = expected[str(n), shape].splitlines()
+        # Workers also print the nine boundaries of the eight bins.
+        if len(costs) != 3 or any(len(row.split()) != 14 for row in rows):
+            raise SystemExit(f"incomplete worker replay for {shape} picture {n}")
+        if output.splitlines() != [b" ".join(row.split()[:5]) for row in rows]:
+            raise SystemExit(f"dispatch and workers differ for {shape} picture {n}")
+        caller = result["cycles"]
+        totals.append(caller + sum(costs))
+        tails.append(caller + max(costs))
+        print(shape, n, "submit", caller, "workers", *costs, "sum", totals[-1], "submit + busiest worker", tails[-1])
+    print(f"{shape} mean including submission {mean(totals):,.0f}, submit + busiest worker {mean(tails):,.0f}", flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--plugin", type=Path, required=True)
@@ -167,9 +188,13 @@ def main():
                       "for", *pictures, flush=True)
                 if driver == "workers":
                     shape = case.split()[0]
-                    shares[shape] = shares.get(shape, 0) + mean(costs)
-            for shape, total in shares.items():
+                    for n, cost in zip(pictures, costs):
+                        shares.setdefault(shape, {}).setdefault(n, []).append(cost)
+            for shape, workers in shares.items():
+                total = mean(sum(row) for row in workers.values())
                 print(f"Three workers {shape} sum {total:,.0f} cycles", flush=True)
+                if args.suite == "pool":
+                    pool(args, binary, shape, workers, expected)
             if args.fit:
                 line, dot = fit(work, totals)
                 print(f"Fitted cycles per line {line:,.1f} and per dot {dot:.2f}", flush=True)
