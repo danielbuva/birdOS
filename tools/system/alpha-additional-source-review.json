@@ -73,6 +73,17 @@
     "restriction": "none-recorded",
     "sha256": "51220f0bcfd98659a591e8fad8bd767291b2db11225d17f44718481ac228f213"
   },
+  "providers/7zip-24.09.tar.gz": {
+    "evidence": [
+      "providers/7zip-24.09.tar.gz:DOC/License.txt, sha256:f52fd39301929f317b0f41e223d09b5c7046cab99eaae8c4e692b5677a64f0b1",
+      "providers/7zip-24.09.tar.gz:DOC/copying.txt, sha256:dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "providers/7zip-24.09.tar.gz:DOC/unRarLicense.txt, sha256:17bd9fa4399092c777536fff045b41df76ec9d2ac4c9b8e7345d3b8b6ccc7976"
+    ],
+    "license": "LGPL-2.1-or-later with BSD and public-domain files; the RAR decoder has the unRAR restriction",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "e4757b307925227724a2044651193664ba3d04e9ac13b8e631f1667896014bbf"
+  },
   "providers/PortMaster-GUI.tgz": {
     "evidence": [
       "providers/PortMaster-GUI.tgz:LICENSE, sha256:ad472b77840ebffc06dae38a37ae6f65aea14401920cc9e168782bfd11d4f62b",
@@ -142,9 +153,9 @@
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-urllib3.txt, sha256:c37bf186e27cf9dbe9619e55edfe3cea7b30091ceb3da63c7dacbe0e6d77907b",
       "providers/PortMaster.zip (verified bootstrap):PortMaster/licenses/LICENSE-xdelta3.txt, sha256:6cf63d87586c7c25c3ab8e62eef5c75bbaa982b0a6f9c00c59e2720255aac9ec"
     ],
-    "license": "MIT PortMaster GUI source; bundled dependency and asset notices, native binary provenance still open",
+    "license": "MIT PortMaster GUI source; bundled dependency and asset notices, provenance of the remaining native binaries still open",
     "patches": [
-      "configurator/build-packs.py: deterministic bootstrap packaging and provider manifest"
+      "configurator/build-packs.py: deterministic bootstrap packaging and provider manifest; gptokeyb, gptokeyb2, libinterpose and sdl_resolution replaced by birdOS's builds; oga_controls and retrodeck/ left out"
     ],
     "restriction": "unknown",
     "sha256": "d004bc0c224663043299336f47f6306634c9f4a332c586cc6805bdfef5e31798"
@@ -209,6 +220,27 @@
     ],
     "restriction": "none-recorded",
     "sha256": "542359f3fd4646e389ad14e1d57c869947b163067ac4b2784ad2df7f2e048a2c"
+  },
+  "providers/gptokeyb.tgz": {
+    "evidence": [
+      "providers/gptokeyb.tgz:LICENSE.md, sha256:204d8eff92f95aac4df6c8122bc1505f468f3a901e5a4cc08940e0ede1938994",
+      "tools/system/portmaster-tools.sh: the programs are compiled from this archive alone, without output_x11.cpp"
+    ],
+    "license": "GPL-2.0-or-later (file headers)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "326cab87a949266f02ac861ec7d510235111a498c25708d62d6031730157bf25"
+  },
+  "providers/gptokeyb2.tgz": {
+    "evidence": [
+      "providers/gptokeyb2.tgz:LICENSE-inih.txt, sha256:9ae3b39e83e9158e44b67733baa3bb2d84e80efdcfb14a5820210a42c7abdf7f",
+      "providers/gptokeyb2.tgz:LICENSE.txt, sha256:9273c6b2c55be95f0f0df292d87e8900e5bfdf5b510a6ea09e80306cf45c10f6",
+      "tools/system/portmaster-tools.sh: gptokeyb2 and interpose/ are compiled from this archive alone"
+    ],
+    "license": "GPL-2.0 (LICENSE.txt); inih BSD-3-Clause (LICENSE-inih.txt)",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "7de37e1f39cda88691bd5c123ee4c97349b2ac96ef4c3091416da4c2160ec23b"
   },
   "providers/ko.tgz": {
     "evidence": [

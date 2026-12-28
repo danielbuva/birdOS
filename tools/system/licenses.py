@@ -49,6 +49,7 @@ ALSO = {
     "core/picodrive-libpicofe.tgz": r"^(README|arm/neon_scale_license\.txt)$",
     "core/tic80-lpeg.tgz": r"^lptree\.c$",
     "core/tic80-lua.tgz": r"^lua\.h$",
+    "providers/7zip-24.09.tar.gz": r"^DOC/unRarLicense\.txt$",
     "boot/linux.tar.xz": r"^LICENSES/(preferred|exceptions)/",
     # The credits the shipped wallpapers and bitmap fonts ask for.
     "assets.tgz": r"^(rgui/(wallpaper|font)/.*\.txt|fonts/.*(LICENSE|OFL|License).*|sounds/Licence\.txt)$",
@@ -70,7 +71,14 @@ NO_NOTICE = {
     "boot/rtw8821c_fw.bin", "boot/LICENCE.rtlwifi_firmware.txt", "hiscore.dat",
 }
 NOTES = {
-    "providers/PortMaster.zip": "PortMaster's own release. Its scripts' notices are under PortMaster-GUI.",
+    "providers/PortMaster.zip": "PortMaster's own release. Its scripts' notices are under PortMaster-GUI.\n"
+        "birdOS builds these programs of it from source instead: gptokeyb, gptokeyb.armhf, gptokeyb2,\n"
+        "gptokeyb2.armhf, libinterpose.aarch64.so, libinterpose.armhf.so (GPL-2.0, see gptokeyb and\n"
+        "gptokeyb2), and sdl_resolution.aarch64, sdl_resolution.armhf (birdOS's own, GPL-2.0-or-later).\n"
+        "7zzs.aarch64 and 7zzs.armhf are PortMaster's builds of 7-Zip 24.09 (see 7zip-24.09).",
+    "providers/gptokeyb.tgz": "Built by birdOS for PortMaster (tools/system/portmaster-tools.sh).",
+    "providers/gptokeyb2.tgz": "Built by birdOS for PortMaster (tools/system/portmaster-tools.sh).",
+    "providers/7zip-24.09.tar.gz": "The source of PortMaster's 7zzs.",
 }
 
 

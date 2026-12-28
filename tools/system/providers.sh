@@ -199,4 +199,8 @@ if [[ $1 == providers ]]; then
     python3 -B /recipe/opt-check.py box64/build 3
     ninja -C box64/build -j3 box64
 fi
+# PortMaster's GPL helpers from source (the 32-bit ones are apps-armhf's).
+if [[ $1 == providers ]]; then
+    bash /recipe/portmaster-tools.sh aarch64 "$PWD/portmaster"
+fi
 bash /recipe/install-providers.sh "$1"

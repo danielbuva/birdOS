@@ -33,7 +33,8 @@ common_cores = {"patches.tgz", "source.tgz", "info.tgz"}
 external = {
     "koreader": reader,
     "compat32": {"box86.tgz", "providers/box64.tgz", "patches.tgz"},
-    "portmaster-runtime": {"providers/PortMaster.zip", "providers/PortMaster-GUI.tgz", "patches.tgz"},
+    "portmaster-runtime": {"providers/PortMaster.zip", "providers/PortMaster-GUI.tgz", "patches.tgz",
+                           "providers/gptokeyb.tgz", "providers/gptokeyb2.tgz", "providers/7zip-24.09.tar.gz"},
     "ppsspp": {"providers/ppsspp-2.0.2.tar.xz", "providers/ppsspp-sdl3-3.4.18.tar.gz",
                "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz", "patches.tgz"},
     "retroarch": common_cores | {"assets.tgz", "overlays.tgz", "joypads.tgz", "controllers.tgz"},
@@ -52,6 +53,7 @@ own = {
     "ds": ("tools/system/start_drastic.sh", "tools/system/drastic-save.c",
            "tools/system/drastic-slot.c"),
     "save-import": ("kernel/rocknix/provision/import_screen.py",),
+    "portmaster-runtime": ("tools/system/portmaster-tools.sh", "tools/system/sdl-resolution.c"),
 }
 
 # Every regular core declaration follows its root and every subsource lock.

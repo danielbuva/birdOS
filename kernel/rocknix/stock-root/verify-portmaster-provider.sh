@@ -45,7 +45,7 @@ is_excluded_path() {
 		case "$1" in */__pycache__/*|*.pyc) return 0 ;; esac
 	fi
 	case "$1" in
-		.Backup/*|autoinstall/*|config/*|controller_layout/*|libs/*|runtimes/*|\
+		.Backup/*|autoinstall/*|config/*|controller_layout/*|libs/*|runtimes/*|retrodeck/*|\
 		._*|*/._*|*.x86_64|*.x86_64.so) return 0 ;;
 		control.txt|gamecontrollerdb.txt|oga_controls|oga_controls_settings.txt|\
 		post-install|resources/do_init|tasksetter|\

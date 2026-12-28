@@ -137,7 +137,7 @@ bootstrap_provider() {
 		unzip -q "$ARCHIVE" -d "$TEMP" || return 1
 	fi
 	for REQUIRED in pugwash PortMaster.sh control.txt mod_ROCKNIX.txt \
-		funcs.txt oga_controls harbourmaster; do
+		funcs.txt harbourmaster; do
 		[ -f "$TEMP/PortMaster/$REQUIRED" ] || return 1
 	done
 	CHECKPOINT=$(provider_checkpoint "$TEMP/PortMaster") || {

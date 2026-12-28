@@ -64,7 +64,7 @@ assert set(psp) == {key for key in expected if key.startswith("providers/ppsspp-
 ppsspp = psp["providers/ppsspp-2.0.2.tar.xz"]
 assert ppsspp["restriction"] == "unknown"  # the terms of aemu_postoffice's client code
 additional = json.loads((RECIPE/"alpha-additional-source-review.json").read_text())
-assert len(additional) == 29
+assert len(additional) == 32
 assert additional["providers/box64.tgz"]["restriction"] == "unknown"
 assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"

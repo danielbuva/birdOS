@@ -1914,14 +1914,28 @@ reference image. Never retry a failed reader by launching another one.
 Test existing port data, migration, accessory input, sleep, visible layout
 and physical page turns before changing the default image or picker.
 
+### PortMaster's programs from source
+
+PortMaster's zip brings GPL programs without their source. `portmaster-tools.sh`
+builds gptokeyb, gptokeyb2, libinterpose (from the pins in `providers.sources`)
+and our own `sdl_resolution`, aarch64 in `providers` and armhf in `apps-armhf`,
+and they take the zip's places. `oga_controls` and `retrodeck/` are left out:
+preparing ports copies our `oga_controls`, and the other is for RetroDECK.
+`portmaster-provider.manifest.tsv` names the sums of our builds. After a change
+to a pin, the two files or the SDK's compiler, `providers` stops, writes the new
+manifest to `providers/portmaster/` in the volume and says what to do. Source
+for 7-Zip 24.09, whose `7zzs` stays PortMaster's build, is a locked input too.
+
 ### Hard-float compatibility
 
-After the full provider build, with the same BIRD_SOURCE_VOLUME, run
+With the same BIRD_SOURCE_VOLUME, run (the providers build takes PortMaster's
+32-bit helpers from apps-armhf, so it comes after it)
 
 ```sh
 tools/system/build.sh fetch-armhf
 tools/system/build.sh armhf
 tools/system/build.sh apps-armhf
+tools/system/build.sh providers
 tools/system/build.sh system-multilib
 tools/system/build.sh system-multilib-test
 ```
