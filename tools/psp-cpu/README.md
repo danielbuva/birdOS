@@ -9,6 +9,14 @@ is archived in Git history.
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
+## Current results
+
+The [merged provider check](CURRENT.md) uses clean control and
+27-switch ARM64 builds. Both passed the 12 native checks and
+matched 13 RGBA screenshots. The same 14 upstream comparisons
+and three additional branch comparisons failed on both builds.
+All performance changes remain off.
+
 ## Which build was measured
 
 The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
