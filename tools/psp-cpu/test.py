@@ -24,6 +24,7 @@ from scopes import read as read_scopes
 from streams import HEADER as STREAM_HEADER, access_intervals, access_pictures, accesses
 from streams import check_decode, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
+import strides
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -38,6 +39,33 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_decoder_guard(self):
+        data = b"\x12" * 64
+        strides.compare(data, data)
+        with self.assertRaisesRegex(ValueError, "mismatch at 63"):
+            strides.compare(data, data[:-1])
+        with self.assertRaisesRegex(ValueError, "short record"):
+            strides.validate(data[:12])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "counts"
+            rows = ["picture,emu,part,insns,mem_ops,calls"]
+            for i, count in enumerate(strides.CALLS * 4):
+                rows.append(f"{i+1},1,vertex,1000000,250000,{count}")
+            path.write_text("\n".join(rows))
+            base = strides.read_counts(path)
+            with redirect_stdout(StringIO()):
+                saved = 2 * 32 * strides.CALLS[3]
+                strides.report(base, base[:-1] + [(1000000 - saved, 250000)], True)
+                with self.assertRaisesRegex(ValueError, "unexpected loop delta"):
+                    strides.report(base, base, True)
+                with self.assertRaisesRegex(ValueError, "memory operation count changed"):
+                    strides.report(base, base[:-1] + [(1000000 - saved, 250001)], True)
+            for change in (rows[:-1], rows + rows[-1:], rows[:-1] + [rows[-1].replace("250000", "250001")],
+                           rows[:-1] + [rows[-1].replace(",1,vertex", ",0,vertex")]):
+                path.write_text("\n".join(change))
+                with self.assertRaises(ValueError):
+                    strides.read_counts(path)
+
     def test_access_requires_streams(self):
         enable = Path(__file__).resolve().with_name("enable.sh")
         with tempfile.TemporaryDirectory() as directory:

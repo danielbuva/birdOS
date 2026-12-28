@@ -599,12 +599,14 @@ The comparator also flipped the first accumulator's low bit in a private
 copy and detected the change at byte one.
 
 For the direct transform and vertex decoder tests add `--vertices` to
-both `enable.sh` invocations. This adds two `PPSSPPUnitTest` commands.
+both `enable.sh` invocations. This adds three `PPSSPPUnitTest` commands.
 Build that target and run the following beside `count.so`.
 
 ```sh
 "$lab/profile/compare-vertices.sh" control-build candidate-build
 "$lab/profile/compare-decode.sh" control-build candidate-build
+python3 -B "$lab/strides.py" --plugin "$PWD/count.so" --out guarded \
+    --binaries control-build/PPSSPPUnitTest candidate-build/PPSSPPUnitTest
 ```
 
 To count only the transform calls, build both with `--vertices` and
@@ -630,6 +632,10 @@ after the first header must be detected. The first eight counter rows
 give totals for nine singletons each at weights 1–8. Rows 9–16 repeat
 that order for the batches. The 707,904-byte result had SHA-256
 `bd3864ae360cde332306be986eea2754f545ab98ee3e891f9cefc6887f678967`.
+
+The [guarded decoder test](STRIDES.md) repeats 11,520 formats at
+both ends of a page. Narrowing the vector stores matched all bytes
+but raised both instruction and memory operation counts.
 
 ### What is counted
 
