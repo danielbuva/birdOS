@@ -31,7 +31,7 @@ static inline int look_menu_byte(char c) { return menu_glyphs && (u8)(c - 1) < 3
 static __attribute__((unused, noinline, minsize)) const char *look_system_name(const char *name,
                                                                              char *out, u32 size) {
     static const char spelled[] = "CD CPC CPS DOS DS HBMAME II III MAME MSX NAOMI NES PC PET PSP "
-                                  "RPG SNES ST ColecoVision FinalBurn ONScripter OpenBOR "
+                                  "RPG SNES ST ZX ColecoVision FinalBurn ONScripter OpenBOR "
                                   "PlayStation ScummVM SuperGrafx WonderSwan ";
     u32 length = 0U;
     for (; name[length]; length++)
