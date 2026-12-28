@@ -1205,12 +1205,13 @@ static void pg_face(struct pg_rect at, u32 item, u32 t, int muted, int chosen) {
         font = lines ? &pg_small : &pg_name_font;
         lines = lines && pg_width(font, shown) > at.w - 12;
         int y = art->above ? at.y + (lines ? 24 : 21) : at.y + at.h - (lines ? 20 : 14);
+        int under = art->above && art->tone == 0xffffffU; /* dark under white letters only */
         if (said) {
         } else if (lines) {
-            if (art->above) (void)pg_two_lines(font, cx + 1, y + 1, 15, shown, 0x182030U, at.w - 12);
+            if (under) (void)pg_two_lines(font, cx + 1, y + 1, 15, shown, 0x182030U, at.w - 12);
             (void)pg_two_lines(font, cx, y, 15, shown, art->tone, at.w - 12);
         } else {
-            if (art->above) pg_middle(font, cx + 1, y + 1, shown, 0x182030U, at.w - 12);
+            if (under) pg_middle(font, cx + 1, y + 1, shown, 0x182030U, at.w - 12);
             pg_middle(font, cx, y, shown, art->tone, at.w - 12);
         }
     }

@@ -318,12 +318,12 @@ def battery(c, x, y):
         solid(c, [box(x - 22 + i * 14, y - 9, x - 10 + i * 14, y + 9, 3)], 0x45c25c, 3.5, 1.0, 0.1, 0.6)
 
 
-def moon(c, x, y):
+def moon(c, x, y, snore=0xffffff):
     solid(c, [disc(x - 2, y, 21)], 0xffd95e, 6, 0.6, holes=[disc(x + 9, y - 8, 17)])
     for i, (dx, dy, k) in enumerate(((10, -4, 5), (20, -13, 7))):
         solid(c, [line(x + dx - k, y + dy - k * 0.8, x + dx + k * 0.6, y + dy - k * 0.8, 2),
                   line(x + dx + k * 0.6, y + dy - k * 0.8, x + dx - k, y + dy + k * 0.6, 2),
-                  line(x + dx - k, y + dy + k * 0.6, x + dx + k * 0.6, y + dy + k * 0.6, 2)], 0xffffff, 1, 0.4, 0.2, 1)
+                  line(x + dx - k, y + dy + k * 0.6, x + dx + k * 0.6, y + dy + k * 0.6, 2)], snore, 1, 0.4, 0.2, 1)
 
 
 def chip(c, x, y):
@@ -545,7 +545,7 @@ def eight(c, x, y):
     solid(c, [box(x - 37, y + 10, x + 21, y + 21, 1.2)], 0x3a3c43, 1.6)
     flat(c, [box(x - 32, y + 13.5, x - 25, y + 17.5, 0.8), box(x - 22, y + 13.5, x - 15, y + 17.5, 0.8)], 0xc4262e)
     flat(c, [box(x - 4, y + 13, x + 5, y + 18, 1.4), box(x + 8, y + 13, x + 17, y + 18, 1.4)], 0x101115)
-    eight_pad(c, x + 25, y + 19)
+    eight_pad(c, x + 25, y + 9)
 
 
 def sixteen(c, x, y):
@@ -639,24 +639,6 @@ def computer(c, x, y):
 
 
 # ---- the whole-picture compartments ----
-
-def sky(c):
-    """Play: a bright day in the hills, the ground under a controller."""
-    gradient(c, [box(0, 0, W, H)], 0x2f9cf0, 0xc8ecff, y1=70)
-    for cx, cy, k in ((24, 46, 1.0), (124, 30, 0.8)):
-        flat(c, [disc(cx, cy, 9 * k), disc(cx + 11 * k, cy - 4 * k, 11 * k), disc(cx + 23 * k, cy, 8 * k),
-                 box(cx - 8 * k, cy - 1, cx + 30 * k, cy + 9 * k, 5 * k)], 0xffffff, 0.95, 0.5)
-    solid(c, [oval(30, 106, 76, 40)], 0x7ccc4a, 12, 0.3, 0)
-    solid(c, [oval(130, 112, 80, 44)], 0x58b440, 12, 0.3, 0.25)
-
-
-def cork(c):
-    """Recent: a pin board."""
-    gradient(c, [box(0, 0, W, H)], 0xd9a86a, 0xc08848)
-    noise = np.random.default_rng(7).random((H, W)).astype(np.float32)
-    grain = np.asarray(Image.fromarray((noise * 255).astype(np.uint8)).resize((W * S, H * S), Image.BILINEAR), np.float32) / 255
-    c.colour *= (0.86 + 0.28 * grain)[..., None]
-
 
 def photos(c, x, y):
     """The last few things, pinned up."""
@@ -791,6 +773,30 @@ def white(name, draw, *args, tone=BLUE):
     return (name, WHITE, behind, None, 1, tone, lambda c, x, y: draw(c, x, y, *args))
 
 
+OUTLINE = 0x37bae6  # the blue of the line round what the hand is on
+
+
+def one_blue(image):
+    """A picture in shades of that blue, keeping its lights and darks."""
+    data = np.asarray(image, np.float32)
+    light = data[..., :3] @ np.float32([0.299, 0.587, 0.114]) / 255
+    ramp = ((0.0, (0x10, 0x5c, 0x7e)), (0.35, (0x1f, 0x8f, 0xbe)), (0.62, (0x37, 0xba, 0xe6)),
+            (0.86, (0x8c, 0xd6, 0xf2)), (1.0, (0xd4, 0xf1, 0xfc)))
+    out = data.copy()
+    for i in range(3):
+        out[..., i] = np.interp(light, [at for at, _ in ramp], [colour[i] for _, colour in ramp])
+    return Image.fromarray((out + 0.5).astype(np.uint8), "RGBA")
+
+
+def native(name, draw):
+    """One of Home's own: a white compartment with its thing in one blue."""
+    def behind(c):
+        vertical(c, 0xffffff, 0xffffff)
+        glow(c, 74, 108, 130, 66, 0xbfe6f8, 0.9)
+
+    return (name, WHITE, behind, None, 1, OUTLINE, lambda c, x, y: draw(c, x, y))
+
+
 def deep(name, draw, top, bottom, *args, motif=None):
     motif = motif or (lambda c: (glow(c, 40, 0, 130, 80, 0xffffff, 0.34),
                                  glow(c, 120, 92, 100, 60, 0xffffff, 0.16)))
@@ -798,17 +804,17 @@ def deep(name, draw, top, bottom, *args, motif=None):
 
 
 SCENES = (
-    ("PLAY", PICTURE, sky, None, 1, 0xffffff, lambda c, x, y: gamepad(c, x, y)),
-    deep("LISTEN", lambda c, x, y: (record(c, x - 8, y + 4), note(c, x + 24, y - 2, 0xffffff), note(c, x + 37, y + 12, 0xffd23a, 0.7)), 0x0fb8c8, 0x0a5a8a),
-    deep("READ", book, 0x3aa83a, 0x14641e),
-    deep("WATCH", screen, 0x5c6c8c, 0x10182c, motif=lambda c: (rays(c, 74, 56, 0xbcd8ff, 0.16), glow(c, 74, 56, 90, 60, 0x9ec8ff, 0.5))),
-    white("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
-    deep("TOOLS", lambda c, x, y: (solid(c, [line(x - 18, y + 16, x + 6, y - 8, 9), disc(x + 11, y - 13, 12.5)], 0xeef1f7, 3, 0.8, holes=[line(x + 11, y - 13, x + 26, y - 28, 9)]),
-                                   solid(c, [line(x + 17, y + 17, x + 2, y + 2, 6)], 0x3a4252, 2.5),
-                                   solid(c, [line(x + 2, y + 2, x - 16, y - 16, 4)], 0xc8d0dc, 2)), 0xffb648, 0xc85a08, motif=lambda c: (lattice(c, 0xffffff, 0xffe0a0, 16, 0.22), glow(c, 30, 0, 130, 90, 0xffffff, 0.45))),
-    ("RECENT", PICTURE, cork, None, 1, 0xffffff, photos),
-    white("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xc2cad6, 9), solid(c, [disc(x, y, 6)], 0x2fa8e6, 4, 1.0, 0.1))),
-    deep("QUIT", moon, 0x3a4aa8, 0x0e1440),
+    native("PLAY", gamepad),
+    native("LISTEN", lambda c, x, y: (record(c, x - 8, y + 4), note(c, x + 24, y - 2, 0x2a2f38), note(c, x + 37, y + 12, 0x6b7482, 0.7))),
+    native("READ", book),
+    native("WATCH", screen),
+    native("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
+    native("TOOLS", lambda c, x, y: (solid(c, [line(x - 18, y + 16, x + 6, y - 8, 9), disc(x + 11, y - 13, 12.5)], 0xb4bcc8, 3, 0.8, holes=[line(x + 11, y - 13, x + 26, y - 28, 9)]),
+                                     solid(c, [line(x + 17, y + 17, x + 2, y + 2, 6)], 0x3a4252, 2.5),
+                                     solid(c, [line(x + 2, y + 2, x - 16, y - 16, 4)], 0x8a929e, 2))),
+    native("RECENT", photos),
+    native("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xaab2c0, 9), solid(c, [disc(x, y, 6)], 0xffffff, 4, 1.0, 0.1))),
+    native("QUIT", lambda c, x, y: moon(c, x, y, 0x6b7482)),
     white("SEARCH", magnifier),
     white("SYSTEMS", lambda c, x, y: (cartridge(c, x - 24, y + 2, 0x8a929e, 0xe8568c), cartridge(c, x + 24, y + 2, 0x3a4252, 0x35b25a), cartridge(c, x, y - 1, 0xe8503c, 0xffd23a))),
     white("PORTS", parcel),
@@ -858,14 +864,31 @@ ZOOM = 1.22  # how much larger than drawn a thing stands on its compartment
 MACHINES = ("POCKET", "HANDHELD", "COLOUR", "EIGHT", "SIXTEEN", "SPEED", "POLYGON")
 
 
+def peeking(c, k):
+    """A machine close up, looking in from the bottom edge: under the name,
+    as wide as the compartment allows, and the rest of it cut away."""
+    fine = 12
+    whole = c.image(fine)
+    thing = whole.crop(whole.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
+    wide, high = thing.width / fine, thing.height / fine
+    z = min(1.8 if wide > high * 1.5 else 1.45, 126 / wide)
+    top = max(31, c.h - 0.77 * high * z)  # at least a quarter of it is below the edge
+    thing = thing.resize((round(wide * z * k), round(high * z * k)), Image.LANCZOS)
+    out = Image.new("RGBA", (c.w * k, c.h * k), (0, 0, 0, 0))
+    out.paste(thing, ((out.width - thing.width) // 2, round(top * k)))
+    return out
+
+
 def scene(entry, k=1):
     """The thing in front, on nothing, k times a compartment's size."""
     _, _, _, _, title, _, draw = entry
     c = Canvas()
     y = 36 if title == 0 else 59  # under the title, or over it
     draw(c, 74, y)
-    if entry[0] in MACHINES:  # smaller and lower: clear of the name
-        return c.image(k, 0.93, (74, 78))
+    if entry[0] in MACHINES:
+        return peeking(c, k)
+    if entry[2].__qualname__.startswith("native."):
+        return one_blue(peeking(c, k))
     return c.image(k, ZOOM if title == 0 else 1.08, (74, y))
 
 
