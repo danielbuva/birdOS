@@ -569,8 +569,9 @@ def rest_of_code(files, place, ran):
             ('crc', 'damaged four times'), ('none', 'not answered four times'), ('stop', 'cut off four times'), ('late:300', '0.3 s late four times'))),
         case(', and one that nobody waits for is damaged four times', **bad('crc', 4, 1)),
         # Early, or /init has already told the loader that this start went well, and the next one isn't U-Boot's.
+        # Each core counts its own failed reads. Two that need the same block share them, so this block is one that only the test needs.
         ('code still on the card, and it can\'t be read', files('bird.late_gap=1 '), {
-            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
+            'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 7)}, 'U-Boot', 1),
         ("code still on the card, and it can't be read after the loader's count is cleared", files('bird.late_wait=3 '), {
             'again': True, 'late': False, 'session': 0x4567, 'slow': slow, 'why': "the card can't be read", **bad('crc', 6, 5)}, 'U-Boot', 1),
         # The loader's read goes on or has just ended. Then the controller is as the loader left it.
