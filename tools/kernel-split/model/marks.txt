@@ -1,3 +1,3 @@
 5b9b92888c693746  docs/KERNEL_SPLIT.md:The changed design
-58978afd86812eb0  tools/system/kernel-split.patch
+7ccb3c63421ecdad  tools/system/kernel-split.patch
 c2083c9e5a456b82  tools/system/card-1v8-split.patch
