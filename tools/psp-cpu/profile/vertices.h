@@ -113,12 +113,21 @@ static bool draw(std::FILE *file, int variant, int &vertices, int &clipped) {
     params.decoded = (u8 *)input;
     params.transformed = output;
     params.trianglesReversed = (variant & 1) != 0;
+#ifdef BIRD_TEST_PROJECT
+    params.projectToOutput = true;
+    TransformedVertex projected[2 * count + 2];
+    std::memset(projected, 0xbd, sizeof(projected));
+#endif
     SoftwareTransformResult result{};
     // Group only the call, excluding random input generation and output.
     // Color format varies fastest, then lighting, then presence of normals.
     birdMark(2, 1 + color + 3 * gstate.lightingEnable + 6 * (nrm != 0));
     auto action = RunSoftwareTransform(params, GE_PRIM_TRIANGLES, type, fmt, count,
                                        2 * count, count, inds, 3 * count, &result);
+#ifdef BIRD_TEST_PROJECT
+    if (action == SW_DRAW_INDEXED && result.drawVertexCount > 0 && result.drawVertexCount <= 2 * count)
+        ProjectToOutput(result.drawBuffer, projected + 1, result.drawVertexCount);
+#endif
     birdMark(2, 0);
     int nv = result.drawVertexCount, ni = result.drawIndexCount;
     if (action != SW_DRAW_INDEXED || result.drawBuffer != output || inds != indices + count ||
@@ -127,12 +136,23 @@ static bool draw(std::FILE *file, int variant, int &vertices, int &clipped) {
     for (int i = 0; i < ni; ++i)
         if (inds[i] >= nv)
             return false;
+    const TransformedVertex *payload = output;
+#ifdef BIRD_TEST_PROJECT
+    payload = projected + 1;
+    const u8 *bytes = (const u8 *)projected;
+    for (size_t i = 0; i < sizeof(projected); ++i) {
+        if (i / sizeof(projected[0]) == 0 || i / sizeof(projected[0]) > (size_t)nv) {
+            if (bytes[i] != 0xbd)
+                return false;
+        }
+    }
+#endif
     vertices += nv;
     clipped += result.stats.clippedTriangles;
     const u32 stats[] = {(u32)nv, (u32)ni, result.stats.clippedTriangles,
                          result.stats.culledTrianglesNear, result.stats.culledTrianglesFar};
     return std::fwrite(stats, sizeof stats, 1, file) == 1 &&
-           std::fwrite(output, sizeof output[0], nv, file) == (size_t)nv &&
+           std::fwrite(payload, sizeof payload[0], nv, file) == (size_t)nv &&
            std::fwrite(inds, sizeof indices[0], ni, file) == (size_t)ni;
 }
 

@@ -11,7 +11,7 @@ artificial, so they cannot determine priorities for the handheld.
 
 ## Current results
 
-All 26 performance patches are **off**. No provider, pacing, mixer,
+All 27 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
 [All 25 together](INTEGRATION.md#with-the-generated-vertex-loop) matched
 **35,712,834,560 bytes across 512 pictures** on 18 distinct input
@@ -40,6 +40,11 @@ There is no measured Cortex-A53 speedup.
   With `--mapped` as well, 20,316,160 of those bytes went straight
   into mappings. The later mean instruction count fell 13.7% with
   `--rects` alone. The worst host CPU sample increased.
+* [`--project`](PROJECTION.md) reserves the final range for
+  triangles after clipping. It removed 336 copies totaling
+  1,906,560 bytes on `geometry`. The later emulation-thread
+  instruction count fell only 0.2%. The two changes cover
+  different software transform paths.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the
@@ -285,6 +290,10 @@ and fault checks on the ten default inputs.
 The 25th opt-in switch is [`--vertexstep`](STRIDES.md). Its
 [single-switch comparison](STRIDES.md#coverage-of-the-single-switch)
 matched 448 pictures. It can also run with the 24 above.
+The 26th and 27th are [`--rects`](RECTANGLES.md) and
+[`--project`](PROJECTION.md). Select either, both, or neither.
+For either switch, add `--mapped` to test writes to GL memory.
+Without it the final GLES buffer is local to PPSSPP.
 
 ## Reference results
 

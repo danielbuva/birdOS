@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../../tools/psp-cpu"
 for script in *.sh */*.sh; do
     bash -n "$script"
 done
-for patch in */*.patch; do
+for patch in */*.patch patches/combined/*.patch; do
     git apply --numstat < "$patch" > /dev/null
 done
 exec python3 -B test.py

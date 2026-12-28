@@ -1,7 +1,7 @@
 # Isolated changes for AArch64
 
 All changes are **off**. Each switch in [enable.sh](enable.sh) applies
-one patch to an extracted, provider-patched source tree. The birdOS
+its patch to an extracted, provider-patched source tree. The birdOS
 recipe never calls this script. See [the handheld profile](PROFILE.md)
 for priorities and the [README](README.md) for the pinned setup, tests
 and remaining device measurements.
@@ -10,7 +10,8 @@ and remaining device measurements.
 isolation, and all twelve together, on both renderers. The later
 experiments address [repeated state work](REPEATED.md), [translated
 blocks](BLOCKS.md), [GLES uploads](STREAMS.md), [rectangle
-expansion](RECTANGLES.md) and [straight GE copies](COPIES.md#straight-ge-transfers).
+expansion](RECTANGLES.md), [projection after clipping](PROJECTION.md)
+and [straight GE copies](COPIES.md#straight-ge-transfers).
 
 ## Comparing one switch
 

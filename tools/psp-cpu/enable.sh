@@ -15,6 +15,8 @@ routes=0
 access=0
 vertices=0
 layout=0
+rects=0
+project=0
 extras=()
 changes=()
 exits=()
@@ -33,10 +35,12 @@ for option in "$@"; do
         # --miss, --timeout, --indirect in that order when selected.
         --timeout) exits=("$lab/patches/timeout.patch" "${exits[@]}") ;;
         --indirect) exits+=("$lab/patches/indirect.patch") ;;
+        --rects) rects=1; changes+=("$lab/patches/rects.patch") ;;
+        --project) project=1 ;;
         --normals|--positions|--colors|--bounds|--flush|--batch|--extent|\
         --link|--dot|--bones|--depth|--clut|--neonhash|--shaderkeys|\
         --context|--sysregs|--entry|--miss|--dispatch|--mapped|--decode|--transfer|\
-        --vertexstep|--rects)
+        --vertexstep)
             changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac
@@ -54,6 +58,14 @@ if (( access && !streams )); then
     exit 2
 fi
 patches+=("${extras[@]}" "${changes[@]}" "${exits[@]}")
+if (( project )); then
+    # Both paths reserve a GLES vertex range before draw submission.
+    # Keep the rectangle assertion and use one guard for the final push.
+    if (( rects )); then
+        patches+=("$lab/patches/combined/rects-project.patch")
+    fi
+    patches+=("$lab/patches/project.patch")
+fi
 if (( ${#patches[@]} )); then
     # Check the combined diff, since two probes can touch the same file.
     cat "${patches[@]}" | git apply --check --whitespace=error-all -
@@ -82,7 +94,10 @@ if (( probe || vertices )); then
     cp "$lab/profile/probe.h" bird-probe.h
 fi
 if (( vertices )); then
-    cp "$lab/profile/vertices.h" bird-vertices.h
+    {
+        if (( project )); then echo '#define BIRD_TEST_PROJECT 1'; fi
+        cat "$lab/profile/vertices.h"
+    } >bird-vertices.h
     cp "$lab/profile/decode.h" bird-decode.h
     cp "$lab/profile/strides.h" bird-strides.h
     cp "$lab/profile/rectangles.h" bird-rectangles.h

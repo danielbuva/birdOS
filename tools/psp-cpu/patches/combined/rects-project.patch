@@ -1,0 +1,17 @@
+--- a/GPU/GLES/DrawEngineGLES.cpp
++++ b/GPU/GLES/DrawEngineGLES.cpp
+@@ -472,10 +472,9 @@
+ 		}
+ 
++		if (directRects && action == SW_DRAW_INDEXED) {
++			_dbg_assert_(result.drawBuffer == params.transformedExpanded && result.drawVertexCount == vertexCount * 2);
++		}
+ 		if (action == SW_DRAW_INDEXED) {
+-			if (directRects) {
+-				_dbg_assert_(result.drawBuffer == params.transformedExpanded && result.drawVertexCount == vertexCount * 2);
+-			} else {
+-				vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
+-			}
++			vertexBufferOffset = (uint32_t)frameData.pushVertex->Push(result.drawBuffer, result.drawVertexCount * sizeof(TransformedVertex), 4, &vertexBuffer);
+ 			indexBufferOffset = (uint32_t)frameData.pushIndex->Push(inds, sizeof(uint16_t) * result.drawIndexCount, 2, &indexBuffer);
+ 			render_->DrawIndexed(
