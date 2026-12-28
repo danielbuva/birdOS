@@ -733,6 +733,10 @@ times.
 
 ## Indirect exits with time left
 
+See the [paired runs](PAIRED.md#translated-calls-and-exits)
+for the larger call layouts without source probes, including
+the same check for `--dispatch`.
+
 [`--timeout`](patches/timeout.patch) lets the common case continue
 to the shadow lookup. The old code stores the PC, tests bit 31 of
 W25 and jumps past a branch to the dispatcher. The trial stores the

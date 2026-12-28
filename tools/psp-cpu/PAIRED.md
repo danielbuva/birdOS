@@ -458,3 +458,76 @@ Direct and queued strips with decoding alone and packed strips
 with both switches had higher means in **all four rounds**.
 Keep those cases in a hardware test even if a combined build
 has a lower instruction count.
+
+## Translated calls and exits
+
+These are the four larger [call layouts](BLOCKS.md#reach-of-the-indirect-lookup)
+on the software renderer. Wide uses 1,024 targets, recompile adds
+invalidation, and spread and late visit 8,192 targets. Late
+introduces a second call loop after the first 6,144 targets.
+
+Each row starts with the unmodified control. Timeout and
+dispatch are the isolated [indirect exit](BLOCKS.md#indirect-exits-with-time-left)
+and [system call](BLOCKS.md#fall-through-after-a-system-call)
+changes. The rows marked 22 and 23 enable the first 22 switches
+and those same switches plus `--timeout` respectively.
+[All 27](#all-27-switches) includes `--dispatch` too.
+
+On wide, dispatch alone removed 31,361 fixed instructions
+**in total** over pictures 2–16, about 2,091 per picture,
+with identical block counts. The whole-thread mean in this
+run fell by 416,117 instructions per picture. Most of that
+difference is outside the change measured in the dispatcher.
+Software tile work can move between threads. On recompile
+the whole-thread mean actually increased by 295,392 with
+dispatch alone.
+
+The first picture of wide took 570.68 → 670.28 ms at the CPU
+peak with dispatch alone. The later peak fell from 25.60 to
+22.06 ms. The late layout instead had a higher later peak,
+1,002.52 → 1,103.94 ms. Check the [isolated instruction and
+branch counts](BLOCKS.md#fall-through-after-a-system-call)
+before interpreting these clock differences.
+
+<details>
+<summary>The four call layouts, first and later pictures</summary>
+
+| Input | Pictures | Instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|
+| wide timeout | 1 | 49,378,193 → 49,053,453 | 659.58 / 1,008.93 → 636.95 / 804.93 | 676.98 / 1,017.19 → 644.47 / 811.33 |
+| recompile timeout | 1 | 49,451,509 → 49,453,500 | 567.16 / 696.85 → 552.47 / 714.04 | 575.74 / 706.76 → 560.67 / 728.21 |
+| spread timeout | 1 | 98,643,349 → 99,031,803 | 988.76 / 1,599.59 → 705.29 / 777.72 | 995.44 / 1,606.48 → 721.61 / 793.37 |
+| late timeout | 1 | 99,274,011 → 98,967,465 | 692.54 / 910.06 → 784.24 / 858.08 | 703.81 / 914.55 → 790.16 / 862.94 |
+| wide dispatch | 1 | 49,197,000 → 49,054,675 | 524.14 / 570.68 → 554.40 / 670.28 | 532.00 / 578.33 → 558.84 / 673.50 |
+| recompile dispatch | 1 | 49,011,942 → 49,435,558 | 617.28 / 843.56 → 471.79 / 516.01 | 626.23 / 864.53 → 482.15 / 536.81 |
+| spread dispatch | 1 | 99,261,117 → 98,761,348 | 802.27 / 958.09 → 775.76 / 853.05 | 814.40 / 984.66 → 786.71 / 869.82 |
+| late dispatch | 1 | 98,602,180 → 99,053,716 | 820.20 / 939.83 → 702.56 / 888.79 | 829.18 / 961.09 → 709.27 / 893.30 |
+| wide 22 | 1 | 49,358,681 → 48,713,808 | 465.81 / 557.69 → 460.67 / 510.75 | 473.04 / 563.85 → 473.11 / 538.63 |
+| recompile 22 | 1 | 49,018,358 → 48,886,337 | 623.63 / 826.19 → 604.05 / 770.07 | 628.25 / 832.82 → 609.43 / 771.87 |
+| spread 22 | 1 | 98,556,582 → 98,399,517 | 839.64 / 1,056.57 → 763.75 / 861.92 | 845.88 / 1,058.05 → 771.93 / 868.14 |
+| late 22 | 1 | 98,583,356 → 98,274,509 | 657.38 / 708.84 → 662.80 / 686.40 | 664.98 / 718.80 → 666.75 / 691.86 |
+| wide 23 | 1 | 48,867,999 → 48,879,952 | 442.98 / 493.89 → 438.67 / 490.33 | 451.65 / 500.30 → 442.98 / 493.11 |
+| recompile 23 | 1 | 49,167,282 → 49,276,591 | 533.24 / 655.66 → 698.00 / 1,088.32 | 541.67 / 665.41 → 708.99 / 1,089.80 |
+| spread 23 | 1 | 98,961,948 → 98,753,351 | 674.78 / 735.57 → 907.94 / 1,107.57 | 680.27 / 740.88 → 920.73 / 1,118.10 |
+| late 23 | 1 | 98,726,063 → 98,636,221 | 874.72 / 1,077.96 → 808.83 / 1,098.52 | 883.20 / 1,087.25 → 818.96 / 1,111.00 |
+
+| Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|---:|
+| wide timeout | 2–16 | 960,425 → 1,132,173 | 1,248,060 (#11) → 2,010,842 (#9) | 5.44 / 18.63 (#2) → 4.89 / 22.19 (#2) | 6.00 / 19.93 (#2) → 5.59 / 24.49 (#2) |
+| recompile timeout | 2–16 | 1,722,738 → 1,381,320 | 4,346,888 (#9) → 4,584,957 (#9) | 14.26 / 173.85 (#9) → 9.62 / 113.25 (#9) | 15.11 / 173.92 (#9) → 10.14 / 113.33 (#9) |
+| spread timeout | 2–16 | 20,624,081 → 20,226,567 | 98,069,891 (#4) → 97,756,095 (#4) | 178.96 / 802.82 (#2) → 199.67 / 920.93 (#4) | 180.29 / 804.02 (#2) → 201.18 / 928.33 (#4) |
+| late timeout | 2–16 | 20,288,127 → 20,349,706 | 97,833,901 (#4) → 97,735,346 (#4) | 218.63 / 1,050.05 (#4) → 226.89 / 1,171.17 (#3) | 220.05 / 1,050.41 (#4) → 229.12 / 1,171.91 (#3) |
+| wide dispatch | 2–16 | 1,532,345 → 1,116,228 | 1,687,100 (#4) → 2,010,955 (#7) | 5.92 / 25.60 (#4) → 5.80 / 22.06 (#14) | 6.74 / 37.96 (#4) → 6.35 / 26.73 (#14) |
+| recompile dispatch | 2–16 | 1,169,043 → 1,464,435 | 3,736,255 (#9) → 4,212,780 (#9) | 10.69 / 111.30 (#9) → 8.58 / 72.11 (#9) | 11.03 / 111.84 (#9) → 9.08 / 75.39 (#9) |
+| spread dispatch | 2–16 | 20,503,547 → 20,651,407 | 97,910,615 (#4) → 98,048,542 (#2) | 206.21 / 1,439.77 (#2) → 224.13 / 927.29 (#4) | 211.73 / 1,642.34 (#2) → 226.16 / 928.30 (#4) |
+| late dispatch | 2–16 | 20,311,021 → 20,284,711 | 97,833,791 (#4) → 97,882,335 (#4) | 196.28 / 1,002.52 (#2) → 213.64 / 1,103.94 (#4) | 197.86 / 1,003.04 (#2) → 215.25 / 1,107.16 (#4) |
+| wide 22 | 2–16 | 1,342,195 → 1,184,916 | 2,007,183 (#16) → 1,991,520 (#4) | 5.26 / 28.18 (#2) → 4.80 / 23.94 (#2) | 6.06 / 39.27 (#2) → 5.26 / 25.72 (#2) |
+| recompile 22 | 2–16 | 1,399,039 → 1,448,900 | 4,112,251 (#9) → 3,676,570 (#9) | 12.12 / 128.11 (#9) → 12.04 / 113.58 (#9) | 12.60 / 128.51 (#9) → 12.46 / 113.58 (#9) |
+| spread 22 | 2–16 | 20,477,087 → 20,353,148 | 98,188,260 (#4) → 98,236,444 (#4) | 193.20 / 744.91 (#2) → 185.73 / 697.33 (#2) | 195.05 / 751.50 (#4) → 187.19 / 713.88 (#3) |
+| late 22 | 2–16 | 20,374,011 → 20,395,036 | 98,039,915 (#4) → 98,002,611 (#4) | 181.07 / 692.68 (#2) → 182.15 / 682.44 (#2) | 182.92 / 699.90 (#2) → 184.05 / 690.84 (#2) |
+| wide 23 | 2–16 | 976,928 → 1,443,538 | 1,152,195 (#9) → 1,784,919 (#7) | 4.89 / 18.21 (#2) → 5.06 / 26.88 (#2) | 5.49 / 19.34 (#2) → 5.47 / 28.20 (#2) |
+| recompile 23 | 2–16 | 1,673,586 → 1,505,189 | 4,282,270 (#9) → 3,475,454 (#9) | 9.21 / 105.64 (#9) → 12.78 / 191.10 (#9) | 10.07 / 106.01 (#9) → 13.80 / 191.10 (#9) |
+| spread 23 | 2–16 | 20,167,992 → 20,440,846 | 97,677,495 (#4) → 97,438,837 (#4) | 222.65 / 1,253.61 (#4) → 187.64 / 704.87 (#4) | 224.61 / 1,256.74 (#4) → 189.52 / 719.67 (#4) |
+| late 23 | 2–16 | 20,243,114 → 20,506,359 | 98,075,337 (#4) → 98,708,306 (#4) | 213.58 / 1,208.52 (#3) → 200.66 / 841.12 (#2) | 214.92 / 1,210.02 (#3) → 203.71 / 850.17 (#2) |
+
+</details>
