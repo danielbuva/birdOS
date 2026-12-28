@@ -13,10 +13,12 @@ if [[ ${CROSS:-1} == 1 ]]; then runner=("${QEMU:-qemu-aarch64}" -R 256G); fi
 # A different seed from measurements. Include both worker preparation
 # paths while keeping assignment of work deterministic across runs.
 scene() {
-    echo "Training $*" >&2
+    echo "Training $*" >&3
     "${runner[@]}" build/tests/drawing "$@"
 }
 (
+    trap 'cat training.err >&3' EXIT
+    export LC_ALL=C
     for name in ${!DS_@}; do unset "$name"; done
     export DS_GX_THREAD=0 DS_HOST_CORES=1 DS_LAB_SEED=8675309
     for kind in short long; do scene raster 8 "$kind"; done
@@ -42,7 +44,20 @@ scene() {
         export DS_HOST_CORES=3 DS_R3D_BANDS=3 DS_LAB_SEED=24971
         for kind in short long; do "${runner[@]}" build/tests/dispatch 8 "$kind"; done
     fi
-) > training.out
+) 3>&2 2>training.err >training.out
+# Several programs contribute counts to each core unit. A later
+# successful write can hide an earlier loss from the use build.
+if grep -Eq 'libgcov|^profiling:' training.err; then
+    echo "GCC reported a problem while accumulating training counts" >&2
+    exit 1
+fi
+expected=94
+if [[ ${TRAIN_TEXELS:-0} == 1 ]]; then ((expected += 40)); fi
+if [[ ${TRAIN_POOL:-0} == 1 ]]; then ((expected += 16)); fi
+if [[ $(wc -l <training.out) != "$expected" ]]; then
+    echo "Incomplete training output (expected $expected rows)" >&2
+    exit 1
+fi
 # GCC identifies private functions by path. Keep source and build in
 # place and use the fingerprint produced by the generate configuration.
 for unit in render3d gpu3d kernels_neon engine2d; do

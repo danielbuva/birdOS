@@ -89,8 +89,13 @@ even when GCC finds the right file and accepts its control flow.
 GCC will also request counts when compiling archive
 members the linker never uses, such as the PC sampler. The lab checks
 those warnings against `build/drawing.map`.
-Keep `use.log`, the profile directory and `training.out` with each
-measurement. Do not ship this lab profile.
+A later training process could overwrite counters from an earlier
+one, leaving a usable file that represents only part of the training.
+[train.sh](train.sh) rejects GCC runtime diagnostics before recording
+the hashes. It checks for 94 output rows plus 40 with `TRAIN_TEXELS=1`
+and 16 with `TRAIN_POOL=1`. Keep `training.err`, `training.out`,
+`use.log` and the profile directory with each measurement. The lab's
+whole profile is tied to that lab build.
 
 The table reader also compares separately linked drivers. It
 checks the profile directory in CMake, compiler fingerprint, counts
