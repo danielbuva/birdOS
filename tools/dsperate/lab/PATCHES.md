@@ -392,3 +392,30 @@ No renderer or row storage was added. The injected error inverted
 the low colour bit in a single-dot store.
 The planted fault in the combined trial changed
 `5e0edf50c8466137` to `e0ffdefb3f892eba`.
+
+## Direct palette reads
+
+[palette-lanes](../palette-lanes.patch) keeps the current wrap, flip and clamp
+rules. A width is divisible by eight, so the column alone chooses
+the field in the byte. Keep its shift and the byte offset in the
+alpha and colour planes until the lookup. Load the four- or
+sixteen-colour table once per batch, shift the eight fetched bytes
+and select the colours together. Index zero still uses the original
+alpha rule. This path requires a validated direct mapping.
+This pair starts with `opaque-rows` in the dot trial.
+
+Independent 94-output profiles, pictures 2–4 in the inline raster test.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 11,386,289 | 11,180,621 | 1.81% | 11,507,233 | 10,855,348 | 5.67% |
+| Long | 5,954,926 | 5,777,677 | 2.98% | 6,125,493 | 5,673,414 | 7.38% |
+| Short bins | 11,679,065 | 11,490,534 | 1.61% | 11,805,505 | 11,152,946 | 5.53% |
+| Long bins | 6,033,782 | 5,862,397 | 2.84% | 6,202,567 | 5,752,630 | 7.25% |
+
+Linked `drawing` bytes, plain / PGO, including constants in text
+(text −5,724 / +2,164, data unchanged, BSS unchanged).
+No new row, palette or renderer allocation. The fault forced all
+eight field shifts to zero.
+The planted fault in the combined trial changed
+`5e0edf50c8466137` to `7f2cbd1693a84797`.
