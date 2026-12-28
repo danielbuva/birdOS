@@ -294,3 +294,36 @@ builds passed the six output checks above.
   Clearing the accepted lower-layer mask failed 4 of 6 pictures in
   `render3d_scenes 1 1`. The second hash changed from
   `33259da40216b7ed` to `2e6f7ee2e15eb139`.
+
+## Rows per visit
+
+[tall-chunks](../tall-chunks.patch) keeps 16 rows in the ring.
+Edge marking still reads its two neighbours, leaving 14 rows for
+one visit. A polygon flushes its batch at the end of the chunk,
+and each row contributes at most one job. Keep 14 job records instead
+of 256. The [bin boundaries](RESULTS.md#changing-the-cuts-between-workers)
+and the point at which each bin becomes readable stay fixed.
+`DS_NO_TALL_CHUNKS` restores the 8-row ring, 6-row chunks and 256
+jobs. Both settings reserve three guard bytes for a shadow test
+that can load four bytes at the last column. The final-pass self
+test covers the entire ring.
+
+The initial pair used the same control as the inline bin experiment
+through bin-links. The only difference was ring and queue size. Both
+builds used 94 training results for PGO. Both profiled builds passed
+the six comparisons. The guard bytes and wider self-test were added
+after this pair. Clearing the final row of each full chunk in the
+combined trial changed the first random picture from
+`5e0edf50c8466137` to `692756a896674113`.
+
+| Inline | Plain 6 | Plain 14 | PGO 6 | PGO 14 |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 12,599,241 | 12,013,853 | 12,111,796 | 11,437,787 |
+| Long | 6,685,657 | 6,552,954 | 6,591,112 | 6,466,330 |
+| Short bins | 12,809,362 | 12,237,445 | 12,323,275 | 11,683,544 |
+| Long bins | 6,733,706 | 6,601,172 | 6,642,764 | 6,520,797 |
+
+Linked text changed −4,724 / +1,428 bytes. With shared bin lists
+the AArch64 renderer grew from 1,451,248 to 1,491,984 bytes including
+padding. Allow 40,736 bytes per renderer, 122,208 across three. Each
+additional helper allocated for stealing work also has a renderer.

@@ -1,0 +1,64 @@
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 3b6ac8e..2839f9b 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -113,7 +113,14 @@ private:
+   NDS& nds_;
+   // Holds a whole chunk of scanlines at once (render_chunk draws chunk at a
+   // time): CHUNK lines plus a border line each side, power-of-two for masking.
+-  static constexpr int W = 258, RING = 8, CHUNK = RING - 2, RSIZE = W * RING;
++#ifdef DS_NO_TALL_CHUNKS
++  static constexpr int RING = 8;
++#else
++  // Keep the two rows used by edge marking and finish up to fourteen
++  // more per polygon visit. Bin cuts and output deadlines stay fixed.
++  static constexpr int RING = 16;
++#endif
++  static constexpr int W = 258, CHUNK = RING - 2, RSIZE = W * RING;
+   static_assert((RING & (RING - 1)) == 0, "RING must be a power of two");
+   static_assert(CHUNK >= 2, "CHUNK must leave room for the final pass lag");
+   // Ring row of frame line y (-1, 192 are border rows); pixel (x,y) is row_of(y)+1+x.
+@@ -131,7 +138,8 @@ private:
+   // continue past line 215 of frame N+1.
+   std::array<u32, 256 * 192> out_[2]{};
+   u32 display_ = 0;
+-  std::array<u8, 256 * RING> stencil_{};   // one row per ring line
++  // The last shadow test may read four bytes at x=255 on the final row.
++  std::array<u8, 256 * RING + 3> stencil_{};
+   // Per ring line: was the previous polygon drawn on it a shadow mask
+   // (decides clear vs. add to the stencil row). Per-line: render_chunk draws
+   // a polygon's whole run before the next.
+@@ -318,7 +325,13 @@ private:
+     int yedge;
+     bool l_fill, r_fill, wf_skip;
+   };
++#ifdef DS_NO_TALL_CHUNKS
+   std::array<SpanJob, 256> jobs_{};
++#else
++  // A batch ends at every polygon and chunk boundary. At most one
++  // job can come from each covered row, including a one-line polygon.
++  std::array<SpanJob, CHUNK> jobs_{};
++#endif
+   u32 njobs_ = 0, batch_px_ = 0;
+
+   // One scanline's geometry/endpoint attributes, a pure function of polygon and y.
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -3794,7 +3794,7 @@
+   rs_ = &rs; dispcnt_ = dispcnt; game_aa_ = dispcnt & (1u << 4);
+   expand_toon();   // the edge colour planes come from rs_
+   u32 diffs = 0;
+-  for (s32 y = 0; y < 8; ++y) {
++  for (s32 y = 0; y < RING; ++y) {
+     for (u32 i = 0; i < RSIZE * 2; ++i) {
+       const u32 r = rnd();
+       color_[i] = (r & 0x3F3F3F) | ((r >> 3) & 0x1F000000);
+@@ -3805,7 +3805,7 @@
+     }
+     line_touched_[y] = true;
+     auto c0 = color_, d0 = depth_, a0 = attr_;
+-    std::vector<u32> o0(256 * 8), o1(256 * 8);   // final_pass writes out_dst_[y * 256 ..]
++    std::vector<u32> o0(256 * RING), o1(256 * RING);   // final_pass writes out_dst_[y * 256 ..]
+     out_dst_ = o0.data(); final_pass_ref(y);
+     auto c1 = color_, a1 = attr_;
+     color_ = c0; depth_ = d0; attr_ = a0;
