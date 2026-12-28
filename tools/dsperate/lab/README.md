@@ -405,6 +405,34 @@ a live texture once and hit the new entry on the next picture.
 Two separate faults filled an empty range with ones or treated every
 null direct pointer as an empty range. Both failed the byte check.
 
+### Two palettes in the same slot
+
+[collision](collision.cpp) draws three quads with the same texture
+and palette numbers A, B, A. Both keys hash to slot 126. Palette A
+is directly readable. For B, banks F and G go through five mappings
+in each of two shading modes. When both banks supply a colour, read
+their bitwise OR. When neither supplies it, the result at index 1 is
+opaque black. The probe compares 129,720 interior pixels across ten
+pictures, then checks which quads used decoded entries on each picture.
+
+```sh
+for build in base new; do
+    cmake --build "$out/$build/build" --target collision
+    DS_TEXCACHE_VERIFY=1 DS_HOST_CORES=1 DS_GX_THREAD=0 \
+        qemu-aarch64 "$out/$build/build/tests/collision"
+    DS_TEXCACHE_VERIFY=1 DS_HOST_CORES=4 DS_GX_THREAD=1 DS_R3D_BANDS=3 \
+        qemu-aarch64 "$out/$build/build/tests/collision"
+done
+```
+
+The control and the profiled trial passed inline and with three
+workers. Four independent input faults must fail at a pixel. Add
+`--fault=alias` to substitute A for B, `--fault=single` to drop bank G,
+`--fault=last` to draw the last quad with B or `--fault=stale` to
+retain both banks for the second picture. The first three failed on
+picture 0 and the last failed on picture 1. A crash or a setup error
+does not count as detecting a wrong colour.
+
 ### A descriptor change the control misses
 
 [cache_wrap](cache_wrap.cpp) is a separate diagnostic for an existing

@@ -9,3 +9,8 @@ endif()
 add_executable(cache_wrap EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/cache_wrap.cpp")
 target_link_libraries(cache_wrap PRIVATE dsperate_core)
 target_compile_options(cache_wrap PRIVATE -fno-access-control)
+
+# Two distinct palettes that share one hash slot.
+add_executable(collision EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/collision.cpp")
+target_link_libraries(collision PRIVATE dsperate_core)
+target_compile_options(collision PRIVATE -fno-access-control)
