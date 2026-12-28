@@ -259,6 +259,12 @@ def rocknix(work, card, extra=None, data_mib=2800):
         "2:roms/savestates/gba/Zelda.state", "2:roms/snes/Mario.srm", "1: 1 file"}, {("core", "SNES")}, [])
 
 
+def packed_zip(how):
+    with zipfile.ZipFile(out := io.BytesIO(), "w", how) as z:
+        z.writestr(zipfile.ZipInfo("rom.1"), b"rom"*999, how)
+    return out.getvalue()
+
+
 def stock(work, card, extra=None):
     # GPT, with the games first and the system behind, as Anbernic ships it.
     with open(card, "wb") as f:
@@ -276,7 +282,10 @@ def stock(work, card, extra=None):
     tree = write(work/"s1", {
         "Roms/GBA/Zelda.gba": GAME["zelda"], "Roms/GBA/Imgs/Zelda.png": PNG, "Roms/SFC/Mario.sfc": GAME["mario"],
         "Roms/SFC/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "Roms/ARCADE/thing.zip": b"zip", "Roms/VARCADE/tall.zip": b"zip2", "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
+        "Roms/ARCADE/thing.zip": b"zip", "Roms/VARCADE/tall.zip": b"zip2",
+        # One arcade game twice, packed in two ways.
+        "Roms/MAME/twice.zip": packed_zip(zipfile.ZIP_STORED), "Roms/VARCADE/twice.zip": packed_zip(zipfile.ZIP_DEFLATED),
+        "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
         "bios/gba_bios.bin": b"g"*16384, "anbernic/bezels/x.png": PNG,
         "lists/content_favorites.lpl": json.dumps({"items": [{"path": "/mnt/mmc/Roms/SFC/Mario.sfc"}, {"path": "/mnt/mmc/Roms/GBA/Zelda.gba"}]}),
         **(extra or {}),
@@ -285,7 +294,7 @@ def stock(work, card, extra=None):
     return ({
         "ROMS/GBA/Zelda.gba": GAME["zelda"], "ROMS/GBA/Imgs/Zelda.png": PNG, "ROMS/SNES/Mario.sfc": GAME["mario"],
         "ROMS/SNES/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/FBNEO/tall.zip": b"zip2", "ROMS/bios/gba_bios.bin": b"g"*16384,
+        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/MAME/tall.zip": b"zip2", "ROMS/MAME/twice.zip": packed_zip(zipfile.ZIP_STORED), "ROMS/bios/gba_bios.bin": b"g"*16384,
         "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"],
         "Bird/state/favorites.txt": b"/storage/roms/SNES/Mario.sfc\n/storage/roms/GBA/Zelda.gba\n",
     }, {"3: all 3 files", "1:states_RA/Roms/GBA/Zelda.state", "1:anbernic/bezels/x.png"}, set(),

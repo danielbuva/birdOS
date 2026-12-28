@@ -121,7 +121,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "DOOM": ("prboom",),
     "DOS": ("msdos", "ms-dos", "dosbox"),
     "DREAMCAST": ("dc", "sega dreamcast"),
-    "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo", "varcade"),  # Anbernic: upright arcade games
+    "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo"),
     "FC": ("nes", "famicom", "fds", "nintendo entertainment system"),
     "GB": ("gameboy", "game boy"),
     "GBA": ("gameboy advance", "game boy advance"),
@@ -131,7 +131,8 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "HBMAME": (),
     "INTV": ("intellivision",),
     "LYNX": ("atarilynx", "atari lynx"),
-    "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
+    "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus",
+             "varcade"),    # Anbernic: upright arcade games, the same sets as in its MAME folder
     "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd", "megadrivejp"),
     "MEGADUCK": ("mega duck", "duck"),
     "MS": ("sms", "mastersystem", "master system", "sega master system", "mark3"),

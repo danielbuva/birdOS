@@ -348,6 +348,13 @@ Earlier checks of the original conversion to birdOS included attached images
 on Mac, Windows and Linux, and a 62 GB PaperPlane card file prepared to look
 like it had started. Those checks covered the earlier path into birdOS.
 
+On 2026-12-28 the first real stock card went through the first half: a 32 GB card
+of an RG28XX with 20.6 GB in use, saved into a 14.4 GB file and checked. The boot
+loader covers the end of its partition list there too, and macOS showed the card with
+no partitions once. The last gigabyte, behind the last partition, holds a factory
+pattern and was read at 3.6 MB a second. It is saved like all space the installer
+does not know, so the page shows the speed and says when a part goes slowly.
+
 ## What is missing
 
 - No first boot, firmware expansion, emulator loading, save compatibility,

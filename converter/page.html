@@ -196,7 +196,7 @@
 <section id="work" hidden>
   <h1 tabindex="-1" id="worktitle"></h1><p id="safe"></p>
   <ol class="steps" id="steps"></ol>
-  <progress id="bar" max="1" value="0" aria-label="Progress"></progress><p class="muted" id="amount"></p>
+  <progress id="bar" max="1" value="0" aria-label="Progress"></progress><p class="muted" id="amount" style="margin-bottom:.4rem"></p><p id="slow" role="status"></p>
   <p class="muted small">You can use your computer meanwhile, and even close this page. Leave the card in and the lid open.</p>
   <div class="row"><button id="stop">Stop</button></div>
 </section>
@@ -230,6 +230,8 @@ let secret = from.includes('=') ? '' : from;
 try { if (secret) sessionStorage.setItem('secret', secret); else secret = sessionStorage.getItem('secret') || ''; } catch { /* no storage */ }
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
+// While something runs, the number has to be seen moving.
+const exact = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : size(n);
 const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
 const systemOf = s => named[s] || begin.names[s] || 'your old system';
 const untried = ['plorpos'];
@@ -671,9 +673,11 @@ function drawAsks(p) {
     return box;
   }));
 }
+// The list beside the backup names the other file. Here one heading does for all of them.
+const whyOf = w => w.replace(/^Another file already goes to .*/, 'Another file of that name already goes to the same folder').replace(/^(Identical to|Holds the same game as) .*/, 'The same file or game moves already. Only one copy is needed');
 function drawKept(p) {
   const kept = [...(p.kept || []).filter(k => !k.n), ...(p.details || [])], by = {};
-  for (const k of kept) (by[k.why] ||= []).push(k);
+  for (const k of kept) (by[whyOf(k.why)] ||= []).push(k);
   $('kept').hidden = !kept.length;
   $('kept').firstElementChild.textContent = 'Everything that stays only in the backup';
   const count = k => k.reduce((n, x) => n + (x.n || 1), 0), first = k => k.some(x => x.kind === 'save') ? 0 : k.some(x => x.kind === 'state') ? 1 : 2;
@@ -781,7 +785,7 @@ async function follow(mode, got) {
   $('worktitle').textContent = workTitle();
   $('stop').disabled = false; $('stop').textContent = 'Stop';
   $('safe').textContent = $('amount').textContent = ''; $('bar').value = 0; $('steps').replaceChildren();
-  let at = 0, stage = '', since = 0, from = 0;
+  let at = 0, stage = '', since = 0, from = 0, past = [], last = -1, moved = 0;
   for (;;) {
     const s = await ask('state');
     if (s.target) { target = s.target; $('worktitle').textContent = workTitle(); }
@@ -810,11 +814,18 @@ async function follow(mode, got) {
     }
     const n = list.findIndex(x => x[0] === s.stage);
     if (n > at) at = n;
-    if (s.stage !== stage) { stage = s.stage; since = Date.now(); from = s.done; }
+    if (s.stage !== stage) { stage = s.stage; since = Date.now(); from = s.done; past = []; }
     $('steps').replaceChildren(...list.map(([, text], i) => el('li', text, i === at ? 'now' : i < at ? 'past' : '')));
     $('bar').value = s.all ? s.done / s.all : 0;
-    const t = (Date.now() - since) / 1000, left = t > 8 && s.done > from ? (s.all - s.done) / (s.done - from) * t : 0;
-    $('amount').textContent = s.all ? size(s.done) + ' of ' + size(s.all) + (left ? ', about ' + (left < 90 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes') + ' left for this step' : '') : '';
+    const t = (Date.now() - since) / 1000, now = Date.now();
+    // The last quarter of a minute tells how fast it goes here. Some parts of a card are read ten times slower than others.
+    past.push([now, s.done]); while (past.length > 2 && now - past[1][0] > 15000) past.shift();
+    const span = (now - past[0][0]) / 1000, speed = span > 5 ? (s.done - past[0][1]) / span : 0, mean = t > 8 ? (s.done - from) / t : 0;
+    if (s.done !== last) { last = s.done; moved = now; }
+    const still = Math.round((now - moved) / 1000), left = t > 8 && speed > 0 ? (s.all - s.done) / speed : 0;
+    $('slow').textContent = s.all && s.done < s.all && still >= 15 ? 'Nothing has come for ' + (still < 60 ? still + ' seconds' : still < 120 ? 'a minute' : Math.floor(still / 60) + ' minutes') + '. Leave the card in and wait a few minutes.' :
+      speed > 0 && t > 30 && speed < mean / 3 ? 'This part goes slowly, but it goes on.' : '';
+    $('amount').textContent = s.all ? exact(s.done) + ' of ' + exact(s.all) + (speed > 0 && t > 8 ? ', ' + (speed / 1e6).toFixed(speed < 1e7 ? 1 : 0) + ' MB a second' : '') + (left ? ', about ' + (left < 90 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes') + ' left for this step' : '') : '';
     $('safe').textContent = mode === 'off' ? 'This card is only read.' : mode === 'on' && s.touched ? 'If this is cut off, start the installer again. Your games are still on the old card and on this computer.' : s.touched && s.unsaved ? 'If this is cut off, start the installer again and begin anew.' : s.touched ? 'Your backup is safe. If this is cut off, start the installer again: it finishes or goes back.' : 'Your card has not been changed yet.';
     await sleep(400);
   }

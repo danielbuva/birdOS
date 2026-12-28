@@ -14,7 +14,7 @@ system	CPS2	.zip	cps-2|capcom cps2|capcom cps ii
 system	CPS3	.zip	cps-3|capcom cps3|capcom cps iii
 system	DOS	.zip .dosz .cue .iso	msdos|ms-dos|dosbox
 system	DREAMCAST	.chd .cdi .gdi .cue	dc|sega dreamcast
-system	FBNEO	.zip	fba|finalburn|finalburn neo|fbalpha|fb neo|varcade
+system	FBNEO	.zip	fba|finalburn|finalburn neo|fbalpha|fb neo
 system	FC	.zip .nes .fds	nes|famicom|fds|nintendo entertainment system
 system	GB	.zip .gb	gameboy|game boy
 system	GBA	.zip .gba	gameboy advance|game boy advance
@@ -45,7 +45,7 @@ system	APPLE2	.do .dsk .po .nib .woz .2mg .hdv .zip	apple ii|apple 2|apple-ii
 system	DAPHNE	.zip .bat	daphne|laserdisc|hypseus
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
-system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
+system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus|varcade
 system	MD	.zip .md .bin .gen	megadrive|mega drive|genesis|sega genesis|smd|megadrivejp
 system	32X	.zip .32x	sega32x|sega 32x|32x|sega32xjp|sega32xna
 system	MS	.zip .sms	sms|mastersystem|master system|sega master system|mark3
