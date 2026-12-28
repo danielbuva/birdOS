@@ -7,6 +7,7 @@ parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVI
 | --- | --- |
 | [Save states that go on exactly](#saturn-save-states) | On |
 | [No fixed pauses when a game opens or a state is made](#no-fixed-pauses) | On, time on a handheld owed |
+| [The whole sound of a picture at 50 Hz](#sound-at-50-hz) | On, never heard on a handheld |
 | [Speed: three patches, our translator, our drawing](#saturn-games-at-speed) and [twelve smaller changes](#twelve-smaller-changes) | On main, off, one switch for all |
 | [The sound chip in batches](#saturns-sound-chip-in-batches) | An option of the core, off |
 
@@ -182,6 +183,16 @@ changes the console's clock pays the 100 ms again. The sleeps were there so that
 was counted, and the core had a counter for that which nobody read. `check-saturn.py` looks at the chip twice while it should
 rest, through a reset and a load, at 60 and at 50 pictures a second: it never moves, and nobody asks for more than 20
 microseconds at a time. With the sleeps it did move in a few of 60 looks, so a state could hold a chip in the middle of a step.
+
+## Sound at 50 Hz
+
+2026-12-28. European games show 50 pictures a second, and their sound output takes 882 samples for each. The thread of the sound
+chip always stopped after 735, a sixtieth of a second. So each picture ended with 3.3 ms of silence, fifty times a
+second, and the music ran at five sixths of its speed. [saturn-pal.patch](../tools/system/saturn-pal.patch) lets the chip run as many
+samples as the output takes. That is also a fifth more work for its thread in these games.
+
+Host, a program that plays all the time, 120 pictures at 50 Hz: a hole in all 120 before, in none after, and today's thread and the
+batches agree on every sum. At 60 Hz every sum stays the same. `check-saturn.py` now asks for all of that. Positions open both ways.
 
 ## Saturn's sound chip in batches
 

@@ -360,6 +360,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/saturn-sound.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/saturn-start.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/saturn-pal.patch" -p1 --fuzz=0
             if (( saturn_fast )); then
                 sed -i 's/\r$//' yabause/src/vidogl.c yabause/src/scu.c
                 for patch in $saturn_changes; do recipe_patch "$recipe/saturn-$patch.patch" -p1 --batch --fuzz=0; done

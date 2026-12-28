@@ -57,7 +57,7 @@ static u32 crc32(u32 sum, const void *data, size_t size)
 }
 
 static int step, batch, slow, clocked;
-static u32 sound, sounds;
+static u32 sound, sounds, cut;
 static _Atomic u64 reached;
 extern YabEventQueue *q_scsp_finish;
 int YaGetQueueSize(YabEventQueue *);
@@ -112,6 +112,9 @@ static void play(u32 *left, u32 *right, u32 count)
    sound = crc32(sound, left, count * 4);
    sound = crc32(sound, right, count * 4);
    for (u32 i = 0; i < count; i++) sounds += left[i] != 0;
+   u32 last = count;
+   while (last && !left[last - 1] && !right[last - 1]) last--;
+   cut += last && count - last > 100;
 }
 static SoundInterface_struct SNDTest = {9, "test", zero, none, zero, format, play, space, none, none, volume};
 SoundInterface_struct *SNDCoreList[] = {&SNDTest, NULL};
@@ -318,7 +321,7 @@ int main(int argc, char **argv)
    if (rest) printf("moved %d longest %u\n", moved, atomic_load(&longest));
    if (quiet) fprintf(stderr, "%.3f ms a frame, ", ((to.tv_sec - from.tv_sec) * 1e3 + (to.tv_nsec - from.tv_nsec) / 1e6) / (frames - 1));
    if (quiet) cost(frames);
-   fprintf(stderr, "%u samples with sound\n", sounds);
+   fprintf(stderr, "%u samples with sound, %u pictures without it at their end\n", sounds, cut);
    YabauseDeInit();
    unlink(backup);
    return 0;

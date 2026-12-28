@@ -110,6 +110,8 @@ with tempfile.TemporaryDirectory() as tmp:
     state_file.write_text(diff("yabause/src/yabause.c", sound, state))
     started = state.replace("stage=state", "stage=start")
     (recipe / "saturn-start.patch").write_text(diff("yabause/src/yabause.c", state, started))
+    pal = state.replace("stage=state", "stage=pal")
+    (recipe / "saturn-pal.patch").write_text(diff("yabause/src/yabause.c", started, pal))
 
     # The real generator is a checked-in host tool. Here a tiny trusted
     # substitute marks its execution before the actual shared local patch.
@@ -261,7 +263,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
-    assert (work / "yabause/src/yabause.c").read_bytes() == started.encode()
+    assert (work / "yabause/src/yabause.c").read_bytes() == pal.encode()
     # Off: the recipe takes the changes in saturn_changes, in that order, only with saturn_fast=1.
     cores = recipe / "cores.sh"
     off = cores.read_text()
@@ -269,7 +271,7 @@ with tempfile.TemporaryDirectory() as tmp:
     changes = re.search(r'^saturn_changes="([^"]*)"$', off, re.M)[1].replace("\\\n", " ").split()
     assert changes[:5] == ["nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "sh2", "draw"]
     assert changes[-1] == "wait-loop"
-    last = started
+    last = pal
     for name in changes:
         following = last.replace("stage=", f"stage={name}+")
         (recipe / f"saturn-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))

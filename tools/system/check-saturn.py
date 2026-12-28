@@ -271,7 +271,10 @@ def check(run):
                 stderr=subprocess.PIPE,
                 text=True,
             )
-            assert FRAMES not in args or int(out.stderr.split()[0]) > 100, f"{path.name}: silent"
+            if FRAMES in args:
+                heard = out.stderr.split()
+                assert int(heard[0]) > 100, f"{path.name}: silent"
+                play.holes = int(heard[4])
             return out.stdout.splitlines()
 
         for seed, kind in enumerate(MIX, 1):
@@ -312,6 +315,16 @@ def check(run):
             rest = play(path, "follow-rest", 60, "back", 40, state, **more)[-1]
             print(f"at rest: {rest}")
             failed |= not re.fullmatch(r"moved 0 longest \d{1,4}", rest)
+        # Fifty pictures a second have 882 samples each. 735, as for sixty, leave a hole in every one.
+        pal = [play(path, "step", FRAMES, PAL="1")]
+        holes = play.holes
+        pal.append(play(path, "batch", FRAMES, "save", FRAMES - 31, state, PAL="1"))
+        lost = pal[1][-30:] != play(path, "batch", 30, "load", state, PAL="1")
+        print(
+            f"50 Hz: {sum(a != b for a, b in zip(*pal, strict=True))} of {FRAMES} frames differ, "
+            f"{holes} with a hole{', the resume too' if lost else ''}"
+        )
+        failed |= pal[0] != pal[1] or holes > 0 or lost
         # Parts of a state that no ROM here reaches.
         marks = play(path, "step", 0, "marks", state)
         same = marks == play(path, "step", 0, "marked", state) and all(" 45:1" in m for m in marks[1:])
