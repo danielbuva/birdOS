@@ -11,8 +11,9 @@
 # or a sound in the game uses more of them.
 # kiosk: what shows every program but RetroArch.
 # small: our own player (apps/player), read before all others while it is on.
-# From /usr/bin/timeout on: the check of volume and mute beside each game (bird-volume.sh). A game that
-# opens while this is read waits for none of it (bird-run.h, restore_volume_later).
+# From /usr/bin/timeout on: the check of volume and mute beside each game: bird-gain with its libraries,
+# and bird-volume.sh's tools for when something has to change. A game that opens while this is read
+# waits for none of it (bird-run.h, restore_volume_later).
 /usr/bin/bird-scope
 /usr/bin/retroarch
 /usr/lib/libc.so.6

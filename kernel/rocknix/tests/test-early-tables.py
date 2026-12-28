@@ -53,7 +53,8 @@ with tempfile.TemporaryDirectory() as directory:
                   dict(lists=278_000_000 - (1 << 20) - 1), dict(names=277_990_000), dict(names=0), dict(names=(1 << 64) - 1),
                   dict(last=278_000_000), dict(last=(1 << 64) - 1), dict(last=0)):
         assert ask(image(**wrong)) == (1, []), wrong
-    assert ask(tmp / "missing") == (1, []) == ask() == ask(image(), image())
+    assert ask(tmp / "missing") == (1, []) == ask() == ask(image(), image(), image())
+    assert ask(image(), tmp / "missing") == ask(image())    # the program without /storage leaves its name alone
 
     if shutil.which("mksquashfs") and shutil.which("zstd"):
         # As large as SYSTEM's lists: 5,000 files, with the paths a start looks at among them.
@@ -105,11 +106,11 @@ with tempfile.TemporaryDirectory() as directory:
         gone = [files.pop(3), looked.pop(2)]
         (tree / gone[0]).unlink()
         shutil.rmtree(tree / gone[1])
-        subprocess.run([CC, "-DBIRD_HOST", "-DBIRD_STORAGE_TOO=1", f'-DSTORAGE="{volume}"', "-O1", "-fsanitize=address,undefined",
+        subprocess.run([CC, "-DBIRD_HOST", "-DBIRD_STORAGE_TOO=1", "-O1", "-fsanitize=address,undefined",
                         "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror", SOURCE, "-o", tmp / "both"], check=True)
 
         def both():
-            done = subprocess.run([tmp / "both", image()], capture_output=True, text=True, timeout=20)
+            done = subprocess.run([tmp / "both", image(), volume], capture_output=True, text=True, timeout=20)
             assert done.returncode == 0 and not done.stderr, done
             lines = [tuple(map(int, line.split())) for line in done.stdout.splitlines()]
             assert lines[:3] == [around, first, end]
@@ -155,6 +156,7 @@ with tempfile.TemporaryDirectory() as directory:
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert re.search("^early_tables=[12]$", recipe, re.M) and recipe.count("early-tables.c") == 1
 assert '-DBIRD_STORAGE_TOO="$((early_tables - 1))"' in recipe
-hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
-assert "STORAGE_IMAGE=" + re.search(r'^#define STORAGE "(.+?)"', SOURCE.read_text(), re.M)[1] + "\n" in hook
+# The card's tools rename the storage file in the hooks, so its place comes from there. A name in the program would find nothing.
+hook = (ROOT / "kernel/rocknix/stock-root/post-flash.sh").read_text()
+assert '/usr/sbin/bird-tables "$SYSTEM_SOURCE" "$STORAGE_SOURCE" || :\n' in hook and "ROCKNIX-STORAGE" not in SOURCE.read_text()
 print("ok - the part of SYSTEM's folder lists that a start reads")

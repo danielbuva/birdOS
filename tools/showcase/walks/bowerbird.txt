@@ -1,0 +1,14 @@
+900 p arrive
+600 b
+600 b
+600 b
+1100 p home
+500 r
+500 r
+500 d
+500 l
+500 l
+500 d
+500 r
+900 p covers
+1500 p end

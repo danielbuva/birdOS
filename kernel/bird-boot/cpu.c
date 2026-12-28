@@ -22,6 +22,7 @@
 
 #define PMIC		0x34
 #define CPU_VOLTAGE	0x83		/* 500 mV and 10 mV steps */
+#define BATTERY		0xa4		/* what is left, in percent */
 #define V0900		40
 #define V1150		65
 #define RAMP		(800 * TICKS_US)	/* 25 steps, 31 us each at the slow setting */
@@ -93,16 +94,21 @@ static int pmic_write(u32 reg, u32 value)
 	return err;
 }
 
+static void twi_on(void)
+{
+	setbits_le32(TWI_GATE, 1u << 0 | 1u << 16);
+	wait_us(2);
+	writel(5 << 3, TWI_CLK);		/* 24 MHz / 60 = 400 kHz */
+	writel(ENABLE, TWI_CTL);
+}
+
 void cpu_voltage(void)
 {
 	u32 now, back = 0;
 
 	ticks[0] = counter();
 	result[0] = 2;
-	setbits_le32(TWI_GATE, 1u << 0 | 1u << 16);
-	wait_us(2);
-	writel(5 << 3, TWI_CLK);		/* 24 MHz / 60 = 400 kHz */
-	writel(ENABLE, TWI_CTL);
+	twi_on();
 	if (pmic_read(CPU_VOLTAGE, &now))
 		return;
 	result[1] = now;
@@ -119,6 +125,16 @@ void cpu_voltage(void)
 	result[0] = 6;
 	ticks[1] = counter();
 }
+
+#ifdef BESIDE
+int battery_percent(void)
+{
+	u32 value;
+
+	twi_on();
+	return pmic_read(BATTERY, &value) || (value & 0x7f) > 100 ? -1 : (int)(value & 0x7f);
+}
+#endif
 
 /* Called as soon as the voltage may have arrived, and again if it had not. */
 void cpu_clock(void)

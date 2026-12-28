@@ -10,6 +10,12 @@
 #define HOME_STYLE_GAMES 1U
 #define HOME_STYLE_SYSTEMS 2U
 #define HELD_TILE '?'
+/* The Home this program has when the person has not chosen one. */
+#ifdef LOOK_HOME_DEFAULT
+#define HOME_DEFAULT LOOK_HOME_DEFAULT
+#else
+#define HOME_DEFAULT 0U
+#endif
 /* The row under the games or systems, which must end with Settings and Quit. */
 static const u8 home_dock[] = {MENU_NODE_PLAY,  MENU_NODE_LISTEN, MENU_NODE_READ,
                                MENU_NODE_WATCH, MENU_NODE_TOOLS,  MENU_NODE_MANAGE,

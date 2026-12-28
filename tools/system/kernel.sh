@@ -265,8 +265,8 @@ if [ "$late_archive" = 1 ]; then
 fi
 # Code that no start runs before the first mount arrives after the jump, behind the early archive in the same
 # file (docs/KERNEL_SPLIT.md#version-a-as-built): the menu 40 to 60 ms sooner (estimate). The patch alone changes
-# nothing. The two files are made at the end of this script. Off until C has measured it.
-kernel_split=0
+# nothing. The two files are made at the end of this script. On for build 38.
+kernel_split=1
 if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
@@ -275,16 +275,19 @@ fi
 # its menu (docs/KERNEL_SPLIT.md#the-archive-in-two): about 16 ms less to read before Linux unpacks the early archive (estimate).
 # early.sh runs before this script then, updates.py leaves them out of the card's archive, and the small /init
 # (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. 15 starts on C from memory, 2026-12-28.
-archive_in_two=0
+archive_in_two=1
 [ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
 # What a start runs between Linux's own maps and its other cores leaves KERNEL too. START's second core unpacks it while Linux
 # already runs (docs/KERNEL_SPLIT.md#while-linux-starts): 176 KB less to read before that, 6 ms sooner at the menu (estimate).
-# start.sh goes by this switch. Off until a handheld has tried it.
-middle_part=0
+# start.sh goes by this switch. On for build 38.
+middle_part=1
 if [ "$middle_part" = 1 ]; then
     [ "$archive_in_two" = 1 ]
     recipe_patch "$recipe/middle-part.patch" -p1 --fuzz=0
 fi
+# Up to so many KB for that core, tables and texts too, and not only what a start needs before it has the other cores: 1000 is 4 to 7 ms
+# sooner at the menu (estimate). 0 until a handheld has tried it.
+middle_room=0
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -369,18 +372,28 @@ card_find=1
 [ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
 # Linux takes over the card as the loader left it instead of beginning again, about 14 ms to storage and
 # applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
-card_kept=0
+card_kept=1
 [ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
-# The memory card at 1.8 V: docs/CARD_1V8.md. Off, an experiment. This is the only switch: with 1, and card_kept, START
+# The memory card at 1.8 V: docs/CARD_1V8.md. An experiment, on for build 38. This is the only switch: with 1, and card_kept, START
 # takes the card to 1.8 V and 150 MHz before it reads the kernel (start.sh, card.py). Without card_kept a start is as
 # before, and the card is switched only when somebody writes to /sys/block/mmcblk0/signal_1v8. Nothing in birdOS does.
-card_1v8=0
+card_1v8=1
 [ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8.patch" -p1 --fuzz=0
 [ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8-tuning.patch" -p1 --fuzz=0
 # With both, and a START that has switched the card already (CARD18=1), Linux goes on with it at 1.8 V.
 [ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-start.patch" -p1 --fuzz=0
 # The split kernel reads its late code from that card itself.
 [ "$card_1v8$card_kept$kernel_split" != 111 ] || recipe_patch "$recipe/card-1v8-split.patch" -p1 --fuzz=0
+# Before a restart that it orders, Linux notes that the card is at 1.8 V. One that the ROM can't read then is asked once and no more.
+[ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-restart.patch" -p1 --fuzz=0
+# The same Linux twice: whole as KERNEL, which U-Boot starts too, and split as FAST beside it, which START takes
+# (kernel/bird-boot/README.md#both-kernels-in-one-build). Any start that doesn't end leads to the whole one. start.sh and card.py go by
+# this switch. The whole one is 4.3 MB on the card. On for build 38.
+both_kernels=1
+if [ "$both_kernels" = 1 ]; then
+    [ "$middle_part" = 1 ]
+    recipe_patch "$recipe/both-kernels.patch" -p1 --fuzz=0
+fi
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -409,8 +422,8 @@ retry_early=1
 power_chip_blocks=1
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
 # 45 of the 84 messages to it repeated an acknowledgment. It leaves writes out and adds none
-# (docs/LINUX_BEFORE_MENU.md#acknowledged-once). Off until a handheld has started with it.
-power_chip_acks=0
+# (docs/LINUX_BEFORE_MENU.md#acknowledged-once). On for build 38. Build 33 had it, on all three units.
+power_chip_acks=1
 [ "$power_chip_acks" = 0 ] || recipe_patch "$recipe/power-chip-acks.patch" -p1 --fuzz=0
 # Six pieces, on for build 23 after complete starts in the emulator, files_later for build 25
 # (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
@@ -457,13 +470,15 @@ fi
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
 # Both halves with zstd (kernel/bird-boot/README.md#halves-that-unpack-sooner): 9% more to read, but unpacked in two thirds
-# of the time. Only for a card that START has switched to 1.8 V. start.sh has the same switch. Off until a handheld has tried it.
-zstd_halves=0
+# of the time. Only for a card that START has switched to 1.8 V. start.sh follows this switch. On for build 38.
+zstd_halves=1
 packer=$inputs/boot/brotli.tgz
 if [ "$zstd_halves" = 1 ]; then
     [ "$held_core$zstd_registers" = 11 ]
     packer=zstd
 fi
+# Two kernels were only ever tried with these, and card.py couldn't tell a START for the other kind.
+[ "$both_kernels" = 0 ] || [ "$zstd_halves" = 1 ]
 # order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
@@ -880,7 +895,7 @@ if [ "$kernel_split" = 1 ]; then
     mkdir "$checks/pyelftools"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
-    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo --middle) . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo "--middle=$middle_room") . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
     if [ "$archive_in_two" = 1 ]; then
@@ -894,6 +909,27 @@ if [ "$kernel_split" = 1 ]; then
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
     [ "$middle_part" = 0 ] || cp "$checks/split/middle" "$out/names/"
 fi
+if [ "$both_kernels" = 1 ]; then
+    # Linked once more, whole, with the archive's second part inside, because no late code brings that here. A list of our own takes the
+    # place of Linux's, which makes /dev/console, so that one comes first. What the split link reads is put back afterwards.
+    mv "$out/names/KERNEL" "$out/names/FAST"
+    mkdir "$checks/plain"
+    cp -p vmlinux System.map arch/arm64/boot/Image usr/initramfs_data.o usr/initramfs_inc_data "$checks/plain/"
+    mv Module.symvers "$checks/plain/"
+    usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" usr/default_cpio_list >"$checks/inside.cpio"
+    gzip -dc /work/boot/early/base.cpio.gz >>"$checks/inside.cpio"
+    make -j4 DTC_FLAGS=-@ CONFIG_INITRAMFS_SOURCE="$checks/inside.cpio" Image
+    cmp usr/initramfs_inc_data "$checks/inside.cpio"
+    # The same objects, so SYSTEM's modules fit both: what each may use, and in which form, is the same list, made anew.
+    cmp Module.symvers "$checks/plain/Module.symvers"
+    # One frame with a checksum, which U-Boot and START both read. Not Brotli: START would need another decoder for it.
+    "$zstd" -q -19 -T1 --check arch/arm64/boot/Image -o "$out/names/KERNEL"
+    "$zstd" -q -t "$out/names/KERNEL"
+    cp System.map "$out/names/System.map.whole"
+    cp -p "$checks/plain/vmlinux" "$checks/plain/System.map" .
+    cp -p "$checks/plain/Image" arch/arm64/boot/
+    cp -p "$checks/plain/initramfs_data.o" "$checks/plain/initramfs_inc_data" usr/
+fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
 if [ "$held_core" = 0 ]; then
@@ -901,6 +937,8 @@ if [ "$held_core" = 0 ]; then
 elif [ "$kernel_split" = 0 ]; then
     PATH="$(dirname "$zstd"):$PATH" python3 -B /kernel/bird-boot/pair.py "$packer" Image names/KERNEL
 fi
-[ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
-(cd names && sha256sum KERNEL >KERNEL.sha256)
+fast=KERNEL
+[ "$both_kernels" = 0 ] || fast=FAST
+[ "$held_core" = 0 ] || test "$(stat -c %s "names/$fast")" -lt "$(stat -c %s Image.zst)"
+(cd names && sha256sum $(printf '%s\n' KERNEL "$fast" | sort -u) >KERNEL.sha256)
 sha256sum Image Image.lz4 Image.zst *.dtb config

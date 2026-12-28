@@ -6,4 +6,5 @@
 #define files_ahead	first_ahead
 #define file_find	first_find
 #define file_read	first_read
+#define file_read_rest	first_read_rest
 #include "../files.c"

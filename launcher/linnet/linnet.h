@@ -374,9 +374,7 @@ static const char *ln_name(const char *name, char *out, u32 size) {
 }
 
 static const char *ln_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return ln_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *ln_item_title(u32 item, char *out, u32 size) {

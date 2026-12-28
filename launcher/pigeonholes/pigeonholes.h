@@ -428,11 +428,8 @@ static const char *pg_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *pg_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return pg_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 static const char *pg_item_title(u32 item, char *out, u32 size) {

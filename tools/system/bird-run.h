@@ -1371,11 +1371,11 @@ static bool sound_late(const struct game *g)
     return native_ask("start", "pipewire.service", reply, sizeof(reply));
 }
 
-/* Clear a persisted mute and reapply the saved volume. */
+/* Clear a persisted mute and reapply the saved volume. bird-gain looks, and goes on as
+ * bird-volume.sh under timeout when something has to change. */
 static pid_t restore_volume(const struct game *g)
 {
-    return spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
-                                  "3s", "/flash/bird/bird-volume.sh", "restore", (char *)g->token, NULL });
+    return spawn((char *const[]){ "/usr/bin/bird-gain", "restore", (char *)g->token, NULL });
 }
 
 /* Whether the start still reads ahead what the first game and the menu use
@@ -1387,10 +1387,10 @@ static bool still_reading(void)
            (!strncmp(state, "waiting", 7) || !strncmp(state, "starting", 8) || !strncmp(state, "running", 7));
 }
 
-/* The same for a game that opens while the start still reads. The worker's shell,
- * tools and Pulse libraries are 2 MB more from a card that the game waits for, and
- * the audio session has just put the saved level, the speaker and no mute on a fresh
- * codec by itself (bird-audio.c). So the worker looks after that, 4 s later at most.
+/* The same for a game that opens while the start still reads. The worker, its Pulse
+ * libraries and the script's tools are up to 2 MB more from a card that the game waits
+ * for, and the audio session has just put the saved level, the speaker and no mute on a
+ * fresh codec by itself (bird-audio.c). So the worker looks after that, 4 s later at most.
  * Ending the game ends the wait too. */
 static pid_t restore_volume_later(const struct game *g)
 {
@@ -1411,14 +1411,13 @@ static pid_t restore_volume_later(const struct game *g)
         usleep(50000);
     /* The check is the game's to end, with all it started (volume_stop). */
     prctl(PR_SET_PDEATHSIG, 0);
-    execl("/usr/bin/timeout", "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s", "3s",
-          "/flash/bird/bird-volume.sh", "restore", g->token, NULL);
+    execl("/usr/bin/bird-gain", "bird-gain", "restore", g->token, NULL);
     _exit(127);
 }
 
-/* The timeout supervises the whole restore process group. Ends what remains of the
- * check, and collects it. Before a game is let go, too: a worker that still waits
- * holds what the next game needs. */
+/* Ends what remains of the check, and collects it. While the script runs, its timeout
+ * passes the signal on to the whole group. Before a game is let go, too: a worker that
+ * still waits holds what the next game needs. */
 static void volume_stop(pid_t volume)
 {
     int status;

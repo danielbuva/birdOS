@@ -35,6 +35,14 @@ static bool panel_started;
 static enum { UNSEEN, KNOWN, FOREIGN } kernel_kind;
 static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
+static bool tree_last;			/* the kernel comes first */
+#ifdef BESIDE
+/* The kernel that the selector names is whole, and U-Boot can start it too. The fast one is in two parts and lies beside it. */
+static bool whole;
+static bool slow_card;			/* the fast one, but the card stays at 3.3 V */
+#else
+enum { whole = 0, slow_card = 0 };
+#endif
 
 #ifdef STRESS
 /* Before each round. One start has eight seconds for the card, many have more. */
@@ -140,20 +148,55 @@ static bool card_kept(void)
 u64 arriving_ticks = 1041;
 
 /*
- * Between the tree and the kernel. Only with the loader's word for the card's address, and never after
+ * The kernel's first pieces show how well the card is heard at both sides of the reading point. One that
+ * came whole stays. One that didn't is read again with the rest, at the clock that the card then has.
+ */
+#define PART		128	/* sectors: 64 KiB */
+static u32 come;		/* bytes of the kernel */
+
+static void unpack_come(void)
+{
+	pair_unpack_one(come);
+}
+
+static int kernel_part(u32 side)
+{
+	u32 sectors = kernel.at[0].sectors / 2;		/* a file in pieces can have a short first one */
+	u64 since = card_opened();
+	int err;
+
+	if (sectors > PART)
+		sectors = PART;
+	card_meanwhile(side && kernel_kind == KNOWN && two_halves ? unpack_come : NULL);
+	err = card_read(kernel.at[0].sector + side * sectors, STAGED + side * sectors * SECTOR, sectors, NULL);
+	card_meanwhile(NULL);
+	if (err) {
+		card_open();		/* stops what the card may still send */
+		card_resume(since);
+		return 0;
+	}
+	come += sectors * SECTOR;
+	/* The other core can begin. In the other order that waits for more to be known. */
+	if (!side && tree_last)
+		arriving(come, 0);
+	return 1;
+}
+
+/*
+ * Before the kernel, or with its first pieces. Only with the loader's word for the card's address, and never after
  * a start that didn't end. The controller is as card_read() leaves it, before and after.
  */
 static int card_ahead(const struct start_told *from)
 {
 	u32 mhz = says("bird.card18=100") ? 100 : says("bird.card18=150") ? 150 : 0, rca;
 
-	if (!mhz || from->unfinished || !card_kept())
+	if (!mhz || whole || slow_card || from->unfinished || !card_kept())
 		return OK;
 	rca = readl(CARD_NOTE + 12) & 0xffff;
-	card_mhz = card_faster(mhz, &rca);
+	card_mhz = card_faster(mhz, &rca, kernel_part);
 	if (card_mhz < 0)
 		return BROKEN;
-	card_steps[CARD_STEPS - 1] = counter();
+	card_steps[CARD_AT_SPEED] = counter();
 	card_address = rca;
 	if (card_mhz)
 		arriving_ticks = card_mhz == 100 ? 521 : card_mhz == 150 ? 347 : 1041;
@@ -169,49 +212,240 @@ static void tree_arriving(u64 bytes, u64 to_come)
 		cpu_voltage();
 }
 
-static int load(const struct start_told *from)
+static int tree_read(arrived_fn *arrived)
 {
 	void *tree = (void *)TREE;
 	struct file file;
 	int err;
 
-	card_resume(from->opened);
-	if ((err = files_take(from)) ||
-	    (err = choice_parse((const char *)from->selector, from->selector_bytes, &choice)))
-		return err;
-	choice_bytes = from->selector_bytes;
-	ticks[T_CHOICE] = from->chosen;
-
-	/* The tree first. It names the panel. */
 	if ((err = file_find(choice.tree, &file)))
 		return err;
 	if (file.bytes > TREE_ROOM / 2)
 		return ODD;
-	if ((err = file_read(&file, TREE, tree_arriving)))
+	if ((err = file_read(&file, TREE, arrived)))
 		return err;
 	tree_bytes = file.bytes;
 	if (fdt_check_header(tree) || fdt_totalsize(tree) > file.bytes ||
 	    fdt_open_into(tree, tree, TREE_ROOM))
 		return ODD;
+	return OK;
+}
+
+/*
+ * A failure after the jump leads to U-Boot only through the count, so the
+ * build must clear it itself. A file in pieces needs somebody for the next.
+ */
+static int archive_find(void)
+{
+	int err = file_find(choice.archive, &archive);
+
+	if (err)
+		return err;
+#ifdef CARD18
+	(void)CARD_STAMP(8);
+#endif
+	leave_archive = !whole && says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
+	return archive.bytes > ARCHIVE_MAX ? ODD : OK;
+}
+
+static void archive_share(void)
+{
+	archive_sent = archive_whole();
+	if (two_halves && leave_archive && card_kept()) {
+		u64 rest = pair_rest((const struct pair_head *)STAGED);
+
+		if (rest < archive.bytes)
+			archive_sent = (archive.bytes - rest + SECTOR - 1) & ~(SECTOR - 1);
+	}
+}
+
+#ifdef HALVES_ONLY
+/*
+ * The panel, from the selector's word. Then the tree isn't needed before the kernel, and the card brings
+ * the kernel first, while the cores have nothing to do without it. -1: the tree comes first and names the panel.
+ */
+static int panel_named(const struct start_told *from)
+{
+	if (from->unfinished)
+		return -1;
+	return says("bird.panel=original") ? 0 : says("bird.panel=revised") ? 1 : -1;
+}
+
+static void unpack_one(void)
+{
+	cpu_clock();
+	pair_unpack_one(~0UL);
+}
+
+/* What the card still owes once the kernel is whole. The cores unpack it meanwhile. */
+static int rest_read(int panel)
+{
+	int err;
+
+	card_meanwhile(unpack_one);
+	if (!(err = files_ahead(choice.archive, choice.tree)) && !(err = archive_find()))
+		err = tree_read(NULL);
+	card_meanwhile(NULL);
+	if (err)
+		return err;
+	ticks[T_TREE] = counter();
+	/* The selector named the wrong one, and it has been spoken to. The next start asks the tree first. */
+	if (bird_panel_which((void *)TREE) != panel)
+		return BROKEN;
+	archive_share();
+	return OK;
+}
+#endif
+
+#ifdef BESIDE
+static u32 form_name(void)
+{
+	const char *at = choice.arguments;
+	u32 sum = 2166136261u;
+
+	for (; *at; at++)
+		if (!memcmp(at, "bird_release=", 13)) {
+			for (at += 13; *at && *at != ' '; at++)
+				sum = (sum ^ (u8)*at) * 16777619u;
+			return sum & ~255u;
+		}
+	return 0;
+}
+
+/* The other kernel's place, from the whole one's. */
+static bool fast_path(char path[sizeof(choice.kernel)])
+{
+	u32 i, last = 0;
+
+	for (i = 0; choice.kernel[i]; i++) {
+		path[i] = choice.kernel[i];
+		if (path[i] == '/')
+			last = i + 1;
+	}
+	if (last + 5 > sizeof(choice.kernel))
+		return false;
+	memcpy(path + last, "FAST", 5);
+	return true;
+}
+
+/*
+ * Between the split kernel's two pieces lies the archive that the whole one needs, a tenth of the file. FAST's head
+ * says where. The archive itself has to say the same there, or all of it comes, as U-Boot reads it.
+ */
+static int archive_only(void)
+{
+	const struct pair_head *head = (const struct pair_head *)STAGED;	/* free until the kernel's read */
+	const u8 *piece = (const u8 *)STAGED;
+	static char path[sizeof(choice.kernel)];
+	struct file fast;
+	u32 middle, end, at = archive.at[0].sector;
+	u64 late;
+	int err;
+
+	if (archive.extents != 1 || !fast_path(path))
+		return OK;
+	err = file_find(path, &fast);
+	if (err)
+		return err == ODD ? OK : err;
+	if ((err = card_read(fast.at[0].sector, STAGED, 1, NULL)))
+		return err;
+	middle = head->middle;
+	late = head->late;
+	if (!pair_known(head) || late >= archive.bytes)
+		return OK;
+	end = archive.bytes - late - 64;
+	if (middle % 4096 || middle >= end || (end + 64) % 4096)
+		return OK;
+	/* The head of the late code, at the end of its sector. */
+	if ((err = card_read(at + end / SECTOR, STAGED, 1, NULL)))
+		return err;
+	if (memcmp(piece + SECTOR - 64, "BIRDLATE", 8) || *(const u64 *)(piece + SECTOR - 56) != late)
+		return OK;
+	/* A gzip file, and not one of the middle part's. */
+	if ((err = card_read(at + middle / SECTOR, STAGED, 1, NULL)))
+		return err;
+	if ((*(const u32 *)piece & 0x00ffffff) != 0x00088b1f || (piece[3] & 4))
+		return OK;
+	archive.at[0].sector += middle / SECTOR;
+	archive.bytes = end - middle;
+	archive.at[0].sectors = (archive.bytes + SECTOR - 1) / SECTOR;
+	return OK;
+}
+
+static int form_take(const struct start_told *from)
+{
+	u32 word = readl(FORM), name = form_name(), form = word & 255;
+	/* What another build found out about this handheld still counts. Its ten good starts don't, nor that START failed. */
+	bool own = !((word ^ name) >> 8) && !from->which;
+
+	/* A spare build starts because the other one failed. */
+	if (from->which == 2) {
+		whole = true;
+		return OK;
+	}
+	/* One try, from switched on to applications. The answer is there before it, in case nobody can write it after. */
+	if (own && form == FORM_TRY && battery_percent() >= FORM_BATTERY) {
+		writel(name | FORM_TRYING, FORM);
+		if (readl(FORM) == (name | FORM_TRYING))
+			form = FORM_FAST_3V3;
+	}
+	/* U-Boot reads only the first selector, so not in a new build's try. */
+	if (own && form == FORM_UBOOT)
+		return ODD;
+	slow_card = (form | 1) == (FORM_FAST_3V3 | 1);
+	whole = !slow_card && (form | 1) != (FORM_FAST | 1);
+	if (whole)
+		return OK;
+	return fast_path(choice.kernel) ? OK : ODD;
+}
+#endif
+
+static int load(const struct start_told *from)
+{
+	int err, panel = -1;
+
+	card_resume(from->opened);
+	if ((err = files_take(from)) ||
+	    (err = choice_parse((const char *)from->selector, from->selector_bytes, &choice)))
+		return err;
+#ifdef BESIDE
+	if ((err = form_take(from)))
+		return err;
+#endif
+	choice_bytes = from->selector_bytes;
+	ticks[T_CHOICE] = from->chosen;
+
+#ifdef HALVES_ONLY
+	panel = whole ? -1 : panel_named(from);
+#endif
+	tree_last = panel >= 0;
+	if (tree_last)
+		cpu_voltage();
+	/* The tree first. It names the panel. */
+	else if ((err = tree_read(tree_arriving)))
+		return err;
 #ifdef HALVES_ONLY
 	/* Never a kernel for U-Boot, so nothing to look at first. Its reset pause passes while the kernel is found. */
-	panel_started = bird_panel_start(tree);
+	panel_started = tree_last ? bird_panel_begin(panel) : bird_panel_start((void *)TREE);
 #endif
+	if ((err = files_ahead(choice.kernel, tree_last ? NULL : choice.archive)) || (err = file_find(choice.kernel, &kernel)))
+		return err;
 #ifdef CARD18
-	if ((err = card_ahead(from)))
+	(void)CARD_STAMP(7);
+#endif
+	if (!tree_last && (err = archive_find()))
+		return err;
+#ifdef BESIDE
+	if (whole && (err = archive_only()))
 		return err;
 #endif
-	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
-	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
-		return err;
-	if (kernel.bytes > STAGED_ROOM - SECTOR || archive.bytes > ARCHIVE_MAX)
+	if (kernel.bytes > STAGED_ROOM - SECTOR)
 		return ODD;
-	/*
-	 * A failure after the jump leads to U-Boot only through the count, so the
-	 * build must clear it itself. A file in pieces needs somebody for the next.
-	 */
-	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
+#ifdef CARD18
+	if ((err = card_ahead(from)) || (err = file_read_rest(&kernel, STAGED, come, arriving)))
+#else
 	if ((err = file_read(&kernel, STAGED, arriving)))
+#endif
 		return err;
 	if (kernel_kind != KNOWN)
 		return ODD;
@@ -219,6 +453,10 @@ static int load(const struct start_told *from)
 #ifdef CARD18
 	if (card_mhz || card_address)
 		card_proven();
+#endif
+#ifdef HALVES_ONLY
+	if (tree_last && (err = rest_read(panel)))
+		return err;
 #endif
 #ifdef MIDDLE
 	if (leave_archive && pair_middle())
@@ -234,7 +472,9 @@ static int load(const struct start_told *from)
 #ifdef MIDDLE
 	pair_middle_begin(archive_at());
 #endif
-	ticks[T_ARCHIVE] = ticks[T_TREE] = ticks[T_BOOTI] = counter();
+	ticks[T_ARCHIVE] = ticks[T_BOOTI] = counter();
+	if (!tree_last)
+		ticks[T_TREE] = ticks[T_ARCHIVE];
 	return OK;
 }
 
@@ -374,6 +614,9 @@ static int tell_linux(void)
 	      fdt_setprop_u64(tree, node, "linux,initrd-start", at) ||
 	      fdt_setprop_u64(tree, node, "linux,initrd-end", at + archive.bytes) ||
 	      fdt_setprop_string(tree, node, "bird,boot-loader", "bird-boot 1") ||
+#ifdef BESIDE
+	      fdt_setprop_string(tree, node, "bird,boot-form", whole ? "whole" : "fast") ||
+#endif
 	      fdt_setprop(tree, node, "bird,boot-safe", safe, sizeof(safe)) ||
 	      fdt_setprop(tree, node, "bird,boot-cpu", cells, CPU_REPORT) ||
 	      fdt_setprop(tree, node, "bird,boot-ticks", cells, sizeof(cells)) ||
@@ -389,10 +632,18 @@ static int tell_linux(void)
 	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
 	if (pair_second_on()) {
-		/* Linux takes the second core from the page it waits in: held-core.patch. */
-		cells[0] = cpu_to_fdt64(1);
-		cells[1] = cpu_to_fdt64(PEN);
-		if (fdt_add_mem_rsv(tree, PEN, PEN_ROOM) || fdt_setprop(tree, node, "bird,held-core", cells, 16))
+		u32 core, n = 0;
+
+		/* Linux takes the second core, or each of them, from the page it waits in: held-core.patch. */
+		for (core = 1; core < CORES; core++) {
+			if (CORES > 2 && !pair_is_on(core))
+				continue;
+			cells[n++] = cpu_to_fdt64(core);
+			cells[n++] = cpu_to_fdt64(PEN_OF(core));
+			if (fdt_add_mem_rsv(tree, PEN_OF(core), PEN_ROOM))
+				return ODD;
+		}
+		if (fdt_setprop(tree, node, "bird,held-core", cells, 8 * n))
 			return ODD;
 	}
 #ifdef MIDDLE
@@ -406,7 +657,9 @@ static int tell_linux(void)
 		cells[2] = cpu_to_fdt64(ours - BASE);
 		cells[3] = cpu_to_fdt64(PAIR_MEMORY + PAIR_MEMORY_EACH);
 		cells[4] = cpu_to_fdt64(MIDDLE_ROOM);
-		if (fdt_add_mem_rsv(tree, BASE, ours - BASE) ||
+		/* Without a second core this one brought the middle part, and says so in that page too. */
+		if ((!pair_is_on(1) && fdt_add_mem_rsv(tree, PEN, PEN_ROOM)) ||
+		    fdt_add_mem_rsv(tree, BASE, ours - BASE) ||
 		    fdt_add_mem_rsv(tree, PAIR_MEMORY + PAIR_MEMORY_EACH, MIDDLE_ROOM) ||
 		    fdt_setprop(tree, node, "bird,middle", cells, 5 * 8))
 			return ODD;
@@ -462,13 +715,8 @@ static bool begin_kernel(void)
 	int kind = unpack_kind((void *)STAGED);
 
 	two_halves = pair_known((void *)STAGED);
-	archive_sent = archive_whole();
-	if (two_halves && leave_archive && card_kept()) {
-		u64 rest = pair_rest((const struct pair_head *)STAGED);
-
-		if (rest < archive.bytes)
-			archive_sent = (archive.bytes - rest + SECTOR - 1) & ~(SECTOR - 1);
-	}
+	if (!tree_last)
+		archive_share();
 	if (two_halves)
 		return pair_begin((const struct pair_head *)STAGED, STAGED, kernel.bytes, KERNEL_ROOM);
 	if (kind)
@@ -483,12 +731,16 @@ static void arriving(u64 bytes, u64 to_come)
 	if (!bytes)
 		return;
 	if (kernel_kind == UNSEEN) {
+#ifdef CARD18
+		(void)CARD_STAMP(9);
+#endif
 		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
 		if (kernel_kind == KNOWN) {
-#ifndef HALVES_ONLY
+#if !defined(HALVES_ONLY)
 			panel_started = bird_panel_start((void *)TREE);
 #endif
-			told.err = tell_linux();
+			if (!tree_last)
+				told.err = tell_linux();
 		}
 	}
 	if (!to_come || kernel_kind != KNOWN)
@@ -497,6 +749,19 @@ static void arriving(u64 bytes, u64 to_come)
 		pair_unpack(bytes, to_come);
 	else
 		unpack(bytes, to_come);
+}
+
+/* For trials only, off in every build: the clock's words that Linux's own trail uses (tools/system/kernel-split.patch) say that START is done. */
+static void say_end(int err)
+{
+#ifdef WHY
+	writel(0x42530000 | (err & 0xff), 0x07000130UL);
+	writel((u32)kernel_kind | (u32)two_halves << 8 | (u32)leave_archive << 9 | (u32)(told.err & 0xff) << 16, 0x07000134UL);
+	writel(readl(0x04020038UL) /* what the card's controller reports */, 0x07000138UL);
+	writel((u32)(counter() / TICKS_US), 0x0700013cUL);
+#else
+	(void)err;
+#endif
 }
 
 int start_linux(const struct start_told *from)
@@ -508,6 +773,8 @@ int start_linux(const struct start_told *from)
 	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = from->opened;
 	err = two_gigabytes() ? load(from) : ODD;
 	if (!err) {
+		if (tree_last)
+			told.err = tell_linux();
 		bytes = two_halves ? pair_end() : unpack_end();
 #ifdef STRESS
 		if (two_halves && bytes && !pair_stress(&kernel, fdt_getprop_w((void *)TREE, fdt_path_offset((void *)TREE, "/chosen"),
@@ -531,6 +798,12 @@ int start_linux(const struct start_told *from)
 	/* U-Boot's Linux could not switch on a core that is already on. */
 	if (err == ODD && pair_second_on())
 		err = BROKEN;
+#ifdef CARD18
+	/* And it reads a card at 3.3 V. */
+	if (err == ODD && card_mhz)
+		err = BROKEN;
+#endif
+	say_end(err);
 	if (err)
 		return err;
 	/*

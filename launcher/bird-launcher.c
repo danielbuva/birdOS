@@ -535,6 +535,7 @@ struct ui_resume_state {
     char person[PERSON_MAX + 4U]; /* person_id, for the same reason */
     u8 home_tile[(HOME_MAX + 3U) & ~3U];
     u32 home_count;
+    u32 home_default; /* HOME_DEFAULT of the menu that wrote this */
     char collection[COLLECTION_NAME_MAX + 1U]; /* the open one */
     u32 search_length;
     char search_query[(SEARCH_MAX + 3U) & ~3U];
@@ -3436,6 +3437,7 @@ __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui
     for (u32 i = 0U; i < sizeof(state->home_tile); i++)
         state->home_tile[i] = i < home_count ? home_tile[i] : 0U;
     state->home_count = home_count;
+    state->home_default = HOME_DEFAULT;
     /* The "Add to" page is not a place to come back to. */
     u32 shown = view == VIEW_ADD ? add_view : view;
     u32 row = view == VIEW_ADD ? add_selection : selection;
@@ -3840,10 +3842,11 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
     {
         /* An item tile's address and name are in the card's file, not in the
          * note. With one, Home is what the file holds now: the note's numbers
-         * would name tiles that may have no name. */
+         * would name tiles that may have no name. A layout chosen since may
+         * have another Home of its own than the one that wrote the note. */
         u32 roots = 0U;
         while (roots < state.home_count && state.home_tile[roots] < HOME_TILE_FIRST) roots++;
-        if (roots < state.home_count) {
+        if (roots < state.home_count || state.home_default != HOME_DEFAULT) {
             read_home_tiles();
         } else {
             for (u32 i = 0U; i < state.home_count; i++) home_tile[i] = state.home_tile[i];
@@ -7414,8 +7417,16 @@ __attribute__((noinline, minsize)) static void read_card_menu(void) {
 #endif
     read_installed_apps();
     read_menu_from_card();
+    /* A menu that resumed has read the card's rows already, so frames made
+     * before the card was there are filled here. */
+    if (frames && home_has_frames()) read_home_tiles();
     /* A frame has the same number as what fills it, so nothing sees a change. */
-    if (frames && !home_has_frames()) show_view();
+    if (frames && !home_has_frames()) {
+        /* Home may hold fewer tiles than it had frames. */
+        if (view == VIEW_MENU && !menu_page)
+            (void)go_to_menu_page(MENU_NODE_HOME, selection ? menu_row[selection] : 0U);
+        show_view();
+    }
     read_chime_mode();
     read_menu_marks();
     if (menu_marks != displayed_marks) draw_battery_update();

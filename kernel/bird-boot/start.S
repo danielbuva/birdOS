@@ -112,7 +112,11 @@ swept:
 	.globl	second
 second:
 	msr	daifset, #0xf
+#ifdef FOUR_CORES
+	mov	x19, x0				/* its page, PEN or one behind it */
+#else
 	ldr	x0, =0x4bff1000			/* PEN */
+#endif
 	ldr	x2, [x0, #144]			/* MAP: the other core's, in two parts the locked part's */
 	adr	x0, vectors
 	msr	vbar_el2, x0
@@ -130,12 +134,28 @@ second:
 	msr	sctlr_el2, x0
 	isb
 	ldr	x0, =second_stack_end
+#ifdef FOUR_CORES
+	mrs	x1, mpidr_el1
+	and	x1, x1, #3
+	cmp	x1, #1
+	b.eq	1f
+	ldr	x0, =other_stacks		/* the second's is as it always was */
+	sub	x2, x1, #1
+	add	x0, x0, x2, lsl #15
+1:	mov	sp, x0
+	mov	x0, x1
+#else
 	mov	sp, x0
+#endif
 	bl	pair_second
 #ifdef MIDDLE
 	cbnz	w0, near
 #endif
+#ifdef FOUR_CORES
+	mov	x1, x19
+#else
 	ldr	x1, =0x4bff1000			/* PEN */
+#endif
 	add	x0, x1, #192 + (pen - arrive)	/* PEN_CODE, the copy of pen */
 	mov	x4, xzr
 	mov	x5, xzr				/* the other core still writes what Linux runs */
@@ -188,7 +208,11 @@ near:
 	ic	iallu
 	dsb	sy
 	isb
+#ifdef FOUR_CORES
+	mov	x0, x19
+#else
 	ldr	x0, =0x4bff1000			/* PEN */
+#endif
 	add	x1, x0, #192 + (pen - arrive)
 	br	x1
 #endif
