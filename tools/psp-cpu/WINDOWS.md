@@ -1,5 +1,8 @@
 # Whole pictures without source probes
 
+See the [paired results](PAIRED.md) for repeated controls, all
+27 switches together, picture 1 and the slowest later samples.
+
 An instrumented function can have a different register allocation, or
 lose a tail call. Use [window.py](window.py) to check a pair of builds
 without `--probe`, `--work` or `--callouts`. First make the ordinary

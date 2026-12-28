@@ -844,7 +844,8 @@ separate runs of the capture builds. CPU is mean / slowest host
 ms (picture) in three passes. Other tests ran concurrently on
 the same computer. The softpipe thread is excluded. The
 [whole-picture method](WINDOWS.md) addresses the effect of
-source instrumentation separately.
+source instrumentation separately. Compare the [paired runs
+without source probes](PAIRED.md#all-27-switches).
 
 <details>
 <summary>GLES, 16 inputs</summary>

@@ -20,6 +20,15 @@ detected all 720 injected errors. The in-process checks caught
 another 20. These are results under QEMU.
 There is no measured Cortex-A53 speedup.
 
+In the [paired runs without source probes](PAIRED.md#all-27-switches),
+mean and peak instruction counts fell on all 16 GLES inputs for
+pictures 2–16. Mean host CPU time fell on ten, the worst sample
+on eight. The slowest later GLES CPU sample rose from 235.38 to
+364.35 ms on packed strips. Even [running the same binary
+twice](PAIRED.md#repeating-the-control) gave different clock
+results. See [picture 1 and the slowest pictures](PAIRED.md#slowest-host-cpu-samples)
+separately.
+
 * On the [large skinned strips](STREAMS.md#both-switches-together),
   `--decode` removed 396 large emulation-thread copies totaling
   25,520,508 bytes. With `--mapped` as well, GL accepted 23,543,676
