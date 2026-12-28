@@ -40,10 +40,15 @@ AFTER, WARM = 120, 3        # pictures compared; pictures before a position is p
 
 
 class Build:
-    def __init__(self, folder, host):
+    """A folder with the cores, or an unpacked SYSTEM, whose programs run with its own C library."""
+    def __init__(self, folder, host=None):
         self.folder = Path(folder).resolve()
-        system = self.folder / "usr/lib/libretro"
-        self.cores = system if system.exists() else self.folder / "cores" if (self.folder / "cores").exists() else self.folder
+        cores = self.folder / "usr/lib/libretro"
+        self.system = cores.exists()
+        self.cores = cores if self.system else self.folder / "cores" if (self.folder / "cores").exists() else self.folder
+        loader = next(iter(sorted((self.folder / "usr/lib").glob("ld-linux-*"))), None)
+        libraries = f"{self.folder}/usr/lib:{self.folder}/usr/lib/pulseaudio"
+        self.run = [str(loader), "--library-path", libraries] if loader else []
         options = self.folder / "usr/config/retroarch/retroarch-core-options.cfg"
         self.options = options if options.exists() else "-"
         self.host = host
@@ -57,7 +62,7 @@ class Build:
             for file in bios.iterdir() if bios else ():
                 os.symlink(file.resolve(), Path(folder, file.name))
             try:
-                p = subprocess.run([self.host, self.core(core), game, folder, self.options, *map(str, steps)], cwd=folder,
+                p = subprocess.run([*self.run, self.host, self.core(core), game, folder, self.options, *map(str, steps)], cwd=folder,
                                    env=dict(os.environ, EGL_PLATFORM="surfaceless"), stdin=subprocess.DEVNULL,
                                    capture_output=True, text=True, errors="replace", timeout=900)
             except subprocess.TimeoutExpired:

@@ -187,6 +187,8 @@ positions made by one build and opens them with a later build's emulators,
 picture by picture, and [check-positions.py](../tools/system/check-positions.py)
 plays by turns with two builds' RetroArch: resume points, slots, a newer
 in-game save, a position that is refused.
+[check-positions-games.py](../tools/system/check-positions-games.py) makes test
+programs of our own for both.
 `content-tuples.sh` copies both folder names into `bird-scope` at build time,
 so a launch works out nothing.
 
