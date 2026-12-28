@@ -231,6 +231,9 @@ A53 win.
 
 ### Cost per picture
 
+The [paired runs](PAIRED.md#straight-ge-copies) repeat this
+comparison on the executables without source probes.
+
 Detailed runs with the original probes and three separate host CPU
 timing passes, excluding the softpipe thread. The last column gives
 the mean and slowest emulation-thread sample in ms. The first

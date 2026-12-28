@@ -44,14 +44,15 @@ indicated performance patches only on the candidate.
 ## Repeating the control
 
 Each row compares the same executable with itself. The two
-call layouts use the software renderer. The small draws and
-large rectangles use GLES. For `sprites` the mean count on
+call layouts use the software renderer. Direct strips, small
+draws and large rectangles use GLES. For `sprites` the mean count on
 2–16 changed by only 15 instructions while the slowest CPU
 sample went from 25.70 to 61.11 ms. Do not assign that kind of
 clock difference to a patch on one trial.
 
 | Input | Pictures | Instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|
+| Direct | 1 | 5,445,069 → 5,445,117 | 115.49 / 122.27 → 131.83 / 203.68 | 117.17 / 124.41 → 133.97 / 205.10 |
 | wide | 1 | 48,887,400 → 49,044,258 | 537.98 / 673.49 → 599.84 / 763.71 | 547.63 / 682.46 → 615.25 / 778.12 |
 | spread | 1 | 98,746,562 → 99,371,146 | 692.73 / 865.25 → 713.23 / 765.92 | 702.97 / 868.17 → 718.95 / 774.70 |
 | draws | 1 | 5,667,074 → 5,667,061 | 77.84 / 99.65 → 66.40 / 75.87 | 82.34 / 101.71 → 69.06 / 77.78 |
@@ -59,6 +60,7 @@ clock difference to a patch on one trial.
 
 | Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|---:|
+| Direct | 2–16 | 2,040,809 → 2,040,777 | 3,035,476 (#2) → 3,035,515 (#2) | 43.26 / 91.59 (#4) → 37.36 / 74.88 (#11) | 1,218.13 / 1,927.73 (#2) → 1,226.31 / 2,172.40 (#13) |
 | wide | 2–16 | 1,274,176 → 1,253,560 | 2,006,378 (#6) → 2,081,818 (#2) | 5.58 / 20.20 (#2) → 5.37 / 13.40 (#2) | 6.30 / 23.00 (#2) → 6.01 / 16.59 (#2) |
 | spread | 2–16 | 20,545,515 → 20,473,532 | 98,898,055 (#4) → 97,959,036 (#4) | 182.36 / 693.67 (#4) → 199.15 / 943.54 (#2) | 183.93 / 694.23 (#4) → 201.44 / 950.68 (#2) |
 | draws | 2–16 | 3,388,861 → 3,389,188 | 6,141,445 (#12) → 6,142,341 (#12) | 14.21 / 48.76 (#12) → 10.25 / 27.09 (#2) | 808.11 / 5,842.33 (#3) → 781.70 / 4,819.16 (#2) |
@@ -335,3 +337,29 @@ other rows use GLES. Geometry is the triangle control.
 | limits software | 2–16 | 4,049,590 → 4,169,894 | 13,051,205 (#4) → 13,046,311 (#4) | 12.06 / 49.59 (#4) → 15.15 / 63.00 (#4) | 12.49 / 49.59 (#4) → 15.49 / 63.00 (#4) |
 
 </details>
+
+## Straight GE copies
+
+Compare off with [`--transfer`](COPIES.md#straight-ge-transfers)
+on the transfer ELF. The [inclusive trace](COPIES.md#four-repeats-per-build)
+put the reduction outside memory tracking at 17,840 instructions
+on each picture. That trace is specific to GE commands. The
+measurement here covers the whole emulation thread, including
+work before and after the transfers.
+
+On GLES the later mean fell by 17,830 instructions and the CPU
+peak fell from 18.71 to 14.22 ms. On software rendering the
+later CPU peak rose from 9.83 to 10.65 ms. Picture 1 used
+347,706 more instructions with software rendering. Neither
+renderer improved its worst later wall time. All transferred
+bytes still need to be written.
+
+| Input | Pictures | Instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|
+| GLES | 1 | 9,713,583 → 9,701,408 | 87.33 / 91.86 → 90.08 / 133.22 | 92.55 / 97.12 → 91.78 / 136.78 |
+| Software | 1 | 8,622,241 → 8,969,947 | 58.21 / 79.03 → 48.25 / 53.36 | 67.89 / 107.18 → 55.59 / 62.08 |
+
+| Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
+|---|---|---:|---:|---:|---:|
+| GLES | 2–16 | 304,200 → 286,370 | 1,601,478 (#2) → 1,583,643 (#2) | 3.49 / 18.71 (#3) → 3.06 / 14.22 (#2) | 577.73 / 3,765.31 (#2) → 564.33 / 4,043.16 (#2) |
+| Software | 2–16 | 923,927 → 851,512 | 1,864,108 (#2) → 1,610,695 (#15) | 1.82 / 9.83 (#2) → 2.11 / 10.65 (#2) | 2.20 / 11.16 (#2) → 2.42 / 12.03 (#2) |
