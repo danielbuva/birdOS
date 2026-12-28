@@ -892,6 +892,7 @@ static __attribute__((noinline, minsize)) int pg_store_read(u32 item, const char
 struct pg_pieces_of {
     u32 logo[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT], snap[PICTURE_MAX_WIDTH * PICTURE_MAX_HEIGHT];
     u32 lw, lh, sw, sh; /* lh: of the colours alone; 0: none */
+    u16 patch[48]; /* the screenshot's light, eight by six */
 };
 static struct pg_pieces_of pg_of_large, pg_of_tile;
 
@@ -904,6 +905,15 @@ static void pg_pieces_read(u32 item, struct pg_pieces_of *to) {
     }
     to->lh /= 2U;
     if (!pg_store_read(item, ".snap", to->snap, &to->sw, &to->sh)) to->sh = 0U;
+    for (u32 n = 0U; to->sh && n < 48U; n++) {
+        u32 sum = 0U;
+        for (u32 k = 0U; k < 64U; k++) {
+            u32 x = (n % 8U * 8U + k % 8U) * to->sw / 64U, y = (n / 8U * 8U + k / 8U) * to->sh / 48U;
+            u32 p = to->snap[y * to->sw + x];
+            sum += ((p >> 16 & 255U) + (p >> 8 & 255U) * 2U + (p & 255U)) / 4U;
+        }
+        to->patch[n] = (u16)(sum / 64U);
+    }
 }
 
 /* A colour made as strong as it can be without growing darker. */
@@ -922,14 +932,16 @@ static u32 pg_vivid(u32 tone) {
 static u32 pg_ground(const struct pg_pieces_of *of, u32 tone, u32 x, u32 y, u32 w, u32 h) {
     u32 fill = pg_mix(0xffffffU, pg_mix(pg_vivid(tone), 0xffffffU, 80U), y * 256U / h);
     if (!of->sh) return fill;
-    u32 wide = of->sw, high = wide * h / w; /* the screenshot covers the place */
-    if (high > of->sh) high = of->sh, wide = high * w / h;
-    u32 u = (of->sw - wide) * 128U + x * wide * 256U / w;
-    u32 v = (of->sh - high) * 128U + y * high * 256U / h;
-    u32 p = pg_between(of->snap, of->sw, of->sh, u, v);
-    /* The screenshot only as light and shade of that colour. */
-    u32 light = ((p >> 16 & 255U) + (p >> 8 & 255U) * 2U + (p & 255U)) / 4U;
-    return pg_mix(fill, pg_mix(pg_vivid(tone), 0xffffffU, light), w > PG_COVER_W ? 56U : 80U);
+    /* Seven by five points of it, each the mean of its patch, run together. */
+    u32 u = x * 6U * 256U / w, v = y * 4U * 256U / h, i = u >> 8, j = v >> 8;
+    u32 light = 0U;
+    for (u32 k = 0U; k < 4U; k++) {
+        u32 p = of->patch[(j + (k >> 1)) * 8U + i + (k & 1U)];
+        u32 share = (k & 1U ? u & 255U : 256U - (u & 255U)) *
+                    (k & 2U ? v & 255U : 256U - (v & 255U)) >> 8;
+        light += p * share;
+    }
+    return pg_mix(fill, pg_mix(pg_vivid(tone), 0xffffffU, light >> 8), w > PG_COVER_W ? 110U : 120U);
 }
 
 /* How solid the logo is at (u, v) of it, in 256ths of a point; 0 outside. */
@@ -1083,7 +1095,8 @@ static void pg_outline(struct pg_rect at, int lifted, u32 grey) {
         for (int x = 0; x < w; x++) {
             int sx = at.x - PG_SHAPE_MARGIN + x, d = map[y * w + x] - 128; /* 16ths */
             if (sx < 0 || sx >= PW || d < -68) continue;
-            if (!lifted && grey != 0xbababcU && d < -36 && d >= -60) sc_put(sx, sy, 0xffffffU, 120U);
+            if (!lifted && grey != 0xbababcU && d < -32 && d > -64)
+                sc_put(sx, sy, 0xffffffU, (u32)(16 - (d + 48 < 0 ? -d - 48 : d + 48)) * 5U);
             int in = d + 44, out = 8 - d;
             in = in < 0 ? 0 : in > 16 ? 16 : in;
             out = out < 0 ? 0 : out > 16 ? 16 : out;
@@ -1145,8 +1158,8 @@ static void pg_wordmark(struct pg_rect at, const char *name, u32 kind) {
         for (int x = from; x < to; x++) {
             u32 above = pg_back[(foot - i) * PW + x], under = pg_back[(foot + 1 + i) * PW + x];
             int dr = 255 - (int)(above >> 16 & 255U), db = 255 - (int)(above & 255U);
-            if (i < 14 && (dr > 20 || db > 20)) /* grey, not the letters' colour */
-                pg_back[(foot + 1 + i) * PW + x] = pg_mix(under, 0x9aa0a8U, (u32)(14 - i) * 7U);
+            if (i < 11 && (dr > 20 || db > 20)) /* grey, not the letters' colour */
+                pg_back[(foot + 1 + i) * PW + x] = pg_mix(under, 0x9aa0a8U, (u32)(11 - i) * 4U);
         }
     }
 }
@@ -1540,7 +1553,7 @@ static const struct pg_rect pg_stage = {0, 0, PW, 358};
 static int pg_beside(void);
 
 static struct pg_rect pg_pill(int start) {
-    struct pg_rect at = {start ? 374 : 66, 375, 280, 66};
+    struct pg_rect at = {start ? 374 : 66, 372, 280, 72};
     return at;
 }
 
@@ -1576,7 +1589,7 @@ static void pg_pills(void) {
     const char *action = selected_action();
     int confirm = pending_replacement == PENDING_REPLACEMENT_CONFIRM;
     pg_round((struct pg_rect){0, pg_stage.h, PW, PH - pg_stage.h}, 0, 0xd9d9d6U, 0xd0d0cdU, 256U);
-    pg_round((struct pg_rect){0, pg_stage.h, PW, 2}, 0, 0xa8a8a6U, 0xa8a8a6U, 256U);
+    pg_round((struct pg_rect){0, pg_stage.h, PW, 2}, 0, 0xbdbebaU, 0xbdbebaU, 256U);
     pg_round((struct pg_rect){0, pg_stage.h + 2, PW, 2}, 0, 0xf4f4f2U, 0xf4f4f2U, 256U);
     for (int start = 0; start < 2; start++) {
         struct pg_rect at = pg_pill(start);
@@ -1675,17 +1688,18 @@ static void pg_poster(u32 item) {
     struct look_lines told = {0};
     int known = look_lines(&told, in_small);
     u32 length = 0U;
-    const char *part = pg_item_title(item, title, sizeof(title));
+    const char *part = of->lh ? "" : pg_item_title(item, title, sizeof(title));
     while (*part && length < 96U) line[length++] = *part++;
-    for (int n = 0; known && n < 3; n++) {
-        part = n == 0 ? told.who : n == 1 ? told.what : "";
+    for (int n = 0; known && n < 2; n++) {
+        part = n ? told.what : told.who;
         if (!*part) continue;
-        for (const char *gap = "    "; *gap && length < sizeof(line) - 1U; gap++) line[length++] = *gap;
+        for (const char *gap = length ? "  \302\267  " : ""; *gap && length < sizeof(line) - 1U; gap++)
+            line[length++] = *gap;
         while (*part && length < sizeof(line) - 1U) line[length++] = *part++;
     }
     line[length] = 0;
     if (of->lh) {
-        pg_middle(&pg_small, 360, (int)high - 22, line, 0x55585eU, 640);
+        pg_middle(&pg_name_font, 360, (int)high - 22, line, 0x55585eU, 640);
     } else {
         pg_middle(&pg_small, 361, (int)high - 21, line, 0x101828U, 640);
         pg_middle(&pg_small, 360, (int)high - 22, line, 0xffffffU, 640);

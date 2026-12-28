@@ -446,10 +446,25 @@ def pad(c, x, y, shell, button):
 def deck(c, x, y):
     """A black machine with a round lid."""
     solid(c, [box(x - 29, y - 9, x + 29, y + 16, 9)], 0x2c323e, 6)
-    solid(c, [oval(x - 2, y - 5, 19, 10)], 0x454d5c, 4, 0.8)
-    flat(c, [arc(x - 2, y - 5, 7, 0, 360, 1.4)], 0x9aa4b6)
+    solid(c, [oval(x - 2, y - 5, 21, 10.5)], 0x5a6274, 4, 0.8)
+    solid(c, [oval(x - 2, y - 5, 14, 6.5)], 0x252a34, 2, 0.6, 0)
+    flat(c, [box(x - 11, y - 7, x + 7, y - 4, 1)], 0x05070a)
     flat(c, [box(x - 23, y + 9, x + 2, y + 11.5, 1)], 0xe8433a)
     solid(c, [disc(x + 20, y + 8, 3.2)], 0xc4c8d0, 2, 0.8, 0)
+
+
+def frontloader(c, x, y):
+    """A wide flat grey machine with a dark flap and two keys, and its pad."""
+    solid(c, [box(x - 34, y - 14, x + 24, y + 10, 2.5)], 0xc9cbd0, 3)
+    solid(c, [box(x - 34, y - 2, x + 24, y + 10, 2)], 0x8d9097, 2.5, 0.4, 0)
+    solid(c, [box(x - 29, y - 11, x - 3, y - 4, 1)], 0x3a3d44, 1.5, 0.4, 0)
+    for i in range(5):
+        flat(c, [line(x + 3 + i * 3.6, y - 12, x + 3 + i * 3.6, y - 4, 1.4)], 0x6a6d74)
+    solid(c, [box(x - 29, y + 2, x - 22, y + 6, 1), box(x - 19, y + 2, x - 12, y + 6, 1)], 0xd8343a, 1, 0.5, 0)
+    solid(c, [box(x - 2, y + 4, x + 36, y + 21, 1.5)], 0x2e3138, 2.5)
+    flat(c, [box(x + 1, y + 7, x + 33, y + 18, 1)], 0xb9bcc2)
+    flat(c, [box(x + 4, y + 11, x + 12, y + 14), box(x + 6.5, y + 8.5, x + 9.5, y + 16.5)], 0x202228)
+    flat(c, [disc(x + 22.5, y + 13.5, 2.9), disc(x + 29, y + 13.5, 2.9)], 0xd8343a)
 
 
 def cabinet(c, x, y):
@@ -613,8 +628,8 @@ def white(name, draw, *args, tone=BLUE):
         if name in MOTIF:
             MOTIF[name](c)
         under = Canvas(c.w, c.h)  # the thing again in the glass below it
-        draw(under, 74, 36, *args)
-        layer = under.image(S, ZOOM, (74, 36))
+        draw(under, 74, 57, *args)
+        layer = under.image(S, 1.1, (74, 57))
         data = np.asarray(layer, np.float32) / 255
         solid_rows = np.nonzero(data[..., 3].max(axis=1) > 0.6)[0]
         if len(solid_rows):
@@ -625,7 +640,7 @@ def white(name, draw, *args, tone=BLUE):
             fade = np.clip(1 - (np.arange(data.shape[0]) - foot) / (22 * S), 0, 1)[:, None]
             c.over(flipped[..., :3], flipped[..., 3] * fade * 0.3)
 
-    return (name, WHITE, behind, None, 0, tone, lambda c, x, y: draw(c, x, y, *args))
+    return (name, WHITE, behind, None, 1, tone, lambda c, x, y: draw(c, x, y, *args))
 
 
 def deep(name, draw, top, bottom, *args, motif=None):
@@ -640,7 +655,9 @@ SCENES = (
     deep("READ", book, 0x3aa83a, 0x14641e),
     deep("WATCH", screen, 0x5c6c8c, 0x10182c, motif=lambda c: (rays(c, 74, 56, 0xbcd8ff, 0.16), glow(c, 74, 56, 90, 60, 0x9ec8ff, 0.5))),
     white("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
-    deep("TOOLS", lambda c, x, y: (gear(c, x - 9, y + 2, 22, 0xe8ecf4), gear(c, x + 19, y - 7, 13.5, 0x3a4252, turn=0.4)), 0xffb648, 0xc85a08, motif=lambda c: (lattice(c, 0xffffff, 0xffe0a0, 16, 0.22), glow(c, 30, 0, 130, 90, 0xffffff, 0.45))),
+    deep("TOOLS", lambda c, x, y: (solid(c, [line(x - 18, y + 16, x + 6, y - 8, 9), disc(x + 11, y - 13, 12.5)], 0xeef1f7, 3, 0.8, holes=[line(x + 11, y - 13, x + 26, y - 28, 9)]),
+                                   solid(c, [line(x + 17, y + 17, x + 2, y + 2, 6)], 0x3a4252, 2.5),
+                                   solid(c, [line(x + 2, y + 2, x - 16, y - 16, 4)], 0xc8d0dc, 2)), 0xffb648, 0xc85a08, motif=lambda c: (lattice(c, 0xffffff, 0xffe0a0, 16, 0.22), glow(c, 30, 0, 130, 90, 0xffffff, 0.45))),
     ("RECENT", PICTURE, cork, None, 1, 0xffffff, photos),
     white("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xc2cad6, 9), solid(c, [disc(x, y, 6)], 0x2fa8e6, 4, 1.0, 0.1))),
     deep("QUIT", moon, 0x3a4aa8, 0x0e1440),
@@ -676,7 +693,7 @@ SCENES = (
     deep("POCKET", handheld, 0xa6b84a, 0x55681c, 0xcfd3da, 0x9bbc0f),
     deep("HANDHELD", handheld, 0x8a7ae0, 0x3c2e8c, 0x6a5acd, 0x58c8f0, True),
     deep("COLOUR", handheld, 0xffb83a, 0xe06a10, 0x14b8a6, 0xffd23a),
-    deep("EIGHT", lambda c, x, y: (cartridge(c, x + 20, y - 4, 0x6a7280, 0xffd23a), pad(c, x - 12, y + 9, 0xd8dade, 0xe8433a)), 0xe86a5a, 0x8c1c1c),
+    deep("EIGHT", frontloader, 0xe86a5a, 0x8c1c1c),
     deep("SIXTEEN", lambda c, x, y: (console(c, x - 8, y - 5, 0xc4c8d0, 0x7a5fc0), pad(c, x + 20, y + 13, 0xe4e6ea, 0x8a3fb0)), 0x9a90d8, 0x453a86),
     deep("SPEED", lambda c, x, y: (deck(c, x - 7, y - 2), pad(c, x + 21, y + 13, 0x3a414e, 0x2f86e0)), 0x3a86e8, 0x0c2e7c),
     deep("POLYGON", discs, 0x7a8ca8, 0x2a3650),
@@ -694,9 +711,9 @@ def scene(entry, k=1):
     """The thing in front, on nothing, k times a compartment's size."""
     _, _, _, _, title, _, draw = entry
     c = Canvas()
-    y = 36 if title == 0 else 57  # under the title, or over it
+    y = 36 if title == 0 else 59  # under the title, or over it
     draw(c, 74, y)
-    return c.image(k, ZOOM if title == 0 else 1.18, (74, y))
+    return c.image(k, ZOOM if title == 0 else 1.08, (74, y))
 
 
 def ground(entry, k=1):
