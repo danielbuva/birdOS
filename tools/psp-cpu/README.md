@@ -13,7 +13,7 @@ artificial, so they cannot determine priorities for the handheld.
 
 All 27 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-[The first 26 together](INTEGRATION.md#with-direct-rectangle-expansion) matched
+[All 27 together](INTEGRATION.md#with-projection-after-clipping) matched
 **40,176,933,376 bytes across 576 pictures** on 20 distinct input
 ELFs. The separate reader verified the timing executables and
 detected all 720 injected errors. The in-process checks caught
@@ -44,8 +44,10 @@ There is no measured Cortex-A53 speedup.
 * [`--project`](PROJECTION.md) reserves the final range for
   triangles after clipping. It removed 336 copies totaling
   1,906,560 bytes on `geometry`. The later emulation-thread
-  instruction count fell only 0.2%. The two changes cover
-  different software transform paths.
+  instruction count fell only 0.2%. It also used 23,456 more
+  stores to the final vertex buffer. An [unrelated link
+  effect](BLOCKS.md#when-a-different-link-changes-translated-calls)
+  explained the apparent block savings on vector and SDK skin.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the
@@ -295,6 +297,9 @@ The 26th and 27th are [`--rects`](RECTANGLES.md) and
 [`--project`](PROJECTION.md). Select either, both, or neither.
 For either switch, add `--mapped` to test writes to GL memory.
 Without it the final GLES buffer is local to PPSSPP.
+Each alone matched 512 pictures on 16 inputs across both
+renderers. The [combined check](INTEGRATION.md#with-projection-after-clipping)
+also includes the four larger call layouts on software rendering.
 
 ## Reference results
 
