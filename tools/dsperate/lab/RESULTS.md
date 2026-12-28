@@ -169,7 +169,11 @@ separately below.
   It uses the original truncated reciprocal for X, ten significant
   bits for edge Z and nine fractional bits for the projected weight.
   Crossing, clipping, W buffering, linear sides and inconsistent loaded
-  bounds stay on the walker. The flag fits existing padding. Edge size
+  bounds stay on the walker. The current patch subtracts the signed
+  coordinates in 64 bits during that test, before relying on screen
+  bounds. This also avoids taking the absolute value of INT_MIN.
+  The AArch64 address sanitizer build repeated the 185,880-line check
+  below with this guard. The flag fits existing padding. Edge size
   remains 464 bytes and the renderer 1,483,248 bytes on AArch64. The
   profiled line fit fell from 1,197 to 994 cycles. Check the [mixed
   shapes](#how-representative-are-the-shapes) before extrapolating.

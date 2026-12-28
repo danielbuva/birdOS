@@ -34,7 +34,7 @@
    const Polygon& p = *e.poly;
    const u32 n = p.nverts;
    u32 vtop = p.vtop, vbot = p.vbot;
-@@ -823,6 +826,74 @@
+@@ -823,6 +826,76 @@
    const u32 n = p.nverts;
    u32 vtop = p.vtop, vbot = p.vbot;
    e.poly = &p;
@@ -60,9 +60,11 @@
 +    }
 +    const auto& l0 = gx_->vertex(p.vtx[a]); const auto& l1 = gx_->vertex(p.vtx[b]);
 +    const auto& r0 = gx_->vertex(p.vtx[c]); const auto& r1 = gx_->vertex(p.vtx[d]);
-+    const s32 hw = r0.sx - l0.sx, hh = r0.sy - l0.sy;
-+    const s32 ld = l1.sx - l0.sx, rd = r1.sx - r0.sx;
-+    const s32 lh = l1.sy - l0.sy, rh = r1.sy - r0.sy;
++    // Check the deltas before deciding which sides are on screen.
++    // Keep this calculation wide even for an inconsistent list.
++    const s64 hw = s64(r0.sx) - l0.sx, hh = s64(r0.sy) - l0.sy;
++    const s64 ld = s64(l1.sx) - l0.sx, rd = s64(r1.sx) - r0.sx;
++    const s64 lh = s64(l1.sy) - l0.sy, rh = s64(r1.sy) - r0.sy;
 +    const auto linear = [](s32 x, s32 y) { return x == y && !(x & 0x7e); };
 +    // Loaded lists check vertex indices but can have inconsistent bounds.
 +    // A premature vbot can stop the reference walk before leaving its top.
