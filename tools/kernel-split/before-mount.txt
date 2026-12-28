@@ -267,6 +267,12 @@ push_rt_tasks
 pick_next_pushable_task
 yield_task_rt
 switched_from_rt
+switched_to_fair
+__pte_alloc_kernel
+__pcs_replace_full_main
+gfp_pfmemalloc_allowed
+free_slab
+__delay
 console_sysfs_notify
 rcu_watching_snap_recheck
 # Its test reads the command line first.
@@ -3068,7 +3074,6 @@ __pi_dcache_clean_poc
 dcache_clean_poc
 dma_common_contiguous_remap
 vmap
-__pte_alloc_kernel
 kvfree
 gen_pool_add_owner
 vzalloc_node_noprof
@@ -3263,7 +3268,6 @@ of_get_named_gpiod_flags
 of_parse_phandle_with_args_map
 devm_sunxi_ccu_probe
 sunxi_ccu_probe
-__pcs_replace_full_main
 clk_core_get
 of_find_gpio_rename
 of_find_trigger_gpio
@@ -3518,7 +3522,6 @@ cgroup_sysfs_init
 kmem_cache_prefill_sheaf
 user_namespaces_init
 __prefill_sheaf_pfmemalloc
-gfp_pfmemalloc_allowed
 userns_owner
 oom_init
 mas_wr_bnode
@@ -3622,7 +3625,6 @@ reset_control_reset
 ccu_reset_reset
 ccu_reset_assert
 __const_udelay
-__delay
 mempool_init_noprof
 __delay_cycles
 arch_timer_read_cntvct_el0
