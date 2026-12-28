@@ -3911,9 +3911,6 @@ gro_init
 page_pool_create_percpu
 regmap_irq_can_bulk_read_status
 regmap_irq_get_irq_reg_linear
-read_irq_data
-regmap_bulk_read
-regmap_raw_read
 regmap_update_bits
 page_pool_list
 regmap_update_bits_base

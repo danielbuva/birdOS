@@ -792,6 +792,10 @@ user_namespaces_init
 userns_owner
 oom_init
 regmap_irq_get_irq_reg_linear
+# These three come so early with power_chip_acks=1, which no recorded start had.
+read_irq_data
+regmap_bulk_read
+regmap_raw_read
 regmap_update_bits_base
 _regmap_update_bits
 regmap_volatile
@@ -6523,8 +6527,6 @@ add_prop_uevent
 power_supply_battery_info_get_prop
 iio_read_channel_processed_scale
 axp717_read_raw
-regmap_bulk_read
-regmap_raw_read
 regmap_parse_inplace_noop
 iio_convert_raw_to_processed_unlocked
 iio_multiply_value
