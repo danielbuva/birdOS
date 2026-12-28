@@ -640,6 +640,31 @@ and allocated texel arrays separately. The thread and condition variable
 sizes help account for the slots reserved in a worker pool. Linked
 sections, heap capacities and thread stacks need separate measurements.
 
+### Last ring row and batch tail
+
+[span_boundaries](span_boundaries.cpp) places polygon spans of each width
+1–256 against the right edge of the last physical row in the ring.
+It sets all spare lanes to pass, including when the real line is
+entirely hidden. It checks signed depths, both depth directions, ties,
+lower-layer hits, and integer S and T. A full-width line with
+W = 65,400 and 1 needs a downward correction even though the shifted
+numerator exceeds the signed 32-bit range.
+
+The second part writes the last 1–7 interior dots of an opaque run,
+with and without an eight-dot prefix. It enumerates the possible pass
+bytes including the shadow stencil bit. It checks depth, attributes
+and colour on **both** layers, including the surrounding dots.
+
+```sh
+ninja -C "$bin/.." span_boundaries
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/span_boundaries"
+```
+
+Expect 10,240 spans (3,072 empty, 17,536 lower hits) and 88,392
+tail cases. Set `DS_LAB_TAIL_FAULT=1` to drop top hits with a
+stencil marker. It must fail at the first such dot (length 1, mask 3).
+Exit 77 means the AArch64 span and opaque-row paths are unavailable.
+
 ## Cross the end of deferred 2D work
 
 [journal_cases](journal_cases.cpp) follows a deferred display-control
