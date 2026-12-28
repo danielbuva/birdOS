@@ -25,7 +25,8 @@ seven rows and these two come in between Watch and Recent.
 - **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
   are left off Home too. Any other root keeps its place so the rows don't move as the card
   changes: it is drawn quietly and A does nothing. On a cold start the app rows are read behind
-  the first picture, so Create and Tools appear a moment after it; the selection stays on its root.
+  the first picture. Which roots lead nowhere is in the [start's own note](#home-in-the-first-picture), so Create and
+  Tools are there from the first picture on. Without that note they appear a moment after it; the selection stays on its root.
 - **A list still being read says LOADING.** If it turns out empty, the menu steps back.
 
 ## The file
@@ -148,8 +149,8 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24. For games in RetroArch only on a card that asks for it; otherwise
-the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games and ports ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24, for DS games and those in RetroArch ([tried](RETURN_PATH.md#retroarch-the-menu-first)) from build 27.
+When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
@@ -172,16 +173,18 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost` and, with a name after it, `unknown-folder` and
+  `wifi-disconnected`, `box-art-finished`, `save-not-on-card`, `saves-may-be-lost`, `almost-full`, `battery-low` (from `bird-powerstate`) and, with a name after it, `unknown-folder` and
   `saves-copied`; a new one is a word in
   [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
   save each time.
 - **A card that did not store what it was given:** "Card problem: saves may be lost" for ten seconds, once a start. It can't be turned off
   either. Before the next game a screen says more ([SD_CARD](SD_CARD.md#a-card-that-refuses-writes)).
-- **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
-  full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
+- **A save that did not reach the card:** when the write behind the menu has failed twice, or a RetroArch or DS game that closed behind the menu
+  could not write its own save, most likely because the card is full, the menu says "A save is not on the card" for eight seconds. It can't be turned off. One that still waits when
   every save has reached the card is taken back. The save stays in memory. After the next game, or at a
   power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+- **A card that is almost full:** "Card almost full. Make room" for eight seconds, when less than 32 MB are left. The room
+  held back for saves is free by then ([DATA_V1](DATA_V1.md#room-for-saves)). It can't be turned off either.
 - **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
   in its file. Not while a game still closes, and not in the kids' menu.
 - **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
@@ -549,18 +552,28 @@ Home and no moved tiles, and writes `everything` when a person chooses Everythin
 The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
 tiles file as it was. The start's menu reads it before its first picture, without the card.
 
+Its last line names the roots that lead nowhere, `-create recent`, or is `-` alone. Home is drawn from it, tiles and
+tones, until everything Home shows has been read. Then it changes once, or not at all.
+
 - With Games or Systems it draws the dock and empty frames, then fills them when the card is read. Own tiles show
   their names at once; their pictures come with the card.
 - A on a frame or a tile that has nothing behind it yet is kept and done when the card is read. It is dropped if
-  something else stands there by then (the note can be older than the card), and by any other button.
+  something else stands there by then (the note can be older than the card), and by any other button. The same for A
+  on Create or Tools before their apps are read.
+- When all is read and the roots were not as the note said, the menu leaves the right line in `/run/bird/home-quiet`.
+  The supervisor compares it with `Bird/state/home-quiet`, and if the card doesn't have it either, `themes.py home
+  again` keeps it there and writes the note. The supervisor looks once a start, 10 seconds after a menu is up, the first
+  one included. If that menu is left earlier, nothing waits, and the next menu gets the look. The menu itself writes
+  nothing, a locked one says nothing, and a trial from memory never writes.
 - `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
   for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
 - If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
-  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
-  The file is written before each try and erased once the start is written.
+  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home, or of the
+  roots that lead nowhere, asks. The file is written before each try and erased once the start is written.
+- An update, over USB too, gives the new build's start that Home, also when the old build's start never had it.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.
@@ -575,12 +588,13 @@ tiles file as it was. The start's menu reads it before its first picture, withou
     It believes a fault only if two looks agree, and a fault only means no rewrite.
 - With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
   at most 4,094 bytes; a longer tiles file is left out. A tiles file that is blank or holds the usual nine in
-  their order is no note, so a new card is not rewritten for it.
+  their order says nothing of its own. A new card gets its note, with the line about the roots, after its first game or tool.
 - Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
   style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
   for the rest of it (about a second at most, a guess).
-- Not covered yet: a freshly made card has no note until the menu has asked once.
-- On a handheld: not tried.
+- Not covered yet: a freshly made card has no note until its first game or tool was left, and one with a new app
+  has the old line until then. Until the note is written, each start still moves the tiles once.
+- On a handheld: the order of one's own tiles works on C (build 30). The line about the roots is not tried.
 
 ## Tiles
 

@@ -2,7 +2,7 @@ f0ad0439832a9896  tools/system/bird-standby.c:hdmi
 ba5556852ede9efe  tools/system/bird-standby.c:hear
 a06592951d62fe69  tools/system/bird-standby.c:waking
 d5e4c7acd5300e5d  tools/system/bird-standby.c:held
-3f0cac0606bb1255  tools/system/bird-standby.c:play_on
+0c149ae87ed9d799  tools/system/bird-standby.c:play_on
 cb1d5b1bb3305bdb  tools/system/bird-standby.c:stay_awake
 ed7083b23e29f510  tools/system/bird-standby.c:stay_on
 232d41815d4bee9b  tools/system/bird-standby.c:protected
@@ -36,7 +36,7 @@ ad13b8a19989d00b  launcher/bird-powerstate.c:restore_charge_voltage
 b211fecf3d8d748f  launcher/bird-powerstate.c:charge_tick
 df18658f3897102e  launcher/bird-powerstate.c:mark_empty
 96c997b80b5399e5  launcher/bird-powerstate.c:say_empty
-0067d3f01cc6168d  launcher/bird-powerstate.c:look_for_empty
+48a762d424cf84ed  launcher/bird-powerstate.c:look_for_empty
 5fff6592d2d61b6d  launcher/bird-battery-empty.h
 eeb43e0d610b7d36  launcher/bird-launcher.c:light_menu
 39e26878338a0406  launcher/bird-launcher.c:notice_menu_light

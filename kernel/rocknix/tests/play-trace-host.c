@@ -137,15 +137,15 @@ static void interrupts(void)
 
 static void energy(void)
 {
-    /* Bin 5, B's: 1008 MHz at 0.90 V. */
+    /* Bin 5, B's: 1008 MHz at 0.95 V, 1416 at 1.15. The index counts from 1.10 V. */
     const unsigned five[] = { 480000, 720000, 1008000, 1104000, 1200000, 1320000, 1416000 };
     const unsigned strange[] = { 480000, 999000 };
     unsigned uv[7];
-    CHECK(pt_voltages(five, uv, 7) && uv[2] == 900000 && uv[6] == 1100000);
+    CHECK(pt_voltages(five, uv, 7) && uv[2] == 950000 && uv[6] == 1150000);
     uint64_t top[7] = { [6] = 1000 }, low[7] = { [2] = 1000 }, half[7] = { [2] = 1416, [6] = 1008 };
-    CHECK(near(pt_cycle_cost(five, uv, top, 7), 1, 1e-9));
-    CHECK(near(pt_cycle_cost(five, uv, low, 7), .81 / 1.21, 1e-9));
-    CHECK(near(pt_cycle_cost(five, uv, half, 7), (1 + .81 / 1.21) / 2, 1e-9));
+    CHECK(near(pt_cycle_cost(five, uv, top, 7), 1.3225 / 1.21, 1e-9));
+    CHECK(near(pt_cycle_cost(five, uv, low, 7), .9025 / 1.21, 1e-9));
+    CHECK(near(pt_cycle_cost(five, uv, half, 7), (1.3225 + .9025) / 1.21 / 2, 1e-9));
     CHECK(near(pt_energy_index(1.416e10, 1, 10), 1, 1e-9));
     CHECK(!pt_voltages(strange, uv, 2));
     uv[6] = 0;

@@ -70,6 +70,8 @@ static inline audio_driver_state_t *audio_state_get_ptr(void) { return &audio_st
 
 int bird_menu_panel_open(void) { return memfd_create("panel", MFD_CLOEXEC); }
 bool bird_menu_panel_show(int x, int y, int w, int h) { printf("show "); return x + y + w + h; }
+static bool plane_taken;            /* a frame around the game, or the performance display */
+bool bird_menu_panel_free(void) { return !plane_taken; }
 void bird_menu_panel_close(void) { printf("hide "); }
 
 /* The menu's program: draws, then does what it was told and presses Select and Start as the real one does. */
@@ -77,14 +79,24 @@ static int program(const char *what)
 {
    char text[MENU_MESSAGE];
    ssize_t n;
+   bool waits = false;
    while ((n = recv(MENU_SOCKET_FD, text, sizeof(text) - 1, 0)) > 0)
    {
       if (!strcmp(what, "at") && n > 3 && !memcmp(text, "at\t", 3))
          dprintf(1, " %.*s ", (int)n - 3, text + 3);
+      waits |= n == 4 && !memcmp(text, "wait", 4);
       if (n == 2 && !memcmp(text, "go", 2))
          break;
    }
+   if (waits && !strcmp(what, "slow"))
+      usleep(60000);
+   if (waits && !strcmp(what, "dies"))
+      return 1;
    (void)!send(MENU_SOCKET_FD, "show\t0\t0\t720\t480", 17, 0);
+   if (waits && (recv(MENU_SOCKET_FD, text, sizeof(text), 0) != 3 || memcmp(text, "now", 3)))
+      return 1;
+   if (waits)
+      dprintf(1, "now ");
    usleep(20000);
    if (!strcmp(what, "end"))                       /* Select and Start from outside, or a power off */
       kill(getppid(), SIGTERM);
@@ -94,7 +106,7 @@ static int program(const char *what)
       (void)!send(MENU_SOCKET_FD, "pick\tsettings", 13, 0);
    else if (!strcmp(what, "fast"))
       (void)!send(MENU_SOCKET_FD, "pick\tfast", 9, 0);
-   else if (strcmp(what, "close") && strcmp(what, "at"))
+   else if (strcmp(what, "close") && strcmp(what, "at") && strcmp(what, "slow") && strcmp(what, "dies"))
    {
       (void)!send(MENU_SOCKET_FD, "quit\t", 5, 0);
       if (!strcmp(what, "quit") && !fork())        /* the buttons take a while to become a request */
@@ -159,6 +171,45 @@ static int window(const char *what, runloop_state_t *runloop, settings_t *settin
 }
 #endif
 
+/* bird-fixed-controls: Menu was let go. False: nobody waits for it. */
+static bool let_go(void)
+{
+   struct sockaddr_un name = { .sun_family = AF_UNIX };
+   int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+   bool ok;
+   memcpy(name.sun_path + 1, BIRD_MENU_NOW, strlen(BIRD_MENU_NOW));
+   ok = sendto(fd, "now", 3, 0, (struct sockaddr*)&name,
+         (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + strlen(BIRD_MENU_NOW))) == 3;
+   close(fd);
+   return ok;
+}
+
+/* Menu goes down, and then: "tap", "guide" for Menu and Y, "no" for another button,
+ * "lost" if the word to the thread is, "taken" if the game uses the plane. */
+static int held(const char *then, const char *what, runloop_state_t *runloop, settings_t *settings)
+{
+   setenv("DOES", what, 1);
+   bird_menu_wanted = BIRD_MENU_NOT;
+   plane_taken = !strcmp(then, "taken");
+   command_bird_menu(NULL, "ready");
+   bird_menu_open(runloop, settings);             /* the next round of the main loop */
+   usleep(strcmp(what, "slow") ? 40000 : 0);      /* the game goes on */
+   printf("up%d ", bird_menu_wanted);
+   if (!strcmp(then, "no") || !strcmp(then, "guide"))
+      command_bird_menu(NULL, "no");
+   else if (strcmp(then, "lost"))
+      printf("heard%d ", let_go());
+   usleep(strcmp(what, "slow") ? 40000 : 0);
+   printf("loop ");
+   if (strcmp(then, "no"))
+   {
+      command_bird_menu(NULL, strcmp(then, "guide") ? "game" : "guide");
+      bird_menu_open(runloop, settings);
+   }
+   printf("left%d heard%d\n", waitpid(-1, NULL, WNOHANG) >= 0, let_go());
+   return 0;
+}
+
 int main(int argc, char **argv)
 {
    char text[16];
@@ -177,6 +228,8 @@ int main(int argc, char **argv)
    setenv("GAME", text, 1);
    setenv("DOES", argv[1], 1);
    setvbuf(stdout, NULL, _IONBF, 0);
+   if (argc == 3)
+      return held(argv[1], argv[2], &runloop, &settings);
    command_bird_menu(NULL, "game");
    clock_gettime(CLOCK_MONOTONIC, &from);
    bird_menu_open(&runloop, &settings);

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -34,6 +35,19 @@ type imageCard struct {
 }
 
 func (c imageCard) Size() int64 { return c.size }
+
+// Avoid turning a sparse file into gigabytes of allocated zeros. Check the
+// existing bytes first. This optimization never applies to a physical drive.
+func (c imageCard) WriteAt(p []byte, off int64) (int, error) {
+	if len(p) == piece && bytes.Equal(p, emptyPiece[:]) {
+		buf := buffers.Get().(*[piece]byte)
+		defer buffers.Put(buf)
+		if n, err := c.ReadAt(buf[:], off); err == nil && n == len(p) && bytes.Equal(p, buf[:]) {
+			return n, nil
+		}
+	}
+	return c.File.WriteAt(p, off)
+}
 
 func openCardImage(path string, write bool) (imageCard, error) {
 	info, err := os.Stat(path)
@@ -108,13 +122,14 @@ func add(spans []Span, off, n int64) []Span {
 
 // File is one file or folder found on a card.
 type File struct {
-	Path  string
-	Dir   bool
-	Size  int64
-	Time  time.Time
-	Spans []Span
-	Data  []byte // small files some file systems keep inside their records
-	Odd   string // why it can't be carried over: a link, a damaged file
+	record int // FAT32 short entry or exFAT set, in bytes from the start of its folder
+	Path   string
+	Dir    bool
+	Size   int64
+	Time   time.Time
+	Spans  []Span
+	Data   []byte // small files some file systems keep inside their records
+	Odd    string // why it can't be carried over: a link, a damaged file
 }
 
 type spanReader struct {
@@ -310,6 +325,14 @@ func gpt(r io.ReaderAt, size int64, put func(int, byte, int64, int64) error, out
 	if err != nil {
 		return nil, err
 	}
+	// The H700 starts from sector 16, so on a card that Anbernic made its first
+	// stage lies over the end of the list. Only what is before it are entries.
+	const stage = 16 * sector
+	if from := int64(le.Uint64(h[72:])) * sector; from < stage && from+count*each > stage {
+		if b, err := readAt(r, stage, sector); err == nil && string(b[4:12]) == "eGON.BT0" {
+			count = (stage - from) / each
+		}
+	}
 	for i := range count {
 		e := list[i*each:]
 		if le.Uint64(e) == 0 && le.Uint64(e[8:]) == 0 {
@@ -425,7 +448,7 @@ func utf16le(b []byte) string {
 }
 
 // dosTime decodes the time FAT and exFAT share. They store no time zone, or
-// one we add afterwards.
+// one we add afterward.
 func dosTime(stamp uint32) time.Time {
 	if stamp == 0 {
 		return time.Time{}

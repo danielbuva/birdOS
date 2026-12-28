@@ -93,6 +93,17 @@ bird_prepare_provider() {
     subprocess.run(["bash", "-n", runner], check=True)
 
 
+def early_base(source):
+    """The early base as it lies in front of a card's archive, with its padding, or b"" and that base
+    where the kernel's late part brings it (kernel.sh, archive_in_two)."""
+    base, said = (source / "early/base.cpio.gz").read_bytes(), source / "linux/names/second-archive"
+    if not said.exists():
+        return base + bytes(-len(base) % 512), None
+    if said.read_text().strip() != digest(source / "early/base.cpio.gz"):
+        raise ValueError("the kernel's late part brings another early base")
+    return b"", base
+
+
 def specialize(source, scratch, release, boot, runtime, *, image=None, selection=None, rescue_key=None,
                apps_key=None, release_build=False, pack=False, along=None):
     original = source / "fixture/card"
@@ -122,10 +133,12 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     shutil.copyfile(root / "SYSTEM", system)
     row, = [r for r in rows if r[:2] == ["input", offline.SYSTEM]]
     row[3:] = [str(system.stat().st_size), digest(system), f"source-test/{root.name}/SYSTEM"]
+    late = source / "linux/names/late-code"
+    base, second = early_base(source)
     payload.finalize_layout(scratch, boot, rows, layout.geometry("A", 32 * 1024 * layout.MIB),
                             (original / "bird-initramfs.cpio.gz").stat().st_size,
-                            base=(source / "early/base.cpio.gz").read_bytes(), rescue_key=rescue_key, apps_key=apps_key,
-                            release_build=release_build, pack=pack, along=along)
+                            base=base, rescue_key=rescue_key, apps_key=apps_key,
+                            release_build=release_build, pack=pack, along=along, late=late if late.exists() else None, second=second)
     dev["verify_release"](boot, release, False)
 
 
@@ -154,9 +167,8 @@ def boot_target(source, work, card, providers, storage, release):
         if digest(card / "bird/run-content.sh") != digest(expected):
             raise ValueError("native routing mismatch")
     # The guest appends its hardware substitutions after the signed archives.
-    archive = (card / "bird-initramfs.cpio.gz").read_bytes()
-    base = (source / "early/base.cpio.gz").read_bytes()
-    prefix = base + bytes(-len(base) % 512)
+    archive, _ = offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())  # The guest's kernel is whole.
+    prefix, _ = early_base(source)
     if not archive.startswith(prefix):
         raise ValueError("unexpected early archive")
     overlay = work / "overlay/card"
@@ -182,9 +194,8 @@ def start_release(source, work, card, runtime, *, storage=None):
     root.mkdir()
     (root / "SYSTEM").symlink_to((runtime / offline.SYSTEM).resolve())
     (root / "STORAGE").symlink_to((storage or source / "console-multilib/STORAGE").resolve())
-    archive = (card / "bird-initramfs.cpio.gz").read_bytes()
-    base = (source / "early/base.cpio.gz").read_bytes()
-    prefix = base + bytes(-len(base) % 512)
+    archive, _ = offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())  # The guest's kernel is whole.
+    prefix, _ = early_base(source)
     if not archive.startswith(prefix):
         raise ValueError("unexpected early archive")
     overlay = work / "overlay/card"

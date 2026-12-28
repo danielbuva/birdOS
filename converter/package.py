@@ -136,6 +136,12 @@ def mac(work, out, version, sealed):
 def main(out, version="0.1.0-alpha.1", *more):
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # Keep third party sources out of the repository. Distribute the BSD
+    # notice from the exact version selected by Go with the downloads.
+    subprocess.run(["go", "mod", "download"], cwd=HERE, check=True)
+    for name, source in (("XZ", "github.com/ulikunitz/xz"), ("ZSTD", "github.com/klauspost/compress")):
+        module = subprocess.check_output(["go", "list", "-m", "-f", "{{.Dir}}", source], cwd=HERE, text=True).strip()
+        shutil.copyfile(Path(module)/"LICENSE", out/f"{name}-LICENSE.txt")
     with tempfile.TemporaryDirectory() as name:
         work = Path(name)
         for arch, says in (("amd64", "x86_64"), ("arm64", "arm64")):

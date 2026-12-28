@@ -1,6 +1,7 @@
 """Stop the source frontend at every save write, then check what it resumes."""
 import os
 from pathlib import Path
+import re
 import resource
 import shutil
 import signal
@@ -216,6 +217,7 @@ MIXED = "Started from your in-game save"
 DAMAGED = "The resume point couldn't be loaded"
 SHOWN = "Shown on screen"
 RESUMED = "Resume applied."
+NOT_STORED, STORED = "The card didn't store this game's save", "This game's save is on the card now"
 # Set with a frontend whose VRR hotkey was rebuilt as undo.
 UNDO = "CHECK_UNDO" in os.environ
 
@@ -239,6 +241,14 @@ def retry_sync(game):
         else:
             assert not pending.exists()
         game.coherent()
+    # The person hears of it while the game goes on: once, however often it is tried, and once more when it got there.
+    for mode, status, said in (("once", 0, [NOT_STORED, STORED]), ("always", 74, [NOT_STORED])):
+        game.put({})
+        owner = os.urandom(16).hex()
+        log = game.run(owner=owner, interval=1, frames=240, battery_sync=mode, status=status)
+        assert log.count("Autosave failed") >= (1 if mode == "once" else 3), log[-1800:]
+        assert re.findall(f"{NOT_STORED}|{STORED}", log) == said, log[-1800:]
+        shutil.rmtree(Path("/run/bird/unsaved-" + owner), ignore_errors=True)
     game.rom.write_bytes(cartridge())
     game.put({})
     print("PASS transient and persistent battery directory failure", flush=True)

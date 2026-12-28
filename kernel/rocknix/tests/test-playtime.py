@@ -108,6 +108,13 @@ def main():
         # Read again: the boot is in the totals once, not twice.
         assert c.report() == (games, days)
 
+        # Builds 25 and 26 wrote a fraction for the first game of a start.
+        c = card("fraction")
+        c.log(f"\ng aaaaaaaa 5.07 {NOON} {GBA}\n", f"\ne aaaaaaaa 65.90 {NOON + 60} 0\n",
+              line("g", "aaaaaaaa", 100, NOON + 95, PSX), line("e", "aaaaaaaa", 130, NOON + 125, "0"))
+        games, _ = c.report()
+        assert games[GBA]["total"] == 60 and games[PSX]["total"] == 30, games
+
         # An empty battery: the game lasts until the last mark.
         c = card("cut")
         c.log(line("g", "aaaaaaaa", 100, NOON, GBA), line("a", "aaaaaaaa", 700, NOON + 600),

@@ -275,6 +275,7 @@ card_work() {
 # game's group, which comes back in other starts, so the start is in the name too.
 KEPT_SAVES=${BIRD_KEPT_SAVES:-/storage/bird-data/Bird/unsaved}
 KEPT_LIMIT=${BIRD_KEPT_LIMIT:-60}
+SAVE_ROOM=${KEPT_SAVES%/*}/room-for-saves
 claim_settled() {
 	local id=$BOOT_ID-${1##*/unsaved-} file who=${PLAYER_LOST:+-}
 	who=${who:-$PLAYER}
@@ -286,12 +287,15 @@ claim_settled() {
 		# shellcheck disable=SC2016
 		card_work "$KEPT_LIMIT" /bin/sh -c '
 			[ ! -d "$2/$3" ] || exit 0
-			rm -rf "$2/new-$3"
-			mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
-				{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
-				mv "$2/new-$3" "$2/$3" && exit 0
-			rm -rf "$2/new-$3"
-			exit 1' keep "$1" "$KEPT_SAVES" "$id" "$who" || return 1
+			while :; do
+				rm -rf "$2/new-$3"
+				mkdir -p "$2" && cp -r "$1" "$2/new-$3" &&
+					{ [ -z "$4" ] || [ -e "$2/new-$3/player" ] || printf "%s\n" "$4" >"$2/new-$3/player"; } && sync &&
+					mv "$2/new-$3" "$2/$3" && exit 0
+				rm -rf "$2/new-$3"
+				# A full card has 64 MB held back for this (bird-room.h).
+				[ -e "$5" ] && rm -f "$5" || exit 1
+			done' keep "$1" "$KEPT_SAVES" "$id" "$who" "$SAVE_ROOM" || return 1
 		printf 'bird shutdown kept an unwritten save=%s\n' "$KEPT_SAVES/$id"
 		return 0
 	done
@@ -323,18 +327,44 @@ tell_refused() {
 		/usr/bin/timeout 60s "$INPUT_TESTER" --notice "$1" "$2" || :
 }
 
+# What the card has of a claim that holds battery saves alone, which no writer ever marks
+# `superseded`: the same bytes, a newer save, or neither (fails). A save dated later than $2,
+# a file made just now, comes from a time when the clock was ahead, and isn't newer. The card
+# may be dying: it gets a moment to answer (137 when it doesn't). Not through card_work, as
+# its CARD_SILENT would stay, and then nobody waits for what is written to the start files.
+CARD_ASK_LIMIT=${BIRD_CARD_ASK_LIMIT:-3}
+battery_on_card() {
+	local file save result answer=same
+	[ ! -e "$1/0.path" ] || return 1
+	for file in "$1"/*.path; do
+		save= result=0
+		{ IFS= read -r -d '' save <"$file"; } 2>/dev/null || :
+		file=${file%path}data
+		[ -n "$save" ] && [ -f "$file" ] || return 1
+		# Not our output: one stuck in the card outlives KILL, and whoever reads us would wait for it.
+		# shellcheck disable=SC2016
+		/usr/bin/timeout --signal=KILL "${CARD_ASK_LIMIT}s" "$BASH" -c '
+			[ -f "$1" ] || exit 3
+			cmp -s "$1" "$2" && exit 0
+			[ "$1" -nt "$2" ] && [ ! "$1" -nt "$3" ] || exit 3
+			exit 2' ask "$save" "$file" "$2" >/dev/null || result=$?
+		case "$result" in 0) ;; 2) answer=newer ;; *) return "$result" ;; esac
+	done
+	printf '%s' "$answer"
+}
+
 # A save that never reached the card, most likely a full one, would otherwise
 # only be heard of at power off, perhaps hours of play later. Said once, after a
 # game. A claim with a `job` is still the writer's. While one has a later save of
 # the same game, an earlier failure waits, but only once: that one may land, and
 # a game played again and again always has one. Without a failed claim this
 # starts no program and no subshell.
-# Known limit: a claim with only a battery save is never marked `superseded`, so
-# it can be named once although a newer save is safe. Power off does the same.
+# The menu isn't held up for a battery save that is there, or for one with a newer save there.
 SAVE_TOLD=${BIRD_SAVE_TOLD:-/run/bird/save-told}
 SAVE_WAITED=${BIRD_SAVE_WAITED:-/run/bird/save-waited}
+MENU_NOTICE=${BIRD_MENU_NOTICE:-/run/bird/menu-notice}
 save_notice() {
-	local claim id file name names= writing=$'\n' failed=()
+	local claim id file name answer silent= names= writing=$'\n' failed=()
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
 		id=${claim##*/unsaved-}
 		[ -d "$claim" ] && [ ! -f "$claim/job" ] && [ ! -e "$claim/superseded" ] &&
@@ -349,6 +379,17 @@ save_notice() {
 	for claim in "$CONTENT_STATE_DIR"/unsaved-*; do
 		[ ! -f "$claim/job" ] || writing+=$(claim_name "$claim")$'\n'
 	done
+	# A game that still closes behind the menu may be about to leave one.
+	if [ -f "$CLOSING" ]; then
+		while IFS= read -r name; do
+			case "$name" in
+				path=*)
+					name=${name##*/} name=${name%.*}
+					writing+=${name:0:44}$'\n'
+					;;
+			esac
+		done <"$CLOSING"
+	fi 2>/dev/null
 	for claim in "${failed[@]}"; do
 		id=${claim##*/unsaved-}
 		name=$(claim_name "$claim")
@@ -360,6 +401,17 @@ save_notice() {
 		# The writer marks this before it drops the claim that saved it.
 		[ -d "$claim" ] && [ ! -e "$claim/superseded" ] || continue
 		: >"$SAVE_TOLD-$id"
+		answer=
+		[ -n "$silent" ] || answer=$(battery_on_card "$claim" "$SAVE_TOLD-$id") || [ "$?" -ne 137 ] || silent=1
+		case "$answer" in
+			same) : >"$claim/superseded"; continue ;;
+			newer)
+				# It may lack what this one holds, so the menu says it, and a power off keeps it.
+				printf 'warning 8000 save-not-on-card\n' >"$MENU_NOTICE.new" &&
+					mv "$MENU_NOTICE.new" "$MENU_NOTICE" || :
+				continue
+				;;
+		esac
 		case $'\n'"$names" in *$'\n'"$name"$'\n'*) ;; *) names+=$name$'\n' ;; esac
 	done
 	[ -n "$names" ] || return 0
@@ -856,6 +908,8 @@ close_game() {
 THEMES=${BIRD_THEMES:-/flash/bird-releases/$RELEASE_ID/update/themes.py}
 START_LOOK=${BIRD_START_LOOK:-/storage/bird-data/Bird/state/start-look}
 HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
+HOME_QUIET=${BIRD_HOME_QUIET:-/storage/bird-data/Bird/state/home-quiet}
+HOME_SEEN=${BIRD_HOME_SEEN:-/run/bird/home-quiet}
 # The start is given a changed Home beside the menu (docs/MENU.md). Nothing
 # else locks the start files, so whatever comes next waits for it, except a
 # game: that writes none of them, and the writing goes on beside it. A card that
@@ -863,11 +917,23 @@ HOME_RETRY=${BIRD_HOME_RETRY:-/storage/bird-data/Bird/state/home-retry}
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
+HOME_TURN=
+HOME_TURNS=${BIRD_HOME_TURNS:-/run/bird/home-turn}
+HOME_DELAY=${BIRD_HOME_DELAY:-10}
+START_WORDS=${BIRD_START_WORDS:-/proc/cmdline}
 # THEME_WRITING names the theme being written. 3: a game ran beside it and the
 # card could not be judged, so it is written again (themes.py write).
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
 	local result=0
+	if [ -n "${HOME_TURN:-}" ]; then
+		# home_watch has not begun: its turn is taken from it, and nothing waits.
+		set -C
+		if { : >"$HOME_TURN"; } 2>/dev/null; then HOME_WRITER=; else HOME_LATER=; fi
+		set +C
+		HOME_TURN=
+		[ -n "$HOME_WRITER" ] || return 0
+	fi
 	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || result=$?
 	if [ -n "${THEME_WRITING:-}" ]; then
 		case "$result" in
@@ -885,10 +951,38 @@ theme_write_again() {
 	theme_write_start
 	home_write_wait
 }
-# home_write_start [again]
+# The start's menu left word that its first picture had other roots than the card,
+# and the card has not been told yet. Without that this is one failed test.
+home_is_new() {
+	local seen had=-
+	[ -e "$HOME_SEEN" ] || return 1
+	{ read -r seen <"$HOME_SEEN"; } 2>/dev/null || return 1
+	{ read -r had <"$HOME_QUIET"; } 2>/dev/null || :
+	[ "$seen" != "$had" ]
+}
 home_write_start() {
 	home_write_wait
-	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home "$@" </dev/null &
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home </dev/null &
+	HOME_WRITER=$!
+}
+# Once a start, behind the first menu that stays up this long: by then it has read
+# the card and said whether its first picture was right. Most first menus stay
+# until the power goes, so waiting for the next one would never write anything.
+# Whoever makes the turn's file first has it: this, or the menu's next action,
+# which then waits for nothing. A trial from memory writes no start files.
+home_watch() {
+	[ -n "$HOME_LATER" ] && [ -z "$HOME_WRITER" ] || return 0
+	HOME_TURN=$HOME_TURNS.$$.$SECONDS.$RANDOM
+	(
+		trap - TERM HUP INT
+		sleep "$HOME_DELAY"
+		set -C
+		{ : >"$HOME_TURN"; } 2>/dev/null || { rm -f "$HOME_TURN"; exit 0; }
+		{ read -r words <"$START_WORDS"; } 2>/dev/null || words=
+		case " $words " in *' bird.trial=1 '*) exit 0 ;; esac
+		[ -e "$HOME_RETRY" ] || home_is_new || exit 0
+		exec nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home again
+	) </dev/null &
 	HOME_WRITER=$!
 }
 use_start_look() {
@@ -1235,7 +1329,7 @@ dpad_reset() {
 }
 
 run_content() {
-	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS
+	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS unended=
 	if [ "$1" = "$REQUEST" ]; then
 		{
 			IFS= read -r kind
@@ -1278,6 +1372,8 @@ run_content() {
 	if [ -n "$first" ]; then
 		join_first_game
 		result=$?
+		# Nobody ended the line bird-scope first began: it declined, or was killed.
+		case "$result" in 75|137) unended=1 ;; esac
 	# A linked game goes to the runner, which knows the link.
 	elif [ "$1" = "$REQUEST" ] && [ -x "$CONTENT_CLIENT" ] && [ ! -e "${NETPLAY_DIR:-/run/bird/netplay}/args" ]; then
 		"$CONTENT_CLIENT" run "$REQUEST"
@@ -1298,6 +1394,8 @@ run_content() {
 		play_note e "$result"
 		play_limit_end
 	fi
+	# The game's address left with the request; an end needs none.
+	[ -z "$unended" ] || play_note e "$result"
 	# A game or a port that ended by itself. 129, 130 and 143: something ended
 	# the session, such as a shutdown.
 	case "$result:$address" in
@@ -2084,6 +2182,7 @@ adopt_early_launcher() {
 	settle_logs
 	jobs_start
 	settle_selectors
+	home_watch
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -2093,6 +2192,7 @@ adopt_early_launcher() {
 	fi
 	printf 'bird persistent initramfs launcher exited pid=%s uptime=' "$pid"
 	uptime_now
+	home_write_wait
 	archive_early_launcher
 	return 0
 }
@@ -2439,16 +2539,15 @@ while :; do
 	settle_selectors
 	# A menu chosen on the handheld has drawn: now the start may show it too.
 	# Then the start could not be given a changed Home last time (docs/MENU.md).
-	# Tried once a start. Both wait for a new build's one try, settled above:
+	# Looked at once a start. Both wait for a new build's one try, settled above:
 	# all of them write the start files. A write that ended during a game is
 	# looked at here, so that one it put off starts again behind this menu.
 	[ ! -e "${THEME_PLAYED:-}" ] || [ -z "$HOME_WRITER" ] ||
 		kill -0 "$HOME_WRITER" 2>/dev/null || home_write_wait
 	if [ -n "${THEME_WRITE:-}" ]; then
 		theme_write_start
-	elif [ -n "$HOME_LATER" ]; then
-		HOME_LATER=
-		[ ! -e "$HOME_RETRY" ] || home_write_start again
+	else
+		home_watch
 	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"

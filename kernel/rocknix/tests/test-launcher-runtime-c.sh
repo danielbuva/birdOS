@@ -98,6 +98,15 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host-straight"
 "$TMP/recent-games-host-straight"
+# The start's own menu: its first Home is the one that stays.
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
+	-Wno-unused-function -Wno-unused-variable -DBIRD_FIRST_HOME \
+	-DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" \
+	-DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host-first"
+"$TMP/recent-games-host-first"
 
 build_and_run release
 build_and_run people -DBIRD_RELEASE_BUILD=1
@@ -106,9 +115,9 @@ build_and_run deep -DBIRD_PROFILE_DEEP
 build_and_run boot-frame -DBIRD_PROFILE \
 	-DBIRD_REUSE_UBOOT_FRAME -DBIRD_BOOT_FRAME_MANIFEST_VERIFIED \
 	-DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" \
-	-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x29699fd5579acf60UL \
-	-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0xc4c85b93a6b6cc01UL \
-	-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL \
+	-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x842c5af723111629UL \
+	-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0x678b43e39f3ccf5cUL \
+	-DBIRD_BOOT_FRAME_ASSET_ID=0x0b8a6f8757124244UL \
 	-DBIRD_TEST_BOOT_FRAME_XRGB=\"$TMP/boot-frame.xrgb\" \
 	-DBIRD_TEST_STATIC_BASE_XRGB=\"$TMP/static-base.xrgb\"
 

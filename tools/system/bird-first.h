@@ -53,6 +53,13 @@ static bool first_menu_left(int timeout)
     return left;
 }
 
+/* The playtime journal and the game in play, as play_note keeps them. */
+#define FIRST_PLAY_LOG FIRST_STATE "/play-log"
+#define FIRST_PLAYING BIRD_RUN "/playing"
+#ifndef FIRST_BOOT_ID
+#define FIRST_BOOT_ID "/proc/sys/kernel/random/boot_id"
+#endif
+
 /* While one of these is there, supervisor.sh has work to do before a game. */
 static const char *const first_shells[] = {
     /* Somebody else's folders, or a guest without ports (player_enter). */
@@ -63,6 +70,8 @@ static const char *const first_shells[] = {
     BIRD_RUN "/battery-empty",
     /* A card that failed to store something: the person is told first (card_may_start). */
     BIRD_RUN "/card-refuses",
+    /* A screen limit is asked before a game and watched during it (play_limit_begin). */
+    FIRST_STATE "/play-limit",
 };
 
 /* An app has work after a game: its line `on ID after-game FLAG PROGRAM` and the
@@ -83,12 +92,39 @@ static bool first_after(const char *apps)
     return false;
 }
 
+/* What an app's line `use ... play-log` asks for: one line before the game and
+ * one after it (play_note in supervisor.sh, docs/PLAYTIME.md). */
+static bool first_logs;
+
+static void first_note(char what, const char *about)
+{
+    char boot[64] = "", line[8300];
+    struct timespec up;
+    if (!first_logs || load(FIRST_BOOT_ID, boot, sizeof(boot)) <= 0 || clock_gettime(CLOCK_BOOTTIME, &up))
+        return;
+    boot[strcspn(boot, "-\n")] = 0;
+    int n = snprintf(line, sizeof(line), "\n%c %s %lld %lld %s\n", what, boot, (long long)up.tv_sec,
+                     (long long)time(NULL), about); /* whole seconds: its readers skip any other line */
+    int fd = open(FIRST_PLAY_LOG, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        if (n <= 0 || n >= (int)sizeof(line) || write(fd, line, n) != n)
+            puts("Bird play log not written");
+        close(fd);
+    }
+    fd = open(FIRST_PLAYING, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        if (what == 'g' && dprintf(fd, "%s\n", about) < 0)
+            puts("Bird game in play not noted");
+        close(fd);
+    }
+}
+
 /* Our own menu drew, or stayed black on its way into a game, and then asked for
  * it. Another menu writes its name into the marker. The shell keeps a port, music, films and books, a game on
  * the second card, which may have to be attached or asked for on the screen,
- * and every game while an app that is set up takes part in them. The playtime app
- * is one of those, and without it there is no screen limit. */
-static bool first_plain(void)
+ * and every game while an app that is set up takes part in them. A screen limit
+ * is the shell's too; playtime without one is only the two lines above. */
+static bool first_plain(char *address, size_t size)
 {
     static char apps[65536];
     char text[8192];
@@ -98,13 +134,20 @@ static bool first_plain(void)
     for (size_t i = 0; i < sizeof(first_shells) / sizeof(*first_shells); i++)
         if (!missing(first_shells[i]))
             return false;
-    if (load(FIRST_APPS, apps, sizeof(apps)) < 0 ? !missing(FIRST_APPS) :
-        strstr(apps, "\tplay-log\n") || first_after(apps))
+    if (load(FIRST_APPS, apps, sizeof(apps)) < 0 ? !missing(FIRST_APPS) : first_after(apps))
         return false;
+    first_logs = strstr(apps, "\tplay-log\n") != NULL;
     /* The choice last, right before the claim: everything above may wait for the
      * card, and by then a shell may have taken the choice and be gone again. */
-    return load(FIRST_REQUEST, text, sizeof(text)) > 0 && strchr("1245", *text) && text[1] == '\n' &&
-           !strstr(text, SECOND_MARK) && load(FIRST_ACTION, text, sizeof(text)) >= 0 && !strcmp(text, "10\n");
+    if (load(FIRST_REQUEST, text, sizeof(text)) <= 0 || !strchr("1245", *text) || text[1] != '\n' ||
+        strstr(text, SECOND_MARK))
+        return false;
+    /* The fourth line is the game, as the shell reads it. */
+    const char *at = text;
+    for (int line = 0; line < 3 && at; line++)
+        at = (at = strchr(at, '\n')) ? at + 1 : NULL;
+    snprintf(address, size, "%.*s", at ? (int)strcspn(at, "\n") : 0, at ? at : "");
+    return load(FIRST_ACTION, text, sizeof(text)) >= 0 && !strcmp(text, "10\n");
 }
 
 /* "PID START UPTIME", and after the game its result behind that. */
@@ -129,8 +172,8 @@ static bool first_claim(char *record, size_t size)
 
 static int first_game(void)
 {
-    char record[96], text[128];
-    if (present(FIRST_CLAIM) || !first_menu_left(FIRST_WAIT_MS) || !first_plain() ||
+    char record[96], text[128], address[4096], ended[16];
+    if (present(FIRST_CLAIM) || !first_menu_left(FIRST_WAIT_MS) || !first_plain(address, sizeof(address)) ||
         !first_claim(record, sizeof(record)))
         return 0;
     /* As transition_boost does. */
@@ -140,7 +183,13 @@ static int first_game(void)
             puts("Bird CPU governor unavailable");
         close(fd);
     }
+    if (*address)
+        first_note('g', address);
     int result = run_game(FIRST_REQUEST);
+    snprintf(ended, sizeof(ended), "%d", result);
+    /* A declined game is played by the shell next, which writes the end then (run_content). */
+    if (*address && result != DECLINED)
+        first_note('e', ended);
     snprintf(text, sizeof(text), "%s %d\n", record, result);
     if (!store(FIRST_CLAIM, text))
         puts("Bird first game result not recorded");

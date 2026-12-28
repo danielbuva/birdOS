@@ -55,7 +55,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "88604469"
+MENU_TREE = "6da971dc"
 
 
 def contract(menu):
@@ -87,6 +87,10 @@ WALL = "opt/bird/launcher-base.xrgb"
 # it like one. Its number is of what it holds.
 HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style", f"{STATE}/home-tiles", "home"
 HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
+# The roots that lead nowhere, so that the first picture leaves out or grays the
+# right ones. The start's menu leaves the line at HOME_SEEN when the note was wrong.
+HOME_QUIET, HOME_SEEN = f"{STATE}/home-quiet", Path("/run/bird/home-quiet")
+QUIET_LINE = re.compile(rb"(?:[a-z]+(?: [a-z]+)*)?\n")
 # A release and, under it, the note its start's menu stopped with.
 HOME_REFUSED = f"{STATE}/home-refused"
 # The start is still to be rewritten: the tries at a later start, so far. Written
@@ -175,6 +179,11 @@ def entry(name, mode, data=b"", number=0):
 def packed(parts):
     body = b"".join(parts) + entry("TRAILER!!!", 0)
     return gzip.compress(body + bytes(-len(body) % 512), 9, mtime=0)
+
+
+def start_archive(path):
+    """The start archive in this file, without the kernel's late part."""
+    return u.apart(u.regular(path).read_bytes())[0]
 
 
 def with_theme(archive, files, growth=GROWTH_LIMIT):
@@ -539,9 +548,33 @@ def home_note(data, release=None):
         tiles = read(HOME_TILES).rstrip()
         if tiles and tiles.split() != HOME_USUAL:
             note = tiles+b"\n"
+    quiet = read(HOME_QUIET)
+    if QUIET_LINE.fullmatch(quiet) and len(note or b"")+len(quiet) < HOME_LIMIT:
+        note = (note or b"")+b"-"+quiet
     if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
         return None
     return note
+
+
+def take_quiet(data, seen=None):
+    """What this start's menu saw that its note did not say. True if the card
+    did not know it either: then the note is written as after any change."""
+    try:
+        line = (seen or HOME_SEEN).read_bytes()
+    except OSError:
+        return False
+    path = data/HOME_QUIET
+    if not QUIET_LINE.fullmatch(line) or path.is_file() and path.read_bytes() == line:
+        return False
+    # The try is noted first: once the card has the line, no start asks again by itself.
+    for name, content in ((HOME_RETRY, b"0\n"), (HOME_QUIET, line)):
+        temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
+        with temp.open("wb") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, data/name)
+    return True
 
 
 def installed(data, theme, release=None):
@@ -615,7 +648,7 @@ def choice(data, theme):
 def built_choice(flash):
     """The digits in the archive the selector names, or None."""
     release, (theme, number) = u.selected(flash/u.SELECTOR), chosen(flash)
-    archive = u.regular(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz").read_bytes()
+    archive = start_archive(flash/u.THEMES/release/f"{theme}-{number}.cpio.gz")
     for name, whole in entries(pieces(archive)[-1][1]):
         if name == f"{FILES}/choice":
             size = int(whole[54:62], 16)
@@ -642,6 +675,12 @@ def chosen(flash):
     return tuple(theme.rsplit("-", 1)) if theme else None
 
 
+def to_renew(flash, data):
+    """What renew() has to bring into the next build's start. A Home of the person's
+    own counts even when this build's start never got its note."""
+    return chosen(flash) or ((HOME, None) if home_note(data) else None)
+
+
 def chosen_theme(flash):
     """chosen(), but None with our own menu in any Home style."""
     now = chosen(flash)
@@ -654,7 +693,7 @@ def built_home(flash):
     if not now:
         return None
     release = u.selected(flash/u.SELECTOR)
-    archive = u.regular(flash/u.THEMES/release/f"{now[0]}-{now[1]}.cpio.gz").read_bytes()
+    archive = start_archive(flash/u.THEMES/release/f"{now[0]}-{now[1]}.cpio.gz")
     for name, whole in entries(pieces(archive)[-1][1]):
         if name == f"{FILES}/{HOME_FILE}":
             size = int(whole[54:62], 16)
@@ -728,18 +767,19 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     fit = fitting(flash, data, release, theme, work, folder)
     boot, desc, app, package, body, files, note, number = (
         fit.boot, fit.desc, fit.app, fit.package, fit.body, fit.files, fit.note, fit.number)
+    signed_archive, late = u.apart((boot/ARCHIVE).read_bytes())
     if theme == HOME:
-        app, content = None, with_home((boot/ARCHIVE).read_bytes(), note)
+        app, content = None, with_home(signed_archive, note)
     elif theme == PICTURE:
         base = u.regular(kept(data, number)).read_bytes()
         u.require(number_of(base) == number, "the picture is damaged")
-        content = with_picture((boot/ARCHIVE).read_bytes(), base)
-        u.require(fits((boot/ARCHIVE).read_bytes(), content), "this picture has too much detail")
+        content = with_picture(signed_archive, base)
+        u.require(fits(signed_archive, content), "this picture has too much detail")
         if note:
             content = with_home(content, note)
     else:
-        signed_archive = (boot/ARCHIVE).read_bytes()
         content = with_theme(signed_archive, files, room(signed_archive) if body else GROWTH_LIMIT)
+    content = u.together(content, late)
     name = f"{theme}-{number}"
     target = flash/u.THEMES/release/f"{name}.cpio.gz"
     u.check_selector_scratch(flash)
@@ -809,7 +849,8 @@ def note_failed(flash, data, release, work):
 
 def update_home(card, again=False):
     """`themes.py home`: the menu asks after a change. `home again`: a later
-    start, when that could not be done. It runs beside the menu and says nothing
+    start, when that could not be done, or one whose first picture had other
+    roots than the card. It runs beside the menu and says nothing
     on the screen: a start that keeps the old note only shows the older Home
     until the card is read. Its work folder of its own tells bird-update.py.
     A download may be writing beside it, so the card is only looked at:
@@ -820,6 +861,8 @@ def update_home(card, again=False):
     card.work = card.work.parent/HOME_WORK
     try:
         tried = 0
+        if again and take_quiet(card.data):
+            again = False
         if again and retry.is_file():
             text = retry.read_bytes().strip()
             tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
@@ -999,7 +1042,7 @@ def choose_picture(card, desc_boot):
     """Show each picture that can be chosen. A takes it, B shows the next."""
     console = card.console
     now = chosen_theme(card.flash)
-    signed_archive = (desc_boot/ARCHIVE).read_bytes()
+    signed_archive = start_archive(desc_boot/ARCHIVE)
     choices = []
     staged = card.data/STAGED
     if staged.is_file():

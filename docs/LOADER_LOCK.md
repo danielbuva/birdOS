@@ -42,7 +42,7 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 | | Locked, in the raw area | In a file of each build on BIRD |
 | --- | --- | --- |
 | Holds | Unfinished count, watchdog, which build to try, card reader, FAT, selector, checksum, U-Boot | Processor clock, panel, both unpackers, device tree edits, late archive, the jump |
-| Size | 20.7 KB, 4 of them the memory map and the gap before it | 120 KB with both unpackers, 43 less without zstd (R) |
+| Size | 20.7 KB, 4 of them the memory map and the gap before it | 117 KB with both unpackers, 70 without zstd, as in build 26 |
 | Changes with | Never | Each update, like the kernel |
 
 - **What it costs.** These bytes are read at every start already, only from another place. From memory on A (2026-12-25, 12 starts, 3 of a kind) every
@@ -54,7 +54,7 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 - **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
   second part ends in a light that blinks. That belongs in the updater's check.
 
-State, 2026-12-25: written, off (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)), in no loader file and no build. Emulator only. The [fallback for a new build](LOADER_SAFETY.md)
+State, 2026-12-27: in the loaders from `87feeab5` on (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)). Every build since 22 brings a `START`. The [fallback for a new build](LOADER_SAFETY.md)
 and its second selector are in it.
 
 ### The agreement
@@ -74,6 +74,8 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **The locked part looks at three things only:** the count and the fallback word, the `LINUX` line, and the file's head and checksum. How the rest of the selector is
   read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
 - **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
+- **Version 2 is for a `START` with a second core:** the memory map it takes over has 32 bits of address and four entries on a 64-byte boundary, no longer 39 bits on 4 KiB.
+  A `START` asks for what it needs, so one without a second core still says 1. No build brought a second core with version 1.
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
 - **No file, a damaged or a refused one:** U-Boot at once, at a first start. At a new build's one [try](LOADER_SAFETY.md) it is a restart, and the old build starts with its own `START`. A build known only from `trial.conf` counts as one that U-Boot can't start.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
@@ -143,7 +145,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 15 ms (M, build 24's kernel from memory, 5 starts with it and 4 without, 2026-12-27). Smaller kernels before it: 29, 33 with two halves | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. On for build 25 |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`.** Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |
@@ -162,7 +164,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 | --- | ---: | --- |
 | RAM set up once instead of four times | about 16 ms (E) | decided 2026-12-25 |
 | Card set-up, or a read into on-chip memory, beside RAM training | 1 ms and up to 5 (E) | It changes what goes on while RAM is trained. A bad result is not a failed start but wrong data later. Today's rule excludes it, and I would keep the rule |
-| Faster card clock, 1.8 V modes | large | The owner, and the board can't switch the voltage |
+| Faster card clock, 1.8 V modes | large | The owner. A card in 1.8 V mode may be unreadable to the boot ROM after a hang |
 | [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) | none any more | The kept card session leaves out the commands it sped up. Both together don't fit |
 | A record of the files' places on the card | 2 to 3 ms (E) | A second truth about which build starts. After a power cut or a change on a computer it can name the old one. Reading the folders costs less than one such mistake |
 | Kernel's read started before BL31 | 0.6 ms (R: BL31 has 177,000 instructions and 0.2 ms of waits left) | Needs the record above |

@@ -164,7 +164,7 @@ class UpdatePath(unittest.TestCase):
         # Its tools know fewer loaders than cards have.
         real = changed
         with patch.object(sys.modules[__name__], "changed", lambda text, *pairs: real(text, *pairs).replace(
-                "           " + '"3b970cbb', '           # "3b970cbb')):
+                '    "87feeab5', '    # "87feeab5')):
             code, said = self.path(self.release("v7", 7, 1, later=True), old)
         self.assertNotEqual(code, 0)
         self.assertIn("not signed for this card's loader", said)

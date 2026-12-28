@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Pack a kernel as two Brotli halves for bird-boot's two cores (README.md, "Two halves on two cores").
+"""Pack a kernel as two halves for bird-boot's two cores (README.md, "Two halves on two cores").
 
     pair.py BROTLI_TGZ IMAGE OUTPUT
+    pair.py zstd IMAGE OUTPUT             for a START built with ZSTD_HALVES
 
 BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
 without the word list, which bird-boot doesn't have. The halves get about the
 same packed size, not the same Image size, so that both cores finish together. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
+Both halves are unpacked again with Brotli's own decoder before OUTPUT is written, or with the zstd program that packed them.
 """
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
@@ -24,14 +26,17 @@ HERE = Path(__file__).resolve().parent
 ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
 MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
 TURN = 1 << 16
-# Packed bytes. The second half's turns come last, so its core would finish 4 ms after the first.
-# With so much less to do both are done about 3 ms after the last byte (README.md).
-LEAD = 48 << 10
+# Packed bytes. The second half's turns come last, and it unpacks to twice as much, so with equal halves its core would finish
+# later. With so much less to do both are done about 2 ms after the last byte of a split kernel's first part (README.md).
+LEAD = 96 << 10
+# zstd halves are for a card that is quicker than the unpacking. Then both cores should have the same work, and the first half,
+# most of it instructions, takes less time for a packed byte than the tables behind them (counted for the Cortex-A53).
+LEAD_ZSTD = 128 << 10
 EVEN = 1 << 13          # how near is near enough
 
 
 def encoder(archive, work):
-    """Brotli's encoder as a function, with nothing found in the word list and set for arm64 code.
+    """Brotli's encoder and decoder as two functions, with nothing found in the word list and set for arm64 code.
 
     Most of a kernel's repeats are single instructions from anywhere before, so
     distances are multiples of four: two postfix bits say so for free. More
@@ -49,6 +54,7 @@ def encoder(archive, work):
         assert text.count(old) == 1, name
         (source / 'enc' / name).write_text(text.replace(old, new))
     (work / 'none.c').write_text('''#include "enc/static_dict.h"
+#include <brotli/decode.h>
 #include <brotli/encode.h>
 BROTLI_BOOL BrotliFindAllStaticDictionaryMatches(const BrotliEncoderDictionary* d, const uint8_t* s,
     size_t least, size_t most, uint32_t* m) { (void)d; (void)s; (void)least; (void)most; (void)m; return BROTLI_FALSE; }
@@ -62,14 +68,18 @@ size_t pack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
     BrotliEncoderDestroyInstance(s);
     return got;
 }
+size_t unpack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
+    return BrotliDecoderDecompress(bytes, from, &room, to) == BROTLI_DECODER_RESULT_SUCCESS ? room : 0;
+}
 ''')
-    files = [file for part in ('common', 'enc') for file in sorted((source / part).glob('*.c'))
+    files = [file for part in ('common', 'enc', 'dec') for file in sorted((source / part).glob('*.c'))
              if file.name != 'static_dict.c']
     subprocess.run([os.environ.get('HOSTCC', 'cc'), '-O2', '-shared', '-fPIC', '-I', source, '-I', source / 'include',
                     work / 'none.c', *files, '-lm', '-o', work / 'encoder.so'], check=True)
     library = ctypes.CDLL(str(work / 'encoder.so'))
-    library.pack.restype = ctypes.c_size_t
-    library.pack.argtypes = ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t
+    for function in (library.pack, library.unpack):
+        function.restype = ctypes.c_size_t
+        function.argtypes = ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t
 
     def pack(data):
         room = len(data) + (len(data) >> 8) + 1024
@@ -78,17 +88,30 @@ size_t pack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
         if not size:
             sys.exit('Brotli failed')
         return out.raw[:size]
-    return pack
+
+    def unpack(data, room):
+        out = ctypes.create_string_buffer(room + 1)
+        size = library.unpack(data, len(data), out, room + 1)
+        return out.raw[:size]
+    return pack, unpack
 
 
-def halves(pack, data):
-    """Where to cut so that the first side packs to LEAD more than the second."""
+def frames():
+    """The same two functions with the zstd program. No checksum: the head has one of the packed bytes."""
+    def run(*words, data):
+        return subprocess.run(['zstd', '-q', '-c', '--single-thread', *words], input=data, stdout=subprocess.PIPE, check=True).stdout
+    return (lambda data: run('--no-check', '--ultra', '-22', f'--stream-size={len(data)}', data=data),
+            lambda data, room: run('-d', '--memory=32MB', data=data)[:room + 1])
+
+
+def halves(pack, data, lead=LEAD):
+    """Where to cut so that the first side packs to so much more than the second."""
     low, high, share = 0, len(data), 0.46
     with ThreadPoolExecutor(2) as pool:
         for _ in range(8):
             cut = min(max(int(low + (high - low) * share), low + 4), high - 4) & ~3
             packed = list(pool.map(pack, (data[:cut], data[cut:])))
-            ahead = len(packed[0]) - len(packed[1]) - LEAD
+            ahead = len(packed[0]) - len(packed[1]) - lead
             if abs(ahead) <= EVEN:
                 break
             if ahead > 0:
@@ -109,16 +132,37 @@ def turns(first, second):
     return b''.join(both) + first[even:] + second[even:]
 
 
+def known(kernel):
+    """Bytes of the Image that a file of main() holds, or 0 if it is not one or not whole."""
+    if len(kernel) < 64 or kernel[:16] != MARK:
+        return 0
+    image, cut, *sizes = struct.unpack_from('<4I', kernel, 16)
+    even, body = min(sizes) // TURN, kernel[64:]
+    if len(body) != sum(sizes) or not 0 < cut < image:
+        return 0
+    pieces = [body[at * TURN:(at + 1) * TURN] for at in range(2 * even)]
+    rest = body[2 * even * TURN:]
+    left = sizes[0] - even * TURN
+    packed = b''.join(pieces[::2]) + rest[:left], b''.join(pieces[1::2]) + rest[left:]
+    return image if [xxh64(kernel[:32] + part) for part in packed] == list(struct.unpack_from('<2Q', kernel, 32)) else 0
+
+
 def main(archive, image, output):
     data = Path(image).read_bytes()
     if b'bird,held-core\0' not in data:
         sys.exit(f'{image}: has no held-core.patch, so it could not start its second core')
-    data = runpy.run_path(str(HERE / 'branch.py'))['change'](data, 1)
+    change = runpy.run_path(str(HERE / 'branch.py'))['change']
+    image, data = data, change(data, 1)
     with tempfile.TemporaryDirectory() as work:
-        cut, packed = halves(encoder(archive, Path(work)), data)
+        pack, unpack = frames() if archive == 'zstd' else encoder(archive, Path(work))
+        cut, packed = halves(pack, data, LEAD_ZSTD if archive == 'zstd' else LEAD)
+        there = unpack(packed[0], cut) + unpack(packed[1], len(data) - cut)
+        if change(there, -1) != image:
+            sys.exit('the halves are not this kernel again')
     head = MARK + struct.pack('<4I', len(data), cut, *map(len, packed))
     sums = [xxh64(head + part) for part in packed]
     result = head + struct.pack('<4Q', *sums, 0, 0) + turns(*packed)
+    assert known(result) == len(data)
     Path(output).write_bytes(result)
     print(f'{len(result)} bytes, halves {len(packed[0])} and {len(packed[1])}, cut at {cut} of {len(data)}')
 

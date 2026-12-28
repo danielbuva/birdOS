@@ -36,7 +36,7 @@ def skip(why):
 
 if not importlib.util.find_spec("FATtools"):
     skip("FATtools missing")
-for tool in ("go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk", "node"):
+for tool in ("mksquashfs", "go", "clang", "mformat", "mcopy", "mdel", "mkfs.fat", "fsck.fat", "fsck.exfat", "mke2fs", "debugfs", "sfdisk", "node"):
     if not shutil.which(tool):
         skip(f"{tool} missing")
 
@@ -44,6 +44,7 @@ from FATtools import Volume  # noqa: E402
 import card_parts  # noqa: E402
 import image  # noqa: E402
 from image import assemble_files, empty_data  # noqa: E402
+import packed  # noqa: E402
 from layout import Partition, geometry  # noqa: E402
 sys.path.insert(0, str(ROOT/"converter"))
 from names import load  # noqa: E402
@@ -258,12 +259,22 @@ def rocknix(work, card, extra=None, data_mib=2800):
         "2:roms/savestates/gba/Zelda.state", "2:roms/snes/Mario.srm", "1: 1 file"}, {("core", "SNES")}, [])
 
 
+def packed_zip(how):
+    with zipfile.ZipFile(out := io.BytesIO(), "w", how) as z:
+        z.writestr(zipfile.ZipInfo("rom.1"), b"rom"*999, how)
+    return out.getvalue()
+
+
 def stock(work, card, extra=None):
     # GPT, with the games first and the system behind, as Anbernic ships it.
     with open(card, "wb") as f:
         f.truncate(SIZE)
     run("sfdisk", "-q", card, input="label: gpt\nstart=73728,size=4096000,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n"
         "start=4169728,size=32768\nstart=4202496,size=1048576\n")
+    # Its first stage lies over the end of the table's list, from entry 57 on.
+    with open(card, "r+b") as f:
+        f.seek(16*512)
+        f.write(b"\x10\x00\x00\xeaeGON.BT0" + random.Random(9).randbytes(60000))
     raw = work/"env"
     raw.write_bytes(random.Random(8).randbytes(16*MIB))
     place(card, raw, 2036)
@@ -271,7 +282,10 @@ def stock(work, card, extra=None):
     tree = write(work/"s1", {
         "Roms/GBA/Zelda.gba": GAME["zelda"], "Roms/GBA/Imgs/Zelda.png": PNG, "Roms/SFC/Mario.sfc": GAME["mario"],
         "Roms/SFC/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "Roms/ARCADE/thing.zip": b"zip", "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
+        "Roms/ARCADE/thing.zip": b"zip", "Roms/VARCADE/tall.zip": b"zip2",
+        # One arcade game twice, packed in two ways.
+        "Roms/MAME/twice.zip": packed_zip(zipfile.ZIP_STORED), "Roms/VARCADE/twice.zip": packed_zip(zipfile.ZIP_DEFLATED),
+        "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
         "bios/gba_bios.bin": b"g"*16384, "anbernic/bezels/x.png": PNG,
         "lists/content_favorites.lpl": json.dumps({"items": [{"path": "/mnt/mmc/Roms/SFC/Mario.sfc"}, {"path": "/mnt/mmc/Roms/GBA/Zelda.gba"}]}),
         **(extra or {}),
@@ -280,11 +294,32 @@ def stock(work, card, extra=None):
     return ({
         "ROMS/GBA/Zelda.gba": GAME["zelda"], "ROMS/GBA/Imgs/Zelda.png": PNG, "ROMS/SNES/Mario.sfc": GAME["mario"],
         "ROMS/SNES/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/bios/gba_bios.bin": b"g"*16384,
+        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/MAME/tall.zip": b"zip2", "ROMS/MAME/twice.zip": packed_zip(zipfile.ZIP_STORED), "ROMS/bios/gba_bios.bin": b"g"*16384,
         "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"],
         "Bird/state/favorites.txt": b"/storage/roms/SNES/Mario.sfc\n/storage/roms/GBA/Zelda.gba\n",
     }, {"3: all 3 files", "1:states_RA/Roms/GBA/Zelda.state", "1:anbernic/bezels/x.png"}, set(),
         ["-same", "GBA", "-folder", "ARCADE=FBNEO"])
+
+
+def paperplane(work, card, extra=None):
+    """As its 0.2.0 image and its first start leave it: the games in entry 3, behind an empty
+    fourth partition, and no settings.txt until somebody changes a setting."""
+    table(card, ((16, 64, "b"), (80, 256, "83"), (400, 2592, "c"), (336, 64, "83")))
+    place(card, fat(work, write(work/"p1", {"card.txt": "LAYOUT=1\n"}), 64), 16)
+    place(card, ext4(work, write(work/"p2", SYSTEM), 256), 80)
+    tree = write(work/"p3", {
+        "Roms/gba/Sub/Zelda.gba": GAME["zelda"], "Roms/wonderswancolor/Klon.wsc": GAME["red"], "Roms/snes/Mario.sfc": GAME["mario"],
+        "Roms/snes/boxart/Mario.png": PNG, "Saves/gba/Zelda.srm": SAVE["zelda"], "Saves/snes/Mario.srm": SAVE["mario"],
+        "Saves/PSP/SAVEDATA/A/DATA.BIN": b"d"*50, "States/snes/Mario.state": b"s", "Bios/gba_bios.bin": b"g"*16384,
+        "README.txt": "PaperPlane game partition.", "PaperPlane/logs/boot-00001.txt": "log", "Screenshots/a.png": PNG, **(extra or {}),
+    })
+    place(card, fat(work, tree, 2592), 400)
+    return ({
+        "ROMS/GBA/Sub/Zelda.gba": GAME["zelda"], "ROMS/WS/Klon.wsc": GAME["red"], "ROMS/SNES/Mario.sfc": GAME["mario"],
+        "ROMS/SNES/boxart/Mario.png": PNG, "Saves/mgba_p2/GBA/Sub/Zelda.gba/Zelda.srm": SAVE["zelda"],
+        "ROMS/bios/gba_bios.bin": b"g"*16384, "ROMS/screenshots/a.png": PNG,
+    }, {"1: 1 file", "2: all 3 files", "3:Saves/snes/Mario.srm", "3:Saves/PSP/SAVEDATA/A/DATA.BIN", "3:States/snes/Mario.state",
+        "3:README.txt", "3:PaperPlane/logs/boot-00001.txt"}, {("core", "SNES")}, [])
 
 
 def unknown(work, card):
@@ -326,10 +361,11 @@ def birdos(work, card, extra=None):
 
 
 def bird_image(work):
-    (work/"boot/bird-releases/v1/bird").mkdir(parents=True)
+    (work/"boot/bird-releases/v1").mkdir(parents=True)
     for name in ("mount-storage.sh", "SYSTEM"):
         (work/"boot"/name).touch()
-    shutil.copy(ROOT/"kernel/rocknix/stock-root/run-content.sh", work/"boot/bird-releases/v1/bird/run-content.sh")
+    # The small files in one, as every build since 19.
+    run("mksquashfs", ROOT/"kernel/rocknix/stock-root", work/"boot/bird-releases/v1/bird.sqfs", *packed.FLAGS)
     (work/"boot/bird-grow").write_text("x")
     (work/"uboot.bin").write_bytes(b"not a loader\n"*100)
     data = empty_data(work, "A")
@@ -499,6 +535,25 @@ def main():
             before = sum_of(card)
             seen = json.loads(run(app, "preview", card, bird, backup))
             assert seen["system"] == kind and not backup.exists() and sum_of(card) == before
+            # Two cards: the old one is only read, and the copy in between is no backup.
+            copy, new = folder/"on-its-way.birdmove", folder/"new.img"
+            if want:
+                run(app, "move-off", *options, card, bird, copy)
+                assert sum_of(card) == before and copy.stat().st_size < sum(map(len, want.values())) + 64*MIB
+                run("cp", "--sparse=always", card, new)
+                assert "still the old card" in run(app, "move-on", "-erase", new, copy, ok=False) and sum_of(new) == before
+                with open(new, "wb") as f:
+                    f.truncate(SIZE + 512*MIB)
+                assert "is erased" in run(app, "move-on", new, copy, ok=False)
+                assert "not a complete backup" in run(app, "back", "-other", new, copy, ok=False)
+                run(app, "move-on", "-erase", new, copy)
+                got = files(new, 144*MIB)
+                note = json.loads(got.pop("Bird/library/converted.json"))
+                assert note["from"] == kind and not note["backup"]
+                assert got == {**base, **want}, (kind, got.keys() ^ (base | want).keys())
+                run(work/"fat-check", new)
+                assert not copy.exists() and "Only on the old card" in copy.with_suffix(".txt").read_text()
+                new.unlink()
             args = [app, "convert", *options, card, Path(f"{bird}.gz") if kind == "stock" else bird, backup]
             plan = json.loads(run(*args))
             assert {k["path"] for k in plan["kept"]} == kept, (kind, {k["path"] for k in plan["kept"]} ^ kept)
@@ -538,7 +593,7 @@ def main():
             backup.unlink()
             print(f"ok - {kind} to birdOS and back")
 
-        chosen = [make for make in (muos, knulli, rocknix, stock, unknown, birdos) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
+        chosen = [make for make in (muos, knulli, rocknix, stock, paperplane, unknown, birdos) if make.__name__ in sys.argv[1:] or not sys.argv[1:]]
         with ThreadPoolExecutor(3) as pool:
             jobs = [pool.submit(convert, make) for make in chosen]
         failed = [job.exception() for job in jobs if job.exception()]

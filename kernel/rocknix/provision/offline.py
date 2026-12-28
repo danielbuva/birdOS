@@ -19,23 +19,17 @@ import zlib
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
 
-# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LPDDR3.md).
-LOADER = "fe50103b9e5451875f488a170a6508d8683b6801301a00d545133c8c8c7ebafe"
-LOADER_BYTES = 474_169
-# Every loader a card may hold: SHA-256 and length. Nothing here writes one.
-LOADERS = {LOADER: LOADER_BYTES,
-           # Loader 2, on A since 2026-12-23, and Loader 1, A's way back
-           # (docs/FIRST_STAGE_RESULTS.md).
-           "3b970cbb6ebb0bb0aaa7d7e510abffc2ac42d065f474602574c4916d460da448": 475_136,
-           "3fa224016e3442a5b037fbf23c6a7c064ac5dfd444d54964b008344a8acd2533": 475_136,
-           # next-b, on A since 2026-12-24: bird-boot in U-Boot's place and U-Boot at
-           # sector 384 of the card (kernel/bird-boot/README.md).
-           "1c9d2aa601d868af8b53c67a88ac4a32206d88e1608071bdb2739e9d75f40761": 579_072,
-           # The one after it: the card session under the watchdog, kernels in
-           # two halves, U-Boot at sector 1024. Read for A, on no card yet.
-           "43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b": 943_616,
-           # On no card yet.
-           "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008}
+# The loader new cards get, from kernel/uboot-fast/jump/build.sh (docs/LOADER_LOCK.md).
+LOADER = "bceb0b64704ca33e9a5e345b991b37854a6352bf4e1be4549ed24169b06dee41"
+LOADER_BYTES = 939_008
+# Every loader a card may hold: SHA-256 and length. Nothing here writes one. Since
+# build 26 KERNEL is two halves for two cores (held_core in tools/system/kernel.sh).
+# The loaders before these can't read it, so no such build may name them.
+LOADERS = {
+    LOADER: LOADER_BYTES,
+    # The one before it, which reads the same builds.
+    "87feeab57be5239ff8b52d28d271304896911486a1c283db880b9dbb8c3bff28": 939_008,
+}
 # The largest stored kernel measured on a handheld, an LZ4 one. The zstd
 # kernel is smaller. This loader's own limit is higher.
 KERNEL_LIMIT = 17_563_981
@@ -74,6 +68,7 @@ PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # are made on the card and stay outside the signed release folders.
 THEMES = "bird-menu"
 THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
+ROOM = "Bird/room-for-saves"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
 # BIRD is 128 MiB for good (dani, 2026-12-25), and an update puts a build beside
@@ -394,6 +389,41 @@ def check_start(boot, files, own):
             and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
 
 
+# Behind a start archive may stand the part of the kernel that arrives after the
+# menu, with these 64 bytes in front (tools/kernel-split/split.py): a name, its
+# size, the KERNEL it belongs to and its own sum. Linux finds it from the end.
+LATE, LATE_HEAD, LATE_PAGE = b"BIRDLATE", 64, 4096
+# A KERNEL in two halves (kernel/bird-boot/pair.h) says how long its late part is.
+HALVES = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+
+
+def apart(archive):
+    """(the start archive, the kernel's late part with its 64 bytes or None)"""
+    for at in range(LATE_PAGE - LATE_HEAD, len(archive), LATE_PAGE):
+        if archive.startswith(LATE, at):
+            late = archive[at:]
+            require(len(late) == LATE_HEAD + int.from_bytes(late[8:16], "little")
+                    and hashlib.sha256(late[LATE_HEAD:]).digest()[:16] == late[48:64], "damaged start archive")
+            return archive[:at], late
+    return archive, None
+
+
+def belong(head, digest, late):
+    """Does the KERNEL that begins with head and has this sha256 fit its late part, or having none?
+
+    With another kernel's part, or without its own, Linux restarts before the
+    menu, and U-Boot starts the same two files again."""
+    size = int.from_bytes(head[48:56], "little") if head[:16] == HALVES else 0
+    if late is None:
+        return not size
+    return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
+
+
+def together(archive, late):
+    """The other way round. The late part always starts a page and ends the file."""
+    return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late
+
+
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
     signed = expected
     if signed is not None:
@@ -460,7 +490,10 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
         import packed
         body = packed.check(boot/PACK, rows, lambda data: hashlib.sha256(data).hexdigest()).__getitem__
     readable = signed is None or not inside
-    with gzip.open(boot/"bird-initramfs.cpio.gz") as src:
+    archive, late = apart(regular(boot/"bird-initramfs.cpio.gz").read_bytes())
+    with (boot/"KERNEL").open("rb") as src:
+        require(belong(src.read(64), files["KERNEL"][1], late), "the kernel's two parts don't belong together")
+    with gzip.open(io.BytesIO(archive)) as src:
         overlay = src.read((16 << 20) + 1)
     require(len(overlay) <= 16 << 20 and
             overlay.count(f"BIRD_LOADER_RELEASE={release}\n".encode()) == 1 and
@@ -697,6 +730,21 @@ def drop(path):
     """One reserved name, if a power cut left it."""
     if os.path.lexists(path):
         erase([regular(path)])
+
+
+def held_room(data):
+    """The space held back for saves (bird-room.h), in bytes."""
+    path = data/ROOM
+    return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+
+
+def give_room(data, missing):
+    """Give it up when it is all that is missing. An update leaves saves a margin
+    of its own, and the file comes back by itself once there is plenty."""
+    if not 0 < missing <= held_room(data):
+        return False
+    drop(data/ROOM)
+    return True
 
 
 def put_over(path, target):

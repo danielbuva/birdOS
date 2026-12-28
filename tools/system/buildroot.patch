@@ -182,6 +182,30 @@ diff -rU0 src/package/wayland-protocols/wayland-protocols.mk fresh/package/wayla
 @@ -79 +79 @@
 -	-Dsystemd=disabled \
 +	-Dlibsystemd=disabled \
+@@ -181 +181 @@
+-PIPEWIRE_CONF_OPTS += -Dgsettings=enabled
++PIPEWIRE_CONF_OPTS += -Dgsettings=disabled
+--- a/package/dbus/dbus.mk
++++ b/package/dbus/dbus.mk
+@@ -75 +75 @@
+-	--enable-systemd \
++	--disable-systemd \
+--- a/package/pulseaudio/pulseaudio.mk
++++ b/package/pulseaudio/pulseaudio.mk
+@@ -36 +36 @@
+-PULSEAUDIO_CONF_OPTS += -Ddbus=enabled
++PULSEAUDIO_CONF_OPTS += -Ddbus=disabled
+@@ -119 +119 @@
+-PULSEAUDIO_CONF_OPTS += -Dbluez5=enabled
++PULSEAUDIO_CONF_OPTS += -Dbluez5=disabled
+@@ -175 +175 @@
+-PULSEAUDIO_CONF_OPTS += -Dsystemd=enabled
++PULSEAUDIO_CONF_OPTS += -Dsystemd=disabled
+--- a/package/seatd/seatd.mk
++++ b/package/seatd/seatd.mk
+@@ -21 +21 @@
+-SEATD_CONF_OPTS += -Dlibseat-logind=systemd
++SEATD_CONF_OPTS += -Dlibseat-logind=disabled
 --- a/package/wireplumber/wireplumber.hash
 +++ b/package/wireplumber/wireplumber.hash
 @@ -2 +2 @@

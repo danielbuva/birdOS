@@ -376,6 +376,9 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
+[check-hang-guard.py](check-hang-guard.py) hangs a core on purpose in 22 ways and looks whether the handheld restarts when it
+should and only then ([HANG_GUARD](../../docs/HANG_GUARD.md)).
+
 [check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the handheld checks).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
@@ -492,9 +495,14 @@ python3 tools/cloud/check-boot-order.py QEMU DTB OLD_IMAGE NEW_IMAGE
 python3 tools/cloud/check-overlay-upper.py QEMU IMAGE DTB   # a kernel with known_upper=1
 python3 tools/cloud/check-random-ready.py QEMU IMAGE DTB    # a kernel with trng=1
 python3 tools/cloud/check-card-refuses.py QEMU IMAGE DTB    # a kernel with write_errors=1
+python3 tools/cloud/check-card-1v8.py QEMU IMAGE DTB        # a kernel with card_1v8=1, and QEMU with the patch below
 python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with folder_links=1
 python3 tools/cloud/check-exfat-map.py QEMU IMAGE DTB       # a kernel with map_later=1
 ```
+
+`H700_PMIC_TELLS=49:0b` starts the board with a message in the power chip, as after the Power button: `49` is a status
+register in hex and `0b` its bits. `H700_LEFT=3001030=b8003601` leaves a register as a system before this start did, here the
+graphics chip's clock at 660 MHz. An installed build begins like that and a start from memory doesn't.
 
 It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
@@ -504,11 +512,18 @@ rank two kernels. They are not device latency.
 For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
 memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
 [page-records-check.patch](page-records-check.patch), or
-[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, and checks every page record:
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, with [less-early-check.patch](less-early-check.patch)
+over it if it has `less_early=1`, and checks every page record:
 
 ```sh
 python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
 ```
+
+`python3 tools/cloud/check-tree-walk.py KERNEL_TREE TREE.dtb...` compares the unpacked device trees of `tree_once=1` on this computer, in three seconds.
+
+For the memory card at 1.8 V ([CARD_1V8](../../docs/CARD_1V8.md)) the QEMU source takes
+[h700-card-1v8.patch](h700-card-1v8.patch) after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
+plant. The list stands at the top of `hw/sd/h700-1v8.c`. Without the variable the board is as before.
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with
@@ -545,6 +560,14 @@ python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISE
 To compare what two loaders leave to Linux, `H700_STATE=FILE` writes every
 register that is not zero at the hand-over and `H700_PMIC=1` prints each write to
 the power chip.
+
+`H700_CARD=onn` (or `kioxia`, `sdu1`) gives the board's card the waits measured on our three cards, and
+`H700_CARD_BAD=stop@SECTOR` a fault. Both are off by default
+([what is in it, how far off it is](../../docs/EMULATED_CARD.md)). After a change to the card in the patch:
+
+```sh
+python3 tools/cloud/check-card.py QEMU
+```
 
 ## Audio guest
 
@@ -693,6 +716,21 @@ After a single save or delete the map of used blocks is written once more later,
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
 The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
+
+## Room for saves check
+
+`check-exfat-room.py IMAGE` loses power while [bird-room.h](../system/bird-room.h) holds room on a card, gives it to a save and holds it again
+([Room for saves](../../docs/DATA_V1.md#room-for-saves)). IMAGE is the Linux of the exFAT replace check. The danger is a held file on
+blocks that are marked free: a save gets them too, and deleting the held file frees them for a third. Half a minute. Result (guest,
+Linux 7.0.11, 2026-12-27; in brackets with every write in order):
+
+| Driver | Cards | A save not whole | Held on blocks marked free | On blocks of another file |
+| --- | --- | --- | --- | --- |
+| Without exfat-new-file and exfat-deleted-name | 461 | 0 | 6 (3) | 4 (1) |
+| As in the recipe | 364 | 0 | 0 | 0 |
+
+87 of the 364 cards went on: the held file was deleted, everything free was written over, and each save was as before.
+Since the same day the save that finds no room takes the held file itself, through [bird-save.h](../system/bird-save.h): the same 364 cards, no fault.
 
 ## exFAT append check
 

@@ -12,11 +12,15 @@ The stand-in counts how often its game was played, so a lost save shows.
 
   menu     two starts without a press, the card's first and an ordinary one, which
            says when storage and the shell are there
-  without  Recent and A as soon as storage is there, without Bird/dev/first-game:
-           the shell starts the game. Exit chord, the menu is on the same row, A
-           plays on with the save, exit chord, power off
-  with     the same with that file: bird-scope starts it before the shell is there
-  cut      with that file, and power is lost in the early game. The next start has
+  without  Recent and A as soon as the shell is there, which starts the game. Exit
+           chord, the menu is on the same row, A plays on with the save, exit chord,
+           power off
+  soon     the same as soon as storage is there. If A comes before PID 1 has come to
+           bird-first-game, bird-scope starts the game, otherwise the shell
+  with     a start with the note that power off in a game leaves (Resume Game): the
+           menu asks for the game itself, and bird-scope starts it before the shell
+           is there. Then the same, by way of Recent
+  cut      with that note, and power is lost in the early game. The next start has
            the menu, the game and the save from before
   early    Recent and A before storage is there: one game or none, and the menu works
 
@@ -34,6 +38,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -59,12 +64,32 @@ mount -t vfat -o ro /dev/mmcblk1 /from && mount -t exfat /dev/mmcblk0p2 /to && c
 sync; poweroff -f
 """
 
-# In place of /init: the presses wait beside it for the pad and their time.
-BEGIN = """#!/usr/bin/busybox sh
-# This shell starts nothing in the background without /dev/null, and /dev is still empty.
-/usr/bin/busybox mknod /dev/null c 1 3
-[ ! -s /check/presses ] || /check/early-press /dev/input/event4 $(/usr/bin/busybox cat /check/presses) &
-exec /init "$@"
+# In place of /init: the presses wait beside it for the pad and their time. A program, because the
+# early archive may bring BusyBox only with its second part, which /init unpacks.
+BEGIN = r"""
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int count, char **words)
+{
+    static char text[4096], *press[256] = { "/check/early-press", "/dev/input/event4" };
+    int file = open("/check/presses", O_RDONLY), n = 2;
+    long got = read(file, text, sizeof(text) - 1);
+    char *at = text, *word;
+
+    close(file);
+    while (got > 0 && n < 255 && (word = strsep(&at, " \n")))
+        if (*word)
+            press[n++] = word;
+    if (n > 2 && !fork()) {
+        execv(press[0], press);
+        _exit(1);
+    }
+    words[0] = "/init";
+    execv(words[0], words);
+    return count > 0;
+}
 """
 
 # In place of the last step before SYSTEM's PID 1, whose first call moves /run there.
@@ -116,7 +141,7 @@ case $CASE in
 menu) # The list of this card's games is made behind the menu. Recent shows nothing without it.
 	wait_for 120 [ -s /storage/bird-data/Bird/state/library.catalog ] || end FAIL no list of games
 	menu || end FAIL no menu; end OK ;;
-arm) $B sleep 5; menu || end FAIL no menu; $B mkdir -p /storage/bird-data/Bird/dev; : >/storage/bird-data/Bird/dev/first-game; end OK ;;
+arm) $B sleep 5; menu || end FAIL no menu; echo /storage/roms/GB/GAME.gb >/storage/bird-data/Bird/state/resume; end OK ;;
 early)
 	$B sleep 8
 	if playing; then say an early press started the game
@@ -130,6 +155,7 @@ press LEAVE
 wait_for 60 over || end FAIL the game stayed
 wait_for 60 menu || end FAIL no menu after the game
 $B sleep 4
+[ $CASE != with ] || recent
 press PLAY
 wait_for 60 playing || end FAIL not on the same row
 $B sleep 3
@@ -140,7 +166,7 @@ $B sleep 4
 [ $($B pidof bird-launcher | $B wc -w) = 1 ] || end FAIL more than one menu
 end OK
 """.replace("BACK", B).replace("RISE", UP).replace(
-    "PLAY", A).replace("press LEAVE", f"press {LEAVE}")
+    "PLAY", A).replace("press LEAVE", f"press {LEAVE}").replace("/GAME.gb", f"/{GAME}.gb")
 
 
 def run(*args, **more):
@@ -182,6 +208,49 @@ def unpack(data):
     return found
 
 
+def linux(packed):
+    """The Image in a build's KERNEL, which QEMU starts itself: a zstd frame, or two halves (kernel/bird-boot/pair.py)."""
+    if packed[:4] == b"\x28\xb5\x2f\xfd":
+        return run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout
+    pair = runpy.run_path(str(ROOT/"kernel/bird-boot/pair.py"))
+    if not packed.startswith(pair["MARK"]):
+        return packed
+    need(pair["known"](packed), "KERNEL is not whole")
+    size, cut, *sizes = struct.unpack_from("<4I", packed, 16)
+    turn, body, parts = pair["TURN"], packed[64:], [b"", b""]
+    turned = min(sizes)//turn*2*turn    # the two take turns so far, then come the first one's rest and the second's
+    for at in range(0, turned, turn):
+        parts[at//turn % 2] += body[at:at+turn]
+    rest = turned+sizes[0]-len(parts[0])
+    parts = parts[0]+body[turned:rest], parts[1]+body[rest:]
+    with tempfile.TemporaryDirectory() as work:
+        zstd = parts[0][:4] == b"\x28\xb5\x2f\xfd"
+        unpack = (pair["frames"]() if zstd else pair["encoder"](ROOT/"kernel/work/composition/boot/brotli.tgz", Path(work)))[1]
+        image = unpack(parts[0], cut)+unpack(parts[1], size-cut)
+    need(len(image) == size, "KERNEL's halves are not a kernel")
+    return runpy.run_path(str(ROOT/"kernel/bird-boot/branch.py"))["change"](image, -1)
+
+
+def apart(early):
+    """A build's early archive as (the archive, the kernel's late part behind it). Linux finds that part
+    from the initrd's end (tools/kernel-split/split.py), so files added here must go before it."""
+    at = early.rfind(b"BIRDLATE")
+    while at >= 0:
+        if at+64+int.from_bytes(early[at+8:at+16], "little") == len(early):
+            return early[:at], early[at:]
+        at = early.rfind(b"BIRDLATE", 0, at)
+    return early, b""
+
+
+def together(early, added):
+    """The guest's initrd: the archive, the added files and then the late part, on its page."""
+    archive_, late = apart(early)
+    initrd = archive_+bytes(-len(archive_) % 512)+added
+    if not late:
+        return initrd
+    return runpy.run_path(str(ROOT/"tools/kernel-split/split.py"))["join"](initrd, late)
+
+
 class Bench:
     more = {}  # further files of the new card's data partition, by path
 
@@ -190,21 +259,21 @@ class Bench:
         self.release = json.loads((options.build/"build.json").read_bytes())["release"]
         boot = options.build/"boot"
         with (work/"Image").open("wb") as f:
-            packed = (boot/"KERNEL").read_bytes()
-            f.write(run("zstd", "-dc", input=packed, stdout=subprocess.PIPE).stdout if packed[:4] == b"\x28\xb5\x2f\xfd" else packed)
+            f.write(linux((boot/"KERNEL").read_bytes()))
         self.tree()
         line, = re.findall(r"^\s*APPEND (.*)$", (boot/"extlinux/extlinux.conf").read_text(), re.M)
         self.line = line+" rdinit=/check/begin console=ttyS0,115200"
         self.early = (boot/"bird-initramfs.cpio.gz").read_bytes()
-        files = unpack(self.early)
+        files = unpack(apart(self.early)[0])
         hand_over = files["opt/bird/bird-hand-over"]
         root = work/"added"
         put(root/"check/hand-over", hand_over, 0o755)
-        put(root/"check/begin", BEGIN, 0o755)
         put(root/"check/report", REPORT)
         put(root/"opt/bird/bird-hand-over", LAST, 0o755)
         run("aarch64-linux-gnu-gcc", *SMALL.split(), ROOT/"tools/bench/early-press.c", "-o", root/"check/early-press")
         run("aarch64-linux-gnu-gcc", "-O2", "-static", ROOT/"tools/cloud/game-switch-guest.c", "-o", root/"check/game")
+        put(work/"begin.c", BEGIN)
+        run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", work/"begin.c", "-o", root/"check/begin")
         # The filled card is never started itself, so a second run with the same --keep takes it.
         if not (work/"card-new").exists():
             self.card()
@@ -307,7 +376,7 @@ class Bench:
         put(self.work/"added/check/case", case+"\n")
         put(self.work/"added/check/presses", " ".join(str(x) for x in presses)+"\n" if presses else "")
         initrd, console = self.work/"initrd", self.work/f"{name}.console"
-        initrd.write_bytes(self.early+bytes(-len(self.early) % 512)+archive(self.work/"added"))
+        initrd.write_bytes(together(self.early, archive(self.work/"added")))
         console.unlink(missing_ok=True)
         guest = subprocess.Popen([str(x) for x in (
             self.o.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none", "-serial", f"file:{console}",
@@ -360,22 +429,23 @@ def fine(text, end="END"):
 
 
 def early_game(text, there):
-    """Who started the first game, and when."""
-    pressed = number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
+    """Who started the first game, and when. THERE says whether bird-scope has to, None that either may."""
+    asked = number(r"launch_request .*boot_ms=(\d+)", text, "game asked for by the menu") if there else \
+        number(rf"early-press code={re.escape(A)} at_us=(\d+)", text, "press of A")/1e3
     ran = number(rf"^GUEST +(\d+) game {GAME} ", text, "start of a game")
     owner = re.search(r"bird first game owner=(\d+) began=([\d.]+) joined uptime=([\d.]+)", text)
-    if there:
-        need(owner, "the shell started the game, so the press came too late or the early game left it alone")
+    if there or there is None and owner:
+        need(owner, "the shell started the game, so the note did not work or the early game left it alone")
         took, joined = float(owner[2])*1e3, float(owner[3])*1e3
-        return f"A at {pressed:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
-    need(not owner, "an early game without its switch")
-    return f"A at {pressed:.0f}, the shell started the game, which ran at {ran:.0f} ms"
+        return f"asked for at {asked:.0f}, bird-scope took the game at {took:.0f}, the shell joined at {joined:.0f}, the game ran at {ran:.0f} ms"
+    need(not owner, "an early game, though the menu asked for none before the shell was there")
+    return f"A at {asked:.0f}, the shell started the game, which ran at {ran:.0f} ms"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", type=Path, metavar="DIR", help="work there, and leave the cards and consoles")
-    parser.add_argument("--only", default="without,with,cut,early")
+    parser.add_argument("--only", default="without,soon,with,cut,early")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64", help="a QEMU with the virt machine, if QEMU has none")
     for name in ("qemu", "kernel", "busybox", "build", "storage"):
         parser.add_argument(name, type=lambda x: Path(x).resolve())
@@ -412,7 +482,10 @@ def main():
             return at, UP, at+30, UP, at+60, UP, at+90, A, at+130, A
 
         def whole(name, there):
-            text = bench.start(name, work/f"card-{name}", name, press(int(when["storage"])+10))
+            if there is None:
+                bench.copy("without", name)
+            text = bench.start(name, work/f"card-{name}", name,
+                               () if there else press(int(when["storage" if there is None else "shell"])+10))
             fine(text)
             found = early_game(text, there)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
@@ -420,7 +493,7 @@ def main():
 
         def cut():
             card = bench.copy("with", "cut")
-            text = bench.start("cut", card, "cut", press(int(when["storage"])+10))
+            text = bench.start("cut", card, "cut")
             fine(text, "CUT")
             early_game(text, True)
             text = bench.start("cut-next", card, "next")
@@ -429,14 +502,14 @@ def main():
             return "the next start has the menu, the game and the save from before"
 
         def early():
-            text = bench.start("early", bench.copy("with", "early"), "early", press(max(1, int(when["storage"])-100)))
+            text = bench.start("early", bench.copy("without", "early"), "early", press(max(1, int(when["storage"])-100)))
             fine(text)
             need(played(text) == [SAVED, SAVED+1], f"the game started with the saves {played(text)}, not {[SAVED, SAVED+1]}")
             return re.search(r"^CHECK \S+ (an early press .*)$", text, re.M)[1]+", and the menu and the game work"
 
         if case("menu", menu):
             # First what needs the cards untouched.
-            for name, check in (("cut", cut), ("early", early), ("without", lambda: whole("without", False)),
+            for name, check in (("cut", cut), ("early", early), ("soon", lambda: whole("soon", None)), ("without", lambda: whole("without", False)),
                                 ("with", lambda: whole("with", True))):
                 if name in wanted:
                     case(name, check)

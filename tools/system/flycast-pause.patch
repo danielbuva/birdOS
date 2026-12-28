@@ -1,0 +1,175 @@
+The machine stands still while nobody calls retro_run (the menu is open), and
+closing right after a save always ends.
+
+Flycast's machine has its own thread. Without retro_run it stopped only at the
+end of a picture it had drawn. While a game loads, or when a picture was
+dropped, it played on, at full speed because the sound is off then. Now it waits
+at a vertical blank once seven went by without a retro_run. The count is in the
+machine's own time and only between two runs, so a slow picture, a shader or a
+slow game never stops it. The next run, a stop for a save, a load, a reset or
+the end wakes it.
+
+retro_unload_game stopped the machine once. Right after a save the thread was
+just about to start it again, which undid that, and the game never closed.
+
+--- a/core/hw/pvr/Renderer_if.cpp
++++ b/core/hw/pvr/Renderer_if.cpp
+@@ -1,3 +1,7 @@
++#if !defined(TARGET_NO_THREADS)
++#include <condition_variable>
++#include <mutex>
++#endif
+ #include "Renderer_if.h"
+ #include "ta.h"
+ #include "hw/pvr/pvr_mem.h"
+@@ -5,6 +9,7 @@
+ #include "hw/mem/_vmem.h"
+ #include "cheats.h"
+ #include "spg.h"
++#include "emulator.h"
+ 
+ /*
+ 
+@@ -311,9 +316,41 @@
+    }
+ }
+ 
++#if !defined(TARGET_NO_THREADS)
++// birdOS: the machine has its own thread. With no retro_run (the menu is open)
++// it only waited for a picture it had drawn, so while loading it played on.
++// Counted in the machine's own time: a slow picture, a shader or a slow game
++// happen inside retro_run and never count.
++static std::mutex frontend_lock;
++static std::condition_variable frontend_back;
++static bool frontend_in;
++static u32 vblanks_alone;
++
++void rend_frontend(bool in)
++{
++	std::lock_guard<std::mutex> hold(frontend_lock);
++	frontend_in = in;
++	vblanks_alone = 0;
++	if (in)
++		frontend_back.notify_all();
++}
++
++static void rend_wait_frontend()
++{
++	std::unique_lock<std::mutex> hold(frontend_lock);
++	if (!frontend_in && ++vblanks_alone > 6)
++		frontend_back.wait(hold, []{ return frontend_in || !dc_is_running(); });
++}
++#endif
++
+ void rend_cancel_emu_wait()
+ {
+ #if !defined(TARGET_NO_THREADS)
++	{
++		// After dc_stop(): whoever stops the machine also ends its wait.
++		std::lock_guard<std::mutex> hold(frontend_lock);
++		frontend_back.notify_all();
++	}
+ 	if (settings.rend.ThreadedRendering)
+ 	{
+ 		rs.Set();
+@@ -380,6 +417,10 @@
+ 	cheatManager.Apply();
+ 
+    os_DoEvents();
++#if !defined(TARGET_NO_THREADS)
++   if (settings.rend.ThreadedRendering)
++      rend_wait_frontend();
++#endif
+ }
+ 
+ void check_framebuffer_write()
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -27,6 +27,7 @@
+ #endif
+ 
+ #include <sys/stat.h>
++#include <unistd.h>
+ #include <file/file_path.h>
+ 
+ #include <libretro.h>
+@@ -179,6 +180,7 @@
+ void FlushCache();	// Arm dynarec (arm and x86 only)
+ bool rend_single_frame();
+ void rend_cancel_emu_wait();
++void rend_frontend(bool in);
+ bool acquire_mainloop_lock();
+ 
+ static void refresh_devices(bool first_startup);
+@@ -216,7 +218,6 @@
+ 
+ static void *emu_thread_func(void *)
+ {
+-    emu_in_thread = true ;
+     while ( true )
+     {
+     	mtx_mainloop.lock();
+@@ -241,10 +242,11 @@
+     }
+ 
+ 	rend_cancel_emu_wait();
++	mtx_serialization.lock();
++	emu_in_thread = false ;	// no dc_stop() from here on: dc_term() frees what it writes to
++	mtx_serialization.unlock();
+     dc_term();
+ 
+-    emu_in_thread = false ;
+-
+     return NULL;
+ }
+ #endif
+@@ -1258,6 +1260,7 @@
+ #if !defined(TARGET_NO_THREADS)
+    if (settings.rend.ThreadedRendering)
+    {
++      rend_frontend(true);
+       bool fastforward = false;
+       if (environ_cb(RETRO_ENVIRONMENT_GET_FASTFORWARDING, &fastforward))
+          settings.aica.LimitFPS = !fastforward;
+@@ -1265,6 +1268,7 @@
+       // On the first call, we start the emulator thread
+       if (first_run)
+       {
++         emu_in_thread = true;	// not by the thread: an unload right now waits for it
+          emu_thread.Start();
+          first_run = false;
+       }
+@@ -1292,6 +1296,10 @@
+    if (!settings.rend.ThreadedRendering)
+ #endif
+ 	   is_dupe = true;
++#if !defined(TARGET_NO_THREADS)
++   if (settings.rend.ThreadedRendering)
++      rend_frontend(false);
++#endif
+ }
+ 
+ void retro_reset (void)
+@@ -2127,6 +2135,22 @@
+ 	   {
+ 		   frontend_clear_thread_waits_cb(1,NULL) ;
+ 		   DEBUG_LOG(COMMON, "Waiting for emu thread to end...");
++		   // birdOS: right after a save the thread is about to start the
++		   // machine again, which undoes the one stop above.
++		   while (true)
++		   {
++			   mtx_serialization.lock();
++			   bool runs = emu_in_thread;
++			   if (runs)
++			   {
++				   dc_stop();
++				   rend_cancel_emu_wait();
++			   }
++			   mtx_serialization.unlock();
++			   if (!runs)
++				   break;
++			   usleep(200);
++		   }
+ 		   emu_thread.WaitToEnd();
+ 		   frontend_clear_thread_waits_cb(0,NULL) ;
+ 	   }

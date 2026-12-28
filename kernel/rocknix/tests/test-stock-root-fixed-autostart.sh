@@ -133,7 +133,7 @@ for CASE in absent empty present; do
 done
 grep -Fxq 'Bird autostart step failed: setup status=7' "$BOOTLOG"
 [ ! -e "$TMP/start.games" ]
-! grep -q 'Bird autostart timing' "$BOOTLOG"
+! grep -q 'Bird autostart timing' "$BOOTLOG" || false
 
 coordinator() {
 	PATH=$BIN:$PATH BIRD_FLASH_ROOT=$FLASH BIRD_CUSTOM_ROOT=$CUSTOM \

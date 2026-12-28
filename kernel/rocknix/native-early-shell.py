@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the established boot continuation intact for an opt-in native entry."""
+"""/init for a start whose first steps bird-early-init.c has done. From bird_console() on nothing is changed."""
 from pathlib import Path
 import sys
 
@@ -12,10 +12,10 @@ def continuation(shell):
         shell = shell.replace(old, new)
 
     once('if /opt/bird/bird-early-fifo; then', '''BIRD_NATIVE_STAGE=
-case "${1:-}" in
-  --bird-native-ready) BIRD_NATIVE_STAGE=ready; shift ;;
-  --bird-native-mounted) BIRD_NATIVE_STAGE=mounted; shift ;;
-esac
+if [ "${1:-}" = --bird-native-ready ]; then
+  BIRD_NATIVE_STAGE=ready
+  shift
+fi
 if [ -n "$BIRD_NATIVE_STAGE" ]; then
   BIRD_FRESH_FIFO=yes
 elif /opt/bird/bird-early-fifo; then''')

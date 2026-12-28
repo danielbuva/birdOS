@@ -32,4 +32,9 @@ frames "$TMP/made/courser.mp4" >"$TMP/c"
 frames "$TMP/made-whole/courser.mp4" >"$TMP/d"
 [ -s "$TMP/c" ]
 cmp "$TMP/c" "$TMP/d" || { echo "courser: a partial redraw of Home left something behind"; exit 1; }
+if python3 -c 'import PIL' 2>/dev/null; then
+    python3 -B "$ROOT/tools/courser/note-test.py"
+else
+    echo "skip - no Pillow, note ink was not checked"
+fi
 echo "courser: ok"

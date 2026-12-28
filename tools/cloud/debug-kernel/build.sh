@@ -26,7 +26,7 @@ cd "$out"
     printf 'recipe=%q integration=%q contract=%q out=%q\n' \
         "$repo/tools/system" "$repo/kernel/rocknix" "$repo/launcher" "$config"
     # Its switches stand further up.
-    sed -n 's/^\(hdmi_modules\|tv_out\|video_decoder\|trial_watchdog\|a53_plain\)=\([01]\)$/\1=\2/p' "$repo/tools/system/kernel.sh"
+    sed -n 's/^\(hdmi_modules\|tv_out\|video_decoder\|trial_watchdog\|a53_plain\|hang_guard\)=\([01]\)$/\1=\2/p' "$repo/tools/system/kernel.sh"
     # The linker may not drop what a checker looks for by its place.
     echo drop_unreached=0
     sed -n '/^cp \/integration\/trim\/expected\/tier1-none.config/,/^cp .config "\$out\/config"/p' \
@@ -53,7 +53,7 @@ dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 make -s DTC_FLAGS=-@ "$dt"
 # With the overlays the release adds.
 overlays=()
-for overlay in crashlog vdd-dram uart1-pull cpu-cooling; do
+for overlay in crashlog vdd-dram uart1-pull cpu-cooling cpu-volts; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "$config/$overlay.dtbo" "$repo/tools/system/$overlay.dtso"
     overlays+=("$config/$overlay.dtbo")
 done

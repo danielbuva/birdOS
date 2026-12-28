@@ -295,7 +295,7 @@ yet, not tried on a handheld.
 | Leave that game again | A second claim, written after the first |
 | Keep an earlier state in a slot | Moves into the writer, which copies it there: exFAT can [lose a renamed file](../tools/save-model/README.md#power-cuts). No room for the copy keeps the old state and leaves the new one in RAM |
 | Shut down | Screen off at once, then wait for writers, then power off. A failed save still refuses |
-| A save failed and the handheld stays on | From build 24 on the menu says at once: "A save is not on the card" ([toast](MENU.md#the-toast)). And once, after the next game ends (at once if RetroArch itself could not write it): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
+| A save failed and the handheld stays on | The menu says at once: "A save is not on the card" ([toast](MENU.md#the-toast)), for a position from build 24 on, for a RetroArch game's own save from 27 on. And once, after the next game ends (at once if the menu waited for the game): A SAVE IS NOT ON THE CARD, with the game's name, unless a later save of that game is still being written. Before, only a power off said so |
 | Standby | Writers are outside the game's scope and keep running. Timed power-off waits |
 | Too little free RAM for the copy | Save before leaving, as today, with the longer kill limit |
 | Power lost before the sync | The old state remains. The exposed time is no longer than today, and faster compression shortens it |
@@ -430,15 +430,15 @@ our start script removed the helper first, so it never came through in 13 exits 
 
 ## The menu first
 
-A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, [tried on C](#the-menu-first-on-c). Everything
-that runs in RetroArch does the same only on a card with the file `Bird/dev/menu-first`, and still owes most of its tries on C. A file `Bird/dev/menu-waits`
-turns it off for ports and PSP games. The game's owner looks for these before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
+A port that saves for two seconds needs those two seconds, but the person doesn't. On for ports and PSP games from build 24, and for DS games and everything
+that runs in RetroArch from build 27, [tried on two handhelds](#the-menu-first-on-c). A file `Bird/dev/menu-waits`
+turns all of it off. The game's owner looks for it before the game starts, and makes `/run/bird/menu-first`. "Port" stands for all of them from here on.
 
 **Which games.** Leaving a PSP game takes 236 ms on C (build 22, ten exits each, medians), Dreamcast 268, N64 222, CPS-3 117, PlayStation 106, SNES 79, Game Boy 76, DS 67.
 Most of it is the emulator packing the position and letting go of the display. A PSP game and RetroArch leave their position in memory before they end, and
 `bird-scope exit` starts [the writer](#saving-behind-the-menu) for it once the game has gone, as the game's owner does otherwise. A power off waits for both. The button program sees the mounts
 as they were when it started, so it takes process 1's view first: without it C left the first PSP position in memory, because the emulator to write it with was
-missing. DS games have the PSP's compositor and could follow.
+missing. DS games have the PSP's compositor and close the same way.
 
 **What happens** ([bird-behind.h](../tools/system/bird-behind.h), all of it inside `bird-scope exit`, the program that the exit buttons start):
 
@@ -462,7 +462,7 @@ frame, a zoom or a message over it, all in one step. That waits two refreshes at
 gets the display back and the menu waits. A refused picture goes back to RetroArch's own surface ([bird-leave.patch](../tools/system/bird-leave.patch)): without that the
 fourth lost one ends RetroArch in the middle of its save. The handheld showed it with build 23, whose RetroArch doesn't have this yet: a game left in the moment
 in which a state of 16 MB or more was saved draws often enough for it, and lost its position 9 of 9 times (Nintendo 64, Dreamcast). So the menu may come first
-for RetroArch only with the RetroArch of 24. Songs and our small player keep the ordinary way.
+for RetroArch only with the RetroArch of 24 or later. Songs and our small player keep the ordinary way.
 
 **One file says it all.** Everything that waits until no game is open looks for `content-runner-*.state`: backups, the scraper, the library's
 index, updates, the save queue, the second card, clips. So they wait for this one too, without a change. Only the supervisor lets the menu come beside it.
@@ -540,6 +540,51 @@ worked went on from the position just left (3 of 3), its program 620 ms after St
 right after the exit the screen was off after 134 and 141 ms and the game gone after 223 and 244, everything whole; and a restart asked for as the menu came back lost nothing. That
 game had ended a quarter of a second before the restart began, so the waiting itself was only seen with ports.
 
+### DS, the menu first
+
+2026-12-27, build 24 on a handheld with the new `bird-scope`, touch library and compositor laid over in memory, five exits each way:
+
+| | Ordinary way | Menu first |
+| --- | ---: | ---: |
+| Menu | 75 to 85 ms | 18 to 33 ms |
+| The game's program is gone | 46 to 53 ms | 62 to 72 ms |
+
+- **A state saved and the game left at once**, 5 of 5 whole: menu after 23 to 33 ms, the game closes behind it in 0.83 to 1.02 s. Before, the menu waited for all of that.
+- **The same game chosen again** while the old one closes, 3 of 3: never two at once, the new picture after 201 to 229 ms.
+- **A restart asked for while the state still had its temporary name** waited until 799 ms. State and the game's own save were whole, and no temporary file was left.
+- **With the compositor built from our source,** five exits more: menu after 14 to 29 ms, the game's own save unchanged. Once DraStic took 4.2 s to end behind the
+  menu. Nothing was lost, and why is not known. A state saved and the game left at once, twice: 21 and 32 ms, whole.
+
+### RetroArch, the menu first
+
+2026-12-27, build 24 on two handhelds, as installed, on a card that asked for it. Five exits each way, medians in ms after Start goes down:
+
+| System | Menu, ordinary way | Menu first | The emulator is gone |
+| --- | ---: | ---: | ---: |
+| SNES | 77 | 29 | 69 |
+| PlayStation | 105 | 35 | 99 |
+| CPS-3 | 132 | 31 | 124 |
+| Dreamcast | 275 | 38 | 270 |
+| Nintendo 64 | 348 | 28 | 352 |
+
+With the menu first it took 21 to 52 ms over all 25. Each of the 50 exits wrote a new position, and each game opened again from it.
+
+- **Every system once**, 29 games on 25 systems, left and opened again: 23 systems wrote a new position and went on from it. Laserdisc and ONScripter write
+  none and began anew. Six programs that count and save (Game Boy, GBA, NES, SNES, Mega Drive, Master System) had their own save whole. No crash in a log.
+- **The panel** was never without a picture in 100 exits followed on the way (build 23). One frame around a game went with it. A Mega Drive game from Europe leaves
+  the panel at 60 Hz, and so does a WonderSwan game (75.47 a second): the panel has no other rate, so none can be left behind. Six exits from our own WonderSwan
+  program on another handheld: menu after 22 to 37 ms instead of 93 to 96, and its picture was whole each time.
+- **A state saved and the game left at once** (0.03 s later on one handheld): 23 of 23 states and positions whole, menu after 20 to 39 ms. A Nintendo 64
+  game's last save was on the card after about 1.1 s, a Dreamcast game's after 3.6.
+- **The same game chosen again** 33 to 58 ms after Start, 8 of 8: it waits for the old one and goes on from the position just left.
+- **A restart asked for while one closes** waits for it: Nintendo 64 twice, Dreamcast, SNES, PlayStation and CPS-3, the last two 2 ms after the menu's first
+  picture. Position and the game's own save were whole, for these two the same bytes as without a restart.
+- **A full card,** RetroArch and DS once each: the menu is there after 33 and 34 ms, "A save is not on the card" 1.2 s after Start, and the older save on the card
+  stays whole. The new save, and with RetroArch the position too, waited in memory through the next game. An ordinary restart copied everything to `Bird/unsaved`, byte for
+  byte. The menu doesn't say after the restart that something lies there.
+- **The lid closed while a game closes:** a Nintendo 64 game with a state just saved, and a port that saves for 10 s. The screen goes dark after about 30 ms, both
+  finish and every byte is on the card. The screen is back 27 and 31 ms after the lid opens.
+
 **Measured on C** (build 21, by hand, four times with two real ports): the menu's picture was on the panel 12.1 to 18.7 ms after the port lost the display, with
 no picture between the two, and the ports lived on and could take the display back. Not measured: from the buttons to a usable menu.
 
@@ -592,5 +637,4 @@ the real panel, a real controller file, how the menu feels beside a port that sa
 12. **Ports**: done on C, [above](#who-is-asked). Left: a port with a display program of its own, and one real port played, saved and left by a person.
 13. **[The menu first](#the-menu-first)**: [done on C](#the-menu-first-on-c) with build 21 and the new files in memory. Left for the build that has it: ten exits, one port
     with .NET, one that saves for long, and while one still closes, Power off chosen in the menu, and another game chosen and taken back. If a byte is lost, it goes off again.
-    A PSP game, with the files in memory, has passed all of it. Then RetroArch, one game each of N64, Dreamcast, PlayStation, CPS-3, SNES and Game Boy: ten exits each way, position and the game's own save whole,
-    the panel never without a picture, a frame gone with the game, a game of 50 or 75 Hz followed by a menu at 60, the same game again at once, the lid, and a restart.
+    A PSP game, with the files in memory, has passed all of it, and RetroArch [most of it](#retroarch-the-menu-first).

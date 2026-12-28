@@ -157,3 +157,29 @@ evidence, never canonical SYSTEM size or latency.
 | Nestopia | 2854600 | 2863736 |
 | Snes9x | 2496704 | 2492384 |
 | Genesis Plus GX | 6794568 | 6806880 |
+
+## Optional picture-only observation (host)
+
+The default state-review checkpoint still requests serialized state and
+RAM after each frame, with the existing 8 MiB state-size and restore
+limits. A separate optional `video_checkpoint(frame, picture)` argument
+to `observe` emits the same visible software picture at the same
+frame boundary without itself requesting state or RAM. If the state
+checkpoint is also requested, it still runs and enforces its guard.
+The existing audio callback is independent. No author terminal oracle
+is changed, and a picture-only trace is not an accuracy result.
+
+The workload wrapper's explicit `--video-only` option uses this callback
+for cores whose serialized state is not needed. Its default remains the
+old state checkpoint. Run the isolated observer regression with:
+
+```sh
+python3 -B tools/cloud/core-accuracy/test-video-observe.py
+```
+
+The original synthetic ABI witness checks repeated and changed pictures,
+exact PCM, valid state/RAM collection, no state/RAM requests for
+video-only operation, oversized state rejection even with both callbacks,
+restore-size rejection and the unchanged default oracle behavior.
+See [DS workload follow-up](../emulator-workloads/BATCH3.md#approved-video-only-follow-up-host)
+for actual licensed host-input evidence and its blank-output limitation.

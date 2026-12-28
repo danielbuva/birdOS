@@ -398,6 +398,13 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
       bird_pad_button(pad + RARCH_MENU_TOGGLE, NO_BTN, AXIS_NONE);
 }
 
+/* The handheld's own buttons are bound without a file (h700-pad.patch). */
+void bird_pad_bound(unsigned port)
+{
+   if (port < MAX_USERS)
+      bird_pad_hotkeys(input_autoconf_binds[port]);
+}
+
 /* The session owns these values only for the duration of the launch.
  * Do not persist a mounted path, a title's save directory or a cache
  * decision over a preference in the base file or an override. */
@@ -539,6 +546,11 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT(bird_paths[i][0], bird_paths[i][1]);
 
    BIRD_PUT("menu_driver", "rgui");
+   /* RetroArch's menu takes the game's shape unless it is locked to the
+    * screen's: 3:2 (7), fitted (1), fills the panel at exactly twice its own
+    * size in every game. It gives the game its shape back when it closes. */
+   BIRD_PUT("rgui_aspect_ratio", "7");
+   BIRD_PUT("rgui_aspect_ratio_lock", "1");
    if (!bird_language(conf))
       return false;
    if (!strcmp(BIRD_VALUE("retroarch.menu_driver"), "rgui"))

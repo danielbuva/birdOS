@@ -40,7 +40,7 @@ SMALL_TREE = 0
 PANEL2 = 0
 # 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
-# loaders pass over the file and the word. No loader on a card reads it yet.
+# loaders pass over the file and the word, but can't read a KERNEL in two halves.
 START = 1
 
 
@@ -119,16 +119,27 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
+def two_halves(data):
+    """Is this KERNEL one of kernel/bird-boot/pair.py?"""
+    return data[:16] == bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0"
+
 def start_part(work, card, selector):
     """The loader's part of this build, and the word that tells the locked part it is there."""
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
+    # One of version 2 brings the second core, and then knows no other kernel (start.sh). It reads one kind of halves.
+    kernel = (card / "KERNEL").read_bytes()[:68]
+    halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
+    if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and (zstd in body) != (kernel[64:] == zstd):
+        raise ValueError("START and KERNEL don't belong together")
     install(work / "start/START", card / "START")
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:
         raise ValueError("a build with a START has to say when it runs")
-    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
+    # Only one that start.sh made with CARD18 knows this word (docs/CARD_1V8.md).
+    fast = " bird.card18=150" if b"bird.card18=150\0" in body else ""
+    selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{fast} "))
 
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
@@ -153,6 +164,7 @@ def compose(work, release, hdmi, profile="console-full"):
     import handheld
     for name, source in handheld.parts().items():
         install(source, card / "update" / name)
+    install(work / "linux/names/KERNEL", card / "KERNEL", True)
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
@@ -174,7 +186,6 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/card/bird/boot-frame.contract", bird / "boot-frame.contract")
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
-    install(work / "linux/Image.zst", card / "KERNEL", True)
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     if PANEL2:
         import offline

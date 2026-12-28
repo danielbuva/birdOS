@@ -424,7 +424,9 @@ static char *load_journal(size_t *size, char **lines)
         struct event e = {0};
         int at = 0;
         *end = 0;
-        if (sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 ||
+        /* Builds 25 and 26 wrote a fraction for the game that a start went straight into. */
+        if ((sscanf(line, "%c %8s %ld %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4 &&
+             sscanf(line, "%c %8s %ld.%*2d %lld%n", &e.type, e.boot, &e.up, &e.epoch, &at) != 4) ||
             !strchr("geswaqu", e.type) || line[1] != ' ' || strlen(e.boot) != 8 ||
             e.up < 0 || e.up > 366 * 86400L)
             continue;

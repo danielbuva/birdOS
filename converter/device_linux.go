@@ -175,7 +175,7 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 			}
 			return nil
 		},
-		close: func(bool) error { return f.Close() }}, nil
+		close: func(bool) (bool, error) { return false, f.Close() }}, nil
 }
 
 // askOpen lets the system ask for the password. A second copy of this program

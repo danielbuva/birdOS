@@ -178,7 +178,7 @@ class Aside(unittest.TestCase):
             names = ("Bird/incoming/update/boot/KERNEL", "Bird/runtime/.v2.installing/SYSTEM",
                      "Bird/runtime/.bird-write", "Bird/runtime/v1/.bird-write", "Bird/runtime/.v0.deleting/SYSTEM", "Bird/runtime/v1/SYSTEM", "Bird/.lost-1/x", "Saves/a.srm",
                      "Bird/update/2-9.part", "Bird/log/.bird-write", "Bird/log/rescue.txt",
-                     "Bird/apps/.bird-write", "Bird/apps/tern-1.birdapp", "Bird/languages/.bird-write", "Bird/state/.bird-write", "Bird/apps/.new-installed.tsv")
+                     "Bird/apps/.bird-write", "Bird/apps/tern-1.birdapp", "Bird/languages/.bird-write", "Bird/state/.bird-write", "Bird/apps/.new-installed.tsv", "Bird/room-for-saves")
             for name in names:
                 (root/name).parent.mkdir(parents=True, exist_ok=True)
                 (root/name).write_text(name)
@@ -189,14 +189,14 @@ class Aside(unittest.TestCase):
                              ("free", "/Bird/runtime/.v0.deleting/SYSTEM"),
                              ("free", "/Bird/runtime/v1/.bird-write"), ("free", "/Bird/runtime/.bird-write"),
                              ("free", "/Bird/update"), ("free", "/Bird/log/.bird-write"),
-                             ("free", "/Bird/apps/.new-installed.tsv"),
+                             ("free", "/Bird/apps/.new-installed.tsv"), ("shared", "/Bird/room-for-saves", "/Saves/a.srm"),
                              *(("free", f"/Bird/{name}/.bird-write") for name in ("apps", "languages", "state"))], root)
-            self.assertEqual(moved, ["/Bird/apps/.bird-write", "/Bird/apps/.new-installed.tsv", "/Bird/incoming", "/Bird/languages/.bird-write", "/Bird/log/.bird-write", "/Bird/runtime/.bird-write",
+            self.assertEqual(moved, ["/Bird/apps/.bird-write", "/Bird/apps/.new-installed.tsv", "/Bird/incoming", "/Bird/languages/.bird-write", "/Bird/log/.bird-write", "/Bird/room-for-saves", "/Bird/runtime/.bird-write",
                                      "/Bird/runtime/.v0.deleting", "/Bird/runtime/.v2.installing", "/Bird/runtime/v1/.bird-write",
                                      "/Bird/state/.bird-write", "/Bird/update"])
             self.assertEqual({p.read_text() for p in root.rglob("*") if p.is_file()}, set(names))
             self.assertCountEqual([p.name for p in (root/"Bird").iterdir()],
-                             [*(f".lost-{n}" for n in range(1, 13)), "apps", "languages", "log", "runtime", "state"])
+                             [*(f".lost-{n}" for n in range(1, 14)), "apps", "languages", "log", "runtime", "state"])
 
 
 class Heal(unittest.TestCase):

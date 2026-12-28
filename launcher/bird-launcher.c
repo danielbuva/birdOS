@@ -9648,7 +9648,35 @@ __attribute__((noinline, minsize)) static void load_recent_and_update_view(void)
     draw_content_and_status_update();
 }
 
+/* All that Home shows is read now. What this start's first picture should have
+ * known is left for the supervisor: behind the menu themes.py writes it into the
+ * start, for the next one. */
+#define HOME_SEEN "/run/bird/home-quiet"
+static __attribute__((noinline, minsize)) void home_is_known(void) {
+    char text[128];
+    u32 told = home_quiet, quiet = 1U, length = 0U;
+    long fd;
+    for (u32 root = 1U; root <= MENU_ROOTS; root++) {
+        if (menu_node_leads_somewhere(root) || (root > MENU_TILES && root_has_no_tile(root)))
+            continue;
+        quiet |= 1U << root;
+        if (length) text[length++] = ' ';
+        length = append_text(text, length, menu_node[root].key + 5);
+    }
+    text[length++] = '\n';
+    if (STORAGE_READY_SIGNAL[0] && !menu_lock && quiet != told &&
+        (fd = fixed_create(HOME_SEEN, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644)) >= 0) {
+        (void)write_exact((int)fd, text, length);
+        sys_close((int)fd);
+    }
+    home_quiet = 0U;
+    if (held_press) do_held_press();
+    else if (told) refresh_menu();
+}
+
+/* The last of what the menu reads from the card at a start. */
 __attribute__((noinline, minsize)) static void load_finished_and_update_view(void) {
+    home_is_known();
     read_finished();
     if (!finished_count || (view != VIEW_GAMES && view != VIEW_RECENT &&
                             view != VIEW_FAVORITES && view != VIEW_COLLECTION))

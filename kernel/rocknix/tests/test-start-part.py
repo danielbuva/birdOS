@@ -14,6 +14,9 @@ build = (ROOT / "kernel/bird-boot/build.sh").read_text()
 stand_in = re.search(r'echo (.+) >"\$out/no-uboot"', (ROOT / "tools/system/start.sh").read_text())[1]
 asked = re.findall(r'grep -aqF (\S+) "\$uboot"', build)
 assert asked and all(word in stand_in for word in asked), "build.sh refuses the stand-in of start.sh"
+switch = re.compile(r"^zstd_halves=([01])\b", re.M)
+both = [switch.findall((ROOT / "tools/system" / name).read_text()) for name in ("kernel.sh", "start.sh")]
+assert len(both[0]) == 1 and both[0] == both[1], "kernel.sh and start.sh don't agree about the halves"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
@@ -28,8 +31,18 @@ with tempfile.TemporaryDirectory() as name:
         plain = plain.replace(f" bird_release={release} ", f" bird_release={release} bird.unfinished=1 ")
     rest = b"\1\0\0\0" + b"program" * 40
     good = b"STRT" + zlib.crc32(rest).to_bytes(4, "little") + rest
+    # One that brings the second core, and a KERNEL as pair.py packs it.
+    two = b"\2" + rest[1:]
+    two = b"STRT" + zlib.crc32(two).to_bytes(4, "little") + two
+    halves = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0" + bytes(200)
+    zstd = bytes.fromhex("28b52ffd") + bytes(200)
+    # The same with zstd halves (ZSTD_HALVES in kernel/bird-boot/build.sh).
+    two_zstd = two[8:] + zstd[:4]
+    two_zstd = b"STRT" + zlib.crc32(two_zstd).to_bytes(4, "little") + two_zstd
+    zstd_halves = halves[:64] + zstd
 
-    def refused(body, text):
+    def refused(body, text, kernel=zstd):
+        (out / "KERNEL").write_bytes(kernel)
         (work / "start/START").write_bytes(body)
         selector.write_text(text)
         try:
@@ -38,14 +51,26 @@ with tempfile.TemporaryDirectory() as name:
             return
         raise AssertionError("taken")
 
+    # One that start.sh made with CARD18: the word that bird-boot's says() looks for ends with a zero byte.
+    fast = two[8:] + b"bird.card18=150\0"
+    fast = b"STRT" + zlib.crc32(fast).to_bytes(4, "little") + fast
+
     refused(good[:-1] + b"x", plain)
     refused(b"NOPE" + good[4:], plain)
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
-    (work / "start/START").write_bytes(good)
-    selector.write_text(plain)
-    card["start_part"](work, out, selector)
-    assert (out / "START").read_bytes() == good
-    assert selector.read_text().replace(" bird.start=1", "") == plain
-    assert selector.read_text().count(" bird.start=1 ") == 1
-    card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
+    refused(good, plain, halves)
+    refused(two, plain, zstd)
+    refused(two, plain, zstd_halves)
+    refused(two_zstd, plain, halves)
+    for body, kernel in ((good, zstd), (two, halves), (two_zstd, zstd_halves), (fast, halves)):
+        (out / "KERNEL").write_bytes(kernel)
+        (work / "start/START").write_bytes(body)
+        selector.write_text(plain)
+        card["start_part"](work, out, selector)
+        assert (out / "START").read_bytes() == body
+        assert selector.read_text().replace(" bird.start=1", "").replace(" bird.card18=150", "") == plain
+        assert selector.read_text().count(" bird.card18=150 ") == (body == fast)
+        assert selector.read_text().count(" bird.start=1 ") == 1
+        card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
+assert 'says("bird.card18=150")' in (ROOT / "kernel/bird-boot/boot.c").read_text()
 print("PASS: a build with a START")

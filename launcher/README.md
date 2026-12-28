@@ -78,11 +78,12 @@ reference panel's 1.39 width-to-height ratio while retaining nine complete
 over a restored wallpaper strip, with no opaque footer panel or visible
 diagnostic line.
 
-The source artwork is the quail at night, drawn by [`brand/brand_set.py`](../brand/README.md) and pinned as
+The source artwork is the huddle, nine quails in an autumn wood, drawn by
+[`brand/menu-backgrounds`](../brand/menu-backgrounds/README.md) and pinned as
 a 720x480 RGB picture at
 [`firmware/assets/bird-launcher-backdrop.png`](../firmware/assets/bird-launcher-backdrop.png)
 (SHA-256
-`44917093129322a1e286ab824947cd336bccaddf7e38afbc93788275dd856d4a`).
+`f93534128f21ae786c273c70992289dc35d94a8ac5b7d4e50a2886d5e40fc85e`).
 [`firmware/generate-launcher-bootlogo.py`](../firmware/generate-launcher-bootlogo.py)
 validates and decodes it only at build time, composites the fixed chrome for
 U-Boot, then deterministically emits the frame-zero BMP, boot-frame digest
@@ -109,7 +110,7 @@ and battery budgets.
 
 Final-root recovery always installs the fixed-region native asset as
 `/flash/bird/launcher-base.xrgb`: exactly 852,848 bytes, with SHA-256
-`20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a`.
+`017dfa6aade7a27340bb5f92965067d3cb4c1ef948bddcb7febf6f8194b6091d`.
 Until `BIRD_REUSE_UBOOT_FRAME` has a byte-identical hardware-verified contract,
 the early initramfs carries the same asset at
 `/opt/bird/launcher-base.xrgb` and has a 786,432-byte compressed-overlay

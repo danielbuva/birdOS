@@ -99,7 +99,17 @@ static void append(const char *name, const char *text) {
 
 static int changed(void) { return card->cut_at >= 0 && card->mutations++ == card->cut_at; }
 
+/* How often the picture was another one at two waits in a row. */
+static u32 seen[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT], pictures;
+static int watching;
+static void watch_picture(void) {
+    if (!watching || !memcmp(seen, pixels, sizeof(seen))) return;
+    memcpy(seen, pixels, sizeof(seen));
+    pictures++;
+}
+
 static long wait_for_event(struct pollfd *polls, u64 count, const struct timespec *timeout) {
+    watch_picture();
     u64 end = timeout ? clock_ms + (u64)timeout->sec * 1000 + (u64)timeout->nsec / 1000000 : (u64)-1;
     long ready = 0;
     wakeups++;
@@ -1020,6 +1030,7 @@ static void welcome_opens_once(void) {
 
 /* After games that followed each other without a menu, the menu gets the last
  * one's file (docs/GAME_SWITCH.md). The supervisor has noted it as opened. */
+#ifndef HANDOFF_ACTION_PATH /* the start's menu follows no game */
 static void on_switched(void) {
     expect(view == VIEW_GAMES && item_on_row(selection) == games[2], "not on the row of the game played last");
 }
@@ -1051,6 +1062,7 @@ static void from_game_to_game(void) {
     switched_path = 0;
     printf("ok - after a switch the menu opens on the game played last\n");
 }
+#endif
 
 static void jump_next(void) { key(H700_BTN_TR2, 1); key(H700_BTN_TR2, 0); }
 static void jump_back(void) { key(H700_BTN_TL2, 1); key(H700_BTN_TL2, 0); }
@@ -2182,12 +2194,137 @@ static void straight_starts(void) {
 }
 #endif
 
+#ifdef BIRD_FIRST_HOME
+/* The start's own menu, whose card becomes ready while it runs: Home before and
+ * after (docs/MENU.md, Home in the first picture). */
+#define FIRST_APPS "bird-apps 1\nrow\tfiles\ttools\tFILES\nrow\tkerf\tcreate.music\tKERF\nend\t2\n"
+static const char *on_card_apps, *on_card_tiles;
+static u32 first_rows[MENU_ROWS_MAX], first_count;
+static void first_picture(void) {
+    watching = 1;
+    watch_picture();
+    pictures = 0;
+    first_count = menu_row_count;
+    for (u32 i = 0; i < first_count; i++) first_rows[i] = menu_row[i];
+}
+static void home_card_comes(void) {
+    if (on_card_apps) put("installed.tsv", on_card_apps);
+    if (on_card_tiles) put("home-tiles", on_card_tiles);
+    receive_storage_handoff_signal();
+    probe_storage();
+    /* The signal comes through a descriptor, which ends the wait. */
+    pad[pad_count++] = (struct input_event){ .type = 0 };
+}
+static int home_is(const char *names) {
+    char text[256] = "";
+    for (u32 i = 0; i < menu_row_count; i++) {
+        if (i) strcat(text, " ");
+        strcat(text, menu_node[menu_row[i]].key + 5);
+        if (menu_row_muted >> i & 1U) strcat(text, "-");
+    }
+    if (!strcmp(text, names)) return 1;
+    fprintf(stderr, "Home: %s\n", text);
+    return 0;
+}
+static const char *want_first, *want_last;
+static void home_first(void) { expect(home_is(want_first), "not that Home in the first picture"); first_picture(); }
+static void home_last(void) { expect(view == VIEW_MENU && !menu_page && home_is(want_last), "not that Home once the card is read"); }
+static void home_still(void) { home_last(); expect(!pictures, "Home changed under the person's eyes"); }
+static void home_once(void) { home_last(); expect(pictures == 1U, "Home did not change just once"); }
+static void in_create(void) { expect(view == VIEW_MENU && menu_page == MENU_NODE_CREATE && menu_row_count, "the kept press did not open Create"); }
+static void dock_first(void) {
+    u32 roots = 0;
+    for (u32 i = 0; i < menu_row_count; i++)
+        if (menu_row[i] <= MENU_ROOTS) roots |= 1U << menu_row[i];
+    expect(home_made && !(roots >> MENU_NODE_READ & 1U) && (roots >> MENU_NODE_TOOLS & 1U), "not the dock the start was told of");
+}
+static void still_home(void) { expect(view == VIEW_MENU && !menu_page && held_press, "the press was not kept"); }
+static const char *note(const char *name) {
+    static char text[256];
+    struct file *f = find(name, 0);
+    if (!f) return "";
+    memcpy(text, f->data, f->size);
+    text[f->size] = 0;
+    return text;
+}
+static void home_start(const char *built, const char *tiles, const char *apps) {
+    restart();
+    f_remove("home-quiet");
+    f_remove("home");
+    f_remove("home-tiles");
+    f_remove("installed.tsv");
+    if (built) put("home", built);
+    on_card_tiles = tiles;
+    on_card_apps = apps;
+}
+static void first_homes(void) {
+    static const char usual[] = "play listen read watch create tools recent- manage quit";
+    static const char own[] = "create watch play listen read tools recent manage quit\n";
+    char built[512], quiet[128];
+    new_card();
+    scenario = "a start that knows nothing of the apps";
+    home_start(0, 0, FIRST_APPS);
+    want_first = "play listen read watch recent manage quit", want_last = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_last}, {5601, done});
+    snprintf(quiet, sizeof(quiet), "%s", note("home-quiet"));
+    expect(!strcmp(quiet, "recent\n"), "the next start is not told");
+
+    scenario = "the start after it";
+    snprintf(built, sizeof(built), "-%s", quiet);
+    home_start(built, 0, FIRST_APPS);
+    want_first = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_still}, {5601, done});
+    expect(!find("home-quiet", 0), "told again what is known");
+
+    scenario = "tiles of one's own, Create first";
+    snprintf(built, sizeof(built), "%s-%s", own, quiet);
+    home_start(built, own, FIRST_APPS);
+    want_first = want_last = "create watch play listen read tools recent- manage quit";
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_still}, {5601, done});
+    expect(!find("home-quiet", 0), "told again what is known");
+
+    scenario = "A on Create before its apps are read";
+    home_start(built, own, FIRST_APPS);
+    RUN(0, {5100, home_first}, {5200, press_a}, {5300, still_home}, {5400, home_card_comes}, {5600, in_create}, {5601, done});
+
+    scenario = "the last app under Create is gone";
+    home_start(built, own, "bird-apps 1\nrow\tfiles\ttools\tFILES\nend\t1\n");
+    want_last = "watch play listen read tools recent- manage quit";
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_once}, {5601, done});
+    expect(!strcmp(note("home-quiet"), "create recent\n"), "the next start is not told of an app that went");
+    home_start(built, own, "bird-apps 1\nrow\tfiles\ttools\tFILES\nend\t1\n");
+    RUN(0, {5100, home_first}, {5200, press_a}, {5400, home_card_comes}, {5600, home_last}, {5601, done});
+
+    scenario = "everything there, and a note without tiles or roots";
+    home_start("-\n", 0, FIRST_APPS);
+    want_first = "play listen read watch create tools recent manage quit", want_last = usual;
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5600, home_once}, {5601, done});
+
+    scenario = "Games first";
+    home_start("games\n-read\n", 0, FIRST_APPS);
+    RUN(0, {5100, dock_first}, {5101, done});
+
+    scenario = "a card locked meanwhile";
+    home_start(0, 0, FIRST_APPS);
+    want_first = "play listen read watch recent manage quit";
+    put("lock", "kiosk");
+    RUN(0, {5100, home_first}, {5400, home_card_comes}, {5601, done});
+    f_remove("lock");
+    expect(!find("home-quiet", 0), "a locked Home was taken for the usual one");
+    printf("ok - the start's first Home is the one that stays, and a press on it is kept\n");
+}
+#endif
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
     if (!card) return 1;
     /* Spread over the library, with paths of different lengths. */
     for (i = 0; i < 8U; i++) games[i] = (i * 397U + 3U) % catalog.entry_count;
+#ifdef BIRD_FIRST_HOME
+    first_homes();
+    return 0;
+#endif
 #ifdef BIRD_STRAIGHT
     straight_starts();
     return 0;
@@ -2210,7 +2347,9 @@ int main(void) {
     go_on_after_power_off();
     welcome_opens_once();
     open_the_last_game();
+#ifndef HANDOFF_ACTION_PATH
     from_game_to_game();
+#endif
     by_letter();
     ahead();
     printf("ok - goes on with the game saved at power off, and jumps by letter\n");

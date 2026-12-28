@@ -7,6 +7,8 @@ import hmac
 import http.client
 import os
 from pathlib import Path
+
+from host_words import words_before
 import shutil
 import signal
 import subprocess
@@ -39,6 +41,7 @@ def until(test, seconds=20):
 
 
 def main():
+    words_before("tools/phone/online-words-test.py")
     if sys.platform != "linux":
         print("SKIP: netlink and inotify are Linux's")
         sys.exit(77)

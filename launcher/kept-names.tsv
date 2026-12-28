@@ -129,6 +129,7 @@ row	manage-applications-downloads
 row	manage-applications-emulators
 row	manage-battery
 row	manage-battery-auto
+row	manage-battery-indicator
 row	manage-battery-left
 row	manage-battery-light
 row	manage-battery-limit
@@ -287,6 +288,7 @@ setting	low-light 40
 setting	low-light 45
 setting	low-light 5
 setting	low-light 50
+setting	low-light off
 setting	menu-dim D10
 setting	menu-dim D11
 setting	menu-sound both
@@ -304,6 +306,7 @@ setting	pictures video
 setting	pip off
 setting	plug-in off
 setting	plug-in on
+setting	power-light off
 setting	power-mode performance
 setting	power-mode saver
 setting	read-ahead on

@@ -1151,6 +1151,15 @@ SAVES MAY BE LOST	세이브가 사라질 수 있음
 The card failed to save something. Copy your saves to a computer, then use a new card.	카드에 저장되지 않은 데이터가 있습니다. 세이브를 컴퓨터에 복사한 뒤 새 카드를 사용하세요.
 Nothing can be saved, because files on the card are damaged. Copy your saves to a computer and repair the card there. If this happens again, use a new card.	카드의 파일이 손상되어 저장할 수 없습니다. 세이브를 컴퓨터에 복사한 뒤 컴퓨터에서 카드를 복구하세요. 다시 발생하면 새 카드를 사용하세요.
 PLAY ANYWAY	그래도 플레이
+POWER MODE	전원 모드
+COULDN'T CHANGE IT	변경할 수 없음
+COULDN'T SAVE IT FOR THIS GAME	이 게임에 저장할 수 없음
+THE NORMAL MODE	일반 모드
+GRAPHICS STAY AT FULL SPEED	그래픽을 항상 최고 속도로
+LONGER BATTERY LIFE	배터리를 더 오래
+BALANCED	균형
+PERFORMANCE	성능
+SAVER	절전
 KNOWN NETWORKS	알고 있는 네트워크
 OTHER NETWORKS	다른 네트워크
 OTHER...	기타...

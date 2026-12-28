@@ -1,5 +1,9 @@
 # Native early entry — experimental, unselected
 
+**Since 2026-12-28 this program is `/init` of [an early archive in two parts](KERNEL_SPLIT.md#the-archive-in-two)**, off as well.
+It starts the menu first, makes the files of the second part and then the shell's deadline. It has no way back into the shell any more, because
+the shell may not be there yet: every failure restarts. An own hook in `device.init` is no longer looked at. What follows is the program as it was before.
+
 Board item 1 / boot roadmap step 7. Review branch only; no loader, installed
 image, trust policy, card write or production release changed. The current
 experiment owns only Linux's initial mounts, FIFO, display setup, watchdog

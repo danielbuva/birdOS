@@ -3,7 +3,8 @@
 
 usage: changed-steps.py BUILT [NOW]
        changed-steps.py --check NOW STEP=BUILT ...
-       changed-steps.py --one-core BUILT NOW
+       changed-steps.py --core-keys COMMIT BASE
+       changed-steps.py --part PART BUILT NOW
 
 No step after the base notices that a recipe changed since its output was made: the system
 step packs whatever is in the volume (docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
@@ -16,11 +17,21 @@ mounted file the names in the recipes are followed, from script to patch to head
 commits. A mounted file that no recipe names counts as read by every step that uses its mount. The system
 and sign steps always run, so files only they read are not listed.
 
---one-core prints the emulator to build again if switches of that one, such as n64_corner=1, are
-all that changed for the emulators since BUILT, and nothing otherwise.
+--part is for one of providers, port-libs and reader, which release.sh can build alone. It exits
+1 if the base, a file that PART reads, or a file that none of the three is known to read differs.
+
+A line of build.sh that is one arm of a case over the command, such as "dsperate) ... ;;", counts
+only for the step of that command, and a comment or a container's label for none.
+
+--core-keys prints every emulator with a key over all that goes into it at COMMIT, BASE
+being the commit of the base it is compiled with. release.sh keeps an emulator whose key is
+the one it was built with.
 """
 from fnmatch import filter as fnmatch
 from pathlib import Path
+import difflib
+import hashlib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -39,6 +50,17 @@ RECIPES = {"base": ["armhf.mk", "rg34xx_sp_defconfig", "armhf_defconfig"],
            "system": ["image.sh", "console.sh", "prune.sh", "alpha-parts.py", "check-parts.sh"]}
 FOLDERS = {"boot": ["kernel/uboot-fast/"], "dsperate": ["tools/dsperate/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
+# Versions of a file that give every step the same outputs as an older one: {blob: the older blob}.
+# Such a change sends no step round again and leaves every emulator's key as it was. Only for an edit
+# of how a step is run. The next edit of the file counts as any other.
+SAME = {"60787d7535efde83258e4f3ad076604ae3cd5963": "dea5be370c1a0f054c0bb94c1ba33548fd133135"}   # compose.sh: the volume's lock is shared
+# The commands of build.sh that each step runs. Any other command belongs to system or to a person.
+COMMANDS = {"base": "base armhf", "boot": "firmware kernel early start", "cores": "cores", "apps": "apps-armhf apps clients saves",
+            "providers": "providers port-libs reader", "dsperate": "dsperate"}
+# What each part of the providers step starts from.
+PARTS = {"providers": ["providers.sh", "providers.sources"],
+         "port-libs": ["port-libs.sh", "providers.sources", "compat.lock", "compat.tsv", "ports.sha256"],
+         "reader": ["reader.sh", "reader.sources", "reader.patch"]}
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
 # Only the guests that start the finished kernel and SYSTEM read these. cores.sh runs "check-$core.py" for
@@ -48,8 +70,8 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
-    re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
+    re.escape(SYSTEM)+r"(?:release|prebuild|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
+    re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|profile_updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
     r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))
@@ -198,15 +220,68 @@ def at(commit):
     return TREES[commit]
 
 
+def build_steps(old, new):
+    """The steps that a change of build.sh can matter to, or None for all of them."""
+    lines = [[x for x in re.sub(r" \$\{BIRD_PREBUILD:\+--label [\w.-]+\}", "", text).splitlines()
+              if x.strip() and not x.lstrip().startswith("#")] for text in (old, new)]
+    known = set(re.findall(r"[\w-]+", " ".join(COMMANDS.values())))
+    known |= {w for x in lines[1] for w in re.findall(r"\b(?:system|fetch|check)[\w-]*", x)}
+    steps = set()
+    for tag, a, b, c, d in difflib.SequenceMatcher(None, *lines, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        for line in lines[0][a:b]+lines[1][c:d]:
+            arm = re.fullmatch(r"\s*([\w|-]+)\) .*;;", line)
+            if not arm or not set(arm[1].split("|")) <= known:
+                return None
+            steps |= {step for step, names in COMMANDS.items() if set(arm[1].split("|")) & set(names.split())}
+    return steps
+
+
+def part_changed(part, built, now):
+    """True if PART of the providers step has to be built again."""
+    found = changed(built, now)
+    if "base" in found:
+        return True
+    reads = {}
+    for tree in (at(built), at(now)):
+        for name, recipes in PARTS.items():
+            others = {SYSTEM+r for n, rs in PARTS.items() for r in rs if n != name} - {SYSTEM+r for r in recipes}
+            done, open_ = set(), {SYSTEM+r for r in recipes} & tree.seen
+            while open_:
+                one = open_.pop()
+                done.add(one)
+                if one not in tree.words:
+                    tree.words[one] = tree.named(one, tree.texts[one]) - EVERY
+                open_ |= tree.words[one] - done - others
+            reads.setdefault(name, set()).update(done)
+    for name in found.get("providers", []):
+        owners = {p for p, files in reads.items() if name in files}
+        if not owners or part in owners:
+            return True
+    return False
+
+
+def blobs(commit):
+    """{file: its blob, or the one that SAME says it stands for}."""
+    found = dict(row.split("\t", 1)[::-1] for row in git("ls-tree", "-r", commit, text=True).splitlines())
+    return {name: "100644 blob "+SAME.get(row.split()[2], row.split()[2]) if row.split()[1] == "blob" else row
+            for name, row in found.items()}
+
+
 def changed(built, now):
     """{step: [files]} for the steps before system, whose files differ between two commits."""
     old, new = at(built), at(now)
     result = {}
+    before, after = blobs(old.commit), blobs(new.commit)
     for name in git("diff", "--name-only", "--no-renames", old.commit, new.commit, text=True).splitlines():
-        if name not in old.seen | new.seen:
+        if name not in old.seen | new.seen or before.get(name) == after.get(name):
             continue
         # The base has its own check in compose.sh, which wants a new volume.
         steps = set().union(*(tree.readers(name) for tree in (old, new) if name in tree.seen))
+        if name == SYSTEM+"build.sh" and name in old.seen & new.seen:
+            only = build_steps(old.text(name), new.text(name))
+            steps = steps if only is None else steps & only
         for step in steps - {"system"}:
             result.setdefault(step, []).append(name)
     # The checks of saves are in this step, and start the emulators.
@@ -215,39 +290,44 @@ def changed(built, now):
     return result
 
 
-def switched_core(old, new):
-    """The one emulator whose switches are the only difference between two cores.sh, or None."""
-    lines = [text.splitlines() for text in (old, new)]
-    if len(lines[0]) != len(lines[1]):
-        return None
-    switches = set()
-    for a, b in zip(*lines):
-        if a != b:
-            one, two = (re.fullmatch(r"(\w+)=[01]", x) for x in (a, b))
-            if not one or not two or one[1] != two[1]:
-                return None
-            switches.add(one[1])
-    cores, label, inside = set(), None, False
-    for line in lines[1]:
-        if re.match(r"\w+\(\)", line):
-            inside, label = line.startswith("cores_prepare_source()"), None
-        elif line == "}":
-            inside = False
-        elif found := re.match(r" {8}([\w|]+)\)", line):
-            label = found[1] if inside else None
-        if line.lstrip().startswith("#") or re.fullmatch(r"\w+=[01]", line):
-            continue
-        if any(re.search(rf"\b{name}\b", line) for name in switches):
-            named = re.search(r"\[\[ \$core = (\w+) \]\] && \(\(", line)
-            cores.add(named[1] if named else label)
-    core = cores.pop() if len(cores) == 1 else None
-    return core if core and "|" not in core else None
+def core_keys(commit, base, files=None):
+    """{emulator: a hash of all that goes into it}, with BASE naming the compiler and libraries.
 
-
-def one_core(built, now):
-    if changed(built, now).get("cores") != [SYSTEM+"cores.sh"]:
-        return None
-    return switched_core(at(built).text(SYSTEM+"cores.sh"), at(now).text(SYSTEM+"cores.sh"))
+    A kept emulator with the same key is the one a build would make now. Its key holds what
+    cores.sh is to it (core-recipe.py), its sources' rows of the lock file, and every file
+    that this text names, followed as for the steps. A file that no recipe names counts for
+    no emulator, unlike for a step (test-core-recipe.py holds each one's programs to its key).
+    """
+    tree = at(commit)
+    spec = importlib.util.spec_from_file_location("core_recipe", Path(__file__).with_name("core-recipe.py"))
+    slicer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(slicer)
+    ids = blobs(tree.commit)
+    script, lock = SYSTEM+"cores.sh", SYSTEM+"cores.lock"
+    text, rows = tree.text(script), [row.split() for row in tree.text(lock).splitlines()]
+    # The whole script would bring every emulator's patches back. The lock counts by its rows,
+    # and the slicer by what it prints.
+    apart = {script, lock, SYSTEM+"core-"+"recipe.py"}
+    files, keys = {} if files is None else files, {}
+    for core in (row[1] for row in rows if row[3] == "."):
+        own = slicer.recipe(text, core)
+        named = re.sub(r"\$\{core\}|\$core\b", core, own)
+        reached, open_ = set(), (tree.named(script, named) | EVERY) - apart
+        while open_:
+            name = open_.pop()
+            reached.add(name)
+            if name not in EVERY:
+                if name not in tree.words:
+                    tree.words[name] = tree.named(name, tree.texts[name]) - EVERY
+                open_ |= tree.words[name] - reached - apart
+        # The disc code is read as a whole.
+        if any(n.startswith(SYSTEM+"disc/") for n in reached):
+            reached |= {n for n in tree.seen if n.startswith(SYSTEM+"disc/")}
+        parts = [base, own, *(" ".join(row) for row in rows if row[1] == core),
+                 *(f"{name} {ids[name]}" for name in sorted(reached | {SYSTEM+"Dockerfile"}))]
+        files[core] = reached
+        keys[core] = hashlib.sha256("\0".join(parts).encode()).hexdigest()
+    return keys
 
 
 def main(args):
@@ -259,8 +339,11 @@ def main(args):
                 print(f"{step} is out of date: {files[0]}" + (f" and {len(files)-1} more" if files[1:] else ""))
                 stale = 1
         return stale
-    if args[:1] == ["--one-core"] and len(args) == 3:
-        print(one_core(*args[1:]) or "")
+    if args[:1] == ["--part"] and len(args) == 4 and args[1] in PARTS:
+        return int(part_changed(*args[1:]))
+    if args[:1] == ["--core-keys"] and len(args) == 3:
+        for core, key in core_keys(*args[1:]).items():
+            print(core, key)
         return 0
     if len(args) not in (1, 2) or args[0].startswith("-"):
         sys.exit(__doc__.split("\n\n")[1])

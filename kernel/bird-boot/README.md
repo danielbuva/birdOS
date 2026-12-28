@@ -37,8 +37,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
 4. `/extlinux/extlinux.conf`, the device tree, then the kernel and the early
-   archive by DMA. Once the kernel's read is running, the
-   [panel](../uboot-fast/panel/README.md) wakes and the device tree gets the
+   archive by DMA. The [panel](../uboot-fast/panel/README.md)'s wake begins with the device
+   tree, or in a `START` that also knows zstd kernels once the kernel's read is running. During that read the tree gets the
    memory size, the arguments, the early archive's place, and room for the
    panel's mark and the timing reports `bird-bench.py` reads. Then the CPU
    unpacks the zstd kernel as it arrives.
@@ -48,8 +48,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**Off in build 21 (`late_archive=0`, neither word), on again in the build that goes with the new loader. It needs the next loader file, which no unit has yet: the one
-on A is built from `5939d035` and waits itself.** The card's
+**On for build 25 (`late_archive=1` and both words in [extlinux.conf](../rocknix/stock-root/extlinux.conf)). It needs the next loader file. A loader before it, like the
+one on A built from `5939d035`, waits itself, and then everything is as before.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
@@ -60,16 +60,20 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   would unpack what isn't there yet.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
+  A [split kernel](../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) (in no build) can leave the archive file's end to Linux: the last eight bytes of KERNEL's header say how much, and
+  bird-boot obeys only with the boot ROM's own card session.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
   stale cache lines. The card's driver waits for the same point, because it resets the controller.
 - **Nobody in Linux uses the card's clock yet**, and Linux switches unused clocks off late in its driver starts. One step before
   that waits for the archive too, so this doesn't depend on `boot-order.patch`.
-- **A failed read** restarts the unit from Linux after 3 s at most, with nothing mounted. Linux first tells the card to stop
+- **A failed read** restarts the unit from Linux after 3 s in which nothing new arrived, with nothing mounted. Linux first tells the card to stop
   sending. The count is still there, so U-Boot starts next. The restart needs a BL31 with `restart-bl31`, as Loader 2 has it.
 - **Emulated board, with all of build 19's kernel cuts on:** Linux waited and got a whole archive. An archive in pieces is not
   left behind. A lost archive, a card that stops after the jump, and a restart while the card still sends all lead to U-Boot.
   The real `/init`, menu and release check start this way too, with BIRD as folder and as pack, and with both lines
   ([check-two-lines.py](../../tools/cloud/check-two-lines.py) `--late`). Without the clock's step or without the stop the check fails.
+- **With build 25's kernel and the loader file it waits for (2026-12-27):** all 97 kinds of emulated starts that apply to it end as they
+  should ([check-bird-boot.py](../../tools/cloud/check-bird-boot.py), `TWO_PARTS=1`), those with a broken late read five times or more.
 - **It can't show** what a real cache holds, how the boot ROM takes a card that is still sending, or whether Linux's clock
   driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has.
 - **On A from memory (M, 2026-12-25, 28 of 28 starts clean, medians in ms).** Linux found the archive complete each time and lost 0.1 ms on
@@ -212,17 +216,21 @@ Its time on a unit is unknown.
 `pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of about equal packed size. Main's kernel falls from
 5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,724,010. Brotli needs 1.5 times zstd's instructions, more than one core can
 hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
-(2026-12-25). Off, in no loader file.**
+(2026-12-25). On for build 26,** whose kernel falls from 4,011,475 to 3,443,600 bytes: 24 ms less reading (estimate). [kernel.sh](../../tools/system/kernel.sh) (`held_core=1`)
+packs it, unpacks it again and compares. The loaders before `87feeab5` can't start it, so offline.py names none of them in such a build.
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
 - **Cut so that both cores finish together:** the second half's last turn is the last thing the card sends, so with equal halves core 1 finished about 4 ms
-  after core 0. The first half is 48 KB larger now. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
+  after core 0. The first half was 48 KB larger then. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
   The size of the cut comes from each 2 KB's decoding time on a computer, replayed at the card's speed. Turns of 16 KB would take less
   than 1 ms more, even with a cut of their own, and need another loader file. It counts only when Linux doesn't wait for the archive.
+  A split kernel's first part is so small that the unpacking is the limit as often as the card. 48 KB left the second core 2.5 to 3 ms behind the first (E), so it is
+  96 KB since 2026-12-28: both done 1.1 to 1.3 ms sooner (E, the decoder's work counted for the Cortex-A53).
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
-  zstd starts with the same loader.
+  zstd starts with the same loader. A build whose own kernel is two halves needs no zstd: `HALVES_ONLY=1` leaves it out of `START`, 70 instead of 117 KB
+  ([start.sh](../../tools/system/start.sh), `halves=1`). card.py refuses a `START` and a `KERNEL` of different kinds.
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.
@@ -242,6 +250,30 @@ window or of the input, goes back to the original code at the place where it sta
 
 `BROTLI_TGZ=ARCHIVE kernel/rocknix/tests/test-brotli-patch.py [ROUNDS [SEED]]` compares both decoders on whole and damaged files, with a guard
 around every buffer. Five faults put in on purpose were all found within 61 files. [Times from B](../../docs/BOOT_TECHNIQUES.md#brotli).
+
+### Halves that unpack sooner
+
+Off (`zstd_halves` in [kernel.sh](../../tools/system/kernel.sh) and [start.sh](../../tools/system/start.sh)), emulator only. With the card at 3.3 V the reading is the limit, so the smaller Brotli halves are right.
+At 1.8 V the card is quicker than Brotli. `pair.py zstd IMAGE OUT` packs the same file with zstd halves, and
+`HALVES_ONLY=1 ZSTD_HALVES=LINUX build.sh ...` builds the `START` that reads them, with the decoder of that Linux tree and its loops for this processor
+([zstd-registers.patch](../../tools/system/zstd-registers.patch)).
+
+| First part of the split kernel | Brotli | zstd |
+| --- | ---: | ---: |
+| `KERNEL`, bytes (M) | 694,350 | 755,921 |
+| `START`, bytes (M) | 70,472 | 67,272 |
+| Both halves done after the kernel's first byte, 43 KB a ms (E) | 25.5 | 19.2 |
+| The same, 62 KB a ms (E) | 24.8 | 15.3 |
+
+- The estimates count the decoder's instructions with our model of the Cortex-A53, times what it was off on a handheld, and replay them at the card's speed.
+  Two cores and the card share the memory in a real start, so both columns may take longer there.
+- zstd wants a whole block in one piece, so one that lies across two turns is copied together first. It looks back at what it wrote, and that is still the packed form of the calls,
+  so each block goes to memory of its own and from there, still in the cache, to its place in the Image.
+- Both cores should have the same work here, so the first half packs to 128 KB more than the second.
+- The loop that [reads ahead](../../tools/system/zstd-ahead.patch) is left out: its blocks are packed against code far away, these mostly against their neighbors (7% more work, E).
+- **What it takes away:** the U-Boot in the loader reads Brotli halves and can start such a build after a failed start, but not one with zstd halves.
+  So `START` is marked as the only one that can (`START_ALONE`) and tries again itself. After three failed starts the loader takes the spare build. Without one it takes a computer.
+- Neither kind of `START` starts the other kind of `KERNEL`, and card.py refuses to put them on one card.
 
 ### Between the two cores
 
@@ -293,7 +325,8 @@ print(\"rounds %d, wrong in the caches %d, wrong in RAM %d, wait %d to %d ticks,
 raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
 ```
 
-- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`.
+- `PAIR_KERNEL` is `pair.py`'s file of a kernel with `held_core=1`. The selector may not say `bird.archive=late`: the card would
+  be sending the archive when a round asks it for the kernel, and the first round would end in a restart.
 - 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
 - **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
 - It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
@@ -351,7 +384,7 @@ with its real SYSTEM, through exactly this file and through `1c9d2aa6`: two comp
 exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
 200 rounds of its stress form: 0 wrong in the caches, 0 wrong in RAM, the second half ready 4.9 to 5.2 ms after the last byte instead of 8.2 to 8.5. The menu stays the
 same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is the second half's last turn, which the card sends last.
-[pair.py](pair.py) therefore gives the first half 48 KB more: 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
+[pair.py](pair.py) therefore gave the first half 48 KB more (96 since the split kernel): 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
 One case (an archive in pieces) ended in U-Boot once on a computer that was compiling beside it, and passed 38 times since; the cause isn't proven.
 
 **The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
@@ -359,15 +392,18 @@ a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's w
 
 ## In two parts
 
-Off, emulator only, in no loader file: `TWO_PARTS=1 build.sh ...`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
+`CARD18=1`, off and in no build, lets `START` take the card to 1.8 V before it reads the kernel ([CARD_1V8](../../docs/CARD_1V8.md#before-linux)).
+
+`TWO_PARTS=1 build.sh ...`, in the loaders from `87feeab5` on. Builds since 22 bring a `START`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
 
 - **`bird-boot.bin`, 20.7 KB,** is [lock.c](lock.c): it counts, reads the selector's `LINUX` line and `START` beside that kernel, checks it, and has U-Boot and the restart. [step.c](step.c) decides.
-- **`START`, 120 KB,** is [boot.c](boot.c) with everything that knows a build. It belongs to a build like its kernel.
+- **`START`, 70 KB with the unpacker for two halves alone,** is [boot.c](boot.c) with everything that knows a build. It belongs to a build like its kernel.
 - **In one part it is the same source,** and `lock.c` calls `boot.c`. So today's starts and those with a file go the same way.
 - `START_ALONE=1` marks a `START` whose kernel U-Boot can't start.
 
 [check-bird-boot.py](../../tools/cloud/check-bird-boot.py) with `TWO_PARTS=1` runs every case above and 20 more: `START` missing, damaged in its head, middle and last byte, too short, too long, for a later
-loader, in pieces, never arriving, hanging, and one that U-Boot can't replace, after one, two and three unfinished starts.
+loader, in pieces, never arriving, hanging, and one that U-Boot can't replace, after one, two and three unfinished starts. With `HALVES=DIRECTORY` too, every
+case has a kernel in two halves and a `START` that knows no other, as in a build since 26.
 
 ## Before a unit
 

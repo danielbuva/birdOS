@@ -29,6 +29,13 @@ Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind w
   2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
   play order those 0.06 to 0.09 s are the most there is to win from the card.
 
+**Another card, C's Kioxia** (same program, build 25, 2026-12-27, two runs): 333, 1,219, 3,156 and 5,870 µs in a row, 425, 1,225, 3,185 and 5,897
+elsewhere. Its first byte comes sooner, after 0.13 and 0.22 ms. But it pauses once in every read of 16 KB and more, for about 0.24 ms in a row and
+0.16 elsewhere. So it is quicker at 4 KB and slower at 16, and from 64 KB on the two are within 3%.
+
+**B's card, "SDU1"** (in A, build 24, same day, two runs): 376, 868, 2,921 and 5,664 µs in a row, 478, 987, 3,033 and 5,761 elsewhere. First byte after
+0.15 to 0.18 and 0.27 ms, no pauses. From 16 KB on it is the quickest of the three. It wakes slowest from off.
+
 The guest results below assumed 0.15 and 0.5 ms for a request. The real ones are 0.22 to 0.27 and 0.38 to 0.43 ms: an emulated card charges too
 little for reads in a row and too much for the others.
 
@@ -85,10 +92,18 @@ Reads of 1 MiB do not change.
 
 The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 [measured in the loader](../kernel/uboot-fast/README.md). Faster modes need
-1.8 V signalling. The board tree has no switchable supply for it: `vcc-pf`
-(the card's pins) is `cldo3`, the same 3.3 V rail that powers the card and
-pin banks H and I. No driver or device tree option changes that. What is
-left is reading fewer bytes, in longer runs, while something else happens.
+1.8 V signalling. **The chip can give it**: bit 0 of `0x0300b350` moves the
+slot's pins, and Linux could switch the card once the menu is up. That is
+written, tested in an emulator, has run on one handheld, and is off:
+[CARD_1V8](CARD_1V8.md). The vendor's device tree leaves it off for this slot.
+A card leaves the 1.8 V mode only when its power goes, and its rail, `cldo3`,
+also feeds most other pins and stays on in every restart. After a hang the boot
+ROM would meet such a card at 3.3 V, which has to be tried first. Without it,
+what is left is reading fewer bytes, in longer runs, while something else happens.
+
+A build that switches the card keeps two words of the clock chip for good,
+`0x07000120` and `0x07000124`. The trials of [deep sleep](DEEP_SLEEP.md) use the
+same two, so deep sleep needs others first.
 
 ## Folders on the data partition
 

@@ -23,6 +23,8 @@ static u64 ticks[T_COUNT];
 #define CARD_NOTE	0x000200a0UL
 #define CARD_WORDS	9		/* the magic, then what Linux is told */
 #define CARD_MAGIC	0x31534342u
+#define CARD_TAKEN	7		/* the outcome: the first stage went on with it */
+#define CARD_BLOCKS	0xc0000000u	/* the card is ready, and counts in sectors */
 
 bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
@@ -78,6 +80,12 @@ static u64 archive_whole(void)
 	return (archive.bytes + SECTOR - 1) & ~(SECTOR - 1);
 }
 
+/*
+ * All of it, or what comes before the end that Linux reads itself: code that hardly any start uses
+ * (docs/KERNEL_SPLIT.md). Linux needs a card that counts in sectors for that, and one that it can take over.
+ */
+static u64 archive_sent;
+
 static u64 archive_list(void)
 {
 	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
@@ -109,6 +117,48 @@ static bool says(const char *want)
 			return false;
 	}
 }
+
+#ifdef CARD18
+static int card_mhz;			/* its clock at 1.8 V, or 0 */
+static u32 card_address;		/* the new one, or 0 */
+#endif
+
+/* The boot ROM's card, as the first stage's note tells. Linux asks for the same. */
+static bool card_kept(void)
+{
+#ifdef CARD18
+	/* At 1.8 V Linux goes on only with a card at a fast speed (card-1v8-start.patch). */
+	if (card_mhz)
+		return card_mhz > 50;
+#endif
+	return readl(CARD_NOTE) == CARD_MAGIC && readl(CARD_NOTE + 4) == CARD_TAKEN &&
+	       (readl(CARD_NOTE + 8) & CARD_BLOCKS) == CARD_BLOCKS && readl(CARD_NOTE + 12) & 0xffff;
+}
+
+#ifdef CARD18
+u64 arriving_ticks = 1041;
+
+/*
+ * Between the tree and the kernel. Only with the loader's word for the card's address, and never after
+ * a start that didn't end. The controller is as card_read() leaves it, before and after.
+ */
+static int card_ahead(const struct start_told *from)
+{
+	u32 mhz = says("bird.card18=100") ? 100 : says("bird.card18=150") ? 150 : 0, rca;
+
+	if (!mhz || from->unfinished || !card_kept())
+		return OK;
+	rca = readl(CARD_NOTE + 12) & 0xffff;
+	card_mhz = card_faster(mhz, &rca);
+	if (card_mhz < 0)
+		return BROKEN;
+	card_steps[CARD_STEPS - 1] = counter();
+	card_address = rca;
+	if (card_mhz)
+		arriving_ticks = card_mhz == 100 ? 521 : card_mhz == 150 ? 347 : 1041;
+	return OK;
+}
+#endif
 
 /* About 0.5 ms on the power chip's own bus, while the card sends the tree for 2. */
 static void tree_arriving(u64 bytes, u64 to_come)
@@ -142,6 +192,14 @@ static int load(const struct start_told *from)
 	if (fdt_check_header(tree) || fdt_totalsize(tree) > file.bytes ||
 	    fdt_open_into(tree, tree, TREE_ROOM))
 		return ODD;
+#ifdef HALVES_ONLY
+	/* Never a kernel for U-Boot, so nothing to look at first. Its reset pause passes while the kernel is found. */
+	panel_started = bird_panel_start(tree);
+#endif
+#ifdef CARD18
+	if ((err = card_ahead(from)))
+		return err;
+#endif
 	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
 	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
 		return err;
@@ -157,8 +215,12 @@ static int load(const struct start_told *from)
 	if (kernel_kind != KNOWN)
 		return ODD;
 	ticks[T_KERNEL] = counter();
+#ifdef CARD18
+	if (card_mhz || card_address)
+		card_proven();
+#endif
 	if (leave_archive)
-		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
+		err = card_leave(archive.at[0].sector, archive_at(), archive_sent / SECTOR,
 				 archive_at() + archive_whole());
 	else
 		err = file_read(&archive, archive_at(), behind);
@@ -215,6 +277,35 @@ static int card_report(void *tree, int node)
 		return 0;
 	for (i = 1; i < CARD_WORDS; i++)
 		cells[i - 1] = cpu_to_fdt32(readl(CARD_NOTE + 4 * i));
+#ifdef CARD18
+	if (card_address) {
+		fdt64_t steps[CARD_STEPS];
+		fdt32_t parts[CARD_SWITCH];
+
+		cells[2] = cpu_to_fdt32(card_address);
+		for (i = 0; i < CARD_STEPS; i++)
+			steps[i] = cpu_to_fdt64(card_steps[i]);
+		if (fdt_setprop(tree, node, "bird,card-ticks", steps, sizeof(steps)) ||
+		    fdt_setprop_u32(tree, node, "bird,card-again", card_again))
+			return ODD;
+		for (i = 0; i < CARD_SWITCH; i++)
+			parts[i] = cpu_to_fdt32(card_switch[i]);
+		if (fdt_setprop(tree, node, "bird,card-switch", parts, sizeof(parts)))
+			return ODD;
+	}
+	if (card_mhz) {
+		u32 words[5];
+		fdt32_t told[5];
+
+		if (card_mhz == 50)
+			cells[0] = 0;	/* Linux begins with a reset of the card */
+		card_words(card_mhz, words);
+		for (i = 0; i < 5; i++)
+			told[i] = cpu_to_fdt32(words[i]);
+		if (fdt_setprop(tree, node, "bird,card-mhz", told, card_mhz == 50 ? 4 : sizeof(told)))
+			return ODD;
+	}
+#endif
 	return fdt_setprop(tree, node, "bird,spl-card", cells, sizeof(cells));
 }
 
@@ -286,7 +377,7 @@ static int tell_linux(void)
 	cells[4] = 0;
 	if (err || fdt_setprop(tree, node, "bird,boot-file-bytes", cells, 5 * 8))
 		return ODD;
-	cells[0] = cpu_to_fdt64(archive_whole());
+	cells[0] = cpu_to_fdt64(archive_sent);
 	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
 	if (pair_second_on()) {
@@ -346,6 +437,13 @@ static bool begin_kernel(void)
 	int kind = unpack_kind((void *)STAGED);
 
 	two_halves = pair_known((void *)STAGED);
+	archive_sent = archive_whole();
+	if (two_halves && leave_archive && card_kept()) {
+		u64 rest = pair_rest((const struct pair_head *)STAGED);
+
+		if (rest < archive.bytes)
+			archive_sent = (archive.bytes - rest + SECTOR - 1) & ~(SECTOR - 1);
+	}
 	if (two_halves)
 		return pair_begin((const struct pair_head *)STAGED, STAGED, kernel.bytes, KERNEL_ROOM);
 	if (kind)
@@ -362,7 +460,9 @@ static void arriving(u64 bytes, u64 to_come)
 	if (kernel_kind == UNSEEN) {
 		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
 		if (kernel_kind == KNOWN) {
+#ifndef HALVES_ONLY
 			panel_started = bird_panel_start((void *)TREE);
+#endif
 			told.err = tell_linux();
 		}
 	}

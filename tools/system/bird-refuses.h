@@ -8,7 +8,7 @@
 #include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
-#if __has_include("bird-notice.h") /* the image's build: -I/contract */
+#if __has_include("bird-notice.h") /* console.sh: -I/kit/launcher */
 #include "bird-notice.h"
 #else
 #include "../../launcher/bird-notice.h"

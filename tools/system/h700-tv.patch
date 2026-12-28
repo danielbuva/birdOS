@@ -98,11 +98,12 @@ Applies to Linux 7.0.11 after every other display patch.
  };
  
  static inline struct sun4i_crtc *drm_crtc_to_sun4i_crtc(struct drm_crtc *crtc)
-@@ -29,5 +31,6 @@ static inline struct sun4i_crtc *drm_crtc_to_sun4i_crtc(struct drm_crtc *crtc)
+@@ -29,6 +31,7 @@ static inline struct sun4i_crtc *drm_crtc_to_sun4i_crtc(struct drm_crtc *crtc)
  struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
  				   struct sunxi_engine *engine,
  				   struct sun4i_tcon *tcon);
 +void sun4i_crtc_set_pace(struct sun4i_crtc *scrtc, struct sun4i_tcon *tcon);
+ void sun4i_crtc_wait_one_vblank(struct drm_crtc *crtc);
  
  #endif /* _SUN4I_CRTC_H_ */
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
@@ -163,7 +164,7 @@ Applies to Linux 7.0.11 after every other display patch.
  			 const struct drm_encoder *encoder,
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/bird_tv.c
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,757 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: the panel's picture on a TV (docs/HDMI.md).
@@ -179,6 +180,7 @@ Applies to Linux 7.0.11 after every other display patch.
 + * nobody can open. Nothing here runs before the module is loaded, and
 + * without a cable it only waits for the plug's interrupt.
 + */
++#include <linux/delay.h>
 +#include <linux/backlight.h>
 +#include <linux/clk.h>
 +#include <linux/component.h>
@@ -192,6 +194,7 @@ Applies to Linux 7.0.11 after every other display patch.
 +#include <linux/of_platform.h>
 +#include <linux/platform_device.h>
 +#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
 +#include <linux/reset.h>
 +
 +#include <drm/drm_atomic.h>
@@ -269,6 +272,7 @@ Applies to Linux 7.0.11 after every other display patch.
 +	struct device		*top;
 +	struct backlight_device	*backlight;
 +	struct clk		*tmds, *tmds_pll;
++	struct regulator	*supply;	/* the HDMI PHY's */
 +
 +	bool			on, gone, edid, sound_added;
 +};
@@ -483,22 +487,51 @@ Applies to Linux 7.0.11 after every other display patch.
 +		drm_err(&tv->drm, "no HDMI sound: %d\n", ret);
 +}
 +
++/*
++ * The HDMI PHY's supply, on only while the panel's picture is on the TV: the TV
++ * is noticed and its modes are read without it. Our tree sets no limits for
++ * ALDO1, so anything but the PHY's 1.8 V stays off.
++ */
++static int supply_on(struct bird_tv *tv)
++{
++	int uv = regulator_get_voltage(tv->supply), ret;
++
++	if (uv != 1800000) {
++		drm_err(&tv->drm, "HDMI supply reads %d uV, not switched on\n", uv);
++		return uv < 0 ? uv : -ERANGE;
++	}
++	ret = regulator_enable(tv->supply);
++	if (!ret)
++		usleep_range(5000, 6000);	/* to rise */
++	return ret;
++}
++
 +static int tv_on(struct bird_tv *tv)
 +{
 +	struct drm_display_mode *mode;
 +	int ret;
 +
 +	if (!tv->on) {
-+		ret = hold_clocks(tv);
++		ret = supply_on(tv);
 +		if (ret)
 +			return ret;
++		ret = hold_clocks(tv);
++		if (ret) {
++			regulator_disable(tv->supply);
++			return ret;
++		}
 +	}
 +	mode = drm_display_mode_from_cea_vic(&tv->drm, wide ? 3 : 2);
++	/* The table's entry has no crtc_ timings: unfilled, the clock is set to 0. */
++	if (mode)
++		drm_mode_set_crtcinfo(mode, CRTC_INTERLACE_HALVE_V);
 +	ret = mode ? tv_commit(tv, mode) : -ENOMEM;
 +	drm_mode_destroy(&tv->drm, mode);
 +	if (ret) {
-+		if (!tv->on)
++		if (!tv->on) {
 +			release_clocks(tv);
++			regulator_disable(tv->supply);
++		}
 +		return ret;
 +	}
 +	tv->on = true;
@@ -514,6 +547,7 @@ Applies to Linux 7.0.11 after every other display patch.
 +		return;
 +	}
 +	release_clocks(tv);
++	regulator_disable(tv->supply);
 +	tv->on = false;
 +}
 +
@@ -741,7 +775,7 @@ Applies to Linux 7.0.11 after every other display patch.
 +	struct drm_bridge *bridge;
 +	struct drm_plane *plane;
 +	struct drm_device *drm, *panel;
-+	struct device *engine;
++	struct device *engine, *phy;
 +	struct bird_tv *tv;
 +	int ret;
 +
@@ -762,6 +796,13 @@ Applies to Linux 7.0.11 after every other display patch.
 +	tv->top = node_device(dev, "allwinner,sun50i-h6-tcon-top");
 +	if (IS_ERR(tv->top))
 +		return PTR_ERR(tv->top);
++	/* Not the driver's own "hvcc": that one it would switch on and keep. */
++	phy = node_device(dev, "allwinner,sun50i-h616-hdmi-phy");
++	if (IS_ERR(phy))
++		return PTR_ERR(phy);
++	tv->supply = devm_regulator_get(phy, "bird-tv");
++	if (IS_ERR(tv->supply))
++		return PTR_ERR(tv->supply);
 +	tv->tmds = node_clock(dev, encoder, "tmds");
 +	if (IS_ERR(tv->tmds))
 +		return PTR_ERR(tv->tmds);
@@ -883,13 +924,15 @@ Applies to Linux 7.0.11 after every other display patch.
 +MODULE_LICENSE("GPL");
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/bird_tv_picture.dtso
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,14 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/* birdOS: switch on the HDMI output that the panel's tree leaves off. */
 +/dts-v1/;
 +/plugin/;
 +
++/* bird-tv switches the PHY's supply itself, with the picture. */
 +&hdmi_phy {
++	bird-tv-supply = <&reg_aldo1>;
 +	status = "okay";
 +};
 +

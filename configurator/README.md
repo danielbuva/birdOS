@@ -455,7 +455,7 @@ The page before 2026-12-25 cropped and scaled a picture to 720x480 and wrote `BI
     launcher-base.xrgb   the packed static base, byte-identical to the build's
 
 Byte identity was checked: feeding the default backdrop through that page gave
-the pinned `20ab4aa8…` static base, and a custom photo's `background.png` run
+the pinned `017dfa6a…` static base, and a custom photo's `background.png` run
 through `generate-launcher-bootlogo.py` reproduces the page's
 `launcher-base.xrgb` exactly.
 
