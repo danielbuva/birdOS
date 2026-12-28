@@ -418,8 +418,12 @@ On the enabled AArch64 path, add `DS_LAB_SPAN_FAULT=1` to change a
 texture coordinate on the lower layer. Expect a lane mismatch and exit
 2. The [footprint](footprint.cpp) program reports object sizes for the
 target ABI. Each extra renderer has its own edge list, ring, job array
-and span buffer. These are already included in its size. Measure code,
-stack and allocations such as thread vectors separately.
+and span buffer. The renderer size already includes those arrays and
+its schedule (zero bytes for builds without one). The same probe gives
+the size of the texture cache object and one entry. Add any live entries
+and allocated texel arrays separately. The thread and condition variable
+sizes help account for the slots reserved in a worker pool. Linked
+sections, heap capacities and thread stacks need separate measurements.
 
 ## Workers across a state load
 
