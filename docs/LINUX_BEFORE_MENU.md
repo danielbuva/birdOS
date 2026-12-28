@@ -436,6 +436,21 @@ asks.
   without: today's kernel gave five orders in six starts. Within each driver the order never changes.
 - **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
 
+### Acknowledged once
+
+[`power_chip_acks`](../tools/system/power-chip-acks.patch), written on 2026-12-28, off. After the longer reads a start still sent 84 messages. 45 of them
+repeated an acknowledgment: whenever a driver asks for one of the chip's interrupts, Linux clears the states (0x48 to 0x4c) of all masked ones in all
+five registers again, and drivers ask nine times. Now Linux writes such a register when an interrupt in it has been masked since the last time, and all
+five once at the beginning, as before.
+
+- **39 messages instead of 84**, 3.9 ms of bus instead of 7.2 (counted in the emulator). About ten of them come before the first voltage is set. How much
+  sooner the menu comes is not measured, 1 to 3 ms (E).
+- **It leaves writes out and adds none.** The 18 others have the same values, within each driver in the same order. With old states in the chip
+  at the start, the same five writes clear them.
+- **The five states are read at once** in the beginning, after all five registers are masked. Before, each was masked, read and cleared in turn.
+- **A masked interrupt can't pull the chip's line,** so nothing waits for its state to be cleared. If a driver asks for it later, it hears of an event that
+  came in between. That one was lost before.
+
 ## Two serial ports, one name
 
 Those random delays found a fault that is in today's builds too, since drivers start side by side. The console's port waits for the pin controller, Bluetooth's port as

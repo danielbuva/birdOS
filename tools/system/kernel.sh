@@ -390,6 +390,10 @@ retry_early=1
 # (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
 power_chip_blocks=1
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
+# 45 of the 84 messages to it repeated an acknowledgment. It leaves writes out and adds none
+# (docs/LINUX_BEFORE_MENU.md#acknowledged-once). Off until a handheld has started with it.
+power_chip_acks=0
+[ "$power_chip_acks" = 0 ] || recipe_patch "$recipe/power-chip-acks.patch" -p1 --fuzz=0
 # Six pieces, on for build 23 after complete starts in the emulator, files_later for build 25
 # (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
 # not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
