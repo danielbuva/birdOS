@@ -295,3 +295,41 @@ under earlier bones. The SDK sample saved 5,308,416 bytes, exactly
 its vertex volume. Its 1,732,608 index bytes remained. These
 figures concern the copy into the push buffer. The mapping trial
 measures a different copy on the way from there to GL.
+
+## Both switches together
+
+Enable `--mapped --decode` on a new candidate, keeping both out of
+the control. There are two separate questions. Where does the decoder
+write on the emulation thread? Which GL buffers use mapped storage on
+the drawing thread? A prefix can be copied from scratch into a mapping,
+and a decoder can write straight into a local buffer when a map fails.
+Do not add the two byte savings and call that the vertex volume.
+
+The [entry trace](traffic.py) for both switches reproduced every
+`Decode` row in the preceding table, including the per-picture
+peak bytes. The independent [driver check](streams.py) gave the
+following totals for 16 pictures. Every index used the original
+upload path. All four trials for each input matched the GL bytes,
+slot and submission order, detected the two separate bit changes and
+passed the ordinary ten-field check.
+
+| Input | Vertex / index buffers | Vertex bytes | Index bytes | Mapped vertex bytes | Mapped with alternate failures | Mapped with all failures |
+|---|---:|---:|---:|---:|---:|---:|
+| Direct | 17 / 16 | 25,520,508 | 819,168 | 23,543,676 | 12,299,040 | 0 |
+| Queued | 17 / 16 | 25,520,508 | 1,637,568 | 23,543,676 | 12,299,040 | 0 |
+| SDK skin | 16 / 16 | 5,308,416 | 1,732,608 | 5,308,416 | 2,654,208 | 0 |
+
+Separately, [compare.py](compare.py) compared **3,348,077,696
+bytes** of synchronized pixels, pre-output stereo mix, memory
+and CPU state against GLES controls. This covers 1,116,025,728
+bytes for each strip input and 1,116,026,240 for the SDK load.
+The builds without internal probes also matched all 480 captured
+buffers in the [external audit](WINDOWS.md#checking-the-timing-builds)
+and rejected all 30 planted faults.
+
+A trap when reading the scope profile is that decoding now happens
+inside `Flush`. On the direct input, the `flush / other` rows in
+`scopes.py` went from 464,838 to 1,599,925 instructions on #1 and 5,531,430
+to 23,238,241 on #2–16. The number of those calls stayed at 28 and
+432 respectively. Include the command loop and the rest of the
+picture before judging the change.
