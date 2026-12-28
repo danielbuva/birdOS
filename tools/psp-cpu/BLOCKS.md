@@ -628,3 +628,74 @@ For each of the four inputs the unprobed control, `--entry` alone,
 [audit.py](audit.py). That is 2,560 matching buffers and 160
 detected one-bit changes. Each input has its own control, including
 memory on the picture where code is invalidated.
+
+## Keeping another pair of arguments in registers
+
+**Rejected.** The third and fourth integer arguments often move
+between memory and registers. Keeping them live across blocks
+displaces the two result registers. On the 1,024-target input this
+removed 13,020 argument words on pictures 2–16 but added 272,400
+result words. It cost 217,455 more block and fixed instructions,
+including 217,320 more memory instructions in the blocks. Every
+input cost more instructions on picture 1 and again on 2–16.
+Translation also cost more in both intervals on every input.
+
+To reproduce the trial in a disposable tree, change just the two
+`GetStaticAllocations` rows in
+`Core/MIPS/ARM64/Arm64IRRegCache.cpp`. Assign `MIPS_REG_A2` to W20
+and `MIPS_REG_A3` to W21 in place of `MIPS_REG_V0` and `MIPS_REG_V1`.
+Keep SP, A0, A1 and RA as they were. Both pairs are still eligible
+for LDP and STP in the fixed helpers. There is no change to the
+available switches.
+
+Use the software renderer, the `--pcm` set and the four additional
+call layouts. Use `--egl --vertices --layout --probe --work --bytes`
+in both instrumented builds. The independent [flow pass](flow.py)
+matched the block counts picture by picture. All ten captures matched
+on 224 pictures. A second build of the trial without the probes also
+matched all 2,240 buffers in [audit.py](audit.py), including the
+invalidation tests, and rejected 140 one-bit changes.
+
+<details>
+<summary>Counts and slowest pictures for all 14 inputs</summary>
+
+The two word columns count block loads and stores through X27.
+The old pair is absent from those accesses before the change,
+the new pair after it. Block plus fixed counts and compiler work
+are disjoint. Times are whole emulation-thread CPU milliseconds
+under QEMU, mean / slowest with the picture number, across three
+runs per build on a shared host. Tile scheduling affects these
+times.
+
+| Input | Pictures | A2+A3 words off | V0+V1 words trial | Block + fixed off | Block + fixed trial | Difference | Block memory difference | Compiler difference | CPU off | CPU trial |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1 | 35,044 | 67,947 | 1,169,263 | 1,169,358 | +95 | +86 | +25,769 | 44.20 / 71.27 (#1) | 50.78 / 58.37 (#1) |
+| integer | 2–16 | 558,458 | 1,084,801 | 18,628,754 | 18,630,179 | +1,425 | +1,290 | +862 | 1.94 / 7.14 (#2) | 2.62 / 7.32 (#2) |
+| vector | 1 | 3,554 | 13,217 | 480,008 | 487,550 | +7,542 | +7,534 | +34,471 | 49.29 / 65.82 (#1) | 67.59 / 91.67 (#1) |
+| vector | 2–16 | 53,340 | 206,586 | 7,575,880 | 7,695,201 | +119,321 | +119,201 | +3,868 | 7.84 / 15.50 (#12) | 9.48 / 17.27 (#12) |
+| skin | 1 | 10,900 | 19,951 | 255,225 | 261,083 | +5,858 | +5,844 | +46,925 | 250.97 / 388.64 (#1) | 240.92 / 267.21 (#1) |
+| skin | 2–16 | 157,755 | 287,505 | 3,630,739 | 3,715,039 | +84,300 | +84,105 | +1,666 | 137.32 / 203.12 (#2) | 151.46 / 229.02 (#2) |
+| draws | 1 | 10,340 | 16,017 | 414,719 | 419,042 | +4,323 | +3,810 | +24,592 | 44.99 / 56.60 (#1) | 38.62 / 46.85 (#1) |
+| draws | 2–16 | 163,292 | 254,109 | 6,565,961 | 6,634,390 | +68,429 | +60,222 | +1,812 | 8.98 / 19.20 (#12) | 8.69 / 23.60 (#12) |
+| textures | 1 | 5,739 | 8,103 | 251,854 | 254,134 | +2,280 | +2,021 | +31,089 | 77.05 / 89.08 (#1) | 86.57 / 103.75 (#1) |
+| textures | 2–16 | 86,085 | 121,620 | 3,750,962 | 3,785,207 | +34,245 | +30,360 | +2,739 | 29.15 / 51.36 (#2) | 33.48 / 74.16 (#2) |
+| sas | 1 | 165 | 306 | 10,227 | 10,327 | +100 | +91 | +26,307 | 36.23 / 56.92 (#1) | 51.65 / 82.47 (#1) |
+| sas | 2–16 | 2,475 | 4,635 | 129,489 | 131,004 | +1,515 | +1,380 | +2,016 | 3.03 / 8.53 (#15) | 2.98 / 5.29 (#9) |
+| calls | 1 | 868 | 18,156 | 329,805 | 344,299 | +14,494 | +14,485 | +356,237 | 189.08 / 197.17 (#1) | 188.19 / 207.23 (#1) |
+| calls | 2–16 | 13,020 | 272,400 | 4,691,151 | 4,908,606 | +217,455 | +217,320 | +3,014 | 4.27 / 12.08 (#13) | 4.43 / 13.84 (#2) |
+| geometry | 1 | 4,198 | 5,736 | 93,170 | 94,946 | +1,776 | +1,678 | +51,108 | 67.52 / 88.52 (#1) | 79.12 / 107.64 (#1) |
+| geometry | 2–16 | 62,970 | 86,115 | 1,357,592 | 1,384,277 | +26,685 | +25,215 | +2,770 | 19.51 / 31.37 (#7) | 34.03 / 91.75 (#12) |
+| vag | 1 | 165 | 306 | 10,264 | 10,364 | +100 | +91 | +26,375 | 45.13 / 58.06 (#1) | 47.95 / 69.89 (#1) |
+| vag | 2–16 | 2,475 | 4,635 | 129,202 | 130,717 | +1,515 | +1,380 | +2,036 | 4.22 / 11.81 (#4) | 7.25 / 41.10 (#3) |
+| atrac | 1 | 2,567 | 4,076 | 90,299 | 90,744 | +445 | +436 | +26,239 | 45.38 / 48.38 (#1) | 36.22 / 54.14 (#1) |
+| atrac | 2–16 | 38,505 | 61,170 | 1,329,099 | 1,335,774 | +6,675 | +6,540 | +628 | 4.59 / 11.79 (#2) | 2.88 / 6.66 (#2) |
+| wide | 1 | 868 | 18,156 | 379,519 | 394,013 | +14,494 | +14,485 | +1,407,953 | 630.72 / 731.37 (#1) | 495.26 / 627.83 (#1) |
+| wide | 2–16 | 13,020 | 272,400 | 4,745,557 | 4,963,012 | +217,455 | +217,320 | +3,014 | 5.77 / 13.05 (#2) | 4.59 / 16.97 (#2) |
+| recompile | 1 | 868 | 16,100 | 381,566 | 391,957 | +10,391 | +10,382 | +1,403,494 | 676.25 / 719.70 (#1) | 469.22 / 615.20 (#1) |
+| recompile | 2–16 | 13,020 | 241,605 | 4,780,122 | 4,936,047 | +155,925 | +155,790 | +72,810 | 11.47 / 101.68 (#9) | 10.81 / 91.98 (#9) |
+| spread | 1 | 869 | 18,157 | 443,070 | 457,564 | +14,494 | +14,485 | +3,245,370 | 880.54 / 953.55 (#1) | 919.26 / 967.82 (#1) |
+| spread | 2–16 | 13,035 | 272,415 | 5,146,900 | 5,364,355 | +217,455 | +217,320 | +9,768,457 | 260.08 / 982.02 (#2) | 258.76 / 960.89 (#4) |
+| late | 1 | 868 | 16,111 | 445,088 | 455,489 | +10,401 | +10,392 | +3,244,658 | 541.59 / 791.92 (#1) | 821.32 / 926.33 (#1) |
+| late | 2–16 | 13,020 | 241,710 | 5,144,957 | 5,300,987 | +156,030 | +155,895 | +9,773,161 | 128.55 / 708.36 (#2) | 195.32 / 867.94 (#2) |
+
+</details>
