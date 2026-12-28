@@ -114,6 +114,39 @@ symbol. The share attributed to `flush_batch` grew while that for
 | build_edges | 163,710 | 55,779 |
 | **All functions** | **15,907,496** | **7,132,233** |
 
+### Sensitivity to the training pictures
+
+Added 12 pictures with asynchronous geometry and two-screen workers
+to the 150-output training run. Used new GCC 14.4 counters for each
+of four builds. In the two longer runs the extra input was
+`render3d_scenes 21503 2` after the dispatch driver, with four host
+cores, three bands, `DS_GX_THREAD=1 DS_GX_LATE=2 DS_2D_BWORKER=1`
+and atomic compiler counters. The extra output agreed with a full
+redraw and three threaded replays. Each matched pair used identical
+GPU sources. The seeds for counting cycles stayed the same.
+
+| Cycles per picture | Control 150 | Control 162 | Trial 150 | Trial 162 |
+| --- | ---: | ---: | ---: | ---: |
+| Three workers, short | 18,434,556 | 18,573,546 | 10,053,495 | 9,940,549 |
+| Three workers, long | 8,385,549 | 8,438,490 | 5,342,339 | 5,327,121 |
+| Inline, short | 16,077,305 | 16,408,213 | 8,727,997 | 8,834,050 |
+| Inline, long | 7,408,699 | 7,498,740 | 4,794,277 | 4,830,401 |
+| Mixed, short | 29,446,849 | 29,034,694 | 23,461,543 | 23,051,341 |
+| Mixed, long | 11,108,458 | 10,973,725 | 9,033,878 | 8,848,316 |
+| Warm format 5, short | 21,977,454 | 22,253,519 | 14,195,113 | 14,727,095 |
+| Warm format 5, long | 10,427,907 | 10,451,283 | 7,788,625 | 7,943,392 |
+
+Control is through `state-arrays`. Trial is the combined 29-change
+experiment, which still included the [byte unpacker](#unpacking-rgb555-in-bytes)
+and the [tail copy](#copying-the-last-visible-dots) that were later
+dropped. Use this comparison to judge sensitivity. The profiled
+worker saving moved from 45.46% / 36.29% to 46.48% / 36.87%.
+With the same trial sources, the extra training reduced the short
+worker count by 1.12% and raised the warm short format 5 count by
+3.75%. Keep one training recipe fixed across each pair and recheck
+small savings on the target. The extra pictures stay out of the
+standard recipe.
+
 ## Changes in series order
 
 Rebuild with the listed C++ definition to disable a change. Compare
