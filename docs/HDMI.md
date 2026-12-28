@@ -121,14 +121,14 @@ nobody uses.
 
 It can't show that a TV accepts the signal, how the picture looks, or that sound is heard.
 
-A real TV showed two faults the emulated board can't. No tree of ours gave the HDMI PHY its supply (`hvcc`, the
-power chip's ALDO1), and the CEA table's mode has no `crtc_` timings, so the TV's clock was set to 0. Both are in
-the module now. With the supply in the module's overlay, ALDO1 stays on while `bird-tv` is loaded, with or without
-a cable; what that costs in power is not measured.
+A real TV showed two faults the emulated board couldn't. No tree of ours gave the HDMI PHY its supply, the power
+chip's ALDO1, and the CEA table's mode has no `crtc_` timings, so the TV's clock was set to 0.
 
-It need not stay on. Before the repair one real TV was noticed on plugging in and on unplugging, and its modes were
-read, while ALDO1 was off (A, 2026-12-28, one unit and one TV). So the module can switch it with the picture. That
-has to be done, or its cost measured, before `tv_out` is turned on.
+The supply follows the cable. A TV is noticed and its modes are read without it (A, 2026-12-28, one unit and one
+TV), so `bird-tv` switches ALDO1 on only for the picture, before the clocks and the mode, and off when the picture
+is back on the panel. It holds the supply under a name of its own, since the HDMI driver would switch `hvcc` on at
+load and keep it. Our tree sets no limits for ALDO1, so `bird-tv` reads the voltage first and leaves anything but
+1.8 V off. The emulated check reads the regulator's state at every step. A handheld with this is still owed.
 
 ## On a handheld
 
@@ -141,7 +141,7 @@ debugfs meanwhile: reading them can hang the chip.
 | TV1 | Without a cable: `bird-bench.py boot` and `mem`, five starts, against the same build without the part | No difference beyond the spread |
 | TV2 | At the menu, plug in | Menu on the TV within about a second, panel dark, sound of a key press from the TV. No edge cut off that matters. Note 4:3 or stretched, then the other with `echo Y > /sys/module/bird_tv/parameters/wide` and a new plug |
 | TV3 | Move through the menu, volume keys | As quick as on the panel, the TV's level changes |
-| TV4 | Unplug | Menu on the panel at once, sound from the speaker at its old level. The panel is not black, not shifted and at 60 Hz |
+| TV4 | Unplug | Menu on the panel at once, sound from the speaker at its old level. The panel is not black, not shifted and at 60 Hz. Time it from the menu. ALDO1 is off (`/sys/class/regulator/*/state` where `name` is `aldo1`). Plug in again |
 | TV5 | In a Game Boy, a PlayStation and a Dreamcast game: plug, play a minute, unplug | The game goes on both times, sound in step, right pitch on both. If the TV stays silent, note it and unplug: the speaker must play again |
 | TV6 | A film: plug and unplug during it | The same |
 | TV7 | Start a game and leave it with the TV in | The picture stays on the TV. Pitch and speed right |
