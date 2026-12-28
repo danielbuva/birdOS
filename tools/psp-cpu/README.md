@@ -13,10 +13,11 @@ artificial, so they cannot determine priorities for the handheld.
 
 All 27 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-[All 25 together](INTEGRATION.md#with-the-generated-vertex-loop) matched
-**35,712,834,560 bytes across 512 pictures** on 18 distinct input
+[The first 26 together](INTEGRATION.md#with-direct-rectangle-expansion) matched
+**40,176,933,376 bytes across 576 pictures** on 20 distinct input
 ELFs. The separate reader verified the timing executables and
-detected all 640 injected errors. These are results under QEMU.
+detected all 720 injected errors. The in-process checks caught
+another 20. These are results under QEMU.
 There is no measured Cortex-A53 speedup.
 
 * On the [large skinned strips](STREAMS.md#both-switches-together),
