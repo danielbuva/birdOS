@@ -104,7 +104,8 @@ in `bird,card-switch` the microseconds inside command 11 (its answer, lines low,
 A second word, `0x07000124`, says how far the switch got when a start ended in it: the step (`at()` in faster.c), the card's lines and the controller's last news. It is 0 again when the kernel has come whole.
 
 **Both words stay taken** as long as a build switches the card at its start, and each start reads and writes them. The trials of [deep sleep](DEEP_SLEEP.md) were made with the same two,
-so before a handheld gets both, deep sleep needs other words.
+so before a handheld gets both, deep sleep needs other words. What a trial left there can't be taken for a note about the card: it is a register's address or a count, and a note begins with `0x5`.
+But a sleep clears both, so it would also forget a "never". The last four, `0x07000130` to `0x0700013c`, are shared the same way with the [late code's](KERNEL_SPLIT.md) last line before a crash.
 
 **Turning it on is one line,** `card_1v8=1` in [kernel.sh](../tools/system/kernel.sh), in a build that has `card_kept=1`. [start.sh](../tools/system/start.sh) then makes `START` with `CARD18=1`,
 and [card.py](../tools/system/card.py) adds `bird.card18=150` to the selector of a build whose `START` knows that word. So a `START` that switches never comes with a Linux that can't go on.

@@ -44,6 +44,11 @@ panfrost_gpu_irq_handler
 after panel_mipi_prepare
 panel_mipi_wake panel_mipi_wake_work
 
+# With card_1v8 in Linux and a card that stays at 3.3 V, the card's driver asks the pin driver for 3.3 V as it begins. The loader has
+# stopped reading by then, so it would wait for all the rest of the late code.
+after sunxi_mmc_probe
+sunxi_pinctrl_pf_1v8
+
 # After an ordinary restart the clocks of the processor and of the graphics chip aren't what Linux wants: 6 and 10 ms (31 on C)
 after panfrost_devfreq_init
 clk_change_rate __clk_notify srcu_notifier_call_chain ccu_pll_notifier_cb ccu_gate_helper_disable ccu_gate_helper_enable
