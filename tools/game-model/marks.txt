@@ -28,7 +28,7 @@ dac3f3c6b90a43b6  tools/system/bird-save-queue.h:start_saves
 00718084f52e535e  tools/system/bird-clip-save.c:list_clip
 2c87c1e7a242934e  tools/system/bird-clip-save.c:main
 cd6f2bc9d278f155  tools/system/bird-players.c:stop_films
-866f4e5526ef4052  tools/system/bird-players.c:change_to
+3b72cf030bf5d6cd  tools/system/bird-players.c:change_to
 c4817bb9f691a6a3  tools/system/bird-menu.h:bird_pip_sound
 08987e49c421002f  tools/system/bird-menu.h:bird_pip_reap
 21844d809c50a3d8  tools/system/bird-menu.h:bird_pip_open_now

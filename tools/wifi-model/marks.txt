@@ -21,3 +21,6 @@ d81bbf1911b0b1fb  tools/phone/bird-phone.c:network_stop
 c407eea4737bd4f0  tools/phone/bird-phone.c:keep
 350df005adf6e270  tools/phone/bird-phone.c:start_keeper
 60d224ce3682c3b5  tools/phone/bird-phone.c:online
+997d893c4dd186de  launcher/bird-wifi-screen.h:wifi_page_stop
+004874ca73afef28  launcher/bird-wifi-screen.h:wifi_application
+c9b942c609d4420d  tools/system/bird-together.c:page

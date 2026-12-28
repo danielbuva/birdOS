@@ -164,8 +164,10 @@ MODELS = {
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),
     },
     "tools/jobs-model": {
-        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_command"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_start"),
+        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_rest jobs_again jobs_command"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_allow jobs_start"),
+        "launcher/bird-wifi-screen.h": ("f", "wifi_page_jobs"),
+        SYSTEM + "bird-together.c": ("f", "jobs"),
         PROVISION + "wireless.py": ("p", "__init__ read_note take keep again download leave_job fetch_update"),
     },
     "tools/wifi-model": {
@@ -174,6 +176,8 @@ MODELS = {
         SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
         SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
         "tools/phone/bird-phone.c": ("f", "network network_stop keep start_keeper online"),
+        "launcher/bird-wifi-screen.h": ("f", "wifi_page_stop wifi_application"),
+        SYSTEM + "bird-together.c": ("f", "page"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),

@@ -15,6 +15,22 @@ The first and the last rule were missing in the code on 2026-12-26, before it ca
 at 40 different moments in `kernel/rocknix/tests/test-app-start.py`, and the real download is cut in
 `tools/cloud/check-update-writes.py`.
 
+## A page of the menu takes the radio
+
+The Wi-Fi and Multiplayer [pages of the menu](../../docs/MENU.md#pages-with-a-program-behind-them) let the download rest and
+have it go on when they are left. `rest.blood` goes through both, one file at a time, beside a game that is chosen at any
+moment and the next menu (298 states). It takes for granted that no game is so short that a page's program is still between
+two writes when the next menu comes.
+
+| Rule left out | What happens |
+| --- | --- |
+| The stop before a game empties `jobs-rest`, and before `jobs-may` | The page's program puts the word back, and the download goes on in the game |
+| `again` looks whether `jobs-rest` has something in it | The same |
+| `again` does nothing without a menu | The same, when the game's stop comes while `rest` is between its two files |
+| `jobs-may` is written before the menu starts | A page that comes back with the menu finds nothing to rest, and shares the radio with the download |
+
+The third rule isn't in the code yet (2026-12-28). The moment is some microseconds long.
+
 Behind a shut lid: [lid.blood](../music-model/README.md#behind-the-shut-lid).
 
 Not described: Wi-Fi (the [Wi-Fi model](../wifi-model/README.md)), the battery, failed tries, two jobs in turn.

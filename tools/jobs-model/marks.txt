@@ -4,9 +4,14 @@ f76d1c13cda3f8e7  tools/system/bird-jobs.h:job_drop
 e54fdf9d3c5af900  tools/system/bird-jobs.h:jobs_scan
 943981212273a038  tools/system/bird-jobs.h:job_run
 00d9ab962fe22721  tools/system/bird-jobs.h:jobs_work
-4bf4b463a858662f  tools/system/bird-jobs.h:jobs_command
-ccbcc12f8ba19282  kernel/rocknix/stock-root/supervisor.sh:jobs_stop
-a52916755b25b2e9  kernel/rocknix/stock-root/supervisor.sh:jobs_start
+bc2ed067523d0ecf  tools/system/bird-jobs.h:jobs_rest
+0da8cb40ee72219c  tools/system/bird-jobs.h:jobs_again
+a854d1e807bc7fff  tools/system/bird-jobs.h:jobs_command
+2ebc782e9dd1a047  kernel/rocknix/stock-root/supervisor.sh:jobs_stop
+c46f916cdc5e82ff  kernel/rocknix/stock-root/supervisor.sh:jobs_allow
+d543ae6f0c5444df  kernel/rocknix/stock-root/supervisor.sh:jobs_start
+a51833452636d307  launcher/bird-wifi-screen.h:wifi_page_jobs
+9c82ee9b8a16ad0f  tools/system/bird-together.c:jobs
 1bdfd7669c3d0d26  kernel/rocknix/provision/wireless.py:__init__
 100a834828db101f  kernel/rocknix/provision/wireless.py:read_note
 b0660ae12a6e7668  kernel/rocknix/provision/wireless.py:take
