@@ -91,8 +91,11 @@ measurement. Do not ship this lab profile.
 
 The table reader also compares separately linked drivers. It
 checks the profile directory in CMake, compiler fingerprint, counts
-and training output before pricing each pair. Every timed picture
-must match across versions and compiler modes.
+and training output before pricing each pair. It compares the GPU
+sources, C++ flags and tuning of the plain and profiled builds of
+each version. This catches a switch applied to only one of the two.
+Keep the extracted source directories through this check. Every
+timed picture must match across versions and compiler modes.
 
 * `mixed` measures pictures 2–9 of each held-out scene. Link
   `varied_cost` in the plain build and after training in the PGO build.

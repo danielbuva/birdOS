@@ -73,7 +73,17 @@ def check(path, trained, driver="drawing"):
         if training_driver in ("dispatch", "texture_cost") and not any(
                 e.endswith(training_driver + ".cpp.gcda") for e in entries):
             raise SystemExit(f"{training_driver} was not trained in {profile}")
-    return build / "tests" / driver
+    # Disabling an optimization on just one compiler command line
+    # could still give identical pictures. Check the switches too.
+    settings = ("CMAKE_CXX_FLAGS:", "CMAKE_CXX_FLAGS_RELEASE:", "DSPERATE_TUNE:")
+    options = tuple(line.replace(" -fprofile-partial-training", "")
+                    for line in config if line.startswith(settings))
+    gpu = path / "src/src/core/gpu"
+    sources = {f.name: hashlib.sha256(f.read_bytes()).digest()
+               for f in gpu.iterdir() if f.suffix in (".cpp", ".h")}
+    if len(options) != len(settings) or "render3d.cpp" not in sources:
+        raise SystemExit(f"missing drawing source or compiler options in {path}")
+    return build / "tests" / driver, options, sources
 
 
 def checked_builds(versions, driver="drawing"):
@@ -83,8 +93,12 @@ def checked_builds(versions, driver="drawing"):
     profiles = set()
     for version in versions:
         dest = Path(version + "-pgo")
-        trained = check(dest, True, driver)
-        plain = check(Path(version + "-plain"), False, driver)
+        trained, flags, sources = check(dest, True, driver)
+        plain, other_flags, other_sources = check(Path(version + "-plain"), False, driver)
+        if flags != other_flags:
+            raise SystemExit(f"compiler options differ between plain and PGO for {version}")
+        if sources != other_sources:
+            raise SystemExit(f"drawing sources differ between plain and PGO for {version}")
         if (dest / "profile").resolve() in profiles:
             raise SystemExit(f"reused profile directory in {dest}")
         profiles.add((dest / "profile").resolve())
