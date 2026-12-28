@@ -13,7 +13,9 @@ axp20x_pek_irq input_event input_handle_event add_input_randomness input_get_dis
 # What the chip's supplies do then, also with a cable that is in or goes, with a battery that charges, and with one that is nearly empty
 after axp20x_usb_power_probe
 axp20x_usb_power_irq axp717_soc_irq axp717_charge_faults axp717_supplies_ready
-power_supply_changed pm_stay_awake power_supply_changed_work sun4i_usb_phy0_vbus_notify sun4i_usb_phy0_id_vbus_det_scan
+power_supply_changed pm_stay_awake __pm_stay_awake power_supply_changed_work power_supply_for_each_psy psy_desc_has_property __pm_relax
+sun4i_usb_phy0_vbus_notify sun4i_usb_phy0_id_vbus_det_scan sun4i_usb_phy0_get_id_det sun4i_usb_phy0_poll sun4i_usb_phy0_drive_off
+find_cable_index_by_id
 power_supply_update_leds led_trigger_event led_trigger_blink led_blink_set_nosleep led_mc_trigger_event
 
 # Whoever asks for a supply's state asks for all of it, and with a cable for its type too
@@ -27,7 +29,7 @@ regulator_map_voltage_linear regulator_set_voltage_time regulator_set_voltage_ti
 
 # The clock chip's alarm started the handheld, or rings now.
 after sun6i_rtc_probe
-sun6i_rtc_alarmirq rtc_update_irq rtc_timer_do_work
+sun6i_rtc_alarmirq rtc_update_irq pm_stay_awake __pm_stay_awake schedule_work@drivers/rtc/interface.o rtc_timer_do_work
 
 # The cable's own lines, for a unit that has them
 after sun4i_usb_phy_probe
