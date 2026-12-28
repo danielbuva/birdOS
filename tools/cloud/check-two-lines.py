@@ -363,7 +363,7 @@ class Bench:
         shutil.rmtree(work/"fill")
         if small:
             shrink(image)
-        elif "onward" in form:
+        elif "onward" in form and "forced-repair" not in name:     # With the seal nobody would check it.
             self.seal(image)
         return image
 
@@ -660,7 +660,8 @@ def main():
                     seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M), re.findall("^(?:FD|ENV) .*$", text, re.M)
                     # Only the ordinary start goes the short way, and that one always.
                     if "onward" in form:
-                        said = re.findall(r"bird-init onward=not ordinary, (\d+)", text)
+                        # After a repair it says no at the seal, which that start then sets for the next one.
+                        said = re.findall(r"bird-init onward=not ordinary, (\d+)", first if name == "forced-repair" else text)
                         good &= said == ([] if name in ("whole", "own-firmware", "no-rest") else [f"{int(name[8:]):02}"] if "refused" in name else said[:1] or ["none"])
                 elif reason is CARD_MODE:
                     good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
