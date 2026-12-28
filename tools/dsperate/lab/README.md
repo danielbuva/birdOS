@@ -219,6 +219,47 @@ python3 -B "$lab/count.py" --plugin "$out/cycles.so" \
     --against "$out/base/build/tests/raster_cost" --through 4 "$bin/raster_cost" 2 short
 ```
 
+### Separate the costs of polygons, lines, dots and hidden layers
+
+The two calibrated workloads fit two coefficients, so they cannot
+distinguish polygon setup from line setup. The [grid](grid_cost.cpp)
+is an independent test. It sends perspective quads through the command
+port. Antialiasing is off and the texture is opaque so the first layer
+writes every dot. The camera and initial seed stay fixed. No grid
+contributes to compiler training.
+
+```sh
+for b in no-fixed-pgo enabled-pgo; do
+    ninja -C "$out/$b/build" grid_cost
+done
+python3 -B "$lab/grid.py" --plugin "$out/cycles.so" \
+    "$out/no-fixed-pgo/build/tests/grid_cost" "$out/enabled-pgo/build/tests/grid_cost"
+```
+
+Use the two plain directories, then the two profiled directories.
+Add `--bins fwd` or `--bins each` for the inline bin tests. To check one
+cell in detail, pass `PICTURES WIDTH HEIGHT [LAYERS [PITCH]]` to
+`grid_cost`. Pitch is the horizontal spacing between the left sides of
+adjacent quads. A separate run with the heavy counters on verifies
+every count. The measurement compares every picture against that run
+and also checks that the hidden layers leave the front picture intact.
+
+| Vary | What changes | What stays constant per picture |
+| --- | --- | --- |
+| Lines | 32 × 2 down to 2 × 32 dots per quad | 384 polygons, 24,576 dots |
+| Polygons | Heights from 64 down to 2 | 3,072 lines, 24,576 dots |
+| Dots | Widths from 4 to 32 at pitch 32 | 96 polygons, 768 lines |
+| Hidden lines | One to three layers of 8 × 8 quads | Front 384 polygons and all visible pixels |
+
+[grid.py](grid.py) reports mean cycles per picture and the difference
+between the two ends of each sweep divided by the change in work.
+The last slope includes the polygons and dots needed to draw the
+extra layers. The other slopes still include changes in batching,
+edge setup and cache use. Check the intermediate points for jumps
+at a vector width or chunk boundary.
+
+### Calibrated and original shapes
+
 [shapes.h](shapes.h) sends perspective quads with sloping edges,
 textures, random palettes, varying color, alpha and depth through the DS
 command port. The two calibrated scenes vary sizes, counts and where

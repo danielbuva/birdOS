@@ -17,3 +17,7 @@ endif()
 # These additional mixed pictures never contribute to the training profile.
 add_executable(varied_cost "${CMAKE_CURRENT_LIST_DIR}/varied_cost.cpp")
 target_link_libraries(varied_cost PRIVATE dsperate_core)
+
+# Keep the controlled grid out of the training workload too.
+add_executable(grid_cost "${CMAKE_CURRENT_LIST_DIR}/grid_cost.cpp")
+target_link_libraries(grid_cost PRIVATE dsperate_core)
