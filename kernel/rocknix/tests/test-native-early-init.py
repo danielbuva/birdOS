@@ -253,6 +253,8 @@ maker = r'''
 #include <unistd.h>
 int mkdirat(int, const char *, unsigned);
 unsigned umask(unsigned);
+/* A Mac has other numbers for these. */
+enum { HOST_HERE = AT_FDCWD, HOST_WRITE = O_WRONLY, HOST_NEW = O_CREAT, HOST_OWN = O_EXCL, HOST_EXEC = O_CLOEXEC };
 #undef STATX_SIZE
 #undef O_RDONLY
 #undef O_WRONLY
@@ -271,6 +273,11 @@ unsigned umask(unsigned);
 #define DONE(x) ({ long n_ = (x); n_ < 0 ? -errno : n_; })
 long bird_test_call(long nr, long a, long b, long c, long d, long e) {
     (void)e;
+    if (nr == SYS_openat || nr == SYS_mkdirat) a = HOST_HERE;
+    if (nr == SYS_symlinkat) b = HOST_HERE;
+    if (nr == SYS_openat)
+        c = (c & O_WRONLY ? HOST_WRITE : 0) | (c & O_CREAT ? HOST_NEW : 0) | (c & O_EXCL ? HOST_OWN : 0) |
+            (c & O_CLOEXEC ? HOST_EXEC : 0);
     switch (nr) {
     case SYS_openat: return DONE(openat(a, (char *)b, c, d));
     case SYS_close: return DONE(close(a));
