@@ -1,0 +1,69 @@
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1462,18 +1462,25 @@
+ }
+
+ void Renderer3D::setup_shade(Shade& sh, const Polygon& p) {
+-  sh.polyattr = p.attr & 0x3F008000;
+-  if (!p.facing) sh.polyattr |= (1 << 4);
+-  sh.polyattr_z = (p.attr & (1 << 11)) != 0;
+-  sh.polyalpha = (p.attr >> 16) & 0x1F;
+-  sh.wireframe = sh.polyalpha == 0;
+-  sh.shadow = p.shadow;
+-  sh.dispcnt = dispcnt_;   // AA bit as the raster honours it, not as written
+-  sh.alpha_ref = rs_->alpha_ref;
+-  sh.blendmode = (p.attr >> 4) & 3;
+-  sh.highlight = sh.dispcnt & (1 << 1);
+-  sh.toon = rs_->toon.data();
+-  const bool cached = texture_fields(sh, p);
++  const auto material = [&]() __attribute__((always_inline)) {
++    sh.polyattr = p.attr & 0x3F008000;
++    if (!p.facing) sh.polyattr |= (1 << 4);
++    sh.polyattr_z = (p.attr & (1 << 11)) != 0;
++    sh.polyalpha = (p.attr >> 16) & 0x1F;
++    sh.wireframe = sh.polyalpha == 0;
++    sh.shadow = p.shadow;
++    sh.dispcnt = dispcnt_;   // AA bit as the raster honours it, not as written
++    sh.alpha_ref = rs_->alpha_ref;
++    sh.blendmode = (p.attr >> 4) & 3;
++    sh.highlight = sh.dispcnt & (1 << 1);
++    sh.toon = rs_->toon.data();
++    return texture_fields(sh, p);
++  };
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SHADE_VERTICES) && !defined(DS_NO_EARLY_RGB)
++  bool cached;
++#else
++  const bool cached = material();
++#endif
+   // Decided once here so span_attrs can skip the comparison every scanline.
+ #if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SHADE_VERTICES)
+   if (p.nverts == 3 || p.nverts == 4) {
+@@ -1491,7 +1498,18 @@
+     const Vertex& b = gx_->vertex(p.vtx[1]);
+     const Vertex& c = gx_->vertex(p.vtx[2]);
+     const Vertex& d = p.nverts == 4 ? gx_->vertex(p.vtx[3]) : a;
++#ifndef DS_NO_EARLY_RGB
++    // Let the four vertex reads overlap material setup. The only
++    // consumers of the colour vectors here are the comparisons below.
++    uint32x4_t x = rgb(a), y = rgb(b), z = rgb(c), w = rgb(d);
++    // Keep the loads above the independent work and the XORs below.
++    // These constraints emit no instructions or hardware barriers.
++    __asm__ volatile("" : : "w"(x), "w"(y), "w"(z), "w"(w) : "memory");
++    cached = material();
++    __asm__ volatile("" : "+w"(x), "+w"(y), "+w"(z), "+w"(w) : "r"(cached));
++#else
+     const uint32x4_t x = rgb(a), y = rgb(b), z = rgb(c), w = rgb(d);
++#endif
+     const uint32x4_t delta = vorrq_u32(veorq_u32(x, y), vorrq_u32(veorq_u32(x, z), veorq_u32(y, w)));
+     const u32 uv = (st(a) ^ st(b)) | (st(a) ^ st(c)) | (st(b) ^ st(d));
+     sh.rgb_constant = vmaxvq_u32(vsetq_lane_u32(0u, delta, 0)) == 0;
+@@ -1499,6 +1517,9 @@
+   } else
+ #endif
+   {
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SHADE_VERTICES) && !defined(DS_NO_EARLY_RGB)
++    cached = material();
++#endif
+     sh.attrs_constant = true;
+     sh.rgb_constant = true;
+     const Vertex& v0 = gx_->vertex(p.vtx[0]);

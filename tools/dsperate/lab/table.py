@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Compare a series of plain and independently trained drawing builds."""
 import argparse
+from collections import Counter
 import hashlib
 import os
 from pathlib import Path
@@ -14,7 +15,8 @@ import count
 # Separate links keep the holdout executable out of training. The two
 # optional training drivers have their own maps and missing-count gates.
 DRIVERS = {"mixed": "varied_cost", "texture": "texture_cost", "submit": "dispatch",
-           "workers": "workers", "pool": "workers"}
+           "workers": "workers", "pool": "workers", "mixed_workers": "mixed_workers"}
+WORKER_DRIVERS = {"workers", "mixed_workers"}
 
 
 def workload(suite):
@@ -44,10 +46,10 @@ def workload(suite):
     elif suite in ("mixed", "submit"):
         for shape in ("short", "long"):
             yield None, shape, range(2, 10 if suite == "mixed" else 5)
-    elif suite in ("workers", "pool"):
+    elif suite in ("workers", "pool", "mixed_workers"):
         for shape in ("short", "long"):
             for worker in range(3):
-                yield None, f"{shape} {worker}", (2, 3, 4)
+                yield None, f"{shape} {worker}", range(2, 10 if suite == "mixed_workers" else 5)
 
 
 def check(path, trained, driver="drawing"):
@@ -75,7 +77,7 @@ def check(path, trained, driver="drawing"):
             digest, file = entry.split(maxsplit=1)
             if hashlib.sha256((profile / file).read_bytes()).hexdigest() != digest:
                 raise SystemExit(f"changed training data in {path} for {file}")
-        training_driver = "dispatch" if driver == "workers" else driver
+        training_driver = "dispatch" if driver in WORKER_DRIVERS else driver
         if training_driver in ("dispatch", "texture_cost") and not any(
                 e.endswith(training_driver + ".cpp.gcda") for e in entries):
             raise SystemExit(f"{training_driver} was not trained in {profile}")
@@ -148,6 +150,34 @@ def fit(work, costs):
     return (x * d - y * b) / divisor, (a * y - c * x) / divisor
 
 
+def worker_picture(output):
+    """Return just the image witness after checking the eight bins."""
+    pictures = []
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) != 14:
+            raise SystemExit(f"expected nine worker boundaries in {line!r}")
+        cuts = list(map(int, fields[5:]))
+        if cuts[0] != 0 or cuts[-1] != 192 or cuts != sorted(cuts):
+            raise SystemExit(f"invalid worker boundaries in {line!r}")
+        pictures.append(b" ".join(fields[:5]))
+    return b"\n".join(pictures) + b"\n"
+
+
+def worker_costs(result):
+    """Partition model cycles. Do not also count unpaired slots as waits."""
+    groups = {
+        "load": result["load_miss"],
+        "fetch": result["taken_branch"] + result["wrong_guess"] + result["icache"],
+        "dependency": result["address"] + result["interlock"] + result["simd"],
+        "port/unit": result["port"] + result["unit"],
+    }
+    groups["remaining"] = result["cycles"] - sum(groups.values())
+    if min(groups.values()) < 0:
+        raise SystemExit("inconsistent whole-cycle costs")
+    return groups
+
+
 def pool(args, binary, shape, workers, expected):
     """Combine the submission and three disjoint bin replays picture by picture."""
     submit = binary.with_name("dispatch")
@@ -155,11 +185,9 @@ def pool(args, binary, shape, workers, expected):
     totals, tails = [], []
     for n, costs in sorted(workers.items()):
         result, output = count.measure(args, submit, [str(n), shape])
-        rows = expected[str(n), shape].splitlines()
-        # Workers also print the nine boundaries of the eight bins.
-        if len(costs) != 3 or any(len(row.split()) != 14 for row in rows):
+        if len(costs) != 3:
             raise SystemExit(f"incomplete worker replay for {shape} picture {n}")
-        if output.splitlines() != [b" ".join(row.split()[:5]) for row in rows]:
+        if output != worker_picture(expected[str(n), shape]):
             raise SystemExit(f"dispatch and workers differ for {shape} picture {n}")
         caller = result["cycles"]
         totals.append(caller + sum(costs))
@@ -182,12 +210,13 @@ def main():
     p.add_argument("--plugin", type=Path, required=True)
     p.add_argument("--qemu", default="qemu-aarch64")
     p.add_argument("--size", default="aarch64-linux-gnu-size")
-    p.add_argument("--fit", action="store_true", help="fit one cost per polygon line and per dot to the two whole rasters")
+    p.add_argument("--fit", action="store_true",
+                   help="fit cycles per line and per dot to the inline renderer or sum of three workers")
     p.add_argument("suite", choices=["raster", "geometry", "layers", "display", *DRIVERS])
     p.add_argument("versions", nargs="+", help="paths without the -plain or -pgo suffix")
     args = p.parse_args()
-    if args.fit and args.suite != "raster":
-        p.error("--fit requires raster")
+    if args.fit and args.suite not in ("raster", "workers"):
+        p.error("--fit requires raster or workers")
     args.top = args.families = 0
     work = {}
 
@@ -201,6 +230,7 @@ def main():
             print(label, "text data bss", *size[:3])
             totals = {}
             shares = {}
+            breakdown = {}
             for bins, case, pictures in workload(args.suite):
                 args.bins = bins
                 costs = []
@@ -209,29 +239,39 @@ def main():
                     result, output = count.measure(args, binary, cmd)
                     check_length(args.suite, n, output)
                     # Bin order and compiler options must not affect a picture.
-                    key = tuple(cmd[:-1] if driver == "workers" else cmd)
+                    key = tuple(cmd[:-1] if driver in WORKER_DRIVERS else cmd)
                     if expected.setdefault(key, output) != output:
                         raise SystemExit(f"output differs in {version} {label} {bins} {cmd}")
                     costs.append(result["cycles"])
+                    if driver in WORKER_DRIVERS:
+                        shape = case.split()[0]
+                        worker_picture(output)
+                        shares.setdefault(shape, {}).setdefault(n, []).append(result["cycles"])
+                        breakdown.setdefault(shape, Counter()).update(worker_costs(result))
                 if args.fit and bins is None and case in ("short", "long"):
-                    witness = expected[("raster", "4", case)]
-                    data = census(args.qemu, binary, case, witness)
-                    if work.setdefault(case, data) != data:
-                        raise SystemExit(f"different line, dot or hidden totals in {version} {label} {case}")
                     totals[case] = sum(costs)
-                    print(case, "totals for 2–4", data[0], "lines", data[1], "dots", data[2], "hidden")
                 print(f"{bins or 'whole':<6} {case or 'all':<6} {mean(costs):11,.0f}",
                       "for", *pictures, flush=True)
-                if driver == "workers":
-                    shape = case.split()[0]
-                    for n, cost in zip(pictures, costs):
-                        shares.setdefault(shape, {}).setdefault(n, []).append(cost)
             for shape, workers in shares.items():
-                total = mean(sum(row) for row in workers.values())
-                print(f"Three workers {shape} sum {total:,.0f} cycles", flush=True)
+                if any(len(row) != 3 for row in workers.values()):
+                    raise SystemExit(f"incomplete worker replay for {shape}")
+                total = sum(sum(row) for row in workers.values())
+                print(f"Three workers {shape} sum {total / len(workers):,.0f} cycles", flush=True)
+                for name, value in breakdown[shape].items():
+                    print(f"  {name:<12} {value / len(workers):11,.0f} cycles {value / total:7.2%}")
+                totals[shape] = total
                 if args.suite == "pool":
                     pool(args, binary, shape, workers, expected)
             if args.fit:
+                for shape in ("short", "long"):
+                    if driver in WORKER_DRIVERS:
+                        witness = worker_picture(expected["4", shape])
+                    else:
+                        witness = expected["raster", "4", shape]
+                    data = census(args.qemu, binary.with_name("drawing"), shape, witness)
+                    if work.setdefault(shape, data) != data:
+                        raise SystemExit(f"different line, dot or hidden totals in {version} {label} {shape}")
+                    print(shape, "totals for 2–4", data[0], "lines", data[1], "dots", data[2], "hidden")
                 line, dot = fit(work, totals)
                 print(f"Fitted cycles per line {line:,.1f} and per dot {dot:.2f}", flush=True)
 

@@ -14,3 +14,8 @@ target_compile_options(cache_wrap PRIVATE -fno-access-control)
 add_executable(collision EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/collision.cpp")
 target_link_libraries(collision PRIVATE dsperate_core)
 target_compile_options(collision PRIVATE -fno-access-control)
+
+# Check rectangular remaps and the limit on optional sampling copies.
+add_executable(texture_capacity EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/texture_capacity.cpp")
+target_link_libraries(texture_capacity PRIVATE dsperate_core)
+target_compile_options(texture_capacity PRIVATE -fno-access-control)
