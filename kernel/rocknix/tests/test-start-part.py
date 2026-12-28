@@ -55,6 +55,10 @@ with tempfile.TemporaryDirectory() as name:
     fast = two[8:] + b"bird.card18=150\0"
     fast = b"STRT" + zlib.crc32(fast).to_bytes(4, "little") + fast
 
+    # One that start.sh made with MIDDLE names what it tells Linux. It starts a kernel without that part too.
+    more = two[8:] + b"bird,middle\0"
+    more = b"STRT" + zlib.crc32(more).to_bytes(4, "little") + more
+
     refused(good[:-1] + b"x", plain)
     refused(b"NOPE" + good[4:], plain)
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
@@ -62,7 +66,9 @@ with tempfile.TemporaryDirectory() as name:
     refused(two, plain, zstd)
     refused(two, plain, zstd_halves)
     refused(two_zstd, plain, halves)
-    for body, kernel in ((good, zstd), (two, halves), (two_zstd, zstd_halves), (fast, halves)):
+    refused(two, plain, halves[:60] + b"\0\xf0\2\0" + halves[64:])      # a middle part, and a START without MIDDLE
+    for body, kernel in ((good, zstd), (two, halves), (two_zstd, zstd_halves), (fast, halves), (more, halves[:60] + b"\0\xf0\2\0" + halves[64:]),
+                         (more, halves)):
         (out / "KERNEL").write_bytes(kernel)
         (work / "start/START").write_bytes(body)
         selector.write_text(plain)

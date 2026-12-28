@@ -251,7 +251,7 @@ def come_along(folder, card, rows):
 
 
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
-                    release_build=False, pack=False, along=None, late=None, second=None):
+                    release_build=False, pack=False, along=None, late=None, second=None, middle=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
@@ -259,6 +259,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     changes what a setting is until someone chooses (Auto sleep), and lets
     Updates look online. pack makes bird/ one file as the last step. late is the
     file with the kernel's late part, where the build has one (offline.apart).
+    middle is the file with what goes in front of all archives for such a kernel (tools/kernel-split/middle.py).
     second is the base where that late part brings it, so it isn't written here
     (docs/KERNEL_SPLIT.md#the-archive-in-two)."""
     overlay = work/"overlay"
@@ -352,7 +353,10 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     late = late and late.read_bytes()
     if not offline.belong((card/"KERNEL").read_bytes()[:64], digest(card/"KERNEL"), late):
         raise ValueError("KERNEL has another late part, or is missing its own")
-    gz.write_bytes(offline.together(gz.read_bytes(), late))
+    middle = middle.read_bytes() if middle else b""
+    if len(middle) != offline.middle((card/"KERNEL").read_bytes()[:64]):
+        raise ValueError("KERNEL has another middle part, or is missing its own")
+    gz.write_bytes(offline.together(middle + gz.read_bytes(), late))
     for row in rows:
         if row[0] == "file":
             path = card/row[1]

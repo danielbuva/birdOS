@@ -15,6 +15,8 @@ import layout
 import offline
 import payload
 
+without_middle = runpy.run_path(str(payload.ROOT / "tools/kernel-split/middle.py"))["without"]
+
 FULL = "v6.23-fullsource"
 SPLIT = "v6.23-source"
 NATIVE = "v6.23-native"
@@ -133,12 +135,13 @@ def specialize(source, scratch, release, boot, runtime, *, image=None, selection
     shutil.copyfile(root / "SYSTEM", system)
     row, = [r for r in rows if r[:2] == ["input", offline.SYSTEM]]
     row[3:] = [str(system.stat().st_size), digest(system), f"source-test/{root.name}/SYSTEM"]
-    late = source / "linux/names/late-code"
+    late, middle = source / "linux/names/late-code", source / "linux/names/middle"
     base, second = early_base(source)
     payload.finalize_layout(scratch, boot, rows, layout.geometry("A", 32 * 1024 * layout.MIB),
                             (original / "bird-initramfs.cpio.gz").stat().st_size,
                             base=base, rescue_key=rescue_key, apps_key=apps_key,
-                            release_build=release_build, pack=pack, along=along, late=late if late.exists() else None, second=second)
+                            release_build=release_build, pack=pack, along=along, late=late if late.exists() else None, second=second,
+                            middle=middle if middle.exists() else None)
     dev["verify_release"](boot, release, False)
 
 
@@ -168,6 +171,7 @@ def boot_target(source, work, card, providers, storage, release):
             raise ValueError("native routing mismatch")
     # The guest appends its hardware substitutions after the signed archives.
     archive, _ = offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())  # The guest's kernel is whole.
+    archive = without_middle(archive)
     prefix, _ = early_base(source)
     if not archive.startswith(prefix):
         raise ValueError("unexpected early archive")
@@ -195,6 +199,7 @@ def start_release(source, work, card, runtime, *, storage=None):
     (root / "SYSTEM").symlink_to((runtime / offline.SYSTEM).resolve())
     (root / "STORAGE").symlink_to((storage or source / "console-multilib/STORAGE").resolve())
     archive, _ = offline.apart((card / "bird-initramfs.cpio.gz").read_bytes())  # The guest's kernel is whole.
+    archive = without_middle(archive)
     prefix, _ = early_base(source)
     if not archive.startswith(prefix):
         raise ValueError("unexpected early archive")

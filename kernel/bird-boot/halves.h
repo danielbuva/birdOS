@@ -41,7 +41,14 @@ struct half {
 	bool finished, failed;
 } __attribute__((aligned(64)));
 
-static struct half half[2];
+#ifdef MIDDLE
+#include "middle.h"
+#define HALVES 3			/* the third is the middle part */
+static const u8 *middle_source;
+#else
+#define HALVES 2
+#endif
+static struct half half[HALVES];
 static struct pair_head head;		/* a copy: the card has yet to send the real one */
 static const u8 *source;
 static u64 image_at;
@@ -69,6 +76,15 @@ static void keep(void *of, void *what)
 /* Turns of 64 KiB, first half first, then what is left of the first and of the second. */
 static u64 place_of(u32 which, u64 used, u64 *run)
 {
+#ifdef MIDDLE
+	if (which == 2) {
+		used += sizeof(struct middle_head);
+		*run = MIDDLE_EACH - used % MIDDLE_EACH;
+		if (*run > half[2].whole + sizeof(struct middle_head) - used)
+			*run = half[2].whole + sizeof(struct middle_head) - used;
+		return used / MIDDLE_EACH * MIDDLE_FILE + MIDDLE_DATA + used % MIDDLE_EACH;
+	}
+#endif
 	u64 turns = (head.packed[0] < head.packed[1] ? head.packed[0] : head.packed[1]) / PAIR_TURN;
 	u64 rest = used - turns * PAIR_TURN;
 
@@ -80,6 +96,14 @@ static u64 place_of(u32 which, u64 used, u64 *run)
 	return sizeof(head) + 2 * turns * PAIR_TURN + rest +
 	       (which ? head.packed[0] - turns * PAIR_TURN : 0);
 }
+
+#ifdef MIDDLE
+#define source_of(which)	((which) == 2 ? middle_source : source)
+#define summed(which)	((which) < 2)		/* the middle part has a sum for every piece of what it becomes */
+#else
+#define source_of(which)	source
+#define summed(which)	true
+#endif
 
 /* The decoder's bytes on their way to the Image, whole words at a time. */
 static bool put(struct half *h, const u8 *from, u64 bytes)
@@ -118,7 +142,7 @@ static bool complete(struct half *h, u32 which)
 {
 	u64 at = h->at;
 
-	if (h->used != h->whole || h->at + h->parts != h->end || xxh64_digest(&h->hash) != head.hash[which])
+	if (h->used != h->whole || h->at + h->parts != h->end || (summed(which) && xxh64_digest(&h->hash) != head.hash[which]))
 		return false;
 	for (; h->parts; h->parts--, h->part >>= 8)
 		*(u8 *)at++ = h->part;
@@ -144,17 +168,18 @@ static bool feed(u32 which, u64 there)
 	if (there <= place_of(which, h->used + need - 1, &run))
 		return false;
 	at = place_of(which, h->used, &run);
-	next = source + at;
+	next = source_of(which) + at;
 	if (run < need) {
 		for (done = 0; done < need; done += run) {
 			at = place_of(which, h->used + done, &run);
 			if (run > need - done)
 				run = need - done;
-			memcpy(h->bridge + done, source + at, run);
+			memcpy(h->bridge + done, source_of(which) + at, run);
 		}
 		next = h->bridge;
 	}
-	xxh64_update(&h->hash, next, need);
+	if (summed(which))
+		xxh64_update(&h->hash, next, need);
 	h->used += need;
 	/* The decoder looks back at what it wrote, and that is the packed form of the calls. So the Image gets a copy. */
 	got = ZSTD_decompressContinue(h->state, h->plain + h->made, h->memory_end - (u64)h->plain - h->made, next, need);
@@ -182,8 +207,9 @@ static bool feed(u32 which, u64 there)
 	left = run < FEED ? run : FEED;
 	if (there < at + left)
 		return false;
-	next = source + at;
-	xxh64_update(&h->hash, next, left);
+	next = source_of(which) + at;
+	if (summed(which))
+		xxh64_update(&h->hash, next, left);
 	h->used += left;
 	do {
 		result = BrotliDecoderDecompressStream(h->state, &left, &next, &none, NULL, NULL);
@@ -224,15 +250,9 @@ static bool halves_known(const struct pair_head *first, u64 from, u64 bytes, u64
 	       head.split && head.split < head.image && !(head.split & 3);
 }
 
-static bool half_begin(int i, u64 memory, u64 bytes)
+/* What it is, and where it goes, is known. */
+static bool half_open(struct half *h, u64 bytes)
 {
-	struct half *h = &half[i];
-
-	h->memory = memory;
-	h->memory_end = memory + bytes;
-	h->whole = head.packed[i];
-	h->at = image_at + (i ? head.split : 0);
-	h->end = image_at + (i ? head.image : head.split);
 #ifdef ZSTD_HALVES
 	if (bytes < WORK + BRIDGE + (h->end - h->at))
 		return false;
@@ -247,6 +267,20 @@ static bool half_begin(int i, u64 memory, u64 bytes)
 	if (!h->state)
 		return false;
 #endif
+	return true;
+}
+
+static bool half_begin(int i, u64 memory, u64 bytes)
+{
+	struct half *h = &half[i];
+
+	h->memory = memory;
+	h->memory_end = memory + bytes;
+	h->whole = head.packed[i];
+	h->at = image_at + (i ? head.split : 0);
+	h->end = image_at + (i ? head.image : head.split);
+	if (!half_open(h, bytes))
+		return false;
 	xxh64_reset(&h->hash, 0);
 	xxh64_update(&h->hash, &head, offsetof(struct pair_head, hash));	/* the sizes too */
 	return true;

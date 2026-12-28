@@ -426,8 +426,11 @@ THEN = r"""    if (strstr(log, "bird.late_wait=2")) klogctl(8, 0, 8), reboot(RB_
 
 @functools.cache
 def divided(linked):
-    """What split.py makes of a kernel that order.py linked: the front, and the packed blocks."""
-    return runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['split'](Path(linked), SECOND or None)
+    """What split.py makes of a kernel that order.py linked: the front, the packed blocks, and the middle part if there is one."""
+    split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
+    with tempfile.TemporaryDirectory() as work:
+        packer = split['pair']['frames']() if PACKER == 'zstd' else split['pair']['encoder'](PACKER, Path(work)) if PACKER else None
+        return split['split'](Path(linked), SECOND or None, packer)
 
 
 def newc(files):
@@ -461,12 +464,12 @@ def late_code(linked, late, work, parts=None):
     lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
     With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
-    archive = late['bird-initramfs.cpio.gz']
-    front, late_part = divided(linked)
+    front, late_part, before = divided(linked)
+    archive = before + late['bird-initramfs.cpio.gz']
     two = PACKER
     if two:
         (work / 'front').write_bytes(front)
-        split['halves'](two, work / 'front', len(late_part), split['rest'](Path(linked), front), work / 'front-two')
+        split['halves'](two, work / 'front', len(late_part), split['rest'](Path(linked), front), work / 'front-two', len(before))
         kernel = (work / 'front-two').read_bytes()
     else:
         kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
@@ -486,16 +489,24 @@ def late_code(linked, late, work, parts=None):
     none = {'split': False}
     damaged = {**none, 'why': 'a block is damaged'}
     middle = (first + len(both)) // 2
-    in_two = ()
+    in_two, last = (), len(both) - 1000
+    if before:      # START's second core unpacks this while Linux starts. U-Boot can't, so for that it is at the file's end once more
+        at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
+        last -= struct.unpack_from('<2I', front, at['bird_late_table'] - at['_text'] + 16 + 16 * 64 + 24)[1]
+        in_two = (
+            *((f'the middle part damaged, {what}', files(data=spoiled(place)), {**again, 'why': 'the middle part is damaged'}, theirs, 1)
+              for what, place in (('its head', 100), ('its first piece', 1000), ('in between', len(before) // 2), ('its last piece', len(before) - 5000))),
+            ('U-Boot\'s copy of the middle part damaged', files(data=spoiled(len(both) - 1000)), {**ran, 'split': True}, ours, 0),
+        )
     if parts:
         at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
         place, size = struct.unpack_from('<2I', front, at['bird_late_table'] - at['_text'] + 16 + 16 * 64)
 
         def without(change):
-            return split['join'](gzip.compress(newc({**parts, **change}), 1), split['named'](kernel, late_part))
+            return split['join'](before + gzip.compress(newc({**parts, **change}), 1), split['named'](kernel, late_part))
         ends = {'init': (0o100755, (work / 'sleep').read_bytes().replace(b'\x7fELF', b'\x7fELG', 1))}
         # Each of those that end in a restart does so twice: from bird-boot, and from U-Boot behind it.
-        in_two = (
+        in_two += (
             *((f'the second archive, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '), {**ran, 'split': True}, ours, 0) for ms in (0, 4000)),
             *((f'the second archive with U-Boot, {ms} ms after Linux begins', files(f'bird.late_archive={ms} '),
                {'unfinished': 1, 'late': False, 'split': True}, theirs, 0) for ms in (0, 2900)),
@@ -518,7 +529,7 @@ def late_code(linked, late, work, parts=None):
         ('the card stops in the archive', files(), {**again, 'fault': name, 'at': len(archive) // 2}, theirs, 1),
         ('the card stops in the late code', files(), {**again, 'fault': name, 'at': middle}, theirs, 1),
         ('the card stops at the end of the late code', files(), {**again, 'fault': name, 'at': len(both) - 1000}, theirs, 1),
-        ('the late code never arrives', files(), {**again, 'lost': name, 'why': 'never reached memory|a block is damaged'}, theirs, 1),
+        ('the late code never arrives', files(), {**again, 'lost': name, 'why': 'never reached memory|a block is damaged' + ('|the middle part did not arrive in time' if before else '')}, theirs, 1),
         # The limit begins again with each piece that arrives, and here only the end of the hold makes the code usable.
         ('late code after eight seconds', files('bird.late_hold=8000 '), {**none, 'why': 'did not arrive in time'}, None, 2),
         ('missing code where code is brought in', files('bird.late_own=1 '), {**none, 'why': 'bringing in code needs missing code'}, None, 2),
@@ -528,8 +539,8 @@ def late_code(linked, late, work, parts=None):
         ('missing code where code is brought in, after the drivers', files('bird.late_own=3 '), {**none, 'why': 'bringing in code needs missing code', 'on': True}, None, 2),
         ('missing code where a core waits for code, after the drivers', files('bird.late_own=4 '), {**none, 'why': 'waiting for code needs missing code', 'on': True}, None, 2),
         ('the first block damaged', files(data=spoiled(first + 1000)), damaged, None, 2),
-        ('the last block damaged', files(data=spoiled(len(both) - 1000)), damaged, None, 2),
-        ('the file is short', files(data=both[:-5000]), damaged, None, 2),
+        ('the last block damaged', files(data=spoiled(last)), damaged, None, 2),
+        ('the file is short', files(data=both[:last - 4000]), damaged, None, 2),
         ('the file has no late code', files(data=archive), {**none, 'why': 'a block is damaged|not in the archive'}, None, 2),
     )
 
@@ -546,7 +557,8 @@ def code_place(linked, length, name):
     at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
     front = divided(linked)[0]
     table = at['bird_late_table'] - at['_text']
-    packed, block = struct.unpack_from('<I', front, table)[0], (at.get(name, at['bird_late']) >> 17) - (at['bird_late'] >> 17)
+    begin = at.get('bird_middle_end', at['bird_late'])
+    packed, block = struct.unpack_from('<I', front, table)[0], (at.get(name, begin) >> 17) - (begin >> 17)
     start, size = struct.unpack_from('<2I', front, table + 16 + 16 * block)
     return length - packed + start + size // 2
 

@@ -16,6 +16,8 @@ elif [ "$halves" = 1 ]; then export HALVES_ONLY=1 BROTLI_TGZ=/inputs/boot/brotli
 # The card at 1.8 V has one switch, in kernel.sh. A START that makes the switch needs a Linux that goes on with such a card.
 on() { grep -qx "$1=1" /recipe/kernel.sh; }
 if on card_1v8 && on card_kept; then export CARD18=1; fi
+# What a start runs next is unpacked by its second core while Linux starts.
+if on middle_part; then export MIDDLE=1; fi
 TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
 cp "$out/build/START" "$out/START"
 rm -rf "$out/build" "$out/no-uboot"

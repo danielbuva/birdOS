@@ -73,6 +73,9 @@ can reach it and all references come from other late sections. Keep the card, de
 crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
 The shared assembly section `.text` stays intact.
 
+**The middle part.** With `--middle`, `order.py` leaves out what a start runs between Linux's own maps and its other cores too, and `split.py` writes it to `middle`
+for the front of the archive's file ([docs/KERNEL_SPLIT.md](../../docs/KERNEL_SPLIT.md#while-linux-starts)). `middle.py FILE` says what such a file holds.
+
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
 ```sh

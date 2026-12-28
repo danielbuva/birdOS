@@ -11,7 +11,12 @@ struct pair_head {
 	u32 packed[2];
 	u64 hash[2];			/* xxh64 of what is above and of each packed half */
 	u64 late;			/* bytes of a split kernel's other part behind the archive. For the tools */
-	u64 rest;			/* so many of them at the end Linux reads itself. 0 before there was such a kernel */
+#ifdef MIDDLE
+	u32 rest;			/* so many of them at the end Linux reads itself. 0 before there was such a kernel */
+	u32 middle;			/* bytes of the archive's file in front of the first archive: middle.h. Mostly 0 */
+#else
+	u64 rest;			/* with a middle part it is far too much, and U-Boot starts that kernel */
+#endif
 };
 _Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
 
@@ -26,6 +31,12 @@ _Static_assert(sizeof(struct pair_head) == 64, "pair.py writes 64 bytes");
 #ifdef PAIR
 bool pair_known(const void *start);
 static inline u64 pair_rest(const struct pair_head *head) { return head->rest; }
+#ifdef MIDDLE
+/* Is there a middle part? Then these before and after the read of the archive's file begins, which goes to to. */
+u64 pair_middle(void);
+void pair_middle_marks(u64 to);
+void pair_middle_begin(u64 to);
+#endif
 bool pair_begin(const struct pair_head *first, u64 from, u32 bytes, u64 room);
 bool pair_second_on(void);
 void pair_unpack(u64 there, u64 to_come);
@@ -34,6 +45,7 @@ struct file;
 bool pair_stress(const struct file *kernel, void *report, void (*feed_watchdog)(void));	/* check/stress.h */
 /* start.S */
 void second(void);
+void near_write(void);
 extern char arrive[], pen_end[];
 #else
 static inline bool pair_known(const void *start) { return false; }
