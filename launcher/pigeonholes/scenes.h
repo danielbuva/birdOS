@@ -198,22 +198,17 @@ static void sc_pad(int x, int y, int w, int h, int r, u32 tone) {
     sc_dot(x + r, y + h - r, r, tone), sc_dot(x + w - r, y + h - r, r, tone);
 }
 
-/* Our bird, facing right or left, hop in units/16. */
-static void sc_bird(int x, int y, int size, int way, u32 body, u32 belly, int hop) {
+/* A little round fellow of our own, looking right or left, hop in units/16:
+ * two feet, a body in its colour and a round face. */
+static void sc_pal(int x, int y, int size, int way, u32 body, u32 face, int hop) {
     int k = size, cx = U(x), cy = U(y) - hop;
-    int p[6];
-    sc_line(cx - k * 3, cy + k * 8, cx - k * 4, cy + k * 13, k * 2, 0xe8922cU, 256U);
-    sc_line(cx + k * 3, cy + k * 8, cx + k * 4, cy + k * 13, k * 2, 0xe8922cU, 256U);
-    p[0] = cx - way * k * 8, p[1] = cy - k, p[2] = cx - way * k * 17, p[3] = cy - k * 8;
-    p[4] = cx - way * k * 11, p[5] = cy + k * 5;
-    sc_shape(p, 3, body, 256U);
-    sc_disc(cx, cy, k * 10, body, 256U);
-    sc_disc(cx + way * k * 2, cy + k * 3, k * 7, belly, 256U);
-    sc_disc(cx + way * k * 7, cy - k * 6, k * 7, body, 256U);
-    p[0] = cx + way * k * 13, p[1] = cy - k * 8, p[2] = cx + way * k * 20, p[3] = cy - k * 5;
-    p[4] = cx + way * k * 13, p[5] = cy - k * 3;
-    sc_shape(p, 3, 0xf2a22eU, 256U);
-    sc_disc(cx + way * k * 9, cy - k * 8, k * 2, 0x23282eU, 256U);
+    sc_disc(cx - k * 4, cy + k * 12, k * 3, 0x3a4148U, 256U);
+    sc_disc(cx + k * 4, cy + k * 12, k * 3, 0x3a4148U, 256U);
+    sc_line(cx, cy + k * 2, cx, cy + k * 6, k * 15, body, 256U);
+    sc_disc(cx + way * k, cy - k * 8, k * 9, face, 256U);
+    sc_disc(cx - way * k, cy - k * 14, k * 5, body, 256U); /* a tuft */
+    sc_disc(cx + way * k * 3, cy - k * 9, k * 3 / 2, 0x23282eU, 256U);
+    sc_disc(cx + way * k * 7, cy - k * 9, k * 3 / 2, 0x23282eU, 256U);
 }
 
 static void sc_hills(u32 back, u32 front) {
@@ -279,7 +274,7 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
         sc_cloud(150 - (a + 70) % 180, 16);
         sc_hills(0x8fd070U, 0x5cb04aU);
         b = sc_bob(t, 500U, U(16));
-        sc_bird(52, 52, 16, 1, 0xf0742cU, 0xffd9a0U, b);
+        sc_pal(52, 52, 16, 1, 0xf0742cU, 0xffd9a0U, b);
         sc_dot(96, 40, 9, 0xf5b21eU), sc_dot(96, 40, 6, 0xffe27aU);
         sc_dot(122, 28, 9, 0xf5b21eU), sc_dot(122, 28, 6, 0xffe27aU);
         break;
@@ -379,8 +374,8 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
         sc_twinkles(t, seed, 0xfff4c0U);
         sc_dot(108, 28, 18, 0xfde9a0U), sc_dot(100, 22, 15, 0x252c58U);
         sc_bar(10, 72, 100, 66, 6, 0x7a5236U);
-        sc_bird(54, 52, 14, 1, 0x8f9ad0U, 0xd6daf4U, sc_bob(t, 2200U, U(2)));
-        sc_bar(58, 46, 66, 46, 2, 0x23282eU); /* its eye is shut */
+        sc_pal(54, 52, 14, 1, 0x8f9ad0U, 0xd6daf4U, sc_bob(t, 2200U, U(2)));
+        sc_bar(55, 39, 62, 39, 3, 0xd6daf4U), sc_bar(55, 40, 61, 40, 1, 0x23282eU); /* asleep */
         for (u32 i = 0U; i < 3U; i++) {
             u32 up = (t / 4U + i * 260U) % 780U;
             int x = 80 + (int)up / 40, y = 40 - (int)up / 30, k = 3 + (int)i;
@@ -421,8 +416,8 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
     case SC_TOGETHER:
         sc_sky(0x8fd4ffU, 0xfde6f0U);
         sc_hills(0xa6da7cU, 0x6cbc52U);
-        sc_bird(42, 54, 14, 1, 0xf0742cU, 0xffd9a0U, sc_bob(t, 600U, U(10)));
-        sc_bird(106, 54, 14, -1, 0x3f86d8U, 0xc8e4ffU, sc_bob(t + 300U, 600U, U(10)));
+        sc_pal(42, 54, 14, 1, 0xf0742cU, 0xffd9a0U, sc_bob(t, 600U, U(10)));
+        sc_pal(106, 54, 14, -1, 0x3f86d8U, 0xc8e4ffU, sc_bob(t + 300U, 600U, U(10)));
         a = sc_bob(t, 1200U, 6);
         sc_dot(70, 26 - a, 5, 0xe0466aU), sc_dot(78, 26 - a, 5, 0xe0466aU);
         sc_tri(65, 28 - a, 83, 28 - a, 74, 38 - a, 0xe0466aU);
@@ -511,7 +506,7 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
             sc_bar(52 + i * 15, 68, 52 + i * 15, 82, 4, 0xf5c84aU);
         }
         sc_pad(42, 20, 66, 52, 7, 0x1b222cU);
-        sc_bird(72, 46, 12, 1, 0x5fd0c0U, 0xd8fff6U, sc_bob(t, 700U, U(4)));
+        sc_pal(72, 46, 12, 1, 0x5fd0c0U, 0xd8fff6U, sc_bob(t, 700U, U(4)));
         break;
     case SC_WIFI:
     case SC_NETWORK:
@@ -539,9 +534,9 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
     case SC_PLAYERS:
         sc_sky(0x4f7a46U, 0xa8d088U);
         sc_bar(8, 66, 140, 66, 6, 0x7a5236U);
-        sc_bird(36, 52, 12, 1, 0xf0742cU, 0xffd9a0U, sc_bob(t, 700U, U(8)));
-        sc_bird(76, 52, 12, 1, 0x3f86d8U, 0xc8e4ffU, sc_bob(t + 230U, 700U, U(8)));
-        sc_bird(114, 52, 12, -1, 0xd4487aU, 0xffd0e0U, sc_bob(t + 460U, 700U, U(8)));
+        sc_pal(36, 52, 12, 1, 0xf0742cU, 0xffd9a0U, sc_bob(t, 700U, U(8)));
+        sc_pal(76, 52, 12, 1, 0x3f86d8U, 0xc8e4ffU, sc_bob(t + 230U, 700U, U(8)));
+        sc_pal(114, 52, 12, -1, 0xd4487aU, 0xffd0e0U, sc_bob(t + 460U, 700U, U(8)));
         break;
     case SC_LANGUAGE:
         sc_sky(0x4a4c70U, 0x8a8cb8U);
@@ -608,14 +603,15 @@ static void sc_menu_scene(u32 kind, u32 t, u32 seed) {
 
 /* ---- game systems: a little world each, drawn our own way ---- */
 
-/* The bird in square dots, k units a dot. */
-static void sc_pixel_bird(int x, int y, int k, u32 body, u32 eye) {
-    static const u16 map[9] = {0x03e0, 0x07f0, 0x0d78, 0x87fe, 0xc7f0, 0x7ff0, 0x3fe0, 0x0f80,
-                               0x0900};
+/* A little fellow in square dots, k units a dot. */
+static void sc_pixel_pal(int x, int y, int k, u32 body, u32 eye) {
+    static const u16 map[9] = {0x07c0, 0x0fe0, 0x0fe0, 0x07c0, 0x1ff0, 0x37d8, 0x07c0, 0x06c0,
+                               0x0ee0};
     for (int row = 0; row < 9; row++)
         for (int bit = 0; bit < 16; bit++)
             if (map[row] >> (15 - bit) & 1) sc_box(x + bit * k, y + row * k, k, k, body);
-    sc_box(x + 8 * k, y + 2 * k, k, k, eye);
+    sc_box(x + 6 * k, y + k, k, 2 * k, eye);
+    sc_box(x + 8 * k, y + k, k, 2 * k, eye);
 }
 
 static void sc_game_scene(u32 kind, u32 t, u32 seed) {
@@ -630,7 +626,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
         }
         sc_box(0, 66, 148, 26, 0x306230U);
         for (int i = 0; i < 11; i++) sc_box(i * 16 - (int)(t / 25U % 16U), 66, 8, 6, 0x0f380fU);
-        sc_pixel_bird(30 + (int)(h % 30U), 38 - sc_bob(t, 520U, 14), 3, 0x0f380fU, 0x9bbc0fU);
+        sc_pixel_pal(30 + (int)(h % 30U), 38 - sc_bob(t, 520U, 14), 3, 0x0f380fU, 0x9bbc0fU);
         sc_box(104, 14, 24, 8, 0xc4d870U), sc_box(112, 8, 12, 6, 0xc4d870U);
         break;
     case SC_HANDHELD: /* an evening run over two ranges */
@@ -645,7 +641,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             sc_tri(x, 76, x + 22, 50, x + 44, 76, 0x3a2a62U);
         }
         sc_box(0, 72, 148, 20, 0x2a1c48U);
-        sc_pixel_bird(24 + (int)((h >> 11) % 60U), 50 - sc_bob(t, 340U, 7), 3, sc_turned(0xffc04aU), 0x2a1c48U);
+        sc_pixel_pal(24 + (int)((h >> 11) % 60U), 50 - sc_bob(t, 340U, 7), 3, sc_turned(0xffc04aU), 0x2a1c48U);
         break;
     case SC_COLOUR: {
         static const u32 gum[4] = {0xff5a8aU, 0xffd03aU, 0x5ae0c0U, 0x8a6affU};
@@ -656,7 +652,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             int k = 5 + (int)((r >> 9) % 8U);
             sc_pad((int)((r >> 3) % 140U), y, k, k, 2, gum[r >> 20 & 3U]);
         }
-        sc_pixel_bird(50, 30 + sc_bob(t, 1000U, 6), 3, gum[h >> 7 & 3U], 0x2a2440U);
+        sc_pixel_pal(50, 30 + sc_bob(t, 1000U, 6), 3, gum[h >> 7 & 3U], 0x2a2440U);
         break;
     }
     case SC_EIGHT: /* a night castle in blocks */
@@ -672,7 +668,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             sc_box(x + 6, top + 8, 6, 9, t && t / 700U % 3U == (u32)i ? 0xfff080U : 0xf0b030U);
         }
         for (int i = 0; i < 10; i++) sc_box(i * 16, 74, 15, 8, 0x8a4a22U), sc_box(i * 16 - 8, 83, 15, 9, 0x6a3618U);
-        sc_pixel_bird(14 + (int)(t / 60U % 24U), 54 - sc_bob(t, 420U, 10), 2, 0xffffffU, 0x0c0c2cU);
+        sc_pixel_pal(14 + (int)(t / 60U % 24U), 54 - sc_bob(t, 420U, 10), 2, 0xffffffU, 0x0c0c2cU);
         break;
     case SC_SIXTEEN: { /* a floor running to the horizon */
         sc_sky(0x6a5ac0U, 0xc0b0f0U);
@@ -683,7 +679,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             sc_bar(0, y, 148, y, 1 + (y - 48) / 14, 0x8ad0a0U);
         }
         for (int i = -4; i <= 4; i++) sc_bar(74 + i * 6, 48, 74 + i * 42, 92, 2, 0x8ad0a0U);
-        sc_pixel_bird(24 + (int)((h >> 11) % 70U), 24 + sc_bob(t, 900U, 8), 3, sc_turned(0xe0465aU), 0xffffffU);
+        sc_pixel_pal(24 + (int)((h >> 11) % 70U), 24 + sc_bob(t, 900U, 8), 3, sc_turned(0xe0465aU), 0xffffffU);
         break;
     }
     case SC_SPEED:
@@ -694,7 +690,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             sc_bar(x, (int)(6U + (r >> 8) % 72U), x + 14 + (int)(r >> 20 & 31U),
                    (int)(6U + (r >> 8) % 72U), 2, i & 1U ? 0x5ab0ffU : 0xffffffU);
         }
-        sc_bird(52 + (int)((h >> 11) % 44U), 42 + sc_bob(t, 300U, 3), 16, 1, sc_turned(0x2a86f0U), 0xd8ecffU, 0);
+        sc_pal(52 + (int)((h >> 11) % 44U), 42 + sc_bob(t, 300U, 3), 16, 1, sc_turned(0x2a86f0U), 0xd8ecffU, 0);
         sc_bar(30, 40, 46, 40, 3, 0xffd04aU), sc_bar(24, 50, 46, 50, 3, 0xffd04aU);
         break;
     case SC_POLYGON: { /* a turning solid */
@@ -766,7 +762,7 @@ static void sc_game_scene(u32 kind, u32 t, u32 seed) {
             int y = (int)((r % 100U + t / (25U + r % 30U)) % 100U) - 4;
             sc_box((int)((r >> 4) % 144U), y, 5, 5, candy[r >> 16 & 7U ? (r >> 16) % 5U : 0U]);
         }
-        sc_pixel_bird(50, 28 + sc_bob(t, 800U, 7), 3, candy[h % 5U], 0x1a2a5aU);
+        sc_pixel_pal(50, 28 + sc_bob(t, 800U, 7), 3, candy[h % 5U], 0x1a2a5aU);
         break;
     }
     }

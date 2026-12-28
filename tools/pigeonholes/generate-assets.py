@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pigeonholes' icons and letters, made at build time.
+"""Pigeonholes' icons, pointer, bar and letters, made at build time.
 
 The icons are our own, drawn from plain shapes by tools/xmbird/generate-assets.py
-(GPL-2.0-or-later); the little bird is drawn here. The letters are Nunito (SIL
+(GPL-2.0-or-later); the pointer hand and the bar's curve are drawn here. The letters are Nunito (SIL
 Open Font License, Nunito-OFL.txt).
 Writes launcher/pigeonholes/assets.generated.h; --check fails if it is stale."""
 import argparse
@@ -27,19 +27,81 @@ icons = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(icons)
 
 
-def bird(p):
-    """A round bird on the perch, looking right."""
-    p.draw.ellipse((44, 76, 188, 204), fill=255)
-    p.disc(168, 92, 52)
-    p.poly((210, 80), (252, 98), (208, 112))
-    p.poly((66, 120), (4, 70), (20, 150), (62, 168))
-    p.disc(180, 80, 11, 0)
-    p.draw.arc((70, 96, 160, 180), 20, 160, fill=0, width=11)
-    p.line((100, 198), (96, 240), width=12)
-    p.line((142, 198), (146, 240), width=12)
+ICONS = icons.ICONS
+
+# The pointer: a gloved hand of our own, its first finger up and to the left.
+CUR_W, CUR_H = 58, 64
+CUR_TIP = (13, 4)                     # the pixel that points
+CUR_TILTS = (-9, -5, -2, 0, 2, 5, 9)  # degrees either way of its rest
+CUR_REST_DEGREES = 18
+NAVY, WHITE, SHADE, BLUE = (46, 58, 78), (255, 255, 255), (214, 222, 232), (32, 130, 214)
 
 
-ICONS = icons.ICONS + (bird,)
+def hand():
+    """The hand upright at four times its size, the fingertip at CUR_TIP."""
+    k = 4
+    size = (96 * k, 104 * k)
+    ox, oy = 36 * k, 24 * k           # where the tile's (0, 0) lies on this larger sheet
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    # x0, y0, x1, y1, radius, in the sprite's pixels
+    parts = ((8, 2, 19, 32, 5.5),     # first finger
+             (17, 18, 27, 34, 5),     # the folded three
+             (25, 20, 34, 36, 4.5),
+             (32, 23, 40, 38, 4),
+             (8, 24, 40, 46, 9),      # palm
+             (1, 26, 13, 38, 5.5),    # thumb
+             (13, 42, 37, 52, 3))     # cuff
+
+    def box(p, grow, colour):
+        x0, y0, x1, y1, r = p
+        draw.rounded_rectangle((ox + (x0 - grow) * k, oy + (y0 - grow) * k,
+                                ox + (x1 + grow) * k, oy + (y1 + grow) * k), (r + grow) * k, fill=colour)
+
+    for p in parts:
+        box(p, 2.2, NAVY)
+    for p in parts:
+        box(p, 0, WHITE)
+    for x in (18, 26, 33):            # between the fingers
+        draw.line((ox + x * k, oy + 23 * k, ox + x * k, oy + 31 * k), fill=NAVY, width=int(1.6 * k))
+    box((14, 43, 36, 51, 2.5), 0, SHADE)
+    draw.line((ox + 12 * k, oy + 42 * k, ox + 38 * k, oy + 42 * k), fill=NAVY, width=int(1.6 * k))
+    font = ImageFont.truetype(str(HERE / "Nunito.ttf"), 19 * k)
+    font.set_variation_by_name(b"ExtraBold")
+    draw.text((ox + 24 * k, oy + 33 * k), "1", font=font, fill=BLUE, anchor="mm",
+              stroke_width=k // 2, stroke_fill=BLUE)
+    return image, (ox + 13 * k, oy + 4 * k), k
+
+
+def cursor_frames():
+    """Each tilt as CUR_W by CUR_H pixels of 0xAARRGGBB, a soft shadow baked in."""
+    image, tip, k = hand()
+    out = []
+    for tilt in CUR_TILTS:
+        turned = image.rotate(CUR_REST_DEGREES + tilt, Image.BICUBIC, center=tip)
+        left, top = tip[0] - CUR_TIP[0] * k, tip[1] - CUR_TIP[1] * k
+        face = turned.crop((left, top, left + CUR_W * k, top + CUR_H * k))
+        shadow = Image.new("RGBA", face.size, (0, 0, 0, 0))
+        dark = Image.new("RGBA", face.size, (20, 28, 40, 255))
+        dark.putalpha(face.getchannel("A").point(lambda a: a * 62 // 255))
+        shadow.alpha_composite(dark, (3 * k, 4 * k))
+        shadow.alpha_composite(face)
+        small = shadow.resize((CUR_W, CUR_H), Image.LANCZOS)
+        pixels = small.tobytes()
+        for r, g, b, a in zip(pixels[0::4], pixels[1::4], pixels[2::4], pixels[3::4]):
+            out.append(a << 24 | r << 16 | g << 8 | b if a > 3 else 0)
+    return out
+
+
+def bar_curve():
+    """The top of the bottom bar, in sixteenths of a pixel, for each column:
+    high at the sides, dipping under the clock."""
+    out = []
+    for x in range(720):
+        away = abs(x + 0.5 - 360)
+        t = min(1.0, max(0.0, (232 - away) / 118))
+        out.append(round(16 * (346 + 50 * t * t * (3 - 2 * t))))
+    return out
 
 
 def render():
@@ -90,6 +152,14 @@ def render():
         out.append(f"#define PG_{name}_COUNT {len(codes)}U")
         array("unsigned char", f"pg_{name.lower()}_bits", bits)
         array("struct pg_glyph", f"pg_{name.lower()}_glyphs", glyphs, 8)
+    out.append(f"#define PG_CURSOR_W {CUR_W}")
+    out.append(f"#define PG_CURSOR_H {CUR_H}")
+    out.append(f"#define PG_CURSOR_TIP_X {CUR_TIP[0]}")
+    out.append(f"#define PG_CURSOR_TIP_Y {CUR_TIP[1]}")
+    out.append(f"#define PG_CURSOR_TILTS {len(CUR_TILTS)}")
+    out.append(f"#define PG_CURSOR_REST {CUR_TILTS.index(0)}")
+    array("unsigned int", "pg_cursor", cursor_frames(), 12)
+    array("short", "pg_curve", bar_curve(), 20)
     array("short", "pg_sine", [round(256 * math.sin(2 * math.pi * i / 256)) for i in range(256)], 16)
     out += ["", "#endif", ""]
     return "\n".join(out)
