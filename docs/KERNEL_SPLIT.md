@@ -430,7 +430,7 @@ Its tables and messages stay in front, as do those of the panic and crash loggin
 
 ### While Linux starts
 
-Off (`middle_part` in [kernel.sh](../tools/system/kernel.sh)), emulator only. `START`'s second core has nothing to do from the moment both halves are unpacked until Linux
+Off (`middle_part` in [kernel.sh](../tools/system/kernel.sh)), emulator only, with Brotli and with zstd halves. The numbers here are Brotli's. `START`'s second core has nothing to do from the moment both halves are unpacked until Linux
 switches its other cores on, about 11 ms later on C. In that time it can unpack more, if Linux doesn't need it at once.
 
 What a start runs between Linux's own page tables (`bird_late_setup()`) and `smp_init()` is 401 KB, start code for the most part. With the switch it leaves `KERNEL` too:

@@ -113,7 +113,7 @@ static void middle_unpack(void)
 	/* Where the second half was unpacked. It is done. */
 	h->memory = PAIR_MEMORY + PAIR_MEMORY_EACH;
 	h->memory_end = h->memory + MIDDLE_ROOM;
-	if (!half_open(h, MIDDLE_ROOM))
+	if (!half_open(h, h->memory, MIDDLE_ROOM))
 		goto failed;
 	while (told < m.bytes) {
 		bool fed = feed(2, middle_there());

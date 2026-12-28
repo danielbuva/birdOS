@@ -251,7 +251,7 @@ static bool halves_known(const struct pair_head *first, u64 from, u64 bytes, u64
 }
 
 /* What it is, and where it goes, is known. */
-static bool half_open(struct half *h, u64 bytes)
+static __attribute__((always_inline)) inline bool half_open(struct half *h, u64 memory, u64 bytes)
 {
 #ifdef ZSTD_HALVES
 	if (bytes < WORK + BRIDGE + (h->end - h->at))
@@ -279,7 +279,7 @@ static bool half_begin(int i, u64 memory, u64 bytes)
 	h->whole = head.packed[i];
 	h->at = image_at + (i ? head.split : 0);
 	h->end = image_at + (i ? head.image : head.split);
-	if (!half_open(h, bytes))
+	if (!half_open(h, memory, bytes))
 		return false;
 	xxh64_reset(&h->hash, 0);
 	xxh64_update(&h->hash, &head, offsetof(struct pair_head, hash));	/* the sizes too */
