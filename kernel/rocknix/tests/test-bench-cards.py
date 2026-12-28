@@ -18,7 +18,9 @@ case $2 in
 '/tmp/card-request '*) printf '1 reader    4 KB scattered : each 472, 8.7 MB/s; x\\n'
 	printf '1 reader  128 KB in a row  : each 6005, 21.8 MB/s; x\\n' ;;
 base64*) cat > /dev/null ;;
-*request-poweroff) exit 255 ;;
+*request-poweroff) echo >> "$0.off"; exit 255 ;;
+'cat /proc/sys/kernel/random/boot_id') wc -l < "$0.off" 2>/dev/null || echo 0 ;;
+'cat /proc/uptime') echo '200.0 1.0' ;;
 *) echo card ;;
 esac
 """
@@ -60,6 +62,12 @@ class Cards(unittest.TestCase):
                 self.assertIn("T", start.pop("at"))
             self.assertEqual(saved["starts"], [{"menu_ms": 500.0, "apps_ms": 650.0, "wake_ms": 29.0, "entry_ms": 88.5}])
             self.assertEqual(saved["reads"]["128 KB in a row"], [6005, 21.8])
+            cards("run", "again", "--request", tmp / "card-request", "--cycles", "2", "--long-off", "600",
+                  MENU="700", WAKE="30")
+            again = json.loads((tmp / "out/again.json").read_text())
+            self.assertEqual((again["starts"][1]["on_s"], again["starts"][1]["off_s"]), (200, 60))
+            self.assertEqual(again["long_off"]["off_s"], 600)
+            self.assertIn("after 600 s off", cards("table"))
             shown = cards("table").splitlines()
             self.assertTrue(shown[1].startswith("quick"))
             self.assertIn("650", shown[1])
