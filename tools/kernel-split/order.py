@@ -14,13 +14,16 @@ Needs pyelftools, zstd, ld.
     whole     what ran in a whole start, what a waiting CPU could need, and every function Linux patches
     settled   the same, but of what ran only what comes before the first mount. Until then the card
               brings the late code, and nothing can be mounted before all of it is there
-    timed     the same, but only what runs before the late code begins to arrive. This is the one to build
+    timed     keep what runs before the late code begins to arrive. Even a function Linux patches can come late.
+              This is the one to build
 
 The late code arrives in its order. In timed that is first the order of a start, up to the first mount: a function
-only has to be there when its turn comes. With it comes what a handheld may need at that moment without having
+only has to be there when its turn comes. A driver's start code comes late too, all of a file's together, in front of what the start
+runs next. With it comes what a handheld may need at that moment without having
 shown it in a recorded start: whatever those functions take the address of (interrupt handlers, timers, work, a
 driver's operations) and what those call. Then what a start uses later, and all of the card's driver. When that is there
-the driver begins, and Linux reads the rest itself: first what C has used after a start, then what nobody has.
+the driver begins, and Linux reads the rest itself: first the names that modules look up, then what C has used after a start,
+then what nobody has.
 
 With late functions come the texts and tables that nothing else refers to. Whoever reads one too early waits like
 someone who calls a missing function. All of it lies behind the memory that Linux clears itself, at the kernel's
@@ -48,17 +51,23 @@ CROSS = os.getenv('CROSS_COMPILE', 'aarch64-linux-gnu-')
 SPEED = 23800  # bytes a millisecond of the card, measured on A
 DIRS = ('arch/', 'kernel/', 'mm/', 'lib/', 'init/', 'certs/', 'security/', 'crypto/', 'drivers/irqchip/',
         'drivers/clocksource/', 'drivers/watchdog/', 'drivers/power/reset/', 'drivers/firmware/', 'drivers/base/')
+# Linux's own start code, a section for each file (include/linux/init.h in kernel-split.patch), and who may name one that is late:
+# the list of a level that runs after bird_late_begin(), and what only a warning or a debugger reads. Never Linux's early
+# parameters and tables, whose turn comes before missing code can be brought in.
+START = re.compile(r'\.(?:init|exit)\.text\.(?!bird_alt).+')      # not the instructions that Linux copies itself
+CALLED_LATE = re.compile(r'\.initcall(?:[1-7]s?|rootfss?)\.init|\.exitcall\.exit|__bug_table|\.discard\..*|\.modinfo')
 ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|startup|exit|fixup)(?:\.|$))[A-Za-z0-9_][\w.]*')
 # The one who waits unpacks, checks and publishes. Every call these make is followed, function by function:
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|sleep|restart|has|part|read|stuck|command|ask|take|taken)|sunxi_mmc_(?:take|set_up)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:patch|serve|miss|sleep|restart|has|part|read|stuck|command|ask|take|taken)|sunxi_mmc_(?:take|set_up)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
-ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt
+ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt, and the next one too
+OWN = '# From here on handheld-ran.txt has the order.'
 STORAGE = '# From here on the card is in use.'       # in handheld-ran.txt, and the next one too
 ITSELF = '# From here on Linux may have to read them itself.'
 CARD = 'drivers/mmc/', 'arch/arm64/mm/bird-late.o'      # nothing of these may still be on the card
@@ -104,9 +113,35 @@ def handlers(text):
     return found
 
 
+def late_start(some, users):
+    """Of these files' start code that no start runs early, what comes late: all that nobody in front names."""
+    while alien := {i for i in some if not users[i] - {i} <= some}:
+        some = some - alien
+    return some
+
+
+def exported(script):
+    """The linker script without the five tables of exported names, and what stood in them."""
+    table = r'(?<!\w)__(?:ksymtab|kcrctab)\w* : AT\([^{]*\{([^{}]*)\}'
+    found = re.findall(table, script)
+    if len(found) != 5:
+        sys.exit(f'{len(found)} tables of exported names in the linker script, not 5')
+    return re.sub(table, '', script), '\n  '.join(map(str.strip, found))
+
+
+def first_part(early, waiter, patched, moment, following):
+    """Keep the old timing margin for callbacks, even those reached through a patch site."""
+    front = early | waiter
+    todo = front | patched
+    while todo:
+        todo = (following(todo) & moment) - front
+        front |= todo
+    return front
+
+
 def fronts(tree):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, STORAGE, ITSELF) or x and x[0] != '#']
+    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
     first = set(missed + soon[:turn[ARRIVES]])
@@ -136,6 +171,7 @@ def fronts(tree):
             return i, starts[i][n - 1] if n else 0
 
         calls, points, sites, readers = defaultdict(set), defaultdict(set), defaultdict(Counter), defaultdict(set)
+        begins, users = {i for i in code if START.fullmatch(sections[i].name)}, defaultdict(set)
         for table in sections:
             if table['sh_type'] != 'SHT_RELA' or not sections[table['sh_info']]['sh_flags'] & 2:
                 continue
@@ -144,6 +180,8 @@ def fronts(tree):
                 symbol, target = symbols[info >> 32], home[info >> 32]
                 if target in tables:
                     readers[target].add(table['sh_info'])
+                if target in begins and not CALLED_LATE.fullmatch(source):
+                    users[target].add(table['sh_info'])
                 if target not in code:
                     continue
                 if table['sh_info'] in code and info & 0xffffffff in CALLS:
@@ -198,20 +236,18 @@ def fronts(tree):
         return {i for (caller, _), those in calls.items() if caller in some for i, _ in those}
 
     every = whole | missed | soon
-    needed = waiter.union(*sites.values())      # Linux patches the places in sites
+    patched = set().union(*sites.values())
+    needed = waiter | patched       # older comparisons still keep every patch site in front
     used, before = ran(every), ran(missed | soon)
     # What stands in front may call one of these sooner than any recorded start did, and that one another
-    front = ran(first) | needed
-    todo = front
-    while todo:
-        todo = {i for i in (called(todo).union(*(points[i] for i in todo)) & used) - front if section[i] in moment}
-        front |= todo
+    front = first_part(ran(first), waiter, patched, {i for i in used if section[i] in moment},
+                       lambda todo: called(todo).union(*(points[i] for i in todo)))
+    begins = late_start({i for i in begins - waiter if not any(n in first for n in names[i])}, users)
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
-            'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front}
+            'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front | begins}
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
-    patched = set().union(*sites.values())
 
     def follows(some):
         """These functions and all that they call directly, but for reports and slow ways."""
@@ -228,7 +264,21 @@ def fronts(tree):
     # applications were ready comes first, in that order, and before the card's driver begins. A button doesn't wait either.
     pressed, sure = follows(press), follows(handed)
 
+    # Between the two lines of before-mount.txt every start goes the same way. Start code behind them is in no list of a unit yet, and
+    # nor is what stood in front when that list was made: what depends on the moment, and what Linux patches. It comes in front of what
+    # a unit ran next after it.
+    ordered = sorted((n, there[name]) for name, n in turn.items() if there.get(name, itself) < itself)
+
     def turn_of(i):
+        early = min((turn[n] for n in names[i] if turn[ARRIVES] < turn.get(n, 0) < turn[OWN]), default=None)
+        if early is not None:
+            return 0, early - len(turn)
+        if i in begins or (section[i] in moment or i in patched) and i in before and not any(n in there for n in names[i]):
+            seen = min((turn[n] for n in names[i] if n in turn), default=None)
+            if seen is None:
+                return 6, 0
+            after = bisect_right(ordered, (seen, 0))
+            return 0, min((place for _, place in ordered[after:after + 5]), default=itself - 1) - 0.5, seen
         unit_used = min((there[n] for n in names[i] if n in there), default=None)
         if unit_used is not None and unit_used < itself:
             return 0, unit_used
@@ -330,18 +380,23 @@ def link(tree, out, name, patched, fixed, late, soon, before):
     script = script.replace(rest, '*(.text .text.fixup)\n' + ''.join(f'*({s})\n' for s in patched)
                             + 'bird_fixed = .;\n' + ''.join(f'*({s})\n' for s in fixed) + 'bird_fixed_end = .;', 1)
     script = script.replace('*(.gnu.warning)', f'*(.gnu.warning) bird_rest = .; {rest} bird_rest_end = .;', 1)
+    # The names that only a module's loading looks up. The first one comes long after the card's driver.
+    script, exports = exported(script)
     end = ' __pecoff_data_size = '
     assert script.count(end) == 1
-    script = script.replace(end, """ .bird_late : {
+    script = script.replace(end, f""" .bird_late : {{
   bird_late = .;
   *(SORT_BY_NAME(.bird_late.0.*))
   bird_soon_end = .;
   *(SORT_BY_NAME(.bird_late.1.*))
   bird_driver_end = .;
+  . = ALIGN(8);
+  {exports}
+  . = ALIGN(8);
   *(SORT_BY_NAME(.bird_late.2.*))
   . = ALIGN(4096);
   bird_late_end = .;
- }
+ }}
  . = ALIGN(0x10000);
 """ + end)
     (out / 'vmlinux.lds').write_text(script)
