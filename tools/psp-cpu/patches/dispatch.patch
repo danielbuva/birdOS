@@ -1,7 +1,13 @@
 --- a/Core/MIPS/ARM64/Arm64IRAsm.cpp
 +++ b/Core/MIPS/ARM64/Arm64IRAsm.cpp
-@@ -201,14 +201,6 @@
- 		else
+@@ -197,18 +197,10 @@
+ 		// Check downcount.
+ 		FixupBranch outOfTime;
+-		if (mediaEngine)
++		if (mediaEngine) {
+ 			outOfTime = TBNZ(DOWNCOUNTREG, 31);
+-		else
++		} else {
  			TBNZ(DOWNCOUNTREG, 31, outerLoop_);
 -		FixupBranch skipToRealDispatch = B();
 -
@@ -13,7 +19,7 @@
 -			FixupBranch bail = TBNZ(DOWNCOUNTREG, 31);
 -			SetJumpTarget(skipToRealDispatch);
 -
-+
++		}
 +			// A syscall or JitAt has already passed both checks. Fall through.
  			dispatcherNoCheck_ = GetCodePtr();
  

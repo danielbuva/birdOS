@@ -836,6 +836,12 @@ before advancing time. The separate paths for a stopped core
 and an expired Media Engine budget are unchanged. No change to
 guest cycles, timer calls or the lookup itself is needed.
 
+Braces around the budget conditional make the fall-through explicit
+to GCC 14.2. The four `Arm64IRAsm.cpp` objects were byte-identical
+before and after adding the braces, with misleading indentation
+treated as an error on the second pass. This covers the switch alone
+and all 24, each with and without the measurement probes.
+
 ### What changed
 
 On `wide` the [fixed-code counter](#fixed-code-and-helpers)
