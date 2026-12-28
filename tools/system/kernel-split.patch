@@ -179,7 +179,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,589 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -344,7 +344,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		atomic_inc(&test_cores);
 +}
 +
-+static int __init bird_late_test(void)
++/* As soon as the threads have begun, since what a start needs next is late. */
++static void __init test_begins(void)
 +{
 +	call_single_data_t csd = CSD_INIT(test_wait, NULL);
 +	unsigned long flags;
@@ -353,7 +354,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	/* The loader's read must not bring what this needs before the driver begins. */
 +	if (test_rests || test_waits || test_over || test_gaps) {
 +		WRITE_ONCE(test_until, 0);
-+		return 0;
++		return;
 +	}
 +	WRITE_ONCE(test_until, read_sysreg(cntvct_el0) +
 +		   (u64)test_number("bird.late_hold=") * read_sysreg(cntfrq_el0) / 1000);
@@ -375,9 +376,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		cpu_relax();
 +	pr_info("test %x, %d cores, %d misses\n", test_right, atomic_read(&test_cores),
 +		atomic_read(&misses) - before);
-+	return 0;
 +}
-+core_initcall_sync(bird_late_test);
 +
 +/*
 + * While code is on the card. The part of the card is the start of this very file, so whatever goes wrong there,
@@ -1116,7 +1115,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1469 @@
+@@ -0,0 +1,1475 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1130,7 +1129,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * cores that have nothing else to do, and in a start there are some.
 + * The blocks are packed against the functions in front that Linux never patches, so what
 + * those have in common with late code isn't sent twice. The later ones are also packed against
-+ * what the first ones brought. So the first ones stand on their own, and the others need those.
++ * what the first ones brought. So the first ones stand on their own, and the others need those. The very first
++ * are packed against nothing: a start needs them before Linux has read what stands in front (learn()).
 + * A core that runs into a missing page does all of a block itself, right in the
 + * exception and on a stack of its own, and then goes on as if nothing had been.
 + *
@@ -1193,6 +1193,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#define HEAD		64		/* in front of the late code, for the updater (split.py) */
 +#define LIMIT_S		3		/* without anything new from the card */
 +#define TRIES		5		/* for a core that can't go on */
++#define ALONE		2		/* so many blocks are packed against nothing (split.py) */
 +#define NOBODY		(-1)
 +#ifndef FILLERS
 +#define FILLERS		2		/* threads that put blocks in place */
@@ -1337,6 +1338,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static __always_inline bool test_archive_held(void) { return false; }
 +static __always_inline void test_archive_read(void) { }
 +#endif
++static __always_inline void test_begins(void) { }
 +static __always_inline void test_step(void) { }
 +static __always_inline void test_serve(void) { }
 +static __always_inline void test_drivers(void) { }
@@ -1902,10 +1904,12 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	else if (find_first_zero_bit(done, soon) < soon)
 +		return false;
 +	smp_rmb();
-+	learn();
++	if (i >= ALONE)
++		learn();
 +	context = zstd_init_dctx(memory, workspace_size);
 +	if (!context || ZSTD_decompress_usingDict(context, code, size, (void *)(packed + table.block[i].at), table.block[i].bytes,
-+						  against, (void *)known_fixed + (bird_fixed_end - bird_fixed) - (void *)against) != size)
++						  i < ALONE ? NULL : against,
++						  i < ALONE ? 0 : (void *)known_fixed + (bird_fixed_end - bird_fixed) - (void *)against) != size)
 +		bird_late_restart("a block can't be unpacked");
 +	/* Blocks begin and end with a page. Two may do this at once. They write the same. */
 +	for (n = 0; n < size / 8; n++, at += 8) {
@@ -2187,15 +2191,16 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +/* Who needs a block before its turn unpacks it, and that core has better things to do. */
 +static int bird_late_fill(void *memory)
 +{
++	static atomic_t learner = ATOMIC_INIT(0);
 +	unsigned int i;
 +
-+	/* The card is still at the archive. One does this, and what comes first needs it. */
-+	if (memory == spare[0])
-+		learn();
-+	while (!smp_load_acquire(&learned))
-+		usleep_range(100, 200);
 +	test_fill();
 +	while ((i = atomic_fetch_inc(&next)) < table.blocks) {
++		/* One does this, and all that comes now needs it. */
++		if (i >= ALONE && !atomic_xchg(&learner, 1))
++			learn();
++		while (i >= ALONE && !smp_load_acquire(&learned))
++			usleep_range(100, 200);
 +		/* Looked up once a turn: a core in missing code may finish it at any time. */
 +		while (!test_bit_acquire(i, done)) {
 +			if (i >= smp_load_acquire(&checked_blocks) || !bird_late_next(i, memory))
@@ -2552,7 +2557,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return 0;
 +}
 +
-+static int __init bird_late_begin(void)
++/* As soon as there is more than one core, since what a start needs next is late. */
++void __init bird_late_begin(void)
 +{
 +	static const struct sched_param none __initconst;
 +	static struct cpumask others __initdata;
@@ -2560,7 +2566,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	int i;
 +
 +	if (!bird_late_split())
-+		return 0;
++		return;
 +	if (table.archive.bytes && !proc_create("bird-archive", 0400, NULL, &archive_ops))
 +		panic("bird-late: no file for the second archive");
 +	trail_start();
@@ -2583,9 +2589,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			kthread_bind_mask(task[i], &others);
 +		wake_up_process(task[i]);
 +	}
-+	return 0;
++	test_begins();
 +}
-+core_initcall(bird_late_begin);
 --- a/arch/arm64/mm/mmu.c
 +++ b/arch/arm64/mm/mmu.c
 @@ -6,6 +6,7 @@
@@ -3470,9 +3475,20 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  }
  
  /**
+--- a/include/asm-generic/vmlinux.lds.h
++++ b/include/asm-generic/vmlinux.lds.h
+@@ -753,7 +753,7 @@
+ 	*(.dtors .dtors.*)
+ 
+ #define EXIT_TEXT							\
+-	*(.exit.text)							\
++	*(.exit.text .exit.text.*)					\
+ 	*(.text.exit .text.exit.*)
+ 
+ #define EXIT_CALL							\
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,92 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -3494,6 +3510,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 +
 +void bird_late_setup(void);
++void bird_late_begin(void);
 +/* False: call bird_late_sleep() with interrupts on, then try again. */
 +bool bird_late_miss(unsigned long address, bool interrupts);
 +void bird_late_sleep(unsigned long address);
@@ -3564,3 +3581,47 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#endif
 +
 +#endif
+--- a/include/linux/init.h
++++ b/include/linux/init.h
+@@ -42,7 +42,13 @@
+ 
+ /* These are for everybody (although not all archs will actually
+    discard it in modules) */
+-#define __init		__section(".init.text") __cold __latent_entropy	\
++/* birdOS: Linux itself gets a section for each file, so that tools/kernel-split/order.py can move a driver's. */
++#if defined(MODULE) || defined(__DISABLE_EXPORTS)
++#define BIRD_OWN(section)	section
++#else
++#define BIRD_OWN(section)	section "." __BASE_FILE__
++#endif
++#define __init		__section(BIRD_OWN(".init.text")) __cold __latent_entropy	\
+ 						__no_kstack_erase
+ #define __initdata	__section(".init.data")
+ #define __initconst	__section(".init.rodata")
+@@ -76,7 +82,7 @@
+ #define __exitused  __used
+ #endif
+ 
+-#define __exit          __section(".exit.text") __exitused __cold notrace
++#define __exit          __section(BIRD_OWN(".exit.text")) __exitused __cold notrace
+ 
+ #ifdef CONFIG_MEMORY_HOTPLUG
+ #define __meminit
+--- a/init/main.c
++++ b/init/main.c
+@@ -18,6 +18,7 @@
+ #include <linux/module.h>
+ #include <linux/proc_fs.h>
+ #include <linux/binfmts.h>
++#include <linux/bird-late.h>
+ #include <linux/kernel.h>
+ #include <linux/syscalls.h>
+ #include <linux/stackprotector.h>
+@@ -1686,6 +1687,7 @@
+ 
+ 	smp_init();
+ 	sched_init_smp();
++	bird_late_begin();
+ 
+ 	workqueue_init_topology();
+ 	async_init();
