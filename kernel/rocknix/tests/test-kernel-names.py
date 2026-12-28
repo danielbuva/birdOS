@@ -106,7 +106,7 @@ class Names(unittest.TestCase):
         """The build keeps the lists, and what starts trials from memory finds what it needs."""
         kernel = (ROOT / "tools/system/kernel.sh").read_text()
         release = (ROOT / "tools/system/release.sh").read_text()
-        for text in ('kernel-names.py" --modules', "(cd names && sha256sum KERNEL >KERNEL.sha256)", "UNUSED_KSYMS_WHITELIST bird-kept-symbols"):
+        for text in ('kernel-names.py" --modules', "(cd names && sha256sum $(printf '%s\\n' KERNEL \"$fast\" | sort -u) >KERNEL.sha256)", "UNUSED_KSYMS_WHITELIST bird-kept-symbols"):
             self.assertIn(text, kernel)
         self.assertIn('shasum -a 256 -c "$out/scratch/names/KERNEL.sha256"', release)
         kept = [line.split("#")[0].strip() for line in (ROOT / "tools/system/kept-symbols.txt").read_text().splitlines()]
