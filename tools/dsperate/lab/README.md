@@ -674,6 +674,37 @@ With `--guard` the green line is unreadable during the last pass.
 The first split lookup passed with the readable row and took signal
 11 with the protected one. Both switch positions now pass on AArch64.
 
+## Count the geometry worker's command loop
+
+[geometry_worker](geometry_worker.cpp) runs the actual worker function
+on the calling thread. Give it one publication of the full generated
+command list. The test requires an idle geometry thread and checks
+that the worker consumed all commands and parameters. Both windows
+include VBlank and list sorting. The inline version consumes its
+commands during VBlank. Rendering and hashing happen afterwards.
+These counts exclude wakeups, scheduler waits and lock contention.
+Use the next test for concurrent handoff.
+
+Link this driver after training in both builds. Set `first` and
+`second` to the build roots, each containing `build/tests`.
+
+```sh
+for version in "$first" "$second"; do
+    ninja -C "$version/build" geometry_worker
+done
+for route in inline worker; do
+    for size in short long; do
+        python3 -B "$lab/count.py" --plugin "$out/cycles.so" --through 4 \
+            --against "$first/build/tests/geometry_worker" \
+            "$second/build/tests/geometry_worker" 2 "$size" "$route"
+    done
+done
+```
+
+For the same picture count and size, compare stdout also against
+`drawing raster` and across the two routes. Only the work inside
+the markers differs.
+
 ## Geometry at the end of a picture
 
 Build the optional [handover test](handover.cpp) in a native lab
