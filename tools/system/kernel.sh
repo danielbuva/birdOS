@@ -363,8 +363,9 @@ card_find=1
 # applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
 card_kept=0
 [ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
-# The memory card at 1.8 V, for games that load faster: docs/CARD_1V8.md. Off, an experiment. With 1 a start is as
-# before, and the card is switched only when somebody writes to /sys/block/mmcblk0/signal_1v8. Nothing in birdOS does yet.
+# The memory card at 1.8 V: docs/CARD_1V8.md. Off, an experiment. This is the only switch: with 1, and card_kept, START
+# takes the card to 1.8 V and 150 MHz before it reads the kernel (start.sh, card.py). Without card_kept a start is as
+# before, and the card is switched only when somebody writes to /sys/block/mmcblk0/signal_1v8. Nothing in birdOS does.
 card_1v8=0
 [ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8.patch" -p1 --fuzz=0
 [ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8-tuning.patch" -p1 --fuzz=0

@@ -13,6 +13,9 @@ halves=1
 zstd_halves=0        # as in kernel.sh. Its Linux has the decoder
 if [ "$halves$zstd_halves" = 11 ]; then export HALVES_ONLY=1 ZSTD_HALVES=/work/boot/kernel
 elif [ "$halves" = 1 ]; then export HALVES_ONLY=1 BROTLI_TGZ=/inputs/boot/brotli.tgz; fi
+# The card at 1.8 V has one switch, in kernel.sh. A START that makes the switch needs a Linux that goes on with such a card.
+on() { grep -qx "$1=1" /recipe/kernel.sh; }
+if on card_1v8 && on card_kept; then export CARD18=1; fi
 TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
 cp "$out/build/START" "$out/START"
 rm -rf "$out/build" "$out/no-uboot"

@@ -137,7 +137,9 @@ def start_part(work, card, selector):
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:
         raise ValueError("a build with a START has to say when it runs")
-    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
+    # Only one that start.sh made with CARD18 knows this word (docs/CARD_1V8.md).
+    fast = " bird.card18=150" if b"bird.card18=150\0" in body else ""
+    selector.write_text(text.replace(" bird.unfinished=1 ", f" bird.unfinished=1 bird.start=1{fast} "))
 
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
