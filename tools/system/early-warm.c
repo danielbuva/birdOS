@@ -35,6 +35,17 @@
 static const char *const next_storage[] = { "bird-data", "roms", "media" };
 static const char *const next_data[] = { "ROMS", "MEDIA" };
 #define UPDATE ".update"
+/* Then two folders that bird-hand-over looks through before PID 1 may start, and what PID 1 looks at
+ * first (machine_id() and directories[] in bird-init). All of it is there after a card's first start.
+ * Behind the files below, each look waited for the card's whole queue: 20 ms and 12 ms on C. */
+static const char *const next_folders[] = { ".cache/kernel-overlays", CONFIG "firmware" };
+static const char *const next_files[] = { ".cache/systemd-machine-id" };
+static const char *const next_looks[] = {
+    "assets", "cores", "database", "joypads", "overlays", "remappings", "shaders",
+    ".tmp/cores-workdir", ".tmp/joypads-workdir", ".tmp/database-workdir",
+    ".tmp/assets-workdir", ".tmp/overlays-workdir", ".tmp/shaders-workdir",
+    ".cache/rfkill", ".cache/iwd/ap", ".cache/ssh", ".cache/bluetooth", ".ssh",
+};
 /* Contents. */
 static const char *const read_files[] = {
     CONFIG "system/configs/system.cfg",
@@ -73,6 +84,7 @@ static const char *const shell[] = {
 static const char *const scripts[] = { "first-frame-prep.sh", "supervisor.sh" };
 #define COUNT(a) (sizeof(a) / sizeof *(a))
 
+#ifndef EARLY_WARM_PART /* early-tables.c takes the lists */
 #ifdef BIRD_HOST
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -172,6 +184,9 @@ static int run(long argc, const char *const *argv)
     warm(storage, 0, 0, next_storage, COUNT(next_storage));
     list(storage, UPDATE);
     warm(data, 0, 0, next_data, COUNT(next_data));
+    for (unsigned i = 0; i < COUNT(next_folders); i++)
+        list(storage, next_folders[i]);
+    warm(storage, next_files, COUNT(next_files), next_looks, COUNT(next_looks));
     warm(storage, read_files, COUNT(read_files), looked_at, COUNT(looked_at));
     warm(data, read_data, COUNT(read_data), looked_at_data, COUNT(looked_at_data));
     warm(system, 0, 0, looked_at_system, COUNT(looked_at_system));
@@ -199,4 +214,5 @@ static void start_c(const long *stack)
         syscall4(94, status, 0, 0, 0);
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
+#endif
 #endif
