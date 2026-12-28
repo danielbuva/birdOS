@@ -21,7 +21,7 @@ from footprint import counts as block_counts
 from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as flow_summary
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
-from scopes import read as read_scopes
+from scopes import read as read_scopes, transfer_work
 from streams import HEADER as STREAM_HEADER, access_intervals, access_pictures, accesses
 from streams import check_decode, check_expansion, check_limits, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
@@ -299,6 +299,29 @@ class Readers(unittest.TestCase):
             read(records + copies + flush, "transfer")
             with self.assertRaises(ValueError):
                 read(records + copies[:-1] + flush, "transfer")
+
+    def test_transfer_stack(self):
+        # The two immediate children consume 35 and 10 instructions.
+        # Pending notifications and map updates are already in the 35.
+        events = [("run", "other", 1, 95), ("vs", "run", 1, 2), ("fs", "run", 1, 2),
+                  ("state", "run", 1, 2), ("flush", "run", 1, 2),
+                  ("transfer", "run", 8, 75), ("tag", "transfer", 2, 35),
+                  ("notify", "transfer", 6, 10), ("pending", "tag", 2, 30),
+                  ("mark", "pending", 4, 17), ("heads", "mark", 2, 9)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "scopes.csv"
+            header = "picture,part,parent,calls,bytes,instructions,memory,cpu_ns\n"
+            data = "".join(f"{i},{k},{parent},{n},0,{work},{work // 2},12\n"
+                           for i in FRAMES for k, parent, n, work in events)
+            path.write_text(header + data)
+            rows = read_scopes(path, "transfer", True)
+            self.assertEqual(transfer_work(rows), [dict(instructions=30, memory=15)] * 16)
+            for a, b in (("tag,transfer,2", "tag,transfer,1"), ("notify,transfer,6", "notify,transfer,7"),
+                         ("heads,mark,", "heads,pending,"), ("0,30,15", "0,36,15"),
+                         ("0,9,4", "0,9,9"), ("0,75,37", "0,44,37")):
+                path.write_text(header + data.replace(a, b, 1))
+                with self.assertRaises(ValueError):
+                    read_scopes(path, "transfer", True)
 
     def test_external_state(self):
         original = read_checks(sample())

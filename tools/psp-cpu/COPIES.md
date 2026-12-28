@@ -262,3 +262,77 @@ instrumented copy. Flipping the final byte of the 107,008-byte
 destination triggered the comparison. A handheld profile would still
 need the fraction of transfers that qualify, their source and
 destination regions, cache misses, cycles, waits and worst picture.
+
+## Why picture 1 varies on the transfer input
+
+Two runs of the same GLES control gave 6,420,223 and 8,119,684
+instructions **inside** `DoBlockTransfer` on picture 1. The two
+calls to `FormatMemWriteTagAt` accounted for 6,346,808 and 8,046,269
+respectively. Subtracting those and the six `NotifyMemInfoCopy` calls
+(1,512 instructions) left 71,903 in both runs. This makes a single
+first-picture comparison of the inclusive counts unreliable.
+
+Use a fresh [plugin build](profile/build.sh) and the matching
+[external audit](audit.py) of the uninstrumented executable for
+each build. Repeat into a different output directory each time.
+
+```sh
+python3 -B "$lab/scopes.py" measure --only transfer --meminfo \
+    --binary raw-build/PPSSPPHeadless --plugin scopes.so \
+    --control transfer-gl --loads transfer-load --audit raw-transfer-audit \
+    --out transfer-scopes
+python3 -B "$lab/scopes.py" report transfer-scopes
+```
+
+The two tag requests are from the pitched and overlapping commands.
+A write-tag lookup can drain pending memory events when a pending
+address range overlaps the lookup. `FlushPendingMemInfo` takes the
+batch under a lock. `MemSlabMap::Mark` can then rebuild the index
+of address slices in `FillHeads`. A separate `FlushMemInfo` thread
+can also drain this queue. We count only the work in the measured
+emulation-thread calls. The runs leave memory tracking intact.
+
+The [reader](scopes.py) checks the nesting, eight GE commands,
+two tag requests and six copy notifications per picture. Tag
+includes the flush, map changes and index updates. Subtract tag
+and copy notifications **once** from the inclusive GE count.
+The remainder includes validation, other notifications, framebuffer
+work and copies. It is not a measurement of the copy loop alone.
+The [host tests](test.py) reject missing or extra calls, wrong
+parents and impossible nested instruction or memory totals.
+
+### Four repeats per build
+
+Reverse the order of the four builds on alternate repetitions.
+Use the same transfer ELF on GLES. Each range below is the
+minimum and maximum of the four sums. The first two control runs
+described above were separate from these 16 traces.
+
+| Build, picture 1 | GE instructions | In tag | Mark calls | FillHeads calls | In FillHeads |
+|---|---:|---:|---:|---:|---:|
+| Off | 6,415,665–6,995,391 | 6,342,250–6,921,976 | 47–52 | 71–79 | 6,307,305–6,883,415 |
+| `--transfer` | 6,408,369–8,101,844 | 6,352,794–8,046,269 | 51–54 | 77–83 | 6,315,068–8,006,039 |
+| First 24 | 6,402,471–8,101,932 | 6,346,808–8,046,269 | 50–54 | 75–83 | 6,309,919–8,006,039 |
+| First 25 | 6,408,457–8,101,932 | 6,352,794–8,046,269 | 51–54 | 77–83 | 6,315,068–8,006,039 |
+
+On pictures 2–16 the two tag requests per picture took 151,094
+instructions in total on every run. This included 198 map updates
+and 212 `FillHeads` calls costing 26,972 instructions. The six
+copy notifications took 1,512 instructions per picture throughout.
+
+| Build | Pictures | GE commands | Remaining instructions | Remaining memory operations | Peak remaining instructions |
+|---|---|---:|---:|---:|---:|
+| Off | 1 | 8 | 71,903 | 34,998 | 71,903 |
+| `--transfer` | 1 | 8 | 54,063 | 26,953 | 54,063 |
+| First 24 or 25 | 1 | 8 | 54,151 | 27,025 | 54,151 |
+| Off | 2–16 | 120 | 1,080,255 | 525,390 | 72,017 (#16) |
+| `--transfer` | 2–16 | 120 | 812,655 | 404,715 | 54,177 (#16) |
+| First 24 or 25 | 2–16 | 120 | 813,975 | 405,795 | 54,265 (#16) |
+
+The isolated change removed exactly 17,840 instructions and
+8,045 memory operations in the remainder **on each of the 16
+pictures** in all four comparisons. That agrees with the later
+inclusive difference of 267,600 instructions. A few different
+updates to the memory index on picture 1 can hide or reverse the
+direction of this result in the whole picture. Keep that work in
+the overall totals and measure its contribution separately.

@@ -12,10 +12,11 @@
 
 QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 enum { Frames = 16, Threads = 256, MaxRules = 128, MaxDepth = 32 };
-enum { None, Swap, Hash, VS, FS, State, Load, Palette, Texture, Scan, Transform, Run, Transfer, Flush, Parts };
+enum { None, Swap, Hash, VS, FS, State, Load, Palette, Texture, Scan, Transform, Run, Transfer, Flush,
+       Tag, Notify, Pending, Mark, Heads, Parts };
 static const char *labels[] = {
     "other", "swap", "xxh3", "vs", "fs", "state", "load", "palette", "texture", "scan", "transform", "run",
-    "transfer", "flush",
+    "transfer", "flush", "tag", "notify", "pending", "mark", "heads",
 };
 static struct Rule {
     uint64_t pc;
