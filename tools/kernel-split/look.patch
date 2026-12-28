@@ -93,7 +93,7 @@ switch on. waits.py reads it.
  	    !blk_rq_is_passthrough(rq)) {
 --- /dev/null
 +++ b/include/linux/bird-look.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,124 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * birdOS, trial kernels only: who ran on which core from the first switch on, who woke whom and what each one waited for.
@@ -176,13 +176,14 @@ switch on. waits.py reads it.
 +	raw_local_irq_restore(irq);
 +}
 +
-+static __always_inline void bird_look_wake(struct task_struct *task)
++/* w a task can run again. q the same, asked of another core that is idle: only there is it known who woke it. */
++static __always_inline void bird_look_wake(char what, struct task_struct *task)
 +{
 +	unsigned long flags;
 +	struct bird_look *look;
 +
 +	raw_local_irq_save(flags);
-+	look = bird_look_next('w');
++	look = bird_look_next(what);
 +	if (look) {
 +		look->one = task->pid;
 +		look->two = current->pid;
@@ -275,19 +276,27 @@ switch on. waits.py reads it.
  {
  	WRITE_ONCE(p->__state, TASK_RUNNING);
  	trace_sched_wakeup(p);
-+	bird_look_wake(p);
++	bird_look_wake('w', p);
  }
  
  void update_rq_avg_idle(struct rq *rq)
-@@ -4786,6 +4788,7 @@
+@@ -3897,6 +3899,7 @@
+ static bool ttwu_queue_wakelist(struct task_struct *p, int cpu, int wake_flags)
+ {
+ 	if (sched_feat(TTWU_QUEUE) && ttwu_queue_cond(p, cpu)) {
++		bird_look_wake('q', p);
+ 		sched_clock_cpu(cpu); /* Sync clocks across CPUs */
+ 		__ttwu_queue_wakelist(p, cpu, wake_flags);
+ 		return true;
+@@ -4786,6 +4789,7 @@
  
  	activate_task(rq, p, ENQUEUE_NOCLOCK | ENQUEUE_INITIAL);
  	trace_sched_wakeup_new(p);
-+	bird_look_wake(p);
++	bird_look_wake('w', p);
  	wakeup_preempt(rq, p, wake_flags);
  	if (p->sched_class->task_woken) {
  		/*
-@@ -6887,6 +6890,7 @@
+@@ -6887,6 +6891,7 @@
  					     prev->se.sched_delayed);
  
  		trace_sched_switch(preempt, prev, next, prev_state);
@@ -295,7 +304,7 @@ switch on. waits.py reads it.
  
  		/* Also unlocks the rq: */
  		rq = context_switch(rq, prev, next, &rf);
-@@ -8573,6 +8577,10 @@
+@@ -8573,6 +8578,10 @@
  static struct kmem_cache *task_group_cache __ro_after_init;
  #endif
  
@@ -306,7 +315,7 @@ switch on. waits.py reads it.
  void __init sched_init(void)
  {
  	unsigned long ptr = 0;
-@@ -8773,6 +8781,7 @@
+@@ -8773,6 +8782,7 @@
  	preempt_dynamic_init();
  
  	scheduler_running = 1;
@@ -314,7 +323,7 @@ switch on. waits.py reads it.
  }
  
  #ifdef CONFIG_DEBUG_ATOMIC_SLEEP
-@@ -10936,3 +10945,40 @@
+@@ -10936,3 +10946,40 @@
  		p->sched_class->prio_changed(rq, p, ctx->prio);
  	}
  }

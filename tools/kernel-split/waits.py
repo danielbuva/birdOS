@@ -49,7 +49,7 @@ class Look:
         self.offset = (clock / 1e6 - ((counter & 0xffffffff) - self.zero) / MHZ) if counter else 0
         self.on = {core: [] for core in range(4)}       # (begin, pid, prio)
         self.runs, self.wakes, self.calls, self.disk = {}, {}, [], []
-        now = [None] * 4
+        now, asked = [None] * 4, {}
         for when, core, what, state, one, two, more, from_ in self.events:
             t = (when - self.zero) / MHZ + self.offset
             if what == 's':
@@ -58,8 +58,10 @@ class Look:
                 self.runs.setdefault(one, []).append([now[core][0], t, core, state, from_])
                 now[core] = (t, two)
                 self.on[core].append((t, two))
+            elif what == 'q':                           # an idle core will wake it. This is who asked for that
+                asked[one] = (t, two, state, core)
             elif what == 'w':
-                self.wakes.setdefault(one, []).append((t, two, state, core, more))
+                self.wakes.setdefault(one, []).append((*asked.pop(one, (t, two, state, core)), more))
             elif what in 'brd':
                 self.disk.append((t, what, more, from_[0], from_[1], from_[2], one))
             elif what in 'ie':

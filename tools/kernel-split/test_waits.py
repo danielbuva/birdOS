@@ -23,9 +23,10 @@ def look():
     cores = [[] for _ in range(4)]
     # Core 0: the first task, then the menu's, which waits for the helper from 2 ms to 7 ms, and runs again.
     cores[0] += [event(0, "s", 0, 0, FIRST, 0), event(1, "s", 1, FIRST, MENU, 0), event(2, "w", 0, HELPER, MENU, 1),
-                 event(2, "s", 1, MENU, 0, 0, WAITS), event(7.01, "s", 0, 0, MENU, 0), event(9, "s", 1, MENU, 0, 0, WAITS)]
-    # Core 1: the writer keeps it until 6 ms. Only then the helper runs, and wakes the menu's task at 7.
-    cores[1] += [event(1, "s", 0, 0, WRITER, 0), event(6, "s", 0, WRITER, HELPER, 0), event(7, "w", 0, MENU, HELPER, 0),
+                 event(2, "s", 1, MENU, 0, 0, WAITS),
+                 event(7.005, "w", 2, MENU, 0, 0), event(7.01, "s", 0, 0, MENU, 0), event(9, "s", 1, MENU, 0, 0, WAITS)]
+    # Core 1: the writer keeps it until 6 ms. Only then the helper runs, and wakes the menu's task at 7, through core 0.
+    cores[1] += [event(1, "s", 0, 0, WRITER, 0), event(6, "s", 0, WRITER, HELPER, 0), event(7, "q", 0, MENU, HELPER, 0),
                  event(7.1, "s", 1, HELPER, WRITER, 0, WAITS)]
     # The helper and the writer ask for two pieces of the card that lie together, and it gets them as one.
     card, ahead = 179 << 8, 1 << 19
