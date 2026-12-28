@@ -148,6 +148,12 @@ static int run(const char *const *argv)
 __attribute__((noreturn)) static void scripts(const char *why)
 {
     note("bird-ready %s: %s, running the scripts\n", prepare ? "prepare" : "finish", why);
+    /* The boot log is gone with the next restart. Linux's own goes along with every report of a start. */
+    int kernel = open(path("/dev/kmsg"), O_WRONLY | O_CLOEXEC);
+    if (kernel >= 0) {
+        dprintf(kernel, "bird-ready: %s, running the scripts\n", why);
+        close(kernel);
+    }
     /* They skip their first half on this mark, and need what it stages. */
     unlink(path(PREPARED));
     const char *const first[] = { path(FLASH "bird-autostart"), "--prepare", NULL };
