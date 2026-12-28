@@ -609,6 +609,8 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
 - It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
   draws it with no code of its own, and a game on Home is that game, with its picture and facts.
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
+- A layout may have a Home of its own (games or systems), taken until a person chooses. One chosen without a restart
+  shows it at once: the place the menu keeps for the next one says which Home its program had.
 - Changing a tile with Y writes what is on screen as the person's tiles and goes back to Everything.
 - At most 18 tiles. What doesn't fit is under Play.
 - **The first picture of a cold start** is already that Home, or the person's own tiles, as

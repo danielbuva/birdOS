@@ -514,14 +514,10 @@ static const char *hb_title(const char *label, char *out, u32 size) {
     return out;
 }
 
-/* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
- * is not. A game's or a file's is its own. */
+/* A node's name is a title, and a system's is written as its maker writes it.
+ * A game's or a file's is its own. */
 static const char *hb_item_title(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        return *at ? hb_title(name, out, size) : name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return item >= ITEM_NODE && item < ITEM_SYSTEM ? hb_title(name, out, size) : name;
 }
 
@@ -827,11 +823,12 @@ static void hb_list(u32 root, int level) {
                  tone, tone, 256U);
     }
     note = view == VIEW_CHOICES ? choices_note() : search ? 0 : selected_note();
+    char of[32];
     {
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                : item_on_row(chosen);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES && !search)
-            note = catalog_system_name(catalog_entry_system(item));
+            note = look_system_name(catalog_system_name(catalog_entry_system(item)), of, sizeof(of));
     }
     if (!search) {
         int number = 0;

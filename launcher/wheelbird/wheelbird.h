@@ -340,9 +340,7 @@ static const char *wb_title_of(u32 item, char *out, u32 size) {
     if (!name) return "";
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return wb_case(name, out, size, 0);
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        for (const char *at = name; *at; at++) /* "GAME BOY" is words, "SNES" is not */
-            if (*at == ' ') return wb_name(name, out, size);
-        return name;
+        return look_system_name(name, out, size);
     }
     return wb_name(name, out, size);
 }

@@ -1,0 +1,35 @@
+A PSP texture with several levels isn't made twice.
+
+Mesa makes room for the first level alone unless it is told that more follow
+(allocate_full_mipmap in st_cb_texture.c). PPSSPP told it after the last one. So
+Mesa made a second texture for all levels and copied the first level into it, at
+the first draw, on the processor, reading the GPU's memory pixel by pixel. On a
+handheld that is 1 ms of the drawing thread at 64x64, 14 at 256x256 and 58 at
+512x512, some 45 ms in one opening. Now the number comes first, and nothing is copied. A texture whose
+other levels don't come after all gets the usual number back.
+
+diff --git a/Common/GPU/OpenGL/GLQueueRunner.cpp b/Common/GPU/OpenGL/GLQueueRunner.cpp
+index 7273678e..9152fc14 100644
+--- a/Common/GPU/OpenGL/GLQueueRunner.cpp
++++ b/Common/GPU/OpenGL/GLQueueRunner.cpp
+@@ -379,6 +379,11 @@ void GLQueueRunner::RunInitSteps(const FastVec<GLRInitStep> &steps, bool dryRun)
+ 			GLenum internalFormat, format, type;
+ 			int alignment;
+ 			Thin3DFormatToGLFormatAndType(step.texture_image.format, internalFormat, format, type, alignment);
++			// Mesa makes room for level 0 alone unless it is told that more levels follow. It would then
++			// copy level 0 into a new texture at the first draw, slowly, pixel by pixel.
++			if (step.texture_image.level == 0 && tex->numMips > 1 && (!gl_extensions.IsGLES || gl_extensions.GLES3)) {
++				glTexParameteri(tex->target, GL_TEXTURE_MAX_LEVEL, tex->numMips - 1);
++			}
+ 			if (step.texture_image.depth == 1) {
+ 				if (bc) {
+ 					int dataSize = ((step.texture_image.width + 3) & ~3) * ((step.texture_image.height + 3) & ~3) * blockSize / 16;
+@@ -452,6 +457,8 @@ void GLQueueRunner::RunInitSteps(const FastVec<GLRInitStep> &steps, bool dryRun)
+ 			}
+ 			if ((!gl_extensions.IsGLES || gl_extensions.GLES3) && step.texture_finalize.loadedLevels > 1) {
+ 				glTexParameteri(tex->target, GL_TEXTURE_MAX_LEVEL, step.texture_finalize.loadedLevels - 1);
++			} else if ((!gl_extensions.IsGLES || gl_extensions.GLES3) && tex->numMips > 1) {
++				glTexParameteri(tex->target, GL_TEXTURE_MAX_LEVEL, 1000);  // what it was
+ 			}
+ 			tex->maxLod = (float)step.texture_finalize.loadedLevels - 1;
+ 			if (step.texture_finalize.genMips) {

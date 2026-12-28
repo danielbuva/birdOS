@@ -586,15 +586,8 @@ static void ckt_title(u32 node, char *out, u32 room) {
     }
     out[0] = 0;
     if (!text) return;
-    /* A system's short name, such as SNES, is not a word. */
-    int word = 0;
-    for (const char *at = text; *at; at++) word |= *at == ' ';
-    if (view == VIEW_GAMES && !word) {
-        u32 i = 0U;
-        while (text[i] && i + 1U < room) out[i] = text[i], i++;
-        out[i] = 0;
-        return;
-    }
+    if (view == VIEW_GAMES) text = look_system_name(text, out, room), name = 0;
+    if (text == out) return;
     ckt_case(out, room, text, name);
 }
 
@@ -699,14 +692,8 @@ static void ckt_card_word(u32 item, char *out, u32 room) {
     out[0] = 0;
     if (!name) return;
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        int word = 0;
-        for (const char *at = name; *at; at++) word |= *at == ' ';
-        if (!word) { /* SNES, GBA */
-            u32 i = 0U;
-            while (name[i] && i + 1U < room) out[i] = name[i], i++;
-            out[i] = 0;
-            return;
-        }
+        name = look_system_name(name, out, room);
+        if (name == out) return;
     }
     ckt_case(out, room, name, node == 0U && item < ITEM_NEW_COLLECTION);
 }

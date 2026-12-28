@@ -389,10 +389,7 @@ static const char *hy_name(const char *name, char *out, u32 size) {
 static const char *hy_title(u32 item, const char *name, char *out, u32 size) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return hy_case(name, out, size, 0);
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        /* "GAME BOY" is words and "SNES" is not. */
-        for (const char *at = name; *at; at++)
-            if (*at == ' ') return hy_name(name, out, size);
-        return name;
+        return look_system_name(name, out, size);
     }
     return hy_name(name, out, size);
 }

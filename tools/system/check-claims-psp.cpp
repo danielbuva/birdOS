@@ -59,7 +59,9 @@ static bool BirdWriter() { return true; }
 static BootState PSP_GetBootState() { return BootState::Complete; }
 static bool __KernelIsRunning() { return true; }
 static bool NetworkAllowSaveState() { return true; }
-static Path BirdPoint() { return { "point" }; }
+static struct { Path fileToStart; } game;
+static auto &PSP_CoreParameter() { return game; }
+static Path BirdPoint(const Path &) { return { "point" }; }
 namespace Achievements { static bool HardcoreModeActive() { return false; } }
 #define PPSSPP_GIT_VERSION "test"
 #define ERROR_LOG(...) ((void)0)

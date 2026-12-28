@@ -286,10 +286,7 @@ static const char *ch_name(const char *name, char *out, u32 size) {
 static const char *ch_item_title(u32 item, const char *name, char *out, u32 size) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return ch_case(name, out, size, 0);
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        /* "GAME BOY" is words and "SNES" is not. */
-        for (const char *at = name; *at; at++)
-            if (*at == ' ') return ch_name(name, out, size);
-        return name;
+        return look_system_name(name, out, size);
     }
     return ch_name(name, out, size);
 }
@@ -780,7 +777,9 @@ static void chorus_heading(u32 root, u32 level) {
         if (inside) {
             x = ch_text(&ch_small, x + 8, CR_Y + 16, ">", CAMBER, 150U, 20, 256);
             (void)ch_text(&ch_small, x + 8, CR_Y + 16,
-                          ch_case(inside, title, sizeof(title), 0), CAMBER, 230U, 300, 256);
+                          view == VIEW_GAMES ? look_system_name(inside, title, sizeof(title))
+                                             : ch_case(inside, title, sizeof(title), 0),
+                          CAMBER, 230U, 300, 256);
         }
     }
     if (count > 1U && selection < count) {

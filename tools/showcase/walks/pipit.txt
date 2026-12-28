@@ -1,0 +1,36 @@
+900 p arrive
+600 b
+500 b
+500 b
+1700 p store
+500 R
+900 R
+900 R
+1300 p shelf
+600 a
+1500 p box
+600 d
+900 d
+1100 p box-3
+600 x
+2200 p read
+600 b
+800 b
+550 L
+550 L
+550 L
+550 L
+550 L
+550 L
+550 L
+550 L
+900 p watch
+600 L
+1200 p back
+600 a
+900 p settings
+500 d
+400 d
+600 a
+600 a
+900 p themes

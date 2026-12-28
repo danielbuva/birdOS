@@ -338,14 +338,10 @@ static void dp_told(const struct look_lines *told, int cx, int y) {
     if (told->what[0]) dp_centred(&dp_small, cx, y + 20, told->what, DP_DIM, 256U, 204);
 }
 
-/* A node's name is a title, as is a system's: "Game Boy" is words and "SNES"
- * is not. A game's or a file's is its own. */
+/* A node's name is a title, and a system's is written as its maker writes it.
+ * A game's or a file's is its own. */
 static const char *dp_item_title(u32 item, const char *name, char *out, u32 size) {
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *at = name;
-        while (*at && *at != ' ') at++;
-        return *at ? dp_title(name, out, size) : name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return item >= ITEM_NODE && item < ITEM_SYSTEM ? dp_title(name, out, size) : name;
 }
 
@@ -670,11 +666,12 @@ static void dp_list(u32 root, u32 tile, int level) {
                 tone, 256U);
     }
     note = view == VIEW_CHOICES ? choices_note() : view == VIEW_SEARCH ? 0 : selected_note();
+    char of[32];
     {
         u32 item = view == VIEW_CHOICES || view == VIEW_ADD || chosen >= count ? ITEM_NONE
                                                                                : item_on_row(chosen);
         if (!note && item < ITEM_MEDIA && view != VIEW_GAMES && view != VIEW_SEARCH)
-            note = catalog_system_name(catalog_entry_system(item));
+            note = look_system_name(catalog_system_name(catalog_entry_system(item)), of, sizeof(of));
     }
     if (view != VIEW_SEARCH) {
         if (pending_launch.kind != PENDING_LAUNCH_NONE) dp_waiting(x + 4, 394, width - 80);

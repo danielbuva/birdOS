@@ -1,0 +1,16 @@
+# The video's library (film.py): folder, then the games. Pictures and details are
+# fetched by our own scraper (apps/scraper) and are not in this repository; game
+# names and artwork belong to their owners.
+GB	Tetris	Pokemon Red Version	Pokemon Yellow Version	Kirby's Dream Land	Super Mario Land 2 - 6 Golden Coins	The Legend of Zelda - Link's Awakening	Donkey Kong	Metroid II - Return of Samus	Wario Land - Super Mario Land 3
+GBC	Pokemon Crystal Version	The Legend of Zelda - Oracle of Ages	The Legend of Zelda - Oracle of Seasons	Super Mario Bros. Deluxe	Wario Land 3	Metal Gear Solid	Shantae	Dragon Warrior III
+GBA	Advance Wars	Metroid Fusion	Golden Sun	Mario Kart Super Circuit	Pokemon Emerald Version	The Legend of Zelda - The Minish Cap	Castlevania - Aria of Sorrow	Kirby and the Amazing Mirror	Fire Emblem	Kirby - Nightmare in Dream Land	Final Fantasy Tactics Advance
+FC	Super Mario Bros. 3	Mega Man 2	Metroid	Castlevania	The Legend of Zelda	Contra	DuckTales	Kirby's Adventure	Punch-Out!!
+SNES	Super Mario World	Chrono Trigger	Super Metroid	Donkey Kong Country	The Legend of Zelda - A Link to the Past	Super Mario Kart	Final Fantasy III	EarthBound	Street Fighter II Turbo	F-Zero
+N64	Super Mario 64	The Legend of Zelda - Ocarina of Time	Mario Kart 64	GoldenEye 007	Banjo-Kazooie	Star Fox 64	Paper Mario	F-Zero X
+NDS	Mario Kart DS	New Super Mario Bros.	Phoenix Wright - Ace Attorney	Nintendogs - Lab & Friends	The World Ends with You	Animal Crossing - Wild World	Professor Layton and the Curious Village
+MD	Sonic the Hedgehog 2	Streets of Rage 2	Gunstar Heroes	Aladdin	Sonic the Hedgehog	Ecco the Dolphin	Phantasy Star IV	Shining Force II	Comix Zone
+GG	Sonic the Hedgehog	Shinobi	Columns	Sonic Chaos
+PS	Castlevania - Symphony of the Night	Crash Bandicoot	Final Fantasy VII	Metal Gear Solid	Spyro the Dragon	Tekken 3	Gran Turismo 2	Resident Evil 2	Tomb Raider
+PSP	Daxter	LocoRoco	Patapon	Lumines	God of War - Chains of Olympus	Monster Hunter Freedom Unite	Crisis Core - Final Fantasy VII
+DREAMCAST	Sonic Adventure	Rez	Jet Grind Radio	Shenmue	SoulCalibur	Skies of Arcadia	Power Stone
+FBNEO	Final Fight	Street Fighter Alpha 3	1942	Pac-Man	Galaga	Puzzle Bobble

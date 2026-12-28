@@ -105,11 +105,8 @@ static const char *jot_name(const char *name, char *out, u32 size) {
     return out;
 }
 
-/* "GAME BOY" is words and "SNES" is not. */
 static const char *jot_system(const char *name, char *out, u32 size) {
-    for (const char *at = name; *at; at++)
-        if (*at == ' ') return jot_name(name, out, size);
-    return name;
+    return look_system_name(name, out, size);
 }
 
 struct jot_date { u32 year, month, day, hour, minute; };

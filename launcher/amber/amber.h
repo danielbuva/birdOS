@@ -397,11 +397,7 @@ static const char *am_name(const char *name, char *out, u32 size) {
 
 static const char *am_item_name(u32 item, const char *name, char *out, u32 size) {
     if (item >= ITEM_NODE && item < ITEM_SYSTEM) return am_title(name, out, size);
-    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        for (const char *at = name; *at; at++)
-            if (*at == ' ') return am_name(name, out, size); /* GAME BOY is words, SNES is not */
-        return name;
-    }
+    if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) return look_system_name(name, out, size);
     return am_name(name, out, size);
 }
 
