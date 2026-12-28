@@ -626,6 +626,27 @@ In a discarded version that only accounted for overflow, the second
 case failed on engine A with a byte at offset 0 followed by a byte
 at offset 1. The drained value was `00010103` instead of `0001c303`.
 
+## Compare the two layers after shading
+
+Run [resolve_cases](resolve_cases.cpp) on an AArch64 build with NEON.
+The driver submits the same row twice, once through the scalar resolve
+and once through the vector path. It compares the full colour, depth
+and attribute arrays, both layers, the stencil and the mask flags
+after every case. This includes dots outside the current job. It
+varies the fringes, coverage steps, shadows, alpha thresholds and
+direct texture formats. The [compressed texture test](#check-compressed-textures)
+covers format 5.
+
+```sh
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/resolve_cases"
+DS_HOST_CORES=1 DS_GX_THREAD=0 DS_LAB_RESOLVE_FAULT=1 qemu-aarch64 "$bin/resolve_cases" 256
+```
+
+The default 65,536 cases include 62,032 lower-layer depth candidates.
+The second run discards those candidates on the vector path. Expect the
+first difference at case 3, seed `67df3191`, and exit 1.
+A build without NEON exits 77.
+
 ## Protect an unfetched 3D line
 
 Build [split_case](split_case.cpp) on Linux. This case alternates
