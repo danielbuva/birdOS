@@ -566,12 +566,14 @@ def take_quiet(data, seen=None):
     path = data/HOME_QUIET
     if not QUIET_LINE.fullmatch(line) or path.is_file() and path.read_bytes() == line:
         return False
-    temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
-    with temp.open("wb") as f:
-        f.write(line)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temp, path)
+    # The try is noted first: once the card has the line, no start asks again by itself.
+    for name, content in ((HOME_RETRY, b"0\n"), (HOME_QUIET, line)):
+        temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
+        with temp.open("wb") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp, data/name)
     return True
 
 
