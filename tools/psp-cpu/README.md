@@ -24,6 +24,16 @@ All 20 in-process and 720 external faults were detected. See
 vertex work, draw setup and sound. Picture 1 is separate.
 These are computer measurements under QEMU.
 
+In [paired runs without the source probes](PAIRED.md#all-27-switches)
+mean and peak instruction counts fell on all 16 GLES inputs
+after picture 1. Mean host CPU time fell on eight. The worst
+sample fell on eight. On Direct, mean instructions fell 14.4%
+but the peak CPU time rose from 65.94 to 102.79 ms. On Packed,
+the [slowest later picture](PAIRED.md#slowest-host-cpu-samples)
+rose from 149.35 to 381.27 ms on picture 12. Even the
+[same-executable controls](PAIRED.md#repeating-the-control)
+showed large timing variation. There is no measured A53 speedup.
+
 ## Which build was measured
 
 The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
@@ -42,23 +52,10 @@ The check rejected all ten faults and the actual older tree.
 
 ## Earlier results
 
-All 27 performance patches are **off**. No provider, pacing, mixer,
-input or save code needs changing to run the computer tests.
-[All 27 together](INTEGRATION.md#with-projection-after-clipping) matched
-**40,176,933,376 bytes across 576 pictures** on 20 distinct input
-ELFs. The separate reader verified the timing executables and
-detected all 720 injected errors. The in-process checks caught
-another 20. These are results under QEMU.
-There is no measured Cortex-A53 speedup.
-
-In the [paired runs without source probes](PAIRED.md#all-27-switches),
-mean and peak instruction counts fell on all 16 GLES inputs for
-pictures 2–16. Mean host CPU time fell on ten, the worst sample
-on eight. The slowest later GLES CPU sample rose from 235.38 to
-364.35 ms on packed strips. Even [running the same binary
-twice](PAIRED.md#repeating-the-control) gave different clock
-results. See [picture 1 and the slowest pictures](PAIRED.md#slowest-host-cpu-samples)
-separately.
+These are the original single-switch and combined measurements.
+The [earlier full comparison](INTEGRATION.md#with-projection-after-clipping)
+also matched 40,176,933,376 bytes. Use the [current measurements](#current-results)
+for the merged tree.
 
 * On the [large skinned strips](STREAMS.md#both-switches-together),
   `--decode` removed 396 large emulation-thread copies totaling
