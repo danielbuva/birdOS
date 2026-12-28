@@ -121,6 +121,15 @@ nobody uses.
 
 It can't show that a TV accepts the signal, how the picture looks, or that sound is heard.
 
+A real TV showed two faults the emulated board can't. No tree of ours gave the HDMI PHY its supply (`hvcc`, the
+power chip's ALDO1), and the CEA table's mode has no `crtc_` timings, so the TV's clock was set to 0. Both are in
+the module now. With the supply in the module's overlay, ALDO1 stays on while `bird-tv` is loaded, with or without
+a cable; what that costs in power is not measured.
+
+It need not stay on. Before the repair one real TV was noticed on plugging in and on unplugging, and its modes were
+read, while ALDO1 was off (A, 2026-12-28, one unit and one TV). So the module can switch it with the picture. That
+has to be done, or its cost measured, before `tv_out` is turned on.
+
 ## On a handheld
 
 One unit with a build that has `hdmi_modules=1 tv_out=1`, a TV with speakers, a mini-HDMI

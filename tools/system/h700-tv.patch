@@ -164,7 +164,7 @@ Applies to Linux 7.0.11 after every other display patch.
  			 const struct drm_encoder *encoder,
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/bird_tv.c
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,742 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: the panel's picture on a TV (docs/HDMI.md).
@@ -484,6 +484,29 @@ Applies to Linux 7.0.11 after every other display patch.
 +		drm_err(&tv->drm, "no HDMI sound: %d\n", ret);
 +}
 +
++/*
++ * A CEA table entry has no crtc_ timings, and the clock would be set to 0. Our
++ * two modes are progressive and not doubled. drm_mode_set_crtcinfo() does this,
++ * but the built Linux doesn't export it.
++ */
++static void fill_crtc(struct drm_display_mode *m)
++{
++	m->crtc_clock = m->clock;
++	m->crtc_hdisplay = m->hdisplay;
++	m->crtc_hsync_start = m->hsync_start;
++	m->crtc_hsync_end = m->hsync_end;
++	m->crtc_htotal = m->htotal;
++	m->crtc_hskew = m->hskew;
++	m->crtc_vdisplay = m->vdisplay;
++	m->crtc_vsync_start = m->vsync_start;
++	m->crtc_vsync_end = m->vsync_end;
++	m->crtc_vtotal = m->vtotal;
++	m->crtc_hblank_start = min(m->crtc_hsync_start, m->crtc_hdisplay);
++	m->crtc_hblank_end = max(m->crtc_hsync_end, m->crtc_htotal);
++	m->crtc_vblank_start = min(m->crtc_vsync_start, m->crtc_vdisplay);
++	m->crtc_vblank_end = max(m->crtc_vsync_end, m->crtc_vtotal);
++}
++
 +static int tv_on(struct bird_tv *tv)
 +{
 +	struct drm_display_mode *mode;
@@ -495,6 +518,8 @@ Applies to Linux 7.0.11 after every other display patch.
 +			return ret;
 +	}
 +	mode = drm_display_mode_from_cea_vic(&tv->drm, wide ? 3 : 2);
++	if (mode)
++		fill_crtc(mode);
 +	ret = mode ? tv_commit(tv, mode) : -ENOMEM;
 +	drm_mode_destroy(&tv->drm, mode);
 +	if (ret) {
@@ -884,7 +909,7 @@ Applies to Linux 7.0.11 after every other display patch.
 +MODULE_LICENSE("GPL");
 --- /dev/null
 +++ b/drivers/gpu/drm/sun4i/bird_tv_picture.dtso
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,14 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/* birdOS: switch on the HDMI output that the panel's tree leaves off. */
 +/dts-v1/;
@@ -894,7 +919,9 @@ Applies to Linux 7.0.11 after every other display patch.
 +	status = "okay";
 +};
 +
++/* The PHY's own supply. No tree of ours names it, so Linux had it off. */
 +&hdmi {
++	hvcc-supply = <&reg_aldo1>;
 +	status = "okay";
 +};
 --- /dev/null
