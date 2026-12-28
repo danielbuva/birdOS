@@ -5,6 +5,7 @@ Profiles, Multiplayer and Bluetooth. Wi-Fi's page is in wifi-screen-host.c."""
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import time
 from pathlib import Path
 
 import menu_page
-from menu_page import CHANGES, HEADING, SELECT, Page
+from menu_page import CHANGES, HEADING, PAGE, SELECT, Page
 
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC", "cc")
@@ -59,6 +60,14 @@ def players(at):
           [("MAYA", "PLAYING", "CHANGE", ""), ("LEO", "CHILD", "PLAY", "CHANGE"),
            ("GUEST", "", "PLAY", ""), ("ADD A PLAYER", "", "ADD", "")], read)
     check(read["rows"][0]["flags"] & SELECT, "the highlight is on who plays")
+    # Another page's program may start while this one still ends: each has a socket.
+    (RUN/"together-game").write_text("")
+    other = subprocess.Popen([at/"together", "page"], env={**os.environ, "KIT_PAGE_FILE": str(RUN/"other-page")})
+    time.sleep(1)
+    check(other.poll() is None, "a second page's program could not listen")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.sendto(b"Q", "\0bird-page-together")
+    check(other.wait(8) == 0, "and it did not hear that it was left")
     was = {r["id"] for r in read["rows"]}
     page.press("X", "LEO")
     page.wait(lambda p: p["flags"] == "b")
@@ -163,7 +172,9 @@ case $1 in host|join|lan|bt-host|bt-join) mkdir -p {link};; stop) rm -rf {link};
     page = opened()
     page.press("A", "HOST")
     page.wait(lambda p: "host" in calls.read_text())
-    check(page.leave() == 0 and calls.read_text().splitlines()[-1] == "stop" and not link.exists(), calls.read_text())
+    PAGE.unlink(missing_ok=True)    # the next page's file from here on
+    check(page.leave() == 0 and not PAGE.exists(), "a program that was left wrote the page")
+    check( calls.read_text().splitlines()[-1] == "stop" and not link.exists(), calls.read_text())
 
     # A game no two handhelds can play is not offered here either.
     bad = Path("/storage/roms/GBA/No.gba")

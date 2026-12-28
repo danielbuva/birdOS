@@ -50,7 +50,7 @@ static bool page_tell(const char *text)
 static int page_listen(void)
 {
     struct sockaddr_un own;
-    socklen_t size = page_address(&own, PAGE_OUT_SOCKET);
+    socklen_t size = page_address(&own, PAGE_OUT_SOCKET "bluetooth");
     int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd >= 0 && bind(fd, (struct sockaddr *)&own, size)) {
         close(fd);
@@ -90,7 +90,8 @@ static void page_send(void)
 {
     int fd;
     bool ok;
-    if (page_now.length == page_sent.length && !memcmp(page_now.text, page_sent.text, page_now.length))
+    if (page_left ||           /* the file is the next page's now */
+        (page_now.length == page_sent.length && !memcmp(page_now.text, page_sent.text, page_now.length)))
         return;
     fd = open(PAGE_OUT_TEMP, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0)

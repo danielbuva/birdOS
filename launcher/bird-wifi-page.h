@@ -39,7 +39,7 @@ static int wifi_tell_menu(const char *text) {
 
 static int wifi_page_listen(void) {
     char address[32];
-    long size = wifi_abstract(address, PAGE_OUT_SOCKET);
+    long size = wifi_abstract(address, PAGE_OUT_SOCKET "wifi");
     long fd = syscall6(198, 1, 2 | O_CLOEXEC, 0, 0, 0, 0);
     if (fd < 0) return -1;
     if (syscall6(200, fd, (long)address, size, 0, 0, 0) < 0) {
@@ -62,6 +62,7 @@ static int wifi_put_file(const char *temp, const char *path, const char *text, u
 static void wifi_page_send(void) {
     struct page_out *page = &wifi_page, *sent = &wifi_page_sent;
     unsigned at = 0U;
+    if (wifi_page_left) return; /* the file is the next page's now */
     while (at < page->length && page->text[at] == sent->text[at]) at++;
     if (at == page->length && at == sent->length) return;
     if (!wifi_put_file(PAGE_OUT_TEMP, PAGE_OUT_FILE, page->text, page->length)) return;
@@ -181,6 +182,7 @@ static void wifi_page_message(const char *first, const struct wifi_network *netw
 static void wifi_page_ask(struct wifi_screen *screen, const struct wifi_network *network) {
     char line[WIFI_SSID_MAX * 2 + 8];
     int length = 0;
+    if (wifi_page_left) return;
     line[length++] = screen->naming ? 'n' : 'p';
     line[length++] = (char)('0' + (screen->naming ? WIFI_PSK : network->security));
     line[length++] = ' ';
@@ -199,9 +201,12 @@ static u16 wifi_page_press(int fd) {
     char text[24];
     long count = sys_read(fd, text, sizeof(text) - 1U);
     struct wifi_screen *screen = wifi_page_screen;
-    if (count <= 0) return count == -EINTR || count == -EAGAIN ? 0U : 0xffffU;
-    text[count] = 0;
-    if (text[0] == 'Q') return 0xffffU;
+    if (count == -EINTR || count == -EAGAIN) return 0U;
+    if (count > 0) text[count] = 0;
+    if (count <= 0 || text[0] == 'Q') {
+        wifi_page_left = 1;
+        return 0xffffU;
+    }
     if (text[0] == 'B') return BIRD_BUTTON_B;
     if (text[1] == '=')
         return text[2] == 'A' ? BIRD_BUTTON_A : text[2] == 'Y' ? BIRD_BUTTON_Y : BIRD_BUTTON_B;

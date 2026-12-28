@@ -997,6 +997,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	consume_handoff_action() { rm -f "$HANDOFF_ACTION"; }
 	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
 	early_launcher_adoptable() { :; }
+	jobs_allow() { :; }
 	jobs_start() { :; }
 	settle_logs() { :; }
 	home_watch() { echo watch >>"$CALLS"; }
@@ -1142,7 +1143,8 @@ rm -r "$ART_GROUP"
 # The long jobs go the same way, and start again only if the folder has one
 # (docs/BACKGROUND_JOBS.md).
 (
-	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	eval "$(sed -n '/^jobs_stop() {$/,/^}$/p;/^jobs_allow() {$/,/^}$/p;/^jobs_start() {$/,/^}$/p' "$SUPERVISOR")"
+	JOBS_REST=$TMP/jobs-rest JOBS_ALLOWED=
 	JOBS_DIR=$TMP/jobs JOBS_GROUP=$TMP/jobs-group JOBS_MAY=$TMP/jobs-may JOBS_DELAY=5 RELEASE_ID=r
 	printf '#!/bin/sh\necho "scope $*" >>"%s"\n' "$CALLS" >"$TMP/scope"
 	chmod +x "$TMP/scope"
@@ -1156,7 +1158,20 @@ rm -r "$ART_GROUP"
 	# A game that comes before the runner has its group: the file says it.
 	[ "$(cat "$JOBS_MAY")" = /flash/bird-releases/r ]
 	jobs_stop
-	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ] || false
+	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ] && [ ! -e "$JOBS_REST" ] || false
+	# A page of the menu had the runner rest, and a game comes while its program
+	# still ends: what it would put back is gone.
+	echo /flash/bird-releases/r >"$JOBS_REST"
+	jobs_stop
+	[ -e "$JOBS_REST" ] && [ ! -s "$JOBS_REST" ] || false
+	# The word is there before the menu starts. A page that takes it away with the
+	# menu up keeps it away: the runner that starts afterwards looks and ends.
+	: >"$CALLS"
+	jobs_allow
+	[ "$(cat "$JOBS_MAY")" = /flash/bird-releases/r ] && [ ! -s "$CALLS" ] || false
+	: >"$JOBS_MAY"
+	jobs_start; wait
+	[ ! -s "$JOBS_MAY" ] && [ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ] || false
 	mkdir "$JOBS_GROUP"
 	art_stop
 	[ "$(cat "$JOBS_GROUP/cgroup.kill")" = 1 ]

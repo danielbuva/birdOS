@@ -22,6 +22,9 @@ isn't empty. It goes on beside an app, unless that app wants Wi-Fi for itself or
 and the Wi-Fi, Updates and Multiplayer screens end it and nothing waits: `/run/bird/jobs-may` is emptied and the group is killed. A runner that is only just starting has no group
 yet, and looks at that file once it is in it. The [Wi-Fi and Multiplayer pages of the menu](MENU.md#pages-with-a-program-behind-them) do the same with
 `bird-scope jobs rest`, and `bird-scope jobs again` as they are left: the menu stays, so no supervisor starts the runner after them.
+`rest` keeps the release in `/run/bird/jobs-rest` for `again`. A stop before a game empties that file too, so a page's program
+that is still ending then puts nothing back. The supervisor writes `jobs-may` before it starts a menu, so a page that comes back
+with that menu finds something to rest.
 
 It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first, and a closed lid's screen lock in
 `/run/bird/stay-awake-jobs`. That lock is held from the runner's first moment, so a lid shut right after a download was

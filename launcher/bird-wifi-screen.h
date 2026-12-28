@@ -165,7 +165,6 @@ static int wifi_heard_stop(void) {
     struct input_event event;
     if (wifi_paged) {
         u16 code = wifi_page_press(wifi_stop_pad);
-        wifi_page_left |= code == 0xffffU;
         return wifi_page_left || code == BIRD_BUTTON_B;
     }
     if (sys_read(wifi_stop_pad, &event, sizeof(event)) != sizeof(event)) {
@@ -901,7 +900,7 @@ static void wifi_drain_input(int input) {
         poll.revents = 0;
         if (sys_ppoll(&poll, 1, &now) <= 0 || !(poll.revents & POLLIN)) return;
         if (wifi_paged) {
-            wifi_page_left |= wifi_page_press(input) == 0xffffU;
+            (void)wifi_page_press(input);
             continue;
         }
         if (sys_read(input, &event, sizeof(event)) != sizeof(event)) return;

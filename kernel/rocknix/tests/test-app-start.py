@@ -740,6 +740,12 @@ class Start(unittest.TestCase):
         Path("/tmp/slow").unlink()
         self.assertEqual((ask("again"), may.read_text(), rest.exists()), (0, "/tmp/release\n", False))
         self.assertFalse((JOBS/"update").exists())
+        # The supervisor's jobs_stop before a game empties both: nothing goes on.
+        self.job("update", "v2")
+        may.write_text("/tmp/release\n")
+        self.assertEqual(ask("rest"), 0)
+        rest.write_text("")
+        self.assertEqual((ask("again"), may.read_text(), (JOBS/"update").exists()), (0, "", True))
         # A game that came in between keeps it from going on by a second page.
         may.write_text("")
         rest.write_text("/tmp/release\n")

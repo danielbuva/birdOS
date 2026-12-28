@@ -388,8 +388,11 @@ again, so each look draws them in its own way, and Up and Down never wait for th
 2. **The program writes the page** to `/run/bird/page` ([bird-page-out.h](../launcher/bird-page-out.h)) and says "Page" on
    the level bar's socket. A row has an id, a name, a value, a note, what A and X do on it, and flags: a heading, a quiet row, one that
    left and right change, small letters, the row to light. The highlight stays with its id when the page changes, once the person moved it.
-3. **A press on a row** goes to the abstract socket `bird-page` as one letter and the id: A, X, `<` or `>`, B where the
-   page asked for it (a join it can stop), and Q when the page is left.
+3. **A press on a row** goes to the program's abstract socket, `bird-page-` and the page's name, as one letter and the id:
+   A, X, `<` or `>`, B where the page asked for it (a join it can stop), and Q when the page is left. Each program has a
+   name of its own, so one still ending never holds up the next page. A program that hears Q writes nothing more. Q is one
+   datagram and is lost on a program that has not bound yet, so whatever still says "Page" for a page that isn't open is
+   told Q again.
 4. **A step that needs the whole screen**, such as typing a password, a name or a code, is told as a flag: the menu leaves with the
    row's action and the supervisor runs the program full screen, as before. Any other frontend still gets every one of them that way.
 

@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 PAGE = Path("/run/bird/page")
-MENU, PROGRAM = "\0bird-menu-level", "\0bird-page"
+MENU, PROGRAM = "\0bird-menu-level", "\0bird-page-"  # and the page's name
 HEADING, MUTED, CHANGES, SMALL, SELECT = 1, 2, 4, 8, 16
 
 
@@ -54,6 +54,7 @@ class Page:
         self.menu.bind(MENU)
         self.program = subprocess.Popen([str(c) for c in command], env={**os.environ, **(env or {})})
         self.wait(lambda p: True)
+        self.socket = PROGRAM + self.read()["name"]
 
     def told(self, seconds=0.25):
         """True when the program said "Page" within that time; then it has been read."""
@@ -109,7 +110,7 @@ class Page:
         said = key + (self.row(label)["id"] if label else "")
         self.told(0)
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
-            s.sendto(said.encode(), PROGRAM)
+            s.sendto(said.encode(), self.socket)
         self.told(settle)
         return self
 
@@ -118,7 +119,7 @@ class Page:
         if self.program.poll() is None:
             with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
                 try:
-                    s.sendto(b"Q", PROGRAM)
+                    s.sendto(b"Q", self.socket)
                 except OSError:
                     pass
         return self.close(seconds)

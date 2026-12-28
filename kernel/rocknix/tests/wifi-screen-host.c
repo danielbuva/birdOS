@@ -99,6 +99,7 @@ static struct { char text[PAGE_OUT_BYTES + 1]; int length; } written, page_there
 static char page_seen[24][PAGE_OUT_BYTES + 1]; /* its fields with | between, before each press */
 static char ask_text[96];
 static int page_stops;
+static int page_quit, page_late; /* written after "Q": the next page's file */
 
 /* Field number of the row with this label, or 0; its id is out. */
 static int page_row(const char *label, const char **id) {
@@ -132,6 +133,7 @@ static long page_message(char *to) {
         if (file) fwrite(page_there.text, 1, (size_t)length, file), fclose(file);
     }
     press_next++;
+    page_quit |= said[0] == 'Q';
     if (said[1] && !page_row(said + 2, &id)) {
         fprintf(stderr, "no row %s on %s\n", said + 2, page_seen[press_next - 1]);
         exit(1);
@@ -282,7 +284,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         return 0;
     }
     if (number == 38) {
-        if (strings_equal((const char *)a3, PAGE_OUT_FILE)) page_there = written;
+        if (strings_equal((const char *)a3, PAGE_OUT_FILE)) page_there = written, page_late += page_quit;
         return 0;
     }
     if (number == 64 && a0 == FD_WRITTEN) {
@@ -955,7 +957,7 @@ int main(void) {
         static const char *const said[] = {__VA_ARGS__}; \
         script(0, (int)(sizeof(said) / sizeof(said[0]))); \
         page_script = said; \
-        page_stops = 0; \
+        page_stops = page_quit = 0; \
         press_after[0] = 16; \
         wifi_application(envp, 1); \
         page_script = 0; } while (0)
@@ -971,6 +973,7 @@ int main(void) {
         join_status = 0;
         PAGE_RUN("A HOME", "B", "Q");
         ok &= check(press_next == 3 && page_stops == 1, "left: the network's stop runs once");
+        ok &= check(!page_late, "a page that was left was written again");
         ok &= check(!strncmp(page_seen[0], "wifi|", 5) && strstr(page_seen[0], "WI-FI  ON|WI-FI|TURN OFF|SCAN AGAIN|") &&
                         strstr(page_seen[0], "KNOWN NETWORKS") && strstr(page_seen[0], "OTHER NETWORKS") &&
                         strstr(page_seen[0], "|HOME  CONNECTED|HOME|DETAILS|FORGET|"), page_seen[0]);

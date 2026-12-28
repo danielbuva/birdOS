@@ -19,6 +19,7 @@ static struct {
     struct { int flags; char text[320], value[32]; } item[12];  /* flags -1: text */
 } on_page;
 static struct page_out page_now, page_sent;
+static bool page_gone;          /* the menu left it: the file is the next page's now */
 
 static void page_address(struct sockaddr_un *address, socklen_t *size, const char *name)
 {
@@ -47,7 +48,7 @@ static void page_send(void)
 {
     const char *path = getenv("KIT_PAGE_FILE") ? getenv("KIT_PAGE_FILE") : PAGE_OUT_FILE;
     char temp[256];
-    if (page_now.length == page_sent.length && !memcmp(page_now.text, page_sent.text, page_now.length))
+    if (page_gone || (page_now.length == page_sent.length && !memcmp(page_now.text, page_sent.text, page_now.length)))
         return;
     snprintf(temp, sizeof(temp), "%s.new", path);
     int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
@@ -186,7 +187,7 @@ static struct kit_event page_wait(int limit_ms)
         if (text[1] && text[1] != 'c' && on_page.list && row >= 0 && row < on_page.list->count)
             on_page.list->selected = row;
         switch (text[0]) {
-        case 'Q': quit = 1; break;
+        case 'Q': quit = 1, page_gone = true; break;
         case 'A': return (struct kit_event){ KIT_PRESS, KIT_A };
         case 'B': return (struct kit_event){ KIT_PRESS, KIT_B };
         case 'X': return (struct kit_event){ KIT_PRESS, KIT_X };
@@ -235,7 +236,9 @@ bool kit_open_page(const char *name)
     struct sigaction action = { .sa_handler = on_signal };
     struct sockaddr_un own;
     socklen_t size;
-    page_address(&own, &size, PAGE_OUT_SOCKET);
+    char to[40];
+    snprintf(to, sizeof(to), PAGE_OUT_SOCKET "%s", name);
+    page_address(&own, &size, to);
     on_page.name = name;
     on_page.fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (on_page.fd < 0 || bind(on_page.fd, (struct sockaddr *)&own, size))

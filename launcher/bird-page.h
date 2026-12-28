@@ -8,6 +8,12 @@
  * asking, and says each press that is about a row back in a datagram. Nothing here
  * runs, and nothing is read, before such a row is opened.
  *
+ * Each program listens on a socket of its own, "bird-page-" and the page's name, so
+ * that one still ending never holds up the next. "Q" says its page was left. It is
+ * one datagram and is lost on a program that has not bound yet, so whatever still
+ * says "Page" for a page that is not open is told again. A program that heard "Q"
+ * writes nothing more.
+ *
  * The file is fields that each end in a zero (launcher/bird-page-out.h writes it):
  * the page's name, flags, a note, then for each row its flags and id, its text
  * ("LABEL  VALUE"), its label alone, what A and X do, and a note. An empty row ends it. */
@@ -37,19 +43,29 @@ static const char *page_name(u32 node) {
     }
 }
 
-/* One press, and the row it is about. False: nobody listens. */
-static __attribute__((noinline, minsize)) int page_tell(char what) {
-    static const struct unix_address address = {1, "\0bird-page"};
-    char text[PAGE_ID_MAX + 2U];
+/* A datagram to the program of one page. False: nobody listens. */
+static __attribute__((noinline, minsize)) int page_send_to(const char *page, const char *text) {
+    struct unix_address address;
+    u32 length = 1U;
     int fd = extras_socket(), told;
     if (fd < 0) return 0;
+    address.family = 1;
+    address.path[0] = 0;
+    for (const char *at = "bird-page-"; *at; at++) address.path[length++] = *at;
+    while (*page && length < 40U) address.path[length++] = *page++;
+    told = syscall6(206, fd, (long)text, string_length(text), 0x40 /* MSG_DONTWAIT */,
+                    (long)&address, 2U + length) >= 0;
+    sys_close(fd);
+    return told;
+}
+
+/* One press on the page that is open, and the row it is about. */
+static __attribute__((noinline, minsize)) int page_tell(char what) {
+    char text[PAGE_ID_MAX + 2U];
     text[0] = what;
     (void)append_text(text, 1U, view == VIEW_MENU && served_row(selected_node())
                                     ? served[selected_node() - SERVED_FIRST].id : "");
-    told = syscall6(206, fd, (long)text, string_length(text), 0x40 /* MSG_DONTWAIT */,
-                    (long)&address, 2U + sizeof("\0bird-page") - 1U) >= 0;
-    sys_close(fd);
-    return told;
+    return page_send_to(page_name(page_node) + 10, text);
 }
 
 /* The page with one line of the menu's own on it. */
@@ -70,6 +86,8 @@ static __attribute__((noinline, minsize)) void page_line(u32 node, const char *t
 
 /* The caller draws. */
 static __attribute__((noinline, minsize)) void page_open(u32 node) {
+    /* One page straight from another, before page_service saw the first one left. */
+    if (page_state >= PAGE_ASKED && page_node != node) (void)page_send_to(page_name(page_node) + 10, "Q");
     page_line(node, menu_word[WORD_LOADING], 0);
     page_state = PAGE_ASKED;
     page_ask_ms = 0U;
@@ -109,9 +127,16 @@ static __attribute__((noinline, minsize)) void page_take(void) {
     u8 moved;
     u32 random = random_scope(), old_first = viewport_first(view, selection), first;
     long size;
-    if (page_state < PAGE_ASKED || view != VIEW_MENU || menu_page != page_node) return;
     size = read_small_file(PAGE_FILE, text, PAGE_BYTES);
-    if (size <= 0 || !string_equal(page_next(&at, text + size), name + 10)) {
+    if (size > 0) {
+        const char *from = page_next(&at, text + size);
+        if (page_state < PAGE_ASKED || view != VIEW_MENU || menu_page != page_node ||
+            !string_equal(from, name + 10)) {
+            (void)page_send_to(from, "Q"); /* it missed that its page was left */
+            size = 0;
+        }
+    }
+    if (size <= 0) {
         page_side ^= 1U;
         return;
     }

@@ -131,17 +131,18 @@ static struct test_art_file {
 /* What goes out on a socket: bird-init's commands and a page's presses. */
 #define FAKE_SOCKET 97
 static int fake_sockets, fake_said_count;
-static char fake_said[8][64];
+static char fake_said[8][64], fake_said_to[8][40];
 
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a0;
     (void)a3;
-    (void)a4;
-    (void)a5;
     if (fake_sockets && (number == 198 || number == 50)) return number == 198 ? FAKE_SOCKET : 0;
     if (fake_sockets && number == 57 && a0 == FAKE_SOCKET) return 0;
     if (fake_sockets && number == 206) {
+        const char *to = (const char *)a4;   /* a name of its own, after a zero */
+        int named = to && !to[2] ? (int)a5 - 3 : 0;
+        snprintf(fake_said_to[fake_said_count % 8], sizeof(fake_said_to[0]), "%.*s", named, named ? to + 3 : "");
         snprintf(fake_said[fake_said_count++ % 8], sizeof(fake_said[0]), "%.*s", (int)a2, (const char *)a1);
         return a2;
     }
@@ -8518,6 +8519,7 @@ static int run_served_page_tests(void) {
 #define PAGE_SAYS(text) do { reset_fake_file(FAKE_FD, 0, 0); fake_payload = text; \
         fake_payload_bytes = sizeof(text); page_take(); } while (0)
 #define SAID(what) (fake_said_count && !strcmp(fake_said[(fake_said_count - 1) % 8], what))
+#define SAID_TO(who) (fake_said_count && !strcmp(fake_said_to[(fake_said_count - 1) % 8], who))
     setup_navigation_test(&(struct navigation_batch){0}, VIEW_MENU);
     storage_ready = 1;
     menu_lock = 0U;
@@ -8540,6 +8542,7 @@ static int run_served_page_tests(void) {
     ok &= check(fake_said_count == 1 && page_poll_timeout(60000U) <= PAGE_ASK_MS, "it was asked for again at once");
     PAGE_SAYS(other);
     ok &= check(page_state == PAGE_ASKED, "another page's file was taken for Wi-Fi's");
+    ok &= check(SAID("Q") && SAID_TO("bird-page-bluetooth"), "another page's program was not told that it was left");
     PAGE_SAYS(networks);
     ok &= check(page_state == PAGE_SHOWN && menu_row_count == 4U && selection == 2U &&
                     !strcmp(row_text(), "HOME  CONNECTED") && !strcmp(selected_action(), "DETAILS") &&
@@ -8581,10 +8584,23 @@ static int run_served_page_tests(void) {
     (void)handle_back();
     ok &= check(on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI), "B did not lead back to its row");
     (void)page_service();
-    ok &= check(SAID("Q") && page_state == PAGE_CLOSED, "its program did not hear that the page was left");
+    ok &= check(SAID("Q") && SAID_TO("bird-page-wifi") && page_state == PAGE_CLOSED,
+                "its program did not hear that the page was left");
+    /* "Q" was lost on one that had not bound yet: it is told again when it writes. */
     fake_said_count = 0;
     PAGE_SAYS(networks);
-    ok &= check(menu_page == MENU_NODE_MANAGE_NETWORK && !fake_open_calls, "a page that was left came back");
+    ok &= check(menu_page == MENU_NODE_MANAGE_NETWORK && fake_said_count == 1 && SAID("Q") &&
+                    SAID_TO("bird-page-wifi"),
+                "a page that was left came back, or its program stays");
+    /* From one page straight to another, with no look at the first in between. */
+    (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0);
+    (void)page_service();
+    fake_said_count = 0;
+    page_open(MENU_NODE_MANAGE_NETWORK_BLUETOOTH);
+    ok &= check(SAID("Q") && SAID_TO("bird-page-wifi"), "the first program did not hear of it");
+    (void)page_service();
+    (void)handle_back();
+    (void)page_service();
     /* The keyboard has the whole screen: the menu ends with the page's old action. */
     (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0);
     (void)page_service();
