@@ -127,6 +127,13 @@ Unhide an option only when it changes what ends up on the card. The
 publisher leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
 
+### Later builds
+
+[publish-update.py](publish-update.py) puts a newer signed update behind the testers' link. It refuses unless a test
+record and a handheld record both name that exact file. The first build testers get, and one that names other
+bootloaders, need the owner's own yes, and a release build never goes this way. It writes encrypted files into a
+folder and uploads nothing. **Handhelds don't look there yet.**
+
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
