@@ -400,6 +400,10 @@ again, so each look draws them in its own way, and Up and Down never wait for th
   presses), every app made with the [app kit](../apps/kit/README.md#what-to-know) and the Python screens.
 - **Words** are translated by the program ([LANGUAGES](LANGUAGES.md#adding-a-text)). A name in letters the menu lacks is drawn small, or with `?`.
 - **Leaving** ends the program. Only the program itself is told to stop, so a join or a stop of Wi-Fi it began goes on.
+- **One radio.** Wi-Fi's and Multiplayer's program hold the lock of `/run/bird/page-radio` ([bird-page-radio.h](../launcher/bird-page-radio.h))
+  until they have stopped the radio, which is after the menu has moved on. The next of them says "Getting ready..." until then, and the supervisor
+  waits before a screen that uses Wi-Fi, before Multiplayer's game and before PortMaster. No other game waits. The kernel lets go of the lock when a program is
+  killed, and one that hangs is waited for 20 seconds at most. With nothing stopping it is one look at a file.
 - **Not in a locked menu**, as before. Files and Playtime stay full-screen programs.
 
 ## Time left

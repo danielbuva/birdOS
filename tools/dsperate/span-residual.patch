@@ -1,0 +1,32 @@
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -2946,6 +2946,21 @@
+       const uint32x4_t na = a, nb = vaddq_u32(a, da);
+       const uint32x4_t za = b, zb = vaddq_u32(b, db);
+       a = vaddq_u32(nb, da); b = vaddq_u32(zb, db);
++#ifndef DS_NO_SPAN_RESIDUAL
++      // A live N/D is in [0,256). Both inputs convert exactly to float.
++      // The ARM estimate has relative error below 0.003. With the multiply
++      // the absolute error stays below one. A single signed remainder
++      // distinguishes the three possible answers. D < 2^24, so the low
++      // 32 bits of N - q*D give the exact signed result even for q=256.
++      const auto quotient = [](uint32x4_t num, uint32x4_t den) {
++        const float32x4_t r = vrecpeq_f32(vcvtq_f32_u32(den));
++        const uint32x4_t q = vcvtq_u32_f32(vmulq_f32(vcvtq_f32_u32(num), r));
++        const int32x4_t rem = vreinterpretq_s32_u32(vmlsq_u32(num, q, den));
++        const int32x4_t lowered = vsraq_n_s32(vreinterpretq_s32_u32(q), rem, 31);
++        return vsubq_u32(vreinterpretq_u32_s32(lowered), vcgeq_s32(rem, vreinterpretq_s32_u32(den)));
++      };
++      const uint32x4_t f0 = quotient(na, za), f1 = quotient(nb, zb);
++#else
+       // The same downward-biased Newton step as span_factor. For a
+       // live quotient in [0,256), the estimate is at most one below
+       // the integer quotient. Correct with an exact unsigned remainder.
+@@ -2957,6 +2972,7 @@
+       const uint32x4_t qa = vcvtq_u32_f32(vmulq_f32(ta, ea)), qb = vcvtq_u32_f32(vmulq_f32(tb, eb));
+       const uint32x4_t f0 = vsubq_u32(qa, vcgeq_u32(vmlsq_u32(na, qa, za), za));
+       const uint32x4_t f1 = vsubq_u32(qb, vcgeq_u32(vmlsq_u32(nb, qb, zb), zb));
++#endif
+       const auto rgb = [&](auto k, u8* out) {
+         const uint32x4_t d = vdupq_laneq_u32(base, k);
+         const uint32x4_t p = vmlaq_laneq_u32(d, f0, delta, k), q = vmlaq_laneq_u32(d, f1, delta, k);

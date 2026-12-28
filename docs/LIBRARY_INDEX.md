@@ -211,9 +211,11 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
   independently. A missing file or changed provider cannot inherit a
   pending launch or replacement confirmation. Parent rows follow their
   names within the same section.
-- Return from content: the final-root launcher reads the same header (page
-  cache) before restoring the saved page, so saved indexes always refer to the
-  right catalog. The saved UI carries the catalog tag. The [return
+- Return from content: the final-root launcher loads the catalog the same way
+  (from the page cache) before it restores the saved page and draws it, so
+  saved indexes always refer to the right catalog. It reads the header alone
+  only when the identity matches the compiled catalog. Otherwise, as on a card
+  with its own games, the whole list is read and checked on every return. The saved UI carries the catalog tag. The [return
   record](../launcher/README.md#return-from-content) also checks both full
   identity words and stores only the used bytes of the Favorites bitmap.
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.

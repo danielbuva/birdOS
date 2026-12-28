@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * Reads and writes files the way RetroArch does with a position, and says what came of it (check-unpack.py). */
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <time.h>
+#include <zlib.h>
+#include <streams/file_stream.h>
+#include <streams/rzip_stream.h>
+
+/* How often several threads began, and how often one had to do it again */
+static int wide, again;
+void *__real_slock_new(void);
+void *__wrap_slock_new(void)
+{
+   wide++;
+   return __real_slock_new();
+}
+
+int64_t __real_filestream_seek(RFILE *file, int64_t at, int from);
+int64_t __wrap_filestream_seek(RFILE *file, int64_t at, int from)
+{
+   again += at != 0;
+   return __real_filestream_seek(file, at, from);
+}
+
+static double now(void)
+{
+   struct timespec t;
+   clock_gettime(CLOCK_MONOTONIC, &t);
+   return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+/* Packs a file of bytes, as a position is written. LIMIT is where the card is full. */
+static int pack(const char *from, const char *to, int64_t step, long limit)
+{
+   FILE *file    = fopen(from, "rb");
+   uint8_t *data = malloc(1 << 28);
+   int64_t size  = fread(data, 1, 1 << 28, file), done = 0, got = 0;
+   struct rlimit most = {limit, limit};
+   double start  = now();
+   rzipstream_t *out;
+   fclose(file);
+   signal(SIGXFSZ, SIG_IGN);
+   if (limit >= 0)
+      setrlimit(RLIMIT_FSIZE, &most);
+   if (!(out = rzipstream_open(to, RETRO_VFS_FILE_ACCESS_WRITE)))
+      return printf("not opened\n"), 0;
+   while (done < size)
+   {
+      int64_t want = step && step < size - done ? step : size - done;
+      if ((got = rzipstream_write(out, data + done, want)) != want)
+         break;
+      done += got;
+   }
+   got = rzipstream_close(out);
+   if (done == size && !got)
+      printf("written | %d %.2f\n", wide, now() - start);
+   else
+      printf("failed | %d 0\n", wide);
+   free(data);
+   return 0;
+}
+
+/* check-unpack STEP FILE... : STEP 0 asks for all of it at once.
+ * check-unpack time ROUNDS FILE
+ * check-unpack pack FROM TO STEP LIMIT : LIMIT -1 for none */
+int main(int argc, char **argv)
+{
+   if (argc == 6 && !strcmp(argv[1], "pack"))
+      return pack(argv[2], argv[3], atoll(argv[4]), atol(argv[5]));
+   int rounds = argc == 4 && !strcmp(argv[1], "time") ? atoi(argv[2]) : 0, i;
+   int64_t step = rounds ? 0 : atoll(argv[1]);
+   for (i = rounds ? 3 : 2; i < argc || rounds > 0;)
+   {
+      double start       = now();
+      wide = again       = 0;
+      rzipstream_t *file = rzipstream_open(argv[i], RETRO_VFS_FILE_ACCESS_READ);
+      int64_t size       = file ? rzipstream_get_size(file) : -1, done = 0, got = -2;
+      uint8_t *data      = size > 0 && size < 1 << 28 ? calloc(1, size + 1) : NULL;
+      if (data)
+      {
+         while (done < size)
+         {
+            int64_t want = step && step < size - done ? step : size - done;
+            if ((got = rzipstream_read(file, data + done, want)) != want)
+               break;
+            done += got;
+         }
+         if (data[size])
+            return 2; /* past the end */
+      }
+      if (rounds)
+      {
+         printf("%.2f\n", now() - start);
+         rounds--;
+      }
+      else
+         printf("%d size %lld got %lld at %lld %s end %d sum %08lx | %d %d\n", i - 2, (long long)size, (long long)got, (long long)done,
+               data && done == size ? "whole" : "refused", file ? rzipstream_eof(file) : 0, done ? crc32(0, data, done) : 0ul, wide, again);
+      free(data);
+      if (file)
+         rzipstream_close(file);
+      if (!rounds)
+         i++;
+   }
+   return 0;
+}

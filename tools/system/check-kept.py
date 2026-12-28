@@ -1,7 +1,6 @@
 """Go back in a real frontend: Undo load and the in-game saves from before this session, and a
 start at the title screen (bird-kept.h). Everything is asked for through the in-game menu, whose
-program is a stand-in here. Use a disposable machine: the menu's program and the switches have
-fixed places under /usr/bin and /storage.
+program is a stand-in here. Use a disposable machine: the switches have fixed places under /storage.
 
   check-kept.py TEST-CORE GAMBATTE FRONTEND...   (the frontend of check-load.c)"""
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +14,8 @@ import tempfile
 
 pairs = import_module("check-pairs")
 handover = import_module("check-handover")
-MENU = Path("/usr/bin/bird-game-menu")
+REAL = b"/usr/bin/bird-game-menu\0"
+MENU = Path("/tmp/stand-in-game-menu")       # as long as the real one: the test build's name for it is written over
 DATA = Path("/storage/bird-data/Bird")
 STAND_IN = f"""#!{sys.executable}
 # One line of $CHECK_ANSWERS for each time the menu opens: "left games;pick games".
@@ -167,6 +167,7 @@ def title(game):
     choices, setting = DATA / "state/play-choices", DATA / "state/game-start"
     left = game.save / "Pair.state.left"
     here = str(game.rom)
+    others = handover.claims()               # check-pairs.py kills frontends, and their marks stay here
     newest = progress(game)
     before = game.files()
     for text, word, starts in (("", "", False), (f"{here}\t-\t-\t-\ttitle\n", "", True), ("system:GB\t-\t-\t-\ttitle\n", "", True),
@@ -207,7 +208,7 @@ def title(game):
         assert "title screen" in log and claim.is_dir(), log[-1500:]
         for each in (*waiting, claim):
             handover.write(game, each)
-        assert not handover.claims() and game.count()[1] < newest / 2, game.log[-1500:]
+        assert handover.claims() == others and game.count()[1] < newest / 2, game.log[-1500:]
         assert pairs.plain(left) == point
         game.coherent()
     # A finished cartridge writes nothing: only a look, and the resume point stays.
@@ -256,8 +257,15 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("enable Python checks")
     core, gambatte, *command = sys.argv[1:]
-    if MENU.exists() and "CHECK_DISPOSABLE_RUN" not in os.environ:
-        raise SystemExit(f"{MENU} is there: not a disposable machine")
+    if "CHECK_DISPOSABLE_RUN" not in os.environ:
+        raise SystemExit("this check writes to /storage: only on a disposable machine")
+    # The build has no right to put anything into /usr/bin, so a copy of the test build asks for a menu in /tmp.
+    program = Path(command[-1])
+    body, name = program.read_bytes(), bytes(MENU) + b"\0"
+    assert len(name) == len(REAL) and body.count(REAL) == 1, body.count(REAL)
+    command[-1] = "/tmp/check-kept"
+    Path(command[-1]).write_bytes(body.replace(REAL, name))
+    Path(command[-1]).chmod(0o755)
     MENU.write_text(STAND_IN)
     MENU.chmod(0o755)
     for name in ("dev", "state"):
@@ -284,3 +292,4 @@ if __name__ == "__main__":
             one(title, zipped, roms)
     finally:
         MENU.unlink()
+        Path(command[-1]).unlink()

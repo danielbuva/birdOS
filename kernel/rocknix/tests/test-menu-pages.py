@@ -2,6 +2,7 @@
 """The programs behind pages of the menu (docs/MENU.md, Pages with a program behind them),
 each the real one on a root of its own with the menu's side played by menu_page.py:
 Profiles, Multiplayer and Bluetooth. Wi-Fi's page is in wifi-screen-host.c."""
+import fcntl
 import os
 import re
 import shutil
@@ -148,6 +149,23 @@ case $1 in host|join|lan|bt-host|bt-join) mkdir -p {link};; stop) rm -rf {link};
         time.sleep(.1)
     check(jobs() == ["jobs rest", "jobs again"], jobs())
     (RUN/"jobs-may").unlink()
+
+    # The page before still stops its radio: nothing is touched until it has ended.
+    holder = subprocess.Popen(["flock", "-o", "/run/bird/page-radio", "sleep", "30"], start_new_session=True)
+    time.sleep(.3)
+    calls.write_text("")
+    (RUN/"together-game").write_text(str(game))
+    page = Page([at/"together", "page"], env).wait(lambda p: "GETTING" in str(p["rows"]))
+    time.sleep(.5)
+    check(calls.read_text() == "" and len(page.read()["rows"]) < 3, "it did not wait for its turn")
+    holder.kill()                   # a killed program holds nobody
+    page.wait(lambda p: any(r["label"] == "HOST" for r in p["rows"]), 2)
+    check(page.leave() == 0, "left")
+    with open("/run/bird/page-radio") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        calls.write_text("")
+        page = Page([at/"together", "page"], env)
+        check(page.leave() == 0 and calls.read_text() == "", "left while it waits: the radio is not its own")
 
     page = opened()
     page.press("A", "JOIN")

@@ -1619,7 +1619,26 @@ run_licenses() {
 # Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
 # radio goes off again behind the menu. A card without Wi-Fi has no
 # NetworkManager, and the menu comes straight back.
-WIFI_STOP_PID=
+#
+# The pages of the menu that use the radio hold this file's lock until they have
+# stopped it (launcher/bird-page-radio.h), behind a menu that has moved on. So does our
+# own stop, as a page can open before it is done. Whoever wants the radio next waits,
+# but not for ever: a lock goes with its program, and one that hangs gets 20 s.
+PAGE_RADIO=${BIRD_PAGE_RADIO:-/run/bird/page-radio}
+radio_free() {
+	[ ! -e "$PAGE_RADIO" ] || flock -w 20 "$PAGE_RADIO" true ||
+		printf 'bird radio still held by a page\n'
+}
+wifi_page_stop() {
+	local turn
+	exec {turn}>"$PAGE_RADIO" || exec {turn}>/dev/null
+	# The menu is next and never waits for a page that hangs.
+	flock -n "$turn" || :
+	# What the stop itself leaves running must not keep the lock.
+	{ /flash/bird/bird-network.sh stop page {turn}>&- ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+	exec {turn}>&-
+}
 run_wifi() {
 	jobs_stop
 	if [ ! -x /usr/sbin/NetworkManager ]; then
@@ -1627,11 +1646,9 @@ run_wifi() {
 		return 0
 	fi
 	# The last stop must not switch off the radio this screen switches on.
-	[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+	radio_free
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
-	{ /flash/bird/bird-network.sh stop page ||
-		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
-	WIFI_STOP_PID=$!
+	wifi_page_stop
 	return 0
 }
 
@@ -1654,6 +1671,7 @@ run_together() {
 		printf 'bird together not on this card\n'
 		return 0
 	fi
+	radio_free
 	"$TOGETHER" || result=$?
 	printf 'bird together screen result=%s uptime=' "$result"
 	uptime_now
@@ -1715,7 +1733,7 @@ run_welcome() {
 		has=wifi
 		# As run_wifi does it: the welcome may open the Wi-Fi screen.
 		jobs_stop
-		[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
+		radio_free
 		rm -f "$WELCOME_WIFI"
 		ask+=(--wifi-screen ": >'$WELCOME_WIFI'; '$INPUT_TESTER' --wifi >&2; nmcli -t -f STATE general | grep -q '^connected'")
 		# Box art by itself is the scraper's own setting, in its home.
@@ -1731,9 +1749,7 @@ run_welcome() {
 	[ "$result" -ne 1 ] || [ "$1" = welcome-again ] || printf '1\n' >"$WELCOME_STATE/welcome"
 	if [ -e "$WELCOME_WIFI" ]; then
 		rm -f "$WELCOME_WIFI"
-		{ /flash/bird/bird-network.sh stop page ||
-			printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
-		WIFI_STOP_PID=$!
+		wifi_page_stop
 	fi
 	printf 'bird welcome result=%s uptime=' "$result"
 	uptime_now
@@ -2414,6 +2430,7 @@ renew_library() {
 run_portmaster() {
 	local before after result=0
 	before=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
+	radio_free
 	run_content --portmaster || result=$?
 	after=$(ls -A "$PORTS_FOLDER" 2>/dev/null)
 	[ "$before" = "$after" ] || renew_library portmaster

@@ -135,7 +135,10 @@ case $cmd in
 esac
 case $cmd in
     fetch-armhf|apps-armhf)
-        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
+        while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources"
+        # PortMaster's helpers are built for both ABIs from the providers' pins (portmaster-tools.sh).
+        mkdir -p providers
+        while read -r hash file url; do archive "$hash" "providers/$file" "$url"; done < <(grep ' gptokeyb2\?\.tgz ' "$here/providers.sources") ;;
     fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader|fetch-dsperate|dsperate)
         list=${cmd#fetch-}
         if [[ $list == native-apps ]]; then list=providers; fi
@@ -248,7 +251,8 @@ if [[ $cmd = system-packs || $cmd = select-packs ]]; then
         exit
     fi
 fi
-if [[ $cmd = system-multilib* ]]; then
+# The providers stage puts the 32-bit programs of apps-armhf into PortMaster's zip.
+if [[ $cmd = system-multilib* || $cmd = providers ]]; then
     docker volume inspect "$volume-armhf" >/dev/null
     extra+=(-v "$volume-armhf:/armhf:ro")
 fi

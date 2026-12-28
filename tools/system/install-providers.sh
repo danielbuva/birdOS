@@ -74,6 +74,23 @@ mkdir -p "$pm/release" gui
 cp apps/portmaster/sources/mapper.txt "$pm/"
 install -m644 /recipe/portmaster-control.txt "$pm/control.txt"
 tar -xf "$inputs/PortMaster-GUI.tgz" -C gui --strip-components=1
+# The zip gets birdOS's builds of PortMaster's GPL helpers (portmaster-tools.sh), aarch64
+# from this stage and armhf from apps-armhf. The committed manifest names their sums.
+cmp portmaster/built-from /armhf/portmaster/built-from || {
+    echo 'PortMaster helpers: the armhf ones are from another recipe, run apps-armhf again' >&2; exit 1; }
+/usr/bin/python3 -B /project/generate-portmaster-provider-manifest.py /inputs/providers/PortMaster.zip \
+    portmaster/portmaster-provider.manifest.tsv \
+    --revision "$(awk -F '\t' '$1=="revision"{print $2}' /bird/portmaster-provider.manifest.tsv)" \
+    --source-url "$(awk -F '\t' '$1=="source-url"{print $2}' /bird/portmaster-provider.manifest.tsv)" \
+    --archive-sha256 "$(awk -F '\t' '$1=="archive"{print $3}' /bird/portmaster-provider.manifest.tsv)" \
+    --archive-md5 "$(awk -F '\t' '$1=="archive"{print $4}' /bird/portmaster-provider.manifest.tsv)" \
+    --built portmaster --built /armhf/portmaster
+if ! cmp portmaster/portmaster-provider.manifest.tsv /bird/portmaster-provider.manifest.tsv; then
+    diff /bird/portmaster-provider.manifest.tsv portmaster/portmaster-provider.manifest.tsv >&2 || true
+    echo "PortMaster helpers: their sums differ from the committed manifest. Copy $PWD/portmaster/portmaster-provider.manifest.tsv" >&2
+    echo 'over kernel/rocknix/stock-root/, put its sha256 in test-portmaster-provider-manifest.py, and run providers again.' >&2
+    exit 1
+fi
 /usr/bin/python3 -B - "$pm/release/PortMaster.zip" <<'PY'
 from pathlib import Path
 import runpy
@@ -83,7 +100,8 @@ import zipfile
 bootstrap = runpy.run_path("/project/configurator/build-packs.py")["portmaster_bootstrap"]
 out = Path(sys.argv[1])
 print(bootstrap(Path("/inputs/providers/PortMaster.zip"), out,
-                Path("/bird/portmaster-provider.manifest.tsv")))
+                Path("/bird/portmaster-provider.manifest.tsv"),
+                built=[Path("portmaster"), Path("/armhf/portmaster")]))
 with zipfile.ZipFile(out) as z:
     src = Path("gui/PortMaster")
     for name in ("PortMaster.sh", "harbourmaster", "pugwash", *(

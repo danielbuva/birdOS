@@ -6,6 +6,8 @@ to download. When there is, install it with
 
 ## Known problems
 
+They also hold for 0.1.0-dev.1, a development build for a few people before the alpha.
+
 - **A console with the newer screen may stay black.** birdOS has only run on the first
   screen type. If yours stays black, put your original card back and tell us.
 - **Only 2 GB consoles have been tested.** The 512 MB model and the newer 1 GB
@@ -20,25 +22,17 @@ to download. When there is, install it with
 - **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
   download games.
 - **The console may restart by itself.** We saw it once and do not know why.
-- **Nintendo DS games need your own DraStic.** It is not included. [How to add it](INSTALL.md#add-your-games).
+- **DraStic is not included.** Nintendo DS games open with DSperate, which is new and few games were tried in it. You can
+  [add your own copy of DraStic](INSTALL.md#add-your-games).
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
   which ones work.
 - **Resume points can fail** in some Atari 2600, ZX Spectrum and Amiga games.
   Save inside the game as well.
-- **An older save that you put back may be undone** (up to build 20). If you had saved and left the game within
-  about ten seconds, the next start brings the newer save back and writes over the older one. To be sure of the older
-  one: start the game, leave it without saving, and only then put the older save back. If the newer one is back
-  already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
-- **The first PSP game on a card doesn't go on where you left it** (up to build 20). It starts from its beginning once.
-  Saves made in the game are safe, and from the second time on every PSP game goes on.
-- **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
-  The menu only comes up again. Choose it a second time. It is the same with every theme.
-- **A few N64 games run too slow** (build 20): Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.
-  Their sound breaks up. Yoshi's Story shows bands of dots for its texts (repaired in build 21). Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
-- **The free Master System game Bacachase ends at once** (`bacachase.sms`, build 20). It leaves a picture setting as it is after
-  switching on, and Gearsystem then reads outside its picture memory. Other homebrew in the old SG-1000 picture modes could do the same.
-  Repaired on `main` ([check](../tools/cloud/check-gearsystem-modes.py), on a computer), in the first build made after December 25.
+- **A few N64 games run too slow**: Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.
+  Their sound breaks up. Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
+- **Sound can go missing in a running Nintendo DS game** if the sound program ever crashes. Leave the game and open it
+  again: the sound is back, and your game goes on where you left it.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.

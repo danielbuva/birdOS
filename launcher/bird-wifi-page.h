@@ -49,6 +49,25 @@ static int wifi_page_listen(void) {
     return (int)fd;
 }
 
+static void wifi_page_waits(void);
+
+/* Its turn at the radio (bird-page-radio.h). One call when nobody else has it. False: the page
+ * was left while it waited, and nothing is to be put away. */
+static int wifi_page_turn(int input) {
+    static const struct timespec moment = {0, 50000000L};
+    long fd = syscall6(56, -100, (long)PAGE_OUT_RADIO, O_WRONLY | O_CREAT | O_CLOEXEC, 0600, 0, 0);
+    int waited;
+    if (fd < 0) return 1;
+    for (waited = 0; waited < PAGE_OUT_RADIO_MS; waited += 50) {
+        struct pollfd poll = {input, POLLIN, 0};
+        long result = syscall6(32 /* flock */, fd, 2 | 4 /* LOCK_EX | LOCK_NB */, 0, 0, 0, 0);
+        if (result != -EAGAIN && result != -EINTR) return 1;
+        if (!waited) wifi_page_waits();
+        if (sys_ppoll(&poll, 1, &moment) > 0 && wifi_page_press(input) == 0xffffU) return 0;
+    }
+    return 1;
+}
+
 static int wifi_put_file(const char *temp, const char *path, const char *text, unsigned length) {
     long fd = syscall6(56, -100, (long)temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600, 0, 0);
     int ok;
@@ -151,6 +170,13 @@ static void wifi_page_list(struct wifi_screen *screen) {
                          wifi_page_name(network), 1, tag, a, x, wifi_page_busy ? 0 : note);
         }
     }
+    wifi_page_send();
+}
+
+/* Said while the page before this one stops its radio, so that the menu doesn't ask again. */
+static void wifi_page_waits(void) {
+    page_out_start(&wifi_page, "wifi", "", 0);
+    page_out_lines(&wifi_page, "Getting ready...");
     wifi_page_send();
 }
 

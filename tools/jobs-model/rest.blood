@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A page of the menu takes the radio (docs/MENU.md, Pages with a program behind them): `bird-scope jobs rest` as it
+/// opens and `again` as it is left, one file at a time, beside the supervisor's jobs_stop and its next menu.
+namespace jobs
+
+/// The supervisor's jobs_stop: not at work, or before its first, second, third step.
+pub const HOLDS: u8 = 0u8
+/// The page's program: not there, or before this step.
+pub const GONE: u8 = 0u8
+pub const READS: u8 = 1u8
+pub const KEEPS: u8 = 2u8
+pub const EMPTIES: u8 = 3u8
+pub const KILLS: u8 = 4u8
+/// It has the radio, with a runner that rests or without one.
+pub const HAS: u8 = 5u8
+pub const PLAIN: u8 = 6u8
+/// Left: is a menu there, what stands in jobs-rest, its new name, the runner.
+pub const ASKS: u8 = 7u8
+pub const FINDS: u8 = 8u8
+pub const MOVES: u8 = 9u8
+pub const BEGINS: u8 = 10u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct R {
+    pub menu: bool,
+    pub stop: u8,
+    pub page: u8,
+    pub runner: u8,
+    /// jobs-may and jobs-rest have the release in them.
+    pub may: bool,
+    pub rest: bool,
+    /// The menu shows the page. Its program goes on a little after that.
+    pub open: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum B { Game, Stop, Menu, Open, Page, Leave, Join, Look }
+
+@derive(Copy)
+pub struct Rest {
+    /// "again" does nothing without a menu.
+    pub asks: bool = true,
+    /// The stop empties jobs-rest, and before jobs-may.
+    pub both: bool = true,
+    pub rest_first: bool = true,
+    /// "again" looks whether jobs-rest has something in it.
+    pub finds: bool = true,
+    /// jobs-may is written before the menu starts, so before a page of it can ask.
+    pub before: bool = true,
+}
+
+fn stopping(m: Rest, s: R) -> R {
+    let t = s
+    let first = m.both && m.rest_first
+    if s.stop == 1u8 {
+        if first { t.rest = false } else { t.may = false }
+    }
+    if s.stop == 2u8 {
+        if first { t.may = false } else { t.rest = s.rest && !m.both }
+    }
+    t.stop = s.stop + 1u8
+    if s.stop == 3u8 {
+        if s.runner == JOINED || s.runner == WORKS { t.runner = NONE }
+        t.stop = HOLDS
+    }
+    t
+}
+
+fn paging(m: Rest, s: R) -> R {
+    let t = s
+    t.page = if s.page == HAS { ASKS } else { s.page + 1u8 }
+    if s.page == PLAIN { t.page = GONE }
+    if s.page == READS {
+        t.rest = false
+        if !s.may { t.page = PLAIN }
+    }
+    if s.page == KEEPS { t.rest = true }
+    if s.page == EMPTIES { t.may = false }
+    if s.page == KILLS && (s.runner == JOINED || s.runner == WORKS) { t.runner = NONE }
+    if s.page == ASKS && (m.asks && !s.menu || s.may) { t.page = GONE }
+    if s.page == FINDS && m.finds && !s.rest { t.page = GONE }
+    if s.page == MOVES {
+        t.may = s.rest || !m.finds
+        t.rest = false
+    }
+    if s.page == BEGINS {
+        t.page = GONE
+        if s.runner == NONE { t.runner = BEGUN }
+    }
+    t
+}
+
+impl verify.Named<B> for Rest {
+    fn action_name(_m: Self, a: B) -> str {
+        match (a) {
+            B.Game => "a game is chosen, the menu goes",
+            B.Stop => "the stop's next step",
+            B.Menu => "the next menu",
+            B.Open => "a page opens",
+            B.Page => "its program's next step",
+            B.Leave => "the page is left",
+            B.Join => "the runner is in its group",
+            B.Look => "it looks and begins, or ends",
+        }
+    }
+}
+
+impl verify.Model<R, B> for Rest {
+    fn init(_m: Self, mut out: Vec<R>) {
+        out.push(R { menu: true, stop: HOLDS, page: GONE, runner: BEGUN, may: true, rest: false, open: false })
+    }
+
+    fn actions(m: Self, s: R, mut out: Vec<B>) {
+        if s.menu { out.push(B.Game) }
+        if s.stop != HOLDS { out.push(B.Stop) }
+        // No game is so short that a page's program is still between two writes when the next menu comes.
+        if !s.menu && s.stop == HOLDS && (s.page < KEEPS || s.page > KILLS) && s.page != FINDS && s.page != MOVES { out.push(B.Menu) }
+        // The page asks bird-init for a new one, which waits for the last one's end.
+        if s.menu && s.page == GONE { out.push(B.Open) }
+        if s.open { out.push(B.Leave) }
+        if s.page != GONE && (!s.open || s.page != HAS && s.page != PLAIN) { out.push(B.Page) }
+        if s.runner == BEGUN { out.push(B.Join) }
+        if s.runner == JOINED { out.push(B.Look) }
+        // The word came after the menu, when a page could have looked already.
+        if !m.before && s.menu && s.runner == NONE && !s.may && !s.rest { out.push(B.Look) }
+    }
+
+    fn step(m: Self, s: R, a: B) -> Option<R> {
+        let t = s
+        match (a) {
+            B.Game => {
+                t.menu = false
+                t.open = false
+                t.stop = 1u8
+            },
+            B.Stop => { t = stopping(m, s) },
+            B.Menu => {
+                t.menu = true
+                t.may = m.before
+                if m.before && s.runner == NONE { t.runner = BEGUN }
+            },
+            B.Open => {
+                t.page = READS
+                t.open = true
+            },
+            B.Page => { t = paging(m, s) },
+            B.Leave => { t.open = false },
+            B.Join => { t.runner = JOINED },
+            B.Look => {
+                if s.runner == NONE {
+                    t.may = true
+                    t.runner = BEGUN
+                } else {
+                    t.runner = if s.may { WORKS } else { NONE }
+                }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: R, mut broken: Vec<verify.FailureId>) {
+        if !s.menu && s.stop == HOLDS && s.runner == WORKS { broken.push(rule("game", move "the download goes on during a game")) }
+        if s.open && s.page >= HAS && s.runner == WORKS { broken.push(rule("page", move "the download has the radio beside the page")) }
+        if m.before && s.menu && s.page == GONE && !s.may { broken.push(rule("rests", move "no page is open, and the download still rests")) }
+    }
+}

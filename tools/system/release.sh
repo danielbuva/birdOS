@@ -303,7 +303,7 @@ emulators() {
 }
 if step cores; then aside emulators; fi
 if step apps && ! kept apps; then
-    clear apps apps clients box86 compat
+    clear apps apps clients box86 compat portmaster
     aside both apps-armhf apps
     # What follows starts the emulators, so it waits for them.
     join

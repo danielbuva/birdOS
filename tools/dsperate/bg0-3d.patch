@@ -1,0 +1,29 @@
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index e450c87..433c45e 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -165,7 +165,15 @@ void Engine2D::render_line(u32 line) {
+     if (cur_.bldcnt & 0xC0) prof::add(prof::C_2D_EFFECT_LINES, 1);
+   }
+   const int mode = cur_.dispcnt & 7;
+-  auto bg_on = [&](int n) { return (cur_.layer_enable >> n) & 1; };
++  // On engine A the 3D layer replaces BG0 even when its line is empty
++  // (or split off). Never read the text map and tile rows it would discard.
++  const bool is3d = !num_ && (cur_.dispcnt & 8) && (cur_.layer_enable & L_BG0);
++#ifdef DS_NO_BG0_3D
++  const u32 bgmask = cur_.layer_enable;
++#else
++  const u32 bgmask = cur_.layer_enable & ~static_cast<u32>(is3d);
++#endif
++  auto bg_on = [&](int n) { return (bgmask >> n) & 1; };
+
+   // 1. Rasterise each enabled background into its plane.
+   {
+@@ -182,7 +190,6 @@ void Engine2D::render_line(u32 line) {
+   }
+   // BG0 is the 3D layer on engine A when DISPCNT bit 3 is set (modes 0-5, 7; mode 6 has no text BG0).
+   // Split: BG0 stays out of the composite and is merged afterwards.
+-  const bool is3d = !num_ && (cur_.dispcnt & 8) && bg_on(0);
+   split_bg0_ = is3d && split_mode_ != Split3D::Off && (line3d_ || split_mode_ == Split3D::Gpu);
+   if (is3d && !split_bg0_) draw_bg_3d();
+   if (split_bg0_) bg_[0].any = false;   // whatever the text pass drew there

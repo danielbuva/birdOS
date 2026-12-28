@@ -1,0 +1,60 @@
+Subject: [PATCH] SCSP: a picture at 50 Hz has more sound than one at 60
+
+The sound chip ran 735 samples in every picture, a sixtieth of a second. A PAL game
+shows fifty pictures a second and its sound output takes 882 samples for each, so
+each picture ended with 147 samples of silence, 3.3 ms, and the 68000 and the chip's
+timers, and with them the music, ran at five sixths of their speed. The chip now
+runs as many samples as the output takes. Nothing changes for games at 60 Hz.
+
+License: GPL-2.0-or-later, as the files.
+---
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -4878,7 +4878,7 @@
+ #if defined(ASYNC_SCSP) && defined(ARCH_IS_LINUX) && defined(__GNUC__)
+ #include <semaphore.h>
+ 
+-#define BATCH_FRAME 735         // Samples until SyncCPUtoSCSP, as framecnt below
++#define BATCH_FRAME scspsoundlen // Samples until SyncCPUtoSCSP
+ #ifndef BATCH_SAMPLES
+ #define BATCH_SAMPLES 32        // Wake the thread once this many are due
+ #endif
+@@ -5758,7 +5758,6 @@
+   int frame_count = 0;
+   int i;
+   int frame_div = 1; // g_scsp_sync_count_per_frame;
+-  int framecnt = 188160 / frame_div; // 11289600/60
+   int hzcheck = 0;
+ 
+ #if defined(ARCH_IS_LINUX)
+@@ -5771,8 +5770,6 @@
+   u64 pre_m68k_cycle = 0;
+   u64 m68k_inc = 0;
+   
+-  framecnt = 188160; // 11289600/60
+-
+   //YabWaitEventQueue(q_scsp_frame_start);
+   now = 0;
+   before = 0;
+@@ -5813,8 +5810,8 @@
+       hzcheck++;
+ 
+       frame += samplecnt;
+-      if (frame >= framecnt) {
+-        frame = frame - framecnt;
++      if (frame >= (int)scspsoundlen * samplecnt) { // 11289600/60, or /50 for PAL
++        frame = frame - (int)scspsoundlen * samplecnt;
+         ScspInternalVars->scsptiming2 = 0;
+         ScspInternalVars->scsptiming1 = scsplines;
+         ScspExecAsync();
+--- a/yabause/src/yabause.c
++++ b/yabause/src/yabause.c
+@@ -781,7 +781,7 @@
+          if (yabsys.LineCount == yabsys.VBlankLineCount) {
+ 
+ #if defined(ASYNC_SCSP)
+-            ScspClock((u64)(44100 * 256 / 60) << SCSP_FRACTIONAL_BITS);
++            ScspClock((u64)(44100 * 256 / (yabsys.IsPal ? 50 : 60)) << SCSP_FRACTIONAL_BITS);
+ #endif
+             PROFILE_START("vblankin");
+             // VBlankIN

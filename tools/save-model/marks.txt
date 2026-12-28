@@ -129,5 +129,5 @@ df04d8ecd8cb806d  tools/system/bird-players.c:put_in_place
 bd48a61e26ac2caa  tools/system/bird-players.c:only_for_rescue
 c92c9baaa9cd5b7c  tools/system/bird-players.c:saves_waiting
 2dd2cdbbd3950406  tools/system/bird-players.c:saves_finished
-866f4e5526ef4052  tools/system/bird-players.c:change_to
-65293403f4cabf00  tools/system/check-claims-psp.cpp
+3b72cf030bf5d6cd  tools/system/bird-players.c:change_to
+8824241c9bc302c0  tools/system/check-claims-psp.cpp

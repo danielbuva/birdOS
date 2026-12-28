@@ -472,12 +472,12 @@ grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 # A link belongs to the game that Play > Multiplayer starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
 (
-	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
+	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^radio_free() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
 	mkdir -p "$TMP/link/state"
 	printf '#!/bin/sh\necho "link $*" >>"%s"\n[ "$1" = tidy ] || rm -rf "%s"\n' "$CALLS" "$TMP/link/run" >"$TMP/link/program"
 	printf '#!/bin/sh\nmkdir -p "%s" && : >"%s/args"\nexit 23\n' "$TMP/link/run" "$TMP/link/run" >"$TMP/link/screen"
 	chmod +x "$TMP/link/program" "$TMP/link/screen"
-	LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
+	PAGE_RADIO=$TMP/link/no-page LINK=$TMP/link/program TOGETHER=$TMP/link/screen NETPLAY_DIR=$TMP/link/run PLAYER= PLAYER_LOST=
 	printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 	: >"$CALLS"
 	run_together >/dev/null
@@ -501,6 +501,29 @@ grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 	mkdir -p "$TMP/link/players/2" && : >"$TMP/link/players/2/link-resume"
 	tidy_link; wait
 	[ "$(cat "$CALLS")" = 'link tidy' ]
+)
+
+# The radio's turn among the pages of the menu. The last stop holds it from before the
+# menu is back until it is done, and what it leaves running doesn't.
+(
+	eval "$(sed -n '/^radio_free() {$/,/^}$/p;/^wifi_page_stop() {$/,/^}$/p' "$SUPERVISOR" | sed "s#/flash/bird/bird-network.sh#$TMP/page-stop#;s/-w 20/-w 1/")"
+	PAGE_RADIO=$TMP/page-radio
+	printf '#!/bin/sh\nsleep 5 &\nsleep .5\necho "$*" >>"%s"\n' "$CALLS" >"$TMP/page-stop"
+	chmod +x "$TMP/page-stop"
+	: >"$CALLS"
+	radio_free
+	[ ! -e "$PAGE_RADIO" ]
+	wifi_page_stop
+	! flock -n "$PAGE_RADIO" true || false
+	[ ! -s "$CALLS" ]
+	radio_free
+	[ "$(cat "$CALLS")" = 'stop page' ] && flock -n "$PAGE_RADIO" true
+	# A page's program that hangs holds nobody for ever. One that is killed, no one.
+	flock -o "$PAGE_RADIO" sleep 3 &
+	sleep .2
+	[ "$(radio_free)" = 'bird radio still held by a page' ]
+	kill -9 $!
+	[ -z "$(radio_free)" ]
 )
 
 # A limit runs the gate, a watcher that is stopped again, and the fold. A

@@ -54,6 +54,7 @@ static struct { std::string GetValueString(const char *) { return "ULUS12345"; }
 enum class BootState { Complete };
 enum { coreState, CORE_POWERDOWN, CORE_RUNTIME_ERROR };
 static bool birdLoading, birdKeep;
+static const char *const birdTrying = "run/psp-resume-trying";
 static bool BirdWriter() { return true; }
 static BootState PSP_GetBootState() { return BootState::Complete; }
 static bool __KernelIsRunning() { return true; }
@@ -131,6 +132,12 @@ int main() {
         return BirdClaimRead(left + "/" + part, &job, sizeof(job)) == sizeof(job) && !memcmp(job.tag, "BIRDPSP1", 8) && job.size == 5 &&
             BirdPending("point") == left + "/0.data";
     };
+    // Left before the point was in: the mark goes, or the next start begins the game anew. Nothing is saved over it.
+    assert(bird_save_buffer(birdTrying, "point", 5, false));
+    birdLoading = true;
+    BirdLeave();
+    birdLoading = false;
+    assert(access(birdTrying, F_OK) && access(left.c_str(), F_OK));
     BirdLeave();
     assert(holds("job") && title == BirdMark() && access((left + "/failed").c_str(), F_OK));
     // One rename each for the state, its path and the job. The job's other name is `failed`.

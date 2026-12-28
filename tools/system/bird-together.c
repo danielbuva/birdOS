@@ -12,12 +12,15 @@
  *                         games opened lately, then the same. */
 #include "bird-kit.h"
 #include "bird-player.h"
+#include "bird-page-radio.h"
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -581,6 +584,26 @@ static bool jobs(const char *what)
     return pid > 0;
 }
 
+/* Its turn at the radio (bird-page-radio.h). One call when nobody else has it. False: the page
+ * was left while it waited, and nothing is to be put away. */
+static bool radio_turn(void)
+{
+    int fd = open(PAGE_OUT_RADIO, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (fd < 0)
+        return true;
+    int64_t end = kit_now() + PAGE_OUT_RADIO_MS;
+    for (bool said = false; flock(fd, LOCK_EX | LOCK_NB) && (errno == EWOULDBLOCK || errno == EINTR) &&
+                            kit_now() < end; said = true) {
+        if (!said) {
+            kit_page("MULTIPLAYER");
+            kit_text_wrap(60, 160, 600, 3, KIT_TEXT, "Getting ready...");
+        }
+        if (kit_wait(50).type == KIT_QUIT)
+            return false;
+    }
+    return true;
+}
+
 /* A page of the menu. True: the menu makes way, and the run after this one starts
  * the game. */
 static int page(void)
@@ -601,6 +624,8 @@ static int page(void)
         kit_page_done();
         return 0;
     }
+    if (!radio_turn())
+        return 0;
     struct kit_event event = {KIT_TIME, 0};
     bool rested = jobs("rest");
     WORK("MULTIPLAYER", "Getting ready...", "tidy");
