@@ -358,10 +358,12 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
         raise ValueError("overlay grew past original")
     import offline
     late = late and late.read_bytes()
-    if not offline.belong((card/"KERNEL").read_bytes()[:64], digest(card/"KERNEL"), late):
+    # Of two kernels the one beside KERNEL is the split one (kernel/bird-boot/README.md, "Both kernels in one build").
+    split = card/"FAST" if (card/"FAST").exists() else card/"KERNEL"
+    if not offline.belong(split.read_bytes()[:64], digest(split), late):
         raise ValueError("KERNEL has another late part, or is missing its own")
     middle = middle.read_bytes() if middle else b""
-    if len(middle) != offline.middle((card/"KERNEL").read_bytes()[:64]):
+    if len(middle) != offline.middle(split.read_bytes()[:64]):
         raise ValueError("KERNEL has another middle part, or is missing its own")
     gz.write_bytes(offline.together(middle + gz.read_bytes(), late))
     for row in rows:

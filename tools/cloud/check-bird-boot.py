@@ -144,7 +144,7 @@ def halves(work, image):
     return made.read_bytes()
 
 
-def hanging(work, image, always=False):
+def hanging(work, image, always=False, pack=None):
     """A kernel that never begins when bird-boot starts it, or never at all. The watchdog bites half a second later, U-Boot's start goes on."""
     cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-')
     data, at = bytearray(Path(image).read_bytes()), 0x8000    # nothing lies between the header and the code
@@ -174,6 +174,8 @@ _start: ldr     x9, =0x07000118
     data[at:at + len(code)] = code
     struct.pack_into('<I', data, 4, 5 << 26 | (at - 4) // 4)
     (work / 'hang').write_bytes(data)
+    if pack:
+        return pack(work / 'hang')
     if HALVES:
         return halves(work, work / 'hang')
     run('zstd', '-q', '-f', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
@@ -345,6 +347,13 @@ def beside(files, work, start):
 
     def words(text):
         return {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND ' + text.encode())}
+
+    def as_fast(image):
+        late_bytes, rest, middle = struct.unpack_from('<Q2I', fast, 48)
+        runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))['halves'](PACKER, image, late_bytes, rest, work / 'fast-hangs', middle)
+        return (work / 'fast-hangs').read_bytes()
+    (work / 'fast-front').write_bytes(divided(os.environ['SPLIT'])[0])
+    fast_hangs, fast_spoiled = hanging(work, work / 'fast-front', pack=as_fast), spoiled('FAST', len(fast) // 4)['FAST']
     # What ran: the fast one, the same with the card at 3.3 V, the whole one from START, or from U-Boot.
     ran = {
         'fast': (ours, {'boot form': b'fast\0', 'late': True, 'held': True, 'count': 0x42534601, 'mhz': 150 if at18 else 0,
@@ -369,7 +378,9 @@ def beside(files, work, start):
     newer = files['selector'].replace(b'/KERNEL', b'/new/KERNEL').replace(b'bird_release=v0.0.0-check', b'bird_release=' + new.encode() + b' bird.is=new')
     update = {**files, 'second': newer, 'new/START': start, 'new/KERNEL': files['KERNEL'], 'new/FAST': fast}
     trial = {'trial': ARMED, 'after': FAILED}
-    spared = {**{key: data for key, data in update.items() if key != 'second'}, 'spare': re.sub(rb'(?m)^(  APPEND .*)$', rb'\1 bird.spare=1', newer)}
+    tried = {'trial': ARMED, 'after': TRIED, 'new': True}
+    half = spoiled('KERNEL', len(files['KERNEL']) // 2)['KERNEL']
+    spared = {**{key: data for key, data in update.items() if key != 'second'}, 'spare': newer.replace(b'APPEND ', b'APPEND bird.spare=1 ')}
     blocks = archive[late + 64:]
     strange = {**files, 'bird-initramfs.cpio.gz': archive[:late + 64] + blocks[8192:] + blocks[:8192]}      # late code of another build: as long, and no block in its place
     linux_ends = dict(restarts=1, again=True)
@@ -420,23 +431,47 @@ def beside(files, work, start):
         row('the fast one at 3.3 V fails', 'U-Boot', 0x30, 0x31, strange, **linux_ends),
         row('the fast one at 3.3 V failed once and runs', 'slow card', 0x31, 0x30),
         row('the fast one at 3.3 V fails twice', 'U-Boot', 0x31, 0x20, strange, **linux_ends),
-        row("another build's word", 'fast', (0x40, 'v0'), (0x40, 'v0')),
-        row("another build's word, and the fast one fails", 'U-Boot', (0x40, 'v0'), 0x01, strange, **linux_ends),
-        # An update. The updater has written "whole" with the new build's name, or nothing.
-        row('a new build on trial', 'fast', 0x30, 0x30, update, **{**trial, 'after': TRIED}, new=True),
-        row('a new build on trial, its fast one damaged', 'slow card', 0x30, 0x30, {**update, 'new/FAST': spoiled('FAST', len(fast) // 4)['FAST']}, 1, **trial),
-        row('a new build on trial, armed with the whole one', 'whole', (0x50, new), (0x11, new), update, **{**trial, 'after': TRIED}, new=True),
-        *(row(f'a new build on trial, armed with the whole one, {what}', 'whole', (0x50, new), (0x50, new), {**update, **change}, 1, **trial) for what, change in (
-            ('and START hangs', {'new/START': hangs}),
-            ('START damaged', {'new/START': start[:-1] + b'?'}),
-            ('no START', {'new/START': None}),
-            ('the whole kernel damaged', {'new/KERNEL': spoiled('KERNEL', len(files['KERNEL']) // 2)['KERNEL']}),
-            ('Linux hangs', {'new/KERNEL': whole_kernel(work, 'looping', looping)}))),
-        row('armed for a try that never began', 'whole', (0x50, new), (0x50, new), update),
+        # Another build's word: its caution stays, its counts don't. Here after an update or back without a try, or the spare was selected.
+        row("another build's failure", 'fast', (0x01, 'v0'), (0x01, 'v0')),
+        row("another build's failure, and the fast one fails", 'U-Boot', (0x01, 'v0'), 0x01, strange, **linux_ends),
+        row("another build's ten slow starts", 'whole', (0x1a, 'v0'), 0x11),
+        row("another build's whole one for good, and it fails", 'U-Boot', (0x20, 'v0'), 0x1f, files, 1, fault='KERNEL'),
+        row("another build's fast one at 3.3 V", 'slow card', (0x31, 'v0'), 0x30),
+        row("another build's fast one at 3.3 V, and it fails", 'U-Boot', (0x30, 'v0'), 0x31, strange, **linux_ends),
+        row('another build left it to U-Boot', 'whole', (0x40, 'v0'), 0x11),
+        row('another build left it to U-Boot, and START fails', 'U-Boot', (0x40, 'v0'), 0x40, files, 1, fault='KERNEL'),
+        # An update that is simply selected, as long as no build arms a try. The new build's fast one runs, hangs or is damaged.
+        *(row(f"a new build selected, {told}, its fast one {how}", what if how == 'runs' else 'U-Boot' if fails else 'whole', (before, 'v0.0.0-check'),
+              (before, 'v0.0.0-check') if before < 2 and how == 'runs' else (fails if fails and how != 'runs' else 0x30 if fails else 0x11, new),
+              {**update, 'selector': newer, 'new/FAST': form}, int(bool(fails) and how != 'runs'), new=True)
+          for before, told, what, fails in ((0x00, 'the fast one before', 'fast', 0x01), (0x01, 'the fast one had failed', 'fast', 0x01), (0x10, 'the whole one before', 'whole', 0),
+                                            (0x20, 'the whole one for good', 'whole', 0), (0x30, 'the fast one at 3.3 V', 'slow card', 0x31), (0x40, "U-Boot's", 'whole', 0))
+          for how, form in (('runs', fast), ('hangs', fast_hangs), ('is damaged', fast_spoiled))),
+        # An update with a try. Nobody moves the word in the new build's try, so the old one finds it as it was.
+        row('a new build on trial', 'fast', 0x00, 0x00, update, **tried),
+        row('a new build on trial, from the fast one at 3.3 V', 'slow card', 0x30, 0x30, update, **tried),
+        row('a new build on trial, from the whole one', 'whole', 0x15, 0x15, update, **tried),
+        row("a new build on trial, from U-Boot's", 'whole', 0x40, 0x40, update, **tried),
+        row('a new build on trial, its fast one damaged', 'slow card', 0x30, 0x30, {**update, 'new/FAST': fast_spoiled}, 1, **trial),
+        row('a new build on trial, from the whole one, its whole one damaged', 'whole', 0x15, 0x16, {**update, 'new/KERNEL': half}, 1, **trial),
+        # The second try, with the whole one. The updater has written that with the new build's name.
+        row('a second try', 'whole', (0x50, new), (0x50, new), update, **tried),
+        *(row(f'a second try, {what}', 'whole', (before, new), after, {**update, **change}, 1, **trial) for what, before, after, change in (
+            ('and START hangs', 0x51, 0x30, {'new/START': hangs}),
+            ('START damaged', 0x50, 0x00, {'new/START': start[:-1] + b'?'}),
+            ('no START', 0x51, 0x30, {'new/START': None}),
+            ('the whole kernel damaged', 0x50, 0x00, {'new/KERNEL': half}),
+            ('Linux hangs', 0x50, 0x00, {'new/KERNEL': whole_kernel(work, 'looping', looping)}))),
+        row('a second try went well, but the power went before the new build was selected', 'whole', (0x50, new), 0x00, update, **{**trial, 'trial': TRIED}),
+        row('a second try that never began', 'whole', (0x51, new), 0x30, update),
+        row('the old build after a failed second try', 'fast', 0x00, 0x00),
+        row('the new build after a good second try', 'whole', 0x50, 0x11),
+        row('the new build after a good second try, and START fails', 'U-Boot', 0x51, 0x1f, files, 1, fault='KERNEL'),
         # The spare build starts because this one failed, so it takes no risk.
         row('START is damaged, with a spare', 'whole', None, None, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
-        row('START is damaged, with a spare, from the fast one at 3.3 V', 'whole', 0x30, 0x30, {**spared, 'START': None}, count=0x42534604, new=True),
-        row('both damaged, with a spare', 'whole', None, None, {**spared, 'FAST': fast[:-5000], 'KERNEL': files['KERNEL'][:-5000]}, 3 if at18 else 2, count=0x42534604, new=True),
+        row('START is damaged, with a spare, from the fast one at 3.3 V', 'whole', 0x30, 0x30, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
+        row('both damaged, with a spare', 'whole', None, None, {**spared, 'FAST': fast[:-5000], 'KERNEL': files['KERNEL'][:-5000]}, 3 if at18 else 2, count=0x42534604, new=True,
+            **({'without': (), 'note': 1} if at18 else {})),       # the fast one had asked for 1.8 V
     )
 
 
@@ -473,8 +508,8 @@ def card_faster(files, ran):
         asked, options, who, restarts = at(0, options.pop('v18'), who, 0, note, says=(f'new UHS-I speed {speed} ' if up else 'new high speed', r'mmcblk0: p1\n'), **options)
         return {**asked, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.linux18=%d ' % mhz)}, options, who, restarts
     def ordered(case):
-        asked, *rest = case
-        return ({**asked, 'selector': asked['selector'].replace(b'APPEND ', b'APPEND check.restart=1 ')}, *rest)
+        asked, options, who, restarts = case        # its second start finds the card at 1.8 V, or doesn't ask it
+        return {**asked, 'selector': asked['selector'].replace(b'APPEND ', b'APPEND check.restart=1 ')}, {**options, 'marks': 2}, who, restarts + 1
     never, fast, slow = 2, r'clock 100000000, mode 2, card 1.8, pins 1.8', r'clock 150000000, mode 3, card 1.8, pins 1.8'
     theirs = 'U-Boot'
     # Linux goes on with that card (card-1v8-start.patch). Whatever goes wrong there, it finds the card once more.
@@ -1255,7 +1290,7 @@ def main():
                             int.from_bytes(found['mhz'][:4], 'big') != options.get('mhz', 0)):
                     bad.append('what is noted of the card')
                 taken = [tick for tick in struct.unpack('>7Q', found['steps']) if tick] if found['steps'] else []
-                if who == ours and options.get('mhz') and (taken != sorted(taken) or len(taken) != (2 if 'left there' in name else 7)):
+                if who == ours and options.get('mhz') and (taken != sorted(taken) or len(taken) != options.get('marks', 2 if 'card=18' in options.get('v18', '') else 7)):
                     bad.append('the times of the switch')
                 if bad:
                     text += steps

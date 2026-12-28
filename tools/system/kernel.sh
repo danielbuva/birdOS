@@ -388,6 +388,16 @@ card_1v8=0
 [ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-start.patch" -p1 --fuzz=0
 # The split kernel reads its late code from that card itself.
 [ "$card_1v8$card_kept$kernel_split" != 111 ] || recipe_patch "$recipe/card-1v8-split.patch" -p1 --fuzz=0
+# Before a restart that it orders, Linux notes that the card is at 1.8 V. One that the ROM can't read then is asked once and no more.
+[ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-restart.patch" -p1 --fuzz=0
+# The same Linux twice: whole as KERNEL, which U-Boot starts too, and split as FAST beside it, which START takes
+# (kernel/bird-boot/README.md#both-kernels-in-one-build). Any start that doesn't end leads to the whole one. start.sh and card.py go by
+# this switch. The whole one is 4.3 MB on the card. Off: emulated board only so far.
+both_kernels=0
+if [ "$both_kernels" = 1 ]; then
+    [ "$middle_part" = 1 ]
+    recipe_patch "$recipe/both-kernels.patch" -p1 --fuzz=0
+fi
 # The card's reader no longer takes the first core from the start, and an idle core unpacks the second archive's files before /init
 # asks (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): 1 to 3 ms at the menu, about 5 more at applications (estimates).
 # Off until a handheld has tried it.
@@ -964,6 +974,26 @@ if [ "$kernel_split" = 1 ]; then
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
     [ "$middle_part" = 0 ] || cp "$checks/split/middle" "$out/names/"
 fi
+if [ "$both_kernels" = 1 ]; then
+    # Linked once more, whole, with the archive's second part inside, because no late code brings that here. A list of our own takes the
+    # place of Linux's, which makes /dev/console, so that one comes first. The tree is left as it was.
+    mv "$out/names/KERNEL" "$out/names/FAST"
+    mkdir "$checks/plain"
+    cp -p vmlinux System.map arch/arm64/boot/Image "$checks/plain/"
+    mv Module.symvers "$checks/plain/"
+    usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" usr/default_cpio_list >"$checks/inside.cpio"
+    gzip -dc /work/boot/early/base.cpio.gz >>"$checks/inside.cpio"
+    make -j4 DTC_FLAGS=-@ CONFIG_INITRAMFS_SOURCE="$checks/inside.cpio" Image
+    cmp usr/initramfs_inc_data "$checks/inside.cpio"
+    # The same objects, so SYSTEM's modules fit both: what each may use, and in which form, is the same list, made anew.
+    cmp Module.symvers "$checks/plain/Module.symvers"
+    # One frame with a checksum, which U-Boot and START both read. Not Brotli: START would need another decoder for it.
+    "$zstd" -q -19 -T1 --check arch/arm64/boot/Image -o "$out/names/KERNEL"
+    "$zstd" -q -t "$out/names/KERNEL"
+    cp System.map "$out/names/System.map.whole"
+    cp -p "$checks/plain/vmlinux" "$checks/plain/System.map" .
+    cp -p "$checks/plain/Image" arch/arm64/boot/
+fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
 if [ "$held_core" = 0 ]; then
@@ -971,6 +1001,8 @@ if [ "$held_core" = 0 ]; then
 elif [ "$kernel_split" = 0 ]; then
     PATH="$(dirname "$zstd"):$PATH" python3 -B /kernel/bird-boot/pair.py "$packer" Image names/KERNEL
 fi
-[ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
-(cd names && sha256sum KERNEL >KERNEL.sha256)
+fast=KERNEL
+[ "$both_kernels" = 0 ] || fast=FAST
+[ "$held_core" = 0 ] || test "$(stat -c %s "names/$fast")" -lt "$(stat -c %s Image.zst)"
+(cd names && sha256sum $(printf '%s\n' KERNEL "$fast" | sort -u) >KERNEL.sha256)
 sha256sum Image Image.lz4 Image.zst *.dtb config
