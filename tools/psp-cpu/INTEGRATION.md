@@ -158,3 +158,41 @@ total on this renderer can obscure even the direction of the change.
 | atrac | 2–16 | 1,240,939 → 1,458,888 | 2,130,754 (#2) → 2,075,123 (#11) | 4.59 / 11.79 (#2) | 4.09 / 12.10 (#2) |
 
 </details>
+
+## With the indirect timeout change
+
+Add [`--timeout`](BLOCKS.md#indirect-exits-with-time-left) to the
+same 22 switches. The new pair matched the **entire 22,320,522,752
+bytes** again on the 320 default pictures. In each renderer all
+ten internal faults failed at the expected byte. The two binaries
+without probes matched the ten-field digests, caught all 400 faults
+across the two renderers and reproduced the internal fault hashes.
+
+The build with 23 switches also matched the [reference results](README.md#reference-results),
+including the same comparison output on the 14 general and three
+branch cases that already fail. All 13 screenshots matched including
+alpha. The [stream checks](STREAMS.md#cross-check-with-23-switches)
+cover both successful and failed maps.
+
+### Four larger call layouts
+
+Each layout matched 1,116,026,240 bytes on the software renderer.
+The independent reader matched 640 fields for the 23-switch build
+and detected all 40 planted changes. The [previous counts](BLOCKS.md#combined-block-and-fixed-code-counts)
+use the same inputs. Adding the timeout change left the sum and peak
+of block plus fixed instructions and the W16 taken count unchanged.
+W25 taken branches fell. Translation cost rose in every interval,
+especially across the extra translations early in `spread` and
+`late`. Whole-thread CPU times are mean / maximum under QEMU in
+three shared-host runs of the 23-switch build.
+
+| Load | Pictures | Block + fixed off | With 22 or 23 | Peak with either | Compiler change 22 → 23 | W25 taken 22 → 23 | W16 taken | CPU ms with 23 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| wide | 1 | 379,519 | 359,506 | 359,506 (#1) | +14,518 | 7,093 → 2,956 | 1,039 | 614.69 / 668.83 (#1) |
+| wide | 2–16 | 4,745,557 | 4,460,614 | 297,448 (#2) | +14 | 106,781 → 44,732 | 1 | 5.20 / 13.89 (#2) |
+| recompile | 1 | 381,566 | 361,553 | 361,553 (#1) | +14,518 | 7,093 → 2,956 | 1,039 | 608.88 / 651.59 (#1) |
+| recompile | 2–16 | 4,780,122 | 4,495,123 | 302,676 (#9) | +742 | 106,780 → 44,733 | 52 | 11.61 / 125.30 (#9) |
+| spread | 1 | 443,070 | 422,092 | 422,092 (#1) | +28,854 | 7,034 → 2,899 | 2,062 | 799.67 / 919.33 (#1) |
+| spread | 2–16 | 5,146,900 | 4,857,380 | 420,676 (#3) | +76,338 | 105,210 → 43,173 | 6,144 | 212.81 / 915.16 (#2) |
+| late | 1 | 445,088 | 424,109 | 424,109 (#1) | +28,854 | 7,034 → 2,899 | 2,063 | 533.54 / 577.42 (#1) |
+| late | 2–16 | 5,144,957 | 4,857,479 | 422,695 (#3) | +76,388 | 105,216 → 43,173 | 6,147 | 145.63 / 615.99 (#2) |
