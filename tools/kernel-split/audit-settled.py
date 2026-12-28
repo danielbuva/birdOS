@@ -3,7 +3,7 @@
 """Read-only audit of version A's final linked ARM64 patch destinations.
 
 Checks the linked records, not merely the order.py input object classification.
-No runtime or mapping changes; an empty, missing or malformed table fails.
+Late edits must go through the publication path. An empty, missing or malformed table fails.
 Nothing may be patched in bird_fixed either: Linux unpacks the late code with what stands there.
 And nothing that a core runs while it brings in missing code may be late, however many calls away.
 Nor what Linux's lists call before bird_late_begin(): drivers' start code may be late only when it runs after that.
@@ -21,10 +21,12 @@ def overlap(target, size, low, high):
     return target < high and low < target + size
 
 
+WIDTHS = {"alternatives": 12, "switches": 16, "ptr": 4, "shift": 4}
+
+
 def sites(data, address, kind):
     """Yield target address and exact number of bytes modified at each site."""
-    widths = {"alternatives": 12, "switches": 16, "ptr": 4, "shift": 4}
-    width = widths[kind]
+    width = WIDTHS[kind]
     if not data or len(data) % width:
         raise ValueError(f"{kind}: empty or malformed records ({len(data)} bytes)")
     for off in range(0, len(data), width):
@@ -87,6 +89,56 @@ def reached(starts, functions, read):
     return {functions[i] for i in seen}
 
 
+WRITERS = {"alternatives": "__apply_alternatives", "switches": "arch_jump_label_transform_queue",
+           "ptr": "__runtime_fixup_ptr", "shift": "__runtime_fixup_shift"}
+
+
+def check_source(record, address, low, high):
+    """Even a patch in front can have a replacement or callback that would fault."""
+    _, delta, _, _, length = struct.unpack("<iiHBB", record)
+    source = address + 4 + delta
+    if overlap(source, max(4, length), low, high):
+        raise ValueError(f"late alternative source at {source:#x}")
+
+
+def check_edit(kind, target, size, record, address, bounds, nop, functions, edited, room):
+    """One slot for every word, even if every key changes. No two writers may share one."""
+    low, high = bounds
+    if not low <= target < target + size <= high:
+        raise ValueError(f"{kind}: patch crosses the late boundary")
+    if kind == "alternatives":
+        _, delta, cap, original, replacement = struct.unpack("<iiHBB", record)
+        if cap & 0x8000:
+            valid = replacement == 0 and address + 4 + delta == nop
+        else:
+            valid = replacement == original
+        if not valid or original not in (4, 8):
+            raise ValueError("late alternative needs one or two replacement words or the NOP callback")
+    for word in range(target, target + size, 4):
+        # A partial write would keep bits of the recorder's breakpoint.
+        if kind in ("ptr", "shift") and word in functions:
+            raise ValueError(f"runtime constant overlaps a recording breakpoint at {word:#x}")
+        if word in edited:
+            raise ValueError(f"two edits at {word:#x}")
+        edited.add(word)
+    if len(edited) > room:
+        raise ValueError(f"too many late edits for {room} slots")
+
+
+def check_writers(kinds, calls):
+    for kind in kinds:
+        writer = WRITERS[kind]
+        # Our GCC emits separate calls for jump and NOP, and for the two
+        # alternative words. Recheck both paths if a compiler folds them.
+        expected = 2 if kind in ("switches", "alternatives") else 1
+        if calls(writer, "bird_late_patch") < expected:
+            raise ValueError(f"{writer} lacks a late patch path (expected {expected} calls)")
+    if kinds and not calls("bird_late_patch", "aarch64_insn_patch_text_nosync"):
+        raise ValueError("no fixmap write for published code")
+    if kinds and not calls("bring", "apply_edits"):
+        raise ValueError("block publication lacks pending edits")
+
+
 def audit(path):
     with path.open("rb") as f:
         elf = ELFFile(f)
@@ -124,10 +176,13 @@ def audit(path):
         late = [overlap(at, 4, low, high) for at in called(read(syms["__initcall1_start"], syms["__initcall_end"]), syms["__initcall1_start"])]
         print(f"start calls: none late before the late code's threads begin, {sum(late)} of {len(late)} after that")
         # What brings the late code in can't wait for itself.
-        named = {}
+        named, writers = {}, {}
         for symbol in symtab.iter_symbols():
             if symbol["st_info"]["type"] == "STT_FUNC" and symbol["st_shndx"] != "SHN_UNDEF":
                 named.setdefault(symbol["st_value"], symbol.name)
+                name = symbol.name.split(".")[0]
+                if name in WRITERS.values() or name in ("bring", "bird_late_patch"):
+                    writers.setdefault(name, []).append((symbol["st_value"], symbol["st_size"]))
         found = reached([syms[name] for name in URGENT], sorted(named.items()), read)
         own = sorted(name for at, name in found if low <= at < high and not name.startswith("bird_probe_"))
         if own or len(found) < 2 * len(URGENT):
@@ -154,22 +209,43 @@ def audit(path):
             tables.append((kind, s, s.replace("__start_", "__stop_", 1)))
         totals = {"alternatives": 0, "switches": 0, "runtime constants": 0}
         hits = dict.fromkeys(totals, 0)
+        kinds, edited = set(), set()
+        room = symtab.get_symbol_by_name("edits")[0]["st_size"] // 12 if "edits" in syms else 0
+
+        def calls(writer, callee):
+            # Header functions can have several copies. Check them all.
+            counts = []
+            for at, size in writers.get(writer, ()):
+                if overlap(at, size, low, high):
+                    raise ValueError(f"late patch writer: {writer}")
+                counts.append(sum(to == syms[callee] for to in branches(read(at, at + size), at)))
+            return min(counts, default=0)
+
         for kind, start, end in tables:
             a, b = syms[start], syms[end]
             group = "runtime constants" if kind in ("ptr", "shift") else kind
             if b == a and group == "runtime constants":
                 print(f"{start}: empty linked table")
                 continue
-            for target, size in sites(read(a, b), a, kind):
+            data = read(a, b)
+            for index, (target, size) in enumerate(sites(data, a, kind)):
                 totals[group] += 1
+                off = index * WIDTHS[kind]
+                record = data[off:off + WIDTHS[kind]]
+                if kind == "alternatives":
+                    check_source(record, a + off, low, high)
                 if overlap(target, size, low, high):
                     hits[group] += 1
-                    print(f"LATE {group}: {target:#x} +{size}")
+                    kinds.add(kind)
+                    check_edit(kind, target, size, record, a + off, (low, high), syms["alt_cb_patch_nops"],
+                               named, edited, room)
                 if overlap(target, size, fixed, fixed_end):
                     raise ValueError(f"{group}: {target:#x} +{size} is patched in the fixed range")
         for group in totals:
             print(f"{group}: {hits[group]} late / {totals[group]} total")
-        if not all(totals.values()) or any(hits.values()):
+        check_writers(kinds, calls)
+        print(f"late instruction edits: {len(edited)} of {room} slots")
+        if not all(totals.values()):
             raise ValueError("settled front patch-destination gate failed")
 
 

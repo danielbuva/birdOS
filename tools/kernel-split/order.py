@@ -14,7 +14,8 @@ Needs pyelftools, zstd, ld.
     whole     what ran in a whole start, what a waiting CPU could need, and every function Linux patches
     settled   the same, but of what ran only what comes before the first mount. Until then the card
               brings the late code, and nothing can be mounted before all of it is there
-    timed     the same, but only what runs before the late code begins to arrive. This is the one to build
+    timed     keep what runs before the late code begins to arrive. Even a function Linux patches can come late.
+              This is the one to build
 
 The late code arrives in its order. In timed that is first the order of a start, up to the first mount: a function
 only has to be there when its turn comes. A driver's start code comes late too, all of a file's together, in front of what the start
@@ -53,14 +54,14 @@ DIRS = ('arch/', 'kernel/', 'mm/', 'lib/', 'init/', 'certs/', 'security/', 'cryp
 # Linux's own start code, a section for each file (include/linux/init.h in kernel-split.patch), and who may name one that is late:
 # the list of a level that runs after bird_late_begin(), and what only a warning or a debugger reads. Never Linux's early
 # parameters and tables, whose turn comes before missing code can be brought in.
-START = re.compile(r'\.(?:init|exit)\.text\..+')
+START = re.compile(r'\.(?:init|exit)\.text\.(?!bird_alt).+')      # not the instructions that Linux copies itself
 CALLED_LATE = re.compile(r'\.initcall(?:[1-7]s?|rootfss?)\.init|\.exitcall\.exit|__bug_table|\.discard\..*|\.modinfo')
 ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|startup|exit|fixup)(?:\.|$))[A-Za-z0-9_][\w.]*')
 # The one who waits unpacks, checks and publishes. Every call these make is followed, function by function:
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
                     r'readNCount|readStats)\w*|xxh64\w*|zstd_\w*(?:dstream|dctx|decompress)\w*|clean_dcache_range_nopatch|'
-                    r'bird_late_(?:serve|miss|sleep|restart|has|part|read|stuck|command|ask|take|taken)|sunxi_mmc_(?:take|set_up)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
+                    r'bird_late_(?:patch|serve|miss|sleep|restart|has|part|read|stuck|command|ask|take|taken)|sunxi_mmc_(?:take|set_up)|bird_trail\w*|bird_card_(?:read|ready)|mem(?:cpy|set|move|cmp))')
 # When these run depends on the moment and not on the order: another core may be a little sooner, a timer may ring.
 MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq|workqueue|smp|smpboot|irq_work|kthread|stop_machine)\.o|'
                     r'lib/(?:plist|klist|timerqueue|rbtree|llist)\.o')
@@ -113,7 +114,7 @@ def handlers(text):
 
 
 def late_start(some, users):
-    """Of these files' start code that Linux doesn't patch and no start runs early, what comes late: all that nobody in front names."""
+    """Of these files' start code that no start runs early, what comes late: all that nobody in front names."""
     while alien := {i for i in some if not users[i] - {i} <= some}:
         some = some - alien
     return some
@@ -126,6 +127,16 @@ def exported(script):
     if len(found) != 5:
         sys.exit(f'{len(found)} tables of exported names in the linker script, not 5')
     return re.sub(table, '', script), '\n  '.join(map(str.strip, found))
+
+
+def first_part(early, waiter, patched, moment, following):
+    """Keep the old timing margin for callbacks, even those reached through a patch site."""
+    front = early | waiter
+    todo = front | patched
+    while todo:
+        todo = (following(todo) & moment) - front
+        front |= todo
+    return front
 
 
 def fronts(tree):
@@ -225,21 +236,18 @@ def fronts(tree):
         return {i for (caller, _), those in calls.items() if caller in some for i, _ in those}
 
     every = whole | missed | soon
-    needed = waiter.union(*sites.values())      # Linux patches the places in sites
+    patched = set().union(*sites.values())
+    needed = waiter | patched       # older comparisons still keep every patch site in front
     used, before = ran(every), ran(missed | soon)
     # What stands in front may call one of these sooner than any recorded start did, and that one another
-    front = ran(first) | needed
-    todo = front
-    while todo:
-        todo = {i for i in (called(todo).union(*(points[i] for i in todo)) & used) - front if section[i] in moment}
-        front |= todo
-    begins = late_start({i for i in begins - needed if not any(n in first for n in names[i])}, users)
+    front = first_part(ran(first), waiter, patched, {i for i in used if section[i] in moment},
+                       lambda todo: called(todo).union(*(points[i] for i in todo)))
+    begins = late_start({i for i in begins - waiter if not any(n in first for n in names[i])}, users)
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
             'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front | begins}
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
-    patched = set().union(*sites.values())
 
     def follows(some):
         """These functions and all that they call directly, but for reports and slow ways."""
@@ -257,14 +265,15 @@ def fronts(tree):
     pressed, sure = follows(press), follows(handed)
 
     # Between the two lines of before-mount.txt every start goes the same way. Start code behind them is in no list of a unit yet, and
-    # nor is what depends on the moment and stood in front when that list was made. It comes in front of what a unit ran next after it.
+    # nor is what stood in front when that list was made: what depends on the moment, and what Linux patches. It comes in front of what
+    # a unit ran next after it.
     ordered = sorted((n, there[name]) for name, n in turn.items() if there.get(name, itself) < itself)
 
     def turn_of(i):
         early = min((turn[n] for n in names[i] if turn[ARRIVES] < turn.get(n, 0) < turn[OWN]), default=None)
         if early is not None:
             return 0, early - len(turn)
-        if i in begins or section[i] in moment and i in before and not any(n in there for n in names[i]):
+        if i in begins or (section[i] in moment or i in patched) and i in before and not any(n in there for n in names[i]):
             seen = min((turn[n] for n in names[i] if n in turn), default=None)
             if seen is None:
                 return 6, 0
