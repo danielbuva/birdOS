@@ -139,13 +139,31 @@ def main():
     check("one point on the card", cards() == ["_resume.ppst"])
     point = next(CARD.iterdir())
     state = point.read_bytes()
-    claim, _ = play()
+    ahead = "the resume point was read ahead"
+    claim, log = play()
     second = count(claim)
     check("goes on from the card", second > first + 100)
-    later, _ = play()
-    check("goes on from RAM before the card has it", count(later) > second + 100)
+    check("  read while the game started", ahead in log and not (RUN / "psp-reading-ahead").exists())
+    later, log = play()
+    third = count(later)
+    check("goes on from RAM before the card has it", third > second + 100 and ahead in log)
     write(claim)
-    write(later)
+    # Start by start the writer is a little later: before the program has chosen the copy, between, after.
+    shutil.copytree(later, TMP / "later")
+    chosen = set()
+    for wait in range(0, 200, 25):
+        if not later.exists():
+            shutil.copytree(TMP / "later", later)
+        claim, log = play(3, meanwhile=lambda: (time.sleep(wait / 1000), write(later)))
+        assert count(claim) > third + 60, wait
+        chosen.add(ahead in log)
+        shutil.rmtree(claim)
+    check(f"the writer ends while the game starts: goes on all the same {chosen}", True)
+    (RUN / "psp-reading-ahead").touch()
+    claim, log = play()
+    check("one that took the program down is not read ahead", count(claim) > third + 100 and ahead not in log and
+          not (RUN / "psp-reading-ahead").exists())
+    write(claim)
 
     (SAVED / "DATA.BIN").write_bytes(b"from another handheld")
     claim, _ = play()
@@ -201,6 +219,10 @@ def main():
         p.wait()
         now = point.read_bytes()
         assert now == old or not new or now == new
+        # Killed between making its file and noting the name (once in about 1,000): an empty, hidden file stays.
+        for left in CARD.glob(".*"):
+            if not left.stat().st_size:
+                left.unlink()
         seen.add(now == old)
         write(claim) if claim.exists() else shutil.rmtree(RUN / claim.name.replace("unsaved", "done"), True)
         for left in CARD.glob(".*"):

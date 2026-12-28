@@ -220,8 +220,27 @@ A point is used only when it fits, and one that doesn't is never deleted:
 - No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
   before stays.
 
+**The point is read while the game starts** ([psp-ahead.patch](../tools/system/psp-ahead.patch)). Recorded on C, the point took 0.26 s to
+read and unpack on one processor core, and that began only after the game was loaded. Until it was done the game ran from
+its beginning. Now a thread of its own reads it from the program's first moment, and gives way to the game's start where both want a
+processor core. (PPSSPP's own worker was tried first: the game's start waits until that has nothing left to do, 70 ms.) Whether it fits is still
+decided only when the game is loaded, and only for the very file that was read: if the writer has put a newer one in its place meanwhile,
+that one is read as before. If the program ends while it reads ahead, the next start doesn't read ahead.
+
 **A texture with several levels is made once** ([psp-levels.patch](../tools/system/psp-levels.patch)). Mesa made each of them twice and copied it on
 the processor in between, some 45 ms of an opening, and as long as each such texture takes in play (14 ms at 256x256 on C).
+
+On C, both together against the program before, December 28, 2026, build 33 with a trial program laid over it in memory. Milliseconds from A in
+the menu, middle and worst:
+
+| Going on where it was left | Openings each | First new picture of the position, before | After | Position in the game, before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Racing game | 10 | 1,044 / 1,072 | 789 / 831 | 721 | 493 |
+| Action game | 10 | 915 / 1,006 | 670 / 693 | 859 | 632 |
+| Racing game, nothing in memory | 3 | 1,579 / 1,658 | 1,294 / 1,309 | 1,244 | 986 |
+
+The game itself is loaded 51 to 73 ms later and its first sound comes 41 to 59 ms later, because both now share the four cores. Leaving takes as
+long as before, and the memory in use is the same.
 
 The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp-write.h](../tools/system/bird-psp-write.h).
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer

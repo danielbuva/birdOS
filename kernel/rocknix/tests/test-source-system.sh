@@ -562,7 +562,7 @@ EOF
             -lz -o commit
         mkdir committed
         (cd committed && ../commit)
-        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^bool BirdResume(/{/^bool/!p}' \
+        sed -n -e '/^#define BIRD_POINT/p' -e '/^template <class Each> static bool BirdNames(/,/^static int BirdOpen(/{/^static int/!p}' \
             -e '/^void BirdLeave(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-point.h
         mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
         printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \

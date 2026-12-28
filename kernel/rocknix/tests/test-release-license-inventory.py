@@ -70,7 +70,7 @@ assert additional["providers/box86.tgz"]["restriction"] == "unknown"
 assert additional["providers/PortMaster.zip"]["restriction"] == "unknown"
 assert additional["providers/crengine.tgz"]["restriction"] == "unknown"
 assert len(additional["boot/musl-1.2.6.tar.gz"]["patches"]) == 7
-assert len(ppsspp["patches"]) == 7
+assert len(ppsspp["patches"]) == 8
 rows = {r["file"]: r for r in audit(merged)["locked_inputs"]}
 final_assets = json.loads((RECIPE/"final-asset-source-review.json").read_text())
 assert set(final_assets) == {"providers/reader-mupdf.tar", "providers/koreader.zip"}
