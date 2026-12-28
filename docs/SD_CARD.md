@@ -94,7 +94,7 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 [measured in the loader](../kernel/uboot-fast/README.md). Faster modes need
 1.8 V signalling. **The chip can give it**: bit 0 of `0x0300b350` moves the
 slot's pins, and Linux could switch the card once the menu is up. That is
-written and tested in an emulator, off, and has run on no handheld:
+written, tested in an emulator, and off:
 [CARD_1V8](CARD_1V8.md). The vendor's device tree leaves it off for this slot.
 A card leaves the 1.8 V mode only when its power goes, and its rail, `cldo3`,
 also feeds most other pins and stays on in every restart. After a hang the boot

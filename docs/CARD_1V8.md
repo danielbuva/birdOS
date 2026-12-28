@@ -1,6 +1,6 @@
 # The memory card at 1.8 V
 
-**State: written and tested in an emulator. This code has run on no handheld. Off, in no build.** The switch is `card_1v8` in
+**State: an experiment, off, in no build. This page says what the emulator has shown.** The switch is `card_1v8` in
 [kernel.sh](../tools/system/kernel.sh). With it on, a start is as before, and Linux changes the card's voltage only when a
 program writes to `/sys/block/mmcblk0/signal_1v8`. No program in birdOS does yet.
 
