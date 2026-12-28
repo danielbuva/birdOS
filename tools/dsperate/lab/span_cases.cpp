@@ -29,6 +29,10 @@ auto stage(T& r, R::Edge& e, s32 y0, s32 y1, long) -> decltype(r.stage_short(e, 
 }
 s32 stage(R&, R::Edge&, s32 y0, s32, ...) { return y0; }
 
+template<class T>
+auto has_runs(T*, int) -> decltype(&T::stage_spans, bool{}) { return true; }
+bool has_runs(...) { return false; }
+
 auto job(const R::SpanJob& j) {
   // Offsets can differ when depth rejects the right end of a span.
   return std::tie(j.y, j.ca, j.cb, j.xdraw, j.lim0, j.lim1, j.lim2,
@@ -123,14 +127,21 @@ int main() {
     test.wl = wl; test.wr = wr; test.xend = width - 1; test.xb = width;
     test.ar[3] = 256;
     r.spanbuf_.sc[x] = -1;
-    if (!stage(r, e, 0, 1, 0)) r.stage_line(e, 0, test);
+    if (!stage(r, e, 0, 1, 0)) {
+      if (has_runs(&r, 0)) {
+        std::fprintf(stderr, "missed span path for width %d W %d/%d\n", width, wl, wr);
+        return false;
+      }
+      r.stage_line(e, 0, test);
+    }
     if (r.njobs_ == 1 && r.spanbuf_.sc[x] == want) return true;
     std::fprintf(stderr, "width %d W %d/%d x %d expected S=%d got %d\n",
                  width, wl, wr, x, want, r.spanbuf_.sc[x]);
     return false;
   };
   if (!check(2, 120, 1, 1, 253) || !check(2, 1, 3, 1, 64) ||
-      !check(2, 65535, 1, 1, 255) || !check(256, 65535, 65534, 255, 255))
+      !check(4, 1023, 1, 3, 255) || !check(2, 65535, 1, 1, 255) ||
+      !check(256, 65535, 65533, 255, 255))
     return 1;
 #endif
   unsigned lines = 0, fast = 0, hits = 0, under = 0, empty = 0;

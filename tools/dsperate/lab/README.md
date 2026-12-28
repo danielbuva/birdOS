@@ -537,9 +537,11 @@ hit. There are cases with no hits, hits only on the lower layer, equal
 depth and up to 511 dots in one batch. A six-dot case with W = 4,097 at
 both ends checks for S = 254 at x = 3. Using exact division in place of
 the original truncated 16.16 step would sample the adjacent texel.
-Four additional spans have independently known S. They cover both
-directions of quotient rounding, a factor just below 256 and a
-shifted numerator above the signed 32-bit limit.
+Five additional spans have independently known S. They cover both
+directions of quotient rounding, a proposal of 256, a factor just
+below 256 and a shifted numerator above the signed 32-bit limit.
+When the block path is present these cases must use it. W = 65,535
+and 65,533 at opposite ends still pass the combined range check.
 
 Run `node tools/dsperate/lab/span_math.js` separately for the
 [depth products and quotient bounds](RESULTS.md#depth-and-quotient-checks).
