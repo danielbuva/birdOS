@@ -82,6 +82,25 @@ card that can't be read. Both faults that the earlier order had are gone. It cou
 
 Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
 
+## The early archive in two
+
+[second.blood](second.blood), 2026-12-28: the second early archive lies among the late blocks, `/init` waits for it, makes its files, and storage comes after that.
+A card that stops, a damaged piece, an `/init` that hangs and one without memory to unpack (1,061 states).
+**It holds.** `/init` gets only bytes that were checked, no restart comes without a fault or with storage mounted, and each start ends: with storage and the packed bytes given back, or with a restart.
+
+| Rule | Without it |
+| --- | --- |
+| The drivers wait for the archive too, not only for the blocks | The card's driver begins while the loader's read still runs |
+| `/init` waits until it is checked | Files are made of whatever is there |
+| Its packed bytes go only after `/init` has given it back | The same |
+| It can be opened once | Somebody else gives it back, and `/init` finds nothing |
+| A look at bytes that aren't there yet is no fault while the read goes on | A restart for nothing |
+| `/init` has a limit of 10 s | A start that hangs there stays dark: by then Linux has stopped the loader's watchdog |
+| `/init` ends that limit before storage | A restart with storage mounted |
+
+Read, not modeled: that blocks behind the archive are checked after it is a matter of time, not of safety, since a core that needs one brings it in itself.
+The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-zstd.sh`). The one call that waits for all late code comes once, whichever of the two is ready last.
+
 ## How progress is judged
 
 Blood lets a run stand still only where no action is possible, so an optional action, such as one more CPU
