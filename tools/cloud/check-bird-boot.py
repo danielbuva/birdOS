@@ -401,6 +401,7 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("note=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x120 / 4]);
     property("mhz", T "chosen/bird,card-mhz");
     property("steps", T "chosen/bird,card-ticks");
+    property("cpu", T "chosen/bird,boot-cpu");
     property("args", T "chosen/bootargs");
     clear_unfinished("");
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
@@ -645,7 +646,7 @@ def code_at_18(cases):
                                                                                  'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0, 'steps': (), 'without': ('supply 1.8',)}, *here[3:]))
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1, supply=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -661,7 +662,7 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
             'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
             **({'H700_1V8': f'log={work}/v18,{v18}', **({'H700_NOTE': hex(note)} if note else {})} if v18 else {}),
-            **({'H700_CARD_BAD': bad} if bad else {})})
+            **({'H700_CARD_BAD': bad} if bad else {}), 'H700_PMIC': '1', **({'H700_CPU_SUPPLY': str(supply)} if supply else {})})
     try:
         # A Linux that restarts may come to its own END in the half second before. The last start counts.
         end, text, mark = time.monotonic() + patience, '', 0 if starts == 1 else None
@@ -852,6 +853,10 @@ def main():
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
+                *((f'the processor finds {500 + 10 * (value & 0x7f)} mV{", with bit 7" * (value > 127)}', {}, {'cpu supply': value}, ours, 0)
+                  for value in (39, 40, 60, 64, 65, 66, 67, 0x80 | 40, 0x80 | 65)),
+                # START has raised it by then, and U-Boot takes the same steps with 1.10 V.
+                ('the processor finds 900 mV, and U-Boot goes on', {'KERNEL': (work / 'unchecked').read_bytes()}, {'cpu supply': 40}, theirs, 0),
                 ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0),
                 ('from memory, START is damaged, with a spare', {'START': bytes(good['START'][:-1]) + b'?'},
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
@@ -929,14 +934,14 @@ def main():
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                                   options.get('deaf'), 90 if who and restarts < 3 and not options.get('again') else 200, options.get('lab'), options.get('on'), stage,
-                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1)
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1, options.get('cpu supply'))
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
             last = text.split('\nEND')[-2] if '\nEND' in text else ''
             found = {key: bytes.fromhex((re.findall(f'^{key}=(.*)$', last, re.M) or [''])[-1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz', 'steps')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'cpu', 'args', 'cleared', 'note', 'mhz', 'steps')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -967,6 +972,18 @@ def main():
                 bad.append('hand-over')
             if who == ours and found['supply'] != bytes([bool(found['awake'])]):
                 bad.append('supply')
+            # START raises the supply to 1.15 V (65) and then the clock, never anything higher. A value it doesn't expect stays, and so does the clock.
+            volts = [line.split()[1] for line in said if line.startswith('pmic ')]
+            volts = [int(what[3:], 16) for what in volts[:next((i for i, what in enumerate(volts) if what[:2] != '83'), None)]]     # before Linux's first
+            cpu = struct.unpack('>4I4Q', found['cpu']) if found['cpu'] else (None,) * 8
+            if who == ours and TWO:
+                odd = not 40 <= options.get('cpu supply', 40) & 0x7f <= 66
+                want = (3, options['cpu supply'], 0) if odd else (0, cpu[1], max(cpu[1], cpu[1] & 0x80 | 65))
+                sent = [cpu[1] & 0x80 | 65] if not odd and cpu[1] & 0x7f < 65 else []
+                if cpu[:3] != want or (volts != sent and not restarts) or (not odd and cpu[6] - cpu[5] < 800 * 24):
+                    bad.append(f'the processor\'s supply or clock: {cpu}, {volts}')
+            elif who == theirs and TWO and cpu[0] not in (0, 0xffffffff):     # in safe mode it doesn't ask for the fast clock
+                bad.append(f'U-Boot left the clock: {cpu}')
             if who == ours and found['spl'] != struct.pack('>6Q', *MARKS):
                 bad.append('marks of the first stage')
             # U-Boot leaves its own count to a build that says when it runs.

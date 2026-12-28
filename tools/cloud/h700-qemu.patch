@@ -10,7 +10,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,564 @@
+@@ -0,0 +1,565 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -442,6 +442,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    memset(x->r + 0x40, 0xff, 5);
 +    for (; told && *told; told += strcspn(told, ","), told += *told == ',')
 +        x->r[strtoul(told, NULL, 16) & 0xff] = strtoul(told + 3, NULL, 16);
++    if (getenv("H700_CPU_SUPPLY")) x->r[0x83] = strtoul(getenv("H700_CPU_SUPPLY"), NULL, 0);   /* 500 mV + 10 mV steps */
 +}
 +static void axp_class(ObjectClass *k, void *d)
 +{
@@ -635,7 +636,19 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  static uint64_t allwinner_i2c_read(void *opaque, hwaddr offset,
                                     unsigned size)
  {
-@@ -308,6 +330,7 @@
+@@ -235,6 +257,11 @@
+         value = s->data;
+         break;
+     case TWI_CNTR_REG:
++        /* On a busy computer the timer's own thread may come later than a guest that polls gives up. */
++        if (timer_expired(s->byte_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL))) {
++            timer_del(s->byte_timer);
++            allwinner_i2c_byte_done(s);
++        }
+         value = s->cntr;
+         break;
+     case TWI_STAT_REG:
+@@ -308,6 +335,7 @@
                                  extract32(s->data, 0, 1))) {
                  /* If non zero is returned, the address is not valid */
                  s->stat = STAT_FROM_STA(STAT_M_ADDR_WR_NACK);
@@ -643,7 +656,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
              } else {
                  /* Determine if read of write */
                  if (extract32(s->data, 0, 1)) {
-@@ -355,6 +378,7 @@
+@@ -355,6 +383,7 @@
                  /* Update status */
                  i2c_end_transfer(s->bus);
                  s->stat = STAT_FROM_STA(STAT_IDLE);
@@ -651,7 +664,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
                  s->cntr &= ~TWI_CNTR_M_STP;
              }
  
-@@ -437,6 +461,7 @@
+@@ -437,6 +466,7 @@
      sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
      sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irq);
      s->bus = i2c_init_bus(dev, "i2c");
