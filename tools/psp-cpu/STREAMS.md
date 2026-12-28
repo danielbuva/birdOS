@@ -542,3 +542,58 @@ all 12 GL stream comparisons on these inputs, including alternating
 and forced failures. The number of mapped buffers, vertex and index
 bytes reproduced the two-switch table in
 [both switches together](#both-switches-together).
+
+## Packed vertices with one to eight weights
+
+Build `"$lab/loads/build.sh" packed --packed`, then run each renderer
+with `--loads packed --only upload` in a fresh control directory.
+[This input](loads/packed.h) uses a called list with byte weights,
+16-bit texture coordinates, 565 color, byte normals and signed short
+positions. It changes the stride every second draw format. The first
+two groups use 219 byte indices starting at 5 and 2,431 short indices
+starting at 13. Neither range includes either end of the strip. In the
+last group each of eight unindexed strips changes its last bone after
+258 of 2,463 vertices. Picture 12 repeats the two indexed groups.
+
+The GLES control made 33 vertex and 33 submit calls per picture,
+including the clear, rising to 49 of each on picture 12. Each renderer
+produced 16 distinct pictures. The table counts the emulation thread.
+Host CPU times are the mean and maximum of three untraced runs on a
+shared computer. Tile scheduling affects the software renderer.
+
+| Control | Pictures | Instructions/picture | Peak | CPU ms mean / max |
+|---|---|---:|---:|---:|
+| GLES | 1 | 7,823,126 | 7,823,126 (#1) | 206.80 / 208.47 (#1) |
+| GLES | 2–16 | 3,859,746 | 5,738,489 (#12) | 95.23 / 152.74 (#2) |
+| Software | 1 | 149,157,097 | 149,157,097 (#1) | 701.21 / 853.39 (#1) |
+| Software | 2–16 | 184,630,736 | 252,356,136 (#12) | 700.60 / 1,064.81 (#12) |
+
+The `--routes` check matched 17 vertex buffers (24,323,904 bytes)
+and 17 index buffers (4,047,648 bytes) in order on **each** row.
+Both streams detected their planted faults. All indices used subdata.
+
+| Switches and map result | Decoder calls to push | Bytes to push | Vertex bytes in mappings | Decoder bytes written directly into mappings |
+|---|---:|---:|---:|---:|
+| Off | 0 | 0 | 0 | 0 |
+| Both, normal | 384 | 21,856,824 | 22,676,328 | 20,450,448 |
+| Both, all failed | 384 | 21,856,824 | 0 | 0 |
+| Both, alternating | 384 | 21,856,824 | 11,780,352 | 10,550,880 |
+
+Of the 20,450,448 direct bytes, 1,318,860 were on picture 1 and
+19,131,588 on pictures 2–16. The 2,467,080 uploaded bytes left in
+scratch equal the 128 pre-update prefixes of 9,288 bytes plus the last
+draw in each called list (15 × 79,380 and 1 × 87,516). A return from
+a list gives no guarantee of an immediate flush. The 16 clears add
+another 512 decoded bytes that never reach the vertex stream.
+The two-switch GLES run also matched all 1,116,025,728 captured
+bytes and the independent reader matched 160 fields and caught
+all ten faults on the build without probes.
+
+SHA-256 for the ELF and the two independent control capture sets
+(`report.py`, one load per renderer) follows.
+
+```
+2681fab8d43fa04c2254c7eccd181be251b21bc1f9de7a7e48d8122c91ca3649  upload.elf
+53eebae95572f9a75d15c4966128717a7094c238c43979625e8103a73d84c4de  GLES
+90a0d48a693abfa45d1546c5d3c80b5f59bfd25a615eee3ca04bfeac6933af2a  software
+```
