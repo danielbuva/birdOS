@@ -166,6 +166,7 @@ can end where the late code begins to arrive, not at the first mount.
   and all 21 emulated cases with late, missing and damaged code pass.
 - **The restart could be canceled.** It sets the watchdog to half a second. The other cores run on in that time, and Linux's own driver for the watchdog could begin just then and set 16 s: one of the emulated cases ended in
   a start with one core lost, and fed on. The core that gave up now looks every millisecond and sets the half second again, up to 100 times. The test kernel does what that driver does, so the case can't pass by luck.
+- **`kept` ends with every reset of the card.** When all late code was there already and the controller had not rested yet, a card that Linux reset kept the loader's clock instead of beginning at 400 kHz.
 - **The failed start could be forgotten.** In the same half second `/init` can tell the loader that applications are ready and so clear the count of unfinished starts. The next start was then `START` again and
   not U-Boot. The core that restarts now looks at the count every millisecond until the watchdog bites.
 
