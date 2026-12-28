@@ -74,3 +74,86 @@ For the 33-vertex calls, avoiding overlap added 710,496 instructions
 and 676,800 memory operations. We kept the wide stores. A driver
 mapping could still have different write costs from ordinary cached
 memory. These host counts cannot settle that question.
+
+## Fold the pointer updates into the vertex loop
+
+[`--vertexstep`](patches/vertexstep.patch) changes the ARM64 code
+generated for a sequence common to skinned vertices. It is off.
+The decoder has to read weights first, write prescaled texture
+coordinates first in the output, and finish with a skinned position.
+The two-weight-vector `LDP` used for seven or eight float weights has
+a scaled immediate. It keeps the original loop. The checks run
+when compiling a decoder.
+
+For each pointer, start one position field short of the first
+vertex. A pre-indexed access first adds the distance back to the
+vertex base. This is the weight load on input and the UV store on
+output. The position access then adds its offset from that base.
+The two distances add to exactly one stride. No memory access
+uses the temporary address before the buffer. The loop loses both
+explicit adds while keeping the original addresses, access sizes,
+floating-point operations and final padding store.
+
+Add `--vertexstep` to the candidate's `enable.sh` options. For the
+[guarded comparison](#check-both-ends-of-the-buffer) add `--check-step`
+to `strides.py`. It checks memory operations on both lengths and
+subtracts the singleton result to separate loop cost from prologue
+and alignment. Both ends of the pages gave the same counts.
+
+| Formats | Count | One vertex off → on | 33 vertices off → on | Memory operations at 33, either build |
+|---|---:|---:|---:|---:|
+| No UV | 2,880 | 331,455 → 331,455 | 4,869,792 → 4,869,792 | 788,112 |
+| Environment mapping with UV | 4,320 | 513,078 → 513,078 | 7,827,408 → 7,827,408 | 1,467,288 |
+| Paired float weight loads | 360 | 58,434 → 58,434 | 833,076 → 833,076 | 146,304 |
+| Eligible prescaled UV | 3,960 | 470,604 → 470,028 | 7,286,796 → 7,032,780 | 1,325,304 |
+
+For the eligible group, 254,016 fewer instructions minus 576 saved
+on the singletons leaves **253,440**, exactly two per extra vertex.
+Loop alignment still matters. In the smaller 72-format comparison,
+the nine five-weight singletons rose from 1,158 to 1,176 instructions
+and the eight-weight group from 1,542 to 1,554. Over all 72 singletons
+the count fell from 8,784 to 8,712. At 257 vertices per call it went
+from 958,032 to 924,168. Adding [`--bones`](EXPERIMENTS.md#generated-skinning-decoder)
+as well gave 8,676 and 914,916. Memory operations stayed at 2,262
+and 198,870 in all three builds.
+
+### Measured on GLES
+
+The same four [weighted inputs](STREAMS.md#access-sizes-on-the-weighted-inputs)
+were run with all performance patches off and then only `--vertexstep`.
+Vertex instructions and memory operations are **sums** for the
+interval. The mean and peak cover the whole emulation thread. CPU
+is mean / slowest ms over three separate host passes including the
+picture number. Other jobs were active on this host.
+
+| Input | Pictures | Vertex instructions | Vertex memory ops | Mean instructions | Peak instructions | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Direct | 1 | 1,325,283 → 1,239,873 | 384,797 | 5,445,859 → 5,361,063 | 5,445,859 (#1) → 5,361,063 (#1) | 77.56 / 79.12 (#1) | 136.44 / 143.72 (#1) |
+| Direct | 2–16 | 20,674,242 → 19,341,846 | 6,002,778 | 2,041,539 → 1,952,786 | 3,036,219 (#2) → 2,950,836 (#2) | 50.31 / 145.63 (#12) | 45.86 / 73.65 (#2) |
+| Queued | 1 | 1,325,283 → 1,239,873 | 384,797 | 5,598,179 → 5,513,499 | 5,598,179 (#1) → 5,513,499 (#1) | 120.78 / 138.49 (#1) | 147.40 / 155.15 (#1) |
+| Queued | 2–16 | 20,674,242 → 19,341,846 | 6,002,778 | 2,035,002 → 1,946,224 | 3,031,137 (#2) → 2,945,770 (#2) | 32.05 / 67.79 (#12) | 58.62 / 226.44 (#4) |
+| Packed | 1 | 2,712,350 → 2,630,638 | 440,434 | 7,823,126 → 7,749,951 | 7,823,126 (#1) → 7,749,951 (#1) | 206.80 / 208.47 (#1) | 344.62 / 430.54 (#1) |
+| Packed | 2–16 | 42,090,950 → 40,822,918 | 6,834,758 | 3,859,746 → 3,775,331 | 5,738,489 (#12) → 5,614,260 (#12) | 95.23 / 152.74 (#2) | 99.47 / 246.80 (#16) |
+| SDK | 1 | 562,684 → 562,684 | 119,944 | 6,466,329 → 6,466,260 | 6,466,329 (#1) → 6,466,260 (#1) | 86.49 / 100.87 (#1) | 182.72 / 200.25 (#1) |
+| SDK | 2–16 | 8,440,260 → 8,440,260 | 1,799,160 | 1,667,972 → 1,668,152 | 2,715,961 (#2) → 2,715,964 (#2) | 25.51 / 83.30 (#7) | 49.27 / 184.04 (#12) |
+
+The two large float inputs saved 85,410 vertex instructions each on
+picture 1 and 1,332,396 each on the remaining pictures. Packed input
+saved 81,712 and 1,268,032. Its whole-thread saving on picture 1
+was smaller at 73,175. The SDK sample uses eight float weights, so
+its decoder ran exactly the same number of instructions. Small
+whole-thread differences on that input do not measure this change.
+
+All **4,464,103,424 bytes** matched. The independent reader checked
+the executables used for timing and caught changes to all ten fields on
+each input. The single switch and the pair with `--bones` matched
+both decoder tests, all 13 RGBA images and the control's 60/74
+upstream result. The 12 selected native tests passed on all three
+builds. The patch checks passed with all 25 switches individually,
+all 300 pairs and the full set in both orders, with and without the
+ten measuring switches.
+
+The slowest later picture got worse on queued and packed strips
+in these shared runs. The A53 still has to execute the writeback
+addressing modes. Measure cycles per vertex, picture tails and
+the distribution of eligible batch sizes before considering it.

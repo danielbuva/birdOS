@@ -11,9 +11,9 @@ artificial, so they cannot determine priorities for the handheld.
 
 ## Current results
 
-All 24 performance patches are **off**. No provider, pacing, mixer,
+All 25 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-[All 24 together](INTEGRATION.md#full-comparison) matched
+[The first 24 together](INTEGRATION.md#full-comparison) matched
 **35,712,834,560 bytes across 512 pictures** on 18 distinct input
 ELFs. The separate reader verified the timing executables and
 detected all 640 injected errors. These are results under QEMU.
@@ -29,6 +29,11 @@ There is no measured Cortex-A53 speedup.
   [four weighted inputs](STREAMS.md#stores-to-driver-memory), direct
   decoding increased stores to mapped memory by 15,824,152 bytes.
   Check the cost of the overlapping stores on hardware.
+* [`--vertexstep`](STRIDES.md#measured-on-gles) folds two pointer
+  additions into the generated ARM64 vertex loop. On the large
+  direct strips, vertex instructions fell from 20,674,242 to
+  19,341,846 on pictures 2–16. The SDK sample kept the original
+  loop. Some singleton counts and host time peaks increased.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the
@@ -240,6 +245,9 @@ add `--timeout` to the candidate. For the
 [24-switch test](INTEGRATION.md#default-inputs-with-24-switches)
 also add `--dispatch`. Both reproduced the full byte totals, digests
 and fault checks on the ten default inputs.
+
+The 25th opt-in switch is [`--vertexstep`](STRIDES.md). It can run
+independently or with the 24 above.
 
 ## Reference results
 

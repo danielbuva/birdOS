@@ -407,6 +407,10 @@ the end pointer removed that regression. The saving of one instruction
 per vertex for five to eight weights depends on the address sequence
 emitted in this build. The software renderer performs its own skinning.
 
+The separate [`--vertexstep` experiment](STRIDES.md) folds the two
+pointer updates into pre-indexed accesses. Its measurements include
+the combination with `--bones` and cases that keep the original loop.
+
 ## Separate depth thread
 
 [`--depth`](DEPTH.md) tries skipping empty prefixes only on the existing
