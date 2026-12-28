@@ -892,7 +892,9 @@
     if (extra === "code") more.push(ticket());
     if (extra === "card") more.push(h("p", { class: "acts" }, h("a", { class: "btn", href: "#make-ready" }, "Go to your setup")));
     if (extra === "imager") more.push(h("p", { class: "acts" }, h("a", Object.assign({ class: "btn", href: "https://www.raspberrypi.com/software/" }, ext), "Get Raspberry Pi Imager")));
-    if (extra === "look" && B.S.look && B.pkgs[B.S.look]) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
+    // A card with the theme's own first start shows it at once (compose.js).
+    const there = B.image && B.image.first && Object.hasOwn(B.image.first.looks, B.S.look);
+    if (extra === "look" && B.S.look && B.pkgs[B.S.look] && !there) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
     if (extra === "games" && B.S.sel.has("nds")) more.push(h("p", null, "DraStic isn\u2019t included. To use your own copy, make a folder named DraStic on BIRD-DATA, next to ROMS, and copy your DraStic files into it."));
     if (extra === "games") more.push(h("p", null, h("a", { href: "#systems" }, "Which folder?"), " ", h("a", { href: "#q-drastic" }, "Nintendo DS"), " ", h("a", { href: "#q-games" }, "Games not showing?")));
     redraw($("install-text"), texts.map((t, i) => h("p", { class: i ? "fine" : "" }, t)), more);

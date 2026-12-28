@@ -657,13 +657,15 @@ class Chooser(unittest.TestCase):
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
 
-    def encrypted_card(self, apps=True):
+    def encrypted_card(self, apps=True, change=None):
         """The made-up card of card() as configurator/testers.py leaves it, and the testers' key."""
         ids = self.card()
         plan = self.plan()
         plan["name"] = "v0.1.0-dev.1-i0000000"
         if not apps:
             plan.pop("apps", None)
+        if change:
+            change(plan)
         self.republish(plan)
         self.offer["download"] = None
         with tempfile.TemporaryDirectory() as tmp:
@@ -748,6 +750,66 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator('section[data-step="games"]')).to_be_visible()
         self.open("#make-apps")
         expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
+
+    def test_testers_theme_is_in_the_very_first_start(self):
+        made = {"head": os.urandom(600_000), "look-night": b"night" * 40}
+        where = {}
+
+        def themed(plan):
+            at = plan["raw"]
+            texts = b" " * 999 + b"\n" + b" " * 31 + b"\n" + b"-" * 8
+            where.update(list=at, look=at + 1000, named=at + 1032, first=at + len(texts))
+            self.files["card/list"] = texts
+            plan["parts"].append(dict(file="list", bytes=len(texts), raw=len(texts), at=at,
+                                      sha256=hashlib.sha256(texts).hexdigest()))
+            body = gzip.compress(b"night" * 1000, mtime=0)
+            self.files["card/night"] = body
+            plan["parts"].append(dict(file="night", bytes=len(body), raw=5000, pack="app:night",
+                                      sha256=hashlib.sha256(body).hexdigest()))
+            plan["parts"].append(dict(file="", bytes=0, raw=700_000, first=True))
+            plan["apps"] = {"night": dict(bytes=len(body), entries=[at + 1036], bits=[at + 1037, 0, 1], name="Night",
+                                          about="A theme", needs=[], later=0, job=None, menu="1",
+                                          lines=["app\tnight\t1\t1.0\t5000\tNIGHT"])}
+            files = {}
+            for key, raw in made.items():
+                packed = gzip.compress(raw, mtime=0)
+                self.files[f"card/first-{key}.gz"] = packed
+                files[key] = dict(file=f"first-{key}.gz", bytes=len(packed), raw=len(raw),
+                                  sha256=hashlib.sha256(packed).hexdigest())
+            pieces = [["head", len(made["head"])], ["look-night", len(made["look-night"])], [None, 100]]
+            plan.update(list=[at, 1000], look=[at + 1000, 32], raw=at + len(texts) + 5000 + 700_000,
+                        first=dict(files=files, looks={"night": dict(pieces=pieces, chain=[],
+                                                                      write=[[at + 1032, "4f4b"]])}))
+
+        _, _, key = self.encrypted_card(change=themed)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        room = lambda out: out[-700_000:]
+
+        def made_with(link, size):
+            self.open(link)
+            self.step("ready")
+            expect(self.page.locator("#build-fine")).to_contain_text("The card file is " + size)
+            self.requests.clear()
+            return gzip.decompress(self.make()), [r for r in self.requests if r.startswith("testers/first-")]
+
+        # No theme: the room stays empty and nothing of it is fetched.
+        out, fetched = made_with("#p=standard&to=me", "")
+        self.assertEqual((room(out), fetched), (bytes(700_000), []))
+        self.assertEqual(out[where["named"]:where["named"] + 2], b"--")
+        # A theme, then a theme with parts left out: its start is there, and the size counts it.
+        for preset in ("standard", "ultra-minimal"):
+            out, fetched = made_with(f"#p={preset}&apps=night&look=night&to=me", "606 KB" if preset == "ultra-minimal" else "")
+            start = made["head"] + made["look-night"]
+            self.assertEqual(room(out), start + bytes(700_000 - len(start)))
+            self.assertEqual(sorted(fetched), ["testers/first-head.gz", "testers/first-look-night.gz"])
+            self.assertEqual(out[where["look"]:where["look"] + 32], b"night".ljust(31) + b"\n")
+            self.assertEqual(out[where["named"]:where["named"] + 2], b"OK")
+        self.page.locator("#next").click()
+        for _ in range(4):
+            self.page.locator("#install-next").click()
+        expect(self.page.locator("#install-title")).to_have_text("Turn it on")
+        expect(self.page.locator("#install-text")).not_to_contain_text("appears after")
 
     def test_a_wrong_testers_link_says_so(self):
         self.encrypted_card()

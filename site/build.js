@@ -216,6 +216,9 @@ var birdBuild = (function () {
     B.total = function () {
       let n = bytes(B.S.sel), later = 0;
       B.S.apps.forEach(id => { if (pkgs[id]) { n += pkgs[id].size || 0; later += pkgs[id].later || 0; } });
+      // The chosen theme's first start is a few files more in the card file (compose.js).
+      const first = B.image && B.image.first, start = first && B.S.apps.has(B.S.look) && Object.hasOwn(first.looks, B.S.look) && first.looks[B.S.look];
+      if (start) start.pieces.forEach(p => { if (p[0]) n += first.files[p[0]].bytes; });
       B.S.langs.forEach(c => { n += B.image && B.image.sizes["lang:" + c] || 0; });
       return { file: n, card: n + later };
     };
