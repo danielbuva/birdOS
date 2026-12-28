@@ -1009,3 +1009,25 @@ raised it by 23.52–32.07% and 31.74–44.80%. All 24 comparisons
 including mixed geometry went in the wrong direction. Keep the
 eight original cuts. Faster completion of the last job alone cannot
 establish unchanged input response.
+
+### When to create the optional texture view
+
+A preliminary GCC 14.4 run without profiles or LTO used the block
+decoder, row fetches and transparency grid in every column. Each row
+either kept just the original 32-bit words or also allowed up to
+1 MiB of 16-bit views per cache. The reuse bit fit in padding.
+Waiting means the next picture first has to validate this entry
+unchanged. The last version also freed the view at every re-decode.
+Each passed the texture tests and matched all four generated pictures.
+
+| Create a view | Short first | Next three mean | All four mean | Long first | Next three mean | All four mean |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Never | 24,663,965 | 16,358,781 | 18,435,077 | 17,208,942 | 8,778,999 | 10,886,484 |
+| First use | 24,595,209 | 15,319,429 | 17,638,374 | 17,619,767 | 8,187,706 | 10,545,721 |
+| After reuse | 24,670,857 | 16,001,966 | 18,169,188 | 17,204,043 | 8,840,938 | 10,931,714 |
+| After reuse, free on change | 24,702,104 | 15,980,415 | 18,160,838 | 17,256,625 | 8,841,303 | 10,945,134 |
+
+Waiting shifted the cost to picture 2, where the long test lost
+even to the original words. Neither delay improved the four-picture
+mean of immediate construction. Keep the cost of first use visible
+in any further comparison.
