@@ -407,6 +407,27 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
   (57.6 against 57.5 pictures) and cost sound. No build uses it.
 - 48 ms of sound would break up more here ([left out](AUDIO_SESSION.md#review-of-the-smaller-buffers)).
 
+### A Dreamcast position that stood still
+
+**Cause.** RetroArch asks a core how large a position will be, makes room and saves it. Flycast has its own thread,
+which plays on in between. When the game had no list of polygons open at the question and one at the save, the position came
+out 8 bytes longer than its place, or more. Our own block follows it in the file and was written over those 8 bytes: the time
+at which a disc read ends. The game then waited 87 minutes for its disc. Plain RetroArch writes a small number there, a
+time long past, so the fault stays hidden. It is rare: none in 20 closings on A, but a position saved in ordinary play has it.
+
+**Fix.** [flycast-state-size.patch](../tools/system/flycast-state-size.patch). The size holds the list of now and 512 KB more
+(it grew by 54 KB at most between the two calls). If that isn't enough, the position is saved with an empty list, which costs a part of one
+picture. The core never writes past its place. The list itself is saved whole: before, it was as old as the last change of lists.
+
+**Older positions.** One that lacks up to 8 bytes loads, and the disc read ends at once. So does one saved by a game that was already waiting. One
+that lacks more is refused: it moves to a state slot, and the game starts fresh. That is told before the machine is touched, unless other
+controllers, rumble or memory cards are plugged in than when it was saved (they change the size too), or on an arcade board: then right
+after loading. Both cores load each other's positions, so the state format keeps its number.
+
+A, build 27 with this core: the damaged file plays on and is whole after the next save, 10 of 10 closings 3 s after opening
+went on, and leaving takes 119 to 124 ms as before. [check-flycast-state-size.py](../tools/cloud/check-flycast-state-size.py) makes the worst moment
+with a disc of its own: 8 bytes too many before, none now.
+
 ## WipEout on PSP
 
 **PPSSPP 2.0.2 replaced 1.20.2** in build 20. A at 1416 MHz, the same race with
