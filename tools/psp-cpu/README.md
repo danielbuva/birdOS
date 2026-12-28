@@ -13,11 +13,11 @@ artificial, so they cannot determine priorities for the handheld.
 
 All 24 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-[All 24 together](INTEGRATION.md#default-inputs-with-24-switches)
-matched **22,320,522,752 bytes across 320 pictures** on two
-renderers, including the mixed SAS input. The independent checks
-also matched the executables used for timing. These are results
-under QEMU. There is no measured Cortex-A53 speedup.
+[All 24 together](INTEGRATION.md#full-comparison) matched
+**35,712,834,560 bytes across 512 pictures** on 18 distinct input
+ELFs. The separate reader verified the timing executables and
+detected all 640 injected errors. These are results under QEMU.
+There is no measured Cortex-A53 speedup.
 
 * On the [large skinned strips](STREAMS.md#both-switches-together),
   `--decode` removed 396 large emulation-thread copies totaling

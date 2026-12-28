@@ -372,3 +372,34 @@ for picture 1 and 45 samples for the later interval, per executable.
 | atrac | 2–16 | 5.69 / 18.25 (#2) | 5.31 / 38.66 (#2) | 4.59 / 11.79 (#2) | 5.27 / 14.08 (#2) |
 
 </details>
+
+## Full comparison
+
+These are the full byte checks of all 24 switches against off.
+Count each ELF and renderer combination once. The SDK skin load
+appears in both the default and vertex studies, so the extra rows
+below exclude it. Each of 32 combinations covers 16 swaps.
+
+| Inputs | Renderer | Pictures | Matched bytes |
+|---|---|---:|---:|
+| [Ten default loads](#default-inputs-with-24-switches) | GLES | 160 | 11,160,261,376 |
+| Ten default loads | Software | 160 | 11,160,261,376 |
+| [Direct, queued, packed](STREAMS.md#access-sizes-on-the-weighted-inputs) and [GE transfer](COPIES.md#a-separate-block-transfer-input) | GLES | 64 | 4,464,103,424 |
+| Direct, queued, packed and GE transfer | Software | 64 | 4,464,103,424 |
+| [Four larger call layouts](#with-the-dispatcher-change) | Software | 64 | 4,464,104,960 |
+| **Total** | | **512** | **35,712,834,560** |
+
+This covers 267,386,880 RGBA bytes including alpha, 3,140,608
+stereo mixer bytes, all 34,359,738,368 bytes of main RAM,
+1,073,741,824 of VRAM, 8,388,608 of scratchpad and 438,272 of
+registers and control state across the captures. Each comparison
+checked the same ELF and configuration, the binary pair's hashes,
+per-picture lengths, original field digests and the byte streams.
+
+The independent [timing executable audit](WINDOWS.md#checking-the-timing-builds)
+also checked the ten fields in every picture on each of the two
+executables. Each detected 320 one-bit changes to private copies,
+one per field per input and renderer. These 640 faults include
+the 400 for the default set. The 20 in-process faults and the
+separate GL stream tests are additional. This is a coverage total.
+The loads have no common frequency from which to estimate a speedup.
