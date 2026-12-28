@@ -167,7 +167,7 @@ compared first. SPL and BL31 run earlier and are not covered.
 
 `start.S` the first and last instructions. `lock.c` counts, reads the selector and hands over, by the rules in `step.c`. `boot.c` the order of all the rest.
 `go.c` the jump. `agreement.h` what the two know of each other.
-`card.c` the controller. `files.c` FAT32, read only: the kernel and the archive lie behind each other on a card, so one command brings both of their chains. `choice.c` the selector.
+`card.c` the controller. `files.c` FAT32, read only: the kernel and the archive lie behind each other on a card, also with both kernels (`laid()` in offline.py), so one command brings both of their chains. `choice.c` the selector.
 `unpack.c` zstd during the read, and `branch.h` with `branch.py`
 for the smaller kernel file. `cpu.c` 1416 MHz. `lib.c`, `compat.h` what
 zstd, xxhash and libfdt need. Those three come from the pinned U-Boot
