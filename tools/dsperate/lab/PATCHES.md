@@ -539,3 +539,38 @@ shape and compiler setting. Profiled savings ranged from 2.37% to
 The linked `drawing` text changed +460 / −3,864 bytes. Data, BSS
 and renderer storage were unchanged. Admitting ties in mode 0
 changed the job count at batch 8 in [span_cases](span_cases.cpp).
+
+## Modulation with a small palette
+
+[modulate-palette](../modulate-palette.patch) combines the sample and colour calculation
+when both texture and palette have direct mappings. Expand the four
+or sixteen colours once per batch. For vertex channel `v` and texel
+channel `t`, the DS calculation is `((v+1)*(t+1)-1)>>6`. The eight
+lanes compute `(v*t+v+t)>>6` with the same rounding. With this blend
+mode, the texture can only preserve the polygon alpha or kill the
+dot at index zero. Test the polygon alpha once and remove transparent
+dots from the two-layer pass mask. Cached textures, other modes and
+runs collecting the emulator's own counters retain the general path.
+
+This comparison uses the dot trial through `palette-lanes` with the
+same experimental byte unpacker on both sides. The combined path
+does not call that unpacker. Disabling `palette-lanes` also disables
+this consumer of its offsets.
+
+Independent 94-output profiles, pictures 2–4 in the inline raster test.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 11,161,782 | 10,852,445 | 2.77% | 10,814,844 | 10,456,949 | 3.31% |
+| Long | 5,721,867 | 5,490,687 | 4.04% | 5,630,956 | 5,388,513 | 4.31% |
+| Short bins | 11,469,480 | 11,150,615 | 2.78% | 11,108,138 | 10,741,910 | 3.30% |
+| Long bins | 5,803,034 | 5,570,546 | 4.01% | 5,710,269 | 5,466,391 | 4.27% |
+
+Linked `drawing` bytes, plain / PGO, including constants in text
+(text +7,800 / −700, data +144 / +144, BSS unchanged).
+The 18 address functions use a 144-byte pointer table. The expanded
+colours live in vectors. The batch, cache and renderer do not grow.
+Masking the palette index to one bit changed the first picture
+of seed 1.
+The planted fault in the combined trial changed
+`5e0edf50c8466137` to `0a61ef431bc7b3c2`.

@@ -1,0 +1,62 @@
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -2768,6 +2768,59 @@
+         for (u32 i = 0; i < n16; i += 16) { const uint8x16_t r = vld1q_u8(sb.vr + i); vst1q_u8(sb.vg + i, r); vst1q_u8(sb.vb + i, r); }
+       }
+     }
++#if defined(__aarch64__) && !defined(DS_NO_PALETTE_LANES) && !defined(DS_NO_MODULATE_PALETTE)
++    // Formats 2/3 have binary texture alpha. With modulation, each live
++    // dot keeps exactly the polygon alpha. Only index zero can kill it.
++    if (sh.textured && sh.blendmode == 0 && (sh.fmt == 2 || sh.fmt == 3) &&
++        sh.tex_ptr && sh.pal_ptr && !sh.texels && !prof::enabled) {
++      if (sh.polyalpha <= sh.alpha_ref) {
++        njobs_ = 0; batch_px_ = 0;
++        return;
++      }
++      const bool four = sh.fmt == 2;
++      static constexpr GatherNFn at[2][3][3] = {
++#define DS_OFFSET(f, w) {direct_offsets<f, w, CLAMP>, direct_offsets<f, w, REPEAT>, direct_offsets<f, w, FLIP>}
++        {DS_OFFSET(2, CLAMP), DS_OFFSET(2, REPEAT), DS_OFFSET(2, FLIP)},
++        {DS_OFFSET(3, CLAMP), DS_OFFSET(3, REPEAT), DS_OFFSET(3, FLIP)}
++#undef DS_OFFSET
++      };
++      const int ws = sh.srep ? (sh.sflip ? FLIP : REPEAT) : CLAMP;
++      const int wt = sh.trep ? (sh.tflip ? FLIP : REPEAT) : CLAMP;
++      at[sh.fmt-2][ws][wt](sh, sb.sc, sb.tc, batch_px_, sb.tcol, sb.talp);
++      const u16* const p = sh.pal_ptr;
++      const uint16x8_t a = four ? vcombine_u16(vld1_u16(p), vdup_n_u16(0)) : vld1q_u16(p);
++      const uint16x8_t b = four ? vdupq_n_u16(0) : vld1q_u16(p + 8);
++      auto expand = [](uint8x16_t c) {
++        const uint8x16_t bits = vandq_u8(c, vdupq_n_u8(62));
++        return vsubq_u8(bits, vtstq_u8(bits, bits));
++      };
++      const uint8x16_t red = expand(vshlq_n_u8(vuzp1q_u8(vreinterpretq_u8_u16(a), vreinterpretq_u8_u16(b)), 1));
++      const uint8x16_t green = expand(vshrn_high_n_u16(vshrn_n_u16(a, 4), b, 4));
++      const uint8x16_t blue = expand(vshrq_n_u8(vuzp2q_u8(vreinterpretq_u8_u16(a), vreinterpretq_u8_u16(b)), 1));
++      const uint8x8_t mask = vdup_n_u8(four ? 3 : 15);
++      const uint8x8_t alpha = vdup_n_u8(static_cast<u8>(sh.polyalpha));
++      const u8* const tex = sh.tex_ptr;
++      for (u32 i = 0; i < batch_px_; i += 8) {
++        u64 live; std::memcpy(&live, sb.pass+i, sizeof live);
++        if (!live) continue;
++        auto bytes = [&](const u32* x) {
++          return static_cast<u32>(tex[x[0]]) | (static_cast<u32>(tex[x[1]]) << 8) |
++                 (static_cast<u32>(tex[x[2]]) << 16) | (static_cast<u32>(tex[x[3]]) << 24);
++        };
++        const u32* x = sb.tcol+i;
++        const u64 packed = bytes(x) | (static_cast<u64>(bytes(x+4)) << 32);
++        const int8x8_t shift = vreinterpret_s8_u8(vld1_u8(reinterpret_cast<const u8*>(sb.talp+i)));
++        const uint8x8_t ix = vand_u8(vshl_u8(vcreate_u8(packed), shift), mask);
++        if (!sh.alpha0) vst1_u8(sb.pass+i, vand_u8(vcreate_u8(live), vtst_u8(ix, ix)));
++        auto mul = [&](uint8x16_t palette, const u8* v) {
++          const uint8x8_t t = vqtbl1_u8(palette, ix), u = vld1_u8(v+i);
++          return vshrn_n_u16(vmlal_u8(vaddl_u8(u, t), u, t), 6);
++        };
++        const uint8x8x4_t rec = {mul(red, sb.vr), mul(green, sb.vg), mul(blue, sb.vb), alpha};
++        vst4_u8(reinterpret_cast<u8*>(sb.col+i), rec);
++      }
++    } else
++#endif
+     if (sh.textured) { span_texels(sh, sb, 0, static_cast<s32>(batch_px_)); span_shade<true>(sh, sb, 0, static_cast<s32>(batch_px_)); }
+     else span_shade<false>(sh, sb, 0, static_cast<s32>(batch_px_));
+     if (toonmode && sh.highlight) {
