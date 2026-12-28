@@ -646,7 +646,7 @@ static void shrike_footer(void) {
             SHRIKE_HINT("B", menu_word[view == VIEW_SEARCH && search_length &&
                                        selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            SHRIKE_HINT("Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            SHRIKE_HINT("Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) SHRIKE_HINT("X", menu_word[WORD_RANDOM]);
     }
 #undef SHRIKE_HINT

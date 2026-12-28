@@ -738,7 +738,7 @@ static void nj_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = nj_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = nj_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = nj_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = nj_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
             (void)nj_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&

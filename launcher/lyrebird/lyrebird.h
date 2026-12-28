@@ -955,7 +955,7 @@ static void lb_hints(int level) {
     if (action) x = lb_hint(x, "A", action);
     x = lb_hint(x, "B", menu_word[WORD_BACK]);
     if (selected_can_be_favorite() && x + 100 <= 620)
-        x = lb_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = lb_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (random_scope() != RANDOM_NONE && x + 100 <= 690)
         (void)lb_hint(x, "X", menu_word[WORD_RANDOM]);
 }

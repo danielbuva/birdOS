@@ -4,15 +4,14 @@
 # The first nine roots are the home tiles, in reading order. A root after them
 # has no tile until someone gives it one.
 #
-# id	label	kind	target	part	recent
+# id	label	kind	target	part	recent	page (where another than the id says)
 play	PLAY	page
 # The quick panel on the Menu button opens Search; its page does not show it.
 play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
 play.ports.installed	INSTALLED	list	ports
-play.ports.portmaster	PORTMASTER	open	portmaster	portmaster-runtime	recent
-play.together	TOGETHER	open	together	wifi
+play.together	MULTIPLAYER	open	together	wifi
 listen	LISTEN	list	listen
 read	READ	list	read
 watch	WATCH	list	watch
@@ -29,6 +28,8 @@ tools.calendar	CALENDAR	later
 tools.stopwatch	STOPWATCH	later
 tools.timer	TIMER	later
 tools.weather	WEATHER	later
+play.ports.portmaster	PORTMASTER	open	portmaster	portmaster-runtime	recent	tools
+manage.games.scraper	SCRAPER	later				tools
 recent	RECENT	list	recent
 manage	SETTINGS	page
 manage.network	NETWORK	page
@@ -77,7 +78,6 @@ manage.battery.off	OFF AFTER	setting	off-after
 manage.battery.resume	RESUME GAME	setting	resume-game
 manage.games	GAMES	page
 manage.games.power	POWER	setting	power-mode
-manage.games.scraper	SCRAPER	later
 manage.games.recent	RECENT LIST	setting	recent-games
 manage.games.ahead	LOAD EARLY	setting	read-ahead
 manage.games.ds3d	DS 3D	setting	ds-3d	own:DraStic
@@ -253,7 +253,6 @@ code	CODE
 wrong-code	WRONG CODE
 quick-title	MENU
 brightness	BRIGHTNESS
-volume	VOLUME
 wifi-connected	WI-FI: CONNECTED
 wifi-waiting	WI-FI: NOT CONNECTED
 wifi-off	WI-FI: OFF
@@ -278,6 +277,7 @@ new-collection	NEW COLLECTION
 move	MOVE
 move-pick	A SELECT, B DONE
 move-drop	A PLACE, B CANCEL
+all	ALL
 finished	FINISHED
 type	TYPE
 erase	ERASE
@@ -336,6 +336,8 @@ left-charging	CHARGING
 card-none	NONE
 card-none-note	INSERT A CARD WITH GAMES
 games-none-note	COPY GAMES INTO THE ROMS FOLDER
+no-together	NO GAMES FOR THIS
+together-note	ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES
 card-reading	READING
 card-reading-note	ITS GAMES WILL APPEAR SOON
 card-files	FILES

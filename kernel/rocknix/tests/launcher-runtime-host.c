@@ -113,6 +113,9 @@ static int check(int condition, const char *message) {
     return 0;
 }
 
+/* The selected row's whole text. What the launcher itself scrolls is a value alone. */
+static const char *row_text(void) { return item_name(item_on_row(selection)); }
+
 /* The clock's battery-backed word that holds the home tiles. */
 #define FAKE_WORD_FD 77
 static u32 fake_tile_word;
@@ -125,12 +128,23 @@ static struct test_art_file {
     u64 size, bytes;
 } test_art[3];
 
+/* What goes out on a socket: bird-init's commands and a page's presses. */
+#define FAKE_SOCKET 97
+static int fake_sockets, fake_said_count;
+static char fake_said[8][64];
+
 long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
                         long a4, long a5) {
     (void)a0;
     (void)a3;
     (void)a4;
     (void)a5;
+    if (fake_sockets && (number == 198 || number == 50)) return number == 198 ? FAKE_SOCKET : 0;
+    if (fake_sockets && number == 57 && a0 == FAKE_SOCKET) return 0;
+    if (fake_sockets && number == 206) {
+        snprintf(fake_said[fake_said_count++ % 8], sizeof(fake_said[0]), "%.*s", (int)a2, (const char *)a1);
+        return a2;
+    }
     if (number == 56 && !strcmp((const char *)a1, TILE_WORD_PATH))
         return fake_tile_word_there ? FAKE_WORD_FD : -EIO_LINUX;
     if (number == 67 && a0 >= TEST_ART_A && a0 <= TEST_PIX) {
@@ -2364,6 +2378,7 @@ static int run_phase6_background_tests(void) {
     favorites_loaded = 1;
     recent_loaded = 1;
     finished_read = 1;
+    shelf_known = 1U;
     storage_signal_fd = -1;
     storage_signal_disabled = 0;
     storage_probe_attempted = 1;
@@ -2835,13 +2850,13 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x8165e02e14831bf8UL,
+    ok &= check_full_render_golden(0xb1eada9c5ab50984UL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x34b142071b36a0c8UL,
+    ok &= check_full_render_golden(0x19aa11ef5bcbc720UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
@@ -2897,7 +2912,7 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x93a7207c1567fadcUL,
+    ok &= check_full_render_golden(0x977d30caea081adcUL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
@@ -2911,7 +2926,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xf8efac978ae63fd8UL,
+    ok &= check_full_render_golden(0x69a566d750383d24UL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -4415,31 +4430,32 @@ static int run_pending_launch_ui_tests(void) {
     ok &= dirty_framebuffer_matches_full(
         1U, "confirmed launcher-app footer differs from a full render");
 
-    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_NETWORK));
+    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_SYSTEM_ABOUT));
     storage_ready = 0;
+    open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES);
     draw_screen();
     action = handle_event(&event);
     ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_TOOL &&
                     current_selection_matches_pending() &&
-                    !strcmp(pending_launch_name(&pending_launch), "WI-FI") &&
+                    !strcmp(pending_launch_name(&pending_launch), "LICENSES") &&
                     dispatch_pending_launch() == ACTION_NONE &&
                     pending_launch.kind == PENDING_LAUNCH_TOOL,
-                "Wi-Fi did not retain the launcher while storage was pending");
-    ok &= dirty_framebuffer_matches_full(1U, "queued Wi-Fi footer differs");
+                "Licenses did not retain the launcher while storage was pending");
+    ok &= dirty_framebuffer_matches_full(1U, "queued Licenses footer differs");
     setup_test_framebuffer(1U, fake_framebuffer);
     action = handle_event(&event);
     ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_NONE,
-                "second A did not cancel the queued Wi-Fi tool");
+                "second A did not cancel the queued tool");
     (void)handle_event(&event);
     (void)handle_back();
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     action = dispatch_pending_launch();
-    ok &= check(action == ACTION_WIFI &&
-                    on_node(MENU_NODE_MANAGE, MENU_NODE_MANAGE_NETWORK) && dispatch_pending_launch() == ACTION_NONE &&
+    ok &= check(action == ACTION_LICENSES &&
+                    on_node(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_ABOUT) && dispatch_pending_launch() == ACTION_NONE &&
                     capture_frame_resume_state(&frame_state) == 0,
-                "queued Wi-Fi lost its identity, return page or single dispatch");
-    ok &= dirty_framebuffer_matches_full(1U, "dispatched Wi-Fi footer differs");
+                "queued Licenses lost its identity, return page or single dispatch");
+    ok &= dirty_framebuffer_matches_full(1U, "dispatched Licenses footer differs");
 
     return ok;
 }
@@ -5206,12 +5222,12 @@ static int run_setting_row_tests(void) {
                     fake_rename_calls == 1 &&
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
-                    !strcmp(current_selected_text(), "DIM THE MENU  OFF") &&
+                    !strcmp(row_text(), "DIM THE MENU  OFF") &&
                     note_is("THE SCREEN DOESN'T DIM IN THE MENU"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
-                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
+                    !strcmp(row_text(), "DIM THE MENU  ON"),
                 "Menu dimming did not turn back on");
 
     action = press_row(GAMES, POWER, "");
@@ -5224,7 +5240,7 @@ static int run_setting_row_tests(void) {
     (void)press_row(GAMES, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
-                    !strcmp(current_selected_text(), "POWER  BALANCED"),
+                    !strcmp(row_text(), "POWER  BALANCED"),
                 "Power did not go back to balanced by removing its file");
     (void)press_row(GAMES, POWER, "turbo");
     ok &= check(captured("performance"),
@@ -5235,15 +5251,15 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
+    ok &= check(!strcmp(row_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(current_selected_text(), "IDLE SLEEP  OFF"),
+                    !strcmp(row_text(), "IDLE SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(current_selected_text(), "IDLE SLEEP  5 MIN"),
+    ok &= check(captured("5") && !strcmp(row_text(), "IDLE SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
@@ -5277,7 +5293,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x00", 4U) &&
-                    !strcmp(current_selected_text(), "CHARGE LIMIT  85%") &&
+                    !strcmp(row_text(), "CHARGE LIMIT  85%") &&
                     note_is("CHARGING STOPS AT THIS LEVEL"),
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
@@ -5292,7 +5308,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "BYPASS CHARGE  ON"),
+                    !strcmp(row_text(), "BYPASS CHARGE  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that
@@ -5311,7 +5327,7 @@ static int run_setting_row_tests(void) {
     ok &= check(favorite_visible_at_create,
                 "a setting was written before it was drawn");
     ok &= check(note_is("SETTING NOT SAVED") &&
-                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
+                    !strcmp(row_text(), "DIM THE MENU  ON"),
                 "a failed setting write was not noticed");
     ok &= dirty_framebuffer_matches_full(1U, "a failed setting differs from a full render");
 
@@ -5342,7 +5358,7 @@ static int run_setting_row_tests(void) {
     for (u32 i = 0U; i < 5U; i++) fake_read_script[i] = (struct fake_read_step){3, "D10"};
     fake_read_script_count = 5U;
     refresh_menu();
-    ok &= check(!strcmp(current_selected_text(), "DIM THE MENU  OFF"),
+    ok &= check(!strcmp(row_text(), "DIM THE MENU  OFF"),
                 "an open settings page stayed without a value");
     ok &= dirty_framebuffer_matches_full(1U, "values that arrived differ from a full render");
 
@@ -5479,8 +5495,10 @@ static int run_card_menu_tests(void) {
                 "Unknown folders is listed with none to show");
     own_folders = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
-    ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_WIFI,
-                "the row left after a hidden one opens the wrong app");
+    ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_NONE &&
+                    menu_page == MENU_NODE_MANAGE_NETWORK_WIFI && page_state == PAGE_ASKED,
+                "the row left after a hidden one opens the wrong page");
+    (void)handle_back();
 
     /* The rows survive an app or game: the first frame back is right. */
     capture_ui_resume_state(&resume);
@@ -5802,7 +5820,7 @@ static int run_card_menu_tests(void) {
                 fake_ppoll_result = 1;
                 fake_ppoll_revents = POLLIN;
                 refresh_menu();
-                ok &= check(home_waits && menu_row_count == MENU_TILES - 2U &&
+                ok &= check(home_waits && menu_row_count == MENU_TILES - 1U &&
                                 on_node(MENU_NODE_HOME, MENU_NODE_PLAY),
                             "new tiles came before the waiting press");
                 (void)select_current();
@@ -5866,7 +5884,7 @@ static int run_card_menu_tests(void) {
         reset_fake_file(FAKE_FD, zoneinfo, 0);
         refresh_page_info();
         storage_dir_fd = storage;
-        ok &= check(!strcmp(current_selected_text(), "RAM RESERVE: 61 MB") &&
+        ok &= check(!strcmp(row_text(), "RAM RESERVE  61 MB") &&
                         note_is("HELPS DEMANDING GAMES RUN WELL"),
                     "the memory row did not show this handheld's reserve");
         ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
@@ -5884,13 +5902,13 @@ static int run_card_menu_tests(void) {
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
-            { "reading\n", "CARD 2: READING", "ITS GAMES WILL APPEAR SOON" },
-            { "files 1234\n", "CARD 2: 1234 FILES", "LISTED WITH CARD 1'S FILES" },
-            { "some 7\n", "CARD 2: 7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
-            { "format\n", "CARD 2: UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2: FILES", "LISTED WITH CARD 1'S FILES" },
+            { "", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "CARD 2  READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "CARD 2  1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "CARD 2  7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
+            { "format\n", "CARD 2  UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
+            { "a word of a later build\n", "CARD 2  NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "CARD 2  FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
@@ -5902,7 +5920,7 @@ static int run_card_menu_tests(void) {
         for (u32 i = 0U; i < sizeof(said) / sizeof(said[0]); i++) {
             reset_fake_file(FAKE_FD, said[i].file, 0);
             refresh_page_info();
-            ok &= check(!strcmp(current_selected_text(), said[i].row) && note_is(said[i].note),
+            ok &= check(!strcmp(row_text(), said[i].row) && note_is(said[i].note),
                         said[i].row);
             ok &= dirty_framebuffer_matches_full(1U, "the second card's row differs from a full render");
             setup_test_framebuffer(1U, fake_framebuffer);
@@ -5981,7 +5999,7 @@ static int run_place_favorite_tests(void) {
     view = VIEW_SYSTEMS;
     selection = 1U;
     mark_favorite();
-    open_test_page(MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER);
+    open_test_page(MENU_NODE_TOOLS, MENU_NODE_PLAY_PORTS_PORTMASTER);
     mark_favorite();
     begin_fake_file_write_capture();
     view = VIEW_GAMES;
@@ -6352,15 +6370,12 @@ static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
         "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "SETTINGS", "QUIT"};
     static const struct { u32 page, node; int action; const char *published; } app[] = {
-        {MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER, ACTION_PORTMASTER, "12\n"},
+        {MENU_NODE_TOOLS, MENU_NODE_PLAY_PORTS_PORTMASTER, ACTION_PORTMASTER, "12\n"},
         {MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER, ACTION_INPUT_TESTER, "15\n"},
         {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_UPDATES, ACTION_UPDATE, "17\n"},
-        {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH, ACTION_BLUETOOTH, "18\n"},
         {MENU_NODE_MANAGE_GAMES_SAVES, MENU_NODE_MANAGE_GAMES_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
         {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
-        {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
         {MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES, ACTION_LICENSES, "24\n"},
-        {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SHUTDOWN, ACTION_SHUTDOWN, "11\n"},
@@ -6376,14 +6391,14 @@ static int run_menu_tree_tests(void) {
     recent_count = 0U;
     recent_limit = RECENT_DEFAULT;
     refresh_menu();
-    /* Create and Tools wait for their first app; the others keep their order. */
-    ok &= check(current_count() == MENU_TILES - 2U, "Home shows Create or Tools without an app");
+    /* Create waits for its first app; the others keep their order. */
+    ok &= check(current_count() == MENU_TILES - 1U, "Home shows Create without an app");
     for (u32 i = 0U; i < current_count(); i++)
-        ok &= check(!strcmp(menu_node_label(menu_row[i]), home[i < 4U ? i : i + 2U]),
+        ok &= check(!strcmp(menu_node_label(menu_row[i]), home[i < 4U ? i : i + 1U]),
                     "Home does not hold its roots in their order");
 
-    /* Apps read behind the first picture bring both in above Recent. The chosen
-     * row stays chosen, two rows lower. */
+    /* Apps read behind the first picture bring Create in above Recent. The chosen
+     * row stays chosen, one row lower. */
     {
         u32 nodes = menu_node_count, tag = app_rows_tag, row;
         for (row = 0U; menu_row[row] != MENU_NODE_RECENT; row++) {}
@@ -6392,7 +6407,7 @@ static int run_menu_tree_tests(void) {
         reset_fake_file(FAKE_FD, "bird-apps 1\nrow\tclock\ttools\tCLOCK\nrow\tkerf\tcreate.music\tKERF\nend\t2\n", 0);
         read_app_rows();
         refresh_menu();
-        ok &= check(current_count() == MENU_TILES && menu_row[selection] == MENU_NODE_RECENT && selection == row + 2U,
+        ok &= check(current_count() == MENU_TILES && menu_row[selection] == MENU_NODE_RECENT && selection == row + 1U,
                     "rows that came late moved the choice to another row");
         menu_node_count = nodes;
         app_rows_tag = tag;
@@ -8270,7 +8285,7 @@ static int run_card_catalog_tests(void) {
             clear_favorites();
             set_favorite(0U, 1);
             set_favorite(old_beta, 1);
-            listed = place_listed_item(&place);
+            listed = place_listed_item(&catalog, &place);
             host_load_catalog_bytes(grown, grown_bytes);
             ok &= check(listed == old_beta, "the favorite under the highlight was lost");
             clear_favorites();
@@ -8392,6 +8407,177 @@ static int run_favorite_bitmap_tests(void) {
     return ok;
 }
 
+/* A page that another program fills (bird-page.h): opened with nothing read, then as
+ * its file says, with the highlight and Back the menu's own. */
+static int run_served_page_tests(void) {
+#define FIELD(text) text "\0"
+#define PAGE_ROW(head, text, label, a, x, note) FIELD(head) FIELD(text) FIELD(label) FIELD(a) FIELD(x) FIELD(note)
+    static const char networks[] = FIELD("wifi") FIELD("") FIELD("LOOKING")
+        PAGE_ROW("D0s", "WI-FI  ON", "WI-FI", "TURN OFF", "SCAN AGAIN", "SAVED NETWORKS ARE KEPT")
+        PAGE_ROW("A0", "KNOWN NETWORKS", "KNOWN NETWORKS", "", "", "")
+        PAGE_ROW("X4home", "HOME  CONNECTED", "HOME", "DETAILS", "FORGET", "")
+        PAGE_ROW("H2cafe", "CAFE", "CAFE", "JOIN", "", "");
+    static const char later[] = FIELD("wifi") FIELD("") FIELD("")
+        PAGE_ROW("D0s", "WI-FI  ON", "WI-FI", "TURN OFF", "SCAN AGAIN", "")
+        PAGE_ROW("H3new", "NEW", "NEW", "JOIN", "", "")
+        PAGE_ROW("H2cafe", "CAFE", "CAFE", "JOIN", "", "")
+        PAGE_ROW("H4home", "HOME", "HOME", "CONNECT", "FORGET", "");
+    static const char question[] = FIELD("wifi") FIELD("b") FIELD("")
+        PAGE_ROW("A0", "FORGET", "FORGET", "", "", "")
+        PAGE_ROW("@0=A", "FORGET", "FORGET", "CHOOSE", "", "")
+        PAGE_ROW("P0=B", "KEEP", "KEEP", "CHOOSE", "", "");
+    static const char other[] = FIELD("bluetooth") FIELD("") FIELD("") PAGE_ROW("@0x", "NO", "NO", "", "", "");
+    static const char leaves[] = FIELD("wifi") FIELD("e") FIELD("");
+    static const char ended[] = FIELD("wifi") FIELD("q") FIELD("");
+    int runtime = runtime_dir_fd, ok = 1;
+#define PAGE_SAYS(text) do { reset_fake_file(FAKE_FD, 0, 0); fake_payload = text; \
+        fake_payload_bytes = sizeof(text); page_take(); } while (0)
+#define SAID(what) (fake_said_count && !strcmp(fake_said[(fake_said_count - 1) % 8], what))
+    setup_navigation_test(&(struct navigation_batch){0}, VIEW_MENU);
+    storage_ready = 1;
+    menu_lock = 0U;
+    menu_hidden = 1U;
+    runtime_dir_fd = FAKE_FD;
+    fake_sockets = 1;
+    fake_said_count = 0;
+    fake_now_ms = 500000;
+    setup_test_framebuffer(1U, fake_framebuffer);
+    ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0) == ACTION_NONE &&
+                    menu_page == MENU_NODE_MANAGE_NETWORK_WIFI && menu_row_count == 1U &&
+                    /* the place, as for each page */
+                    fake_open_calls == 1U && !strcmp(fake_open_path[0], "bird-launcher-ui-resume") &&
+                    !fake_said_count && !strcmp(row_text(), "LOADING") && !selected_action(),
+                "opening Wi-Fi read or started something, or does not say that it loads");
+    draw_screen();
+    ok &= check(page_service() == ACTION_NONE && SAID("restart bird-page-wifi") && fake_said_count == 1,
+                "Wi-Fi's program was not asked for once");
+    (void)page_service();
+    ok &= check(fake_said_count == 1 && page_poll_timeout(60000U) <= PAGE_ASK_MS, "it was asked for again at once");
+    PAGE_SAYS(other);
+    ok &= check(page_state == PAGE_ASKED, "another page's file was taken for Wi-Fi's");
+    PAGE_SAYS(networks);
+    ok &= check(page_state == PAGE_SHOWN && menu_row_count == 4U && selection == 2U &&
+                    !strcmp(row_text(), "HOME  CONNECTED") && !strcmp(selected_action(), "DETAILS") &&
+                    note_is("LOOKING"),
+                "the page is not as its program wrote it");
+    ok &= dirty_framebuffer_matches_full(1U, "the first rows differ from a full render");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    /* The menu moves the highlight itself, over the heading. */
+    fake_said_count = 0;
+    ok &= check(served_land(1U, -1) == 0U && served_land(1U, 1) == 2U && !fake_said_count,
+                "the highlight rests on a heading");
+    selection = 3U;
+    draw_screen();
+    PAGE_SAYS(later);
+    ok &= check(selection == 2U && !strcmp(row_text(), "CAFE"), "the highlight left its row when the list changed");
+    ok &= dirty_framebuffer_matches_full(1U, "a changed page differs from a full render");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    ok &= check(select_current() == ACTION_NONE && SAID("Acafe"), "A was not said with its row");
+    press_random();
+    ok &= check(SAID("Acafe"), "X was said where it does nothing");
+    selection = 3U;
+    press_random();
+    ok &= check(SAID("Xhome"), "X was not said with its row");
+    selection = 0U;
+    ok &= check(random_scope() == RANDOM_HERE && !strcmp(menu_word[WORD_RANDOM], "SCAN AGAIN"), "X has another word");
+    selection = 1U;
+    (void)random_scope();
+    ok &= check(strcmp(menu_word[WORD_RANDOM], "SCAN AGAIN") != 0, "X kept a row's word");
+    selection = 0U;
+    (void)change_setting(1);
+    ok &= check(SAID(">s"), "right on the switch was not said");
+    /* A question has the program's own B; Select and Start leave all the same. */
+    PAGE_SAYS(question);
+    ok &= check(selection == 2U && !strcmp(row_text(), "KEEP"), "a question does not begin where it asks to");
+    (void)handle_back();
+    ok &= check(SAID("B=B") && menu_page == MENU_NODE_MANAGE_NETWORK_WIFI, "B in a question left the page");
+    PAGE_SAYS(networks);
+    (void)handle_back();
+    ok &= check(on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI), "B did not lead back to its row");
+    (void)page_service();
+    ok &= check(SAID("Q") && page_state == PAGE_CLOSED, "its program did not hear that the page was left");
+    fake_said_count = 0;
+    PAGE_SAYS(networks);
+    ok &= check(menu_page == MENU_NODE_MANAGE_NETWORK && !fake_open_calls, "a page that was left came back");
+    /* The keyboard has the whole screen: the menu ends with the page's old action. */
+    (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0);
+    (void)page_service();
+    PAGE_SAYS(leaves);
+    ok &= check(page_service() == ACTION_WIFI && page_state == PAGE_CLOSED &&
+                    on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI),
+                "the menu did not make way for the keyboard");
+    (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0);
+    (void)page_service();
+    PAGE_SAYS(ended);
+    ok &= check(menu_page == MENU_NODE_MANAGE_NETWORK, "a program that ended left its page open");
+    (void)page_service();
+    /* One that never answers is asked three times, then the page closes. */
+    (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH, 0);
+    fake_said_count = 0;
+    for (u32 i = 0U; i < 5U; i++) {
+        (void)page_service();
+        fake_now_ms += PAGE_ASK_MS;
+    }
+    ok &= check(on_node(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH) && page_state == PAGE_CLOSED &&
+                    fake_said_count == 4 && !strcmp(fake_said[0], "restart bird-page-bluetooth"),
+                "a page without a program stays open");
+    /* A lock that arrives closes it. */
+    (void)press_row(MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, 0);
+    (void)page_service();
+    PAGE_SAYS(networks);
+    reset_fake_file(FAKE_FD, "kiosk", 0);
+    apply_menu_lock();
+    (void)page_service();
+    ok &= check(menu_page != MENU_NODE_MANAGE_NETWORK_WIFI && page_state == PAGE_CLOSED, "a lock left Wi-Fi open");
+    menu_lock = 0U;
+
+    /* Multiplayer lists what can be played together, from this library. */
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    (void)press_row(MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, 0);
+    if (together_count) {
+        ok &= check(view == VIEW_SYSTEMS && together && current_count() == together_count,
+                    "Multiplayer does not list its systems");
+        for (u32 row = 0U; row < current_count(); row++)
+            ok &= check(together_folder(catalog_entry_path(catalog_system_first(item_on_row(row) & ITEM_INDEX))),
+                        "Multiplayer lists a system that can't");
+        (void)select_current();
+        ok &= check(view == VIEW_GAMES && !strcmp(selected_action(), "SELECT") && random_scope() == RANDOM_NONE,
+                    "its games are not to choose from");
+        fake_said_count = 0;
+        ok &= check(select_current() == ACTION_NONE && menu_page == MENU_NODE_PLAY_TOGETHER &&
+                        page_service() == ACTION_NONE && SAID("restart bird-page-together"),
+                    "a game did not open Host or Join");
+        (void)handle_back();
+        ok &= check(view == VIEW_GAMES && together, "B did not lead back to the game");
+        (void)handle_back();
+        (void)handle_back();
+        ok &= check(on_node(MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER) && !together, "B did not leave Multiplayer");
+    }
+    ok &= check(together_folder("/storage/roms/GB/a.gb") && together_folder("/storage/roms/.sd2/SNES/a.sfc") &&
+                    !together_folder("/storage/roms/GBA/a.gba") && !together_folder("/storage/roms/GBX/a.gb") &&
+                    !together_folder("/storage/roms/PS/a.cue") && !together_folder("/storage/roms/N64/a.z64"),
+                "a system is offered that can't, or the other way round");
+    {
+        struct catalog_view all = catalog;
+        catalog.system_count = 0U;
+        fake_said_count = 0;
+        (void)press_row(MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, 0);
+        ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY_TOGETHER && menu_row_count == 1U &&
+                        !strcmp(row_text(), menu_word[WORD_NO_TOGETHER]) && note_is(menu_word[WORD_TOGETHER_NOTE]) &&
+                        page_service() == ACTION_NONE && !fake_said_count,
+                    "a library with none does not say so");
+        (void)handle_back();
+        (void)page_service();
+        catalog = all;
+    }
+    fake_sockets = 0;
+    runtime_dir_fd = runtime;
+    pending_launch.kind = PENDING_LAUNCH_NONE;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    return ok;
+}
+
 int main(void) {
     char partial[CATALOG_PATH_MAX_BYTES + 8U];
     char complete[CATALOG_PATH_MAX_BYTES * 2U + 8U];
@@ -8424,6 +8610,7 @@ int main(void) {
     ok &= run_help_width_tests();
     ok &= run_footer_wide_restore_tests();
     ok &= run_back_and_handoff_tests();
+    ok &= run_served_page_tests();
     ok &= run_storage_handoff_tests();
     ok &= run_event_driven_input_discovery_tests();
     ok &= run_event_driven_framebuffer_discovery_tests();

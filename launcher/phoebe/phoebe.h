@@ -484,7 +484,7 @@ static void pb_hints(u32 level) {
     if (action) x = pb_hint(x, "A", PB_SKY, action);
     if (level) x = pb_hint(x, "B", PB_ROSE, menu_word[WORD_BACK]);
     if (y_add)
-        x = pb_hint(x, "Y", PB_GOLD, menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = pb_hint(x, "Y", PB_GOLD, menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (x_random) (void)pb_hint(x, "X", 0xb9a0ffU, menu_word[WORD_RANDOM]);
 }
 

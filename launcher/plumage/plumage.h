@@ -723,7 +723,7 @@ static void pl_help(const int *o) {
     } else {
         if (action) entry[count++] = (__typeof__(entry[0])){'A', action, ""};
         if (view != VIEW_MENU || menu_page) entry[count++] = (__typeof__(entry[0])){'B', menu_word[WORD_BACK], ""};
-        if (selected_can_be_favorite()) entry[count++] = (__typeof__(entry[0])){'Y', menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO], ""};
+        if (selected_can_be_favorite()) entry[count++] = (__typeof__(entry[0])){'Y', menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO], ""};
         if (random_scope() != RANDOM_NONE && count < 3) entry[count++] = (__typeof__(entry[0])){'X', menu_word[WORD_RANDOM], ""};
     }
     if (!count) return;

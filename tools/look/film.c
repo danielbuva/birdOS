@@ -10,7 +10,8 @@
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
  * G: the game that was left has closed (bird-closing.h), "N notice 3000 box-art-finished": another
  * program has something to say (bird-notice.h), W: the lid opens after a sleep (bird-standby),
- * "V 40" and "S 40" are the volume and brightness keys' word to the menu.
+ * "V 40" and "S 40" are the volume and brightness keys' word to the menu,
+ * "P FILE": the program behind the open page wrote ROOT/pages/FILE (bird-page.h).
  *
  * With -DBIRD_KIT it is a handheld's timing kit instead (kit.sh): built for
  * the handheld, it draws on the real screen, keeps real time, presses the same
@@ -134,7 +135,7 @@ static void film_read_script(void) {
         if (sscanf(line, "%lu %15s %63[^\n]", &wait, button, name) < 2) continue;
         if (button[0] != 'N') name[strcspn(name, " \t")] = 0;
         film_due += wait;
-        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' || button[0] == 'N' ? name : "");
+        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' || button[0] == 'N' || button[0] == 'P' ? name : "");
         film_button = button[0];
         return;
     }
@@ -177,6 +178,22 @@ static void film_press(void) {
         char state[512];
         (void)unlink(film_path(TOAST_ASLEEP, state, sizeof(state)));
         snprintf(film_level, sizeof(film_level), "Notice");
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'P') {
+        char from[512], to[512], text[PAGE_BYTES];
+        size_t size;
+        FILE *file;
+        snprintf(from, sizeof(from), "%s/pages/%s", film_root, film_note);
+        file = fopen(from, "r");
+        size = file ? fread(text, 1, sizeof(text), file) : 0;
+        if (!size || fclose(file) || !(file = fopen(film_path(PAGE_FILE, to, sizeof(to)), "w")) ||
+            fwrite(text, 1, size, file) != size || fclose(file)) {
+            fprintf(stderr, "no page %s\n", film_note);
+            exit(1);
+        }
+        snprintf(film_level, sizeof(film_level), "Page");
         film_pad_count = film_pad_at = 0;
         return;
     }

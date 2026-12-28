@@ -850,7 +850,7 @@ static void bb_ticker(void) {
         const char *action = selected_action();
         if (random_scope() != RANDOM_NONE) x = bb_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = bb_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = bb_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = bb_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
             x = bb_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&

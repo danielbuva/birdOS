@@ -479,7 +479,7 @@ static void roost_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = roost_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = roost_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = roost_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = roost_hint(x, "A", action);
         if (view != VIEW_MENU || menu_page)
             x = roost_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
