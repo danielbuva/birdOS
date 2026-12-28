@@ -710,3 +710,41 @@ mode was insufficient.
   implementation with separate coefficients for the other slopes
   lost in the plain calibration shown above. The mixed inputs favored
   the combination (3.95% / 2.84% plain and 3.67% / 2.59% profiled).
+
+### Where extending the fast path cost more
+
+These were AArch64 GCC 14.4 screening runs. The common renderer
+already used fixed sides and segment coefficients, block depth
+tests, shared first-row lists, 14-row chunks, vector vertex checks,
+the combined palette shader and the opaque and blended row loops.
+The one-sided refresh was absent. The tests used `-O3 -mcpu=cortex-a53`
+without LTO or a compiler profile. Each row changes just the named
+operation. These are reasons to discard prototypes, separate from
+the plain and profiled comparisons for the series.
+
+Short and long are whole-picture means for pictures 2–4. Flat averages
+pictures 2 and 4 of the equal-depth scene. Each of the twelve trials
+matched all 20 reference outputs, including the binned cases.
+
+| Trial | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| High multiply only for the existing 1–16 dot ramps | 9,473,585 | 5,138,310 | 17,300,730 |
+| Step Z across every width with a single loop | 9,622,476 | 5,099,014 | 17,273,916 |
+| Subtract one from inclusive depth before a strict compare | 9,552,574 | 5,151,397 | 17,300,462 |
+| Halfword RGB products, check deltas by sign extension | 9,631,722 | 5,118,040 | 17,284,045 |
+| Same, check the largest biased delta | 9,588,630 | 5,107,975 | 17,284,045 |
+| Admit equal W using the existing two attribute kernels | 9,515,045 | 5,147,406 | 15,517,492 |
+| Admit only the non-linear equal-W case | 9,526,349 | 5,134,406 | 15,485,274 |
+| Generate exact equal-W steps in the span loop | 9,529,073 | 5,163,435 | 15,452,166 |
+| Write up to one dot on each fringe separately | 9,470,923 | 5,138,096 | 17,256,827 |
+| Require exactly one dot on both fringes | 9,513,461 | 5,151,959 | 17,446,768 |
+| Check for a single dot inside each fringe loop | 9,498,082 | 5,149,056 | 17,437,151 |
+| Reuse both border slots when edge marking is off | 9,522,851 | 5,166,436 | 17,212,194 |
+
+The equal-W step retained the original truncated 16.16 increment.
+[Span checks](span_cases.cpp) found 294,607 of 342,284 lines going
+through the block path, up from 218,482. Even with the larger coverage
+and a 10.56% saving on flat geometry, neither calibrated shape improved.
+Expanding to 16 rows without edge marking required another 288 bytes
+per renderer for the additional two line and job records.
