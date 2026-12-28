@@ -38,8 +38,9 @@ static const struct { const char *path; mode_t mode; unsigned uid, gid; } direct
     { "/run/systemd", 0755 },
     { "/run/systemd/resolve", 0755, 103, 107 }, /* systemd-resolve, RuntimeDirectory= of the network stack */
     { "/run/systemd/timesync", 0755, 104, 108 }, /* systemd-timesync */
-    { "/var/run/0-runtime-dir", 0700 },
-    { "/var/run/0-runtime-dir/pulse", 0755 },
+    /* PipeWire makes its socket there and ends without it. Not by /var/run, a link that comes after these. */
+    { "/run/0-runtime-dir", 0700 },
+    { "/run/0-runtime-dir/pulse", 0755 },
     { "/var/log", 0755 },
     { "/var/cache", 0755 },
     { "/var/lib", 0755 },
