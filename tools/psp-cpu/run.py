@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag", "atrac")
-CHOICES = LOADS + ("transfer", "upload")
+CHOICES = LOADS + ("transfer", "upload", "sprites")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
@@ -119,7 +119,7 @@ def check_activity(rows, name, graphics, sas_vag=0, expect_decoder=False):
     for i in FRAMES:
         calls = {k: sum(r["calls"] for r in rows if r["picture"] == i and r["part"] == k)
                  for k in ("sas", "voice", "syscall", "texture", "palette",
-                           "vag", "bounds", "software", "submit", "vertex", *EVENTS)}
+                           "vag", "bounds", "software", "submit", "project", "vertex", *EVENTS)}
         if name in ("sas", "vag"):
             require(calls["sas"] == 1 and calls["voice"] == 32, f"missing SAS voices {i}: {calls}")
             if detailed or expect_decoder:
@@ -137,6 +137,10 @@ def check_activity(rows, name, graphics, sas_vag=0, expect_decoder=False):
             strips = 36 if i == 12 else 24
             require(calls["vertex"] >= strips and (not detailed or calls["submit"] >= strips),
                     f"missing weighted strips {i}: {calls}")
+        if name == "sprites" and graphics == "gles" and detailed:
+            batches = 16 if i == 12 else 8
+            require(calls["through"] == calls["submit"] == batches + 1 and calls["project"] == batches,
+                    f"missing sprite batches or clear at {i}: {calls}")
         if name == "calls":
             require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
 

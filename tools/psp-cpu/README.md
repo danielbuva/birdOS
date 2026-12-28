@@ -428,8 +428,9 @@ the ten resulting ELF files. Give each optional input its own
 directory and control. [Large block transfers](COPIES.md#a-separate-block-transfer-input)
 use `--only transfer`. The [direct and queued strips](STREAMS.md) and
 the [packed strips](STREAMS.md#packed-vertices-with-one-to-eight-weights)
-use `--only upload` with different ELFs. No downloaded art, music,
-user input or card data is needed.
+use `--only upload` with different ELFs. The [large textured rectangle
+batches](RECTANGLES.md) use `--only sprites`. No downloaded art,
+music, user input or card data is needed.
 
 * **integer** mixes shifts, bit fields and data-dependent loads/stores in 16 KiB.
 * **vector** uses aligned quad loads, products, sums, differences and dot

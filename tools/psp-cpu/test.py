@@ -504,6 +504,22 @@ class Readers(unittest.TestCase):
                 check_activity(rows, "upload", "gles")
             row["calls"] += 1
 
+    def test_sprite_batches(self):
+        rows = []
+        for i in FRAMES:
+            batches = 16 if i == 12 else 8
+            kinds = dict(project=batches, through=batches + 1, submit=batches + 1, software=batches + 1)
+            rows.extend(dict(picture=i, part=k, calls=n) for k, n in kinds.items())
+        check_activity(rows, "sprites", "gles")
+        for k in ("through", "project", "submit"):
+            changed = copy.deepcopy(rows)
+            # Keep the total while changing the two batch sizes.
+            shifted = [r for r in changed if r["part"] == k]
+            shifted[11]["calls"] -= 8
+            shifted[0]["calls"] += 8
+            with self.assertRaises(ValueError):
+                check_activity(changed, "sprites", "gles")
+
     def test_activity(self):
         cases = {"sas": dict(sas=1, voice=32), "vag": dict(sas=1, voice=32, vag=32),
                  "geometry": dict(bounds=1, submit=1, software=1, flat=1),
