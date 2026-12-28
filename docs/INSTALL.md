@@ -106,12 +106,12 @@ An update keeps your games, saves, settings and the parts you chose.
 4. On the console, choose **Settings**, **System**, **Software update**. It shows the new
    version. Press **A** to install it. This takes a few minutes and needs a
    battery of 30% or more. The console restarts by itself.
-5. Try your games. Then open **Updates** again. **A** keeps the new version and
+5. Try your games. Then open **Software update** again. **A** keeps the new version and
    frees the space of the old one. If something is wrong, press **B**, then **A**
    to go back to the old version.
 
 If the power goes off during an update, turn the console on again. It starts the
-version that was complete. Open **Updates** and install again.
+version that was complete. Open **Software update** and install again.
 
 ## Keep your saves safe
 
