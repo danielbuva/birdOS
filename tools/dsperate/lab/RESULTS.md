@@ -62,25 +62,28 @@ estimates above use the counters off.
 | Scene | Polygon lines | Dots | Fully hidden lines | Dots per line | Hidden |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Short | 31,022,235 | 262,799,089 | 7,543,827 | 8.47 | 24.32% |
+| Long | 7,266,748 | 252,212,069 | 528,914 | 34.71 | 7.28% |
 
 Use the [profiled control](README.md#repeat-with-a-fresh-compiler-profile)
-and compare all 3,600 rows with the standalone renderer from the
-[new build](README.md#build-two-versions). The SHA-256 of the short
-picture rows starts with `a00188835161dcc4`. The census line at
-the end of the control file is excluded.
+and compare all 3,600 picture rows per shape with the
+[new build](README.md#build-two-versions). The SHA-256 prefixes are
+`a00188835161dcc4` (short) and `60025713db90f362` (long).
+Exclude the census line at the end of each control file.
 
 ```sh
 (
     set -e
     unset DS_DEBUG_R3D_BINS DS_LAB_SEED DS_R3D_BANDS DS_PROFILE
     export DS_HOST_CORES=1 DS_GX_THREAD=0
-    DS_PROFILE=2 qemu-aarch64 "$out/state-arrays-pgo/build/tests/drawing" raster 3600 short >"$out/census"
-    test "$(wc -l <"$out/census")" = 3601
-    tail -n 1 "$out/census"
-    head -n 3600 "$out/census" >"$out/short.control"
-    qemu-aarch64 "$out/new/build/tests/raster_cost" 3600 short >"$out/short.new"
-    cmp "$out/short.control" "$out/short.new"
-    sha256sum "$out/short.control"
+    for shape in short long; do
+        DS_PROFILE=2 qemu-aarch64 "$out/state-arrays-pgo/build/tests/drawing" raster 3600 "$shape" >"$out/census"
+        test "$(wc -l <"$out/census")" = 3601
+        tail -n 1 "$out/census"
+        head -n 3600 "$out/census" >"$out/$shape.control"
+        qemu-aarch64 "$out/new/build/tests/drawing" raster 3600 "$shape" >"$out/$shape.new"
+        cmp "$out/$shape.control" "$out/$shape.new"
+        sha256sum "$out/$shape.control"
+    done
 )
 ```
 
