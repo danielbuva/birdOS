@@ -30,6 +30,7 @@ then, and UBOOT_DIRECTORY needs the item small-kernel.
 With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
 With CARD18=1 START can take the card to 1.8 V before it reads the kernel (faster.c), and only that is tested. QEMU needs
 h700-card-1v8.patch too, IMAGE card-1v8.patch and card-1v8-tuning.patch.
+With a build of two kernels CARD18=unasked is one that can and whose selector doesn't ask. CARD18=left the same, after one that did.
 With KERNEL_FIRST=1 every start has the word with which START reads the kernel before the tree.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
@@ -333,7 +334,9 @@ def beside(files, work, start):
     looping = struct.pack('<I', 0x14000000).join((image[:4], image[8:]))
     fast, archive = files['KERNEL'], files['bird-initramfs.cpio.gz']
     files = {**files, 'KERNEL': whole_kernel(work, 'whole', image), 'FAST': fast}
-    ours, theirs, new, at18 = 'bird-boot', 'U-Boot', 'v0.0.0-new', bool(os.environ.get('CARD18'))
+    ours, theirs, new = 'bird-boot', 'U-Boot', 'v0.0.0-new'
+    card = os.environ.get('CARD18')
+    at18 = card not in (None, *UNASKED)
     if at18:
         files['selector'] = files['selector'].replace(b'APPEND ', b'APPEND bird.card18=150 ')
     late = archive.rindex(b'BIRDLATE')
@@ -373,7 +376,9 @@ def beside(files, work, start):
             options[f'form {key}'] = form_word(*build) if build else 0
         if at18 and who == ours:
             usual = {'note': 0, **usual}
-        return (f'both kernels, {name}', change, {**({'session': 0x4567, 'v18': 'on,eye=50:60,step=30'} if at18 else {}), 'again': False, **usual, **options}, who, restarts)
+        if card in UNASKED:     # whatever happens, nobody asks the card and nobody touches the supply of its pins
+            options = {**UNASKED[card], **options, 'without': ('supply', 'command 11', r'asked for 1\.8 V')}
+        return (f'both kernels, {name}', change, {**({'session': 0x4567, 'v18': 'on,eye=50:60,step=30'} if card else {}), 'again': False, **usual, **options}, who, restarts)
     # The next build, as the updater leaves it for its one try.
     newer = files['selector'].replace(b'/KERNEL', b'/new/KERNEL').replace(b'bird_release=v0.0.0-check', b'bird_release=' + new.encode() + b' bird.is=new')
     update = {**files, 'second': newer, 'new/START': start, 'new/KERNEL': files['KERNEL'], 'new/FAST': fast}
@@ -478,6 +483,12 @@ def beside(files, work, start):
         row('the old build after a failed second try', 'fast', 0x00, 0x00),
         row('the new build after a good second try', 'whole', 0x50, 0x11),
         row('the new build after a good second try, and START fails', 'U-Boot', 0x51, 0x1f, files, 1, fault='KERNEL'),
+        *(() if card not in UNASKED else (
+            row('Linux restarts in order', 'fast', None, None, words('check.restart=1 '), 1, note=0),
+            row('the whole Linux restarts in order', 'whole', 0x10, 0x12, words('check.restart=1 '), 1, note=0))),
+        *(() if card != 'left' else (
+            row('the power was off after all', 'fast', None, None, v18='on,eye=50:60,step=30'),
+            row('a crash that noted nothing', 'fast', None, None, before=0, note=0))),
         # The spare build starts because this one failed, so it takes no risk.
         row('START is damaged, with a spare', 'whole', None, None, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
         row('START is damaged, with a spare, from the fast one at 3.3 V', 'whole', 0x30, 0x30, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
@@ -499,6 +510,9 @@ def card_session(files, ran):
     ))
 
 
+# START and both kernels can take the card to 1.8 V, and the selector doesn't ask. The card as after switching on, or as a build that
+# did ask left it with a restart: at 1.8 V, with "restarts" noted. Its session is the loader's.
+UNASKED = {'unasked': {'note': 0}, 'left': {'v18': 'card=18,eye=50:60,step=30', 'before': 4, 'note': 3}}
 # The transfer at 1.8 V that is Linux's first of its own, in these starts. Before it: the kernel's two first parts, its rest, then
 # the archive. With KERNEL_FIRST also the archive's chain and the tree.
 GOES_ON = 7 if KERNEL_FIRST else 5
@@ -1136,7 +1150,7 @@ def main():
                           (who != theirs or os.environ.get('SPLIT') or change.get('KERNEL')))
         if WHOLE:
             cases = beside(session[0], work, good['START'])
-        card_number = None
+        card_number = 0x1cbc3d7     # of the emulated card. The first note that START writes confirms it
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -1305,7 +1319,8 @@ def main():
                     bad.append('the times of the switch')
                 if bad:
                     text += steps
-                card_number = int.from_bytes(found['note'], 'big') & 0x03ffffff or card_number
+                if noted and state != 3 and int.from_bytes(found['note'], 'big') & 0x03ffffff != card_number:
+                    bad.append('another card is noted')
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.
