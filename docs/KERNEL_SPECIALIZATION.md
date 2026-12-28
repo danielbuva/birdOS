@@ -546,6 +546,9 @@ own build. Counted on top of `small_parts`, `nameless`, `unused_calls_off` and `
 2. `a53_plain` and `drop_unreached`: 290 KB, about 12 ms. They only leave out what never runs. No work moves.
 3. `on_demand`: another 308 KB, about 13 ms. It moves work, so it counts only if applications are ready no later.
 
+That was counted for a kernel in one piece. In [the split one](KERNEL_SPLIT.md#version-a-as-built) nearly all of `on_demand`'s parts arrive after the menu anyway: 528 bytes of them are in `KERNEL`, and 45 of 522 KB in the
+blocks that the loader reads before the card's driver begins. That is 0.7 ms at most (E, 2026-12-28), so with `kernel_split` it stays off.
+
 **`drop_unreached`** ([patch](../tools/system/drop-unreached.patch)) gives every function and table a section of its own and lets the linker
 drop what nothing refers to. Linux has the option for other processors, not for arm64. The patch names what only a table or a script finds,
 so it stays: exception and alternative tables, initcalls, boot parameters, firmware names, the clock and interrupt tables. It also saves 0.5 MB of RAM.
