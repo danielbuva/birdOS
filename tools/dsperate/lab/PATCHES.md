@@ -447,3 +447,37 @@ writable data or BSS. In `test_gpu`, forced capture tracking gives a
 full-path reference for ten rows, including all 32 ordinary alpha
 values. Substituting the backdrop for the foreground on every nonzero
 alpha in the copy loop failed the byte comparison with that reference.
+
+## One palette per compressed block
+
+[tex5-block](../tex5-block.patch) reads the mode and descriptor
+once for all 16 dots. Four consecutive bytes select the colours,
+except in the slot where the index is forced to zero. Calculate the
+slot **per block**, including wraparound. Keep the existing palette
+bounds, cache keys, alpha convention and source comparisons. The
+old decoder handles uncommon dimensions and unaligned starts.
+`DS_NO_TEX5_BLOCK` restores it everywhere.
+
+This initial texture comparison keeps the same trial eight-dot cached
+sampler on both sides. Each build uses its own 134-output profile
+including texture scenes. The first picture decodes the maps and
+the next three reuse them. Each cell is the mean for that window.
+The change is for first use. A cache hit does no decoding. Warm
+costs rose by up to 0.60% in this pair, so check the map turnover
+before using the four-picture mean for a specific scene.
+
+| Texture use | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short first | 69,343,750 | 38,617,006 | 44.31% | 65,899,303 | 32,250,483 | 51.06% |
+| Short next three | 22,918,254 | 22,972,524 | −0.24% | 21,949,692 | 22,080,873 | −0.60% |
+| Short all four | 34,524,628 | 26,883,645 | 22.13% | 32,937,095 | 24,623,275 | 25.24% |
+| Long first | 57,125,832 | 26,355,838 | 53.86% | 54,326,011 | 20,578,479 | 62.12% |
+| Long next three | 10,663,125 | 10,675,090 | −0.11% | 10,293,005 | 10,334,574 | −0.40% |
+| Long all four | 22,278,802 | 14,595,277 | 34.49% | 21,301,257 | 12,895,550 | 39.46% |
+
+No persistent storage was added. The decoder uses four local palette
+words. In this link its frame grew from 128 to 160 bytes plain and
+192 to 272 with profiles, from the AArch64 unwind records. Linked
+`texture_cost` text changed −488 / −2,588 bytes, data and BSS were
+unchanged. Substituting colour 0 for colour 1 broke the decoded-word
+check in [texture_cases](texture_cases.cpp).
