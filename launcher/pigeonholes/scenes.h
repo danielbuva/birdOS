@@ -48,8 +48,8 @@ static void sc_put(int x, int y, u32 tone, u32 alpha) {
 /* ---- unpacking ---- */
 
 /* A packed picture ("Quite OK Image" chunks) as 0xAARRGGBB. */
-static void pg_unpack(struct pg_stored from, u32 *out, u32 count) {
-    const u8 *in = pg_packed + from.at, *end = in + from.size;
+static void pg_unpack_from(const u8 *base, struct pg_stored from, u32 *out, u32 count) {
+    const u8 *in = base + from.at, *end = in + from.size;
     u32 seen[64], r = 0U, g = 0U, b = 0U, a = 255U, n = 0U;
     for (u32 i = 0U; i < 64U; i++) seen[i] = 0U;
     while (n < count && in < end) {
@@ -78,6 +78,12 @@ static void pg_unpack(struct pg_stored from, u32 *out, u32 count) {
     }
 }
 
+static void pg_unpack(struct pg_stored from, u32 *out, u32 count) {
+    pg_unpack_from(pg_packed, from, out, count);
+}
+
+static int sc_ready(u32 kind) { return kind < PG_HOME_ART || sc_loaded(); }
+
 #define SC_ART (SC_W * SC_H)
 #define SC_LARGE (4 * SC_ART)
 
@@ -88,13 +94,30 @@ static u32 sc_large_kind = SC_COUNT;
 
 static void sc_enlarge(u32 kind) {
     if (sc_large_kind == kind) return;
-    pg_unpack(pg_art[kind].front, sc_large, SC_LARGE);
-    sc_large_kind = kind;
+    if (sc_loaded()) {
+        pg_unpack_from(pg_card_store + 8, pg_art[kind].front, sc_large, SC_LARGE);
+        sc_large_kind = kind;
+        return;
+    }
+    /* Home's own, each point twice. Not kept: the fine one replaces it. */
+    static u32 small[SC_ART];
+    pg_unpack(pg_home[kind].front, small, SC_ART);
+    for (u32 y = 0U; y < 2U * SC_H; y++)
+        for (u32 x = 0U; x < 2U * SC_W; x++)
+            sc_large[y * 2U * SC_W + x] = small[y / 2U * SC_W + x / 2U];
+    sc_large_kind = SC_COUNT;
 }
 
-/* A compartment's picture: every second pixel of the large one, averaged. */
+/* A compartment's picture: Home's as it is kept, another's from every second
+ * pixel of the large one, averaged. */
 static void sc_keep(u32 kind) {
     if (sc_kept[kind]) return;
+    if (kind < PG_HOME_ART) {
+        pg_unpack(pg_home[kind].front, sc_front[kind], SC_ART);
+        pg_unpack(pg_home[kind].ground, sc_back[kind], SC_ART);
+        sc_kept[kind] = 1U;
+        return;
+    }
     sc_enlarge(kind);
     for (u32 y = 0U; y < SC_H; y++)
         for (u32 x = 0U; x < SC_W; x++) {
@@ -111,7 +134,7 @@ static void sc_keep(u32 kind) {
             sc_front[kind][y * SC_W + x] =
                 a ? a / 4U << 24 | r / a << 16 | g / a << 8 | b / a : 0U;
         }
-    pg_unpack(pg_art[kind].ground, sc_back[kind], SC_ART);
+    pg_unpack_from(pg_card_store + 8, pg_art[kind].ground, sc_back[kind], SC_ART);
     sc_kept[kind] = 1U;
 }
 

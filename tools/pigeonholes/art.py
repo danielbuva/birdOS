@@ -589,7 +589,6 @@ MOTIF = {
     "WATCH": lambda c: rays(c, 74, 40, 0x7cc4ee, 0.35),
     "CREATE": lambda c: bubbles(c, 0xf08a5a, 0.4, 3),
     "TOOLS": lambda c: lattice(c, 0xffc878, 0x9ed2f0, 18, 0.45),
-    "MANAGE": lambda c: (gear(c, 22, 20, 30, 0xdce8f4, 9), gear(c, 130, 70, 38, 0xdce8f4, 11, turn=0.2)),
     "SEARCH": lambda c: rings(c, 70, 33, 0x86d4c8, 0.4, 14, 5),
     "SYSTEMS": lambda c: mosaic(c, SKY, 13, 1.0),
 }
@@ -738,8 +737,9 @@ def hand(font):
     inside = array(shadow)
     c.over(face.astype(np.float32), inside)
     # where one finger meets the next, the outline dips in
-    for px, py in ((x + 4.6, y + 23), (x + 11.5, y + 25), (x + 17.6, y + 28.5)):
-        flat(c, [arc(px, py - 4.2, 3.6, 55, 125, 1.3)], 0x3a4256, 0.9)
+    for dx, top, width in ((8.2, 21.5, 8), (14.6, 24.5, 7.4), (20.4, 28, 6.6)):
+        flat(c, [arc(x + dx, y + top, width / 2, 180, 360, 1.5),
+                 line(x + dx - width / 2, y + top, x + dx - width / 2, y + 36, 1.5)], 0x0c0e14, 1.0)
     for dx in (0, 0.5, 1.0):
         letters(c, x + 8.5 + dx, y + 39, "1", 20, 0x0a7fe0, font)
     alpha = np.clip(c.alpha, 0, 1)
@@ -791,7 +791,7 @@ def card_button():
     c = Canvas(40, 48)
     outline = [(4, 2), (29, 2), (37, 10), (37, 45), (4, 45)]
     flat(c, [poly(*[(px + 1.5, py + 2) for px, py in outline])], 0x6a6c74, 0.35, 1.2)
-    flat(c, [poly(*outline)], 0x7fd0ee)
+    flat(c, [poly(*outline)], 0x3aaedc)
     flat(c, [poly((7, 5), (28, 5), (34, 11), (34, 42), (7, 42))], 0xf8fbfd)
     for i in range(4):
         flat(c, [box(10 + i * 5.4, 8, 13 + i * 5.4, 15, 0.6)], 0x9ddaf2)
