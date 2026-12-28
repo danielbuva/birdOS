@@ -557,17 +557,18 @@ tones, until everything Home shows has been read. Then it changes once, or not a
   on Create or Tools before their apps are read.
 - When all is read and the roots were not as the note said, the menu leaves the right line in `/run/bird/home-quiet`.
   The supervisor compares it with `Bird/state/home-quiet`, and if the card doesn't have it either, `themes.py home
-  again` keeps it there and writes the note. So the start after an app was added or removed is right again. The menu
-  itself writes nothing to the card for it. A locked menu says nothing.
+  again` keeps it there and writes the note. That is done once a start, beside the menu that comes back after the first
+  game or tool, or after B on Home. A start in which the first menu is never left writes nothing, and nor does the menu
+  itself. A locked menu says nothing.
 - `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
   for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
 - If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
-  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+  the supervisor try again at the next three starts, beside the menu too. After that only a change of Home, or of the
+  roots that lead nowhere, asks. The file is written before each try and erased once the start is written.
 - An update, over USB too, gives the new build's start that Home, also when the old build's start never had it.
-  The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.
@@ -582,12 +583,12 @@ tones, until everything Home shows has been read. Then it changes once, or not a
     It believes a fault only if two looks agree, and a fault only means no rewrite.
 - With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
   at most 4,094 bytes; a longer tiles file is left out. A tiles file that is blank or holds the usual nine in
-  their order says nothing of its own. A new card's first start leaves the line about the roots, so it gets its note then.
+  their order says nothing of its own. A new card gets its note, with the line about the roots, after its first game or tool.
 - Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
   style word. One rewrite of the archive per change; its time is not measured. An action chosen during it waits
   for the rest of it (about a second at most, a guess).
-- Not covered yet: a freshly made card has no note before its first start is over. So the first start, and the first one
-  after an app was added, still move the tiles once.
+- Not covered yet: a freshly made card has no note until its first game or tool was left, and one with a new app
+  has the old line until then. Until the note is written, each start still moves the tiles once.
 - On a handheld: the order of one's own tiles works on C (build 30). The line about the roots is not tried.
 
 ## Tiles
