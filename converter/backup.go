@@ -77,6 +77,7 @@ type Header struct {
 	Made   time.Time `json:"made"`
 	System string    `json:"system"`
 	Size   int64     `json:"size"`
+	Moving *Moving   `json:"moving,omitempty"` // not a backup, see move.go
 }
 
 type Backup struct {
@@ -166,8 +167,12 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 		f.Close()
 		os.Remove(f.Name())
 	}()
+	magic := backupMagic
+	if h.Moving != nil {
+		magic = moveMagic
+	}
 	rows, all := pieces(used), total(used)
-	if _, err := f.Write([]byte(backupMagic)); err != nil {
+	if _, err := f.Write([]byte(magic)); err != nil {
 		return err
 	}
 	at, done := int64(len(backupMagic)), int64(0)
@@ -250,7 +255,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 	le.PutUint32(end[12:], uint32(len(rows)))
 	sum := sha256.Sum256(append(append([]byte{}, end[:16]...), list...))
 	copy(end[16:], sum[:])
-	copy(end[56:], backupMagic)
+	copy(end[56:], magic)
 	if _, err := f.Write(append(list, end...)); err != nil {
 		return err
 	}
@@ -298,6 +303,15 @@ func zero(b []byte) bool {
 }
 
 func openBackup(path string) (*Backup, error) {
+	b, err := openAny(path)
+	if err == nil && b.Moving != nil {
+		b.Close()
+		return nil, fmt.Errorf("%s: not a complete backup", path)
+	}
+	return b, err
+}
+
+func openAny(path string) (*Backup, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -320,7 +334,7 @@ func readBackup(f *os.File) (*Backup, error) {
 		return nil, bad
 	}
 	magic, err := readAt(f, 0, 8)
-	if err != nil || string(magic) != backupMagic {
+	if err != nil || string(magic) != backupMagic && string(magic) != moveMagic {
 		return nil, bad
 	}
 	end, err := readAt(f, info.Size()-64, 64)
@@ -328,7 +342,7 @@ func readBackup(f *os.File) (*Backup, error) {
 		return nil, err
 	}
 	at, headSize, count := int64(le.Uint64(end)), int64(le.Uint32(end[8:])), int64(le.Uint32(end[12:]))
-	if string(end[56:]) != backupMagic || !zero(end[48:56]) || at < 8 || at+headSize+count*rowSize+64 != info.Size() {
+	if string(end[56:]) != string(magic) || !zero(end[48:56]) || at < 8 || at+headSize+count*rowSize+64 != info.Size() {
 		return nil, bad
 	}
 	list, err := readAt(f, at, headSize+count*rowSize)
@@ -339,7 +353,7 @@ func readBackup(f *os.File) (*Backup, error) {
 		return nil, errDamaged
 	}
 	b := &Backup{f: f, cache: map[int][]byte{}}
-	if err := json.Unmarshal(list[:headSize], &b.Header); err != nil {
+	if err := json.Unmarshal(list[:headSize], &b.Header); err != nil || (b.Moving != nil) != (string(magic) == moveMagic) {
 		return nil, bad
 	}
 	last, from := int64(0), int64(8)
@@ -418,14 +432,17 @@ var errDamaged = errors.New("this backup file is damaged and can't be used. If y
 var errChanged = errors.New("the card changed since this backup was made")
 
 // ReadAt reads the backup as if it were the card. Space that was free on the
-// card reads as zeros.
+// card reads as zeros. Files on their way to another card have no such space.
 func (b *Backup) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off >= b.Size {
 		return 0, io.EOF
 	}
 	want := p[:min(int64(len(p)), b.Size-off)]
+	if b.Moving != nil && !b.holds(Span{off, int64(len(want))}) {
+		return 0, fmt.Errorf("the copy of your files does not hold the place %d", off)
+	}
 	clear(want)
-	for i := sort.Search(len(b.rows), func(i int) bool { return b.rows[i].off+int64(b.rows[i].length) > off }); i < len(b.rows) && b.rows[i].off < off+int64(len(want)); i++ {
+	for i := b.from(off); i < len(b.rows) && b.rows[i].off < off+int64(len(want)); i++ {
 		data, err := b.cached(i)
 		if err != nil {
 			return 0, err
@@ -440,6 +457,11 @@ func (b *Backup) ReadAt(p []byte, off int64) (int, error) {
 		return len(want), io.EOF
 	}
 	return len(p), nil
+}
+
+// from is the first piece that ends behind a place.
+func (b *Backup) from(off int64) int {
+	return sort.Search(len(b.rows), func(i int) bool { return b.rows[i].off+int64(b.rows[i].length) > off })
 }
 
 func (b *Backup) cached(i int) ([]byte, error) {

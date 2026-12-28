@@ -43,6 +43,7 @@ type Move struct {
 	size    int64
 	time    time.Time
 	open    func() io.Reader
+	spans   []Span   // where the file lies on the old card
 	combine bool     // extend this generated list in the initialized volume
 	entries []string // individual entries to report if a generated list cannot be placed
 }
@@ -64,6 +65,7 @@ type Plan struct {
 	Target    string         `json:"target,omitempty"`
 	Next      string         `json:"next,omitempty"`
 	Report    string         `json:"report,omitempty"`
+	Stays     bool           `json:"stays,omitempty"` // the rest is on the old card, not in a backup
 	System    string         `json:"system"`
 	Moves     []Move         `json:"moves"`
 	Kept      []Kept         `json:"kept"`
@@ -297,7 +299,7 @@ func (p *planner) move(kind string, s source, to string) int {
 		p.keep(s, "Another file already goes to "+to)
 		return -1
 	}
-	p.add(Move{Kind: kind, From: s.String(), To: to, size: s.f.Size, time: s.f.Time,
+	p.add(Move{Kind: kind, From: s.String(), To: to, size: s.f.Size, time: s.f.Time, spans: s.f.Spans,
 		open: func() io.Reader { return s.f.open(p.card) }})
 	p.paths[strings.ToLower(s.f.Path)] = p.taken[key]
 	return p.taken[key]

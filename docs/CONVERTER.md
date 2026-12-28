@@ -134,6 +134,30 @@ the changed ranges. Allow temporary space for the used partition data and two
 copies of the incoming files. A missing tool, an unsupported layout or a full
 partition stops the transfer before it changes the card.
 
+### Keep the old card and use a new one
+
+For birdOS there is a third choice beside keeping the games and starting fresh:
+**Use a new card**. The old card is only read and stays as it is, so no backup
+the size of the card is made. It works with one card reader.
+
+1. With the old card in, the plan shows what moves, the space the copy needs on
+   the computer and the smallest new card that holds it all.
+2. The files that move, and the lists needed to find them, are copied into one
+   `.birdmove` file. It is read back and the same plan is made from it alone.
+3. The old card comes out, the new one goes in. The installer refuses the old card
+   and a card that is too small, and lists what is on the new one. Nothing is
+   written until **Erase everything on this card** is ticked.
+4. birdOS and the files are written and checked. Only then is the copy deleted.
+
+If writing is cut off, choose the new card again. The copy is still there, also
+after the installer was closed: the first page offers it. A `.birdmove` file
+can't put a card back, and the installer refuses it as a backup.
+
+```sh
+bird-converter move-off OLD_CARD IMAGE FILE.birdmove
+bird-converter move-on -erase NEW_CARD FILE.birdmove
+```
+
 ## Where things go
 
 [layouts.tsv](../converter/layouts.tsv) contains the recognition and input rules.

@@ -526,6 +526,25 @@ def main():
             before = sum_of(card)
             seen = json.loads(run(app, "preview", card, bird, backup))
             assert seen["system"] == kind and not backup.exists() and sum_of(card) == before
+            # Two cards: the old one is only read, and the copy in between is no backup.
+            copy, new = folder/"on-its-way.birdmove", folder/"new.img"
+            if want:
+                run(app, "move-off", *options, card, bird, copy)
+                assert sum_of(card) == before and copy.stat().st_size < sum(map(len, want.values())) + 64*MIB
+                run("cp", "--sparse=always", card, new)
+                assert "still the old card" in run(app, "move-on", "-erase", new, copy, ok=False) and sum_of(new) == before
+                with open(new, "wb") as f:
+                    f.truncate(SIZE + 512*MIB)
+                assert "is erased" in run(app, "move-on", new, copy, ok=False)
+                assert "not a complete backup" in run(app, "back", "-other", new, copy, ok=False)
+                run(app, "move-on", "-erase", new, copy)
+                got = files(new, 144*MIB)
+                note = json.loads(got.pop("Bird/library/converted.json"))
+                assert note["from"] == kind and not note["backup"]
+                assert got == {**base, **want}, (kind, got.keys() ^ (base | want).keys())
+                run(work/"fat-check", new)
+                assert not copy.exists() and "Only on the old card" in copy.with_suffix(".txt").read_text()
+                new.unlink()
             args = [app, "convert", *options, card, Path(f"{bird}.gz") if kind == "stock" else bird, backup]
             plan = json.loads(run(*args))
             assert {k["path"] for k in plan["kept"]} == kept, (kind, {k["path"] for k in plan["kept"]} ^ kept)

@@ -106,6 +106,7 @@ type deviceCard struct {
 	cache map[int64][]byte
 	order []int64
 	wrote bool
+	out   bool // it was only read, and is to be taken out next
 	gone  bool
 }
 
@@ -117,7 +118,7 @@ func (c *deviceCard) Sync() error { return c.flush() }
 func (c *deviceCard) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	gone, err := c.close(c.wrote)
+	gone, err := c.close(c.wrote || c.out)
 	c.gone = gone
 	return err
 }
