@@ -24,34 +24,57 @@ static u32 ni_front[NI_LARGE * NI_LARGE]; /* the chosen one, or the large one */
 static u32 ni_art[72 * 68];
 
 #define NI_MODELS PICTURE_FOLDER "../nightjar/models.nj"
-static u32 ni_models[1024U * 1024U / 4U]; /* only what is read takes memory */
-static u32 ni_model_count;
+#define NI_ROWS 128U
+static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM2", a folder's name and where its model is */
+static u32 ni_models[2048U * 1024U / 4U]; /* only what is read takes memory */
+static u32 ni_at[NI_ROWS];           /* where a row's model was put, in words, plus one */
+static u32 ni_model_count, ni_used;
 static u8 ni_models_tried;
 
 /* The modelled things: not part of the program, so that the first picture does
- * not wait for them. */
+ * not wait for them. Only the list of them is read here; a model is read when
+ * a system wears it, so a card pays for its own systems alone. */
 static int ni_load_models(void) {
     long fd, got = 0, n;
     if (ni_models_tried) return 0;
     ni_models_tried = 1U;
     fd = fixed_open(NI_MODELS, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
-    while (got < (long)sizeof(ni_models) &&
-           (n = sys_pread((int)fd, (u8 *)ni_models + got, sizeof(ni_models) - (u32)got, (u64)got)) > 0)
+    while (got < (long)sizeof(ni_heads) &&
+           (n = sys_pread((int)fd, (u8 *)ni_heads + got, sizeof(ni_heads) - (u32)got, (u64)got)) > 0)
         got += n;
     sys_close((int)fd);
-    if (got < 8 || ni_models[0] != 0x314d4a4eU /* NJM1 */) return 0;
-    ni_model_count = ni_models[1];
-    for (u32 i = 0U; i < ni_model_count; i++)
-        if (ni_model_count > 64U || ni_models[2U + i] + NS_MESH_HEAD > (u32)got) return ni_model_count = 0U, 0;
+    if (got < 8 || ni_heads[0] != 0x324d4a4eU /* NJM2 */ || ni_heads[1] > NI_ROWS) return 0;
+    if (8U + 20U * ni_heads[1] > (u32)got) return 0;
+    ni_model_count = ni_heads[1];
     return 1;
+}
+
+static const u8 *ni_read_model(u32 row) {
+    const u32 *head = ni_heads + 2U + 5U * row;
+    u32 at = head[3], bytes = head[4], got = 0U;
+    long fd, n;
+    for (u32 i = 0U; i < ni_model_count; i++) /* two folders, one model */
+        if (ni_at[i] && ni_heads[2U + 5U * i + 3U] == at) return (const u8 *)(ni_models + ni_at[i] - 1U);
+    if (bytes < NS_MESH_HEAD || bytes > sizeof(ni_models) - ni_used * 4U) return 0;
+    fd = fixed_open(NI_MODELS, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    while (got < bytes && (n = sys_pread((int)fd, (u8 *)(ni_models + ni_used) + got, bytes - got, (u64)at + got)) > 0)
+        got += (u32)n;
+    sys_close((int)fd);
+    if (got != bytes) return 0;
+    ni_at[row] = ni_used + 1U;
+    ni_used += (bytes + 3U) / 4U;
+    return (const u8 *)(ni_models + ni_at[row] - 1U);
 }
 
 /* The systems that have a model of their own, by their folder's name. */
 static const u8 *ni_model(const char *folder) {
-    static const char *const names[] = {"GB", "PS", "FC", "FBNEO"};
-    for (u32 i = 0U; i < ni_model_count && i < sizeof(names) / sizeof(names[0]); i++)
-        if (string_equal(folder, names[i])) return (const u8 *)ni_models + ni_models[2U + i];
+    for (u32 i = 0U; i < ni_model_count; i++) {
+        char name[13] = {0};
+        for (u32 k = 0U; k < 12U; k++) name[k] = ((const char *)(ni_heads + 2U + 5U * i))[k];
+        if (string_equal(folder, name)) return ni_read_model(i);
+    }
     return 0;
 }
 
