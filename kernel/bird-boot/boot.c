@@ -501,6 +501,19 @@ static void arriving(u64 bytes, u64 to_come)
 		unpack(bytes, to_come);
 }
 
+/* For trials only, off in every build: the clock's words that Linux's own trail uses (tools/system/kernel-split.patch) say that START is done. */
+static void say_end(int err)
+{
+#ifdef WHY
+	writel(0x42530000 | (err & 0xff), 0x07000130UL);
+	writel((u32)kernel_kind | (u32)two_halves << 8 | (u32)leave_archive << 9 | (u32)(told.err & 0xff) << 16, 0x07000134UL);
+	writel(readl(0x04020038UL) /* what the card's controller reports */, 0x07000138UL);
+	writel((u32)(counter() / TICKS_US), 0x0700013cUL);
+#else
+	(void)err;
+#endif
+}
+
 int start_linux(const struct start_told *from)
 {
 	u64 bytes;
@@ -533,6 +546,7 @@ int start_linux(const struct start_told *from)
 	/* U-Boot's Linux could not switch on a core that is already on. */
 	if (err == ODD && pair_second_on())
 		err = BROKEN;
+	say_end(err);
 	if (err)
 		return err;
 	/*

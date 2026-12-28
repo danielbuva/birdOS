@@ -97,6 +97,7 @@ for f in bird-launcher supervisor.sh bird-device-contract.tsv launcher-base.xrgb
 ls -l /flash/bird/supervisor.sh | sed 's/^/MODE /'
 for d in /sys/block/loop*/loop; do echo "LOOP $(cat "$d/backing_file") $(cat "$d/dio") $(cat "$d/../ro")"; done
 sh -c 'echo x >/flash/bird/supervisor.sh' 2>/dev/null && echo WROTE
+echo "CLICK $(cat /run/clicked 2>/dev/null)"
 echo "OVERLAYS $(readlink /run/kernel-overlays) $(cat /run/overlays-script 2>/dev/null)"
 sleep 1; echo "EARLY FILES LEFT $(sed -n 's/^Shmem: *//p' /proc/meminfo)"
 wait; for p in /proc/[0-9]*/stat; do read -r pid name state rest <"$p"; [ "$state" = Z ] && echo "ZOMBIE $name"; done
@@ -124,6 +125,34 @@ def archive(tree):
     names = run("find", ".", "-print0", cwd=tree, capture_output=True).stdout
     cpio = run("cpio", "-0o", "-H", "newc", "--quiet", "--owner=0:0", cwd=tree, input=names, stdout=subprocess.PIPE).stdout
     return gzip.compress(cpio, 1, mtime=0)
+
+
+CLICKED = r"""
+#include <fcntl.h>
+#include <stdio.h>
+#include <unistd.h>
+int main(int argc, char **argv)
+{
+    int run, number = 0;
+    char path[200];
+    if (argc != 2)
+        return 1;
+    run = open(argv[1][0] == '/' ? "/run" : ".", O_DIRECTORY);
+    snprintf(path, sizeof path, "%s/click-level", argv[1]);
+    if (access(path, R_OK))
+        return 1;
+    /* The script writes it once we run. */
+    for (int i = 0; i < 1000 && !number; i++, usleep(1000)) {
+        int fd = openat(run, "bird-click.pid", O_RDONLY);
+        path[fd < 0 ? 0 : read(fd, path, sizeof path - 1)] = 0;
+        sscanf(path, "%d\n", &number);
+        close(fd);
+    }
+    if (number == getpid())
+        dprintf(openat(run, "clicked", O_WRONLY | O_CREAT, 0644), "its own number and the folder\n");
+    unlinkat(run, "bird-click", 0);
+}
+"""
 
 
 class Bench:
@@ -164,6 +193,11 @@ class Bench:
         official.write_text((scripts/"init").read_text().replace("@DISTRONAME@", "ROCKNIX").replace("@KERNEL_NAME@", "KERNEL"))
         if sha(official) != INIT_SHA:
             raise SystemExit("INIT_SCRIPTS is not the pinned init")
+        # The words of Linux's line that this init knows, and those that make early-onward.c leave it to the script.
+        loop = official.read_text().split("for arg in $(cat /proc/cmdline); do\n")[1].split("\ndone\n")[0]
+        ours = (ROOT/"tools/system/early-onward.c").read_text().split("others[] = {")[1].split("};")[0]
+        if set(re.findall(r"(?m)^    (\w+=?)\*?\)$", loop)) - {"quiet"} != set(re.findall('"([^"]+)"', ours)) - {"bird_release="}:
+            raise SystemExit("early-onward.c doesn't know the words of the pinned init")
         text = BUILDER.read_text()
         start, end = text.index("awk -v source_overlay="), text.index("# The native mount table is fixed")
         recipe = "set -e\nfail() { echo \"$1\" >&2; exit 1; }\n" + text[start:end] + "mv \"$PAYLOAD/init.ordered\" \"$PAYLOAD/init\"\n"
@@ -212,6 +246,9 @@ class Bench:
             "-DBIRD_ONWARD", "-DBIRD_RELEASE_SOURCE_INPUTS", "-DONWARD_TEST", "-include", inputs,
             *(ROOT/f"tools/system/early-{x}.c" for x in ("onward", "blkid", "fatseal")),
             *(STOCK/f"bird-{x}.c" for x in ("release-verify", "hand-over")), "-o", self.second/"usr/sbin/bird-onward")
+        # In place of bird-click, which needs a speaker. It says whether it was given the right folder and its own number.
+        (self.work/"clicked.c").write_text(CLICKED)
+        run("aarch64-linux-gnu-gcc", "-O1", "-static", self.work/"clicked.c", "-o", self.work/"clicked")
         run("cc", "-O1", "-DEARLY_FATSEAL_HOST", ROOT/"tools/system/early-fatseal.c", "-o", self.work/"fatseal")
         # The programs that only ask for reads, alone and together.
         self.hints = {}
@@ -311,6 +348,7 @@ class Bench:
             shutil.copy(self.programs.get(file, self.work/"early/opt/bird/bird-launcher"), bird/file)
         put(bird, "launcher-base.xrgb", bytes(852848))
         put(bird, "bird-device-contract.tsv", "contract\n")
+        shutil.copy(self.work/"clicked", bird/"bird-click")
         self.hooks(form, card)
         zero = "0"*64
         rows = ["schema\tbird-deploy-v1", f"release\t{RELEASE}", "target-mode-policy\tfat-capability",
@@ -512,6 +550,8 @@ FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-table
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     **{f"refused-{n}": (lambda card, data: None, None) for n in range(1, REFUSED + 1)},
+    "refused-14-slow": (lambda card, data: None, None),
+    "clicks": (lambda card, data: put(data, "Bird/state/click-level", "2\n"), None),
     "open-card": (lambda card, data: None, None),
     "own-firmware": (lambda card, data: own_firmware(data/STORAGE), None),
     "old-update": (lambda card, data: old_update(data/STORAGE), None),
@@ -555,6 +595,11 @@ def open_bird(image, mark=None):
 AFTER = dict.fromkeys(("open-card", "forced-repair"), lambda image: open_bird(image, 1))
 
 
+def reads_on(early, over):
+    """A card so slow that bird-tables and its copy are still reading when the program takes everything back."""
+    put(over, "usr/sbin/bird-tables", "#!/usr/bin/busybox sh\nsleep 2 <\"$2\" &\nsleep 2 <\"$1\"\n", 0o755)
+
+
 def no_rest(early, over):
     over.mkdir(exist_ok=True)
     (over/"init-rest").symlink_to("nowhere")  # An archive can't take a file away. This can't be opened either.
@@ -576,6 +621,7 @@ def gives_up(early, over, always=True):
 
 EARLY = {  # What differs in the early archive.
     "refused-15": lambda early, over: put(over, onward.NAME),
+    "refused-14-slow": reads_on,
     "forced-repair": lambda early, over: gives_up(early, over, False),
     **{f"no-rest{x}": no_rest for x in ("", "-old-update", "-card-mode")},
     **{f"half-rest{x}": half_rest for x in ("-old-update", "-card-mode")},
@@ -643,7 +689,7 @@ def main():
                     AFTER[name](image)
                 text = bench.start(image, bench.archive_for(form, name), 300 if name == "forced-repair" or reason is CARD_MODE else 120,
                                    loud=reason is CARD_MODE,
-                                   more=f" bird.onward={name[8:]}" if name.startswith("refused-") else "")
+                                   more=f" bird.onward={name.split('-')[1]}" if name.startswith("refused-") else "")
                 first = text
                 if name in ("first-start", "forced-repair"):  # And the next one, on what this one left.
                     text = bench.start(image, bench.archive_for(form), 120)
@@ -657,12 +703,13 @@ def main():
                     good = all(re.search(rf"{x}$", text, re.M) for x in ("PID1 1", "FOLDERS", "WRITABLE",
                                                                           "storage-anchor-ready", "END")) and \
                         same_files(text, form) and handed_over(text, form.endswith("shell") or name in ("own-firmware", "old-update"))
-                    seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M), re.findall("^(?:FD|ENV) .*$", text, re.M)
+                    seen[form] = mounts(text), re.findall("^SUM (.*)$", text, re.M), re.findall("^(?:FD|ENV|CLICK) .*$", text, re.M)
+                    good &= ("CLICK its own number and the folder" in text) == (name == "clicks")
                     # Only the ordinary start goes the short way, and that one always.
                     if "onward" in form:
                         # After a repair it says no at the seal, which that start then sets for the next one.
                         said = re.findall(r"bird-init onward=not ordinary, (\d+)", first if name == "forced-repair" else text)
-                        good &= said == ([] if name in ("whole", "own-firmware", "no-rest") else [f"{int(name[8:]):02}"] if "refused" in name else said[:1] or ["none"])
+                        good &= said == ([] if name in ("whole", "own-firmware", "no-rest", "clicks") else [f"{int(name.split('-')[1]):02}"] if "refused" in name else said[:1] or ["none"])
                 elif reason is CARD_MODE:
                     good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
                     seen[form] = None

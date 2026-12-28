@@ -13,6 +13,7 @@
 # have tools/system/zstd-registers.patch. Means START_ALONE.
 # MIDDLE=1, off: START's second core goes on with a middle part while Linux starts (middle.h). For HALVES_ONLY.
 # CARD18=1, off: START can take the card to 1.8 V (faster.c), if the build's selector asks for it.
+# WHY=1, off: for trials, START leaves in the clock's words how it ended (say_end() in boot.c).
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 # TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
 # is START, a file of the build itself (agreement.h). START_ALONE=1 marks a START whose kernel U-Boot can't start.
@@ -116,6 +117,7 @@ if [ -n "${MIDDLE:-}" ]; then
     pair="$pair -DMIDDLE"
     flags="$flags -DMIDDLE"
 fi
+[ -z "${WHY:-}" ] || flags="$flags -DWHY"
 own() { # FILES
     for file in $1; do build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file"; done
 }

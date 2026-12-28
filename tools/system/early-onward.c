@@ -13,6 +13,13 @@
  * What belongs to one release is in FACTS (provision/onward.py): its name, and the digests of the script's texts on the
  * card, which differ with the card's layout, with what they name. Any other text is not ordinary.
  *
+ * /storage is opened for writing while the release is still being checked, as two_lines.py does it. That is no less safe:
+ * the check is about what a build brought, the programs and scripts on BIRD, and none of them runs before it has ended.
+ * Who opens the partition is this program, out of the early archive, and it does what the two texts say whose digests it
+ * knows. The first of them was compared with the release's list before that. Nothing that is written there depends on
+ * the check: ext4's journal and time of mounting, and three folders if they are missing, as in every start. After a check
+ * that fails all is closed again in the right order, so the next start finds /storage clean.
+ *
  * After the menu has been told of /storage it may have files open there, and nothing can be taken back. Everything that
  * could still send us to the script is looked at before. What fails later ends as in the script: bird-early.sh
  * storage-failed, whose watchdog says so and switches off.
@@ -29,6 +36,7 @@
 #define BIRD "/dev/mmcblk0p1"
 #define BUSYBOX "/usr/bin/busybox"
 #define RUN "/run/bird/"
+#define RUN_CLICK "/run/bird-click"
 #define MODULES "/sysroot/usr/lib/kernel-overlays/base/lib/modules/7.0.11"
 #define SYSTEMD "/usr/lib/systemd/systemd"
 
@@ -42,14 +50,14 @@ void bird_switch_root(char **argv, char **env);
 
 typedef unsigned int u32;
 typedef unsigned long u64;
-enum { SYS_ioctl = 29, SYS_mkdirat = 34, SYS_unlinkat = 35, SYS_umount2 = 39, SYS_mount = 40, SYS_faccessat = 48,
+enum { SYS_ioctl = 29, SYS_mkdirat = 34, SYS_unlinkat = 35, SYS_umount2 = 39, SYS_mount = 40, SYS_faccessat = 48, SYS_chdir = 49,
        SYS_openat = 56, SYS_close = 57, SYS_getdents64 = 61, SYS_read = 63, SYS_write = 64, SYS_newfstatat = 79,
-       SYS_dup3 = 24, SYS_exit = 93, SYS_nanosleep = 101, SYS_kill = 129, SYS_getpid = 172, SYS_clone = 220,
+       SYS_dup3 = 24, SYS_exit = 93, SYS_nanosleep = 101, SYS_kill = 129, SYS_setpgid = 154, SYS_getpid = 172, SYS_clone = 220,
        SYS_execve = 221, SYS_wait4 = 260, SYS_close_range = 436 };
 enum { HERE = -100, O_WRONLY = 1, O_RDWR = 2, O_CREAT = 0100, O_TRUNC = 01000, O_APPEND = 02000, O_NONBLOCK = 04000,
        O_CLOEXEC = 02000000, O_DIRECTORY = 040000,
        MS_RDONLY = 1, MS_NOATIME = 1024, MS_BIND = 4096, MS_MOVE = 8192,
-       FOLDER = 040000, FILE = 0100000, PIPE = 010000, SIGCHLD = 17, SIGKILL = 9 };
+       FOLDER = 040000, FILE = 0100000, PIPE = 010000, SIGCHLD = 17, SIGKILL = 9, CLONE_VFORK = 0x4000 };
 
 static long call(long number, long a, long b, long c, long d, long e)
 {
@@ -108,7 +116,18 @@ static int put(const char *path, const char *text, long flags)
 }
 
 static long log = -1;
-#define mark(text) call(SYS_write, log, (long)(text "\n"), sizeof(text), 0, 0)
+/* Linux takes ten lines in five seconds from one that has the log open, and drops the others. The script's programs open it for
+ * each line. */
+static void say(const char *text, long bytes)
+{
+    static u32 lines;
+    if (lines++ % 8 == 7) {
+        close(log);
+        log = open("/dev/kmsg", O_WRONLY);
+    }
+    call(SYS_write, log, (long)text, bytes, 0, 0);
+}
+#define mark(text) say(text "\n", sizeof(text))
 
 /* ---- other programs ---- */
 static char **environment;
@@ -351,8 +370,39 @@ static int data_line(void)
     return ordinary(14, empty("/storage/.update") && empty("/storage/.restore") && kind("/storage/bird-data/Bird", 0) == FOLDER) ? 0 : 14;
 }
 
+/* Menu clicks before there is a sound service, as at the end of post-flash.sh: from a copy, so that nothing on BIRD stays
+ * open. The script goes on beside it. Here the hand-over comes so soon that /flash and /run could be gone before the copy
+ * has begun, so we go on when the program runs, and it runs in /run. Its bytes are in memory since the check, so that is a
+ * moment. The sound service has to find the number however late the program starts, so it is written before that. */
+static void click(void)
+{
+    static char part[8192], number[12];
+    static const char *const words[] = { RUN_CLICK, "bird-data/Bird/state", 0 };
+    u32 at = sizeof number - 2;
+    long n, from, to, nothing;
+    if (call(SYS_clone, SIGCHLD | CLONE_VFORK, 0, 0, 0, 0))
+        return;
+    from = open("/flash/bird/bird-click", 0);
+    to = call(SYS_openat, HERE, (long)RUN_CLICK, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755, 0);
+    nothing = open("/dev/null", O_RDWR);
+    for (long i = 0; i < 3; i++)
+        call(SYS_dup3, nothing, i, 0, 0, 0);
+    while ((n = call(SYS_read, from, (long)part, sizeof part, 0, 0)) > 0 && call(SYS_write, to, (long)part, n, 0, 0) == n) {}
+    close(to);
+    if (!n) {
+        number[at] = '\n';
+        for (n = call(SYS_getpid, 0, 0, 0, 0, 0); n; n /= 10)
+            number[--at] = (char)('0' + n % 10);
+        put(RUN_CLICK ".pid", number + at, O_TRUNC);
+        call(SYS_chdir, (long)"/run", 0, 0, 0, 0);
+        call(SYS_execve, (long)words[0], (long)words, (long)environment, 0, 0);
+        call(SYS_unlinkat, HERE, (long)(RUN_CLICK ".pid"), 0, 0, 0);
+    }
+    call(SYS_exit, 127, 0, 0, 0, 0);
+}
+
 /* ---- the way ---- */
-static long ahead, keys, line, warm;
+static long ahead, keys, line, readers, warm;
 
 /* As it was when /init called us. No if something stays. */
 static int take_back(void)
@@ -366,13 +416,19 @@ static int take_back(void)
     stop(&keys);
     stop(&line);
     stop(&warm);
+    /* bird-tables and its copy read on the data partition, on a slow card for seconds. They are in the group that began
+     * with the line, and have come to us when it ended. */
+    if (readers > 0) {
+        call(SYS_kill, -readers, SIGKILL, 0, 0, 0);
+        while (call(SYS_wait4, -readers, 0, 0, 0, 0) > 0) {}
+    }
+    readers = 0;
     /* The checks leave files open when they say no. */
     call(SYS_close_range, 3, ~0u, 0, 0, 0);
     log = open("/dev/kmsg", O_WRONLY);
     for (u32 i = 0; i < sizeof mounts / sizeof *mounts; i++) {
         long failed;
-        /* -22: nothing is mounted there. -2: there is no such place, because what it lay on is gone.
-         * bird-tables may still be reading, for some hundredths of a second. */
+        /* -22: nothing is mounted there. -2: there is no such place, because what it lay on is gone. */
         for (int try = 0; (failed = call(SYS_umount2, (long)mounts[i], 0, 0, 0, 0)) == -16 && try < 500; try++)
             rest(1000);
         right &= !failed || failed == -22 || failed == -2;
@@ -458,8 +514,13 @@ static int look(void)
     mark("bird-init release=mount_setup");
     call(SYS_mkdirat, HERE, (long)"/birddata", 0755, 0, 0);
     line = call(SYS_clone, SIGCHLD, 0, 0, 0, 0);
-    if (!line)
+    if (!line) {
+        call(SYS_setpgid, 0, 0, 0, 0, 0);
         call(SYS_exit, data_line(), 0, 0, 0, 0);
+    }
+    /* Whoever comes first. Its readers belong to the same group. */
+    call(SYS_setpgid, line, line, 0, 0, 0);
+    readers = line;
     mark("bird-init release=inventory");
     for (n = 0; hook[n] != ' ' && n < sizeof bytes - 1; n++)
         bytes[n] = hook[n];
@@ -479,6 +540,8 @@ static int look(void)
         return 9;
     warm = start(warm_words, -1);
     stop(&ahead);
+    if (kind("/run/bird-data/Bird/state/click-level", 0) == FILE)
+        click();
     mark("bird-init step=release_loader_done");
     return 0;
 }
@@ -497,7 +560,7 @@ static void way(char **argv, char **env)
     if (n) {
         where[sizeof where - 3] = (char)('0' + n / 10);
         where[sizeof where - 2] = (char)('0' + n % 10);
-        call(SYS_write, log, (long)where, sizeof where - 1, 0, 0);
+        say(where, sizeof where - 1);
         if (!take_back())
             never();
         argv[0] = SCRIPT;

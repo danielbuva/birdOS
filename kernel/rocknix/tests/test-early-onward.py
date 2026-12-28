@@ -25,7 +25,7 @@ COMPARED = {
     STOCK/"post-flash.sh": "b8af6d365971d94bf12869e58fe0caa891fb486069395511cce81b17a8f1ee21",
     STOCK/"mount-storage.sh": "0f058b1a67d27cb0a93f011b5584639940780150b59fabcd373e93727bca18aa",
     STOCK/"bird-release-loader.sh": "8880b710de716415f4dd07e3aaf37da9994e26189764cf25027f1368f7b4b750",
-    ROCK/"provision/two_lines.py": "6cc33aa98adbb5c72e5ed976d4901db80e5080d0933fdf8c8c4ffb8ec98ad76d",
+    ROCK/"provision/two_lines.py": "7c91a6192e3b2726ed025da974e39cd8544a46995104d88770cf1c2c22c80282",
 }
 for path, digest in COMPARED.items():
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"{path.name} changed: does early-onward.c still do what it says?"

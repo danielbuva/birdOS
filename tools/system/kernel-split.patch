@@ -788,10 +788,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-trail.h
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,361 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
-+ * For a unit, in recording kernels only (BIRD_LATE_RECORD): what a start did, in memory that outlasts a restart. The next
++ * For a unit, in trial kernels only: what a start did, in memory that outlasts a restart. BIRD_LATE_RECORD notes every step,
++ * BIRD_LATE_WHY the few that say how far a start came and why it ended, so that it takes no longer than without. The next
 + * start finds it as a record of a crash (ramoops, docs/CRASH_LOG.md) and keeps it on the card. Without that nobody
 + * knows where a start ended that never reached the card.
 + *
@@ -1063,6 +1064,21 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static struct notifier_block trail_at_panic = { .notifier_call = trail_panic, .priority = INT_MAX };
 +
++/* /init gives a start up by SysRq B, right after it has said why. All other cores have stopped, so what follows may not come. */
++static int trail_restart(struct notifier_block *block, unsigned long mode, void *command)
++{
++	if (!READ_ONCE(trail_open))
++		return NOTIFY_DONE;
++	WRITE_ONCE(trail_last, true);
++	bird_trail("a restart at once", 0, 0, 0, 0);
++	WRITE_ONCE(trail_kept, true);
++	bird_trail_tasks();
++	trail_log();
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block trail_at_restart = { .notifier_call = trail_restart, .priority = INT_MAX };
++
 +/* Someone who looks after a start that hangs without any core that waits for code. */
 +static int trail_watch(void *unused)
 +{
@@ -1085,6 +1101,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +static void trail_setup(void)
 +{
++#ifdef BIRD_LATE_WHY
++	use_begin = now();
++#endif
 +	bird_trail_tables();
 +	bird_trail_text("====1.000000-D\n");
 +	trail_open = true;
@@ -1100,6 +1119,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	WRITE_ONCE(trail_page, ioremap_wc(TRAIL, TRAIL_SIZE));
 +	bird_trail("threads, the clock has", readl((void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(TRAIL_LAST)), 0, 0, 0);
 +	atomic_notifier_chain_register(&panic_notifier_list, &trail_at_panic);
++	register_restart_handler(&trail_at_restart);
 +}
 +
 +/* Once the driver may begin, so that its own code is there and it holds up nobody. */
@@ -1132,7 +1152,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1543 @@
+@@ -0,0 +1,1554 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1373,7 +1393,12 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static __always_inline void test_say(const char *why) { }
 +#endif
 +
-+#ifdef BIRD_LATE_RECORD
++#ifdef BIRD_LATE_WHY
++#define bird_trail_all false
++#else
++#define bird_trail_all true
++#endif
++#if defined(BIRD_LATE_RECORD) || defined(BIRD_LATE_WHY)
 +static void trail_end_of(const char *why);
 +static void trail_setup(void);
 +#else
@@ -1574,7 +1599,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		err = ri & RINT_ERRORS || state & IDST_ERRORS || now() > limit ? -EIO : 0;
 +	} while (!err && (~ri & RINT_DONE || READ_ONCE(one->config) & cpu_to_le32(D_OWN)));
 +	*answer = ri & RINT_ANSWERED && !(ri & (BIT(1) | BIT(6) | BIT(8))) ? readl(card + RESPONSE) : 0;
-+	bird_trail("own read", from, ri, state, err ? 1 : 0);
++	if (bird_trail_all || err)
++		bird_trail("own read", from, ri, state, err ? 1 : 0);
 +	if (err)
 +		stop_card(card);
 +
@@ -1656,6 +1682,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++#ifdef BIRD_LATE_WHY
++static u64 use_begin;
++#endif
 +#ifdef BIRD_LATE_RECORD
 +/*
 + * For a unit, in no build: which late functions does a start run there, and when? Each begins with a breakpoint
@@ -2514,7 +2543,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	unregister_reboot_notifier(&before_end);
 +}
 +
-+#ifdef BIRD_LATE_RECORD
++#if defined(BIRD_LATE_RECORD) || defined(BIRD_LATE_WHY)
 +#include "bird-late-trail.h"
 +#else
 +static __always_inline void trail_start(void) { }
@@ -2534,6 +2563,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +	if (atomic_xchg(&asked, 1))
 +		return -EBUSY;
++	bird_trail("/init asks for its files", 0, 0, 0, 0);
 +	test_archive_read();
 +	wait_for_completion(&archive_there);
 +	room = vmalloc(workspace_size);
@@ -2556,6 +2586,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static int archive_close(struct inode *inode, struct file *opened)
 +{
 +	vfree(opened->private_data);
++	bird_trail("/init has read them", 0, 0, 0, 0);
 +	complete(&archive_read);
 +	return 0;
 +}
@@ -3573,7 +3604,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  #define EXIT_CALL							\
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,97 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -3654,10 +3685,13 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#define BIRD_LATE_BRK	0xb12d
 +struct pt_regs;
 +#ifdef BIRD_LATE_RECORD
-+void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d);
 +bool bird_late_used(struct pt_regs *regs);
 +#else
 +static __always_inline bool bird_late_used(struct pt_regs *regs) { return false; }
++#endif
++#if defined(BIRD_LATE_RECORD) || defined(BIRD_LATE_WHY)
++void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d);
++#else
 +static __always_inline void bird_trail(const char *text, u64 a, u64 b, u64 c, u64 d) { }
 +#endif
 +/* For a test kernel: a step of the card's driver (arch/arm64/mm/bird-late-test.h). */

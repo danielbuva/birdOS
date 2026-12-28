@@ -258,6 +258,8 @@ starts. `bird_card_read()` no longer looks at that bit, and the loader never did
 So that the next failure tells where it ends, a recording kernel leaves its last words (`bird-late-trail.h`): each step, the card's commands, each core that needs missing code, and at the end what every task waits for. They go where Linux keeps
 the words of a crash ([CRASH_LOG](CRASH_LOG.md)), so the next start files them on the card. Four words of the clock hold the last line, for a unit whose memory loses the rest. When all of the code came, the start
 empties the crash record and has the same lines in its own log. The clock's words stay as they are. Tried in the emulator with a card that fails: once stuck, once restarting by itself. Every line came through, and the collector files it as a crash.
+A kernel without the record can say it too: `-DBIRD_LATE_WHY` for `bird-late.o` alone keeps the reason of every restart that it makes itself or that `/init` asks for, a failed read, and the first two steps of `/init`,
+and leaves the rest of the timing alone. START does the same with `WHY=1` ([build.sh](../kernel/bird-boot/build.sh)). Both are for trials. With the switch off START has the same bytes as without the change.
 
 **The record is by function now.** Until then every page of late code stayed closed until its first use, and a page told only its first function. Now each late function begins with a breakpoint, and whoever comes first writes
 down the time, the core and whether that was in an interrupt, and puts the function's own first instruction back. [used.py](../tools/kernel-split/used.py) puts names to it.

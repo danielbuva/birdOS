@@ -20,7 +20,7 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  static void *workspace;			/* for a core in missing code, with the flag */
  static void *spare[FILLERS];		/* a thread's, and a block behind it */
  static size_t workspace_size;
-@@ -1601,12 +1604,24 @@
+@@ -1601,13 +1604,25 @@
  static int archive_open(struct inode *inode, struct file *opened)
  {
  	static atomic_t asked = ATOMIC_INIT(0);
@@ -29,6 +29,8 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  
  	if (atomic_xchg(&asked, 1))
  		return -EBUSY;
+-	bird_trail("/init asks for its files", 0, 0, 0, 0);
++	bird_trail("/init asks for its files", completion_done(&archive_unpacked), 0, 0, 0);
  	test_archive_read();
 +	/* From here on somebody waits for it. */
 +	sched_set_normal(archive_task, 0);
