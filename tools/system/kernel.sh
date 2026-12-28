@@ -958,8 +958,11 @@ python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/
 if [ "$kernel_split" = 1 ]; then
     # The same objects linked once more, late code last. Check its patch sites before packing. Image stays
     # whole, for the guests. The addresses of a crash log are those of the card's kernel.
-    export PATH="$(dirname "$zstd"):$PATH"
-    mkdir "$checks/pyelftools"
+    # zstd alone: beside it lies a pkg-config for the handheld's libraries, and a program that the
+    # kernel builds for this computer (extract-cert) would be linked with those.
+    mkdir "$checks/zstd-only" "$checks/pyelftools"
+    ln -s "$zstd" "$checks/zstd-only/zstd"
+    export PATH="$checks/zstd-only:$PATH"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
     python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo "--middle=$middle_room") . "$checks/ordered" timed
