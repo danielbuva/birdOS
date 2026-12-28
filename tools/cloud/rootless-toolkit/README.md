@@ -1,0 +1,72 @@
+# Rootless cloud toolchain (host evidence)
+
+Step 0, verified on the x86-64 Debian 13 (trixie) Dot cloud, December 28, 2026.
+This is a rootless experimental toolchain, not the pinned Buildroot SDK,
+a canonical SYSTEM build, or a hardware result.
+
+The ordinary official Debian archive request succeeded. Existing Debian
+archive keyring verification with sqv 1.3.0 reported valid signatures
+04B54C3CDCA79751B16BC6B5225629DF75B188BD,
+41587F7DB8C774BCCF131416762F67A0B2C39DE4, and
+B8B80B5B623EAB6AD8775C45B7C5D7D6350947F8.
+The exact signed trixie 13.8 InRelease (November 21, 2026) and its
+authenticated main amd64 Packages.xz were checked. The compressed index
+was 9,679,304 bytes, SHA-256
+`be3d7d96a040eda0505c1808cccc67f183bbc05dff0842c50f88e6c396557412`.
+The lock records the exact package names, versions, architectures,
+sizes, SHA-256 and Debian paths for all 71 packages; 389,001,304 compressed
+bytes in total. All packages were independently checked against the
+authenticated index, and their dpkg metadata checked, before extraction
+into a private workspace. Extracted tool size was about 1.7 GiB.
+No package manager installation or system configuration was changed.
+
+## Recreate and check
+
+Run from a Debian amd64 host with curl, Python 3, dpkg-deb, sqv, and the
+existing Debian archive keyring. Choose a new scratch directory. No
+automatic retry, mirror substitution or trust change is provided; the
+fixed release or package may cease to be available, which is a blocker.
+
+```sh
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/new-workspace --fetch --extract
+# Retained downloaded cache can be reverified offline:
+python3 -B tools/cloud/rootless-toolkit/setup.py /path/to/new-workspace
+```
+
+The exact offline verification entry point passed with all 71 packages.
+The acquisition and extraction portions use the same ordinary signed
+sources and checks as the successful manual batch; the combined new
+script's fresh-network invocation was not repeated. No package or binary
+is committed.
+
+Process-local use, with the workspace's extracted root:
+
+```sh
+r=/path/to/new-workspace/root
+export LD_LIBRARY_PATH="$r/usr/lib/x86_64-linux-gnu:$r/usr/lib/llvm-19/lib"
+"$r/usr/bin/aarch64-linux-gnu-gcc-14" --sysroot="$r" -O2 probe.c -o probe-arm64
+"$r/usr/bin/qemu-aarch64" -L "$r/usr/aarch64-linux-gnu" probe-arm64
+"$r/usr/bin/arm-linux-gnueabihf-gcc-14" --sysroot="$r" -O2 probe.c -o probe-armhf
+"$r/usr/bin/qemu-arm" -L "$r/usr/arm-linux-gnueabihf" probe-armhf
+```
+
+Use only this process-local library path, not host-wide configuration.
+The rootless linker requires the explicit sysroot above. A trivial
+original C or C++ arithmetic program summing integers 1 through 100
+and printing 5050 was used for the actual smoke.
+
+| Tool | Verified actual result |
+| --- | --- |
+| AArch64 GCC/G++ 14.2.0 (Debian 14.2.0-19cross1), glibc 2.41-11cross1 | C and C++ dynamically linked ELF64 AArch64 binaries, both print 5050 through QEMU user 10.0.13 |
+| ARM hard-float GCC/G++ 14.2.0 (same cross version), glibc 2.41-11cross1 | C and C++ dynamically linked ELF32 ARM binaries, both print 5050 through QEMU user 10.0.13 |
+| Clang/LLD 19.1.7 | Native original arithmetic compile/link and execution prints 5050 |
+| CMake 3.31.6 | Native Unix Makefiles configure, build and execution prints 5050 |
+| QEMU system AArch64 10.0.13 | Version and ordinary machine-list commands succeed. No guest boot or firmware/data image acquired |
+| Chromium 156.0.8078.79 / Playwright 1.62.0 | Browser version succeeds. Sandboxed local offline page launch blocked by socket operation not permitted; Crashpad additionally reports ptrace operation not permitted. No retry, sandbox relaxation, or actual rendered page |
+
+Six original arithmetic executions succeeded. Browser rendering remains
+blocked on the required environment facilities; QEMU system guest boots
+need a matched kernel and runtime, and were not attempted. No Saturn,
+PCSX, PPSSPP, DSperate or other emulator core, game, or firmware was
+acquired or built in this step. Availability of the compiler and QEMU
+user runner is not an emulator compatibility or performance claim.
