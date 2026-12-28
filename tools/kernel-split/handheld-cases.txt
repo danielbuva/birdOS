@@ -63,3 +63,9 @@ after exfat_fill_super
 elv_former_request exfat_get_cluster
 power_supply_store_property power_supply_match_string __sysfs_match_string axp717_battery_set_prop axp717_charge
 musb_g_suspend musb_g_resume musb_g_disconnect
+
+# What only an installed build shows: the first write marks the data partition as in use and waits for that, the codec's switches
+# don't stand as Linux wants them, a script asks about a file, the network comes up (build 33 on B, three starts from switched off
+# and two restarts, 3.5 ms each at 1.8 V)
+after exfat_fill_super
+__sync_dirty_buffer dapm_path_invalidate ext4_ioctl __ext4_ioctl ip_ignore_linkdown
