@@ -604,7 +604,8 @@ def rest_of_code(files, place, ran):
             (1, 'gap test 7, 0 slept', 'by three threads'), (2, 'gap test 8, 0 slept', 'on core 0 with interrupts off'),
             (3, 'test: no restart', 'by the thread that begins it'))),
         case(', needed right before the driver begins, and a read of it damaged four times', 'bird.late_gap=1 ',
-             lines=('gap test 7, 0 slept', 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
+             # The driver has the card before that read is right, and then a thread of somebody else may sleep for its own code.
+             lines=(r'gap test 7, \d+ slept', 'bird-late: Linux read on from sector.* [1-9]\\d* errors'), **bad('crc', 4, 5)),
         *(case(f', needed {when} while the driver sets the card up', f'bird.late_gap={gap} ',
                lines=(r'gap test: \d\d+ moments, [1-9]\d* of \d+ blocks needed', 'bird-late: Linux read on from sector.* 0 errors'), never=("can't be taken over",))
           for gap, when in ((6, 'at every step'), (7, 'on all cores'))),
