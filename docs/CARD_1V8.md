@@ -133,7 +133,10 @@ The switch could run beside the training of the memory, which only waits. The me
 With `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py): both speeds, another reading point, a restart, a start from memory, a card that can't, a kernel in pieces, every failure of the switch, a chip that measures 3.3 V, damaged, silent and endless reads, and the three
 states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 52 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
 With `SPLIT` as well, every case of the split's own late reads runs again at both speeds: code needed before, while and after the driver sets the card up, on one core and on all, damaged, silent and late reads, sleep, power off, a card that can't be read. On top come bad checksums, silence
-and a controller that hangs from the 4th, 5th, 8th, 12th and 20th transfer on, a card that restarts by itself, and starts from memory.
+and a controller that hangs from the 4th, 5th, 8th, 12th and 20th transfer on, a controller that never comes back while late code is left (one restart, then U-Boot), a card that restarts by itself, and starts from memory. 65 cases.
+A driver's write at the slower clock right after a failed late read: seen in three of five starts, nothing wrong in them.
+With Linux's lock checker in (`locks` in [debug-kernel](../tools/cloud/debug-kernel/README.md)) nine starts where Linux goes on with `START`'s card, with bad reads and silence among them, had nothing reported. That Linux has the split's patches and nothing late, because the checker needs names that the split leaves out. So the late reads themselves ran without it.
+The same Linux passes the 77 cases of its own switch too, with nothing reported.
 **Not tested:** any time.
 
 ## A restart with the card still at 1.8 V
@@ -182,7 +185,7 @@ outside it, and `fsck.exfat` checks the partition.
 | A card at 1.8 V that this Linux didn't put there (a restart, a sleep, a switch taken for refused), and 3.3 V pins stop reaching it | 1.8 V pins, 50 MHz, the request done again |
 | Bad checksums with a card that hears nothing at 3.3 V | 1.8 V pins, 50 MHz |
 
-77 of 77 cases pass (2026-12-28). An earlier version, before the pins stayed at 1.8 V on the way back and before command 11 became an ordinary command, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. That is owed for this one. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
+77 of 77 cases pass (2026-12-28). An earlier version, before the pins stayed at 1.8 V on the way back and before command 11 became an ordinary command, passed its 60 once more with Linux's bug checkers in (`asan` in [debug-kernel](../tools/cloud/debug-kernel/README.md): memory, lock order, sleeping, timers, DMA), which had nothing to say. This version passed its 77 with all of them but the memory checker (`locks`), also without a report. With the switch on and nobody asking, the pins never move, also with a card left at 1.8 V.
 
 [check-boot-order.py](../tools/cloud/check-boot-order.py) and [check-card-refuses.py](../tools/cloud/check-card-refuses.py) pass as well. A kernel with [card-kept.patch](../tools/system/card-kept.patch) as well runs in the cases of [Before Linux](#before-linux).
 

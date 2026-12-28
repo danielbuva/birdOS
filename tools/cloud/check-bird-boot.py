@@ -628,6 +628,10 @@ def code_at_18(cases):
     more.append((f'{here[0]}, and the card resets itself', here[1], {**{key: value for key, value in here[2].items() if key not in ('count', 'held')},
                  'again': True, 'late': False, 'reset': None, 'lines': (), 'slower': False,
                  'v18': 'on,eye=50:60,step=30,fail=reset@8'}, 'U-Boot', 1))
+    for start in here, early:       # late code is left, and nobody gets it any more
+        more += [(f'{start[0]}, dead from transfer {first} on', start[1], {**{key: value for key, value in start[2].items() if key not in ('count', 'held')},
+                  'again': True, 'late': False, 'reset': None, 'lines': (), 'never': (), 'slower': False, 'why': "the card can't be read|did not arrive in time",
+                  'v18': f'on,eye=50:60,step=30,fail=dead@{first}'}, 'U-Boot', 1) for first in (4, 5, 8, 12)]
     # A trial's files, whose kernel has no test words.
     plain = {**here[1], 'selector': re.sub(rb'bird\.late_\w+=\d+ ', b'', here[1]['selector'])}
     more += [('late code from memory' + again, plain, {**here[2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new UHS-I speed'), 'session': 0x1111, 'lab': 'files'}, *here[3:])

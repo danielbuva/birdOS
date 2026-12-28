@@ -295,7 +295,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,369 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -327,6 +327,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *        rcrc wcrc a read, a write with a bad checksum
 + *        resp      no answer to anything
 + *        hang      the controller never ends a transfer
++ *        dead      the same, and from then on at any speed, until the chip restarts
 + *        reset     the card restarts by itself, at 3.3 V
 + *        wrong     a read with a wrong byte that nobody reports
 + *   late=N         the card restarts by itself at the Nth transfer after the way back
@@ -337,7 +338,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +
 +
 +static struct {
-+    bool held, turned, on, card18, moving, low, offered, once_fast;
++    bool held, turned, on, card18, moving, low, offered, once_fast, wrote;
 +    AwSdHostState *host;
 +    uint32_t (*reg)(hwaddr);
 +    FILE *log;
@@ -448,6 +449,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +{
 +    v.drive = 0;
 +    v.clock = v.moving = false;
++    if (failing("dead") && v.fits >= v.fail_at) v.fail = NULL;
 +    say("the chip restarts, card %s", v.card18 ? "1.8" : "3.3");
 +}
 +
@@ -494,6 +496,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            v.mute = number("mute", 0);
 +            if (number("low", 0)) { v.low = true; v.mute = number("low", 0); }
 +        }
++        v.wrote = false;
 +        say("clock %u, mode %u, card %s, pins %s, NTSR %08x SAMP %08x DRV %08x", hz, mode,
 +            v.card18 ? "1.8" : "3.3", rail18() ? "1.8" : "3.3", s->newtiming_set, s->sample_delay, v.drive);
 +    }
@@ -624,6 +627,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    unsigned id = s->command & 0x3f;
 +    bool fits;
 +
++    if (is_write && !v.wrote) { v.wrote = true; say("a write at this clock"); }
 +    if (v.once_fast && !fast() && (id == 17 || id == 18 || id == 24 || id == 25) &&
 +        ++v.after == number("late", 0)) {
 +        SDRequest reset = { .cmd = 0 };
@@ -638,6 +642,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +        v.turned = true;
 +        return V18_CRC;
 +    }
++    if (failing("dead") && v.fits >= v.fail_at && id >= 17 && id <= 25) return V18_HANG;
 +    if (!fast() || hertz(s) <= 50000000) return V18_FINE;
 +    if (!is_write && s->card_threshold != (s->block_size << 16 | 1)) bad(14, "a fast read without the read threshold");
 +    if (!is_write && !readable(s, s->newtiming_set >> 8 & 3)) {
@@ -647,10 +652,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    if (id != 17 && id != 18 && id != 24 && id != 25) return V18_FINE;
 +    v.moved++;
 +    fits = failing("rcrc") || failing("wrong") ? !is_write : failing("wcrc") ? is_write :
-+           failing("hang") || failing("reset");
++           failing("hang") || failing("dead") || failing("reset");
 +    if (!fits || ++v.fits < v.fail_at) return V18_FINE;
 +    if (v.fits == v.fail_at) say("fault: %s, sector %u", v.fail, s->command_arg);
-+    if (failing("hang")) return V18_HANG;
++    if (failing("hang") || failing("dead")) return V18_HANG;
 +    if (failing("wrong")) return V18_WRONG;
 +    if (failing("reset")) {
 +        SDRequest reset = { .cmd = 0 };
