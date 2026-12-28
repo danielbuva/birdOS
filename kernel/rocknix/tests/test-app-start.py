@@ -721,6 +721,31 @@ class Start(unittest.TestCase):
         self.done(self.jobs())
         self.assertFalse((JOBS/"update").exists())
 
+    def test_a_page_of_the_menu_has_it_rest(self):
+        """The Wi-Fi and Multiplayer pages: "rest" as they open, "again" as they are left."""
+        may, rest = RUN/"jobs-may", RUN/"jobs-rest"
+        for path in (may, rest):
+            self.addCleanup(path.unlink, missing_ok=True)
+        ask = lambda what: subprocess.run([SCOPE, "jobs", what], timeout=30).returncode
+        # Nothing to rest, and nothing to go on with.
+        self.assertEqual((ask("rest"), ask("again"), may.exists(), rest.exists()), (0, 0, False, False))
+        Path("/tmp/slow").touch()
+        self.job("update", "v2")
+        may.write_text("/tmp/release\n")
+        runner = self.jobs()
+        self.assertTrue(until(lambda: "fetch" in self.heard()))
+        self.assertEqual((ask("rest"), may.read_text(), rest.read_text()), (0, "", "/tmp/release\n"))
+        self.done(runner)
+        self.assertTrue((JOBS/"update").exists())
+        Path("/tmp/slow").unlink()
+        self.assertEqual((ask("again"), may.read_text(), rest.exists()), (0, "/tmp/release\n", False))
+        self.assertFalse((JOBS/"update").exists())
+        # A game that came in between keeps it from going on by a second page.
+        may.write_text("")
+        rest.write_text("/tmp/release\n")
+        self.job("update", "v2")
+        self.assertEqual((ask("rest"), ask("again"), may.read_text(), (JOBS/"update").exists()), (0, 0, "", True))
+
     def test_second_runner_leaves_the_first(self):
         Path("/tmp/slow").touch()
         self.job("update", "v2")

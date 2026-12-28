@@ -1,12 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Play > Together (docs/NETPLAY.md): pick a game opened lately, host or join,
- * and leave with status 23 and the usual launch request. The supervisor starts
- * the game and takes the link down after it. bird-link does the radio work.
- * Installed as /usr/bin/bird-together, run only from its menu row. */
+ * Play > Multiplayer (docs/NETPLAY.md): host or join one game, and leave the usual
+ * launch request. The supervisor starts the game and takes the link down after it.
+ * bird-link does the radio work. Installed as /usr/bin/bird-together, run only from
+ * its menu row.
+ *
+ *   bird-together page    a page of the menu, for the game picked in the menu's list.
+ *                         It leaves the link up and a mark for the run after it:
+ *   bird-together         with that mark, status 23 at once: start the game. Without
+ *                         it, the whole screen for a menu that has no such page: the
+ *                         games opened lately, then the same. */
 #include "bird-kit.h"
 #include "bird-player.h"
 #include <arpa/inet.h>
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +25,8 @@
 #include <unistd.h>
 
 #define START 23
+#define PICKED "/run/bird/together-game"     /* the menu's: which game */
+#define READY "/run/bird/together-ready"     /* ours: the link is up, start it */
 #define MAX_GAMES 36
 #define PATH_BYTES 1024
 #define GUESSES 5        /* wrong codes on a shared network before A is asked for */
@@ -153,6 +162,17 @@ static bool work(const char *title, const char *text, char *const args[])
     }
 }
 
+/* The end of it, whether or not anyone still looks: it can't be cancelled. */
+static void link_down(void)
+{
+    pid_t pid = fork();
+    if (!pid) {
+        execl(env_or("BIRD_LINK", "/usr/bin/bird-link"), "bird-link", "stop", (char *)NULL);
+        _exit(127);
+    }
+    while (pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+}
+
 #define WORK(title, text, ...) \
     work(title, text, (char *const[]){ "bird-link", __VA_ARGS__, NULL })
 
@@ -170,6 +190,27 @@ static bool request(const struct game *g)
 static bool ask_code(char code[5])
 {
     int at = 0;
+    while (kit_is_page()) {
+        static const char *const place[] = {"FIRST NUMBER", "SECOND NUMBER", "THIRD NUMBER", "FOURTH NUMBER"};
+        kit_page("JOIN");
+        kit_text_center(110, 3, KIT_TEXT, "ENTER THE CODE ON THE OTHER HANDHELD");
+        for (int i = 0; i < 4; i++) {
+            char digit[2] = {code[i], 0};
+            kit_page_row(KIT_ROW_CHANGES | (i ? 0 : KIT_ROW_FIRST), place[i], digit);
+        }
+        kit_page_row(0, "JOIN", NULL);
+        kit_help("A CHOOSE   B BACK");
+        struct kit_event event = kit_wait_press(-1);
+        if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
+            return false;
+        at = kit_page_pressed() - 1;
+        if (event.type != KIT_PRESS || at < 0)
+            continue;
+        if (at > 3)
+            return true;
+        code[at] = event.code == KIT_LEFT ? code[at] == '0' ? '9' : code[at] - 1
+                                          : code[at] == '9' ? '0' : code[at] + 1;
+    }
     for (;;) {
         kit_page("JOIN");
         kit_text_center(110, 3, KIT_TEXT, "ENTER THE CODE ON THE OTHER HANDHELD");
@@ -341,26 +382,38 @@ static enum waited show_code(const struct game *g, const char *code, bool shared
     int wrong = 0, heard = 0;
     bool told = false;
     kit_page("HOST");
-    kit_text_center(100, 3, KIT_QUIET, "CODE");
-    kit_text_center(135, 8, KIT_ACTIVE, code);
+    if (kit_is_page()) {
+        kit_page_row(KIT_ROW_SHOWS, "CODE", code);
+    } else {
+        kit_text_center(100, 3, KIT_QUIET, "CODE");
+        kit_text_center(135, 8, KIT_ACTIVE, code);
+    }
     int y = kit_text_wrap(60, 240, 600, 2, KIT_TEXT, shared
-        ? "On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust."
-        : "On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.");
+        ? "On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust."
+        : "On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.");
     if (g->system->kind == ADHOC)
         kit_text_wrap(60, y + 12, 600, 2, KIT_QUIET, "In the game, open the ad hoc multiplayer menu.");
     kit_help("A START THE GAME   B CANCEL");
+    if (kit_is_page()) {
+        kit_page_row(KIT_ROW_FIRST, "START THE GAME", NULL);
+        kit_help("A CHOOSE   B BACK");
+        kit_status("WAITING FOR THE OTHER HANDHELD");
+    }
     for (;;) {
         struct kit_event event = kit_wait_press(100);
         if (event.type == KIT_QUIT || (event.type == KIT_PRESS && event.code == KIT_B))
             return BACK;
-        if (event.type == KIT_PRESS && event.code == KIT_A)
+        if (event.type == KIT_PRESS && event.code == KIT_A && (!kit_is_page() || kit_page_pressed()))
             return GO;
         if (fd >= 0)
             wrong = hello_answer(fd, code, wrong, &heard);
         /* Over Bluetooth the relay says so, after the other side confirmed. */
         if (fd < 0 ? link_file("linked", NULL, 0) != told : heard >= STEADY && !told) {
             told = !told;
-            kit_text_center(380, 2, told ? KIT_ACTIVE : KIT_BACK, "The other handheld is connected.");
+            if (kit_is_page())
+                kit_status(told ? "The other handheld is connected." : "WAITING FOR THE OTHER HANDHELD");
+            else
+                kit_text_center(380, 2, told ? KIT_ACTIVE : KIT_BACK, "The other handheld is connected.");
         }
         if (wrong >= GUESSES || link_file("locked", NULL, 0))
             return CLOSED;
@@ -386,7 +439,7 @@ static bool host(struct game *g, enum way way)
                 return false;
             }
         } else if (!WORK("HOST", "Connecting...", "host", code)) {
-            kit_message("HOST", "Couldn't connect. Try Host on shared Wi-Fi.");
+            kit_message("HOST", "Couldn't connect. Try Host on your Wi-Fi.");
             return false;
         }
         if (!WORK("HOST", "Getting the game ready...", "session", "host",
@@ -470,8 +523,8 @@ static const char *value(void *data, int row)
 static int choose_link(const struct game *g)
 {
     static const char *const all[] = {"Host", "Join", "Host on Bluetooth", "Join on Bluetooth",
-                                      "Host on shared Wi-Fi", "Join on shared Wi-Fi"};
-    static const char *const no_blue[] = {"Host", "Join", "Host on shared Wi-Fi", "Join on shared Wi-Fi"};
+                                      "Host on your Wi-Fi", "Join on your Wi-Fi"};
+    static const char *const no_blue[] = {"Host", "Join", "Host on your Wi-Fi", "Join on your Wi-Fi"};
     static const int way_of[] = {0, 1, 4, 5};
     /* PSP's local play needs a network of its own, which the relay is not. */
     bool blue = g->system->kind != ADHOC;
@@ -479,6 +532,9 @@ static int choose_link(const struct game *g)
                             .data = (void *)(blue ? all : no_blue), .scale = 2};
     for (;;) {
         kit_page(g->name);
+        kit_page_back(false);
+        if (kit_is_page())
+            kit_text_center(26, 3, KIT_TEXT, g->name);
         kit_list_draw(&list);
         if (blue)
             kit_status(LINK_NOTE);
@@ -491,22 +547,101 @@ static int choose_link(const struct game *g)
     }
 }
 
-int main(void)
+/* One game, from choosing how to its start or the way back. */
+static bool play(struct game *g)
 {
+    int role = choose_link(g);
+    if (role < 0)
+        return false;
+    kit_page_back(true);
+    return role % 2 == 0 ? host(g, (enum way)(role / 2)) : join(g, (enum way)(role / 2));
+}
+
+static bool mark(void)
+{
+    FILE *file = fopen(READY, "we");
+    return file && !fclose(file);
+}
+
+/* A download behind the menu makes way for the link and goes on after it
+ * (docs/BACKGROUND_JOBS.md). False: there was none. */
+static bool jobs(const char *what)
+{
+    const char *may = env_or("BIRD_JOBS_MAY", "/run/bird/jobs-may");
+    struct stat at;
+    bool rest = !strcmp(what, "rest");
+    if (stat(may, &at) || (at.st_size > 0) != rest)
+        return false;
+    pid_t pid = fork();
+    if (!pid) {
+        execl(env_or("BIRD_CONTENT_CLIENT", "/usr/bin/bird-scope"), "bird-scope", "jobs", what, (char *)NULL);
+        _exit(127);
+    }
+    while (rest && pid > 0 && waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+    return pid > 0;
+}
+
+/* A page of the menu. True: the menu makes way, and the run after this one starts
+ * the game. */
+static int page(void)
+{
+    char path[PATH_BYTES] = "";
+    FILE *file = fopen(PICKED, "re");
+    if (file && !fgets(path, sizeof(path), file))
+        *path = 0;
+    if (file)
+        fclose(file);
+    path[strcspn(path, "\n")] = 0;
+    unlink(READY);
+    if (!kit_open_page("together"))
+        return 1;
+    add_game(path);
+    if (!game_count) {
+        kit_message("MULTIPLAYER", "This game can't be played together.");
+        kit_page_done();
+        return 0;
+    }
+    struct kit_event event = {KIT_TIME, 0};
+    bool rested = jobs("rest");
+    WORK("MULTIPLAYER", "Getting ready...", "tidy");
+    while (event.type != KIT_QUIT) {
+        if (play(games) && mark()) {
+            kit_page_leave();
+            return 0;
+        }
+        /* Left half way: the radio goes off again. */
+        if (link_file(".", NULL, 0))
+            link_down();
+        kit_page("MULTIPLAYER");
+        event = kit_wait_press(0);      /* only whether the page was left */
+        if (event.type == KIT_PRESS && event.code == KIT_B)
+            break;
+    }
+    if (rested)
+        jobs("again");
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1], "page"))
+        return page();
+    if (!unlink(READY))
+        return START;
     read_games();
     if (!kit_open(0))
         return 1;
-    WORK("PLAY TOGETHER", "Getting ready...", "tidy");
+    WORK("MULTIPLAYER", "Getting ready...", "tidy");
     int result = 0;
     if (!game_count) {
-        kit_message("PLAY TOGETHER",
+        kit_message("MULTIPLAYER",
                     "Open the game once from Play, then come back. It works with Game Boy, "
                     "Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, "
                     "arcade and PSP games.");
     } else {
         struct kit_list list = {.count = game_count, .label = label, .value = value, .scale = 2};
         for (;;) {
-            kit_page("PLAY TOGETHER");
+            kit_page("MULTIPLAYER");
             kit_list_draw(&list);
             kit_help("A CHOOSE   B BACK");
             struct kit_event event = kit_wait_press(-1);
@@ -518,16 +653,13 @@ int main(void)
                 break;
             if (event.code != KIT_A)
                 continue;
-            struct game *g = &games[list.selected];
-            int role = choose_link(g);
-            if (role < 0)
-                continue;
-            if (role % 2 == 0 ? host(g, (enum way)(role / 2)) : join(g, (enum way)(role / 2))) {
+            if (play(&games[list.selected])) {
                 result = START;
                 break;
             }
             /* Left half way: the radio goes off again. */
-            WORK("PLAY TOGETHER", "Disconnecting...", "stop");
+            if (link_file(".", NULL, 0))
+                WORK("MULTIPLAYER", "Disconnecting...", "stop");
         }
     }
     kit_close();

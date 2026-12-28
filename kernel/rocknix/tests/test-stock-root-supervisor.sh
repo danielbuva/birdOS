@@ -469,7 +469,7 @@ rm -f "$PLAY_LOG"
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
 grep -Eq '^		10\|.*\|27\|28\|29\|30\|31\) return 0 ;;' "$SUPERVISOR"
 
-# A link belongs to the game that Play > Together starts. One left by a supervisor
+# A link belongs to the game that Play > Multiplayer starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
 (
 	eval "$(sed -n '/^run_together() {$/,/^}$/p;/^tidy_link() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p' "$SUPERVISOR" | sed 's# || \[ ! -x /usr/libexec/iwd \]##')"
@@ -1154,7 +1154,7 @@ rm -r "$ART_GROUP"
 	jobs_start; wait
 	[ "$(cat "$CALLS")" = 'scope jobs run /flash/bird-releases/r 5' ]
 	# A game that comes before the runner has its group: the file says it.
-	[ -s "$JOBS_MAY" ]
+	[ "$(cat "$JOBS_MAY")" = /flash/bird-releases/r ]
 	jobs_stop
 	[ -e "$JOBS_MAY" ] && [ ! -s "$JOBS_MAY" ] || false
 	mkdir "$JOBS_GROUP"

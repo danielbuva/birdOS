@@ -23,7 +23,8 @@ enum { HOST_CREATE = O_CREAT | O_TRUNC | O_WRONLY };
 #define FD_FRAMEBUFFER 1001
 
 static char root[256];
-static u16 presses[512];
+static u16 presses[1024]; /* RELEASED: the button goes up */
+#define RELEASED 0x8000U
 static int press_count;
 static int press_next;
 static int shot_count;
@@ -90,8 +91,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
             if (press_next >= press_count) return 0;
             memset(event, 0, sizeof(*event));
             event->type = EV_KEY;
-            event->code = presses[press_next++];
-            event->value = 1;
+            event->code = presses[press_next] & (u16)~RELEASED;
+            event->value = !(presses[press_next++] & RELEASED);
             return sizeof(*event);
         }
         return result(read((int)a0, (void *)a1, (size_t)a2));
@@ -140,8 +141,13 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr, "failed at line %d: %s\n", __LINE__, #condition); exit(1); } } while (0)
 
-static void press(u16 code) {
+static void hold(u16 code) {
     presses[press_count++] = code;
+}
+
+static void press(u16 code) {
+    hold(code);
+    hold(code | RELEASED);
 }
 
 /* Presses that type text from the first key of the first page. */
@@ -195,8 +201,10 @@ static void run(const char *request) {
     press_next = 0;
     collection_application();
     CHECK(!get("bird-launch-request"));
+    while (press_next < press_count && presses[press_next] & RELEASED) press_next++;
     CHECK(press_next == press_count);
     press_count = 0;
+    leave_pair = 0;
 }
 
 int main(void) {
@@ -313,6 +321,17 @@ int main(void) {
     run("new\nSNES/one.sfc\n");
     CHECK(get("players/2/collections/kart.txt"));
     CHECK(!get("collections/kart.txt"));
+
+    /* Select and Start leave from any page, and change nothing. */
+    hold(BTN_START);
+    hold(BTN_SELECT);
+    run("new\nSNES/one.sfc\n");
+    press(BIRD_BUTTON_A);
+    type("no");
+    hold(BTN_SELECT);
+    hold(BTN_START);
+    run("edit\nkart\n");
+    CHECK(get("players/2/collections/kart.txt"));
 
     /* A request that is not whole does nothing. */
     run("new\nSNES/one");

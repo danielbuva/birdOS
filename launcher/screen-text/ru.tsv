@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	ВВЕРХ ВНИЗ ЦИФРА   A ВОЙТИ   
 Connected. Getting ready...	ПОДКЛЮЧЕНО. ГОТОВИМСЯ...
 Looking for the other handheld...	ИЩЕМ ВТОРУЮ КОНСОЛЬ...
 HOST	СОЗДАТЬ
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > ВМЕСТЕ, ТА ЖЕ ИГРА, ВОЙТИ ПО ОБЩЕМУ WI-FI, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ. ТОЛЬКО НАДЕЖНАЯ СЕТЬ.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > ВМЕСТЕ, ТА ЖЕ ИГРА, ВОЙТИ, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > МУЛЬТИПЛЕЕР, ТА ЖЕ ИГРА, ВОЙТИ ПО ОБЩЕМУ WI-FI, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ. ТОЛЬКО НАДЕЖНАЯ СЕТЬ.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	НА ДРУГОЙ КОНСОЛИ: ИГРАТЬ > МУЛЬТИПЛЕЕР, ТА ЖЕ ИГРА, ВОЙТИ, ЭТОТ КОД. ПОТОМ A ЗДЕСЬ.
 In the game, open the ad hoc multiplayer menu.	В ИГРЕ ОТКРОЙТЕ СЕТЕВУЮ ИГРУ AD HOC.
 A START THE GAME   B CANCEL	A НАЧАТЬ ИГРУ   B ОТМЕНА
 The other handheld is connected.	ВТОРАЯ КОНСОЛЬ ПОДКЛЮЧЕНА.
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	НЕТ WI-FI. СНАЧ�
 Turning Bluetooth on...	ВКЛЮЧАЕМ BLUETOOTH...
 Bluetooth did not start.	BLUETOOTH НЕ ЗАПУСТИЛСЯ.
 Connecting...	ОТКРЫВАЕМ СВЯЗЬ...
-Couldn't connect. Try Host on shared Wi-Fi.	СВЯЗЬ НЕ ОТКРЫЛАСЬ. СОЗДАЙТЕ ПО ОБЩЕМУ WI-FI.
+Couldn't connect. Try Host on your Wi-Fi.	СВЯЗЬ НЕ ОТКРЫЛАСЬ. СОЗДАЙТЕ ПО ОБЩЕМУ WI-FI.
 Getting the game ready...	ГОТОВИМ ИГРУ...
 Couldn't get the game ready. Open it once from Play.	ИГРУ НЕ ПОДГОТОВИТЬ. ОТКРОЙТЕ ЕЕ РАЗ ИЗ ИГРАТЬ.
 Too many wrong codes. The connection was closed.	СЛИШКОМ МНОГО НЕВЕРНЫХ КОДОВ. СВЯЗЬ ЗАКРЫТА.
@@ -1021,9 +1021,9 @@ LINK CABLE	ЛИНК-КАБЕЛЬ
 AD HOC	AD HOC
 Host on Bluetooth	СОЗДАТЬ ПО BLUETOOTH
 Join on Bluetooth	ВОЙТИ ПО BLUETOOTH
-Host on shared Wi-Fi	СОЗДАТЬ ПО ОБЩЕМУ WI-FI
-Join on shared Wi-Fi	ВОЙТИ ПО ОБЩЕМУ WI-FI
-PLAY TOGETHER	ИГРАТЬ ВМЕСТЕ
+Host on your Wi-Fi	СОЗДАТЬ ПО ОБЩЕМУ WI-FI
+Join on your Wi-Fi	ВОЙТИ ПО ОБЩЕМУ WI-FI
+MULTIPLAYER	МУЛЬТИПЛЕЕР
 Getting ready...	ГОТОВИМСЯ...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	ОТКРОЙТЕ ИГРУ РАЗ ИЗ ИГРАТЬ И ВЕРНИТЕСЬ. РАБОТАЕТ С GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, АРКАДАМИ И PSP.
 SAVE LAST 30 SECONDS	СОХРАНИТЬ 30 СЕКУНД
@@ -1191,3 +1191,18 @@ Achievement unlocked	ДОСТИЖЕНИЕ ПОЛУЧЕНО
 Battery low. Plug in.	БАТАРЕЯ РАЗРЯЖЕНА. ЗАРЯДИТЕ.
 The card couldn't be read. The state wasn't saved.	КАРТА НЕ ЧИТАЕТСЯ. СОСТОЯНИЕ НЕ СОХРАНЕНО.
 The battery save couldn't be read. This session won't be saved.	СОХРАНЕНИЕ ИГРЫ НЕ ЧИТАЕТСЯ. ЭТОТ СЕАНС НЕ БУДЕТ СОХРАНЁН.
+CONNECT	ПОДКЛЮЧИТ
+DISCONNECT	ОТКЛЮЧИТ
+DETAILS	ЧТО ДЕЛАТЬ
+SCAN AGAIN	ПОИСК
+TRY AGAIN	ЕЩЕ РАЗ
+TYPE PASSWORD	ПАРОЛЬ
+CHOOSE	ВЫБРАТЬ
+PLAY	ИГРАТЬ
+FIRST NUMBER	ЦИФРА 1
+This game can't be played together.	В ЭТУ ИГРУ НЕЛЬЗЯ ИГРАТЬ ВМЕСТЕ.
+WAITING FOR THE OTHER HANDHELD	ЖДЕМ ВТОРУЮ КОНСОЛЬ
+ADD	ДОБАВИТЬ
+SECOND NUMBER	ЦИФРА 2
+THIRD NUMBER	ЦИФРА 3
+FOURTH NUMBER	ЦИФРА 4

@@ -463,7 +463,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | part | The openbor part, so that it can be left out |
 | OpenBOR starter and settings | ? | bird-scope, OpenBOR | keep | Under 10 KB |
 | KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |
-| PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
+| PortMaster | ≈24.1 MB | Tools > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
 | Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |
 | Old port libraries | 40.6 MB | PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it | part | In the base today. Belongs with portmaster-runtime |
 | What ports expect everywhere | ? | Downloaded ports: OpenAL for sound and PortMaster's own setup screen, zip to prepare games, SDL2_gfx. No birdOS program opens them | part | In the base, because ports with their own library path skip compat. Goes with portmaster-runtime once a part may bring shared files |

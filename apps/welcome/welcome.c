@@ -373,6 +373,7 @@ static bool connect_wifi(bool *lost)
         _exit(127);
     }
     while (pid > 0 && waitpid(pid, &status, 0) < 0) {}
+    kit_keep_pair();
     *lost = !kit_open(0);
     return pid > 0 && WIFEXITED(status) && !WEXITSTATUS(status);
 }
@@ -812,6 +813,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--pictures-file") && i + 1 < argc)
             pictures_file = argv[i + 1];
     }
+    kit_keep_pair();    /* they skip it here */
     if (!kit_open(0))
         return CANNOT_OPEN;
     if (ask)

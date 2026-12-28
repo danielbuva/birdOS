@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	上下で数字   A 参加   B 戻る
 Connected. Getting ready...	接続しました。準備中...
 Looking for the other handheld...	相手の本体を検索中...
 HOST	ホストになる
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	相手の本体で：ゲーム > いっしょに、同じゲーム、共有WI-FIで参加、このコード。次にここでA。信頼できるWI-FIで。
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	相手の本体で：ゲーム > いっしょに、同じゲーム、参加、このコード。次にここでA。
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	相手の本体で：ゲーム > マルチプレイ、同じゲーム、共有WI-FIで参加、このコード。次にここでA。信頼できるWI-FIで。
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	相手の本体で：ゲーム > マルチプレイ、同じゲーム、参加、このコード。次にここでA。
 In the game, open the ad hoc multiplayer menu.	ゲーム内でAD HOC通信を開いてください。
 A START THE GAME   B CANCEL	A ゲーム開始   B やめる
 The other handheld is connected.	相手の本体とつながりました。
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FIなし。設定 > 
 Turning Bluetooth on...	BLUETOOTHを起動中...
 Bluetooth did not start.	BLUETOOTHを起動できません。
 Connecting...	回線を開いています...
-Couldn't connect. Try Host on shared Wi-Fi.	回線を開けません。共有WI-FIでホストしてください。
+Couldn't connect. Try Host on your Wi-Fi.	回線を開けません。共有WI-FIでホストしてください。
 Getting the game ready...	ゲームを準備中...
 Couldn't get the game ready. Open it once from Play.	準備できません。一度「ゲーム」から開いてください。
 Too many wrong codes. The connection was closed.	コード違いが多すぎます。終了しました。
@@ -1021,9 +1021,9 @@ LINK CABLE	通信ケーブル
 AD HOC	AD HOC
 Host on Bluetooth	BLUETOOTHでホスト
 Join on Bluetooth	BLUETOOTHで参加
-Host on shared Wi-Fi	共有WI-FIでホスト
-Join on shared Wi-Fi	共有WI-FIで参加
-PLAY TOGETHER	いっしょに遊ぶ
+Host on your Wi-Fi	共有WI-FIでホスト
+Join on your Wi-Fi	共有WI-FIで参加
+MULTIPLAYER	マルチプレイ
 Getting ready...	準備中...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	一度「ゲーム」から開いて戻ってください。GAME BOY、GAME BOY COLOR、NES、SNES、MEGA DRIVE、MASTER SYSTEM、PC ENGINE、ATARI 2600、アーケード、PSPに対応。
 SAVE LAST 30 SECONDS	直前30秒を保存
@@ -1191,3 +1191,18 @@ Achievement unlocked	実績を解除しました
 Battery low. Plug in.	電池残量が少ないです。充電してください。
 The card couldn't be read. The state wasn't saved.	カードを読めません。ステートは保存されていません。
 The battery save couldn't be read. This session won't be saved.	セーブデータを読めません。今回のプレイは保存されません。
+CONNECT	接続
+DISCONNECT	切断
+DETAILS	操作を選ぶ
+SCAN AGAIN	再検索
+TRY AGAIN	再試行
+TYPE PASSWORD	パスワード
+CHOOSE	選ぶ
+PLAY	遊ぶ
+FIRST NUMBER	数字1
+This game can't be played together.	このゲームは一緒に遊べません。
+WAITING FOR THE OTHER HANDHELD	相手の本体を待っています
+ADD	追加
+SECOND NUMBER	数字2
+THIRD NUMBER	数字3
+FOURTH NUMBER	数字4

@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	HOCH RUNTER ZIFFER   A BEITRETEN   B ZURÜCK
 Connected. Getting ready...	VERBUNDEN. MACHE BEREIT...
 Looking for the other handheld...	SUCHE DAS ANDERE GERÄT...
 HOST	HOST
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	AM ANDEREN GERÄT: SPIELEN > ZUSAMMEN, DASSELBE SPIEL, ÜBER GEMEINSAMES WLAN BEITRETEN, DIESER CODE. DANN HIER A. NUTZE EIN WLAN, DEM DU TRAUST.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	AM ANDEREN GERÄT: SPIELEN > ZUSAMMEN, DASSELBE SPIEL, BEITRETEN, DIESER CODE. DANN HIER A.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	AM ANDEREN GERÄT: SPIELEN > MEHRSPIELER, DASSELBE SPIEL, ÜBER GEMEINSAMES WLAN BEITRETEN, DIESER CODE. DANN HIER A. NUTZE EIN WLAN, DEM DU TRAUST.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	AM ANDEREN GERÄT: SPIELEN > MEHRSPIELER, DASSELBE SPIEL, BEITRETEN, DIESER CODE. DANN HIER A.
 In the game, open the ad hoc multiplayer menu.	IM SPIEL DEN AD-HOC-MEHRSPIELER ÖFFNEN.
 A START THE GAME   B CANCEL	A SPIEL STARTEN   B ABBRECHEN
 The other handheld is connected.	DAS ANDERE GERÄT IST VERBUNDEN.
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	KEIN WLAN. ERST UNTER E
 Turning Bluetooth on...	SCHALTE BLUETOOTH EIN...
 Bluetooth did not start.	BLUETOOTH STARTETE NICHT.
 Connecting...	ÖFFNE DIE VERBINDUNG...
-Couldn't connect. Try Host on shared Wi-Fi.	VERBINDUNG GING NICHT. BITTE ÜBER WLAN HOSTEN.
+Couldn't connect. Try Host on your Wi-Fi.	VERBINDUNG GING NICHT. BITTE ÜBER WLAN HOSTEN.
 Getting the game ready...	MACHE DAS SPIEL BEREIT...
 Couldn't get the game ready. Open it once from Play.	SPIEL NICHT BEREIT. ÖFFNE ES EINMAL ÜBER SPIELEN.
 Too many wrong codes. The connection was closed.	ZU VIELE FALSCHE CODES. VERBINDUNG ZU.
@@ -1021,9 +1021,9 @@ LINK CABLE	LINKKABEL
 AD HOC	AD HOC
 Host on Bluetooth	ÜBER BLUETOOTH HOSTEN
 Join on Bluetooth	ÜBER BLUETOOTH BEITRETEN
-Host on shared Wi-Fi	ÜBER GEMEINSAMES WLAN HOSTEN
-Join on shared Wi-Fi	ÜBER WLAN BEITRETEN
-PLAY TOGETHER	ZUSAMMEN SPIELEN
+Host on your Wi-Fi	ÜBER GEMEINSAMES WLAN HOSTEN
+Join on your Wi-Fi	ÜBER WLAN BEITRETEN
+MULTIPLAYER	MEHRSPIELER
 Getting ready...	MACHE BEREIT...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	ÖFFNE DAS SPIEL EINMAL ÜBER SPIELEN UND KOMM ZURÜCK. ES GEHT MIT GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, ARCADE UND PSP.
 SAVE LAST 30 SECONDS	30 SEKUNDEN MERKEN
@@ -1191,3 +1191,18 @@ Achievement unlocked	Erfolg freigeschaltet
 Battery low. Plug in.	Akku schwach. Bitte laden.
 The card couldn't be read. The state wasn't saved.	Karte nicht lesbar. Der Spielstand wurde nicht gespeichert.
 The battery save couldn't be read. This session won't be saved.	Batteriespeicher nicht lesbar. Diese Sitzung wird nicht gespeichert.
+CONNECT	VERBINDET
+DISCONNECT	TRENNT
+DETAILS	WAS TUN
+SCAN AGAIN	SUCHEN
+TRY AGAIN	NOCH MAL
+TYPE PASSWORD	PASSWORT
+CHOOSE	WÄHLEN
+PLAY	SPIELEN
+FIRST NUMBER	ZIFFER 1
+This game can't be played together.	DIESES SPIEL GEHT NICHT ZU ZWEIT.
+WAITING FOR THE OTHER HANDHELD	WARTE AUF DAS ANDERE GERÄT
+ADD	HINZUFÜGEN
+SECOND NUMBER	ZIFFER 2
+THIRD NUMBER	ZIFFER 3
+FOURTH NUMBER	ZIFFER 4

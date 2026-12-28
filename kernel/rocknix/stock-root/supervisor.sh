@@ -717,6 +717,7 @@ JOBS_GROUP=${BIRD_JOBS_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-jobs.scope}
 JOBS_DELAY=${BIRD_JOBS_DELAY:-5}
 # Empty: no. The runner starts beside us, so a game chosen before the menu was
 # up can come before its group is there to kill. It looks here once it is in it.
+# What stands there is the release, for a page of the menu that had the runner rest.
 JOBS_MAY=${BIRD_JOBS_MAY:-/run/bird/jobs-may}
 jobs_stop() {
 	[ ! -s "${JOBS_MAY-}" ] || { : >"$JOBS_MAY"; } 2>/dev/null || :
@@ -729,7 +730,7 @@ jobs_start() {
 		break
 	done
 	[ -x "$CONTENT_CLIENT" ] || return 0
-	{ echo 1 >"$JOBS_MAY"; } 2>/dev/null || :
+	{ echo "/flash/bird-releases/$RELEASE_ID" >"$JOBS_MAY"; } 2>/dev/null || :
 	"$CONTENT_CLIENT" jobs run "/flash/bird-releases/$RELEASE_ID" "$JOBS_DELAY" </dev/null >/dev/null 2>&1 &
 }
 # Between a screen that had Wi-Fi and the menu, once: by itself or not?
@@ -1626,7 +1627,7 @@ run_collection_name() {
 	return 0
 }
 
-# Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
+# Play > Multiplayer (docs/NETPLAY.md). The screen opens the link and leaves with
 # 23 to have its game started; the link and the radio go after the game.
 TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
 LINK=${BIRD_LINK:-/usr/bin/bird-link}
@@ -1646,7 +1647,7 @@ run_together() {
 	return 0
 }
 
-# What Play > Together had changed when the power went: a resume point put
+# What Play > Multiplayer had changed when the power went: a resume point put
 # aside, Bluetooth switched on, PPSSPP's network lines.
 tidy_link() {
 	local state=${PLAYER_CHOICE%/*} own

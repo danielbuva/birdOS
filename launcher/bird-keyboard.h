@@ -40,7 +40,15 @@ static const char *const keyboard_page_names[3] = {"ABC", "#+=", "abc"};
 /* The person's button layout: a press is read as the job it has in it. */
 static unsigned press_layout;
 
-/* Next key press, or 0 when the gamepad is gone. */
+/* Select and Start together leave a game, and every screen here at once. */
+static u8 leave_pair;
+static int input_leaves(const struct input_event *event) {
+    u8 bit = event->type != EV_KEY ? 0U : event->code == BTN_SELECT ? 1U : event->code == BTN_START ? 2U : 0U;
+    leave_pair = event->value ? leave_pair | bit : leave_pair & (u8)~bit;
+    return leave_pair == 3U;
+}
+
+/* Next key press, or 0 when the gamepad is gone or its two buttons to leave are down. */
 static u16 input_next_press(int input) {
     struct pollfd poll;
     struct input_event event;
@@ -54,7 +62,7 @@ static u16 input_next_press(int input) {
         if (result < 0 || !(poll.revents & POLLIN)) return 0;
         result = sys_read(input, &event, sizeof(event));
         if (result == -EINTR || result == -EAGAIN) continue;
-        if (result != sizeof(event)) return 0;
+        if (result != sizeof(event) || input_leaves(&event)) return 0;
         if (event.type == EV_KEY && event.value == 1)
             return (u16)layout_code(press_layout, event.code);
     }

@@ -113,6 +113,10 @@ static int screen(int count)
         kit_list_draw(&list);
         for (;;) {
             struct kit_event e = kit_wait_press(-1);
+            if (e.type == KIT_QUIT && kit_left_by_pair()) {
+                answer("back", NULL);
+                return 1;
+            }
             if (e.type == KIT_QUIT || e.type == KIT_POSTED)
                 return 3;
             if (kit_list_event(&list, e) || e.type != KIT_PRESS)
@@ -129,6 +133,8 @@ static int screen(int count)
             return e.code == KIT_B;
         }
     }
+    static bool said;           /* the way out, once for work that goes on */
+    said |= kit_left_by_pair();
     if (!strcmp(kind, "progress")) {
         if (strcmp(shown, title)) {
             snprintf(shown, sizeof(shown), "%s", title);
@@ -150,6 +156,10 @@ static int screen(int count)
         return 2;
     for (;;) {
         struct kit_event e = kit_wait(-1);
+        if (e.type == KIT_QUIT && kit_left_by_pair() && !said) {
+            answer("back", NULL);
+            return 1;
+        }
         if (e.type == KIT_QUIT || e.type == KIT_POSTED)
             break;
         if (e.type == KIT_PRESS && e.code == KIT_B) {
@@ -184,8 +194,14 @@ int main(int argc, char **argv)
     while (!ended || line_waits) {
         if (!line_waits) {
             struct kit_event e = kit_wait(-1);
-            if (e.type == KIT_QUIT)
+            if (e.type != KIT_QUIT)
+                continue;
+            if (!kit_left_by_pair())
                 break;
+            /* Left with Select and Start: the script hears "back" to each question it
+             * still has, and ends by itself. */
+            if (in.fd >= 0 && poll(&in, 1, -1) > 0)
+                read_more(NULL);
             continue;
         }
         static char line[LINE + 1];

@@ -56,7 +56,7 @@ class Card:
         for name in ("usr/bin", "run/bird", "run/bird-data", "storage/bird-data", "storage/roms",
                      "storage/.config", "storage/openbor/Saves", "proc", "dev"):
             (self.top/name).mkdir(parents=True)
-        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DWRITER_SECONDS=3"]
+        flags = ["-static", "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-DKIT_PAGE", "-DWRITER_SECONDS=3"]
         run(CC, *flags, f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", self.top/"usr/bin/bird-players",
             ROOT/"tools/system/bird-players.c", ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c")
         (at/"scope.c").write_text(SCOPE)
