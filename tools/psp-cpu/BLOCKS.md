@@ -579,3 +579,52 @@ picture. The new late test's digest was
 The external pass for each late-call executable also caught all ten
 faults. Test the change with branch misses, cycles and instruction
 cache refills on the handheld.
+
+## Combined block and fixed-code counts
+
+These are [all 22 switches](README.md#all-22-together) against off,
+using the software renderer and `--probe --work --bytes --egl
+--layout --vertices` in both builds. Run [flow.py](flow.py) again on
+each checked build and input, using the `calls` ELF generated with
+`--wide`, `--recompile`, `--spread` or `--late`. The independent flow
+count agreed exactly with the block counter on every picture.
+
+The syscall patch moves code out of shared helpers. Comparing blocks
+alone makes that work look like an increase. Add block and fixed
+instructions, keeping compilation separate. The peak column is the
+maximum of that sum for a single picture. W25 and W16 are taken
+bit-test and zero-test branches, respectively. Shortening a near
+link replaces an unconditional B with a TBZ. This can increase the
+number of taken W25 tests relative to `--entry` alone.
+
+| Input and switches | Pictures | Blocks | Fixed | Sum | Peak sum | Compiler | W25 / W16 taken | Emulation CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| wide off | 1 | 241,574 | 137,945 | 379,519 | 379,519 (#1) | 47,983,782 | 9,047 / 3,098 | 630.72 / 731.37 (#1) |
+| wide off | 2–16 | 3,638,748 | 1,106,809 | 4,745,557 | 316,443 (#2) | 76,465 | 136,105 / 62,051 | 5.77 / 13.05 (#2) |
+| wide 22 | 1 | 248,744 | 110,762 | 359,506 | 359,506 (#1) | 47,844,295 | 7,093 / 1,039 | 459.77 / 536.90 (#1) |
+| wide 22 | 2–16 | 3,761,407 | 699,207 | 4,460,614 | 297,448 (#2) | 76,347 | 106,781 / 1 | 4.89 / 13.92 (#2) |
+| recompile off | 1 | 243,657 | 137,909 | 381,566 | 381,566 (#1) | 47,979,714 | 9,047 / 3,098 | 676.25 / 719.70 (#1) |
+| recompile off | 2–16 | 3,669,981 | 1,110,141 | 4,780,122 | 321,727 (#9) | 2,419,126 | 136,089 / 61,999 | 11.47 / 101.68 (#9) |
+| recompile 22 | 1 | 250,827 | 110,726 | 361,553 | 361,553 (#1) | 47,838,378 | 7,093 / 1,039 | 472.97 / 621.28 (#1) |
+| recompile 22 | 2–16 | 3,792,597 | 702,526 | 4,495,123 | 302,676 (#9) | 2,412,530 | 106,780 / 52 | 8.35 / 104.63 (#9) |
+| spread off | 1 | 242,655 | 200,415 | 443,070 | 443,070 (#1) | 97,544,576 | 9,046 / 2,074 | 880.54 / 953.55 (#1) |
+| spread off | 2–16 | 3,665,227 | 1,481,673 | 5,146,900 | 441,608 (#3) | 287,240,269 | 136,098 / 55,902 | 260.08 / 982.02 (#2) |
+| spread 22 | 1 | 248,860 | 173,232 | 422,092 | 422,092 (#1) | 97,248,518 | 7,034 / 2,062 | 930.92 / 1009.97 (#1) |
+| spread 22 | 2–16 | 3,783,309 | 1,074,071 | 4,857,380 | 420,676 (#3) | 286,616,312 | 105,210 / 6,144 | 276.34 / 1230.86 (#3) |
+| late off | 1 | 244,702 | 200,386 | 445,088 | 445,088 (#1) | 97,568,810 | 9,046 / 2,073 | 541.59 / 791.92 (#1) |
+| late off | 2–16 | 3,663,078 | 1,481,879 | 5,144,957 | 443,627 (#3) | 287,359,592 | 136,096 / 55,904 | 128.55 / 708.36 (#2) |
+| late 22 | 1 | 250,906 | 173,203 | 424,109 | 424,109 (#1) | 97,272,597 | 7,034 / 2,063 | 997.39 / 1208.98 (#1) |
+| late 22 | 2–16 | 3,783,202 | 1,074,277 | 4,857,479 | 422,695 (#3) | 286,736,875 | 105,216 / 6,147 | 294.43 / 1495.93 (#2) |
+
+The block plus fixed total fell by 284,943 to 289,520 instructions
+on pictures 2–16, depending on the test. **All four slowest later
+host samples got worse** in these runs. Times cover the whole
+emulation thread, including translation. They come from three runs
+per binary on a shared host with other jobs active. There is no
+timing claim for the board.
+
+For each of the four inputs the unprobed control, `--entry` alone,
+`--miss` alone and the combined executable also went through
+[audit.py](audit.py). That is 2,560 matching buffers and 160
+detected one-bit changes. Each input has its own control, including
+memory on the picture where code is invalidated.
