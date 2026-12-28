@@ -10,7 +10,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,539 @@
+@@ -0,0 +1,564 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -356,10 +356,13 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    REG(CE + 0x0c) = pending;
 +}
 +
++#define NMI_ENABLE 0x7010324
++#define NMI_PENDING 0x7010328
++static void axp_rings(void);
 +static void wr(void *o, hwaddr off, uint64_t v, unsigned size)
 +{
 +    uint64_t a = RBASE + off;
-+    uint32_t *w = &regs[off >> 2];
++    uint32_t *w = &regs[off >> 2], nmi = *w;
 +
 +    if (size == 4) {
 +        if (a == 0x5070038) {               /* GPADC data irq status, W1C */
@@ -373,6 +376,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +        if (a >= 0x30090b0 && a <= 0x30090b8) wdt_write(a);
 +        if (a >= PI_CFG && a <= PI_DAT) pan_pins();
 +        if (a == TCON_GINT0) tcon_irq();
++        if (a == NMI_PENDING) *w = nmi & ~v;
++        if (a == NMI_PENDING || a == NMI_ENABLE) axp_rings();
 +        if (a >= CE && a <= CE + 0x10) ce_write(a, v);
 +        if (a == 0x5070004 && (v & (1 << 16))) {
 +            *w &= ~(1 << 16);
@@ -395,6 +400,16 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +#define TYPE_AXP717 "h700-axp717"
 +typedef struct { I2CSlave parent; uint8_t r[256]; uint8_t ptr; bool first; int n; } Axp;
 +#define AXP(o) OBJECT_CHECK(Axp, (o), TYPE_AXP717)
++static Axp *axp;
++/* The chip's line to the interrupt controller for it, which keeps in mind that it rang until somebody writes a 1 there. */
++static void axp_rings(void)
++{
++    int i;
++
++    for (i = 0; i < 5; i++)
++        if (axp->r[0x48 + i] & axp->r[0x40 + i]) regs[(NMI_PENDING - RBASE) >> 2] |= 1;
++    qemu_set_irq(spi_in[103], regs[(NMI_PENDING - RBASE) >> 2] & regs[(NMI_ENABLE - RBASE) >> 2] & 1);
++}
 +static int axp_event(I2CSlave *s, enum i2c_event e)
 +{
 +    Axp *x = AXP(s);
@@ -410,6 +425,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    if (getenv("H700_PMIC")) fprintf(stderr, "pmic %02x=%02x at %.1f\n", x->ptr, v, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / 1e6);
 +    if (x->ptr >= 0x48 && x->ptr <= 0x4c) x->r[x->ptr++] &= ~v;
 +    else x->r[x->ptr++] = v;
++    axp_rings();
 +    return 0;
 +}
 +static void axp_init(Object *o)
@@ -420,6 +436,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    x->r[0x90] = 0x28; x->r[0x91] = 0x1d; x->r[0x93] = 13;
 +    x->r[0x96] = 13; x->r[0x98] = 13; x->r[0x9b] = 13; x->r[0x9d] = 28;
 +    x->r[0x9e] = 28; x->r[0x9f] = 8; x->r[0xa4] = 80; x->r[0xc4] = 0x0f;
++    /* What it has to tell from before the start, as "49:0b" (Power held and let go), and what may ring as the chip begins. */
++    const char *told = getenv("H700_PMIC_TELLS");
++    axp = x;
++    memset(x->r + 0x40, 0xff, 5);
++    for (; told && *told; told += strcspn(told, ","), told += *told == ',')
++        x->r[strtoul(told, NULL, 16) & 0xff] = strtoul(told + 3, NULL, 16);
 +}
 +static void axp_class(ObjectClass *k, void *d)
 +{
@@ -460,6 +482,9 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +    /* U-Boot counts unfinished starts here (jump/README.md, safe mode). */
 +    if (getenv("H700_UNFINISHED") && atoi(getenv("H700_UNFINISHED")))
 +        R(0x7000118) = 0x42534600 | atoi(getenv("H700_UNFINISHED"));
++    /* What a system before this start left otherwise, as "3001030=b8003601" (the graphics chip's PLL at 660 MHz) */
++    for (const char *left = getenv("H700_LEFT"); left && *left; left += strcspn(left, ","), left += *left == ',')
++        R(strtoul(left, NULL, 16)) = strtoul(left + strcspn(left, "=") + 1, NULL, 16);
 +    wdt = timer_new_ms(QEMU_CLOCK_VIRTUAL, wdt_bite, NULL);
 +    pan_start();
 +    tcon_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tcon_tick, NULL);

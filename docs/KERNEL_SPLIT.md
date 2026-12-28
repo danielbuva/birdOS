@@ -370,6 +370,12 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
 - **The order comes from a start with the archive in two.** In each of the five starts the small `/init` also waited about 5 ms for `proc_reg_read` when it read the second archive, since
   [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) still had it where the shell's start had been. With the new list every function that this start used comes at least 18 ms before its turn (E).
 - [audit-settled.py](../tools/kernel-split/audit-settled.py) looks at the finished kernel: nothing on the lists that run before the threads begin may be late.
+- **An installed build starts otherwise than one from memory (M, handheld C, 2026-12-28).** The first installed build with the smaller front stood still for 36 ms after the Power button and for 13 to 16 ms after a restart.
+  No trial and no recording had shown it, because a kernel from memory finds the power chip and the clocks as the running system left them. After the button the power chip has a message ready and rings as soon as Linux
+  turns its interrupt on. `sunxi_sc_nmi_handle_irq` and `regmap_irq_thread` stood behind everything that the loader sends, so a core waited for all of it. After a restart the same went for
+  `__clk_notify` and `ccu_nkmp_set_rate`, which set the graphics chip's clock.
+  [handheld-cases.txt](../tools/kernel-split/handheld-cases.txt) now names what such starts need and where it belongs: interrupts of the power chip, its supplies, clocks, the alarm, held buttons. The emulated board
+  rings too (`H700_PMIC_TELLS=49:0b`), and its clocks can stand elsewhere (`H700_LEFT=3001030=b8003601`). With the message the old order waits at the same two functions as C, and with the clock in the same block. The new one waits at none of them.
 - **C has shown when it needs the start code (M, one recording start, 2026-12-28).** 1,358 functions were new in its list: start code, and code that Linux changes. Eight that C used in
   the first 95 ms were in neither list, so they stood at the end. One of them runs when a button is pressed. A core had to wait 15 times in that start, at most 9.9 ms. With the new list the 8 come in their turn.
 

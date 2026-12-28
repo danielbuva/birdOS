@@ -500,6 +500,10 @@ python3 tools/cloud/check-exfat-links.py QEMU IMAGE DTB     # a kernel with fold
 python3 tools/cloud/check-exfat-map.py QEMU IMAGE DTB       # a kernel with map_later=1
 ```
 
+`H700_PMIC_TELLS=49:0b` starts the board with a message in the power chip, as after the Power button: `49` is a status
+register in hex and `0b` its bits. `H700_LEFT=3001030=b8003601` leaves a register as a system before this start did, here the
+graphics chip's clock at 660 MHz. An installed build begins like that and a start from memory doesn't.
+
 It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
 Run it for every change to driver order, probing or the device tree. Its times

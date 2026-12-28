@@ -124,6 +124,23 @@ class Order(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, '4 tables'):
             exported(' '.join(tables[1:]))
 
+    def test_what_no_recording_shows(self):
+        order = self.order()
+        unit = ['probe', 'mark', 'clock', 'card', 'late']
+        text = '# why\nafter probe\nhandler thread clock\nprobe late\n\nafter card\nplug\n'
+        self.assertEqual(order['with_cases'](unit, text), ['probe', 'handler', 'thread', 'clock', 'late', 'mark', 'card', 'plug'])
+        self.assertEqual(unit, ['probe', 'mark', 'clock', 'card', 'late'])
+        with self.assertRaises(SystemExit):
+            order['with_cases'](unit, 'after gone\nhandler\n')
+        # The files fit together, and none of these waits for Linux's own reads.
+        read = lambda name: (HERE / name).read_text()
+        unit = read('handheld-ran.txt').splitlines()
+        both = order['with_cases'](unit, read('handheld-cases.txt'))
+        cases = {x for line in read('handheld-cases.txt').splitlines() if line[:1] != '#' and line[:6] != 'after ' for x in line.split()}
+        self.assertEqual({x for x in both if x[:1] != '#'}, {x for x in unit if x[:1] != '#'} | cases)
+        self.assertLess(max(map(both.index, cases)), both.index(order['ITSELF']))
+        self.assertIn('regmap_irq_thread', order['handlers']('ret = request_threaded_irq(irq, NULL, regmap_irq_thread, flags, name, d);'))
+
     def test_the_lines_that_divide_the_list(self):
         order = self.order()
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
