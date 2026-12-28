@@ -123,6 +123,11 @@ void card(void)
 	must(command(2, 0, 0x1c0));
 	must(command(3, 0, 0x140));
 	rca = R(0x20) & 0xffff0000;
+#ifdef FROM_MEMORY
+	/* The card has a new address now, and the note of the last real start still holds the old one. */
+	if (REG(0x000200a0UL) == 0x31534342)
+		REG(0x000200acUL) = rca >> 16;
+#endif
 	must(command(7, rca, 0x140));
 	while (R(0x3c) & 1u << 9)
 		;

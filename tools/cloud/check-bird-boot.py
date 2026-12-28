@@ -27,6 +27,8 @@ With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-s
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
 With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
+With CARD18=1 START can take the card to 1.8 V before it reads the kernel (faster.c), and only that is tested. QEMU needs
+h700-card-1v8.patch too, IMAGE card-1v8.patch and card-1v8-tuning.patch.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import functools
@@ -303,6 +305,88 @@ def card_session(files, ran):
     ))
 
 
+GOES_ON = 5        # the transfer at 1.8 V that is Linux's first of its own, in these starts
+
+
+def card_faster(files, ran):
+    """START takes the card to 1.8 V. v18 is the emulated card's behavior, note what the clock chip holds afterwards."""
+    def at(asked_mhz, words='on', who='bird-boot', restarts=0, note=0, **options):
+        asked = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % asked_mhz)}
+        lines = tuple(options.pop('lines', ()))
+        words += '' if 'eye=' in words else ',eye=50:60'
+        words += ',step=30'         # a guess, like the 70 of check-card-1v8.py
+        options['lines'] = options.pop('says', ())
+        return asked, {**(ran if who == 'bird-boot' else {}), 'session': 0x4567, 'v18': words, 'note': note, **options,
+                       'steps': lines}, who, restarts
+    def linux(mhz, up, note, who='bird-boot', **options):
+        speed = {100: 'SDR50', 150: 'SDR104'}[mhz]
+        asked, options, who, restarts = at(0, options.pop('v18'), who, 0, note, says=(f'new UHS-I speed {speed} ' if up else 'new high speed', r'mmcblk0: p1\n'), **options)
+        return {**asked, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.linux18=%d ' % mhz)}, options, who, restarts
+    never, fast, slow = 2, r'clock 100000000, mode 2, card 1.8, pins 1.8', r'clock 150000000, mode 3, card 1.8, pins 1.8'
+    theirs = 'U-Boot'
+    # Linux goes on with that card (card-1v8-start.patch). Whatever goes wrong there, it finds the card once more.
+    goes_on = (
+        (', and Linux goes on', at(100, mhz=100, lines=[fast], says=['new UHS-I speed SDR50 .* at address 4567', r'mmcblk0: p1\n'], reset=False)),
+        (', and Linux goes on at 150 MHz', at(150, mhz=150, lines=[slow], says=['new UHS-I speed SDR104 .* at address 4567', r'mmcblk0: p1\n'], reset=False)),
+        (', and Linux doesn\'t go on at 50 MHz', at(100, 'eye=0:30', mhz=50, note=never, says=['new high speed', r'mmcblk0: p1\n'], without=('restarts',))),
+        (', and Linux reads badly', at(100, f'fail=rcrc@{GOES_ON}', mhz=100, says=['new UHS-I speed SDR50', r'back from 1.8 V \(error\): 50 MHz', r'mmcblk0: p1\n'])),
+        # The window shrinks to a point as Linux begins. What START's read still brings comes well, the test to both sides fails.
+        (', and Linux finds no room', at(100, 'eye2=35:3@4', mhz=100, says=["can't be taken over", 'new high speed', r'mmcblk0: p1\n'])),
+        (', and Linux hears nothing', at(100, 'fail=resp@5', mhz=100, says=['new UHS-I speed SDR50', r'back from 1.8 V \(error\): 50 MHz', r'mmcblk0: p1\n'])),
+        (', from memory, 100 MHz, and Linux goes on', at(100, mhz=100, lines=[fast], says=['new UHS-I speed SDR50 .* at address 4567'], reset=False, session=0x1111, lab='files')),
+        (', from memory, 150 MHz, and Linux goes on', at(150, mhz=150, lines=[slow], says=['new UHS-I speed SDR104 .* at address 4567'], reset=False, session=0x1111, lab='files')),
+    ) + tuple((f' by Linux{name}', linux(*case[:3], **{'v18': 'on', **case[3]})) for name, case in (    # bird.linux18, START leaves the card alone
+        ('', (100, True, 0, {})), (' at 150 MHz', (150, True, 0, {})),
+        (', left there by a restart', (150, True, 0, {'v18': 'card=18', 'without': ('command 11',)})),
+        (', and it can\'t', (100, False, never, {'v18': 'offer=0', 'without': ('supply 1.8',)})),
+        (', no answer to command 11', (100, False, never, {'v18': 'cmd11=refuse'})),
+        (', an answer, and nothing happens', (100, False, never, {'v18': 'cmd11=nolow'})),
+        (', the pins stay at 3.3 V', (100, False, never, {'v18': 'pins=stuck'})),
+        (', no reading point', (150, False, never, {'v18': 'eye=50:0'})),
+        (', it failed before', (150, False, never, {'before': 2, 'without': ('supply 1.8',)})),
+        (', a start broke off in the middle', (150, False, never, {'before': 1, 'without': ('supply 1.8',)})),
+        (', another card failed before', (150, True, 0, {'before': 3})),
+        (', a start by U-Boot', (150, False, 0, {'who': theirs, 'without': ('supply 1.8',), 'unfinished': 1})),
+        (', from memory', (100, True, 0, {'session': 0x1111, 'lab': 'files'})), (', from memory, at 150 MHz', (150, True, 0, {'session': 0x1111, 'lab': 'files'})),
+    )) if os.environ['CARD18'] == 'kept' else ()
+    return tuple((f'the card at 1.8 V{name}', *case) for name, case in goes_on + (
+        (', 100 MHz', at(100, mhz=100, lines=[fast])),
+        (', 150 MHz', at(150, mhz=150, lines=[slow])),
+        (', left there by a restart', at(100, 'card=18', mhz=100, lines=[fast], without=('command 11',))),
+        (', files in pieces', at(100, mhz=100, lines=[fast], scattered=True)),
+        (': it can\'t', at(100, 'offer=0', note=never, without=('supply 1.8',))),
+        (': not after an unfinished start', at(100, 'on', theirs, unfinished=1, without=('command 11',))),
+        (': no answer to command 11', at(100, 'cmd11=refuse', theirs, 1, 1, without=('supply 1.8',))),
+        (': an answer, and nothing happens', at(100, 'cmd11=nolow', theirs, 1, 1, without=('supply 1.8',))),
+        (': command 11 is told in another way', at(100, 'cmd11=done10', theirs, 1, 1, without=('supply 1.8',))),
+        (': command done comes twice', at(100, 'cmd11=echo', mhz=100, lines=[fast])),
+        (': no 100 MHz', at(100, 'modes=3', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': it misses resets afterwards', at(100, 'mute=3', mhz=100, lines=[fast])),
+        # Dark until a real power off. The note then keeps this card at 3.3 V.
+        (': it holds its lines low', at(100, 'low=99', None, 1)),
+        (': the pins stay at 3.3 V', at(100, 'pins=stuck', theirs, 1, 1)),
+        # It runs at 1.8 V and today's clock, and isn't asked again.
+        (': another reading point', at(100, 'eye=0:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': another reading point at 150 MHz', at(150, 'eye=0:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': room on one side only', at(100, 'eye=62:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': another reading point, left there by a restart', at(100, 'card=18,eye=0:30', mhz=50, note=never, without=('command 11', 'restarts'))),
+        (': the chip measures 3.3 V', at(100, 'pins=blind', theirs, 1, 1)),
+        (': damaged reads', at(100, 'fail=rcrc@3', theirs, 1, 1)),
+        (': a read never ends', at(100, 'fail=hang@3', theirs, 1, 1)),
+        (': no answers', at(100, 'fail=resp@3', theirs, 1, 1)),
+        (': the card resets itself', at(100, 'fail=reset@3', theirs, 1, 1)),
+        # The clock chip's note with this card's number, which an earlier case has shown.
+        (': it failed before', at(100, before=2, note=2, without=('supply 1.8',))),
+        (': a start broke off in the middle', at(100, before=1, note=2, without=('supply 1.8',))),
+        (': another card failed before', at(100, before=3, mhz=100, lines=[fast])),
+        # birdjump: the card has another address than the note of the last real start says.
+        (', from memory, 100 MHz', at(100, mhz=100, lines=[fast], session=0x1111, lab='files')),
+        (', from memory, 150 MHz', at(150, mhz=150, lines=[slow], session=0x1111, lab='files')),
+        (': from memory and nobody asks', at(0, session=0x1111, lab='files', without=('supply 1.8',))),
+        (', from memory, damaged reads', at(100, 'fail=rcrc@3', theirs, 1, 1, session=0x1111, lab='way back')),
+    ))
+
+
 # What /init says besides (INIT in check-loader-start.py), and what some tests of late code want of it.
 MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("supply=%02x\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));
@@ -314,6 +398,9 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);
     printf("count=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
     printf("trial=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);
+    printf("note=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x120 / 4]);
+    property("mhz", T "chosen/bird,card-mhz");
+    property("steps", T "chosen/bird,card-ticks");
     property("args", T "chosen/bootargs");
     clear_unfinished("");
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
@@ -458,7 +545,7 @@ def code_place(linked, length, name):
     at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
     front = divided(linked)[0]
     table = at['bird_late_table'] - at['_text']
-    packed, block = struct.unpack_from('<I', front, table)[0], (at[name] >> 17) - (at['bird_late'] >> 17)
+    packed, block = struct.unpack_from('<I', front, table)[0], (at.get(name, at['bird_late']) >> 17) - (at['bird_late'] >> 17)
     start, size = struct.unpack_from('<2I', front, table + 16 + 16 * block)
     return length - packed + start + size // 2
 
@@ -519,7 +606,46 @@ def rest_of_code(files, place, ran):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10):
+def code_at_18(cases):
+    """The same starts with the card at 1.8 V since START, every other one at 150 MHz: Linux reads late code at that speed, and one
+    that fails is read again at a quarter of it. Then some that only a fast card can bring."""
+    def at(mhz, name, files, options, who, restarts):
+        files = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % mhz)}
+        steps = {100: (r'clock 100000000, mode 2',), 150: (r'clock 150000000, mode 3',)}[mhz]
+        if options.pop('slower', 'spoiled' in options and who == 'bird-boot'):
+            steps += ({100: r'clock 25000000, mode 2', 150: r'clock 37500000, mode 3'}[mhz],)
+        return (f'{mhz} MHz, {name}', files, {'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0 if restarts else mhz, 'steps': steps, **options}, who, restarts)
+    # START itself finds a card with another address.
+    cases = [(*case[:2], {**case[2], 'reset': None if 'switches off' in case[0] else case[2].get('reset')}, *case[3:])     # it goes back first
+             for case in cases if case[2].get('session') == 0x4567]
+    here = next(case for case in cases if case[0] == 'code still on the card, needed at any moment')
+    early = next(case for case in cases if case[0].endswith('at every step while the driver sets the card up'))
+    more = []
+    for start in here, early:
+        lines = tuple(line.replace(' 0 errors', '') for line in start[2]['lines'])
+        for first in 4, 5, 8, 12, 20:       # the transfer at 1.8 V from which on all fail, as long as they are fast
+            for kind in 'rcrc', 'resp', 'hang':
+                name, files, options, who, restarts = start
+                more.append((f'{name}, {kind} from transfer {first} on', files, {**options, 'lines': lines, 'never': (), 'reset': None, 'slower': kind == 'rcrc',
+                             'v18': f'on,eye=50:60,step=30,fail={kind}@{first}'}, who, restarts))
+    # Only a new start finds a card again that began anew at 3.3 V with nobody asking it to.
+    more.append((f'{here[0]}, and the card resets itself', here[1], {**{key: value for key, value in here[2].items() if key not in ('count', 'held')},
+                 'again': True, 'late': False, 'reset': None, 'lines': (), 'slower': False,
+                 'v18': 'on,eye=50:60,step=30,fail=reset@8'}, 'U-Boot', 1))
+    for start in here, early:       # late code is left, and nobody gets it any more
+        more += [(f'{start[0]}, dead from transfer {first} on', start[1], {**{key: value for key, value in start[2].items() if key not in ('count', 'held')},
+                  'again': True, 'late': False, 'reset': None, 'lines': (), 'never': (), 'slower': False, 'why': "the card can't be read|did not arrive in time",
+                  'v18': f'on,eye=50:60,step=30,fail=dead@{first}'}, 'U-Boot', 1) for first in (4, 5, 8, 12)]
+    # A trial's files, whose kernel has no test words.
+    plain = {**here[1], 'selector': re.sub(rb'bird\.late_\w+=\d+ ', b'', here[1]['selector'])}
+    more += [('late code from memory' + again, plain, {**here[2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new UHS-I speed'), 'session': 0x1111, 'lab': 'files'}, *here[3:])
+             for again in ('', ', the other speed')]
+    asked = tuple(at((100, 150)[i % 2], case[0], case[1], dict(case[2]), *case[3:]) for i, case in enumerate(cases + more))
+    return (*asked, ('late code from memory, and nobody asks for 1.8 V', plain, {**more[-1][2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new high speed'),
+                                                                                 'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0, 'steps': (), 'without': ('supply 1.8',)}, *here[3:]))
+
+
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -534,13 +660,18 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': str(slow),
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
             'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
+            **({'H700_1V8': f'log={work}/v18,{v18}', **({'H700_NOTE': hex(note)} if note else {})} if v18 else {}),
             **({'H700_CARD_BAD': bad} if bad else {})})
     try:
-        end, text = time.monotonic() + patience, ''
-        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text or not all(re.search(line, text) for line in lines)):
+        # A Linux that restarts may come to its own END in the half second before. The last start counts.
+        end, text, mark = time.monotonic() + patience, '', 0 if starts == 1 else None
+        while time.monotonic() < end and guest.poll() is None and (on or mark is None or '\nEND' not in text[mark:] or not all(re.search(line, text) for line in lines)):
             time.sleep(0.1)
             # The menu's screen clears the console, with codes that have no line of their own.
+            bitten = mark is None and trace.read_text().count('watchdog') == starts - 1
             text = re.sub(r'\r|\x1b\[[?\d;]*[A-Za-z]', '', out.read_text(errors='replace')) if out.exists() else ''
+            if bitten:
+                mark = len(text)
         off = [] if guest.poll() is None else ['switched off']
         return text, off + ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
                       (work / 'card-state').read_text().splitlines())
@@ -592,6 +723,8 @@ def main():
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
         build_stage('stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if os.environ.get('JUMP_FILE'):     # with START_FILE: the very files of a trial
+            (work / 'lab/jump.bin').write_bytes(Path(os.environ['JUMP_FILE']).read_bytes())
         kernel = halves(work, image) if HALVES else (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
@@ -724,6 +857,10 @@ def main():
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
+        if os.environ.get('CARD18') and os.environ.get('SPLIT'):
+            cases = code_at_18(rest_of_code(late_files, late_place, session[1]))
+        elif os.environ.get('CARD18'):
+            cases = card_faster({**late, 'selector': late['selector'].replace(b'APPEND ', b'APPEND bird.start=1 ')}, {'held': True})
         if os.environ.get('SESSION'):
             cases += card_session(*session)
             if os.environ.get('SPLIT'):
@@ -737,6 +874,7 @@ def main():
                           (name, change, options, who, restarts)
                           for name, change, options, who, restarts in cases if not name.startswith('a kernel packed for arm64') and
                           (who != theirs or os.environ.get('SPLIT') or change.get('KERNEL')))
+        card_number = None
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -785,16 +923,20 @@ def main():
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
+            # 3: a failure of a card with another number.
+            state = options.get('before', 0)
+            note = state and (0x50000000 | min(state, 2) << 26 | card_number ^ (state == 3))
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
-                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10))
+                                  options.get('deaf'), 90 if who and restarts < 3 and not options.get('again') else 200, options.get('lab'), options.get('on'), stage,
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1)
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
-            found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
+            last = text.split('\nEND')[-2] if '\nEND' in text else ''
+            found = {key: bytes.fromhex((re.findall(f'^{key}=(.*)$', last, re.M) or [''])[-1]) if '\nEND' in text else b''
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz', 'steps')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -860,10 +1002,25 @@ def main():
                 print('   ' + line)
             bad += [f'no line {line!r}' for line in options.get('lines', ()) if not re.search(line, text)]
             bad += [f'a line {line!r}' for line in options.get('never', ()) if re.search(line, text)]
-            if 'reset' in options:      # Linux's first command to a card that it takes over is 13
+            if options.get('reset') is not None:      # Linux's first command to a card that it takes over is 13
                 asked = next((i for i, line in enumerate(said) if 'CMD13' in line), len(said))
                 if any('CMD00' in line for line in said[asked:]) != options['reset']:
                     bad.append('a reset of the card, or none')
+            if options.get('v18'):
+                steps = (work / 'v18').read_text()
+                bad += [f'no step {step!r}' for step in options['steps'] if not re.search(step, steps)]
+                bad += [f'a step {step!r}' for step in options.get('without', ()) if re.search(step, steps)]
+                # The loader itself has the read threshold on at any speed.
+                bad += [step for step in steps.splitlines() if ' BAD ' in step and not ((restarts or options.get('mhz') == 50) and 'at an ordinary speed' in step)]
+                if who and (int.from_bytes(found['note'], 'big') >> 26 & 3 != options['note'] or
+                            int.from_bytes(found['mhz'][:4], 'big') != options.get('mhz', 0)):
+                    bad.append('what is noted of the card')
+                taken = [tick for tick in struct.unpack('>7Q', found['steps']) if tick] if found['steps'] else []
+                if who == ours and options.get('mhz') and (taken != sorted(taken) or len(taken) != (2 if 'left there' in name else 7)):
+                    bad.append('the times of the switch')
+                if bad:
+                    text += steps
+                card_number = int.from_bytes(found['note'], 'big') & 0x03ffffff or card_number
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.
