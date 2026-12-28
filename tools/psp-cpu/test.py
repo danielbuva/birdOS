@@ -26,9 +26,9 @@ from streams import check_decode, check_expansion, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
 import strides
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
-from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
+from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, differences, read_checks, read_counts, read_times, sha
 from upstream import signature
-from window import SITES, direct_site, read_window
+from window import SITES, direct_site, read_manifest, read_window
 
 
 def sample():
@@ -381,6 +381,33 @@ class Readers(unittest.TestCase):
                     path.write_text(broken)
                     with self.assertRaises(ValueError):
                         read_window(path, mode)
+
+    def test_window_pairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            info = dict(repeat=2, loads={"calls": {}}, traces={})
+            record = root / "window.json"
+            for label in ("off", "on"):
+                for tag in ("count", "time0", "time1"):
+                    sample = "4,1,0,0" if tag == "count" else "0,0,10,20"
+                    path = root / f"calls-{label}-{tag}.csv"
+                    path.write_text("picture,instructions,memory,cpu_ns,wall_ns\n" +
+                                    "".join(f"{i},{sample}\n" for i in FRAMES))
+                    info["traces"][path.name] = sha(path)
+            record.write_text(json.dumps(info))
+            self.assertEqual(read_manifest(root), info)
+            for tag, old, new in (("count", ",4,", ",5,"), ("time1", ",20", ",21")):
+                path = root / f"calls-on-{tag}.csv"
+                raw = path.read_text()
+                path.write_text(raw.replace(old, new, 1))
+                read_window(path, "count" if tag == "count" else "time")
+                with self.assertRaisesRegex(ValueError, "changed window trace " + path.name):
+                    read_manifest(root)
+                path.write_text(raw)
+            del info["traces"]["calls-on-time1.csv"]
+            record.write_text(json.dumps(info))
+            with self.assertRaisesRegex(ValueError, "wrong set of window traces"):
+                read_manifest(root)
 
     def test_build_flags(self):
         source = "Arm64IRJit.cpp"

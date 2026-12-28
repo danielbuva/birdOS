@@ -76,6 +76,14 @@ screenshots are temporary. `--audits` verifies the two SHA-256 binary
 identities, reference digests, coverage of all requested loads, sample
 records and fault results before starting the paired measurements.
 
+New runs also record the SHA-256 of each count and timing CSV in
+`window.json`. The report checks every file against the result for
+that input, executable and repetition before printing any rows. The
+reader tests change one instruction count and one wall time to values
+that still pass the CSV checks. Both changes and a missing trace
+entry fail the comparison. Older manifests without `traces` still
+support the original checks on row order and contents.
+
 ## Reproduction
 
 From the [README](README.md) working directory, `reference-gl` and

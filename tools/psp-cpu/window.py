@@ -47,6 +47,21 @@ def read_window(path, mode):
     return [row[1:3] if mode == "count" else row[3:5] for row in samples]
 
 
+def read_manifest(folder):
+    manifest = json.loads((folder / "window.json").read_text())
+    require(manifest["loads"] and set(manifest["loads"]) <= set(CHOICES), "invalid window loads")
+    require(manifest["repeat"] >= 2 and manifest["repeat"] % 2 == 0, "invalid window repetitions")
+    # Older runs only recorded the input and executable hashes.
+    if "traces" in manifest:
+        tags = ["count"] + [f"time{i}" for i in range(manifest["repeat"])]
+        names = {f"{name}-{label}-{tag}.csv" for name in manifest["loads"]
+                 for label in ("off", "on") for tag in tags}
+        require(set(manifest["traces"]) == names, "wrong set of window traces")
+        for name in names:
+            require(sha(folder / name) == manifest["traces"][name], f"changed window trace {name}")
+    return manifest
+
+
 def measure(args):
     require(args.repeat >= 2 and args.repeat % 2 == 0, "use an even number of timing runs")
     require(len(set(args.only)) == len(args.only), "duplicate load")
@@ -56,7 +71,7 @@ def measure(args):
     builds = dict(zip(("off", "on"), args.binaries))
     options = {k: locations(v, args.prefix) for k, v in builds.items()}
     manifest = dict(binaries={k: sha(v) for k, v in builds.items()}, plugin=sha(args.plugin),
-                    repeat=args.repeat, loads={})
+                    repeat=args.repeat, loads={}, traces={})
     sites = {k: "" for k in builds}
     if args.call:
         require(set(args.only) <= set(SITES[args.call][3]), "choose matching inputs with --only")
@@ -84,11 +99,12 @@ def measure(args):
                 path = args.out / f"{name}-{tag}.csv"
                 invoke(trial, name, tag, [elf], plugin=path, symbols=True)
                 read_window(path, mode)
+                manifest["traces"][path.name] = sha(path)
     (args.out / "window.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 def report(folder):
-    manifest = json.loads((folder / "window.json").read_text())
+    manifest = read_manifest(folder)
     if "call" in manifest:
         site = manifest["call"]
         count = SITES[site][2]
