@@ -3,6 +3,9 @@ Linux 7.0.11, after files-later.patch: the device tree's folders in /sys come af
 files-later.patch left the 268 folders to the start, because 115 devices link to them. Now the devices are written down, and get
 their link right behind the folders. The tree's root and /chosen stay in front, the menu program and /init read them.
 
+A device that goes before that is struck from the list, one of a bus as well as one of a class. With -DBIRD_LINK_TEST (test kernels only) Linux
+tries both and writes `files-later: links of devices that went: right`.
+
 And all of it is made 20 ms after /init has started instead of 100. A start is faster by now: bird-init asked before the time was
 up, had the work begin then and waited 4 to 7 ms for it, on A and C in each of 18 starts. docs/LINUX_BEFORE_MENU.md#files-after-the-menu.
 --- a/drivers/base/core.c
@@ -43,9 +46,19 @@ up, had the work begin then and waited 4 to 7 ms for it, on A and C in each of 1
  		sysfs_remove_link(&dev->kobj, "of_node");
  
  	if (!sp)
+@@ -3888,6 +3890,9 @@
+ 		klist_del(&dev->p->knode_class);
+ 		mutex_unlock(&sp->mutex);
+ 		subsys_put(sp);
++	} else {
++		/* birdOS: no class, but it can wait for its link to the tree. */
++		of_link_never(dev);
+ 	}
+ 	device_remove_file(dev, &dev_attr_uevent);
+ 	device_remove_attrs(dev);
 --- a/drivers/base/files_later.c
 +++ b/drivers/base/files_later.c
-@@ -2,25 +2,97 @@
+@@ -2,29 +2,148 @@
  /*
   * birdOS: files in /sys that nobody reads before the menu.
   *
@@ -67,6 +80,8 @@ up, had the work begin then and waited 4 to 7 ms for it, on A and C in each of 1
  #include <linux/kobject.h>
 +#include <linux/mutex.h>
 +#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
  #include <linux/sysfs.h>
  #include <linux/workqueue.h>
  
@@ -148,6 +163,63 @@ up, had the work begin then and waited 4 to 7 ms for it, on A and C in each of 1
  	pm_make_files();
  }
  static DECLARE_DELAYED_WORK(files_later, files_later_make);
+ 
++#ifdef BIRD_LINK_TEST
++static bool __init of_link_listed(struct device *dev)
++{
++	unsigned int i;
++
++	guard(mutex)(&links_lock);
++	for (i = 0; i < links_waiting; i++)
++		if (links[i] == dev)
++			return true;
++	return false;
++}
++
++/*
++ * Test kernels only: a device of a bus and one of a class go before the links
++ * are made. Neither may stay on the list.
++ */
++static void __init of_link_test(void)
++{
++	struct platform_device *bus = platform_device_alloc("bird-link-test", -1);
++	struct class *class = class_create("bird-link-test");
++	struct device *dev = kzalloc_obj(*dev);
++	bool there, gone;
++
++	bus->dev.of_node = of_find_node_by_path("/soc");
++	WARN_ON(platform_device_add(bus));
++	device_initialize(dev);
++	dev->class = class;
++	dev->of_node = of_find_node_by_path("/soc");
++	dev->release = (void (*)(struct device *))kfree;
++	dev_set_name(dev, "bird-link-test");
++	WARN_ON(device_add(dev));
++	there = of_link_listed(&bus->dev) && of_link_listed(dev);
++	device_del(&bus->dev);
++	device_del(dev);
++	gone = !of_link_listed(&bus->dev) && !of_link_listed(dev);
++	pr_info("files-later: links of devices that went: %s\n",
++		there && gone ? "right" : there ? "BROKEN, still on the list" : "BROKEN, never on it");
++	put_device(&bus->dev);
++	put_device(dev);
++	class_destroy(class);
++}
++#else
++static void __init of_link_test(void) { }
++#endif
++
+ /* From kernel_init(), just before /init. */
+ void files_later_start(void)
+ {
+@@ -40,6 +159,7 @@
+ 
+ static int __init files_later_init(void)
+ {
++	of_link_test();
+ 	return sysfs_create_file(kernel_kobj, &files_later_attr.attr);
+ }
+ late_initcall(files_later_init);
 --- a/drivers/of/kobj.c
 +++ b/drivers/of/kobj.c
 @@ -62,11 +62,10 @@

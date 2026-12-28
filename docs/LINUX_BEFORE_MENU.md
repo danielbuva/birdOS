@@ -33,7 +33,7 @@ A: use them to compare two variants, not as a forecast.
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
-| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`) | 5 to 10 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
+| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`, `network_beside`, `loop_beside`, `pool_at_start`) | 8 to 13 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
 | 19 | The tree's folders after the menu too. **Written, off** (`tree_later=1`) | 1 ms (E), 4 to 7 more at applications | Low | As above | [Below](#files-after-the-menu) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
@@ -246,12 +246,16 @@ for 42 to 45 of the 57 to 59 ms between Linux's clock and the menu program. What
 | The serial driver, 1.9 ms | Bluetooth's port and the console's were set up in line | `serial_beside`: on other cores. The ports' numbers were fixed already. The number on the serial bus is with this change: a port with nothing behind it takes none |
 | Sound 2.9 ms, the volume keys and the lid 0.85, the gamepad 1.2 | Programs know the inputs by number, and Linux numbers them as they come. So they came in line, sound first | `inputs_beside`: on other cores. Each of the five inputs keeps its number whoever is first, and everything that is plugged in later begins at 5, as now |
 | 32 MB for the screen and for devices, 1.3 ms | 8,192 page records on the first core, for pages that nobody takes yet | `screen_memory_beside`: on another core. Who takes a page from there first waits for it |
+| The network's own start, 3.8 to 4.4 ms | IPv4, IPv6, filters and sockets: the last 31 functions of the levels `fs` and `device`. None touches a device | `network_beside`: on another core in the same order. The level `late` begins only when they are done. What the command line says to them is read first, as before |
+| Eight loop devices, 0.7 ms | Made in line, and nobody opens one before `/init` | `loop_beside`: on another core. Names and numbers are fixed |
+| 128 KB of spare memory for drivers, 0.75 ms | Cut out of the screen's 32 MB, for which each core gives back the pages it keeps | `pool_at_start`: from ordinary pages. If it has to grow later, that goes as before |
 
 `files_ahead` also has an idle core unpack the files of the [second archive](KERNEL_SPLIT.md#the-archive-in-two) long before `/init` asks for them. `/init` did that itself, right after it
 had started the menu, and worked for 10 ms there in all (M). About 5 of them go (E), at applications and not at the menu. If `/init` asks before that core is done, the
 thread gets an ordinary rank at once.
 
-**It has run in the emulator only.** `inputs_beside` is refused together with TV mode, where a second sound card could take number 0.
+**It has run in the emulator only.** With all of them `/sys` has the same names, links and numbers, 692 values of the network are the same, and connections by IPv4 and IPv6
+work. `inputs_beside` is refused together with TV mode, where a second sound card could take number 0.
 
 ## What a start does with names
 
@@ -297,7 +301,7 @@ reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms
   a mark after it, `boot-mark files-later-done`.
 - **[`tree_later`](../tools/system/tree-later.patch) (off):** all of it begins 20 ms after `/init` has started, when the menu is usable and two of four cores have nothing to do (M). The tree's
   268 folders come then too, except its root and `/chosen`, which the menu program reads. The 115 devices that link to a folder are written down and get their
-  link right behind the folders. One that goes before is struck from the list. After that `/sys` has the same 8,941 names and the same links as without it (emulator, two starts each).
+  link right behind the folders. One that goes before is struck from the list, whether it belongs to a class or only to a bus. After that `/sys` has the same 8,941 names and the same links as without it (emulator, two starts each).
 - **The one gap known:** a driver that offers a latency tolerance (`dev_pm_qos_expose_latency_tolerance`) in the very moment its `power` folder is made could be told
   "exists already". No driver for a part of the RG34XX-SP does that.
 

@@ -35,10 +35,27 @@ assert RECIPE.count("records-give-way.patch") == RECIPE.count(line) == 1 and REC
 patch = (ROOT / "tools/system/records-give-way.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == ["mm/mm_init.c"] and "SCHED_IDLE" in patch
 
+# What leaves the start's way (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): a switch and one place each, off until a handheld
+# has tried them. What a patch builds on stands before it.
+BESIDE = {
+    "files-ahead": "card-1v8-split", "notices-first": "", "loop-beside": "loop-read-only", "screen-memory-beside": "records-beside",
+    "pool-at-start": "", "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
+}
+for name, before in BESIDE.items():
+    switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+    line = f'recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
+    assert RECIPE.count(f"{name}.patch") == RECIPE.count(line) == 1, name
+    assert RECIPE.index(f"\n{switch}=0\n") < RECIPE.index(line), name
+    assert not before or RECIPE.index(f'"$recipe/{before}.patch"') < RECIPE.index(line), name
+# A device can go before its link to the tree is made, with a class and without one. Else Linux would follow a pointer to nothing.
+patch = (ROOT / "tools/system/tree-later.patch").read_text()
+assert patch.count("+\tif (!of_link_never(dev)") == 2 and "+\t} else {\n+\t\t/* birdOS: no class, but it can wait for its link to the tree. */\n+\t\tof_link_never(dev);\n" in patch
+
 # The clock's number, rtc0's major, stays only if its driver keeps its place.
 assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, three on, one switch each")
+print("ok - four cuts in Linux's start, three on, one switch each, and nine that leave its way, off")

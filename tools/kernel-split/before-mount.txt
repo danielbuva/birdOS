@@ -2717,6 +2717,7 @@ bus_get_dev_root
 get_device
 sysfs_create_link
 of_link_waits
+of_link_never
 sysfs_do_create_link_sd
 kernfs_create_link
 device_add_groups
@@ -5558,6 +5559,7 @@ _of_init_opp_table
 of_property_read_u32_array
 devcoredump_init
 loop_init
+loop_add_first
 dev_pm_opp_of_find_icc_paths
 loop_add
 blk_mq_alloc_tag_set
@@ -5747,6 +5749,11 @@ udmabuf_dev_init
 spi_gpio_driver_init
 sun6i_spi_driver_init
 blackhole_netdev_init
+network_first
+network_last
+network_run
+network_skip
+network_beside
 blackhole_netdev_setup
 panfrost_gpu_init
 dev_activate

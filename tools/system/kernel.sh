@@ -212,6 +212,10 @@ folder_links=1
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
 loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
+# The eight loop devices are made on another core (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way), 0.7 ms at the menu
+# (estimate). Needs loop_read_only. Off until a handheld has tried it.
+loop_beside=0
+[ "$loop_beside" = 0 ] || recipe_patch "$recipe/loop-beside.patch" -p1 --fuzz=0
 # Counts the writes that the SD card refused for good, and wakes bird-init, which says so in the
 # menu: docs/SD_CARD.md#a-card-that-refuses-writes.
 write_errors=1
@@ -412,6 +416,9 @@ records_give_way=0
 # Off until a handheld has tried it.
 screen_memory_beside=0
 [ "$screen_memory_beside" = 0 ] || recipe_patch "$recipe/screen-memory-beside.patch" -p1 --fuzz=0
+# And the drivers' spare memory isn't cut out of it any more, 0.6 ms at the menu (estimate). Off until a handheld has tried it.
+pool_at_start=0
+[ "$pool_at_start" = 0 ] || recipe_patch "$recipe/pool-at-start.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
@@ -507,6 +514,10 @@ graphics_beside=1
 # 1 to 2 ms at the menu (estimate). Off until a handheld has tried it.
 serial_beside=0
 [ "$serial_beside" = 0 ] || recipe_patch "$recipe/serial-beside.patch" -p1 --fuzz=0
+# The network's own start, 31 functions without a device, on another core as well. 3 to 4 ms at the menu (estimate).
+# Off until a handheld has tried it.
+network_beside=0
+[ "$network_beside" = 0 ] || recipe_patch "$recipe/network-beside.patch" -p1 --fuzz=0
 # And sound and the buttons, with a fixed number for each input. Up to 5 ms at the menu (estimate). Needs retry_early, which has
 # the headphone socket wait for its number. TV mode has a second sound card, whose number nothing fixes yet.
 # Off until a handheld has tried it.

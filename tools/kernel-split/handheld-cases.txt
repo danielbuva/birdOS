@@ -71,6 +71,8 @@ after exfat_fill_super
 __sync_dirty_buffer dapm_path_invalidate ext4_ioctl __ext4_ioctl ip_ignore_linkdown
 # The same on A with another card, ten starts: a filter on a socket (twice in each start, up to three cores at once), and sound that ends
 __preempt_count_add@net/core/filter.o snd_pcm_drain snd_pcm_playback_silence fpsimd_bind_state_to_cpu srcu_barrier_cb memcpy_fromio
+# And in 7 of 20 later starts there, 3.5 to 4.5 ms each: the network's first address, a battery's faults, sound that begins
+fib_sync_up netif_state_change charge_faults_show snd_pcm_pre_drain_init fill_silence
 
 # A card that the loader has set to 1.8 V: Linux takes it over at that speed. No start in handheld-ran.txt had one. The first line is
 # what that takes, the second what it takes to set such a card up anew (33 on C)
