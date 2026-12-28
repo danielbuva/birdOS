@@ -19,6 +19,7 @@ from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
 from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as flow_summary
+from interpret import forms, targets
 from proof import reconcile
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
@@ -475,6 +476,34 @@ class Readers(unittest.TestCase):
                     path.write_text(broken)
                     with self.assertRaises(ValueError):
                         read_window(path, mode)
+
+    def test_interpreter_calls(self):
+        counts = [(100000, 1000)] * 16
+        rows = [f"BIRD_INTERPRET {i} 0 0 {28672 if i == 12 else 14336} 0" for i in FRAMES]
+        log = "\n".join(rows)
+        self.assertEqual(forms(log, counts, False, "vector")[11], (0, 0, 28672, 0))
+        page = log.replace(" 0 0 14336", " 0 14336 0")
+        self.assertEqual(forms(page, counts, True, "vector")[0], (0, 14336, 0, 0))
+        mixed = log.replace(" 0 0 14336 0", " 4 0 14331 1")
+        self.assertEqual(forms(mixed, counts, False, "vector")[0], (4, 0, 14331, 1))
+        with self.assertRaisesRegex(ValueError, "unaligned"):
+            forms(page, counts, False, "vector")
+        for bad in (log.replace("28672", "28673"), log.replace("14336", "-1"),
+                    log.replace(" 12 ", " 11 "), "\n".join(rows[:-1]), log + "\n" + rows[-1]):
+            with self.assertRaises(ValueError):
+                forms(bad, counts, False, "vector")
+        with self.assertRaisesRegex(ValueError, "impossible"):
+            forms(log, [(85999, 1000)] * 16, False, "vector")
+
+    def test_interpreter_symbols(self):
+        listing = ("100 8 T _start\n200 4 T _Z21sceDisplaySetFramebufP9MIPSStatejiii\n"
+                   "1000 8 T _Z23MIPSInterpretTrampolinejP9MIPSState\n")
+        with patch("interpret.subprocess.check_output", return_value=listing) as symbols:
+            self.assertEqual(targets("binary", "", True), [256, 512, 4096])
+            for wrong in (listing * 2, listing.replace("1000 8 T", "1000 8 D"), listing + "birdSamples"):
+                symbols.return_value = wrong
+                with self.assertRaises(ValueError):
+                    targets("binary", "", True)
 
     def test_window_pairs(self):
         with tempfile.TemporaryDirectory() as tmp:

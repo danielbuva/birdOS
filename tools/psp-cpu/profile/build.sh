@@ -11,6 +11,8 @@ for name in count scan copies window footprint scopes traffic flow access; do
 done
 cc -std=c11 -O2 -Wall -Werror -shared -fPIC -DBIRD_CALL_SITE -I"$include" $(pkg-config --cflags glib-2.0) \
     "$here/window.c" -o site.so
+cc -std=c11 -O2 -Wall -Werror -shared -fPIC -DBIRD_INTERPRET -I"$include" $(pkg-config --cflags glib-2.0) \
+    "$here/window.c" -o interpret.so
 if [[ -n ${2:-} ]]; then
     # The independent state reader uses the release's own XXH3 implementation.
     test -f "$2/ext/xxhash.h"
@@ -62,6 +64,17 @@ EOF
 echo "Overlapping stores, a read, a hole and five bytes of overhang detected"
 entry=$(aarch64-linux-gnu-nm smoke | awk '$3 == "_start" {print $1}')
 swap=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testSwap" {print $1}')
+for label in testPage testOffset; do
+    address=$(aarch64-linux-gnu-nm smoke | awk -v label="$label" '$3 == label {print $1}')
+    "$qemu" -cpu cortex-a53 -d plugin -D /dev/null \
+        -plugin "$PWD/interpret.so,entry=$entry,swap=$swap,mode=count,interpret=$address,out=$dir/$label.csv" \
+        ./smoke a b c d e f g h 2>"$dir/$label.log"
+    awk -v page="$label" '$1 == "BIRD_INTERPRET" {
+        aligned = page == "testPage"
+        if ($2 != ++n || NF != 6 || $3 != aligned || $4 != aligned || $5 != !aligned || $6 != !aligned) exit 1
+    } END { if (n != 16) exit 1 }' "$dir/$label.log"
+done
+echo "Direct, page-only, page-plus-add and other calls matched on 16 pictures"
 for mode in count time; do
     "$qemu" -cpu cortex-a53 -d plugin -D /dev/null \
         -plugin "$PWD/window.so,entry=$entry,swap=$swap,mode=$mode,out=$dir/$mode.csv" ./smoke test swap

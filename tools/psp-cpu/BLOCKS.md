@@ -920,3 +920,90 @@ emulation-thread ms across three runs, with counting disabled.
 | late | 2–16 | 55,958 → 12,297 | 13 | 1,481,879 → 1,438,218 | 43,661 | 198,919 (#4) → 192,726 (#4) | +0 | 128.55 / 708.36 (#2) | 188.90 / 890.32 (#2) |
 
 </details>
+
+## When a different link changes translated calls
+
+The [projection comparison](PROJECTION.md#an-unrelated-difference-in-generated-code)
+showed 229,376 fewer translated instructions on the vector input
+on pictures 2–16. The same difference appeared with the software
+renderer, where GLES submission code never ran.
+
+`CompIR_Interpret` in the pinned `Arm64IRJit.cpp` uses
+`QuickCallFunction` for `MIPSInterpretTrampoline`. A direct call
+within range can use `BL`. Further away, `MOVI2R` in
+`Common/Arm64Emitter.cpp` can compute the destination with
+`ADRP X17`, an optional `ADD X17, X17, #offset` and `BLR X17`.
+An entry on a 4 KiB boundary needs no low bits added.
+
+### What actually ran
+
+The table shows the low 12 bits of that **one function's** offset
+in each executable. The two right columns count executed calls per
+build across 16 pictures of each of the ten default inputs on the
+software renderer. The result repeated on the GLES subset of
+vector, SDK skin and geometry. No direct or unclassified calls
+to that function occurred in these tests.
+
+| Build | Offset within 4 KiB | ADRP + BLR | ADRP + ADD + BLR |
+|---|---:|---:|---:|
+| Capture off | `0xe40` | 0 | 270,912 |
+| Capture project | `0x000` | 270,912 | 0 |
+| Capture 27 | `0x180` | 0 | 270,912 |
+| Without probes, off | `0x510` | 0 | 270,912 |
+| Without probes, project | `0x710` | 0 | 270,912 |
+| Without probes, 27 | `0x810` | 0 | 270,912 |
+
+* The vector loop's four loads and three stores give 14,336
+  calls on picture 1, 28,672 on picture 12 and 14,336 on each
+  other picture. SDK skin made 1,760 calls on picture 1 and
+  1,696 per picture thereafter. See also the [interpreter
+  scopes](COUNTS.md#separating-interpreter-calls).
+* The other eight default inputs made zero calls. The same
+  marker-free control and 27-switch builds made zero on the six
+  extra drawing and transfer inputs and all four larger call
+  layouts on the software renderer. This is one fallback entry.
+  Syscalls and replacements have separate paths.
+* On every checked capture picture, subtracting the missing
+  address additions accounted for the entire translated-block
+  difference between project and off. Fixed-code counts were
+  unchanged. The marker-free comparison has no such saving.
+
+This is a control for a link effect. Nothing forces a new
+alignment in the emulator. The handheld samples cannot tell us
+how many calls reach this particular helper, whether the JIT
+can use `BL` there or how padding would affect neighboring code.
+Collect those counts before assigning value to this change in
+code placement.
+
+### Repeat the check
+
+Build [the plugins](README.md#measurement) and run
+[interpret.py](interpret.py) with a control directory for each
+binary. For example, use the same inputs and build options as the
+[whole-picture check](WINDOWS.md#checking-the-timing-builds).
+
+```sh
+python3 -B "$lab/interpret.py" --loads mixed --only vector skin geometry \
+    --plugin "$PWD/interpret.so" --binary "$capture/PPSSPPHeadless" \
+    --control "$checked" --out calls-capture
+python3 -B "$lab/interpret.py" --loads mixed --only vector skin geometry \
+    --plugin "$PWD/interpret.so" --binary "$plain/PPSSPPHeadless" \
+    --control "$checked" --audit "$audited" --out calls-plain
+```
+
+The diagnostic variant of [window.c](profile/window.c) uses the
+same swap boundaries and thread check. At each interpreter entry
+it reads the link register and inspects up to three instructions
+ending at the call. [The classifier](profile/interpret.h) checks
+the computed destination. It leaves other forms unclassified.
+It records totals without addresses, instruction bytes or register
+values. Keep this plugin out of all timing passes.
+
+The [smoke test](profile/smoke.cpp) calls two adjacent targets by
+four routes on every picture. It checks that the extra `ADR`
+route is counted as other. The reader rejects missing, duplicated
+or impossible counts, a page-only call to an unaligned entry and
+a one-call error in the vector workload. In a separate check of
+the three capture executables, decoding the ends of translated
+blocks and matching them to the next interpreter entry gave the
+same four counts on every picture in the table.

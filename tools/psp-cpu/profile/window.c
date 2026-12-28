@@ -32,6 +32,10 @@ static _Atomic unsigned owner;
 static unsigned boundaries;
 static bool count;
 
+#ifdef BIRD_INTERPRET
+#include "interpret.h"
+#endif
+
 static uint64_t now(clockid_t clock) {
     struct timespec ts;
     if (clock_gettime(clock, &ts))
@@ -100,6 +104,10 @@ static void init(qemu_plugin_id_t id, unsigned cpu) {
     const char *names[] = {"x1", "x2", "x3"};
     for (unsigned i = 0; i < list->len; ++i) {
         qemu_plugin_reg_descriptor reg = g_array_index(list, qemu_plugin_reg_descriptor, i);
+#ifdef BIRD_INTERPRET
+        if (!strcmp(reg.name, "x30"))
+            link_reg[cpu] = reg.handle;
+#endif
         for (int r = 0; r < 3; ++r)
             if (!strcmp(names[r], reg.name))
                 regs[cpu][r] = reg.handle;
@@ -163,6 +171,9 @@ static void translate(qemu_plugin_id_t id, struct qemu_plugin_tb *tb) {
         qemu_plugin_register_vcpu_tb_exec_cb(tb, swap, QEMU_PLUGIN_CB_R_REGS, NULL);
 #ifdef BIRD_CALL_SITE
     watch(tb, pc - bias);
+#elif defined(BIRD_INTERPRET)
+    if (pc - bias == trampoline)
+        qemu_plugin_register_vcpu_tb_exec_cb(tb, interpret, QEMU_PLUGIN_CB_R_REGS, NULL);
 #endif
     if (!count)
         return;
@@ -188,6 +199,11 @@ static void finish(qemu_plugin_id_t id, void *unused) {
             abort();
         fprintf(output, "%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "\n",
                 i, b.insns - a.insns, b.memory - a.memory, b.cpu - a.cpu, b.wall - a.wall);
+#ifdef BIRD_INTERPRET
+        const uint64_t *v = forms[i - 1];
+        fprintf(stderr, "BIRD_INTERPRET %u %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+                i, v[Direct], v[Page], v[PageAdd], v[Other]);
+#endif
     }
     if (fclose(output))
         abort();
@@ -200,6 +216,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
                                            int argc, char **argv) {
 #ifdef BIRD_CALL_SITE
     if (argc != 5 || sscanf(argv[3], "site=%" SCNx64 ":%u", &site, &expected) != 2 || !expected)
+        return -1;
+#elif defined(BIRD_INTERPRET)
+    if (argc != 5 || strcmp(argv[2], "mode=count") ||
+        sscanf(argv[3], "interpret=%" SCNx64, &trampoline) != 1 || !trampoline)
         return -1;
 #else
     if (argc != 4)

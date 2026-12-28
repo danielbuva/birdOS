@@ -178,7 +178,8 @@ and three failures out of eight branch tests.
 
 ### An unrelated difference in generated code
 
-The `--project` capture executable placed `MIPSInterpretTrampoline`
+The [call trace](BLOCKS.md#when-a-different-link-changes-translated-calls)
+showed that the `--project` capture executable placed `MIPSInterpretTrampoline`
 on a 4 KiB boundary. The control and the executables without
 probes did not. The ARM64 emitter could omit an address addition
 at every far call to this entry. This happened on both renderers,

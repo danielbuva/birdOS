@@ -10,6 +10,10 @@ settings, pixels, audio and state. Build the same pair without markers.
 pass. No capture code, QEMU register reads or screenshots from this
 audit enter the timing and counting passes.
 
+Use the separate [interpreter call check](BLOCKS.md#when-a-different-link-changes-translated-calls)
+if the translated instruction count changes after editing unrelated
+code. A different link can change the cost of loading a call target.
+
 ## Display call
 
 The [QEMU plugin](profile/window.c) locates the entry of

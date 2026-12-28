@@ -60,7 +60,23 @@ asm(".text\n.p2align 4\n.global flowRange\n.global flowEnd\n"
     "2: ldp w4, w5, [x27, #64]\n3: cbz w16, 4f\nstr w16, [x27, #32]\n"
     "4: stp w16, w16, [x27, #40]\nldp x25, x27, [sp], #16\nret\nflowEnd:\n");
 
+// Exercise the interpreter call classifier with two neighboring targets.
+// The second also has a valid ADR call outside the patterns we credit.
+extern "C" void callForms();
+asm(".text\n.p2align 12\n.global testPage, testOffset\n"
+    "testPage:\nret\ntestOffset:\nret\n"
+    ".p2align 12\n.global callForms\ncallForms:\nstp x29, x30, [sp, #-16]!\n"
+    "mov x1, #0x100\nmov x2, #512\nmov x3, #3\nbl testSwap\n"
+    ".rept 16\nbl testPage\nadrp x17, testPage\nblr x17\n"
+    "adrp x17, testPage\nadd x17, x17, #4\nblr x17\n"
+    "adr x17, testOffset\nblr x17\neor x1, x1, #0x80\nbl testSwap\n.endr\n"
+    "ldp x29, x30, [sp], #16\nret\n");
+
 int main(int argc, char **) {
+    if (argc == 9) {
+        callForms();
+        return 0;
+    }
     if (argc == 8) {
         // Ordinary test memory. Never fault a real write-only mapping.
         alignas(16) unsigned char bytes[64]{}, scratch[64]{};
