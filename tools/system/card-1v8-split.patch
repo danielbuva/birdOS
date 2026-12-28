@@ -205,7 +205,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	u32		told;			/* errors that the card told that function, and tells only once */
  };
  
-@@ -744,17 +745,20 @@ static irqreturn_t sunxi_mmc_irq(int irq, void *dev_id)
+@@ -744,17 +745,20 @@ static irqreturn_t sunxi_mmc_irq(int irq
  static void sunxi_mmc_limit(struct timer_list *t)
  {
  	struct sunxi_mmc_host *host = timer_container_of(host, t, limit);
@@ -229,7 +229,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  		opcode = -2;
  	}
  	spin_unlock_irqrestore(&host->lock, flags);
-@@ -770,6 +774,7 @@ static void sunxi_mmc_limit(struct timer_list *t)
+@@ -770,13 +774,14 @@ static void sunxi_mmc_limit(struct timer
  static int sunxi_mmc_init_host(struct sunxi_mmc_host *host);
  static void sunxi_mmc_set_bus_width(struct sunxi_mmc_host *host, unsigned char width);
  static void sunxi_mmc_set_clk(struct sunxi_mmc_host *host, struct mmc_ios *ios);
@@ -237,7 +237,15 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  
  static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
  {
-@@ -794,11 +799,20 @@ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+ 	struct sunxi_mmc_host *host = dev_id;
+ 	struct mmc_request *mrq;
+ 	unsigned long iflags;
+-	bool sent = true, ours;
++	bool sent = true, again = false, ours;
+ 
+ 	spin_lock_irqsave(&host->lock, iflags);
+ 	mrq = host->manual_stop_mrq;
+@@ -794,11 +799,19 @@ static irqreturn_t sunxi_mmc_handle_manu
  	}
  
  	if (host->stuck) {
@@ -252,13 +260,22 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  		sunxi_mmc_set_bus_width(host, host->mmc->ios.bus_width);
  		sunxi_mmc_set_clk(host, &host->mmc->ios);
  		host->stuck = false;
-+		if (host->bird)
-+			smp_store_release(&bird_card, READ_ONCE(bird_host));
++		again = host->bird;
 +		ours = false;
  		if (!mrq->data || mrq->cmd->opcode == MMC_SEND_TUNING_BLOCK)
  			goto done;
  	}
-@@ -929,7 +943,7 @@ static int sunxi_mmc_clk_set_phase(struct sunxi_mmc_host *host,
+@@ -818,6 +831,9 @@ done:
+ 	spin_lock_irqsave(&host->lock, iflags);
+ 	host->manual_stop_mrq = NULL;
+ 	host->stopped = false;
++	/* Not before the stop command is through: it is sent without the lock, and a core in missing code would read meanwhile. */
++	if (again)
++		smp_store_release(&bird_card, READ_ONCE(bird_host));
+ 	spin_unlock_irqrestore(&host->lock, iflags);
+ 
+ 	/* birdOS: only now. The code for a message may still be on the card. */
+@@ -929,7 +945,7 @@ static int sunxi_mmc_clk_set_phase(struc
  
  static bool sunxi_mmc_fast(struct sunxi_mmc_host *host, struct mmc_ios *ios)
  {
@@ -267,7 +284,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  			     ios->timing == MMC_TIMING_UHS_SDR104);
  }
  
-@@ -1183,6 +1197,7 @@ static void sunxi_mmc_away(struct sunxi_mmc_host *host)
+@@ -1183,6 +1199,7 @@ static void sunxi_mmc_away(struct sunxi_
   */
  static noinline void sunxi_mmc_take(struct sunxi_mmc_host *host)
  {
@@ -275,7 +292,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	unsigned long flags;
  
  	if (!host->loaders)
-@@ -1190,8 +1205,20 @@ static noinline void sunxi_mmc_take(struct sunxi_mmc_host *host)
+@@ -1190,8 +1207,20 @@ static noinline void sunxi_mmc_take(stru
  	flags = bird_late_take();
  	bird_trail("the driver takes the controller, clock, timing, delay, width", mmc_readl(host, REG_CLKCR), mmc_readl(host, REG_SD_NTSR),
  		   readl(host->reg_base + SDXC_REG_SAMP_DL_REG), mmc_readl(host, REG_WIDTH));
@@ -298,7 +315,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	sunxi_mmc_set_up(host);
  	host->loaders = false;
  	smp_store_release(&bird_card, READ_ONCE(bird_host));
-@@ -1248,6 +1275,7 @@ static void sunxi_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
+@@ -1248,6 +1277,7 @@ static void sunxi_mmc_set_ios(struct mmc
  		sunxi_mmc_take(host);
  		/* A card begins anew at 400 kHz. */
  		host->kept = false;
@@ -306,7 +323,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	}
  	if (host->kept) {
  		/*
-@@ -1270,6 +1298,9 @@ static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
+@@ -1270,6 +1300,9 @@ static int sunxi_mmc_v18_switch(struct m
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  	int ret;
  
@@ -316,7 +333,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	if (ios->signal_voltage == MMC_SIGNAL_VOLTAGE_330 && !mmc->v18_pins) {
  		host->v18 = false;
  		ret = sunxi_pinctrl_pf_1v8(false);
-@@ -1351,6 +1382,9 @@ static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
+@@ -1351,6 +1384,9 @@ static int sunxi_mmc_execute_tuning(stru
  	if (!sunxi_mmc_fast(host, &mmc->ios) || opcode != MMC_SEND_TUNING_BLOCK)
  		return 0;
  
@@ -326,7 +343,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
  	if (sunxi_mmc_tune_fixed(host)) {
  		mmc_writel(host, REG_TMOUT, 0xffffffff);
-@@ -1585,6 +1619,7 @@ static void sunxi_mmc_request(struct mmc_host *mmc, struct mmc_request *mrq)
+@@ -1585,6 +1621,7 @@ static void sunxi_mmc_request(struct mmc
  	}
  	host->app = cmd->opcode == MMC_APP_CMD ? cmd->arg : 0;
  	host->mrq = mrq;
@@ -334,7 +351,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	host->wait_dma = wait_dma;
  	if (host->limited)
  		host->limit_at = jiffies + sunxi_mmc_limit_of(host, cmd);
-@@ -1690,9 +1725,21 @@ int bird_card_read(u32 sector, void *to, u32 bytes)
+@@ -1690,9 +1727,21 @@ int bird_card_read(u32 sector, void *to,
  	if (host->mrq) {
  		struct mmc_request *mrq = host->mrq;
  
