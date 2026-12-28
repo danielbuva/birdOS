@@ -87,6 +87,10 @@ WALL = "opt/bird/launcher-base.xrgb"
 # it like one. Its number is of what it holds.
 HOME, HOME_SETTING, HOME_TILES, HOME_FILE = "home-style", f"{STATE}/home-style", f"{STATE}/home-tiles", "home"
 HOME_LIMIT = 4094  # What the menu reads (HOME_TEXT_MAX).
+# The roots that lead nowhere, so that the first picture leaves out or grays the
+# right ones. The start's menu leaves the line at HOME_SEEN when the note was wrong.
+HOME_QUIET, HOME_SEEN = f"{STATE}/home-quiet", Path("/run/bird/home-quiet")
+QUIET_LINE = re.compile(rb"(?:[a-z]+(?: [a-z]+)*)?\n")
 # A release and, under it, the note its start's menu stopped with.
 HOME_REFUSED = f"{STATE}/home-refused"
 # The start is still to be rewritten: the tries at a later start, so far. Written
@@ -544,9 +548,31 @@ def home_note(data, release=None):
         tiles = read(HOME_TILES).rstrip()
         if tiles and tiles.split() != HOME_USUAL:
             note = tiles+b"\n"
+    quiet = read(HOME_QUIET)
+    if QUIET_LINE.fullmatch(quiet) and len(note or b"")+len(quiet) < HOME_LIMIT:
+        note = (note or b"")+b"-"+quiet
     if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
         return None
     return note
+
+
+def take_quiet(data, seen=None):
+    """What this start's menu saw that its note did not say. True if the card
+    did not know it either: then the note is written as after any change."""
+    try:
+        line = (seen or HOME_SEEN).read_bytes()
+    except OSError:
+        return False
+    path = data/HOME_QUIET
+    if not QUIET_LINE.fullmatch(line) or path.is_file() and path.read_bytes() == line:
+        return False
+    temp = path.with_name(u.SCRATCH)  # A half-written one is known as ours (card_map.py).
+    with temp.open("wb") as f:
+        f.write(line)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(temp, path)
+    return True
 
 
 def installed(data, theme, release=None):
@@ -815,7 +841,8 @@ def note_failed(flash, data, release, work):
 
 def update_home(card, again=False):
     """`themes.py home`: the menu asks after a change. `home again`: a later
-    start, when that could not be done. It runs beside the menu and says nothing
+    start, when that could not be done, or one whose first picture had other
+    roots than the card. It runs beside the menu and says nothing
     on the screen: a start that keeps the old note only shows the older Home
     until the card is read. Its work folder of its own tells bird-update.py.
     A download may be writing beside it, so the card is only looked at:
@@ -826,6 +853,8 @@ def update_home(card, again=False):
     card.work = card.work.parent/HOME_WORK
     try:
         tried = 0
+        if again and take_quiet(card.data):
+            again = False
         if again and retry.is_file():
             text = retry.read_bytes().strip()
             tried = int(text)+1 if text.isdigit() else HOME_TRIES  # Damaged: the last.
