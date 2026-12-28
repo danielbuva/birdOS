@@ -16,6 +16,9 @@ if [[ ${BASH_SOURCE[0]} != "$0" ]]; then return 0; fi
 export ARCH=arm64 CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
 export KBUILD_BUILD_USER=bird KBUILD_BUILD_HOST=rg34xxsp KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP="2026-07-01 04:53:00 UTC" SOURCE_DATE_EPOCH=1782881580 LOCALVERSION=
+# Linux keeps its settings as text in the image (IKCONFIG), and writes into them which Rust compiler and which pahole the
+# computer has, used or not. The text gets another length then, and all addresses behind it move. So it finds neither, on any computer.
+make() { command make RUSTC=/no-rustc PAHOLE=/no-pahole "$@"; }
 # Keep the production paths and defaults. The explicit audit entry point
 # stops before Kconfig and the compiler's kernel build.
 recipe=/recipe
@@ -807,6 +810,10 @@ if [ "$a53_plain$drop_unreached" != 00 ]; then
     [ "$a53_plain" = 0 ] || grep -qx CONFIG_ARM64_CORTEX_A53_CAPS=y .config
     [ "$drop_unreached" = 0 ] || grep -qx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y .config
 fi
+# The same settings give the same bytes. The last one says that the compiler has its own libc, as the pinned one does.
+for option in RUSTC_VERSION=0 PAHOLE_VERSION=0 CC_CAN_LINK=y; do
+    grep -qx "CONFIG_$option" .config || { echo "CONFIG_$option is missing: this computer's tools got into Linux's settings" >&2; exit 1; }
+done
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
