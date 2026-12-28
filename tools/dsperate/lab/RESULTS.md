@@ -1206,3 +1206,33 @@ pictures, by 0.81% short and 0.33% long on the means. The profiled
 workers saved 0.11% and 0.45%. Even format 3 alone lost in both builds.
 Drop the change. It saved 440 / 296 bytes of linked `drawing` text
 with no change in data, BSS or renderer size.
+
+### Copying the last visible dots
+
+Revisited the [four-dot copy](#texture-and-fringe-work) after changing
+the earlier depth and resolve loops. Mask out the unused end of the
+last eight pass bytes and strip the shadow bits. If four through seven
+dots all hit the top layer, copy the first and last four together.
+Save both old groups before pushing either into the lower layer.
+Otherwise visit only set bits in the mask. The
+[last-row test](span_boundaries.cpp) covers 88,392 combinations of
+flags, positions and masks. Skipping writes from this loop changed
+picture zero of seed 1 in `render3d_scenes`.
+
+These counts use the combined trial with a single switch. GCC 14.4,
+LTO, two independent profiles of 150 outputs. Costs are the mean over
+pictures 2–4, except 2–9 for mixed. Linked `drawing` text shrank
+5,600 bytes plain and 36 with PGO. No change to stored data.
+
+| Window | Plain off | Plain on | PGO off | PGO on |
+| --- | ---: | ---: | ---: | ---: |
+| Short, three workers | 10,253,700 | 10,025,177 | 9,887,536 | 10,053,495 |
+| Long, three workers | 5,402,800 | 5,354,459 | 5,275,216 | 5,342,339 |
+| Short, inline | 9,189,552 | 8,940,584 | 8,727,579 | 8,727,997 |
+| Long, inline | 4,870,115 | 4,841,998 | 4,777,440 | 4,794,277 |
+| Short, mixed | 25,426,427 | 25,260,883 | 23,446,356 | 23,461,543 |
+| Long, mixed | 9,295,562 | 9,248,033 | 9,020,489 | 9,033,878 |
+
+Dropped. With PGO the workers took 1.68% and 1.27% more cycles.
+Adding submission still cost 1.57% and 1.21% more. The busiest
+worker plus submission also took 1.33% and 1.19% more.
