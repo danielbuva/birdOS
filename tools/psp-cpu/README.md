@@ -38,7 +38,10 @@ separately.
   vertex buffers. Mapping alone left this count unchanged. On the
   [four weighted inputs](STREAMS.md#stores-to-driver-memory), direct
   decoding increased stores to mapped memory by 15,824,152 bytes.
-  Check the cost of the overlapping stores on hardware.
+  In the [isolated runs](PAIRED.md#weighted-vertex-uploads)
+  the later mean and worst host CPU samples increased in all
+  eight comparisons with direct decoding. Check the cost of
+  overlapping stores on hardware before considering enablement.
 * [`--vertexstep`](STRIDES.md#measured-on-gles) folds two pointer
   additions into the generated ARM64 vertex loop. On the large
   direct strips, vertex instructions fell from 20,674,242 to

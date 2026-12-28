@@ -523,6 +523,11 @@ driver instruction actually ran during a vertex upload.
 
 ## Emulation work for each vertex switch
 
+See the [paired upload measurements](PAIRED.md#weighted-vertex-uploads)
+for runs without probes and the [four individual
+rounds](PAIRED.md#check-the-order-of-the-four-rounds) for the
+effect of test order.
+
 Use four GLES builds of the same source with `--egl --layout
 --vertices --probe --work --bytes` and each combination of
 `--mapped` and `--decode`. Use `run.py` and `report.py --summary`,
