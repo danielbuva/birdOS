@@ -704,7 +704,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (test_waits == 3) {
 +		while (readl((void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT)) & 0xff)
 +			msleep(1);
-+		if (rest_probe[0](0) == 105)
++		if (rest_probe[6](6) == 6 * 2654435761u + 111)	/* nobody else needs its block */
 +			pr_info("test: no restart\n");
 +	} else if (test_waits) {
 +		test_wait_end();
