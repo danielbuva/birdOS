@@ -73,7 +73,7 @@
              dst = spa_buf->datas[0].data;
          } else {
              dst = this->work_buffer;
-@@ -1096,6 +1116,74 @@
+@@ -1096,6 +1116,78 @@
      PIPEWIRE_pw_thread_loop_signal(this->hidden->loop, false);
  }
  
@@ -118,7 +118,11 @@
 +                PIPEWIRE_pw_stream_destroy(priv->stream);
 +                priv->stream = NULL;
 +            }
-+            (void)connect_stream(this);
++            /* Not back yet: a stream that could not connect says "connecting" for good. The next try makes another. */
++            if (connect_stream(this) < 0 && priv->stream) {
++                PIPEWIRE_pw_stream_destroy(priv->stream);
++                priv->stream = NULL;
++            }
 +        }
 +    }
 +}
@@ -148,7 +152,7 @@
  static void stream_state_changed_callback(void *data, enum pw_stream_state old, enum pw_stream_state state, const char *error)
  {
      _THIS = data;
-@@ -1104,9 +1192,17 @@
+@@ -1104,9 +1196,17 @@
          this->hidden->stream_init_status |= PW_READY_FLAG_STREAM_READY;
      }
  
@@ -167,7 +171,7 @@
  }
  
  static const struct pw_stream_events stream_output_events = { PW_VERSION_STREAM_EVENTS,
-@@ -1118,7 +1214,8 @@
+@@ -1118,7 +1218,8 @@
                                                               .add_buffer = stream_add_buffer_callback,
                                                               .process = input_callback };
  
@@ -177,7 +181,7 @@
  {
      /*
       * NOTE: The PW_STREAM_FLAG_RT_PROCESS flag can be set to call the stream
-@@ -1129,20 +1226,17 @@
+@@ -1129,20 +1230,17 @@
       */
      static const enum pw_stream_flags STREAM_FLAGS = PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS;
  
@@ -201,7 +205,7 @@
  
      /* Get the hints for the application name, stream name and role */
      app_name = SDL_GetHint(SDL_HINT_AUDIO_DEVICE_APP_NAME);
-@@ -1174,37 +1268,6 @@
+@@ -1174,37 +1272,6 @@
          return SDL_SetError("Pipewire: Failed to set audio format parameters");
      }
  
@@ -239,7 +243,7 @@
      props = PIPEWIRE_pw_properties_new(NULL, NULL);
      if (!props) {
          return SDL_SetError("Pipewire: Failed to create stream properties (%i)", errno);
-@@ -1216,7 +1279,11 @@
+@@ -1216,7 +1283,11 @@
      PIPEWIRE_pw_properties_set(props, PW_KEY_APP_NAME, app_name);
      PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_NAME, stream_name);
      PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_DESCRIPTION, stream_name);
@@ -252,7 +256,7 @@
      PIPEWIRE_pw_properties_setf(props, PW_KEY_NODE_RATE, "1/%u", this->spec.freq);
      PIPEWIRE_pw_properties_set(props, PW_KEY_NODE_ALWAYS_PROCESS, "true");
  
-@@ -1254,21 +1321,81 @@
+@@ -1254,21 +1325,81 @@
          return SDL_SetError("Pipewire: Failed to connect stream");
      }
  
@@ -340,7 +344,7 @@
      }
  
      /* If this is a capture stream, make sure the intermediate buffer was successfully allocated. */
-@@ -1289,6 +1416,10 @@
+@@ -1289,6 +1420,10 @@
          PIPEWIRE_pw_stream_destroy(this->hidden->stream);
      }
  
@@ -351,7 +355,7 @@
      if (this->hidden->context) {
          PIPEWIRE_pw_context_destroy(this->hidden->context);
      }
-@@ -1310,6 +1441,17 @@
+@@ -1310,6 +1445,17 @@
      char *target;
      int ret = 0;
  
@@ -369,7 +373,7 @@
      PIPEWIRE_pw_thread_loop_lock(hotplug_loop);
  
      if (iscapture) {
-@@ -1345,7 +1487,9 @@
+@@ -1345,7 +1491,9 @@
  static void PIPEWIRE_Deinitialize(void)
  {
      if (pipewire_initialized) {
@@ -380,7 +384,7 @@
          deinit_pipewire_library();
          pipewire_initialized = SDL_FALSE;
      }
-@@ -1360,14 +1504,19 @@
+@@ -1360,14 +1508,19 @@
  
          pipewire_initialized = SDL_TRUE;
  
