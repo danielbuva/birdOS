@@ -12,10 +12,11 @@ artificial, so they cannot determine priorities for the handheld.
 
 All 24 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-The [first 22 together](#all-22-together) and [the first 23](INTEGRATION.md#with-the-indirect-timeout-change)
-each matched 22,320,522,752 bytes across 320 pictures on two
-renderers. These are test results under QEMU. There is no measured
-Cortex-A53 speedup.
+[All 24 together](INTEGRATION.md#default-inputs-with-24-switches)
+matched **22,320,522,752 bytes across 320 pictures** on two
+renderers, including the mixed SAS input. The independent checks
+also matched the executables used for timing. These are results
+under QEMU. There is no measured Cortex-A53 speedup.
 
 * On the [large skinned strips](STREAMS.md#both-switches-together),
   `--decode` removed 396 large emulation-thread copies totaling
@@ -229,6 +230,12 @@ faults per renderer per build. The faulty hashes for `integer` also
 matched those from the internal test. The [extra copy loads](STREAMS.md)
 and [GE input](COPIES.md#a-separate-block-transfer-input) passed the
 full byte comparison and external checks on both renderers too.
+
+For the [23-switch test](INTEGRATION.md#with-the-indirect-timeout-change)
+add `--timeout` to the candidate. For the
+[24-switch test](INTEGRATION.md#default-inputs-with-24-switches)
+also add `--dispatch`. Both reproduced the full byte totals, digests
+and fault checks on the ten default inputs.
 
 ## Reference results
 

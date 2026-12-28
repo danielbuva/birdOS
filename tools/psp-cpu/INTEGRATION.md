@@ -237,3 +237,138 @@ The same build passed the 12 unit tests, reproduced all 13 RGBA
 screenshots and caught all 13 alpha changes. The full output of
 the 74 general and eight branch tests matched the control,
 including its 14 and three pre-existing failures respectively.
+
+## Default inputs with 24 switches
+
+On ten inputs including mixed SAS, all 24 switches together matched
+**22,320,522,752 bytes** across 320 pictures, half on each renderer.
+The [breakdown and method](README.md#all-22-together) are the same
+as for 22. The new pair also caught all 20 injected byte errors at
+the expected offsets. The separate reader matched both renderers'
+[reference digests](README.md#exactness) on the executables without
+source probes. It detected all 400 injected errors and reproduced
+the 20 fault hashes from the internal check.
+
+### Work on GLES
+
+Mean and peak emulation-thread instructions fell on all ten inputs
+in both intervals. On pictures 2–16 of `calls`, generated code
+accounted for 300,372 of the 375,157 instructions saved. On
+`textures`, texture and palette processing accounted for 11,246,746
+of 11,592,318. These breakdowns apply only to the specified inputs.
+
+The mean column is emulation instructions per picture, off → on.
+All signed columns are **changes summed over the interval**. The
+first seven use the [same groups as above](#where-the-gles-counts-changed)
+and add up to Emu. Workers excludes the entire softpipe thread.
+Small audio count changes are possible when the compiler lays out
+the executable differently. The sound implementation is unchanged
+and all 1,964,032 captured stereo bytes across both renderers matched.
+
+<details>
+<summary>GLES instructions by group and thread</summary>
+
+| Input | Pictures | Mean on emulation thread | Generated | Translate | Vertex | Draw | Texture | Sound | Other | Emu | Workers |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1 | 3,951,805 → 3,860,089 | -33,927 | +4,318 | -74 | -61,908 | +0 | +0 | -125 | -91,716 | +0 |
+| integer | 2–16 | 1,394,848 → 1,353,715 | -541,172 | +154 | -1,110 | -72,401 | +0 | +0 | -2,465 | -616,994 | +0 |
+| vector | 1 | 6,440,730 → 6,354,437 | -26,787 | +2,624 | -74 | -61,918 | +0 | +0 | -138 | -86,293 | +0 |
+| vector | 2–16 | 3,560,020 → 3,526,595 | -425,770 | -170 | -1,110 | -73,008 | +0 | +0 | -1,321 | -501,379 | +0 |
+| skin | 1 | 6,466,329 → 6,351,581 | -8,627 | +6,063 | -9,226 | -102,772 | +0 | +0 | -186 | -114,748 | +0 |
+| skin | 2–16 | 1,667,972 → 1,604,941 | -122,417 | -46 | -138,390 | -684,382 | +0 | +0 | -230 | -945,465 | +0 |
+| draws | 1 | 5,680,618 → 5,560,352 | -15,278 | +3,167 | -4,106 | -103,876 | +0 | +0 | -173 | -120,266 | +0 |
+| draws | 2–16 | 3,403,499 → 3,333,338 | -242,999 | +51 | -65,686 | -742,435 | +0 | +0 | -1,357 | -1,052,426 | +0 |
+| textures | 1 | 14,227,510 → 13,966,313 | -7,877 | +3,417 | -2,058 | -69,831 | -207,442 | +0 | +22,594 | -261,197 | +0 |
+| textures | 2–16 | 12,552,090 → 11,779,269 | -117,543 | +56 | -30,870 | -194,517 | -11,246,746 | +0 | -2,698 | -11,592,318 | +23,603 |
+| sas | 1 | 4,613,507 → 4,555,732 | -501 | +4,858 | -74 | -61,918 | +0 | -4 | -136 | -57,775 | +0 |
+| sas | 2–16 | 2,147,636 → 2,142,169 | -6,984 | +47 | -1,110 | -72,688 | +0 | -60 | -1,205 | -82,000 | +0 |
+| calls | 1 | 14,382,994 → 14,278,489 | -20,836 | -21,552 | -74 | -61,918 | +0 | +0 | -125 | -104,505 | +0 |
+| calls | 2–16 | 665,217 → 640,207 | -300,372 | -84 | -1,110 | -72,389 | +0 | +0 | -1,202 | -375,157 | +0 |
+| geometry | 1 | 4,994,571 → 4,754,763 | -2,763 | +6,937 | -178,653 | -65,252 | +0 | +0 | -77 | -239,808 | +0 |
+| geometry | 2–16 | 1,285,577 → 1,097,462 | -40,758 | -159 | -2,657,407 | -121,161 | +0 | +0 | -2,248 | -2,821,733 | +0 |
+| vag | 1 | 4,878,262 → 4,820,372 | -507 | +4,808 | -74 | -61,924 | +0 | -8 | -185 | -57,890 | +0 |
+| vag | 2–16 | 2,440,913 → 2,435,449 | -6,948 | +47 | -1,110 | -72,209 | +0 | -120 | -1,624 | -81,964 | +0 |
+| atrac | 1 | 3,451,878 → 3,392,641 | -1,693 | +4,524 | -74 | -61,918 | +0 | +0 | -76 | -59,237 | +0 |
+| atrac | 2–16 | 672,106 → 665,423 | -24,885 | +71 | -1,110 | -72,489 | +0 | +0 | -1,833 | -100,246 | +0 |
+
+</details>
+
+### Work on the software renderer
+
+On `geometry`, after picture 1, the emulation thread ran 94,651,403
+more instructions in tile processing and 480,551 fewer outside it.
+Worker tile work fell by 102,159,141. The [split between threads](COUNTS.md#why-the-software-renderer-varies-between-runs)
+can change even when comparing the same executable to itself.
+On pictures 2–16 the emulation count fell on three inputs and
+the all-thread total fell on eight. The all-thread count rose by
+1,916 on `sas` and 33,762 on `vag`.
+
+<details>
+<summary>Software instructions by thread, including tile work</summary>
+
+The mean is per picture. Signed values are interval sums.
+Emu includes its tile work. Workers includes worker tile work.
+All is the sum of Emu and Workers.
+
+| Input | Pictures | Mean on emulation thread | Emu | Emu tiles | Emu outside tiles | Worker tiles | Workers | All |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1 | 3,115,950 → 3,277,428 | +161,478 | +193,387 | -31,909 | -194,927 | -194,940 | -33,462 |
+| integer | 2–16 | 1,884,558 → 1,817,100 | -1,011,881 | -449,558 | -562,323 | +451,247 | +451,260 | -560,621 |
+| vector | 1 | 5,260,157 → 5,386,769 | +126,612 | +152,800 | -26,188 | -152,494 | -152,339 | -25,727 |
+| vector | 2–16 | 4,079,960 → 4,092,982 | +195,343 | +642,518 | -447,175 | -594,838 | -595,415 | -400,072 |
+| skin | 1 | 39,159,724 → 39,203,317 | +43,593 | +35,655 | +7,938 | -103,976 | -135,191 | -91,598 |
+| skin | 2–16 | 36,075,344 → 38,633,428 | +38,371,258 | +38,346,399 | +24,859 | -40,020,455 | -40,762,796 | -2,391,538 |
+| draws | 1 | 5,331,108 → 6,344,057 | +1,012,949 | +1,026,550 | -13,601 | -1,007,151 | -1,001,669 | +11,280 |
+| draws | 2–16 | 3,464,687 → 5,531,293 | +30,999,096 | +31,262,200 | -263,104 | -31,240,508 | -31,142,356 | -143,260 |
+| textures | 1 | 18,027,956 → 9,942,049 | -8,085,907 | -8,076,790 | -9,117 | +8,077,210 | +8,077,206 | -8,701 |
+| textures | 2–16 | 8,945,196 → 8,636,270 | -4,633,891 | -4,470,767 | -163,124 | +4,549,149 | +4,554,914 | -78,977 |
+| sas | 1 | 3,425,962 → 3,277,934 | -148,028 | -151,605 | +3,577 | +154,999 | +155,064 | +7,036 |
+| sas | 2–16 | 2,566,763 → 2,565,693 | -16,045 | -7,145 | -8,900 | +18,518 | +17,961 | +1,916 |
+| calls | 1 | 13,195,080 → 14,404,106 | +1,209,026 | +1,252,821 | -43,795 | -1,254,453 | -1,254,311 | -45,285 |
+| calls | 2–16 | 1,132,067 → 1,155,378 | +349,676 | +671,615 | -321,939 | -627,745 | -629,079 | -279,403 |
+| geometry | 1 | 10,475,959 → 10,559,077 | +83,118 | +100,528 | -17,410 | -551,455 | -769,695 | -686,577 |
+| geometry | 2–16 | 7,789,052 → 14,067,108 | +94,170,852 | +94,651,403 | -480,551 | -102,159,141 | -105,739,193 | -11,568,341 |
+| vag | 1 | 3,510,336 → 3,790,196 | +279,860 | +276,184 | +3,676 | -277,373 | -281,926 | -2,066 |
+| vag | 2–16 | 2,486,773 → 3,076,709 | +8,849,040 | +8,857,824 | -8,784 | -8,811,367 | -8,815,278 | +33,762 |
+| atrac | 1 | 2,508,450 → 3,588,580 | +1,080,130 | +1,080,292 | -162 | -1,088,537 | -1,088,589 | -8,459 |
+| atrac | 2–16 | 1,240,939 → 1,519,843 | +4,183,565 | +4,238,499 | -54,934 | -4,224,352 | -4,250,708 | -67,143 |
+
+</details>
+
+### Shared-host clocks
+
+A lower count can coincide with a worse slow picture. For example
+the later GLES mean on `textures` fell by 772,821 instructions,
+while the slowest sample rose from 57.86 ms (#2) to 85.95 ms
+(#12). Other QEMU jobs were active during these runs.
+
+<details>
+<summary>Mean / slowest emulation-thread CPU ms with picture number</summary>
+
+Three timing passes without the counting plugin give three samples
+for picture 1 and 45 samples for the later interval, per executable.
+
+| Input | Pictures | GLES off | GLES 24 | Software off | Software 24 |
+|---|---|---:|---:|---:|---:|
+| integer | 1 | 57.37 / 75.97 (#1) | 81.48 / 88.25 (#1) | 44.20 / 71.27 (#1) | 42.70 / 48.17 (#1) |
+| integer | 2–16 | 5.06 / 22.69 (#12) | 4.06 / 37.13 (#3) | 1.94 / 7.14 (#2) | 2.83 / 9.09 (#9) |
+| vector | 1 | 123.41 / 182.65 (#1) | 108.37 / 119.37 (#1) | 49.29 / 65.82 (#1) | 74.97 / 86.45 (#1) |
+| vector | 2–16 | 20.27 / 96.17 (#2) | 12.03 / 44.74 (#12) | 7.84 / 15.50 (#12) | 10.52 / 20.42 (#15) |
+| skin | 1 | 86.49 / 100.87 (#1) | 118.83 / 149.25 (#1) | 250.97 / 388.64 (#1) | 271.51 / 307.68 (#1) |
+| skin | 2–16 | 25.51 / 83.30 (#7) | 20.87 / 56.74 (#5) | 137.32 / 203.12 (#2) | 172.17 / 234.99 (#5) |
+| draws | 1 | 139.75 / 186.88 (#1) | 87.70 / 113.91 (#1) | 44.99 / 56.60 (#1) | 44.46 / 49.19 (#1) |
+| draws | 2–16 | 17.54 / 83.22 (#12) | 14.00 / 54.37 (#3) | 8.98 / 19.20 (#12) | 16.04 / 39.80 (#12) |
+| textures | 1 | 100.18 / 117.12 (#1) | 91.13 / 100.74 (#1) | 77.05 / 89.08 (#1) | 80.48 / 99.44 (#1) |
+| textures | 2–16 | 30.81 / 57.86 (#2) | 32.86 / 85.95 (#12) | 29.15 / 51.36 (#2) | 37.96 / 109.00 (#9) |
+| sas | 1 | 86.47 / 109.89 (#1) | 106.66 / 113.62 (#1) | 48.15 / 52.95 (#1) | 50.63 / 63.16 (#1) |
+| sas | 2–16 | 5.60 / 31.96 (#2) | 6.89 / 25.26 (#2) | 4.38 / 10.33 (#2) | 4.91 / 10.27 (#2) |
+| calls | 1 | 166.07 / 226.83 (#1) | 217.20 / 240.01 (#1) | 189.08 / 197.17 (#1) | 169.98 / 206.32 (#1) |
+| calls | 2–16 | 5.18 / 25.24 (#6) | 6.10 / 46.63 (#8) | 4.27 / 12.08 (#13) | 3.79 / 9.55 (#2) |
+| geometry | 1 | 84.92 / 98.94 (#1) | 104.47 / 138.38 (#1) | 67.52 / 88.52 (#1) | 131.34 / 157.94 (#1) |
+| geometry | 2–16 | 18.23 / 42.61 (#2) | 14.54 / 64.31 (#3) | 19.51 / 31.37 (#7) | 42.35 / 62.78 (#4) |
+| vag | 1 | 74.68 / 88.27 (#1) | 100.40 / 115.43 (#1) | 45.13 / 58.06 (#1) | 38.42 / 42.82 (#1) |
+| vag | 2–16 | 5.83 / 21.55 (#10) | 7.97 / 22.09 (#14) | 4.22 / 11.81 (#4) | 4.77 / 7.84 (#2) |
+| atrac | 1 | 102.05 / 134.55 (#1) | 82.02 / 93.12 (#1) | 45.38 / 48.38 (#1) | 66.78 / 74.64 (#1) |
+| atrac | 2–16 | 5.69 / 18.25 (#2) | 5.31 / 38.66 (#2) | 4.59 / 11.79 (#2) | 5.27 / 14.08 (#2) |
+
+</details>
