@@ -38,7 +38,8 @@ bird_line_undo() {
 	for TARGET in /storage/media /storage/roms /storage/bird-data /storage /sysroot \
 			"$BIRD_FLASH_ROOT/SYSTEM" /run/bird-data "$BIRD_DATA_MOUNT"; do
 		grep -q " $TARGET " /proc/mounts || continue
-		umount "$TARGET" || STATUS=1
+		# bird-tables may still be reading on the data partition, for some hundredths of a second.
+		umount "$TARGET" 2>/dev/null || { usleep 200000 2>/dev/null && umount "$TARGET"; } || STATUS=1
 	done
 	return $STATUS
 }
