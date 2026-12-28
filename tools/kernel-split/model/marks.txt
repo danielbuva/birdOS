@@ -1,3 +1,6 @@
 5b9b92888c693746  docs/KERNEL_SPLIT.md:The changed design
 7ccb3c63421ecdad  tools/system/kernel-split.patch
 c2083c9e5a456b82  tools/system/card-1v8-split.patch
+6a9697d5b0594f90  tools/system/middle-part.patch
+007baf10c6c6f091  kernel/bird-boot/middle.h
+71cc665516cebe45  kernel/bird-boot/boot.c:tell_linux
