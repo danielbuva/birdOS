@@ -336,6 +336,10 @@ when the totals were unchanged.
 
 ## Cost of the single switch
 
+The [paired measurements](PAIRED.md#expanding-rectangles)
+repeat the comparison without source probes, including the
+cost of adding mapping after direct expansion.
+
 Build both versions with `--egl --layout --vertices --probe --work
 --bytes`. Add only `--rects` to the second. Use `run.py` with
 the corresponding input directory and `--only` selector. Verify
