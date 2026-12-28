@@ -270,6 +270,10 @@ def make_overlay(root, *, zstd=False, handoff=None):
 [ -s /run/bird/boot-watchdog.pid ] || exit 1
 echo "$$" >/run/bird/started
 """
+    if native:
+        # The small /init starts the menu first, and the deadline once the second part's files are there.
+        launcher = launcher.replace(b"[ -s /run/bird/boot-watchdog.pid ] || exit 1",
+                                    b"while [ ! -s /run/bird/boot-watchdog.pid ]; do /usr/bin/busybox usleep 1000; done")
     # Give Linux the compressed overlay, followed by an independent test
     # archive. The release loader and card-mode scripts come only from the
     # first archive. An experiment must never mutate a packaged release.
