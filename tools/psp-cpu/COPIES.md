@@ -183,3 +183,80 @@ quiet system for any timing comparison.
 |---|---|
 | GLES | `b1ba64e305f24313a404a4e9d72c09ae493209829ea5b3ce6e8fe7dfe0fbddb1` |
 | Software | `d4d4e510cc9e7e138561778869bce3bc5fe93b09df7d9b0427a23cd2dbdddbf0` |
+
+## Straight GE transfers
+
+[`--transfer`](patches/transfer.patch) is a separate, default-off
+experiment for the largest measured emulation caller. It leaves the
+data volume unchanged. It does not replace libc, intercept other
+callers or change the system's `libc_copy_ahead` setting.
+
+The framebuffer and GPU backends still go first. Only the existing
+valid, non-overlapping, full-width branch can reach the new loop.
+Require ordinary RAM or the first 2 MiB of VRAM for each whole range,
+16-byte alignment and a multiple of 256 bytes at least 4 KiB long.
+This excludes aliases, mirrors and wrapping. In the GNU-compatible
+AArch64 NEON build, prefetch the first 512 source bytes, then request
+the next four lines while copying 256 bytes. Copy the last 512 bytes
+without hints. Keep the original memory notifications. Everything
+outside these conditions follows the old path.
+
+### Where the instructions went
+
+The paired entry traces found **64 → 0** large calls from
+`DoBlockTransfer` over 16 pictures. All 8,257,536 bytes still moved.
+The remaining six `memcpy` calls per picture totaled 7,040 bytes
+and 932 libc instructions. The three `memmove` calls were unchanged.
+To include the replacement loop, the table uses the whole
+`DoBlockTransfer` scope on the emulation thread in separate builds
+without source probes. It includes the children of the function.
+Use [scopes.py](scopes.py) with `--copies --only transfer` and the
+matching [audit](audit.py).
+
+| Switch | Pictures | GE commands | Instructions, sum | Memory ops, sum | Peak instructions |
+|---|---|---:|---:|---:|---:|
+| Off | 1 | 8 | 6,420,223 | 2,570,488 | 6,420,223 |
+| On | 1 | 8 | 6,408,369 | 2,564,753 | 6,408,369 |
+| Off | 2–16 | 120 | 1,254,029 | 582,947 | 103,317 (#2) |
+| On | 2–16 | 120 | 986,429 | 462,272 | 85,477 (#2) |
+
+A simpler trial with one 64-byte chunk per iteration used six
+instructions per chunk. It took 6,979,439 instructions in the same
+scope on #1 and 1,014,749 on #2–16. GCC 14.2 emitted 23 instructions
+per 256 bytes for the retained loop. Both include prefetches. A
+multi-register load or store counts as one instruction even when
+it takes many cycles. The same data must cross the cache. Neither the
+instruction reduction nor the chosen hint distance establishes an
+A53 win.
+
+### Cost per picture
+
+Detailed runs with the original probes and three separate host CPU
+timing passes, excluding the softpipe thread. The last column gives
+the mean and slowest emulation-thread sample in ms. The first
+software-rendered picture got **more expensive** by instruction
+count. The later GLES host timing also regressed in these runs.
+
+| Renderer, switch | Pictures | Mean instructions | Peak instructions | Mean memory ops | CPU ms mean / slowest |
+|---|---|---:|---:|---:|---:|
+| GLES off | 1 | 9,719,714 | 9,719,714 | 3,500,579 | 98.25 / 118.36 |
+| GLES on | 1 | 9,701,843 | 9,701,843 | 3,492,511 | 76.96 / 96.54 |
+| GLES off | 2–16 | 304,699 | 1,601,990 (#2) | 105,155 | 2.66 / 17.28 (#2) |
+| GLES on | 2–16 | 286,866 | 1,584,241 (#2) | 97,111 | 3.22 / 28.55 (#2) |
+| Software off | 1 | 9,525,894 | 9,525,894 | 3,601,571 | 44.45 / 60.12 |
+| Software on | 1 | 10,152,007 | 10,152,007 | 3,888,142 | 36.96 / 46.81 |
+| Software off | 2–16 | 1,260,272 | 1,508,102 (#2) | 439,123 | 2.07 / 8.00 (#2) |
+| Software on | 2–16 | 972,153 | 1,098,821 (#12) | 344,892 | 1.72 / 5.86 (#2) |
+
+Both renderers retained the control digests above. The independent
+audit checked 160 buffers per renderer and detected a fault in each
+of the ten fields. Run
+`"$lab/profile/check-transfer.sh" source-with-transfer check-out`
+with the AArch64 compiler and QEMU set up as for the control. Its
+guard pages and read-only source cover size, alignment and address
+boundaries. The extracted loop matched libc on 143 eligible copies,
+took 81 fallbacks and issued 281,168 in-range hints in a second
+instrumented copy. Flipping the final byte of the 107,008-byte
+destination triggered the comparison. A handheld profile would still
+need the fraction of transfers that qualify, their source and
+destination regions, cache misses, cycles, waits and worst picture.
