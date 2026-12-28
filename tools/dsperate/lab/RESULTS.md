@@ -1107,3 +1107,32 @@ side for the PGO columns.
 The old loop lost all eight additional seeds on both shapes with and
 without profiles. It changed linked text by +4,480 / −3,380 bytes.
 The edge stayed at 464 bytes and the renderer at 1,491,984 bytes.
+
+### Joining fixed sides to the depth test
+
+We repeated the fusion test with the 14-row ring, shorter depth loop,
+strict depth test, signed perspective correction and short opaque
+tail. The two loops normally pass a record of each row between them.
+With one loop, a fixed pair can calculate X and Z, test depth on
+the actual dots, and only then calculate W, colour and texture
+coordinates. Other edges keep the original two loops. Rows outside
+the span kernel's range return to the general path.
+
+These are GCC 14.4 screens without LTO or profiles. Each matched
+20 scene outputs. The [span check](span_cases.cpp) also passed on
+342,284 lines. It exercises the common stage on prepared lines, so
+only the scenes check the combined edge and depth path.
+
+| Variant | Short | Long | Short bins | Long bins |
+| --- | ---: | ---: | ---: | ---: |
+| Separate loops | 8,771,842 | 4,792,976 | 8,978,121 | 4,836,227 |
+| One loop, compute both projections up front | 9,049,154 | 4,880,165 | 9,265,460 | 4,924,312 |
+| Project only rows with a hit | 8,927,404 | 4,865,580 | 9,142,669 | 4,909,392 |
+| Use a condition inside the general loop | 8,889,562 | 4,850,401 | 9,107,708 | 4,893,483 |
+| Load the edge endpoints on demand | 9,011,380 | 4,881,897 | 9,221,816 | 4,924,928 |
+| Exclude visits that start with a connector | 8,823,302 | 4,793,136 | 9,037,367 | 4,836,926 |
+
+The last rule keeps the two passes for an entire visit if the right
+side starts a row late. This came closest to breaking even, with
+160 extra cycles on long lines, but still cost 51,460 more per short
+picture. None advanced to the profile tests.
