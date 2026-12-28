@@ -335,6 +335,11 @@ def card_faster(files, ran):
         (': it failed before', at(100, before=2, note=2, without=('supply 1.8',))),
         (': a start broke off in the middle', at(100, before=1, note=2, without=('supply 1.8',))),
         (': another card failed before', at(100, before=3, mhz=100, lines=[fast])),
+        # birdjump: the card has another address than the note of the last real start says.
+        (', from memory, 100 MHz', at(100, mhz=100, lines=[fast], session=0x1111, lab='files')),
+        (', from memory, 150 MHz', at(150, mhz=150, lines=[slow], session=0x1111, lab='files')),
+        (': from memory and nobody asks', at(0, session=0x1111, lab='files', without=('supply 1.8',))),
+        (', from memory, damaged reads', at(100, 'fail=rcrc@3', theirs, 1, 1, session=0x1111, lab='way back')),
     ))
 
 
@@ -351,6 +356,7 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("trial=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);
     printf("note=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x120 / 4]);
     property("mhz", T "chosen/bird,card-mhz");
+    property("steps", T "chosen/bird,card-ticks");
     property("args", T "chosen/bootargs");
     clear_unfinished("");
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
@@ -579,6 +585,8 @@ def main():
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
         build_stage('stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if os.environ.get('JUMP_FILE'):     # with START_FILE: the very files of a trial
+            (work / 'lab/jump.bin').write_bytes(Path(os.environ['JUMP_FILE']).read_bytes())
         kernel = halves(work, image) if HALVES else (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
                 'bird-initramfs.cpio.gz': gzip.compress(listing)}
@@ -776,7 +784,7 @@ def main():
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
             found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz', 'steps')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -855,6 +863,9 @@ def main():
                 if who and (int.from_bytes(found['note'], 'big') >> 26 & 3 != options['note'] or
                             int.from_bytes(found['mhz'], 'big') != options.get('mhz', 0)):
                     bad.append('what is noted of the card')
+                taken = [tick for tick in struct.unpack('>7Q', found['steps']) if tick] if found['steps'] else []
+                if who == ours and options.get('mhz') and (taken != sorted(taken) or len(taken) != (2 if 'left there' in name else 7)):
+                    bad.append('the times of the switch')
                 if bad:
                     text += steps
                 card_number = int.from_bytes(found['note'], 'big') & 0x03ffffff or card_number

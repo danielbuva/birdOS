@@ -150,6 +150,8 @@ extern u64 arriving_ticks;
 #define ARRIVING	arriving_ticks
 int card_faster(u32 mhz, u32 *rca);
 void card_proven(void);
+#define CARD_STEPS	7	/* asked, reset, its own waiting, ready, at 1.8 V, chosen, at speed */
+extern u64 card_steps[CARD_STEPS];
 #endif
 #ifndef HALVES_ONLY
 /* unpack.c */

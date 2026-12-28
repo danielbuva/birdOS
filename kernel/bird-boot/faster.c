@@ -67,6 +67,9 @@
 
 static u32 seen;			/* RINT of the last command or read */
 
+/* The counter after each step, for Linux to report. A step that was not taken stays zero. */
+u64 card_steps[CARD_STEPS];
+
 static void pause(u32 us)
 {
 	u64 since = counter();
@@ -195,6 +198,7 @@ int card_faster(u32 mhz, u32 *rca)
 	u32 words[16], answer = 0, note, i;
 	u64 since;
 
+	card_steps[0] = counter();
 	/* Who is it? Its number is asked only while it isn't selected. */
 	if (!command(7, 0, 0) || !command(10, *rca << 16, NUMBER))
 		return BROKEN;
@@ -221,13 +225,14 @@ int card_faster(u32 mhz, u32 *rca)
 	}
 
 	/* From here on the card begins anew. */
+	card_steps[1] = counter();
 	if (!rate(KHZ_400))
 		return BROKEN;
 	command(0, 0, CLOCKS_FIRST);
 	pause(50);
 	if (!command(8, 0x1aa, ANSWER) || (readl(RESPONSE) & 0xfff) != 0x1aa)
 		return BROKEN;
-	since = counter();
+	since = card_steps[2] = counter();
 	while (!(answer & 1u << 31)) {
 		if (counter() - since > 1000 * TICKS_MS)
 			return BROKEN;
@@ -235,6 +240,7 @@ int card_faster(u32 mhz, u32 *rca)
 			return BROKEN;
 		answer = readl(RESPONSE);
 	}
+	card_steps[3] = counter();
 	if (!(answer & 1u << 30))
 		return BROKEN;
 	if (answer & 1u << 24) {
@@ -253,6 +259,7 @@ int card_faster(u32 mhz, u32 *rca)
 		mhz = 0;
 		writel(note | NEVER, NOTE);
 	}
+	card_steps[4] = counter();
 	if (!command(2, 0, NUMBER) || !command(3, 0, ANSWER))
 		return BROKEN;
 	*rca = readl(RESPONSE) >> 16;
@@ -260,6 +267,7 @@ int card_faster(u32 mhz, u32 *rca)
 	    !command(55, *rca << 16, ANSWER) || !command(6, 2, ANSWER))
 		return BROKEN;
 	writel(1, WIDTH);
+	card_steps[5] = counter();
 	if (mhz)
 		return fast(mhz) ? (int)mhz : BROKEN;
 	for (i = 0; i < 16; i++)

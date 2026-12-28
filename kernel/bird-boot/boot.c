@@ -152,6 +152,7 @@ static int card_ahead(const struct start_told *from)
 	card_mhz = card_faster(mhz, &rca);
 	if (card_mhz < 0)
 		return BROKEN;
+	card_steps[CARD_STEPS - 1] = counter();
 	card_address = rca;
 	if (card_mhz)
 		arriving_ticks = card_mhz == 100 ? 521 : 347;
@@ -276,8 +277,15 @@ static int card_report(void *tree, int node)
 	for (i = 1; i < CARD_WORDS; i++)
 		cells[i - 1] = cpu_to_fdt32(readl(CARD_NOTE + 4 * i));
 #ifdef CARD18
-	if (card_address)
+	if (card_address) {
+		fdt64_t steps[CARD_STEPS];
+
 		cells[2] = cpu_to_fdt32(card_address);
+		for (i = 0; i < CARD_STEPS; i++)
+			steps[i] = cpu_to_fdt64(card_steps[i]);
+		if (fdt_setprop(tree, node, "bird,card-ticks", steps, sizeof(steps)))
+			return ODD;
+	}
 	if (card_mhz) {
 		cells[0] = 0;		/* Linux begins with a reset of the card */
 		if (fdt_setprop_u32(tree, node, "bird,card-mhz", card_mhz))

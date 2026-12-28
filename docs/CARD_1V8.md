@@ -78,7 +78,9 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
   so the pin driver now looks what the pins have before the first regulator changes them. Going on with the card as it is, as [card-kept.patch](../tools/system/card-kept.patch) does at 3.3 V, is not written.
   `START` then sends all of the kernel's late code and leaves none for Linux to read.
 
-Tested with `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py), 22 cases: both speeds, a restart, a card that can't, a kernel in pieces, every failure of the switch, damaged, silent and endless reads, and the three
+Linux finds the card's clock in `bird,card-mhz` and the counter after each step of the switch in `bird,card-ticks`, both under `/chosen`.
+
+Tested with `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py), 26 cases: both speeds, a restart, a start from memory, a card that can't, a kernel in pieces, every failure of the switch, damaged, silent and endless reads, and the three
 states of the note. Without `CARD18` both parts are byte for byte as before. **Not tested:** the split kernel together with it, and any time.
 
 ## A restart with the card still at 1.8 V
