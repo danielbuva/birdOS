@@ -21,7 +21,7 @@ efd069495668cef0  tools/system/bird-audio.c:hdmi_event
 c824cd450afbdf5a  tools/system/bird-audio.c:hdmi_watch
 2ed19367226f7965  tools/system/bird-audio.c:place_stream
 8e7209f99c4eca3f  tools/system/bird-audio.c:node_available
-540c75ba636dcfa4  tools/system/h700-tv.patch
+dca5add352f6623d  tools/system/h700-tv.patch
 a4b1bd14e03c0a5e  tools/system/bird-gain.c:current
 0b775a7b7fbbaca6  tools/system/bird-gain.c:allowed
 9d87cdc618355a7a  tools/system/bird-gain.c:apply
