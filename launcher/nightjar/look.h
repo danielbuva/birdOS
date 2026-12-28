@@ -6,7 +6,7 @@
 /* The D-pad moves in two directions where there is a grid, and as usual elsewhere. */
 #define LOOK_OWNS_LEFT_RIGHT nj_grid_view()
 #define LOOK_OWNS_UP_DOWN nj_grid_view()
-#define LOOK_PICTURES 1
+#define LOOK_PICTURES 2
 #define LOOK_FILM_COST(wave) ((void)(wave), nj_compose())
 static int nj_grid_view(void);
 /* The quick panel in the look's own drawing. */
