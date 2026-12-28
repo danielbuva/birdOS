@@ -123,6 +123,14 @@ from instructions and read-only data.
 
 ### Software raster
 
+These first four steps are historical. Use the series at `724bc42bc`
+to reproduce them. The current series starts the new raster work at
+fixed-sides. It drops edge-cache. The later [segments patch](PATCHES.md#edge-segments)
+already changes only the side that meets a vertex, and takes over
+every such visit on the two calibrated pictures. The separate patch
+would count the same saving twice and complicate the fallback. The
+remaining walk now refreshes both sides exactly as in state-arrays.
+
 Counts below are **mean cycles per picture** for the same three pictures
 (2, 3 and 4, measured separately). Fwd draws the same eight bins on a
 single renderer. The previous row in each build is the before count.

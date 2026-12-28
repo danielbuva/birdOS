@@ -205,7 +205,9 @@ uses the same last X sample as the original. Flat, shadow mask and
 out-of-range cases still take the old walk. `DS_NO_SEGMENTS`
 returns to the mutable slopes.
 
-In this comparison add only segments to the control through span-runs.
+This comparison adds segments to the control through span-runs at
+`724bc42bc`. The current series has removed the overlapping edge-cache
+step. The fallback now uses the original two-sided refresh.
 Both profiled executables passed the six configurations. Training
 has 94 drawing outputs on each side. The first four rows average
 pictures 2–4. The [mixed test](mixed.h) varies

@@ -1,6 +1,8 @@
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index de2d41c..27c14d8 100644
 --- a/src/core/gpu/render3d.h
 +++ b/src/core/gpu/render3d.h
-@@ -204,9 +204,46 @@
+@@ -204,9 +204,46 @@ private:
      template <bool swapped> void edge_params(bool aa, s32* length, s32* coverage) const;
    };
 
@@ -47,7 +49,7 @@
      s32 xl, xr;
      u32 cur_vl, cur_vr, next_vl, next_vr;
      Shade sh;
-@@ -225,8 +262,11 @@
+@@ -225,8 +262,11 @@ private:
  #if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
      // Fits in the tail padding. Set by init_edges. In this mode vcl/vnl
      // and vcr/vnr are immutable side endpoints. There are no live cursor
@@ -60,7 +62,7 @@
  #endif
    };
    std::array<Edge, 2048> edges_{};
-@@ -336,7 +376,12 @@
+@@ -336,7 +376,12 @@ private:
    };
    std::array<LineSpan, CHUNK> lines_{};
    // Fills lines_[0..y1-y0) for scanlines [y0,y1); leaves edge cursors stepped
@@ -74,6 +76,8 @@
    void precompute_lines(Edge& e, s32 y0, s32 y1);
  #if DSPERATE_NEON && defined(__arm__)
    static bool edge_values_vec(const Interp<1>& in, s32 w0, s32 w1, const Vertex& vc, const Vertex& vn, s32* w, s32* a);
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 18edc56..9d5cb5c 100644
 --- a/src/core/gpu/render3d.cpp
 +++ b/src/core/gpu/render3d.cpp
 @@ -24,6 +24,9 @@
@@ -86,7 +90,7 @@
  #include <chrono>
  #include <cstdlib>
  #include <cmath>
-@@ -134,6 +137,9 @@
+@@ -134,6 +137,9 @@ s32 Renderer3D::Slope<side>::setup_dummy(s32 x0_, bool wbuf) {
  // The slope has an 18-bit fraction and is computed as (x1-x0) * (1/ylen),
  // not as a direct division, which is what the hardware does.
  template <int side>
@@ -96,7 +100,7 @@
  s32 Renderer3D::Slope<side>::setup(s32 x0_, s32 x1_, s32 y0, s32 y1, s32 w0, s32 w1, s32 y_, bool wbuf) {
    x0 = x0_; y = y_;
    if (x1_ > x0_) { xmin = x0_; xmax = x1_ - 1; negative = false; }
-@@ -712,6 +718,171 @@
+@@ -712,6 +718,171 @@ template <bool textured>
    attr_[addr] = attr;
  }
 
@@ -268,7 +272,7 @@
  // ---- polygon setup ------------------------------------------------------------------
 
  void Renderer3D::refresh_edge_state(Edge& e) const {
-@@ -742,6 +913,14 @@
+@@ -742,6 +913,14 @@ void Renderer3D::setup_left_edge(Edge& e, s32 y) const {
      else { e.next_vl = e.cur_vl - 1; if (static_cast<s32>(e.next_vl) < 0) e.next_vl = p.nverts - 1; }
    }
    const Vertex &a = gx_->vertex(p.vtx[e.cur_vl]), &b = gx_->vertex(p.vtx[e.next_vl]);
@@ -281,9 +285,9 @@
 +  }
 +#endif
    e.xl = e.left.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vl], p.w[e.next_vl], y, p.wbuffer);
- #ifdef DS_NO_EDGE_CACHE
    refresh_edge_state(e);
-@@ -765,6 +944,14 @@
+ }
+@@ -754,6 +933,14 @@ void Renderer3D::setup_right_edge(Edge& e, s32 y) const {
      else { e.next_vr = e.cur_vr + 1; if (e.next_vr >= p.nverts) e.next_vr = 0; }
    }
    const Vertex &a = gx_->vertex(p.vtx[e.cur_vr]), &b = gx_->vertex(p.vtx[e.next_vr]);
@@ -296,11 +300,11 @@
 +  }
 +#endif
    e.xr = e.right.setup(a.sx, b.sx, a.sy, b.sy, p.w[e.cur_vr], p.w[e.next_vr], y, p.wbuffer);
- #ifdef DS_NO_EDGE_CACHE
    refresh_edge_state(e);
-@@ -814,6 +1001,9 @@
-     return;
- #endif
+ }
+@@ -790,6 +977,9 @@ void Renderer3D::rewind_edge(Edge& e) {
+     setup_left_edge(e, p.ytop);
+     setup_right_edge(e, p.ytop);
    }
 +#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
 +  if (e.segments) return;
@@ -308,7 +312,7 @@
    refresh_edge_state(e);
  }
 
-@@ -873,6 +1063,15 @@
+@@ -849,6 +1039,15 @@ void Renderer3D::init_edges(Edge& e, const Polygon& p) {
          !linear(p.w[a], p.w[b]) && !linear(p.w[c], p.w[d])) {
        e.fixed_sides = true;
        e.vcl = &l0; e.vnl = &l1; e.vcr = &r0; e.vnr = &r1;
@@ -324,7 +328,7 @@
        e.wcl = p.w[a]; e.wnl = p.w[b]; e.wcr = p.w[c]; e.wnr = p.w[d];
        e.zcl = p.z[a]; e.znl = p.z[b]; e.zcr = p.z[c]; e.znr = p.z[d];
        // h is positive and <=192. Taking the high bits of floor(2^22/h)
-@@ -890,9 +1089,30 @@
+@@ -866,9 +1065,30 @@ void Renderer3D::init_edges(Edge& e, const Polygon& p) {
        };
        side(e.left, l0.sx, ld, lh, e.wcl, e.wnl, false);
        side(e.right, r0.sx, rd, rh, e.wcr, e.wnr, true);
@@ -355,9 +359,9 @@
  #endif
    e.cur_vl = vtop; e.cur_vr = vtop;
    if (p.facing) {
-@@ -919,6 +1139,9 @@
-     return;
- #endif
+@@ -892,6 +1112,9 @@ void Renderer3D::init_edges(Edge& e, const Polygon& p) {
+     setup_left_edge(e, p.ytop);
+     setup_right_edge(e, p.ytop);
    }
 +#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SEGMENTS)
 +  if (e.segments) return;
@@ -365,7 +369,7 @@
    refresh_edge_state(e);
  }
 
-@@ -2133,6 +2356,61 @@
+@@ -2098,6 +2321,61 @@ struct EdgeEnds {
  // Evaluate the original immutable endpoints at any y in a bin. Strictly
  // Y-major sides have no interpolation offset. Their integer positions
  // stay in the order established in init_edges.
@@ -427,7 +431,7 @@
  template <class E, class Line>
  [[gnu::noinline]] void fixed_lines(const E& e, Line* line, s32 y0, s32 y1) {
    const auto position = [](const auto& side, s32 dx) {
-@@ -2210,6 +2488,7 @@
+@@ -2175,6 +2453,7 @@ template <class E, class Line>
    }
  }
  #endif
@@ -435,7 +439,7 @@
  static_assert(offsetof(Vertex, fx) == offsetof(Vertex, fcol) + 12 && offsetof(Vertex, tex) + 8 <= sizeof(Vertex));
  }
  #endif
-@@ -2218,6 +2497,14 @@
+@@ -2183,6 +2462,14 @@ static_assert(offsetof(Vertex, fx) == offsetof(Vertex, fcol) + 12 && offsetof(Ve
  void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
  #if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
    if (e.fixed_sides) { fixed_lines(e, lines_.data(), y0, y1); return; }

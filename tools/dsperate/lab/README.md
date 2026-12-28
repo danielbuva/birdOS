@@ -39,14 +39,14 @@ switch under test. The plain builds below also use the combined
 `drawing` executable to keep the link layout comparable.
 
 ```sh
-for version in state-arrays edge-cache; do
+for version in state-arrays fixed-sides; do
     THROUGH=$version DRAWING_ONLY=1 "$lab/build.sh" "$out/$name" "$out/$version-plain"
     THROUGH=$version "$lab/profile.sh" "$out/$name" "$out/$version-pgo"
 done
-cmp "$out/state-arrays-pgo/training.out" "$out/edge-cache-pgo/training.out"
+cmp "$out/state-arrays-pgo/training.out" "$out/fixed-sides-pgo/training.out"
 for mode in plain pgo; do
     before=$out/state-arrays-$mode/build/tests/drawing
-    after=$out/edge-cache-$mode/build/tests/drawing
+    after=$out/fixed-sides-$mode/build/tests/drawing
     python3 -B "$lab/count.py" --plugin "$out/cycles.so" --against "$before" --through 4 "$after" raster 2 short
     python3 -B "$lab/count.py" --plugin "$out/cycles.so" --against "$before" --through 4 "$after" raster 2 long
 done
@@ -59,7 +59,7 @@ version. It reports mean cycles per marked interval and the executable's
 section sizes. Use [count.py](count.py) for the individual measurements.
 
 ```sh
-python3 -B "$lab/table.py" --fit --plugin "$out/cycles.so" raster "$out/state-arrays" "$out/edge-cache"
+python3 -B "$lab/table.py" --fit --plugin "$out/cycles.so" raster "$out/state-arrays" "$out/fixed-sides"
 ```
 
 For `raster`, `--fit` also runs a separate census on each binary.
@@ -117,12 +117,12 @@ For example, to check how the two calibrated shapes transfer to the
 mixed scenes, keep the same builds and link one additional driver.
 
 ```sh
-for version in state-arrays edge-cache; do
+for version in state-arrays fixed-sides; do
     for mode in plain pgo; do
         ninja -C "$out/$version-$mode/build" varied_cost
     done
 done
-python3 -B "$lab/table.py" --plugin "$out/cycles.so" mixed "$out/state-arrays" "$out/edge-cache"
+python3 -B "$lab/table.py" --plugin "$out/cycles.so" mixed "$out/state-arrays" "$out/fixed-sides"
 ```
 
 To check the same compiled core after training, build the test drivers
@@ -131,7 +131,7 @@ untrained test translation unit can produce a missing-profile warning.
 The training check for the linked drawing workload runs first.
 
 ```sh
-ninja -C "$out/edge-cache-pgo/build" render3d_scenes again_scenes test_gpu raster_cost \
+ninja -C "$out/fixed-sides-pgo/build" render3d_scenes again_scenes test_gpu raster_cost \
     fixed_cases segment_cases span_cases footprint
 ```
 
