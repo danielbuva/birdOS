@@ -5,7 +5,7 @@
     split.py LINKED [ARCHIVE] OUT   LINKED has vmlinux, Image and late. OUT gets Image, KERNEL and late-code,
                                     and with ARCHIVE bird-initramfs.cpio.gz. Needs pyelftools and zstd.
     split.py --halves BROTLI_TGZ LINKED [ARCHIVE] OUT   KERNEL as two Brotli halves, for a kernel
-                                    with held-core.patch too (kernel/bird-boot/pair.py)
+                                    with held-core.patch too (kernel/bird-boot/pair.py). "zstd" in place of BROTLI_TGZ: zstd halves
     split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
     split.py --second FILE ...                  first of all: this archive (newc, gzip) among the late code, behind the blocks that
                                     a start runs before its first mount (second.py). ARCHIVE is then the first one

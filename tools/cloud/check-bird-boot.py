@@ -19,6 +19,7 @@ tested too.
 With START_FILE, the START that a build ships, that one is used instead of one from this source.
 With HALVES, a directory that keeps the packed kernels, every case has a kernel in two halves, as builds have
 it since 26, and START knows no other. Needs TWO_PARTS, BROTLI_TGZ and a U-Boot with the item small-kernel.
+With ZSTD_HALVES, the Linux tree that build.sh names, in place of BROTLI_TGZ: zstd halves. U-Boot can't start those, so START tries again.
 With LOCKED, a directory with bird-boot.bin, bird-boot.dtb and bird-boot.elf of a finished loader file, that locked
 part is used instead of one from this source.
 With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
@@ -62,6 +63,8 @@ SELECTOR = f'''LABEL BIRD
 '''
 SECOND = b''     # the second part of the early archive, with IN_TWO
 TWO, HALVES = bool(os.environ.get('TWO_PARTS')), os.environ.get('HALVES')
+ALONE = bool(os.environ.get('ZSTD_HALVES'))
+PACKER = 'zstd' if ALONE else os.environ.get('BROTLI_TGZ')     # what pair.py wants
 AGREED = int(re.search(r'^#define AGREED_VERSION\t(\d+)$', (BOOT / 'agreement.h').read_text(), re.M)[1])
 if TWO:     # a build with a START has a Linux that says when it runs, and may wait for its archive
     SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 bird.archive=late ')
@@ -121,7 +124,7 @@ def halves(work, image):
     """This Image as pair.py packs it. That takes minutes, so HALVES keeps the file."""
     made = Path(HALVES) / hashlib.sha256(Path(image).read_bytes()).hexdigest()
     if not made.exists():
-        run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'packed', stdout=subprocess.DEVNULL)
+        run(sys.executable, '-B', BOOT / 'pair.py', PACKER, image, work / 'packed', stdout=subprocess.DEVNULL)
         made.write_bytes((work / 'packed').read_bytes())
     return made.read_bytes()
 
@@ -459,7 +462,7 @@ def late_code(linked, late, work, parts=None):
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
     front, late_part = divided(linked)
-    two = os.environ.get('BROTLI_TGZ')
+    two = PACKER
     if two:
         (work / 'front').write_bytes(front)
         split['halves'](two, work / 'front', len(late_part), split['rest'](Path(linked), front), work / 'front-two')
@@ -682,7 +685,7 @@ def main():
         sys.exit(__doc__)
     qemu, folder, archive, image, dtb, revised = sys.argv[1:]
     folder = Path(folder)
-    if HALVES:
+    if HALVES or ALONE:
         os.environ['HALVES_ONLY'] = '1'
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -791,11 +794,11 @@ def main():
             ('no kernel', {'KERNEL': None}, {}, None, 2),
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
-        if os.environ.get('BROTLI_TGZ') and not os.environ.get('SPLIT'):
+        if PACKER and not os.environ.get('SPLIT'):
             if HALVES:
                 pair = kernel
             else:
-                run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
+                run(sys.executable, '-B', BOOT / 'pair.py', PACKER, image, work / 'pair')
                 pair = (work / 'pair').read_bytes()
 
             def spoiled(at):
@@ -819,7 +822,8 @@ def main():
                 ('the second core never comes', two, {'held': True, 'second': (0, 0x14000000), 'cores': b'0,2-3\n'}, ours, 0),
                 ('the second core comes too late', two, {'held': True, 'second': (16, 0x14000003)}, ours, 0),
                 # U-Boot reads both small files with the item small-kernel, one half after the other.
-                ('two halves after an unfinished start', two, {'unfinished': 1}, theirs if small else None, 0 if small else 1),
+                ('two halves after an unfinished start', two, *(({'unfinished': 1, 'held': True, 'count': 0x42534602}, ours, 0) if ALONE else
+                                                                ({'unfinished': 1}, theirs if small else None, 0 if small else 1))),
                 ('a kernel packed for arm64 after an unfinished start', {'KERNEL': MARK + (work / 'arm64.zst').read_bytes()},
                  {'unfinished': 1}, theirs if small else None, 0 if small else 1),
                 ('the first half damaged', spoiled(middle + 1000), {}, None, 2),
@@ -864,6 +868,12 @@ def main():
         if HALVES:      # U-Boot starts what START does not know
             cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
                           for name, change, options, who, restarts in cases)
+        if ALONE:       # nobody but START starts these halves
+            again = {'count': 0x42534602, 'held': True}
+            cases = tuple((name, change, {**{key: value for key, value in options.items() if key != 'late'}, **again}, ours, restarts) if who == theirs else
+                          (name, change, options, who, restarts)
+                          for name, change, options, who, restarts in cases if not name.startswith('a kernel packed for arm64') and
+                          (who != theirs or os.environ.get('SPLIT') or change.get('KERNEL')))
         card_number = None
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
@@ -978,7 +988,7 @@ def main():
             if options.get('card') and options['card'] not in said:
                 bad.append('where the card was at the restart')
             # Linux gave up, not bird-boot: U-Boot knows of one start.
-            if options.get('again') and found['safe'][:4] != bytes((0, 0, 0, 1)):
+            if options.get('again') and not ALONE and found['safe'][:4] != bytes((0, 0, 0, 1)):
                 bad.append('safe mode')
             if options.get('why') and not re.search(options['why'], text):
                 bad.append('the reason')

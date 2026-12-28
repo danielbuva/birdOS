@@ -1,0 +1,207 @@
+From: birdOS
+SPDX-License-Identifier: GPL-2.0-only
+
+Less work before Linux's clock runs, three pieces
+
+The 855 places that a static key changes are sorted when Linux is linked (scripts/sorttable), not at each start. The
+records of the first 64 MB of memory are written as copies within each block of 2 MB, as those of reserved memory are.
+The bounce buffer's 2 MB are not cleared: a mapping fills all that its device may see.
+
+--- a/kernel/dma/swiotlb.c
++++ b/kernel/dma/swiotlb.c
+@@ -292,7 +292,12 @@
+ 		mem->slots[i].pad_slots = 0;
+ 	}
+ 
+-	memset(vaddr, 0, bytes);
++	/*
++	 * birdOS: the first pool, made at start, is not cleared: a mapping fills
++	 * all that its device may see.
++	 */
++	if (late_alloc)
++		memset(vaddr, 0, bytes);
+ 	mem->vaddr = vaddr;
+ 	return;
+ }
+@@ -329,7 +334,7 @@
+ 	if (flags & SWIOTLB_ANY)
+ 		tlb = memblock_alloc(bytes, PAGE_SIZE);
+ 	else
+-		/* birdOS: not cleared here, because swiotlb_init_io_tlb_pool() does. */
++		/* birdOS: not cleared here, see swiotlb_init_io_tlb_pool(). */
+ 		tlb = memblock_alloc_try_nid_raw(bytes, PAGE_SIZE,
+ 						 MEMBLOCK_LOW_LIMIT,
+ 						 ARCH_LOW_ADDRESS_LIMIT,
+--- a/kernel/jump_label.c
++++ b/kernel/jump_label.c
+@@ -543,7 +543,13 @@
+ 
+ 	cpus_read_lock();
+ 	jump_label_lock();
+-	jump_label_sort_entries(iter_start, iter_stop);
++	/* birdOS: scripts/sorttable has sorted them, so this only looks. */
++	for (iter = iter_start + 1; iter < iter_stop; iter++) {
++		if (jump_label_cmp(iter - 1, iter) > 0) {
++			jump_label_sort_entries(iter_start, iter_stop);
++			break;
++		}
++	}
+ 
+ 	for (iter = iter_start; iter < iter_stop; iter++) {
+ 		struct static_key *iterk;
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -701,6 +701,9 @@
+ 	return true;
+ }
+ 
++/* birdOS: also counted by init_rest_of_block(). */
++static unsigned long nr_initialised __meminitdata;
++
+ /*
+  * Returns true when the remaining initialisation should be deferred until
+  * later in the boot cycle when it can be parallelised.
+@@ -708,7 +711,7 @@
+ static bool __meminit
+ defer_init(int nid, unsigned long pfn, unsigned long end_pfn)
+ {
+-	static unsigned long prev_end_pfn, nr_initialised;
++	static unsigned long prev_end_pfn;
+ 
+ 	if (early_page_ext_enabled())
+ 		return false;
+@@ -771,6 +774,21 @@
+ 			       [w6] "r" (w[6]), [w7] "rZ" (w[7]));
+ }
+ 
++/*
++ * birdOS: a whole block that defer_init() has just let through at its first page. It is in one zone, so its records are
++ * alike, and defer_init() stops only between larger blocks. Says where the next record is.
++ */
++static unsigned long __meminit init_rest_of_block(struct page *page, unsigned long pfn,
++						  unsigned long end_pfn, enum meminit_context context)
++{
++	if (context != MEMINIT_EARLY || !pageblock_aligned(pfn) ||
++	    end_pfn - pfn < pageblock_nr_pages || mirrored_kernelcore)
++		return pfn + 1;
++	copy_page_records(page, page + pageblock_nr_pages);
++	nr_initialised += pageblock_nr_pages - 1;
++	return pfn + pageblock_nr_pages;
++}
++
+ static void __meminit __init_deferred_page(unsigned long pfn, int nid)
+ {
+ 	if (early_page_initialised(pfn, nid))
+@@ -791,6 +809,12 @@
+ 	return false;
+ }
+ 
++static inline unsigned long init_rest_of_block(struct page *page, unsigned long pfn,
++					       unsigned long end_pfn, enum meminit_context context)
++{
++	return pfn + 1;
++}
++
+ static inline void __init_deferred_page(unsigned long pfn, int nid)
+ {
+ }
+@@ -976,7 +1000,7 @@
+ 					isolate_pageblock);
+ 			cond_resched();
+ 		}
+-		pfn++;
++		pfn = init_rest_of_block(page, pfn, end_pfn, context);
+ 	}
+ }
+ 
+--- a/scripts/sorttable.c
++++ b/scripts/sorttable.c
+@@ -587,6 +587,55 @@
+ static inline int parse_symbols(const char *fname) { return 0; }
+ #endif
+ 
++/*
++ * birdOS: arm64's places that a static key changes, each with the distance to the instruction, to where it leads and to
++ * its key, whose two lowest bits mean something else. In the order of kernel/jump_label.c: by key, then by instruction.
++ */
++struct jump_place {
++	uint64_t key, code;
++	uint32_t target, bits;
++};
++
++static int compare_jump_places(const void *a, const void *b)
++{
++	const struct jump_place *x = a, *y = b;
++
++	if (x->key != y->key)
++		return x->key < y->key ? -1 : 1;
++	return x->code < y->code ? -1 : x->code > y->code;
++}
++
++static int sort_jump_table(char *image, uint64_t size)
++{
++	struct jump_place *places = malloc(size / 16 * sizeof(*places) + 1), *place = places;
++	uint64_t at;
++
++	if (!places || size % 16)
++		return -1;
++	/* Distances from the table's beginning first, then from each entry's new place. */
++	for (at = 0; at < size; at += 16, place++) {
++		uint64_t key = elf_parser.r8((void *)(image + at + 8));
++
++		place->code = at + (int32_t)elf_parser.r((void *)(image + at));
++		place->target = at + elf_parser.r((void *)(image + at + 4));
++		place->bits = key & 3;
++		place->key = at + (key & ~3ULL);
++	}
++	/* What lies in front of the table has a distance below zero: moved up, the order is that of the addresses. */
++	for (place = places; place < places + size / 16; place++) {
++		place->key += 1ULL << 63;
++		place->code += 1ULL << 63;
++	}
++	qsort(places, size / 16, sizeof(*places), compare_jump_places);
++	for (at = 0, place = places; at < size; at += 16, place++) {
++		elf_parser.w((uint32_t)(place->code - at), (void *)(image + at));
++		elf_parser.w(place->target - at, (void *)(image + at + 4));
++		elf_parser.w8((place->key - (1ULL << 63) - at) | place->bits, (void *)(image + at + 8));
++	}
++	free(places);
++	return 0;
++}
++
+ static int do_sort(Elf_Ehdr *ehdr,
+ 		   char const *const fname,
+ 		   table_sort_t custom_sort)
+@@ -751,6 +800,32 @@
+ 	sym_end = sym_start + shdr_size(symtab_sec);
+ 	symentsize = shdr_entsize(symtab_sec);
+ 
++	if (elf_parser.r2(&ehdr->e64.e_machine) == EM_AARCH64) {
++		uint64_t first = 0, end = 0;
++		Elf_Shdr *sec = NULL;
++
++		for (sym = sym_start; (void *)sym + symentsize < sym_end;
++		     sym = (void *)sym + symentsize) {
++			const char *name = strtab + sym_name(sym);
++
++			if (!strcmp(name, "__stop___jump_table"))
++				end = sym_value(sym);
++			if (strcmp(name, "__start___jump_table"))
++				continue;
++			first = sym_value(sym);
++			sec = get_index(shdr_start, shentsize,
++					get_secindex(sym_shndx(sym),
++						     ((void *)sym - (void *)symtab) / symentsize,
++						     symtab_shndx));
++		}
++		if (sec && end > first &&
++		    sort_jump_table((char *)ehdr + shdr_offset(sec) + first - shdr_addr(sec),
++				    end - first)) {
++			fprintf(stderr, "can't sort the jump table in file: %s\n", fname);
++			goto out;
++		}
++	}
++
+ 	for (sym = sym_start; (void *)sym + symentsize < sym_end;
+ 	     sym = (void *)sym + symentsize) {
+ 		if (sym_type(sym) != STT_OBJECT)

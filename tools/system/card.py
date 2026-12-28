@@ -128,8 +128,10 @@ def start_part(work, card, selector):
     body = (work / "start/START").read_bytes()
     if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
         raise ValueError("damaged START")
-    # One of version 2 brings the second core, and then knows no other kernel (start.sh).
-    if (int.from_bytes(body[8:12], "little") > 1) != two_halves((card / "KERNEL").read_bytes()[:16]):
+    # One of version 2 brings the second core, and then knows no other kernel (start.sh). It reads one kind of halves.
+    kernel = (card / "KERNEL").read_bytes()[:68]
+    halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
+    if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and (zstd in body) != (kernel[64:] == zstd):
         raise ValueError("START and KERNEL don't belong together")
     install(work / "start/START", card / "START")
     text = selector.read_text()

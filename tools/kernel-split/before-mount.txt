@@ -511,6 +511,7 @@ put_dec_trunc8
 __rmem_cmp
 __unflatten_device_tree
 unflatten_dt_nodes
+dt_walk_next
 fdt_first_property_offset
 fdt_getprop_by_offset
 fdt_next_property_offset
@@ -1884,6 +1885,8 @@ ___task_rq_lock
 post_init_entity_util_avg
 enqueue_task_fair
 update_curr
+update_curr_fair
+update_curr_stop
 update_load_avg
 update_cfs_rq_load_avg
 __update_load_avg_cfs_rq
@@ -3908,6 +3911,9 @@ gro_init
 page_pool_create_percpu
 regmap_irq_can_bulk_read_status
 regmap_irq_get_irq_reg_linear
+read_irq_data
+regmap_bulk_read
+regmap_raw_read
 regmap_update_bits
 page_pool_list
 regmap_update_bits_base

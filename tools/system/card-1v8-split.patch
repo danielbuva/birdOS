@@ -3,21 +3,6 @@ Linux 7.0.11 on the H700, after kernel-split.patch, card-kept.patch and the thre
 A read that fails gives up the fast clock, not the voltage: 25 or 37.5 MHz until the driver has the card. The driver takes
 the controller over as it is. Before anything that leaves the card deaf, such as the way back or a controller that has to be
 set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
---- a/arch/arm64/mm/bird-late-test.h
-+++ b/arch/arm64/mm/bird-late-test.h
-@@ -84,6 +84,12 @@ static void test_step(void)
- 
- static void test_serve(void)
- {
-+	/*
-+	 * Nothing arrives until bird_late_test() has run, and it may be waiting for this very core. Who needs code of Linux that
-+	 * early gets it, as without the test.
-+	 */
-+	if (READ_ONCE(test_until) == U64_MAX && read_sysreg(cntvct_el0) - READ_ONCE(last_sign) > read_sysreg(cntfrq_el0) / 4)
-+		WRITE_ONCE(test_until, 0);
- 	if (test_own == 2 && !RIGHT(bird_probe_own, 6))
- 		test_own = 0;
- }
 --- a/arch/arm64/mm/bird-late.c
 +++ b/arch/arm64/mm/bird-late.c
 @@ -112,6 +112,7 @@ extern const char bird_driver_end[];

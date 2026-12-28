@@ -508,11 +508,14 @@ rank two kernels. They are not device latency.
 For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
 memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
 [page-records-check.patch](page-records-check.patch), or
-[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, and checks every page record:
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, with [less-early-check.patch](less-early-check.patch)
+over it if it has `less_early=1`, and checks every page record:
 
 ```sh
 python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
 ```
+
+`python3 tools/cloud/check-tree-walk.py KERNEL_TREE TREE.dtb...` compares the unpacked device trees of `tree_once=1` on this computer, in three seconds.
 
 For the memory card at 1.8 V ([CARD_1V8](../../docs/CARD_1V8.md)) the QEMU source takes
 [h700-card-1v8.patch](h700-card-1v8.patch) after `h700-qemu.patch`. The variable `H700_1V8` turns it on and names the faults to
