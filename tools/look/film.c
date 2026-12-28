@@ -40,6 +40,9 @@
 #define BIRD_NO_HOME_NOTE 1
 #include "../../launcher/bird-launcher.c"
 
+#ifndef FILM_FPS /* cc -DFILM_FPS=60 for a smoother film */
+#define FILM_FPS 30
+#endif
 #define PAD_FD 900
 #define FB_FD 901
 #define LEVEL_FD 902
@@ -119,8 +122,8 @@ static void film_advance(u64 to) {
     film_ms = to;
     return;
 #endif
-    while (film_frames * 1000 / 30 + 1000 <= to) {
-        if (film_frames * 1000 / 30 + 1000 >= film_ms) film_ms = film_frames * 1000 / 30 + 1000;
+    while (film_frames * 1000 / FILM_FPS + 1000 <= to) {
+        if (film_frames * 1000 / FILM_FPS + 1000 >= film_ms) film_ms = film_frames * 1000 / FILM_FPS + 1000;
         if (fwrite(film_screen, 1, sizeof(film_screen), film_video) != sizeof(film_screen)) exit(1);
         film_frames++;
     }
@@ -379,6 +382,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         u64 ms = film_ms;
         /* The evening of 2026-12-24, as the clock of the handheld would have it. */
         if (a0 == 0) ms += 1798143300ULL * 1000ULL;
+        /* A film of several menus in turn: the hour goes on. */
+        if (a0 == 0 && getenv("FILM_SINCE_MS")) ms += strtoull(getenv("FILM_SINCE_MS"), 0, 10);
         t->sec = ms / 1000, t->nsec = ms % 1000 * 1000000;
         return 0;
     }
