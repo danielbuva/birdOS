@@ -5057,6 +5057,9 @@ gpiochip_generic_free
 pinctrl_gpio_free
 serial_ctrl_probe
 pinmux_free_gpio
+spi_controller_release
+gpiod_put_array
+pinmux_disable_setting
 pin_free
 sunxi_pmx_free
 call_srcu
@@ -5240,6 +5243,7 @@ locks_free_lock_context
 shmem_destroy_inode
 device_remove_class_symlinks
 sysfs_delete_link
+devlink_remove_symlinks
 klist_class_dev_put
 sysfs_remove_group
 remove_files
@@ -5819,6 +5823,7 @@ link_group
 link_obj
 spi_match_device
 config_item_get
+devm_spi_release_controller
 spi_controller_put
 spi_dev_put
 dma_fence_context_alloc
@@ -5955,7 +5960,12 @@ drm_devnode
 security_initramfs_populated
 reserve_initrd_mem
 regulator_bulk_enable_async
+devlink_dev_release
 list_del@drivers/regulator/core.o
+pinmux_free_setting
+pinctrl_unregister_mappings
+dt_free_map
+sunxi_pctrl_dt_free_map
 mmc_blk_init
 drm_client_sysrq_register
 mmc_register_driver
@@ -6131,6 +6141,7 @@ sound_devnode
 mmc_attach_sd_uhs2
 inet6_sk@net/ipv6/mcast.o
 device_create_release@drivers/base/power/wakeup_stats.o
+pinconf_free_setting
 mmc_gpiod_request_cd
 alsa_pcm_init
 gpiod_set_debounce
@@ -6725,6 +6736,8 @@ usb_devnode@drivers/usb/core/usb.o
 set_disk_ro
 set_capacity
 bdev_set_nr_sectors
+kthread_stop_put
+kthread_stop
 safe_ascii_char
 string_get_size
 snd_card_set_id_no_lock
@@ -6786,6 +6799,7 @@ drm_any_plane_has_format
 elevator_switch
 drm_plane_has_format
 blk_mq_quiesce_queue
+device_link_release_fn
 synchronize_srcu
 nf_conntrack_init_end
 nf_conntrack_pernet_init
@@ -7815,6 +7829,14 @@ usb_autosuspend_device
 create_intf_ep_devs.isra.0
 usb_create_ep_devs
 usb_notify_add_device
+task_work_cancel_func
+irq_domain_deactivate_irq
+__irq_domain_deactivate_irq
+irq_chip_pm_put
+devm_regulator_release
+devm_mmc_host_release
+mmc_pwrseq_free
+mmc_host_classdev_release
 wakeup_source_unregister.part.0
 timer_shutdown_sync
 wakeup_source_sysfs_remove
@@ -7968,6 +7990,20 @@ usbfs_notify_suspend
 usb_hcd_flush_endpoint
 wait_for_xmitr
 serial_port_out_sync.constprop.0
+dma_free_attrs
+dma_release_from_dev_coherent
+dma_direct_free
+dma_free_from_pool
+gen_pool_has_addr
+swiotlb_free
+dma_free_contiguous
+cma_release
+find_cma_memrange
+free_irq
+irq_pm_remove_action
+irq_shutdown
+clear_irq_resend
+__irq_disable
 gic_eoimode1_mask_irq
 irq_thread_fn
 univ8250_setup_timer
@@ -8649,6 +8685,7 @@ close_pdeo
 archive_close
 remove_proc_entry
 proc_entry_rundown
+unregister_handler_proc
 pde_subdir_first
 pde_put
 # It ends its child.

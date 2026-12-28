@@ -24,6 +24,9 @@ __psci_cpu_on
 netlink_hash
 vfs_get_super
 
+# The second archive can be requested before futex_init.
+bird_archive_wait
+# From here on the list only says what ran before the first mount.
 # Build 18's whole start until its first mount (needed.py), GCC 14.2.
 _get_div
 dev_init_scheduler_queue
@@ -92,7 +95,6 @@ put_rng
 sunxi_mmc_register
 snd_soc_dlc_component_is_empty
 soc_find_component
-bird_archive_wait
 snd_soc_rtd_add_component.isra.0
 get_slot_from_bitmask
 module_slot_match

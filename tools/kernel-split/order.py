@@ -69,6 +69,7 @@ MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt, and the next one too
 OWN = '# From here on handheld-ran.txt has the order.'
+MOUNT = '# From here on the list only says what ran before the first mount.'
 STORAGE = '# From here on the card is in use.'       # in handheld-ran.txt, and the next one too
 ITSELF = '# From here on Linux may have to read them itself.'
 CARD = 'drivers/mmc/', 'arch/arm64/mm/bird-late.o'      # nothing of these may still be on the card
@@ -233,10 +234,21 @@ def exported(script):
     return re.sub(table, '', script), '\n  '.join(map(str.strip, found))
 
 
-def first_part(early, waiter, patched, moment, following):
-    """Keep the old timing margin for callbacks, even those reached through a patch site."""
+def early_names(verbose, soon):
+    """The older whole start has no order. Only a later turn in the
+    ordered list can release one of its names. Keep the fault cases.
+    """
+    cut = soon.index(ARRIVES)
+    older = verbose.index(MOUNT)
+    return set(soon[:cut]) | set(verbose[:older]) | (set(verbose[older + 1:]) - set(soon[cut + 1:]))
+
+
+def first_part(early, waiter, patched, moment, following, later=()):
+    """A patch in code known to run later does not run that code.
+    Still follow every early caller, even if it contains a patch.
+    """
     front = early | waiter
-    todo = front | patched
+    todo = front | (patched - set(later))
     while todo:
         todo = (following(todo) & moment) - front
         front |= todo
@@ -245,10 +257,10 @@ def first_part(early, waiter, patched, moment, following):
 
 def fronts(tree, obj):
     """The sections of ordinary functions, and for every front the ones that come late."""
-    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, STORAGE, ITSELF) or x and x[0] != '#']
+    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
-    first = set(missed + soon[:turn[ARRIVES]])
+    first = early_names(missed, soon)
     storage, itself = unit.index(STORAGE), unit.index(ITSELF)
     whole, missed, soon = set(whole + unit[:itself]), set(missed), set(soon)
     there = {name: n for n, name in reversed(list(enumerate(unit)))}
@@ -346,9 +358,13 @@ def fronts(tree, obj):
     patched = set().union(*sites.values())
     needed = waiter | patched       # older comparisons still keep every patch site in front
     used, before = ran(plain, matches, every), ran(plain, matches, missed | soon)
-    # What stands in front may call one of these sooner than any recorded start did, and that one another
-    front = first_part(ran(plain, matches, first), waiter, patched, used & moment,
-                       lambda todo: called(todo).union(*(points[i] for i in todo)))
+    early = ran(plain, matches, first)
+    # Keep the margin for interrupts, callbacks, the driver and anything
+    # whose turn is uncertain. A later patch site alone is not a caller.
+    later = {i for i in (plain & patched) - moment - driver if not turn.keys().isdisjoint(matches[i])
+             and handed.isdisjoint(names[i]) and not points[i]}
+    front = first_part(early, waiter, patched, used & moment,
+                       lambda todo: called(todo).union(*(points[i] for i in todo)), later)
     begins = late_start({i for i in begins - waiter if first.isdisjoint(matches[i])}, users)
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if i not in core},
             'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front | begins}

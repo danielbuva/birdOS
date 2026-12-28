@@ -278,6 +278,22 @@ class Split(unittest.TestCase):
 
         self.assertEqual(front({"early"}), {"early", "miss", "timer", "wake"})
         self.assertNotIn("early", front(set()))
+        # A later patch alone no longer brings the timer forward. An
+        # early caller or a caller serving a miss still does.
+        for early, waiter, expected in [(set(), set(), set()), ({"later"}, set(), {"later", "timer", "wake"}),
+                                        (set(), {"later"}, {"later", "timer", "wake"})]:
+            self.assertEqual(first(early, waiter, {"later"}, {"timer", "wake"},
+                                   lambda some: set().union(*(calls.get(n, set()) for n in some)), {"later"}), expected)
+
+    def test_whole_start_is_not_all_early(self):
+        order = runpy.run_path(str(HERE / "order.py"))
+        before = ["fault", order["MOUNT"], "only_old", "driver", "both"]
+        soon = ["both", order["ARRIVES"], "driver", "fault", "both"]
+        self.assertEqual(order["early_names"](before, soon), {"only_old", "fault", "both"})
+        with self.assertRaises(ValueError):
+            order["early_names"](["driver"], soon)
+        self.assertIn("bird_archive_wait", order["early_names"](
+            (HERE / "verbose-ran.txt").read_text().splitlines(), (HERE / "before-mount.txt").read_text().splitlines()))
 
     def test_the_list_of_a_start(self):
         mark, = re.findall(r"^ARRIVES = '(.*?)'", (HERE / 'order.py').read_text(), re.M)
