@@ -1054,3 +1054,56 @@ Waiting shifted the cost to picture 2, where the long test lost
 even to the original words. Neither delay improved the four-picture
 mean of immediate construction. Keep the cost of first use visible
 in any further comparison.
+
+### Rolling the active list
+
+A worker normally expands the active bits into an ordered list before
+drawing the chunk. This lets it request the next unbuilt polygon four
+places ahead and its vertices two places ahead. A 64-bit register can
+hold the next four indices while consuming the bits, or two with a
+shorter lead. The one-ahead tests just looked for another set bit in
+the same word. A separate trial packed eight entry tests into one byte
+when seeding the list at a bin boundary.
+
+These are preliminary A53 counts per picture for GCC 14.4 without LTO
+or profiles, pictures 2–4. The 20 raster outputs agreed in every row.
+Bins here means a single worker visiting successive ranges.
+
+| Trial | Short | Long | Short bins | Long bins |
+| --- | ---: | ---: | ---: | ---: |
+| Ordered list | 9,501,671 | 5,132,836 | 9,709,950 | 5,176,241 |
+| Four indices, both hints | 9,518,595 | 5,151,316 | 9,725,455 | 5,195,185 |
+| Two indices, both hints | 9,546,691 | 5,153,330 | 9,750,064 | 5,196,620 |
+| Four indices, polygon hint only | 9,421,198 | 5,117,757 | 9,623,245 | 5,160,514 |
+| Next polygon in this word | 9,464,438 | 5,128,329 | 9,664,462 | 5,170,728 |
+| Next polygon and its vertices in this word | 9,475,513 | 5,127,045 | 9,689,834 | 5,169,938 |
+| Ordered list without either hint | 9,387,500 | 5,113,681 | 9,583,948 | 5,155,496 |
+| Fill the initial bit set eight polygons at a time | 9,509,489 | 5,143,988 | 9,719,276 | 5,187,380 |
+
+The rolling list with both hints lost on both workloads. Removing
+requests looks cheaper, but the [model](../../a53/cycles.c) charges
+the instructions for PRFM and does not fetch the cache lines. It
+cannot show the cost of losing those requests. Keep the original
+lookahead and leave this comparison for hardware.
+
+### Fixed sides using ordinary slopes
+
+The segment calculation also handles the fixed pair. To see if
+specializing both sides was still useful, we restored the earlier
+fixed-side loop using the slope members of the same union. All other
+edges kept their segments. This test used the combined 14-row trial,
+GCC 14.4 with LTO, and a separate 150-output training run on each
+side for the PGO columns.
+
+| Window | Plain segments | Slopes | PGO segments | Slopes |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 8,940,584 | 9,217,464 | 8,727,997 | 8,785,225 |
+| Long | 4,841,998 | 4,912,462 | 4,794,277 | 4,807,389 |
+| Short bins | 9,147,368 | 9,440,728 | 8,933,846 | 9,007,805 |
+| Long bins | 4,886,380 | 4,958,199 | 4,838,398 | 4,852,286 |
+| Mixed short | 25,260,883 | 25,331,979 | 23,461,543 | 23,488,954 |
+| Mixed long | 9,248,033 | 9,275,917 | 9,033,878 | 9,040,693 |
+
+The old loop lost all eight additional seeds on both shapes with and
+without profiles. It changed linked text by +4,480 / −3,380 bytes.
+The edge stayed at 464 bytes and the renderer at 1,491,984 bytes.
