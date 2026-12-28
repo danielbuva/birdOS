@@ -31,11 +31,11 @@ ALARM_S = 60
 ONE_READER = re.compile(r"^1 reader +(\d+) KB (in a row|scattered) *: each (\d+), ([\d.]+) MB/s", re.M)
 
 
-def tool(env, default, *args, script=None, timeout=60):
+def tool(env, default, *args, script=None, timeout=60, may_drop=False):
     result = subprocess.run([os.environ.get(env, default), *args], input=script, capture_output=True,
                             text=True, errors="replace", timeout=timeout,
                             stdin=subprocess.DEVNULL if script is None else None)
-    if result.returncode:
+    if result.returncode and not may_drop:
         raise SystemExit(f"cards: {' '.join(args)[:60]}: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout
 
@@ -74,7 +74,8 @@ def send(path, name):
 def cycle(timeout):
     before = ssh("cat /proc/sys/kernel/random/boot_id").strip()
     ssh(f"echo 0 > /sys/class/rtc/rtc0/wakealarm; echo +{ALARM_S} > /sys/class/rtc/rtc0/wakealarm; "
-        "exec /flash/bird/supervisor.sh --request-poweroff")
+        "exec /flash/bird/supervisor.sh --request-poweroff",
+        may_drop=True)  # the link closes under the command
     print(f"Switched off. It comes back by itself in about {ALARM_S} s; if not in two minutes, press Power.",
           flush=True)
     sys.path.insert(0, str(ROOT))

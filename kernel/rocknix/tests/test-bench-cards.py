@@ -18,6 +18,7 @@ case $2 in
 '/tmp/card-request '*) printf '1 reader    4 KB scattered : each 472, 8.7 MB/s; x\\n'
 	printf '1 reader  128 KB in a row  : each 6005, 21.8 MB/s; x\\n' ;;
 base64*) cat > /dev/null ;;
+*request-poweroff) exit 255 ;;
 *) echo card ;;
 esac
 """
@@ -30,6 +31,16 @@ out = pathlib.Path(sys.argv[-1]); out.mkdir(parents=True, exist_ok=True)
 
 
 class Cards(unittest.TestCase):
+    def test_the_link_closing_at_power_off_is_no_fault(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            usb = Path(tmp) / "usb"
+            usb.write_text(USB)
+            usb.chmod(0o755)
+            code = ("import sys, importlib.util as u; s = u.spec_from_file_location('c', sys.argv[1]); c = u.module_from_spec(s); "
+                    "s.loader.exec_module(c); c.ssh('exec /flash/bird/supervisor.sh --request-poweroff', may_drop=True)")
+            subprocess.run([sys.executable, "-B", "-c", code, str(CARDS)], check=True,
+                           env=dict(os.environ, BIRD_BENCH_USB=str(usb)))
+
     def test_two_cards_are_ranked(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
