@@ -419,3 +419,31 @@ No new row, palette or renderer allocation. The fault forced all
 eight field shifts to zero.
 The planted fault in the combined trial changed
 `5e0edf50c8466137` to `7f2cbd1693a84797`.
+
+## A single layer over the backdrop
+
+[backdrop-3d](../backdrop-3d.patch) can skip writing priority,
+index and alpha planes when only 3D and the backdrop are present.
+The row still uses the original translucent test. Even a restored
+alpha byte with bits above bit four must select the same operation.
+Transparent dots show the backdrop. The 3D blend uses a foreground
+weight of (alpha + 1) / 32 when the backdrop is a second target.
+Windows, other visible layers, object mosaic, capture tracking, split
+rows, effects and heavy profiling keep the full path.
+Define `DS_NO_3D_BACKDROP` to switch back.
+
+The pair follows the first two layer changes with separately trained
+94-output profiles. The later guard against reading an unfetched
+split row is absent on both sides of this comparison.
+
+| Screen pairs | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 21,728,246 | 19,953,345 | 8.17% | 22,504,476 | 20,547,696 | 8.70% |
+| 8 | 43,254,634 | 39,723,387 | 8.16% | 44,839,761 | 40,932,038 | 8.71% |
+| 12 | 64,819,619 | 59,527,155 | 8.16% | 67,221,911 | 61,351,743 | 8.73% |
+
+Linked text changed −3,140 / +9,080 bytes. No extra layer storage,
+writable data or BSS. In `test_gpu`, forced capture tracking gives a
+full-path reference for ten rows, including all 32 ordinary alpha
+values. Substituting the backdrop for the foreground on every nonzero
+alpha in the copy loop failed the byte comparison with that reference.
