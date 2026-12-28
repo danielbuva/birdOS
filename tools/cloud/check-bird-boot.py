@@ -384,6 +384,12 @@ def beside(files, work, start):
     blocks = archive[late + 64:]
     strange = {**files, 'bird-initramfs.cpio.gz': archive[:late + 64] + blocks[8192:] + blocks[:8192]}      # late code of another build: as long, and no block in its place
     linux_ends = dict(restarts=1, again=True)
+    sys.path.insert(0, str(BOOT.parent / 'rocknix/provision'))
+    import offline
+    before = offline.middle(fast[:64])
+    whole, code = offline.apart(archive)
+    theme = gzip.compress(newc({'theme': (0o100644, random.Random(1).randbytes(300_000))}), 9, mtime=0)
+    themed = offline.together(whole + theme, code)
     return (
         row('a good start', 'fast', None, None),
         # What fails in the fast one leads to the whole one, by U-Boot.
@@ -410,6 +416,11 @@ def beside(files, work, start):
         row('the first good slow start', 'whole', 0x10, 0x11, lines=(r'Freeing initrd memory: \d{2,3}K',)),
         *(row(f'a slow start, {what}', 'whole', 0x10, 0x11, {**files, 'FAST': other}, lines=(rf'Freeing initrd memory: {len(archive) >> 20 or ""}\d+K',), never=(r'Freeing initrd memory: \d{2,3}K',))
           for what, other in (('and no fast one', None), ('and the fast one is another build\'s', fast[:48] + struct.pack('<Q', struct.unpack_from('<Q', fast, 48)[0] - 4096) + fast[56:]))),
+        # A theme lies behind the archive, as themes.py puts it there, in a file of another length.
+        *(row(f'{name}, with a theme', what, word, moved, {**files, 'bird-initramfs.cpio.gz': themed}, **options) for name, what, word, moved, options in (
+            ('a good start', 'fast', None, None, {}),
+            ('a slow start', 'whole', 0x10, 0x11, {'lines': (rf'Freeing initrd memory: {(len(themed) - len(archive[late:]) - before) // 4096 * 4}K',)}),
+            ("U-Boot's start", 'U-Boot', 0x40, 0x40, {}))),
         row('the tenth good slow start', 'whole', 0x19, 0x1a),
         row('the whole one fails for the first time', 'U-Boot', 0x14, 0x1f, files, 1, fault='KERNEL'),
         row('the whole one failed once and runs', 'whole', 0x1f, 0x11),
@@ -470,7 +481,7 @@ def beside(files, work, start):
         # The spare build starts because this one failed, so it takes no risk.
         row('START is damaged, with a spare', 'whole', None, None, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
         row('START is damaged, with a spare, from the fast one at 3.3 V', 'whole', 0x30, 0x30, {**spared, 'START': start[:-1] + b'?'}, count=0x42534604, new=True),
-        row('both damaged, with a spare', 'whole', None, None, {**spared, 'FAST': fast[:-5000], 'KERNEL': files['KERNEL'][:-5000]}, 3 if at18 else 2, count=0x42534604, new=True,
+        row('both damaged, with a spare', 'whole', None, None, {**spared, 'FAST': fast[:-5000], 'KERNEL': files['KERNEL'][:-5000]}, 3, count=0x42534604, new=True,
             **({'without': (), 'note': 1} if at18 else {})),       # the fast one had asked for 1.8 V
     )
 

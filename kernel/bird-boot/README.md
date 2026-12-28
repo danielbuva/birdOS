@@ -297,7 +297,7 @@ Off (`FOUR_CORES=1`, with `ZSTD_HALVES` and `MIDDLE`), emulator only. With the c
 
 ### Both kernels in one build
 
-Off (`BESIDE=1`), emulator only. A `KERNEL` with zstd halves or in two parts is one that only `START` can start, so a card with nothing else on it has no other way after a failed start.
+Off, emulator only. `both_kernels` in [kernel.sh](../../tools/system/kernel.sh) makes them, and start.sh and card.py go by it (`BESIDE=1` for `START`). An update can't carry such a build yet: offline.py doesn't know `FAST`. A `KERNEL` with zstd halves or in two parts is one that only `START` can start, so a card with nothing else on it has no other way after a failed start.
 With `BESIDE=1` a build has two kernels of the same source, and one start archive for both:
 
 | File | What it is | Who starts it |
@@ -349,6 +349,9 @@ value of `bird_release=` in the selector, with its lowest byte cut off. The lowe
 - **A clock chip without power forgets the word,** as when the battery was empty for long. Then everything begins anew, and a handheld that can't take the fast one has two failed starts again.
 - **A person who switches off in the middle of a start** counts as a failure too, as for U-Boot's own count.
 - **An older build** whose `START` doesn't know the word ignores it and leaves it as it is.
+
+**The recipe** links the same objects a second time, with the second archive inside, right after the split kernel. The modules' symbol versions must come out the same, or the build stops, so one SYSTEM fits both. `CARD_FAST=0` in
+[card.py](../../tools/system/card.py) leaves out the selector's word for 1.8 V: `START` and both kernels stay the same files and the card stays at 3.3 V.
 
 ### The kernel first
 
