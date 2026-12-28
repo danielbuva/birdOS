@@ -43,7 +43,7 @@ compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the comp
 ```sh
 S=tools/kernel-split
 python3 -B $S/order.py LINUX LINKED none timed         # links, and weighs both
-python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
+python3 -B $S/audit-settled.py LINKED/timed/vmlinux    # check the patch sites and the code that brings in a block
 python3 -B $S/split.py LINKED/timed ARCHIVE OUT        # Image, KERNEL and the archive with the late code behind it
 python3 -B $S/split.py --join OTHER_ARCHIVE OUT/late-code FILE    # the same late code behind another archive
 python3 -B $S/split.py --second BASE LINKED/timed FIRST OUT      # BASE among the late code (docs/KERNEL_SPLIT.md#the-archive-in-two)
@@ -51,6 +51,12 @@ python3 -B $S/second.py FIRST BASE                     # may BASE be laid over F
 ```
 
 The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
+
+**Instructions that Linux changes.** In `timed`, a function with a static key, an alternative or a runtime constant can arrive late.
+Linux keeps a change to a missing word until it puts that block in place. A change after that uses the normal text patcher.
+The [audit](audit-settled.py) checks the linked calls from the writers and from `bring()`, the supported alternatives, and room
+for every late word to change at once. It still rejects any change in `bird_fixed`, the dictionary in front.
+The test kernel switches a key three times before its block can arrive, runs the changed function, switches it back and runs it again.
 
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 

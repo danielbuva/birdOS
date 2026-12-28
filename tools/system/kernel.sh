@@ -825,7 +825,7 @@ mkdir "$out/names"
 cp System.map "$out/names/"
 python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
 if [ "$kernel_split" = 1 ]; then
-    # The same objects linked once more, late code last and nothing in there that Linux patches. Image stays
+    # The same objects linked once more, late code last. Check its patch sites before packing. Image stays
     # whole, for the guests. The addresses of a crash log are those of the card's kernel.
     export PATH="$(dirname "$zstd"):$PATH"
     python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed

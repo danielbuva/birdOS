@@ -360,7 +360,7 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
 - **The first two blocks are packed against nothing.** What the others are packed against is Linux's own front, and to copy it out and check its sum took a thread on C about 7 ms (M) before it could put its first block in place.
   Now the first two are there before that, and whoever comes to the third does the copying.
 - **A driver's start code comes in front of what the start runs next.** Every file's start code gets a section of its own (`BIRD_OWN` in `include/linux/init.h`, only for Linux itself, not for modules).
-  [order.py](../tools/kernel-split/order.py) moves a file's when nobody in front names it, Linux patches none of it and no start runs it before that line. The only lists that may name it are those of the start calls that
+  [order.py](../tools/kernel-split/order.py) moves a file's when nobody in front names it and no start runs it before that line. The only lists that may name it are those of the start calls that
   run behind the threads' begin. Early parameters, the tables for interrupt chips and clocks and the console's list keep theirs in front. 64 KB of 761 files move.
 - **What it costs:** Linux gives start code back when the start is over, but not these 64 KB, since they lie among code that stays.
 - **The tables of the names that modules look up** (`__ksymtab` and four more, 24 KB packed) come right behind the card's driver. C loads its first module long after that.
@@ -371,6 +371,28 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
   [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) still had it where the shell's start had been. With the new list every function that this start used comes at least 18 ms before its turn (E).
 - [audit-settled.py](../tools/kernel-split/audit-settled.py) looks at the finished kernel: nothing on the lists that run before the threads begin may be late.
 - **A handheld's lists don't know the start code yet.** A recording start on C has to show in which order it needs that, and whether the first two blocks are in place in time.
+
+### Instructions Linux changes before a block arrives
+
+The timed split used to keep a whole function in front if Linux could change even one of its instructions.
+Now only the code needed early stays there. A static key can change before the page tables are ready.
+Waiting for the block would also stop a start that deliberately holds the blocks back until after the first changes.
+
+- On arm64, `jump_label_init()` sorts the entries without rewriting the instructions. When a key changes, `bird_late_patch()`
+  saves the new instruction if the block is missing. The last change to each word wins. After publication Linux uses its usual
+  text patcher through the fixmap. The linear mapping has already become read-only.
+- CPU alternatives keep their replacement instructions in front. Linux calculates a branch for the address where it will run.
+  The runtime constants for file names and directories change only the immediate bits of an instruction. A pointer can span two blocks.
+- The writer and the core putting the block in place use the same flag with interrupts off. The core applies the saved changes after
+  keeping the original dictionary bytes and before recording first use, cleaning caches or making the block executable.
+  Neither path needs a new card read to change an instruction.
+- The table uses 12 KiB of zero-initialized memory. [The audit](../tools/kernel-split/audit-settled.py) checks the writers,
+  the sources and destinations of alternatives, and space for every late word even if every key changes.
+  It still rejects changes to the dictionary in front.
+- **With both changes Linux's first part is 206 KB smaller than before them,** 695,980 bytes instead of 901,936 (M), 3,176,456 unpacked. That is about 8.7 ms less to read before Linux (E).
+  Before the card's driver begins it is 2,039,504 instead of 2,102,937, 2.7 ms less (E). Emulator only.
+- **What no list knows yet.** A function that stood in front because Linux patches it is in no recorded start of a handheld. If an emulated start ran it, it stands in front of what the handheld ran next.
+  If none did, it comes with the rest at the end, and whoever needs it sooner waits for it. The recording start on C shows those too.
 
 ## Verdict
 

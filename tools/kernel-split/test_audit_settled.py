@@ -44,6 +44,55 @@ class LinkedRecords(unittest.TestCase):
             with self.assertRaises(ValueError):
                 audit["called"](raw, 0x1000)
 
+    def test_alternative_source(self):
+        def check(source, length):
+            record = struct.pack("<iiHBB", 0x1000, source - 0x1004, 2, 8, length)
+            audit["check_source"](record, 0x1000, 0x2000, 0x3000)
+        check(0x1ff8, 8)
+        for at, size in ((0x1ffc, 8), (0x2000, 0)):
+            with self.assertRaisesRegex(ValueError, "late alternative source"):
+                check(at, size)
+
+    def test_late_edits(self):
+        def check(kind, target, size, record=b"", edited=None, room=4, functions=()):
+            audit["check_edit"](kind, target, size, record, 0x1000, (0x2000, 0x3000), 0x1080,
+                                functions, set() if edited is None else edited, room)
+
+        def alt(cap, length, replacement, callback=0x7c):
+            return struct.pack("<iiHBB", 0x1000, callback, cap, length, replacement)
+
+        for record in (alt(1, 4, 4), alt(0x8001, 4, 0)):
+            check("alternatives", 0x2000, 4, record)
+        check("alternatives", 0x2000, 8, alt(1, 8, 8))
+        for bad in (alt(1, 12, 12), alt(1, 0, 0), alt(0x8001, 4, 0, 0x78), alt(1, 4, 0)):
+            with self.assertRaisesRegex(ValueError, "late alternative"):
+                check("alternatives", 0x2000, 4, bad)
+        check("switches", 0x2000, 4, functions={0x2000})
+        for kind, size in (("shift", 4), ("ptr", 16)):
+            with self.assertRaisesRegex(ValueError, "recording breakpoint"):
+                check(kind, 0x2000, size, functions={0x2000 + size - 4})
+        edited = set()
+        check("ptr", 0x2ff0, 16, edited=edited)
+        self.assertEqual(edited, {0x2ff0, 0x2ff4, 0x2ff8, 0x2ffc})
+        with self.assertRaisesRegex(ValueError, "two edits"):
+            check("switches", 0x2ffc, 4, edited=edited)
+        with self.assertRaisesRegex(ValueError, "boundary"):
+            check("ptr", 0x2ff4, 16)
+        with self.assertRaisesRegex(ValueError, "too many"):
+            check("ptr", 0x2ff0, 16, room=3)
+
+    def test_late_writers(self):
+        writers = audit["WRITERS"]
+        calls = {(writer, "bird_late_patch"): 1 for writer in writers.values()}
+        calls[writers["switches"], "bird_late_patch"] = 2
+        calls[writers["alternatives"], "bird_late_patch"] = 2
+        calls["bring", "apply_edits"] = 1
+        calls["bird_late_patch", "aarch64_insn_patch_text_nosync"] = 1
+        audit["check_writers"](writers, lambda a, b: calls[a, b])
+        for missing in calls:
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                audit["check_writers"](writers, lambda a, b: calls[a, b] - ((a, b) == missing))
+
     def test_calls_are_followed(self):
         def word(kind, far):
             return {"bl": 0x94000000 | far & 0x3ffffff, "b": 0x14000000 | far & 0x3ffffff, "b.ne": 0x54000001 | (far & 0x7ffff) << 5,

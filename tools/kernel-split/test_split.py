@@ -184,6 +184,20 @@ class Split(unittest.TestCase):
         self.assertEqual(both, [[['a', 'b', 'x'], ['c', 'y'], ['d']], [['b', 'a'], ['x', 'd'], ['c', 'e']]])
         self.assertEqual(used['joined'](both[1], both[0]), [['b', 'x', 'a'], ['c', 'y', 'd'], ['e']])
 
+    def test_which_switches_can_move(self):
+        first = runpy.run_path(str(HERE / "order.py"))["first_part"]
+        # An early caller, a miss handler and a timer all contain switches.
+        # The timer is reached only through another function that can move.
+        sites = {"early", "miss", "later", "timer"}
+        calls = {"later": {"timer"}, "timer": {"wake"}}
+
+        def front(early):
+            return first(early, {"miss"}, sites, {"timer", "wake"},
+                         lambda some: set().union(*(calls.get(n, set()) for n in some)))
+
+        self.assertEqual(front({"early"}), {"early", "miss", "timer", "wake"})
+        self.assertNotIn("early", front(set()))
+
     def test_the_list_of_a_start(self):
         mark, = re.findall(r"^ARRIVES = '(.*?)'", (HERE / 'order.py').read_text(), re.M)
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
@@ -197,7 +211,8 @@ class Split(unittest.TestCase):
         # What brings the late code in can't come with it.
         front = lines[:lines.index(mark)]
         patch = (HERE.parent / 'system/kernel-split.patch').read_text()
-        for name in ('bird_late_call', 'bird_archive_finish', 'sched_set_fifo_low', 'sched_set_normal', 'enqueue_task_rt'):
+        for name in ('bird_late_call', 'bird_archive_finish', 'sched_set_fifo_low', 'sched_set_normal', 'enqueue_task_rt', 'switched_to_fair',
+                     '__pte_alloc_kernel'):
             self.assertIn(name, front)
         self.assertEqual(patch.count('+	PROVIDE(bird_soon_end = _etext)'), 1)
         self.assertIn("'bird_soon_end'", (HERE / 'split.py').read_text())
