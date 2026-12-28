@@ -59,7 +59,14 @@ def validate(boot):
     # The card's KERNEL is that frame or the same Image in two halves for two cores.
     # pair.py has unpacked those again as it wrote them. Here: whole, and of this size.
     # With kernel_split it is another link of the same objects, and its late part has to be there.
-    card = (boot / "linux/names/KERNEL").read_bytes()
+    whole, fast = boot / "linux/names/KERNEL", boot / "linux/names/FAST"
+    if fast.exists():
+        # The whole one of two: linked again with the archive's second part inside. U-Boot reads it as it reads any zstd frame.
+        frame = whole.read_bytes()
+        if not (len(stored) < len(frame) <= bound):
+            raise ValueError("the whole kernel is smaller than one without its files, or too large")
+        headroom.validate_image(headroom.decode_kernel(frame, bound), staging)
+    card = (fast if fast.exists() else whole).read_bytes()
     late = boot / "linux/names/late-code"
     late = late.read_bytes() if late.exists() else None
     size = pair["known"](card)

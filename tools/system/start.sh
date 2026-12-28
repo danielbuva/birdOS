@@ -18,6 +18,8 @@ on() { grep -qx "$1=1" /recipe/kernel.sh; }
 if on card_1v8 && on card_kept; then export CARD18=1; fi
 # What a start runs next is unpacked by its second core while Linux starts.
 if on middle_part; then export MIDDLE=1; fi
+# A build with two kernels: START reads the split one beside KERNEL, and KERNEL itself where that one failed.
+if on both_kernels; then export BESIDE=1; fi
 TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
 cp "$out/build/START" "$out/START"
 rm -rf "$out/build" "$out/no-uboot"

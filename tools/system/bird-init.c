@@ -1176,7 +1176,7 @@ static void finish_shutdown(void)
 {
     say(anything_running() ? "services left behind" : "all services stopped");
     /* Somebody may switch off before bird-crashlog has said it: not a start that failed. */
-    (void)clear_unfinished(root);
+    (void)clear_unfinished(root, 0);
     if (!pid1) {
         note_clean();
         exit(0);

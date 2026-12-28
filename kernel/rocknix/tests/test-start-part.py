@@ -59,6 +59,10 @@ with tempfile.TemporaryDirectory() as name:
     more = two[8:] + b"bird,middle\0"
     more = b"STRT" + zlib.crc32(more).to_bytes(4, "little") + more
 
+    # One for a build with two kernels names what it tells Linux. KERNEL is whole there, and START's own lies beside it as FAST.
+    beside = two[8:] + b"bird,middle\0bird,boot-form\0"
+    beside = b"STRT" + zlib.crc32(beside).to_bytes(4, "little") + beside
+
     refused(good[:-1] + b"x", plain)
     refused(b"NOPE" + good[4:], plain)
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
@@ -78,5 +82,24 @@ with tempfile.TemporaryDirectory() as name:
         assert selector.read_text().count(" bird.card18=150 ") == (body == fast)
         assert selector.read_text().count(" bird.start=1 ") == 1
         card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
+    refused(beside, plain, halves)                  # a START that looks for FAST, and none there
+    (out / "FAST").write_bytes(halves)
+    refused(more, plain, zstd)                      # FAST, and a START that would never read it
+    (out / "FAST").write_bytes(zstd)
+    refused(beside, plain, zstd)                    # that is no split kernel
+    (out / "FAST").write_bytes(halves[:60] + b"\0\xf0\2\0" + halves[64:])
+    (out / "KERNEL").write_bytes(zstd)
+    (work / "start/START").write_bytes(beside)
+    selector.write_text(plain)
+    card["start_part"](work, out, selector)
+    assert selector.read_text() == plain.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 ")
+    # The same files without the word for 1.8 V: a START that knows it, in a build that doesn't ask.
+    (out / "FAST").unlink()
+    (out / "KERNEL").write_bytes(halves)
+    (work / "start/START").write_bytes(fast)
+    selector.write_text(plain)
+    card["start_part"].__globals__["CARD_FAST"] = 0
+    card["start_part"](work, out, selector)
+    assert "bird.card18" not in selector.read_text() and " bird.start=1 " in selector.read_text()
 assert 'says("bird.card18=150")' in (ROOT / "kernel/bird-boot/boot.c").read_text()
 print("PASS: a build with a START")

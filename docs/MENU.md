@@ -741,9 +741,9 @@ offset 0, which reaches the first eight). On our Linux its file is under the clo
 | Other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
 | Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
-| bird-boot | 0x118 |
+| bird-boot | 0x118 and 0x11c. Its `START` also 0x120 and 0x124 with the [card at 1.8 V](CARD_1V8.md), and 0x10c with [both kernels in one build](../kernel/bird-boot/README.md#the-word). Both are off |
 | birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
-| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4 |
+| Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4. It needs other words before it comes into a build with either of those |
 | Crash log and restart cause | None. Reserved RAM and the power chip |
 | Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
 
