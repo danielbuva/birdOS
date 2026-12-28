@@ -416,13 +416,6 @@ def handheld(c, x, y, shell, glass, wide=False, buttons=(0xe8568c, 0x8a3fb0)):
     flat(c, [poly((x - 11, y - 18), (x + 2, y - 18), (x - 11, y - 3))], 0xffffff, 0.28, 0.4)
 
 
-def console(c, x, y, shell, accent):
-    solid(c, [box(x - 30, y - 2, x + 30, y + 18, 6)], shell, 5)
-    solid(c, [box(x - 17, y - 9, x + 17, y + 3, 3)], shell, 3.5, 0.6, 0.2)
-    solid(c, [box(x - 11, y - 20, x + 11, y - 5, 2.5)], accent, 2.5, 0.8)
-    solid(c, [box(x - 23, y + 7, x - 13, y + 11, 1.5), box(x - 8, y + 7, x + 2, y + 11, 1.5)], accent, 1.5, 0.6, 0)
-    solid(c, [disc(x + 21, y + 9, 3)], 0xe8503c, 2, 0.9, 0)
-
 
 def discs(c, x, y):
     solid(c, [disc(x - 5, y - 1, 23)], 0xd8dde6, 3, 1.0, holes=[disc(x - 5, y - 1, 5)])
@@ -453,18 +446,173 @@ def deck(c, x, y):
     solid(c, [disc(x + 20, y + 8, 3.2)], 0xc4c8d0, 2, 0.8, 0)
 
 
-def frontloader(c, x, y):
-    """A wide flat grey machine with a dark flap and two keys, and its pad."""
-    solid(c, [box(x - 34, y - 14, x + 24, y + 10, 2.5)], 0xc9cbd0, 3)
-    solid(c, [box(x - 34, y - 2, x + 24, y + 10, 2)], 0x8d9097, 2.5, 0.4, 0)
-    solid(c, [box(x - 29, y - 11, x - 3, y - 4, 1)], 0x3a3d44, 1.5, 0.4, 0)
-    for i in range(5):
-        flat(c, [line(x + 3 + i * 3.6, y - 12, x + 3 + i * 3.6, y - 4, 1.4)], 0x6a6d74)
-    solid(c, [box(x - 29, y + 2, x - 22, y + 6, 1), box(x - 19, y + 2, x - 12, y + 6, 1)], 0xd8343a, 1, 0.5, 0)
-    solid(c, [box(x - 2, y + 4, x + 36, y + 21, 1.5)], 0x2e3138, 2.5)
-    flat(c, [box(x + 1, y + 7, x + 33, y + 18, 1)], 0xb9bcc2)
-    flat(c, [box(x + 4, y + 11, x + 12, y + 14), box(x + 6.5, y + 8.5, x + 9.5, y + 16.5)], 0x202228)
-    flat(c, [disc(x + 22.5, y + 13.5, 2.9), disc(x + 29, y + 13.5, 2.9)], 0xd8343a)
+
+def cross(c, x, y, r, arm, colour=0x23252b):
+    flat(c, [box(x - r, y - arm, x + r, y + arm, 0.8), box(x - arm, y - r, x + arm, y + r, 0.8)], colour)
+
+
+def pocket(c, x, y):
+    """The first grey handheld: square top, one wide round corner below."""
+    y -= 3  # its foot clear of the rim
+    l, t, r, b = x - 17.5, y - 29, x + 17.5, y + 29
+    body = [box(l, t, r, b - 11, 3), box(l, b - 16, r - 11, b, 3), disc(r - 11, b - 11, 11)]
+    solid(c, body, 0xc9cac6, 2.6)
+    flat(c, [line(l + 2, t + 3.2, r - 2, t + 3.2, 0.7)], 0x8d8f8b)
+    flat(c, [box(l + 4, t + 6, r - 4, t + 30, 2.2), disc(r - 9, t + 25, 5)], 0x555a62)
+    flat(c, [line(l + 6, t + 8.4, r - 6, t + 8.4, 0.8)], 0x8e3556)
+    flat(c, [line(l + 6, t + 10, r - 6, t + 10, 0.8)], 0x32407a)
+    gradient(c, [box(l + 9, t + 12, r - 9, t + 27, 0.6)], 0x9aab35, 0x7f9128, y0=t + 12, y1=t + 27)
+    flat(c, [disc(l + 6.6, t + 17, 0.9)], 0xd8343a)
+    cross(c, l + 9.5, y + 10, 5.6, 1.9)
+    flat(c, [line(r - 14, y + 13.6, r - 6, y + 9.8, 7)], 0xb4b5b1)
+    flat(c, [disc(r - 13.4, y + 13.4, 2.7), disc(r - 6.6, y + 10.2, 2.7)], 0x8c1f4a)
+    flat(c, [line(x - 6.5, y + 21, x - 3, y + 19, 2), line(x + 0.5, y + 21, x + 4, y + 19, 2)], 0x767873)
+    for i in range(4):
+        flat(c, [line(r - 14 + i * 3, b - 3.5, r - 10 + i * 3, b - 10.5, 1)], 0x8d8f8b)
+
+
+def colour_pocket(c, x, y):
+    """The colour handheld: narrower at the shoulders, its foot one long curve."""
+    y -= 3  # its foot clear of the rim
+    l, t, r, b = x - 17, y - 29, x + 17, y + 29
+    solid(c, [box(l, t, r, b - 7, 4.5), oval(x, b - 8, 17, 8.5)], 0x17a398, 3.2)
+    flat(c, [box(l + 3.5, t + 3.5, r - 3.5, t + 29, 3.2), oval(x, t + 27, 13.5, 4)], 0x24262d)
+    gradient(c, [box(l + 8, t + 8, r - 8, t + 26, 0.8)], 0xd9e4d0, 0xaebda8, y0=t + 8, y1=t + 26)
+    flat(c, [disc(l + 5.6, t + 14, 0.9)], 0xe8433a)
+    for i, tint in enumerate((0xe8433a, 0x9a58c8, 0x6cc04a, 0xf0c020, 0x38a8e8)):
+        flat(c, [box(x - 6 + i * 2.6, t + 27.6, x - 4 + i * 2.6, t + 30, 0.4)], tint)
+    cross(c, l + 8.5, y + 11, 5.4, 1.8)
+    flat(c, [disc(r - 11.6, y + 13.4, 2.8), disc(r - 5.6, y + 9.6, 2.8)], 0x2c2e36)
+    flat(c, [line(x - 6, y + 21.5, x - 2.5, y + 21.5, 1.9), line(x + 0.5, y + 21.5, x + 4, y + 21.5, 1.9)], 0x2c2e36)
+    for i in range(3):
+        for j in range(3):
+            flat(c, [disc(x + 6 + i * 2.5, y + 22.5 + j * 2.2 - i * 0.4, 0.6)], 0x0b5c55)
+
+
+def smooth(*points):
+    """A closed curve through the points."""
+    out = []
+    for i in range(len(points)):
+        p0, p1, p2, p3 = (points[(i + k - 1) % len(points)] for k in range(4))
+        for n in range(8):
+            t = n / 8
+            out.append(tuple(0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                    + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    return poly(*out)
+
+
+def advance(c, x, y):
+    """The wide handheld, in its own outline: a flat top, round shoulders, full
+    sides and one long curve below."""
+    half = ((12, -22), (26, -21.5), (36, -19), (40, -11), (41, 1), (38.5, 13), (31, 18), (17, 21), (0, 22.5))
+    whole = [(0, -22)] + list(half) + [(-px, py) for px, py in reversed(half[:-1])]
+    solid(c, [smooth(*[(x + px, y + py) for px, py in whole])], 0x6a68b8, 3.4)
+    flat(c, [poly((x - 21, y - 18), (x + 21, y - 18), (x + 18, y + 17), (x - 18, y + 17))], 0x1d1f26)
+    gradient(c, [box(x - 16.5, y - 14, x + 16.5, y + 11, 0.8)], 0xb9c6c2, 0x8a9a98, y0=y - 14, y1=y + 11)
+    flat(c, [poly((x - 16.5, y - 14), (x - 2, y - 14), (x - 16.5, y + 2))], 0xffffff, 0.22)
+    cross(c, x - 30, y - 5, 6, 2, 0xd9dbe2)
+    flat(c, [disc(x + 26.5, y - 2, 3.4), disc(x + 34.5, y - 6.5, 3.4)], 0xd9dbe2)
+    flat(c, [line(x - 32, y + 7.5, x - 27, y + 9, 2.4), line(x - 32, y + 12, x - 27, y + 13.5, 2.4)], 0x35346a)
+    for i in range(3):
+        flat(c, [line(x + 26, y + 9 + i * 2.6, x + 34, y + 7 + i * 2.6, 0.9)], 0x35346a)
+    flat(c, [disc(x + 22, y - 14, 1)], 0x54e07a)
+
+
+def eight_pad(c, x, y):
+    solid(c, [box(x - 19, y - 8.5, x + 19, y + 8.5, 1.6)], 0xc4c5c8, 1.6)
+    flat(c, [box(x - 17, y - 5.5, x + 17, y + 7, 0.8)], 0x26272c)
+    for i in range(3):
+        flat(c, [box(x - 5, y - 4.4 + i * 2.6, x + 4, y - 2.8 + i * 2.6, 0.5)], 0x8d8f95)
+    flat(c, [box(x - 5, y + 2.6, x + 4, y + 6, 1.2)], 0xc4c5c8)
+    flat(c, [line(x - 3.6, y + 4.3, x - 1.8, y + 4.3, 1.2), line(x + 0.8, y + 4.3, x + 2.6, y + 4.3, 1.2)], 0x26272c)
+    cross(c, x - 11.5, y + 1, 4.6, 1.5, 0x55575e)
+    flat(c, [box(x + 6, y + 1.2, x + 10.4, y + 5.6, 0.6), box(x + 11.4, y + 1.2, x + 15.8, y + 5.6, 0.6)], 0xc4c5c8)
+    flat(c, [disc(x + 8.2, y + 3.4, 1.8), disc(x + 13.6, y + 3.4, 1.8)], 0xc4262e)
+
+
+def eight(c, x, y):
+    """The front-loading grey machine seen from the front and a little above:
+    its top running back to a narrower edge, the slats on it, the wide flap on
+    its face and the dark foot set in underneath."""
+    solid(c, [poly((x - 35, y - 27), (x + 19, y - 27), (x + 24, y - 2), (x - 40, y - 2))], 0xd6d7da, 2)
+    flat(c, [poly((x + 3, y - 27), (x + 15, y - 27), (x + 18, y - 2), (x + 4, y - 2))], 0x45474e)
+    for i in range(7):
+        flat(c, [poly((x + 3.2, y - 23 + i * 3.1), (x + 15.8 + i * 0.3, y - 23 + i * 3.1),
+                      (x + 16 + i * 0.3, y - 21.6 + i * 3.1), (x + 3.4, y - 21.6 + i * 3.1))], 0xa9abb0)
+    solid(c, [box(x - 40, y - 2, x + 24, y + 10, 1.2)], 0xbcbec3, 1.6)
+    flat(c, [box(x - 29, y + 0.4, x + 1, y + 7.6, 1)], 0x7b7e85)
+    flat(c, [box(x - 28, y + 1.4, x, y + 6.6, 0.8)], 0xa4a7ae)
+    solid(c, [box(x - 37, y + 10, x + 21, y + 21, 1.2)], 0x3a3c43, 1.6)
+    flat(c, [box(x - 32, y + 13.5, x - 25, y + 17.5, 0.8), box(x - 22, y + 13.5, x - 15, y + 17.5, 0.8)], 0xc4262e)
+    flat(c, [box(x - 4, y + 13, x + 5, y + 18, 1.4), box(x + 8, y + 13, x + 17, y + 18, 1.4)], 0x101115)
+    eight_pad(c, x + 25, y + 19)
+
+
+def sixteen(c, x, y):
+    """The sixteen-bit machine with the grey deck, from above."""
+    l, t, r, b = x - 36, y - 29, x + 12, y + 29
+    solid(c, [box(l, t, r, b, 7)], 0xd9d5c2, 3)
+    flat(c, [box(l + 4, t + 6, r - 4, b - 7, 4)], 0x9c9ca0)
+    flat(c, [box(l + 7, t + 21, r - 7, t + 29, 4)], 0x6e6f75)
+    flat(c, [box(l + 11, t + 23.6, r - 11, t + 26.4, 1.2)], 0x3c3d43)
+    flat(c, [disc(r - 9, t + 11, 2.8)], 0x8a8b90)
+    flat(c, [box(l + 7, b - 19, l + 14.5, b - 10, 2), box(r - 14.5, b - 19, r - 7, b - 10, 2)], 0x5c5d63)
+    flat(c, [box(x - 17, b - 19, x - 7, b - 11, 1.6)], 0xb4b4b8)
+    flat(c, [box(r - 12, b - 4.4, r - 7, b - 2.8, 0.5)], 0xc4262e)
+    # its pad: two rounds joined, four coloured keys
+    px, py = x + 24, y + 13
+    solid(c, [disc(px - 9, py, 11), disc(px + 10, py, 11.5), box(px - 9, py - 11, px + 10, py + 6, 2)], 0xd2d3d7, 2.4)
+    flat(c, [disc(px + 10, py, 8.6)], 0x8e8f95)
+    cross(c, px - 9, py, 5.4, 1.8)
+    for dx, dy, tint in ((0, -4.6, 0x3a55b0), (-4.6, 0, 0x2f8a58), (4.6, 0, 0xc4303a), (0, 4.6, 0xd8a020)):
+        flat(c, [disc(px + 10 + dx, py + dy, 2.3)], tint)
+    flat(c, [line(px - 2.6, py + 3, px - 0.4, py + 0.8, 1.5), line(px + 0.4, py + 3, px + 2.6, py + 0.8, 1.5)], 0x34363c)
+
+
+def speed(c, x, y):
+    """The black machine with the round deck and its red mark, from above."""
+    l, t, r, b = x - 43, y - 25, x + 23, y + 23
+    solid(c, [poly((l + 7, t), (r - 7, t), (r, t + 7), (r, b - 7), (r - 7, b), (l + 7, b), (l, b - 7), (l, t + 7))], 0x26282e, 2.4)
+    for i in range(9):
+        flat(c, [box(l + 3, t + 8 + i * 2.8, l + 13, t + 9.2 + i * 2.8)], 0x55585f)
+    flat(c, [disc(x - 4, y - 3, 21.5)], 0x4a4d56)
+    flat(c, [disc(x - 4, y - 3, 19.8)], 0x2f3138)
+    flat(c, [box(x - 18, y - 13, x + 10, y - 7, 2.4)], 0x16171b)
+    flat(c, [box(x - 14, y - 11, x + 6, y - 9, 0.8)], 0x5a5d66)
+    flat(c, [box(x - 11.5, y + 2, x + 3.5, y + 16, 1.6)], 0x1c1d22)
+    flat(c, [arc(x - 4, y - 3, 17.4, 62, 118, 2.6)], 0xc4262e)
+    flat(c, [box(l + 4, b - 11, l + 10, b - 3, 0.8), box(l + 13, b - 11, l + 21, b - 3, 0.8)], 0x15161a)
+    flat(c, [box(l + 6, b - 9.5, l + 8, b - 6), box(l + 15, b - 8.5, l + 18, b - 7)], 0xc4262e)
+    # its pad: a wide crescent with three keys
+    px, py = x + 30, y + 15
+    solid(c, [oval(px, py - 2, 18, 10), disc(px - 11, py + 3, 7.5), disc(px + 11, py + 3, 7.5)], 0x1f2126, 2.4)
+    flat(c, [disc(px - 9, py, 6.4)], 0x0f1013)
+    cross(c, px - 9, py, 4.8, 1.6, 0x6a6d76)
+    for i, (dx, dy) in enumerate(((3.6, 3.4), (8.4, 1.4), (13, -0.8))):
+        flat(c, [disc(px + dx, py + dy, 2.2)], 0x6a6d76)
+
+
+def polygon(c, x, y):
+    """The first grey disc machine, from above: a round lid between two wings."""
+    l, t, r, b = x - 42, y - 25, x + 24, y + 23
+    solid(c, [box(l, t, l + 17, b, 2.4), box(r - 17, t, r, b, 2.4), box(l + 9, t + 2.5, r - 9, b - 2.5, 1.6)], 0xbfc0c4, 2)
+    for i in range(12):
+        flat(c, [box(l, t + 5 + i * 3.2, l + 2.6, t + 6.4 + i * 3.2), box(r - 2.6, t + 5 + i * 3.2, r, t + 6.4 + i * 3.2)], 0x83858c)
+    flat(c, [disc(x - 9, y - 3, 19.5)], 0x8a8c93)
+    gradient(c, [disc(x - 9, y - 3, 18.3)], 0xd3d4d8, 0xb4b6bb, y0=y - 21, y1=y + 15)
+    for bx, by, radius in ((l + 8, b - 9, 5.4), (r - 8, b - 9, 5.4), (l + 8, b - 21, 2.8)):
+        flat(c, [disc(bx, by, radius + 1)], 0x8a8c93)
+        flat(c, [disc(bx, by, radius)], 0xb9bbc0)
+    flat(c, [box(l + 7, b - 3.4, l + 9, b - 0.6)], 0x3ad06a)
+    # its pad: two round ends on two handles
+    px, py = x + 30, y + 12
+    solid(c, [disc(px - 10, py, 9), disc(px + 10, py, 9), box(px - 10, py - 7, px + 10, py + 4, 1.5),
+              line(px - 13, py + 3, px - 16, py + 14, 8.5), line(px + 13, py + 3, px + 16, py + 14, 8.5)], 0xc9cbcf, 2.4)
+    cross(c, px - 10, py, 5.2, 1.7, 0x565961)
+    for dx, dy, tint in ((0, -4.8, 0x2f9a6a), (4.8, 0, 0xc4303a), (0, 4.8, 0x3a68c0), (-4.8, 0, 0xc060a0)):
+        flat(c, [disc(px + 10 + dx, py + dy, 2.3)], 0x34363c)
+        flat(c, [disc(px + 10 + dx, py + dy, 1.1)], tint)
+    flat(c, [line(px - 3.4, py + 1, px - 1, py + 1, 1.4), line(px + 1, py + 1, px + 3.4, py + 1, 1.4)], 0x565961)
 
 
 def cabinet(c, x, y):
@@ -690,13 +838,13 @@ SCENES = (
     white("POWER", power),
     white("APP", lambda c, x, y: (solid(c, [box(x - 23, y - 23, x + 23, y + 23, 12)], 0x2fa8e6, 7, 0.9), star(c, x, y, 14, 0xffffff))),
     # one for each kind of game system
-    deep("POCKET", handheld, 0xa6b84a, 0x55681c, 0xcfd3da, 0x9bbc0f),
-    deep("HANDHELD", handheld, 0x8a7ae0, 0x3c2e8c, 0x6a5acd, 0x58c8f0, True),
-    deep("COLOUR", handheld, 0xffb83a, 0xe06a10, 0x14b8a6, 0xffd23a),
-    deep("EIGHT", frontloader, 0xe86a5a, 0x8c1c1c),
-    deep("SIXTEEN", lambda c, x, y: (console(c, x - 8, y - 5, 0xc4c8d0, 0x7a5fc0), pad(c, x + 20, y + 13, 0xe4e6ea, 0x8a3fb0)), 0x9a90d8, 0x453a86),
-    deep("SPEED", lambda c, x, y: (deck(c, x - 7, y - 2), pad(c, x + 21, y + 13, 0x3a414e, 0x2f86e0)), 0x3a86e8, 0x0c2e7c),
-    deep("POLYGON", discs, 0x7a8ca8, 0x2a3650),
+    deep("POCKET", pocket, 0xaabb4e, 0x56691e),
+    deep("HANDHELD", advance, 0x9fd2f4, 0x2c6fb0),
+    deep("COLOUR", colour_pocket, 0xffc044, 0xe06c10),
+    deep("EIGHT", eight, 0xe86a5a, 0x8c1c1c),
+    deep("SIXTEEN", sixteen, 0x9a90d8, 0x453a86),
+    deep("SPEED", speed, 0x3a86e8, 0x0c2e7c),
+    deep("POLYGON", polygon, 0x7a8ca8, 0x2a3650),
     deep("ARCADE", cabinet, 0xe85aa8, 0x6e1260),
     deep("COMPUTER", computer, 0x3ab0a0, 0x0c5456),
     deep("VECTOR", vector, 0x24305c, 0x05081a),
@@ -707,12 +855,17 @@ SCENES = (
 ZOOM = 1.22  # how much larger than drawn a thing stands on its compartment
 
 
+MACHINES = ("POCKET", "HANDHELD", "COLOUR", "EIGHT", "SIXTEEN", "SPEED", "POLYGON")
+
+
 def scene(entry, k=1):
     """The thing in front, on nothing, k times a compartment's size."""
     _, _, _, _, title, _, draw = entry
     c = Canvas()
     y = 36 if title == 0 else 59  # under the title, or over it
     draw(c, 74, y)
+    if entry[0] in MACHINES:  # smaller and lower: clear of the name
+        return c.image(k, 0.93, (74, 78))
     return c.image(k, ZOOM if title == 0 else 1.08, (74, y))
 
 
@@ -757,8 +910,8 @@ def hand(font):
     for dx, top, width in ((8.2, 21.5, 8), (14.6, 24.5, 7.4), (20.4, 28, 6.6)):
         flat(c, [arc(x + dx, y + top, width / 2, 180, 360, 1.5),
                  line(x + dx - width / 2, y + top, x + dx - width / 2, y + 36, 1.5)], 0x0c0e14, 1.0)
-    for dx in (0, 0.5, 1.0):
-        letters(c, x + 8.5 + dx, y + 39, "1", 20, 0x0a7fe0, font)
+    # an upright "1" with its flag
+    flat(c, [line(x + 10.4, y + 34, x + 10.4, y + 45.5, 3.4), line(x + 10.2, y + 34.4, x + 6.4, y + 37.6, 2.8)], 0x0a7fe0)
     alpha = np.clip(c.alpha, 0, 1)
     data = np.dstack([np.minimum(np.clip(c.colour, 0, 1), alpha[..., None]), alpha]) * 255 + 0.5
     # premultiplied, at twice the size

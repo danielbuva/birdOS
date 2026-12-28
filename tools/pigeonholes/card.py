@@ -4,6 +4,7 @@ tools/look/library.py puts on it; and beside it each game's logo and screenshot
 from the same pictures project, which the menu makes a game's banner from.
 usage: card.py STORAGE  (run by tools/look/demo.py)."""
 import io
+import os
 import pathlib
 import subprocess
 import sys
@@ -54,6 +55,7 @@ if library.wanted():
     except ImportError:
         sys.exit(0)
     library.picture = piece
-    library.dress(storage, "Named_Logos", ".logo")
+    if "BIRD_NO_LOGOS" not in os.environ:  # to film what a game without one looks like
+        library.dress(storage, "Named_Logos", ".logo")
     library.dress(storage, "Named_Snaps", ".snap")
     library.picture = boxes

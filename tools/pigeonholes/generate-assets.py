@@ -95,6 +95,10 @@ def digit(value):
     for i, (x0, y0, x1, y1) in enumerate(ends):
         if not on >> i & 1:
             continue
+        if value == 1:  # one unbroken stroke, in the middle of its place
+            if i == 2:
+                continue
+            x0, x1, y1 = DIGIT_W / 2, DIGIT_W / 2, bottom
         length = math.hypot(x1 - x0, y1 - y0)
         dx, dy, gap = (x1 - x0) / length, (y1 - y0) / length, t * 0.42
         a = ((x0 + dx * gap) * k, (y0 + dy * gap) * k)
@@ -164,7 +168,7 @@ def render():
             glyphs.append("{%d,%d,%d,%d,%d,%d}" % (len(bits), width, height,
                                                    round(font.getlength(char) * NARROW[name]),
                                                    round(box[0] * NARROW[name]), box[1]))
-            bits += pixels
+            bits += bytes((v + 8) // 17 * 17 for v in pixels)  # 16 shades pack to half
         out.append(f"#define PG_{name}_ASCENT {ascent}")
         out.append(f"#define PG_{name}_COUNT {len(codes)}U")
         if name in LATER:
@@ -177,10 +181,12 @@ def render():
     packed = bytearray()
 
     def keep(image):
-        # Steps of 4 in 256 pack far better and look the same.
-        image = image.point(lambda v: min(255, (v + 2) // 4 * 4))
+        # 64 colours and a number for each point: the start reads these, and
+        # they pack to a third of what the card's form does.
+        few = image.convert("RGBA").quantize(64, method=Image.FASTOCTREE)
+        colours = bytes(few.getpalette("RGBA"))
         at = len(packed)
-        packed.extend(art.qoi(image))
+        packed.extend(colours + bytes(256 - len(colours)) + few.tobytes())
         return "{%d,%d}" % (at, len(packed) - at)
 
     for i, name in enumerate(NAMES):
@@ -203,7 +209,9 @@ def render():
         behind = art.ground(entry)
         rows.append("{%s,%s,0x%06xU,%d}" % (keep_card(art.scene(entry, 2)), keep_card(behind), tone, above))
         if i < HOME:
-            home.append("{%s,%s}" % (keep(art.scene(entry, 1)), keep(behind)))
+            # smaller and coarser than the card's: this is what the start reads
+            half = behind.resize((behind.width // 2, behind.height // 2), Image.LANCZOS)
+            home.append("{%s,%s}" % (keep(art.scene(entry, 1)), keep(half)))
     array("struct pg_scene_art", "pg_art", rows, 1)
     out.append(f"#define PG_HOME_ART {HOME}U")
     out.append("struct pg_home_art { struct pg_stored front, ground; };")

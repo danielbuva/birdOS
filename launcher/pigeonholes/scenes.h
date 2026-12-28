@@ -78,8 +78,14 @@ static void pg_unpack_from(const u8 *base, struct pg_stored from, u32 *out, u32 
     }
 }
 
+/* The program's own pictures: 64 colours as RGBA, then a number a point. */
 static void pg_unpack(struct pg_stored from, u32 *out, u32 count) {
-    pg_unpack_from(pg_packed, from, out, count);
+    const u8 *colours = pg_packed + from.at, *in = colours + 256;
+    if (count > from.size - 256U) count = from.size - 256U;
+    for (u32 n = 0U; n < count; n++) {
+        const u8 *c = colours + (in[n] & 63U) * 4U;
+        out[n] = (u32)c[3] << 24 | (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
+    }
 }
 
 static int sc_ready(u32 kind) { return kind < PG_HOME_ART || sc_loaded(); }
@@ -114,7 +120,19 @@ static void sc_keep(u32 kind) {
     if (sc_kept[kind]) return;
     if (kind < PG_HOME_ART) {
         pg_unpack(pg_home[kind].front, sc_front[kind], SC_ART);
-        pg_unpack(pg_home[kind].ground, sc_back[kind], SC_ART);
+        /* Its ground is kept at half the size: run out to the whole. */
+        static u32 half[SC_ART / 4];
+        pg_unpack(pg_home[kind].ground, half, SC_ART / 4);
+        for (u32 y = 0U; y < SC_H; y++)
+            for (u32 x = 0U; x < SC_W; x++) {
+                u32 u = x ? x * 128U - 64U : 0U, v = y ? y * 128U - 64U : 0U;
+                u32 i = u >> 8, j = v >> 8;
+                u32 right = i < SC_W / 2 - 1 ? 1U : 0U, below = j < SC_H / 2 - 1 ? SC_W / 2 : 0U;
+                const u32 *at = half + j * (SC_W / 2) + i;
+                sc_back[kind][y * SC_W + x] =
+                    pg_mix(pg_mix(at[0], at[right], u & 255U),
+                           pg_mix(at[below], at[below + right], u & 255U), v & 255U);
+            }
         sc_kept[kind] = 1U;
         return;
     }
