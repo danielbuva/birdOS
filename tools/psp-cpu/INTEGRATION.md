@@ -196,3 +196,44 @@ three shared-host runs of the 23-switch build.
 | spread | 2–16 | 5,146,900 | 4,857,380 | 420,676 (#3) | +76,338 | 105,210 → 43,173 | 6,144 | 212.81 / 915.16 (#2) |
 | late | 1 | 445,088 | 424,109 | 424,109 (#1) | +28,854 | 7,034 → 2,899 | 2,063 | 533.54 / 577.42 (#1) |
 | late | 2–16 | 5,144,957 | 4,857,479 | 422,695 (#3) | +76,388 | 105,216 → 43,173 | 6,147 | 145.63 / 615.99 (#2) |
+
+## With the dispatcher change
+
+Enable [`--dispatch`](BLOCKS.md#fall-through-after-a-system-call)
+along with the [first 22](README.md#all-22-together) and `--timeout`.
+On all **64 pictures** of the four larger call layouts the reduction
+in fixed instructions from adding `--dispatch` was exactly the one
+measured with that switch alone. It ranged from 2,090 to 6,238
+per picture. Adding it preserved every row of the block trace,
+including register traffic and branch outcomes.
+
+On `wide`, 23 switches saved 284,943 block and fixed instructions
+after picture 1. The last switch saved another 31,361, for a total
+of 316,304 (6.7% of that code). This is a synthetic call pattern.
+Neither the percentage nor the host clocks estimate A53 time.
+
+Block and fixed counts are sums across the indicated interval.
+The peak is the maximum for one picture. The compiler column gives
+the separate change in translation work from adding the last
+switch. Taken W25 and W16 branches were identical for 23 and 24.
+CPU ms give the mean / slowest emulation-thread sample across three
+shared-host runs with all 24 switches.
+
+| Load | Pictures | Block + fixed off | With 23 → 24 | Peak with 24 | Compiler change 23 → 24 | W25 taken | W16 taken | CPU ms with 24 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| wide | 1 | 379,519 | 359,506 → 355,317 | 355,317 (#1) | +0 | 2,956 | 1,039 | 615.63 / 654.85 (#1) |
+| wide | 2–16 | 4,745,557 | 4,460,614 → 4,429,253 | 295,355 (#2) | +0 | 44,732 | 1 | 5.43 / 13.29 (#2) |
+| recompile | 1 | 381,566 | 361,553 → 357,365 | 357,365 (#1) | +0 | 2,956 | 1,039 | 442.73 / 617.07 (#1) |
+| recompile | 2–16 | 4,780,122 | 4,495,123 → 4,463,655 | 300,480 (#9) | +0 | 44,733 | 52 | 8.29 / 114.75 (#9) |
+| spread | 1 | 443,070 | 422,092 → 415,854 | 415,854 (#1) | +492 | 2,899 | 2,062 | 874.80 / 1007.81 (#1) |
+| spread | 2–16 | 5,146,900 | 4,857,380 → 4,813,724 | 414,489 (#3) | -14,937 | 43,173 | 6,144 | 227.38 / 1011.54 (#4) |
+| late | 1 | 445,088 | 424,109 → 417,872 | 417,872 (#1) | +0 | 2,899 | 2,063 | 786.91 / 1015.63 (#1) |
+| late | 2–16 | 5,144,957 | 4,857,479 → 4,813,818 | 416,508 (#3) | +0 | 43,173 | 6,147 | 225.31 / 986.75 (#4) |
+
+All 4,464,104,960 captured bytes matched on the four layouts. The
+independent reader checked the executable without source probes
+against all 640 field digests and detected 40 one-bit faults.
+The same build passed the 12 unit tests, reproduced all 13 RGBA
+screenshots and caught all 13 alpha changes. The full output of
+the 74 general and eight branch tests matched the control,
+including its 14 and three pre-existing failures respectively.

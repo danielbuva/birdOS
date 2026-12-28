@@ -36,7 +36,9 @@ Cortex-A53 speedup.
   during translation. The two results have the same baseline.
   The [24th experiment](BLOCKS.md#fall-through-after-a-system-call),
   `--dispatch`, removed 31,361 unconditional branches and the same
-  number of fixed instructions in that interval on its own.
+  number of fixed instructions in that interval on its own. The
+  [24 switches together](INTEGRATION.md#with-the-dispatcher-change)
+  saved 316,304 block and fixed instructions on the same input.
 
 ## How the work was chosen
 
