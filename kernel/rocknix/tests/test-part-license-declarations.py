@@ -36,7 +36,7 @@ external = {
     "portmaster-runtime": {"providers/PortMaster.zip", "providers/PortMaster-GUI.tgz", "patches.tgz",
                            "providers/gptokeyb.tgz", "providers/gptokeyb2.tgz", "providers/7zip-24.09.tar.gz"},
     "ppsspp": {"providers/ppsspp-2.0.2.tar.xz", "providers/ppsspp-sdl3-3.4.18.tar.gz",
-               "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz", "patches.tgz"},
+               "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz", "providers/cheat.db", "patches.tgz"},
     "retroarch": common_cores | {"assets.tgz", "overlays.tgz", "joypads.tgz", "controllers.tgz"},
     "mpv": {"mpv.tgz", "placebo.tgz", "glad.tgz", "luajit.tgz", "vulkan-headers.tgz"},
     "openbor": {"providers/openbor.tgz", "patches.tgz"},

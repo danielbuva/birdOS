@@ -80,9 +80,9 @@ reader_final = json.loads((RECIPE/"reader-final-source-review.json").read_text()
 assert len(reader_final) == 3
 assert rows["providers/reader-djvulibre.tar"]["restriction"] == "redistribution-limited"
 provider_next = json.loads((RECIPE/"provider-next-source-review.json").read_text())
-assert len(provider_next) == 5
+assert len(provider_next) == 6
 assert all(rows[key]["status"] == "review-recorded" for key in provider_next)
-for key in ("hiscore.dat", "providers/compat.tar.gz", "providers/koreader-fonts.tgz"):
+for key in ("hiscore.dat", "providers/cheat.db", "providers/compat.tar.gz", "providers/koreader-fonts.tgz"):
     assert rows[key]["restriction"] == "unknown"
 reader_system = json.loads((RECIPE/"reader-system-source-review.json").read_text())
 assert len(reader_system) == 9

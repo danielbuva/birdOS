@@ -80,7 +80,7 @@ def describe_archive(name, digest_, url, schema):
     leaf = name.split("/")[-1]
     kind = ("vendor-firmware" if leaf in FIRMWARE else "license-record" if leaf == FIRMWARE_TERMS else
             "mixed-or-prebuilt" if leaf in OPAQUE else "signed-data" if leaf in SIGNED_DATA else
-            "asset-or-data" if leaf in ASSETS else
+            "asset-or-data" if leaf in ASSETS | {"cheat.db"} else
             "source-archive")
     return dict(file=name, sha256=digest_, origin=url, lock=schema, kind=kind)
 
@@ -216,7 +216,7 @@ def compile_plan(plan):
         fixed_source |= groups["reader.sources"]
         if profile == "native":
             fixed_source |= {f for f in groups["providers.sources"] if f.rsplit("/",1)[-1] in
-                             {"openbor.tgz","oga.tgz"}
+                             {"openbor.tgz","oga.tgz","cheat.db"}
                              or f.startswith("providers/ppsspp-")}
         else:
             fixed_source |= groups["providers.sources"] | groups["dsperate.sources"]
