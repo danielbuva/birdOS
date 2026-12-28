@@ -436,8 +436,8 @@ def main():
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
-    if os.environ.get("BIRD_USB_SLOT") not in ("0", "1", "2"):
-        raise SystemExit("name the unit: BIRD_USB_SLOT is 1 for A, 2 for B, 0 for C")
+    if os.environ.get("BIRD_USB_SLOT") not in tuple("0123456789"):
+        raise SystemExit("name the unit: BIRD_USB_SLOT is the digit in Bird/dev/usb-slot on its card")
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
     if own and selected != release:
         raise SystemExit("BOOT is not the build the card selects")
