@@ -222,3 +222,13 @@ X bias changed the first X from 1 to 2 in case 5 row 88. Removing the
 one-row depth guard changed left Z from 2,871,796 to 16,351,138 in
 case 81 row 157. The other four broke the signed floor, crossed edge
 length, falling Z or anti-alias coverage.
+
+Run `node tools/dsperate/lab/edge_math.js` to repeat the independent
+arithmetic checks. For heights 2–255 the quotient test visits both
+ends of each possible interval, for both signs. Monotonicity covers
+the interior. All 66,584,576 comparisons passed. The Z test covers
+67,368,960 products across heights 1–255, displacements 0–1023, both
+directions and every offset including the last endpoint. It compares
+the wrapped 32-bit multiply against the exact integer quotient.
+Truncating the reciprocal failed at height 3, omitting the sign mask
+at height 2 and reversing the Z step at height 1.

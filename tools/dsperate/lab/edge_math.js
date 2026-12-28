@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Optional, independent arithmetic check for fixed-sides. No emulator link.
+// Optional, independent arithmetic check for fixed-sides and segments. No emulator link.
 // Run with node edge_math.js. fixed_cases.cpp checks the compiled renderer.
 'use strict'
 
@@ -95,20 +95,73 @@ function checkSides(fault = '') {
   return [sides, pairs, rows, ties]
 }
 
-for (const [name, witness] of [
-  ['bias', 'crossed h=2 a=-1 b=0 cap=0 y=0'],
-  ['quotient', 'h=6 d=-3 right=false row=0 x=-1/-1 aa=7/8'],
-  ['wrap', 'h=4 d=-3 right=false row=1 x=-1/-1 aa=31/4'],
+// For the linear segment path, verify both ends of every possible
+// quotient interval. High multiplication is monotone in each interval.
+// Products are below 2^49, exact integers in a JavaScript Number.
+function checkLinear(fault = '') {
+  let cases = 0
+  for (let h = 2; h <= 255; ++h) {
+    const inv = fault === 'truncate' ? Math.floor(2 ** 32 / h) : Math.ceil(2 ** 32 / h)
+    function divide(n) {
+      const sign = fault === 'unsigned' ? 0 : n >> 31
+      return Math.floor(((n ^ sign) >>> 0) * inv / 2 ** 32) ^ sign
+    }
+    for (let q = 0; q <= 65535; ++q) {
+      const lo = q * h, hi = lo + h - 1
+      if (divide(lo) !== q || divide(hi) !== q || divide(-1 - lo) !== -1 - q ||
+          divide(-1 - hi) !== -1 - q) {
+        throw new Error(`linear h=${h} q=${q}`)
+      }
+      cases += 4
+    }
+  }
+  return cases
+}
+
+// Once Z has been reduced to ten significant bits, all that matters
+// before restoring its scale is the quotient for the selected row.
+// Compare the two directions with the unsigned 32-bit coefficients.
+function checkDepth(fault = '') {
+  let cases = 0
+  for (let h = 1; h <= 255; ++h) {
+    const inv = Math.floor(2 ** 22 / h)
+    for (let d = 0; d <= 1023; ++d) {
+      const step = d * inv, base = h * step
+      const falling = fault === 'reverse' ? step : -step
+      for (let k = 0; k <= h; ++k) {
+        const up = Math.imul(k, step) >>> 22
+        const down = (base + Math.imul(k, falling)) >>> 22
+        if (up !== Math.floor(d * k * inv / 2 ** 22) ||
+            down !== Math.floor(d * (h - k) * inv / 2 ** 22)) {
+          throw new Error(`depth h=${h} d=${d} k=${k}`)
+        }
+        cases += 2
+      }
+    }
+  }
+  return cases
+}
+
+for (const [run, name, witness] of [
+  [checkLinear, 'truncate', 'linear h=3 q=1'],
+  [checkLinear, 'unsigned', 'linear h=2 q=0'],
+  [checkDepth, 'reverse', 'depth h=1 d=1 k=1'],
+  [checkSides, 'bias', 'crossed h=2 a=-1 b=0 cap=0 y=0'],
+  [checkSides, 'quotient', 'h=6 d=-3 right=false row=0 x=-1/-1 aa=7/8'],
+  [checkSides, 'wrap', 'h=4 d=-3 right=false row=1 x=-1/-1 aa=31/4'],
 ]) {
   let caught = false
   try {
-    checkSides(name)
+    run(name)
   } catch (error) {
     if (error.message !== witness) throw error
     caught = true
   }
   check(caught, 'missed ' + name)
 }
+const linear = checkLinear(), depth = checkDepth()
+check(linear === 66584576 && depth === 67368960, 'incomplete segment sweep')
+console.log(`${linear} signed quotient boundaries, ${depth} depth steps, 3 faults caught`)
 checkConnectors()
 const [sides, pairs, rows, ties] = checkSides()
 check(sides === 9473984 && pairs === 17747841 && rows === 2523400288 && ties === 24127346,
