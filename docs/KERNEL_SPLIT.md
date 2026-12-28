@@ -389,8 +389,8 @@ Waiting for the block would also stop a start that deliberately holds the blocks
 - The table uses 12 KiB of zero-initialized memory. [The audit](../tools/kernel-split/audit-settled.py) checks the writers,
   the sources and destinations of alternatives, and space for every late word even if every key changes.
   It still rejects changes to the dictionary in front.
-- **With both changes Linux's first part is 206 KB smaller than before them,** 695,980 bytes instead of 901,936 (M), 3,176,456 unpacked. That is about 8.7 ms less to read before Linux (E).
-  Before the card's driver begins it is 2,039,504 instead of 2,102,937, 2.7 ms less (E). Emulator only.
+- **With both changes Linux's first part is 208 KB smaller than before them,** 694,350 bytes instead of 901,936 (M), 3,176,456 unpacked. That is about 8.7 ms less to read before Linux (E).
+  Before the card's driver begins it is 2,037,874 instead of 2,102,937, 2.7 ms less (E). Emulator only.
 - **What no list knows yet.** A function that stood in front because Linux patches it is in no recorded start of a handheld. If an emulated start ran it, it stands in front of what the handheld ran next.
   If none did, it comes with the rest at the end, and whoever needs it sooner waits for it. The recording start on C shows those too.
 

@@ -222,9 +222,11 @@ packs it, unpacks it again and compares. The loaders before `87feeab5` can't sta
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
 - **Cut so that both cores finish together:** the second half's last turn is the last thing the card sends, so with equal halves core 1 finished about 4 ms
-  after core 0. The first half is 48 KB larger now. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
+  after core 0. The first half was 48 KB larger then. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
   The size of the cut comes from each 2 KB's decoding time on a computer, replayed at the card's speed. Turns of 16 KB would take less
   than 1 ms more, even with a cut of their own, and need another loader file. It counts only when Linux doesn't wait for the archive.
+  A split kernel's first part is so small that the unpacking is the limit as often as the card. 48 KB left the second core 2.5 to 3 ms behind the first (E), so it is
+  96 KB since 2026-12-28: both done 1.1 to 1.3 ms sooner (E, the decoder's work counted for the Cortex-A53).
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
   zstd starts with the same loader. A build whose own kernel is two halves needs no zstd: `HALVES_ONLY=1` leaves it out of `START`, 70 instead of 117 KB
@@ -358,7 +360,7 @@ with its real SYSTEM, through exactly this file and through `1c9d2aa6`: two comp
 exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
 200 rounds of its stress form: 0 wrong in the caches, 0 wrong in RAM, the second half ready 4.9 to 5.2 ms after the last byte instead of 8.2 to 8.5. The menu stays the
 same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is the second half's last turn, which the card sends last.
-[pair.py](pair.py) therefore gives the first half 48 KB more: 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
+[pair.py](pair.py) therefore gave the first half 48 KB more (96 since the split kernel): 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
 One case (an archive in pieces) ended in U-Boot once on a computer that was compiling beside it, and passed 38 times since; the cause isn't proven.
 
 **The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
