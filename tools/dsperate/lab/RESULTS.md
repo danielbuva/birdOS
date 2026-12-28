@@ -968,3 +968,44 @@ before profile training.
 | Compute the signs and coverage offsets once per visit | 9,486,624 | 5,138,662 | 17,264,487 |
 | Unroll the side loop twice | 9,633,042 | 5,160,137 | 17,252,487 |
 | Unroll the side loop four times | 9,710,573 | 5,184,022 | 17,323,642 |
+
+### Changing the cuts between workers
+
+The first check used the three-worker replay in a GCC 14.4 build
+without LTO. After actual submission the replay changed only the
+cuts. It compared the whole output with the original pixels. The
+columns give the sum of three workers and the longest of the three
+on each picture, averaged over pictures 2–4. A second comparison
+below charges the cost of waiting for a particular row.
+
+| Rule | Short sum | Short longest | Long sum | Long longest |
+| --- | ---: | ---: | ---: | ---: |
+| Eight bins | 10,685,245 | 3,928,798 | 5,688,997 | 2,107,755 |
+| Move up to three lines to cut fewer edges | 10,652,275 | 4,044,454 | 5,692,705 | 2,102,233 |
+| Six bins with the original weighting | 10,409,841 | 3,848,675 | 5,657,186 | 2,108,395 |
+| Six, keep the first bin | 10,429,564 | 3,913,367 | 5,658,291 | 2,234,586 |
+| Six, keep the first three bins | 10,421,793 | 3,684,229 | 5,629,061 | 2,019,905 |
+| Six, compensate for the first three jobs | 10,409,978 | 3,538,640 | 5,651,900 | 2,064,108 |
+| Nine, keep the first bin | 10,728,904 | 3,758,750 | 5,726,566 | 2,092,861 |
+
+For the two promising six-bin cases, leave the first three jobs
+unchanged. Estimate row weight as one plus the number of polygons
+present. Split the remaining weight evenly or give each of the
+three workers the balance of its one-third share in the second
+round. On short picture 4 the latter cut at 43, 57, 74, 105 and
+132. Total work fell but several rows became available much later.
+
+To check this, count each bin separately. Include preparation in
+the first three and assign the next bin to the first free worker.
+Treat rows as ready at the end of their bin. Dispatch at line 215
+leaves 48 lines to the next picture. For each picture take the
+largest of `cycles until row y is ready / (48 + y)`. This estimates
+the work that must fit before a row is needed. It leaves out wakeup
+and memory contention.
+
+The even split raised that maximum by 9.94–16.70% on the three
+short pictures and 23.05–33.87% on the long ones. Compensating
+raised it by 23.52–32.07% and 31.74–44.80%. All 24 comparisons
+including mixed geometry went in the wrong direction. Keep the
+eight original cuts. Faster completion of the last job alone cannot
+establish unchanged input response.
