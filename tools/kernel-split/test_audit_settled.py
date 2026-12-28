@@ -10,6 +10,23 @@ sites, overlap = audit["sites"], audit["overlap"]
 
 
 class LinkedRecords(unittest.TestCase):
+    def test_front_reader(self):
+        # A late registration names two linked writable objects. The
+        # pointer to the middle of the table is in the second one.
+        refs = [(None, 0x1000), (0x1008, 0x1100), (0x1100, 0x1008), (0x1108, 0x2008)]
+
+        def check(edges):
+            audit["check_tables"]([(0x2000, 0x2010)], [(0x1000, 0x1010), (0x1100, 0x1110)], edges)
+
+        check(refs + [(0x80, 0x2010)])
+        for target in (0x2008, 0x1008, 0x1100):
+            with self.assertRaisesRegex(ValueError, "front"):
+                check(refs + [(0x80, target)])  # e.g. an early parameter
+        with self.assertRaisesRegex(ValueError, "no late user"):
+            check(refs[1:])
+        with self.assertRaisesRegex(ValueError, "no reader"):
+            check([(0x1108, 0x2008)])
+
     def test_alt_original_not_replacement(self):
         entry = struct.pack("<iiHBB", -32, 48, 2, 8, 8)
         self.assertEqual(list(sites(entry, 0x1000, "alternatives")), [(0xfe0, 8)])

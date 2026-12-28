@@ -58,6 +58,16 @@ The [audit](audit-settled.py) checks the linked calls from the writers and from 
 for every late word to change at once. It still rejects any change in `bird_fixed`, the dictionary in front.
 The test kernel switches a key three times before its block can arrive, runs the changed function, switches it back and runs it again.
 
+**Tables behind writable pointers.** A named writable object stays in front. Its read-only tables can arrive with the first
+function that names the object, including the one that registers a driver. Any reader in front keeps them in front too.
+The audit follows the linked references back through these objects and checks the early parameter pointers.
+Keep `vmlinux.map` beside `vmlinux` for the audit. The map and the retained relocations stay on the build host.
+
+**One file at a time.** Keep Linux's `vmlinux.a` and the objects it names in LINUX. For its own link, `order.py`
+runs GNU ld with `-r --unique=.rodata --unique=.rodata.str1.*` in that archive's order. It checks the sections against
+the file list in the link map. A late section gets a unique place even if another file has a section of the same name.
+A string used in several files may now have more than one copy.
+
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
 ```sh

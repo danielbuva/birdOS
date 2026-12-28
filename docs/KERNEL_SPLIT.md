@@ -395,6 +395,33 @@ Waiting for the block would also stop a start that deliberately holds the blocks
 - **What no list knows yet.** A function that stood in front because Linux patches it is in no recorded start of a handheld. If an emulated start ran it, it stands in front of what the handheld ran next.
   If none did, it comes with the rest at the end, and whoever needs it sooner waits for it. The recording start on C shows those too.
 
+### Who reads a table first
+
+A driver can be registered long before it is called. Linux can look at its match table as soon as the driver is on the list.
+[order.py](../tools/kernel-split/order.py) follows pointers through named writable objects such as the driver structure.
+The structure stays writable in front. Its read-only tables come with the earliest code that names it.
+If a reader in front can reach a table, or a circle of pointers has no known reader, the table stays in front.
+
+The [audit](../tools/kernel-split/audit-settled.py) checks the other direction after the link. Starting at the late tables,
+it follows the references in the linked kernel back through writable objects. It also reads the actual pointers in the two
+parameter tables that Linux uses early. The link map identifies the objects. Neither the map nor the relocation records
+take up space on the card.
+
+### Texts by file
+
+Linux normally combines many files' read-only data before the split can see who reads it.
+The split repeats the partial link with each file's strings and plain `.rodata` separate.
+A file's strings can now follow its first reader, just like a table. The compiler still shares identical strings
+within that file. The linker can still share them across files in front. A copy that arrives late stays
+at its own address for the rest of the session, so even a name kept after registration remains valid.
+
+The first block can hold as little as 64 KiB of late code and data. Inserting even a small string there can push part
+of a function into the next block and make Linux wait for it. The split keeps the per-file sections used by the
+first 64 KiB of late instructions in front and checks their pointers again.
+
+The code that brings in a block, unpacks it or reports a failure needs its own data even when the card fails.
+Its tables and messages stay in front, as do those of the panic and crash logging paths.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |
