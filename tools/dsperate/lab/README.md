@@ -167,6 +167,31 @@ those stages. Keep the same training recipe across both sides of a
 comparison. Changing which drivers train the core can change the
 compiler's inlining decisions even for an unchanged function.
 
+### Check additional seeds
+
+Use [sample.py](sample.py) to challenge a small gain. It checks the
+two builds of each version and their training outputs as in
+[table.py](table.py). Then it measures the second picture for each
+of 12 new seeds. The output gives both counts for every pair, a saving
+computed from the sums, the smallest and largest savings and the number
+of pairs that gained. It stops on different pictures or repeated
+outputs. The range shows scene sensitivity. The cost model is
+deterministic for an instruction trace, so the range says nothing
+about the variation in hardware timing.
+
+```sh
+python3 -B "$lab/sample.py" --plugin "$out/cycles.so" raster "$out/no-fixed" "$out/enabled"
+python3 -B "$lab/sample.py" --plugin "$out/cycles.so" --bins fwd --shape short raster "$out/no-fixed" "$out/enabled"
+```
+
+Use `geometry` for the command replay. To investigate a particular
+seed, use the same picture count with [count.py](count.py).
+
+```sh
+python3 -B "$lab/count.py" --plugin "$out/cycles.so" --seed 17541311 --families 16 \
+    "$out/enabled-pgo/build/tests/drawing" raster 2 short
+```
+
 ## Measure the work
 
 ```sh

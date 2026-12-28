@@ -34,9 +34,14 @@ def families(prefix, total, count):
         print(f"{cost:>11,} {cost / total:>6.1%} {name}")
 
 
-def measure(args, binary, arguments):
+def measure(args, binary, arguments, *, seed=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
     env.update(DS_HOST_CORES="1", DS_GX_THREAD="0")
+    if seed is not None:
+        if (binary.name != "drawing" or len(arguments) < 3 or arguments[0] not in ("raster", "geometry")
+                or arguments[2] in ("strip", "wide") or not 1 <= seed < 2**32):
+            raise SystemExit("use a nonzero 32-bit seed with a generated shape in drawing raster or geometry")
+        env["DS_LAB_SEED"] = str(seed)
     if binary.name in ("dispatch", "workers"):
         if args.bins:
             raise SystemExit(f"{binary.name} uses the real worker pool and does not take --bins")
@@ -66,8 +71,8 @@ def compare(args, index, first, last):
     for n in range(first, last + 1):
         case = args.arguments.copy()
         case[index] = str(n)
-        a, expected = measure(args, args.against, case)
-        b, actual = measure(args, args.binary, case)
+        a, expected = measure(args, args.against, case, seed=args.seed)
+        b, actual = measure(args, args.binary, case, seed=args.seed)
         if expected != actual:
             raise SystemExit(f"output differs for {case}\n{expected!r}\n{actual!r}")
         before.append(a)
@@ -85,6 +90,7 @@ def main():
     parser.add_argument("--plugin", required=True, type=Path)
     parser.add_argument("--qemu", default="qemu-aarch64")
     parser.add_argument("--bins", choices=["fwd", "each"])
+    parser.add_argument("--seed", type=int, help="set the seed for drawing raster or drawing geometry")
     parser.add_argument("--top", type=int, default=0)
     parser.add_argument("--families", type=int, default=0, help="top functions, combining template variants")
     parser.add_argument("--against", type=Path, help="compare outputs and counts with this reference binary")
@@ -105,7 +111,7 @@ def main():
     else:
         if args.through is not None:
             parser.error("--through requires --against")
-        result, output = measure(args, args.binary, args.arguments)
+        result, output = measure(args, args.binary, args.arguments, seed=args.seed)
         sys.stdout.flush()
         sys.stdout.buffer.write(output)
         print(json.dumps(result, sort_keys=True))

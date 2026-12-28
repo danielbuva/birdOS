@@ -76,6 +76,26 @@ def check(path, trained, driver="drawing"):
     return build / "tests" / driver
 
 
+def checked_builds(versions, driver="drawing"):
+    """Require separate counters and the same training inputs for every build."""
+    builds = {}
+    first = None
+    profiles = set()
+    for version in versions:
+        dest = Path(version + "-pgo")
+        trained = check(dest, True, driver)
+        plain = check(Path(version + "-plain"), False, driver)
+        if (dest / "profile").resolve() in profiles:
+            raise SystemExit(f"reused profile directory in {dest}")
+        profiles.add((dest / "profile").resolve())
+        training = (dest / "training.out").read_bytes()
+        if not training or first is not None and training != first:
+            raise SystemExit(f"training results differ in {dest}")
+        first = training
+        builds[version] = (("plain", plain), ("PGO", trained))
+    return builds
+
+
 def census(qemu, binary, case, expected):
     """Get totals for pictures 2–4. Keep profiling out of the priced runs."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
@@ -143,22 +163,10 @@ def main():
     work = {}
 
     expected = {}
-    first = None
-    profiles = set()
     driver = DRIVERS.get(args.suite, "drawing")
-    for version in args.versions:
-        dest = Path(version + "-pgo")
-        trained = check(dest, True, driver)
-        plain = check(Path(version + "-plain"), False, driver)
-        if (dest / "profile").resolve() in profiles:
-            raise SystemExit(f"reused profile directory in {dest}")
-        profiles.add((dest / "profile").resolve())
-        training = (dest / "training.out").read_bytes()
-        if not training or first is not None and training != first:
-            raise SystemExit(f"training results differ in {dest}")
-        first = training
+    for version, pair in checked_builds(args.versions, driver).items():
         print(version, flush=True)
-        for label, binary in (("plain", plain), ("PGO", trained)):
+        for label, binary in pair:
             print(label, "sha256", hashlib.sha256(binary.read_bytes()).hexdigest())
             size = subprocess.check_output([args.size, binary], text=True).splitlines()[-1].split()
             print(label, "text data bss", *size[:3])
