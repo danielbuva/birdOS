@@ -284,7 +284,8 @@ static int card_report(void *tree, int node)
 		cells[2] = cpu_to_fdt32(card_address);
 		for (i = 0; i < CARD_STEPS; i++)
 			steps[i] = cpu_to_fdt64(card_steps[i]);
-		if (fdt_setprop(tree, node, "bird,card-ticks", steps, sizeof(steps)))
+		if (fdt_setprop(tree, node, "bird,card-ticks", steps, sizeof(steps)) ||
+		    fdt_setprop_u32(tree, node, "bird,card-again", card_again))
 			return ODD;
 	}
 	if (card_mhz) {

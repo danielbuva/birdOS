@@ -295,7 +295,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
      SDBusClass *sbc = SD_BUS_CLASS(klass);
 --- /dev/null
 +++ b/hw/sd/h700-1v8.c
-@@ -0,0 +1,359 @@
+@@ -0,0 +1,364 @@
 +/*
 + * The memory card at 1.8 V, as far as a driver can tell. What the SD standard and
 + * the chip maker's own kernel say is modelled; nothing here was measured on a card.
@@ -344,7 +344,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    char **words;
 +    unsigned mode, mute, said;
 +    uint32_t drive;
-+    int64_t clock_off, echo, old_until;
++    int64_t clock_off, clock_back, echo, old_until;
 +    uint32_t old[4];
 +    bool clock;
 +    int eye_c, eye_w, eye2_c, eye2_w;
@@ -488,6 +488,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +            if (now - v.clock_off < 5000000) bad(4, "the clock came back before 5 ms");
 +            v.moving = false;
 +            v.card18 = true;
++            v.clock_back = now;
 +            if (is("cmd11", "echo")) v.echo = now + 200000;
 +            say("card at 1.8 V, clock off for %.1f ms", (now - v.clock_off) / 1e6);
 +            v.mute = number("mute", 0);
@@ -586,6 +587,10 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +
 +    if (!v.clock) { bad(5, "a command without a clock"); return V18_LOST; }
 +    if (v.moving) { bad(6, "a command while the card holds its lines low"); return V18_LOST; }
++    if (v.clock_back && qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) - v.clock_back < 1000000) {
++        bad(23, "a command in the first millisecond after the switch");
++        return V18_LOST;
++    }
 +    if (rail18() != stand18()) bad(7, "a command with the two pin registers apart");
 +    if (v.mute && !rail18()) {
 +        if (id == 0 && !--v.mute) { v.low = false; say("the card hears again"); }

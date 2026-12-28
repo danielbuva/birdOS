@@ -76,6 +76,7 @@ static u32 seen;			/* RINT of the last command or read */
 
 /* The counter after each step, for Linux to report. A step that was not taken stays zero. */
 u64 card_steps[CARD_STEPS];
+u32 card_again;
 
 static u32 step;
 
@@ -112,6 +113,20 @@ static int command(u32 n, u32 arg, u32 flags)
 	return !(seen & ERRORS);
 }
 
+/* Four times at most, as Linux asks these two. How often it took is told in bird,card-again. */
+static int asked(u32 n, u32 arg, u32 flags)
+{
+	u32 i;
+
+	for (i = 0; i < 4; i++) {
+		if (command(n, arg, flags))
+			return 1;
+		card_again++;
+		pause(200);
+	}
+	return 0;
+}
+
 /* D0 is passed over, since the card may hold it low. */
 static int clock(bool on)
 {
@@ -132,7 +147,10 @@ static int rate(u32 source)
 	if (!clock(false))
 		return 0;
 	writel(source, SOURCE);
-	return clock(true);
+	if (!clock(true))
+		return 0;
+	pause(100);
+	return 1;
 }
 
 /* 64 bytes: the card's modes, or the pattern that shows how well it is heard. The processor reads them. */
@@ -330,7 +348,6 @@ int card_faster(u32 mhz, u32 *rca)
 	at(4);
 	if (!rate(KHZ_400))
 		return broken();
-	pause(100);
 	command(0, 0, CLOCKS_FIRST);
 	pause(1000);
 	at(5);
@@ -354,6 +371,7 @@ int card_faster(u32 mhz, u32 *rca)
 		at(7);
 		if (!command(11, 0, ANSWER) || readl(RESPONSE) & (1u << 22 | 1u << 19))
 			return broken();
+		pause(1000);
 		at(8);
 		since = counter();
 		while (!lines_low())
@@ -364,7 +382,10 @@ int card_faster(u32 mhz, u32 *rca)
 			return broken();
 		pause(3100);			/* 5 ms at least, with the two in pins() */
 		at(10);
-		if (!clock(true) || !ready())
+		if (!clock(true))
+			return broken();
+		pause(1000);			/* it lets go of the lines within 1 ms, and may not listen before */
+		if (!ready())
 			return broken();
 	} else {				/* it can't. Never asked again, and today's speed */
 		mhz = 0;
@@ -372,7 +393,10 @@ int card_faster(u32 mhz, u32 *rca)
 	}
 	card_steps[4] = counter();
 	at(11);
-	if (!command(2, 0, NUMBER) || !command(3, 0, ANSWER))
+	if (!asked(2, 0, NUMBER))
+		return broken();
+	at(16);
+	if (!asked(3, 0, ANSWER))
 		return broken();
 	*rca = readl(RESPONSE) >> 16;
 	at(12);

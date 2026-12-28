@@ -87,6 +87,7 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
 - **A card that a restart left at 1.8 V** says so in its list of speeds. It needs only the pins, one command and the clock.
 - **Any other card has to begin anew,** because it takes command 11 only right after a reset. That is the price: a reset at 400 kHz, the card's own waiting and 5 ms without a clock.
 - **The chip has to say itself that it measures 1.8 V** (`0x0300b348`) before the clock comes back.
+- **1 ms after command 11 and 1 ms after the clock is back,** as the standard and Linux have it. The emulated card hears nothing in that second millisecond. Commands 2 and 3, the first at 1.8 V, get up to four tries, as in Linux.
 - **One fixed [reading point](#the-reading-point),** tested to both sides. A card that doesn't fit gets 50 MHz at 1.8 V, without a restart. A read that fails later is a restart.
 - **A note in the clock chip** (`0x07000120`) with 26 bits of the card's number: "trying" before the switch, nothing again when the kernel has come whole. A start that finds "trying" makes it "never", and this card is not asked again. Another card is.
   Nothing clears "never" yet.
@@ -97,7 +98,7 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
 - **Without `card_kept`, and with a card that got 50 MHz,** Linux begins with that full way at once, and `START` leaves none of the late code for Linux to read.
 - **The end of the early archive still arrives at 1.8 V** while Linux starts, so the pin driver looks what the pins have before the first regulator changes them.
 
-Linux finds the card's clock in `bird,card-mhz` and the counter after each step of the switch in `bird,card-ticks`, both under `/chosen`.
+Linux finds the card's clock in `bird,card-mhz` and the counter after each step of the switch in `bird,card-ticks` and the tries that were needed on top in `bird,card-again`, all under `/chosen`.
 
 A second word, `0x07000124`, says how far the switch got when a start ended in it: the step (`at()` in faster.c), the card's lines and the controller's last news. It is 0 again when the kernel has come whole.
 
@@ -126,7 +127,7 @@ The switch could run beside the training of the memory, which only waits. The me
 ### Tested
 
 With `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py): both speeds, another reading point, a restart, a start from memory, a card that can't, a kernel in pieces, every failure of the switch, a chip that measures 3.3 V, damaged, silent and endless reads, and the three
-states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 42 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
+states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 52 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
 **Not tested:** the split kernel together with it, and any time.
 
 ## A restart with the card still at 1.8 V
