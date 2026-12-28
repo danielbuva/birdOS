@@ -4,6 +4,7 @@
 
     pair.py BROTLI_TGZ IMAGE OUTPUT
     pair.py zstd IMAGE OUTPUT             for a START built with ZSTD_HALVES
+    pair.py frames IMAGE OUTPUT           for one built with FOUR_CORES too: many small zstd frames (frames.c)
 
 BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
 without the word list, which bird-boot doesn't have. The halves get about the
@@ -33,6 +34,8 @@ LEAD = 96 << 10
 # most of it instructions, takes less time for a packed byte than the tables behind them (counted for the Cortex-A53).
 LEAD_ZSTD = 128 << 10
 EVEN = 1 << 13          # how near is near enough
+# Each core takes the next frame, so what counts is how long the last ones take. With 64 KiB of the Image that is about 1 ms.
+FRAMED, FRAME, FRAMES = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-f\0'), 1 << 16, 128
 
 
 def encoder(archive, work):
@@ -126,6 +129,25 @@ def halves(pack, data, lead=LEAD):
     return cut, packed
 
 
+def in_frames(pack, unpack, data):
+    """DATA as frames of their own, and frames.c's list of them."""
+    parts = [data[at:at + FRAME] for at in range(0, len(data), FRAME)]
+    with ThreadPoolExecutor() as pool:
+        packed = list(pool.map(pack, parts))
+        if list(pool.map(lambda one, part: unpack(one, len(part)), packed, parts)) != parts:
+            sys.exit('the frames are not these bytes again')
+    return b''.join(struct.pack('<Q2I', xxh64(one), len(one), 0) for one in packed), b''.join(packed)
+
+
+def framed(pack, unpack, data):
+    """The file for START on four cores."""
+    rows, packed = in_frames(pack, unpack, data)
+    if len(rows) // 16 > FRAMES:
+        sys.exit(f'{len(rows) // 16} frames, and frames.c takes {FRAMES}')
+    head = FRAMED + struct.pack('<2IQ', len(data), len(rows) // 16, 0)
+    return head + struct.pack('<4Q', xxh64(head + rows), 0, 0, 0) + rows + packed
+
+
 def turns(first, second):
     even = min(len(first), len(second)) // TURN * TURN
     both = [part[at:at + TURN] for at in range(0, even, TURN) for part in (first, second)]
@@ -134,6 +156,16 @@ def turns(first, second):
 
 def known(kernel):
     """Bytes of the Image that a file of main() holds, or 0 if it is not one or not whole."""
+    if kernel[:16] == FRAMED and len(kernel) >= 64:
+        image, count, _, total = struct.unpack_from('<2I2Q', kernel, 16)
+        rows, at = kernel[64:64 + 16 * count], 64 + 16 * count
+        if not 0 < count <= FRAMES or count != -(-image // FRAME) or len(rows) != 16 * count or xxh64(kernel[:32] + rows) != total:
+            return 0
+        for sum_, packed, _ in struct.iter_unpack('<Q2I', rows):
+            if xxh64(kernel[at:at + packed]) != sum_:
+                return 0
+            at += packed
+        return image if at == len(kernel) else 0
     if len(kernel) < 64 or kernel[:16] != MARK:
         return 0
     image, cut, *sizes = struct.unpack_from('<4I', kernel, 16)
@@ -153,6 +185,12 @@ def main(archive, image, output):
         sys.exit(f'{image}: has no held-core.patch, so it could not start its second core')
     change = runpy.run_path(str(HERE / 'branch.py'))['change']
     image, data = data, change(data, 1)
+    if archive == 'frames':
+        result = framed(*frames(), data)
+        assert known(result) == len(data)
+        Path(output).write_bytes(result)
+        print(f'{len(result)} bytes, {-(-len(data) // FRAME)} frames, {len(data)} of the Image')
+        return
     with tempfile.TemporaryDirectory() as work:
         pack, unpack = frames() if archive == 'zstd' else encoder(archive, Path(work))
         cut, packed = halves(pack, data, LEAD_ZSTD if archive == 'zstd' else LEAD)

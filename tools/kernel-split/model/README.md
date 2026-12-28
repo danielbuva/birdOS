@@ -116,7 +116,7 @@ The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-
 ## The middle part, unpacked while Linux starts
 
 [middle.blood](middle.blood), 2026-12-28: `START`'s second core unpacks [a part of Linux](../../../docs/KERNEL_SPLIT.md#while-linux-starts) that already runs on the first one (off). Two pieces, each damaged, the part of another build, a card that stops
-and a second core that the firmware refuses, in every order (28 to 137 states each). **It holds with the rules below. The first two aren't in the code yet.** No wrong code runs without them either.
+and a second core that the firmware refuses, in every order (28 to 137 states each). **It holds with the rules below, all of them in the code.** The first two are for the end of a start: no wrong code runs without them either.
 
 | Rule | Without it |
 | --- | --- |
