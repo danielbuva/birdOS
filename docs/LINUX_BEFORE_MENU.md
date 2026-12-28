@@ -270,6 +270,25 @@ hands the name over and goes on. Three waits are left: the console, the last one
 in five layouts are the same as without them. Of 4,896 pairs that `driver_bits` turned away none would have matched. With `files_later`, taking drivers off
 their devices and putting them back while the folders waited left the same `/sys` and no warning. Complete starts to applications ready give the same names, numbers and voltages, and 60 starts with random delays end with the same devices. **Owed:** A.
 
+## Before Linux's clock
+
+Written on 2026-12-28, off, on no unit. From its first instruction to its clock Linux ran 7.23 million instructions, now 4.24, counted in the
+emulator with the split kernel. About 3 ms (E). Three switches in kernel.sh:
+
+| Switch | Before | Now |
+| --- | --- | --- |
+| `tree_once` | libfdt looked for each tag of the device tree from an offset, three or four times for a property, in two passes | one walk from tag to tag, with the same checks once: 1.6 million fewer |
+| `less_early` | 855 places that static keys change were sorted at each start | sorted when Linux is linked, 0.5 million fewer |
+| `less_early` | the records of the first 64 MB of memory were made one by one | the first of each 2 MB is copied: 0.8 million fewer |
+| `less_early` | the bounce buffer's 2 MB were cleared | not cleared, because a mapping fills all that its device may see |
+| `log_tables` | the log's empty tables, 459 KB, were unpacked with Linux | made by Linux itself (KERNEL is no smaller) |
+
+**Same results.** [check-tree-walk.py](../tools/cloud/check-tree-walk.py) unpacks our trees with the old and the new code, as they are, with parts
+taken out, and damaged: the same nodes to the last pointer, and what was refused is refused. [check-start-code.py](../tools/cloud/check-start-code.py)
+finds the same memory in five layouts, the same 9,081 names in `/sys` and 502 events, and every copied record as the old code makes it.
+
+With a [split kernel](KERNEL_SPLIT.md), `dt_walk_next` has to stand in `before-mount.txt`: Linux needs it long before the late code arrives.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part

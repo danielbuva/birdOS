@@ -1,0 +1,128 @@
+From: birdOS
+SPDX-License-Identifier: GPL-2.0-only
+
+printk: the first log's two tables in .bss
+
+Two of 4,096 entries have a value from the beginning, so 459 KB of zeros stood in the kernel's file. Each start
+unpacked them. start_kernel() sets the two before the first message now.
+
+--- a/include/linux/start_kernel.h
++++ b/include/linux/start_kernel.h
+@@ -10,4 +10,7 @@
+ 
+ extern asmlinkage void __init __noreturn start_kernel(void);
+ 
++/* The first thing it does, before any message. */
++void __init printk_early_init(void);
++
+ #endif /* _LINUX_START_KERNEL_H */
+--- a/init/main.c
++++ b/init/main.c
+@@ -1012,6 +1013,7 @@
+ 	char *after_dashes;
+ 
+ 	set_task_stack_end_magic(&init_task);
++	printk_early_init();
+ 	smp_setup_processor_id();
+ 	debug_objects_early_init();
+ 	init_vmlinux_build_id();
+--- a/kernel/printk/printk.c
++++ b/kernel/printk/printk.c
+@@ -31,6 +31,7 @@
+ #include <linux/moduleparam.h>
+ #include <linux/delay.h>
+ #include <linux/smp.h>
++#include <linux/start_kernel.h>
+ #include <linux/security.h>
+ #include <linux/memblock.h>
+ #include <linux/syscalls.h>
+@@ -516,8 +517,20 @@
+ #if CONFIG_LOG_BUF_SHIFT <= PRB_AVGBITS
+ #error CONFIG_LOG_BUF_SHIFT value too small.
+ #endif
+-_DEFINE_PRINTKRB(printk_rb_static, CONFIG_LOG_BUF_SHIFT - PRB_AVGBITS,
+-		 PRB_AVGBITS, &__log_buf[0]);
++/*
++ * _DEFINE_PRINTKRB() gives two of these 4,096 entries a value, and then 450 KB of zeros stand in the kernel's file and
++ * are unpacked at every start. Here they are in .bss, and start_kernel() sets the two before the first message.
++ */
++#define PRB_DESCBITS (CONFIG_LOG_BUF_SHIFT - PRB_AVGBITS)
++static struct prb_desc printk_rb_static_descs[_DESCS_COUNT(PRB_DESCBITS)];
++static struct printk_info printk_rb_static_infos[_DESCS_COUNT(PRB_DESCBITS)];
++static struct printk_ringbuffer printk_rb_static;
++
++void __init printk_early_init(void)
++{
++	prb_init_zeroed(&printk_rb_static, __log_buf, CONFIG_LOG_BUF_SHIFT,
++			printk_rb_static_descs, PRB_DESCBITS, printk_rb_static_infos);
++}
+ 
+ static struct printk_ringbuffer printk_rb_dynamic;
+ 
+--- a/kernel/printk/printk_ringbuffer.c
++++ b/kernel/printk/printk_ringbuffer.c
+@@ -2370,26 +2370,7 @@
+ 	memset(descs, 0, _DESCS_COUNT(descbits) * sizeof(descs[0]));
+ 	memset(infos, 0, _DESCS_COUNT(descbits) * sizeof(infos[0]));
+ 
+-	rb->desc_ring.count_bits = descbits;
+-	rb->desc_ring.descs = descs;
+-	rb->desc_ring.infos = infos;
+-	atomic_long_set(&rb->desc_ring.head_id, DESC0_ID(descbits));
+-	atomic_long_set(&rb->desc_ring.tail_id, DESC0_ID(descbits));
+-	atomic_long_set(&rb->desc_ring.last_finalized_seq, 0);
+-
+-	rb->text_data_ring.size_bits = textbits;
+-	rb->text_data_ring.data = text_buf;
+-	atomic_long_set(&rb->text_data_ring.head_lpos, BLK0_LPOS(textbits));
+-	atomic_long_set(&rb->text_data_ring.tail_lpos, BLK0_LPOS(textbits));
+-
+-	atomic_long_set(&rb->fail, 0);
+-
+-	atomic_long_set(&(descs[_DESCS_COUNT(descbits) - 1].state_var), DESC0_SV(descbits));
+-	descs[_DESCS_COUNT(descbits) - 1].text_blk_lpos.begin = FAILED_LPOS;
+-	descs[_DESCS_COUNT(descbits) - 1].text_blk_lpos.next = FAILED_LPOS;
+-
+-	infos[0].seq = -(u64)_DESCS_COUNT(descbits);
+-	infos[_DESCS_COUNT(descbits) - 1].seq = 0;
++	prb_init_zeroed(rb, text_buf, textbits, descs, descbits, infos);
+ }
+ EXPORT_SYMBOL_IF_KUNIT(prb_init);
+ 
+--- a/kernel/printk/printk_ringbuffer.h
++++ b/kernel/printk/printk_ringbuffer.h
+@@ -335,6 +335,34 @@
+ 	      char *text_buf, unsigned int text_buf_size,
+ 	      struct prb_desc *descs, unsigned int descs_count_bits,
+ 	      struct printk_info *infos);
++
++/* The same for buffers that are still all zeros. Inline, since start_kernel() needs it before anything else. */
++static __always_inline void prb_init_zeroed(struct printk_ringbuffer *rb,
++					    char *text_buf, unsigned int textbits,
++					    struct prb_desc *descs, unsigned int descbits,
++					    struct printk_info *infos)
++{
++	rb->desc_ring.count_bits = descbits;
++	rb->desc_ring.descs = descs;
++	rb->desc_ring.infos = infos;
++	atomic_long_set(&rb->desc_ring.head_id, DESC0_ID(descbits));
++	atomic_long_set(&rb->desc_ring.tail_id, DESC0_ID(descbits));
++	atomic_long_set(&rb->desc_ring.last_finalized_seq, 0);
++
++	rb->text_data_ring.size_bits = textbits;
++	rb->text_data_ring.data = text_buf;
++	atomic_long_set(&rb->text_data_ring.head_lpos, BLK0_LPOS(textbits));
++	atomic_long_set(&rb->text_data_ring.tail_lpos, BLK0_LPOS(textbits));
++
++	atomic_long_set(&rb->fail, 0);
++
++	atomic_long_set(&(descs[_DESCS_COUNT(descbits) - 1].state_var), DESC0_SV(descbits));
++	descs[_DESCS_COUNT(descbits) - 1].text_blk_lpos.begin = FAILED_LPOS;
++	descs[_DESCS_COUNT(descbits) - 1].text_blk_lpos.next = FAILED_LPOS;
++
++	infos[0].seq = -(u64)_DESCS_COUNT(descbits);
++	infos[_DESCS_COUNT(descbits) - 1].seq = 0;
++}
+ unsigned int prb_record_text_space(struct prb_reserved_entry *e);
+ 
+ /* Reader Interface */

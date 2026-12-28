@@ -511,6 +511,7 @@ put_dec_trunc8
 __rmem_cmp
 __unflatten_device_tree
 unflatten_dt_nodes
+dt_walk_next
 fdt_first_property_offset
 fdt_getprop_by_offset
 fdt_next_property_offset
