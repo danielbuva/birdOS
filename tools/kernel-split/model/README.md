@@ -113,6 +113,23 @@ A card that stops, a damaged piece, an `/init` that hangs and one without memory
 Read, not modeled: that blocks behind the archive are checked after it is a matter of time, not of safety, since a core that needs one brings it in itself.
 The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-zstd.sh`). The one call that waits for all late code comes once, whichever of the two is ready last.
 
+## The middle part, unpacked while Linux starts
+
+[middle.blood](middle.blood), 2026-12-28: `START`'s second core unpacks [a part of Linux](../../../docs/KERNEL_SPLIT.md#while-linux-starts) that already runs on the first one (off). Two pieces, each damaged, the part of another build, a card that stops
+and a second core that the firmware refuses, in every order (28 to 137 states each). **It holds with the rules below. The first two aren't in the code yet.** No wrong code runs without them either.
+
+| Rule | Without it |
+| --- | --- |
+| All of it is in place before the card's driver begins | A damaged piece that nobody has needed is found by the thread at the end, and the restart hits mounted storage. Rare: a start needs every piece, as far as counted |
+| The page where the second core tells how far it is stays reserved also when that core was refused | Linux may give the page away and then reads something else there: a restart though nothing was wrong |
+| A step counts when the one after it has come | The last words may still be on their way, and a whole piece looks damaged |
+| A piece is told only after its sum was compared | Wrong code runs |
+| Linux compares the head's sum with its own | Code of another build runs |
+| Who waits for a piece has a limit | A card that stops leaves the start hanging |
+| The loader's memory goes back only at the end | The second core still uses it |
+
+Read, not modeled: the caches between the two cores and Linux's first steps with its own off, and the same bytes once more for U-Boot.
+
 ## Instructions changed before they are there
 
 [edits.blood](edits.blood), 2026-12-28: Linux changes some instructions of late code before that code has arrived. The change is remembered, and goes in when the block does. One word, three changes and the block, in every order (60 states).

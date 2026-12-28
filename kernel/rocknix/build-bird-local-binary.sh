@@ -378,8 +378,10 @@ compile_worker() {
 		# +5 KB: the screens' other languages. +6 KB: naming a collection.
 		# +3 KB: button layouts, their marks and colours.
 		# +2 KB: plain wording, in every language.
+		# +4 KB: the Wi-Fi page in a phone's order, a join that shows on its line.
 		# +8 KB: Wi-Fi as a page of the menu itself.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 65536 ] || \
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 69632 ] || \
+			fail 'input tester exceeded its binary budget'
 			fail 'input tester exceeded its binary budget'
 	fi
 }

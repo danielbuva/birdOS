@@ -14,6 +14,7 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
   [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
+  With `MIDDLE` (off) the second core goes on unpacking under Linux: [its own model](../kernel-split/model/README.md#the-middle-part-unpacked-while-linux-starts).
 - [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
   The subtraction that went below zero then, and started U-Boot (fixed 2026-12-24), is found in one step.
 

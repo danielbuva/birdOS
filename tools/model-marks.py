@@ -205,6 +205,9 @@ MODELS = {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
         "tools/system/card-1v8-split.patch": ("a", ""),
+        "tools/system/middle-part.patch": ("a", ""),
+        "kernel/bird-boot/middle.h": ("a", ""),
+        "kernel/bird-boot/boot.c": ("f", "tell_linux"),
     },
 }
 
