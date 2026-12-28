@@ -27,6 +27,53 @@ class Needed(unittest.TestCase):
             needed(self.symbols, [0x1000, 0x2104], 'mount')
 
 
+class Order(unittest.TestCase):
+    def order(self):
+        try:
+            return runpy.run_path(str(HERE / 'order.py'))
+        except ModuleNotFoundError as error:
+            self.skipTest(str(error))
+
+    def test_start_code(self):
+        late = self.order()['late_start']
+        # Files 1 to 5. 2 is named by 1 only, 3 by a function in front (9), 4 by 3, and 5 by itself.
+        users = {2: {1}, 3: {9}, 4: {3}, 5: {5}, 1: set()}
+        self.assertEqual(late({1, 2, 3, 4, 5}, users), {1, 2, 5})
+        self.assertEqual(late({2, 4, 5}, users), {5})       # 1 stays in front, and so does what it names
+
+    def test_who_names_start_code(self):
+        order = self.order()
+        for own in '.init.text.drivers/mmc/host/sunxi-mmc.c', '.exit.text.fs/ext4/super.c':
+            self.assertTrue(order['START'].fullmatch(own))
+        for other in '.init.text', '.exit.text', '.text.init', '.init.data.x', '.meminit.text.x':
+            self.assertFalse(order['START'].fullmatch(other), other)
+        for table in '.initcall1.init', '.initcall6s.init', '.initcallrootfs.init', '.exitcall.exit', '__bug_table', '.discard.addressable':
+            self.assertTrue(order['CALLED_LATE'].fullmatch(table), table)
+        # These run, or are read, before anybody could bring missing code in.
+        for table in ('.initcallearly.init', '.initcall0.init', '.initcall0s.init', '.con_initcall.init', '.init.setup', '__param', '__irqchip_of_table',
+                      '__timer_of_table', '__clk_of_table', '__reservedmem_of_table', '__earlycon_table', '.init.data', '.init.rodata', '__ex_table',
+                      '.altinstructions', '.data', '.ref.text', '.text.driver_probe_device'):
+            self.assertFalse(order['CALLED_LATE'].fullmatch(table), table)
+
+    def test_the_names_that_modules_look_up(self):
+        exported = self.order()['exported']
+        tables = [f'__{kind}{gpl} : AT(ADDR(__{kind}{gpl}) - 0) {{ __start___{kind}{gpl} = .; KEEP(*(SORT(___{kind}{gpl}+*))) }}'
+                  for kind in ('ksymtab', 'kcrctab') for gpl in ('', '_gpl')] + ['__ksymtab_strings : AT(0) { *(__ksymtab_strings) }']
+        rest, found = exported(f'a = .; {" ".join(tables)} __param : AT(0) {{ *(__param) }}')
+        self.assertEqual(rest.split(), 'a = .; __param : AT(0) { *(__param) }'.split())
+        self.assertEqual([x.split()[0] for x in found.splitlines()],
+                         ['__start___ksymtab', '__start___ksymtab_gpl', '__start___kcrctab', '__start___kcrctab_gpl', '*(__ksymtab_strings)'])
+        with self.assertRaisesRegex(SystemExit, '4 tables'):
+            exported(' '.join(tables[1:]))
+
+    def test_the_lines_that_divide_the_list(self):
+        order = self.order()
+        lines = (HERE / 'before-mount.txt').read_text().splitlines()
+        self.assertEqual([lines.count(order[name]) for name in ('ARRIVES', 'OWN')], [1, 1])
+        self.assertLess(lines.index(order['ARRIVES']), lines.index(order['OWN']))
+        self.assertLess(lines.index('sched_init_smp'), lines.index(order['ARRIVES']))    # Its threads begin right after that
+
+
 class Split(unittest.TestCase):
     def split(self):
         try:
@@ -81,15 +128,25 @@ class Split(unittest.TestCase):
         # A probe that order.py would follow would come to the front and test nothing.
         self.assertTrue(re.search(r'REPORTS = .*bird_probe_', (HERE / 'order.py').read_text()))
 
+    def test_the_first_blocks_stand_alone(self):
+        patch = (HERE.parent / 'system/kernel-split.patch').read_text()
+        self.assertEqual(int(re.search(r'\+#define ALONE\s+(\d+)\s', patch)[1]), self.split()['ALONE'])
+        # Not before there is a second core, and before every list that order.py takes late start code from.
+        self.assertTrue(re.search(r'\n sched_init_smp\(\);\n\+bird_late_begin\(\);\n', patch.replace('\t', '')))
+
     def test_the_table_of_the_second_archive(self):
         """struct table in bird-late.c: two words and a sum, 64 rows of the same, then ARCHIVE bytes for the second archive."""
         patch = (HERE.parent / 'system/kernel-split.patch').read_text()
         tool = (HERE / 'split.py').read_text()
-        self.assertTrue(re.search(r"struct\.pack\('<4IQ', place, len\(packed\), len\(second\), first, xxh64\(packed\)\)", tool))
+        self.assertTrue(re.search(r"struct\.pack\('<4IQ', place, len\(packed\), len\(second\), last, xxh64\(packed\)\)", tool))
         fields = re.search(r'\+\tstruct \{\n((?:\+\t\t.*\n)+)\+\t\} archive;', patch)[1]
         found = [(kind, name.strip()) for kind, names in re.findall(r'\t(u32|u64)\s+([\w, ]+);', fields) for name in names.split(',')]
         self.assertEqual(found, [('u32', 'at'), ('u32', 'bytes'), ('u32', 'size'), ('u32', 'behind'), ('u64', 'sum')])
         self.assertIn('\nARCHIVE = 24 ', tool)
+        # Behind every block that the card's driver waits for, and in what START reads: rest() begins with the block after that.
+        self.assertIn('for wanted in (soon, driver))', tool)
+        self.assertIn('if second and i == last - 1:', tool)
+        self.assertIn("driver = -(-at['bird_driver_end'] // BLOCK)", tool)
 
     def test_the_list_of_functions(self):
         """As record_setup() in bird-late.c reads it."""
@@ -118,6 +175,14 @@ class Split(unittest.TestCase):
         self.assertEqual(uses(log), ([(0x7502, 420, 0, 0), (0, 404, 3, 5), (10, 436, 1, 8), (11, 436, 2, 0)], 30011))
         with self.assertRaisesRegex(SystemExit, 'no list'):
             uses('[ 1.0] bird-late: all 54 blocks in place')
+
+    def test_two_lists_of_a_handheld(self):
+        self.split()
+        used = runpy.run_path(str(HERE / 'used.py'))
+        old, new = ['# A header', 'a', 'b', 'x', 'STORE', 'c', 'y', 'SELF', 'd'], ['b', 'a', 'STORE', 'x', 'd', 'SELF', 'c', 'e']
+        both = [used['parts'](lines, ('STORE', 'SELF')) for lines in (old, new)]
+        self.assertEqual(both, [[['a', 'b', 'x'], ['c', 'y'], ['d']], [['b', 'a'], ['x', 'd'], ['c', 'e']]])
+        self.assertEqual(used['joined'](both[1], both[0]), [['b', 'x', 'a'], ['c', 'y', 'd'], ['e']])
 
     def test_the_list_of_a_start(self):
         mark, = re.findall(r"^ARRIVES = '(.*?)'", (HERE / 'order.py').read_text(), re.M)

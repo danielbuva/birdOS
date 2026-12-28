@@ -63,6 +63,8 @@ python3 -B $S/needed.py LINKED/timed/vmlinux "$D/first" >> $S/before-mount.txt
 With `--all` it prints the functions in front too. That is how a list for a new kernel begins.
 
 `before-mount.txt` stands in the order of first use, so a new name belongs where its turn is and not at the end. The line `# From here on the late code is there in time.` divides it: what is above stays in front.
+Between it and the next line, `# From here on handheld-ran.txt has the order.`, stands what every start runs first of the late code, in this order.
+A file's start code (`__init`) isn't named anywhere: `order.py` puts it in front of what runs next.
 A handheld says where the line belongs. A kernel compiled with `-DBIRD_LATE_RECORD` (`bird-late.o`, `sunxi-mmc.o` and `entry-common.o`) logs when each block was there and when each late function was used first,
 and `used.py LINKED/timed LOG` puts names to it. The scheduler, timers and what else depends on the
 moment need no names, `order.py` finds them (`MOMENT`).
@@ -70,10 +72,11 @@ moment need no names, `order.py` finds them (`MOMENT`).
 `handheld-ran.txt` lists every late function that a handheld used in its first ten seconds, in the order of first use, from the same
 records. It decides which late code comes first. Two lines divide it: what is above the first was used before the card was, and
 what is above the second before the applications were ready. The card's driver begins when that much is there, and Linux reads the rest itself.
-A new list from the logs of clean starts, with both moments in ms of Linux's clock:
+A new list from the logs of clean starts, with both moments in ms of Linux's clock. The first has to be behind the moment when the small `/init` reads the second archive.
+What the older list has sooner stays that soon:
 
 ```sh
-python3 -B $S/used.py --names=80,255 LINKED/timed LOG...
+python3 -B $S/used.py --names=95,300 --and=$S/handheld-ran.txt LINKED/timed LOG...
 ```
 
 The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.

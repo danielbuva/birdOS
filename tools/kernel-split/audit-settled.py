@@ -6,6 +6,7 @@ Checks the linked records, not merely the order.py input object classification.
 No runtime or mapping changes; an empty, missing or malformed table fails.
 Nothing may be patched in bird_fixed either: Linux unpacks the late code with what stands there.
 And nothing that a core runs while it brings in missing code may be late, however many calls away.
+Nor what Linux's lists call before bird_late_begin(): drivers' start code may be late only when it runs after that.
 """
 import argparse
 import bisect
@@ -40,6 +41,13 @@ def sites(data, address, kind):
         if not size or size % 4 or target % 4:
             raise ValueError(f"{kind}: invalid patch span at {target:#x} ({size} bytes)")
         yield target, size
+
+
+def called(data, address):
+    """The functions in one of Linux's lists of start calls."""
+    if not data or len(data) % 4:
+        raise ValueError(f"empty or malformed start calls ({len(data)} bytes)")
+    return [address + off + struct.unpack_from("<i", data, off)[0] for off in range(0, len(data), 4)]
 
 
 # Where a core in missing code begins (bird-late.c, sunxi-mmc.c), and what it only calls before a restart.
@@ -109,6 +117,12 @@ def audit(path):
             if syms[start] >= syms[end] or overlap(syms[start], syms[end] - syms[start], low, high):
                 raise ValueError(f"entry code is late or empty: {start}")
         print("entry code: in front")
+        for name, start, end in (("early", "__initcall_start", "__initcall0_start"), ("console", "__con_initcall_start", "__con_initcall_end")):
+            own = [at for at in called(read(syms[start], syms[end]), syms[start]) if overlap(at, 4, low, high)]
+            if own:
+                raise ValueError(f"{name} start calls are late: {', '.join(map(hex, own))}")
+        late = [overlap(at, 4, low, high) for at in called(read(syms["__initcall1_start"], syms["__initcall_end"]), syms["__initcall1_start"])]
+        print(f"start calls: none late before the late code's threads begin, {sum(late)} of {len(late)} after that")
         # What brings the late code in can't wait for itself.
         named = {}
         for symbol in symtab.iter_symbols():
