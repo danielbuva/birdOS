@@ -1,0 +1,368 @@
+A PSP game's own loading starts before its window exists.
+
+PPSSPP waited for SDL, SDL for the compositor, and the game's loading began only
+with the first frame, 0.15 s later on a handheld, though it needs none of them.
+Now the settings are read before SDL_Init and the loader starts right after them
+(StartEarly). The first frame goes on from there as before. With achievements on
+nothing changes: the login decides first whether a game may start.
+
+It reads the settings for 720x480, before SDL knows the screen. A TV gets that size too
+(docs/HDMI.md), and where the screen is another, its real size is taken over before the
+window is made and again before the first picture (tools/cloud/check-psp-resume.py).
+
+Two more things of the same start: OpenGL ES 3.1 is asked for before 3.2, which the
+Mali-G31 lacks, so the window isn't made and the driver not loaded twice. And a
+request to quit that came before the emulation thread ran was lost and the game
+went on, in 13 of 300 tries on a computer.
+
+diff --git a/Core/EmuThread.cpp b/Core/EmuThread.cpp
+index 4e108cf8..80c7c91b 100644
+--- a/Core/EmuThread.cpp
++++ b/Core/EmuThread.cpp
+@@ -44,8 +44,6 @@ static void EmuThreadFunc(GraphicsContext *graphicsContext, Application *applica
+ 	INFO_LOG(Log::G3D, "Entering separate emu thread");
+ 	SetCurrentThreadName("EmuThread");
+ 
+-	g_emuThreadState = EmuThreadState::RUNNING;
+-
+ 	AndroidJNIThreadContext context;
+ 
+ 	// This normally calls NativeInitGraphics()
+@@ -85,6 +83,8 @@ std::thread EmuThread_Start(GraphicsContext *graphicsContext, Application *appli
+ 	// Before the emu thread exists: ThreadStart sets up state that NativeInitGraphics reads (the GL
+ 	// strings for reporting), and resets the exit flags the emu thread sets.
+ 	graphicsContext->ThreadStart();
++	// Not left to the thread: a request to quit that came before it ran was lost, and the game went on.
++	g_emuThreadState = EmuThreadState::RUNNING;
+ 	return std::thread(&EmuThreadFunc, graphicsContext, application, frame);
+ }
+ 
+diff --git a/SDL/SDLGLGraphicsContext.cpp b/SDL/SDLGLGraphicsContext.cpp
+index f841ac2d..f6728cae 100644
+--- a/SDL/SDLGLGraphicsContext.cpp
++++ b/SDL/SDLGLGraphicsContext.cpp
+@@ -348,7 +348,8 @@ SDL_Window *CreateSDLGLWindowAndContext(int x, int y, int w, int h, int mode, in
+ 	};
+ 	static const GLVersionPair attemptVersions[] = {
+ #ifdef USING_GLES2
+-		{3, 2}, {3, 1}, {3, 0}, {2, 0},
++		// The Mali-G31 has 3.1. Asking for 3.2 first made the window and loaded the driver twice.
++		{3, 1}, {3, 2}, {3, 0}, {2, 0},
+ #else
+ 		{4, 6}, {4, 5}, {4, 4}, {4, 3}, {4, 2}, {4, 1}, {4, 0},
+ 		{3, 3}, {3, 2}, {3, 1}, {3, 0},
+diff --git a/SDL/SDLMain.cpp b/SDL/SDLMain.cpp
+index 95fc1597..3c3b06f9 100644
+--- a/SDL/SDLMain.cpp
++++ b/SDL/SDLMain.cpp
+@@ -2165,69 +2165,10 @@ int main(int argc, char *argv[]) {
+ 	bool landscape;
+ 	NativeGetAppInfo(&app_name, &app_name_nice, &landscape, &version);
+ 
+-	bool joystick_enabled = true;
+-	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
+-		fprintf(stderr, "Failed to initialize SDL with joystick support. Retrying without.\n");
+-		joystick_enabled = false;
+-		if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+-			bool initialized = false;
+-			if (preferWayland) {
+-				// Asking for Wayland may be exactly what failed, so let SDL pick instead.
+-				fprintf(stderr, "Unable to initialize SDL with the Wayland video driver (%s). Letting SDL choose.\n", SDL_GetError());
+-				SDL_SetHint(SDL_HINT_VIDEO_DRIVER, nullptr);
+-				preferWayland = false;
+-				// Retry with joystick support - it was the video driver that failed, not the joysticks.
+-				if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
+-					joystick_enabled = true;
+-					initialized = true;
+-				} else {
+-					initialized = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
+-				}
+-			}
+-			if (!initialized) {
+-				fprintf(stderr, "Unable to initialize SDL: %s\n", SDL_GetError());
+-				return 1;
+-			}
+-		}
+-	}
+-
+-	const char *videoDriver = SDL_GetCurrentVideoDriver();
+-	fprintf(stderr, "Info: SDL video driver: %s\n", videoDriver ? videoDriver : "(none)");
+-	UpdateClipboardCopy();
+-
+-	fprintf(stderr, "Info: We compiled against SDL version %d.%d.%d", SDL_VERSIONNUM_MAJOR(compiled), SDL_VERSIONNUM_MINOR(compiled), SDL_VERSIONNUM_MICRO(compiled));
+-	if (compiled != linked) {
+-		fprintf(stderr, ", but we are linking against SDL version %d.%d.%d., be aware that this can lead to unexpected behaviors\n", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked), SDL_VERSIONNUM_MICRO(linked));
+-	} else {
+-		fprintf(stderr, " and we are linking against SDL version %d.%d.%d. :)\n", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked), SDL_VERSIONNUM_MICRO(linked));
+-	}
+-
+-	// Get the video info before doing anything else, so we don't get skewed resolution results.
+-	// TODO: support multiple displays correctly
+-	int displayCount = 0;
+-	SDL_DisplayID *displayIDs = SDL_GetDisplays(&displayCount);
+-	if (!displayIDs || displayCount == 0) {
+-		fprintf(stderr, "Could not enumerate displays: %s\n", SDL_GetError());
+-		return 1;
+-	}
+-	const SDL_DisplayMode *displayMode = SDL_GetCurrentDisplayMode(displayIDs[0]);
+-	if (!displayMode) {
+-		fprintf(stderr, "Could not get display mode: %s\n", SDL_GetError());
+-		SDL_free(displayIDs);
+-		return 1;
+-	}
+-	g_DesktopWidth = displayMode->w;
+-	g_DesktopHeight = displayMode->h;
+-	g_RefreshRate = displayMode->refresh_rate;
+-	SDL_free(displayIDs);
+-
+-	// TODO: Should only call this if we actually intend to use OpenGL.
+-	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+-	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+-	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+-	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+-	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++	// The settings, and with them the game's own loading, need no window. So they come before SDL_Init, which waits
++	// for the compositor. This is the handheld's screen: what SDL says about it is taken over below.
++	g_DesktopWidth = 720;
++	g_DesktopHeight = 480;
+ 
+ 	// Force fullscreen if the resolution is too low to run windowed.
+ 	if (g_DesktopWidth < 480 * 2 && g_DesktopHeight < 272 * 2) {
+@@ -2302,6 +2243,70 @@ int main(int argc, char *argv[]) {
+ 	// into g_Config settings. This is because NativeInit may modify g_Config settings based on the command line options.
+ 	NativeInit(argc, (const char **)argv, cmdLineOptions, path, external_dir, nullptr);
+ 
++	bool joystick_enabled = true;
++	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
++		fprintf(stderr, "Failed to initialize SDL with joystick support. Retrying without.\n");
++		joystick_enabled = false;
++		if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
++			bool initialized = false;
++			if (preferWayland) {
++				// Asking for Wayland may be exactly what failed, so let SDL pick instead.
++				fprintf(stderr, "Unable to initialize SDL with the Wayland video driver (%s). Letting SDL choose.\n", SDL_GetError());
++				SDL_SetHint(SDL_HINT_VIDEO_DRIVER, nullptr);
++				preferWayland = false;
++				// Retry with joystick support - it was the video driver that failed, not the joysticks.
++				if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
++					joystick_enabled = true;
++					initialized = true;
++				} else {
++					initialized = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO);
++				}
++			}
++			if (!initialized) {
++				fprintf(stderr, "Unable to initialize SDL: %s\n", SDL_GetError());
++				return 1;
++			}
++		}
++	}
++
++	const char *videoDriver = SDL_GetCurrentVideoDriver();
++	fprintf(stderr, "Info: SDL video driver: %s\n", videoDriver ? videoDriver : "(none)");
++	UpdateClipboardCopy();
++
++	fprintf(stderr, "Info: We compiled against SDL version %d.%d.%d", SDL_VERSIONNUM_MAJOR(compiled), SDL_VERSIONNUM_MINOR(compiled), SDL_VERSIONNUM_MICRO(compiled));
++	if (compiled != linked) {
++		fprintf(stderr, ", but we are linking against SDL version %d.%d.%d., be aware that this can lead to unexpected behaviors\n", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked), SDL_VERSIONNUM_MICRO(linked));
++	} else {
++		fprintf(stderr, " and we are linking against SDL version %d.%d.%d. :)\n", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked), SDL_VERSIONNUM_MICRO(linked));
++	}
++
++	// Get the video info before doing anything else, so we don't get skewed resolution results.
++	// TODO: support multiple displays correctly
++	int displayCount = 0;
++	SDL_DisplayID *displayIDs = SDL_GetDisplays(&displayCount);
++	if (!displayIDs || displayCount == 0) {
++		fprintf(stderr, "Could not enumerate displays: %s\n", SDL_GetError());
++		return 1;
++	}
++	const SDL_DisplayMode *displayMode = SDL_GetCurrentDisplayMode(displayIDs[0]);
++	if (!displayMode) {
++		fprintf(stderr, "Could not get display mode: %s\n", SDL_GetError());
++		SDL_free(displayIDs);
++		return 1;
++	}
++	g_DesktopWidth = displayMode->w;
++	g_DesktopHeight = displayMode->h;
++	g_RefreshRate = displayMode->refresh_rate;
++	SDL_free(displayIDs);
++
++	// TODO: Should only call this if we actually intend to use OpenGL.
++	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
++	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
++	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
++	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
++	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
++	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
++
+ 	// Use the setting from the config when initing the window.
+ 	if (g_Config.bFullScreen) {
+ 		mode |= SDL_WINDOW_FULLSCREEN;
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index 73cfc82d..dd96b238 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -265,6 +265,12 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
+ 		return;
+ 	}
+ 
++	if (birdStarted_) {
++		birdStarted_ = false;
++		ShowBoot(filename);
++		return;
++	}
++
+ 	std::string error_string = "(unknown error)";
+ 	const BootState state = PSP_InitUpdate(&error_string);
+ 
+@@ -341,6 +347,19 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
+ 		break;
+ 	}
+ 
++	if (!StartLoader(filename)) {
++		return;
++	}
++	ShowBoot(filename);
++}
++
++// What a boot shows. Needs the screen, unlike StartLoader.
++void EmuScreen::ShowBoot(const Path &filename) {
++	if (birdAutoSize_) {
++		PSP_CoreParameter().renderWidth = g_display.pixel_xres;
++		PSP_CoreParameter().renderHeight = g_display.pixel_yres;
++	}
++
+ 	if (!g_Config.bShaderCache) {
+ 		// Only developers should ever see this.
+ 		g_OSD.Show(OSDType::MESSAGE_WARNING, "Shader cache is disabled (developer)");
+@@ -373,6 +392,28 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
+ 		gameBoot_->Start();
+ 	}
+ 
++	bootStartTime_ = time_now_d();
++	_dbg_assert_(loadingViewVisible_);
++	_dbg_assert_(loadingViewColor_);
++
++	if (gameBoot_ && gameBoot_->IsPlaying()) {
++		showLoadingViewAfterGameBoot_ = true;
++	} else {
++		ShowLoadingView();
++	}
++
++	screenManager()->getDrawContext()->ResetStats();
++
++	System_PostUIMessage(UIMessage::GAME_SELECTED, filename.c_str());
++}
++
++// The loader reads the settings and the game, and needs no window. So on birdOS it starts before there is one,
++// from NativeInit, and the first frame goes on from there.
++void EmuScreen::StartEarly() {
++	birdStarted_ = StartLoader(gamePath_);
++}
++
++bool EmuScreen::StartLoader(const Path &filename) {
+ 	currentMIPS = &mipsr4k;
+ 
+ 	CoreParameter coreParam{};
+@@ -417,7 +458,8 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
+ 	}
+ #endif
+ 
+-	if (g_Config.iInternalResolution == 0) {
++	birdAutoSize_ = g_Config.iInternalResolution == 0;
++	if (birdAutoSize_) {
+ 		coreParam.renderWidth = g_display.pixel_xres;
+ 		coreParam.renderHeight = g_display.pixel_yres;
+ 	} else {
+@@ -433,22 +475,9 @@ void EmuScreen::ProcessGameBoot(const Path &filename) {
+ 	if (!PSP_InitStart(coreParam)) {
+ 		bootPending_ = false;
+ 		ERROR_LOG(Log::Boot, "InitStart ProcessGameBoot error: %s", errorMessage_.c_str());
+-		return;
+-	}
+-
+-	bootStartTime_ = time_now_d();
+-	_dbg_assert_(loadingViewVisible_);
+-	_dbg_assert_(loadingViewColor_);
+-
+-	if (gameBoot_ && gameBoot_->IsPlaying()) {
+-		showLoadingViewAfterGameBoot_ = true;
+-	} else {
+-		ShowLoadingView();
++		return false;
+ 	}
+-
+-	screenManager()->getDrawContext()->ResetStats();
+-
+-	System_PostUIMessage(UIMessage::GAME_SELECTED, filename.c_str());
++	return true;
+ }
+ 
+ void EmuScreen::ShowLoadingView() {
+diff --git a/UI/EmuScreen.h b/UI/EmuScreen.h
+index a081bedc..7520debe 100644
+--- a/UI/EmuScreen.h
++++ b/UI/EmuScreen.h
+@@ -51,6 +51,8 @@ public:
+ 	EmuScreen(const Path &filename, const Path &mountIso = Path(), std::optional<bool> umdAutoboot = std::nullopt);
+ 	~EmuScreen();
+ 
++	void StartEarly();
++
+ 	const char *tag() const override { return "Emu"; }
+ 
+ 	void update() override;
+@@ -98,6 +100,8 @@ private:
+ 
+ 	void HandleFlip();
+ 	void ProcessGameBoot(const Path &filename);
++	bool StartLoader(const Path &filename);
++	void ShowBoot(const Path &filename);
+ 	bool bootAllowStorage(const Path &filename);
+ 	void bootComplete();
+ 	// Fades in the game's background and the spinner.
+@@ -118,6 +122,8 @@ private:
+ 
+ 	UI::Event OnDevMenu;
+ 	bool bootPending_ = true;
++	bool birdStarted_ = false;   // the loader runs since before the window
++	bool birdAutoSize_ = false;
+ 	bool bootIsReset_ = false;
+ 	// The boot waited for iCloud to download the game (iOS).
+ 	bool waitedForCloudDownload_ = false;
+diff --git a/UI/NativeApp.cpp b/UI/NativeApp.cpp
+index cea7c6f7..8aabd52e 100644
+--- a/UI/NativeApp.cpp
++++ b/UI/NativeApp.cpp
+@@ -999,6 +999,7 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ 
+ 	ApplyAchievementsHostOverride();
+ 
++	EmuScreen *birdGame = nullptr;
+ 	g_screenManager = new ScreenManager();
+ 	if (g_Config.memStickDirectory.empty()) {
+ 		INFO_LOG(Log::System, "No memstick directory! Asking for one to be configured.");
+@@ -1069,7 +1070,8 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ 		}
+ 	} else if (skipLogo && !boot_filename.empty()) {
+ 		INFO_LOG(Log::System, "Launching EmuScreen with boot filename '%s'", boot_filename.c_str());
+-		g_screenManager->switchScreen(new EmuScreen(boot_filename, boot_mountIso, g_cmdLineOptions.UmdAutoboot()));
++		birdGame = new EmuScreen(boot_filename, boot_mountIso, g_cmdLineOptions.UmdAutoboot());
++		g_screenManager->switchScreen(birdGame);
+ 	} else if (!skipLogo) {
+ 		g_screenManager->switchScreen(new LogoScreen(AfterLogoScreen::DEFAULT));
+ 	} else {
+@@ -1105,6 +1107,11 @@ void NativeInit(int argc, const char *argv[], const CommandLineOptions &cmdLineO
+ 	// Initialize retro achievements runtime.
+ 	Achievements::Initialize();
+ 
++	// With achievements the login decides first whether a game may start.
++	if (birdGame && !g_Config.bAchievementsEnable) {
++		birdGame->StartEarly();
++	}
++
+ 	// Must be done restarting by now.
+ 	g_nativeMainThreadReady = true;
+ }

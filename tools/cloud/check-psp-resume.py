@@ -89,7 +89,7 @@ GAME = ROMS / "psp/game.iso"
 games = 0
 
 
-def play(seconds=4, writer=True, meanwhile=None, before=()):
+def play(seconds=4, writer=True, meanwhile=None, early=False, before=()):
     """One game until SIGTERM: its claim, and its log."""
     global games
     games += 1
@@ -104,7 +104,8 @@ def play(seconds=4, writer=True, meanwhile=None, before=()):
         time.sleep(seconds)
         assert p.poll() is None, (TMP / "log").read_text(errors="replace")[-3000:]
         p.terminate()
-        assert p.wait(30) == 0
+        # Before SDL listens the signal just ends it.
+        assert p.wait(30) in ((0, -signal.SIGTERM) if early else (0,))
     assert not list(RUN.glob("saving-*"))
     return RUN / f"unsaved-{games:032x}", (TMP / "log").read_text(errors="replace")
 
@@ -132,8 +133,10 @@ def check(what, good):
 
 
 def main():
-    claim, _ = play()
+    claim, log = play()
     first = count(claim)
+    # It reads its settings for the handheld's 720x480, before it knows the screen. SDL's screen here is another.
+    check("drawn at the size the screen really has", "NotifyDisplayResized: 1024x768" in log)
     check("saves are where the resume point looks for them", SAVED.is_dir())
     write(claim)
     check("one point on the card", cards() == ["_resume.ppst"])
@@ -231,8 +234,15 @@ def main():
         assert point.read_bytes() == new != old
     check(f"writer killed 60 times: old or new, never less {seen}", True)
 
+    for i in range(60):
+        play(random.random() * .3, early=True)
+        shutil.rmtree(RUN / f"unsaved-{games:032x}", True)
+        for name in "psp-reading-ahead", "psp-resume-trying":
+            (RUN / name).unlink(missing_ok=True)
+    check("left 60 times in its first moments: it always ends", True)
+
     # Left while it still waits for its point: that is no fault of the point. On one core
-    # the point comes well after the game.
+    # the point, read at a lower priority, comes well after the game.
     trying, left = RUN / "psp-resume-trying", 0
 
     def asked():
