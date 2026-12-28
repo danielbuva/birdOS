@@ -4,6 +4,8 @@ var birdMenu = (function () {
   "use strict";
   const LIGHT = "#EFE2D9", INK = "#240A12", MUTED = "#CDAAA9", WELL = "#37121D", SHADOW = "#0F080C";
   const ROWS = 9, WIDE = 396;
+  // Rows that hold a level. On the handheld they ask the program that keeps it.
+  const LEVELS = ["brightness", "volume"];
   const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
   // art: { backdrop, shot }, two pictures. say(text) is told what a press did when no page opens.
@@ -18,14 +20,14 @@ var birdMenu = (function () {
     const tr = (text, id) => { const t = data.languages[S.lang] || {}; return t[id + ":" + text] || t[text] || text; };
     const word = id => tr(data.words[id], "word." + id);
     function nodes() {
-      const known = data.nodes.map(n => ({ id: n[0], label: tr(n[1], n[0]), kind: n[2], target: n[3], part: n[4] })), ids = new Set(known.map(n => n.id));
+      const known = data.nodes.map(n => ({ id: n[0], label: tr(n[1], n[0]), kind: LEVELS.includes(n[3]) ? "setting" : n[2], target: n[3], part: n[4], page: n[5] || parentOf(n[0]) })), ids = new Set(known.map(n => n.id));
       const extra = [];
       S.apps.forEach(a => a.rows.forEach(r => {
         let to = r[0];
         while (to && !ids.has(to)) to = parentOf(to);
         extra.push({ id: "app:" + a.id + "/" + r[1], label: r[1], kind: "app", page: to || "tools", app: a.id });
       }));
-      return known.map(n => Object.assign(n, { page: parentOf(n.id) })).concat(extra);
+      return known.concat(extra);
     }
     // What is on the demo card. A folder, a system or a collection is a page of its own.
     const card = data.card, pages = {};
@@ -60,17 +62,19 @@ var birdMenu = (function () {
       const t = tileOf(n);
       if (t >= 0) return tr(data.nodes.find(x => x[0] === S.tiles[t])[1], S.tiles[t]);
       if (n.target === "charge-limit") return (values[n.target] === undefined ? 80 : values[n.target]) + "%";
+      if (LEVELS.includes(n.target)) return (values[n.target] === undefined ? 50 : values[n.target]) + "%";
       if (n.target === "passthrough") return word(values[n.target] ? "on" : "off");
       if (n.target === "language") return S.lang ? data.settings.language[Math.max(0, ["", ...Object.keys(data.languages)].indexOf(S.lang))][0] : "ENGLISH";
       return tr(data.settings[n.target][values[n.target] || 0][0]);
     }
     const INFO = { reserve: ["61 MB", "reserve-note"], "time-left": ["--", "left-learning"], "second-card": ["NONE", "card-none-note"] };
-    const shown = n => n.kind === "setting" ? n.label + "  " + value(n) : n.kind === "info" ? n.label + ": " + tr(INFO[n.target][0]) : n.label;
+    const shown = n => n.kind === "setting" ? n.label + "  " + value(n) : n.kind === "info" ? n.label + "  " + tr(INFO[n.target][0]) : n.label;
     function note(n) {
       if (page === "play.systems") return word("options-hint");
       if (!n) return "";
       if (n.kind === "info") return word(INFO[n.target][1]);
       if (n.kind !== "setting") return "";
+      if (LEVELS.includes(n.target)) return "";
       if (n.target === "language") return data.settings.language[Math.max(0, ["", ...Object.keys(data.languages)].indexOf(S.lang))][1];
       const all = data.settings[n.target];
       return tr(all[(all.length > 1 && values[n.target]) || 0][1]);
@@ -90,6 +94,7 @@ var birdMenu = (function () {
         S.tiles = to;
         if (onTiles) onTiles(to.slice());
       } else if (n.target === "charge-limit") values[n.target] = 50 + ((((values[n.target] || 80) - 50) / 5 + by + 11) % 11) * 5;
+      else if (LEVELS.includes(n.target)) values[n.target] = Math.max(0, Math.min(100, (values[n.target] === undefined ? 50 : values[n.target]) + by * 5));
       else if (n.target === "passthrough") values[n.target] = !values[n.target];
       else if (n.target === "language") { const all = [""].concat(S.tongues); S.lang = all[(all.indexOf(S.lang) + by + all.length) % all.length]; }
       else values[n.target] = ((values[n.target] || 0) + by + data.settings[n.target].length) % data.settings[n.target].length;
@@ -156,9 +161,13 @@ var birdMenu = (function () {
       list.slice(first, first + ROWS).forEach((n, i) => {
         const on = first + i === at, y = 104 + i * 32, tone = on ? INK : LIGHT, s = shown(n);
         if (on) box(202, y, 358, 32, LIGHT);
-        text(214, y + 5, s.length > 18 ? s.slice(0, 16) + ".." : s, 3, tone);
+        // A value ends in one column at the right, and is cut where it meets its label.
+        const cut = page ? s.indexOf("  ") : -1, all = s.slice(cut + 2);
+        const room = cut < 0 ? 0 : Math.min(all.length, Math.max(6, 16 - cut)), from = 538 - room * 18;
+        if (cut < 0) text(214, y + 5, s.length > 18 ? s.slice(0, 16) + ".." : s, 3, tone);
+        else { text(214, y + 5, s.slice(0, Math.min(cut, 17 - room)), 3, tone); text(from, y + 5, all.slice(0, room), 3, tone); }
         if (n.kind === "setting") {
-          const left = 214 + (n.label.length + 1) * 18 + 3, right = 214 + s.length * 18 + 3;
+          const left = from - 18, right = 541;
           for (let r = 0; r < 5; r++) { const go = 3 * (r < 3 ? r : 4 - r); box(left + 6 - go, y + 8 + r * 3, 3, 3, on ? INK : MUTED); box(right + go, y + 8 + r * 3, 3, 3, on ? INK : MUTED); }
         }
       });
@@ -174,7 +183,8 @@ var birdMenu = (function () {
     function act() {
       const n = rows(page)[at];
       if (!n) return;
-      if (n.kind === "page" || n.kind === "apps" || n.id === "play.systems") { trail.push([page, at]); page = n.id; at = 0; }
+      if (n.id === "play.ports") say(LISTS.ports);
+      else if (n.kind === "page" || n.kind === "apps" || n.id === "play.systems") { trail.push([page, at]); page = n.id; at = 0; }
       else if (n.kind === "setting") change(n, 1);
       else if (pages[n.id] && rowsOf(n.id, nodes()).length) { trail.push([page, at]); page = n.id; at = 0; }
       else if (S.soon && (n.kind === "app" || COMING.includes(n.id))) say(n.label + " is still coming. It opens from here.");

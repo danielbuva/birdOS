@@ -56,7 +56,7 @@
 900 p 14-inside
 600 d
 900 p 15-settings
-600 r
+600 d
 900 p 16-value
 600 b
 600 b

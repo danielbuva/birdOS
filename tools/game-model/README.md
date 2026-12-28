@@ -1,6 +1,6 @@
 # A game's life with everything at once
 
-Models of a game from the menu and back, and of Play > Together, checked over every order of events with
+Models of a game from the menu and back, and of Play > Multiplayer, checked over every order of events with
 [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no birdOS build or test
 depends on it, and nothing in Blood ships.** It checks a model of the code, not the code.
 
@@ -30,7 +30,7 @@ Reading the code for the model found five more, fixed in b0b9a32a with tests tha
 | A clip that was ready only after the game had ended was not in Watch until the next game's end | Likely with clips on |
 | ZOOM was in the in-game menu twice, a merge mistake | Always |
 
-For Play > Together, never tried on a radio with a game, five more, fixed with tests:
+For Play > Multiplayer, never tried on a radio with a game, five more, fixed with tests:
 
 | Found | How likely |
 | --- | --- |
