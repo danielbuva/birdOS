@@ -169,6 +169,22 @@ one on it no longer looks at them.
 On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
 moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
 
+## Positions across core updates
+
+Between December 25 and 28, 2026, four cores moved to a newer upstream version. For each, save states made by the old
+and by the new version were found to open in both:
+
+| Core | Versions | Where it was checked |
+| --- | --- | --- |
+| Genesis Plus GX | e48a3717 to 5d0164bc | Computer and handheld (bf5d21ced) |
+| PicoDrive | c4332d60 to dbdec263 | Handheld (ed011bc78) |
+| Beetle VB | 8f837eb to 3d8052c | Handheld (1bac3a386) |
+| PCSX-ReARMed | 228c14e to e18c574 | [Its own section](#pcsx-rearmed-version) |
+
+The results are for those builds, not for every later patch. Several cores that kept their upstream version gained
+patches of ours in the same days. Unless a patch's own section says so, states from before and after were not
+compared. A format number in `state-formats.tsv` that didn't change is no proof either.
+
 ## Arcade games: names, files and graphics
 
 In every build since 20. From loading FBNeo to its first picture, before and now,

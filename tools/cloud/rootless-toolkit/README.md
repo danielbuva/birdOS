@@ -22,6 +22,9 @@ No package manager installation or system configuration was changed.
 
 ## Recreate and check
 
+The list is tied to Debian 13.8's signed package index. A later Debian point release replaces that file and setup
+stops; a list that should last needs Debian's snapshot archive instead.
+
 Run from a Debian amd64 host with curl, Python 3, dpkg-deb, sqv, and the
 existing Debian archive keyring. Choose a new scratch directory. No
 automatic retry, mirror substitution or trust change is provided; the
