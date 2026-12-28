@@ -9,8 +9,8 @@ and remaining device measurements.
 [The cross-check](RESULTS.md) shows each of these twelve switches in
 isolation, and all twelve together, on both renderers. The later
 experiments address [repeated state work](REPEATED.md), [translated
-blocks](BLOCKS.md), [GLES uploads](STREAMS.md) and [straight GE
-copies](COPIES.md#straight-ge-transfers).
+blocks](BLOCKS.md), [GLES uploads](STREAMS.md), [rectangle
+expansion](RECTANGLES.md) and [straight GE copies](COPIES.md#straight-ge-transfers).
 
 ## Comparing one switch
 

@@ -35,7 +35,8 @@ for option in "$@"; do
         --indirect) exits+=("$lab/patches/indirect.patch") ;;
         --normals|--positions|--colors|--bounds|--flush|--batch|--extent|\
         --link|--dot|--bones|--depth|--clut|--neonhash|--shaderkeys|\
-        --context|--sysregs|--entry|--miss|--dispatch|--mapped|--decode|--transfer|--vertexstep)
+        --context|--sysregs|--entry|--miss|--dispatch|--mapped|--decode|--transfer|\
+        --vertexstep|--rects)
             changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
     esac

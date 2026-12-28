@@ -160,3 +160,245 @@ the control matched the same 16 vertex and 16 index chunks and
 the ten fields per picture. The [stack cost](#check-the-expanded-corners)
 explains why removing scratch accesses alone cannot establish a
 reduction in total processor work.
+
+## Write the final corners once
+
+The [`--rects` patch](patches/rects.patch) is off. Its two changes
+work together because the destination can be write-only.
+
+1. In GLES, reserve the output range before `RunSoftwareTransform`
+   only for screen-space rectangles outside clear mode with a
+   positive, even number `n` of corners. Require room for `2n`
+   vertices and `4n` indices including the input. There is no
+   projection or clipping to shrink the result on this path.
+   Retain the returned buffer and offset for `DrawIndexed`. Use
+   the usual index push. Other draws retain the usual staging
+   decision. In particular, clear detection can turn a rectangle
+   into a clear, and projection can discard pairs. The gate sees
+   the count **after** index generation. Both indexed and sequential
+   draws can arrive with an odd guest count. `IndexGenerator` drops
+   that last corner, so the remaining pairs can go direct.
+2. In the common expansion code compute both adjusted endpoints
+   before emitting anything. Keep the sequence of border, nudge,
+   half-pixel and rotation operations. Select the UVs of the two
+   other corners from the adjusted endpoints. Carry over W and
+   the bytes from the last texture coordinate through both colors
+   from the second vertex. There is no read-modify-write of the
+   destination. This also changes how staged rectangles are
+   expanded, so the projected and odd-count cases matter.
+
+Alone, the switch writes to PPSSPP's local push buffer. With
+[`--mapped`](STREAMS.md#write-to-a-mapped-vertex-buffer) a successful
+map lets the producer write to GL memory. New or failed mappings
+retain the local buffer. Both switches leave the two input corners
+in CPU memory. `--decode` is independent of this expansion.
+
+The control and `--rects` matched all 13,074,528 bytes with the
+[rectangle test](#check-the-expanded-corners), including both
+capacity rejections, and detected all three faults. They also
+matched all 9,060,538 bytes on 6,144 triangle draws. Counts from
+the seven transform groups exclude buffer allocation, copying and
+drawing. The memory column counts instructions that access memory.
+
+| Group | Mode and input count | Instructions | Memory operations |
+|---|---|---:|---:|
+| 1 | Screen, 2 | 1,213,313 → 1,150,529 | 478,349 → 416,845 |
+| 2 | Screen, 14 | 4,231,688 → 3,714,056 | 1,754,048 → 1,333,184 |
+| 3 | Screen, 15 | 4,283,912 → 3,766,280 | 1,776,576 → 1,355,712 |
+| 4 | Projected, 2 | 2,012,416 → 1,950,208 | 859,648 → 795,648 |
+| 5 | Projected, 14 | 7,415,808 → 6,969,344 | 3,008,000 → 2,624,000 |
+| 6 | Projected, 15 | 7,710,720 → 7,264,256 | 3,115,520 → 2,731,520 |
+| 7 | Capacity | 8,264,126 → 7,465,413 | 2,973,959 → 2,388,229 |
+
+The 12 selected native tests passed both with `--rects` alone and
+with `--mapped` added. Each build matched the 13 RGBA images,
+caught each planted alpha change and reproduced the existing
+60/74 upstream result including the text of all 14 failures.
+
+## What left the emulation thread
+
+The [entry trace](COPIES.md#counting-calls-at-the-loaded-libc-entry)
+measured `memcpy` calls for the expanded vertices of GLES draws
+returning to `DrawEngineGLES::Flush`. Rebuild the candidate with
+`--rects`. Count the vertex and index return sites separately.
+All the vertex calls in the first three inputs disappeared.
+
+| Input | Pictures | Calls off → on | Vertex bytes copied off → on | Instructions in libc off → on |
+|---|---|---:|---:|---:|
+| Draws | 1 | 512 → 0 | 81,920 → 0 | 15,360 → 0 |
+| Draws | 2–16 | 8,192 → 0 | 1,310,720 → 0 | 245,760 → 0 |
+| Textures | 1 | 256 → 0 | 40,960 → 0 | 7,680 → 0 |
+| Textures | 2–16 | 3,840 → 0 | 614,400 → 0 | 115,200 → 0 |
+| Sprites | 1 | 8 → 0 | 1,310,720 → 0 | 163,888 → 0 |
+| Sprites | 2–16 | 128 → 0 | 20,971,520 → 0 | 2,622,208 → 0 |
+| Geometry | 1 | 21 → 21 | 120,960 → 120,960 | 15,246 → 15,246 |
+| Geometry | 2–16 | 315 → 315 | 1,785,600 → 1,785,600 | 225,170 → 225,170 |
+
+The 136 index copies for sprites (1,671,168 bytes) remained.
+The other 23 copies (906,752 bytes) from a different site on
+`draws` stayed as well. Geometry uses triangles and exercises
+a path that should keep its original vertex copy.
+
+### Where the bytes went
+
+For `--rects --mapped`, the three rectangle inputs wrote
+**22,364,160 of 24,330,240 vertex bytes** into GL mappings. Each
+output byte was written once. No push-buffer reads or writes past
+the payload were observed. These are sizes of accesses in the
+two tracked buffers. They exclude the input corners and stack.
+The drivers can still have their own costs.
+
+| Input | Pictures | Push bytes used | Mapped on | Scratch read off → on | Scratch stored off → on | Push stored off → on | Sum off → on |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Draws | 1 | 81,920 | 81,920 | 110,592 → 0 | 114,688 → 0 | 106,496 → 81,920 | 331,776 → 81,920 |
+| Draws | 2–16 | 1,310,720 | 1,310,720 | 1,769,472 → 0 | 1,835,008 → 0 | 1,703,936 → 1,310,720 | 5,308,416 → 1,310,720 |
+| Textures | 1 | 40,960 | 40,960 | 55,296 → 0 | 57,344 → 0 | 53,248 → 40,960 | 165,888 → 40,960 |
+| Textures | 2–16 | 614,400 | 614,400 | 829,440 → 0 | 860,160 → 0 | 798,720 → 614,400 | 2,488,320 → 614,400 |
+| Sprites | 1 | 1,310,720 | 1,310,720 | 1,441,920 → 0 | 1,900,544 → 0 | 1,310,848 → 1,310,720 | 4,653,312 → 1,310,720 |
+| Sprites | 2–16 | 20,971,520 | 19,005,440 | 23,070,720 → 0 | 30,408,704 → 0 | 20,973,568 → 20,971,520 | 74,452,992 → 20,971,520 |
+
+On picture 12 of sprites the first 1,966,080 bytes went straight
+to mapped memory and the next 655,360 went to local storage. The
+larger replacement also used local storage for its first 1,310,720
+bytes. With every second map failing, 10,485,760 of the 22,282,240
+sprite bytes still used mappings. With all maps failing, all output
+went into local storage, still without a copy from expansion scratch.
+
+The three inputs plus geometry ran with mapping off, on, always
+failing and alternating. For geometry, use the ordinary decoder
+access trace without `--expanded`. On all 16 trials the 260 vertex
+chunks, 256 index chunks and ten fields per picture matched.
+The reader caught all 114 faults in payloads, routing, coverage,
+mapping reads and expansion accesses. These include 18 new
+rejections. On nine trials with direct expansion, adding one
+push-buffer read or an extra four-byte store to the trace failed,
+even when final bytes and coverage were unchanged. This also
+checks local storage after a failed map.
+
+## Mixing the direct and staged paths
+
+Build the [boundary input](loads/limits.h) in its own directory.
+Its SHA-256 was
+`7656582d42589210ef3fa8368b64c8f98744f3c6b31d2a2ab4cf15907fac4c2c`
+on two independent builds. Use the same control and checks as
+for sprites, with `--only limits` and `--loads limits`.
+
+```sh
+"$lab/loads/build.sh" limits --limits
+python3 -B "$lab/streams.py" --only limits --loads limits --control limits-gl \
+    --binaries trace-off/PPSSPPHeadless trace-on/PPSSPPHeadless \
+    --mapped --routes --access access.so --expanded --out limits-check
+```
+
+Each picture includes eight visible rectangles in fixed draws.
+Two of them require projection. A third projected pair is outside
+the visible range. A variable draw adds eight visible rectangles
+on an ordinary picture and up to 16,385 on the four pictures below.
+The counts include the fixed draws. Partial pairs are ignored.
+The last two draws with 32,770 inputs exceed 65,536 **output**
+vertices and must split. Each still fits in one PSP command.
+
+| Picture | Variable corners | Input order | Vertex bytes | Mapped | Local |
+|---|---:|---|---:|---:|---:|
+| 1 | 16 | Sequential | 2,560 | 2,560 | 0 |
+| 2–3, 5, 7, 9–10, 14–16 | 16 or 17 | Both | 2,560 | 2,560 | 0 |
+| 4 | 32,768 | Indexed | 2,622,720 | 1,120 | 2,621,600 |
+| 6, 13 | 16 or 17 | Both | 2,560 | 0 | 2,560 |
+| 8 | 32,769 | Indexed | 2,622,720 | 2,622,720 | 0 |
+| 11 | 32,770 | Sequential | 2,622,880 | 1,120 | 2,621,760 |
+| 12 | 32,770 | Indexed | 2,622,880 | 2,622,880 | 0 |
+
+On pictures 4 and 11 the slot grew from a 2 MiB allocation to
+two allocations of 2 and 4 MiB. Pictures 8 and 12 used a single
+6 MiB allocation. The first use of each replacement, on 6 and
+13, needed local storage. [Driver replay](STREAMS.md#replay-growth-of-the-vertex-buffer)
+accounts for this growth. The staged path expands **before**
+allocating push space, so the scratch accesses can appear in the
+previous chunk of the same picture. Compare per picture, including
+the matching repeated expansion on either side of a rollover.
+
+| Pictures | Vertex bytes | Mapped on | Scratch read off → on | Scratch stored off → on | Push stored off → on |
+|---|---:|---:|---:|---:|---:|
+| 1 | 2,560 | 2,560 | 2,848 → 336 | 3,600 → 320 | 2,704 → 2,576 |
+| 2–16 | 10,519,360 | 5,270,880 | 11,047,824 → 5,040 | 14,727,344 → 4,800 | 10,521,616 → 10,519,600 |
+
+The direct path left just 320 bytes in expansion scratch per
+picture, for the two projected rectangles. Their copy read 336
+bytes including overlap. There were no push-buffer reads. All
+four mapping trials matched 72 vertex and 64 index chunks,
+789,144 index bytes per run and the ten picture fields. The
+checks caught 34 faults. Moving scratch bytes between pictures
+could pass the minimum-length check alone. The reader now also
+checks repeated expansions with the same output length. Shifting
+one byte of scratch reads, scratch writes or output, or one
+rectangle's indices, between pictures 11 and 12 failed even
+when the totals were unchanged.
+
+## Cost of the single switch
+
+Build both versions with `--egl --layout --vertices --probe --work
+--bytes`. Add only `--rects` to the second. Use `run.py` with
+the corresponding input directory and `--only` selector. Verify
+with `compare.py` and [audit the builds without
+probes](WINDOWS.md#checking-the-timing-builds). For these five
+GLES and two software-rendered cases, [proof.py](proof.py) with
+`--expect 5 7` confirmed all **7,812,176,512 bytes on 112 pictures**
+and 140 independent one-bit rejections. This includes the full
+memory, 58,490,880 bytes of pictures and 680,960 bytes of stereo
+mix. The two renderers each have their own control.
+
+Arrows are off → on. Project counts are sums for
+`ProjectClipAndExpand`. Mean and peak counts cover the entire
+emulation thread, including the work around that scope. CPU
+columns are host milliseconds, mean / worst (picture), over
+three runs per build without the instruction plugin. Other tests
+ran concurrently. The softpipe thread is excluded.
+
+### GLES
+
+| Input | Pictures | Project instructions | Project memory ops | Mean emulation instructions | Peak emulation instructions | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Draws | 1 | 135,168 → 119,808 | 58,368 → 47,104 | 5,680,618 → 5,658,064 | 5,680,618 (#1) → 5,658,064 (#1) | 139.75 / 186.88 (#1) | 121.44 / 156.59 (#1) |
+| Draws | 2–16 | 2,162,688 → 1,916,928 | 933,888 → 753,664 | 3,403,499 → 3,379,486 | 6,168,529 (#12) → 6,123,253 (#12) | 17.54 / 83.22 (#12) | 15.74 / 33.13 (#9) |
+| Textures | 1 | 67,584 → 59,904 | 29,184 → 23,552 | 14,227,510 → 14,216,468 | 14,227,510 (#1) → 14,216,468 (#1) | 100.18 / 117.12 (#1) | 165.10 / 215.13 (#1) |
+| Textures | 2–16 | 1,013,760 → 898,560 | 437,760 → 353,280 | 12,552,090 → 12,541,564 | 13,358,286 (#16) → 13,350,765 (#16) | 30.81 / 57.86 (#2) | 51.18 / 122.80 (#8) |
+| Geometry | 1 | 71,727 → 71,727 | 19,368 → 19,368 | 4,994,571 → 4,994,844 | 4,994,571 (#1) → 4,994,844 (#1) | 84.92 / 98.94 (#1) | 129.06 / 136.68 (#1) |
+| Geometry | 2–16 | 1,069,689 → 1,069,689 | 288,600 → 288,600 | 1,285,577 → 1,285,824 | 2,356,025 (#2) → 2,356,048 (#2) | 18.23 / 42.61 (#2) | 25.20 / 73.52 (#6) |
+| Sprites | 1 | 1,004,672 → 750,720 | 541,072 → 328,096 | 5,758,135 → 5,340,398 | 5,758,135 (#1) → 5,340,398 (#1) | 118.52 / 129.80 (#1) | 120.96 / 152.71 (#1) |
+| Sprites | 2–16 | 16,074,752 → 12,011,520 | 8,657,152 → 5,249,536 | 3,244,165 → 2,798,592 | 5,862,189 (#12) → 5,026,450 (#12) | 17.05 / 60.81 (#12) | 14.26 / 69.37 (#2) |
+| Limits | 1 | 2,828 → 2,338 | 1,328 → 942 | 3,226,990 → 3,226,235 | 3,226,990 (#1) → 3,226,235 (#1) | 123.51 / 128.72 (#1) | 118.37 / 121.30 (#1) |
+| Limits | 2–16 | 7,903,428 → 5,930,898 | 4,212,404 → 2,634,474 | 1,538,969 → 1,319,841 | 5,208,195 (#4) → 4,388,580 (#4) | 14.87 / 90.89 (#4) | 9.57 / 62.93 (#4) |
+
+On the larger sprite batches the average count fell **13.7%**
+after picture 1. The total saving there was 6,683,601 instructions,
+including 4,063,232 from projection and expansion. The peak count
+on #12 fell by 835,739. The slowest CPU sample still increased.
+Texture draws saved only 157,901 instructions in total after
+picture 1, and their CPU times increased. The triangle control
+added 3,698 instructions with identical projection counts.
+
+### Software renderer
+
+| Input | Pictures | Project instructions | Project memory ops | Mean emulation instructions | Peak emulation instructions | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Sprites | 1 | 0 → 0 | 0 → 0 | 14,421,800 → 38,983,412 | 14,421,800 (#1) → 38,983,412 (#1) | 133.14 / 178.02 (#1) | 124.45 / 157.98 (#1) |
+| Sprites | 2–16 | 0 → 0 | 0 → 0 | 26,653,674 → 21,497,803 | 57,153,207 (#12) → 33,271,095 (#12) | 113.84 / 222.45 (#5) | 94.24 / 183.45 (#12) |
+| Limits | 1 | 0 → 0 | 0 → 0 | 2,041,644 → 3,381,410 | 2,041,644 (#1) → 3,381,410 (#1) | 61.99 / 72.75 (#1) | 66.24 / 87.10 (#1) |
+| Limits | 2–16 | 0 → 0 | 0 → 0 | 4,550,073 → 4,601,757 | 15,689,906 (#11) → 15,653,457 (#4) | 17.54 / 94.29 (#4) | 27.88 / 241.75 (#11) |
+
+There were no calls to the modified functions on this renderer.
+Both first pictures had higher emulation-thread counts. See
+[how tiles move between threads](COUNTS.md#why-the-software-renderer-varies-between-runs)
+before attributing any change here to the switch.
+
+### Remaining checks on hardware
+
+Count eligible screen-space rectangles and their output bytes,
+separately from weighted strips and projected triangles. Measure
+the map, flush, unmap and any wait for a new buffer. A late shader
+failure can leave a reserved but undrawn range. Check rollover
+frequency and the cost of writing mapped memory. Null and bad
+alignment before writing have a local fallback. As with
+[the original mapping experiment](STREAMS.md#write-to-a-mapped-vertex-buffer),
+loss of the store at unmap cannot recover that submission. Keep
+both switches off pending a device comparison.

@@ -11,7 +11,7 @@ artificial, so they cannot determine priorities for the handheld.
 
 ## Current results
 
-All 25 performance patches are **off**. No provider, pacing, mixer,
+All 26 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
 [All 25 together](INTEGRATION.md#with-the-generated-vertex-loop) matched
 **35,712,834,560 bytes across 512 pictures** on 18 distinct input
@@ -34,6 +34,12 @@ There is no measured Cortex-A53 speedup.
   direct strips, vertex instructions fell from 20,674,242 to
   19,341,846 on pictures 2–16. The SDK sample kept the original
   loop. Some singleton counts and host time peaks increased.
+* [`--rects`](RECTANGLES.md#cost-of-the-single-switch) writes
+  screen-space rectangles into the final GLES vertex buffer. On
+  `--sprites` it removed 136 copies totaling 22,282,240 bytes.
+  With `--mapped` as well, 20,316,160 of those bytes went straight
+  into mappings. The later mean instruction count fell 13.7% with
+  `--rects` alone. The worst host CPU sample increased.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the
