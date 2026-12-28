@@ -428,6 +428,14 @@ less_early=0
 # such a build after a fault, so offline.py's LOADERS names no other.
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
+# Both halves with zstd (kernel/bird-boot/README.md#halves-that-unpack-sooner): 9% more to read, but unpacked in two thirds
+# of the time. Only for a card that START has switched to 1.8 V. start.sh has the same switch. Off until a handheld has tried it.
+zstd_halves=0
+packer=$inputs/boot/brotli.tgz
+if [ "$zstd_halves" = 1 ]; then
+    [ "$held_core$zstd_registers" = 11 ]
+    packer=zstd
+fi
 # order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
@@ -852,7 +860,7 @@ if [ "$kernel_split" = 1 ]; then
         # What updates.py goes by: which early archive the late code brings.
         sha256sum </work/boot/early/base.cpio.gz | cut -d' ' -f1 >"$out/names/second-archive"
     fi
-    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$packer" "$checks/ordered/timed" "$checks/split"
     "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
@@ -862,7 +870,7 @@ cd "$out"
 if [ "$held_core" = 0 ]; then
     cp Image.zst names/KERNEL
 elif [ "$kernel_split" = 0 ]; then
-    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
+    PATH="$(dirname "$zstd"):$PATH" python3 -B /kernel/bird-boot/pair.py "$packer" Image names/KERNEL
 fi
 [ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
 (cd names && sha256sum KERNEL >KERNEL.sha256)

@@ -14,6 +14,9 @@ build = (ROOT / "kernel/bird-boot/build.sh").read_text()
 stand_in = re.search(r'echo (.+) >"\$out/no-uboot"', (ROOT / "tools/system/start.sh").read_text())[1]
 asked = re.findall(r'grep -aqF (\S+) "\$uboot"', build)
 assert asked and all(word in stand_in for word in asked), "build.sh refuses the stand-in of start.sh"
+switch = re.compile(r"^zstd_halves=([01])\b", re.M)
+both = [switch.findall((ROOT / "tools/system" / name).read_text()) for name in ("kernel.sh", "start.sh")]
+assert len(both[0]) == 1 and both[0] == both[1], "kernel.sh and start.sh don't agree about the halves"
 
 with tempfile.TemporaryDirectory() as name:
     work, out = Path(name) / "work", Path(name) / "card"
@@ -33,6 +36,10 @@ with tempfile.TemporaryDirectory() as name:
     two = b"STRT" + zlib.crc32(two).to_bytes(4, "little") + two
     halves = bytes.fromhex("5b2a4d1838000000") + b"arm64-2\0" + bytes(200)
     zstd = bytes.fromhex("28b52ffd") + bytes(200)
+    # The same with zstd halves (ZSTD_HALVES in kernel/bird-boot/build.sh).
+    two_zstd = two[8:] + zstd[:4]
+    two_zstd = b"STRT" + zlib.crc32(two_zstd).to_bytes(4, "little") + two_zstd
+    zstd_halves = halves[:64] + zstd
 
     def refused(body, text, kernel=zstd):
         (out / "KERNEL").write_bytes(kernel)
@@ -49,7 +56,9 @@ with tempfile.TemporaryDirectory() as name:
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
     refused(good, plain, halves)
     refused(two, plain, zstd)
-    for body, kernel in ((good, zstd), (two, halves)):
+    refused(two, plain, zstd_halves)
+    refused(two_zstd, plain, halves)
+    for body, kernel in ((good, zstd), (two, halves), (two_zstd, zstd_halves)):
         (out / "KERNEL").write_bytes(kernel)
         (work / "start/START").write_bytes(body)
         selector.write_text(plain)

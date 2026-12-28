@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
- * Unpack a kernel that pair.py packed as two Brotli halves, one on this core and
+ * Unpack a kernel that pair.py packed as two halves, one on this core and
  * one on the second, while the card still delivers them. Both write the finished
  * Image in place. README.md, "Two halves on two cores", has the reasons.
  *
@@ -11,7 +11,7 @@
 #include "boot.h"
 #include "halves.h"
 
-#define FEED_TICKS	(1 * TICKS_MS)
+#define FEED_TICKS	(FEED_US * TICKS_MS / 1000)
 #define PSCI_CPU_ON	0xc4000003UL
 /* Offsets in the page the core waits in, as in start.S. A line for each writer. */
 #define PARKED		0		/* the second core: it uses no other memory now */
@@ -87,7 +87,12 @@ static void take_over(void)
 
 bool pair_known(const void *start)
 {
+#ifdef ZSTD_HALVES
+	/* The same file with other halves. card.py looks for these four bytes in START too. */
+	return halves_mark(start) && !memcmp((const struct pair_head *)start + 1, "\x28\xb5\x2f\xfd", 4);
+#else
 	return halves_mark(start);
+#endif
 }
 
 /* The head is in the sector that was looked at, before the kernel's read. */

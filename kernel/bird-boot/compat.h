@@ -41,6 +41,7 @@ unsigned long strtoul(const char *s, char **end, int base);
 #define __always_inline		inline __attribute__((always_inline))
 #define __force
 #define noinline		__attribute__((noinline))
+#define __cold			__attribute__((cold))
 #define __section(name)		__attribute__((section(name)))
 #define likely(x)		__builtin_expect(!!(x), 1)
 #define unlikely(x)		__builtin_expect(!!(x), 0)
