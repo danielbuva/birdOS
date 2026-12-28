@@ -3,6 +3,7 @@
 """What one build leaves on a card, opened by the next one and by the one before.
 
 usage: check-positions.py [--writers same|other|both] OLD NEW [CORE...]
+       check-positions.py --games GAMES [--bios FOLDER] [--no-names] OLD NEW [CORE...]
 
 OLD and NEW are builds: a folder with `retroarch` and the cores (*_libretro.so) in it or in
 `cores`, or an unpacked SYSTEM of this machine's kind. The games are those of
@@ -11,6 +12,11 @@ went on or began again. RetroArch runs with its null drivers (snes9x: see check-
 
 Each check starts with a card the old build wrote. `other` tells RetroArch that the two
 builds' emulators differ, as after an update of one; `same` that they don't.
+
+--games plays any games instead, laid out as for check-positions-kept.py: GAMES/CORE/GAME.
+They don't say how far they got, so this asks less: each build resumes what the other left, a
+position cut in half is refused and kept, and no file of the in-game save is lost or gets
+shorter. Emulators that draw with OpenGL ES can't open without a display: NOT TESTED.
 """
 import argparse
 import copy
@@ -27,6 +33,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 player = import_module("check-player")
+kept = import_module("check-positions-kept")
 
 RESUMED, BATTERY, REFUSED = "Resume applied", "Started from your in-game save", "Resume rejected"
 KEPT = "It is kept in state slot"
@@ -34,18 +41,11 @@ KEPT = "It is kept in state slot"
 APART = "genesis_plus_gx"
 
 
-class Build:
+class Build(kept.Build):
     def __init__(self, folder, number):
-        self.folder = folder = Path(folder).resolve()
-        system = folder / "usr/lib/libretro"
-        self.retroarch = folder / ("usr/bin/retroarch" if system.exists() else "retroarch")
-        self.cores = system if system.exists() else folder / "cores" if (folder / "cores").exists() else folder
-        loader = next(iter(sorted((folder / "usr/lib").glob("ld-linux-*"))), None)
-        self.run = [str(loader), "--library-path", f"{folder}/usr/lib:{folder}/usr/lib/pulseaudio"] if loader else []
-        self.system, self.number = system.exists(), number
-
-    def core(self, name):
-        return self.cores / f"{name}_libretro.so"
+        super().__init__(folder)
+        self.retroarch = self.folder / ("usr/bin/retroarch" if self.system else "retroarch")
+        self.number = number
 
 
 class Card(player.Card):
@@ -215,9 +215,88 @@ def check_beside(make, old, new):
 CHECKS = check_turns, check_slot, check_newer, check_refused, check_beside
 
 
+class AnyCard(Card):
+    """A card with one game that can't count."""
+    def __init__(self, tmp, core, game, bios, writers):
+        shutil.rmtree(tmp, ignore_errors=True)
+        (tmp / "games").mkdir(parents=True)
+        (tmp / "games/none.any").write_bytes(b"")
+        player.GAMES[core] = "game", "any", "Games", ""
+        super().__init__(tmp, core, writers)
+        self.game = game
+        self.auto = self.states / (game.stem + ".state.auto")
+        for file in bios.iterdir() if bios else ():
+            (self.root / "storage/roms/bios" / file.name).symlink_to(file.resolve())
+
+    def battery(self):
+        return {str(p.relative_to(self.saves)): p.read_bytes() for p in self.saves.rglob("*") if p.is_file()}
+
+    def turn(self, build, frames=60):
+        """Plays on and says what became of the files of the in-game save."""
+        before = self.battery()
+        self.play(build, frames)
+        after = self.battery()
+        for name, data in before.items():
+            assert name in after and len(after[name]) >= len(data), f"{name} of the in-game save is gone or shorter"
+        return "" if all(after[name] == data for name, data in before.items()) else "the game wrote its save"
+
+
+def any_game(tmp, core, game, bios, old, new):
+    """(one word, why) for one game of any emulator."""
+    notes = set()
+    try:
+        for writers in ("same", "other"):
+            card = AnyCard(tmp, core, game, bios, writers)
+            card.play(old, 600)
+            if not card.auto.exists():
+                return "NOT TESTED", "the emulator leaves no position"
+            for build in (new, old, new, new, old):
+                notes.add(card.turn(build))
+                assert RESUMED in card.log, "the position was not resumed"
+            if not card.battery():
+                notes.add("no in-game save")
+            whole = player.unpacked(card.auto)
+            for build in (new, old):
+                bad = whole[:len(whole) // 2]
+                card.auto.write_bytes(bad)
+                notes.add(card.turn(build))
+                assert RESUMED not in card.log, "half a position was resumed"
+                assert any(p != card.auto and p.read_bytes() == bad for p in card.states.rglob("*") if p.is_file()), \
+                    "the refused position is not kept"
+                notes.add(card.turn(build))
+                assert RESUMED in card.log, "the position after the refused one was not resumed"
+    except (AssertionError, subprocess.TimeoutExpired) as e:
+        what = e.args[0] if isinstance(e, AssertionError) else "no end after five minutes"
+        if isinstance(what, tuple):         # the run ended badly: (core, status, end of the log)
+            log = what[2]
+            if "hardware" in log.lower() or "video driver" in log.lower() and "[ERROR]" in log:
+                return "NOT TESTED", "it needs a display"
+            what = f"RetroArch ended with {what[1]}"
+        return "FAILED", str(what)
+    return "good", ", ".join(sorted(filter(None, notes)))
+
+
+def any_games(ask, old, new, tmp):
+    count = {}
+    for folder in sorted(p for p in ask.games.iterdir() if p.is_dir() and (not ask.core or p.name in ask.core)):
+        for number, game in enumerate(sorted(p for p in folder.iterdir() if not p.name.startswith(".")), 1):
+            if not (old.core(folder.name).exists() and new.core(folder.name).exists()):
+                word, why = "NOT TESTED", "a build doesn't have the emulator"
+            else:
+                word, why = any_game(tmp / "any", folder.name, kept.start_file(game.resolve()), ask.bios, old, new)
+            count[word] = count.get(word, 0) + 1
+            print(f"{folder.name:18} {f'game {number}' if ask.no_names else game.name[:40]:40} {word}"
+                  f"{': ' + why if why else ''}", flush=True)
+    print(", ".join(f"{n} {word}" for word, n in sorted(count.items())) or "no games")
+    return set(count) == {"good"}
+
+
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--writers", choices=("same", "other", "both"), default="both")
+    ask.add_argument("--games", type=Path)
+    ask.add_argument("--bios", type=Path)
+    ask.add_argument("--no-names", action="store_true")
     ask.add_argument("old")
     ask.add_argument("new")
     ask.add_argument("core", nargs="*")
@@ -225,6 +304,10 @@ def main():
     old, new = Build(ask.old, 1), Build(ask.new, 2)
     Path("/run/bird").mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="check-positions-"))
+    if ask.games:
+        good = any_games(ask, old, new, tmp)
+        shutil.rmtree(tmp)
+        raise SystemExit(not good)
     subprocess.run([sys.executable, "-B", HERE / "save-count/rom.py", "write", tmp / "games"], check=True)
     try:
         cores = ask.core or [c for c in player.GAMES if old.core(c).exists() and new.core(c).exists()]
