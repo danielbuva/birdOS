@@ -18,3 +18,12 @@ test "card, the driver isn't told" { card("card, the driver isn't told", .{ says
 test "card, waits for the driver's thread" { card("card, waits for the driver's thread", .{ stops_too: false }, true) }
 test "card, written over" { card("card, written over", .{ write_waits: false }, true) }
 test "card, reset too early" { card("card, reset too early", .{ reset_waits: false }, true) }
+// The card at 1.8 V: a request can hang, and the driver sets the controller up anew.
+test "card, fast, nothing fails" { card("card, fast, nothing fails", .{ fast: true, most: 0u8 }, false) }
+test "card, fast, one fault" { card("card, fast, one fault", .{ fast: true }, false) }
+test "card, fast, two faults" { card("card, fast, two faults", .{ fast: true, most: 2u8 }, false) }
+test "card, fast, brings nothing right" { card("card, fast, brings nothing right", .{ fast: true, broken: true }, false) }
+test "card, fast, waits for the limit" { card("card, fast, waits for the limit", .{ fast: true, gives_in: false }, true) }
+test "card, fast, set up at once" { card("card, fast, set up at once", .{ fast: true, reads_first: false }, true) }
+// As card-1v8-split.patch has it: the thread gave up reading, and the controller then comes back.
+test "card, fast, read beside the stop" { card("card, fast, read beside the stop", .{ fast: true, most: 2u8, stop_first: false }, true) }
