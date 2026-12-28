@@ -938,3 +938,25 @@ alone and grouping only the last 4–7 interior dots came to 9,317,328
 and 5,103,622 cycles. We took that smaller change to the compiler
 profile trials, with an explicit mask to exclude the shadow flag.
 These screens alone do not qualify a patch.
+
+### Computing more than one projection at a time
+
+The two sides use the same sequence of rows. The first two trials
+below calculated their 9-bit perspective factors in groups, with a
+reciprocal estimate, refinement and integer remainder, then read the
+results from 128 bytes of local arrays. The other trials kept the
+scalar divides. Each used the same GCC 14.4 screen without LTO, on
+pictures 2–4. Each matched the field tests on 185,880 edge rows and
+342,284 spans. None saved cycles on the long lines, so these stopped
+before profile training.
+
+| Fixed sides | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| Four projection factors on each side together | 9,551,962 | 5,133,486 | 17,279,698 |
+| Project both sides of two rows together | 9,591,745 | 5,172,830 | 17,442,945 |
+| Shift texture coordinates and colours before the multiply | 9,496,179 | 5,140,439 | 17,299,546 |
+| Use the two halves of a vector for the two pairs of coordinates | 9,495,934 | 5,140,555 | 17,299,498 |
+| Compute the signs and coverage offsets once per visit | 9,486,624 | 5,138,662 | 17,264,487 |
+| Unroll the side loop twice | 9,633,042 | 5,160,137 | 17,252,487 |
+| Unroll the side loop four times | 9,710,573 | 5,184,022 | 17,323,642 |
