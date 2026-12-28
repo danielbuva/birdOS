@@ -1116,7 +1116,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1461 @@
+@@ -0,0 +1,1469 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1381,9 +1381,18 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	writel(0x0a57 << 1 | 1, watchdog + 0x10);
 +}
 +
++/* The loader has to see that this start failed. */
++static __always_inline void count_it(void)
++{
++	void __iomem *count = (void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT);
++
++	if ((readl(count) & ~0xff) != COUNT_MAGIC || !(readl(count) & 0xff))
++		writel(COUNT_MAGIC | 1, count);
++}
++
 +/*
-+ * The other cores run on for that half second, and Linux's own driver for the watchdog may begin in it and
-+ * set 16 s. Each bite() begins the half second anew, so there is a limit.
++ * The other cores run on for that half second. /init may tell the loader in it that this start went well, and
++ * Linux's own driver for the watchdog may begin and set 16 s. Each bite() begins the half second anew, so there is a limit.
 + */
 +static void __noreturn until_it_bites(void __iomem *watchdog)
 +{
@@ -1394,6 +1403,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +		while (now() < next)
 +			cpu_relax();
++		count_it();
 +		if (left && ((readl(watchdog + 0x14) & 3) != 1 || (readl(watchdog + 0x18) & 0xf1) != 1)) {
 +			left--;
 +			bite(watchdog);
@@ -1418,7 +1428,6 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +void __noreturn bird_late_restart(const char *why)
 +{
 +	void __iomem *watchdog = (void __iomem *)fix_to_virt(FIX_BIRD_WATCHDOG) + offset_in_page(WATCHDOG);
-+	void __iomem *count = (void __iomem *)fix_to_virt(FIX_BIRD_CLOCK) + offset_in_page(COUNT);
 +
 +	local_irq_disable();
 +	/* Several cores may find it at once, and the message below may itself need missing code. */
@@ -1427,8 +1436,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	/* A core that is reading right now ends that by itself. No other begins to. */
 +	if (!READ_ONCE(given))
 +		stop_card(mmc());
-+	if ((readl(count) & ~0xff) != COUNT_MAGIC || !(readl(count) & 0xff))
-+		writel(COUNT_MAGIC | 1, count);
++	count_it();
 +	bite(watchdog);
 +	/* The timer runs, whatever becomes of this. */
 +	trail_end_of(why);
