@@ -337,6 +337,10 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
 - **Tests:** `IN_TWO=1` with `SPLIT=` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py) has the real small `/init`: the second part late, never there and damaged, a reader that never comes back, a menu that can't start,
   a file that is there already, each from bird-boot and again from U-Boot behind it. All 33 cases with this kernel pass, and so do ten whole starts from memory, one from the card by bird-boot, one by U-Boot, and the first start of a new card.
   With a read that never ended, the handheld restarted, U-Boot started it, and L2 + R2 asked whether to go back to the build before.
+- **A build's own checks with the switch on:** the starts of the early archive ([check-boot.py](../tools/system/check-boot.py), check-system.py) use the whole kernel and lay the base in front themselves, and card.py's archive is only the
+  source test's. Two things had to change: a check's stand-in for the menu now waits for the start's deadline, which the small `/init` sets after the menu, and
+  [check-first-press.py](../tools/cloud/check-first-press.py), which starts the signed build, no longer begins with a shell script. Tried in the emulator with one part and with two: a whole start up to SYSTEM, two games and back.
+  With two parts also a start with a person's own Home and one with a theme (Dunnock). A whole release.sh with the switch on is owed.
 
 ## Verdict
 
