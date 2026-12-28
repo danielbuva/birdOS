@@ -145,7 +145,12 @@ bool BirdResume() {
 
 // The game has stopped between two pictures, on the thread that ran it.
 void BirdLeave() {
-    if (!BirdWriter() || birdLoading || PSP_GetBootState() != BootState::Complete || !__KernelIsRunning() ||
+    // Left before the point was loaded. Nothing went wrong with it, so the next start may try it again.
+    if (birdLoading) {
+        unlink(birdTrying);
+        return;
+    }
+    if (!BirdWriter() || PSP_GetBootState() != BootState::Complete || !__KernelIsRunning() ||
         coreState == CORE_POWERDOWN || coreState == CORE_RUNTIME_ERROR ||
         !NetworkAllowSaveState() || Achievements::HardcoreModeActive() || !getenv("INVOCATION_ID") || !bird_save_start())
         return;

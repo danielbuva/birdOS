@@ -89,7 +89,7 @@ GAME = ROMS / "psp/game.iso"
 games = 0
 
 
-def play(seconds=4, writer=True):
+def play(seconds=4, writer=True, meanwhile=None, before=()):
     """One game until SIGTERM: its claim, and its log."""
     global games
     games += 1
@@ -98,7 +98,9 @@ def play(seconds=4, writer=True):
     if writer:
         env["BIRD_SAVE_WRITER"] = "1"
     with open(TMP / "log", "w") as log:
-        p = subprocess.Popen([EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
+        p = subprocess.Popen([*before, EXE, "-d", "--pause-menu-exit", GAME], env=env, stdout=log, stderr=log)
+        if meanwhile:
+            meanwhile()
         time.sleep(seconds)
         assert p.poll() is None, (TMP / "log").read_text(errors="replace")[-3000:]
         p.terminate()
@@ -206,6 +208,22 @@ def main():
         new = new or point.read_bytes()
         assert point.read_bytes() == new != old
     check(f"writer killed 60 times: old or new, never less {seen}", True)
+
+    # Left while it still waits for its point: that is no fault of the point. On one core
+    # the point comes well after the game.
+    trying, left = RUN / "psp-resume-trying", 0
+
+    def asked():
+        end = time.monotonic() + 10
+        while not trying.exists() and time.monotonic() < end:
+            time.sleep(.0005)
+
+    for _ in range(20):
+        claim, _ = play(0, meanwhile=asked, before=("taskset", "-c", "0"))
+        left += not claim.exists()
+        assert not trying.exists(), "the next start would begin the game anew"
+        shutil.rmtree(claim, True)
+    check(f"left while the point is loaded, {left} of 20 times before it was: the next start tries it again", left > 0)
 
     subprocess.run(["mount", "-o", "remount,size=60m", "/run/bird"], check=True)
     (RUN / "fill").write_bytes(bytes(30 << 20))
