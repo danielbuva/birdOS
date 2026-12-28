@@ -19,6 +19,7 @@ from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
 from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as flow_summary
+from proof import reconcile
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes, transfer_work
@@ -370,6 +371,56 @@ class Readers(unittest.TestCase):
                 path.write_text(json.dumps({**record, **changes}))
                 with self.assertRaises(ValueError):
                     verify_record(folder, "test", Path("ref"), ["skin"])
+
+    def test_comparison_totals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            data = sample()
+            frames = read_checks(data)
+            total = sum(r[k][0] for r in frames for k in FIELDS)
+            elf = folder / "integer.elf"
+            elf.write_bytes(b"one")
+            inputs = dict(elf=sha(elf), graphics="gles", config=sha(CONFIG))
+            results = {"integer": {"ref": (dict(inputs=inputs, check=frames), [])}}
+            raw = "\n".join(f"{i} {k} {frames[i-1][k][0]} {i:032x}" + (f" {99:032x}" if i == 3 else "")
+                            for i in FRAMES for k in FIELDS)
+            audits = [folder / name for name in ("a", "b")]
+            for path in audits:
+                path.mkdir()
+                record = dict(binary=path.name, plugin="plugin", graphics="gles",
+                              reference=capture_digest(results), faults={"integer": verify(raw, frames)})
+                (path / "audit.json").write_text(json.dumps(record))
+                (path / "integer.txt").write_text(raw)
+            for label in ("off", "on", *FIELDS):
+                line = f"BIRD_HASH 3 {label} "
+                log = "\n".join(s.replace(f"{3:032x}", f"{99:032x}") if s.startswith(line) else s
+                                for s in data.splitlines())
+                (folder / f"integer-{label}.log").write_text(log)
+            match = dict(binaries=["x", "y"], graphics="gles", faults=list(FIELDS), bytes={"integer": total})
+            group = (folder, Path("ref"), folder, *audits)
+
+            def check(groups=(group,), **changes):
+                (folder / "matched.json").write_text(json.dumps({**match, **changes}))
+                with patch("proof.collect", return_value=results), patch("audit.collect", return_value=results):
+                    return reconcile(groups, ["x", "y"], ["a", "b"], "plugin")
+
+            keys, lengths, faults = check()
+            self.assertEqual((keys, sum(lengths.values()), faults), ({("gles", sha(elf))}, total, 10))
+            with self.assertRaisesRegex(ValueError, "duplicate ELF"):
+                check([group, group])
+            for changes in (dict(binaries=["y", "x"]), dict(graphics="software"), dict(faults=[]),
+                            dict(bytes={"integer": total - 1})):
+                with self.assertRaises(ValueError):
+                    check(**changes)
+            (folder / "integer-ram.log").write_text(data)
+            with self.assertRaisesRegex(ValueError, "wrong injected fault"):
+                check()
+            (folder / "integer-on.log").write_text(data.replace(f"{1:032x}", f"{17:032x}", 1))
+            with self.assertRaisesRegex(ValueError, "wrong capture"):
+                check()
+            elf.write_bytes(b"two")
+            with self.assertRaisesRegex(ValueError, "different inputs"):
+                check()
 
     def test_code_regions(self):
         with tempfile.TemporaryDirectory() as tmp:

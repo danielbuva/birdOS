@@ -184,6 +184,36 @@ integer load, even the changed hashes matched those from the original
 source injections. The same executable also matched all 13 reference
 GLES screenshots, including alpha.
 
+### Recheck the coverage totals
+
+Use [proof.py](proof.py) after `compare.py` and both `audit.py`
+runs. Give it one group per load directory and renderer, with
+the control, comparison and both audit directories in that order.
+The two example groups cover the same ten default ELFs twice.
+Use `--faults` for each comparison including `integer`.
+
+```sh
+python3 -B "$lab/proof.py" --plugin state.so --expect 10 20 \
+    --captures off-build/PPSSPPHeadless on-build/PPSSPPHeadless \
+    --plain raw-off-build/PPSSPPHeadless raw-on-build/PPSSPPHeadless \
+    --group loads control bytes-gl raw-off-audit raw-on-audit \
+    --group loads software bytes-sw raw-off-audit-sw raw-on-audit-sw
+```
+
+The checker reads the saved manifests and logs, verifies the
+executables, plugin, ELF and config hashes and reconciles each
+picture's lengths and field digests with the two external audits.
+It checks that both methods detected the same changed bit on the
+integer input. It also rejects counting a single ELF twice on the
+same renderer. The raw byte comparisons took place during capture.
+Rerun `compare.py` to repeat them.
+
+Rechecking the first 24 and first 25 switches separately with
+`--expect 18 32` reproduced 35,712,834,560 bytes and 640 external
+faults in each case. For `--vertexstep` alone, `--expect 14 28`
+reproduced 31,248,729,600 bytes and 560 external faults. Each
+comparison also detected 20 in-process faults.
+
 ### Each switch by itself
 
 The independent reader also checked **24 individual builds** with
