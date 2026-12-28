@@ -12,6 +12,9 @@
  * SH-2s until the chip has caught up, at every step: the one order today's thread
  * aims at, and the only one it can repeat.
  *
+ * follow-rest is today's thread, looked at twice while it should stand still for a
+ * state. It prints how often it didn't and the longest pause anybody asked for.
+ *
  * QUIET=1 prints times and sleeps instead. SLOW=N makes the game take N ns more a
  * step (2630 steps a frame). PAL=1, RESET=FRAME and INTERPRETER=1 as they say. */
 #include <pthread.h>
@@ -89,6 +92,14 @@ int __wrap_YabThreadStart(unsigned id, void *(*f)(void *), void *arg)
 {
    if (id == YAB_THREAD_SCSP) started = 1;
    return __real_YabThreadStart(id, f, arg);
+}
+
+/* In place of the C library's */
+static _Atomic unsigned longest;
+int usleep(useconds_t us)
+{
+   for (unsigned n = atomic_load(&longest); us > n && !atomic_compare_exchange_weak(&longest, &n, us);) {}
+   return nanosleep(&(struct timespec){us / 1000000, us % 1000000 * 1000}, NULL);
 }
 
 static int zero(void) { return 0; }
@@ -247,7 +258,7 @@ static void cost(int frames)
 int main(int argc, char **argv)
 {
    yabauseinit_struct init = {0};
-   int frames = atoi(argv[3]), quiet = getenv("QUIET") != NULL;
+   int frames = atoi(argv[3]), quiet = getenv("QUIET") != NULL, rest = strstr(argv[2], "rest") != NULL, moved = 0;
    int reset = getenv("RESET") ? atoi(getenv("RESET")) : 0;
    char backup[] = "/tmp/saturn-backup.XXXXXX";
 
@@ -288,6 +299,15 @@ int main(int argc, char **argv)
       YabauseExec();
       if (!i) clock_gettime(CLOCK_MONOTONIC, &from);
       if (quiet) continue;
+      if (rest)
+      {
+         ScspLockThread();
+         u32 before = chip();
+         nanosleep(&(struct timespec){0, 300000}, NULL);
+         moved += before != chip();
+         ScspUnLockThread();
+         continue;
+      }
       if (batch) ScspLockThread();
       printf("sound %08x chip %08x work %08x\n", sound, chip(), work());
       sound = 0;
@@ -295,6 +315,7 @@ int main(int argc, char **argv)
       if (argc > 6 && !strcmp(argv[4], "save") && i == atoi(argv[5]) && YabSaveState(argv[6])) return 3;
    }
    clock_gettime(CLOCK_MONOTONIC, &to);
+   if (rest) printf("moved %d longest %u\n", moved, atomic_load(&longest));
    if (quiet) fprintf(stderr, "%.3f ms a frame, ", ((to.tv_sec - from.tv_sec) * 1e3 + (to.tv_nsec - from.tv_nsec) / 1e6) / (frames - 1));
    if (quiet) cost(frames);
    fprintf(stderr, "%u samples with sound\n", sounds);

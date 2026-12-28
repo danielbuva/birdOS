@@ -1,0 +1,121 @@
+Subject: [PATCH] SCSP: wait for the sound thread, not for a time
+
+Opening a game stood still for about 230 ms in three fixed pauses: 100 ms before
+the sound chip was reset, when its thread didn't run yet, 100 ms after that thread
+was started, and 33 ms before a state was loaded. Each saved state cost 33 ms twice
+(its size is asked for first), and a game that changes its clock 100 ms.
+
+They gave the thread time to stand still. In the default mode it does so by itself:
+once it has done every cycle that was counted it only waits for the next one. The
+counter of done cycles, which nothing read, now says when that is, also between a
+frame's end and the next one's start. A state is now always written with the chip
+at the counted cycle, which the pauses made likely but not certain.
+
+The thread that keeps time with the clock (mode 1, not selectable) keeps its pauses.
+
+License: GPL-2.0-or-later, as the file.
+---
+--- a/yabause/src/Counter.cpp
++++ b/yabause/src/Counter.cpp
+@@ -52,6 +52,10 @@
+     return m68k_counter;
+   }
+ 
++  u64 getM68kDoneCounter() {
++    return m68k_counter_done;
++  }
++
+   void syncM68K() {
+     int timeout = 0;
+ /*
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -182,6 +182,7 @@
+ extern YabEventQueue * q_scsp_finish;
+ void setM68kCounter(u64 counter);
+ u64 getM68KCounter();
++u64 getM68kDoneCounter();
+ 
+ 
+ #define CLOCK_SYNC_SHIFT (4)
+@@ -5429,6 +5430,22 @@
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
++#define FOLLOW_HOLD 0xFFFFFFFFu
++static _Atomic u32 follow_from; // A load moved the 68000: its cycle plus one
++#define DONE_FRAME (~(u64)0)    // Done counter: nothing to do until ScspStartFrame
++
++// SH-2 side: wait until the thread of the default mode has done every cycle that was
++// counted. It touches nothing then until the SH-2s go on.
++static void ScspRest(void)
++{
++  g_scsp_lock = 0; // It could stand still before it has caught up
++  while (thread_running && (atomic_load(&follow_from) ||
++         (getM68KCounter() >> SCSP_FRACTIONAL_BITS) > getM68kDoneCounter()))
++    YabThreadUSleep(20);
++}
++
++//////////////////////////////////////////////////////////////////////////////
++
+ void
+ ScspReset (void)
+ {
+@@ -5437,6 +5454,11 @@
+     scsp_reset();
+     return;
+   }
++  if (g_scsp_main_mode == 0) {
++    ScspRest();
++    scsp_reset();
++    return;
++  }
+   g_scsp_lock = 1;
+   YabThreadUSleep(100000);
+   scsp_reset();
+@@ -5680,6 +5702,10 @@
+     ScspSettle(); // Nobody runs it now until the SH-2s go on
+     return;
+   }
++  if (g_scsp_main_mode == 0) {
++    ScspRest();
++    return;
++  }
+   g_scsp_lock = 1;
+   YabThreadUSleep(16666*2);
+ }
+@@ -5695,6 +5721,8 @@
+   if (g_scsp_main_mode == 2)
+     ScspBatchFrame();
+ #endif
++  if (g_scsp_main_mode == 0)
++    setM68kDoneCounter(0);
+   setM68kCounter(0);
+   if (g_scsp_main_mode == 0)
+     YabAddEventQueue(q_scsp_frame_start, 0);
+@@ -5719,9 +5747,6 @@
+ #include <inttypes.h>
+ #define __STDC_FORMAT_MACROS
+ 
+-#define FOLLOW_HOLD 0xFFFFFFFFu
+-static _Atomic u32 follow_from; // A load moved the 68000: its cycle plus one
+-
+ void ScspAsynMainCpuTime( void * p ){
+ 
+   u64 before;
+@@ -5794,6 +5819,7 @@
+         ScspInternalVars->scsptiming1 = scsplines;
+         ScspExecAsync();
+ 
++        setM68kDoneCounter(DONE_FRAME);
+         YabAddEventQueue( q_scsp_finish , 0);
+         pre_m68k_cycle = 0;
+         m68k_inc = 0;
+@@ -5994,6 +6020,7 @@
+ #endif
+     if (g_scsp_main_mode == 0) {
+       YabThreadStart(YAB_THREAD_SCSP, (void * (*)(void *))ScspAsynMainCpuTime, NULL);
++      return; // It catches up by itself
+     }
+     else {
+       YabThreadStart(YAB_THREAD_SCSP, (void * (*)(void *))ScspAsynMainRealtime, NULL);

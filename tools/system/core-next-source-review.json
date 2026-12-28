@@ -982,7 +982,8 @@
       "patches.tgz:projects/ROCKNIX/packages/emulators/libretro/yabasanshiro-lr/patches/aarch64/01-optimization.patch",
       "tools/system/cores.sh: normalize CRLF in yabause/src/yabause.c",
       "tools/system/saturn-sound.patch",
-      "tools/system/saturn-state.patch"
+      "tools/system/saturn-state.patch",
+      "tools/system/saturn-start.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "56aa4dc17f1c9e61e60274a66c71b33371786688df001ac0ca56569d94cc8b3b"

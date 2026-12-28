@@ -6,6 +6,7 @@ parts that are off go on. Upstream's own work is judged in [SATURN_UPSTREAM_REVI
 | Part | State |
 | --- | --- |
 | [Save states that go on exactly](#saturn-save-states) | On |
+| [No fixed pauses when a game opens or a state is made](#no-fixed-pauses) | On, time on a handheld owed |
 | [Speed: three patches, our translator, our drawing](#saturn-games-at-speed) and [twelve smaller changes](#twelve-smaller-changes) | On main, off, one switch for all |
 | [The sound chip in batches](#saturns-sound-chip-in-batches) | An option of the core, off |
 
@@ -169,6 +170,18 @@ A single difference in 1, 3 or 6 is a fault to find first, not a matter of taste
 little sooner or later. So for 1 to 4 both emulators begin with all their memory at zero, and the sound chip runs up to the
 moment at each tick of the game's thread. With that, the old emulator played NiGHTS, Virtua Fighter 2 and Sega Rally twice with
 0 of 165 sums and 0 of 150 pictures different. 5, 7 and 9 use the ordinary emulators.
+
+## No fixed pauses
+
+2026-12-28. Recorded on B, a game with a kept position stood still for 230 of the 1,020 ms to its first picture, in three
+sleeps of the core: 100 ms before it resets the sound chip (whose thread doesn't run yet), 100 ms after it starts that thread,
+33 ms before it loads a state. A state costs the 33 ms twice, because RetroArch asks for its size first, and a game that
+changes the console's clock pays the 100 ms again. The sleeps were there so that the thread had surely come to rest.
+
+[saturn-start.patch](../tools/system/saturn-start.patch) asks the thread instead. It is at rest when it has done every cycle that
+was counted, and the core had a counter for that which nobody read. `check-saturn.py` looks at the chip twice while it should
+rest, through a reset and a load, at 60 and at 50 pictures a second: it never moves, and nobody asks for more than 20
+microseconds at a time. With the sleeps it did move in a few of 60 looks, so a state could hold a chip in the middle of a step.
 
 ## Saturn's sound chip in batches
 
