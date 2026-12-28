@@ -231,6 +231,8 @@ packs it, unpacks it again and compares. The loaders before `87feeab5` can't sta
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
   zstd starts with the same loader. A build whose own kernel is two halves needs no zstd: `HALVES_ONLY=1` leaves it out of `START`, 70 instead of 117 KB
   ([start.sh](../../tools/system/start.sh), `halves=1`). card.py refuses a `START` and a `KERNEL` of different kinds.
+- **A middle part** (`MIDDLE=1`, off): the second core goes on after its half with what Linux runs a few ms later, while the first one already starts Linux
+  ([While Linux starts](../../docs/KERNEL_SPLIT.md#while-linux-starts)). 2.6 KB more in `START`. Without the option nothing of it is built in.
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
   [kernel.sh](../../tools/system/kernel.sh). `pair.py` refuses a kernel without it.

@@ -133,6 +133,8 @@ def start_part(work, card, selector):
     halves, zstd = two_halves(kernel), bytes.fromhex("28b52ffd")
     if (int.from_bytes(body[8:12], "little") > 1) != halves or halves and (zstd in body) != (kernel[64:] == zstd):
         raise ValueError("START and KERNEL don't belong together")
+    if int.from_bytes(kernel[60:64], "little") and halves and b"bird,middle\0" not in body:
+        raise ValueError("this START leaves out KERNEL's middle part")
     install(work / "start/START", card / "START")
     text = selector.read_text()
     if text.count(" bird.unfinished=1 ") != 1:

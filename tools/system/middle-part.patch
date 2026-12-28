@@ -1,0 +1,419 @@
+From: birdOS
+SPDX-License-Identifier: GPL-2.0-only
+
+bird-late: a middle part that the loader's second core unpacks
+
+What a start runs after bird_late_setup() and before the other cores begin leaves the first part of a split kernel too
+(tools/kernel-split/order.py --middle). It arrives in front of the early archive, and START's second core unpacks it right
+into its place while Linux already runs (kernel/bird-boot/middle.h). A core that gets there puts one piece in place, as with
+the blocks behind it, and waits if it isn't there yet. For a loader that doesn't unpack it Linux finds the same as one more
+frame at the end of the archive's file.
+
+--- a/arch/arm64/kernel/vmlinux.lds.S
++++ b/arch/arm64/kernel/vmlinux.lds.S
+@@ -199,6 +199,7 @@
+ 	_etext = .;			/* End of text section */
+ 	/* No late code, unless tools/kernel-split/order.py defines these. */
+ 	PROVIDE(bird_late = _etext);
++	PROVIDE(bird_middle_end = bird_late);
+ 	PROVIDE(bird_soon_end = _etext);
+ 	PROVIDE(bird_driver_end = _etext);
+ 	PROVIDE(bird_late_end = _etext);
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -22,6 +22,10 @@
+  * holds or has interrupted. That needs a card which is always ready for it. So while the driver sets the card up it leaves the
+  * controller alone, and asks here for the few answers that it needs (bird_late_ask()). It takes the controller in one go
+  * (bird_late_take()), and from then on such a core reads in between the driver's own commands (bird_card_read() in sunxi-mmc.c).
++ *
++ * In front of the blocks may lie a middle part: what a start runs after bird_late_setup() and before the other cores begin. The
++ * loader's second core unpacks it right into its place, while Linux already runs on the first one (kernel/bird-boot/middle.h). It
++ * says how much is there, and here that is only put in place, a piece at a time, when somebody needs it.
+  * docs/KERNEL_SPLIT.md has the reasons.
+  *
+  * Rules for everything below bird_late_miss(): no lock, no log, no scheduler,
+@@ -77,6 +81,8 @@
+ #define LIMIT_S		3		/* without anything new from the card */
+ #define TRIES		5		/* for a core that can't go on */
+ #define ALONE		2		/* so many blocks are packed against nothing (split.py) */
++#define MIDDLE		SZ_32K		/* a piece of the middle part, as in middle.h */
++#define MIDDLE_FAILED	U64_MAX
+ #define NOBODY		(-1)
+ #ifndef FILLERS
+ #define FILLERS		2		/* threads that put blocks in place */
+@@ -96,6 +102,12 @@
+ 		u32 size, behind;	/* unpacked, and so many blocks stand before it */
+ 		u64 sum;
+ 	} archive;			/* the second early archive */
++	struct {
++		u32 at, bytes;		/* the middle part as one frame, for a loader that doesn't unpack it, or 0 */
++		u64 sum;
++		u64 head;		/* xxh64 of what stands in front of it for the loader */
++		u32 before;		/* so many bytes of the file are for the loader alone, in front of the first archive */
++	} middle;
+ };
+ extern const struct bird_late_table bird_late_table;
+ const struct bird_late_table bird_late_table = {};
+@@ -104,7 +116,10 @@
+ 
+ /* The functions in front that Linux never patches (order.py). */
+ extern const char bird_fixed[], bird_fixed_end[];
+-/* From bird_late to here the functions have the order of a start, up to its first mount. */
++/* From bird_late to here goes the middle part. The blocks begin here. */
++extern const char bird_middle_end[];
++#define bird_blocks ((unsigned long)bird_middle_end)
++/* From there to here the functions have the order of a start, up to its first mount. */
+ extern const char bird_soon_end[];
+ /* Up to here they are there before the card's driver begins. */
+ extern const char bird_driver_end[];
+@@ -154,6 +169,11 @@
+ struct piece { __le32 config, bytes, to, next; };
+ 
+ static unsigned long file;		/* the archive, its blocks at the end */
++u32 bird_late_before;			/* bytes of it for the loader alone, in front of initrd_start */
++static const u64 *middle_told;		/* the loader's second core: bytes that are in place, and middle.head */
++static DECLARE_BITMAP(middle_done, SZ_2M / MIDDLE);
++static struct { u64 at, bytes; } middle_room[2];	/* what that core used */
++static u64 middle_waited, middle_longest;	/* Before the other cores begin, so by one */
+ static struct piece *list;		/* the controller's, for the loader's read */
+ static u64 coming;			/* bytes that read still brings, 0 once it is over */
+ static bool sent_late;			/* it was not over when Linux began */
+@@ -464,12 +484,33 @@
+ 
+ static __always_inline unsigned long block_start(unsigned int i)
+ {
+-	return max((unsigned long)bird_late, ALIGN_DOWN((unsigned long)bird_late, BLOCK) + i * BLOCK);
++	return max(bird_blocks, ALIGN_DOWN(bird_blocks, BLOCK) + i * BLOCK);
+ }
+ 
+ static __always_inline unsigned long block_end(unsigned int i)
+ {
+-	return min((unsigned long)bird_late_end, ALIGN_DOWN((unsigned long)bird_late, BLOCK) + (i + 1) * BLOCK);
++	return min((unsigned long)bird_late_end, ALIGN_DOWN(bird_blocks, BLOCK) + (i + 1) * BLOCK);
++}
++
++static __always_inline unsigned int block_of(unsigned long address)
++{
++	return (address - ALIGN_DOWN(bird_blocks, BLOCK)) / BLOCK;
++}
++
++static __always_inline bool in_middle(unsigned long address)
++{
++	return address < bird_blocks;
++}
++
++static __always_inline unsigned int middle_of(unsigned long address)
++{
++	return (address - (unsigned long)bird_late) / MIDDLE;
++}
++
++/* Can that code run already? */
++static __always_inline bool is_there(unsigned long address)
++{
++	return in_middle(address) ? test_bit_acquire(middle_of(address), middle_done) : test_bit_acquire(block_of(address), done);
+ }
+ 
+ /* Both maps have 4 KiB entries here from the beginning (map_kernel.c, mmu.c). */
+@@ -552,6 +593,8 @@
+ 		at += (further == FURTHER ? FURTHER - 1 : further) * 4;
+ 		if (further == FURTHER)
+ 			continue;
++		if (in_middle((unsigned long)bird_late + at))
++			block_first[0] = functions + 1;
+ 		while (block < table.blocks && (unsigned long)bird_late + at >= block_end(block))
+ 			block_first[++block] = functions;
+ 		function_at[functions++] = at;
+@@ -561,11 +604,9 @@
+ }
+ 
+ /* Block i is in memory, and nobody runs it yet. */
+-static void record_plant(unsigned int i)
++static void record_plant_from(unsigned int n, unsigned long end)
+ {
+-	unsigned int n;
+-
+-	for (n = block_first[i]; n < block_first[i + 1]; n++) {
++	for (; n < functions && (unsigned long)bird_late + function_at[n] < end; n++) {
+ 		u32 *code = lm_alias((void *)bird_late + function_at[n]);
+ 
+ 		first_word[n] = *code;
+@@ -573,6 +614,20 @@
+ 	}
+ }
+ 
++static void record_plant(unsigned int i)
++{
++	record_plant_from(block_first[i], block_end(i));
++}
++
++static void record_plant_middle(unsigned long start, unsigned long end)
++{
++	unsigned int n = 0;
++
++	while (n < functions && (unsigned long)bird_late + function_at[n] < start)
++		n++;
++	record_plant_from(n, end);
++}
++
+ /* From the exception. All interrupts are off, and here is nothing that needs late code. */
+ bool noinstr bird_late_used(struct pt_regs *regs)
+ {
+@@ -639,6 +694,7 @@
+ #define record_time(when) do { } while (0)
+ static __always_inline void record_setup(void) { }
+ static __always_inline void record_plant(unsigned int i) { }
++static __always_inline void record_plant_middle(unsigned long start, unsigned long end) { }
+ static __always_inline void record_say(void) { }
+ #endif
+ 
+@@ -787,7 +843,7 @@
+ 	if (i >= smp_load_acquire(&checked_blocks) && !checked(i))
+ 		return false;
+ 	if (i < soon)
+-		keep = known + (block_start(i) - (unsigned long)bird_late) / 4;
++		keep = known + (block_start(i) - bird_blocks) / 4;
+ 	else if (find_first_zero_bit(done, soon) < soon)
+ 		return false;
+ 	smp_rmb();
+@@ -819,7 +875,7 @@
+ struct late_edit {
+ 	u32 offset, mask, bits;
+ };
+-static struct late_edit edits[1024];
++static struct late_edit edits[2048];
+ static unsigned int nr_edits;
+ 
+ static noinline void apply_edits(unsigned long start, unsigned long end)
+@@ -865,20 +921,87 @@
+ 	return atomic_cmpxchg_acquire(&owner, NOBODY, smp_processor_id()) == NOBODY;
+ }
+ 
++/* Piece i of the middle part, as soon as it is there. With the flag. The loader's core has checked it. */
++static void bring_middle(unsigned int i)
++{
++	unsigned long start = (unsigned long)bird_late + i * MIDDLE, end = min(start + MIDDLE, bird_blocks);
++	u64 there;
++
++	if (test_bit(i, middle_done))
++		return;
++	if (middle_told) {
++		there = smp_load_acquire(&middle_told[0]);
++		if (there == MIDDLE_FAILED || (there && READ_ONCE(middle_told[1]) != table.middle.head))
++			bird_late_restart("the middle part is damaged");
++		if (there < end - (unsigned long)bird_late)
++			return;
++	}
++	apply_edits(start, end);
++	record_plant_middle(start, end);
++	publish(start, end);
++	smp_mb__before_atomic();
++	set_bit(i, middle_done);
++}
++
++/* A piece that nobody has needed, by the thread. */
++static void bird_middle_rest(unsigned int i)
++{
++	unsigned long flags;
++
++	while (!test_bit_acquire(i, middle_done)) {
++		local_irq_save(flags);
++		if (take_flag()) {
++			bring_middle(i);
++			atomic_set_release(&owner, NOBODY);
++		}
++		local_irq_restore(flags);
++		cond_resched();
++	}
++}
++
++/* U-Boot unpacks no middle part. Then the file has it once more, at its end, where START leaves it on the card. */
++static void __init middle_setup(void)
++{
++	unsigned long size = bird_blocks - (unsigned long)bird_late, from = packed + table.middle.at;
++	zstd_dctx *context;
++	u64 told[5], n;
++
++	if (!size)
++		return;
++	if (size > SZ_2M || initrd_start + table.middle.before >= initrd_end)
++		bird_late_restart("the middle part doesn't fit");
++	bird_late_before = table.middle.before;
++	initrd_start += bird_late_before;
++	if (!of_property_read_u64_array(of_chosen, "bird,middle", told, ARRAY_SIZE(told))) {
++		middle_told = __va(told[0]);
++		memcpy(middle_room, told + 1, sizeof(middle_room));
++		return;
++	}
++	if (itself || xxh64((void *)from, table.middle.bytes, 0) != table.middle.sum)
++		bird_late_restart("the middle part is not there");
++	context = zstd_init_dctx(workspace, workspace_size);
++	if (!context || ZSTD_decompress_usingDict(context, lm_alias(bird_late), size, (void *)from, table.middle.bytes, NULL, 0) != size)
++		bird_late_restart("the middle part can't be unpacked");
++	for (n = 0; n < size / 4; n++) {
++		u32 *code = (u32 *)lm_alias(bird_late) + n;
++
++		*code = branch_undo(*code, (unsigned long)bird_late - (unsigned long)_text + n * 4);
++	}
++}
++
+ void bird_late_patch(void *where, u32 mask, u32 bits)
+ {
+ 	unsigned long at = (unsigned long)where, flags;
+-	unsigned int i = (at - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK;
+ 	u32 offset = at - (unsigned long)bird_late;
+ 
+-	if (bird_late_code(at) && !test_bit_acquire(i, done)) {
++	if (bird_late_code(at) && !is_there(at)) {
+ 		unsigned int n;
+ 
+ 		local_irq_save(flags);
+ 		while (!take_flag())
+ 			cpu_relax();
+ 		/* It may have arrived while we waited. Once done, bring() never writes it again. */
+-		if (!test_bit(i, done)) {
++		if (!is_there(at)) {
+ 			for (n = 0; n < nr_edits && edits[n].offset != offset; n++)
+ 				;
+ 			BUG_ON(n == ARRAY_SIZE(edits));
+@@ -932,9 +1055,25 @@
+ asmlinkage bool bird_late_serve(unsigned long address, bool may_sleep);
+ asmlinkage bool bird_late_serve(unsigned long address, bool may_sleep)
+ {
+-	unsigned int i = (address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK, bad = 0;
++	unsigned int i = block_of(address), bad = 0;
+ 	u64 begin = now();
+ 
++	if (in_middle(address)) {
++		for (i = middle_of(address); !test_bit_acquire(i, middle_done); cpu_relax()) {
++			/* The card sends it, and that core needs a few ms. */
++			if (now() - begin > ticks(LIMIT_S * USEC_PER_SEC))
++				bird_late_restart("the middle part did not arrive in time");
++			if (take_flag()) {
++				bring_middle(i);
++				atomic_set_release(&owner, NOBODY);
++			}
++		}
++		begin = now() - begin;
++		middle_waited += begin;
++		middle_longest = max(middle_longest, begin);
++		return true;
++	}
++
+ 	bird_trail("needs", address - (unsigned long)_text, i, may_sleep, out_of_reach(i));
+ 	while (!test_bit_acquire(i, done)) {
+ 		if (bird_late_stuck(&begin))
+@@ -969,7 +1108,8 @@
+ 	if (serving[core])
+ 		bird_late_restart("waiting for code needs missing code");
+ 	serving[core] = true;
+-	n = raw_atomic_fetch_inc_relaxed(&misses);
++	/* Each piece of the middle part is put in place by a miss, so these are told apart. */
++	n = in_middle(address) ? ARRAY_SIZE(missed) : raw_atomic_fetch_inc_relaxed(&misses);
+ 	WRITE_ONCE(wanted, address);
+ 	if (n < ARRAY_SIZE(missed))
+ 		missed[n] = address;
+@@ -995,7 +1135,7 @@
+  */
+ void bird_late_sleep(unsigned long address)
+ {
+-	unsigned int i = (address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK;
++	unsigned int i = block_of(address);
+ 	u64 begin = 0;
+ 
+ 	atomic_inc(&slept);
+@@ -1013,7 +1153,7 @@
+ 
+ static unsigned long known_size(void)
+ {
+-	return PAGE_ALIGN(block_end(soon - 1) - (unsigned long)bird_late + (bird_fixed_end - bird_fixed));
++	return PAGE_ALIGN(block_end(soon - 1) - bird_blocks + (bird_fixed_end - bird_fixed));
+ }
+ 
+ #define LANDING_SIZE	(BIRD_LANDING + PAGE_SIZE)
+@@ -1052,7 +1192,7 @@
+ 	file = initrd_start;
+ 	list = (struct piece *)(file + ALIGN(initrd_end - file, 512));
+ 	packed = initrd_end - table.packed;
+-	driver = DIV_ROUND_UP((unsigned long)bird_driver_end - ALIGN_DOWN((unsigned long)bird_late, BLOCK), BLOCK);
++	driver = DIV_ROUND_UP((unsigned long)bird_driver_end - ALIGN_DOWN(bird_blocks, BLOCK), BLOCK);
+ 	if (coming && coming < initrd_end - file) {
+ 		/* It ends before the blocks that hardly any start uses, and not sooner. */
+ 		brought = coming;
+@@ -1071,13 +1211,14 @@
+ 		if (!spare[i])
+ 			panic("bird-late: no memory");
+ 	}
+-	soon = DIV_ROUND_UP((unsigned long)bird_soon_end - ALIGN_DOWN((unsigned long)bird_late, BLOCK), BLOCK);
++	soon = DIV_ROUND_UP((unsigned long)bird_soon_end - ALIGN_DOWN(bird_blocks, BLOCK), BLOCK);
+ 	known = memblock_alloc_raw(known_size(), PAGE_SIZE);
+-	known_fixed = known + (block_end(soon - 1) - (unsigned long)bird_late) / 4;
++	known_fixed = known + (block_end(soon - 1) - bird_blocks) / 4;
+ 	landing = memblock_alloc_raw(LANDING_SIZE, PAGE_SIZE);
+ 	smp_store_release(&stacks, (unsigned long)memblock_alloc_raw(size, THREAD_ALIGN));
+ 	if (!workspace || !known || !landing || !stacks)
+ 		panic("bird-late: no memory");
++	middle_setup();
+ 	trail_setup();
+ }
+ 
+@@ -1481,9 +1622,14 @@
+ 	all = ms();
+ 	trail_over();
+ 
++	for (i = 0; i * MIDDLE < bird_blocks - (unsigned long)bird_late; i++)
++		bird_middle_rest(i);
+ 	wait_for_completion(&filled);
+ 	pr_info("all %u blocks in place at %llu ms, %u there at %llu, the last at %llu, %d misses, longest %llu us\n", table.blocks,
+ 		ms(), first, there, all, atomic_read(&misses), longest / ticks(1));
++	if (bird_blocks > (unsigned long)bird_late)
++		pr_info("the middle part: %lu KB, a core waited %llu us for it in all, longest %llu us\n",
++			(bird_blocks - (unsigned long)bird_late) >> 10, middle_waited / ticks(1), middle_longest / ticks(1));
+ 	if (first < table.blocks)
+ 		pr_info("Linux read on from sector %#llx, %u parts, %u errors, %u blocks for a core that waited, %d slept\n",
+ 			sector + brought / 512, own_reads, own_errors, own_waits, atomic_read(&slept));
+@@ -1503,6 +1649,11 @@
+ 	free_reserved_area(known, (void *)known + known_size(), -1, NULL);
+ 	free_reserved_area(landing, (void *)landing + LANDING_SIZE, -1, NULL);
+ 	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
++	/* The loader's second core is one of Linux's by now. */
++	if (bird_late_before)
++		free_reserved_area((void *)file, (void *)PAGE_ALIGN_DOWN(file + bird_late_before), -1, NULL);
++	for (i = 0; middle_told && i < ARRAY_SIZE(middle_room); i++)
++		free_reserved_area(__va(middle_room[i].at), __va(middle_room[i].at + middle_room[i].bytes), -1, NULL);
+ 	record_say();
+ 	return 0;
+ }
+--- a/drivers/mmc/host/bird-archive.c
++++ b/drivers/mmc/host/bird-archive.c
+@@ -126,7 +126,8 @@
+ 	const char *wrong;
+ 
+ 	if (bird_late_split()) {
+-		u64 want = initrd_end - initrd_start, begin = 0;
++		unsigned long file = initrd_start - bird_late_before;
++		u64 want = initrd_end - file, begin = 0;
+ 
+ 		while (!bird_late_has(want)) {
+ 			if (bird_late_stuck(&begin))
+@@ -136,7 +137,7 @@
+ 		if (bytes) {
+ 			dcache_inval_poc(initrd_start, initrd_end);
+ 			for (u64 at = PIECE; at < want; at += PIECE)
+-				if (*(u32 *)(initrd_start + at - 4) == MARK)
++				if (*(u32 *)(file + at - 4) == MARK)
+ 					bird_late_restart("a piece of the early archive never reached memory");
+ 			pr_info("bird-archive: complete, waited %lld us\n", ktime_us_delta(ktime_get(), since));
+ 		}
+--- a/include/linux/bird-late.h
++++ b/include/linux/bird-late.h
+@@ -25,8 +25,9 @@
+ /* False: call bird_late_sleep() with interrupts on, then try again. */
+ bool bird_late_miss(unsigned long address, bool interrupts);
+ void bird_late_sleep(unsigned long address);
+-/* Have the first so many bytes of the archive's file arrived? */
++/* Have the first so many bytes of the archive's file arrived? With a middle part it begins so far in front of initrd_start. */
+ bool bird_late_has(u64 bytes);
++extern u32 bird_late_before;
+ /* Has the card sent nothing new for so long that nothing will come? *since is the wait's own, 0 at first. */
+ bool bird_late_stuck(u64 *since);
+ void __noreturn bird_late_restart(const char *why);

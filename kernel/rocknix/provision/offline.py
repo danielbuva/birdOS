@@ -419,6 +419,11 @@ def belong(head, digest, late):
     return LATE_HEAD + size == len(late) and late[16:48].hex() == digest
 
 
+def middle(head):
+    """So many bytes in front of the start archive are this KERNEL's (kernel/bird-boot/pair.h). Mostly 0."""
+    return int.from_bytes(head[60:64], "little") if head[8:16] == b"arm64-2\0" else 0
+
+
 def together(archive, late):
     """The other way round. The late part always starts a page and ends the file."""
     return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late

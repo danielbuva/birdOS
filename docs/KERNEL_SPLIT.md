@@ -428,6 +428,36 @@ first 64 KiB of late instructions in front and checks their pointers again.
 The code that brings in a block, unpacks it or reports a failure needs its own data even when the card fails.
 Its tables and messages stay in front, as do those of the panic and crash logging paths.
 
+### While Linux starts
+
+Off (`middle_part` in [kernel.sh](../tools/system/kernel.sh)), emulator only. `START`'s second core has nothing to do from the moment both halves are unpacked until Linux
+switches its other cores on, about 11 ms later on C. In that time it can unpack more, if Linux doesn't need it at once.
+
+What a start runs between Linux's own page tables (`bird_late_setup()`) and `smp_init()` is 401 KB, start code for the most part. With the switch it leaves `KERNEL` too:
+
+| | Without | With |
+| --- | ---: | ---: |
+| `KERNEL` | 595,304 | 419,147 |
+| The middle part, packed as a third Brotli stream | | 189,146 |
+
+So 176 KB less have to arrive before the jump, 7.4 ms (E). In a model with C's times Linux then waits up to 1.7 ms in all for a piece, so about 6 ms are left at the menu (E).
+
+- **Where it lies.** In front of everything else in the archive's file, because it is needed first. [middle.py](../tools/kernel-split/middle.py) puts it into gzip files of 64 KiB
+  that hold an empty archive each. The bytes are in a field of their heads that readers skip. A theme or a picture of one's own takes the archives apart and lays them behind each other again,
+  and the middle part keeps its place without either of them knowing it. The head of `KERNEL` says how long it is.
+- **START** marks the last word of each 4 KB before the card's read begins and so sees how far that is, more finely than the controller tells. Its second core unpacks right into the place in Linux,
+  compares a sum for each 32 KB and writes down how many bytes are finished. Then it waits in its page as before. Linux keeps the decoder's memory free until its own start is over.
+- **Linux** jumps into a missing piece as into a missing block. It checks what the second core has written down, applies the changes to instructions that were put off, and makes the piece executable.
+  That takes one exception for each piece, 13 in a start. Interrupts are still off for most of it, and the one who waits holds up nothing else.
+- **U-Boot** unpacks no middle part. For it the same bytes lie once more at the end of the file as one zstd frame. `START` leaves that on the card.
+- **Not in it:** what brings the late code in, entry code, what `bird_late_setup()` itself calls, and anything a start uses before it. The order comes from `before-mount.txt`, from
+  `# From here on Linux can wait for code.` to `smp_init`. A function that is missing sooner restarts the handheld without a word, like every other one that is needed before the maps.
+- **What fails.** A damaged piece, or a head of another build, ends in a restart with `the middle part is damaged`, and U-Boot starts the same build. A second core that never comes
+  leaves both the second half and the middle part to the first one: later, but right.
+
+A list of functions can go wrong in one more way now: a smaller `KERNEL` lets Linux begin sooner, but the blocks behind the archive don't come sooner. The tightest one, the first, has about as much time left on C as this takes.
+The record of a start with it shows whether the first block has to move in front of the archive.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |

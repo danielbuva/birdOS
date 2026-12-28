@@ -277,6 +277,14 @@ fi
 # (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. 15 starts on C from memory, 2026-12-28.
 archive_in_two=0
 [ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
+# What a start runs between Linux's own maps and its other cores leaves KERNEL too. START's second core unpacks it while Linux
+# already runs (docs/KERNEL_SPLIT.md#while-linux-starts): 176 KB less to read before that, 6 ms sooner at the menu (estimate).
+# start.sh goes by this switch. Off until a handheld has tried it.
+middle_part=0
+if [ "$middle_part" = 1 ]; then
+    [ "$archive_in_two" = 1 ]
+    recipe_patch "$recipe/middle-part.patch" -p1 --fuzz=0
+fi
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -872,7 +880,7 @@ if [ "$kernel_split" = 1 ]; then
     mkdir "$checks/pyelftools"
     tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
     export PYTHONPATH="$checks/pyelftools"
-    python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/order.py $([ "$middle_part" = 0 ] || echo --middle) . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
     second=()
     if [ "$archive_in_two" = 1 ]; then
@@ -884,6 +892,7 @@ if [ "$kernel_split" = 1 ]; then
     "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
+    [ "$middle_part" = 0 ] || cp "$checks/split/middle" "$out/names/"
 fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
