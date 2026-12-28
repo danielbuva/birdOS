@@ -471,6 +471,25 @@ music, user input or card data is needed.
   the captured RAM. The HLE dispatch count includes decoding. The mixer
   remains separate.
 
+Two extra loads use the same hooks as `textures`. Build each in its
+own directory and use the indicated `--only` with the normal checks.
+
+* `"$lab/loads/build.sh" sprites --sprites` and `--only sprites` test
+  [many consecutive rectangle batches](RECTANGLES.md) and a rollover
+  inside picture 12.
+* `"$lab/loads/build.sh" limits --limits` and `--only limits` test
+  [single large draws](loads/limits.h). Pictures 4 and 8 supply
+  32,768 and 32,769 indexed corners respectively. Both fill the
+  65,536-vertex output after ignoring any unmatched corner. Pictures
+  11 and 12 supply 32,770 corners sequentially and by index. PPSSPP
+  must split each into two draws. Every picture also has a clear,
+  two small screen-space batches before the varying draw, projected
+  rectangles with one rejected pair, and a final screen-space pair.
+  For a staged versus direct upload comparison use `streams.py`
+  with `--expanded --routes --access access.so`. The reader checks
+  vertex and index lengths and expansion scratch by picture across
+  buffer changes. The projected pairs must still use scratch.
+
 All run for 16 buffer swaps. Picture 12 doubles the loop count in integer,
 vector and draws. Each load queues 704 stereo sample pairs
 per picture. The build checks the sample source before editing a private

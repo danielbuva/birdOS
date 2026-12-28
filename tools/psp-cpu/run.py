@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 LOADS = ("integer", "vector", "skin", "draws", "textures", "sas", "calls", "geometry", "vag", "atrac")
-CHOICES = LOADS + ("transfer", "upload", "sprites")
+CHOICES = LOADS + ("transfer", "upload", "sprites", "limits")
 FRAMES = range(1, 17)
 FIELDS = ("picture", "sound", "ram", "vram", "scratch", "gpr", "fpr", "vfpu", "prefix", "control")
 SIZES = dict(picture=480 * 272 * 4, vram=2 << 20, scratch=16384, gpr=128,
@@ -141,6 +141,11 @@ def check_activity(rows, name, graphics, sas_vag=0, expect_decoder=False):
             batches = 16 if i == 12 else 8
             require(calls["through"] == calls["submit"] == batches + 1 and calls["project"] == batches,
                     f"missing sprite batches or clear at {i}: {calls}")
+        if name == "limits" and graphics == "gles" and detailed:
+            # SubmitPrim recursively splits a 32,770-corner draw into two.
+            split = int(i in (11, 12))
+            require(calls["through"] == calls["project"] == 5 + split and calls["simple"] == 1 and
+                    calls["submit"] == 6 + 2 * split, f"wrong rectangle split at {i}: {calls}")
         if name == "calls":
             require(calls["syscall"] >= 2048, f"missing syscall dispatches {i}: {calls}")
 

@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-if [[ $# == 2 && $2 == --sprites ]]; then
+if [[ $# == 2 && ($2 == --sprites || $2 == --limits) ]]; then
     # Use the same image setup and drawing hooks as the texture test.
+    load=${2#--}
     mkdir "$1"
     cd "$1"
     cp "$here"/{Makefile,probe.h} .
-    cp "$here/sprites.h" textures.h
-    cp "$here/load.c" sprites.c
-    make TARGET=sprites MODE=TEXTURES sprites.elf
+    cp "$here/$load.h" textures.h
+    cp "$here/load.c" "$load.c"
+    make TARGET="$load" MODE=TEXTURES "$load.elf"
     exit 0
 fi
 if [[ $# == 2 && ($2 == --transfer || $2 == --upload || $2 == --queued || $2 == --packed) ]]; then
@@ -64,7 +65,7 @@ PY
     exit 0
 fi
 if [[ $# != 1 && ! ($# == 2 && $2 == --pcm) ]]; then
-    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--late|--pcm|--transfer|--upload|--queued|--packed|--sprites]" >&2
+    echo "usage: loads/build.sh OUT [--wide|--recompile|--spread|--late|--pcm|--transfer|--upload|--queued|--packed|--sprites|--limits]" >&2
     exit 2
 fi
 sample="$(psp-config --pspsdk-path)/samples/gu/skinning/skinning.c"

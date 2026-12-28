@@ -22,7 +22,7 @@ from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer,
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
 from streams import HEADER as STREAM_HEADER, access_intervals, access_pictures, accesses
-from streams import check_decode, check_expansion, check_routes, check_scratch
+from streams import check_decode, check_expansion, check_limits, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
 import strides
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
@@ -560,6 +560,56 @@ class Readers(unittest.TestCase):
             shifted[0]["calls"] += 8
             with self.assertRaises(ValueError):
                 check_activity(changed, "sprites", "gles")
+
+    def test_rectangle_limits(self):
+        log = "BIRD_EXPANDED\n"
+        events, indices, counts = [], [], []
+        for i in FRAMES:
+            n = {4: 16392, 8: 16392, 11: 16393, 12: 16393}.get(i, 16)
+            counts.append(n)
+            indices.append(dict(slot=i % 2, bytes=n * 12))
+            divided = int(i in (11, 12))
+            for key, calls in dict(software=6 + divided, through=5 + divided, simple=1,
+                                   submit=6 + 2 * divided, project=5 + divided).items():
+                events.append(dict(picture=i, part=key, calls=calls))
+        check_activity(events, "limits", "gles")
+        for key in ("submit", "project", "through"):
+            broken = copy.deepcopy(events)
+            same = [r for r in broken if r["part"] == key]
+            same[10]["calls"] -= 1
+            same[7]["calls"] += 1
+            with self.assertRaises(ValueError):
+                check_activity(broken, "limits", "gles")
+        for direct in (False, True):
+            frames = []
+            for n in counts:
+                # Store scratch before rollover. Copy from it after rollover.
+                staged = 320 if direct else n * 160
+                frames.append([dict(used=1120, scratch_store_bytes=staged, scratch_read_bytes=0),
+                               dict(used=n * 160 - 1120, scratch_store_bytes=0, scratch_read_bytes=staged)])
+            check_limits(log, frames, indices, direct)
+            for key, part in (("used", 1), ("scratch_store_bytes", 0), ("scratch_read_bytes", 1)):
+                change = copy.deepcopy(frames)
+                change[10][part][key] -= 1
+                change[11][part][key] += 1
+                with self.assertRaisesRegex(ValueError, "at 11"):
+                    check_limits(log, change, indices, direct)
+            wrong = copy.deepcopy(indices)
+            wrong[3]["bytes"] -= 12
+            wrong[4]["bytes"] += 12
+            with self.assertRaisesRegex(ValueError, "indices at 4"):
+                check_limits(log, frames, wrong, direct)
+            with self.assertRaisesRegex(ValueError, "wrong expansion scratch"):
+                check_limits(log, frames, indices, not direct)
+            # Every count still exceeds the minimum when a byte moves
+            # between otherwise identical, overlapping copy operations.
+            for rows in frames:
+                rows[1]["scratch_read_bytes"] += 16
+            check_limits(log, frames, indices, direct)
+            frames[10][1]["scratch_read_bytes"] -= 1
+            frames[11][1]["scratch_read_bytes"] += 1
+            with self.assertRaisesRegex(ValueError, "different repeated expansion"):
+                check_limits(log, frames, indices, direct)
 
     def test_activity(self):
         cases = {"sas": dict(sas=1, voice=32), "vag": dict(sas=1, voice=32, vag=32),

@@ -264,6 +264,33 @@ def check_expansion(log, rows, direct):
         raise ValueError(f"missed expansion {kind} fault")
 
 
+def check_limits(log, pictures, indices, direct):
+    """Match the full draw, the split and the retained projected rectangles at each swap."""
+    require("BIRD_EXPANDED" in log.splitlines(), "missing expansion probe")
+    # The copying path writes expansion scratch *before* push-buffer
+    # allocation. A rollover can put its scratch writes in the previous
+    # chunk. Reconcile the whole picture, including both sides of a split.
+    groups = [list(g) for _, g in groupby(indices, key=lambda r: r["slot"])]
+    require(len(pictures) == len(groups) == len(FRAMES), "missing rectangle picture")
+    repeated = {}
+    for i, rows, elements in zip(FRAMES, pictures, groups):
+        # Two, three, two and one visible rectangles outside the variable
+        # draw. One projected pair is out of range. Drop lone last corners.
+        pairs = 8 + (16384 if i in (4, 8) else 16385 if i in (11, 12) else 8)
+        size = pairs * 160
+        require(sum(r["used"] for r in rows) == size, f"wrong rectangle output at {i}")
+        require(sum(r["bytes"] for r in elements) == pairs * 12, f"wrong rectangle indices at {i}")
+        stored = sum(r["scratch_store_bytes"] for r in rows)
+        reads = sum(r["scratch_read_bytes"] for r in rows)
+        # On the direct path only two projected rectangles need staging.
+        require((stored == 320 and reads >= 320) if direct else min(stored, reads) >= size,
+                f"wrong expansion scratch at {i}")
+        # The same expansion repeats with and without a rollover. Compare
+        # even overlapping accesses, which can exceed the minimum above.
+        previous = repeated.setdefault(320 if direct else size, (stored, reads))
+        require(previous == (stored, reads), f"different repeated expansion at {i}")
+
+
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--qemu", default="qemu-aarch64")
@@ -281,8 +308,10 @@ def main():
     args = p.parse_args()
     if args.decode and (not args.routes or set(args.only) - {"upload", "skin"}):
         p.error("--decode needs --routes with the weighted upload or skin tests")
-    if args.expanded and (not args.access or set(args.only) - {"sprites", "draws", "textures"}):
-        p.error("--expanded needs --access with sprites, draws or textures")
+    if args.expanded and (not args.access or set(args.only) - {"sprites", "draws", "textures", "limits"}):
+        p.error("--expanded needs --access with sprites, draws, textures or limits")
+    if args.expanded and "limits" in args.only and not args.routes:
+        p.error("--expanded with limits needs --routes to group uploads by picture")
     require(len(set(args.only)) == len(args.only), "duplicate load")
     checks = collect([args.control], args.only)
     record = dict(binaries=[sha(b) for b in args.binaries], loads={})
@@ -341,7 +370,7 @@ def main():
                           "mapped, caught one-bit fault")
                 if access_path:
                     events = accesses(access_path, vertices)
-                    if args.expanded:
+                    if args.expanded and name != "limits":
                         check_expansion(log, events, label != "off")
                     stats["access"] = events
                     print(name, label, "producer reads / bytes stored / unique used bytes / max overhang",
@@ -354,6 +383,8 @@ def main():
                     r = check_routes(log, vertices, name == "upload")
                     if access_path:
                         pictures = access_pictures(log, vertices, events, r, weighted=name in ("upload", "skin"))
+                        if args.expanded and name == "limits":
+                            check_limits(log, pictures, stats.get("index", []), label != "off")
                         for interval, amounts in access_intervals(pictures, r):
                             print(name, label, interval, *amounts, *amounts.values())
                     if args.decode:
