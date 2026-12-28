@@ -25,6 +25,9 @@ type remain unconfirmed. The profile has no libc build ID.
 
 [Opt-in patches and paired measurements](EXPERIMENTS.md) show the work
 saved and the regressions. Each switch is independent and defaults off.
+The [first twelve changes across all ten inputs](RESULTS.md) include
+both renderers. Read the software totals alongside the [tile work
+by thread](COUNTS.md#why-the-software-renderer-varies-between-runs).
 The [function counts](REPEATED.md) trace repeated work in the linked
 executable, including shader keys and the GLES palette hash.
 
@@ -126,8 +129,8 @@ executables. The headless audio backend is off. Tests cover the stereo
 mix up to that point. Playback, resampling and deadlines still require
 the device.
 
-The uninstrumented **all-switch** executable matched both control
-digests above. This was 160 pictures per renderer, with all 3,200
+The uninstrumented build with the [first twelve changes](RESULTS.md)
+matched both `--pcm` control digests. This was 160 pictures per renderer, with all 3,200
 buffer lengths and hashes equal. The external reader detected 100
 one-bit changes per renderer, one per buffer in every load. On the
 integer load, even the changed hashes matched those from the original

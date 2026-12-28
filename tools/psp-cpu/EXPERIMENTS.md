@@ -6,6 +6,12 @@ recipe never calls this script. See [the handheld profile](PROFILE.md)
 for priorities and the [README](README.md) for the pinned setup, tests
 and remaining device measurements.
 
+[The cross-check](RESULTS.md) shows each of these twelve switches in
+isolation, and all twelve together, on both renderers. The later
+experiments address [repeated state work](REPEATED.md), [translated
+blocks](BLOCKS.md), [GLES uploads](STREAMS.md) and [straight GE
+copies](COPIES.md#straight-ge-transfers).
+
 ## Comparing one switch
 
 Prepare two fresh trees as in the README. Enable the same probes on
