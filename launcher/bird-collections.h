@@ -18,13 +18,16 @@
  * offers, and whose games carry a tick in the lists. The file is named in
  * English in every language; the menu shows the word in its own. */
 #define FINISHED_NAME "Finished"
+/* The one that stands for all of Read or Watch (bird-shelf.h). */
+#define ALL_NAME "All"
 
 /* exFAT does not tell capitals apart, and neither does this. */
-static __attribute__((noinline, minsize)) int is_finished_name(const char *name) {
-    const char *word = FINISHED_NAME;
+static __attribute__((noinline, minsize)) int is_collection_name(const char *name, const char *word) {
     while (*word && (*name | 32) == (*word | 32)) name++, word++;
     return !*word && !*name;
 }
+
+static int is_finished_name(const char *name) { return is_collection_name(name, FINISHED_NAME); }
 
 static const char *collections_folder(void) {
     return person_path(COLLECTIONS_PATH);
@@ -66,6 +69,8 @@ static __attribute__((noinline, minsize)) void add_collection_name(const char *f
     name[length] = label[length] = 0;
     if (is_finished_name(name))
         (void)append_text(label, 0U, menu_word[WORD_FINISHED]);
+    if (is_collection_name(name, ALL_NAME))
+        (void)append_text(label, 0U, menu_word[WORD_ALL]);
     for (at = collection_count; at && name_before(label, collection_label[at - 1U]); at--) {
         (void)append_text(collection_file[at], 0U, collection_file[at - 1U]);
         (void)append_text(collection_label[at], 0U, collection_label[at - 1U]);
@@ -146,6 +151,9 @@ fail:
     return -1;
 }
 
+static u32 section_node(u32 section); /* bird-shelf.h */
+static void open_everything(u32 section);
+
 static int take_open_line(char *line, u32 length, void *context) {
     u32 item;
     (void)context;
@@ -157,6 +165,16 @@ static int take_open_line(char *line, u32 length, void *context) {
         return 0;
     for (u32 i = 0U; i < open_count; i++)
         if (open_items[i] == item) return 0;
+    if (open_section) {
+        if (item == (ITEM_NODE | section_node(open_section))) {
+            open_everything(open_section);
+            return 1;
+        }
+        if (item < ITEM_MEDIA || item >= ITEM_NODE ||
+            catalog_media_category_section(catalog_media_entry_category(item & ITEM_INDEX)) !=
+                open_section)
+            return 0;
+    }
     open_items[open_count++] = item;
     return open_count == COLLECTION_ROWS_MAX;
 }
@@ -164,7 +182,7 @@ static int take_open_line(char *line, u32 length, void *context) {
 /* Reads the rows of the open collection. 0 if it has none. */
 static __attribute__((noinline, minsize)) u32 load_open_collection(void) {
     char path[COLLECTION_PATH_BYTES];
-    open_count = 0U;
+    open_count = open_by_name = 0U;
     collection_path(open_name, COLLECTION_SUFFIX, path);
     if (walk_addresses(path, take_open_line, 0) < 0) open_count = 0U;
     return open_count;
@@ -331,24 +349,25 @@ static __attribute__((noinline, minsize)) void set_finished(u32 item, int add) {
     if (add && kept < COLLECTION_ROWS_MAX) finished_items[finished_count++] = item;
 }
 
-/* On a game's "Add to" page Finished stands first among the collections, there
- * before anyone has made it. */
-static __attribute__((noinline, minsize)) void offer_finished(void) {
+/* On a game's "Add to" page Finished stands first among the collections, and on a
+ * book's or a film's All, there before anyone has made them. */
+static __attribute__((noinline, minsize)) void offer_collection(const char *offered, u32 word) {
     u32 at = 0U;
-    while (at < collection_count && !is_finished_name(collection_file[at])) at++;
+    while (at < collection_count && !is_collection_name(collection_file[at], offered)) at++;
     if (at == COLLECTION_MAX) return;
     char name[COLLECTION_NAME_MAX + 1U];
     (void)append_text(name, 0U, at < collection_count ? collection_file[at]
-                                                      : FINISHED_NAME);
+                                                      : offered);
     if (at == collection_count) collection_count++;
     for (; at; at--) {
         (void)append_text(collection_file[at], 0U, collection_file[at - 1U]);
         (void)append_text(collection_label[at], 0U, collection_label[at - 1U]);
     }
     (void)append_text(collection_file[0], 0U, name);
-    (void)append_text(collection_label[0], 0U, menu_word[WORD_FINISHED]);
+    (void)append_text(collection_label[0], 0U, menu_word[word]);
     /* The list on the card is as it was: read it again next time. */
     collections_read = 0;
+    shelf_known = 0U;
 }
 
 /* What the keyboard screen is asked to do, in the launch request: "new" and an

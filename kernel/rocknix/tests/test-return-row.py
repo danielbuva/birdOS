@@ -23,9 +23,9 @@ ROMS, SONGS = "storage/roms", "storage/media/LISTEN"
 # From Home to a row, without the press that opens it.
 WAYS = {
     "games": (GAMES, "900 a\n900 a\n400 d\n700 a\n400 d\n400 d\n"),
-    "favorites": (FAVORITES, "900 a\n400 d\n400 d\n400 d\n600 a\n400 d\n400 d\n"),
-    "collection": (COLLECTION, "900 a\n400 d\n400 d\n400 d\n400 d\n600 a\n400 a\n400 d\n"),
-    "recent": (RECENT, "400 r\n400 r\n400 r\n400 r\n600 a\n400 d\n400 d\n"),
+    "favorites": (FAVORITES, "900 a\n400 d\n400 d\n600 a\n400 d\n400 d\n"),
+    "collection": (COLLECTION, "900 a\n400 d\n400 d\n400 d\n600 a\n400 a\n400 d\n"),
+    "recent": (RECENT, "400 r\n400 r\n400 r\n400 r\n400 r\n600 a\n400 d\n400 d\n"),
     "songs": (MEDIA, "400 r\n600 a\n400 a\n400 d\n400 d\n"),
     "search": (SEARCH, "600 m\n600 a\n600 a\n600 d\n600 d\n600 d\n600 d\n600 d\n"),
 }

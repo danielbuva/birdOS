@@ -77,6 +77,34 @@ at once, so nothing is written into it. For the build after 26. What concerns ga
   After a game the screen "A save is not on the card" names it once. For a battery save alone the card is asked first: nothing is said if the same
   bytes are there, and only a small message in the menu if a newer save is. A card that doesn't answer within three seconds isn't asked again.
 
+### What a game keeps to go back to
+
+Written 2026-12-28 for RetroArch and the small player, in no build yet. Host tests and the real frontend on a computer; no handheld so far.
+The rules are in [bird-pair.h](../tools/system/bird-pair.h), what others may ask in [bird-kept.h](../tools/system/bird-kept.h).
+
+| File beside the save or the states | What is in it | When it is written | How many |
+| --- | --- | --- | --- |
+| `NAME.srm.before-1` to `-6` | The in-game save from before a loaded state, a rewind or a chosen save | Right after the load, in the background, and at the latest before the save's next write. Synced | 6, two a session at most |
+| `NAME.srm.was-1` to `-4` | The in-game save a session began with, then at most one every ten minutes of play | With the write that replaces it. Not synced by itself | 4, two a session at most |
+| `NAME.state.unload` | The game and its in-game save from before the last load: Undo load | After a load, in the background. Of several loads in a row, the last | 1 |
+| `NAME.state.left` | The resume point that a start at the title screen didn't use | When a new resume point takes its place | 1 |
+
+- **All of them are the game's own data.** A player's copy, sync, a second card and the converter pass over them or copy the folder whole.
+  They may be deleted: then there is less to go back to, nothing else. A copy's date is the time the game wrote that save.
+- **In a session the first copy of a kind stays** and later ones share a second place. So loading many states in one evening doesn't push
+  out what was there before it.
+- **An in-game save has no moment of its own.** Many games write their save memory all the time, and nothing says when somebody pressed Save.
+  So a copy is an earlier version with its time.
+- **Undo load goes back in both:** the game and the in-game save, which is then on the card at once. What it replaces is kept like
+  any other. If the save on the card had been held back at that moment as well, it stays held back.
+- **A start at the title screen** ([setting](MENU.md#where-a-game-starts)) leaves the resume point unread, and the in-game menu can load it. A look of under a
+  minute in which nothing was saved or loaded keeps it as it is.
+- **A card with less than 32 MB left** gets no `was` and no `unload`. `before` is still written, from the [room for saves](#room-for-saves) if it has to.
+- **Cost, counted on a computer with a small Game Boy state:** opening, two files asked for. A load, 12,500 instructions more on the game's
+  thread and none of them waits for the card; one thread at low priority writes. Leaving, nothing when the save didn't change, else at most one
+  copy of it that isn't synced. Leaving within a moment of a load waits for that thread. On the card: up to ten times the in-game save and two states.
+- **Not covered:** cores that write save files of their own (DeSmuME, Flycast, FinalBurn Neo, MAME 2003-Plus, Nestopia's disks, fake-08), PSP, DraStic, DSperate, DOS and ports.
+
 ### Standalone DS
 
 DraStic owns its cartridge and numbered slots independently of RetroArch.
@@ -153,7 +181,14 @@ core's N beside a digest of its pinned sources and our patches.
 whether old and new builds can each load or refuse the other's states. If
 not, raise N there and in `retroarch_save_profile`. The old resume points
 then stay on the card for the old build, and the game starts from its battery
-file. N = 1 is only the starting point, not a tested result.
+file. N = 1 is only the starting point, not a tested result. Two tools test it:
+[check-positions-kept.py](../tools/system/check-positions-kept.py) keeps
+positions made by one build and opens them with a later build's emulators,
+picture by picture, and [check-positions.py](../tools/system/check-positions.py)
+plays by turns with two builds' RetroArch: resume points, slots, a newer
+in-game save, a position that is refused.
+[check-positions-games.py](../tools/system/check-positions-games.py) makes test
+programs of our own for both.
 `content-tuples.sh` copies both folder names into `bird-scope` at build time,
 so a launch works out nothing.
 

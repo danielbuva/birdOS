@@ -155,6 +155,8 @@ PLAYERS	ИГРОКА
 NONE	НЕТ
 INSERT A CARD WITH GAMES	ВСТАВЬТЕ КАРТУ С ИГРАМИ
 COPY GAMES INTO THE ROMS FOLDER	КОПИРУЙТЕ ИГРЫ В ROMS НА ПК
+NO GAMES FOR THIS	НЕТ ТАКИХ ИГР
+ADD GAME BOY, NES, SNES, MEGA DRIVE, ARCADE OR PSP GAMES	ДОБАВЬТЕ ИГРЫ GAME BOY, NES, SNES, MEGA DRIVE ИЛИ PSP
 READING	ЧТЕНИЕ
 ITS GAMES WILL APPEAR SOON	ИГРЫ ПОЯВЯТСЯ САМИ
 FILES	ФАЙЛОВ
@@ -222,7 +224,7 @@ TURN ON STILL WORK	ВКЛЮЧИШЬ, БУДЕТ РАБОТАТЬ
 FOR REWIND, SHADERS AND	ПЕРЕМОТКА, ШЕЙДЕРЫ И ЧИТЫ.
 CHEATS. OPENS MORE SLOWLY	ОТКРЫВАЕТСЯ ЧУТЬ ПОЗЖЕ
 START: EMULATOR, POWER	START: ЭМУЛЯТОР, ПИТАНИЕ
-TOGETHER	ВМЕСТЕ
+MULTIPLAYER	МУЛЬТИПЛЕЕР
 UNLOCK CODE	КОД СНЯТИЯ
 CODE	КОД
 WRONG CODE	НЕВЕРНЫЙ КОД
@@ -333,3 +335,16 @@ FIRST	ПЕРВАЯ
 SECOND	ВТОРАЯ
 THIRD	ТРЕТЬЯ
 THE COLORS OF THIS LAYOUT	ЦВЕТА ЭТОГО МАКЕТА
+ALL	ВСЕ
+START	СТАРТ
+RESUME	ДАЛЬШЕ
+TITLE	ТИТУЛ
+CONTINUES WHERE YOU STOPPED	ПРОДОЛЖАЕТ С ТОГО ЖЕ МЕСТА
+OPENS AT THE TITLE SCREEN	ОТКРЫВАЕТ ТИТУЛЬНЫЙ ЭКРАН
+STARTS AT	НАЧАЛО
+LAST POSITION	ПОСЛЕДНЕЕ МЕСТО
+TITLE SCREEN	ТИТУЛЬНЫЙ ЭКРАН
+GOES ON WHERE YOU	ПРОДОЛЖАЕТ ТАМ, ГДЕ
+STOPPED PLAYING	ВЫ ОСТАНОВИЛИСЬ
+YOUR LAST POSITION IS	ПОСЛЕДНЕЕ МЕСТО
+THEN IN THE GAME'S MENU	БУДЕТ В МЕНЮ ИГРЫ

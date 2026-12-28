@@ -31,6 +31,7 @@
 300 d
 300 d
 300 d
+300 d
 900 p 09-manage-row
 600 a
 1000 p 10-manage
@@ -45,6 +46,7 @@
 700 b
 1000 p 13-home-again
 600 u
+300 u
 300 u
 300 u
 300 u

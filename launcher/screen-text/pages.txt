@@ -1,0 +1,175 @@
+# What the programs behind the menu's own pages say there (launcher/bird-page-out.h), in
+# English, one a line: their letters travel with the menu's own in each language file.
+%s AGAIN
+2 PLAYERS
+A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.
+AD HOC
+ADD
+ADD A PLAYER
+BACK
+BLUETOOTH
+Bluetooth did not start.
+BLUETOOTH DIDN'T RESPOND
+BLUETOOTH IS NOT READY
+Bluetooth: slower to connect, a bit more lag
+CANCEL
+CANCELED
+CAPITAL LETTERS AND SPACES MATTER
+CHANGE
+CHECK THE NAME AND THE PASSWORD
+CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER
+CHILD
+CHOOSE
+CHOOSE WHO IS PLAYING
+Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.
+CODE
+CONNECT
+CONNECTED
+CONNECTED TO
+Connected. Getting ready...
+Connected. Waiting for the other handheld...
+Connecting to your Wi-Fi...
+CONNECTING. B CANCELS
+CONNECTING...
+Connecting...
+Couldn't connect. Try Host on your Wi-Fi.
+COULDN'T DISCONNECT
+COULDN'T FORGET
+COULDN'T FORGET THE DEVICE
+Couldn't get the game ready. Open it once from Play.
+COULDN'T LOOK FOR NETWORKS
+COULDN'T TURN IT OFF
+Couldn't write to the card. It may be full.
+CURRENTLY PLAYING
+DELETE
+DETAILS
+DEVICE FORGOTTEN
+DISCONNECT
+DISCONNECTING
+Disconnecting...
+EACH PLAYER HAS SEPARATE SAVES AND LISTS
+ENTER THE CODE ON THE OTHER HANDHELD
+FAILED
+FIRST NUMBER
+FORGET
+FORGETTING
+FOURTH NUMBER
+Getting ready...
+Getting the game ready...
+GUEST
+HOST
+Host on Bluetooth
+Host on your Wi-Fi
+IF THE PASSWORD CHANGED, ENTER THE NEW ONE
+In the game, open the ad hoc multiplayer menu.
+JOIN
+Join on Bluetooth
+Join on your Wi-Fi
+KEEP
+KEEP THE LAST SAVES
+KNOWN DEVICES
+KNOWN NETWORKS
+LEAVE IT EMPTY FOR AN OPEN NETWORK
+LINK CABLE
+Looking for the other handheld over Bluetooth...
+Looking for the other handheld...
+MAXIMUM NAME LENGTH REACHED
+MAXIMUM PASSWORD LENGTH REACHED
+MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN
+MULTIPLAYER
+NAME
+NEW CODE
+NEW PLAYER
+NEXT
+NO
+NO CONTROLLER FOUND IN PAIRING MODE
+No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.
+NONE FOUND
+NOT A CHILD
+NOT CHANGED
+NOT CONNECTED. IS IT TURNED ON?
+NOT FOUND
+Not found. Check the code, and that both are on the same Wi-Fi.
+Not found. Check the code, and that the other handheld still shows it.
+NOT IN RANGE
+NOT NOW
+NOT SAVED
+OFF
+OK
+ON
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.
+OPEN
+OPEN NETWORK, NO PASSWORD
+Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.
+OTHER DEVICES
+OTHER NETWORKS
+OTHER...
+PAIR
+PAIRED, BUT COULDN'T CONNECT
+PAIRED. IT WILL RECONNECT AUTOMATICALLY
+PAIRING CANCELED
+PAIRING FAILED. TRY AGAIN
+PAIRING. B CANCELS
+PASSWORD FOR
+PLAY
+PLAYER %.9s
+PLAYER 1
+PLAYER LIMIT REACHED
+PLAYING
+PRESS X AGAIN TO FORGET IT
+PUT A CONTROLLER IN PAIRING MODE
+REMOVE
+REMOVE THIS PLAYER?
+RENAME
+SAVED NETWORKS ARE KEPT
+SAVING THE LAST GAME
+SCAN AGAIN
+SEARCH FAILED
+SEARCHING...
+SECOND NUMBER
+SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS
+Seven players and a guest can share this handheld.
+SIGNAL: FAIR
+SIGNAL: STRONG
+SIGNAL: WEAK
+START FRESH
+START FRESH?
+START THE GAME
+Starting...
+STOP
+STOPPING...
+Switch to another player first.
+The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.
+The game didn't start on the other handheld.
+The last guest's saves could not be deleted.
+THE NAME OF THE HIDDEN NETWORK
+THE NETWORK REJECTED THE CONNECTION
+The other handheld is connected.
+THE PASSWORD MUST BE ENTERED AGAIN
+The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.
+THIRD NUMBER
+THIS CAN TAKE OVER A MINUTE
+This card has reached its player limit.
+This deletes the last guest's saves. Other players' saves aren't affected.
+This game can't be played together.
+THIS IS A CHILD
+THIS KIND OF SIGN-IN ISN'T SUPPORTED YET
+Too many wrong codes. The connection was closed.
+TRY AGAIN
+TURN OFF
+TURN ON
+Turning Bluetooth on...
+TURNING OFF
+TURNING ON
+TURNING WI-FI OFF
+TURNING WI-FI ON
+TYPE PASSWORD
+UP DOWN DIGIT   A JOIN   B BACK
+UP TO 16 LETTERS
+USE 8 TO 63 CHARACTERS
+WAITING FOR THE OTHER HANDHELD
+WHO IS PLAYING?
+WI-FI
+WI-FI DIDN'T START
+YES

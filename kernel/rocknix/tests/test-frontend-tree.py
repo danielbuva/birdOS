@@ -130,7 +130,8 @@ class Tree(unittest.TestCase):
     def test_an_empty_card(self):
         rows = self.rows(lists=0)
         self.assertNotIn("  SYSTEMS", rows)
-        self.assertIn("  PORTS", rows)  # PortMaster is on it
+        self.assertIn("  PORTMASTER", rows)  # under Tools
+        self.assertNotIn("  PORTS", rows)
         self.assertEqual([r for r in rows if r[0] != " "][-2:], ["SETTINGS", "QUIT"])
 
 

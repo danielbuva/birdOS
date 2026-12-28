@@ -42,6 +42,10 @@ def profile(root):
 CORE_FILES = {".flash": "beetle_ngp", ".eep": "pokemini", ".eeprom": "handy", ".dsv": "desmume"}
 
 
+# What a game keeps to go back to (docs/DATA_V1.md) lies beside the file it belongs with.
+KEPT = re.compile(r"(?<=\.srm)\.(before|was)-[0-9]|(?<=\.state)\.(unload|left)")
+
+
 def save_kind(name, stem):
     check(name.startswith(stem+"."), "different title stem")
     suffix = name[len(stem):]
@@ -161,7 +165,7 @@ def inspect_move(root, old, new):
         for file in src.iterdir() if src.exists() else ():
             check(file.is_file() and not file.is_symlink() and file.stat().st_size,
                   "unknown or empty save")
-            check(save_kind(file.name, old_path.stem) == ("States" if snapshots else "Saves"),
+            check(save_kind(KEPT.sub("", file.name), old_path.stem) == ("States" if snapshots else "Saves"),
                   "unexpected save format for directory")
             name = new_path.stem+file.name[len(old_path.stem):]
             safe(dest, name)

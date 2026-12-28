@@ -39,6 +39,7 @@ FONT = bytes.fromhex(
 WIDTH, HEIGHT, SCALE = 720, 480, 3
 BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
 BTN_B, BTN_A = 304, 305
+PAIR = {314, 315}  # Select and Start: they leave every question
 
 
 def wrapped(lines, width=WIDTH//(6*SCALE)):
@@ -73,7 +74,7 @@ def frame(lines):
 
 class Console:
     def __init__(self, fb="/dev/fb0", inputs=Path("/sys/class/input")):
-        self.fb, self.pad = fb, None
+        self.fb, self.pad, self.left = fb, None, False
         for name in sorted(inputs.glob("event*/device/name")):
             if name.read_text().strip() == "H700 Gamepad":
                 self.pad = os.open("/dev/input/"+name.parts[-3], os.O_RDONLY | os.O_NONBLOCK)
@@ -86,9 +87,12 @@ class Console:
     def ask(self, *lines, seconds=120):
         """True for A, False for B or no answer. An earlier press never answers."""
         import select
+        if self.left:
+            return False
         self.show(*lines)
         if self.pad is None:
             return False
+        down = set()
         try:
             while os.read(self.pad, 24*64):
                 pass
@@ -101,6 +105,11 @@ class Console:
             data = os.read(self.pad, 24*64)
             for at in range(0, len(data) - 23, 24):
                 _, _, kind, code, value = struct.unpack_from("<qqHHi", data, at)
+                if kind == 1:
+                    (down.add if value else down.discard)(code)
+                if down >= PAIR:
+                    self.left = True
+                    return False
                 if kind == 1 and value == 1 and code in (BTN_A, BTN_B):
                     return code == BTN_A
         return False

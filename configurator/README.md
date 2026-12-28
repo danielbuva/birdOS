@@ -41,7 +41,7 @@ With the optional `build` number beside `download.release`, each one is a link.
 | `launcher.woff` | The handheld's letters as a font, made by `make-font.py` |
 
     python3 -B tools/look-web/build.py LOOKS        # the looks that run on the page: clang, wasm-ld, Pillow, a minute
-    python3 -B site/publish.py OUT --looks LOOKS    # the whole site as plain files in OUT
+    python3 -B site/publish.py OUT --looks LOOKS    # OUT must be new or empty
     python3 -m http.server -d OUT                   # look at it
 
 Without `--looks`, or for a look that isn't in it, the page plays its clip. The page links the checked out commit as the
@@ -59,8 +59,8 @@ have changed with them. A look that can't be built stops it, and the page that i
 - **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
   [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
 
-`test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
+`test_configurator.py` checks the published files and `test_chooser.py` uses them in the chosen browser. See
+[the test commands below](#files) for choosing the browser and an executable.
 
 ## What the public page shows
 
@@ -79,8 +79,8 @@ stays complete, so switching something on is one line there.
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
 The page offers only what a card can really leave out. Small emulators are on every card (`emulators` in the catalog):
-under Custom they are quiet ticked names with nothing to press, eight of the best known in sight and the rest behind
-one "+44", and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
+under Custom they are quiet ticked names with nothing to press, up to eight of the best known in sight and the
+rest behind "Show N more" (the count follows the catalog), and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
 **Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
@@ -119,8 +119,9 @@ closed, and tries a part again after a dropped connection or a server error.
 Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
 package with a `menu` line is a look and shows under Looks. One the card hasn't got yet is said and left out of the file.
 
-Each app on [the store's first list](../tools/apps/list.tsv) has a picture of its real screen, 720x480, in
-`configurator/held/apps/ID.png`. `publish.py` puts it online as `apps/ID.png`.
+App pictures, where available, show the real screen at 720x480 and live in
+`configurator/held/apps/ID.png`. `publish.py` puts these files online as `apps/ID.png`; the app tile uses its name
+when no picture is available. See [the store's first list](../tools/apps/list.tsv).
 
 Unhide an option only when it changes what ends up on the card. The
 publisher leaves out the files of parts that are off. The
@@ -164,7 +165,7 @@ must leave user data intact. Label unverified support accurately.
 | `../site/plans.js` | What of the catalog is offered, and the rules for old card settings and source recipes |
 | `selection-vectors.json` | Shared `plans.js` and source-checker acceptance cases |
 | `test_configurator.py` | Catalog, route parity, parser, published files and pack build checks |
-| `test_chooser.py` | The published site in an offline Chromium: every place, old links, a look that runs, and the bytes of a card made from choices |
+| `test_chooser.py` | The published site in an offline browser (Chromium by default): every place, old links, a look that runs, and the bytes of a card made from choices |
 | `test_selection.py` | Source plans through the real checker, pack builder and assembly |
 
 Regenerate after changing options, the dispatcher or the language recipe:
@@ -174,10 +175,13 @@ Regenerate after changing options, the dispatcher or the language recipe:
     python3 configurator/test_chooser.py
     python3 configurator/test_selection.py
 
-`test_chooser.py` uses Python Playwright with Chromium. It intercepts all requests,
-serves the published files and a made-up release, and needs no server. It builds one running look and skips
-that part without clang and `wasm-ld`. The SquashFS
-round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
+`test_chooser.py` uses Python Playwright. Chromium is the default; set `PLAYWRIGHT_BROWSER=firefox` or
+`PLAYWRIGHT_BROWSER=webkit` for the other supported test engines. To use an existing executable, set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, `PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH` or
+`PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` for the chosen engine; Chromium also looks for `chromium-headless-shell`.
+It intercepts all requests, serves the published files and a made-up release, and needs no server. Firefox skips
+the mobile touch-only checks. It builds one running look and skips that part without clang and `wasm-ld`. The
+SquashFS round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
 
 ## Source plans
 

@@ -662,7 +662,7 @@ A START THE GAME   B CANCEL	A EMPEZAR EL JUEGO   B CANCELAR
 2 PLAYERS	2 JUGADORES
 LINK CABLE	CABLE LINK
 AD HOC	AD HOC
-PLAY TOGETHER	JUGAR JUNTOS
+MULTIPLAYER	MULTIJUGADOR
 CAN'T PLAY THIS SONG	ESTA CANCIÓN NO SE PUEDE OÍR
 NOT ON CARD	NO ESTÁ
 CONNECT TO WI-FI, OR COPY A FILE TO BIRD/LANGUAGES	PIDE WI-FI, O COPIA EL ARCHIVO A BIRD/LANGUAGES
@@ -890,8 +890,8 @@ Without Wi-Fi, copy a .birdapp file to the card on a computer and open the app s
 You can add it again later.	PUEDES AÑADIRLO OTRA VEZ MÁS TARDE.
 Bluetooth: slower to connect, a bit more lag	BLUETOOTH: UNIR TARDA MÁS Y HAY MÁS RETRASO
 Looking for the other handheld...	BUSCANDO LA OTRA CONSOLA...
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	EN LA OTRA CONSOLA: JUGAR > JUNTOS, EL MISMO JUEGO, UNIRSE EN WI-FI COMPARTIDO, ESTE CÓDIGO. LUEGO PULSA A AQUÍ. USA UN WI-FI DE CONFIANZA.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	EN LA OTRA CONSOLA: JUGAR > JUNTOS, EL MISMO JUEGO, UNIRSE, ESTE CÓDIGO. LUEGO PULSA A AQUÍ.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	EN LA OTRA CONSOLA: JUGAR > MULTIJUGADOR, EL MISMO JUEGO, UNIRSE EN WI-FI COMPARTIDO, ESTE CÓDIGO. LUEGO PULSA A AQUÍ. USA UN WI-FI DE CONFIANZA.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	EN LA OTRA CONSOLA: JUGAR > MULTIJUGADOR, EL MISMO JUEGO, UNIRSE, ESTE CÓDIGO. LUEGO PULSA A AQUÍ.
 In the game, open the ad hoc multiplayer menu.	EN EL JUEGO, ABRE SU MULTIJUGADOR AD HOC.
 The other handheld is connected.	LA OTRA CONSOLA ESTÁ ENLAZADA.
 Connecting to your Wi-Fi...	CONECTANDO A TU WI-FI...
@@ -899,7 +899,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	SIN WI-FI. CONFIGÚRALO
 Turning Bluetooth on...	ENCENDIENDO BLUETOOTH...
 Bluetooth did not start.	BLUETOOTH NO ARRANCÓ.
 Connecting...	ABRIENDO EL ENLACE...
-Couldn't connect. Try Host on shared Wi-Fi.	NO SE ABRIÓ. PRUEBA ANFITRIÓN EN WI-FI.
+Couldn't connect. Try Host on your Wi-Fi.	NO SE ABRIÓ. PRUEBA ANFITRIÓN EN WI-FI.
 Getting the game ready...	PREPARANDO EL JUEGO...
 Couldn't get the game ready. Open it once from Play.	NO SE PUDO PREPARAR EL JUEGO. ÁBRELO UNA VEZ DESDE JUGAR.
 Too many wrong codes. The connection was closed.	DEMASIADOS CÓDIGOS MALOS. EL ENLACE SE CERRÓ.
@@ -910,8 +910,8 @@ Not found. Check the code, and that the other handheld still shows it.	NO SE ENC
 The game didn't start on the other handheld.	EL OTRO JUEGO NO ARRANCÓ.
 Host on Bluetooth	ANFITRIÓN POR BLUETOOTH
 Join on Bluetooth	UNIRSE POR BLUETOOTH
-Host on shared Wi-Fi	ANFITRIÓN EN WI-FI COMPARTIDO
-Join on shared Wi-Fi	UNIRSE EN WI-FI COMPARTIDO
+Host on your Wi-Fi	ANFITRIÓN EN WI-FI COMPARTIDO
+Join on your Wi-Fi	UNIRSE EN WI-FI COMPARTIDO
 Getting ready...	PREPARANDO...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	ABRE EL JUEGO UNA VEZ DESDE JUGAR Y VUELVE. FUNCIONA CON GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, ARCADE Y PSP.
 SAVE LAST 30 SECONDS	GUARDAR ÚLTIMOS 30 S
@@ -939,6 +939,12 @@ THIS SLOT IS EMPTY	ESTE HUECO ESTÁ VACÍO
 NOTHING SAVED HERE	NADA GUARDADO AQUÍ
 UNDO LOAD	DESHACER CARGA
 BACK TO WHERE YOU WERE BEFORE LOADING	VUELVE A DONDE ESTABAS ANTES DE CARGAR
+LAST POSITION	ÚLTIMA POSICIÓN
+WHERE YOU LEFT THIS GAME	DONDE DEJASTE EL JUEGO
+WHERE YOU WERE	DONDE ESTABAS
+BACK TO WHERE YOU WERE	VUELVE A DONDE ESTABAS
+This in-game save couldn't be loaded.	No se pudo cargar este guardado del juego.
+IN-GAME SAVES	GUARDADOS DEL JUEGO
 UNDO SAVE	DESHACER GUARDADO
 RESTORES THE PREVIOUS SAVE STATE	RECUPERA EL ESTADO SUSTITUIDO
 KEEP THIS SONG	GUARDAR ESTA CANCIÓN
@@ -1253,3 +1259,18 @@ Achievement unlocked	Logro desbloqueado
 Battery low. Plug in.	Batería baja. Conecta el cargador.
 The card couldn't be read. The state wasn't saved.	No se pudo leer la tarjeta. El estado no se guardó.
 The battery save couldn't be read. This session won't be saved.	No se pudo leer el guardado de la partida. Esta sesión no se guardará.
+CONNECT	CONECTA
+DISCONNECT	DESCONECTA
+DETAILS	QUÉ HACER
+SCAN AGAIN	BUSCAR
+TRY AGAIN	REINTENTAR
+TYPE PASSWORD	CONTRASEÑA
+CHOOSE	ELEGIR
+PLAY	JUGAR
+FIRST NUMBER	CIFRA 1
+This game can't be played together.	ESTE JUEGO NO SE PUEDE JUGAR JUNTOS.
+WAITING FOR THE OTHER HANDHELD	ESPERANDO A LA OTRA CONSOLA
+ADD	AÑADIR
+SECOND NUMBER	CIFRA 2
+THIRD NUMBER	CIFRA 3
+FOURTH NUMBER	CIFRA 4

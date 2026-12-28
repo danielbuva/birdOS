@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as directory:
     changed = subprocess.run([sys.executable, "-B", here/"version.py"], capture_output=True)
     assert changed.returncode, "named an uncommitted or malformed version"
 
-for good in (name, "v6.23-iabd7fa4", "v1.0.0-i0000000"):
+for good in (name, "v0.1.0-dev.1-iabd7fa4", "v0.1.0-alpha.1-iabd7fa4", "v6.23-iabd7fa4", "v1.0.0-i0000000"):
     assert components.valid_release(good), good
     assert offline.release_id(good) == good
 for bad in ("0.1.0-alpha.1-iabd7fa4", "v0.1.0-a..b", "v0.1.0-a/b", "v0.1.0-a b",

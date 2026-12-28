@@ -47,7 +47,6 @@ struct quick_style {
 #define QUICK_BRIGHTNESS 255U
 #define QUICK_WAY_BACK 254U   /* a theme's look: back to the built-in menu */
 #define QUICK_MUSIC 253U      /* while something plays (docs/MUSIC.md) */
-#define QUICK_VOLUME 252U     /* in Brightness' place, from Settings' Volume row */
 #define QUICK_ROWS 7 /* a theme.s look adds one (LOOK_WAY_BACK) */
 struct quick_view {
     const char *title, *open, *back;  /* open: what A does on the chosen row */
@@ -55,7 +54,7 @@ struct quick_view {
     u8 what[QUICK_ROWS];              /* the row's node, QUICK_RANDOM, _BRIGHTNESS */
     char value[8];                    /* the brightness, as "45%" */
     char battery[8];                  /* "64%", or empty */
-    u8 count, at, light;              /* light: the row with a level (brightness or volume), or QUICK_ROWS */
+    u8 count, at, light;              /* light: the row with a level (brightness), or QUICK_ROWS */
 };
 
 struct quick_rect { int x0, y0, x1, y1; };

@@ -101,12 +101,14 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-level.patch"
     # Its messages over a game drawn as ours (docs/MENU.md, Messages over a game).
     recipe_git_apply "$recipe/bird-message.patch"
+    # Undo load and the in-game saves on the card, a start at the title screen (docs/DATA_V1.md).
+    recipe_git_apply "$recipe/bird-kept.patch"
     if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-kept.h" "$recipe/bird-slots.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-pip.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
     cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
     cp "${BIRD_WORDS:-$recipe/../../launcher/bird-words.h}" bird-words.h
     cp "$recipe/bird-level.h" "$recipe/bird-osd.h" "$recipe/bird-osd-words.h" .

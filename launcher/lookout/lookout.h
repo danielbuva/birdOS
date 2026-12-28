@@ -883,7 +883,7 @@ static void lk_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = lk_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = lk_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = lk_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = lk_hint(x, "A", action);
         lk_where(&root, &level);
         if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || level)

@@ -159,6 +159,8 @@ with tempfile.TemporaryDirectory() as tmp:
             # How it opens: the game's own word, then its system's.
             (True, "system:GB\tmgba\tsaver\textras\n", "mgba mgba_p2 saver extras"),
             (True, "system:GBC\t-\t-\textras\n", "gambatte gambatte_p2 -"),
+            (True, "system:GB\t-\t-\textras\ttitle\n", "gambatte gambatte_p2 - extras"),
+            (True, f"{pet}\t-\tsaver\t-\ttitle\nsystem:GB\t-\t-\textras\n", "gambatte gambatte_p2 saver extras"),
             (True, f"{pet}\t-\t-\tfastest\nsystem:GB\t-\tsaver\textras\n", "gambatte gambatte_p2 saver"),
             (True, f"system:GB\t-\t-\n{pet}\t-\tperformance\textras", "gambatte gambatte_p2 performance extras")):
         (data / "Bird/state").mkdir(parents=True, exist_ok=True)

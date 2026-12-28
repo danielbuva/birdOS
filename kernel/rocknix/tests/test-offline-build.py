@@ -881,8 +881,8 @@ class OneBuild(BuildFixture):
             self.assertFalse(marker.exists())
 
     def test_from_the_old_numbering(self):
-        """v6.23 builds move on to 0.1.0-alpha.1. Only the signed number orders builds."""
-        old, new, last = "v6.23-iabd7fa4", "v0.1.0-alpha.1-i1234567", "v0.1.0-alpha.2-i89abcde"
+        """From v6.23 to 0.1.0-dev.1 and on to alpha.1. Only the signed number orders builds: by name dev is after alpha."""
+        old, new, last = "v6.23-iabd7fa4", "v0.1.0-dev.1-i1234567", "v0.1.0-alpha.1-i89abcde"
         u.install_build(self.flash, self.data, self.bundle(old, 2, 1), self.pub)
         u.accept_build(self.flash, self.data, self.pub)
         bundle = self.bundle(new, 3, 2)

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Play together (docs/NETPLAY.md): the direct Wi-Fi link between two handhelds
 # and what the next game has to know about it. Installed as /usr/bin/bird-link.
-# Nothing here runs until a person opens Play > Together.
+# Nothing here runs until a person opens Play > Multiplayer.
 #
 #   bird-link host CODE          open a network of our own
 #   bird-link join CODE          join the other handheld's

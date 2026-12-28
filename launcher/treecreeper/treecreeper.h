@@ -667,7 +667,7 @@ static void tc_footer(void) {
                                       selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (action) column = tc_key(column, "A", action);
         if (selected_can_be_favorite())
-            column = tc_key(column, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            column = tc_key(column, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE)
             (void)tc_key(column, "X", menu_word[WORD_RANDOM]);
     }

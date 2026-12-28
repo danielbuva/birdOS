@@ -496,7 +496,7 @@ static u64 pt_hints(int y, int draw) {
             PT_HINT("B", menu_word[view == VIEW_SEARCH && search_length &&
                                    selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            PT_HINT("Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            PT_HINT("Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) PT_HINT("X", menu_word[WORD_RANDOM]);
     }
 #undef PT_HINT

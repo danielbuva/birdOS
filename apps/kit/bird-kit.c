@@ -64,6 +64,22 @@ static bool dirty, qr_shown;
 static void (*on_show)(void);
 static bool grab_wanted, grabbed;
 
+#ifndef KIT_PAGE
+#define paged false             /* and the compiler leaves the rest out */
+#define page_wait(limit) ((struct kit_event){ KIT_QUIT, 0 })
+#define page_box(title, text, items, count, first) (-1)
+#define page_text(text) ((void)0)
+#define page_clear() ((void)0)
+#else
+static bool paged;
+static struct kit_event page_wait(int limit_ms);
+static int page_box(const char *title, const char *text, const char *const *items, int count, int first);
+static void page_text(const char *text);
+static void page_clear(void);
+static void page_line(int which, const char *text);
+static void page_list(struct kit_list *list);
+#endif
+
 /* ---- Drawing ---- */
 
 static uint32_t *write_row(int y)
@@ -202,6 +218,8 @@ static void paint(int x, int y, int w, int h, uint32_t color)
 
 void kit_fill(int x, int y, int w, int h, uint32_t color)
 {
+    if (paged)
+        return;
     paint(x, y, w, h, color);
     kit_changed(x, y, w, h);
 }
@@ -309,6 +327,8 @@ int kit_text_width(const char *text, int scale)
 static int draw_letters(int x, int y, int scale, uint32_t color, const char *text, int n)
 {
     int from = x;
+    if (paged)
+        return x;
     while (*text && n > 0) {
         uint32_t c = words_decode(&text);
         int cells = words_columns(c);
@@ -357,6 +377,8 @@ void kit_text_right(int right, int y, int scale, uint32_t color, const char *tex
 
 void kit_text_center(int y, int scale, uint32_t color, const char *text)
 {
+    if (paged)
+        page_text(text);
     text = words_of(text);
     draw_letters((KIT_W - letters(text) * 6 * scale + scale) / 2, y, scale, color, text, KIT_W);
 }
@@ -449,6 +471,10 @@ int kit_text_wrap(int x, int y, int w, int scale, uint32_t color, const char *te
     int room = (w + scale) / (6 * scale);
     if (room < 2)
         room = 2;
+    if (paged) {
+        page_text(text);
+        return y;
+    }
     text = words_of(text);
     while (*text) {
         int shown, bytes = line_end(text, room, &shown);
@@ -570,6 +596,7 @@ static int64_t menu_up_at;
 static bool repeat_char;
 static int64_t repeat_at;
 static volatile sig_atomic_t quit, posted;
+static bool own_pair, left_by_pair;
 static struct pollfd *watched;
 static int watched_count;
 static void (*watched_ready)(void *);
@@ -747,6 +774,7 @@ bool kit_open_on(int fd, int flags)
     light = access(dim_record(), F_OK) ? LIT : DIMMED;
     quiet_since = kit_now();
     quit = posted = 0;
+    left_by_pair = false;
     /* Opened again after another program had the buttons: nobody told us what was let go. */
     memset(held, 0, sizeof(held));
     repeat_code = 0;
@@ -949,6 +977,16 @@ static void try_grab(void)
         ioctl(pad, EVIOCGRAB, 0);
 }
 
+void kit_keep_pair(void)
+{
+    own_pair = true;
+}
+
+bool kit_left_by_pair(void)
+{
+    return left_by_pair;
+}
+
 void kit_grab(void)
 {
     grab_wanted = true;
@@ -1019,6 +1057,9 @@ static void pad_event(const struct input_event *e)
         }
         if (button)
             set_button(button, e->value);
+        /* Every screen leaves with the two buttons that leave a game. */
+        if (e->value && !own_pair && held[KIT_SELECT] && held[KIT_START])
+            quit = 1, left_by_pair = true;
     } else if (e->type == EV_ABS) {
         int axis = e->code == ABS_X ? 0 : e->code == ABS_Y ? 1 : e->code == ABS_RX ? 2 :
                    e->code == ABS_RY ? 3 : -1;
@@ -1081,6 +1122,8 @@ struct kit_event kit_wait(int limit_ms)
     bool asleep = false;
     if (outer_wait)
         return outer_wait(limit_ms, outer_data);
+    if (paged)
+        return page_wait(limit_ms);
     kit_show();
     for (;;) {
         if (quit)
@@ -1198,6 +1241,10 @@ struct kit_event kit_wait_press(int limit_ms)
 
 void kit_page(const char *title)
 {
+    if (paged) {                /* the menu says where it is */
+        page_clear();
+        return;
+    }
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     qr_shown = false;
     kit_fill(50, 18, 620, 46, KIT_BAR);
@@ -1218,11 +1265,17 @@ static void hint_line(int y, const char *text)
 
 void kit_status(const char *text)
 {
+#ifdef KIT_PAGE
+    page_line(0, text);
+#endif
     one_line(404, KIT_QUIET, text);
 }
 
 void kit_help(const char *text)
 {
+#ifdef KIT_PAGE
+    page_line(1, text);
+#endif
     hint_line(440, text);
 }
 
@@ -1271,6 +1324,11 @@ void kit_list_row(struct kit_list *l, int row)
 
 void kit_list_draw(struct kit_list *l)
 {
+#ifdef KIT_PAGE
+    page_list(l);
+#endif
+    if (paged)
+        return;
     list_defaults(l);
     for (int i = 0; i < l->rows; i++)
         kit_list_row(l, l->top + i);
@@ -1287,7 +1345,7 @@ void kit_list_draw(struct kit_list *l)
 
 bool kit_list_event(struct kit_list *l, struct kit_event e)
 {
-    if ((e.type != KIT_PRESS && e.type != KIT_REPEAT) || l->count < 1)
+    if (paged || (e.type != KIT_PRESS && e.type != KIT_REPEAT) || l->count < 1)
         return false;
     list_defaults(l);
     int was = l->selected, top = l->top, now = was;
@@ -1527,6 +1585,13 @@ static int text_height(const char *text, int w, int scale)
 static bool box_ask(const char *title, const char *text, const char *yes, const char *no)
 {
     char line[128];
+#ifdef KIT_PAGE
+    if (paged) {
+        /* What does nothing comes first: an A too many is harmless. */
+        const char *const both[] = { no ? no : "OK", yes };
+        return page_box(title, text, both, no ? 2 : 1, 0) == (no ? 1 : 0);
+    }
+#endif
     title = words_of(title);
     text = words_of(text);
     yes = words_of(yes);
@@ -1573,6 +1638,8 @@ int kit_choose(const char *title, const char *const *items, int count)
 {
     int rows = count < 8 ? count : 8, selected = 0, top = 0, h = 66 + rows * 36 + 10;
     int y = (KIT_H - h) / 2;
+    if (paged)
+        return page_box(title, NULL, items, count, 0);
     struct saved_screen *under = box_open(y, h);
     if (!under) {
         kit_message(title, "Couldn't open it.");
@@ -1814,3 +1881,10 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
         }
     }
 }
+
+#ifdef KIT_PAGE
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "bird-kit-page.h"
+#pragma GCC diagnostic pop
+#endif

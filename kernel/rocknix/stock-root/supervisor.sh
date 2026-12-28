@@ -717,19 +717,35 @@ JOBS_GROUP=${BIRD_JOBS_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-jobs.scope}
 JOBS_DELAY=${BIRD_JOBS_DELAY:-5}
 # Empty: no. The runner starts beside us, so a game chosen before the menu was
 # up can come before its group is there to kill. It looks here once it is in it.
+# What stands there is the release, for a page of the menu that had the runner rest.
 JOBS_MAY=${BIRD_JOBS_MAY:-/run/bird/jobs-may}
+# While a page rests the runner, its release stands here and jobs_again would put it
+# back: a stop empties this too, and first. The other way round a jobs_again between
+# the two would leave its release in JOBS_MAY.
+JOBS_REST=${BIRD_JOBS_REST:-/run/bird/jobs-rest}
 jobs_stop() {
+	[ ! -s "${JOBS_REST-}" ] || { : >"$JOBS_REST"; } 2>/dev/null || :
 	[ ! -s "${JOBS_MAY-}" ] || { : >"$JOBS_MAY"; } 2>/dev/null || :
 	[ ! -e "${JOBS_GROUP-}" ] || { echo 1 >"$JOBS_GROUP/cgroup.kill"; } 2>/dev/null || :
 }
-jobs_start() {
+# The word that they may run is written before the menu starts: a page that comes
+# back with it asks for a rest at once, and there has to be something to rest.
+JOBS_ALLOWED=
+jobs_allow() {
 	local job
+	JOBS_ALLOWED=
 	for job in "$JOBS_DIR"/*; do
 		[ -e "$job" ] || return 0
 		break
 	done
 	[ -x "$CONTENT_CLIENT" ] || return 0
-	{ echo 1 >"$JOBS_MAY"; } 2>/dev/null || :
+	{ echo "/flash/bird-releases/$RELEASE_ID" >"$JOBS_MAY"; } 2>/dev/null || :
+	JOBS_ALLOWED=1
+}
+jobs_start() {
+	[ -n "${JOBS_ALLOWED-}" ] || jobs_allow
+	[ -n "${JOBS_ALLOWED-}" ] || return 0
+	JOBS_ALLOWED=
 	"$CONTENT_CLIENT" jobs run "/flash/bird-releases/$RELEASE_ID" "$JOBS_DELAY" </dev/null >/dev/null 2>&1 &
 }
 # Between a screen that had Wi-Fi and the menu, once: by itself or not?
@@ -1626,7 +1642,7 @@ run_collection_name() {
 	return 0
 }
 
-# Play > Together (docs/NETPLAY.md). The screen opens the link and leaves with
+# Play > Multiplayer (docs/NETPLAY.md). The screen opens the link and leaves with
 # 23 to have its game started; the link and the radio go after the game.
 TOGETHER=${BIRD_TOGETHER:-/usr/bin/bird-together}
 LINK=${BIRD_LINK:-/usr/bin/bird-link}
@@ -1646,7 +1662,7 @@ run_together() {
 	return 0
 }
 
-# What Play > Together had changed when the power went: a resume point put
+# What Play > Multiplayer had changed when the power went: a resume point put
 # aside, Bluetooth switched on, PPSSPP's network lines.
 tidy_link() {
 	local state=${PLAYER_CHOICE%/*} own
@@ -2513,6 +2529,7 @@ IF THIS COMES BACK HOLD L2 AND R2
 WHILE YOU TURN IT ON TO REPAIR IT.'
 
 while :; do
+	jobs_allow
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
 	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"

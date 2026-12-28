@@ -23,7 +23,6 @@
 600 p home-play
 900 a
 600 p play
-900 d
 900 a
 600 p systems
 900 r

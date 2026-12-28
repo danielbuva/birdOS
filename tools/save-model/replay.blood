@@ -182,10 +182,11 @@ pub fn slots_refused(count: u32, how: u8, loud: bool) -> u32 {
         if how == 3u8 { m.names = false }
         if how == 4u8 { m.writes_first = true }
         if how == 5u8 { m.names_all = true }
+        if how == 6u8 { m.undo_writes = false }
         let l = slot_start()
-        let events = log.len() / 12u64
+        let events = log.len() / 13u64
         for k: u64 in 0..events {
-            let at = 1u64 + k * 12u64
+            let at = 1u64 + k * 13u64
             let a = slot_act(log[at])
             let all: Vec<B> = []
             verify.Model.actions(m, l, mut all)
@@ -195,14 +196,16 @@ pub fn slots_refused(count: u32, how: u8, loud: bool) -> u32 {
                 if all[x] == a {
                     if verify.Model.step(m, l, a) is Option.Some { value } {
                         next = value
+                        // The last number: what the file held before, when that is on no file now.
                         ok = next.bad == 0u8 && slot_seen(m, next, log, at)
+                            && !(log[at + 12u64] != 0u8 && log[at + 12u64] == next.stood)
                     }
                 }
             }
             if !ok {
                 n += 1u32
                 if loud && n <= 4u32 {
-                    let _x = dbg("slots log ${i} refused at event ${k}, inside ${m.inside}: ${verify.Named.action_name(m, a)}, auto ${log[at + 1u64]} ${log[at + 2u64]}/${log[at + 3u64]}, card ${log[at + 4u64]}, slot ${log[at + 6u64]}/${log[at + 7u64]}, game ${log[at + 8u64]} ${log[at + 9u64]}/${log[at + 10u64]} held ${log[at + 11u64]}")
+                    let _x = dbg("slots log ${i} refused at event ${k}, inside ${m.inside}: ${verify.Named.action_name(m, a)}, auto ${log[at + 1u64]} ${log[at + 2u64]}/${log[at + 3u64]}, card ${log[at + 4u64]}, slot ${log[at + 6u64]}/${log[at + 7u64]}, game ${log[at + 8u64]} ${log[at + 9u64]}/${log[at + 10u64]} held ${log[at + 11u64]}, gone ${log[at + 12u64]}")
                     let _y = dbg("  model before: auto ${l.auto.is} ${l.auto.ver}/${l.auto.bat} old ${l.auto.old} held ${l.auto.held}, card ${l.card}, slot ${l.slot.ver}/${l.slot.bat}, game ${l.running} ${l.live}/${l.bat} held ${l.held}, full ${l.full}, bad ${next.bad}")
                 }
                 break

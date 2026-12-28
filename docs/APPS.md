@@ -2,7 +2,7 @@
 
 Apps are optional programs that a person adds to their handheld, such as a clock or a web browser. This page says
 how one is packaged, added, started and stored. None is preinstalled. A person adds an app in the configurator, in the app store on
-the handheld (**Settings > Applications**) or by copying one file to the card
+the handheld (**Settings > Applications > App Store**, once enabled) or by copying one file to the card
 (2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
@@ -10,8 +10,8 @@ The tool that makes packages works on a computer. The handheld's side is in buil
 updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
 in an ARM guest with the real start-up, not yet tried on a handheld. What is firm and what may still move: [the list](#what-may-still-change).
 
-**The store is switched off until the owner says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
-Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
+**The store is switched off until the owner says so.** Its App Store row in `launcher/menu.tsv` is `later`;
+Settings > Applications also holds the Emulators and Downloads rows. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
 beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
 `offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
 

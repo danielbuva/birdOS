@@ -85,7 +85,12 @@ order, also when another handheld plays on from the old copy (223,848 states). F
 [slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
 again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
-slots: 1,200 runs with 154,000 steps agree. Left out: a slot loaded while another state waits in RAM.
+slots: 1,000 runs with 136,000 steps agree (2026-12-28). Left out: a slot loaded while another state waits in RAM, and starting at the title screen.
+
+Copies and Undo load (2026-12-28). The first save that a load stands over in a game has a copy before anything is written over it, and the copy
+stays until the game ends. Later ones share one other place, so only the latest of those stays. Undo load writes the save from before the load,
+also from the card after a restart, unless that one had never been written itself. Each real run now also notes what the battery file held before
+a step when no file has it any more, and the model refuses the run if that is the save it says has a copy.
 
 ## A card that doesn't answer for a moment
 

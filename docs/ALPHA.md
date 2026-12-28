@@ -121,7 +121,8 @@ cut on a real card, signed with the key pair the image trusts.
 | Image file | `birdOS-0.1.0-alpha.1.img.gz` | The download |
 
 On a clean commit, `tools/system/version.py` prints the build name. Every build
-uses it from now on. Raise VERSION before each published build. The signed build
+uses it from now on. Raise VERSION before each published build. It says `0.1.0-dev.1` until
+the alpha: a development build for a few people. The signed build
 number, not the name, decides which build is newer, so a console on v6.23 can
 update to 0.1.0-alpha.1. `v0.0.0-unbuilt` in a source file is a placeholder that
 the build replaces.

@@ -326,6 +326,18 @@ static const struct service services[] = {
     { .name = "bird-wifi", .kind = ONESHOT, .after = "bird-coldplug bird-last-game", .nice = 19,
       .ignore_failure = true, .if_exists = "/storage/bird-data/Bird/state/wifi-on",
       .argv = ARGV("/bin/bash", "/flash/bird/bird-network.sh", "wifi-start", "kept") },
+    /* The pages of the menu that a program fills (launcher/bird-page.h). The menu asks
+     * for one when its row is opened, and says when it is left. Asked again before the
+     * last one has put the radio away, the new one waits for that. Two of them leave
+     * something running: a last try to join, and the link the game then plays over. */
+    { .name = "bird-page-wifi", .kind = SIMPLE, .on_demand = true, .ignore_failure = true, .leaves = true,
+      .argv = ARGV("/flash/bird/bird-input-tester", "--wifi-page"), .stop_ms = 15000 },
+    { .name = "bird-page-bluetooth", .kind = SIMPLE, .on_demand = true, .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-bluetooth", "page"), .stop_ms = 15000 },
+    { .name = "bird-page-players", .kind = SIMPLE, .on_demand = true, .ignore_failure = true,
+      .argv = ARGV("/usr/bin/bird-players", "page"), .stop_ms = 2000 },
+    { .name = "bird-page-together", .kind = SIMPLE, .on_demand = true, .ignore_failure = true, .leaves = true,
+      .argv = ARGV("/usr/bin/bird-together", "page"), .stop_ms = 15000 },
     /* The network stack, from bird-network.sh. As with systemd's Type=dbus
      * and notify units, a start returns once the daemon is on the bus. */
     { .name = "systemd-rfkill", .kind = SIMPLE, .on_demand = true,

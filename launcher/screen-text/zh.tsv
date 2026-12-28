@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	上下改数字   A 加入   B 返回
 Connected. Getting ready...	已连接。正在准备...
 Looking for the other handheld...	正在寻找另一台掌机...
 HOST	当主机
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	在另一台掌机上：游戏 > 联机，同一游戏，经共享WI-FI加入，输入此代码。然后在这里按A。请用可信的WI-FI。
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	在另一台掌机上：游戏 > 联机，同一游戏，加入，输入此代码。然后在这里按A。
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	在另一台掌机上：游戏 > 多人游戏，同一游戏，经共享WI-FI加入，输入此代码。然后在这里按A。请用可信的WI-FI。
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	在另一台掌机上：游戏 > 多人游戏，同一游戏，加入，输入此代码。然后在这里按A。
 In the game, open the ad hoc multiplayer menu.	在游戏中打开 AD HOC 联机。
 A START THE GAME   B CANCEL	A 开始游戏   B 取消
 The other handheld is connected.	另一台掌机已连上。
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	没有WI-FI。请先在
 Turning Bluetooth on...	正在开启蓝牙...
 Bluetooth did not start.	蓝牙未能启动。
 Connecting...	正在建立连接...
-Couldn't connect. Try Host on shared Wi-Fi.	连接失败。请用共享WI-FI当主机。
+Couldn't connect. Try Host on your Wi-Fi.	连接失败。请用共享WI-FI当主机。
 Getting the game ready...	正在准备游戏...
 Couldn't get the game ready. Open it once from Play.	游戏无法准备。请先从“游戏”打开一次。
 Too many wrong codes. The connection was closed.	错误代码太多。连接已关闭。
@@ -1021,9 +1021,9 @@ LINK CABLE	通信线
 AD HOC	AD HOC
 Host on Bluetooth	蓝牙当主机
 Join on Bluetooth	蓝牙加入
-Host on shared Wi-Fi	共享WI-FI当主机
-Join on shared Wi-Fi	共享WI-FI加入
-PLAY TOGETHER	联机游玩
+Host on your Wi-Fi	共享WI-FI当主机
+Join on your Wi-Fi	共享WI-FI加入
+MULTIPLAYER	多人游戏
 Getting ready...	正在准备...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	请先从“游戏”打开一次该游戏再回来。支持 GAME BOY、GAME BOY COLOR、NES、SNES、MEGA DRIVE、MASTER SYSTEM、PC ENGINE、ATARI 2600、街机和PSP。
 SAVE LAST 30 SECONDS	保存最近30秒
@@ -1051,6 +1051,12 @@ THIS SLOT IS EMPTY	此位置为空
 NOTHING SAVED HERE	这里没有存档
 UNDO LOAD	撤销读档
 BACK TO WHERE YOU WERE BEFORE LOADING	回到读档前
+LAST POSITION	上次的位置
+WHERE YOU LEFT THIS GAME	上次停下的地方
+WHERE YOU WERE	所在位置
+BACK TO WHERE YOU WERE	回到读取前
+This in-game save couldn't be loaded.	无法读取此游戏内存档。
+IN-GAME SAVES	游戏内存档
 UNDO SAVE	撤销存档
 RESTORES THE PREVIOUS SAVE STATE	恢复被替换的即时存档
 KEEP THIS SONG	保留这首曲子
@@ -1191,3 +1197,18 @@ Achievement unlocked	成就已解锁
 Battery low. Plug in.	电量低，请充电。
 The card couldn't be read. The state wasn't saved.	无法读取存储卡，状态未保存。
 The battery save couldn't be read. This session won't be saved.	无法读取游戏存档，本次游戏不会保存。
+CONNECT	连接
+DISCONNECT	断开
+DETAILS	要做什么
+SCAN AGAIN	重新搜索
+TRY AGAIN	重试
+TYPE PASSWORD	输入密码
+CHOOSE	选择
+PLAY	开始玩
+FIRST NUMBER	第1位
+This game can't be played together.	这个游戏不能一起玩。
+WAITING FOR THE OTHER HANDHELD	等待另一台掌机
+ADD	添加
+SECOND NUMBER	第2位
+THIRD NUMBER	第3位
+FOURTH NUMBER	第4位

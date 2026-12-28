@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	위아래 숫자   A 참가   B 뒤로
 Connected. Getting ready...	연결됨. 준비 중...
 Looking for the other handheld...	상대 기기 찾는 중...
 HOST	방 만들기
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	상대 기기에서: 게임 > 함께하기, 같은 게임, 공유 WI-FI로 참가, 이 코드. 그다음 여기서 A. 믿을 수 있는 WI-FI를 쓰세요.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	상대 기기에서: 게임 > 함께하기, 같은 게임, 참가, 이 코드. 그다음 여기서 A.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	상대 기기에서: 게임 > 멀티플레이, 같은 게임, 공유 WI-FI로 참가, 이 코드. 그다음 여기서 A. 믿을 수 있는 WI-FI를 쓰세요.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	상대 기기에서: 게임 > 멀티플레이, 같은 게임, 참가, 이 코드. 그다음 여기서 A.
 In the game, open the ad hoc multiplayer menu.	게임에서 AD HOC 멀티플레이를 여세요.
 A START THE GAME   B CANCEL	A 게임 시작   B 취소
 The other handheld is connected.	상대 기기와 연결되었습니다.
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	WI-FI 없음. 설정 > 
 Turning Bluetooth on...	BLUETOOTH 켜는 중...
 Bluetooth did not start.	BLUETOOTH가 시작되지 않았습니다.
 Connecting...	연결 여는 중...
-Couldn't connect. Try Host on shared Wi-Fi.	연결 실패. 공유 WI-FI로 방을 만드세요.
+Couldn't connect. Try Host on your Wi-Fi.	연결 실패. 공유 WI-FI로 방을 만드세요.
 Getting the game ready...	게임 준비 중...
 Couldn't get the game ready. Open it once from Play.	준비할 수 없습니다. 게임에서 한 번 여세요.
 Too many wrong codes. The connection was closed.	틀린 코드가 너무 많아 닫았습니다.
@@ -1021,9 +1021,9 @@ LINK CABLE	통신 케이블
 AD HOC	AD HOC
 Host on Bluetooth	BLUETOOTH로 방 만들기
 Join on Bluetooth	BLUETOOTH로 참가
-Host on shared Wi-Fi	공유 WI-FI로 방 만들기
-Join on shared Wi-Fi	공유 WI-FI로 참가
-PLAY TOGETHER	함께 플레이
+Host on your Wi-Fi	공유 WI-FI로 방 만들기
+Join on your Wi-Fi	공유 WI-FI로 참가
+MULTIPLAYER	멀티플레이
 Getting ready...	준비 중...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	게임에서 한 번 열고 돌아오세요. GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, 아케이드, PSP 게임에서 됩니다.
 SAVE LAST 30 SECONDS	지난 30초 저장
@@ -1051,6 +1051,12 @@ THIS SLOT IS EMPTY	빈 자리
 NOTHING SAVED HERE	저장된 것 없음
 UNDO LOAD	불러오기 취소
 BACK TO WHERE YOU WERE BEFORE LOADING	불러오기 전으로
+LAST POSITION	마지막 위치
+WHERE YOU LEFT THIS GAME	게임의 마지막 위치
+WHERE YOU WERE	마지막 위치
+BACK TO WHERE YOU WERE	불러오기 전으로
+This in-game save couldn't be loaded.	이 게임 내 저장을 불러올 수 없습니다.
+IN-GAME SAVES	게임 내 저장
 UNDO SAVE	저장 취소
 RESTORES THE PREVIOUS SAVE STATE	바뀐 상태 저장을 되살림
 KEEP THIS SONG	이 곡 보관
@@ -1191,3 +1197,18 @@ Achievement unlocked	도전 과제 달성
 Battery low. Plug in.	배터리가 부족합니다. 충전하세요.
 The card couldn't be read. The state wasn't saved.	카드를 읽을 수 없어 상태가 저장되지 않았습니다.
 The battery save couldn't be read. This session won't be saved.	게임 저장을 읽을 수 없어 이번 플레이는 저장되지 않습니다.
+CONNECT	연결
+DISCONNECT	연결 해제
+DETAILS	할 일
+SCAN AGAIN	다시 검색
+TRY AGAIN	다시
+TYPE PASSWORD	비밀번호
+CHOOSE	선택
+PLAY	플레이
+FIRST NUMBER	숫자 1
+This game can't be played together.	이 게임은 같이 할 수 없습니다.
+WAITING FOR THE OTHER HANDHELD	상대 기기를 기다리는 중
+ADD	추가
+SECOND NUMBER	숫자 2
+THIRD NUMBER	숫자 3
+FOURTH NUMBER	숫자 4

@@ -432,18 +432,18 @@ if [ "$files_later" = 1 ]; then
     recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
 fi
 # The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
-# 3.3 V, up to 0.9 at 1.8 V (E). Off until a handheld has started with it.
-log_tables=0
+# 3.3 V, up to 0.9 at 1.8 V (E). B starts with these four since 2026-12-28.
+log_tables=1
 [ "$log_tables" = 0 ] || recipe_patch "$recipe/log-tables.patch" -p1 --fuzz=0
 # Before Linux's clock runs. The device tree is unpacked in one walk instead of asking for every tag anew (tree_once),
 # a table is sorted at build time, memory records are copied and a buffer isn't cleared (less_early). 7.2 million instructions
-# become 4.2, 2.1 ms (E). Needs start_names. Off until a handheld has started with them.
-tree_once=0
-less_early=0
+# become 4.2, 2.1 ms (E). Needs start_names.
+tree_once=1
+less_early=1
 [ "$tree_once" = 0 ] || recipe_patch "$recipe/tree-once.patch" -p1 --fuzz=0
 [ "$less_early" = 0 ] || recipe_patch "$recipe/less-early.patch" -p1 --fuzz=0
 # Half of what drivers ask the device tree for is not there. A node knows that at once: about 1 ms (E). Needs tree_once.
-absent_names=0
+absent_names=1
 if [ "$absent_names" = 1 ]; then
     [ "$tree_once" = 1 ]
     recipe_patch "$recipe/absent-names.patch" -p1 --fuzz=0

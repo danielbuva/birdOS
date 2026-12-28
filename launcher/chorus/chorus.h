@@ -875,7 +875,7 @@ static void chorus_footer(void) {
         u32 root, level;
         if (random_scope() != RANDOM_NONE) x = chorus_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = chorus_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = chorus_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = chorus_hint(x, "A", action);
         chorus_where(&root, &level);
         if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || level)

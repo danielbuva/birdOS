@@ -11,7 +11,9 @@
 #define CHOICES_BYTES 32768U
 /* The switch the launch owner looks at too (small_player() in bird-run.h). */
 #define SMALL_PLAYER_ON "/storage/bird-data/Bird/dev/small-player"
-#define CHOICES_ROWS 3U /* emulator, power, how it opens */
+/* Where a game starts. The row and the setting wait for a try on a handheld. */
+#define TITLE_START_ON "/storage/bird-data/Bird/dev/title-start"
+#define CHOICES_ROWS 4U /* emulator, power, how it opens, where it starts */
 #define CHOICES_POWERS 4U
 
 static const char *const choices_powers[CHOICES_POWERS] = {
@@ -29,6 +31,8 @@ static struct {
     int small;
     char folder[16]; /* of its games, "" for one with a longer name */
     u32 extras, system_extras; /* 1: a person wants everything, so not that player */
+    int starts;                /* a game that can go on from a state, and the row is wanted */
+    u32 title, system_title, every_title; /* 1: at its title screen (tools/system/bird-kept.h) */
     int failed;
     char address[CATALOG_PATH_MAX_BYTES + 1U];
     char text[CHOICES_BYTES];
@@ -73,7 +77,7 @@ static __attribute__((noinline, minsize)) const struct play_system *choices_name
            : catalog_system_entry_count(index)
                ? catalog_entry_path(catalog_system_first(index)) : 0;
     choices.address[0] = 0;
-    choices.small = 0;
+    choices.small = choices.starts = 0;
     choices.folder[0] = 0;
     if (!path || !catalog_path_supported(path)) return 0;
     folder = path + sizeof(CATALOG_GAME_ROOT); /* and the slash after it */
@@ -92,6 +96,8 @@ static __attribute__((noinline, minsize)) const struct play_system *choices_name
         for (u32 i = 0U; i < size; i++) choices.folder[i] = folder[i];
         choices.folder[size] = 0;
     }
+    choices.starts = catalog_system_launch_kind(
+        item < ITEM_MEDIA ? catalog_entry_system(index) : index) == CATALOG_LAUNCH_RETROARCH;
     while (*light) {
         u32 word = 0U;
         while (light[word] != ' ') word++;
@@ -117,28 +123,38 @@ static int choices_is_system(const char *line, u32 field) {
            line_is(line + length, field - length, choices.folder);
 }
 
-/* What a line's fourth field says about the extras, or else what is given. */
+/* What a line's fourth or fifth field says, 1 or 0, or else what is given. */
+static __attribute__((noinline, minsize)) u32 choices_word(
+    const char *line, u32 size, u32 before, const char *yes, const char *no, u32 otherwise) {
+    u32 at = 0U, tabs = 0U, field;
+    while (at < size && tabs < before) tabs += line[at++] == '\t';
+    if (tabs < before) return otherwise;
+    field = choices_line_field(line + at, size - at);
+    return line_is(line + at, field, yes) ? 1U : line_is(line + at, field, no) ? 0U : otherwise;
+}
 static u32 choices_extras(const char *line, u32 size, u32 otherwise) {
-    u32 at = 0U, tabs = 0U;
-    while (at < size && tabs < 3U) tabs += line[at++] == '\t';
-    if (tabs == 3U && line_is(line + at, size - at, "extras")) return 1U;
-    if (tabs == 3U && line_is(line + at, size - at, "fastest")) return 0U;
-    return otherwise;
+    return choices_word(line, size, 3U, "extras", "fastest", otherwise);
+}
+static u32 choices_title(const char *line, u32 size, u32 otherwise) {
+    return choices_word(line, size, 4U, "title", "resume", otherwise);
 }
 
 /* Takes what the file says about this address, and copies every other line into
  * out (0: nowhere). Returns the bytes copied. */
 static __attribute__((noinline, minsize)) u32 choices_scan(u32 length, char *out) {
-    u32 kept = 0U, own = 2U;
+    u32 kept = 0U, own = 2U, title = 2U;
     choices.system_extras = 0U;
+    choices.system_title = choices.every_title;
     for (u32 at = 0U, end; at < length; at = end) {
         const char *line = choices.text + at;
         u32 size = 0U, field;
         while (at + size < length && line[size] != '\n') size++;
         end = at + size + 1U;
         field = choices_line_field(line, size);
-        if (choices_is_system(line, field))
+        if (choices_is_system(line, field)) {
             choices.system_extras = choices_extras(line, size, 0U);
+            choices.system_title = choices_title(line, size, choices.every_title);
+        }
         if (field == size || !line_is(line, field, choices.address)) {
             if (out && size) {
                 for (u32 i = 0U; i < size; i++) out[kept++] = line[i];
@@ -147,6 +163,7 @@ static __attribute__((noinline, minsize)) u32 choices_scan(u32 length, char *out
             continue;
         }
         own = choices_extras(line, size, own);
+        title = choices_title(line, size, title);
         line += field + 1U;
         size -= field + 1U;
         field = choices_line_field(line, size);
@@ -161,6 +178,7 @@ static __attribute__((noinline, minsize)) u32 choices_scan(u32 length, char *out
             if (line_is(line, field, choices_powers[i])) choices.power = i;
     }
     choices.extras = own < 2U ? own : choices.system_extras;
+    choices.title = title < 2U ? title : choices.system_title;
     return kept;
 }
 
@@ -175,20 +193,26 @@ static __attribute__((noinline, minsize)) int choices_write(void) {
     static char out[CHOICES_BYTES];
     long count = choices_read();
     u32 core = choices.core, power = choices.power, extras = choices.extras, length;
-    const char *name = "-", *opens = 0;
+    u32 title = choices.title;
+    const char *name = "-", *opens = 0, *starts = 0;
     if (count < 0) return -1;
     length = choices_scan((u32)count, out);
     choices.core = core;
     choices.power = power;
     choices.extras = extras;
+    choices.title = title;
     /* What a game's system does anyway needs no word, nor what is usual. */
     if (extras != choices.system_extras) opens = extras ? "extras" : "fastest";
+    if (title != choices.system_title) {
+        starts = title ? "title" : "resume";
+        if (!opens) opens = "-";
+    }
     /* A system's first core is the usual one: no line says that. */
     if (choices.emulators && core)
         name = play_cores[choices.emulators->cores[core - (u32)choices_of_game()]];
     if (name[0] != '-' || power || opens) {
         if (length + string_length(choices.address) + string_length(name) +
-                string_length(choices_powers[power]) + 11U > sizeof(out))
+                string_length(choices_powers[power]) + 18U > sizeof(out))
             return -1;
         length = append_text(out, length, choices.address);
         out[length++] = '\t';
@@ -198,6 +222,10 @@ static __attribute__((noinline, minsize)) int choices_write(void) {
         if (opens) {
             out[length++] = '\t';
             length = append_text(out, length, opens);
+        }
+        if (starts) {
+            out[length++] = '\t';
+            length = append_text(out, length, starts);
         }
         out[length++] = '\n';
     }
@@ -229,8 +257,10 @@ static int choices_opens(void) {
 }
 
 static int choices_row(u32 row) {
-    return row ? row == 1U || choices_opens() : choices.emulators != 0;
+    return !row ? choices.emulators != 0 : row == 1U || (row == 2U ? choices_opens() : choices.starts);
 }
+
+static u32 choices_rows(void) { return choices.starts ? CHOICES_ROWS : 2U + (u32)choices_opens(); }
 
 static const char *selected_choice_action(void) {
     return selection || choices.emulators ? menu_word[WORD_CHANGE] : 0;
@@ -254,7 +284,7 @@ static const char *choices_note(void) {
         return menu_word[choices.emulators->arcade ? WORD_ROM_SET_NOTE
                                                    : WORD_SAVES_NOTE];
     }
-    if (selection == 2U) return 0; /* two lines, on the page itself */
+    if (selection >= 2U) return 0; /* two lines, on the page itself */
     return choices.power
                ? menu_setting[SETTING_POWER_MODE].choice[choices.power - 1U].note
                : menu_word[choices_of_game() ? WORD_AS_ITS_SYSTEM : WORD_AS_SETTINGS];
@@ -265,7 +295,7 @@ static __attribute__((noinline, minsize)) void choices_weigh(
     const struct launcher_palette *palette, int top) {
     u32 own = (u32)choices_of_game(), first, count;
     if (choices.core < own) return;
-    count = choices_opens() ? 1U : 2U; /* no room for the second over three rows */
+    count = choices_opens() || choices.starts ? 1U : 2U; /* no room for the second over three rows */
     first = WORD_MGBA_MOST;
     if (choices.emulators->cores[choices.core - own] == PLAY_CORE_ARQ_GBA) {
         count = 4U;
@@ -283,23 +313,30 @@ static __attribute__((noinline, minsize)) void choices_draw(
     int y = MENU_CONTENT_Y + 5;
     if (name) draw_item_text_limited(MENU_TEXT_X, y, name, palette->primary,
                                      MENU_LIST_TEXT_LIMIT);
-    for (u32 row = 0U; row < CHOICES_ROWS - !choices_opens(); row++) {
+    for (u32 row = 0U, at = 0U, more = (u32)choices_opens() + (u32)choices.starts;
+         row < CHOICES_ROWS; row++) {
         static const unsigned char heading[CHOICES_ROWS] = {
-            WORD_EMULATOR, WORD_POWER, WORD_OPENS};
-        const char *value = !row ? choices_core_text()
-            : row == 1U ? choices_power_text()
-            : menu_word[choices.extras ? WORD_ALL_EXTRAS : WORD_FASTEST];
+            WORD_EMULATOR, WORD_POWER, WORD_OPENS, WORD_STARTS};
         /* The GBA page makes room under its first row for the lines, and with
          * three rows closes up what is below them. */
-        static const short pair[2][CHOICES_ROWS] = {{64, 234, 0}, {64, 144, 206}};
-        int top = MENU_CONTENT_Y +
-                  (choices_pair() ? pair[choices_opens()][row]
-                   : MENU_ROW_SPACING *
-                     (int)(choices_opens() ? 2U + row * 2U : 3U + row * 3U));
-        int lit = row == selection;
-        int fixed = !row && !choices.emulators;
-        u32 tone = fixed ? palette->inert : lit ? palette->ink : palette->primary;
-        int end = MENU_TEXT_X + 18 + (int)string_length(value) * 6 * MENU_ITEM_SCALE_X;
+        static const short pair[3][CHOICES_ROWS] = {
+            {64, 234, 0, 0}, {64, 144, 206, 0}, {64, 128, 192, 256}};
+        const char *value;
+        int top, lit, fixed, end;
+        u32 tone, note;
+        if (row > 1U && !choices_row(row)) continue;
+        value = !row ? choices_core_text()
+            : row == 1U ? choices_power_text()
+            : row == 2U ? menu_word[choices.extras ? WORD_ALL_EXTRAS : WORD_FASTEST]
+                        : menu_word[choices.title ? WORD_TITLE_SCREEN : WORD_LAST_POSITION];
+        top = MENU_CONTENT_Y +
+              (choices_pair() ? pair[more][at]
+               : MENU_ROW_SPACING * (int)(more ? 2U + at * 2U : 3U + at * 3U));
+        at++;
+        lit = row == selection;
+        fixed = !row && !choices.emulators;
+        tone = fixed ? palette->inert : lit ? palette->ink : palette->primary;
+        end = MENU_TEXT_X + 18 + (int)string_length(value) * 6 * MENU_ITEM_SCALE_X;
         draw_text(MENU_TEXT_X, top - MENU_ROW_SPACING + 11,
                   menu_word[heading[row]], MENU_LABEL_SCALE,
                   palette->muted);
@@ -314,13 +351,12 @@ static __attribute__((noinline, minsize)) void choices_draw(
             rectangle(MENU_TEXT_X + 6 - in, top + 8 + i * 3, 3, 3, tone);
             rectangle(end + 3 + in, top + 8 + i * 3, 3, 3, tone);
         }
-        if (row != 2U || !lit) continue;
-        draw_text(MENU_TEXT_X, top + MENU_ROW_H + 9,
-                  menu_word[choices.extras ? WORD_ALL_EXTRAS_NOTE : WORD_FASTEST_NOTE],
-                  MENU_LABEL_SCALE, palette->muted);
-        draw_text(MENU_TEXT_X, top + MENU_ROW_H + 9 + 12 * MENU_LABEL_SCALE,
-                  menu_word[choices.extras ? WORD_ALL_EXTRAS_MORE : WORD_FASTEST_MORE],
-                  MENU_LABEL_SCALE, palette->muted);
+        if (row < 2U || !lit || more > 1U) continue; /* no room under four rows */
+        note = row == 2U ? choices.extras ? WORD_ALL_EXTRAS_NOTE : WORD_FASTEST_NOTE
+                         : choices.title ? WORD_TITLE_NOTE : WORD_LAST_NOTE;
+        for (int i = 0; i < 2; i++) /* its second line is the next word */
+            draw_text(MENU_TEXT_X, top + MENU_ROW_H + 9 + i * 12 * MENU_LABEL_SCALE,
+                      menu_word[note + (u32)i], MENU_LABEL_SCALE, palette->muted);
     }
 }
 
@@ -359,6 +395,12 @@ static __attribute__((noinline, minsize)) void choices_open(void) {
     choices.core = choices.power = 0U;
     choices.failed = 0;
     if (!choices.address[0] || (count = choices_read()) < 0) return;
+    if (choices.starts) {
+        int fd = (int)fixed_open(TITLE_START_ON, O_RDONLY | O_CLOEXEC);
+        choices.starts = fd >= 0;
+        if (fd >= 0) sys_close(fd);
+    }
+    choices.every_title = choices.starts && read_setting(SETTING_GAME_START) == 1U;
     (void)choices_scan((u32)count, 0);
     if (choices.small) {
         int fd = (int)fixed_open(SMALL_PLAYER_ON, O_RDONLY | O_CLOEXEC);
@@ -379,9 +421,9 @@ static __attribute__((noinline, minsize)) void choices_change(int direction) {
         if (!choices.emulators) return;
         count = choices.emulators->count + (u32)choices_of_game();
         value = &choices.core;
-    } else if (selection == 2U) {
+    } else if (selection >= 2U) {
         count = 2U;
-        value = &choices.extras;
+        value = selection == 2U ? &choices.extras : &choices.title;
     } else {
         count = CHOICES_POWERS;
         value = &choices.power;

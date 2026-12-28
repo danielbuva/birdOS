@@ -37,7 +37,7 @@ def rewind(game, old):
     # Repeated restores must not replace the newer cartridge at exit.
     trace = run(held, write=1, embedded=True)
     assert trace[-1] == (2, 27, 102), trace
-    assert game.steps.read_text().count("rename ") == 1, game.steps.read_text()
+    assert len(re.findall(r"rename .*/Pair\.srm\n", game.steps.read_text())) == 1, game.steps.read_text()
     trace = run(held, write=1, embedded=True, readonly=True)
     assert trace[-1] == (2, 48, 203), trace
     trace = run("12 RESET;" + after)

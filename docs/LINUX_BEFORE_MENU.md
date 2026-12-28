@@ -272,7 +272,7 @@ their devices and putting them back while the folders waited left the same `/sys
 
 ## Before Linux's clock
 
-Written on 2026-12-28, off, on no unit. From its first instruction to its clock Linux ran 7.23 million instructions, now 4.24, counted in the
+Written on 2026-12-28, on for build 34. B has started with them in a build with the split kernel, their own share not timed. From its first instruction to its clock Linux ran 7.23 million instructions, now 4.24, counted in the
 emulator with the split kernel. 2.1 ms by the model of the core (E). Three switches in kernel.sh:
 
 | Switch | Before | Now |
@@ -287,7 +287,7 @@ emulator with the split kernel. 2.1 ms by the model of the core (E). Three switc
 taken out, and damaged: the same nodes to the last pointer, and what was refused is refused. [check-start-code.py](../tools/cloud/check-start-code.py)
 finds the same memory in five layouts, the same 9,081 names in `/sys` and 502 events, and every copied record as the old code makes it.
 
-**What a node lacks.** `absent_names`, off too, needs `tree_once`. Drivers ask the tree 14,300 questions before `/init`, half of them for a property
+**What a node lacks.** `absent_names`, on too, needs `tree_once`. Drivers ask the tree 14,300 questions before `/init`, half of them for a property
 that isn't there. A node keeps 32 bits, one set for each name by its first three letters, so seven of eight such questions end at once. About 1 ms (E).
 A node that gets or loses a property later is searched as before.
 

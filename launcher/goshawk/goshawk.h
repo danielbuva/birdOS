@@ -869,7 +869,7 @@ static void gos_footer(void) {
             GOS_HINT("B", menu_word[view == VIEW_SEARCH && search_length &&
                                     selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            GOS_HINT("Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            GOS_HINT("Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) GOS_HINT("X", menu_word[WORD_RANDOM]);
     }
 #undef GOS_HINT

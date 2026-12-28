@@ -99,6 +99,17 @@ PSP and DS open their emulator's own menu, and B there still goes back to the ga
 **Asleep, a press does nothing.** Standby takes the buttons from everybody, but it can't take them from this menu,
 which has them alone. So the kit drops what arrives while `/run/bird/standby.state` exists.
 
+## Going back
+
+Written 2026-12-28, in no build yet. [What is kept on the card](DATA_V1.md#what-a-game-keeps-to-go-back-to) and when.
+
+- **Undo load** is there after a load, as before, and now also after the game was left or the handheld was off. Then it says how long ago that was
+  and asks for A twice, because it is no longer the last thing somebody did. Using it can itself be undone.
+- **In-game saves**, "2 of 5" and when it was written: left and right choose, A twice starts the game again from that save, and Undo load
+  goes back. Hidden until it was tried on a handheld: it shows while `Bird/dev/in-game-saves` exists. The copies are kept without it.
+- **Last position**, only after a [start at the title screen](MENU.md#where-a-game-starts).
+- While the menu is locked, Undo load and Last position stay. In-game saves doesn't.
+
 ## Music
 
 While something [plays on](MUSIC.md) the menu adds pause or play, next, its volume and what it does in games

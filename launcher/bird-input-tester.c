@@ -649,6 +649,7 @@ static int update_axis(struct tester_state *state, int axis, s32 value) {
 static int update_button(struct tester_state *state, int index, int pressed,
                          u64 now_ns) {
     const u32 reset_mask = (1U << BUTTON_L1) | (1U << BUTTON_R1);
+    const u32 exit_mask = (1U << BUTTON_SELECT) | (1U << BUTTON_START);
     u32 bit = 1U << index;
     u32 old_held = state->held_buttons;
     u32 old_seen = state->seen_buttons;
@@ -658,11 +659,11 @@ static int update_button(struct tester_state *state, int index, int pressed,
     } else {
         state->held_buttons &= ~bit;
     }
-    if (index == BUTTON_B) {
-        if (pressed && !(old_held & bit))
-            state->b_exit_deadline_ns = now_ns + EXIT_HOLD_NS;
-        else if (!pressed)
-            state->b_exit_deadline_ns = 0U;
+    /* B held, or the two that leave a game. */
+    if ((state->held_buttons & 1U << BUTTON_B) || (state->held_buttons & exit_mask) == exit_mask) {
+        if (!state->b_exit_deadline_ns) state->b_exit_deadline_ns = now_ns + EXIT_HOLD_NS;
+    } else {
+        state->b_exit_deadline_ns = 0U;
     }
     if ((state->held_buttons & reset_mask) == reset_mask) {
         if ((old_held & reset_mask) != reset_mask)
@@ -1488,7 +1489,7 @@ static void result_application(const char *name, int part, const char *text) {
             if (result < 0 || !(poll.revents & POLLIN)) break;
             result = sys_read(input, &event, sizeof(event));
             if (result == -EINTR || result == -EAGAIN) continue;
-            if (result != sizeof(event)) break;
+            if (result != sizeof(event) || input_leaves(&event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
             event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_A && more)
@@ -1558,7 +1559,7 @@ static void battery_application(void) {
             if (result < 0 || !(poll.revents & POLLIN)) break;
             result = sys_read(input, &event, sizeof(event));
             if (result == -EINTR || result == -EAGAIN) continue;
-            if (result != sizeof(event)) break;
+            if (result != sizeof(event) || input_leaves(&event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
             event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_B) break;
@@ -1850,7 +1851,9 @@ static void start_c(u64 *stack) {
         result_application((const char *)stack[3], 0, (const char *)stack[4]);
 #ifndef BIRD_NO_WIFI
     else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--wifi"))
-        wifi_application((char *const *)&stack[stack[0] + 2U]);
+        wifi_application((char *const *)&stack[stack[0] + 2U], 0);
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--wifi-page"))
+        wifi_application((char *const *)&stack[stack[0] + 2U], 1);
 #endif
     else if (stack[0] == 1U)
         application();

@@ -4,9 +4,10 @@ State: on `main`, in no build. The Wi-Fi link's radio half ran on A and C
 ([measured](#measured-on-a-and-c)); the menu, the games and Bluetooth have not
 run on a handheld.
 
-**Play > Together** links two handhelds directly over Wi-Fi. No router, account or
-internet. One hosts and shows a four-digit code, the other enters it. Both pick
-the same game from their recent games.
+**Play > Multiplayer** links two handhelds directly over Wi-Fi. No router, account or
+internet. It lists your own games that can be played together, by system. Both pick
+the same game, then one hosts and shows a four-digit code, and the other joins and enters it.
+A library without such a game says so.
 
 ## What works with what
 
@@ -46,8 +47,11 @@ the problem. Other link games would not work. In the way:
 
 ## How it goes together
 
-- `tools/system/bird-together.c` is the screen (`/usr/bin/bird-together`). It
-  lists recent games of the systems above, then writes an ordinary launch request.
+- The menu lists the games ([Multiplayer](MENU.md#multiplayer)) and names the chosen one in `/run/bird/together-game`.
+- `tools/system/bird-together.c` (`/usr/bin/bird-together page`) is
+  [the page behind it](MENU.md#pages-with-a-program-behind-them): Host, Join, the code and the wait, then an ordinary launch request.
+  Leaving the page takes the link down. Without `page` it is a screen of its own for any other menu, which
+  lists recent games of the systems above.
 - `tools/system/bird-link.sh` (`/usr/bin/bird-link`) is the network and the
   session. The host makes an access point with iwd (`birdOS-link`, password
   `birdlink-CODE`, address 10.42.42.1). The guest is 10.42.42.2.

@@ -1,10 +1,14 @@
 1500 .
 100 p 01-home
-700 r
+700 d
+300 l
 500 r
+300 d
 700 p 02-home-read
-500 l
-500 l
+500 r
+300 u
+500 r
+300 r
 900 p 03-home-play
 600 a
 900 p 04-play
@@ -25,8 +29,11 @@
 900 b
 900 b
 900 p 10-back-home
+500 r
+300 u
 500 l
-500 l
+300 l
+300 l
 900 p 10b-home-manage
 600 a
 900 p 11-manage
@@ -42,7 +49,8 @@
 600 b
 600 b
 900 p 14b-home-again
-600 l
+600 r
+300 r
 600 a
 300 m
 900 a

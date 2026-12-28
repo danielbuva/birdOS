@@ -8,7 +8,7 @@
  },
  "offer": {
   "stage": "alpha",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-dev.1",
   "download": null,
   "parts": {
    "zip": false,
@@ -2234,8 +2234,8 @@
    {
     "id": "menu-play-ports-portmaster",
     "name": "Portmaster",
-    "root": "play",
-    "depth": 1
+    "root": "tools",
+    "depth": 0
    },
    {
     "id": "menu-manage-screen",

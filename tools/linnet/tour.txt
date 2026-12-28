@@ -27,6 +27,7 @@
 700 r
 900 p 10-watch
 700 r
+300 r
 900 p 11-recent
 600 d
 900 p 12-recent-game
@@ -43,6 +44,7 @@
 800 l
 800 l
 800 l
+300 l
 800 l
 900 p 16-watch-back
 600 s

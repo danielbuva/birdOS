@@ -117,7 +117,11 @@ void bird_resume_apply(void)
    resume_data = NULL;
    bird_resume = BIRD_RESUME_FAILED;
    if (data && !pair)
+   {
       content_load_state_cb(NULL, data, NULL, NULL);
+      if (bird_resume == BIRD_RESUME_FAILED)
+         core_reset();   /* it can change before it refuses */
+   }
    else if (data && why <= BIRD_PAIR_OTHER_WRITER)
    {
       /* A chosen slot can hold older bytes than the cartridge on disk.

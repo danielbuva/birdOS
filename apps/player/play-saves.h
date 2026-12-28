@@ -39,11 +39,11 @@ typedef struct { void *data; size_t size; unsigned id; } retro_ctx_memory_info_t
 struct ram_type { const char *path; int type; };
 /* The values the fit check insists on (play-fit.h), so no other can be meant. */
 typedef struct {
-    struct { bool save_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
+    struct { bool save_file_compression, savestate_file_compression, block_sram_overwrite, savestate_auto_index, notification_show_save_state; } bools;
     struct { unsigned savestate_max_keep; } uints;
     struct { int state_slot; } ints;
 } settings_t;
-static settings_t play_settings = { .bools.notification_show_save_state = true };
+static settings_t play_settings = { .bools = { .savestate_file_compression = true, .notification_show_save_state = true } };
 static struct { char savefile_dir[PATH_MAX_LENGTH]; unsigned flags; void *lib_handle; } play_loop = { .flags = RUNLOOP_FLAG_USE_SRAM };
 struct string_list { size_t size; struct { char *data; struct { int i; } attr; } elems[2]; };
 static struct string_list play_save_files, *task_save_files = &play_save_files;
@@ -85,6 +85,11 @@ static struct { bool list; } autosave_state;
 static void autosave_stop(bool last);
 static void command_event(int what, void *data);
 
+#ifndef PLAY_ROOT       /* tests only (play-fit.h) */
+#define PLAY_ROOT ""
+#endif
+#define BIRD_KEPT_ROW PLAY_ROOT "/storage/bird-data/Bird/dev/in-game-saves"
+#define BIRD_TITLE_STATE PLAY_ROOT "/storage/bird-data/Bird/state/"
 #include "pair-api.h"       /* cut from bird-pair.patch and bird-resume.patch by build.sh */
 #include "resume-api.h"
 
@@ -424,6 +429,10 @@ static void resume_begin(void)
     state_path(path, sizeof(path), -1);
     if (bird_state_none(path))
         return;
+    if (bird_title_wanted(play_content)) {
+        bird_title_start();
+        return;
+    }
     bird_resume = BIRD_RESUME_FAILED;
     if (bird_blocked || !core.serialize_size() || !(resume_load = calloc(1, sizeof(*resume_load))))
         return;
@@ -568,6 +577,14 @@ static void undo_save_forget(void)
     undo_save.fd = -1;
 }
 
+static bool saves_supported(void)
+{
+    static int known;
+    if (!known)
+        known = core.serialize_size() ? 1 : -1;
+    return known > 0;
+}
+
 static void slot_finish(bool wait)
 {
     char text[64];
@@ -626,9 +643,20 @@ static void slot_save(int slot)
     }
 }
 
+/* The machine and the save to go back to, in memory and on the card (bird-kept.h). */
+static void undo_keep(void *data, size_t size, const struct bird_record *before)
+{
+    char automatic[PATH_MAX_LENGTH];
+    state_path(automatic, sizeof(automatic), -1);
+    bird_unload_keep(automatic, data, size, before);
+    bird_unload_free(undo_load.data);
+    undo_load.data = data;
+    undo_load.size = size;
+}
+
 /* RetroArch's bird_load_manual(): publish the cartridge first, and go all the way back
- * when the core refuses. */
-static bool state_load(const void *data, size_t size, bool undo)
+ * when the core refuses. `back`: somebody goes back, so the save goes on the card as well. */
+static bool state_load(const void *data, size_t size, bool undo, bool back)
 {
     size_t length = 0;
     void *candidate;
@@ -640,6 +668,7 @@ static bool state_load(const void *data, size_t size, bool undo)
         free(candidate);
         return false;
     }
+    back = back && !bird_slot_was_held(undo ? NULL : data, size);
     if (undo)
         bird_slot_undo_battery();
     else if (!bird_slot_battery(data, size)) {
@@ -657,14 +686,14 @@ static bool state_load(const void *data, size_t size, bool undo)
             bird_resume = BIRD_RESUME_FAILED;
         }
     } else {
-        free(undo_load.data);
-        undo_load.data = candidate;
-        undo_load.size = length;
+        undo_keep(candidate, length, before);
         candidate = NULL;
         if (bird_resume != BIRD_RESUME_FAILED || !*resume_path)
             bird_resume_reset();
     }
     bird_slot_end(before, ok);
+    if (ok && back)
+        bird_slot_restored();
     core.options_changed = true;    /* a state can bring old options back */
     free(candidate);
     return ok;
@@ -680,7 +709,7 @@ static void slot_load(void)
     slots_find();
     const int slot = play_settings.ints.state_slot;
     state_path(path, sizeof(path), slot);
-    bool ok = rzipstream_read_file(path, &data, &size) && state_load(data, size, false);
+    bool ok = rzipstream_read_file(path, &data, &size) && state_load(data, size, false, false);
     free(data);
     if (slot < 0)
         snprintf(text, sizeof(text), "Loaded state from slot: Auto.");
@@ -689,10 +718,66 @@ static void slot_load(void)
     play_say(ok ? text : "Failed to load state.", ok ? 1000 : 3000);
 }
 
+/* Undo load, from memory or from before this session, or the resume point that a start at the
+ * title screen left alone. NULL: neither. */
+static const char *unload_path(char *path, size_t room)
+{
+    char automatic[PATH_MAX_LENGTH];
+    state_path(automatic, sizeof(automatic), -1);
+    return bird_beside_auto(path, room, automatic, "unload") && !access(path, F_OK) ? path : NULL;
+}
+static const char *left_path(char *path, size_t room)
+{
+    char automatic[PATH_MAX_LENGTH];
+    state_path(automatic, sizeof(automatic), -1);
+    return bird_title_left(path, room, automatic) ? path : NULL;
+}
+
+static bool path_load(const char *path, bool back)
+{
+    int64_t size = 0;
+    slot_finish(true);
+    void *data = path ? intfstream_take(bird_state_open(path), &size) : NULL;
+    bool ok = data && state_load(data, size, false, back);
+    free(data);
+    return ok;
+}
+
 static void slot_undo_load(void)
 {
-    bool ok = state_load(undo_load.data, undo_load.size, true);
+    char path[PATH_MAX_LENGTH];
+    bool ok = undo_load.data ? state_load(undo_load.data, undo_load.size, true, true) :
+              path_load(unload_path(path, sizeof(path)), true);
     play_say(ok ? "Undid load state." : "Failed to undo load state.", 2000);
+}
+
+static void left_load(void)
+{
+    char path[PATH_MAX_LENGTH];
+    bool ok = path_load(left_path(path, sizeof(path)), false);
+    play_say(ok ? "Loaded state from slot: Auto." : "Failed to load state.", ok ? 1000 : 3000);
+}
+
+/* RetroArch's content_load_game_save(). */
+static void game_save_load(int place)
+{
+    size_t length = 0;
+    struct bird_record *before;
+    slot_finish(true);
+    void *candidate = saves_supported() ? state_take(&length) : NULL;
+    bool ok = false;
+    if ((candidate || !saves_supported()) && (before = bird_slot_begin())) {
+        if ((ok = bird_game_save_apply(place))) {
+            undo_keep(candidate, length, before);
+            candidate = NULL;
+        }
+        bird_slot_end(before, ok);
+        if (ok)
+            bird_slot_restored();
+    }
+    free(candidate);
+    if (!ok)
+        play_say("This in-game save couldn't be loaded.", 3000);
 }
 
 static void slot_undo_save(void)
@@ -708,14 +793,6 @@ static void slot_undo_save(void)
 }
 
 /* ---- The end ---- */
-
-static bool saves_supported(void)
-{
-    static int known;
-    if (!known)
-        known = core.serialize_size() ? 1 : -1;
-    return known > 0;
-}
 
 /* Would the card take the state of this moment, and the battery and picture that go with it? A
  * game that goes on in RetroArch is closed before its state is written, and a full card would
@@ -749,6 +826,8 @@ static bool saves_close(bool automatic)
     size_t size = 0;
     slot_finish(true);
     resume_join();
+    /* A short look at the title screen leaves no state behind. */
+    automatic = automatic && !bird_title_glance();
     const bool waiting = bird_resume_waiting();
     /* A state that could not be used, or was never looked at, stays as it is. */
     if (automatic && bird_resume == BIRD_RESUME_IDLE)
@@ -778,6 +857,7 @@ static bool saves_close(bool automatic)
         if (!published || !written || lost)
             bird_save_failed();
     }
+    bird_unload_wait();
     return bird_save_finish();
 }
 #endif

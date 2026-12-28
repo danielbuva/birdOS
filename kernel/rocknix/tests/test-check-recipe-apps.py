@@ -50,7 +50,7 @@ bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
 bird-pipewire bird-sound-gate bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
 bird-lean bird-order
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-slots bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-pip bird-stats bird-stats-choice bird-recap bird-song bird-picture bird-menu bird-menu-plane bird-zoom".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-kept bird-slots bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-pip bird-stats bird-stats-choice bird-recap bird-song bird-picture bird-menu bird-menu-plane bird-zoom".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"
@@ -134,6 +134,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "bird-osd.h").write_text("osd fixture\n")
     (recipe / "bird-osd-words.h").write_text("osd words fixture\n")
     previous = following
+    following = previous.replace("stage=bird-message", "stage=bird-kept")
+    (recipe / "bird-kept.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
     (checkout / "bird-level-draw.h").write_text("level drawing fixture\n")
     os.environ["LEVEL_DRAW"] = str(checkout / "bird-level-draw.h")
     (checkout / "game-menu").mkdir()
@@ -154,7 +157,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=bird-message' in Path('notes.txt').read_text()
+assert 'stage=bird-kept' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 
@@ -185,7 +188,7 @@ print('generated fixture')
     script = (recipe / "apps.sh").read_text()
     assert script.count("\nsoft_edge=0\n") == 1
     (recipe / "apps.sh").write_text(script.replace("\nsoft_edge=0\n", "\nsoft_edge=1\n"))
-    following = previous.replace("stage=bird-message", "stage=bird-message, sound-soft-edge")
+    following = previous.replace("stage=bird-kept", "stage=bird-kept, sound-soft-edge")
     (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", previous, following))
     work = fresh("frontend-soft-edge")
     stage_app(inputs, work, "frontend", recipe, contract, bird)

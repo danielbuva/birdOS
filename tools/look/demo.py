@@ -188,6 +188,19 @@ def pictures(video, said):
             shutil.copyfile(images[number], output)
 
 
+def make_handheld(root):
+    """What the menu reads of a running handheld besides its card."""
+    battery = root / "sys/class/power_supply/battery"
+    battery.mkdir(parents=True)
+    (battery / "capacity").write_text("64\n")
+    (battery / "status").write_text("Discharging\n")
+    (root / "run/bird").mkdir(parents=True)
+    (root / "run/bird/application-contract-ready").touch()
+    # Without it Charge limit and Bypass charge have no value to show.
+    (root / "run/bird-powerstate").mkdir()
+    (root / "run/bird-powerstate/charge-ready").touch()
+
+
 def main():
     look = sys.argv[1]
     out = pathlib.Path(sys.argv[2]).resolve()
@@ -207,12 +220,7 @@ def main():
             library.dress(tmp / "storage")
         else:
             print("demo: the card has no covers", file=sys.stderr)
-        battery = tmp / "sys/class/power_supply/battery"
-        battery.mkdir(parents=True)
-        (battery / "capacity").write_text("64\n")
-        (battery / "status").write_text("Discharging\n")
-        (tmp / "run/bird").mkdir(parents=True)
-        (tmp / "run/bird/application-contract-ready").touch()
+        make_handheld(tmp)
         if os.environ.get("BIRD_HOME_BUILT"):  # the word in the start archive
             (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
             (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
