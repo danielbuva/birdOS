@@ -34,6 +34,30 @@ class Order(unittest.TestCase):
         except ModuleNotFoundError as error:
             self.skipTest(str(error))
 
+    def test_writable_readers(self):
+        order = self.order()
+        writable = order['WRITABLE']
+        for name in ('.data.driver', '.data.rel.ro.driver'):
+            self.assertTrue(writable.fullmatch(name))
+        for name in ('.data', '.data.rel.ro', '.data..percpu', '.init.data.driver', '__param', '.data..ro_after_init'):
+            self.assertFalse(writable.fullmatch(name))
+        # Registration (1) names a driver (3), which names a table (4)
+        # and its strings (5). The probe (2) runs later.
+        seq = {1: (0, 1), 2: (0, 9)}
+        users = {3: {1, 4}, 4: {2, 3}, 5: {4}, 6: {7}, 7: {6}}
+
+        def place(protected=()):
+            return order['with_tables'](seq, users, {3}, set(protected))
+
+        self.assertEqual(place(), {**seq, 4: (0, 1, 4), 5: (0, 1, 5)})
+        self.assertEqual(place({3}), seq)
+        self.assertEqual(place({4}), seq)
+        users[3].add(7)  # a cycle with no known user also names the driver
+        self.assertEqual(place(), seq)
+        users[3].remove(7)
+        users[3].add(8)  # a front reader anywhere in the cycle
+        self.assertEqual(place(), seq)
+
     def test_start_code(self):
         late = self.order()['late_start']
         # Files 1 to 5. 2 is named by 1 only, 3 by a function in front (9), 4 by 3, and 5 by itself.

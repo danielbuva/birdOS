@@ -120,6 +120,42 @@ def late_start(some, users):
     return some
 
 
+# Writable objects stay put. Only a named, ordinary object can carry the
+# turn of its first user to a table. Never follow a linker list or per-CPU area.
+WRITABLE = re.compile(r'\.data\.(?!rel(?:\.ro)?$)[A-Za-z_][\w.]*')
+PROTECTED = ('arch/arm64/mm/bird-late.o', 'drivers/mmc/host/sunxi-mmc.o', 'drivers/mmc/host/bird-archive.o',
+             'lib/zstd/', 'lib/xxhash.o', 'lib/decompress', 'lib/zlib_inflate/', 'lib/xz/', 'lib/lz4/', 'lib/lzo/',
+             'kernel/notifier.o', 'kernel/reboot.o', 'lib/bug.o', 'lib/bust_spinlocks.o', 'arch/arm64/kernel/process.o',
+             'kernel/panic.o', 'kernel/printk/', 'kernel/crash', 'kernel/kexec', 'fs/pstore/', 'lib/reed_solomon/',
+             'lib/dump_stack.o', 'lib/vsprintf.o', 'arch/arm64/kernel/traps.o', 'arch/arm64/kernel/stacktrace.o')
+
+
+def with_tables(place, readers, writable, protected):
+    """Propagate registration time through pointers, even a cycle of them."""
+    data = set(readers) - protected
+    # Start only at a real reader. A cycle with no known user stays in front.
+    turns = dict(place)
+    todo = data
+    while todo:
+        changed = set()
+        for i in todo:
+            best = min((turns[r] for r in readers[i] if r in turns), default=None)
+            if best is not None and (i not in turns or best < turns[i]):
+                turns[i] = best
+                changed.add(i)
+        todo = {i for i in data if readers[i] & changed}
+    # Remove everything a front reader can reach, including a parameter
+    # naming a writable object several pointers away, or an unrooted cycle.
+    data &= turns.keys()
+    while True:
+        allowed = place.keys() | data
+        alien = {i for i in data if not readers[i] <= allowed}
+        if not alien:
+            break
+        data -= alien
+    return {**place, **{i: (*turns[i], i) for i in data - writable}}
+
+
 def exported(script):
     """The linker script without the five tables of exported names, and what stood in them."""
     table = r'(?<!\w)__(?:ksymtab|kcrctab)\w* : AT\([^{]*\{([^{}]*)\}'
@@ -154,6 +190,8 @@ def fronts(tree):
         symbols = list(elf.get_section_by_name('.symtab').iter_symbols())
         code = {i for i, s in enumerate(sections) if s['sh_flags'] & 6 == 6}
         tables = {i for i, s in enumerate(sections) if s.name.startswith('.rodata.') and s['sh_flags'] & 7 == 2}
+        writable = {i for i, s in enumerate(sections) if WRITABLE.fullmatch(s.name) and s['sh_flags'] & 7 == 3}
+        objects = tables | writable
         far = elf.get_section_by_name('.symtab_shndx')      # with more sections than a symbol has room for
         far = struct.unpack(f'<{len(symbols)}I', far.data()) if far else None
         home = [far[n] if far and s['st_shndx'] == 0xffff else s['st_shndx'] for n, s in enumerate(symbols)]
@@ -178,7 +216,7 @@ def fronts(tree):
             source = sections[table['sh_info']].name
             for offset, info, more in struct.iter_unpack('<QQq', table.data()):
                 symbol, target = symbols[info >> 32], home[info >> 32]
-                if target in tables:
+                if target in objects:
                     readers[target].add(table['sh_info'])
                 if target in begins and not CALLED_LATE.fullmatch(source):
                     users[target].add(table['sh_info'])
@@ -194,9 +232,10 @@ def fronts(tree):
                     sites['switches'][target] += 1
                 elif source.startswith('runtime_'):
                     sites['runtime constants'][target] += 1
-        section = {i: sections[i].name for i in code | tables}
+        section = {i: sections[i].name for i in code | objects}
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
     core, moment, driver, aside, handed, press = set(), set(), set(), Counter(), set(), set()
+    keep = set()
     for path in tree.rglob('*.o'):
         command = path.with_name(f'.{path.name}.cmd')
         source = re.search(r'^source_\S+ := (\S+)$', command.read_text(errors='replace'), re.M) if command.exists() else None
@@ -210,6 +249,8 @@ def fronts(tree):
             with path.open('rb') as f:
                 if f.read(4) == b'\x7fELF':
                     own = {s.name for s in ELFFile(f).iter_sections()}
+                    if path.relative_to(tree).as_posix().startswith(PROTECTED):
+                        keep |= own
                     aside.update({name: 1 if away else -1000 for name in own})
                     if not path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)):
                         continue
@@ -289,18 +330,16 @@ def fronts(tree):
         # No start of a unit used these. An interrupt may, or a start that goes another way.
         return (3, 0) if i in sure else (4, min(turn.get(n, 0) for n in names[i])) if i in before else (5, 0) if i in used else (6, 0)
 
+    protected = {i for i in objects if section[i] in keep}
+    # Even a late function from one of these files needs its messages
+    # available during a failed read. Keep what it names in front.
+    protected.update(i for i, sources in readers.items() if any(section.get(r) in keep for r in sources))
+
     def arrive(some):
         """These functions and what only they read, in order. Then the last one that a unit uses before its card is in use, and
         the last one before the card's driver begins."""
         place = {i: (*turn_of(i), i) for i in some}
-        data = set(readers)
-        while alien := {i for i in data if not all(one in some or one in data for one in readers[i])}:
-            data -= alien
-        todo = data
-        while todo:         # a table may be read through another one
-            todo = {i for i in todo if any(one in place and (*place[one], i) < place.get(i, (9,)) for one in readers[i])}
-            place.update({i: min((*place[one], i) for one in readers[i] if one in place) for i in todo})
-            todo = {i for i in data if readers[i] & todo}
+        place = with_tables(place, readers, writable, protected)
         place.update({i: (6, 0, i) for i in place if UNREAD.fullmatch(section[i])})
         order = sorted(place, key=place.get)
         def end(first):
@@ -363,8 +402,9 @@ def apart(path, out, late, soon, before):
     data = bytearray(path.read_bytes())
     for i, (n, flags) in found.items():
         struct.pack_into('<I', data, table + i * each, len(texts))
+        tag = '.ro' if flags & 7 == 2 else ''
         part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
-        texts += f'.bird_late.{part}.{n:06}\0'.encode()
+        texts += f'.bird_late.{part}.{n:06}{tag}\0'.encode()
         if flags & 0x30:                                                        # SHF_MERGE, SHF_STRINGS
             struct.pack_into('<Q', data, table + i * each + 8, flags & ~0x30)
             struct.pack_into('<Q', data, table + i * each + 56, 0)
@@ -407,7 +447,8 @@ def link(tree, out, name, patched, fixed, late, soon, before):
     def linked(to, *more):
         subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
                         '--no-undefined', '-X', '--pic-veneer', '--fix-cortex-a53-843419', *drop, '-o', to,
-                        '-T', out / 'vmlinux.lds', '--whole-archive', out / 'vmlinux.o', *objects, '--no-whole-archive', *more],
+                        '--emit-relocs', '-Map', out / 'vmlinux.map', '-T', out / 'vmlinux.lds',
+                        '--whole-archive', out / 'vmlinux.o', *objects, '--no-whole-archive', *more],
                        cwd=tree, check=True)
     if not names(tree, out, linked):
         linked(out / 'vmlinux')

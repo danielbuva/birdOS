@@ -394,6 +394,18 @@ Waiting for the block would also stop a start that deliberately holds the blocks
 - **What no list knows yet.** A function that stood in front because Linux patches it is in no recorded start of a handheld. If an emulated start ran it, it stands in front of what the handheld ran next.
   If none did, it comes with the rest at the end, and whoever needs it sooner waits for it. The recording start on C shows those too.
 
+### Who reads a table first
+
+A driver can be registered long before it is called. Linux can look at its match table as soon as the driver is on the list.
+[order.py](../tools/kernel-split/order.py) follows pointers through named writable objects such as the driver structure.
+The structure stays writable in front. Its read-only tables come with the earliest code that names it.
+If a reader in front can reach a table, or a circle of pointers has no known reader, the table stays in front.
+
+The [audit](../tools/kernel-split/audit-settled.py) checks the other direction after the link. Starting at the late tables,
+it follows the references in the linked kernel back through writable objects. It also reads the actual pointers in the two
+parameter tables that Linux uses early. The link map identifies the objects. Neither the map nor the relocation records
+take up space on the card.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |
