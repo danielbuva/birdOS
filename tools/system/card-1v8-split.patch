@@ -3,9 +3,24 @@ Linux 7.0.11 on the H700, after kernel-split.patch, card-kept.patch and the thre
 A read that fails gives up the fast clock, not the voltage: 25 or 37.5 MHz until the driver has the card. The driver takes
 the controller over as it is. Before anything that leaves the card deaf, such as the way back or a controller that has to be
 set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
+--- a/arch/arm64/mm/bird-late-test.h
++++ b/arch/arm64/mm/bird-late-test.h
+@@ -84,6 +84,12 @@ static void test_step(void)
+ 
+ static void test_serve(void)
+ {
++	/*
++	 * Nothing arrives until bird_late_test() has run, and it may be waiting for this very core. Who needs code of Linux that
++	 * early gets it, as without the test.
++	 */
++	if (READ_ONCE(test_until) == U64_MAX && read_sysreg(cntvct_el0) - READ_ONCE(last_sign) > read_sysreg(cntfrq_el0) / 4)
++		WRITE_ONCE(test_until, 0);
+ 	if (test_own == 2 && !RIGHT(bird_probe_own, 6))
+ 		test_own = 0;
+ }
 --- a/arch/arm64/mm/bird-late.c
 +++ b/arch/arm64/mm/bird-late.c
-@@ -109,6 +109,7 @@ extern const char bird_driver_end[];
+@@ -112,6 +112,7 @@ extern const char bird_driver_end[];
  /* As in kernel/bird-boot/card.c, which wrote the controller's list. */
  #define MMC0		0x04020000
  #define GCTRL		0x00
@@ -13,7 +28,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  #define BLKSZ		0x10
  #define BYTECNT		0x14
  #define CMD		0x18
-@@ -116,14 +117,22 @@ extern const char bird_driver_end[];
+@@ -119,14 +120,22 @@ extern const char bird_driver_end[];
  #define RESPONSE	0x20
  #define RINT		0x38
  #define STATUS		0x3c
@@ -36,7 +51,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  #define STATUS_BUSY	BIT(9)
  #define STOP		(BIT(31) | BIT(14) | BIT(8) | BIT(6) | 12)	/* CMD12 */
  /* The same start, answer and sum, without the stop. BIT(7) is a long answer. */
-@@ -292,6 +301,52 @@ static void __noreturn until_it_bites(void __iomem *watchdog)
+@@ -296,6 +305,52 @@ static void __noreturn until_it_bites(void __iomem *watchdog)
  	}
  }
  
@@ -89,7 +104,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  /* The card may be in the middle of its answer. */
  static __always_inline void stop_card(void __iomem *card)
  {
-@@ -425,6 +480,9 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
+@@ -429,6 +484,9 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
  	writel(__pa(one) >> 2, card + DLBA);
  	writel(BIT(1) | BIT(7), card + DMAC);
  	writel(512, card + BLKSZ);
@@ -99,7 +114,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	writel(bytes, card + BYTECNT);
  	writel(from, card + ARG);
  	writel(READ_MANY, card + CMD);
-@@ -436,6 +494,8 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
+@@ -440,6 +498,8 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
  	} while (!err && (~ri & RINT_DONE || READ_ONCE(one->config) & cpu_to_le32(D_OWN)));
  	*answer = ri & RINT_ANSWERED && !(ri & (BIT(1) | BIT(6) | BIT(8))) ? readl(card + RESPONSE) : 0;
  	bird_trail("own read", from, ri, state, err ? 1 : 0);
@@ -108,7 +123,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	if (err)
  		stop_card(card);
  
-@@ -976,6 +1036,8 @@ void __init bird_late_setup(void)
+@@ -1045,6 +1105,8 @@ void __init bird_late_setup(void)
  	if (of_property_read_u64(of_chosen, "bird,late-archive", &coming))
  		coming = 0;
  	sent_late = coming;
@@ -117,7 +132,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	file = initrd_start;
  	list = (struct piece *)(file + ALIGN(initrd_end - file, 512));
  	packed = initrd_end - table.packed;
-@@ -1233,7 +1295,7 @@ static noinline int bird_late_part(unsigned int i)
+@@ -1303,7 +1365,7 @@ static noinline int bird_late_part(unsigned int i)
  	return err;
  }
  
@@ -126,7 +141,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  {
  	unsigned int i = smp_load_acquire(&checked_blocks), bad = 0;
  	u64 limit = now() + ticks(2 * USEC_PER_SEC);
-@@ -1250,6 +1312,7 @@ void bird_late_now(void)
+@@ -1320,6 +1382,7 @@ void bird_late_now(void)
  		else
  			bad += own_errors != before;
  	}
@@ -298,19 +313,15 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	sunxi_mmc_set_up(host);
  	host->loaders = false;
  	smp_store_release(&bird_card, READ_ONCE(bird_host));
-@@ -1244,7 +1271,11 @@ static void sunxi_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
- 		}
- 		bird_late_now();
+@@ -1248,6 +1275,7 @@ static void sunxi_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
  		sunxi_mmc_take(host);
-+	}
-+	/* Also when no late code is left and the controller has not rested yet: a card that is set up anew needs its slow clock. */
-+	if (host->kept && ios->power_mode == MMC_POWER_OFF) {
+ 		/* A card begins anew at 400 kHz. */
  		host->kept = false;
 +		bird_late_card_anew();
  	}
  	if (host->kept) {
  		/*
-@@ -1267,6 +1298,9 @@ static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
+@@ -1270,6 +1298,9 @@ static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  	int ret;
  
@@ -320,7 +331,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	if (ios->signal_voltage == MMC_SIGNAL_VOLTAGE_330 && !mmc->v18_pins) {
  		host->v18 = false;
  		ret = sunxi_pinctrl_pf_1v8(false);
-@@ -1348,6 +1382,9 @@ static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
+@@ -1351,6 +1382,9 @@ static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
  	if (!sunxi_mmc_fast(host, &mmc->ios) || opcode != MMC_SEND_TUNING_BLOCK)
  		return 0;
  
@@ -330,7 +341,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
  	if (sunxi_mmc_tune_fixed(host)) {
  		mmc_writel(host, REG_TMOUT, 0xffffffff);
-@@ -1582,6 +1619,7 @@ static void sunxi_mmc_request(struct mmc_host *mmc, struct mmc_request *mrq)
+@@ -1585,6 +1619,7 @@ static void sunxi_mmc_request(struct mmc_host *mmc, struct mmc_request *mrq)
  	}
  	host->app = cmd->opcode == MMC_APP_CMD ? cmd->arg : 0;
  	host->mrq = mrq;
@@ -338,7 +349,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  	host->wait_dma = wait_dma;
  	if (host->limited)
  		host->limit_at = jiffies + sunxi_mmc_limit_of(host, cmd);
-@@ -1687,9 +1725,21 @@ int bird_card_read(u32 sector, void *to, u32 bytes)
+@@ -1690,9 +1725,21 @@ int bird_card_read(u32 sector, void *to, u32 bytes)
  	if (host->mrq) {
  		struct mmc_request *mrq = host->mrq;
  
@@ -364,7 +375,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  			bird_stopped(host, mrq);
 --- a/include/linux/bird-late.h
 +++ b/include/linux/bird-late.h
-@@ -45,8 +45,8 @@ bool bird_late_loaders(void);
+@@ -48,8 +48,8 @@ bool bird_late_loaders(void);
  int bird_late_ask(u32 rca, u32 *status, u32 *number, u32 *modes);
  unsigned long bird_late_take(void);
  void bird_late_taken(unsigned long flags, bool for_good);
@@ -375,7 +386,7 @@ set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
  /* Does any of it lie in these sectors? */
  bool bird_late_there(u32 first, u32 count);
  
-@@ -56,6 +56,13 @@ bool bird_late_there(u32 first, u32 count);
+@@ -59,6 +59,13 @@ bool bird_late_there(u32 first, u32 count);
   */
  #define BIRD_LANDING	SZ_32K
  int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answer);
