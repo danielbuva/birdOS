@@ -87,7 +87,8 @@ The panel's mixer has three channels, bottom to top:
   its weights act at once, mid-picture. So the patch leaves the scaler alone
   while nothing changed, and when a plane appears or changes shape it sends the
   address first and the rest one refresh later. That costs one refresh at the first
-  picture and at a change of size, never in play.
+  picture and at a change of size, never in play. The planes above the game have the same in a
+  patch of their own, [h700-plane-address.patch](../tools/system/h700-plane-address.patch), which every build applies.
 - **X bytes.** Most cores leave the unused byte of XRGB8888 at 0, and the kernel
   took it for transparency. The patch fixes that on both kinds of plane, after
   LibreELEC's fix by Jernej Skrabec.

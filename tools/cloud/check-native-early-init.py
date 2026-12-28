@@ -3,7 +3,8 @@
 
 Use the normal generated shell prefix and (with --storage-anchor) its exact
 boot-step body. A stand-in menu opens a disposable tmpfs, holds its descriptor
-through the real mount move, and exercises readiness/failure in three modes.
+through the real mount move, and exercises readiness/failure with the small /init and with
+the shell's. The archive is in one part here: tools/cloud/check-bird-boot.py with IN_TWO has two.
 The complete card/SYSTEM boot and device acceptance remain separate.
 """
 import argparse
@@ -45,7 +46,7 @@ done
 [ "$disk" = FILE=BIRD-STORAGE ]
 [ -z "${BIRD_CMDLINE+x}" ] && [ -z "${BIRD_EXTRA_CMDLINE+x}" ]
 if [ "$EXPECT_STAGE" = ready ]; then
-    "$B" dmesg | "$B" grep -q 'bird-early-init native-dispatch'
+    "$B" dmesg | "$B" grep -q 'bird-early-init: the menu runs, both parts are there'
     [ "$(cat /test-panel/brightness)" = 0 ]
     [ "$(cat /test-panel/bl_power)" = 4 ]
 else
@@ -59,6 +60,11 @@ while :; do "$B" sleep 1; done
 '''
 LAUNCHER = b'''#!/bin/sh
 [ -p /run/bird/bird-storage-ready ] || exit 1
+# The small /init starts the shell's deadline after the menu.
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ ! -s /run/bird/boot-watchdog.pid ] || break
+    /usr/bin/busybox usleep 100000
+done
 [ -s /run/bird/boot-watchdog.pid ] || exit 1
 echo "$$" >/run/bird/started
 while :; do /usr/bin/busybox sleep 10; done
@@ -84,9 +90,11 @@ def storage_loop(shell):
 
 ANCHOR_FUNCTIONS = b'''
 wait_for_test_file() {
-    for i in $("$B" seq 1 200); do
+    tries=200    # our BusyBox has no seq
+    while [ "$tries" -gt 0 ]; do
         [ ! -s "$1" ] || return 0
         "$B" usleep 5000
+        tries=$((tries - 1))
     done
     return 1
 }
@@ -207,7 +215,7 @@ def archive(native, fifo, busybox, shell, mode, anchor_case=None):
     else:
         files.update({"init": native, "bird-init-shell": fixture})
     data += b"".join(record(p, b, 0o100755) for p, b in files.items())
-    data += record("device.init", b":\n" if mode == "fallback" else b"")
+    data += record("device.init")
     data += record("test-panel/brightness", b"0\n")
     data += record("test-panel/bl_power", b"4\n")
     for app in ("sh", "cat", "awk", "grep", "tr", "sed", "head", "cut",
@@ -229,7 +237,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="bird-native-guest-") as d:
         d = Path(d)
         cases = ("success", "no-ack", "failed-move", "no-move") if args.storage_anchor else (None,)
-        for mode, anchor_case in ((m, c) for m in ("native", "fallback", "shell") for c in cases):
+        for mode, anchor_case in ((m, c) for m in ("native", "shell") for c in cases):
             image = d / "guest.gz"
             image.write_bytes(archive(*sources, mode, anchor_case))
             command = [args.qemu, "-machine", "virt", "-cpu", "cortex-a53",

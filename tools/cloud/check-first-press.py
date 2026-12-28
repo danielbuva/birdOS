@@ -64,12 +64,32 @@ mount -t vfat -o ro /dev/mmcblk1 /from && mount -t exfat /dev/mmcblk0p2 /to && c
 sync; poweroff -f
 """
 
-# In place of /init: the presses wait beside it for the pad and their time.
-BEGIN = """#!/usr/bin/busybox sh
-# This shell starts nothing in the background without /dev/null, and /dev is still empty.
-/usr/bin/busybox mknod /dev/null c 1 3
-[ ! -s /check/presses ] || /check/early-press /dev/input/event4 $(/usr/bin/busybox cat /check/presses) &
-exec /init "$@"
+# In place of /init: the presses wait beside it for the pad and their time. A program, because the
+# early archive may bring BusyBox only with its second part, which /init unpacks.
+BEGIN = r"""
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int count, char **words)
+{
+    static char text[4096], *press[256] = { "/check/early-press", "/dev/input/event4" };
+    int file = open("/check/presses", O_RDONLY), n = 2;
+    long got = read(file, text, sizeof(text) - 1);
+    char *at = text, *word;
+
+    close(file);
+    while (got > 0 && n < 255 && (word = strsep(&at, " \n")))
+        if (*word)
+            press[n++] = word;
+    if (n > 2 && !fork()) {
+        execv(press[0], press);
+        _exit(1);
+    }
+    words[0] = "/init";
+    execv(words[0], words);
+    return count > 0;
+}
 """
 
 # In place of the last step before SYSTEM's PID 1, whose first call moves /run there.
@@ -210,6 +230,26 @@ def linux(packed):
     return runpy.run_path(str(ROOT/"kernel/bird-boot/branch.py"))["change"](image, -1)
 
 
+def apart(early):
+    """A build's early archive as (the archive, the kernel's late part behind it). Linux finds that part
+    from the initrd's end (tools/kernel-split/split.py), so files added here must go before it."""
+    at = early.rfind(b"BIRDLATE")
+    while at >= 0:
+        if at+64+int.from_bytes(early[at+8:at+16], "little") == len(early):
+            return early[:at], early[at:]
+        at = early.rfind(b"BIRDLATE", 0, at)
+    return early, b""
+
+
+def together(early, added):
+    """The guest's initrd: the archive, the added files and then the late part, on its page."""
+    archive_, late = apart(early)
+    initrd = archive_+bytes(-len(archive_) % 512)+added
+    if not late:
+        return initrd
+    return runpy.run_path(str(ROOT/"tools/kernel-split/split.py"))["join"](initrd, late)
+
+
 class Bench:
     more = {}  # further files of the new card's data partition, by path
 
@@ -223,15 +263,16 @@ class Bench:
         line, = re.findall(r"^\s*APPEND (.*)$", (boot/"extlinux/extlinux.conf").read_text(), re.M)
         self.line = line+" rdinit=/check/begin console=ttyS0,115200"
         self.early = (boot/"bird-initramfs.cpio.gz").read_bytes()
-        files = unpack(self.early)
+        files = unpack(apart(self.early)[0])
         hand_over = files["opt/bird/bird-hand-over"]
         root = work/"added"
         put(root/"check/hand-over", hand_over, 0o755)
-        put(root/"check/begin", BEGIN, 0o755)
         put(root/"check/report", REPORT)
         put(root/"opt/bird/bird-hand-over", LAST, 0o755)
         run("aarch64-linux-gnu-gcc", *SMALL.split(), ROOT/"tools/bench/early-press.c", "-o", root/"check/early-press")
         run("aarch64-linux-gnu-gcc", "-O2", "-static", ROOT/"tools/cloud/game-switch-guest.c", "-o", root/"check/game")
+        put(work/"begin.c", BEGIN)
+        run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", work/"begin.c", "-o", root/"check/begin")
         # The filled card is never started itself, so a second run with the same --keep takes it.
         if not (work/"card-new").exists():
             self.card()
@@ -334,7 +375,7 @@ class Bench:
         put(self.work/"added/check/case", case+"\n")
         put(self.work/"added/check/presses", " ".join(str(x) for x in presses)+"\n" if presses else "")
         initrd, console = self.work/"initrd", self.work/f"{name}.console"
-        initrd.write_bytes(self.early+bytes(-len(self.early) % 512)+archive(self.work/"added"))
+        initrd.write_bytes(together(self.early, archive(self.work/"added")))
         console.unlink(missing_ok=True)
         guest = subprocess.Popen([str(x) for x in (
             self.o.qemu, "-M", "h700", "-m", "2G", "-display", "none", "-monitor", "none", "-serial", f"file:{console}",

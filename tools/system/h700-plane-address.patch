@@ -1,0 +1,199 @@
+Subject: drm/sun4i: DE33: a plane that appears waits for its address
+
+birdOS. Not in Linux. nuubOS found the same rule on another H700 console and holds the address back by a
+refresh too (elsewhere: its patches 0032, 0034 and 0035).
+
+The in-game menu flashed when it opened: for one refresh its box showed something else. Read on A with
+build 24 from the display engine's registers: at the first opening after a start the plane still held
+address 0, its size, place and address were all written 1.7 ms after a refresh had begun, and the address
+counts only from the next one. In the 19 openings after that the menu's memory had the address of the
+time before, so nothing was wrong.
+
+So the wait is only for a plane that appears or changes its shape and whose address is a new one. The next
+picture of a game, the menu or the kiosk is never held up. h700-plane.patch does the same for the video plane.
+
+A program gets the sign that its old pictures are free with the first refresh after all planes of the change
+are written, not with the one waited for.
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.c
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c
+@@ -83,6 +83,30 @@
+ 		engine->ops->atomic_begin(engine, old_state);
+ }
+ 
++/*
++ * birdOS: wait for a refresh between two planes of one change. The event that
++ * tells a program its old pictures are free was handed over before the planes
++ * were written, and would go out with this refresh, while a plane that is
++ * written after it still shows its old picture. So it is kept back meanwhile.
++ */
++void sun4i_crtc_wait_one_vblank(struct drm_crtc *crtc)
++{
++	struct sun4i_crtc *scrtc = drm_crtc_to_sun4i_crtc(crtc);
++	struct drm_pending_vblank_event *event;
++
++	spin_lock_irq(&crtc->dev->event_lock);
++	event = scrtc->event;
++	scrtc->event = NULL;
++	spin_unlock_irq(&crtc->dev->event_lock);
++
++	drm_crtc_wait_one_vblank(crtc);
++
++	spin_lock_irq(&crtc->dev->event_lock);
++	scrtc->event = event;
++	spin_unlock_irq(&crtc->dev->event_lock);
++}
++EXPORT_SYMBOL(sun4i_crtc_wait_one_vblank);
++
+ static void sun4i_crtc_atomic_flush(struct drm_crtc *crtc,
+ 				    struct drm_atomic_state *state)
+ {
+--- a/drivers/gpu/drm/sun4i/sun4i_crtc.h
++++ b/drivers/gpu/drm/sun4i/sun4i_crtc.h
+@@ -25,5 +25,6 @@
+ struct sun4i_crtc *sun4i_crtc_init(struct drm_device *drm,
+ 				   struct sunxi_engine *engine,
+ 				   struct sun4i_tcon *tcon);
++void sun4i_crtc_wait_one_vblank(struct drm_crtc *crtc);
+ 
+ #endif /* _SUN4I_CRTC_H_ */
+--- a/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
++++ b/drivers/gpu/drm/sun4i/sun8i_ui_layer.c
+@@ -21,6 +21,7 @@
+ #include <drm/drm_print.h>
+ #include <drm/drm_probe_helper.h>
+ 
++#include "sun4i_crtc.h"
+ #include "sun8i_mixer.h"
+ #include "sun8i_ui_layer.h"
+ #include "sun8i_ui_scaler.h"
+@@ -119,18 +120,14 @@
+ 	}
+ }
+ 
+-static void sun8i_ui_layer_update_buffer(struct sun8i_layer *layer,
+-					 struct drm_plane *plane)
++static u32 sun8i_ui_layer_address(struct drm_plane *plane)
+ {
+ 	struct drm_plane_state *state = plane->state;
+ 	struct drm_framebuffer *fb = state->fb;
+ 	struct drm_gem_dma_object *gem;
+ 	dma_addr_t dma_addr;
+-	u32 ch_base;
+ 	int bpp;
+ 
+-	ch_base = sun8i_channel_base(layer);
+-
+ 	/* Get the physical address of the buffer in memory */
+ 	gem = drm_fb_dma_get_gem_obj(fb, 0);
+ 
+@@ -144,17 +141,26 @@
+ 	dma_addr += (state->src.x1 >> 16) * bpp;
+ 	dma_addr += (state->src.y1 >> 16) * fb->pitches[0];
+ 
++	return lower_32_bits(dma_addr);
++}
++
++static void sun8i_ui_layer_update_buffer(struct sun8i_layer *layer,
++					 struct drm_plane *plane, u32 address)
++{
++	struct drm_framebuffer *fb = plane->state->fb;
++	u32 ch_base = sun8i_channel_base(layer);
++
+ 	/* Set the line width */
+ 	DRM_DEBUG_DRIVER("Layer line width: %d bytes\n", fb->pitches[0]);
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_PITCH(ch_base, layer->overlay),
+ 		     fb->pitches[0]);
+ 
+-	DRM_DEBUG_DRIVER("Setting buffer address to %pad\n", &dma_addr);
++	DRM_DEBUG_DRIVER("Setting buffer address to %08x\n", address);
+ 
+ 	regmap_write(layer->regs,
+ 		     SUN8I_MIXER_CHAN_UI_LAYER_TOP_LADDR(ch_base, layer->overlay),
+-		     lower_32_bits(dma_addr));
++		     address);
+ }
+ 
+ static int sun8i_ui_layer_atomic_check(struct drm_plane *plane,
+@@ -198,21 +204,79 @@
+ }
+ 
+ 
++/*
++ * birdOS: DE33 takes a picture's address with the next refresh, and every
++ * other register of a plane as it is written. (Its queue of register writes,
++ * which would keep them together, isn't used here.) A plane that appears or
++ * changes its shape shows what the old address holds for a whole refresh: a
++ * flash, seen when the in-game menu opened. So the shape waits for the address.
++ *
++ * True where it has to: the plane isn't just getting its next picture, which
++ * is never held up, and it doesn't hold this address already, as it mostly
++ * does when the same thing appears again.
++ */
++static bool sun8i_ui_layer_waits(struct sun8i_layer *layer,
++				 const struct drm_plane_state *old,
++				 const struct drm_plane_state *new,
++				 const struct drm_crtc_state *crtc, u32 address)
++{
++	u32 held;
++
++	/* Nothing is seen while a mode is set. */
++	if (layer->cfg->de_type != SUN8I_MIXER_DE33 || !crtc->active ||
++	    drm_atomic_crtc_needs_modeset(crtc))
++		return false;
++
++	if (old->visible && old->crtc == new->crtc &&
++	    drm_rect_width(&old->src) == drm_rect_width(&new->src) &&
++	    drm_rect_height(&old->src) == drm_rect_height(&new->src) &&
++	    drm_rect_equals(&old->dst, &new->dst) &&
++	    old->fb->format->cpp[0] == new->fb->format->cpp[0] &&
++	    old->fb->pitches[0] == new->fb->pitches[0])
++		return false;
++
++	return regmap_read(layer->regs,
++			   SUN8I_MIXER_CHAN_UI_LAYER_TOP_LADDR(sun8i_channel_base(layer),
++							       layer->overlay),
++			   &held) || held != address;
++}
++
+ static void sun8i_ui_layer_atomic_update(struct drm_plane *plane,
+ 					 struct drm_atomic_state *state)
+ {
++	struct drm_plane_state *old_state = drm_atomic_get_old_plane_state(state,
++									   plane);
+ 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state,
+ 									   plane);
+ 	struct sun8i_layer *layer = plane_to_sun8i_layer(plane);
++	struct drm_crtc *crtc = new_state->crtc;
++	u32 address;
++	bool waits;
+ 
+-	if (!new_state->crtc || !new_state->visible) {
++	if (!crtc || !new_state->visible) {
+ 		sun8i_ui_layer_disable(layer);
+ 		return;
+ 	}
+ 
++	address = sun8i_ui_layer_address(plane);
++	waits = sun8i_ui_layer_waits(layer, old_state, new_state,
++				     drm_atomic_get_new_crtc_state(state, crtc),
++				     address);
++	if (waits && old_state->visible) {
++		regmap_write(layer->regs,
++			     SUN8I_MIXER_CHAN_UI_LAYER_TOP_LADDR(sun8i_channel_base(layer),
++								 layer->overlay),
++			     address);
++		sun4i_crtc_wait_one_vblank(crtc);
++	}
++
+ 	sun8i_ui_layer_update_attributes(layer, plane);
+ 	sun8i_ui_layer_update_coord(layer, plane);
+-	sun8i_ui_layer_update_buffer(layer, plane);
++	sun8i_ui_layer_update_buffer(layer, plane, address);
++
++	/* The mixer lets a new plane be seen, and only after this returned. */
++	if (waits && !old_state->visible)
++		sun4i_crtc_wait_one_vblank(crtc);
+ }
+ 
+ static const struct drm_plane_helper_funcs sun8i_ui_layer_helper_funcs = {

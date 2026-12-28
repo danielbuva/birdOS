@@ -1,0 +1,63 @@
+mGBA: a game starts on black, not on the white of a display that is still off (docs/EMULATORS.md#a-start-without-a-white-flash).
+A Game Boy Advance shows white until the game switches its display on. mGBA leaves the console's own logo out, so
+that white came right after birdOS's menu. Now it is black until the game's first line, also after a restart. Later on a
+display that is switched off is white as before. The mark for it is no part of a saved position.
+
+--- a/include/mgba/internal/gba/video.h
++++ b/include/mgba/internal/gba/video.h
+@@ -212,6 +212,8 @@ struct GBAVideoRenderer {
+ 	bool highlightOBJ[128];
+ 	mColor highlightColor;
+ 	uint8_t highlightAmount;
++
++	bool lit; /* birdOS: the game has shown a line since its start */
+ };
+ 
+ struct GBAVideo {
+--- a/src/gba/renderers/video-software.c
++++ b/src/gba/renderers/video-software.c
+@@ -100,7 +100,7 @@ static void GBAVideoSoftwareRendererInit(struct GBAVideoRenderer* renderer) {
+ 		mColor* row = &softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * y];
+ 		int x;
+ 		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
+-			row[x] = M_COLOR_WHITE;
++			row[x] = 0;
+ 		}
+ 	}
+ }
+@@ -567,6 +567,13 @@ static void GBAVideoSoftwareRendererDrawScanline(struct GBAVideoRenderer* render
+ 		softwareRenderer->nextY = y + 1;
+ 	}
+ 
++	/* birdOS: a display that is off is white. Until a game has shown its first line
++	 * it is black here, so that a start doesn't flash. */
++	if (UNLIKELY(!renderer->lit) && !GBARegisterDISPCNTIsForcedBlank(softwareRenderer->dispcnt)) {
++		renderer->lit = true;
++		memset(softwareRenderer->scanlineDirty, 0xFFFFFFFF, sizeof(softwareRenderer->scanlineDirty));
++	}
++
+ 	bool dirty = softwareRenderer->scanlineDirty[y >> 5] & (1U << (y & 0x1F));
+ 	if (memcmp(softwareRenderer->nextIo, softwareRenderer->cache[y].io, sizeof(softwareRenderer->nextIo))) {
+ 		memcpy(softwareRenderer->cache[y].io, softwareRenderer->nextIo, sizeof(softwareRenderer->nextIo));
+@@ -612,9 +619,10 @@ static void GBAVideoSoftwareRendererDrawScanline(struct GBAVideoRenderer* render
+ 
+ 	mColor* row = &softwareRenderer->outputBuffer[softwareRenderer->outputBufferStride * y];
+ 	if (GBARegisterDISPCNTIsForcedBlank(softwareRenderer->dispcnt)) {
++		mColor blank = renderer->lit ? M_COLOR_WHITE : 0;
+ 		int x;
+ 		for (x = 0; x < GBA_VIDEO_HORIZONTAL_PIXELS; ++x) {
+-			row[x] = M_COLOR_WHITE;
++			row[x] = blank;
+ 		}
+ 		return;
+ 	}
+--- a/src/gba/video.c
++++ b/src/gba/video.c
+@@ -93,6 +93,7 @@ void GBAVideoReset(struct GBAVideo* video) {
+ 		return;
+ 	}
+ 	video->renderer->vram = video->vram;
++	video->renderer->lit = false;
+ 	video->renderer->reset(video->renderer);
+ }
+ 

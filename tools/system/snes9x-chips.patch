@@ -1,0 +1,112 @@
+--- a/dsp4.cpp
++++ b/dsp4.cpp
+@@ -21,19 +21,19 @@
+ #define DSP4_CLEAR_OUT() \
+ 	{ DSP4.out_count = 0; DSP4.out_index = 0; }
+ 
++// A long projection has more to say than the 512 bytes hold. Writing goes round in
++// them as reading does, and not on into what follows (libretro/snes9x 06e199a).
++#define DSP4_OUT(i, v) \
++	(DSP4.output[(i) & 0x1FF] = (uint8) (v))
++
+ #define DSP4_WRITE_BYTE(d) \
+-	{ WRITE_WORD(DSP4.output + DSP4.out_count, (d)); DSP4.out_count++; }
++	{ DSP4_OUT(DSP4.out_count, (d)); DSP4.out_count++; }
+ 
+ #define DSP4_WRITE_WORD(d) \
+-	{ WRITE_WORD(DSP4.output + DSP4.out_count, (d)); DSP4.out_count += 2; }
++	{ uint16 w_ = (uint16) (d); DSP4_OUT(DSP4.out_count, w_); DSP4_OUT(DSP4.out_count + 1, w_ >> 8); DSP4.out_count += 2; }
+ 
+-#ifndef MSB_FIRST
+-#define DSP4_WRITE_16_WORD(d) \
+-	{ memcpy(DSP4.output + DSP4.out_count, (d), 32); DSP4.out_count += 32; }
+-#else
+ #define DSP4_WRITE_16_WORD(d) \
+ 	{ for (int p = 0; p < 16; p++) DSP4_WRITE_WORD((d)[p]); }
+-#endif
+ 
+ // used to wait for dsp i/o
+ #define DSP4_WAIT(x) \
+--- a/fxinst.cpp
++++ b/fxinst.cpp
+@@ -751,11 +751,13 @@
+ 	uint8	v;
+ 
+ 	R15++;
+-	CLRFLAGS;
+ 
+ #ifdef CHECK_LIMITS
+ 	if (y >= GSU.vScreenHeight)
++	{
++		CLRFLAGS;
+ 		return;
++	}
+ #endif
+ 
+ 	a = GSU.apvScreen[y >> 3] + GSU.x[x >> 3] + ((y & 7) << 1);
+@@ -764,7 +766,11 @@
+ 	DREG = 0;
+ 	DREG |= ((uint32) ((a[0] & v) != 0)) << 0;
+ 	DREG |= ((uint32) ((a[1] & v) != 0)) << 1;
++	// The color that was read sets the sign and zero flags (libretro/snes9x 82a9ebb).
++	GSU.vSign = DREG;
++	GSU.vZero = DREG;
+ 	TESTR14;
++	CLRFLAGS;	// not sooner: it forgets which register was meant (libretro/snes9x 3e2a85a)
+ }
+ 
+ // 4c - plot - plot pixel with R1, R2 as x, y and the color register as the color
+@@ -825,11 +831,13 @@
+ 	uint8	v;
+ 
+ 	R15++;
+-	CLRFLAGS;
+ 
+ #ifdef CHECK_LIMITS
+ 	if (y >= GSU.vScreenHeight)
++	{
++		CLRFLAGS;
+ 		return;
++	}
+ #endif
+ 
+ 	a = GSU.apvScreen[y >> 3] + GSU.x[x >> 3] + ((y & 7) << 1);
+@@ -840,7 +848,11 @@
+ 	DREG |= ((uint32) ((a[0x01] & v) != 0)) << 1;
+ 	DREG |= ((uint32) ((a[0x10] & v) != 0)) << 2;
+ 	DREG |= ((uint32) ((a[0x11] & v) != 0)) << 3;
++	// The color that was read sets the sign and zero flags (libretro/snes9x 82a9ebb).
++	GSU.vSign = DREG;
++	GSU.vZero = DREG;
+ 	TESTR14;
++	CLRFLAGS;	// not sooner: it forgets which register was meant (libretro/snes9x 3e2a85a)
+ }
+ 
+ // 4c - plot - plot pixel with R1, R2 as x, y and the color register as the color
+@@ -923,11 +935,13 @@
+ 	uint8	v;
+ 
+ 	R15++;
+-	CLRFLAGS;
+ 
+ #ifdef CHECK_LIMITS
+ 	if (y >= GSU.vScreenHeight)
++	{
++		CLRFLAGS;
+ 		return;
++	}
+ #endif
+ 
+ 	a = GSU.apvScreen[y >> 3] + GSU.x[x >> 3] + ((y & 7) << 1);
+@@ -942,8 +956,11 @@
+ 	DREG |= ((uint32) ((a[0x21] & v) != 0)) << 5;
+ 	DREG |= ((uint32) ((a[0x30] & v) != 0)) << 6;
+ 	DREG |= ((uint32) ((a[0x31] & v) != 0)) << 7;
++	// The color that was read sets the sign and zero flags (libretro/snes9x 82a9ebb).
++	GSU.vSign = DREG;
+ 	GSU.vZero = DREG;
+ 	TESTR14;
++	CLRFLAGS;	// not sooner: it forgets which register was meant (libretro/snes9x 3e2a85a)
+ }
+ 
+ // 4c - plot - plot pixel with R1, R2 as x, y and the color register as the color

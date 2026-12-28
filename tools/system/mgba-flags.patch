@@ -1,0 +1,131 @@
+Take a GBA sum's flags from the processor's own sum.
+
+--- a/include/mgba/internal/arm/isa-inlines.h
++++ b/include/mgba/internal/arm/isa-inlines.h
+@@ -107,6 +107,30 @@ static inline int32_t ThumbWritePC(struct ARMCore* cpu) {
+ 	return 2 + cpu->memory.activeNonseqCycles16 + cpu->memory.activeSeqCycles16;
+ }
+ 
++// The processor's own flags for the same sum or difference. Both number them alike, and the
++// four bits below them become 0 as with cpsr.flags = 0.
++static inline void ARMSetFlagsAdd(struct ARMCore* cpu, uint32_t m, uint32_t n) {
++#ifdef __aarch64__
++	uint64_t flags;
++	__asm__("cmn %w1, %w2\n\tmrs %0, nzcv" : "=r"(flags) : "r"(m), "r"(n) : "cc");
++	cpu->cpsr.flags = flags >> 24;
++#else
++	uint32_t d = m + n;
++	cpu->cpsr.flags = (d >> 31 << 7) | (!d << 6) | ((d < m) << 5) | (((~(m ^ n) & (m ^ d)) >> 31) << 4);
++#endif
++}
++
++static inline void ARMSetFlagsSubtract(struct ARMCore* cpu, uint32_t m, uint32_t n) {
++#ifdef __aarch64__
++	uint64_t flags;
++	__asm__("cmp %w1, %w2\n\tmrs %0, nzcv" : "=r"(flags) : "r"(m), "r"(n) : "cc");
++	cpu->cpsr.flags = flags >> 24;
++#else
++	uint32_t d = m - n;
++	cpu->cpsr.flags = (d >> 31 << 7) | (!d << 6) | ((m >= n) << 5) | ((((m ^ n) & (m ^ d)) >> 31) << 4);
++#endif
++}
++
+ static inline int _ARMModeHasSPSR(enum PrivilegeMode mode) {
+ 	return mode != MODE_SYSTEM && mode != MODE_USER;
+ }
+--- a/src/arm/isa-arm.c
++++ b/src/arm/isa-arm.c
+@@ -176,21 +176,13 @@ ATTRIBUTE_NOINLINE static void _additionS(struct ARMCore* cpu, int32_t m, int32_
+ 	cpu->cpsr.v = ARM_V_ADDITION(m, n, d);
+ }
+ 
+-ATTRIBUTE_NOINLINE static void _subtractionS(struct ARMCore* cpu, int32_t m, int32_t n, int32_t d) {
+-	cpu->cpsr.flags = 0;
+-	cpu->cpsr.n = ARM_SIGN(d);
+-	cpu->cpsr.z = !d;
+-	cpu->cpsr.c = ARM_BORROW_FROM(m, n, d);
+-	cpu->cpsr.v = ARM_V_SUBTRACTION(m, n, d);
+-}
+-
+ ATTRIBUTE_NOINLINE static void _neutralS(struct ARMCore* cpu, int32_t d) {
+ 	cpu->cpsr.n = ARM_SIGN(d);
+ 	cpu->cpsr.z = !d; \
+ 	cpu->cpsr.c = cpu->shifterCarryOut; \
+ }
+ 
+-#define ARM_ADDITION_S(M, N, D) \
++#define ARM_ADDITION_CARRY_S(M, N, D) \
+ 	if (rd == ARM_PC && _ARMModeHasSPSR(cpu->cpsr.priv)) { \
+ 		cpu->cpsr = cpu->spsr; \
+ 		_ARMReadCPSR(cpu); \
+@@ -198,12 +190,22 @@ ATTRIBUTE_NOINLINE static void _neutralS(struct ARMCore* cpu, int32_t d) {
+ 		_additionS(cpu, M, N, D); \
+ 	}
+ 
++#define ARM_ADDITION_S(M, N, D) \
++	if (rd == ARM_PC && _ARMModeHasSPSR(cpu->cpsr.priv)) { \
++		cpu->cpsr = cpu->spsr; \
++		_ARMReadCPSR(cpu); \
++	} else { \
++		UNUSED(D); \
++		ARMSetFlagsAdd(cpu, M, N); \
++	}
++
+ #define ARM_SUBTRACTION_S(M, N, D) \
+ 	if (rd == ARM_PC && _ARMModeHasSPSR(cpu->cpsr.priv)) { \
+ 		cpu->cpsr = cpu->spsr; \
+ 		_ARMReadCPSR(cpu); \
+ 	} else { \
+-		_subtractionS(cpu, M, N, D); \
++		UNUSED(D); \
++		ARMSetFlagsSubtract(cpu, M, N); \
+ 	}
+ 
+ #define ARM_SUBTRACTION_CARRY_S(M, N, D, C) \
+@@ -516,7 +518,7 @@ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ DEFINE_ALU_INSTRUCTION_ARM(ADD, ARM_ADDITION_S(n, cpu->shifterOperand, cpu->gprs[rd]),
+ 	cpu->gprs[rd] = n + cpu->shifterOperand;)
+ 
+-DEFINE_ALU_INSTRUCTION_ARM(ADC, ARM_ADDITION_S(n, cpu->shifterOperand, cpu->gprs[rd]),
++DEFINE_ALU_INSTRUCTION_ARM(ADC, ARM_ADDITION_CARRY_S(n, cpu->shifterOperand, cpu->gprs[rd]),
+ 	cpu->gprs[rd] = n + cpu->shifterOperand + cpu->cpsr.c;)
+ 
+ DEFINE_ALU_INSTRUCTION_ARM(AND, ARM_NEUTRAL_S(n, cpu->shifterOperand, cpu->gprs[rd]),
+--- a/src/arm/isa-thumb.c
++++ b/src/arm/isa-thumb.c
+@@ -11,19 +11,20 @@
+ // Instruction definitions
+ // Beware pre-processor insanity
+ 
+-#define THUMB_ADDITION_S(M, N, D) \
++#define THUMB_ADDITION_CARRY_S(M, N, D) \
+ 	cpu->cpsr.flags = 0; \
+ 	cpu->cpsr.n = ARM_SIGN(D); \
+ 	cpu->cpsr.z = !(D); \
+ 	cpu->cpsr.c = ARM_CARRY_FROM(M, N, D); \
+ 	cpu->cpsr.v = ARM_V_ADDITION(M, N, D);
+ 
++#define THUMB_ADDITION_S(M, N, D) \
++	UNUSED(D); \
++	ARMSetFlagsAdd(cpu, M, N);
++
+ #define THUMB_SUBTRACTION_S(M, N, D) \
+-	cpu->cpsr.flags = 0; \
+-	cpu->cpsr.n = ARM_SIGN(D); \
+-	cpu->cpsr.z = !(D); \
+-	cpu->cpsr.c = ARM_BORROW_FROM(M, N, D); \
+-	cpu->cpsr.v = ARM_V_SUBTRACTION(M, N, D);
++	UNUSED(D); \
++	ARMSetFlagsSubtract(cpu, M, N);
+ 
+ #define THUMB_SUBTRACTION_CARRY_S(M, N, D, C) \
+ 	cpu->cpsr.n = ARM_SIGN(D); \
+@@ -223,7 +224,7 @@ DEFINE_DATA_FORM_5_INSTRUCTION_THUMB(ADC,
+ 	int n = cpu->gprs[rn];
+ 	int d = cpu->gprs[rd];
+ 	cpu->gprs[rd] = d + n + cpu->cpsr.c;
+-	THUMB_ADDITION_S(d, n, cpu->gprs[rd]);)
++	THUMB_ADDITION_CARRY_S(d, n, cpu->gprs[rd]);)
+ 
+ DEFINE_DATA_FORM_5_INSTRUCTION_THUMB(SBC,
+ 	int n = cpu->gprs[rn];

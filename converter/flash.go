@@ -8,12 +8,17 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // A retry can reuse only this card's backup. Once marked, only the named
 // backup can stand in for the card.
 func snapshot(card Card, name string, say func(string) Progress) (*Backup, error) {
-	id, half := whose(card, card.Size())
+	id, err := recoveryMark(card)
+	if err != nil {
+		return nil, err
+	}
+	half := id != "" && id != unsaved
 	created := false
 	if _, err := os.Lstat(name); os.IsNotExist(err) {
 		created = true
@@ -54,6 +59,72 @@ func snapshot(card Card, name string, say func(string) Progress) (*Backup, error
 	return b, nil
 }
 
+// An alternate GPT normally ends at the end of the card. On an image
+// that has not yet expanded, the primary points to an earlier copy.
+func alternateTables(old io.ReaderAt, size int64) []Span {
+	var spans []Span
+	clear := func(off, n int64) {
+		start := max(int64(sector), off)
+		if end := min(size, off+n); end > start {
+			spans = append(spans, Span{start, end - start})
+		}
+	}
+	// Usual alternate GPT (128 entries and its header), including the case
+	// where the previous primary is unreadable.
+	clear(size-33*sector, 33*sector)
+	if h, err := readAt(old, sector, sector); err == nil && string(h[:8]) == "EFI PART" {
+		// A smaller image may have left another alternate inside this card.
+		if last := le.Uint64(h[32:]); last > 0 && last < uint64(size/sector) {
+			count, each := le.Uint32(h[80:]), le.Uint32(h[84:])
+			if count <= 1024 && each <= 4096 {
+				n := (int64(count)*int64(each)+sector-1)/sector + 1
+				clear((int64(last)+1-n)*sector, n*sector)
+			}
+		}
+	}
+	return merge(spans)
+}
+
+// A backup restores its own tables and all its used bytes. Remove a
+// different system's alternate tables only in the gaps between those bytes.
+func (b *Backup) staleTables(card Card) []Span {
+	var spans []Span
+	for _, s := range alternateTables(card, card.Size()) {
+		at := s.Off
+		for _, r := range b.rows {
+			if r.off >= s.end() || at >= s.end() {
+				break
+			}
+			if r.off > at {
+				spans = append(spans, Span{at, r.off - at})
+			}
+			at = max(at, r.off+int64(r.length))
+		}
+		if at < s.end() {
+			spans = append(spans, Span{at, s.end() - at})
+		}
+	}
+	return spans
+}
+
+// Seek straight to each header. An ordinary writer seek may zero a small
+// intervening gap when laying out a new filesystem.
+func (w *writer) clearHeaders(spans []Span) error {
+	if err := w.flush(); err != nil {
+		return err
+	}
+	for _, s := range spans {
+		w.at = s.Off
+		if _, err := io.CopyN(w, zeros{}, s.Len); err != nil {
+			return err
+		}
+		if err := w.flush(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Outside the image only clear headers that can be mistaken for a live
 // filesystem or partition table. Never touch the publisher's own GPT, even
 // on a larger card. An unstarted image can still need a card-size backup.
@@ -65,31 +136,33 @@ func staleHeaders(old io.ReaderAt, base *baseImage, size int64) []Span {
 			spans = append(spans, Span{start, end - start})
 		}
 	}
-	// The end of the card holds the usual alternate GPT, including the case
-	// where the previous primary is unreadable.
-	clear(size-mib, mib)
-	if h, err := readAt(old, sector, sector); err == nil && string(h[:8]) == "EFI PART" {
-		// A smaller image may have left another alternate inside this card.
-		if last := le.Uint64(h[32:]); last > 0 && last < uint64(size/sector) {
-			count, each := le.Uint32(h[80:]), le.Uint32(h[84:])
-			if count <= 1024 && each <= 4096 {
-				n := (int64(count)*int64(each)+sector-1)/sector + 1
-				clear((int64(last)+1-n)*sector, n*sector)
-			}
-		}
+	for _, s := range alternateTables(old, size) {
+		clear(s.Off, s.Len)
 	}
 	// Boot sectors and their copies (FAT32 and exFAT), ext superblocks
 	// and the Btrfs signature. Include starts omitted from short images.
-	if parts, err := partitions(old, size); err == nil {
+	for i, r := range []io.ReaderAt{old, base.f} {
+		parts, err := partitions(r, size)
+		if err != nil {
+			continue
+		}
+		var end int64
 		for _, p := range parts {
+			end = max(end, p.span.end())
 			clear(p.span.Off, min(p.span.Len, 24*sector))
 			if p.span.Len >= 68*1024 {
 				clear(p.span.Off+64*1024, 4096)
 			}
 		}
+		// First start may create a new partition just after the last one.
+		if i == 1 && end >= base.size {
+			clear(end, 24*sector)
+			clear(end+64*1024, 4096)
+		}
 	}
 	if base.release.Target == "paperplane" {
 		clear(paperGames*sector, 24*sector)
+		clear(paperGames*sector+64*1024, 4096)
 	}
 	return merge(spans)
 }
@@ -103,45 +176,46 @@ func writeImage(card Card, base *baseImage, old io.ReaderAt, id string, say func
 	if err != nil {
 		return err
 	}
-	parts, err := partitions(base.f, card.Size())
-	if err != nil {
-		return err
-	}
-	blank, end := append(spans, Span{base.size, mib}), base.size
-	for _, p := range parts {
-		if p.span.end() > base.size {
-			blank = append(blank, Span{max(p.span.Off, base.size), 4 * mib})
+	extra := int64(0)
+	if d := base.paper; d != nil {
+		d.paperEntry(first)
+		extra = d.written()
+		// Do not clear (and later check as blank) anything that the new FAT
+		// or a file will occupy. The old backup GPT may be in the free tail.
+		valid := spans[:0:0]
+		for _, s := range spans {
+			if s.Off < d.start {
+				valid = append(valid, Span{s.Off, min(d.start, s.end()) - s.Off})
+			}
+			from := max(s.Off, d.start+d.heap+d.used*d.cluster)
+			if from < s.end() {
+				valid = append(valid, Span{from, s.end() - from})
+			}
 		}
-		end = max(end, p.span.end())
+		spans = valid
 	}
-	blank = append(blank, Span{end, 8 * mib}) // where a first start makes its own
-	for i := range blank {
-		s := &blank[i]
-		s.Off = max(s.Off, base.size)
-		s.Len = min(s.Len, card.Size()-s.Off)
-	}
-	spans = merge(blank)
 	if err = say("write")(0, 1); err != nil {
 		return err
 	}
 	if err = mark(card, id); err != nil {
 		return err
 	}
-	w := &writer{card: card, at: sector, all: base.size - sector + total(spans), progress: say("write"), buf: make([]byte, 0, piece)}
+	w := &writer{card: card, at: sector, all: base.size - sector + total(spans) + extra, progress: say("write"), buf: make([]byte, 0, piece)}
+	// First, because a retry after a cut can't read the old partitions any more.
+	if err = w.clearHeaders(spans); err != nil {
+		return err
+	}
+	w.at = sector
 	if _, err = io.CopyN(w, io.NewSectionReader(base.f, sector, base.size-sector), base.size-sector); err != nil {
 		return err
 	}
+	if d := base.paper; d != nil {
+		if err = d.write(w); err != nil {
+			return err
+		}
+	}
 	if err = w.flush(); err != nil {
 		return err
-	}
-	for _, s := range spans {
-		w.at = s.Off
-		if _, err = io.CopyN(w, zeros{}, s.Len); err != nil {
-			return err
-		}
-		if err = w.flush(); err != nil {
-			return err
-		}
 	}
 	if err = w.check(say("check")); err != nil {
 		return err
@@ -177,8 +251,29 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		if err != nil {
 			return nil, err
 		}
-		p := inventory(c, j.Target, "Only the published image is being installed")
-		p.Next = r.Next
+		if base.release != nil {
+			r = *base.release
+		}
+		var p *Plan
+		if j.Target == "paperplane" && !j.Answers.Fresh && slices.ContainsFunc(c.Volumes, func(v *Volume) bool { return v.Bad == "" }) {
+			base.dest = destinations[j.Target]
+			base.cores = base.dest.cores()
+			p, err = makePlan(c, from, base, j.Answers)
+			if err != nil {
+				return nil, err
+			}
+			p.Next = r.Next
+			base.paper = nil
+			if len(p.Moves) > 0 {
+				if base.paper, err = paperLayout(base, p, c.Size); err != nil {
+					return nil, err
+				}
+			}
+			p.account(c)
+		} else {
+			p = inventory(c, j.Target, "Only the published image is being installed")
+			p.Next = r.Next
+		}
 		if r.Digest == "" {
 			p.Warning = noStockSum
 			if base.sum != "" {
@@ -187,5 +282,9 @@ func (j Job) plan(c *Contents, from io.ReaderAt, base *baseImage) (*Plan, error)
 		}
 		return p, nil
 	}
-	return makePlan(c, from, base, j.Answers)
+	p, err := makePlan(c, from, base, j.Answers)
+	if err == nil {
+		p.account(c)
+	}
+	return p, err
 }

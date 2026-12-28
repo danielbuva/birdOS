@@ -127,6 +127,8 @@ recipe_patch "$recipe/uart-number.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rtw88-sdio-tx-padding.patch" -p1 --fuzz=0
+# A warning with a trace at the first sound of some starts.
+recipe_patch "$recipe/dma-pool-flag.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
 # The power key hold that starts the unit (docs/POWER_KEY.md).
 recipe_patch "$recipe/axp717-power-key.patch" -p1 --fuzz=0
@@ -139,6 +141,8 @@ recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0
 # Which panel a unit has is settled once, when its card is set up, so a start
 # no longer reads the panel's ID (docs/PROVISIONING.md).
 recipe_patch "$recipe/h700-panel-id.patch" -p1 --fuzz=0
+# The in-game menu flashed at its first opening: its plane came up a refresh before its address counted.
+recipe_patch "$recipe/h700-plane-address.patch" -p1 --fuzz=0
 if [ "$video_decoder" = 1 ]; then
     recipe_patch "$recipe/h700-plane.patch" -p1 --fuzz=0
     recipe_patch "$recipe/h700-video.patch" -p1 --fuzz=0
@@ -231,6 +235,8 @@ recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
 recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0
 # A program that ended while the graphics chip still worked for it could have a buffer freed twice.
 recipe_patch "$recipe/panfrost-gone-buffer.patch" -p1 --fuzz=0
+# The loader's processor voltage stayed until the first change of speed, for a game chosen early all the time.
+recipe_patch "$recipe/cpu-first-volts.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -257,14 +263,20 @@ late_archive=1
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
-# Code that no start runs arrives after the jump, behind the early archive in the same file
-# (docs/KERNEL_SPLIT.md#version-a-as-built). An experiment, emulator only. The patch alone changes nothing:
-# tools/kernel-split/order.py and split.py, run by hand, make the two files from this tree.
+# Code that no start runs before the first mount arrives after the jump, behind the early archive in the same
+# file (docs/KERNEL_SPLIT.md#version-a-as-built): the menu 40 to 60 ms sooner (estimate). The patch alone changes
+# nothing. The two files are made at the end of this script. Off until C has measured it.
 kernel_split=0
 if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
 fi
+# BusyBox, its C library and the card's repair program arrive with that code, behind the blocks that a start needs before
+# its menu (docs/KERNEL_SPLIT.md#the-archive-in-two): about 16 ms less to read before Linux unpacks the early archive (estimate).
+# early.sh runs before this script then, updates.py leaves them out of the card's archive, and the small /init
+# (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. 15 starts on C from memory, 2026-12-28.
+archive_in_two=0
+[ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -272,6 +284,8 @@ zstd_registers=1
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    # A third loop, for the late code of a split kernel: it lies far from what it was packed against.
+    [ "$kernel_split" = 0 ] || recipe_patch "$recipe/zstd-ahead.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
 # Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
@@ -345,6 +359,10 @@ recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 # Linux finds TF1's card with shorter pauses, 16 ms sooner to storage and 20 to applications on A (docs/BOOT_STAGES.md).
 card_find=1
 [ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
+# Linux takes over the card as the loader left it instead of beginning again, about 14 ms to storage and
+# applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
+card_kept=0
+[ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -399,6 +417,8 @@ fi
 # such a build after a fault, so offline.py's LOADERS names no other.
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
+# order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
+[ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
 # buttons, sound, display, serial ports and USB keep their turn, or their numbers would
 # depend on who is first. driver_async_probe= on the command line brings the old order back.
@@ -426,6 +446,15 @@ grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
 # (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
 trial_watchdog=0
 [ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
+# A core that hangs while a game runs restarts the handheld (docs/HANG_GUARD.md). Off: no
+# handheld has tried it. hang_guard_test=1, for that trial only, adds a file that hangs a core.
+hang_guard=0
+hang_guard_test=0
+[ "$hang_guard" = 0 ] || recipe_patch "$recipe/hang-guard.patch" -p1 --fuzz=0
+if [ "$hang_guard_test" != 0 ]; then
+    [ "$hang_guard" != 0 ]
+    echo 'CFLAGS_bird-hang.o += -DBIRD_HANG_TEST' >>kernel/Makefile
+fi
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -535,6 +564,9 @@ scripts/config --set-str EXTRA_FIRMWARE \
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
 [ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
+[ "$hang_guard" = 0 ] || scripts/config --enable SOFTLOCKUP_DETECTOR --disable SOFTLOCKUP_DETECTOR_INTR_STORM \
+    --set-val BOOTPARAM_SOFTLOCKUP_PANIC 0 --enable HARDLOCKUP_DETECTOR --enable HARDLOCKUP_DETECTOR_PREFER_BUDDY \
+    --disable BOOTPARAM_HARDLOCKUP_PANIC --disable DETECT_HUNG_TASK
 scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 # Keep the kernel's last words across a restart. The RAM backend is a module
 # that the deferred device replay loads, never on the way to the menu.
@@ -660,6 +692,11 @@ if [ "$trial_watchdog" != 0 ]; then
         if grep -x "CONFIG_$option=y" .config; then exit 1; fi
     done
 fi
+if [ "$hang_guard" != 0 ]; then
+    grep -qx CONFIG_SOFTLOCKUP_DETECTOR=y .config
+    grep -qx CONFIG_HARDLOCKUP_DETECTOR_BUDDY=y .config
+    if grep -Ex 'CONFIG_(SOFTLOCKUP_DETECTOR_INTR_STORM|BOOTPARAM_HARDLOCKUP_PANIC|DETECT_HUNG_TASK)=y' .config; then exit 1; fi
+fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.
@@ -707,8 +744,9 @@ EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
 # UART1 gets the pull-ups Bluetooth needs (docs/BLUETOOTH.md). The CPU slows
-# at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md).
-overlays="crashlog vdd-dram uart1-pull cpu-cooling"
+# at its passive trips before the critical one (docs/GAMING_THERMAL_PROPOSAL.md)
+# and gets the voltages its maker gives this chip (docs/GAMING_STACK.md).
+overlays="crashlog vdd-dram uart1-pull cpu-cooling cpu-volts"
 [ "$video_decoder" = 0 ] || overlays="$overlays h700-video"
 blobs=
 for overlay in $overlays; do
@@ -719,11 +757,11 @@ for tree in "$dt" "$revised" "$sister"; do
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" $blobs
 done
 if [ "$video_decoder" = 0 ]; then
-    tree_sha=cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26
-    revised_sha=2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de
+    tree_sha=85892a40d9be4ba8e21f6a854405998468728dc5ea3a0c4499530713b2eac79d
+    revised_sha=b318ffaa4ffe0540e1ced431f9c1cb64c2c86bbb46415d7791989b7eb21f43a9
 else
-    tree_sha=ba1d9673a70972acd025632425fe8071797859d7e4ef24a89f804b7077cd181b
-    revised_sha=ac8cacb43f0466adc1e37fbdd8ab5c8d7278f21d7a24410fe1a1a68cd41fc57a
+    tree_sha=c533c6dca33ab8ed4494e0545ee75a9d56d9ed055d80ddc9b7bfe0110f4a70dc
+    revised_sha=bd262c657f807b27d2f4c3d1ab2454792a62186cedc4f46c756839509d6112ab
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
@@ -786,13 +824,33 @@ test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
 mkdir "$out/names"
 cp System.map "$out/names/"
 python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
+if [ "$kernel_split" = 1 ]; then
+    # The same objects linked once more, late code last and nothing in there that Linux patches. Image stays
+    # whole, for the guests. The addresses of a crash log are those of the card's kernel.
+    export PATH="$(dirname "$zstd"):$PATH"
+    mkdir "$checks/pyelftools"
+    tar -xzf "$inputs/boot/pyelftools.tgz" -C "$checks/pyelftools" --strip-components=1
+    export PYTHONPATH="$checks/pyelftools"
+    python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
+    python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
+    second=()
+    if [ "$archive_in_two" = 1 ]; then
+        second=(--second /work/boot/early/base.cpio.gz)
+        # What updates.py goes by: which early archive the late code brings.
+        sha256sum </work/boot/early/base.cpio.gz | cut -d' ' -f1 >"$out/names/second-archive"
+    fi
+    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
+    # updates.py puts late-code behind a finished early archive.
+    cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
+fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
-if [ "$held_core" = 1 ]; then
-    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
-    test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
-else
+if [ "$held_core" = 0 ]; then
     cp Image.zst names/KERNEL
+elif [ "$kernel_split" = 0 ]; then
+    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
 fi
+[ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
 (cd names && sha256sum KERNEL >KERNEL.sha256)
 sha256sum Image Image.lz4 Image.zst *.dtb config

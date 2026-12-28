@@ -1,6 +1,6 @@
 b3e4f82ffa77ff8d  kernel/uboot-fast/jump/patches/card-session.patch
 996e903d8074d719  kernel/uboot-fast/jump/patches/safe.patch
-df7d4874ac5c6414  kernel/bird-boot/boot.c:load
+65be8718002eeb86  kernel/bird-boot/boot.c:load
 5978b381e8f1bd15  kernel/bird-boot/boot.c:start_linux
 684ec21a98a498a6  kernel/bird-boot/lock.c
 d7c7bcac4bdd57a0  kernel/bird-boot/choice.c
@@ -17,4 +17,4 @@ b5d39b8b18661947  tools/system/late-archive.patch
 d6eb18e2f1e34d64  firmware/bird-uboot-flash.sh
 e1479df355364089  docs/LOADER_LOCK.md:The agreement
 77cd555fd8cb5262  kernel/rocknix/provision/offline.py:stay_on
-683e3ecf305f3bad  kernel/rocknix/provision/handheld.py:settle_trial
+8a86befcc484078b  kernel/rocknix/provision/handheld.py:settle_trial

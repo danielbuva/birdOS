@@ -210,8 +210,8 @@ After base, run each build step once on the same volume. A recipe refuses to wri
 ```sh
 tools/system/build.sh fetch-boot
 tools/system/build.sh firmware
-tools/system/build.sh kernel
 tools/system/build.sh early
+tools/system/build.sh kernel
 ```
 
 After `system-full` run `tools/system/build.sh boot-test`. It builds a
@@ -250,6 +250,45 @@ SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
 instead. `release.sh` starts the files it is about to sign both ways.
 
 `changed-steps.py BUILT [NOW]` says which steps of `release.sh` a later commit needs, and why.
+
+**Each emulator is built and kept on its own.** `cores.sh` builds every emulator with the text that
+[core-recipe.py](core-recipe.py) makes of it: the script without the other emulators' patches,
+switches and checks. `changed-steps.py --core-keys` hashes that text, the emulator's rows of
+`cores.lock`, every file the text names, the Dockerfile and the base's commit. The `cores` step of
+`release.sh` keeps an emulator whose key it was built with and builds the rest, so a changed patch
+of one emulator builds that one. The key lies in the emulator's own folder, and the emulators are built
+from a copy of the commit's files, not from the checkout. A new pair of volumes, or a base built again, builds all of them.
+`BIRD_CORES_FRESH=1` builds them all again. `BIRD_CORES_PROVE=all`, or a list of names, also builds
+the ones that would have been kept and stops if a file differs (`cores-proof.txt`).
+For a fast build, `BIRD_CORES_BUILD="name name"` says which emulators changed: those are built,
+and every other one that the volume holds is taken as it is and gets this commit's key, also in a
+volume that holds no keys yet. Nothing proves that choice, so no published release is built this way.
+[test-core-recipe.py](../../kernel/rocknix/tests/test-core-recipe.py) runs every emulator's steps
+with stand-ins, from the whole script and from its own, and holds what they read to its key.
+
+**Side by side.** `BIRD_SIDE_BY_SIDE=1` runs `boot`, `cores` and the building of `apps` at the same
+time: each writes folders of its own in the volume and only reads the base, so they share the volume's
+lock (`compose.sh`), which every other stage takes alone. The save checks of `apps` start the
+emulators, so they wait for them, and so does `providers`, which installs libraries into the base. A
+failed step ends the run once the others are done, so no container is left at work. It needs memory
+for all three, and no build on the Mac has run this way yet.
+
+**Kept steps.** `BIRD_KEEP=1` leaves out `boot`, `apps`, `providers` or `dsperate` when
+`changed-steps.py` finds that no file the step or the base reads has changed since the volume's
+output was made. Inside `providers`, the port libraries and the reader are each kept on their own.
+A changed emulator also counts for `apps`, whose checks start the emulators. It is
+for fast builds: a published release builds its steps.
+
+**Checks beside the signing.** `BIRD_CHECKS_AFTER=1`, in a run that goes from `system` to `sign`,
+goes on to make and sign the build while the guest checks of the whole SYSTEM still run. The starts in
+the guest are still waited for. The run ends with the checks' verdict, and a failed one renames the
+update file to `.failed`, so a build is installed only once the run has ended well. A release build
+waits as before.
+
+**Ahead of a release.** [prebuild.sh](prebuild.sh) builds changed emulators on the Mac while it
+is quiet, one at a time, into the volume pair named with `prebuild.sh use`. It stops when the Mac
+is used, and `release.sh` ends it at once and takes over. `install VOLUME` starts it every 15
+minutes, `hold` keeps it off a volume, `uninstall` removes it. It is off until installed.
 
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
@@ -539,6 +578,13 @@ provokes it on a handheld.
 chip itself. The loader's way could leave the handheld dark
 ([what it did](../../docs/POWER_OFF.md#ranked-what-is-left)). From build 23 on, not tried on a handheld yet.
 
+### The menu's first picture
+
+[h700-plane-address.patch](h700-plane-address.patch): a plane of the display engine that appears, or changes its
+shape, waits a refresh for its picture's address, but only when that address is a new one. Without it the in-game menu showed something else for one
+refresh at its first opening after a start ([how it was found](../../docs/GAME_MENU.md#the-flash-at-the-first-opening)).
+Test: `test-plane-address.py`. For build 27.
+
 ### The idle graphics clock
 
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
@@ -558,6 +604,20 @@ worked for it, the chip's fault handler could take up a buffer that was already 
 damage any memory. It came up once, on handheld A on 2026-12-26, with test pictures that ran over the half second a job may take
 ("refcount_t: addition on 0", then "underflow"). Such a buffer now counts as not found. Linux itself has no repair yet.
 From build 23 on. It compiles and was read by a second session, and has not run on a handheld.
+
+### A core that hangs in a game
+
+[hang-guard.patch](hang-guard.patch), off (`hang_guard=0`): the handheld restarts by itself and the crash log keeps the
+reason. See [HANG_GUARD](../../docs/HANG_GUARD.md).
+
+### The processor's voltage from the start
+
+[cpu-first-volts.patch](cpu-first-volts.patch): the loader hands over at 1416 MHz and Linux begins with `performance`, which asks for
+the same speed. Linux saw nothing to change, so the loader's voltage stayed until the first change of speed, and in a
+game that is chosen before `bird-ready` sets `ondemand` that change may never come. The speed driver now sets the voltage of its table once
+when it starts, from a queue beside the start, so the menu doesn't wait for the power chip. On the emulated board, begun as the
+loader leaves it (1416 MHz, 1.10 V), a program that runs first finds 1.10 V without the patch and 1.15 V with it. In no build
+yet, and it has not run on a handheld.
 
 ### H700 gamepad
 
@@ -860,16 +920,23 @@ goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
 and sends a shut lid on as a close. Host-tested only.
 
 The power light is green, and red at or below a level: 35%, or the choice in
-Settings > Power & sleep > RED LIGHT AT (`Bird/state/low-light`). The charge
+Settings > Power & sleep > BATTERY LIGHT. The charge
 alone decides, on the cable or off it, with one percent of slack on the way
 back to green. It is steady, as on the Game Boy Advance SP.
 
-Settings > Power & sleep > POWER LIGHT > OFF (`Bird/state/power-light`) keeps
-both colors dark, the low-battery red too. It takes effect once
-`bird-powerstate` runs, which is after storage, so the light is on during the
-start. Failure blinks and the screen time warning still blink. The charging
-light is not driven by birdOS. Until the charging
-thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
+Settings > Power & sleep has a row for each color: POWER LIGHT
+(`Bird/state/power-light`) for the green one and BATTERY LIGHT
+(`Bird/state/low-light`: a level, or `off`) for the red one. Both are on by
+default. With both off no light comes on. They take effect once
+`bird-powerstate` runs, after storage, so the light is on during the start.
+Failure blinks and the screen time warning still blink. The charging light is
+not driven by birdOS.
+
+At the red light's level (35% when that light is off) "Battery low. Plug in."
+also shows, once until the cable comes: by RetroArch in its games, by
+`bird-kiosk` for DS, PSP and ports, else as the menu's toast. It is sent from
+the battery check there already is, and takes no button. Apps that draw the
+screen themselves don't show it; the menu does when you're back.
 
 `bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
 standby can't save a color that changed under it. The next battery check after

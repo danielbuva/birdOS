@@ -273,6 +273,13 @@ beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, fo
 could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
 Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 
+**Written after all, 2026-12-27: [card-kept.patch](../tools/system/card-kept.patch), off (`card_kept`).** With the split nothing is left beside the card's search, so storage waits for all of it: 17.3 ms on C,
+4 to 5 ms this way (both M, two starts from memory). There is no record of the card's identity. START says in the device tree under which address the first stage left the card (`bird,spl-card`). Linux asks the card at that address for its state,
+number, size and modes, sets the modes itself and goes on as always. A card that was swapped has another number, like after any start. Any other answer, a wrong address or an error: Linux's full search
+follows, which begins with a reset of the card. With a wrong address that cost 33 ms in the emulator, and the start was complete. It is tried once, for TF1 only, and ends before anybody reads from the card.
+**The first version had a fault, never on a card:** the second slot's card, found at the same moment, got TF1's address and stayed missing. And a reset after a bad read would have asked for the old address again. Both have an
+emulated case now (`SESSION=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py)).
+
 That moment is here:
 
 #### Linux finds the card

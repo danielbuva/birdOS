@@ -12,12 +12,16 @@
 #else
 #include "../../launcher/bird-notice.h"
 #endif
+#include "bird-room.h"
 
 #ifndef SAVE_PROGRAM
 #define SAVE_PROGRAM "/usr/bin/retroarch"
 #endif
 #ifndef SAVE_PSP
 #define SAVE_PSP "/usr/bin/ppsspp"
+#endif
+#ifndef SAVE_DATA
+#define SAVE_DATA "/storage/bird-data"
 #endif
 #ifndef SAVE_SECONDS
 #define SAVE_SECONDS 45
@@ -162,39 +166,59 @@ static bool newest_claim(const char *entry)
 /* What the card refused goes into the queue once more, under the lock, in its
  * old place. Never an older state over a later one: writing the newest marks
  * the others `superseded` (tools/save-model/README.md). */
+static void requeue(const char *entry)
+{
+    char job[128], failed[128];
+    struct stat st;
+    if (!claim_name(entry) || claim_part(entry, "job", &st) || claim_part(entry, "superseded", &st) ||
+        !claim_part(entry, "failed", &st) || !newest_claim(entry))
+        return;
+    snprintf(job, sizeof(job), BIRD_RUN "/%.40s/job", entry);
+    snprintf(failed, sizeof(failed), BIRD_RUN "/%.40s/failed", entry);
+    (void)!rename(failed, job);
+}
+
 static void requeue_failed(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
-    while (dir && (e = readdir(dir))) {
-        char job[128], failed[128];
-        struct stat st;
-        if (!claim_name(e->d_name) || claim_part(e->d_name, "job", &st) || claim_part(e->d_name, "superseded", &st) ||
-            !claim_part(e->d_name, "failed", &st) || !newest_claim(e->d_name))
-            continue;
-        snprintf(job, sizeof(job), BIRD_RUN "/%.40s/job", e->d_name);
-        snprintf(failed, sizeof(failed), BIRD_RUN "/%.40s/failed", e->d_name);
-        (void)!rename(failed, job);
-    }
+    while (dir && (e = readdir(dir)))
+        requeue(e->d_name);
     if (dir)
         closedir(dir);
 }
 
-/* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
- * taken back when none is left that the card refused. */
-static void notice_over(void)
+/* Does this claim hold a save that the card refused, with no writer to come? A state is
+ * marked `failed`. A game's battery save has no writer and no mark: it just lies there.
+ * The rule is that of save_notice() in supervisor.sh. A game that is closing looks the
+ * same for a moment, and then a message stays until the next game has ended. */
+static bool refused_claim(const char *entry)
+{
+    struct stat st;
+    char path[128];
+    bool held = false;
+    if (!claim_name(entry) || claim_part(entry, "job", &st) || claim_part(entry, "superseded", &st))
+        return false;
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s", entry);
+    DIR *dir = opendir(path);
+    struct dirent *e;
+    while (!held && dir && (e = readdir(dir)))
+        held = *e->d_name != '.';
+    if (dir)
+        closedir(dir);
+    return held;
+}
+
+static bool any_refused(void)
 {
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
-    struct stat st;
-    bool over = dir != NULL;
-    while (over && (e = readdir(dir)))
-        over = !claim_name(e->d_name) || !claim_part(e->d_name, "failed", &st) ||
-               claim_part(e->d_name, "superseded", &st);
+    bool any = !dir;
+    while (!any && (e = readdir(dir)))
+        any = refused_claim(e->d_name);
     if (dir)
         closedir(dir);
-    if (over)
-        bird_notice_over("save-not-on-card");
+    return any;
 }
 
 /* Another player's folders could not be put in place, or are just being changed
@@ -236,11 +260,17 @@ static int drain_saves(bool again)
             result = SAVE_FAILED;       /* it stays in RAM, and a power off keeps it */
             break;
         }
-        snprintf(job, sizeof(job), BIRD_RUN "/unsaved-%s/job", id);
-        snprintf(failed, sizeof(failed), BIRD_RUN "/unsaved-%s/failed", id);
-        for (int i = 0; i < 2 && !access(job, F_OK); i++)
+        char entry[48];
+        snprintf(entry, sizeof(entry), "unsaved-%.32s", id);
+        snprintf(job, sizeof(job), BIRD_RUN "/%s/job", entry);
+        snprintf(failed, sizeof(failed), BIRD_RUN "/%s/failed", entry);
+        for (int i = 0; i < 2 && !access(job, F_OK); i++) {
             if (write_save(id))
                 break;
+            /* A full card: what is held back for this may do. */
+            if (room_give(SAVE_DATA))
+                requeue(entry);
+        }
         /* After the commit the writer renames the whole claim to done-ID,
          * so a shutdown check never sees a half-removed one. */
         bool left = !access(job, F_OK);
@@ -253,8 +283,10 @@ static int drain_saves(bool again)
         printf("Bird background save id=%s result=%s\n", id, left || !access(failed, F_OK) ? "failed" : "done");
         fflush(stdout);
     }
-    if (!result)
-        notice_over();
+    /* "A save is not on the card" may still wait for the end of a game, or of a sleep. It is
+     * taken back when none is left that the card refused. */
+    if (!result && !any_refused())
+        bird_notice_over("save-not-on-card");
     close(lock);
     return result;
 }
@@ -379,6 +411,7 @@ static void start_saves(bool played)
         sleep(1);                   /* the menu reads the card as it comes back */
         if (!access(OSD, F_OK))
             sleep(5);               /* and so does a game that is starting already */
+        room_look(SAVE_DATA, result != 0 || any_refused());
         if (!sync_volumes())
             perror("Bird sync after a game");
         write_films();

@@ -13,6 +13,11 @@
  * and, without music, a few seconds after the last press. Music rests the same
  * way while the volume is 0 or muted, and begins again when it goes up.
  *
+ * The tune and the clicks have a stream each. The sound process wakes as often
+ * as the most hurried stream asks for (docs/AUDIO_SESSION.md, Menu sounds): the
+ * tune is written half a second ahead, and only the clicks ask for short turns,
+ * for as long as someone presses.
+ *
  * Music is a file of the person's from Bird/music, played by mpv, or else the
  * tune in bird-tune.h. Sound kept from Listen or the radio (docs/MUSIC.md) takes
  * its place, also while paused.
@@ -86,7 +91,8 @@ static struct tune tune;
 static struct click click;
 static pa_mainloop_api *api;
 static pa_context *context;
-static pa_stream *stream;
+static pa_stream *song, *presses; /* our tune, the clicks */
+static bool pausing;            /* the clicks' stream waits for the next press */
 static pa_time_event *idle, *again;
 static int menu_socket;         /* the menu's datagrams, once ours */
 static bool listening, asked;
@@ -226,60 +232,124 @@ static void on_made(pa_stream *s, void *unused)
 
 /* A stream that the sound process is still making can't be ended yet, and would stay there
  * silent until we end. The press that starts a game is such a moment: ended once it is made. */
-static void close_stream(void)
+static void close_stream(pa_stream **which)
 {
-    if (!stream)
+    pa_stream *s = *which;
+    if (!s)
         return;
-    pa_stream_set_write_callback(stream, NULL, NULL);
-    if (pa_stream_disconnect(stream))
-        pa_stream_set_state_callback(stream, on_made, NULL);
-    pa_stream_unref(stream);
-    stream = NULL;
+    *which = NULL;
+    pa_stream_set_write_callback(s, NULL, NULL);
+    pa_stream_set_state_callback(s, NULL, NULL);
+    if (pa_stream_disconnect(s))
+        pa_stream_set_state_callback(s, on_made, NULL);
+    pa_stream_unref(s);
 }
 
-static void on_room(pa_stream *s, size_t bytes, void *unused)
+/* The sound process takes turns of tlength less two minreq. All in bytes. */
+static void open_stream(pa_stream **which, const char *name, uint32_t turn, uint32_t ahead, uint32_t begin,
+                        pa_stream_request_cb_t on_room, pa_stream_notify_cb_t on_state)
 {
-    int16_t block[2 * 480];
+    static const pa_sample_spec spec = { PA_SAMPLE_S16LE, TUNE_RATE, 2 };
+    const pa_buffer_attr buffer = { .maxlength = (uint32_t)-1, .tlength = 2 * ahead + turn, .prebuf = begin,
+                                    .minreq = ahead, .fragsize = (uint32_t)-1 };
+    if (*which || !ready || !(*which = pa_stream_new(context, name, &spec, NULL)))
+        return;
+    pa_stream_set_write_callback(*which, on_room, NULL);
+    pa_stream_set_state_callback(*which, on_state, NULL);
+    if (pa_stream_connect_playback(*which, NULL, &buffer, 0, NULL, NULL))
+        close_stream(which);
+}
+
+static void on_song_room(pa_stream *s, size_t bytes, void *unused)
+{
     (void)unused;
     while (bytes >= 4) {
-        size_t frames = bytes / 4 < 480 ? bytes / 4 : 480;
-        for (size_t i = 0; i < frames; i++) {
-            int v = click_sample(&click);
-            if (music && !kept && !unheard && !player)
-                v += tune_sample(&tune);
-            block[2 * i] = block[2 * i + 1] = (int16_t)v;
-        }
-        if (pa_stream_write(s, block, frames * 4, NULL, 0, PA_SEEK_RELATIVE))
+        void *block;
+        size_t some = bytes;
+        if (pa_stream_begin_write(s, &block, &some) || some < 4 || some > bytes)
             return;
-        bytes -= frames * 4;
+        some &= ~(size_t)3;
+        tune_play(&tune, block, (uint32_t)(some / 4));
+        if (pa_stream_write(s, block, some, NULL, 0, PA_SEEK_RELATIVE))
+            return;
+        bytes -= some;
     }
 }
 
-static void open_stream(void)
+/* Turns of 21 ms beside clicks, so that the first one after a rest is as soon as the others were in one
+ * stream; without clicks 43 ms, the longest the sound process has. */
+static void open_song(void)
 {
-    static const pa_sample_spec spec = { PA_SAMPLE_S16LE, TUNE_RATE, 2 };
-    /* 40 ms of its own, started after 10: a click is heard with its press. Not
-     * from nothing, as what is written after an underrun would be dropped. */
-    const pa_buffer_attr buffer = { .maxlength = (uint32_t)-1, .tlength = TUNE_RATE * 4 / 25,
-                                    .prebuf = TUNE_RATE * 4 / 100, .minreq = TUNE_RATE * 4 / 100, .fragsize = (uint32_t)-1 };
-    if (stream || !ready)
-        return;
-    stream = pa_stream_new(context, "menu", &spec, NULL);
-    if (!stream)
-        return;
-    pa_stream_set_write_callback(stream, on_room, NULL);
-    if (pa_stream_connect_playback(stream, NULL, &buffer, PA_STREAM_ADJUST_LATENCY, NULL, NULL))
-        close_stream();
+    uint32_t turn = clicks ? 1024 * 4 : 2048 * 4;
+    open_stream(&song, "menu music", turn, TUNE_RATE * 4 / 2, turn, on_song_room, NULL);
 }
+
+/* From where the sound process reads now, over the rest of an earlier one. It plays whole turns only, so
+ * silence comes after: the longest turn there is. All in one piece, or a turn could fall in between. */
+static void play_click(void)
+{
+    size_t left = (click.length - click.at + 2048U) * 4;
+    pa_seek_mode_t where = PA_SEEK_RELATIVE_ON_READ;
+    if (!presses || click.at >= click.length || pa_stream_get_state(presses) != PA_STREAM_READY)
+        return;
+    while (left) {
+        void *block;
+        size_t some = left;
+        if (pa_stream_begin_write(presses, &block, &some) || some < 4 || some > left)
+            return;
+        some &= ~(size_t)3;
+        for (int16_t *out = block, *end = out + some / 2; out < end; out += 2)
+            out[0] = out[1] = (int16_t)click_sample(&click);
+        if (pa_stream_write(presses, block, some, NULL, 0, where))
+            return;
+        left -= some;
+        where = PA_SEEK_RELATIVE;
+    }
+}
+
+static void on_presses(pa_stream *s, void *unused)
+{
+    (void)s, (void)unused;
+    play_click();
+}
+
+static void pause_presses(bool now)
+{
+    pa_operation *o;
+    if (!presses || pausing == now)
+        return;
+    pausing = now;
+    if ((o = pa_stream_cork(presses, now, NULL, NULL)))
+        pa_operation_unref(o);
+}
+
+/* Turns of 5 ms: heard with the press. */
+static void open_presses(void)
+{
+    if (!presses)
+        pausing = false;
+    open_stream(&presses, "menu", 256 * 4, TUNE_RATE * 4, 4, NULL, on_presses);
+}
+
+static void close_streams(void)
+{
+    close_stream(&song);
+    close_stream(&presses);
+}
+
+static bool may_play(void) { return music && !kept && !unheard; }
 
 static void on_idle(pa_mainloop_api *a, pa_time_event *e, const struct timeval *tv, void *unused)
 {
     (void)a, (void)e, (void)tv, (void)unused;
     unheard = unheard || quiet;
-    if (unheard)
+    click.at = click.length = 0; /* one that still waits for the sound process comes too late */
+    if (may_play()) {
+        pause_presses(true); /* the sound device stays open anyway */
+    } else {
         stop_player();
-    if (!music || kept || unheard)
-        close_stream();
+        close_streams();
+    }
     note_level();
 }
 
@@ -362,24 +432,24 @@ static void apply(void)
 {
     if (!menu || asleep) {
         stop_player();
-        close_stream();
+        close_streams();
         click.at = click.length = 0;
         return;
     }
     if (changed)
         ask_level();
+    bool ours = may_play();
     if (kept) {
         stop_player();
-        if (stream)
+        if (presses)
             rest_later();
     }
-    bool ours = music && !kept && !unheard;
     if (ours && !player && !player_failed && !access(PLAYER, X_OK) && own_music())
         start_player();
     if (ours && !player)
-        open_stream();
-    else if (!clicks)
-        close_stream();
+        open_song();
+    else
+        close_stream(&song);
 }
 
 static void heard(char what)
@@ -403,7 +473,9 @@ static void heard(char what)
     apply();
     if (clicks && !asleep) {
         press_start(&click, what, looking ? &look : NULL);
-        open_stream();
+        open_presses();
+        play_click();
+        pause_presses(false);
         rest_later();
     }
 }
@@ -470,10 +542,10 @@ static void on_context(pa_context *c, void *unused)
         if (listening)
             note_level();
         if (clicks && click.at < click.length)
-            open_stream();
+            open_presses();
     } else if (state == PA_CONTEXT_FAILED || state == PA_CONTEXT_TERMINATED) {
         ready = false;
-        close_stream();
+        close_streams();
         if (!again) {
             struct timeval tv;
             pa_timeval_add(pa_gettimeofday(&tv), PA_USEC_PER_SEC);

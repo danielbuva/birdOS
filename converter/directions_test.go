@@ -94,3 +94,54 @@ func TestWindowDirections(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowTransfer(t *testing.T) {
+	useTempRecords(t)
+	src := sourceFixture(t, "birdos")
+	for _, target := range []string{"muos", "knulli", "rocknix", "baseos", "stock"} {
+		t.Run(target, func(t *testing.T) {
+			card := afterStart(t, target, "FAT32", nil)
+			j := carryJob(t, card, src, target)
+			j.Card = ""
+			p := person{t, &server{secret: "test", host: "localhost"}}
+			defer p.s.release()
+			seen := p.look(card.Name())
+			if seen.Initialized != target {
+				t.Fatal(seen)
+			}
+			var plan Preview
+			if bad := p.ask("preview", j, &plan); bad != "" || plan.Counts["saves"] != 1 || plan.Original == "" {
+				t.Fatal(bad, plan)
+			}
+			if bad := p.ask("convert", j, nil); bad != "" {
+				t.Fatal(bad)
+			}
+			s := p.wait("")
+			var result struct {
+				Target, Source, Report string
+				Added                  int
+			}
+			must(t, json.Unmarshal(s.Result, &result))
+			if s.Failed != "" || s.Open || !s.Touched || s.Job != "carry" || result.Source != src || result.Target != target || result.Report == "" || result.Added < 3 {
+				t.Fatal(s.Failed, s.Job, result)
+			}
+		})
+	}
+	card := afterStart(t, "muos", "exFAT", nil)
+	j := carryJob(t, card, src, "muos")
+	if _, err := j.runOn(&cutCard{Card: card, left: 1}, quiet); err == nil {
+		t.Fatal("cut passed")
+	}
+	p := person{t, &server{secret: "test", host: "localhost"}}
+	defer p.s.release()
+	seen := p.look(card.Name())
+	if !seen.Half || seen.Source != src || seen.Target != "muos" || seen.Returning || len(seen.Backups) == 0 || seen.Backups[0].Path != j.Backup {
+		t.Fatal(seen)
+	}
+	if bad := p.ask("convert", j, nil); bad != "" {
+		t.Fatal(bad)
+	}
+	if s := p.wait(""); s.Failed != "" || s.Job != "carry" {
+		t.Fatal(s.Failed)
+	}
+}

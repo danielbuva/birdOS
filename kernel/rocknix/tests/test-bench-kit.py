@@ -37,7 +37,7 @@ class Kit(unittest.TestCase):
         for shell in self.shells:
             out = self.kit(shell, "mem")
             self.assertIn("in_use_kb 360", out)
-            self.assertIn("70 12 menu", out)
+            self.assertIn("70 5 12 menu", out)
             self.assertIn("pss_total_kb 70", out)
 
     def test_memory_without_the_kit(self):
@@ -79,6 +79,25 @@ class Kit(unittest.TestCase):
         self.assertIn("all_busy_ms 700", out)
         self.assertIn("500 500 12 my (game)", out)
         self.assertIn("300 300 13 my (game)", out)
+
+    def test_clocks(self):
+        sys_ = self.root / "sys"
+        for path, text in (("devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "1008000"),
+                           ("devices/system/cpu/cpu0/cpufreq/scaling_governor", "ondemand"),
+                           ("devices/system/cpu/cpu0/cpufreq/scaling_max_freq", "1416000"),
+                           ("class/devfreq/x.gpu/cur_freq", "432000000"),
+                           ("class/power_supply/b/type", "Battery"), ("class/power_supply/b/status", "Discharging"),
+                           ("class/power_supply/b/voltage_now", "4000000"),
+                           ("class/power_supply/b/current_now", "-250000"),
+                           ("class/regulator/regulator.1/name", "vdd-cpu"),
+                           ("class/regulator/regulator.1/microvolts", "1150000")):
+            (sys_ / path).parent.mkdir(parents=True, exist_ok=True)
+            (sys_ / path).write_text(text + "\n")
+        for shell in self.shells:
+            out = self.kit(shell, "clocks", "1")
+            for line in ("governor ondemand", "cpu_max_khz 1416000", "cpu_khz_sampled 1008000",
+                         "gpu_hz_mean 432000000", "cpu_uv_mean 1150000", "battery_mw 1000"):
+                self.assertIn(line, out)
 
     def test_boot_marks(self):
         proc = self.root / "proc"

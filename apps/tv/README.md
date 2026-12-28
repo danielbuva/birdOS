@@ -78,6 +78,8 @@ and to mpv through its socket (never on a command line), and written to no log. 
 file on the card with the channel's address in it, like the list it came from. A list is
 untrusted: only `http` and `https` addresses are ever opened.
 
+A list and a guide fetched over HTTPS are taken only from a server whose certificate is good.
+
 ## Parts
 
 | File | What |
@@ -111,7 +113,9 @@ A file `measure` in the app's extra files (`Bird/app-files/tv/measure` on the ga
 timing on. Each channel left adds a line to `times.txt` beside it: from the press to the first
 picture, the picture's size and codec, what decoded it, pictures dropped, processor time of the
 player and of the app, the player's memory, free memory, temperature and processor clock at that
-moment. No channel name and no address is written. A number in the file is a tour: the app opens
+moment, stops in the middle of the channel and how long they lasted, times the sound ran out of
+data, Wi-Fi's signal, the battery's state, its current (the average of a reading every 5 s) and
+its voltage. No channel name and no address is written. A number in the file is a tour: the app opens
 the first channel by itself, changes to the next after that many seconds, goes round the list
 twice and returns to its first page. Without the file the app writes and reads nothing more.
 

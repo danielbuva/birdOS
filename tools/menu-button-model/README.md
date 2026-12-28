@@ -4,7 +4,7 @@ A tap opens the quick panel in the launcher or asks the game's host for its menu
 In an app the kit delivers the tap to the app. Holding Menu lets another button use it.
 
 Follow `step` from `Browse`, `Game`, `App` or `Video`. A press is up, alone, prepared
-(the launcher drew a hidden panel) or used by another button. Times are in milliseconds.
+(the launcher drew a hidden panel, or RetroArch its menu) or used by another button. Times are in milliseconds.
 `Opening` separates asking for the game menu from its taking the buttons.
 The double-tap switcher and Menu + Select need `/run/bird/game-switch`, absent by default.
 
@@ -30,6 +30,10 @@ say which is which.
   fault: [Can sleep and power conflict?](../power-model/README.md) will have the repair.
 - With no other game to go to and no music to close, a second tap is an ordinary tap: before the menu
   is up it is left out, once the menu is up it closes it.
+- 2026-12-27: [the menu that is drawn before the release](../../docs/GAME_MENU.md#ready-before-the-release) is in both. The replay also
+  compares when RetroArch hears "ready", "no" and "now": once, and before the request that comes with it. 900 of 900 agree, and
+  three planted mistakes are found (a volume press that doesn't say "no", "now" after the request, "ready" with Start or Select down).
+  What RetroArch does with these words is in [the game's model](../game-model/README.md#the-menu-that-is-drawn-before-the-release).
 
 ## Run it
 

@@ -71,13 +71,13 @@
   @media (prefers-color-scheme: dark) { .way li:nth-child(1) { --c: #6ea8ff; } .way li:nth-child(2) { --c: #ffa53d; } .way li:nth-child(3) { --c: #b39bff; } .way li:nth-child(4) { --c: #4bd586; } }
   .way li.past::after { content: " ✓"; }
   .mine { display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--sky); border-radius: 14px; padding: .35rem 1.1rem; margin-bottom: 1.2rem; clear: both; }
-  .mine div { overflow-wrap: anywhere; }
+  .mine div { min-width: 0; overflow-wrap: anywhere; } .mine button { flex: none; }
   #birdnote, #donetext, #source { overflow-wrap: anywhere; }
   #birdnote > :first-child { margin-top: 1rem; }
   #birdnote > :last-child, #source > :last-child { margin-bottom: 0; }
   #destinations label { align-items: flex-start; }
   #destinations strong { font-family: var(--round); }
-  @media (max-width: 30rem) { #destinations { gap: .55rem; } #destinations label { padding-block: .65rem; } .line { align-items: start; flex-direction: column; } }
+  @media (max-width: 30rem) { #destinations { gap: .55rem; } #destinations label { padding-block: .65rem; } .line, .mine { align-items: start; flex-direction: column; } .mine { gap: 0; padding-top: .75rem; } }
   .code { display: flex; gap: .7rem; clear: both; } .code input { flex: 1; font-weight: 700; font-size: 1.2rem; letter-spacing: .06em; } .code input::placeholder { font-weight: 400; opacity: .55; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: 1.2rem 0; clear: both; border: 0; padding: 0; } @media (max-width: 30rem) { .two { grid-template-columns: 1fr; } }
   .two label { border: 2px solid var(--line); border-radius: 18px; padding: .9rem 1.1rem; background: var(--card); cursor: pointer; display: flex; gap: .7rem; } .two label:has(:checked) { border-color: var(--edge); box-shadow: 0 4px 0 var(--edge); }
@@ -106,7 +106,8 @@
     <small>Check your handheld before choosing. With the wrong image it may not start.</small>
   </div>
   <div id="source" class="panel small" hidden></div>
-  <div class="row"><button class="main" id="continue">Continue</button></div>
+  <button class="link" id="frontend" hidden>Already started BaseOS? Add NextUI</button>
+  <div class="row"><button class="main" id="continue">Continue</button><button id="bring">Bring files after first start</button></div>
 </section>
 <section id="yours" hidden>
   <img class="bird" src="art/hello-turned.svg" alt="">
@@ -121,7 +122,7 @@
   <div class="mine" id="mine"><div></div><button class="link" id="change">Change</button></div>
   <h1 tabindex="-1">Put your memory card in this computer</h1>
   <ol><li>Turn your RG34XX-SP off.</li><li>Take the card out of slot TF1. Leave a card in TF2 where it is.</li><li>Put it in this computer, with a card reader if it has no slot.</li></ol>
-  <p class="muted small">A new card works too. Leave room for the system and your games.</p>
+  <p id="cardhint" class="muted small">A new card works too. Leave room for the system and your games.</p>
   <h2 id="cardhead">Put your handheld's memory card in this computer</h2>
   <div id="cards" aria-live="polite"></div>
   <details id="nocard"><summary>My card isn't in the list</summary>
@@ -136,17 +137,28 @@
   <div class="wait"><span class="dot"></span><span>This only reads the card. Nothing on it changes.</span></div>
   <div class="row"><button class="link again">Choose another card</button></div>
 </section>
+<section id="files" hidden>
+  <img class="bird" src="art/happy-turned.svg" alt="">
+  <h1 tabindex="-1">Which backup holds your games?</h1>
+  <p id="bringwhere"></p>
+  <div id="sources"></div><div id="othersources"></div>
+  <div class="panel"><div class="line"><div id="original"></div><button id="picksource">Choose a file</button></div></div>
+  <p class="muted small">Check the date and system. Two cards can look the same to the installer.</p>
+  <label class="check ask" id="nextuicheck" hidden><input type="checkbox" id="hasnextui"><span>I installed NextUI on BaseOS and started it on the handheld.</span></label>
+  <div class="row"><button class="main" id="seeplan" disabled>See what can move</button><button class="link again">Choose another card</button></div>
+</section>
 <section id="found" hidden>
   <img class="bird" src="art/happy-turned.svg" alt="">
   <h1 tabindex="-1" id="title"></h1><p class="muted" id="sizes"></p>
   <div id="direction" class="mine"><div></div><button class="link" id="switch">Change</button></div>
-  <fieldset class="two" id="how"><label><input type="radio" name="how" value="keep" checked><span><strong>Keep my games and saves</strong><small>They move to birdOS.</small></span></label>
-    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>birdOS and nothing else.</small></span></label></fieldset>
+  <fieldset class="two" id="how"><label><input type="radio" name="how" value="keep" checked><span><strong>Keep my games and saves</strong><small id="keepnote">Bring compatible files.</small></span></label>
+    <label><input type="radio" name="how" value="fresh"><span><strong>Start fresh</strong><small>Install just the system.</small></span></label></fieldset>
   <div id="asks"></div>
   <h2 id="comes">Comes along</h2>
   <div class="panel"><dl id="counts"></dl><p id="nothing" class="muted" hidden></p></div>
+  <details id="combined" hidden><summary>Lists that will gain entries</summary><p class="small">Your entries and labels stay in place. The new backup keeps the original lists.</p><ul class="small"></ul></details>
   <div class="panel" id="left" hidden></div>
-  <details id="kept"><summary></summary><p class="muted">Nothing is lost: these are saved in your backup, and a list is written beside it.</p><div></div></details>
+  <details id="kept"><summary></summary><p class="muted">These files stay in your backup. A list is written beside it.</p><div></div></details>
   <h2 id="installname">birdOS</h2>
   <div class="panel"><div class="line"><div id="bird"></div><button id="pickbird">Choose a file</button></div><div id="birdnote"></div></div>
   <label class="check ask" id="stockwarning" hidden><input type="checkbox" id="nochecksum"><span>Anbernic provides no checksum. I got this RG34XX SP image from Anbernic and understand the installer cannot verify its source.</span></label>
@@ -161,7 +173,7 @@
 <section id="return" hidden>
   <img class="bird" src="art/happy-turned.svg" alt="">
   <h1 tabindex="-1" id="rtitle"></h1><p id="rtext"></p>
-  <div id="rchoice"></div>
+  <div id="rchoice"></div><div id="rother"></div>
   <div class="panel"><div class="line"><div id="rbackup"></div><button id="pickback">Choose a file</button></div></div>
   <label class="check ask" id="rmatch" hidden><input type="checkbox" id="matched"><span>I checked the system, date and file. This is the backup I want to restore. Two cards can look the same to the installer.</span></label>
   <label class="check" id="rkeep"><input type="checkbox" id="keep" checked><span>First save this card as it is now<br><small class="muted" id="keeptext"></small></span></label>
@@ -204,15 +216,19 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
 const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
 const systemOf = s => named[s] || begin.names[s] || 'your old system';
-const untried = ['minui', 'paperplane', 'plorpos'];
-const kinds = {games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
+const untried = ['plorpos'];
+const kinds = {lists: 'Game lists', checksums: 'Save checksums', states: 'Save states', games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
   listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
-const stages = {convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
+const stages = {
+  carry: [['source', 'Check the original backup'], ['backup', 'Save the initialized card'], ['verify', 'Check that file'], ['recover', 'Undo the interrupted transfer'], ['write', 'Add the files'], ['check', 'Check the files']],
+  convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
   back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write the saved card'], ['check', 'Check the card']]};
 let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, image = '', backup = '', offer = null, old = '', turn = 0, section = 'choose', mine = null, adds = {};
+let checking = 0; // the turn of a chosen file, while it is looked through
 
-let target = 'birdos', restoreOnly = false, localBird = false;
-const release = () => begin.releases.find(r => r.target === target);
+let target = 'birdos', restoreOnly = false, localBird = false, bringing = false, sourcePath = '';
+const release = () => target === 'nextui' ? begin.nextui : begin.releases.find(r => r.target === target);
+const canCarry = () => bringing || ['birdos', 'paperplane'].includes(target);
 const destination = () => target === 'birdos' ? 'birdOS' : systemOf(target);
 const asLink = (name, url) => { const a = el('a', name); a.href = url; a.target = '_blank'; a.rel = 'noreferrer'; return a; };
 const ask = async (what, body = {}) => {
@@ -227,15 +243,19 @@ const ask = async (what, body = {}) => {
 function gone(text) { show('gone'); $('gonetext').textContent = text || 'You can close this window. To use it again, open the installer again.'; }
 const show = id => {
   if (section !== 'gone') section = id;
+  const reuse = section !== 'choose' && (bringing || restoreOnly || section === 'return');
+  $('way').children[2].textContent = reuse ? (section === 'return' || restoreOnly ? 'Restore' : 'Transfer') : 'Install';
+  $('way').children[3].textContent = reuse ? 'Check' : 'First start';
   for (const s of document.querySelectorAll('section')) s.hidden = s.id !== section;
-  const step = {choose: 0, yours: 0, start: 1, opening: 1, found: 2, return: 2, work: 2, done: 3}[section];
+  const step = {choose: 0, yours: 0, start: 1, opening: 1, files: 2, found: 2, return: 2, work: 2, done: 3}[section];
   $('way').hidden = step === undefined;
   [...$('way').children].forEach((li, i) => { li.className = i < step ? 'past' : i === step ? 'now' : ''; if (i === step) li.ariaCurrent = 'step'; else li.removeAttribute('aria-current'); });
   // An error stands where the person looks: over the cards, or beside the button.
   $('error').textContent = ''; const row = !['start', 'yours'].includes(section) && $(section).querySelector('.row'); if (row) row.before($('error')); else if (section === 'yours') $('codeform').after($('error')); else $('way').after($('error'));
   $('quit').hidden = section === 'work' || section === 'gone' || section === 'done';
   if (id === 'start') {
-    $('mine').firstElementChild.replaceChildren(el('strong', restoreOnly ? 'Put a saved card back' : mine ? mine.name : destination()),
+    $('cardhint').textContent = bringing ? 'Use the card you started on the handheld. Shut down from its menu before removing the card.' : 'A new card works too. Leave room for the system and your games.';
+    $('mine').firstElementChild.replaceChildren(el('strong', bringing ? 'Bring files after first start' : restoreOnly ? 'Put a saved card back' : mine ? mine.name : destination()),
       ...(mine && mine.more ? [el('div', mine.more, 'small')] : []));
   }
   if (id === 'start') { shownCards = ''; lastCards = null; $('cardhead').textContent = 'Looking for cards…'; $('cards').replaceChildren(); wake(); }
@@ -288,23 +308,31 @@ async function open(card) {
     await ask('open', {card});
     seen = await finished();
     if (section !== 'opening') return void await ask('leave');
-    answers = {folders: {}, cores: {}, fresh: !!release() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
+    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
     $('nochecksum').checked = false;
     offer = null;
+    sourcePath = '';
     if (seen.half) {
+      bringing = !!seen.source;
       if (seen.target && target !== seen.target) { target = seen.target; mine = null; }
       return back();
     }
     if (restoreOnly) return back(true);
+    if (bringing) {
+      if (!seen.initialized || seen.cut) throw new Error('No supported games partition was found. Finish first start on the handheld, shut down and try again.');
+      target = seen.initialized;
+      if (target === 'nextui') { bringing = false; answers.fresh = false; return await fresh(); }
+      return files();
+    }
     await fresh();
-  } catch (e) { if (section === 'opening') { show('start'); fail(e); } }
+  } catch (e) { if (section === 'opening') { leave(); show('start'); fail(e); } }
 }
 
 // The visitor chooses the destination. It is independent of the system we find.
 function destinations() {
   const choices = [
     ['birdos', 'birdOS', 'Use a file or a code'],
-    ['paperplane', 'PaperPlane', 'Official image'],
+    ['paperplane', 'PaperPlane', 'Games and compatible saves'],
     ['muos', 'muOS', 'Official image'],
     ['knulli', 'Knulli', 'Official image'],
     ['rocknix', 'ROCKNIX', 'Choose DDR3 or DDR4'],
@@ -324,6 +352,7 @@ function destinations() {
 function selectSystem() {
   const key = document.querySelector('[name=dest]:checked').value;
   $('memory').hidden = key !== 'rocknix';
+  $('frontend').hidden = key !== 'baseos';
   const value = key === 'rocknix' ? $('ram').value : key;
   const r = begin.releases.find(x => x.target === value);
   $('continue').disabled = !r && !['birdos', 'back'].includes(value);
@@ -338,13 +367,16 @@ function selectSystem() {
 }
 $('continue').onclick = () => {
   const key = document.querySelector('[name=dest]:checked').value;
-  restoreOnly = key === 'back'; mine = null; localBird = false;
+  bringing = false; restoreOnly = key === 'back'; mine = null; localBird = false;
   target = restoreOnly ? 'birdos' : key === 'rocknix' ? $('ram').value : key;
   show(key === 'birdos' ? 'yours' : 'start');
 };
+$('bring').onclick = () => { bringing = true; restoreOnly = localBird = false; mine = null; show('start'); };
+$('frontend').onclick = () => { bringing = restoreOnly = localBird = false; mine = null; target = 'nextui'; show('start'); };
 $('localbird').onclick = () => { localBird = true; mine = null; show('start'); };
 $('systems').onclick = $('change').onclick = () => show('choose');
-$('switch').onclick = () => { turn++; leave(); show('choose'); };
+const restart = () => { turn++; leave(); show('choose'); };
+$('switch').onclick = () => bringing ? files() : restart();
 
 // ---- which birdOS ----
 const list = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
@@ -368,56 +400,129 @@ $('website').onclick = guard(async () => { await ask('away'); location.href = be
 $('unsaved').onchange = () => draw();
 $('how').onchange = e => { $('unsaved').checked = false; answers.fresh = e.target.value === 'fresh'; again().catch(fail); };
 
+// ---- after the first start on the handheld ----
+function moreBackups(id, select) {
+  const box = $(id); box.replaceChildren();
+  if (seen.half || !seen.other?.length) return;
+  const d = el('details');
+  d.append(el('summary', 'Other backups on this computer'));
+  for (const b of seen.other) {
+    const use = el('button', systemOf(b.was) + ', saved ' + b.made, 'link');
+    use.onclick = () => { select(b); d.open = false; };
+    d.append(use, el('div', b.path, 'small muted'));
+  }
+  box.append(d);
+}
+function files() {
+  show('files');
+  $('bringwhere').textContent = 'Bring compatible files to ' + destination() + '. The installer keeps existing games and saves and can add entries to compatible lists.';
+  $('nextuicheck').hidden = target !== 'baseos';
+  $('hasnextui').checked = false;
+  answers.fresh = false;
+  const all = seen.half ? [] : (seen.backups || []);
+  $('sources').replaceChildren(...all.map(b => {
+    const l = el('label', null, 'check'), c = el('input');
+    c.type = 'radio'; c.name = 'original';
+    c.onchange = () => setSource(b);
+    l.append(c, el('span', systemOf(b.was) + ', saved ' + b.made)); return l;
+  }));
+  moreBackups('othersources', b => {
+    for (const c of document.querySelectorAll('[name=original]')) c.checked = false;
+    setSource(b);
+  });
+  setSource(null);
+  if (seen.source) ask('about', {backup: seen.source}).then(b => { if (section === 'files' && !sourcePath) setSource(b); }).catch(() => { $('original').textContent = 'Choose the original backup. It was ' + seen.source; });
+}
+function setSource(b) {
+  sourcePath = b ? b.path : '';
+  $('original').replaceChildren(...(b ? [el('strong', file(b.path)), el('div', systemOf(b.was) + ', saved ' + b.made, 'small'), el('div', folder(b.path), 'muted small')] : ['No backup chosen']));
+  $('seeplan').disabled = !b || target === 'baseos' && !$('hasnextui').checked;
+}
+$('hasnextui').onchange = () => { $('seeplan').disabled = !sourcePath || !$('hasnextui').checked; };
+$('picksource').onclick = guard(async () => {
+  const f = await choose('backup', 'Choose the original backup', folder(sourcePath || backup));
+  if (f) {
+    const b = await ask('about', {backup: f});
+    for (const c of document.querySelectorAll('[name=original]')) c.checked = false;
+    setSource(b);
+  }
+});
+$('seeplan').onclick = guard(async () => {
+  if (!sourcePath || target === 'baseos' && !$('hasnextui').checked) return;
+  $('seeplan').textContent = 'Checking the files…';
+  try { await fresh(); } finally { $('seeplan').textContent = 'See what can move'; }
+});
+
 // ---- a card of another system ----
 async function fresh() {
   await preview('');
   show('found');
   draw();
-  if (!release() && !localBird) findBird().catch(fail);
+  if (!bringing && !release() && !localBird) findBird().catch(fail);
 }
 async function findBird() {
   $('bird').textContent = 'Looking for birdOS…';
   if (!mine) for (const f of await ask('birdos')) if (await preview(f.path).then(() => 1, () => 0)) { image = f.path; draw(); break; }
   const b = await ask('offer').catch(e => ({problem: e.message}));
   offer = b.ready ? b : null;
-  if (section !== 'found' || release()) return;
+  if (section !== 'found' || bringing || release()) return;
   draw();
   if (!image && !offer) $('birdnote').replaceChildren(el('p', b.problem ? 'The birdOS page could not be reached. If you have the birdOS file, choose it.' : 'The download is coming soon. If you already have a birdOS file, choose it.', 'small muted'));
 }
 async function preview(use) {
-  const mine = ++turn, p = await ask('preview', {target, image: use, backup, answers, noChecksum: $('nochecksum').checked});
+  const mine = ++turn, p = await ask('preview', {target, source: bringing ? sourcePath : '', image: use, backup, answers, noChecksum: $('nochecksum').checked});
   if (mine === turn) plan = p;
 }
 const any0 = p => Object.keys(kinds).some(k => p.counts[k]) || answers.fresh && !seen.blank;
 const console_ = q => begin.systems[q] || q;
-const again = async () => { await preview(image); draw(); };
+const again = async () => { $('convert').disabled = true; await preview(image); draw(); };
 function draw() {
-  const p = plan, half = seen.half, r = release(), name = destination();
-  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name), ...(r ? [el('div', 'This step writes the system image. Your old files stay in the backup.', 'small')] : []));
+  if (checking && checking === turn) return; // a tick or a found offer must not take the place of the file being checked
+  $('how').disabled = $('asks').inert = false;
+  const p = plan, half = seen.half, r = release(), name = destination(), frontend = target === 'nextui';
+  $('keepnote').textContent = 'Bring compatible files to ' + name + '.';
+  $('direction').firstElementChild.replaceChildren(el('strong', 'Install ' + name));
+  if (r && (!canCarry() || answers.fresh)) $('direction').firstElementChild.append(el('div', target === 'baseos' ?
+    'Keep the original backup. Add NextUI after starting BaseOS, then bring your files after starting NextUI.' :
+    'This step writes the system image. Keep your backup and choose “Bring files after first start” when the new system is set up.', 'small'));
   $('switch').hidden = half;
+  $('installname').hidden = $('bird').closest('.panel').hidden = bringing;
+  $('backuphead').textContent = bringing || frontend ? 'Backup of the initialized card' : 'Backup of your old card';
   $('installname').textContent = name;
-  $('stockwarning').hidden = !r || !!r.sha256;
+  $('stockwarning').hidden = bringing || !r || !!r.sha256;
   $('title').textContent = half ? 'Finish installing ' + name : seen.cut ? 'This card is only half done' : seen.system === 'birdos' && !r ? 'Install birdOS on this card again' : p.system === 'unknown' ? r ? 'Your current card' : seen.blank ? 'A card nothing can be read from' : any0(p) ? 'A card with games' : 'An empty card' : 'This card has ' + systemOf(p.system);
-  if (untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
+  if (frontend) {
+    $('title').textContent = half ? 'Finish adding NextUI' : 'Add NextUI to BaseOS';
+    $('direction').firstElementChild.replaceChildren(el('strong', 'Install the NextUI base package'), el('div', 'The installer adds the files to BASEOS and leaves MinUI.zip zipped.', 'small'));
+  }
+  if (bringing) {
+    $('title').textContent = 'Bring files to ' + name;
+    $('direction').firstElementChild.replaceChildren(el('strong', file(sourcePath)), el('div', 'From ' + systemOf(p.system) + '. Existing games and saves stay in place.', 'small'));
+  }
+  if (!bringing && untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
   $('sizes').textContent = size(seen.size) + ' card, ' + size(p.used) + ' in use.';
   const rows = Object.keys(kinds).filter(k => p.counts[k]);
   $('counts').replaceChildren(...rows.flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
   $('nothing').hidden = rows.length > 0;
-  $('nothing').textContent = 'There are no games or media on this card. It becomes a fresh birdOS card.';
-  const skip = answers.fresh && !half && $('unsaved').checked;
-  $('skip').hidden = !answers.fresh || half;
+  $('nothing').textContent = bringing ? 'No compatible new files with these choices.' : 'With these choices no games or media will move to ' + name + '.';
+  const skip = !frontend && answers.fresh && !half && $('unsaved').checked;
+  $('skip').hidden = frontend || !answers.fresh || half;
   $('backuphead').hidden = $('backuppanel').hidden = skip;
   if (skip) $('direction').firstElementChild.replaceChildren(el('strong', 'Erase this card and install ' + name), el('div', 'All current files will be lost. No backup will be made.', 'small'));
   const any = !seen.blank && !seen.cut && (rows.length > 0 || answers.fresh);
-  $('how').hidden = !!r || !any || half || seen.system === 'birdos';
-  $('comes').hidden = $('counts').parentNode.hidden = !!r || answers.fresh || !any;
-  if (!r && !any && !half) $('sizes').textContent += seen.cut ? ' The installer was stopped last time. Start it again, and it becomes a fresh birdOS card.' : seen.blank ? ' Nothing on it can be read. It becomes a fresh birdOS card.' : ' There are no games on it, so it becomes a fresh birdOS card.';
+  $('how').hidden = bringing || !canCarry() || half || seen.cut || seen.blank;
+  $('comes').hidden = $('counts').parentNode.hidden = !bringing && (!canCarry() || answers.fresh || !any);
+  if (!bringing && !r && !any && !half) $('sizes').textContent += seen.cut ? ' The installer was stopped last time. Start it again, and it becomes a fresh birdOS card.' : seen.blank ? ' Nothing on it can be read. It becomes a fresh birdOS card.' : ' There are no games on it, so it becomes a fresh birdOS card.';
+  $('combined').hidden = !bringing || !p.combined?.length;
+  $('combined').lastElementChild.replaceChildren(...(p.combined || []).map(name => el('li', name)));
   drawAsks(p); drawKept(p);
   $('kept').firstElementChild.textContent = skip ? 'What will be erased' : 'Everything that stays only in the backup';
   $('kept').querySelector('p').textContent = skip ? 'You chose to erase these files without a backup.' : 'These files stay in your backup. The installer writes a list beside it.';
   if (skip) $('left').hidden = true;
   $('pickbird').className = image ? 'link' : ''; $('pickbird').textContent = image ? 'Use another file' : 'Choose a file';
-  if (r) {
+  if (bringing) {
+    $('kept').querySelector('p').textContent = 'These files stay in the original backup. A full list is saved beside the new backup.';
+  } else if (r) {
     $('bird').replaceChildren(el('strong', image ? file(image) : r.sha256 ? r.file : 'Choose an unpacked .img'),
       el('div', image ? folder(image) : r.sha256 ? 'Download ' + size(r.bytes) + ' when you start.' : 'Keep RG34XXSP in the file name.', 'small muted'));
     const note = [asLink('Official release', r.page)];
@@ -454,7 +559,7 @@ function draw() {
   }
   $('birdnote').replaceChildren(...note);
   }
-  const room = !skip && p.free >= 0 && !half && p.free < p.used * 1.01 + 64 * 1048576, fits = Math.max(p.needCard, r ? r.minimum : 0) <= p.cardSize;
+  const room = !skip && p.free >= 0 && !half && p.free < p.used * 1.01 + 64 * 1048576, fits = bringing || Math.max(p.needCard, r ? r.minimum : 0) <= p.cardSize;
   $('where').replaceChildren(el('strong', file(half ? old : backup)), el('div', 'in ' + folder(half ? old : backup), 'small muted'),
     ...(half ? [] : [el('div', 'Needs up to ' + size(p.used) + (p.free >= 0 ? ', and ' + size(p.free) + ' is free here.' : '.'), 'small muted'), ...(seen.rate && p.used / seen.rate > 90 ? [el('div', 'At the speed of this card, saving takes about ' + Math.round(p.used / seen.rate / 60) + ' minutes and checking the file a little more. Writing the new card comes after that.', 'small muted')] : [])]));
   $('pickwhere').hidden = half;
@@ -462,16 +567,30 @@ function draw() {
   $('convert').textContent = (half ? 'Finish installing ' : skip ? 'Erase and install ' : 'Back up and install ') + name;
   $('copynote').textContent = 'This changes the card image file itself. It will contain ' + name + '.';
   $('plan').hidden = half || skip; $('copynote').hidden = !seen.copy;
-  $('convert').disabled = room || !fits || (r ? !r.sha256 && (!image || !$('nochecksum').checked) : !image && !offer);
+  if (frontend) {
+    $('convert').textContent = half ? 'Finish adding NextUI' : 'Back up and add NextUI';
+    $('copynote').textContent = 'This adds the package to the card image itself.';
+  }
+  if (bringing) {
+    $('convert').textContent = half ? 'Finish bringing files' : 'Back up and bring files';
+    $('copynote').textContent = 'This adds files to the card image itself.';
+  }
+  $('convert').disabled = room || !fits || (bringing ? !p.moves?.length : r ? !r.sha256 && (!image || !$('nochecksum').checked) : !image && !offer);
   if (room) fail(new Error('There is not enough room for the backup. Choose another drive for it with “Change”.'));
   else if (!fits) fail(new Error(name + ' needs ' + size(Math.max(p.needCard, r ? r.minimum : 0)) + ', and this card holds ' + size(p.cardSize) + '.'));
   else $('error').textContent = '';
 }
 $('nochecksum').onchange = () => { if (!$('nochecksum').checked) image = ''; draw(); };
 function drawAsks(p) {
-  $('asks').replaceChildren(...(p.questions || []).map(q => {
+  $('asks').replaceChildren(...[...(p.questions || []), ...(p.states || [])].map(q => {
     const box = el('div', null, 'ask');
-    if (q.kind === 'folder') {
+    if (q.kind === 'build') {
+      const l = el('label', null, 'check'), c = el('input'), text = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save state' : ' save states'));
+      c.type = 'checkbox'; c.checked = !!q.given; c.id = 'build-' + q.key;
+      text.append(el('br'), el('small', 'Only tick this if every game uses the exact same emulator build on both systems' + (q.core ? ' (' + q.core + ')' : '') + ' and state format. A state from another build can fail to load.', 'muted'));
+      c.onchange = () => { answers.builds[q.key] = c.checked; again().then(() => $(c.id)?.focus()).catch(fail); };
+      l.append(c, text); box.append(l);
+    } else if (q.kind === 'folder') {
       const l = el('label', 'Which console is the folder “' + q.key + '” for?'), s = el('select');
       s.id = 'q-' + q.key; l.htmlFor = s.id;
       s.append(new Option('I don’t know. Leave ' + (q.count === 1 ? 'the file' : 'its ' + q.count + ' files') + ' in the backup', ''), ...Object.entries(begin.systems).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => new Option(name, id)));
@@ -480,7 +599,7 @@ function drawAsks(p) {
       box.append(l, s);
     } else {
       const l = el('label', null, 'check'), c = el('input'), t = el('span', 'Bring ' + q.count + ' ' + console_(q.key) + (q.count === 1 ? ' save' : ' saves') + ' too'); c.type = 'checkbox'; c.checked = !!q.given; c.id = 'q-' + q.key;
-      t.append(el('br'), el('small', 'Only if your old system played ' + console_(q.key) + ' games with the emulator ' + q.core + '. Saves of another one may not load. They are in the backup either way.', 'muted'));
+      t.append(el('br'), el('small', 'Only tick this if each ' + console_(q.key) + ' game used the same emulator on both systems' + (q.core ? ' (' + q.core + ')' : '') + '. Saves from another emulator may not load. Your backup keeps every save.', 'muted'));
       c.onchange = () => { answers.cores[q.key] = c.checked; again().then(() => $(c.id).focus()).catch(fail); };
       l.append(c, t); box.append(l);
     }
@@ -488,7 +607,7 @@ function drawAsks(p) {
   }));
 }
 function drawKept(p) {
-  const kept = p.kept || [], by = {};
+  const kept = [...(p.kept || []).filter(k => !k.n), ...(p.details || [])], by = {};
   for (const k of kept) (by[k.why] ||= []).push(k);
   $('kept').hidden = !kept.length;
   $('kept').firstElementChild.textContent = 'Everything that stays only in the backup';
@@ -500,7 +619,15 @@ function drawKept(p) {
     ...(states.length ? [el('strong', states.length.toLocaleString() + (states.length === 1 ? ' save state stays' : ' save states stay') + ' in the backup'), el('p', 'Save states only work in the exact emulator that made them. Saves made inside a game are not affected.', 'small muted')] : []));
   $('kept').lastElementChild.replaceChildren(...Object.entries(by).sort((a, b) => first(a[1]) - first(b[1]) || a[1].length - b[1].length).flatMap(([why, list]) => {
     const ul = el('ul', null, 'small'); ul.append(...list.slice(0, 30).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
-    if (list.length > 30) ul.append(el('li', 'and ' + (list.length - 30).toLocaleString() + ' more', 'muted'));
+    if (list.length > 30) {
+      const more = el('button', 'Show all ' + list.length.toLocaleString(), 'link small');
+      more.onclick = () => {
+        const rest = document.createDocumentFragment();
+        for (let i = 30; i < list.length; i++) rest.append(el('li', list[i].path));
+        more.replaceWith(rest);
+      };
+      ul.append(more);
+    }
     return [el('p', why + ' (' + count(list).toLocaleString() + ')', 'why'), ul];
   }));
 }
@@ -515,7 +642,7 @@ function back(other) {
   old = picked ? picked.path : '';
   $('rtitle').textContent = half ? 'This card is only half done' : 'Put a saved card back';
   const resume = half && seen.target && !seen.returning;
-  $('rtext').textContent = half ? (picked ? (resume ? 'Continue installing ' + destination() + ' or put the saved card back.' : 'Put the saved card back to finish.') + ' This backup holds ' + was + ', saved ' + picked.made + '.' :
+  $('rtext').textContent = half ? (picked ? (resume ? seen.source ? 'Continue bringing files or put the initialized card back.' : 'Continue installing ' + destination() + ' or put the saved card back.' : 'Put the saved card back to finish.') + ' This backup holds ' + was + ', saved ' + picked.made + '.' :
     'Choose the backup the installer was working with.' + (seen.missing ? ' It was ' + seen.missing + '.' : '')) + (seen.saved ? ' The card as it was before this restore is in ' + seen.saved.path + '.' : '') :
     picked ? 'Your card will be replaced with ' + was + ', saved ' + picked.made + '.' : 'Choose a backup. This card will be replaced with what is in that file.';
   $('matched').checked = false; $('rmatch').hidden = own;
@@ -525,52 +652,57 @@ function back(other) {
     c.onchange = () => { picked = b; back(other); document.querySelectorAll('[name=which]')[i].focus(); };
     l.append(c, el('span', systemOf(b.was) + ', saved ' + b.made)); return l;
   }) : []));
+  moreBackups('rother', b => { picked = b; back(other); });
   $('rbackup').replaceChildren(...(old ? [el('strong', file(old)), el('div', 'in ' + folder(old), 'small muted')] : ['No backup chosen']));
   $('rkeep').hidden = half; $('keep').disabled = !own; if (!own) $('keep').checked = true;
   keepText(own);
   $('back').textContent = 'Go back to ' + was; $('back').disabled = !old || !own;
-  $('finish').textContent = 'Continue installing ' + destination(); $('finish').hidden = !resume; $('finish').disabled = !old;
+  $('finish').textContent = seen.source ? 'Continue bringing files' : 'Continue installing ' + destination(); $('finish').hidden = !resume; $('finish').disabled = !old;
   $('newer').textContent = 'Choose another system'; $('newer').hidden = half;
 }
 const keepText = own => $('keeptext').textContent = !own ? 'This is not the last backup of this card, so the card is always saved first.' :
   $('keep').checked ? seen.system === 'birdos' ? 'Saves you made in birdOS stay in that file. They don’t move to your old system.' : 'What is on it now stays in a file of its own.' : 'What is on the card now, with everything you played on it, will be gone for good.';
 $('keep').onchange = () => keepText(true);
 $('restore').onclick = () => { picked = null; back(true); };
-$('newer').onclick = $('switch').onclick;
-$('finish').onclick = guard(async () => { backup = old; restoreOnly = false; answers.fresh = !!release(); await fresh(); });
+$('newer').onclick = restart;
+$('finish').onclick = guard(async () => { backup = old; restoreOnly = false; if (seen.source) { bringing = true; return files(); } answers.fresh = !canCarry(); await fresh(); });
 $('pickback').onclick = guard(async () => { const f = await choose('backup', 'Choose a backup', old && folder(old)); if (f) { const b = await ask('about', {backup: f}); if (seen.half && !b.own) throw new Error('This card needs ' + (old || seen.missing ? file(old || seen.missing) : 'the backup it was working with') + ' first. After that you can put this one back.'); picked = b; back(!seen.half && seen.system !== 'birdos'); } });
 $('back').onclick = guard(async () => { await ask('back', {backup: old, keep: $('keep').checked}); await follow('back'); });
 
 $('pickbird').onclick = guard(async () => {
-  const f = await choose('image', 'Choose the ' + destination() + ' image');
+  const f = target === 'nextui' ? await choose('package', 'Choose the NextUI base ZIP') : await choose('image', 'Choose the ' + destination() + ' image');
   if (!f) return;
   const n = ++turn;
-  $('convert').disabled = true;
+  checking = n + 1;
+  $('convert').disabled = $('how').disabled = $('asks').inert = true;
   $('bird').textContent = 'Checking ' + file(f) + '…';
   $('birdnote').replaceChildren();
   try {
     await preview(f);
     if (turn === n + 1) image = f;
-  } finally { if (turn === n + 1 && section === 'found') draw(); }
+  } finally { if (turn === n + 1) { checking = 0; if (section === 'found') draw(); } }
 });
 $('pickwhere').onclick = guard(async () => { const f = await choose('folder', 'Where should the backup go?', folder(backup)); if (f) { backup = f.replace(/[\\/]$/, '') + (/\\/.test(f) ? '\\' : '/') + file(backup); await again(); } });
 $('convert').onclick = guard(async () => {
-  await ask('convert', {target, noChecksum: $('nochecksum').checked, image, backup, answers, unsaved: answers.fresh && !seen.half && $('unsaved').checked, build: mine ? mine.text : 'p=standard', needs: (plan.needs || []).filter(n => !mine || adds[n.part] !== false)});
-  await follow('convert', !image);
+  if (bringing && (!sourcePath || !plan.original)) throw new Error('Choose the original backup first.');
+  await ask('convert', {target, source: bringing ? sourcePath : '', noChecksum: $('nochecksum').checked, image, backup, answers, unsaved: target !== 'nextui' && answers.fresh && !seen.half && $('unsaved').checked, build: mine ? mine.text : 'p=standard', needs: (plan.needs || []).filter(n => !mine || adds[n.part] !== false)});
+  await follow(bringing ? 'carry' : 'convert', !image);
 });
 
 // follow shows a job until it ends, also after the page was closed or loaded again.
 async function follow(mode, got) {
+  bringing = mode === 'carry'; restoreOnly = mode === 'back';
   show('work');
-  $('worktitle').textContent = mode === 'convert' ? 'Installing ' + destination() : 'Going back';
+  const workTitle = () => mode === 'back' ? 'Going back' : (bringing ? 'Bringing files to ' : 'Installing ') + destination();
+  $('worktitle').textContent = workTitle();
   $('stop').disabled = false; $('stop').textContent = 'Stop';
   $('safe').textContent = $('amount').textContent = ''; $('bar').value = 0; $('steps').replaceChildren();
   let at = 0, stage = '', since = 0, from = 0;
   for (;;) {
     const s = await ask('state');
-    if (s.target) { target = s.target; $('worktitle').textContent = 'Installing ' + destination(); }
+    if (s.target) { target = s.target; $('worktitle').textContent = workTitle(); }
     got ||= s.stage === 'get';
-    const list = stages[mode].filter(x => (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
+    const list = stages[mode].map(([id, text]) => [id, target === 'nextui' ? ({get: 'Download the NextUI package', image: 'Check the package', write: 'Add NextUI to BASEOS'})[id] || text : text]).filter(x => (x[0] !== 'recover' || !s.saves) && (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
     if (!s.busy) {
       if (s.failed) {
         if (s.open && seen && mode === 'convert') { show('found'); draw(); } // only the download failed
@@ -595,17 +727,21 @@ async function follow(mode, got) {
 }
 function done(mode, r) {
   show('done');
-  const forth = mode === 'convert';
+  const forth = mode === 'convert', moved = mode === 'carry';
   if (r.target) target = r.target;
   const steps = [];
-  $('donetitle').textContent = forth ? destination() + ' image written and checked' : 'Your saved card is back';
+  $('donetitle').textContent = moved ? r.added ? 'Files added and checked' : 'No files added' : forth && target === 'nextui' ? 'NextUI files added and checked' : forth ? destination() + ' image written and checked' : 'Your saved card is back';
   if (r.copy) steps.push('The installer changed the file ' + r.copy + '.', 'Write that file to a memory card before using it.');
-  if (forth && r.next) steps.push(r.next);
+  if ((forth || moved) && r.next) steps.push(r.next);
   else steps.push('Put the card in slot TF1 of your RG34XX SP and turn it on.' + (forth ? ' The first start takes a little longer.' : ''));
+  if (forth && !['baseos', 'nextui'].includes(target) && !canCarry() && r.backup) steps.push('After first start, open the installer again and choose “Bring files after first start”. Use the original backup below.');
+  if (forth && target === 'nextui') steps.push('After starting NextUI, choose “Bring files after first start”. Use the backup from before installing BaseOS.');
   $('next').replaceChildren(...steps.map(t => el('li', t)));
   const box = $('donetext'); box.replaceChildren();
-  if (forth && r.backup) {
-    box.append(el('strong', 'Keep your backup'), el('div', r.backup), el('p', 'To go back, open the installer with this card in. Beside the backup is a list of where every file went.', 'muted'));
+  if (moved) {
+    box.append(el('strong', 'Original backup'), el('div', r.source), el('p', 'Before bringing files', 'why'), el('div', r.backup));
+  } else if (forth && r.backup) {
+    box.append(el('strong', target === 'nextui' ? 'Keep this BaseOS backup too' : 'Keep your backup'), el('div', r.backup), el('p', 'To go back, open the installer with this card in. Beside the backup is a list of where every file went.', 'muted'));
     box.lastChild.style.margin = '.5rem 0 0';
     if (r.saved) box.append(el('p', 'What the card held before, with its saves, is in ' + r.saved));
   } else if (r.keep) box.append(el('strong', 'The card as it was before is saved'), el('div', r.keep));
@@ -634,7 +770,7 @@ function choose(kind, title, start = '') {
       const row = (name, right, cls, f) => { const x = el('button', null, cls); x.append(el('span', name), el('span', right, 'muted')); x.onclick = f; return x; };
       const list = [...(b.up ? [row('↑ One folder up', '', '', () => go(b.up).catch(fail))] : []),
         ...b.files.map(f => row(f.name, size(f.size), 'file', () => end(f.path))), ...b.folders.map(f => row(f.name, '›', '', () => go(f.path).catch(fail)))];
-      if (kind !== 'folder' && !b.files.length) list.push(el('p', 'No ' + {image: 'card image (.img, .img.gz, .img.zip or .img.xz)', backup: 'backup (.birdbackup)', card: 'card copy (.img)'}[kind] + ' in this folder.', 'muted'));
+      if (kind !== 'folder' && !b.files.length) list.push(el('p', 'No ' + {package: 'NextUI base package (.zip)', image: 'card image (.img, .img.gz, .img.zip or .img.xz)', backup: 'backup (.birdbackup)', card: 'card copy (.img)'}[kind] + ' in this folder.', 'muted'));
       $('entries').replaceChildren(...list); $('entries').scrollTop = 0;
       const f = $('entries').querySelector('button'); if (f && d.open) f.focus();
     };

@@ -38,6 +38,7 @@
 #else
 #define HAS_PATCHES 0
 #endif
+#include "power.h"
 
 #ifndef MENU_LOCK
 #define MENU_LOCK (getenv("BIRD_LOCK") ? getenv("BIRD_LOCK") : "/storage/bird-data/Bird/state/lock")
@@ -60,7 +61,7 @@ static int left, right, list_y, note_y, foot_y, shown_rows;
 static struct row { char id[16], label[24], value[24], flags[8], note[64]; } rows[ROWS];
 static int count, theirs, selected, top, asked = -1;
 static char game[MENU_MESSAGE], name[MENU_MESSAGE];
-static bool straight, gone, locked;
+static bool straight, gone, locked, waits;
 static struct box told, seen;
 
 static void say(const char *what, const char *id)
@@ -199,10 +200,30 @@ static void change_dpad(void)
     close(fd);
 }
 
+/* BIRD_PROVIDER_CORE is there for RetroArch's cores, the only ones Saver slows. */
+static const char *power_core(void)
+{
+    const char *core = getenv("BIRD_PROVIDER_CORE");
+    return core ? core : "";
+}
+
+static void power_row(struct row *r)
+{
+    enum perf_mode now = power_now(game, power_core());
+    snprintf(r->value, sizeof(r->value), "%s", power_modes[now].label);
+    snprintf(r->note, sizeof(r->note), "%s", power_modes[now].note);
+}
+
 /* What this program can do by itself, below the host's rows. */
 static void own_rows(void)
 {
     count = theirs;
+    if (*game && getenv("BIRD_PERF_CHOICE")) {
+        int before = count;
+        add("power", "POWER MODE", "", "<", "");
+        if (count > before)
+            power_row(rows + before);
+    }
     music_read();
     music_rows();
     int stick = dpad_stick();
@@ -255,10 +276,15 @@ static bool listen_to_host(void)
             if (!paused)
                 atexit(go_on);
             paused = atoi(text + 7);
+            power_game = paused;
             continue;
         }
         if (!strncmp(text, "game\t", 5)) {      /* any name is allowed in a path */
             snprintf(game, sizeof(game), "%s", text + 5);
+            continue;
+        }
+        if (!strcmp(text, "wait")) {
+            waits = true;
             continue;
         }
         if (!strncmp(text, "at\t", 3)) {        /* the row to open on */
@@ -404,6 +430,31 @@ static void draw_note(void)
         kit_text_wrap(left + 12, note_y, right - left - 24, 2, KIT_QUIET, r->note);
 }
 
+/* The speed first, then what the person sees, then the card. */
+static void change_power(struct row *r, int by)
+{
+    const char *core = power_core();
+    int most = perf_caps(core) ? 3 : 2;
+    int mode = ((int)power_now(game, core) + by + most) % most;
+    const char *word = power_modes[mode].word;
+    snprintf(r->value, sizeof(r->value), "%s", power_modes[mode].label);
+    snprintf(r->note, sizeof(r->note), "%s", power_modes[mode].note);
+    draw_row(selected);
+    draw_note();
+    kit_show();
+    if (!bird_perf_now(core, word, power_lives)) {
+        r->value[0] = 0;
+        snprintf(r->note, sizeof(r->note), "COULDN'T CHANGE IT");
+    } else {
+        power_later(mode);
+        if (power_keep(game, word))
+            return;
+        snprintf(r->note, sizeof(r->note), "COULDN'T SAVE IT FOR THIS GAME");
+    }
+    draw_row(selected);
+    draw_note();
+}
+
 static void draw(void)
 {
     char text[32];
@@ -534,6 +585,15 @@ static bool visit(int (*screen)(const char *game))
     return to_game || gone;
 }
 
+/* Drawn, but the person may still want something else: Menu is down and not let go yet
+ * (docs/GAME_MENU.md, "Ready before the release"). False: it was something else. */
+static bool wait_for_now(void)
+{
+    char text[8];
+    kit_show();
+    return recv(MENU_SOCKET_FD, text, sizeof(text), 0) == 3 && !memcmp(text, "now", 3);
+}
+
 #include "switcher.h"
 
 int main(void)
@@ -543,16 +603,23 @@ int main(void)
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
+    power_host = getppid();
     locked = !access(MENU_LOCK, F_OK);
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
     close(MENU_PANEL_FD);
+    name_game();
+    kit_on_show(shown);
+    if (waits) {
+        draw();
+        if (!wait_for_now())
+            return 0;
+        kit_forget();
+    }
     /* Only now: a tap from here on waits in the pad's queue for this program. */
     twice = told_twice();
     int64_t opened = kit_now();
-    name_game();
     kit_grab();
-    kit_on_show(shown);
     kit_watch(&host, 1, host_ready, NULL);
 #if HAS_GUIDE
     if (straight && *game && visit(guide_open))
@@ -562,7 +629,8 @@ int main(void)
         gone_on = switcher(&quit);
         goto out;
     }
-    draw();
+    if (!waits)
+        draw();
     /* A busy button program may say "twice" only after this one looked: it looks
      * once more when the time for a second tap is over. */
     bool late = !twice && !straight;
@@ -601,6 +669,9 @@ int main(void)
             change_dpad();
             own_rows();
             draw();
+        } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT || (first && e.code == KIT_A)) &&
+                 !strcmp(r->id, "power")) {
+            change_power(rows + selected, e.code == KIT_LEFT ? -1 : 1);
         } else if ((e.code == KIT_LEFT || e.code == KIT_RIGHT) && has(r, MENU_VALUES)) {
             say(e.code == KIT_LEFT ? "left" : "right", r->id);
             if (!gone && listen_to_host())
@@ -662,6 +733,8 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
+    if (quit || gone_on)
+        power_forget();
     if (quit)
         say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
     else if (!gone_on)

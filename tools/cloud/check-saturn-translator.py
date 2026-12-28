@@ -7,7 +7,8 @@
 BUILT_TREE is the core's source with the recipe's patches, built for ARM64 (its .o files are used).
 First random SH-2 programs, on both processors, in time slices as long as the console's and one
 block at a time: registers, cycles, memory and the order of every access to a device must be the
-same after every slice. Then the whole console with check-saturn.py's generated ROMs, with a saved
+same after every slice. A program that jumps to an odd address in the middle of a slice may differ: a
+real processor stops there. Then the whole console with check-saturn.py's generated ROMs, with a saved
 state from the middle: sound, sound chip, memory and the state must be the same after every frame.
 At the end it names the instructions that no program had translated. Everything is ours and temporary."""
 import argparse

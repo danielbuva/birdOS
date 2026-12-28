@@ -109,7 +109,7 @@ func TestReleaseWrite(t *testing.T) {
 			img, packed := standIn(t, r, raw)
 			dir := t.TempDir()
 			job := Job{Card: filepath.Join(dir, "copy.img"), Backup: filepath.Join(dir, "before.birdbackup"), Image: img, Target: r.Target}
-			old := bytes.Repeat([]byte{0xaa}, 24*mib)
+			old := bytes.Repeat([]byte{0xaa}, 4*mib)
 			must(t, os.WriteFile(job.Card, old[:len(raw)-sector], 0600))
 			if _, err := job.run(quiet); !errors.Is(err, errFull) {
 				t.Fatal("too small", err)
@@ -172,10 +172,16 @@ func TestReleaseWrite(t *testing.T) {
 			if plan.Report == "" || len(plan.Kept) == 0 {
 				t.Fatal("no report")
 			}
-			// The rest is as it was, apart from where something old could be found.
-			want := append(bytes.Clone(raw), old[len(raw):]...)
-			clear(want[len(raw) : 11*mib+max(0, end(raw)-len(raw))])
-			clear(want[len(want)-mib:])
+			want := bytes.Clone(old)
+			copy(want, raw)
+			clear(want[len(want)-33*sector:])
+			if r.Target == "paperplane" {
+				// Partition 4 begins after the image.
+				clear(want[7168*sector : (7168+24)*sector])
+				clear(want[7168*sector+64*1024 : 7168*sector+68*1024])
+				clear(want[7680*sector : (7680+24)*sector])
+				clear(want[7680*sector+64*1024 : 7680*sector+68*1024])
+			}
 			if got, _ := os.ReadFile(job.Card); !bytes.Equal(got, want) {
 				t.Fatal("image, stale headers or unallocated space changed")
 			}
@@ -197,14 +203,6 @@ func TestReleaseWrite(t *testing.T) {
 			}
 		})
 	}
-}
-
-func end(raw []byte) (n int) {
-	parts, _ := partitions(bytesAt(raw), 1<<40)
-	for _, p := range parts {
-		n = max(n, int(p.span.end()))
-	}
-	return
 }
 
 // The box that nothing on the card is needed: no backup, and after a cut only a new start.
@@ -238,6 +236,26 @@ func TestReleaseUnsaved(t *testing.T) {
 	must(t, mark(card, newID())) // half done with a backup: that one is still needed
 	if _, err = job.runOn(card, quiet); err == nil {
 		t.Fatal("went over a card whose backup is needed")
+	}
+}
+
+func TestReleaseEraseInventory(t *testing.T) {
+	useTempRecords(t)
+	r, err := published("knulli")
+	must(t, err)
+	img, _ := standIn(t, r, fakeImage(r.Target))
+	card := fatFixture(t, sampleTree(t, exampleFiles("birdos")), 64*mib)
+	j := Job{Card: card.Name(), Image: img, Backup: filepath.Join(t.TempDir(), "none"), Target: r.Target, Unsaved: true, Answers: Answers{Fresh: true}}
+	p, err := j.runOn(card, quiet)
+	must(t, err)
+	if p.System != "birdos" || p.Report != "" || len(p.Moves) != 0 {
+		t.Fatal(p)
+	}
+	for name := range exampleFiles("birdos") {
+		expectKept(t, p, name, "erase the card without a backup")
+	}
+	if _, err := os.Stat(j.Backup); !os.IsNotExist(err) {
+		t.Fatal("made a backup despite the erase choice", err)
 	}
 }
 
@@ -342,7 +360,7 @@ func TestLocalUnpacked(t *testing.T) {
 type guardGap struct{ Card }
 
 func (c guardGap) inGap(off int64, n int) bool {
-	return off+int64(n) > 16*mib && off < c.Size()-mib
+	return off+int64(n) > 8*mib && off < c.Size()-33*sector
 }
 func (c guardGap) ReadAt(p []byte, off int64) (int, error) {
 	if c.inGap(off, len(p)) {
@@ -359,9 +377,9 @@ func (c guardGap) WriteAt(p []byte, off int64) (int, error) {
 func TestSkipUnusedSpace(t *testing.T) {
 	dir := t.TempDir()
 	cardName := filepath.Join(dir, "large.img")
-	old := bytes.Repeat([]byte{0xa1}, 14*mib)
+	old := bytes.Repeat([]byte{0xa1}, 8*mib)
 	clear(old[:sector])
-	mbrEntry(old, 1, 0xc, 24576, 2048)
+	mbrEntry(old, 1, 0xc, 8192, 2048)
 	must(t, os.WriteFile(cardName, old, 0600))
 	must(t, os.Truncate(cardName, 64*1024*mib))
 	card, err := openCardImage(cardName, true)
@@ -376,11 +394,114 @@ func TestSkipUnusedSpace(t *testing.T) {
 	must(t, err)
 	defer b.Close()
 	must(t, writeImage(guardGap{card}, b, card, newID(), quiet))
-	for _, at := range []int64{12 * mib, card.Size() - sector} {
+	// Skipping that space while writing doesn't make it disposable in
+	// a later backup. The system hasn't started and claimed the tail.
+	unstarted, err := look(guardGap{card}, card.Size())
+	must(t, err)
+	if got := total(unstarted.Used); got != card.Size() {
+		t.Fatalf("counted %d of %d bytes before first start", got, card.Size())
+	}
+	for _, at := range []int64{4 * mib, card.Size() - sector} {
 		got, err := readAt(card, at, sector)
 		must(t, err)
 		if !zero(got) {
 			t.Fatal("stale header", at)
 		}
+	}
+}
+
+func TestRestoreOverGPT(t *testing.T) {
+	useTempRecords(t)
+	card := partitioned(t, sampleTree(t, exampleFiles("knulli")), "FAT32", "OLD")
+	name := filepath.Join(t.TempDir(), "old.birdbackup")
+	b, err := snapshot(card, name, quiet)
+	must(t, err)
+	defer b.Close()
+	// An image with a secondary table inside the free part of the old
+	// filesystem, plus another one left at the actual end.
+	const imageEnd = 44 * mib
+	const table = 33 * sector
+	gpt := fakeImage("baseos")
+	le.PutUint64(gpt[sector+32:], imageEnd/sector-1)
+	le.PutUint32(gpt[sector+80:], 128)
+	_, err = card.WriteAt(gpt[:2*sector], 0)
+	must(t, err)
+	for _, end := range []int64{imageEnd, card.Size()} {
+		spare := bytes.Repeat([]byte{0x68}, table+sector)
+		copy(spare[table:], "EFI PART")
+		_, err = card.WriteAt(spare, end-table-sector)
+		must(t, err)
+	}
+	// Interrupt one of the header clears. The primary must remain
+	// available for rediscovery until both obsolete copies are gone.
+	if err = goBackOn(&cutCard{Card: card, left: 1}, name, "", loseAny, quiet); !errors.Is(err, errCut) {
+		t.Fatal(err)
+	}
+	must(t, goBackOn(card, name, "", loseAny, quiet))
+	must(t, b.verify(card, quiet("compare")))
+	for _, end := range []int64{imageEnd, card.Size()} {
+		data, err := readAt(card, end-table-sector, table+sector)
+		must(t, err)
+		if !zero(data[sector:]) || !bytes.Equal(data[:sector], bytes.Repeat([]byte{0x68}, sector)) {
+			t.Fatal("wrong range cleared", end)
+		}
+	}
+}
+
+func TestBirdTail(t *testing.T) {
+	useTempRecords(t)
+	card := fatFixture(t, sampleTree(t, exampleFiles("stock")), 64*mib)
+	sentinel := bytes.Repeat([]byte{0x9b}, sector)
+	at := card.Size() - 34*sector
+	_, err := card.WriteAt(sentinel, at)
+	must(t, err)
+	_, err = card.WriteAt([]byte("EFI PART"), card.Size()-sector)
+	must(t, err)
+	j := Job{Card: card.Name(), Image: birdFixture(t), Backup: filepath.Join(t.TempDir(), "old.birdbackup")}
+	_, err = j.run(quiet)
+	must(t, err)
+	tail, err := readAt(card, at, 34*sector)
+	must(t, err)
+	if !bytes.Equal(tail[:sector], sentinel) || !zero(tail[sector:]) {
+		t.Fatal("cleared the wrong bytes")
+	}
+}
+
+func TestCapacityBeforeDownload(t *testing.T) {
+	useTempRecords(t)
+	prev := downloadClient.Transport
+	defer func() { downloadClient.Transport = prev }()
+	downloadClient.Transport = roundTrip(func(*http.Request) (*http.Response, error) {
+		t.Error("requested an image for a card that cannot hold it")
+		return nil, errFull
+	})
+	for _, r := range releases {
+		if r.Digest == "" {
+			continue
+		} // stock needs the user's local file
+		t.Run(r.Target, func(t *testing.T) {
+			if r.Minimum < r.Bytes {
+				t.Fatal("missing the capacity bound")
+			}
+			dir := t.TempDir()
+			j := Job{Target: r.Target, Backup: filepath.Join(dir, "old.birdbackup")}
+			if _, err := j.openBase(r.Minimum - sector); !errors.Is(err, errFull) {
+				t.Fatal("checked file first", err)
+			}
+			card := filepath.Join(dir, "small.img")
+			must(t, os.WriteFile(card, make([]byte, 2*mib), 0600))
+			p := person{t, &server{secret: "test", host: "localhost"}}
+			defer p.s.release()
+			p.look(card)
+			if bad := p.ask("convert", j, nil); bad != "" {
+				t.Fatal(bad)
+			}
+			if s := p.wait(""); s.Touched || !strings.Contains(s.Failed, "needs at least") {
+				t.Fatal(s)
+			}
+			if _, err := os.Stat(j.Backup); !os.IsNotExist(err) {
+				t.Fatal("saved a card too small")
+			}
+		})
 	}
 }

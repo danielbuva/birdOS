@@ -71,7 +71,7 @@ manage.battery.limit	CHARGE LIMIT	setting	charge-limit
 manage.battery.passthrough	BYPASS CHARGE	setting	passthrough
 manage.battery.plugin	PLUG TURNS ON	setting	plug-in
 manage.battery.indicator	POWER LIGHT	setting	power-light
-manage.battery.light	RED LIGHT AT	setting	low-light
+manage.battery.light	BATTERY LIGHT	setting	low-light
 manage.battery.auto	IDLE SLEEP	setting	auto-sleep
 manage.battery.off	OFF AFTER	setting	off-after
 manage.battery.resume	RESUME GAME	setting	resume-game
@@ -169,8 +169,8 @@ language	word	JAPANESE	ja	NOT CHECKED BY A NATIVE SPEAKER YET
 language	word	KOREAN	ko	NOT CHECKED BY A NATIVE SPEAKER YET
 game-language	word	ON		GAMES USE THE SYSTEM LANGUAGE IF SUPPORTED
 game-language	word	OFF	off	GAMES USE THEIR DEFAULT LANGUAGE
-power-light	word	ON		SHOWS GREEN, OR RED WHEN THE BATTERY IS LOW
-power-light	word	OFF	off	STAYS OFF, EVEN WHEN THE BATTERY IS LOW
+power-light	word	ON		THE GREEN LIGHT SHOWS WHILE ON
+power-light	word	OFF	off	THE GREEN LIGHT STAYS OFF
 low-light	word	35%		LIGHT TURNS RED AT THIS LEVEL
 low-light	word	40%	40	LIGHT TURNS RED AT THIS LEVEL
 low-light	word	45%	45	LIGHT TURNS RED AT THIS LEVEL
@@ -181,6 +181,7 @@ low-light	word	15%	15	LIGHT TURNS RED AT THIS LEVEL
 low-light	word	20%	20	LIGHT TURNS RED AT THIS LEVEL
 low-light	word	25%	25	LIGHT TURNS RED AT THIS LEVEL
 low-light	word	30%	30	LIGHT TURNS RED AT THIS LEVEL
+low-light	word	OFF	off	NO RED LIGHT. A MESSAGE STILL SHOWS
 charge-limit	battery	-	-	CHARGING STOPS AT THIS LEVEL
 passthrough	battery	-	-	RUNS FROM USB WITHOUT CHARGING THE BATTERY
 pictures	word	BESIDE		SHOWS BOX ART NEXT TO THE LIST
@@ -322,6 +323,8 @@ new-folder	NEW FOLDER %: SEE SETTINGS > GAMES
 saves-copied	COPIED YOUR SAVES FROM %
 save-not-on-card	A SAVE IS NOT ON THE CARD
 saves-may-be-lost	CARD PROBLEM: SAVES MAY BE LOST
+almost-full	CARD ALMOST FULL. MAKE ROOM
+battery-low	BATTERY LOW. PLUG IN
 on	ON
 off	OFF
 player	PLAYER

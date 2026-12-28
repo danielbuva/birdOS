@@ -330,8 +330,8 @@ menu redraw may finish before the clock rises at all.
 Raising the floor to the fastest 0.90 V step could make every button answer
 sooner **and** cost nothing, if an idle core really stops its clock. That last
 part is what a battery run must show. The right step depends on the unit's
-speed bin: 936 MHz on bins 0, 2 and 3, 1008 MHz on bin 5, 792 MHz on
-bin 1. On bin 4 it is 600 MHz. Standby keeps 480 MHz.
+speed bin: 936 MHz on bins 0, 2 and 3, 720 MHz on bin 5 (1008 before it got the
+maker's voltages), 792 MHz on bin 1. On bin 4 it is 600 MHz. Standby keeps 480 MHz.
 [bird-perf.h](../tools/system/bird-perf.h) works this step out from the unit's
 offered steps (`perf_step(offered, 0)`, host-tested for all six bins), so an
 adopted floor needs no per-unit number.

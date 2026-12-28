@@ -1,0 +1,367 @@
+Hold the GBA ARM loop's state in registers between instructions. Needs mgba-arm.
+
+--- a/src/arm/isa-arm.c
++++ b/src/arm/isa-arm.c
+@@ -9,16 +9,18 @@
+ #include <mgba/internal/arm/emitter-arm.h>
+ #include <mgba/internal/arm/isa-inlines.h>
+ 
++#include <limits.h>
++
+ #define PSR_USER_MASK   0xF0000000
+ #define PSR_PRIV_MASK   0x000000CF
+ #define PSR_STATE_MASK  0x00000020
+ 
+ // Addressing mode 1
+-static inline void _shiftLSL(struct ARMCore* cpu, uint32_t opcode) {
++static inline __attribute__((always_inline)) void _shiftLSL(struct ARMCore* cpu, uint32_t opcode, int32_t* clock) {
+ 	int rm = opcode & 0x0000000F;
+ 	if (opcode & 0x00000010) {
+ 		int rs = (opcode >> 8) & 0x0000000F;
+-		++cpu->cycles;
++		++*clock;
+ 		int32_t shiftVal = cpu->gprs[rm];
+ 		if (rm == ARM_PC) {
+ 			shiftVal += 4;
+@@ -49,11 +51,11 @@ static inline void _shiftLSL(struct ARMCore* cpu, uint32_t opcode) {
+ 	}
+ }
+ 
+-static inline void _shiftLSR(struct ARMCore* cpu, uint32_t opcode) {
++static inline __attribute__((always_inline)) void _shiftLSR(struct ARMCore* cpu, uint32_t opcode, int32_t* clock) {
+ 	int rm = opcode & 0x0000000F;
+ 	if (opcode & 0x00000010) {
+ 		int rs = (opcode >> 8) & 0x0000000F;
+-		++cpu->cycles;
++		++*clock;
+ 		uint32_t shiftVal = cpu->gprs[rm];
+ 		if (rm == ARM_PC) {
+ 			shiftVal += 4;
+@@ -84,11 +86,11 @@ static inline void _shiftLSR(struct ARMCore* cpu, uint32_t opcode) {
+ 	}
+ }
+ 
+-static inline void _shiftASR(struct ARMCore* cpu, uint32_t opcode) {
++static inline __attribute__((always_inline)) void _shiftASR(struct ARMCore* cpu, uint32_t opcode, int32_t* clock) {
+ 	int rm = opcode & 0x0000000F;
+ 	if (opcode & 0x00000010) {
+ 		int rs = (opcode >> 8) & 0x0000000F;
+-		++cpu->cycles;
++		++*clock;
+ 		int shiftVal =  cpu->gprs[rm];
+ 		if (rm == ARM_PC) {
+ 			shiftVal += 4;
+@@ -119,11 +121,11 @@ static inline void _shiftASR(struct ARMCore* cpu, uint32_t opcode) {
+ 	}
+ }
+ 
+-static inline void _shiftROR(struct ARMCore* cpu, uint32_t opcode) {
++static inline __attribute__((always_inline)) void _shiftROR(struct ARMCore* cpu, uint32_t opcode, int32_t* clock) {
+ 	int rm = opcode & 0x0000000F;
+ 	if (opcode & 0x00000010) {
+ 		int rs = (opcode >> 8) & 0x0000000F;
+-		++cpu->cycles;
++		++*clock;
+ 		int shiftVal =  cpu->gprs[rm];
+ 		if (rm == ARM_PC) {
+ 			shiftVal += 4;
+@@ -153,7 +155,8 @@ static inline void _shiftROR(struct ARMCore* cpu, uint32_t opcode) {
+ 	}
+ }
+ 
+-static inline void _immediate(struct ARMCore* cpu, uint32_t opcode) {
++static inline __attribute__((always_inline)) void _immediate(struct ARMCore* cpu, uint32_t opcode, int32_t* clock) {
++	UNUSED(clock);
+ 	int rotate = (opcode & 0x00000F00) >> 7;
+ 	int immediate = opcode & 0x000000FF;
+ 	if (!rotate) {
+@@ -296,43 +299,108 @@ static const uint16_t conditionLut[16] = {
+ 	0x0000 // NV
+ };
+ 
+-// Keep the original decode table and instruction bodies. A failed
+-// condition also has to advance the pipeline and test the event deadline.
++// As in isa-thumb.c, the position, the two fetched words, the clock and where the code lies stay
++// in registers. Any operand can be r15, so the position also goes to the register file each time.
++#define ARM_LEAVE \
++	cpu->gprs[ARM_PC] = pc; \
++	cpu->prefetch[0] = first; \
++	cpu->prefetch[1] = second; \
++	cpu->cycles = cycles;
++
++#define ARM_RETURN_REGION \
++	code = cpu->memory.activeRegion; \
++	mask = cpu->memory.activeMask; \
++	fetchCycles = ARM_PREFETCH_CYCLES; \
++	cycles = cpu->cycles; \
++	limit = single ? INT_MIN : cpu->nextEvent;
++
++#define ARM_RETURN \
++	ARM_RETURN_REGION \
++	pc = cpu->gprs[ARM_PC]; \
++	first = cpu->prefetch[0]; \
++	second = cpu->prefetch[1];
++
++// An instruction that needs nothing but the registers and flags
++#define DEFINE_INSTRUCTION_ARM(NAME, BODY) \
++	op ## NAME: { \
++		int currentCycles = fetchCycles; \
++		BODY; \
++		cycles += currentCycles; \
++		goto next; \
++	}
++
++// Any other
++#define DEFINE_OUTSIDE_INSTRUCTION_ARM(NAME, BODY) \
++	op ## NAME: { \
++		ARM_LEAVE; \
++		int currentCycles = ARM_PREFETCH_CYCLES; \
++		BODY; \
++		cpu->cycles += currentCycles; \
++		ARM_RETURN; \
++		goto next; \
++	}
++
++#ifdef ARM_JUMP_WINDOW
++#define ARM_STAYS(PC) ARMJumpStays(cpu, PC)
++#else
++#define ARM_STAYS(PC) false
++#endif
++
++// ARMWritePC with the position in a register
++#define ARM_JUMP(TARGET) \
++	pc = TARGET; \
++	if (!ARM_STAYS(pc & -WORD_SIZE_THUMB)) { \
++		ARM_LEAVE; \
++		cpu->memory.setActiveRegion(cpu, pc & -WORD_SIZE_THUMB); \
++		ARM_RETURN_REGION; \
++	} \
++	pc &= -WORD_SIZE_THUMB; \
++	LOAD_32(first, pc & mask, code); \
++	pc += WORD_SIZE_ARM; \
++	LOAD_32(second, pc & mask, code); \
++	currentCycles += 2 + cpu->memory.activeNonseqCycles32 + cpu->memory.activeSeqCycles32;
++
+ #undef DECLARE_INSTRUCTION_ARM
+ #define DECLARE_INSTRUCTION_ARM(EMITTER, NAME) &&EMITTER ## NAME
+ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ 	static const void* const targets[0x1000] = {
+ 		DECLARE_ARM_EMITTER_BLOCK(op)
+ 	};
+-	do {
+-		uint32_t opcode = cpu->prefetch[0];
+-		cpu->prefetch[0] = cpu->prefetch[1];
+-		cpu->gprs[ARM_PC] += WORD_SIZE_ARM;
+-		LOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
+-
+-		unsigned condition = opcode >> 28;
+-		if (condition != 0xE) {
+-			unsigned flags = cpu->cpsr.flags >> 4;
+-			bool conditionMet = conditionLut[condition] & (1 << flags);
+-			if (!conditionMet) {
+-				cpu->cycles += ARM_PREFETCH_CYCLES;
+-				continue;
+-			}
++	uint32_t opcode, pc, first, second, mask;
++	const uint32_t* code;
++	int32_t cycles, limit;
++	int fetchCycles;
++	ARM_RETURN;
++	goto dispatch;
++
++next:
++	if (UNLIKELY(cycles >= limit)) {
++		ARM_LEAVE;
++		return;
++	}
++dispatch:
++	opcode = first;
++	first = second;
++	pc += WORD_SIZE_ARM;
++	cpu->gprs[ARM_PC] = pc;
++	LOAD_32(second, pc & mask, code);
++	unsigned condition = opcode >> 28;
++	if (condition != 0xE) {
++		unsigned flags = cpu->cpsr.flags >> 4;
++		if (!((conditionLut[condition] >> flags) & 1)) {
++			cycles += fetchCycles;
++			goto next;
+ 		}
+-		goto *targets[((opcode >> 16) & 0xFF0) | ((opcode >> 4) & 0x00F)];
+-
+-#define DEFINE_INSTRUCTION_ARM(NAME, BODY) \
+-	op ## NAME: { \
+-		int currentCycles = ARM_PREFETCH_CYCLES; \
+-		BODY; \
+-		cpu->cycles += currentCycles; \
+-		continue; \
+ 	}
++	goto *targets[((opcode >> 16) & 0xFF0) | ((opcode >> 4) & 0x00F)];
+ 
+ #define DEFINE_ALU_INSTRUCTION_EX_ARM(NAME, S_BODY, SHIFTER, BODY, DO_WRITE) \
+ 	DEFINE_INSTRUCTION_ARM(NAME, \
+-		SHIFTER(cpu, opcode); \
++		SHIFTER(cpu, opcode, &cycles); \
+ 		int rd = (opcode >> 12) & 0xF; \
++		if (UNLIKELY(rd == ARM_PC)) { \
++			ARM_LEAVE; \
++		} \
+ 		int rn = (opcode >> 16) & 0xF; \
+ 		int32_t n ATTRIBUTE_UNUSED = cpu->gprs[rn]; \
+ 		if (UNLIKELY(rn == ARM_PC && (opcode & 0x02000010) == 0x00000010)) { \
+@@ -340,12 +408,15 @@ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ 		} \
+ 		BODY; \
+ 		S_BODY; \
+-		if (DO_WRITE && rd == ARM_PC) { \
+-			if (cpu->executionMode == MODE_ARM) { \
+-				currentCycles += ARMWritePC(cpu); \
+-			} else { \
+-				currentCycles += ThumbWritePC(cpu); \
++		if (UNLIKELY(rd == ARM_PC)) { \
++			if (DO_WRITE) { \
++				if (cpu->executionMode == MODE_ARM) { \
++					currentCycles += ARMWritePC(cpu); \
++				} else { \
++					currentCycles += ThumbWritePC(cpu); \
++				} \
+ 			} \
++			ARM_RETURN; \
+ 		})
+ 
+ #define DEFINE_ALU_INSTRUCTION_ARM(NAME, S_BODY, BODY) \
+@@ -401,7 +472,7 @@ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ 	DEFINE_MULTIPLY_INSTRUCTION_2_EX_ARM(NAME ## S, BODY, S_BODY, SIGNED, WAIT)
+ 
+ #define DEFINE_LOAD_STORE_INSTRUCTION_EX_ARM(NAME, ADDRESS, WRITEBACK, LS, BODY) \
+-	DEFINE_INSTRUCTION_ARM(NAME, \
++	DEFINE_OUTSIDE_INSTRUCTION_ARM(NAME, \
+ 		uint32_t address; \
+ 		int rn = (opcode >> 16) & 0xF; \
+ 		int rd = (opcode >> 12) & 0xF; \
+@@ -484,7 +555,7 @@ void ARMInstructionLoop(struct ARMCore* cpu, bool single) {
+ 	}
+ 
+ #define DEFINE_LOAD_STORE_MULTIPLE_INSTRUCTION_EX_ARM(NAME, LS, WRITEBACK, S_PRE, S_POST, DIRECTION, POST_BODY) \
+-	DEFINE_INSTRUCTION_ARM(NAME, \
++	DEFINE_OUTSIDE_INSTRUCTION_ARM(NAME, \
+ 		int rn = (opcode >> 16) & 0xF; \
+ 		int rs = opcode & 0x0000FFFF; \
+ 		uint32_t address = cpu->gprs[rn]; \
+@@ -656,7 +727,7 @@ DEFINE_LOAD_STORE_MULTIPLE_INSTRUCTION_ARM(STM,
+ 	store,
+ 	ARM_STORE_POST_BODY;)
+ 
+-DEFINE_INSTRUCTION_ARM(SWP,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(SWP,
+ 	int rm = opcode & 0xF;
+ 	int rd = (opcode >> 12) & 0xF;
+ 	int rn = (opcode >> 16) & 0xF;
+@@ -664,7 +735,7 @@ DEFINE_INSTRUCTION_ARM(SWP,
+ 	cpu->memory.store32(cpu, cpu->gprs[rn], cpu->gprs[rm], &currentCycles);
+ 	cpu->gprs[rd] = d;)
+ 
+-DEFINE_INSTRUCTION_ARM(SWPB,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(SWPB,
+ 	int rm = opcode & 0xF;
+ 	int rd = (opcode >> 12) & 0xF;
+ 	int rn = (opcode >> 16) & 0xF;
+@@ -679,16 +750,14 @@ DEFINE_INSTRUCTION_ARM(SWPB,
+ DEFINE_INSTRUCTION_ARM(B,
+ 	int32_t offset = opcode << 8;
+ 	offset >>= 6;
+-	cpu->gprs[ARM_PC] += offset;
+-	currentCycles += ARMWritePC(cpu);)
++	ARM_JUMP(pc + offset);)
+ 
+ DEFINE_INSTRUCTION_ARM(BL,
+ 	int32_t immediate = (opcode & 0x00FFFFFF) << 8;
+-	cpu->gprs[ARM_LR] = cpu->gprs[ARM_PC] - WORD_SIZE_ARM;
+-	cpu->gprs[ARM_PC] += immediate >> 6;
+-	currentCycles += ARMWritePC(cpu);)
++	cpu->gprs[ARM_LR] = pc - WORD_SIZE_ARM;
++	ARM_JUMP(pc + (immediate >> 6));)
+ 
+-DEFINE_INSTRUCTION_ARM(BX,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(BX,
+ 	int rm = opcode & 0x0000000F;
+ 	_ARMSetMode(cpu, cpu->gprs[rm] & 0x00000001);
+ 	cpu->gprs[ARM_PC] = cpu->gprs[rm] & 0xFFFFFFFE;
+@@ -703,7 +772,7 @@ DEFINE_INSTRUCTION_ARM(BX,
+ // Begin coprocessor definitions
+ 
+ #define DEFINE_COPROCESSOR_INSTRUCTION(NAME, BODY) \
+-	DEFINE_INSTRUCTION_ARM(NAME, \
++	DEFINE_OUTSIDE_INSTRUCTION_ARM(NAME, \
+ 		int op1 = (opcode >> 21) & 7; \
+ 		int op2 = (opcode >> 5) & 7; \
+ 		int rd = (opcode >> 12) & 0xF; \
+@@ -738,17 +807,17 @@ DEFINE_COPROCESSOR_INSTRUCTION(CDP,
+ 		ARM_ILL;
+ 	})
+ 
+-DEFINE_INSTRUCTION_ARM(LDC, ARM_STUB)
+-DEFINE_INSTRUCTION_ARM(STC, ARM_STUB)
++DEFINE_OUTSIDE_INSTRUCTION_ARM(LDC, ARM_STUB)
++DEFINE_OUTSIDE_INSTRUCTION_ARM(STC, ARM_STUB)
+ 
+ // Begin miscellaneous definitions
+ 
+-DEFINE_INSTRUCTION_ARM(BKPT,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(BKPT,
+ 	cpu->irqh.bkpt32(cpu, ((opcode >> 4) & 0xFFF0) | (opcode & 0xF));
+ 	currentCycles = 0;); // Not strictly in ARMv4T, but here for convenience
+-DEFINE_INSTRUCTION_ARM(ILL, ARM_ILL) // Illegal opcode
++DEFINE_OUTSIDE_INSTRUCTION_ARM(ILL, ARM_ILL) // Illegal opcode
+ 
+-DEFINE_INSTRUCTION_ARM(MSR,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MSR,
+ 	int c = opcode & 0x00010000;
+ 	int f = opcode & 0x00080000;
+ 	int32_t operand = cpu->gprs[opcode & 0x0000000F];
+@@ -773,7 +842,7 @@ DEFINE_INSTRUCTION_ARM(MSR,
+ 		LOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
+ 	})
+ 
+-DEFINE_INSTRUCTION_ARM(MSRR,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MSRR,
+ 	int c = opcode & 0x00010000;
+ 	int f = opcode & 0x00080000;
+ 	int32_t operand = cpu->gprs[opcode & 0x0000000F];
+@@ -781,15 +850,15 @@ DEFINE_INSTRUCTION_ARM(MSRR,
+ 	mask &= PSR_USER_MASK | PSR_PRIV_MASK | PSR_STATE_MASK;
+ 	cpu->spsr.packed = (cpu->spsr.packed & ~mask) | (operand & mask) | 0x00000010;)
+ 
+-DEFINE_INSTRUCTION_ARM(MRS, \
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MRS, \
+ 	int rd = (opcode >> 12) & 0xF; \
+ 	cpu->gprs[rd] = cpu->cpsr.packed;)
+ 
+-DEFINE_INSTRUCTION_ARM(MRSR, \
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MRSR, \
+ 	int rd = (opcode >> 12) & 0xF; \
+ 	cpu->gprs[rd] = cpu->spsr.packed;)
+ 
+-DEFINE_INSTRUCTION_ARM(MSRI,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MSRI,
+ 	uint32_t c = opcode & 0x00010000;
+ 	uint32_t f = opcode & 0x00080000;
+ 	uint32_t rotate = (opcode & 0x00000F00) >> 7;
+@@ -815,7 +884,7 @@ DEFINE_INSTRUCTION_ARM(MSRI,
+ 		LOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);
+ 	})
+ 
+-DEFINE_INSTRUCTION_ARM(MSRRI,
++DEFINE_OUTSIDE_INSTRUCTION_ARM(MSRRI,
+ 	uint32_t c = opcode & 0x00010000;
+ 	uint32_t f = opcode & 0x00080000;
+ 	uint32_t rotate = (opcode & 0x00000F00) >> 7;
+@@ -824,7 +893,6 @@ DEFINE_INSTRUCTION_ARM(MSRRI,
+ 	mask &= PSR_USER_MASK | PSR_PRIV_MASK | PSR_STATE_MASK;
+ 	cpu->spsr.packed = (cpu->spsr.packed & ~mask) | (operand & mask) | 0x00000010;)
+ 
+-DEFINE_INSTRUCTION_ARM(SWI, cpu->irqh.swi32(cpu, opcode & 0xFFFFFF))
++DEFINE_OUTSIDE_INSTRUCTION_ARM(SWI, cpu->irqh.swi32(cpu, opcode & 0xFFFFFF))
+ 
+-	} while (!single && cpu->cycles < cpu->nextEvent);
+ }

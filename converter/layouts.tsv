@@ -32,8 +32,8 @@ muos	is	MUOS/save/
 muos	is	MUOS/pickles/
 muos	bios	MUOS/bios/{rest}
 muos	coresaves	MUOS/save/file/{core}/{rest}
-muos	coresaves	MUOS/pickles/sram/{core}/{rest}
-muos	states	MUOS/save/state/{rest}
+muos	pickles	MUOS/pickles/sram/{core}/{system}/{rest}
+muos	states	MUOS/save/state/{core}/{rest}
 muos	states	MUOS/pickles/{rest}
 muos	boxart	MUOS/info/catalogue/{set}/box/{rest}
 muos	mucollection	MUOS/info/collection/{rest}
@@ -60,6 +60,7 @@ paperplane	own	PaperPlane/{rest}
 plorpos	is	plorpOS/
 plorpos	own	plorpOS/{rest}
 minui	is	.system/,.userdata/
+minui	is	.system/,Roms/,Saves/
 minui	txtcollection	Collections/{rest}
 minui	states	.userdata/{rest}
 minui	own	.system/{rest}
@@ -96,3 +97,186 @@ any	media	media/{media}/{rest}
 any	ports	ports/{rest}
 any	games	{known}/{rest}
 any	stray	{rest}
+#
+# Destination rows. A console uses the existing names.tsv ID, then the title
+# folder on the new system, the emulator if known (- otherwise), and the
+# extensions the destination lists. A dash for the folder means the ID itself.
+# to-* rows are relative to the root of the data volume. Only a listed
+# destination may receive that kind of file.
+paperplane	to-games	Roms/{folder}/{rest}
+paperplane	to-art	Roms/{folder}/{dir}/boxart/{stem}{ext}
+paperplane	to-saves	Saves/{folder}/{stem}{ext}
+paperplane	to-states	States/{folder}/{stem}{ext}
+paperplane	to-bios	Bios/{rest}
+paperplane	to-screenshots	Screenshots/{rest}
+paperplane	console	GBA gba gpsp .gba .bin .agb .zip
+paperplane	console	GBC gbc gambatte .gbc .gb .dmg .zip
+paperplane	console	GB gb gambatte .gb .gbc .dmg .zip
+paperplane	console	SGB sgb mgba .gb .gbc .sgb .zip
+paperplane	console	FC nes fceumm .nes .fds .unf .unif .zip
+paperplane	console	SNES snes snes9x .sfc .smc .swc .fig .bs .st .zip
+paperplane	console	N64 n64 parallel_n64 .z64 .n64 .v64 .zip
+paperplane	console	MD megadrive picodrive .md .gen .smd .bin .68k .sgd .zip
+paperplane	console	MS mastersystem picodrive .sms .zip
+paperplane	console	GG gamegear picodrive .gg .zip
+paperplane	console	SG1000 sg-1000 picodrive .sg .sc .zip
+paperplane	console	SEGACD segacd picodrive .cue .chd .iso .m3u
+paperplane	console	32X sega32x picodrive .32x .zip
+paperplane	console	DREAMCAST dreamcast flycast_vl .chd .cdi .gdi .cue .m3u
+paperplane	console	PS psx pcsx_rearmed .cue .chd .pbp .m3u .img .iso .exe
+paperplane	console	PSP psp - .iso .cso .chd .pbp
+paperplane	console	PCE pcengine - .pce .cue .ccd .chd .toc .m3u .zip
+paperplane	console	PCECD pcengine - .cue .ccd .chd .toc .m3u
+paperplane	console	FBNEO arcade fbneo .zip .7z
+paperplane	console	NEOGEO neogeo fbneo .zip
+paperplane	console	NGP ngp race .ngp .ngc .ngpc .npc .zip
+paperplane	console	WS wonderswan beetle_wswan .ws .wsc .pc2 .zip
+paperplane	console	SUPERVISION supervision potator .sv .bin .zip
+paperplane	console	A2600 atari2600 stella .a26 .bin .zip
+paperplane	console	LYNX atarilynx handy .lnx .zip
+paperplane	console	POKEMINI pokemini pokemini .min .zip
+paperplane	console	PICO pico8 fake08 .p8 .png
+
+# Data volumes after the first start. A console with no known core only
+# receives progress whose format is portable or separately confirmed.
+muos	to-games	ROMS/{folder}/{rest}
+muos	to-bios	MUOS/bios/{rest}
+muos	to-screenshots	MUOS/screenshot/{rest}
+muos	to-art	MUOS/info/catalogue/{label}/box/{stem}{ext}
+muos	to-saves	MUOS/pickles/sram/{core}/{folder}/{dir}/{stem}{ext}
+muos	to-favorites	MUOS/info/collection
+muos	to-collections	MUOS/info/collection
+muos	to-name-GB	Nintendo Game Boy
+muos	to-name-GBC	Nintendo Game Boy Color
+muos	to-name-GBA	Nintendo Game Boy Advance
+muos	to-name-FC	Nintendo Entertainment System
+muos	to-name-SNES	Nintendo Super Nintendo Entertainment System
+muos	to-name-MD	Sega Mega Drive - Genesis
+muos	to-name-PS	Sony PlayStation
+muos	console	GB - gambatte
+muos	console	GBC - gambatte
+muos	console	GBA - mgba
+muos	console	FC - fceumm
+muos	console	SNES - snes9x
+muos	console	MD - picodrive
+muos	console	PS - pcsx_rearmed
+knulli	to-games	roms/{folder}/{rest}
+knulli	to-bios	bios/{rest}
+knulli	to-screenshots	screenshots/{rest}
+knulli	to-art	roms/{folder}/images/{stem}-image{ext}
+knulli	to-saves	saves/{folder}/{stem}{ext}
+knulli	to-states	saves/{folder}/{stem}{ext}
+knulli	to-favorites	roms/{folder}/gamelist.xml
+knulli	to-collections	system/configs/emulationstation/collections
+rocknix	to-games	roms/{folder}/{rest}
+rocknix	to-bios	roms/bios/{rest}
+rocknix	to-screenshots	roms/screenshots/{rest}
+rocknix	to-art	roms/{folder}/images/{stem}-image{ext}
+rocknix	to-saves	roms/{folder}/{dir}/{stem}{ext}
+rocknix	to-states	roms/savestates/{folder}/{stem}{ext}
+rocknix	to-favorites	roms/{folder}/gamelist.xml
+rocknix	to-collections	.config/emulationstation/collections
+stock	to-games	Roms/{folder}/{rest}
+stock	to-art	Roms/{folder}/Imgs/{stem}{ext}
+stock	to-saves	saves_RA/Roms/{folder}/{stem}{ext}
+stock	to-states	states_RA/Roms/{folder}/{stem}{ext}
+stock	to-favorites	lists/content_favorites.lpl
+baseos	to-games	Roms/{label} ({folder})/{rest}
+baseos	to-art	Roms/{label} ({folder})/{dir}/.media/{stem}{ext}
+baseos	to-saves	Saves/{folder}/{name}{ext}
+baseos	to-favorites	Collections/Favorites.txt
+baseos	to-collections	Collections
+baseos	to-name-GB	Game Boy
+baseos	to-name-GBC	Game Boy Color
+baseos	to-name-GBA	Game Boy Advance
+baseos	to-name-FC	Nintendo Entertainment System
+baseos	to-name-SNES	Super Nintendo Entertainment System
+baseos	to-name-MD	Sega Genesis
+baseos	to-name-PS	Sony PlayStation
+baseos	console	GB - gambatte
+baseos	console	GBC - gambatte
+baseos	console	GBA - gpsp
+baseos	console	FC - fceumm
+baseos	console	SNES SFC snes9x
+baseos	console	MD - picodrive
+baseos	console	PS - pcsx_rearmed
+knulli	console	GB gb -
+knulli	console	GBC gbc -
+knulli	console	GBA gba -
+knulli	console	SGB sgb -
+knulli	console	FC nes -
+knulli	console	SNES snes -
+knulli	console	N64 n64 -
+knulli	console	MD megadrive -
+knulli	console	MS mastersystem -
+knulli	console	GG gamegear -
+knulli	console	SG1000 sg-1000 -
+knulli	console	32X sega32x -
+knulli	console	SEGACD segacd -
+knulli	console	DREAMCAST dreamcast -
+knulli	console	SATURN saturn -
+knulli	console	PS psx -
+knulli	console	PSP psp -
+knulli	console	NDS nds -
+knulli	console	PCE pcengine -
+knulli	console	PCECD pcenginecd -
+knulli	console	FBNEO fbneo -
+knulli	console	NEOGEO neogeo -
+knulli	console	NGP ngp -
+knulli	console	WS wonderswan -
+knulli	console	A2600 atari2600 -
+knulli	console	A5200 atari5200 -
+knulli	console	A7800 atari7800 -
+knulli	console	LYNX atarilynx -
+knulli	console	POKEMINI pokemini -
+knulli	console	PICO pico8 -
+knulli	console	MAME mame -
+knulli	console	DOS dos -
+knulli	console	MSX msx1 -
+rocknix	console	GB gb -
+rocknix	console	GBC gbc -
+rocknix	console	GBA gba -
+rocknix	console	SGB sgb -
+rocknix	console	FC nes -
+rocknix	console	SNES snes -
+rocknix	console	N64 n64 -
+rocknix	console	MD megadrive -
+rocknix	console	MS mastersystem -
+rocknix	console	GG gamegear -
+rocknix	console	SG1000 sg-1000 -
+rocknix	console	32X sega32x -
+rocknix	console	SEGACD segacd -
+rocknix	console	DREAMCAST dreamcast -
+rocknix	console	SATURN saturn -
+rocknix	console	PS psx -
+rocknix	console	PSP psp -
+rocknix	console	NDS nds -
+rocknix	console	PCE pcengine -
+rocknix	console	PCECD pcenginecd -
+rocknix	console	FBNEO fbneo -
+rocknix	console	NEOGEO neogeo -
+rocknix	console	NGP ngp -
+rocknix	console	WS wonderswan -
+rocknix	console	A2600 atari2600 -
+rocknix	console	A5200 atari5200 -
+rocknix	console	A7800 atari7800 -
+rocknix	console	LYNX atarilynx -
+rocknix	console	POKEMINI pokemini -
+rocknix	console	PICO pico8 -
+rocknix	console	MAME mame -
+rocknix	console	DOS dos -
+rocknix	console	MSX msx1 -
+stock	console	GB - -
+stock	console	GBC - -
+stock	console	GBA - -
+stock	console	FC - -
+stock	console	SNES SFC -
+stock	console	MD - -
+stock	console	MS - -
+stock	console	GG - -
+stock	console	PS - -
+stock	console	PSP - -
+stock	console	PCE - -
+stock	console	NDS - -
+stock	console	N64 - -
+stock	console	NEOGEO - -

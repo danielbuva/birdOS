@@ -20,6 +20,6 @@ if [ -n "${ART_BOOK_NEXT:-}" ]; then
 	python3 -I "$ROOT/tools/artbook/make-pack.py" "$ART_BOOK_NEXT" "$TMP/pack"
 	python3 -B "$ROOT/tools/artbook/demo.py" "$TMP/pack" "$TMP/themed" >"$TMP/log" 2>&1
 	[ -s "$TMP/themed/games-art.png" ]
-	! cmp -s "$TMP/plain/home.png" "$TMP/themed/home.png"
+	! cmp -s "$TMP/plain/home.png" "$TMP/themed/home.png" || false
 fi
 echo "artbook: ok"

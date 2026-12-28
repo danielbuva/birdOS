@@ -28,7 +28,7 @@ type release struct {
 	Digest  string `json:"sha256"` // publisher's archive
 	Raw     string `json:"raw"`    // SHA-256 of the .img inside that verified archive
 	Bytes   int64  `json:"bytes"`
-	Minimum int64  `json:"minimum"`
+	Minimum int64  `json:"minimum"` // unpacked size or the larger, documented requirement
 	Next    string `json:"next"`
 }
 
@@ -37,20 +37,20 @@ var releases = []release{
 		"paperplane-rg34xx-sp-0.2.0.img.xz", "f01cef1f1b2a0ff182e87cca71da1943685b80a2148bf425bb43f1d930e055b5", "b634fe3909ffbf2ccb15323f3cc4163249c693cca7efba7931fd53d57e39a42d", 180492620, paperGames*sector + 64*mib,
 		"Start PaperPlane once to create GAMES, then shut down from its menu."},
 	{"muos", "https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA",
-		"MustardOS_RG34XX-SP_2612_SUPERNOVA-3b415fa0b.img.xz", "96a23d58269027ec7a3fd5068defbdfd122353c0377f682c9658f834b26096f9", "ae0437f121c28ea01969dc1317dd9366f349d49b5d82b735304d80c6d87275e5", 873591332, 0,
+		"MustardOS_RG34XX-SP_2612_SUPERNOVA-3b415fa0b.img.xz", "96a23d58269027ec7a3fd5068defbdfd122353c0377f682c9658f834b26096f9", "ae0437f121c28ea01969dc1317dd9366f349d49b5d82b735304d80c6d87275e5", 873591332, 4474273280,
 		"Let muOS finish its first start. Shut down from its menu before moving your games."},
 	{"knulli", "https://github.com/knulli-cfw/knulli-linux/releases/tag/20260511",
-		"knulli-h700-rg34xx-sp-scarab-20260511.img.gz", "1bf72be0de75cbf7f0055272f7d1b4b474cffb4e42bc431cac62f448001caf4c", "6653e8c64b86fdb882176eb0070ecc2aaa2b66d389f15d08a802465591b00251", 1964951898, 0,
+		"knulli-h700-rg34xx-sp-scarab-20260511.img.gz", "1bf72be0de75cbf7f0055272f7d1b4b474cffb4e42bc431cac62f448001caf4c", "6653e8c64b86fdb882176eb0070ecc2aaa2b66d389f15d08a802465591b00251", 1964951898, 5982146560,
 		"Start Knulli once to set up SHARE. Shut it down from its menu."},
 	{"rocknix-ddr3", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
-		"ROCKNIX-H700.aarch64-20261201-DDR3.img.gz", "9cd432c0453ac163167c6a3ff84951d13a9e00081b47617fef2e6469b5d88fa0", "7a5ef7eed4daed54dfd07b519596884431c8ad9b812bb5e2306971cd05abd6c9", 1277661033, 0,
-		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+		"ROCKNIX-H700.aarch64-20261201-DDR3.img.gz", "9cd432c0453ac163167c6a3ff84951d13a9e00081b47617fef2e6469b5d88fa0", "7a5ef7eed4daed54dfd07b519596884431c8ad9b812bb5e2306971cd05abd6c9", 1277661033, 2198863872,
+		rockManual},
 	{"rocknix-ddr4", "https://github.com/ROCKNIX/distribution/releases/tag/20261202",
-		"ROCKNIX-H700.aarch64-20261201-DDR4.img.gz", "c6b340df5ccfaf9ca3f9c822ed73c984a743d8f37b4266694ccebd43e8a89f91", "499ccc0373090136d0e9fa0e34d7b3dca599d4d1e15804bfb00aa6501e781d86", 1277660992, 0,
-		"Before starting, copy device_trees/sun50i-h700-anbernic-rg34xx-sp.dtb to dtb.img at the root of ROCKNIX. Then start it once and shut it down."},
+		"ROCKNIX-H700.aarch64-20261201-DDR4.img.gz", "c6b340df5ccfaf9ca3f9c822ed73c984a743d8f37b4266694ccebd43e8a89f91", "499ccc0373090136d0e9fa0e34d7b3dca599d4d1e15804bfb00aa6501e781d86", 1277660992, 2198863872,
+		rockManual},
 	{"baseos", "https://github.com/pvaibhav/BaseOS/releases/tag/v1.7.2",
 		"baseos-rg34xxsp-1.7.2.img.zip", "04ed28a5f021481e5a496cf564c49dc9862ce01be745009b198a3a09f48bb3eb", "6738a886d67e47860c126641248a1e6a5c8071eca11f686ad553a12455c1ffb2", 101262945, 4000000000,
-		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Copy the contents of NextUI base to BASEOS, keeping MinUI.zip zipped. Start it again."},
+		"Leave TF2 empty. Start BaseOS and shut down at ADD FRONTEND TO SD CARD. Reconnect the card and choose BaseOS again, then “Already started BaseOS? Add NextUI”."},
 	{"stock", "https://win.anbernic.com/download/586.html",
 		"RG34XXSP-V1.0.6-EN16GB-260526.img", "", "", 0, 0,
 		"Start Anbernic's system once and shut it down from its menu."},
@@ -60,7 +60,7 @@ const noStockSum = "Anbernic publishes no checksum on its RG34XX SP page. The in
 
 var nextUI = release{"nextui", "https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0",
 	"NextUI-20261013-0-base.zip", "d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e", "", 130448580, 0,
-	"Copy the contents to BASEOS after first start. Leave MinUI.zip zipped."}
+	"Start the handheld with TF2 empty. Let NextUI finish setting up. If it shuts down, turn it on again. Then shut down from the menu before bringing your files."}
 
 func imageInZip(f *os.File, size int64) (io.ReadCloser, error) {
 	z, err := zip.NewReader(f, size)
@@ -185,6 +185,13 @@ func (r release) download(dir string, progress Progress) (string, error) {
 
 func (j Job) foreign() bool { return j.Target != "" && j.Target != "birdos" }
 
+func (r release) fits(size int64) error {
+	if size < r.Minimum {
+		return fmt.Errorf("%w. %s needs at least %s. This card holds %s", errFull, r.File, human(r.Minimum), human(size))
+	}
+	return nil
+}
+
 // Open an official archive as a private, bounded snapshot. Neither the file
 // picker nor a supplied -sha256 can override a published checksum.
 func (j Job) openBase(size int64) (*baseImage, error) {
@@ -194,6 +201,9 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	}
 	r, err := published(j.Target)
 	if err != nil {
+		return nil, err
+	}
+	if err = r.fits(size); err != nil {
 		return nil, err
 	}
 	if r.Digest == "" {
@@ -261,7 +271,7 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot unpack %s: %w", r.File, err)
 	}
-	if b.size > size || size < r.Minimum {
+	if b.size > size {
 		return nil, fmt.Errorf("%w for %s. It holds %s", errFull, r.File, human(size))
 	}
 	if err = w.finish(); err != nil {
@@ -284,6 +294,9 @@ func (j Job) openBase(size int64) (*baseImage, error) {
 	} // Stock has no published checksum.
 	if hex.EncodeToString(h.Sum(nil)) != want {
 		return nil, errors.New("the unpacked card image has the wrong SHA-256")
+	}
+	if err = b.rockDevice(parts); err != nil {
+		return nil, err
 	}
 	ok = true
 	return b, nil

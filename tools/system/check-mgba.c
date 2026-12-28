@@ -6,6 +6,8 @@
 #include <mgba/core/core.h>
 #include <mgba/core/timing.h>
 #include <mgba/gb/core.h>
+#include <mgba/gba/core.h>
+#include <mgba-util/image.h>
 #include <mgba-util/vfs.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +29,40 @@ static int half_bytes(void){
     bad=save[0]!=0x95||core->rawRead8(core,0xC000,-1)!=0xF5||core->rawRead8(core,0xC001,-1)!=0xF9;}
   mCoreConfigDeinit(&core->config);core->deinit(core);
   fprintf(stderr,"half bytes: %s\n",bad?"wrong":"ok");return bad;}
+/* What a Game Boy Advance game shows before its first picture: black, not the white of a display that is
+ * off, also after a restart and after a position is loaded. Later on, white when the game turns it off. */
+static mColor shown[240*160];
+static bool all(struct mCore*core,mColor want){core->runFrame(core);
+  for(int i=0;i<240*160;i++)if(shown[i]!=want)return false;
+  return true;}
+static struct mCore*start(void){
+  static uint8_t rom[0x100];memcpy(rom,"\xFE\xFF\xFF\xEA",4);rom[0xB2]=0x96; /* a branch to itself */
+  struct mCore*core=GBACoreCreate();
+  if(!core||!core->init(core))exit(1);
+  mCoreInitConfig(core,NULL);core->setVideoBuffer(core,shown,240);
+  if(!core->loadROM(core,VFileFromConstMemory(rom,sizeof rom)))exit(1);
+  memset(shown,0x55,sizeof shown);core->reset(core);return core;}
+static int first_picture(void){
+  struct mCore*core=start(),*other;int bad=0;
+  #define CHECK(x) do{if(!(x)){fprintf(stderr,"first picture: line %d: %s\n",__LINE__,#x);bad++;}}while(0)
+  void*state=malloc(core->stateSize(core));
+  CHECK(all(core,0));CHECK(all(core,0));
+  core->busWrite16(core,0x05000000,0x001F);core->busWrite16(core,0x04000000,0); /* on, no layer: the red backdrop */
+  mColor red=(core->runFrame(core),shown[0]);CHECK(red&&red!=M_COLOR_WHITE);CHECK(all(core,red));
+  core->busWrite16(core,0x04000000,0x80);CHECK(all(core,M_COLOR_WHITE));CHECK(all(core,M_COLOR_WHITE));
+  core->saveState(core,state);
+  other=start();CHECK(other->loadState(other,state));CHECK(all(other,0));
+  other->busWrite16(other,0x04000000,0);CHECK(all(other,red));
+  other->busWrite16(other,0x04000000,0x80);CHECK(all(other,M_COLOR_WHITE));
+  CHECK(other->loadState(other,state));CHECK(all(other,M_COLOR_WHITE));
+  other->reset(other);CHECK(all(other,0));
+  /* On from the middle of a picture: the lines above it are black once, and nothing of it stays. */
+  while(((struct GBA*)other->board)->video.vcount!=80)other->step(other);
+  other->busWrite16(other,0x05000000,0x001F);other->busWrite16(other,0x04000000,0);other->runFrame(other);
+  CHECK(shown[79*240]==0&&shown[159*240]==red);
+  other->busWrite16(other,0x04000000,0x80);CHECK(all(other,M_COLOR_WHITE));
+  mCoreConfigDeinit(&core->config);core->deinit(core);mCoreConfigDeinit(&other->config);other->deinit(other);free(state);
+  fprintf(stderr,"first picture: %s\n",bad?"wrong":"ok");return bad;}
 int main(void){
   int bad=0,total=0;
   for(int bank=0;bank<2;bank++)for(int wb=0;wb<2;wb++)for(int twice=0;twice<2;twice++)for(int clean=0;clean<2;clean++){
@@ -48,4 +84,4 @@ int main(void){
     if(clean){cmd(&s,0xA0);GBASavedataWriteFlash(&s,0x3000,0x55);want[bank*0x10000+0x3000]=0x55;ok&=!memcmp(real,want,sizeof real);}
     total++;bad+=!ok;
   }
-  fprintf(stderr,"flash bank: %d of %d cases wrong\n",bad,total);return half_bytes()||bad||total!=16;}
+  fprintf(stderr,"flash bank: %d of %d cases wrong\n",bad,total);return first_picture()+half_bytes()+bad||total!=16;}

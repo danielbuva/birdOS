@@ -21,6 +21,8 @@ const usage = `birdOS converter
   bird-converter look CARD            what is on a card
   bird-converter preview [options] CARD IMAGE BACKUP
   bird-converter convert [options] CARD IMAGE BACKUP
+  bird-converter preview-carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
+  bird-converter carry -to SYSTEM [options] CARD OLD_BACKUP CURRENT_BACKUP
   bird-converter back [options] CARD BACKUP
   bird-converter compare CARD BACKUP  every file against the backup
   bird-converter verify BACKUP
@@ -31,7 +33,10 @@ use the longer name that "look" prints for it.
 
   -to paperplane,muos,knulli,rocknix-ddr3,rocknix-ddr4,baseos,stock
                        use a published RG34XX SP image with get, preview or convert (default birdos)
-  -same SYSTEM,...     the old system used birdOS's emulator for these
+  -to nextui           add the verified base package to BaseOS after first start
+  -same SYSTEM,...     the old system used the destination emulator for these
+  -same-build SYSTEM,...  allow states only with the same exact build and state format
+  -fresh               install just the system and still make a backup
   -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
   -sha256 SUM          additional check of the archive or image
   -no-checksum         stock only, accept the lack of an official checksum
@@ -79,6 +84,8 @@ func command(args []string) error {
 	job := Job{Answers: Answers{Folders: map[string]string{}, Cores: map[string]bool{}}}
 	set.StringVar(&job.Target, "to", "birdos", "")
 	same := set.String("same", "", "")
+	builds := set.String("same-build", "", "")
+	set.BoolVar(&job.Answers.Fresh, "fresh", false, "")
 	set.Var(pairs(job.Answers.Folders), "folder", "")
 	set.BoolVar(&job.NoChecksum, "no-checksum", false, "")
 	set.StringVar(&job.SHA256, "sha256", "", "")
@@ -91,12 +98,18 @@ func command(args []string) error {
 	if err := set.Parse(args[1:]); err != nil {
 		return err
 	}
+	job.Answers.Builds = map[string]bool{}
+	for _, s := range strings.Split(*builds, ",") {
+		if s != "" {
+			job.Answers.Builds[s] = true
+		}
+	}
 	for _, s := range strings.Split(*same, ",") {
 		if s != "" {
 			job.Answers.Cores[s] = true
 		}
 	}
-	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "carry": 3, "preview-carry": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
 	if job.Unsaved {
 		known, need = args[0] == "convert", 2
 	}
@@ -148,22 +161,34 @@ func command(args []string) error {
 			return err
 		}
 		defer card.Close()
-		c, err := look(card, card.Size())
+		s, err := study(card)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%s, %s, %s in use\n", detect(c), human(c.Size), human(total(c.Used)))
-		if c.Table != "" {
-			fmt.Println(c.Table)
+		if c := s.c; c != nil {
+			fmt.Printf("%s, %s, %s in use\n", detect(c), human(c.Size), human(total(c.Used)))
+			if c.Table != "" {
+				fmt.Println(c.Table)
+			}
+			for _, v := range c.Volumes {
+				fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
+			}
 		}
-		for _, v := range c.Volumes {
-			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
-		}
-		if id, half := whose(card, card.Size()); half {
-			fmt.Printf("Half converted. The backup is %s %s\n", id, recorded(id).Path)
+		if id := s.id; s.half {
+			r := recorded(id)
+			fmt.Printf("Half converted. The backup is %s %s\n", id, r.Path)
+			if !r.Returning && r.SourceID != "" {
+				fmt.Printf("Bring files from %s %s to %s again, or put the backup back.\n", r.SourceID, r.Source, r.Target)
+			}
+		} else if s.cut {
+			fmt.Println("The write was interrupted without a backup. Start over to finish.")
 		} else if id == "" {
-			for _, a := range suggestions(card) {
+			matches := suggestions(card)
+			for _, a := range matches {
 				fmt.Printf("Possible backup (check the date and system): %s %s %s\n", a.Made, a.Was, a.Path)
+			}
+			for _, a := range otherRecords(matches) {
+				fmt.Printf("Other backup on this computer: %s %s %s\n", a.Made, a.Was, a.Path)
 			}
 
 		}
@@ -184,12 +209,19 @@ func command(args []string) error {
 		}
 		return goBack(set.Arg(0), set.Arg(1), *keep, *report, lose, say)
 	case "compare":
+		report := set.Arg(1) + ".compare.txt"
+		if sameFile(report, set.Arg(0)) || sameFile(report, set.Arg(1)) {
+			return errors.New("the list needs a file of its own")
+		}
+		if err := apart(set.Arg(0), set.Arg(1), report); err != nil {
+			return err
+		}
 		card, err := openCard(set.Arg(0), false)
 		if err != nil {
 			return err
 		}
 		defer card.Close()
-		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
+		return compareWith(card, set.Arg(1), report, say)
 	case "get":
 		if job.foreign() {
 			r, err := published(job.Target)
@@ -230,16 +262,24 @@ func command(args []string) error {
 		defer b.Close()
 		return b.verify(nil, say("verify"))
 	}
-	if job.Target == "stock" {
+	if job.Target == "stock" && !strings.HasSuffix(args[0], "carry") {
 		fmt.Fprintln(os.Stderr, noStockSum)
 	}
 	job.Card, job.Image = set.Arg(0), set.Arg(1)
-	if job.Answers.Fresh = job.Unsaved; job.Unsaved {
+	if job.Unsaved {
+		job.Answers.Fresh = true
 		job.Backup = filepath.Join(os.TempDir(), "none") // only its folder is used, to unpack
+		fmt.Fprintln(os.Stderr, "You chose to erase the card. No backup will be made and there is no way back.")
 	} else {
 		job.Backup = filepath.Clean(set.Arg(2))
 	}
-	if args[0] == "preview" {
+	if strings.HasSuffix(args[0], "carry") {
+		job.Source, job.Image = job.Image, ""
+		if job.Source == "" {
+			return errors.New("choose the original backup")
+		}
+	}
+	if args[0] == "preview" || args[0] == "preview-carry" {
 		p, err := job.preview()
 		if err != nil {
 			return err

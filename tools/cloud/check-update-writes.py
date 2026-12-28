@@ -6,7 +6,7 @@ usage: check-update-writes.py [--only NAME,...] [--keep DIR] [--shuffle] [--pack
            [--start QEMU UBOOT_DIRECTORY IMAGE DTB DOSFSTOOLS [--bird-boot DIRECTORY]]
            KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-writes.py --new BUNDLE --keys PUBLIC [--old BUNDLE] [--only ...] [--keep DIR]
-           [--start QEMU UBOOT_DIRECTORY] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+           [--start QEMU UBOOT_DIRECTORY [--loader FILE]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
 
 KERNEL, PYTHON_ROOT, BUSYBOX and the modules are as for check-update-guest.py.
 Each case (install, install on a BIRD full of holes, go back, install again,
@@ -64,6 +64,8 @@ early archive start, and count if they reach /init with nothing going wrong
 in the next 20 s. --bird-boot starts them through bird-boot in U-Boot's place,
 with U-Boot behind it, and fails if U-Boot had to help. DIRECTORY is what
 kernel/bird-boot/build.sh made with that u-boot-dtb.bin and sector 1024. SYSTEM needs a complete guest start, not this board.
+--loader FILE starts real builds through a whole loader file, as it lies on a card
+from sector 16 on. A build whose KERNEL is two halves (from 26 on) starts no other way.
 update-writes-docker.sh runs all of it in a container.
 
 --pack makes bird/ one file (docs/BIRD_PACK.md) in the old build, the new one or
@@ -1191,6 +1193,12 @@ def start(options, work, jobs):
                 f.truncate(4 << 30)  # It knows cards above 2 GB, which count in blocks.
                 f.seek(1024*512)
                 f.write((options.bird_boot/"uboot.bin").read_bytes())
+        if options.loader:
+            with cut.open("r+b") as f:
+                f.truncate(4 << 30)
+                f.seek(16*512)
+                f.write(options.loader.read_bytes())
+        if options.bird_boot or options.loader:
             first = ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
                      "-device", f"loader,file={work/'stage'},cpu-num=0"]
         for _ in range(2):
@@ -1276,6 +1284,7 @@ def main():
     parser.add_argument("--shuffle", action="store_true")
     parser.add_argument("--start", nargs="+", type=Path)
     parser.add_argument("--bird-boot", type=Path)
+    parser.add_argument("--loader", type=Path)
     parser.add_argument("--pack", choices=("old", "new", "both"))
     parser.add_argument("--since", metavar="COMMIT")
     parser.add_argument("--other", choices=("panel2", "rgsp"))
@@ -1297,6 +1306,8 @@ def main():
         use_other({"panel2": u.PANEL2, "rgsp": u.RG_SP}[options.other])
     if options.bird_boot and (options.new or not options.start):
         parser.error("--bird-boot needs --start, and the small builds, which say who started them")
+    if options.loader and not (options.new and options.start):
+        parser.error("--loader needs --new and --start")
     if options.start:
         if len(options.start) != (2 if options.new else 5):
             parser.error("--start needs two paths with --new, five without")
@@ -1758,9 +1769,14 @@ def main():
             sram = bytearray((options.uboot/"spl/sunxi-spl.bin").read_bytes())
             struct.pack_into("<I", sram, 0x24, 2048)
             (work/"sram").write_bytes(sram)
-        if options.bird_boot:
+        if options.loader:
+            sram, boot = importlib.import_module("check-loader-build").parts(options.loader.read_bytes(), work)
+            (work/"sram").write_bytes(sram)
+            (work/"bird-boot").write_bytes(boot)
+        elif options.bird_boot:
             (work/"bird-boot").write_bytes(b"".join((options.bird_boot/f"bird-boot.{end}").read_bytes()
                                                     for end in ("bin", "dtb")))
+        if options.loader or options.bird_boot:
             # Leaves the card selected, as our first stage does.
             run("aarch64-linux-gnu-gcc", "-O2", "-ffreestanding", "-nostdlib", "-static", "-mgeneral-regs-only",
                 "-fno-stack-protector", "-Wl,-e,begin", "-Wl,-Ttext=0x4c000000", "-Wl,--build-id=none",

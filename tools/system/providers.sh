@@ -76,17 +76,17 @@ if [[ $1 == native-apps ]]; then
     sed -i '1iadd_compile_options(-ffile-prefix-map=/work/native-apps=/work/providers)' {sdl3,sdl3-ttf,ppsspp}/CMakeLists.txt
 fi
 # Only PPSSPP uses SDL3, so it is linked in. A kiosk client needs Wayland,
-# OpenGL ES and PulseAudio, and evdev reads every controller. Without libudev it
+# OpenGL ES and PipeWire (PulseAudio as the second choice), and evdev reads every controller. Without libudev it
 # lists /dev/input itself and inotify reports a new controller. libudev read about
 # 2,300 files under /sys for the same answer at every start.
-patch -d sdl3 -p1 --fuzz=0 </recipe/sdl3-mappings.patch
+for patch in mappings pipewire; do patch -d sdl3 -p1 --fuzz=0 <"/recipe/sdl3-$patch.patch"; done
 sed -i '1iadd_compile_options(-ffunction-sections)' {sdl3,ppsspp}/CMakeLists.txt
 cmake -S sdl3 -B sdl3/build "${cmake_opts[@]}" ${psp_opt[@]+"${psp_opt[@]}"} -DCMAKE_INSTALL_PREFIX="$PWD/sdl" -DSDL_SHARED=OFF -DSDL_STATIC=ON \
     -DSDL_TEST_LIBRARY=OFF -DSDL_X11=OFF -DSDL_KMSDRM=OFF -DSDL_VULKAN=OFF -DSDL_OPENGL=OFF -DSDL_GPU=OFF \
     -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_HIDAPI=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_DBUS=OFF -DSDL_LIBUDEV=OFF \
-    -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF -DSDL_PIPEWIRE=OFF -DSDL_PULSEAUDIO=ON
+    -DSDL_ALSA=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF -DSDL_PIPEWIRE=ON -DSDL_PULSEAUDIO=ON
 # SDL leaves out what it doesn't find without failing.
-for have in SDL_{VIDEO_DRIVER_WAYLAND,VIDEO_OPENGL_EGL,VIDEO_OPENGL_ES2,AUDIO_DRIVER_PULSEAUDIO,INPUT_LINUXEV} HAVE_INOTIFY; do
+for have in SDL_{VIDEO_DRIVER_WAYLAND,VIDEO_OPENGL_EGL,VIDEO_OPENGL_ES2,AUDIO_DRIVER_{PIPEWIRE,PULSEAUDIO},INPUT_LINUXEV} HAVE_INOTIFY; do
     grep -rqE "^#define $have 1" sdl3/build/include-config-release
 done
 python3 -B /recipe/opt-check.py sdl3/build "$psp_level"

@@ -239,7 +239,11 @@ without leaving the loop. The literals' four streams go side by side.
 | **The committed patch against Linux's own**, 12 rounds | **32% fewer**, 31% for the blocks of a game's start | measured on B |
 | The best of 47 forms of the decoding tables | about 1.6% less | measured on B |
 
-[check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,500
+A [split kernel](KERNEL_SPLIT.md) also gets [zstd-ahead.patch](../tools/system/zstd-ahead.patch). Its late code is packed
+against up to 2.5 MB of other code, so nearly every match waits for memory. A loop that reads 16 sequences ahead takes 1.54 ms
+for a block of 128 KB instead of 2.34 (measured on B, alone). SYSTEM's blocks stand alone and never get there.
+
+[check-zstd.sh](../tools/system/check-zstd.sh) compares both decoders on 1,900
 frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
 against both buffers. 60,000 decodes of the present patch agreed (emulated).
 

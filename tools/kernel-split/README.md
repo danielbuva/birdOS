@@ -31,8 +31,8 @@ returns one path, possibly through a table or a conservative root.
 `*` expands to the remaining intervals. A wildcard is an absence of
 proof. Never turn this inventory into a linker script.
 
-`ran.txt` lists the names of the functions that ran in the boot audit's whole start.
-It is the starting list for the split by function, where a miss waits instead of crashing.
+`ran.txt` lists the names of the functions that ran in whole starts, `before-mount.txt` those before the first mount.
+They are the lists for the split by function, where a miss waits instead of crashing.
 `order.py` links a real kernel with the never-run functions last and weighs what stays in front.
 
 ## Build version A
@@ -42,10 +42,12 @@ compiled with `KCFLAGS=-ffunction-sections`. Needs pyelftools, zstd and the comp
 
 ```sh
 S=tools/kernel-split
-python3 -B $S/order.py LINUX LINKED none settled       # links, and weighs both
+python3 -B $S/order.py LINUX LINKED none timed         # links, and weighs both
 python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
-python3 -B $S/split.py LINKED/settled ARCHIVE OUT      # Image, KERNEL and the archive with the late code behind it
+python3 -B $S/split.py LINKED/timed ARCHIVE OUT        # Image, KERNEL and the archive with the late code behind it
 python3 -B $S/split.py --join OTHER_ARCHIVE OUT/late-code FILE    # the same late code behind another archive
+python3 -B $S/split.py --second BASE LINKED/timed FIRST OUT      # BASE among the late code (docs/KERNEL_SPLIT.md#the-archive-in-two)
+python3 -B $S/second.py FIRST BASE                     # may BASE be laid over FIRST?
 ```
 
 The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
@@ -55,10 +57,29 @@ The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. 
 ```sh
 gcc -O2 -shared -fPIC -I"$Q/include/qemu" $(pkg-config --cflags glib-2.0) $S/first.c -o "$D/first.so"
 qemu-system-aarch64 ... -plugin "$D/first.so,out=$D/first"
-python3 -B $S/needed.py LINKED/settled/vmlinux "$D/first" >> $S/verbose-ran.txt
+python3 -B $S/needed.py LINKED/timed/vmlinux "$D/first" >> $S/before-mount.txt
 ```
 
-**Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/settled python3 -B tools/cloud/check-bird-boot.py ...`.
+With `--all` it prints the functions in front too. That is how a list for a new kernel begins.
+
+`before-mount.txt` stands in the order of first use, so a new name belongs where its turn is and not at the end. The line `# From here on the late code is there in time.` divides it: what is above stays in front.
+A handheld says where the line belongs. A kernel compiled with `-DBIRD_LATE_RECORD` (`bird-late.o`, `sunxi-mmc.o` and `entry-common.o`) logs when each block was there and when each late function was used first,
+and `used.py LINKED/timed LOG` puts names to it. The scheduler, timers and what else depends on the
+moment need no names, `order.py` finds them (`MOMENT`).
+
+`handheld-ran.txt` lists every late function that a handheld used in its first ten seconds, in the order of first use, from the same
+records. It decides which late code comes first. Two lines divide it: what is above the first was used before the card was, and
+what is above the second before the applications were ready. The card's driver begins when that much is there, and Linux reads the rest itself.
+A new list from the logs of clean starts, with both moments in ms of Linux's clock:
+
+```sh
+python3 -B $S/used.py --names=80,255 LINKED/timed LOG...
+```
+
+The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.
+
+**Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
+With `IN_TWO=1` as well the early archive is in two.
 `test_split.py` and `test_audit_settled.py` check the tools.
 
 ## Repeat on the host

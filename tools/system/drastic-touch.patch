@@ -10,7 +10,17 @@
  
  // --- Minimal GLES2 types and constants (no libGLESv2 header dependency) ---
  typedef unsigned int  GLenum;
-@@ -594,8 +597,45 @@
+@@ -121,6 +124,9 @@
+ static int (*real_SDL_GetNumAudioDevices)(int) = NULL;
+ static const char* (*real_SDL_GetAudioDeviceName)(int, int) = NULL;
+ static void (*real_SDL_RenderPresent)(SDL_Renderer*) = NULL;
++static int (*real_SDL_UpdateTexture)(SDL_Texture*, const SDL_Rect*, const void*, int) = NULL;
++static int (*real_SDL_LockTexture)(SDL_Texture*, const SDL_Rect*, void**, int*) = NULL;
++static void (*real_SDL_UnlockTexture)(SDL_Texture*) = NULL;
+ 
+ // ---------------------------------------------------------------------------
+ // GLES2 runtime loader
+@@ -594,8 +600,45 @@
      return result;
  }
  
@@ -56,7 +66,27 @@
      real_SDL_RenderPresent(r);
  }
  
-@@ -712,11 +752,209 @@
+@@ -620,6 +663,9 @@
+     return texture;
+ }
+ 
++// A screen that is still switched off is black, not white.
++#include "drastic-first.h"
++
+ int SDL_RenderCopy(SDL_Renderer *renderer, SDL_Texture *texture, const SDL_Rect *srcrect, const SDL_Rect *dstrect) {
+     if ((screens[0] && texture == screens[0] && ds_screen_width == 512) ||
+         (screens[3] && texture == screens[3] && ds_screen_width == 256)) {
+@@ -644,6 +690,9 @@
+         touch_rect = &touch_rect_storage;
+     }
+ 
++    if (!first.seen && first_black(renderer, texture, dstrect))
++        return 0;
++
+     // Make stylus fully transparent for actual touchscreens
+     if (actual_touch && (texture == stylus_tex[0] || texture == stylus_tex[1]))
+         SDL_SetTextureAlphaMod(texture, 0);
+@@ -712,11 +761,209 @@
      }
  }
  
@@ -267,7 +297,17 @@
  
          switch (event->type) {
              case SDL_FINGERDOWN: {
-@@ -823,6 +1061,8 @@
+@@ -812,6 +1059,9 @@
+     real_SDL_RenderSetLogicalSize = dlsym(RTLD_NEXT, "SDL_RenderSetLogicalSize");
+     real_SDL_CreateTexture = dlsym(RTLD_NEXT, "SDL_CreateTexture");
+     real_SDL_RenderCopy = dlsym(RTLD_NEXT, "SDL_RenderCopy");
++    real_SDL_UpdateTexture = dlsym(RTLD_NEXT, "SDL_UpdateTexture");
++    real_SDL_LockTexture = dlsym(RTLD_NEXT, "SDL_LockTexture");
++    real_SDL_UnlockTexture = dlsym(RTLD_NEXT, "SDL_UnlockTexture");
+     real_SDL_PollEvent = dlsym(RTLD_NEXT, "SDL_PollEvent");
+     real_SDL_PushEvent = dlsym(RTLD_NEXT, "SDL_PushEvent");
+     real_SDL_WasInit = dlsym(RTLD_NEXT, "SDL_WasInit");
+@@ -823,6 +1073,8 @@
      real_SDL_GetAudioDeviceName = dlsym(RTLD_NEXT, "SDL_GetAudioDeviceName");
      real_SDL_RenderPresent = dlsym(RTLD_NEXT, "SDL_RenderPresent");
  

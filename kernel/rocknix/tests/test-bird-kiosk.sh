@@ -25,9 +25,9 @@ grep -Fq '#define PANEL_OUTPUT "DSI-1"' "$SOURCE"
 grep -Fq '#define WAYLAND_SOCKET "wayland-1"' "$SOURCE"
 grep -Fq '#define READY_PATH "/run/bird/kiosk-ready"' "$SOURCE"
 grep -Fq '#define OSD_SOCKET_NAME "bird-kiosk-osd"' "$SOURCE"
-! grep -Fqi 'xwayland' "$SOURCE" # its libraries cost every PSP, DS and port start (docs/COMPONENTS.md#ports-that-open-an-x-display)
+! grep -Fqi 'xwayland' "$SOURCE" || false # its libraries cost every PSP, DS and port start (docs/COMPONENTS.md#ports-that-open-an-x-display)
 # Nor does bird-ready read them ahead: a name that SYSTEM lacks stops the build.
-! grep -E '^kiosk .*/lib(xcb|X)' "$ROOT/tools/system/first-game.txt"
+! grep -E '^kiosk .*/lib(xcb|X)' "$ROOT/tools/system/first-game.txt" || false
 grep -Fq 'wlr_presentation_create(kiosk.display, kiosk.backend, 1)' "$SOURCE"
 # Clients may connect only after the panel exists.
 python3 - "$SOURCE" <<'PY'

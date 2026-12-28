@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The menu first: a port or a PSP game that was left closes behind the menu
- * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means both, and RetroArch too.
+/* The menu first: a port, a PSP or a DS game that was left closes behind the menu
+ * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means all, and RetroArch too.
  *
  * `bird-scope exit` asks the port, as always, and stays the only one who waits for it,
  * ends one that hangs and cleans up. Only the order changes. In the same moment the
@@ -14,8 +14,8 @@
  *
  * The owner holds a lock on the file for as long as it works. A free lock means that it
  * died: whoever needs the port gone takes over (`bird-scope closed`) and counts on from the
- * same request. The game's owner makes the file MENU_FIRST for a port and a PSP game (bird-run.h),
- * and for RetroArch on a card that asks. Without it all of this is one name that isn't there. */
+ * same request. The game's owner makes the file MENU_FIRST for a port, a PSP or DS game and one in
+ * RetroArch (bird-run.h). Without it all of this is one name that isn't there. */
 #include <linux/fb.h>
 #include <linux/input.h>
 #include <sys/ioctl.h>
@@ -341,11 +341,16 @@ static void kiosk_end(void)
 static void behind_end(void)
 {
     struct timespec t = {0};
+    char claim[48];
     int out = dup(1);
     if (*behind.id) {
         if (behind.display < 0)
             kiosk_end();
         drop_claim(behind.id);
+        /* The menu has been up all along, and the supervisor looks only after the next game. */
+        snprintf(claim, sizeof(claim), "unsaved-%s", behind.id);
+        if (refused_claim(claim))
+            bird_notice("warning", 8000, "save-not-on-card");
     }
     if (behind.runner >= 0) {
         struct pollfd p = { .fd = behind.runner, .events = POLLIN };

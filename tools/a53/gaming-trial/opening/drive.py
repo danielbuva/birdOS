@@ -3,7 +3,7 @@
 #   drive.py sp5 ROUNDS             counting games, RetroArch and bird-play by turns, every save read back
 #   drive.py exits OUT N LABEL      N games from the row the menu stands on. From the exit chord, ms: black = how long the panel had no
 #                                   picture, picture = the menu's is back, menu = its first own frame, so the buttons work again
-#   drive.py port OUT N LABEL SECONDS   N starts of the port the menu stands on, each left with the exit chord after SECONDS. What exits
+#   drive.py port OUT N LABEL SECONDS   N starts of the port, PSP or DS game the menu stands on, each left with the exit chord after SECONDS. What exits
 #                                   measures, and who was still running when: ms from the chord to each change of the port's processes
 #   drive.py button OUT N LABEL SYSTEM/FILE   button.py's game under the cursor: N presses and N releases, ms to the refresh that shows the answer
 #   drive.py scene OUT SECONDS LABEL SYSTEM/FILE   the game under the cursor from its kept position, watched from outside: refreshes
@@ -69,12 +69,13 @@ class Group(threading.Thread):   # the names of the port's processes, each time 
             if not s.seen or s.seen[-1][1] != names: s.seen.append((now(), names))
             if not names and s.seen[1:]: break
             time.sleep(.005)
+OWN = 'gptokeyb', 'PPSSPP', 'ppsspp', 'drastic', 'dsperate', 'retroarch'   # what tells the game's group: a port's helper, or the emulator
 def port(seconds, buffer):   # as play(), for a program under the compositor, which may have no sound
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); f = display(); t = now(); tap(305)
     try: wait(lambda: scanned(f) not in (0, buffer), 60, 'no picture')
     finally: os.close(f)
     first = round((now()-t)*1000); time.sleep(seconds)
-    where = {r(p+'/cgroup').split('::')[-1] for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith('gptokeyb')}; assert len(where) == 1, ('the port has no gptokeyb', where)
+    where = {r(p+'/cgroup').split('::')[-1] for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith(OWN)}; assert len(where) == 1, ('no program of the port, or more than one', where)
     group = Group('/sys/fs/cgroup'+where.pop()+'/cgroup.procs'); group.start(); w = Leave(None); w.start(); time.sleep(.05)
     key(314, 1); time.sleep(.1); key(315, 1); t = now(); time.sleep(.1); key(315, 0); key(314, 0)
     wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the port stayed'); time.sleep(1); w.stop = True; w.join(5); group.go = False; group.join(1)

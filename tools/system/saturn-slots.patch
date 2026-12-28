@@ -1,0 +1,95 @@
+SCSP: keep each slot together while making a sample
+
+Run each slot around its modulation read. A quiet slot skips all five
+operations at once. Keep the split at the sample boundary, stack order,
+both counters and even a quiet slot's last output until its own level step.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -824,7 +824,7 @@
+ }
+
+ //sound stack write
+-void op7(struct Slot * slot, struct Scsp*s)
++static INLINE void op7(struct Slot * slot, struct Scsp*s)
+ {
+    u32 previous = s->sound_stack[slot->state.num + 32];
+    s->sound_stack[slot->state.num + 32] = slot->state.output;
+@@ -1426,7 +1426,7 @@
+    return data;
+ }
+
+-void get_panning(int pan, int * pan_val_l, int * pan_val_r)
++static INLINE void get_panning(int pan, int * pan_val_l, int * pan_val_r)
+ {
+    if (pan & 0x10)
+    {
+@@ -1441,7 +1441,7 @@
+    }
+ }
+
+-int get_sdl_shift(int sdl)
++static INLINE int get_sdl_shift(int sdl)
+ {
+    if (sdl == 0)
+       return 16;//-infinity
+@@ -1458,20 +1458,39 @@
+    s32 outl32 = 0;
+    s32 outr32 = 0;
+
+-   //run 32 steps to generate 1 full sample (512 clock cycles at 22579200hz)
+-   //7 operations happen simultaneously on different channels due to pipelining
++   // Finish the slots that reached the end of the last sample mid-pipeline.
++   // Only op2 reads another slot (via the stack). Keep it just before the
++   // same stack write, op7. The waveform reads still run in their old order.
++   op5(&s->slots[28]);
++   op4(&s->slots[29]);
++   op5(&s->slots[29]);
++   op3(&s->slots[30]);
++   op4(&s->slots[30]);
++   op5(&s->slots[30]);
+    for (step_num = 0; step_num < 32; step_num++)
+    {
+       int last_step = (step_num - 6) & 0x1f;
+       int debug_muted = 0;
+
+-      op1(&s->slots[step_num]);//phase, pitch lfo
+-      op2(&s->slots[(step_num - 1) & 0x1f],s);//address pointer, modulation data read
+-      op3(&s->slots[(step_num - 2) & 0x1f]);//waveform dram read
+-      op4(&s->slots[(step_num - 3) & 0x1f]);//interpolation, eg, amplitude lfo
+-      op5(&s->slots[(step_num - 4) & 0x1f]);//level calc 1
+-      op6(&s->slots[(step_num - 5) & 0x1f]);//level calc 2
+-      op7(&s->slots[(step_num - 6) & 0x1f],s);//sound stack write
++      struct Slot *slot = &s->slots[(step_num - 1) & 31];
++
++      // The first five operations leave a quiet slot alone except that op5
++      // clears its output. A note can also end during op2 or op4. Keep the
++      // checks inside the active path for those transitions.
++      if (slot->state.attenuation < 0x3bf) {
++         if (step_num) op1(slot);
++         op2(slot, s);
++         if (step_num < 31) op3(slot);
++         if (step_num < 30) op4(slot);
++         if (step_num < 29) op5(slot);
++      } else if (step_num < 29) {
++         slot->state.output = 0;
++      }
++
++      // op6 is empty. Even a quiet slot advances both counters and the stack.
++      op7(&s->slots[last_step], s);
++      if (!s->slots[last_step].state.output)
++         continue;
+
+       if (s->debug_mode)
+       {
+@@ -1497,6 +1516,8 @@
+          scsp_dsp.mixs[s->slots[last_step].regs.isel] += mixs_input << 4;
+       }
+    }
++
++   op1(&s->slots[31]);
+
+    scsp_dsp.rbp = rbp;
+    scsp_dsp.rbl = rbl;
