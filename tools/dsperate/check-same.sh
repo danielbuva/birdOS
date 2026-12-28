@@ -42,6 +42,17 @@ for p in "layers_cost 200 0 $seed" "varied_cost 12 short" "varied_cost 12 long";
     set -- $p
     if [[ -x $old/tests/$1 && -x $new/tests/$1 ]]; then both "$p" "$@"; else echo "skip - $1 is not in both builds"; fi
 done
+# Slices, compared as pictures are. When a game reads memory that a worker still draws into, a slice
+# ends one block sooner or later depending on when the worker is done, in every build of upstream's
+# too. So where they differ, both run again with that kind of late drawing off, which has to agree.
+slices() { # NAME OPTIONS-OLD OPTIONS-NEW
+    if ! cmp -s "$work/old.slices" "$work/new.slices"; then
+        DS_DEBUG_NOLAG=1 machine again-old "$old" "$rom" $2 &
+        DS_DEBUG_NOLAG=1 machine again-new "$new" "$rom" $3 & wait
+        mv "$work/again-old.slices" "$work/old.slices"; mv "$work/again-new.slices" "$work/new.slices"
+    fi
+    verdict "$1" slices
+}
 machine() { # WHO BUILD ROM OPTIONS...
     local who=$1 build=$2 rom=$3; shift 3
     DS_DEBUG_SLICES=1 "${run[@]}" "$build/$headless" --direct "$rom" --hash-frames "$work/$who.pictures" \
@@ -51,14 +62,14 @@ for rom in "$here"/programs/*.nds; do
     name=$(basename "$rom" .nds)
     machine old "$old" "$rom" --frames 40 --save-state-at "21:$work/old.position" &
     machine new "$new" "$rom" --frames 40 --save-state-at "21:$work/new.position" & wait
-    for what in slices pictures sound position; do verdict "$name, $what" $what; done
+    slices "$name, slices" "--frames 40" "--frames 40"
+    for what in pictures sound position; do verdict "$name, $what" $what; done
     rm -f "$work"/*.pictures "$work"/*.sound
     machine old "$old" "$rom" --frames 25 --load-state "$work/new.position" &
     machine new "$new" "$rom" --frames 25 --load-state "$work/old.position" & wait
-    # Not the slices: after a load the same build can end one a block sooner or later when the
-    # computer is busy (21 cycles, seen 2026-12-28), with the same pictures and sound.
+    slices "$name, slices after the other build's position" "--frames 25 --load-state $work/new.position" "--frames 25 --load-state $work/old.position"
     for what in pictures sound; do verdict "$name, $what after the other build's position" $what; done
-    rm -f "$work"/old.* "$work"/new.*
+    rm -f "$work"/old.* "$work"/new.* "$work"/again-*
 done
 [[ $fail == 0 ]] && echo "check-same: ok, seed $seed"
 exit $fail
