@@ -114,6 +114,20 @@ class Order(unittest.TestCase):
         users[3].add(8)  # a front reader anywhere in the cycle
         self.assertEqual(place(), seq)
 
+    def test_cold_code(self):
+        order = self.order()
+        for name in ('.text', '.text.unlikely', '.text.hot.foo', '.init.text.foo', '.entry.text'):
+            self.assertFalse(order['COLD'].fullmatch(name))
+        self.assertTrue(order['COLD'].fullmatch('.text.unlikely.worker.constprop.0'))
+        move = order['cold_parts']
+        users = {2: {1}, 3: {2}, 4: set(), 5: {5}}
+        self.assertEqual(move({2, 3, 4, 5}, users, {1}, set()), {2, 3})
+        for pinned in ({1}, {2}):
+            self.assertEqual(move({2, 3}, users, {1}, pinned), set())
+        self.assertEqual(move({2, 3}, {2: {3}, 3: {2}}, {1}, set()), set())
+        users[2].add(6)   # a pointer in an early table
+        self.assertEqual(move({2, 3}, users, {1}, set()), set())
+
     def test_start_code(self):
         late = self.order()['late_start']
         # Files 1 to 5. 2 is named by 1 only, 3 by a function in front (9), 4 by 3, and 5 by itself.

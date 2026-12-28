@@ -68,6 +68,11 @@ runs GNU ld with `-r --unique=.rodata --unique=.rodata.str1.*` in that archive's
 the file list in the link map. A late section gets a unique place even if another file has a section of the same name.
 A string used in several files may now have more than one copy.
 
+**Cold code.** A section named `.text.unlikely.NAME` can hold a whole function. Move it only when a late caller
+can reach it and all references come from other late sections. Keep the card, decompression, error reporting,
+crash log and arm64 entry paths in front. The audit checks the linked references to each moved cold section.
+The shared assembly section `.text` stays intact.
+
 **The list of a new kernel.** Start it once in the emulator with a whole card and the plugin, and add what is printed until nothing is:
 
 ```sh

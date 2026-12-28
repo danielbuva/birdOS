@@ -58,6 +58,7 @@ DIRS = ('arch/', 'kernel/', 'mm/', 'lib/', 'init/', 'certs/', 'security/', 'cryp
 START = re.compile(r'\.(?:init|exit)\.text\.(?!bird_alt).+')      # not the instructions that Linux copies itself
 CALLED_LATE = re.compile(r'\.initcall(?:[1-7]s?|rootfss?)\.init|\.exitcall\.exit|__bug_table|\.discard\..*|\.modinfo')
 ORDINARY = re.compile(r'\.text\.(?!(?:asan|tsan|unknown|split|unlikely|hot|startup|exit|fixup)(?:\.|$))[A-Za-z0-9_][\w.]*')
+COLD = re.compile(r'\.text\.unlikely\.[A-Za-z0-9_][\w.]*')
 # The one who waits unpacks, checks and publishes. Every call these make is followed, function by function:
 # the sections of the entry code and of the assembler files hold many that have nothing to do with it.
 WAITER = re.compile(r'(?:(?:ZSTD|FSE|HUF)_\w*(?:ecompress|DTable|DCtx|DStream|DDict|Frame|ecode|copy|exec|window|'
@@ -178,7 +179,7 @@ def pools(sections, text):
 def label(i, name):
     # The original name stays in the ELF until apart() gives a late
     # section its place. Never move a second file just because names match.
-    if ORDINARY.fullmatch(name):
+    if ORDINARY.fullmatch(name) or COLD.fullmatch(name):
         return f'{name}.bird.{i}'
     return f'{name}#{i}' if re.fullmatch(POOL, name) else name
 
@@ -223,6 +224,19 @@ def with_tables(place, readers, writable, protected):
             break
         data -= alien
     return {**place, **{i: (*turns[i], i) for i in data - writable}}
+
+
+def cold_parts(cold, users, late, protected):
+    """Only late users may reach a cold section. A reference from an
+    early table or a failure path keeps the entire chain in front.
+    """
+    allowed = late - protected
+    candidates = cold - protected
+    # A cycle of cold sections is no evidence of a late caller.
+    reached = set()
+    while more := {i for i in candidates - reached if users[i] & (allowed | reached)}:
+        reached |= more
+    return late_start(reached, {i: users[i] - allowed for i in reached})
 
 
 def exported(script):
@@ -296,6 +310,7 @@ def fronts(tree, obj):
 
         calls, points, sites, readers = defaultdict(set), defaultdict(set), defaultdict(Counter), defaultdict(set)
         begins, users = {i for i in code if START.fullmatch(sections[i].name)}, defaultdict(set)
+        cold = {i for i in code if COLD.fullmatch(sections[i].name)}
         for table in sections:
             if table['sh_type'] != 'SHT_RELA' or not sections[table['sh_info']]['sh_flags'] & 2:
                 continue
@@ -304,7 +319,7 @@ def fronts(tree, obj):
                 symbol, target = symbols[info >> 32], home[info >> 32]
                 if target in objects:
                     readers[target].add(table['sh_info'])
-                if target in begins and not CALLED_LATE.fullmatch(source):
+                if target in cold or target in begins and not CALLED_LATE.fullmatch(source):
                     users[target].add(table['sh_info'])
                 if target not in code:
                     continue
@@ -368,6 +383,10 @@ def fronts(tree, obj):
     begins = late_start({i for i in begins - waiter if first.isdisjoint(matches[i])}, users)
     late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if i not in core},
             'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front | begins}
+    # An unlikely section can also be an entire function, including
+    # an exception handler. Use the actual references, not its spelling.
+    critical = {i for i in code if section[i] in keep or files.get(i, '').startswith((*PROTECTED, *CARD, 'arch/arm64/'))}
+    late['timed'] |= cold_parts(cold - ran(cold, matches, first), users, late['timed'], critical | waiter)
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
             f'{sum(sites[k][i] for i in some)} of {sum(sites[k].values())} {k}' for k in sites))
@@ -485,7 +504,7 @@ def apart(path, out, late, soon, before, files):
     with path.open('rb') as f:
         elf = ELFFile(f)
         found = {i: (label(i, s.name), s['sh_flags']) for i, s in enumerate(elf.iter_sections())
-                 if ORDINARY.fullmatch(s.name) or label(i, s.name) in place}
+                 if ORDINARY.fullmatch(s.name) or COLD.fullmatch(s.name) or label(i, s.name) in place}
         table, each, own = elf['e_shoff'], elf['e_shentsize'], elf.get_shstrndx()
         texts = bytearray(elf.get_section(own).data())
     data = bytearray(path.read_bytes())
@@ -494,7 +513,7 @@ def apart(path, out, late, soon, before, files):
         struct.pack_into('<I', data, table + i * each, len(texts))
         if name in place:
             n = place[name]
-            tag = '.ro' if flags & 7 == 2 else ''
+            tag = '.ro' if flags & 7 == 2 else '.cold' if COLD.fullmatch(name) else ''
             part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
             name = f'.bird_late.{part}.{n:06}{tag}'
         if i in files:

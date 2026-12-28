@@ -10,6 +10,14 @@ sites, overlap = audit["sites"], audit["overlap"]
 
 
 class LinkedRecords(unittest.TestCase):
+    def test_cold_code(self):
+        def check(refs):
+            audit["check_tables"]([], [(0x100, 0x120)], refs, [(0x200, 0x210)])
+        check([(None, 0x200), (0x40, 0x210)])
+        for source in (0x40, 0x108):
+            with self.assertRaisesRegex(ValueError, "cold code"):
+                check([(None, 0x100), (source, 0x20c)])
+
     def test_front_reader(self):
         # A late registration names two linked writable objects. The
         # pointer to the middle of the table is in the second one.

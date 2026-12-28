@@ -5504,6 +5504,15 @@ setup_pcp_cacheinfo
 panfrost_probe
 __devm_drm_dev_alloc
 kzalloc_noprof@drivers/gpu/drm/drm_drv.o
+# When a probe must try again, it releases what it has already set up.
+devres_release_group
+drm_managed_release
+drm_mode_config_cleanup
+free_dr
+drm_gem_init_release
+drm_vma_offset_manager_destroy
+drm_mm_takedown
+simple_release_fs
 drm_dev_init
 drm_core_check_all_features
 __drmm_add_action_or_reset
@@ -7800,6 +7809,7 @@ usb_probe_interface
 hub_probe
 usb_enable_autosuspend
 pm_runtime_allow
+kzalloc_noprof@drivers/usb/core/hub.o
 usb_get_intf
 musb_hub_control
 hcd_to_musb

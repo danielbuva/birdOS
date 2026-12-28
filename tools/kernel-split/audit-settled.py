@@ -139,11 +139,12 @@ def check_writers(kinds, calls):
         raise ValueError("block publication lacks pending edits")
 
 
-def check_tables(late, objects, references):
+def check_tables(late, objects, references, cold=()):
     """Follow each moved table back through writable objects to its readers.
     Ranges are half open. A writable object is never itself late.
     """
-    intervals = sorted(late + objects)
+    intervals = sorted(late + objects + list(cold))
+    code = {a for a, b in cold}
     starts = [a for a, b in intervals]
     writable = {a for a, b in objects}
 
@@ -156,6 +157,8 @@ def check_tables(late, objects, references):
     readers = {}
     for source, target in references:
         at = containing(target)
+        if at in code and source is not None:
+            raise ValueError(f"front at {source:#x} names cold code at {at:#x}")
         if at is not None:
             readers.setdefault(at, set()).add(source)
 
@@ -193,16 +196,19 @@ def check_tables(late, objects, references):
 def audit_data(path, elf, low, high, parameters):
     """Use the final addresses. Neither the link map nor RELA is in the Image."""
     text = path.with_name("vmlinux.map").read_text()
-    late, objects = [], []
+    late, objects, cold = [], [], []
     for name, address, size in re.findall(
-            r"^ (\.bird_late\.[012]\.\d+\.ro|\.data\.[A-Za-z_][\w.]*)\s+(0x[\da-f]+)\s+(0x[\da-f]+) ", text, re.M):
+            r"^ (\.bird_late\.[012]\.\d+\.(?:ro|cold)|\.data\.[A-Za-z_][\w.]*)\s+(0x[\da-f]+)\s+(0x[\da-f]+) ", text, re.M):
         at, length = int(address, 16), int(size, 16)
         if not length or not at:  # discarded input
             continue
         if name.startswith(".bird_late."):
             if not low <= at < at + length <= high:
                 raise ValueError(f"misplaced late data: {name}")
-            late.append((at, at + length))
+            if name.endswith(".cold"):
+                cold.append((at, at + length))
+            else:
+                late.append((at, at + length))
         else:
             objects.append((at, at + length))
     if not late or not objects or elf.get_section_by_name(".rela.text") is None:
@@ -220,7 +226,8 @@ def audit_data(path, elf, low, high, parameters):
             for source, info, delta in struct.iter_unpack("<QQq", table.data()):
                 yield None if low <= source < high else source, symbols[info >> 32] + delta
 
-    check_tables(late, objects, references())
+    check_tables(late, objects, references(), cold)
+    print(f"cold code: {len(cold)} sections, no front callers or pointers")
     print(f"late data: {len(late)} sections, no front readers")
 
 
