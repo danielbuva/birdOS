@@ -256,15 +256,15 @@ def fronts(tree):
     # applications were ready comes first, in that order, and before the card's driver begins. A button doesn't wait either.
     pressed, sure = follows(press), follows(handed)
 
-    # Between the two lines of before-mount.txt every start goes the same way. Start code behind them is in no list of a unit yet.
-    # It comes in front of what a unit ran next after it.
+    # Between the two lines of before-mount.txt every start goes the same way. Start code behind them is in no list of a unit yet, and
+    # nor is what depends on the moment and stood in front when that list was made. It comes in front of what a unit ran next after it.
     ordered = sorted((n, there[name]) for name, n in turn.items() if there.get(name, itself) < itself)
 
     def turn_of(i):
         early = min((turn[n] for n in names[i] if turn[ARRIVES] < turn.get(n, 0) < turn[OWN]), default=None)
         if early is not None:
             return 0, early - len(turn)
-        if i in begins:
+        if i in begins or section[i] in moment and i in before and not any(n in there for n in names[i]):
             seen = min((turn[n] for n in names[i] if n in turn), default=None)
             if seen is None:
                 return 6, 0
