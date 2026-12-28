@@ -181,7 +181,14 @@ core's N beside a digest of its pinned sources and our patches.
 whether old and new builds can each load or refuse the other's states. If
 not, raise N there and in `retroarch_save_profile`. The old resume points
 then stay on the card for the old build, and the game starts from its battery
-file. N = 1 is only the starting point, not a tested result.
+file. N = 1 is only the starting point, not a tested result. Two tools test it:
+[check-positions-kept.py](../tools/system/check-positions-kept.py) keeps
+positions made by one build and opens them with a later build's emulators,
+picture by picture, and [check-positions.py](../tools/system/check-positions.py)
+plays by turns with two builds' RetroArch: resume points, slots, a newer
+in-game save, a position that is refused.
+[check-positions-games.py](../tools/system/check-positions-games.py) makes test
+programs of our own for both.
 `content-tuples.sh` copies both folder names into `bird-scope` at build time,
 so a launch works out nothing.
 
