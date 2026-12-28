@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import os
 from pathlib import Path
+import shlex
 import shutil
 import struct
 import subprocess
@@ -311,6 +312,19 @@ def assemble(args, work):
     print("Verified", args.layout, release, "populated prefix", size, "bytes", flush=True)
 
 
+def boot_copies(boot):
+    """The lines that fill BIRD. mcopy -s takes the files as the computer lists them, but where they lie counts: offline.laid()."""
+    import offline
+    lines = []
+    for top, folders, files in os.walk(boot):
+        folders.sort()
+        here = Path(top).relative_to(boot)
+        if files:
+            lines.append(shlex.join(["mcopy", "-i", "boot.img", *(str("boot"/here/name) for name in offline.laid(files)), "::/" if here == Path() else f"::/{here}"]))
+        lines += [shlex.join(["mmd", "-i", "boot.img", f"::/{here/name}"]) for name in folders]
+    return "\n        ".join(lines)
+
+
 def assemble_files(work, parts, output, *, system=None, seed=None, expected_prefix=None,
                    host_fs=False, grow=False):
     """Format and check both staged trees before linking the new sparse file."""
@@ -332,7 +346,7 @@ def assemble_files(work, parts, output, *, system=None, seed=None, expected_pref
     end = exfat(work, data, grow)
     check(f"""
         mformat -i boot.img -C -T {bird.length} -F -c 2 -H {bird.start} -v BIRD ::
-        mcopy -i boot.img -s boot/* ::
+        {boot_copies(work/"boot")}
         fsck.fat -n boot.img
         mkdir verify
         mcopy -i boot.img -s '::*' verify/

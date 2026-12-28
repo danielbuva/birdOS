@@ -438,6 +438,13 @@ def middle(head):
     return int.from_bytes(head[60:64], "little") if head[8:16] == b"arm64-2\0" else 0
 
 
+def laid(files):
+    """The order in which a build's files go onto the card. START reads the chains of FAST and the start archive with one
+    command if nothing long lies between them, so the whole kernel comes first. The tree and then the selector follow the
+    archive, and their chains lie in one piece that START has by then. .complete ends a build."""
+    return sorted(files, key=lambda name: (name == ".complete", name != "KERNEL", name))
+
+
 def together(archive, late):
     """The other way round. The late part always starts a page and ends the file."""
     return archive if late is None else archive + bytes(-(len(archive) + LATE_HEAD) % LATE_PAGE) + late
@@ -1158,7 +1165,7 @@ def stage(source, dest, files, checkpoint):
     sync_volume(partial.parent)
     drop(partial/SCRATCH)
     drop_gap(partial)
-    for name in sorted(files, key=lambda k: (k == ".complete", k)):
+    for name in laid(files):
         path = partial/name
         if not path.exists() or files[name][0] and not path.stat().st_size:
             publish(source/name, path, files[name], partial/SCRATCH)
@@ -1332,7 +1339,7 @@ def restore(flash, data, bundle, public, release, *, capacity=lambda path: shuti
     for root, key, changes, interrupted in plans:
         if interrupted:
             drop(root/SCRATCH)
-        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+        for name in laid(changes):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
     # The selector is last, even when the only surviving copy was torn.
@@ -2033,7 +2040,7 @@ def repair_build(flash, data, bundle, public, *, loader=None,
         root.mkdir(parents=True, exist_ok=True)
         if interrupted:
             drop(root/SCRATCH)
-        for name in sorted(changes, key=lambda k: (k == ".complete", k)):
+        for name in laid(changes):
             publish(bundle/key/name, root/name, target[key][name], root/SCRATCH)
         sync_volume(root)
     publish_description(bundle, data, target)
