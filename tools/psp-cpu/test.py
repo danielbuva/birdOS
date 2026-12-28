@@ -21,7 +21,7 @@ from flow import PATHS, WORDS, read as read_flow, summary as flow_summary
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
-from streams import HEADER as STREAM_HEADER, compare as compare_streams, read as read_streams
+from streams import HEADER as STREAM_HEADER, check_decode, check_routes, compare as compare_streams, read as read_streams
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -36,6 +36,36 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_decoder_ranges(self):
+        packets = [dict(bytes=12, mapped=1), dict(bytes=8, mapped=0)]
+        log = ("BIRD_DECODE 4 1\nBIRD_DECODE 8 0\nBIRD_DECODE 8 0\n"
+               "BIRD_VERTEX 12 1 8\nBIRD_VERTEX 8 0 8\n")
+        self.assertEqual(check_routes(log, packets, True),
+                         dict(push_calls=2, scratch_calls=1, scratch_bytes=4, push_bytes=16,
+                              clear_calls=0, clear_bytes=0, mapped_bytes=8, push_per_chunk=[8, 8]))
+        cleared = "BIRD_DECODE 32 1\nBIRD_CLEAR 32\n" + log
+        self.assertEqual(check_routes(cleared, packets, True)["clear_bytes"], 32)
+        off = "BIRD_DECODE 20 1\nBIRD_VERTEX 12 1 0\nBIRD_VERTEX 8 0 0\n"
+        self.assertEqual(check_routes(off, packets, True)["push_bytes"], 0)
+        direct = check_routes(log, packets, True)
+        local = dict(direct, mapped_bytes=0)
+        check_decode(check_routes(off, packets, True), "off", None, True)
+        check_decode(direct, "on", None, True)
+        check_decode(local, "on", None, False)
+        check_decode(local, "failed", direct, True)
+        check_decode(direct, "alternate", direct, True)
+        for trial, label in [(direct, "off"), (local, "on"), (direct, "failed"),
+                             (dict(direct, push_bytes=0), "on"), (local, "alternate"),
+                             (dict(local, push_per_chunk=[6, 10]), "failed")]:
+            with self.assertRaises(ValueError):
+                check_decode(trial, label, direct, True)
+        for bad in ("", log + "BIRD_DECODE 8 0", log + "BIRD_VERTEX 8 0 0",
+                    log + "BIRD_CLEAR 5", log + "BIRD_CLEAR 2", log + "BIRD_CLEAR 0",
+                    log.replace("12 1 8", "12 0 8"), log.replace("12 1 8", "12 1 13"),
+                    log.replace("4 1", "5 1"), log.replace("8 0", "8 2"), log.replace("8 0 8", "8 0 7")):
+            with self.assertRaises(ValueError):
+                check_routes(bad, packets, True)
+
     def test_streams(self):
         vertex = STREAM_HEADER.pack(0x8892, 0, 0, 0, 4) + b"abcd"
         mapped = STREAM_HEADER.pack(0x8892, 0, 0, 1, 4) + b"abcd"
@@ -280,7 +310,8 @@ class Readers(unittest.TestCase):
                 (src / marker).touch()
             before = sorted(src.iterdir())
             for options, expected in [((), 0), (("--callouts",), 2), (("--work",), 2),
-                                      (("--bytes",), 2), (("--traffic",), 2), (("--unknown",), 2)]:
+                                      (("--bytes",), 2), (("--traffic",), 2), (("--streams",), 2),
+                                      (("--routes",), 2), (("--probe", "--routes"), 2), (("--unknown",), 2)]:
                 outcome = subprocess.run([enable, src, *options], capture_output=True, text=True)
                 self.assertEqual(outcome.returncode, expected, outcome.stderr)
                 self.assertEqual(sorted(src.iterdir()), before)

@@ -65,6 +65,69 @@ def compare(reference, trial):
     return stats
 
 
+def routes(log, vertices, whole=False):
+    """Match producer writes to the GL chunks independently of their payload check."""
+    counts, sizes = [0, 0], [0, 0]
+    matched, clears = [], []
+    for line in log.splitlines():
+        if line.startswith("BIRD_DECODE "):
+            _, length, scratch = line.split()
+            n, kind = int(length), int(scratch)
+            require(n > 0 and kind in (0, 1), "invalid decoder range")
+            counts[kind] += 1
+            sizes[kind] += n
+        if line.startswith("BIRD_CLEAR "):
+            _, length = line.split()
+            require(int(length) > 0, "invalid clear length")
+            clears.append(int(length))
+        if line.startswith("BIRD_VERTEX "):
+            _, length, mapped, direct = line.split()
+            i = len(matched)
+            require(i < len(vertices), "extra vertex range")
+            packet = vertices[i]
+            require((int(length), int(mapped)) == (packet["bytes"], packet["mapped"]),
+                    f"wrong vertex range at {i+1}")
+            require(0 <= int(direct) <= packet["bytes"], f"overrun at {i+1}")
+            matched.append(int(direct))
+    require(sum(counts) and len(matched) == len(vertices), "missing decoder or vertex ranges")
+    require(sum(matched) == sizes[0], "unmatched direct writes")
+    require(sum(clears) <= sizes[1], "clear exceeds scratch writes")
+    if whole:
+        require(sum(sizes) == sum(v["bytes"] for v in vertices) + sum(clears), "incomplete vertex coverage")
+    through_gl = sum(n for n, v in zip(matched, vertices) if v["mapped"])
+    return dict(push_calls=counts[0], scratch_calls=counts[1], scratch_bytes=sizes[1],
+                clear_calls=len(clears), clear_bytes=sum(clears), push_bytes=sizes[0],
+                mapped_bytes=through_gl, push_per_chunk=matched)
+
+
+def check_routes(log, vertices, whole):
+    result = routes(log, vertices, whole)
+    # Flip one bit in the first buffer's direct count. Keep it in bounds
+    # so only reconciliation with the producer can detect this fault.
+    record = next(line for line in log.splitlines() if line.startswith("BIRD_VERTEX "))
+    n = result["push_per_chunk"][0]
+    changed = n & (n - 1) if n else 1
+    bad = log.replace(record, record.rsplit(" ", 1)[0] + f" {changed}", 1)
+    try:
+        routes(bad, vertices, whole)
+    except ValueError as error:
+        require(str(error) == "unmatched direct writes", str(error))
+    else:
+        raise ValueError("missed decoder length fault")
+    return result
+
+
+def check_decode(routes, label, normal, mapped):
+    """For the weighted strips and SDK sample the control always decodes to scratch."""
+    on = label != "off"
+    require(bool(routes["push_bytes"]) == on, "unexpected decoder destination")
+    require(bool(routes["mapped_bytes"]) == (on and mapped and label != "failed"),
+            "unexpected decoder writes into mappings")
+    if label in ("failed", "alternate"):
+        for key in ("push_calls", "push_bytes", "scratch_calls", "scratch_bytes", "push_per_chunk"):
+            require(routes[key] == normal[key], f"map failure changed {key}")
+
+
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--qemu", default="qemu-aarch64")
@@ -73,7 +136,11 @@ def main():
         p.add_argument("--" + key, type=lambda s: Path(s).resolve(), required=True)
     p.add_argument("--only", choices=CHOICES, nargs="+", required=True)
     p.add_argument("--mapped", action="store_true", help="require vertex maps and test failed maps too")
+    p.add_argument("--routes", action="store_true", help="check decoder write ranges with --streams --routes")
+    p.add_argument("--decode", action="store_true", help="require direct decoding on upload or skin")
     args = p.parse_args()
+    if args.decode and (not args.routes or set(args.only) - {"upload", "skin"}):
+        p.error("--decode needs --routes with the weighted upload or skin tests")
     require(len(set(args.only)) == len(args.only), "duplicate load")
     checks = collect([args.control], args.only)
     record = dict(binaries=[sha(b) for b in args.binaries], loads={})
@@ -94,7 +161,8 @@ def main():
                 captured = read_checks(invoke(trial, name, label + "-check", [elf], BIRD_CHECK="1", **env))
                 require(not differences(data["check"], captured), f"changed captures in {name} {label}")
                 path = Path(tmp) / label
-                read_times(invoke(trial, name, label, [elf], BIRD_MEASURE="1", BIRD_STREAMS=str(path), **env))
+                log = invoke(trial, name, label, [elf], BIRD_MEASURE="1", BIRD_STREAMS=str(path), **env)
+                read_times(log)
                 packets = read(path)
                 if label == "off":
                     reference = packets
@@ -119,6 +187,13 @@ def main():
                     direct = sum(r["bytes"] for r in entries if r["mapped"])
                     print(name, label, key, len(entries), "buffers,", used, "bytes,", direct,
                           "mapped, caught one-bit fault")
+                if args.routes:
+                    r = check_routes(log, vertices, name == "upload")
+                    if args.decode:
+                        check_decode(r, label, output.get("on", {}).get("routes"), args.mapped)
+                    stats["routes"] = r
+                    print(name, label, "scratch / of which cleared / push / of which mapped",
+                          r["scratch_bytes"], r["clear_bytes"], r["push_bytes"], r["mapped_bytes"])
         record["loads"][name] = output
     (args.out / "streams.json").write_text(json.dumps(record, indent=2) + "\n")
 

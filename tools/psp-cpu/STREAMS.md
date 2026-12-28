@@ -83,7 +83,7 @@ timings. Reading the buffers back can stall the renderer. Here
 and configuration as above.
 
 ```sh
-python3 -B "$lab/streams.py" --loads uploaddemo --only upload \
+python3 -B "$lab/streams.py" --loads strips --only upload \
   --control upref-gl --out stream-check \
   --binaries stream-off/PPSSPPHeadless stream-on/PPSSPPHeadless
 ```
@@ -333,3 +333,78 @@ inside `Flush`. On the direct input, the `flush / other` rows in
 to 23,238,241 on #2–16. The number of those calls stayed at 28 and
 432 respectively. Include the command loop and the rest of the
 picture before judging the change.
+
+## Measure writes from the decoder to GL
+
+To check the actual destination, add [`--routes`](profile/routes.patch)
+to both `--streams` builds and the reader. This is a correctness
+probe. It is off by default and excluded from timing. The following
+pair exercises both performance changes.
+
+```sh
+"$lab/enable.sh" off --egl --layout --vertices --probe --work --bytes --streams --routes
+"$lab/enable.sh" on  --egl --layout --vertices --probe --work --bytes --streams --routes --mapped --decode
+# Configure and build one at a time as for the control.
+python3 -B "$lab/streams.py" --loads strips --only upload \
+    --control upref-gl --out routed --binaries off-build/PPSSPPHeadless \
+    on-build/PPSSPPHeadless --mapped --routes --decode
+```
+
+The producer records the destination interval of each decoder call
+that skipped scratch. The GL thread matches disjoint intervals against
+the actual used address range of each vertex buffer **before unmap**.
+It rejects overlap or a range extending across a buffer boundary.
+The new trace records lengths and flags without addresses. The reader reconciles
+direct bytes against producer totals and checks the corresponding
+chunk sizes and mapping flags against the GL readback. A one-bit
+change to the first direct count stays in range and must fail this
+reconciliation, independently of the two payload faults. The reader's
+`--decode` also requires real push-buffer writes and checks that
+map failures preserve the decoder's per-buffer counts. Omit that
+reader flag when testing mapping alone.
+
+The first check on the unmodified control failed by 512 bytes. A
+second counter at the actual `SW_CLEAR` action found 16 × 32
+decoded bytes. Those draws became GL clears, so they produced no
+vertex upload. The strip check requires that total decoder bytes
+equal GL vertex bytes **plus the measured clears**. There is no
+fixed allowance. The payload comparison remains byte for byte.
+
+Every row covers 16 pictures. Direct and queued use the two strip
+ELFs. In this test each picture delivered one nonempty GL vertex
+buffer except for two on #12, in the same slot. The last three
+columns only count bytes written by the decoder into live mappings.
+“Failed” and “alternating” refer to the map requests.
+
+| Input and switches | Scratch calls | Scratch bytes | Push calls | Push bytes | Into mappings | Into mappings on 1 | Into mappings on 2–16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Direct off | 412 | 25,521,020 | 0 | 0 | 0 | 0 | 0 |
+| Direct both | 16 | 512 | 396 | 25,520,508 | 23,543,676 | 1,537,380 | 22,006,296 |
+| Direct both failed | 16 | 512 | 396 | 25,520,508 | 0 | 0 | 0 |
+| Direct both alternating | 16 | 512 | 396 | 25,520,508 | 12,299,040 | 1,537,380 | 10,761,660 |
+| Queued off | 412 | 25,521,020 | 0 | 0 | 0 | 0 | 0 |
+| Queued both | 96 | 1,657,088 | 316 | 23,863,932 | 22,036,572 | 1,434,996 | 20,601,576 |
+| Queued both failed | 96 | 1,657,088 | 316 | 23,863,932 | 0 | 0 | 0 |
+| Queued both alternating | 96 | 1,657,088 | 316 | 23,863,932 | 11,479,968 | 1,434,996 | 10,044,972 |
+| SDK skin off | 80 | 5,308,928 | 0 | 0 | 0 | 0 | 0 |
+| SDK skin both | 16 | 512 | 64 | 5,308,416 | 5,308,416 | 331,776 | 4,976,640 |
+| SDK skin both failed | 16 | 512 | 64 | 5,308,416 | 0 | 0 | 0 |
+| SDK skin both alternating | 16 | 512 | 64 | 5,308,416 | 2,654,208 | 331,776 | 2,322,432 |
+| Direct map | 412 | 25,521,020 | 0 | 0 | 0 | 0 | 0 |
+| Direct map failed | 412 | 25,521,020 | 0 | 0 | 0 | 0 | 0 |
+| Direct map alternating | 412 | 25,521,020 | 0 | 0 | 0 | 0 | 0 |
+| Direct decode | 16 | 512 | 396 | 25,520,508 | 0 | 0 | 0 |
+
+The two separate switches explain the result. Mapping alone still
+decodes to scratch. Decoding alone skips scratch, but the GL thread
+still uploads every byte. With both, **23,543,676 direct** and
+**22,036,572 queued** bytes went from the decoder straight into
+GL mappings. The difference of 1,507,104 bytes is data copied into
+mappings from prefixes skinned with the earlier bones. The other
+149,472 prefix bytes landed in local storage. Those two amounts
+sum to the 1,656,576 vertex bytes still copied on the queued input.
+
+All 18 trials, including repeated controls, passed the ten-field
+check, GL readback and the planted decoder count, index and vertex
+faults. This proves the write destinations under softpipe. Only
+the driver can decide what to do with a mapping internally.
