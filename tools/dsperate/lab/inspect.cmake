@@ -12,6 +12,9 @@ foreach(prog span_boundaries batches)
     target_link_libraries(${prog} PRIVATE dsperate_core)
     target_compile_options(${prog} PRIVATE -fno-access-control)
 endforeach()
+add_executable(palette_cost EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/palette_cost.cpp")
+target_link_libraries(palette_cost PRIVATE dsperate_core)
+target_compile_options(palette_cost PRIVATE -fno-access-control)
 include("${CMAKE_CURRENT_LIST_DIR}/handover.cmake")
 
 # Keep the protected-page test out of portable and production targets.

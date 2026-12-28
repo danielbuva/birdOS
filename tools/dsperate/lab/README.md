@@ -555,6 +555,57 @@ result or a broken zero-fault run. It checks the list against
 the normal builds. The zero-fault run alone cannot establish that the
 renderer is correct.
 
+## Count palette bytes by mapping
+
+[palette_cost](palette_cost.cpp) repeats the mixed workload using
+four maps. `partial` keeps the original 64 KiB in E. `extra` adds F
+and G for 96 KiB. In `covered` and `overlap`, two bits of each block
+offset in slot 1 are cleared so every request fits in 80 KiB. This
+also changes the generated data for other texture formats in that
+slot. Compare like maps. `covered` and `overlap` produce identical
+pixels by construction. In the latter, F and G supply alternate bits
+of the word that F supplies alone in the former.
+
+Link the driver against the already trained core. Keep the census
+outside the cost run. Set `first` and `second` to the two build roots
+as in the worker test. Each build should have its own compiler profile.
+
+```sh
+(
+    set -e
+    export DS_HOST_CORES=1 DS_GX_THREAD=0
+    for version in "$first" "$second"; do
+        ninja -C "$version/build" palette_cost
+    done
+    for shape in short long; do
+        for map in partial extra covered overlap; do
+            for version in "$first" "$second"; do
+                qemu-aarch64 -R 256G "$version/build/tests/palette_cost" 9 "$shape" "$map" --census \
+                    >"$version/$shape-$map.out" 2>"$version/$shape-$map.bytes"
+                test "$(wc -l <"$version/$shape-$map.out")" -eq 9
+                test "$(wc -l <"$version/$shape-$map.bytes")" -eq 9
+            done
+            for ext in out bytes; do
+                cmp "$first/$shape-$map.$ext" "$second/$shape-$map.$ext"
+            done
+            python3 -B "$lab/count.py" --plugin "$out/cycles.so" --through 9 \
+                --against "$first/build/tests/palette_cost" \
+                "$second/build/tests/palette_cost" 2 "$shape" "$map"
+        done
+        cmp "$second/$shape-covered.out" "$second/$shape-overlap.out"
+    done
+)
+```
+
+Each census line separates single-bank texture and palette bytes,
+unmapped palette bytes and palette bytes read from overlapping banks.
+It checks the size of each new or replaced cache entry against its
+source ranges and their count against the decoder. A direct pointer
+needs one bank. Overlap can force a lookup through the cache even for
+an ordinary indexed texture, so the two equivalent images can have
+different snapshot counts. The bytes describe source ranges copied
+at decode time. They exclude comparisons of unchanged entries.
+
 ## Count how often a path applies
 
 Use [coverage](coverage.cpp) in a full lab build. It replays each

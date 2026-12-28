@@ -1216,8 +1216,8 @@ dots all hit the top layer, copy the first and last four together.
 Save both old groups before pushing either into the lower layer.
 Otherwise visit only set bits in the mask. The
 [last-row test](span_boundaries.cpp) covers 88,392 combinations of
-flags, positions and masks. Skipping writes from this loop changed
-picture zero of seed 1 in `render3d_scenes`.
+flags, positions and masks. Copying three colors instead of four
+changed picture zero of seed 1 in `render3d_scenes`.
 
 These counts use the combined trial with a single switch. GCC 14.4,
 LTO, two independent profiles of 150 outputs. Costs are the mean over
