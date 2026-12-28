@@ -1126,7 +1126,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1539 @@
+@@ -0,0 +1,1543 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1706,7 +1706,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +bool noinstr bird_late_used(struct pt_regs *regs)
 +{
 +	unsigned int from = 0, to = functions, n;
-+	u32 at = regs->pc - (unsigned long)bird_late, old = LATE_BRK;
++	u32 at = regs->pc - (unsigned long)bird_late, old = LATE_BRK, *code;
 +
 +	if (!bird_late_code(regs->pc))
 +		return false;
@@ -1720,7 +1720,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (from >= functions || function_at[from] != at)
 +		return false;
 +	/* Linux may have changed that place itself by now, and two may come at once. */
-+	if (raw_try_cmpxchg_relaxed((u32 *)lm_alias((void *)regs->pc), &old, first_word[from])) {
++	code = lm_alias((void *)regs->pc);
++	if (raw_try_cmpxchg_relaxed(code, &old, first_word[from])) {
 +		n = raw_atomic_fetch_inc_relaxed(&used);
 +		if (n < ARRAY_SIZE(uses)) {
 +			uses[n].us = (now() - use_begin) / 24;
@@ -1729,6 +1730,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			uses[n].how = (in_hardirq() ? 1 : 0) | (in_serving_softirq() ? 2 : 0) | (interrupts_enabled(regs) ? 0 : 4) |
 +				      (preempt_count() & PREEMPT_MASK ? 8 : 0);
 +		}
++	} else {
++		/* The other was first. QEMU may have translated the breakpoint in between, and only a write makes it look again. */
++		raw_try_cmpxchg_relaxed(code, &old, old);
 +	}
 +	asm volatile("dc cvau, %0\n	dsb ish\n	ic ivau, %0\n	dsb ish\n	isb" :: "r" (regs->pc));
 +	return true;
