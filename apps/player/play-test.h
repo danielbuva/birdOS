@@ -38,10 +38,26 @@ static void test_play(void)
             leave();
         else if (!strcmp(word, "over"))         /* as after a pad has come */
             go_on_there("no");
-        else if (!strcmp(word, "battery")) {    /* now, not in ten seconds */
+        else if (!strcmp(word, "tick")) {       /* the ten seconds are over, and the writer is through */
+            battery_join();
             battery.next = 0;
             battery_step();
+        } else if (!strcmp(word, "battery")) {  /* and a second later nothing has changed */
+            for (int i = 0; i < 2; i++) {
+                battery.next = 0;
+                battery.pictures = 1;
+                battery_step();
+                battery_join();
+            }
+        } else if (!strcmp(word, "cut")) {      /* the power, with the writer through */
             battery_join();
+            fflush(stdout);
+            _exit(9);
+        } else if (!strcmp(word, "rename")) {   /* rename FROM TO */
+            char from[120] = "", to[120] = "";
+            sscanf(line, "%*s %119s %119s", from, to);
+            if (rename(from, to))
+                printf("? %s", line);
         } else if (!strcmp(word, "zoom")) {     /* as "BIRD_ZOOM next" and so on */
             char how[16] = "";
             sscanf(line, "%*s %15s", how);

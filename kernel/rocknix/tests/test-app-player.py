@@ -30,6 +30,13 @@ CORE = r"""
 #include <stdio.h>
 #include "play-libretro.h"
 static struct { unsigned char battery[8192]; unsigned count; } m;
+#ifdef CARD     /* A saves as a PlayStation does: 64 pieces of 128 bytes of a card that no state holds, one a picture */
+static unsigned char card[128 * 1024], save;
+static unsigned piece = 64;
+static retro_input_state_t button;
+#else
+#define card m.battery
+#endif
 static retro_video_refresh_t video; static retro_audio_sample_batch_t batch; static retro_input_poll_t look;
 static unsigned short picture[160 * 144]; static short sound[1600];
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
@@ -38,7 +45,11 @@ void retro_set_video_refresh(retro_video_refresh_t f) { video = f; }
 void retro_set_audio_sample(retro_audio_sample_t f) { (void)f; }
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t f) { batch = f; }
 void retro_set_input_poll(retro_input_poll_t f) { look = f; }
+#ifdef CARD
+void retro_set_input_state(retro_input_state_t f) { button = f; }
+#else
 void retro_set_input_state(retro_input_state_t f) { (void)f; }
+#endif
 void retro_init(void) {} void retro_deinit(void) {}
 void retro_get_system_info(struct retro_system_info *i)
 { memset(i, 0, sizeof *i); i->library_name = "Fake"; i->library_version = "1"; i->valid_extensions = "gb"; }
@@ -56,6 +67,10 @@ void retro_run(void)
     m.count++;
     memcpy(m.battery, "BIRD", 4);
     memcpy(m.battery + 8, &m.count, 4);
+#ifdef CARD
+    if (piece == 64 && button(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_A)) piece = 0, save = card[8192] + 1;
+    if (piece < 64) memset(card + 8192 + 128 * piece++, save, 128);
+#endif
     for (int i = 1; i < 160 * 144 && !picture[160 * 144 - 1]; i++) picture[i] = (unsigned short)(i * 40503u >> 3 & 0x7fff) | 1;
     picture[0] = (unsigned short)m.count;
     video(picture, 160, 144, 320);
@@ -64,8 +79,8 @@ void retro_run(void)
 size_t retro_serialize_size(void) { return sizeof m; }
 bool retro_serialize(void *p, size_t n) { if (n < sizeof m) return false; memcpy(p, &m, sizeof m); return true; }
 bool retro_unserialize(const void *p, size_t n) { if (n < sizeof m) return false; memcpy(&m, p, sizeof m); return true; }
-void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? m.battery : NULL; }
-size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof m.battery : 0; }
+void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? card : NULL; }
+size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof card : 0; }
 void retro_cheat_reset(void) {} void retro_cheat_set(unsigned i, bool e, const char *c) { (void)i; (void)e; (void)c; }
 """
 
@@ -379,6 +394,58 @@ int main(void)
 
     def battery(self):
         return int.from_bytes(pathlib.Path(self.args[1], "Game.srm").read_bytes()[8:12], "little")
+
+    def test_the_battery_file_holds_whole_saves(self):
+        """A game that takes a second for its save: wherever the ten seconds end in it and
+        whenever the power goes, the save before it or the new one is on the card."""
+        subprocess.run([CC, "-shared", "-fPIC", "-DCARD", "-I", PLAYER, self.tmp / "core.c",
+                        "-o", self.cores / "pcsx_rearmed_libretro.so"], check=True)
+        file = pathlib.Path(self.args[1], "Game.srm")
+        first = "run 1 0x100\nrun 99\n"       # A, and it is through
+
+        def after(script):
+            p = self.play(script + "cut\n", platform="psx", core="pcsx_rearmed")
+            self.assertEqual(p.returncode, 9, p.stderr)
+            data = file.read_bytes()
+            self.assertEqual(len(data), 128 * 1024)
+            return set(data[8192:16384])
+        self.assertEqual(self.play(first, platform="psx", core="pcsx_rearmed").returncode, 0)
+        whole, state = file.read_bytes(), pathlib.Path(self.args[2], "Game.state.auto").read_bytes()
+        for at in (1, 24, 63):
+            for later, expected in ((0, {1}), (59, {1}), (190, {2})):
+                with self.subTest(at=at, later=later):
+                    file.write_bytes(whole)
+                    pathlib.Path(self.args[2], "Game.state.auto").write_bytes(state)
+                    self.assertEqual(after(f"run 1 0x100\nrun {at - 1}\ntick\nrun {later}\n"), expected)
+        # Left in the middle of it: this moment, as always.
+        self.assertEqual(self.play("run 1 0x100\nrun 23\ntick\nrun 6\n", platform="psx", core="pcsx_rearmed").returncode, 0)
+        self.assertEqual(set(file.read_bytes()[8192:16384]), {2, 3})
+
+    def test_a_game_that_never_stops_writing_is_saved(self):
+        """This core counts in its battery file. Nothing is written by leaving here: the power goes."""
+        for more, count in ((0, 0), (479, 0), (480, 490), (600, 490)):
+            with self.subTest(more):
+                shutil.rmtree(self.args[1]), pathlib.Path(self.args[1]).mkdir()
+                self.assertEqual(self.play(f"run 10\ntick\nrun {more}\ncut\n").returncode, 9)
+                self.assertEqual(self.battery() if count else os.listdir(self.args[1]), count or [])
+        # Ten seconds after the first look, not after the write.
+        self.assertEqual(self.play("run 10\ntick\nrun 600\ntick\nrun 480\ncut\n").returncode, 9)
+        self.assertEqual(self.battery(), 1090)
+
+    def test_a_refused_battery_save_is_told(self):
+        """Once, however often it is tried, and once more when the card has it."""
+        word = self.root / "storage/bird-data/Bird/dev/small-player"
+        word.parent.mkdir(parents=True)
+        word.write_text("log")
+        saves = self.args[1]
+        no, yes = "The card didn't store this game's save. Trying again.", "This game's save is on the card now."
+        p = self.play(f"run 5\nrename {saves} {saves}.gone\n" + "battery\nrun 60\n" * 3 +
+                      f"rename {saves}.gone {saves}\nbattery\nrun 60\nbattery\ncut\n")
+        self.assertNotIn("? ", p.stdout)
+        self.assertEqual(re.findall(r"said: (.*)", p.stderr), [no, yes], p.stderr)
+        self.assertEqual(re.findall(r"\[SRAM\] (.*)", p.stderr), [no, yes], p.stderr)
+        self.assertEqual(self.battery(), 245)
+        self.assertNotIn("said:", self.play("run 5\nbattery\nrun 5\nbattery\n").stderr)
 
     def test_an_older_slot_leaves_the_newer_battery_file(self):
         """Until the game itself saves, on the card is what it saved last (bird-pair.h, BIRD_HELD)."""
