@@ -480,10 +480,49 @@
     if (!B.image) return imageProblem || "The files for your card aren\u2019t available right now.";
     return room() < 0 ? "This setup is too big for the SD card size chosen below." : "";
   }
+  // A development build for a few testers (configurator/README.md). Its files in testers/
+  // are encrypted, and the key is in the link they were sent. Without it they are noise,
+  // and offer.download stays null for everyone else.
+  const TESTERS = "birdos-testers", KEY = /(^#|&)testers=([A-Za-z0-9_-]{43})(?=&|$)/;
+  let testKey = "", crypt = null, testFailed = false;
+  function takeKey() {
+    const m = KEY.exec(location.hash);
+    if (m) {
+      birdBuild.stored(TESTERS, m[2]);
+      // Out of the address bar, so that it isn't passed on with a link or a picture of the screen.
+      const rest = location.hash.replace(KEY, m[1] === "#" ? "#" : "").replace(/^#&/, "#");
+      history.replaceState(history.state, "", location.pathname + location.search + (rest === "#" ? "" : rest));
+    }
+    testKey = m ? m[2] : birdBuild.stored(TESTERS) || "";
+  }
+  // One file of testers/: 12 bytes of nonce, then AES-256-GCM, tied to the file's name.
+  function unlock(name) {
+    crypt = crypt || Promise.resolve().then(() => crypto.subtle.importKey("raw",
+      Uint8Array.from(atob(testKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]));
+    const gone = e => { e.final = true; throw e; };
+    return fetch("testers/" + name).then(r => {
+      if (r.ok) return r.arrayBuffer();
+      const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
+      e.final = r.status < 500 && r.status !== 429;
+      throw e;
+    }).then(buf => crypt.then(key => crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12), additionalData: new TextEncoder().encode(name) }, key, buf.slice(12))).catch(gone));
+  }
+  function testBuild() {
+    takeKey();
+    if (!testKey) return Promise.resolve(null);
+    return unlock("build").then(buf => JSON.parse(new TextDecoder().decode(buf))).catch(e => { testFailed = !!e.final; return null; });
+  }
+  const card = name => B.testing ? unlock(name) : fetch("card/" + name).then(r => {
+    if (r.ok) return r.arrayBuffer();
+    const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
+    e.final = r.status < 500 && r.status !== 429;
+    throw e;
+  });
+  const version = () => B.testing || B.offer.version;
   function getImage() {
     imageProblem = "";
     const { offer, catalog } = B, hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
-    return fetch("card/card.json").then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); }).then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
+    return card("card.json").then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
       if (hex(hash) !== offer.download.sha256) throw new Error();
       const plan = JSON.parse(new TextDecoder().decode(buf));
       if (plan.name !== offer.download.release || !plan.tiles || !Object.keys(catalog.packs).every(p => plan.packs[p])) throw new Error();
@@ -499,12 +538,7 @@
   // A dropped connection or a busy server gets two more tries.
   function getPart(file, tries) {
     if (job.cancelled) return Promise.reject(new Error("cancelled"));
-    return fetch("card/" + file).then(r => {
-      if (r.ok) return r.arrayBuffer();
-      const e = new Error("A file couldn\u2019t be downloaded (" + r.status + ").");
-      e.final = r.status < 500 && r.status !== 429;
-      throw e;
-    }).catch(e => {
+    return card(file).catch(e => {
       if (e.final || tries < 1 || job.cancelled) throw e;
       return new Promise(ok => setTimeout(ok, 1000 * (3 - tries))).then(() => getPart(file, tries - 1));
     });
@@ -588,15 +622,17 @@
   function drawReady() {
     const real = B.real(), acts = [], fine = [];
     $("ready-says").textContent = PHONE ? "Open this page on your computer. birdOS Installer will ask for " + (code() ? "your code." : "your link.") : "Download birdOS Installer and enter " + (code() ? "your code." : "your link.");
-    redraw($("ticket"), ticket());
+    if (B.testing) $("ready-says").textContent = PHONE ? "Send this setup to your computer and make the card file there."
+      : "Make the card file and download it. Then write it to a new SD card.";
+    redraw($("ticket"), B.testing ? [] : ticket());
     if (PHONE) acts.push(btn("send", twice("Send to my computer"), e => send(e.currentTarget)));
-    else acts.push(CONVERTER_URL ? h("a", { class: "btn", "data-k": "installer", href: CONVERTER_URL }, "Download the installer")
+    else if (!B.testing) acts.push(CONVERTER_URL ? h("a", { class: "btn", "data-k": "installer", href: CONVERTER_URL }, "Download the installer")
       : btn("installer", "Download the installer", () => { $("build-fine").replaceChildren("Coming soon. We\u2019ll announce it on ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Discord"), "."); }));
     if (real) {
       const no = cannot(), stale = job.state === "done" && job.of !== B.text();
       if (job.state === "making") acts.push(btn("stop", "Cancel", () => { job.cancelled = true; }, true));
       else if (!B.image) { fine.push(no); acts.push(btn("again", "Try again", () => getImage().then(() => { B.refresh(); draw(); }), true)); }
-      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn quiet", "data-k": "get", href: job.url, download: "birdOS-" + B.offer.version + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
+      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn quiet", "data-k": "get", href: job.url, download: "birdOS-" + version() + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
       else {
         if (job.state === "failed") fine.push(job.why + " Your choices are saved. ");
         if (no) fine.push(no);
@@ -614,7 +650,7 @@
   function drawBuild() { if (step === "ready") drawReady(); else drawReview(); }
   // The phone's own way to send a link, to oneself.
   function send(from) {
-    const link = B.link() + "&to=me";
+    const link = B.link() + "&to=me" + (B.testing ? "&testers=" + testKey : "");
     if (!navigator.share) { copy(from, link); return; }
     navigator.share({ title: buildName(), url: link }).catch(e => { if (e.name !== "AbortError") copy(from, link); });
   }
@@ -725,7 +761,7 @@
   function drawUpdate() {
     // Art Book Next's art may not be passed on, so it has no file.
     const given = id => B.isLook(id) && id !== "artbook" && !B.look(id).off, name = id => B.pkgs[id].name;
-    const mine = (updateThemes || B.myLooks()).filter(given), get = B.offer.download, build = get && get.build;
+    const mine = (updateThemes || B.myLooks()).filter(given), get = B.testing ? null : B.offer.download, build = get && get.build;
     const set = ids => { updateThemes = ids; drawUpdate(); };
     const file = (label, named, asset) => h("li", null, h("span", null, h("b", null, label), h("small", null, named)),
       !get ? h("small", null, "Coming soon") : h("a", { href: REPO + "/releases/" + (build ? "download/" + encodeURIComponent(get.release) + "/" + asset : "tag/" + encodeURIComponent(get.release)) }, "Get"));
@@ -790,20 +826,30 @@
       [4, "games", "Add your games", ["Choose Quit, then Shutdown. Put the card in your computer and copy your games into each system\u2019s folder under ROMS on the BIRD-DATA drive. Don\u2019t change the drive called BIRD.", "Eject the card, put it back and turn your handheld on."], "games"]
     ]
   };
+  // A testers' build is no release, so the installer can't fetch it: docs/INSTALL.md's way.
+  ART.image = () => win('<text x="180" y="92">Writing your card</text><rect x="90" y="110" width="180" height="16" rx="8"/><rect x="90" y="110" width="120" height="16" rx="8" class="lit bar-fill"/>');
+  ways.test = [
+    [2, "download", "Get your card file", ["On your computer, make the card file and download it. Don\u2019t unzip it."], "card"],
+    [2, "reader", "Put a new card in your computer", ["Use a card of at least 8 GB in a card reader. Everything on it will be erased."]],
+    [3, "image", "Write the card", ["Open Raspberry Pi Imager. For the device choose No filtering. For the operating system choose Use custom and pick your card file. Then choose your card, Next and Write.", "If it offers to change settings, say no. On a Mac, don\u2019t open or change the drive called BIRD."], "imager"],
+    [4, "back", "Put the card in your handheld", ["Turn the handheld off. Take out its card and keep it safe. Put the new card in slot TF1 and leave the other slot empty."]],
+    [4, "on", "Turn it on", ["The first start takes a little longer. When you see the menu, it\u2019s ready."], "look"],
+    ways.fresh[ways.fresh.length - 1]
+  ];
   const PHASES = [["configure", "Configure"], ["prepare", "Prepare"], ["install", "Install"], ["play", "Play"]];
   const phaseBar = (now, links) => h("ol", { class: "bar four" }, PHASES.map(([k, name], i) => h("li", { class: "p" + (i + 1) + (i + 1 === now ? " now" : i + 1 < now ? " done" : "") }, links[i] ? h("a", { href: links[i] }, name) : name)));
   let way = "", at_ = 0;
   function drawInstall() {
-    const list = ways[way], pick = !list;
+    const list = B.testing ? ways.test : ways[way], pick = !list, name = B.testing ? "fresh" : way;
     $("install-pick").hidden = !pick; $("install-step").hidden = pick;
     const now = pick ? 2 : list[at_][0];
     $("install-bar").replaceChildren(phaseBar(now, ["#make-review", "#install"]));
-    $("install-prev").href = pick ? "#make-ready" : at_ ? "#install-" + way + "-" + at_ : "#install";
+    $("install-prev").href = pick ? "#make-ready" : at_ ? "#install-" + name + "-" + at_ : B.testing ? "#make-ready" : "#install";
     const last = !pick && at_ === list.length - 1;
     $("install-next").hidden = pick;
     if (pick) return;
     const [phase, pic, title, texts, extra] = list[at_];
-    $("install-next").href = last ? "#" : "#install-" + way + "-" + (at_ + 2);
+    $("install-next").href = last ? "#" : "#install-" + name + "-" + (at_ + 2);
     $("install-next").textContent = last ? "Done" : "Continue";
     $("install-n").textContent = "Step " + (at_ + 1) + " of " + list.length;
     $("install-title").textContent = title;
@@ -812,6 +858,8 @@
     const more = [];
     if (extra === "installer") more.push(h("p", { class: "acts" }, CONVERTER_URL ? h("a", { class: "btn", href: CONVERTER_URL }, "Download the installer") : btn("get", "Download the installer", e => { e.currentTarget.replaceWith(h("span", null, "Coming soon.")); })), ticket());
     if (extra === "code") more.push(ticket());
+    if (extra === "card") more.push(h("p", { class: "acts" }, h("a", { class: "btn", href: "#make-ready" }, "Go to your setup")));
+    if (extra === "imager") more.push(h("p", { class: "acts" }, h("a", Object.assign({ class: "btn", href: "https://www.raspberrypi.com/software/" }, ext), "Get Raspberry Pi Imager")));
     if (extra === "look" && B.S.look && B.pkgs[B.S.look]) more.push(h("p", null, "The first time, you\u2019ll see the original menu. " + B.pkgs[B.S.look].name + " appears after you choose Quit, then Shutdown or Restart. That first restart takes longer, so let it finish."));
     if (extra === "games") more.push(h("p", null, h("a", { href: "#systems" }, "Which folder?"), " ", h("a", { href: "#q-drastic" }, "Nintendo DS"), " ", h("a", { href: "#q-games" }, "Games not showing?")));
     redraw($("install-text"), texts.map((t, i) => h("p", { class: i ? "fine" : "" }, t)), more);
@@ -900,7 +948,7 @@
     } else if (inst) {
       step = "";
       way = inst[1] || "";
-      at_ = way ? Math.max(0, Math.min(ways[way].length - 1, Number(inst[2]) - 1)) : 0;
+      at_ = way ? Math.max(0, Math.min((B.testing ? ways.test : ways[way]).length - 1, Number(inst[2]) - 1)) : 0;
       show("install"); drawInstall();
     } else if (id === "setup") {
       step = "";
@@ -943,13 +991,19 @@
     $("share-link").addEventListener("focus", () => $("share-link").select());
     $("sys-find").addEventListener("input", drawSystems);
     $("back").addEventListener("click", e => { if (history.state && history.state.inside) { e.preventDefault(); history.back(); } });
-    window.addEventListener("hashchange", () => { go(false); keep({ inside: true }); });
+    window.addEventListener("hashchange", () => { if (KEY.test(location.hash)) { location.reload(); return; } go(false); keep({ inside: true }); });
   }
   function marks() {
     const real = B.real();
-    all("[data-out]").forEach(e => { e.hidden = !real; });
+    all("[data-out]").forEach(e => { e.hidden = !real || !!B.testing; });
     all("[data-converter]").forEach(a => { a.hidden = !CONVERTER_URL; if (CONVERTER_URL) a.href = CONVERTER_URL; });
     if (real) $("soon").hidden = true;
+    if (B.testing || testFailed) {
+      const leave = h("button", { type: "button", class: "linkish", onclick: () => { birdBuild.stored(TESTERS, null); location.reload(); } }, "Leave test mode");
+      $("soon").replaceChildren(h("p", null, B.testing ? "Development build " + B.testing + " for testers. Expect faults. Please don\u2019t share your link. " : "This test link doesn\u2019t work any more. ", leave));
+      $("soon").setAttribute("aria-label", "Development build");
+      $("soon").hidden = false;
+    }
   }
   $("soon-close").addEventListener("click", () => { $("soon").hidden = true; stored("birdos-soon", "closed"); keep({ shut: true }); });
   all("[data-discord]").forEach(a => { a.href = DISCORD_URL; });
@@ -957,7 +1011,7 @@
   all("[data-form]").forEach(a => {
     const set = () => {
       const q = new URLSearchParams({ template: a.dataset.form });
-      if (B) { q.set("config", B.link()); if (B.real()) q.set("release", B.offer.version); }
+      if (B) { q.set("config", B.link()); if (B.real()) q.set("release", version()); }
       a.href = REPO + "/issues/new?" + q;
     };
     ["pointerdown", "focus", "click"].forEach(ev => a.addEventListener(ev, set));
@@ -969,9 +1023,13 @@
   // ---------- Start ----------
   let menuData, codes;
   const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); });
-  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null)]).then(got => {
+  Promise.all([getJSON("catalog.json"), getJSON("apps.json").catch(() => ({})), getJSON("menu-data.json"), birdMenu.load("backdrop.png"), birdMenu.load("menu.png"), birdLooks.made(), getJSON("codes.json").catch(() => null), testBuild()]).then(got => {
     B = birdBuild.make(got[0], got[1]);
     menuData = got[2]; codes = got[6]; art = { backdrop: got[3], shot: got[4] };
+    if (got[7]) {
+      B.offer.download = { release: got[7].release, sha256: got[7].sha256 };
+      B.testing = got[7].label;
+    }
     return B.real() ? getImage() : null;
   }).then(() => {
     B.start();

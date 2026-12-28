@@ -2,6 +2,7 @@
 """Use the published site in an offline browser: site/publish.py writes it, and only its files are served.
 
 One look, LIVE, runs on the page here as all do online (tools/look-web, needs clang and wasm-ld). The others are clips."""
+import base64
 import gzip
 import hashlib
 import importlib.util
@@ -655,6 +656,68 @@ class Chooser(unittest.TestCase):
         self.files["card/card.json"] = data
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
+
+    def encrypted_card(self):
+        """The made-up card of card() as configurator/testers.py leaves it, and the testers' key."""
+        ids = self.card()
+        plan = self.plan()
+        plan["name"] = "v0.1.0-dev.1-i0000000"
+        self.republish(plan)
+        self.offer["download"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            parts, out = Path(tmp) / "parts", Path(tmp) / "out"
+            parts.mkdir()
+            for name in [n for n in self.files if n.startswith("card/")]:
+                (parts / name.removeprefix("card/")).write_bytes(self.files.pop(name))
+            tool = runpy.run_path(str(ROOT / "configurator/testers.py"))
+            tool["encrypt"].__globals__["HERE"] = ROOT / "configurator"
+            key = tool["key_from"](Path(tmp) / "key")
+            tool["encrypt"](parts, out, key)
+            with self.assertRaises(SystemExit):  # a key in the repository would be public
+                tool["key_from"](ROOT / "key")
+            release = json.loads((parts / "card.json").read_text()) | {"name": "v0.1.0-alpha.1-i0000000"}
+            (parts / "card.json").write_text(json.dumps(release))
+            with self.assertRaises(SystemExit):  # a release goes out through offer.download
+                tool["encrypt"](parts, Path(tmp) / "not", key)
+            self.files.update({"testers/" + p.name: p.read_bytes() for p in out.iterdir()})
+        return ids, plan, base64.urlsafe_b64encode(key).decode().rstrip("=")
+
+    def test_testers_get_the_development_build_with_their_link_and_nobody_else(self):
+        ids, plan, key = self.encrypted_card()
+        # Without the link the page is the public one, and asks for nothing.
+        self.open("#make-ready")
+        expect(self.page.locator("#soon")).to_contain_text("Coming soon.")
+        expect(self.key("make")).to_have_count(0)
+        self.assertFalse([r for r in self.requests if r.startswith("testers/")])
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build 0.1.0-dev.1 for testers.")
+        self.assertNotIn(key, self.page.url)
+        # A link to a setup doesn't pass the key on, and it is remembered here.
+        self.step("review")
+        self.assertNotIn(key, self.page.evaluate("JSON.stringify(history.state)"))
+        self.open("#make-ready")
+        expect(self.page.locator("#ticket")).to_be_empty()
+        self.key("make").click()
+        with self.page.expect_download() as event:
+            self.key("get").click()
+        self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1.img.gz")
+        self.assertEqual(len(gzip.decompress(event.value.path().read_bytes())), plan["raw"])
+        # Writing the card: no installer, which can't fetch a build that is no release.
+        self.page.locator("#next").click()
+        expect(self.page.locator("#install-title")).to_have_text("Get your card file")
+        for title in ("Put a new card in your computer", "Write the card", "Put the card in your handheld", "Turn it on", "Add your games"):
+            self.page.locator("#install-next").click()
+            expect(self.page.locator("#install-title")).to_have_text(title)
+        self.page.get_by_role("button", name="Leave test mode").click()
+        self.ready()
+        expect(self.page.locator("#soon")).not_to_contain_text("Development")
+
+    def test_a_wrong_testers_link_says_so(self):
+        self.encrypted_card()
+        self.open("#testers=" + "A" * 43)
+        expect(self.page.locator("#soon")).to_contain_text("This test link doesn\u2019t work any more.")
+        self.step("ready")
+        expect(self.key("make")).to_have_count(0)
 
     def republish(self, plan):
         data = json.dumps(plan).encode()

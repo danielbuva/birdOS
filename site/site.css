@@ -53,6 +53,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
 #soon { display: flex; align-items: center; justify-content: center; gap: .25rem; padding-left: var(--side); font-size: .9375rem; color: var(--soft); }
 #soon button { width: 2.75rem; height: 2.75rem; border: 0; background: none; font-size: 1.375rem; line-height: 1; }
+#soon button.linkish { width: auto; height: auto; min-height: 2.75rem; font-size: inherit; line-height: inherit; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: .5rem 1.5rem; border: 0; border-radius: 1.625rem; background: var(--act); color: var(--on-act); font-weight: 650; text-decoration: none; text-align: center; }
 .btn:active { transform: translateY(1px); }
