@@ -3,6 +3,7 @@
 as a person chooses it: Settings > Appearance > Layout, a row, and A to the question.
 
 usage: film.py ART OUT [THEME ...]    ART is the folder art.py filled
+       film.py ART OUT --take TAKE    TAKE is take.json from the page play.py makes: a person's presses
 
 Every theme is the real menu program with that look, run on a computer (tools/look/film.c)
 against one card (card.py). walks/THEME.txt holds its presses; it ends on the Layout page,
@@ -11,7 +12,7 @@ by the code that draws it there (kernel/rocknix/provision/handheld.py). How long
 takes around the question is not measured, so the film says nothing about it.
 Writes OUT/themes.mp4 (1440x960, 60 frames a second, no sound), and OUT/marks.txt: the second
 each theme and each "p NAME" line is at. Needs clang and ffmpeg."""
-import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -48,9 +49,35 @@ def presses(themes, n, folder):
     return script
 
 
+LETTER = {"up": "u", "down": "d", "left": "l", "right": "r", "a": "a", "b": "b", "x": "x", "y": "y", "menu": "m",
+          "start": "s", "select": "t", "l1": "L", "r1": "R", "l2": "Z", "r2": "C"}
+
+
+def scripted(themes):
+    """What to film, in order: each theme's walk, and between two the row and the question."""
+    for n, theme in enumerate(themes):
+        asked = themes[n + 1] if n + 1 < len(themes) else None
+        yield theme, lambda folder, n=n: presses(themes, n, folder).read_text(), asked, QUESTION_HELD
+
+
+def played(segments):
+    """The same from a person's take, with their timing."""
+    for n, part in enumerate(segments):
+        lines, at = [], 0
+        for when, button in part["presses"]:
+            lines.append(f"{max(when - at, 0)} {LETTER[button]}\n")
+            at = when
+        if "asked" not in part:  # nothing left the menu: the picture stays until the take or a game ends it
+            lines.append(f"{max(part.get('length_ms', at) - at, 0)} p end\n")
+        yield (part["theme"], lambda folder, text="".join(lines): text,
+               part.get("asked"), part.get("question_ms", 0) / 1000)
+
+
 def main():
     art, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
-    themes = sys.argv[3:] or THEMES
+    take = json.loads(pathlib.Path(sys.argv[4]).read_text()) if sys.argv[3:4] == ["--take"] else None
+    themes = take["themes"] if take else sys.argv[3:] or THEMES
+    parts = list(played(take["segments"]) if take else scripted(themes))
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
@@ -70,14 +97,21 @@ def main():
             frames += len(data) // FRAME
             last = data[-FRAME:]
 
-        for n, theme in enumerate(themes):
+        asked, held = None, 0
+        for n, (theme, walk, after, question_held) in enumerate(parts):
             if n:
-                put(last * round(MENU_HELD * FPS))
-                question = handheld.frame((f"USE {theme.upper()}?", "", "A  USE IT", "B  CANCEL"))
-                put(question * round(QUESTION_HELD * FPS))
+                if asked:
+                    put(last * round(MENU_HELD * FPS))
+                    question = handheld.frame((f"USE {asked.upper()}?", "", "A  USE IT", "B  CANCEL"))
+                    put(question * round(held * FPS))
+                else:  # a game or an app, which the card does not have
+                    put(last * round(.7 * FPS))
+            asked, held = after, question_held
+            script = tmp / "walk.txt"
+            script.write_text(walk(tmp))
             start = frames
             with open(tmp / "log", "w+b") as log:
-                film = subprocess.Popen([programs[theme], tmp, presses(themes, n, tmp)], stdout=subprocess.PIPE,
+                film = subprocess.Popen([programs[theme], tmp, script], stdout=subprocess.PIPE,
                                         stderr=log, env={**os.environ, "FILM_SINCE_MS": str(frames * 1000 // FPS)})
                 while data := film.stdout.read(FRAME * 8):
                     put(data)
@@ -86,7 +120,7 @@ def main():
                 log.seek(0)
                 said = log.read().decode(errors="replace").splitlines()
             left = [line for line in said if line.startswith("menu left with")]
-            if bool(left) != (n + 1 < len(themes)):  # every walk but the last ends in the next theme
+            if not take and bool(left) != bool(after):  # every walk but the last ends in the next theme
                 sys.exit(f"film: {theme}: {left[0] if left else 'the walk did not leave the menu'}")
             for line in said:
                 words = line.split()
