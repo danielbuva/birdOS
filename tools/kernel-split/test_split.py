@@ -22,6 +22,14 @@ class Needed(unittest.TestCase):
         trace = [0x1000, 0x2104, 0x2008, 0x2100, 0x1010, 0x3004, 0x2200]
         self.assertEqual(needed(self.symbols, trace, 'mount'), ['two', 'bird_late', 'one', 'one_too'])
 
+    def test_same_name_at_two_addresses(self):
+        qualify = runpy.run_path(str(HERE / 'needed.py'))['qualified']
+        symbols = sorted(self.symbols + [(0x2000, 'check'), (0x2100, 'check.isra.0')])
+        ranges = [(0x2000, 0x2100, 'a/start.o'), (0x2100, 0x2200, 'b/start.o')]
+        names = qualify(symbols, ranges)
+        self.assertEqual(needed(symbols, [0x2104, 0x3000], 'mount', copies=names), ['check.isra.0@b/start.o', 'two'])
+        self.assertEqual(qualify(symbols, []), {})
+
     def test_a_start_that_ends_early(self):
         with self.assertRaises(SystemExit):
             needed(self.symbols, [0x1000, 0x2104], 'mount')
@@ -34,6 +42,15 @@ class Order(unittest.TestCase):
         except ModuleNotFoundError as error:
             self.skipTest(str(error))
 
+    def test_file_of_a_function(self):
+        order = self.order()
+        names = order['copies']({1: ['check'], 2: ['check'], 3: []}, {1: 'a/start.o', 2: 'b/start.o'})
+        ran = order['ran']
+        self.assertEqual(ran(set(names), names, {'check'}), {1, 2, 3})
+        self.assertEqual(ran(set(names), names, {order['base']('check.isra.0@b/start.o')}), {2, 3})
+        self.assertNotEqual(order['label'](1, '.text.check'), order['label'](2, '.text.check'))
+        self.assertEqual(order['label'](2, '.text'), '.text')
+
     def test_pools(self):
         order = self.order()
 
@@ -44,6 +61,11 @@ class Order(unittest.TestCase):
 
         files = ['drivers/input/buttons.o', 'arch/arm64/mm/bird-late.o', 'lib/zstd/decompress/zstd_decompress.o',
                  'drivers/mmc/host/sunxi-mmc.o', 'kernel/panic.o', 'fs/pstore/ram.o']
+        code = [Section('.text.check'), Section('.text.check')]
+        text = ' .text.check 0x0 0x8 a.o\n .text.check 0x0 0x8 b.o\n'
+        self.assertEqual(order['inputs'](code, text, r'\.text\.\S+'), {0: 'a.o', 1: 'b.o'})
+        with self.assertRaises(ValueError):
+            order['inputs'](code, text.replace('0x8 b.o', '0x4 b.o'), r'\.text\.\S+')
         for name in ('.rodata', '.rodata.str1.8', '.rodata.str1.1'):
             parts = [Section(name) for path in files]
             rows = [f' {name}\n                0x0000 0x8 {path}\n' for path in files]
@@ -129,6 +151,7 @@ class Order(unittest.TestCase):
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
         self.assertEqual([lines.count(order[name]) for name in ('ARRIVES', 'OWN')], [1, 1])
         self.assertLess(lines.index(order['ARRIVES']), lines.index(order['OWN']))
+        self.assertLess(lines.index('rht_unlock@fs/pidfs.o'), lines.index(order['ARRIVES']))
         self.assertLess(lines.index('sched_init_smp'), lines.index(order['ARRIVES']))    # Its threads begin right after that
 
 

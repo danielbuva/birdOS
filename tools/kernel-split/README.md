@@ -78,6 +78,12 @@ python3 -B $S/needed.py LINKED/timed/vmlinux "$D/first" >> $S/before-mount.txt
 
 With `--all` it prints the functions in front too. That is how a list for a new kernel begins.
 
+Keep `vmlinux.files` from that link beside `vmlinux`. The partial link keeps each file's function sections separate.
+This table gives their final address ranges and object paths. Both `needed.py` and `used.py --names` can then tell
+`access_ok@fs/exec.o` from `access_ok@fs/namespace.o`. Without the table they print bare names.
+A bare name covers every copy **at that point in the list**. Seeing a name later in a start does not put all its
+copies in front. The table stays on the build host.
+
 `before-mount.txt` stands in the order of first use, so a new name belongs where its turn is and not at the end. The line `# From here on the late code is there in time.` divides it: what is above stays in front.
 Between it and the next line, `# From here on handheld-ran.txt has the order.`, stands what every start runs first of the late code, in this order.
 A file's start code (`__init`) isn't named anywhere: `order.py` puts it in front of what runs next.

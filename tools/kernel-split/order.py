@@ -93,8 +93,7 @@ ASIDE = 'mm/', 'net/', 'fs/', 'drivers/net/', 'kernel/printk/', 'lib/vsprintf.o'
 CALLS = (279, 280, 282, 283)  # TSTBR14, CONDBR19, JUMP26, CALL26
 
 
-def base(name):
-    return re.sub(r'(?:\.(?:constprop|isra|part|cold)(?:\.[0-9a-f]+)?)+$', '', name)
+base = runpy.run_path(str(HERE / 'needed.py'))['base']
 
 
 def handlers(text):
@@ -141,29 +140,45 @@ def separate(tree, out):
     """Repeat the kernel's ld -r on its ordered thin archive, without changing it."""
     path = out / 'vmlinux.o'
     subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
-                    '-r', '--unique=.rodata', '--unique=.rodata.str1.*', '-Map', out / 'files.map',
+                    '-r', '--unique=.text.*', '--unique=.rodata', '--unique=.rodata.str1.*', '-Map', out / 'files.map',
                     '-o', path, '--whole-archive', 'vmlinux.a', '--no-whole-archive'], cwd=tree, check=True)
     return path
 
 
+def inputs(sections, text, pattern):
+    """Match separate sections to their files, in the order reported by ld."""
+    rows = re.findall(rf'^ ({pattern})\s+0x[\da-f]+\s+(0x[\da-f]+) (.+)$', text, re.M)
+    parts = [(i, s) for i, s in enumerate(sections) if re.fullmatch(pattern, s.name)]
+    if not rows or len(rows) != len(parts):
+        raise ValueError(f'the file list does not cover {pattern}')
+    files = {}
+    for (i, s), (name, size, path) in zip(parts, rows):
+        if name != s.name or int(size, 16) != s['sh_size'] or not path.endswith('.o'):
+            raise ValueError(f'wrong section for {path}')
+        files[i] = path
+    return files
+
+
+def copies(names, files):
+    """Look up both the original name and the name specific to this object."""
+    return {i: [key for name in some for key in ((name, name + '@' + files[i]) if i in files else (name,))]
+            for i, some in names.items()}
+
+
+def ran(plain, names, seen):
+    """A bare name in this part of the list means all copies, an unnamed section stays in front."""
+    return {i for i in plain if not names[i] or not seen.isdisjoint(names[i])}
+
+
 def pools(sections, text):
-    """Match each separate pool to its file, in the order reported by ld."""
-    records = re.findall(rf'^ ({POOL})\s+0x[\da-f]+\s+(0x[\da-f]+) (.+)$', text, re.M)
-    parts = [(i, s) for i, s in enumerate(sections) if re.fullmatch(POOL, s.name)]
-    if not records or len(records) != len(parts):
-        raise ValueError("the file list does not cover the read-only sections")
-    keep = set()
-    for (i, s), (name, size, path) in zip(parts, records):
-        if name != s.name or int(size, 16) != s['sh_size']:
-            raise ValueError(f"wrong read-only section for {path}")
-        if path.startswith(PROTECTED):
-            keep.add(i)
-    return keep
+    return {i for i, path in inputs(sections, text, POOL).items() if path.startswith(PROTECTED)}
 
 
 def label(i, name):
     # The original name stays in the ELF until apart() gives a late
     # section its place. Never move a second file just because names match.
+    if ORDINARY.fullmatch(name):
+        return f'{name}.bird.{i}'
     return f'{name}#{i}' if re.fullmatch(POOL, name) else name
 
 
@@ -244,7 +259,9 @@ def fronts(tree, obj):
         code = {i for i, s in enumerate(sections) if s['sh_flags'] & 6 == 6}
         sizes = {i: sections[i]['sh_size'] for i in code}
         separate_pools = {i for i, s in enumerate(sections) if re.fullmatch(POOL, s.name)}
-        reserved = pools(sections, obj.with_name('files.map').read_text())
+        mapping = obj.with_name('files.map').read_text()
+        files = inputs(sections, mapping, r'\.text\.\S+')
+        reserved = pools(sections, mapping)
         tables = {i for i, s in enumerate(sections) if (s.name == '.rodata' or s.name.startswith('.rodata.'))
                   and s['sh_flags'] & 7 == 2}
         writable = {i for i, s in enumerate(sections) if WRITABLE.fullmatch(s.name) and s['sh_flags'] & 7 == 3}
@@ -252,12 +269,12 @@ def fronts(tree, obj):
         far = elf.get_section_by_name('.symtab_shndx')      # with more sections than a symbol has room for
         far = struct.unpack(f'<{len(symbols)}I', far.data()) if far else None
         home = [far[n] if far and s['st_shndx'] == 0xffff else s['st_shndx'] for n, s in enumerate(symbols)]
-        names, count, inside = defaultdict(list), Counter(), defaultdict(lambda: defaultdict(list))
+        names, inside = defaultdict(list), defaultdict(lambda: defaultdict(list))
         for i, s in zip(home, symbols):
             if s['st_info']['type'] == 'STT_FUNC' and isinstance(i, int):
                 names[i].append(base(s.name))
                 inside[i][s['st_value']].append(base(s.name))
-                count[base(s.name)] += 1
+
         starts = {i: sorted(inside[i]) for i in code}
 
         def function(i, offset):
@@ -289,9 +306,14 @@ def fronts(tree, obj):
                     sites['switches'][target] += 1
                 elif source.startswith('runtime_'):
                     sites['runtime constants'][target] += 1
-        section = {i: label(i, sections[i].name) for i in code | objects}
+        key = {i: label(i, sections[i].name) for i in code | objects}
+        section = {i: sections[i].name if i in code else key[i] for i in code | objects}
+        matches = defaultdict(list, copies(names, files))
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
-    core, moment, driver, aside, handed, press = set(), set(), set(), Counter(), set(), set()
+    core = {i for i in plain if files[i].startswith(DIRS) and not files[i].startswith(CARD)}
+    driver = {i for i in plain if files[i].startswith(CARD)}
+    moment = {i for i in plain if MOMENT.fullmatch(files[i])}
+    handed, press = set(), set()
     keep = set()
     for path in tree.rglob('*.o'):
         command = path.with_name(f'.{path.name}.cmd')
@@ -303,20 +325,10 @@ def fronts(tree, obj):
                 handed |= handlers(text)
                 if source[1].startswith(('drivers/input/', 'drivers/tty/')):
                     press |= set(PRESS.findall(text))
-            with path.open('rb') as f:
-                if f.read(4) == b'\x7fELF':
-                    own = {s.name for s in ELFFile(f).iter_sections()}
-                    if path.relative_to(tree).as_posix().startswith(PROTECTED):
-                        keep |= own
-                    aside.update({name: 1 if away else -1000 for name in own})
-                    if not path.relative_to(tree).as_posix().startswith((*DIRS, *CARD)):
-                        continue
-                    if path.relative_to(tree).as_posix().startswith(CARD):
-                        driver |= own
-                        continue
-                    core |= own
-                    if MOMENT.fullmatch(path.relative_to(tree).as_posix()):
-                        moment |= own
+            if path.relative_to(tree).as_posix().startswith(PROTECTED):
+                with path.open('rb') as f:
+                    if f.read(4) == b'\x7fELF':
+                        keep.update(s.name for s in ELFFile(f).iter_sections())
     waiter = {(i, at) for i in code for at in inside[i] if any(map(WAITER.fullmatch, inside[i][at]))}
     # bird_late_sleep() lets others run, and so does bird_late_take() before it has the flag. What that takes is in use long before.
     todo = [(i, at) for i, at in waiter if 'bird_late_sleep' not in inside[i][at]]
@@ -326,9 +338,6 @@ def fronts(tree, obj):
                 waiter.add(one)
                 todo.append(one)
     waiter = {i for i, _ in waiter}
-    def ran(seen):
-        """A name used twice, or none, can't be told apart from one that ran."""
-        return {i for i in plain if not names[i] or any(n in seen or count[n] != 1 and n in every for n in names[i])}
 
     def called(some):
         return {i for (caller, _), those in calls.items() if caller in some for i, _ in those}
@@ -336,12 +345,12 @@ def fronts(tree, obj):
     every = whole | missed | soon
     patched = set().union(*sites.values())
     needed = waiter | patched       # older comparisons still keep every patch site in front
-    used, before = ran(every), ran(missed | soon)
+    used, before = ran(plain, matches, every), ran(plain, matches, missed | soon)
     # What stands in front may call one of these sooner than any recorded start did, and that one another
-    front = first_part(ran(first), waiter, patched, {i for i in used if section[i] in moment},
+    front = first_part(ran(plain, matches, first), waiter, patched, used & moment,
                        lambda todo: called(todo).union(*(points[i] for i in todo)))
-    begins = late_start({i for i in begins - waiter if not any(n in first for n in names[i])}, users)
-    late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if section[i] not in core},
+    begins = late_start({i for i in begins - waiter if first.isdisjoint(matches[i])}, users)
+    late = {'none': set(), 'dirs': {i for i in plain - used - set(sites['runtime constants']) if i not in core},
             'whole': plain - used - needed, 'settled': plain - before - needed, 'timed': plain - front | begins}
     for name, some in late.items():
         print(f'{name:9} {len(some):6} late functions,', ', '.join(
@@ -353,7 +362,7 @@ def fronts(tree, obj):
         found = set(todo)
         while todo:
             for one in calls[todo.pop()] - found:
-                if aside[section[one[0]]] <= 0 and not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+                if not files.get(one[0], '').startswith(ASIDE) and not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
                     found.add(one)
                     todo.append(one)
         return {i for i, _ in found} & plain
@@ -365,27 +374,28 @@ def fronts(tree, obj):
     # Between the two lines of before-mount.txt every start goes the same way. Start code behind them is in no list of a unit yet, and
     # nor is what stood in front when that list was made: what depends on the moment, and what Linux patches. It comes in front of what
     # a unit ran next after it.
-    ordered = sorted((n, there[name]) for name, n in turn.items() if there.get(name, itself) < itself)
+    ordered = sorted((n, there[key]) for name, n in turn.items()
+                     for key in {name, name.partition('@')[0]} if there.get(key, itself) < itself)
 
     def turn_of(i):
-        early = min((turn[n] for n in names[i] if turn[ARRIVES] < turn.get(n, 0) < turn[OWN]), default=None)
+        early = min((turn[n] for n in matches[i] if turn[ARRIVES] < turn.get(n, 0) < turn[OWN]), default=None)
         if early is not None:
             return 0, early - len(turn)
-        if i in begins or (section[i] in moment or i in patched) and i in before and not any(n in there for n in names[i]):
-            seen = min((turn[n] for n in names[i] if n in turn), default=None)
+        seen = min((turn[n] for n in matches[i] if n in turn), default=None)
+        unit_used = min((there[n] for n in matches[i] if n in there), default=None)
+        if i in begins or seen is not None and unit_used is None:
             if seen is None:
                 return 6, 0
             after = bisect_right(ordered, (seen, 0))
             return 0, min((place for _, place in ordered[after:after + 5]), default=itself - 1) - 0.5, seen
-        unit_used = min((there[n] for n in names[i] if n in there), default=None)
         if unit_used is not None and unit_used < itself:
             return 0, unit_used
-        if i in pressed or section[i] in driver:
+        if i in pressed or i in driver:
             return 1, 0
         if unit_used is not None:
             return 2, unit_used
         # No start of a unit used these. An interrupt may, or a start that goes another way.
-        return (3, 0) if i in sure else (4, min(turn.get(n, 0) for n in names[i])) if i in before else (5, 0) if i in used else (6, 0)
+        return (3, 0) if i in sure else (4, min(turn.get(n, 0) for n in matches[i])) if i in before else (5, 0) if i in used else (6, 0)
 
     protected = reserved | {i for i in objects if section[i] in keep}
     # Even a late function from one of these files needs its messages
@@ -405,13 +415,13 @@ def fronts(tree, obj):
         place.update({i: (6, 0, i) for i in place if UNREAD.fullmatch(section[i])})
         order = sorted(place, key=place.get)
         def end(first):
-            return next((section[i] for i in reversed(order) if place[i] < first), None)
+            return next((key[i] for i in reversed(order) if place[i] < first), None)
 
         driven = end((2,))
-        return spread([section[i] for i in order], driven), end((0, storage)), driven
+        return spread([key[i] for i in order], driven), end((0, storage)), driven
 
-    return {name: ([section[i] for i in sorted((plain - some) & patched)], [section[i] for i in sorted(plain - some - patched)],
-                   *arrive(some)) for name, some in late.items()}
+    return {name: ([key[i] for i in sorted((plain - some) & patched)], [key[i] for i in sorted(plain - some - patched)],
+                   *arrive(some), files) for name, some in late.items()}
 
 
 def spread(names, before):
@@ -451,31 +461,38 @@ def names(tree, out, linked):
     raise SystemExit('the list of names never fits')
 
 
-def apart(path, out, late, soon, before):
+def apart(path, out, late, soon, before, files):
     """A copy whose late sections are called by their place, or an earlier line of the linker script would take them.
 
     The linker would also keep one of several equal texts, or end a short one in a longer one, wherever that arrives."""
     place = {name: n for n, name in reversed(list(enumerate(late)))}
     with path.open('rb') as f:
         elf = ELFFile(f)
-        found = {i: (place[key], s['sh_flags']) for i, s in enumerate(elf.iter_sections())
-                 if (key := label(i, s.name)) in place}
+        found = {i: (label(i, s.name), s['sh_flags']) for i, s in enumerate(elf.iter_sections())
+                 if ORDINARY.fullmatch(s.name) or label(i, s.name) in place}
         table, each, own = elf['e_shoff'], elf['e_shentsize'], elf.get_shstrndx()
         texts = bytearray(elf.get_section(own).data())
     data = bytearray(path.read_bytes())
-    for i, (n, flags) in found.items():
+    origins = {}
+    for i, (name, flags) in found.items():
         struct.pack_into('<I', data, table + i * each, len(texts))
-        tag = '.ro' if flags & 7 == 2 else ''
-        part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
-        texts += f'.bird_late.{part}.{n:06}{tag}\0'.encode()
+        if name in place:
+            n = place[name]
+            tag = '.ro' if flags & 7 == 2 else ''
+            part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
+            name = f'.bird_late.{part}.{n:06}{tag}'
+        if i in files:
+            origins[name] = files[i]
+        texts += name.encode() + b'\0'
         if flags & 0x30:                                                        # SHF_MERGE, SHF_STRINGS
             struct.pack_into('<Q', data, table + i * each + 8, flags & ~0x30)
             struct.pack_into('<Q', data, table + i * each + 56, 0)
     struct.pack_into('<2Q', data, table + own * each + 24, len(data), len(texts))
     out.write_bytes(data + texts)
+    return origins
 
 
-def link(tree, obj, out, name, patched, fixed, late, soon, before):
+def link(tree, obj, out, name, patched, fixed, late, soon, before, files):
     out = out / name
     out.mkdir(parents=True)
     script = (tree / 'arch/arm64/kernel/vmlinux.lds').read_text()
@@ -504,7 +521,7 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before):
 """ + end)
     (out / 'vmlinux.lds').write_text(script)
     drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
-    apart(obj, out / 'vmlinux.o', late, soon, before)
+    origins = apart(obj, out / 'vmlinux.o', late, soon, before, files)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
@@ -516,6 +533,13 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before):
     if not names(tree, out, linked):
         linked(out / 'vmlinux')
     (out / 'vmlinux.o').unlink()
+    # Give both kinds of trace the same address-to-object map. Keep this
+    # outside the kernel so local symbol names and module exports stay intact.
+    rows = re.findall(r'^ (\.\S+)\s+(0x[\da-f]+)\s+(0x[\da-f]+) ', (out / 'vmlinux.map').read_text(), re.M)
+    with (out / 'vmlinux.files').open('w') as f:
+        for key, address, size in rows:
+            if key in origins and int(address, 16) and int(size, 16):
+                print(address, size, origins[key], file=f)
     if (tree / 'scripts/sorttable').exists():    # as Linux's own last step, or the start sorts its faults itself
         subprocess.run([tree / 'scripts/sorttable', out / 'vmlinux'], check=True)
     for only, to in (('-R', '.modinfo', '-R', '.bird_late'), 'Image'), (('-j', '.bird_late'), 'late'):
