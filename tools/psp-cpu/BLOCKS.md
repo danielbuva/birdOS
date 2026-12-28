@@ -817,3 +817,100 @@ emulation CPU ms from three runs per build on a shared computer.
 | late | 2–16 | 136,096 → 74,053 | 62,051 / 8 | 5,144,957 | 443,627 (#3) | 287,359,592 → 287,427,231 | 128.55 / 708.36 (#2) | 146.22 / 576.57 (#4) |
 
 </details>
+
+## Fall through after a system call
+
+[`--dispatch`](patches/dispatch.patch) changes the layout of the
+fixed ARM64 dispatcher. A syscall returns through the core-state
+and downcount checks. The compiler also returns there after
+`JitAt`, which can stop the core. Previously those paths then
+jumped over two alternate entry points that store a PC or check
+the downcount again. Place the alternate entries after the
+unconditional return from `JitAt`. A checked continuation now goes
+straight to the shadow lookup.
+
+The alternate entries still store the PC when required and test
+bit 31 of W25. Time left takes TBZ back to the lookup. An expired
+alternate exit falls through to the existing core-state check
+before advancing time. The separate paths for a stopped core
+and an expired Media Engine budget are unchanged. No change to
+guest cycles, timer calls or the lookup itself is needed.
+
+### What changed
+
+On `wide` the [fixed-code counter](#fixed-code-and-helpers)
+recorded **31,364 → 3** unconditional branches on pictures 2–16.
+It counted four TBZ instructions on the alternate path, up from
+zero. TBZ counts include both directions. The removed branches
+accounted for all 31,361 fewer fixed instructions. Fixed plus
+block work fell from 4,745,557 to 4,714,196. With eight times the
+targets and continuing translation on `spread` the change saved
+43,656 fixed instructions and added 1,743 compiler instructions.
+
+Compare `--dispatch` alone with off on the same 14 software inputs
+as [the timeout experiment](#indirect-exits-with-time-left). For
+each build use `footprint.py --fixed` and repeat with `--arguments`.
+Run `flow.py` separately for the blocks. All 224 per-picture block
+rows matched, including register traffic and branch outcomes.
+The fixed region touched four fewer bytes in each interval.
+BR and BL/BLR counts matched, as did memory instruction counts in
+blocks and fixed code. Every picture ran fewer fixed instructions.
+For every row the reduction equals the number of B instructions
+removed. The independent dispatcher trace reproduced the sum of
+fixed and dot work from the main counter.
+
+The four larger call layouts matched all 4,464,104,960 bytes.
+With no source probes the reader checked another 640 fields
+across these layouts and detected all 40 single-bit changes.
+The same executable matched the two default renderer digests,
+the reference test transcripts and all 13 screenshots. The
+[individual checks](README.md#each-switch-by-itself) include this
+build. The unit suite reported zero mismatches in the IR and JIT
+equivalence tests.
+
+The slowest later sample on `wide` fell from 13.05 to 11.21 ms.
+It rose on `calls`, `spread` and `late`. In particular, translation
+still dominates the slowest `spread` picture. The shared host
+times cannot tell us how much an A53 would save after a syscall.
+
+<details>
+<summary>Fixed-code counts and slowest pictures for all 14 inputs</summary>
+
+Fixed counts exclude dot helpers, whose totals did not change.
+The branch columns count the whole fixed region including dot
+helpers. TBZ counts W25 bit 31 on the candidate. The peak is
+the largest fixed count for one picture. CPU is mean / slowest
+emulation-thread ms across three runs, with counting disabled.
+
+| Input | Pictures | B off → on | TBZ on | Fixed off → on | Saved | Peak fixed off → on | Compiler change | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1 | 139 → 47 | 24 | 22,194 → 22,102 | 92 | 22,194 (#1) → 22,102 (#1) | +0 | 44.20 / 71.27 (#1) | 35.82 / 43.73 (#1) |
+| integer | 2–16 | 673 → 3 | 1 | 308,838 → 308,168 | 670 | 20,664 (#2) → 20,617 (#2) | +0 | 1.94 / 7.14 (#2) | 2.28 / 15.68 (#2) |
+| vector | 1 | 147 → 51 | 28 | 208,634 → 208,538 | 96 | 208,634 (#1) → 208,538 (#1) | +0 | 49.29 / 65.82 (#1) | 88.24 / 148.81 (#1) |
+| vector | 2–16 | 671 → 3 | 1 | 3,289,881 → 3,289,213 | 668 | 393,258 (#12) → 393,215 (#12) | +0 | 7.84 / 15.50 (#12) | 11.06 / 23.62 (#12) |
+| skin | 1 | 287 → 127 | 60 | 46,813 → 46,653 | 160 | 46,813 (#1) → 46,653 (#1) | +0 | 250.97 / 388.64 (#1) | 222.21 / 290.49 (#1) |
+| skin | 2–16 | 492 → 3 | 1 | 623,866 → 623,377 | 489 | 41,670 (#2) → 41,635 (#2) | +0 | 137.32 / 203.12 (#2) | 150.50 / 237.64 (#13) |
+| draws | 1 | 1,133 → 40 | 20 | 96,498 → 95,405 | 1,093 | 96,498 (#1) → 95,405 (#1) | +0 | 44.99 / 56.60 (#1) | 44.61 / 63.59 (#1) |
+| draws | 2–16 | 16,812 → 3 | 14 | 1,502,914 → 1,486,105 | 16,809 | 170,908 (#12) → 168,832 (#12) | +0 | 8.98 / 19.20 (#12) | 11.95 / 26.21 (#12) |
+| textures | 1 | 644 → 53 | 27 | 85,611 → 85,020 | 591 | 85,611 (#1) → 85,020 (#1) | +0 | 77.05 / 89.08 (#1) | 87.71 / 116.11 (#1) |
+| textures | 2–16 | 8,081 → 3 | 1 | 1,257,392 → 1,249,314 | 8,078 | 83,934 (#2) → 83,392 (#2) | +0 | 29.15 / 51.36 (#2) | 29.65 / 64.70 (#16) |
+| sas | 1 | 143 → 48 | 23 | 3,901 → 3,806 | 95 | 3,901 (#1) → 3,806 (#1) | +0 | 36.23 / 56.92 (#1) | 52.93 / 73.93 (#1) |
+| sas | 2–16 | 718 → 3 | 1 | 34,779 → 34,064 | 715 | 2,397 (#2) → 2,347 (#2) | +0 | 3.03 / 8.53 (#15) | 4.73 / 21.12 (#15) |
+| calls | 1 | 3,215 → 562 | 26 | 91,097 → 88,444 | 2,653 | 91,097 (#1) → 88,444 (#1) | +0 | 189.08 / 197.17 (#1) | 187.86 / 199.31 (#1) |
+| calls | 2–16 | 31,374 → 3 | 8 | 1,106,915 → 1,075,544 | 31,371 | 73,863 (#2) → 71,770 (#2) | +0 | 4.27 / 12.08 (#13) | 3.95 / 19.83 (#2) |
+| geometry | 1 | 228 → 76 | 49 | 24,849 → 24,697 | 152 | 24,849 (#1) → 24,697 (#1) | +0 | 67.52 / 88.52 (#1) | 95.62 / 116.43 (#1) |
+| geometry | 2–16 | 1,136 → 3 | 1 | 333,497 → 332,364 | 1,133 | 22,315 (#2) → 22,237 (#2) | +0 | 19.51 / 31.37 (#7) | 35.09 / 46.92 (#4) |
+| vag | 1 | 144 → 48 | 23 | 3,927 → 3,831 | 96 | 3,927 (#1) → 3,831 (#1) | +0 | 45.13 / 58.06 (#1) | 41.36 / 46.15 (#1) |
+| vag | 2–16 | 711 → 3 | 1 | 34,597 → 33,889 | 708 | 2,397 (#2) → 2,347 (#2) | +0 | 4.22 / 11.81 (#4) | 6.68 / 36.97 (#11) |
+| atrac | 1 | 146 → 50 | 26 | 30,554 → 30,458 | 96 | 30,554 (#1) → 30,458 (#1) | +0 | 45.38 / 48.38 (#1) | 37.14 / 42.32 (#1) |
+| atrac | 2–16 | 703 → 3 | 1 | 433,359 → 432,659 | 700 | 28,969 (#2) → 28,920 (#2) | +0 | 4.59 / 11.79 (#2) | 4.10 / 11.16 (#2) |
+| wide | 1 | 6,287 → 2,098 | 26 | 137,945 → 133,756 | 4,189 | 137,945 (#1) → 133,756 (#1) | +0 | 630.72 / 731.37 (#1) | 405.47 / 564.72 (#1) |
+| wide | 2–16 | 31,364 → 3 | 4 | 1,106,809 → 1,075,448 | 31,361 | 73,863 (#2) → 71,770 (#2) | +0 | 5.77 / 13.05 (#2) | 3.89 / 11.21 (#2) |
+| recompile | 1 | 6,285 → 2,097 | 25 | 137,909 → 133,721 | 4,188 | 137,909 (#1) → 133,721 (#1) | -53 | 676.25 / 719.70 (#1) | 306.03 / 315.07 (#1) |
+| recompile | 2–16 | 31,576 → 108 | 7 | 1,110,141 → 1,078,673 | 31,468 | 77,085 (#9) → 74,889 (#9) | +0 | 11.47 / 101.68 (#9) | 6.09 / 50.76 (#9) |
+| spread | 1 | 10,384 → 4,146 | 27 | 200,415 → 194,177 | 6,238 | 200,415 (#1) → 194,177 (#1) | -119 | 880.54 / 953.55 (#1) | 902.49 / 1245.95 (#1) |
+| spread | 2–16 | 55,947 → 12,291 | 10 | 1,481,673 → 1,438,017 | 43,656 | 198,797 (#2) → 192,607 (#2) | +1,743 | 260.08 / 982.02 (#2) | 236.08 / 1084.18 (#2) |
+| late | 1 | 10,382 → 4,145 | 26 | 200,386 → 194,149 | 6,237 | 200,386 (#1) → 194,149 (#1) | +0 | 541.59 / 791.92 (#1) | 693.88 / 982.67 (#1) |
+| late | 2–16 | 55,958 → 12,297 | 13 | 1,481,879 → 1,438,218 | 43,661 | 198,919 (#4) → 192,726 (#4) | +0 | 128.55 / 708.36 (#2) | 188.90 / 890.32 (#2) |
+
+</details>

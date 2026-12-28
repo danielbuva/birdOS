@@ -10,9 +10,9 @@ artificial, so they cannot determine priorities for the handheld.
 
 ## Current results
 
-All 23 performance patches are **off**. No provider, pacing, mixer,
+All 24 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-The [first 22 together](#all-22-together) and [all 23](INTEGRATION.md#with-the-indirect-timeout-change)
+The [first 22 together](#all-22-together) and [the first 23](INTEGRATION.md#with-the-indirect-timeout-change)
 each matched 22,320,522,752 bytes across 320 pictures on two
 renderers. These are test results under QEMU. There is no measured
 Cortex-A53 speedup.
@@ -34,6 +34,9 @@ Cortex-A53 speedup.
   `--timeout` alone, reduced the same count to 74,056. It changed
   branch direction without saving instructions, and added work
   during translation. The two results have the same baseline.
+  The [24th experiment](BLOCKS.md#fall-through-after-a-system-call),
+  `--dispatch`, removed 31,361 unconditional branches and the same
+  number of fixed instructions in that interval on its own.
 
 ## How the work was chosen
 
@@ -169,15 +172,15 @@ GLES screenshots, including alpha.
 
 ### Each switch by itself
 
-The independent reader also checked **23 individual builds** with
+The independent reader also checked **24 individual builds** with
 the default input set. Each had just one performance switch, plus
 `--egl --layout --vertices` for testing. Compare to the same build
 without the performance switch. For the first 19 experiments I reused
 the nine identical ELFs from the earlier runs after checking the input
 and configuration digests, then checked mixed `sas` with the same
-executable. All 23 retained the two default control digests. The
-reader matched **73,600** lengths and hashes (23 × 2 renderers × 10
-loads × 16 pictures × 10 fields). It detected all 4,600 isolated bit
+executable. All 24 retained the two default control digests. The
+reader matched **76,800** lengths and hashes (24 × 2 renderers × 10
+loads × 16 pictures × 10 fields). It detected all 4,800 isolated bit
 changes and reproduced the control's faulty hashes. The control and
 combined builds are outside those counts.
 
