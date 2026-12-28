@@ -43,6 +43,7 @@ import runpy
 import struct
 import subprocess
 import sys
+import tempfile
 
 from elftools.elf.elffile import ELFFile
 
@@ -130,6 +131,58 @@ PROTECTED = ('arch/arm64/mm/bird-late.o', 'drivers/mmc/host/sunxi-mmc.o', 'drive
              'lib/dump_stack.o', 'lib/vsprintf.o', 'arch/arm64/kernel/traps.o', 'arch/arm64/kernel/stacktrace.o')
 
 
+# Keep each input file's literal pools distinguishable through the partial
+# link. GCC still shares a literal within a file. The final link can merge
+# strings that stay in front, as before.
+POOL = r'\.rodata(?:\.str1\.\d+)?'
+
+
+def separate(tree, out):
+    """Repeat the kernel's ld -r on its ordered thin archive, without changing it."""
+    path = out / 'vmlinux.o'
+    subprocess.run([CROSS + 'ld', '-EL', '-maarch64elf', '-z', 'noexecstack', '--no-warn-rwx-segments',
+                    '-r', '--unique=.rodata', '--unique=.rodata.str1.*', '-Map', out / 'files.map',
+                    '-o', path, '--whole-archive', 'vmlinux.a', '--no-whole-archive'], cwd=tree, check=True)
+    return path
+
+
+def pools(sections, text):
+    """Match each separate pool to its file, in the order reported by ld."""
+    records = re.findall(rf'^ ({POOL})\s+0x[\da-f]+\s+(0x[\da-f]+) (.+)$', text, re.M)
+    parts = [(i, s) for i, s in enumerate(sections) if re.fullmatch(POOL, s.name)]
+    if not records or len(records) != len(parts):
+        raise ValueError("the file list does not cover the read-only sections")
+    keep = set()
+    for (i, s), (name, size, path) in zip(parts, records):
+        if name != s.name or int(size, 16) != s['sh_size']:
+            raise ValueError(f"wrong read-only section for {path}")
+        if path.startswith(PROTECTED):
+            keep.add(i)
+    return keep
+
+
+def label(i, name):
+    # The original name stays in the ELF until apart() gives a late
+    # section its place. Never move a second file just because names match.
+    return f'{name}#{i}' if re.fullmatch(POOL, name) else name
+
+
+def early_pools(place, sizes, pools):
+    """Keep the first code together. The first 128 KiB block may have
+    only 64 KiB left after the end of the kernel's zeroed memory.
+    """
+    keep = set()
+    used = 0
+    for i in sorted(place, key=place.get):
+        if i in sizes:
+            if used >= 64 << 10:
+                break
+            used += sizes[i]
+        elif i in pools:
+            keep.add(i)
+    return keep
+
+
 def with_tables(place, readers, writable, protected):
     """Propagate registration time through pointers, even a cycle of them."""
     data = set(readers) - protected
@@ -175,7 +228,7 @@ def first_part(early, waiter, patched, moment, following):
     return front
 
 
-def fronts(tree):
+def fronts(tree, obj):
     """The sections of ordinary functions, and for every front the ones that come late."""
     whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
@@ -184,12 +237,16 @@ def fronts(tree):
     storage, itself = unit.index(STORAGE), unit.index(ITSELF)
     whole, missed, soon = set(whole + unit[:itself]), set(missed), set(soon)
     there = {name: n for n, name in reversed(list(enumerate(unit)))}
-    with (tree / 'vmlinux.o').open('rb') as f:
+    with obj.open('rb') as f:
         elf = ELFFile(f)
         sections = list(elf.iter_sections())
         symbols = list(elf.get_section_by_name('.symtab').iter_symbols())
         code = {i for i, s in enumerate(sections) if s['sh_flags'] & 6 == 6}
-        tables = {i for i, s in enumerate(sections) if s.name.startswith('.rodata.') and s['sh_flags'] & 7 == 2}
+        sizes = {i: sections[i]['sh_size'] for i in code}
+        separate_pools = {i for i, s in enumerate(sections) if re.fullmatch(POOL, s.name)}
+        reserved = pools(sections, obj.with_name('files.map').read_text())
+        tables = {i for i, s in enumerate(sections) if (s.name == '.rodata' or s.name.startswith('.rodata.'))
+                  and s['sh_flags'] & 7 == 2}
         writable = {i for i, s in enumerate(sections) if WRITABLE.fullmatch(s.name) and s['sh_flags'] & 7 == 3}
         objects = tables | writable
         far = elf.get_section_by_name('.symtab_shndx')      # with more sections than a symbol has room for
@@ -232,7 +289,7 @@ def fronts(tree):
                     sites['switches'][target] += 1
                 elif source.startswith('runtime_'):
                     sites['runtime constants'][target] += 1
-        section = {i: sections[i].name for i in code | objects}
+        section = {i: label(i, sections[i].name) for i in code | objects}
     plain = {i for i in code if ORDINARY.fullmatch(section[i])}
     core, moment, driver, aside, handed, press = set(), set(), set(), Counter(), set(), set()
     keep = set()
@@ -330,7 +387,7 @@ def fronts(tree):
         # No start of a unit used these. An interrupt may, or a start that goes another way.
         return (3, 0) if i in sure else (4, min(turn.get(n, 0) for n in names[i])) if i in before else (5, 0) if i in used else (6, 0)
 
-    protected = {i for i in objects if section[i] in keep}
+    protected = reserved | {i for i in objects if section[i] in keep}
     # Even a late function from one of these files needs its messages
     # available during a failed read. Keep what it names in front.
     protected.update(i for i, sources in readers.items() if any(section.get(r) in keep for r in sources))
@@ -338,8 +395,13 @@ def fronts(tree):
     def arrive(some):
         """These functions and what only they read, in order. Then the last one that a unit uses before its card is in use, and
         the last one before the card's driver begins."""
-        place = {i: (*turn_of(i), i) for i in some}
-        place = with_tables(place, readers, writable, protected)
+        functions = {i: (*turn_of(i), i) for i in some}
+        place = with_tables(functions, readers, writable, protected)
+        # A new pool can push an early function across the first block
+        # boundary. Keep those pools in front and follow their pointers too.
+        keep = early_pools(place, sizes, separate_pools)
+        if keep:
+            place = with_tables(functions, readers, writable, protected | keep)
         place.update({i: (6, 0, i) for i in place if UNREAD.fullmatch(section[i])})
         order = sorted(place, key=place.get)
         def end(first):
@@ -396,7 +458,8 @@ def apart(path, out, late, soon, before):
     place = {name: n for n, name in reversed(list(enumerate(late)))}
     with path.open('rb') as f:
         elf = ELFFile(f)
-        found = {i: (place[s.name], s['sh_flags']) for i, s in enumerate(elf.iter_sections()) if s.name in place}
+        found = {i: (place[key], s['sh_flags']) for i, s in enumerate(elf.iter_sections())
+                 if (key := label(i, s.name)) in place}
         table, each, own = elf['e_shoff'], elf['e_shentsize'], elf.get_shstrndx()
         texts = bytearray(elf.get_section(own).data())
     data = bytearray(path.read_bytes())
@@ -412,7 +475,7 @@ def apart(path, out, late, soon, before):
     out.write_bytes(data + texts)
 
 
-def link(tree, out, name, patched, fixed, late, soon, before):
+def link(tree, obj, out, name, patched, fixed, late, soon, before):
     out = out / name
     out.mkdir(parents=True)
     script = (tree / 'arch/arm64/kernel/vmlinux.lds').read_text()
@@ -441,7 +504,7 @@ def link(tree, out, name, patched, fixed, late, soon, before):
 """ + end)
     (out / 'vmlinux.lds').write_text(script)
     drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
-    apart(tree / 'vmlinux.o', out / 'vmlinux.o', late, soon, before)
+    apart(obj, out / 'vmlinux.o', late, soon, before)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
@@ -477,10 +540,13 @@ def link(tree, out, name, patched, fixed, late, soon, before):
 def main():
     tree, out, *wanted = sys.argv[1:]
     tree, out = Path(tree).resolve(), Path(out).resolve()
-    lists = fronts(tree)
-    with ThreadPoolExecutor(4) as pool:
-        for line in pool.map(lambda name: link(tree, out, name, *lists[name]), wanted):
-            print(line, flush=True)
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        obj = separate(tree, Path(tmp))
+        lists = fronts(tree, obj)
+        with ThreadPoolExecutor(4) as pool:
+            for line in pool.map(lambda name: link(tree, obj, out, name, *lists[name]), wanted):
+                print(line, flush=True)
 
 
 if __name__ == '__main__':

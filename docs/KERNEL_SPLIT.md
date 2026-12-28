@@ -406,6 +406,21 @@ it follows the references in the linked kernel back through writable objects. It
 parameter tables that Linux uses early. The link map identifies the objects. Neither the map nor the relocation records
 take up space on the card.
 
+### Texts by file
+
+Linux normally combines many files' read-only data before the split can see who reads it.
+The split repeats the partial link with each file's strings and plain `.rodata` separate.
+A file's strings can now follow its first reader, just like a table. The compiler still shares identical strings
+within that file. The linker can still share them across files in front. A copy that arrives late stays
+at its own address for the rest of the session, so even a name kept after registration remains valid.
+
+The first block can hold as little as 64 KiB of late code and data. Inserting even a small string there can push part
+of a function into the next block and make Linux wait for it. The split keeps the per-file sections used by the
+first 64 KiB of late instructions in front and checks their pointers again.
+
+The code that brings in a block, unpacks it or reports a failure needs its own data even when the card fails.
+Its tables and messages stay in front, as do those of the panic and crash logging paths.
+
 ## Verdict
 
 | Split | Kernel read before Linux | Saves | Verdict |

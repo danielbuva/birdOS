@@ -34,6 +34,40 @@ class Order(unittest.TestCase):
         except ModuleNotFoundError as error:
             self.skipTest(str(error))
 
+    def test_pools(self):
+        order = self.order()
+
+        class Section(dict):
+            def __init__(self, name):
+                super().__init__(sh_size=8)
+                self.name = name
+
+        files = ['drivers/input/buttons.o', 'arch/arm64/mm/bird-late.o', 'lib/zstd/decompress/zstd_decompress.o',
+                 'drivers/mmc/host/sunxi-mmc.o', 'kernel/panic.o', 'fs/pstore/ram.o']
+        for name in ('.rodata', '.rodata.str1.8', '.rodata.str1.1'):
+            parts = [Section(name) for path in files]
+            rows = [f' {name}\n                0x0000 0x8 {path}\n' for path in files]
+            keep = order['pools'](parts, ''.join(rows))
+            self.assertEqual(keep, set(range(1, len(parts))))
+            self.assertNotEqual(order['label'](0, name), order['label'](1, name))
+            self.assertEqual(order['with_tables']({20: (1,)}, {0: {20}, 1: {20}}, set(), keep),
+                             {20: (1,), 0: (1, 0)})
+            with self.assertRaises(ValueError):
+                order['pools'](parts, ''.join(rows[1:]))
+            with self.assertRaises(ValueError):
+                order['pools'](parts, ''.join(rows).replace('0x8', '0x9', 1))
+        for name in ('.init.rodata', '__param', '__bug_table', '__ksymtab_strings', '.rodata.key'):
+            self.assertEqual(order['label'](1, name), name)
+
+    def test_first_block(self):
+        order = self.order()
+        code = {1: (0,), 2: (1,), 3: (2,)}
+        readers = {4: {2}, 5: {3}, 6: {4}}
+        place = order['with_tables'](code, readers, set(), set())
+        keep = order['early_pools'](place, {1: 65532, 2: 4, 3: 4}, {4, 5})
+        self.assertEqual(keep, {4})
+        self.assertEqual(order['with_tables'](code, readers, set(), keep), {**code, 5: (2, 5)})
+
     def test_writable_readers(self):
         order = self.order()
         writable = order['WRITABLE']
