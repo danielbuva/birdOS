@@ -484,3 +484,61 @@ a copied byte, a mapped byte or the preserved tail failed all three
 checks for each input. ASan, UBSan and LeakSanitizer passed. The
 sampled API, actual buffer sizes, GPU dependencies, frequency of
 replacement and costs on the board remain open.
+
+## Emulation work for each vertex switch
+
+Use four GLES builds of the same source with `--egl --layout
+--vertices --probe --work --bytes` and each combination of
+`--mapped` and `--decode`. Use `run.py` and `report.py --summary`,
+with no stream readbacks or copy tracing. Direct and queued use
+the two separate `upload` controls. Sample is the SDK `skin` input.
+The softpipe thread is excluded. CPU times are mean / slowest in
+milliseconds with the picture number, from three separate timing
+runs per build with other jobs active.
+
+| Input and switches | Pictures | Mean instructions | Peak instructions | Mean memory instructions | Host CPU ms |
+|---|---|---:|---:|---:|---:|
+| Direct Off | 1 | 5,445,859 | 5,445,859 (#1) | 1,602,544 | 77.56 / 79.12 (#1) |
+| Direct Off | 2–16 | 2,041,539 | 3,036,219 (#2) | 636,768 | 50.31 / 145.63 (#12) |
+| Direct Map | 1 | 5,445,697 | 5,445,697 (#1) | 1,602,492 | 104.76 / 134.34 (#1) |
+| Direct Map | 2–16 | 2,041,509 | 3,036,081 (#2) | 636,750 | 60.23 / 136.28 (#13) |
+| Direct Decode | 1 | 5,253,877 | 5,253,877 (#1) | 1,506,195 | 81.80 / 83.79 (#1) |
+| Direct Decode | 2–16 | 1,841,991 | 2,844,226 (#2) | 536,603 | 33.69 / 73.18 (#12) |
+| Direct Both | 1 | 5,253,785 | 5,253,785 (#1) | 1,506,170 | 139.70 / 165.88 (#1) |
+| Direct Both | 2–16 | 1,841,821 | 2,844,165 (#2) | 536,546 | 43.19 / 101.08 (#13) |
+| Queued Off | 1 | 5,598,179 | 5,598,179 (#1) | 1,647,756 | 120.78 / 138.49 (#1) |
+| Queued Off | 2–16 | 2,035,002 | 3,031,137 (#2) | 633,397 | 32.05 / 67.79 (#12) |
+| Queued Map | 1 | 5,598,048 | 5,598,048 (#1) | 1,647,719 | 93.72 / 125.94 (#1) |
+| Queued Map | 2–16 | 2,035,031 | 3,030,973 (#2) | 633,402 | 32.97 / 64.65 (#12) |
+| Queued Decode | 1 | 5,422,327 | 5,422,327 (#1) | 1,558,398 | 99.66 / 144.99 (#1) |
+| Queued Decode | 2–16 | 1,851,861 | 2,855,281 (#2) | 540,308 | 33.56 / 67.21 (#12) |
+| Queued Both | 1 | 5,422,191 | 5,422,191 (#1) | 1,558,350 | 102.42 / 131.51 (#1) |
+| Queued Both | 2–16 | 1,851,620 | 2,855,145 (#2) | 540,234 | 41.83 / 69.48 (#12) |
+| Sample Off | 1 | 6,466,329 | 6,466,329 (#1) | 1,747,260 | 86.49 / 100.87 (#1) |
+| Sample Off | 2–16 | 1,667,972 | 2,715,961 (#2) | 361,965 | 25.51 / 83.30 (#7) |
+| Sample Map | 1 | 6,466,110 | 6,466,110 (#1) | 1,747,216 | 137.45 / 159.67 (#1) |
+| Sample Map | 2–16 | 1,668,015 | 2,715,818 (#2) | 361,941 | 29.17 / 91.83 (#13) |
+| Sample Decode | 1 | 6,424,754 | 6,424,754 (#1) | 1,726,459 | 106.43 / 118.26 (#1) |
+| Sample Decode | 2–16 | 1,626,426 | 2,674,531 (#2) | 341,153 | 17.40 / 35.41 (#2) |
+| Sample Both | 1 | 6,424,618 | 6,424,618 (#1) | 1,726,411 | 84.64 / 86.53 (#1) |
+| Sample Both | 2–16 | 1,626,470 | 2,674,439 (#2) | 341,132 | 21.05 / 32.69 (#2) |
+
+On pictures 2–16 the two switches together saved about 199,718
+emulation instructions per direct picture, 183,382 per queued
+picture and 41,502 per SDK picture. Almost all of that change
+comes from the earlier decode destination. Mapping alone changed
+the emulation mean by −30, +29 and +43 instructions respectively.
+Measure drawing-thread CPU, stalls and buffer replacement to
+judge that switch.
+
+The slowest later sample with both switches fell from 145.63 to
+101.08 ms on direct, rose from 67.79 to 69.48 ms on queued and
+fell from 83.30 to 32.69 ms on the SDK input. The first direct
+picture regressed in these runs. Host times also moved considerably
+with mapping alone, despite little change in the emulation counts.
+
+The [22-switch build](README.md#all-22-together) separately passed
+all 12 GL stream comparisons on these inputs, including alternating
+and forced failures. The number of mapped buffers, vertex and index
+bytes reproduced the two-switch table in
+[both switches together](#both-switches-together).
