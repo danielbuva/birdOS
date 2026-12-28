@@ -779,6 +779,9 @@ ZSTD_decompressSequences_default.constprop.0
 ZSTD_execSequenceEnd
 ZSTD_safecopy
 ZSTD_getErrorCode
+archive_unpack
+ZSTD_decompress_usingDict
+vmalloc_noprof
 dcache_clean_pou
 HUF_decompress4X_usingDTable
 ret_to_kernel
@@ -2171,6 +2174,8 @@ copy_fs_struct
 put_css_set@kernel/cgroup/cgroup.o
 refcount_dec_not_one
 cpuhp_threads_init
+cpuhp_goes_first
+sched_set_fifo
 cpuhp_should_run
 bringup_nonboot_cpus
 cpu_up
@@ -2711,6 +2716,7 @@ register_cpu
 bus_get_dev_root
 get_device
 sysfs_create_link
+of_link_waits
 sysfs_do_create_link_sd
 kernfs_create_link
 device_add_groups
@@ -4039,7 +4045,6 @@ netdev_lock_ops@net/core/dev.o
 netdev_need_ops_lock@net/core/dev.o
 __netdev_update_features
 netdev_ops_assert_locked
-sched_set_fifo
 mfd_add_devices
 netdev_unlock_ops@net/core/dev.o
 linkwatch_init_dev
@@ -8444,6 +8449,8 @@ __tlb_remove_folio_pages
 tlb_next_batch
 files_later_make
 of_make_files
+of_make_folders
+of_make_links
 __put_anon_vma
 free_pages_and_swap_cache
 tear_down_vmas
@@ -8682,7 +8689,6 @@ sun20i_gpadc_irq_handler
 # The small /init makes the files of the second archive, seen on 2026-12-28.
 __refcount_add@fs/proc/generic.o
 archive_open
-vmalloc_noprof
 tlb_flush_mmu_tlbonly@mm/memory.o
 __arm64_sys_umask
 proc_reg_read

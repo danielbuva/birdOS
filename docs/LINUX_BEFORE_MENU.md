@@ -33,6 +33,8 @@ A: use them to compare two variants, not as a forecast.
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
+| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`) | 3 to 6 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
+| 19 | The tree's folders after the menu too. **Written, off** (`tree_later=1`) | 1 ms (E), 4 to 7 more at applications | Low | As above | [Below](#files-after-the-menu) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -227,6 +229,24 @@ came within 0.1 ms of the walk's end or of a turn's end. The split kernel's two 
 is free before it starts, no zone grows during it, and the first subsys initcall still waits for its end. That wait is the limit of the gain. Today the first core gets there 5 to 7 ms
 after the walk has ended (M), so up to about 5 ms can go (E). **It has run in the emulator only.**
 
+### Threads that stood in the way
+
+A recording of who ran on which core, and who waited for whom (`/proc/bird-look`, a test kernel with
+[look.patch](../tools/kernel-split/look.patch), read with [waits.py](../tools/kernel-split/waits.py)), four starts of handheld A on 2026-12-28. The first core works
+for 42 to 45 of the 57 to 59 ms between Linux's clock and the menu program. What it waited for without need (M):
+
+| Who | What happened | Now, off |
+| --- | --- | --- |
+| The thread that reads the card (split kernel) | It had a real-time rank. Such a thread wakes on the core where it last ran, whoever is there. Three times it took 0.6 to 1.1 ms from the start itself, with other cores idle | `files_ahead`: an ordinary thread of the highest rank. It goes to an idle core, and comes first where there is none |
+| The threads that tell each core of a new state (`cpuhp`) | The start waits for one core after another, about a dozen times. Each needs microseconds, but stood behind a driver for up to 1.4 ms | `notices_first`: a real-time rank |
+| The serial driver, 1.9 ms | Bluetooth's port and the console's were set up in line | `serial_beside`: on other cores. The ports' numbers were fixed already. The number on the serial bus is with this change: a port with nothing behind it takes none |
+
+`files_ahead` also has an idle core unpack the files of the [second archive](KERNEL_SPLIT.md#the-archive-in-two) long before `/init` asks for them. `/init` did that itself, right after it
+had started the menu, and worked for 10 ms there in all (M). About 5 of them go (E), at applications and not at the menu. If `/init` asks before that core is done, the
+thread gets an ordinary rank at once.
+
+**It has run in the emulator only.** There the sound driver was not moved: it takes 2.9 ms (M), but it gives the headphone socket its event number.
+
 ## What a start does with names
 
 Written on 2026-12-26, on no unit yet. On for build 23, `files_later` for build 25. Priced with the [model of the core](../tools/a53/README.md#linuxs-start-in-the-model),
@@ -266,9 +286,12 @@ reads them. [`files_later`](../tools/system/files-later.patch) makes them 100 ms
 
 `tree_files_late` (row 7) moved half of these files to another core, but waited for them before `/init`, and one start in eight came late. The recipe refuses both at once.
 
-- **What the wait costs:** nothing that can be seen. bird-init asks about 250 ms after `/init`, long after the files are there, and the question takes 0.014 ms
-  (G, one instruction a nanosecond). If somebody asks sooner, the files are made at once, in 4.8 ms, and the 100 ms aren't sat out. bird-init's log has a mark after it,
-  `boot-mark files-later-done`.
+- **What the wait costs:** nothing as long as a start was slow. bird-init asked about 250 ms after `/init` then. If somebody asks before the 100 ms are over, the files are
+  made at once and he waits for them. With the split kernel and the card at 1.8 V that is every start: 4 to 7 ms in each of 18 on A and C (M, 2026-12-28). bird-init's log has
+  a mark after it, `boot-mark files-later-done`.
+- **[`tree_later`](../tools/system/tree-later.patch) (off):** all of it begins 20 ms after `/init` has started, when the menu is usable and two of four cores have nothing to do (M). The tree's
+  268 folders come then too, except its root and `/chosen`, which the menu program reads. The 115 devices that link to a folder are written down and get their
+  link right behind the folders. One that goes before is struck from the list. After that `/sys` has the same 8,941 names and the same links as without it (emulator, two starts each).
 - **The one gap known:** a driver that offers a latency tolerance (`dev_pm_qos_expose_latency_tolerance`) in the very moment its `power` folder is made could be told
   "exists already". No driver for a part of the RG34XX-SP does that.
 

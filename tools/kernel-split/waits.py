@@ -112,7 +112,9 @@ def chain(look, pid, t):
             before, how = woke[0][0] if woke else begin, 5
         else:
             before, how = runs[i - 1][1], runs[i - 1][3]
+            # The wake can come while it is still on its way to sleep. One that came sooner belongs to the turn before.
             woke = [w for w in look.wakes.get(pid, []) if before - .02 <= w[0] <= begin]
+            woke = [w for w in woke if w[0] >= before] or woke[-1:]
         if how == 0:                                    # somebody took its core
             out.append((before, begin, 'ready', pid, core, 'behind ' + look.busy(core, before, begin)))
             t = before

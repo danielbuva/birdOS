@@ -381,6 +381,18 @@ card_1v8=0
 [ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-start.patch" -p1 --fuzz=0
 # The split kernel reads its late code from that card itself.
 [ "$card_1v8$card_kept$kernel_split" != 111 ] || recipe_patch "$recipe/card-1v8-split.patch" -p1 --fuzz=0
+# The card's reader no longer takes the first core from the start, and an idle core unpacks the second archive's files before /init
+# asks (docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way): 1 to 3 ms at the menu, about 5 more at applications (estimates).
+# Off until a handheld has tried it.
+files_ahead=0
+if [ "$files_ahead" = 1 ]; then
+    [ "$middle_part$card_1v8$card_kept" = 111 ]
+    recipe_patch "$recipe/files-ahead.patch" -p1 --fuzz=0
+fi
+# A new state of the processor is told to each core in turn, and the start waits for the answer. That thread goes first now.
+# Same page, up to 3 ms (estimate). Off until a handheld has tried it.
+notices_first=0
+[ "$notices_first" = 0 ] || recipe_patch "$recipe/notices-first.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -435,6 +447,13 @@ if [ "$files_later" = 1 ]; then
     [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
     recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
 fi
+# The tree's folders come then too, and all of it 20 ms after /init has started: bird-init waited 4 to 7 ms for it in each start.
+# About 1 ms at the menu, 6 at applications (estimates). Off until a handheld has tried it.
+tree_later=0
+if [ "$tree_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
+fi
 # The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
 # 3.3 V, up to 0.9 at 1.8 V (E). B starts with these four since 2026-12-28.
 log_tables=1
@@ -480,10 +499,15 @@ drivers_beside=1
 # The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
 # On for build 25. driver_async_probe= with the list above goes back on any kernel.
 graphics_beside=1
+# And the serial ports. Their numbers are fixed (uart-number.patch), and with this patch Bluetooth's on the serial bus is too.
+# 1 to 2 ms at the menu (estimate). Off until a handheld has tried it.
+serial_beside=0
+[ "$serial_beside" = 0 ] || recipe_patch "$recipe/serial-beside.patch" -p1 --fuzz=0
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
     [ "$graphics_beside" = 0 ] || beside+=,panfrost
+    [ "$serial_beside" = 0 ] || beside+=,dw-apb-uart
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c

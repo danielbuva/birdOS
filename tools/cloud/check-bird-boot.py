@@ -625,9 +625,10 @@ def rest_of_code(files, place, ran):
     )
 
 
-def code_at_18(cases):
+def code_at_18(cases, whole):
     """The same starts with the card at 1.8 V since START, every other one at 150 MHz: Linux reads late code at that speed, and one
-    that fails is read again at a quarter of it. Then some that only a fast card can bring."""
+    that fails is read again at a quarter of it. Then some that only a fast card can bring. In front stand those of late_code() where
+    START reads everything itself, and it or the card fails. A card that stops later is Linux's to read again, as in the cases behind."""
     def at(mhz, name, files, options, who, restarts):
         files = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % mhz)}
         steps = {100: (r'clock 100000000, mode 2',), 150: (r'clock 150000000, mode 3',)}[mhz]
@@ -637,6 +638,8 @@ def code_at_18(cases):
     # START itself finds a card with another address.
     cases = [(*case[:2], {**case[2], 'reset': None if 'switches off' in case[0] else case[2].get('reset')}, *case[3:])     # it goes back first
              for case in cases if case[2].get('session') == 0x4567]
+    # START takes the card to 1.8 V only when it goes on with the loader's session.
+    whole = [(*case[:2], {**case[2], 'session': 0x4567}, *case[3:]) for case in whole if re.search('middle part|second core|the card stops in the archive|the late code never arrives', case[0])]
     here = next(case for case in cases if case[0] == 'code still on the card, needed at any moment')
     early = next(case for case in cases if case[0].endswith('at every step while the driver sets the card up'))
     more = []
@@ -659,7 +662,7 @@ def code_at_18(cases):
     plain = {**here[1], 'selector': re.sub(rb'bird\.late_\w+=\d+ ', b'', here[1]['selector'])}
     more += [('late code from memory' + again, plain, {**here[2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new UHS-I speed'), 'session': 0x1111, 'lab': 'files'}, *here[3:])
              for again in ('', ', the other speed')]
-    asked = tuple(at((100, 150)[i % 2], case[0], case[1], dict(case[2]), *case[3:]) for i, case in enumerate(cases + more))
+    asked = tuple(at((100, 150)[i % 2], case[0], case[1], dict(case[2]), *case[3:]) for i, case in enumerate(whole + cases + more))
     return (*asked, ('late code from memory, and nobody asks for 1.8 V', plain, {**more[-1][2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new high speed'),
                                                                                  'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0, 'steps': (), 'without': ('supply 1.8',)}, *here[3:]))
 
@@ -881,7 +884,7 @@ def main():
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
         if os.environ.get('CARD18') and os.environ.get('SPLIT'):
-            cases = code_at_18(rest_of_code(late_files, late_place, session[1]))
+            cases = code_at_18(rest_of_code(late_files, late_place, session[1]), cases)
         elif os.environ.get('CARD18'):
             cases = card_faster({**late, 'selector': late['selector'].replace(b'APPEND ', b'APPEND bird.start=1 ')}, {'held': True})
         if os.environ.get('SESSION'):
