@@ -103,3 +103,82 @@ work saved 1,332,396 and draw setup saved 3,057,257. The same
 build added 287,528 draw instructions on geometry, where it
 saved 3,039,600 in software transform. These are counts across
 each interval. Workload frequencies are artificial.
+
+## Full byte comparison
+
+Both [independent checks](README.md#exactness) agreed for the
+merged control and all 27 switches. Across 20 distinct ELFs,
+16 GLES and 20 software cases gave **576 matched pictures**.
+The 36 pairs also matched the earlier captures of the same
+inputs. The external audit used the actual timing executables.
+
+| Field | Bytes compared |
+|---|---:|
+| RGBA including alpha | 300,810,240 |
+| Stereo mix | 3,527,680 |
+| RAM | 38,654,705,664 |
+| VRAM | 1,207,959,552 |
+| Scratchpad | 9,437,184 |
+| General / floating-point registers | 73,728 / 73,728 |
+| Vector registers | 294,912 |
+| Prefix / control | 36,864 / 13,824 |
+| **Total** | **40,176,933,376** |
+
+On the integer load, all ten one-bit changes were detected on
+each renderer at the requested offset. The external reader
+detected another ten per executable and case. The two methods
+agreed on the faulty digests for the integer load. In total,
+the checks caught **20/20 in-process and 720/720 external faults**.
+The sound check ends at the stereo mix. Headless tests cannot
+establish playback timing or audio deadlines.
+
+<details>
+<summary>Recheck the 36 cases and all ten fields</summary>
+
+Use the directory names above. Build the [plugins](WINDOWS.md#reproduction)
+including `state.so` in the working directory. Run the following
+in one Bash session. The jobs run in sequence and only the
+homebrew inputs are used. The second capture in each pair
+must match the first before comparing the complete buffers.
+
+```sh
+set -euo pipefail
+capture=(off-capture-build/PPSSPPHeadless on-capture-build/PPSSPPHeadless)
+plain=(off-plain-build/PPSSPPHeadless on-plain-build/PPSSPPHeadless)
+groups=()
+check_ppsspp_input() {
+    local mode=$1 src=$2 load=$3
+    local dir="check-$mode-$src-$load"
+    local faults=()
+    if [[ $load == integer ]]; then faults=(--faults); fi
+    python3 -B "$lab/run.py" --loads "$src" --only "$load" --graphics "$mode" \
+        --plugin count.so --binary "${capture[0]}" --out "$dir-off"
+    python3 -B "$lab/run.py" --loads "$src" --only "$load" --graphics "$mode" \
+        --plugin count.so --binary "${capture[1]}" --out "$dir-on" --control "$dir-off"
+    python3 -B "$lab/compare.py" --loads "$src" --only "$load" --graphics "$mode" \
+        --binaries "${capture[@]}" --control "$dir-off" --out "$dir-bytes" "${faults[@]}"
+    python3 -B "$lab/audit.py" --loads "$src" --only "$load" --plugin state.so \
+        --binary "${plain[0]}" --control "$dir-off" --out "$dir-a"
+    python3 -B "$lab/audit.py" --loads "$src" --only "$load" --plugin state.so \
+        --binary "${plain[1]}" --control "$dir-on" --out "$dir-b"
+    groups+=(--group "$src" "$dir-off" "$dir-bytes" "$dir-a" "$dir-b")
+}
+for mode in gles software; do
+    for name in integer vector skin draws textures sas calls geometry vag atrac; do
+        check_ppsspp_input "$mode" loads "$name"
+    done
+    for name in upload queued packed; do
+        check_ppsspp_input "$mode" "loads-$name" upload
+    done
+    for name in transfer sprites limits; do
+        check_ppsspp_input "$mode" "loads-$name" "$name"
+    done
+done
+for name in wide recompile spread late; do
+    check_ppsspp_input software "loads-$name" calls
+done
+python3 -B "$lab/proof.py" --plugin state.so --expect 20 36 \
+    --captures "${capture[@]}" --plain "${plain[@]}" "${groups[@]}"
+```
+
+</details>

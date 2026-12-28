@@ -17,6 +17,13 @@ matched 13 RGBA screenshots. The same 14 upstream comparisons
 and three additional branch comparisons failed on both builds.
 All performance changes remain off.
 
+The [merged builds](CURRENT.md#full-byte-comparison) matched
+**40,176,933,376 bytes on 576 pictures** across 20 homebrew ELFs.
+All 20 in-process and 720 external faults were detected. See
+[work by thread](THREADS.md) for translated code, the compiler,
+vertex work, draw setup and sound. Picture 1 is separate.
+These are computer measurements under QEMU.
+
 ## Which build was measured
 
 The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
