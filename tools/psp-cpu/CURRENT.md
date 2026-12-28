@@ -92,3 +92,14 @@ The last two rows have 14 and three existing failures. Inputs,
 statuses and complete comparison output matched the earlier
 control in both suites. See the [reference results](README.md#reference-results)
 for their scope.
+
+## Where the work went
+
+The [fresh thread measurements](THREADS.md) separate translation
+on picture 1 from the following 15 pictures. On the 1,024-target
+call load, dispatch and generated blocks together saved 316,304
+instructions on pictures 2–16. On the large Direct strips, vertex
+work saved 1,332,396 and draw setup saved 3,057,257. The same
+build added 287,528 draw instructions on geometry, where it
+saved 3,039,600 in software transform. These are counts across
+each interval. Workload frequencies are artificial.
