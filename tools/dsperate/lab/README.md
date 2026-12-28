@@ -397,6 +397,37 @@ or leaving the packed copy stale after a palette change failed the
 gather comparison. Excluding mode 1 from transparent blocks failed the
 grid comparison. Each fault by itself caused exit 1.
 
+### A descriptor change the control misses
+
+[cache_wrap](cache_wrap.cpp) is a separate diagnostic for an existing
+format 5 cache discrepancy. It compares a retained entry and an empty
+cache on three pictures with a 32 × 32 texture. The optional packed
+view must agree with the ordinary decoded words throughout. Compare
+the entire log, including the decode count. A successful exit checks
+the setup, the independent decode and the recovery picture. The
+second picture is reported so a later accuracy fix can change it.
+
+```sh
+for build in base new; do
+    cmake --build "$out/$build/build" --target cache_wrap
+    qemu-aarch64 "$out/$build/build/tests/cache_wrap" >"$out/$build.wrap"
+done
+cmp "$out/base.wrap" "$out/new.wrap"
+```
+
+| Texture base | Descriptor changed | Retained in picture 2 | Fresh in picture 2 |
+| --- | --- | --- | --- |
+| `0x7fff8` | `0x20000` | `001f001f` | `001f03e0` |
+| `0x5fff8` | `0x30000` | `001f001f` | `001f03e0` |
+
+The decoder calculates the descriptor address for each block.
+At the boundary those addresses leave the single range saved for
+comparison. Only the descriptor changes for picture 2. Changing
+the first selector byte in picture 3 causes a new decode, and both
+paths then read `001f03e0` at x = 8. The control through state-arrays
+and the packed-view trial gave identical logs. Changing what the
+cache watches here would change the control picture.
+
 ## Compare
 
 ```sh
