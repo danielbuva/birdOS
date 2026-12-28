@@ -2803,6 +2803,9 @@ cpu_pm_init
 init_events_core_sysctls
 init_callchain_sysctls
 cma_init_reserved_areas
+cma_activate_areas
+cma_settle
+async_synchronize_full_domain
 cma_validate_zones
 pfn_range_intersects_zones
 init_cma_reserved_pageblock
@@ -4171,6 +4174,7 @@ init_32bit_el0_mask
 watchdog_init
 watchdog_dev_init
 input_register_device
+input_fix_number
 input_poller_attrs_visible
 kobject_get_path
 create_debug_debugfs_entry
@@ -5875,6 +5879,7 @@ input_leds_init
 joydev_init
 evdev_init
 evdev_connect
+input_fixed_number
 input_get_new_minor
 __fswab32@drivers/gpu/drm/panel/panel-mipi.o
 panel_mipi_probe_modes
@@ -5920,7 +5925,6 @@ sun50i_cpufreq_init
 regulator_bulk_enable
 platform_device_register_simple.constprop.0
 cancel_delayed_work_sync
-async_synchronize_full_domain
 lowest_in_progress
 async_synchronize_cookie_domain.part.0
 panfrost_jm_suspend_irq

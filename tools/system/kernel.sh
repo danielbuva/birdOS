@@ -404,10 +404,14 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
-# The thread of records_beside gives way to everybody. Without it the first core waited 4 to 5 ms in most starts for a thread
-# on its core (docs/LINUX_BEFORE_MENU.md, row 9). Has run on no handheld.
+# The thread of records_beside gives way to everybody (docs/LINUX_BEFORE_MENU.md, row 9). Tried on A, ten starts each by turns: that
+# wait got shorter, the menu came no sooner. notices_first takes its place.
 records_give_way=0
 [ "$records_beside$records_give_way" != 11 ] || recipe_patch "$recipe/records-give-way.patch" -p1 --fuzz=0
+# The memory for the screen and for devices that need one piece is set up on another core. About 1 ms at the menu (estimate).
+# Off until a handheld has tried it.
+screen_memory_beside=0
+[ "$screen_memory_beside" = 0 ] || recipe_patch "$recipe/screen-memory-beside.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
@@ -503,11 +507,20 @@ graphics_beside=1
 # 1 to 2 ms at the menu (estimate). Off until a handheld has tried it.
 serial_beside=0
 [ "$serial_beside" = 0 ] || recipe_patch "$recipe/serial-beside.patch" -p1 --fuzz=0
+# And sound and the buttons, with a fixed number for each input. Up to 5 ms at the menu (estimate). Needs retry_early, which has
+# the headphone socket wait for its number. TV mode has a second sound card, whose number nothing fixes yet.
+# Off until a handheld has tried it.
+inputs_beside=0
+if [ "$inputs_beside" = 1 ]; then
+    [ "$retry_early$hdmi_modules" = 10 ]
+    recipe_patch "$recipe/input-numbers.patch" -p1 --fuzz=0
+fi
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
     [ "$graphics_beside" = 0 ] || beside+=,panfrost
     [ "$serial_beside" = 0 ] || beside+=,dw-apb-uart
+    [ "$inputs_beside" = 0 ] || beside+=,sun4i-codec,gpio-keys,rocknix-singleadc-joypad
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c

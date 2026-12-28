@@ -24,7 +24,7 @@ A: use them to compare two variants, not as a forecast.
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
-| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a). [Its thread should give way](#the-thread-that-should-give-way): 3 to 5 ms more (E), written, off (`records_give_way`) |
+| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a). [Its thread gives way](#the-thread-that-should-give-way) (`records_give_way`, off): no gain on A |
 | 10 | Names compared, formatted and numbered in fewer steps. **On for build 23** (`start_names=1`) | 5 ms (E) | Low | A53 optimizer's reading, then A | [Below](#names) |
 | 11 | A driver and a device told apart by one test. **On for build 23** (`driver_bits=1`) | 2.7 ms (E) | Low | As above | [Below](#names) |
 | 12 | Four in ten names in `/sys` after the menu. **On for build 25** (`files_later=1`), takes the place of row 7 | 2.7 ms (E) | Low to medium | Supervisor's reading, a complete start, then A | [Below](#files-after-the-menu) |
@@ -33,7 +33,7 @@ A: use them to compare two variants, not as a forecast.
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
-| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`) | 3 to 6 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
+| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`) | 5 to 10 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
 | 19 | The tree's folders after the menu too. **Written, off** (`tree_later=1`) | 1 ms (E), 4 to 7 more at applications | Low | As above | [Below](#files-after-the-menu) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
@@ -227,7 +227,11 @@ came within 0.1 ms of the walk's end or of a turn's end. The split kernel's two 
 
 `records_give_way=1` (`records-give-way.patch`) gives the walk the same lowest rank. Whoever is woken on its core gets it at once. Nothing else changes: the same memory
 is free before it starts, no zone grows during it, and the first subsys initcall still waits for its end. That wait is the limit of the gain. Today the first core gets there 5 to 7 ms
-after the walk has ended (M), so up to about 5 ms can go (E). **It has run in the emulator only.**
+after the walk has ended (M), so up to about 5 ms could go (E).
+
+**On A it brought nothing** (2026-12-28, from memory, card at 1.8 V, ten starts each by turns): menu 100.9 ms with it and 99.0 without, services 185.2 and
+185.9. The wait for the notices fell from 8.3 to 1.6 and 3.6 ms in the recorded starts, but the reader and the tree's folders took the time
+([below](#threads-that-stood-in-the-way)). It stays off. `notices_first` ends the same wait and leaves the walk its core, so that it is over before the first subsys initcall asks.
 
 ### Threads that stood in the way
 
@@ -240,12 +244,14 @@ for 42 to 45 of the 57 to 59 ms between Linux's clock and the menu program. What
 | The thread that reads the card (split kernel) | It had a real-time rank. Such a thread wakes on the core where it last ran, whoever is there. Three times it took 0.6 to 1.1 ms from the start itself, with other cores idle | `files_ahead`: an ordinary thread of the highest rank. It goes to an idle core, and comes first where there is none |
 | The threads that tell each core of a new state (`cpuhp`) | The start waits for one core after another, about a dozen times. Each needs microseconds, but stood behind a driver for up to 1.4 ms | `notices_first`: a real-time rank |
 | The serial driver, 1.9 ms | Bluetooth's port and the console's were set up in line | `serial_beside`: on other cores. The ports' numbers were fixed already. The number on the serial bus is with this change: a port with nothing behind it takes none |
+| Sound 2.9 ms, the volume keys and the lid 0.85, the gamepad 1.2 | Programs know the inputs by number, and Linux numbers them as they come. So they came in line, sound first | `inputs_beside`: on other cores. Each of the five inputs keeps its number whoever is first, and everything that is plugged in later begins at 5, as now |
+| 32 MB for the screen and for devices, 1.3 ms | 8,192 page records on the first core, for pages that nobody takes yet | `screen_memory_beside`: on another core. Who takes a page from there first waits for it |
 
 `files_ahead` also has an idle core unpack the files of the [second archive](KERNEL_SPLIT.md#the-archive-in-two) long before `/init` asks for them. `/init` did that itself, right after it
 had started the menu, and worked for 10 ms there in all (M). About 5 of them go (E), at applications and not at the menu. If `/init` asks before that core is done, the
 thread gets an ordinary rank at once.
 
-**It has run in the emulator only.** There the sound driver was not moved: it takes 2.9 ms (M), but it gives the headphone socket its event number.
+**It has run in the emulator only.** `inputs_beside` is refused together with TV mode, where a second sound card could take number 0.
 
 ## What a start does with names
 
