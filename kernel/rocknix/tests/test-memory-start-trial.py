@@ -70,6 +70,45 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("a kernel started without its late code")
 
+    # A build with both kernels: the late code is FAST's, and START finds both files. A kernel of the caller's own is the only one.
+    (boot / "FAST").write_bytes(b"front")
+    disk = TRIAL["image"](boot, fed=True, late=late)[1]
+    assert disk.count(b"KERNEL     ") == disk.count(b"FAST       ") == 1 and b"whole" in disk and b"front" in disk
+    assert b"FAST       " not in TRIAL["image"](boot, boot / "FAST", fed=True, late=late)[1]
+    (boot / "FAST").write_bytes(b"other")
+    try:
+        TRIAL["image"](boot, fed=True, late=late)
+    except SystemExit as error:
+        assert "another kernel" in str(error)
+    else:
+        raise AssertionError("FAST was taken with the late code of another")
+
+# --whole: the clock chip's word names this build's whole kernel only as long as the trial runs, also one that fails.
+clock, writes = {"word": 0x12345600}, []
+
+
+def clock_chip(command, **_):
+    for part in command.split(";"):
+        words = part.split()
+        if len(words) == 4:
+            clock["word"] = int(words[3], 16)
+            writes.append(clock["word"])
+    return f"0x{clock['word']:08X}"
+
+
+starts_whole = TRIAL["starts_whole"]
+starts_whole.__wrapped__.__globals__.update(ssh=clock_chip, wait=lambda *_: "back")
+for fails in (False, True):
+    writes.clear()
+    try:
+        with starts_whole("v1"):
+            assert clock["word"] == TRIAL["release_word"]("v1", 0x10) and clock["word"] & 255 == 0x10
+            if fails:
+                raise SystemExit("the trial restarted")
+    except SystemExit:
+        assert fails
+    assert writes == [TRIAL["release_word"]("v1", 0x10), 0x12345600], writes
+
 # A start whose storage never comes waits for the timer. Switched off, nobody could be there to switch it on.
 root = Path(__file__).resolve().parents[3]
 record = runpy.run_path(str(root / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
