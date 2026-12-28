@@ -67,7 +67,7 @@ Above 50 MHz the card's answers are read at a chosen point of the clock: a phase
 `START` and Linux go by the same rule at every switch:
 
 1. **One fixed point for every card:** phase 0 at 100 MHz, phase 1 at 150, the middle delay (32). The card is asked with command 19 at delay 8, at 56 and then at 32, several times each. If it is heard every time at all three, the point is taken. That is about 50 short commands, and no clock change more than three.
-2. **A card that doesn't fit:** Linux searches all three phases with 16 delays each. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken, and its middle and both neighbours then have to work 16 times each.
+2. **A card that doesn't fit:** Linux searches all three phases with 16 delays each. The longest run that works wins, at least 4 long. Of phases that are equally good, the one farthest from a bad point is taken, and its middle and both neighbors then have to work 16 times each.
    After each point that fails the controller is reset: it can go on waiting for the block it could not read, and then no clock change ends. `START` has no time for a search. It leaves the card at 1.8 V with 50 MHz and notes that this card isn't asked again.
 
 | What if | What happens |
@@ -183,7 +183,7 @@ A restart through the power chip, which cuts the card's supply as well, would en
 
 2026-12-27, Linux 7.0.11 from `kernel.sh` with `card_1v8=1`. The board is [h700-card-1v8.patch](../tools/cloud/h700-card-1v8.patch): a card, pins and a controller that behave as the
 SD standard and the vendor's kernel say. **It proves that the program does what is meant, not that a real card agrees**, and its times mean nothing for a handheld.
-Every case reads, writes and saves files on exFAT while the card is switched. Afterwards every byte that was reported as stored is compared in the guest and once more in the card's file
+Every case reads, writes and saves files on exFAT while the card is switched. Afterward every byte that was reported as stored is compared in the guest and once more in the card's file
 outside it, and `fsck.exfat` checks the partition.
 
 | Planted | Both speeds end at |
@@ -258,7 +258,7 @@ In this order. The first two can each end the idea.
 - **At a start it comes before the first write.** The driver stores everything first and lets no request through while it switches. What programs write in that moment waits in memory and would be lost
   with a card that never answers again. At a start nothing has been played yet, so nothing of value waits. After waking that isn't so: a game's save must be on the card first, or the
   handheld stays at 50 MHz until the next start.
-- **A card that fell silent is never asked again.** That can't be noted afterwards, because the card is gone. So the row writes the card's serial number to a file on the card first, stores it, switches,
+- **A card that fell silent is never asked again.** That can't be noted afterward, because the card is gone. So the row writes the card's serial number to a file on the card first, stores it, switches,
   and removes it when the driver says `ready`. A start that finds the number of its own card there leaves the card at 3.3 V for good. Any error later in use writes the same note, from the reason in
   `signal_1v8`. Not written yet, because nobody asks for the switch yet.
 - Then it is a choice: a switch in the configurator, hidden until the ten questions have answers.
