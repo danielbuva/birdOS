@@ -1174,3 +1174,35 @@ four-picture mean. Even though the pack itself does not run on a hit,
 code placement can move the warm counts. Keep the decoder separate
 from the optional view. The independent profile
 trial uses one register expansion per row. This needs no 4 KiB table.
+
+### Unpacking RGB555 in bytes
+
+We tried unzipping the low halfwords of sixteen colours, selecting
+bytes for red and blue, and keeping the shift for green. The small
+palette modulation path already bypasses most of that work. This
+trial includes that path, the fourteen-row ring, opaque tails and
+the indexed texture lookup changes on both sides. Plain and PGO
+are GCC 14.4 with LTO. Each PGO build trained independently on the
+same 150 outputs. Count pictures 2–4, or 2–9 for the mixed test.
+
+| Window | Plain original | Unzip | PGO original | Unzip |
+| --- | ---: | ---: | ---: | ---: |
+| Three workers, short | 9,944,453 | 10,025,177 | 10,065,001 | 10,053,495 |
+| Three workers, long | 5,336,972 | 5,354,459 | 5,366,438 | 5,342,339 |
+| With submission, short | 10,630,513 | 10,711,226 | 10,743,992 | 10,732,715 |
+| With submission, long | 5,615,055 | 5,632,539 | 5,637,942 | 5,614,168 |
+| Inline, short | 8,946,619 | 8,940,584 | 8,742,964 | 8,727,997 |
+| Inline, long | 4,859,974 | 4,841,998 | 4,810,244 | 4,794,277 |
+| Mixed, short | 25,269,922 | 25,260,883 | 23,473,971 | 23,461,543 |
+| Mixed, long | 9,272,716 | 9,248,033 | 9,044,942 | 9,033,878 |
+| Format 3, short | 12,663,667 | 12,713,154 | 12,336,651 | 12,342,047 |
+| Format 3, long | 6,481,994 | 6,495,262 | 6,492,128 | 6,508,736 |
+| Format 4, short | 13,834,693 | 13,784,140 | 13,417,685 | 13,341,779 |
+| Format 4, long | 7,273,435 | 7,233,493 | 7,167,586 | 7,126,709 |
+
+Reading only the inline results would have given the wrong answer.
+The three workers together took more cycles on **all six** unprofiled
+pictures, by 0.81% short and 0.33% long on the means. The profiled
+workers saved 0.11% and 0.45%. Even format 3 alone lost in both builds.
+Drop the change. It saved 440 / 296 bytes of linked `drawing` text
+with no change in data, BSS or renderer size.
