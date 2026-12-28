@@ -519,13 +519,15 @@ fi
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
 # Both halves with zstd (kernel/bird-boot/README.md#halves-that-unpack-sooner): 9% more to read, but unpacked in two thirds
-# of the time. Only for a card that START has switched to 1.8 V. start.sh has the same switch. Off until a handheld has tried it.
+# of the time. Only for a card that START has switched to 1.8 V. start.sh follows this switch. Off until a handheld has tried it.
 zstd_halves=0
 packer=$inputs/boot/brotli.tgz
 if [ "$zstd_halves" = 1 ]; then
     [ "$held_core$zstd_registers" = 11 ]
     packer=zstd
 fi
+# Two kernels were only ever tried with these, and card.py couldn't tell a START for the other kind.
+[ "$both_kernels" = 0 ] || [ "$zstd_halves" = 1 ]
 # order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
