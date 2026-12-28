@@ -78,7 +78,10 @@ def main():
     p.add_argument("--seeds", type=int, default=200)
     p.add_argument("--again", type=int, default=14)
     p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
-    p.add_argument("--extra", action="store_true", help="also compare kernel, geometry and 2D results")
+    suite = p.add_mutually_exclusive_group()
+    suite.add_argument("--switch-checks", action="store_true",
+                       help="run just test_gpu, render3d_scenes and again_scenes")
+    suite.add_argument("--extra", action="store_true", help="also compare kernel, geometry and 2D results")
     args = p.parse_args()
     if min(args.seeds, args.again, args.first) <= 0:
         p.error("use positive seed counts and first seed")
@@ -87,9 +90,9 @@ def main():
         (("test_gpu",), 1),
         (("render3d_scenes", args.first, args.seeds), args.seeds * 6),
         (("again_scenes", args.first, args.again), args.again * 90),
-        (("raster_cost", 4, "short"), 4),
-        (("raster_cost", 4, "long"), 4),
     ]
+    if not args.switch_checks:
+        tests.extend([(("raster_cost", 4, shape), 4) for shape in ("short", "long")])
     checks = [(cmd, lines, args.modes) for cmd, lines in tests]
     if args.extra:
         for shape in ("short", "long"):

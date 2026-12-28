@@ -178,6 +178,36 @@ those stages. Keep the same training recipe across both sides of a
 comparison. Changing which drivers train the core can change the
 compiler's inlining decisions even for an unchanged function.
 
+### One test link per switch
+
+For repeated comparisons of individual switches, set `LINK_CHECKS=1`
+when running `build.sh` or `profile.sh`. After training, link only
+once for the three untimed scene and GPU checks. The optional
+[rule](checks.cmake) compiles their three source files separately.
+It renames each entry point and makes the two implicit zero returns
+explicit. A [driver](checks.cpp) selects the entry by executable name.
+Each invocation still starts a new process. No change to the core,
+cost drivers, training inputs or normal test targets.
+
+```sh
+for version in no-fixed enabled; do
+    for mode in plain pgo; do
+        ninja -C "$out/$version-$mode/build" switch_checks
+    done
+done
+python3 -B "$lab/compare.py" "$out/base/build" \
+    "$out/no-fixed-pgo/build/tests/checks" "$out/enabled-pgo/build/tests/checks" \
+    "$out/no-fixed-plain/build/tests/checks" "$out/enabled-plain/build/tests/checks" \
+    --qemu qemu-aarch64 --switch-checks
+```
+
+`--switch-checks` also works with normal build folders. It selects
+`test_gpu`, `render3d_scenes` and `again_scenes` in all six modes.
+Use the ordinary separate executables for `--extra` and full builds.
+The optional link was compared to separate links from the same profiled
+core in all 18 combinations, with three random seeds and one redraw seed
+for this check. The driver rejects an unknown program name with exit 64.
+
 ### Refresh the drawing part of a release profile
 
 The comparisons above always use profiles trained from scratch on each

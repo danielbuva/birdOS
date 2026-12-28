@@ -41,6 +41,9 @@ echo "include(\"$lab/dispatch.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 echo "include(\"$lab/inspect.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 echo "include(\"$lab/texture.cmake\")" >> "$out/src/tests/CMakeLists.txt"
 echo "include(\"$lab/handheld.cmake\")" >> "$out/src/tests/CMakeLists.txt"
+if [[ ${LINK_CHECKS:-0} == 1 ]]; then
+    echo "include(\"$lab/checks.cmake\")" >> "$out/src/tests/CMakeLists.txt"
+fi
 if [[ ${DRAWING_ONLY:-0} == 1 ]]; then
     targets=(drawing)
     if [[ ${TRAIN_TEXELS:-0} == 1 ]]; then targets+=(texture_cost); fi
