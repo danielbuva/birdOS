@@ -799,3 +799,55 @@ through the block path, up from 218,482. Even with the larger coverage
 and a 10.56% saving on flat geometry, neither calibrated shape improved.
 Expanding to 16 rows without edge marking required another 288 bytes
 per renderer for the additional two line and job records.
+
+### Single-visit polygons and active sets
+
+These screens used the same compiler settings as the preceding table.
+The first five variants detect polygons that finish within the current
+chunk before reserving an edge record. They remove the need to
+remember its position or return it to the free list. A 464-byte
+scratch record can serve many polygons. The price is a new choice
+on every visit. The best short run gained 0.11%. All five
+made the long picture more expensive. The next two variants walk the active mask in
+small groups, with room to prefetch polygon and vertex data.
+
+| Variant | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| Borrow a free slot | 9,495,396 | 5,149,784 | 17,289,912 |
+| Choose a slot and initialize in place | 9,491,077 | 5,140,009 | 17,357,233 |
+| Use a stack record aligned to 64 bytes | 9,494,955 | 5,134,900 | 17,312,485 |
+| Borrow a slot, read bottom from the bin list | 9,503,243 | 5,137,109 | 17,336,715 |
+| Use the stack, read bottom from the bin list | 9,493,856 | 5,136,146 | 17,261,466 |
+| Expand eight polygon indices at a time | 9,514,766 | 5,143,490 | 17,307,277 |
+| Expand 16 polygon indices at a time | 9,512,672 | 5,144,420 | 17,377,406 |
+
+Each matched all 20 reference outputs, including the bin walks.
+The stack record used 464 bytes per invocation, plus any alignment
+padding. Neither it nor the short groups reduced both calibrated costs.
+
+### Reading palette entries together
+
+A separate non-LTO screen kept the texture mapping and compressed
+block order. The first two palette entries are always required. Reading
+them together saves an address lookup. The other pair needs a
+separate mapping check, even when both are used. The component
+experiments calculate red and blue in one word, or spread all three
+channels into one word with gaps large enough for the products.
+
+The cold count covers picture 1 including decoding. The warm count
+averages pictures 2–4. These counts include the rest of the raster.
+The picture hashes and the output of [texture_cases](texture_cases.cpp)
+agreed for all eight versions. None of the seven changes reduced both
+cold counts.
+
+| Variant | Cold short | Cold long | Warm short | Warm long |
+| --- | ---: | ---: | ---: | ---: |
+| Common renderer | 24,599,508 | 17,622,244 | 15,323,097 | 8,189,051 |
+| Read entries 0 and 1 together | 24,722,765 | 17,755,956 | 15,316,227 | 8,189,008 |
+| Read each pair together | 24,662,285 | 17,711,451 | 15,318,198 | 8,210,640 |
+| Two pairs as little-endian words | 24,656,745 | 17,687,543 | 15,317,763 | 8,191,641 |
+| Red and blue together | 24,594,044 | 17,632,069 | 15,316,619 | 8,201,467 |
+| Spread three components | 24,611,738 | 17,640,423 | 15,323,681 | 8,198,405 |
+| Two pairs and spread | 24,665,266 | 17,708,672 | 15,321,812 | 8,210,180 |
+| Little-endian pairs and spread | 24,650,110 | 17,682,663 | 15,324,366 | 8,199,562 |
