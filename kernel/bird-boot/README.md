@@ -167,7 +167,7 @@ compared first. SPL and BL31 run earlier and are not covered.
 
 `start.S` the first and last instructions. `lock.c` counts, reads the selector and hands over, by the rules in `step.c`. `boot.c` the order of all the rest.
 `go.c` the jump. `agreement.h` what the two know of each other.
-`card.c` the controller. `files.c` FAT32, read only. `choice.c` the selector.
+`card.c` the controller. `files.c` FAT32, read only: the kernel and the archive lie behind each other on a card, so one command brings both of their chains. `choice.c` the selector.
 `unpack.c` zstd during the read, and `branch.h` with `branch.py`
 for the smaller kernel file. `cpu.c` 1416 MHz. `lib.c`, `compat.h` what
 zstd, xxhash and libfdt need. Those three come from the pinned U-Boot
@@ -276,6 +276,97 @@ At 1.8 V the card is quicker than Brotli. `pair.py zstd IMAGE OUT` packs the sam
 - **What it takes away:** the U-Boot in the loader reads Brotli halves and can start such a build after a failed start, but not one with zstd halves.
   So `START` is marked as the only one that can (`START_ALONE`) and tries again itself. After three failed starts the loader takes the spare build. Without one it takes a computer.
 - Neither kind of `START` starts the other kind of `KERNEL`, and card.py refuses to put them on one card.
+
+### Many frames on four cores
+
+Off (`FOUR_CORES=1`, with `ZSTD_HALVES` and `MIDDLE`), emulator only. With the card at 1.8 V the unpacking is the limit, and two cores of four stand by.
+`pair.py frames IMAGE OUT` packs each 64 KiB of the Image as a zstd frame of its own, and `split.py --halves frames` does the same with the middle part.
+[frames.c](frames.c) takes the place of `pair.c`.
+
+- **No core has a share of its own.** Each takes the next frame whose bytes have come. A core that comes late or never costs only its help, and the first core can do it all.
+- **Right into the Image:** a frame knows nothing outside its own 64 KiB, so its calls can be undone in place once it is whole. No copy is left.
+- **What it costs:** the first part of the split kernel packs to 486,186 instead of 462,685 bytes, because each frame begins without a memory. `START` has 1.6 KB more.
+- **What it brings:** the jump 5 ms sooner at 1.8 V (E, the decoder's work counted for the Cortex-A53 and replayed at the card's speed). Four cores share the memory with the card's controller, which the count doesn't know.
+- **The sum** is of each frame's packed bytes, checked right before it is unpacked. One over the header and the list comes first.
+- **Each helper has a page of its own,** `PEN` and the two behind it, and `bird,held-core` names each core with its page. Linux takes them from there one by one
+  ([held-core.patch](../../tools/system/held-core.patch)). A kernel with that patch still starts with one helper.
+- **After the kernel** the three helpers go on with the middle part's frames. Linux is told how much stands there without a gap in front.
+- **Who waits for whom** is as [between two cores](#between-the-two-cores), once for each helper. A helper that came and doesn't end within 1 s restarts the handheld.
+- **What it takes away** is what zstd halves take away. Neither `START` starts the other's `KERNEL`: the header's mark is `arm64-f` instead of `arm64-2`.
+- Tested on the emulated board at both card speeds: good starts, every damaged part, and one, two or three helpers that never come.
+
+### Both kernels in one build
+
+Off, emulator only. `both_kernels` in [kernel.sh](../../tools/system/kernel.sh) makes them, and start.sh and card.py go by it (`BESIDE=1` for `START`). An update can't carry such a build yet: offline.py doesn't know `FAST`. A `KERNEL` with zstd halves or in two parts is one that only `START` can start, so a card with nothing else on it has no other way after a failed start.
+With `BESIDE=1` a build has two kernels of the same source, and one start archive for both:
+
+| File | What it is | Who starts it |
+| --- | --- | --- |
+| `KERNEL`, named by the selector | the whole kernel, one zstd frame with a checksum, with the archive's second part inside | `START`, or U-Boot |
+| `FAST`, beside it | the split kernel | `START` |
+
+- **Any start that doesn't end leads to the whole kernel.** `START` isn't marked as the only one that can, so by the locked part's rules one unfinished start is enough, and U-Boot reads the card slowly at 3.3 V.
+- **No `FAST`, or one that `START` can't read:** U-Boot takes over at once, without a restart, as long as the card was not yet asked for 1.8 V. After that it is a restart.
+- **`START` starts the whole one itself, at 3.3 V,** when the word below says so. In a new build's one try, and for a spare build, it never leaves it to U-Boot, which reads only the first selector.
+- **A spare build always starts its whole kernel.** It runs because the other build failed.
+- **The archive's file is the split kernel's.** The whole one leaves out what only the other needs: the middle part in front and the late code at the end (`both-kernels.patch`). It has the second part of the
+  archive inside, so late code that is damaged on the card can't stop it.
+- **For the whole one `START` reads only the archive itself,** about 4 MB less than the file. `FAST`'s head says where the archive lies in it, and `START` compares that with the archive's own marks. If anything doesn't fit, or `FAST` is
+  gone, it reads the whole file, as U-Boot always does.
+- **Which one runs:** `/chosen/bird,boot-form` in Linux's device tree says `fast` or `whole`. U-Boot leaves it out. `bird,card-mhz` is there if the card went to 1.8 V.
+
+#### The word
+
+The clock chip's fourth word, `0x0700010c`, says which of the two `START` takes. It outlasts restarts and switching off. The three upper bytes are the name of the build that wrote it: FNV-1a (32 bits) of the
+value of `bird_release=` in the selector, with its lowest byte cut off. The lowest byte is the state:
+
+| State | Meaning | `START` takes | It ends well | It doesn't end | Another build begins at |
+| --- | --- | --- | --- | --- | --- |
+| `00` | nothing known | fast, 1.8 V if the selector asks | stays | `01` | `00` |
+| `01` | the fast one failed last time | the same | `00` | `10` | `00` |
+| `10` to `19` | so many good slow starts in a row | whole | one more | `1f` | `10` |
+| `1a` | ten of them | writes `21`, then fast at 3.3 V: the one try | `30` | `20` | `10` |
+| `1f` | the whole one failed last time | whole | `11` | `40` | `10` |
+| `20` | the whole one for good | whole | stays | `2f` | `10` |
+| `21` | the try is under way, or was cut off before it began | whole | `20` | `20` | `10` |
+| `2f` | as `20`, and it failed last time | whole | `20` | `40` | `10` |
+| `30` | the try went well | fast at 3.3 V | stays | `31` | `30` |
+| `31` | as `30`, and it failed last time | the same | `30` | `20` | `30` |
+| `40` | `START` can't start the whole one either | leaves it to U-Boot | stays | stays | `1f` |
+| `50` | from the updater: a second try, now with the whole one | whole | `11` | `1f` | |
+| `51` | the same, and the old build is at `30` | whole | `11` | `1f` | |
+
+- **"Ends well" is applications ready.** `bird-ready` moves the word on then ([bird-unfinished.h](../../tools/system/bird-unfinished.h)). After a start that didn't end, the next one that does writes the column after it. A start
+  that is ended in order before applications are ready changes nothing.
+- **Another build keeps the caution and counts anew.** What failed may lie in the handheld, so a build that finds another one's name begins at the last column's state, and `START` takes what stands there. After its first start that ends well
+  or doesn't, the word has its own name. So a new build has its own ten slow starts and its own one try, and going back to an older build costs no failed start. A handheld that once needed the whole one isn't asked for 1.8 V again.
+- **During a new build's try nobody writes the word.** The new one isn't selected yet, and if it fails or the power goes, the old one finds its word as it left it. In that try `START` starts the whole one also at `40`.
+- **An update that is simply selected** needs nothing more, and today every update is: no build arms a try yet (`FALLBACK_LOADERS` in offline.py is empty), so nobody writes `50` and `51`.
+- **The updater writes only for a second try,** when a handheld at `00`, `01`, `30` or `31` failed the first: `50` from the first two, `51` from the others, with the new build's name, before it arms the try. Where the word already says
+  "whole", the new build follows it by itself. If the try ends well, the new build finds its own name there. If it failed or never began, the old build finds another's, starts whole once, and writes its own `00` or `30` when applications are ready.
+- **A spare build** always starts whole and leaves the word alone.
+- **The try waits for a battery of 20%** by the power chip's own count. Below that the start is a slow one and the try stays open. `21` is written and read back before it, so a try that nobody can report counts as failed.
+- **A clock chip without power forgets the word,** as when the battery was empty for long. Then everything begins anew, and a handheld that can't take the fast one has two failed starts again.
+- **A person who switches off in the middle of a start** counts as a failure too, as for U-Boot's own count.
+- **An older build** whose `START` doesn't know the word ignores it and leaves it as it is.
+
+**The recipe** links the same objects a second time, with the second archive inside, right after the split kernel. The modules' symbol versions must come out the same, or the build stops, so one SYSTEM fits both. `CARD_FAST=0` in
+[card.py](../../tools/system/card.py) leaves out the selector's word for 1.8 V: `START` and both kernels stay the same files and the card stays at 3.3 V.
+
+### The kernel first
+
+Off, emulator only. With `bird.panel=original` or `=revised` in the selector a `START` for halves (`HALVES_ONLY=1`) doesn't need the device tree
+before the kernel: the tree's only early use is to name the panel.
+
+- **The order:** the panel's wake begins, the kernel is read, and while the cores still unpack it the card brings the archive's chain, the tree
+  and then the archive. In the old order nobody had anything to do while the card sent the tree, 3.5 ms, and the archive's chain, 1 ms (measured on A).
+- **What it brings:** the jump 4.5 to 7 ms sooner at 1.8 V, the panel awake 3 ms sooner (E).
+- **After a start that didn't end, and without the word,** the tree comes first as before.
+- **A word that doesn't fit the tree** ends the start once the tree is there, since the panel has got the other one's commands. The next start asks the tree first. So whoever
+  writes the word compares it with the tree: a card with the wrong one would need two tries at every start.
+- **Where the files lie matters.** `START` reads no FAT for the kernel if the loader has: the kernel's chain then lies in the same 4 KB of it as `START`'s own. That is so when
+  `START`, `KERNEL` and the trees lie in one row, 1 MB together, with the archive behind them. Anything else costs one read more.
+- **What it takes away:** nothing.
 
 ### Between the two cores
 

@@ -15,6 +15,7 @@ static struct { u32 first, fat, fat_sectors, data, cluster, root, clusters; } fs
 /* Directories and the FAT, eight sectors at a time. */
 #define KEPT 16
 #define KEEP 8
+#define NEAR 4			/* of those eight: 16 KB more cost less than another command */
 static u8 kept[KEPT][KEEP * SECTOR] NOINIT;
 static u32 kept_at[KEPT], kept_next;
 
@@ -294,31 +295,44 @@ static void part(u64 bytes, u64 to_come)
 	tell(before + bytes, to_come);
 }
 
-int file_read(const struct file *file, u64 to, arrived_fn *arrived)
+static inline __attribute__((always_inline)) int read_rest(const struct file *file, u64 to, u32 there, arrived_fn *arrived)
 {
-	u32 i;
+	u32 i, skip = there / SECTOR;
 	int err;
 
 	tell = arrived;
-	before = 0;
+	before = there;
 	for (i = 0; i < file->extents; i++) {
-		err = card_read(file->at[i].sector, to + before, file->at[i].sectors,
+		u32 sectors = file->at[i].sectors;
+
+		if (skip >= sectors) {
+			skip -= sectors;
+			continue;
+		}
+		err = card_read(file->at[i].sector + skip, to + before, sectors - skip,
 				arrived ? part : NULL);
 		if (err)
 			return err;
-		before += file->at[i].sectors * SECTOR;
+		before += (sectors - skip) * SECTOR;
+		skip = 0;
 	}
 	return OK;
 }
 
-/*
- * With clusters of 1 KiB a kernel's chain is 40 sectors of the FAT, and every
- * command costs more than its eight sectors do. So the sectors that a file in one piece
- * needs come at once, before file_find(), which decides. Of any other file it reads some for nothing.
- */
-int files_ahead(const char *path)
+int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 {
-	u32 cluster = fs.root, bytes = 0, from, to, n;
+	return read_rest(file, to, 0, arrived);
+}
+
+int file_read_rest(const struct file *file, u64 to, u32 there, arrived_fn *arrived)
+{
+	return read_rest(file, to, there, arrived);
+}
+
+/* Where a file's chain lies in the FAT if the file is in one piece, first and last, by eight sectors. What is kept already is left out. */
+static int chain_of(const char *path, u32 *from, u32 *to)
+{
+	u32 cluster = fs.root, bytes = 0, n;
 	int err;
 
 	while (*path == '/') {
@@ -330,16 +344,43 @@ int files_ahead(const char *path)
 	}
 	if (!bytes)
 		return ODD;
-	from = (fs.fat + cluster / 128) / KEEP;
-	to = (fs.fat + (cluster + (bytes - 1) / SECTOR / fs.cluster) / 128) / KEEP;
+	*from = (fs.fat + cluster / 128) / KEEP;
+	*to = (fs.fat + (cluster + (bytes - 1) / SECTOR / fs.cluster) / 128) / KEEP;
 	for (n = 0; n < KEPT; n++)		/* the file before this one brought it */
-		if (kept_at[n] == from * KEEP + 1) {
-			from++;
+		if (kept_at[n] == *from * KEEP + 1) {
+			++*from;
 			n = ~0u;
 		}
 	n = (fs.fat + fs.fat_sectors - 1) / KEEP;	/* of a damaged length */
-	if (to > n)
-		to = n;
+	if (*to > n)
+		*to = n;
+	return OK;
+}
+
+/*
+ * With clusters of 1 KiB a kernel's chain is 40 sectors of the FAT, and every
+ * command costs more than its eight sectors do. So the sectors that a file in one piece
+ * needs come at once, before file_find(), which decides. Of any other file it reads some for nothing.
+ * A build's files lie behind each other, and so do their chains: then one command brings both.
+ */
+int files_ahead(const char *path, const char *other)
+{
+	u32 from, to, from2, to2, n;
+	int err;
+
+	if ((err = chain_of(path, &from, &to)))
+		return err;
+	if (other) {
+		if ((err = chain_of(other, &from2, &to2)))
+			return err;
+		if (from <= to && from2 <= to2 && from2 <= to + NEAR && from <= to2 + NEAR) {
+			from = from < from2 ? from : from2;
+			to = to > to2 ? to : to2;
+		} else if ((err = files_ahead(other, NULL))) {
+			return err;
+		}
+	}
+	/* file_find() brings a single one as fast. */
 	if (from >= to || kept_next >= KEPT)
 		return OK;
 	n = to - from + 1;

@@ -11,8 +11,12 @@
 # HALVES_ONLY=1, off: START with it knows no other kernel and leaves zstd out. For a build whose own KERNEL is one.
 # ZSTD_HALVES=LINUX, off: the same START for zstd halves, which unpack sooner, with the decoder of that Linux tree. It has to
 # have tools/system/zstd-registers.patch. Means START_ALONE.
+# FOUR_CORES=1, off: with ZSTD_HALVES and MIDDLE. START unpacks on all four cores, and its KERNEL has many small frames (frames.c).
 # MIDDLE=1, off: START's second core goes on with a middle part while Linux starts (middle.h). For HALVES_ONLY.
 # CARD18=1, off: START can take the card to 1.8 V (faster.c), if the build's selector asks for it.
+# BESIDE=1, off: the selector names a whole kernel for U-Boot, and START takes the file FAST beside it. So it isn't START_ALONE.
+# WHY=1, off: for trials, START leaves in the clock's words how it ended (say_end() in boot.c), and in Linux's tree when it was where
+# between the choice and the kernel's first piece (CARD_STAMP in boot.h).
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 # TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
 # is START, a file of the build itself (agreement.h). START_ALONE=1 marks a START whose kernel U-Boot can't start.
@@ -73,9 +77,8 @@ if [ -n "${HALVES_ONLY:-}" ]; then
         { echo "HALVES_ONLY needs TWO_PARTS and BROTLI_TGZ or ZSTD_HALVES" >&2; exit 2; }
     flags="$flags -DHALVES_ONLY"
     zstd='' zstd_common=''
-else
-    rest="$rest $here/unpack.c"
 fi
+[ -n "${HALVES_ONLY:-}" ] && [ -z "${BESIDE:-}" ] || rest="$rest $here/unpack.c"
 objects=
 number=0
 build() { # FLAGS FILE
@@ -96,11 +99,18 @@ if [ -n "${ZSTD_HALVES:-}" ]; then
     zstd="zstd_ddict zstd_decompress"
     zstd_common="entropy_common error_private fse_decompress zstd_common"
     pair=-DPAIR
-    START_ALONE=1       # the U-Boot in the loader only knows Brotli halves
+    [ -n "${BESIDE:-}" ] || START_ALONE=1       # the U-Boot in the loader only knows Brotli halves
     # Both are choices that zstd makes for itself. The first never falls on the other way with less than 16 MB unpacked, and
     # START is read before Linux, so 20 KB that nobody runs cost almost a millisecond.
     flags="$flags $pair -DZSTD_HALVES -DZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT -DHUF_FORCE_DECOMPRESS_X1"
-    rest="$rest $here/pair.c"
+    if [ -n "${FOUR_CORES:-}" ]; then
+        [ -n "${MIDDLE:-}" ] || { echo "FOUR_CORES needs MIDDLE" >&2; exit 2; }
+        pair="$pair -DFOUR_CORES"
+        flags="$flags -DFOUR_CORES"
+        rest="$rest $here/frames.c"
+    else
+        rest="$rest $here/pair.c"
+    fi
 elif [ -n "${BROTLI_TGZ:-}" ]; then
     echo "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff  $BROTLI_TGZ" | sha256sum -c - >/dev/null
     mkdir "$s/brotli"
@@ -116,6 +126,8 @@ if [ -n "${MIDDLE:-}" ]; then
     pair="$pair -DMIDDLE"
     flags="$flags -DMIDDLE"
 fi
+[ -z "${WHY:-}" ] || flags="$flags -DWHY"
+[ -z "${BESIDE:-}" ] || flags="$flags -DBESIDE"
 own() { # FILES
     for file in $1; do build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file"; done
 }
