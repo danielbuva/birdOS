@@ -84,7 +84,9 @@ stop_boot() {
 		fi
 	fi
 	if [ "$BIRD_DATA_MOUNTED" -eq 1 ]; then
-		if umount "$BIRD_DATA_MOUNT" 2>/dev/null; then
+		# bird-tables may still be reading there, for some hundredths of a second.
+		if umount "$BIRD_DATA_MOUNT" 2>/dev/null ||
+			{ usleep 200000 2>/dev/null && umount "$BIRD_DATA_MOUNT" 2>/dev/null; }; then
 			BIRD_DATA_MOUNTED=0
 		else
 			BIRD_FAILURE_CLEAN=0
