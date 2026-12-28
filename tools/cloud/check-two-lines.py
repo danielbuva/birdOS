@@ -7,8 +7,8 @@ Starts Linux on the h700-qemu.patch board with the real /init, launcher, early
 programs, release loader and hooks, on the same card in these forms: one (today's), both
 (both lines), pack (bird.sqfs), pack-both, and pack-shell, where the native check is
 missing and the shell has to check and mount the pack. -tables adds bird-tables (early-tables.c),
-which asks for SYSTEM's folder lists early, and -warm bird-warm (early-warm.c), which asks for
-the files that bird-ready compares, and for the menu's shell, and -ahead bird-ahead
+which asks for SYSTEM's folder lists early, -lists the same program built to read /storage's too,
+and -warm bird-warm (early-warm.c), which asks for the files that bird-ready compares, and for the menu's shell, and -ahead bird-ahead
 (early-ahead.c), which asks for the reads of BIRD's check and of both mounts. SYSTEM is a small stand-in with lists as long
 as the real one's, whose PID 1 reports what it finds.
 All have to arrive with the same mounts. A damaged release, and every step of
@@ -194,13 +194,15 @@ class Bench:
         self.initrd.write_bytes(archive(root))
         # The programs that only ask for reads, alone and together.
         self.hints = {}
-        for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm")):
+        for hints in (("tables",), ("warm",), ("tables", "warm"), ("ahead",), ("ahead", "warm"), ("lists", "warm")):
             for hint in hints:
-                run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", ROOT/f"tools/system/early-{hint}.c", "-o", root/f"usr/sbin/bird-{hint}")
+                source = {"lists": "tables"}.get(hint, hint)
+                run("aarch64-linux-gnu-gcc", *flags, "-DBIRD_WARM=2", f"-DBIRD_STORAGE_TOO={int(hint == 'lists')}",
+                    ROOT/f"tools/system/early-{source}.c", "-o", root/f"usr/sbin/bird-{source}")
             self.hints[hints] = self.work/("initrd-"+"-".join(hints))
             self.hints[hints].write_bytes(archive(root))
             for hint in hints:
-                (root/f"usr/sbin/bird-{hint}").unlink()
+                (root/"usr/sbin"/("bird-tables" if hint == "lists" else f"bird-{hint}")).unlink()
         # The shell's own lines stand in for both programs.
         for name in ("bird-release-verify", "bird-hand-over"):
             (root/"opt/bird"/name).rename(self.work/name)
@@ -450,9 +452,9 @@ def cut(card):
 
 CARD_MODE = "card-mode: entering", "card-mode: leaving: no computer connected (reboot)"  # After two minutes.
 DAMAGED = "runtime checksum mismatch: bird/supervisor.sh", "runtime checksum mismatch: bird.sqfs"
-HINTS = "ahead", "tables", "warm"
+HINTS = "ahead", "tables", "lists", "warm"
 FORMS = ("one", "both", "pack", "pack-both", "pack-shell", "tables", "pack-tables", "pack-both-tables",
-         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm")
+         "pack-warm", "pack-both-tables-warm", "ahead", "pack-ahead-warm", "pack-lists-warm", "pack-both-lists-warm")
 CASES = {  # What is damaged, and a word of the reason. None: it has to start.
     "whole": (lambda card, data: None, None),
     "open-card": (lambda card, data: None, None),
