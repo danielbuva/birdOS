@@ -6,8 +6,8 @@
 #define NI_SLOTS 20U
 #define NI_CELL 118                  /* a thing in the grid, pixels each way */
 #define NI_CHOSEN 148
-#define NI_LARGE 196                 /* on a page of its own */
-#define NI_PITCH 58U                 /* how far it leans to show its top */
+#define NI_LARGE 224                 /* on a page of its own */
+#define NI_PITCH 964U                /* how far it leans to show its top */
 
 struct ni_slot {
     u32 item, stamp, art_w, art_h;
@@ -22,6 +22,38 @@ static struct ni_slot ni_slot[NI_SLOTS];
 static u32 ni_stamp;
 static u32 ni_front[NI_LARGE * NI_LARGE]; /* the chosen one, or the large one */
 static u32 ni_art[72 * 68];
+
+#define NI_MODELS PICTURE_FOLDER "../nightjar/models.nj"
+static u32 ni_models[1024U * 1024U / 4U]; /* only what is read takes memory */
+static u32 ni_model_count;
+static u8 ni_models_tried;
+
+/* The modelled things: not part of the program, so that the first picture does
+ * not wait for them. */
+static int ni_load_models(void) {
+    long fd, got = 0, n;
+    if (ni_models_tried) return 0;
+    ni_models_tried = 1U;
+    fd = fixed_open(NI_MODELS, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    while (got < (long)sizeof(ni_models) &&
+           (n = sys_pread((int)fd, (u8 *)ni_models + got, sizeof(ni_models) - (u32)got, (u64)got)) > 0)
+        got += n;
+    sys_close((int)fd);
+    if (got < 8 || ni_models[0] != 0x314d4a4eU /* NJM1 */) return 0;
+    ni_model_count = ni_models[1];
+    for (u32 i = 0U; i < ni_model_count; i++)
+        if (ni_model_count > 64U || ni_models[2U + i] + NS_MESH_HEAD > (u32)got) return ni_model_count = 0U, 0;
+    return 1;
+}
+
+/* The systems that have a model of their own, by their folder's name. */
+static const u8 *ni_model(const char *folder) {
+    static const char *const names[] = {"GB", "PS", "FC", "FBNEO"};
+    for (u32 i = 0U; i < ni_model_count && i < sizeof(names) / sizeof(names[0]); i++)
+        if (string_equal(folder, names[i])) return (const u8 *)ni_models + ni_models[2U + i];
+    return 0;
+}
 
 static const struct ns_system *ni_system_of(const char *name) {
     for (u32 i = 0U; i < sizeof(ns_systems) / sizeof(ns_systems[0]); i++)
@@ -107,6 +139,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     s->used = 1U, s->fine = 0U, s->art_due = 0U, s->game = 0U, s->medium = 0U;
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
     s->thing.piece[1].part = 0;
+    s->thing.mesh = 0;
     if (item < ITEM_MEDIA) {
         const struct ns_system *sys = ni_system(catalog_entry_system(item));
         const char *name = catalog_entry_name(index);
@@ -173,6 +206,8 @@ static void ni_make(struct ni_slot *s, u32 item) {
     else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
         const struct ns_system *sys = ni_system(index);
         u32 pad = sys ? ni_pad_of(sys->name) : 0U;
+        s->thing.mesh = sys ? ni_model(sys->name) : 0;
+        if (s->thing.mesh) pad = 0U;
         if (pad) {
             ni_piece(&s->thing.piece[0], s->kind, s->own, -6.0f, -10.0f, -6.0f, 0.90f);
             ni_piece(&s->thing.piece[1], pad, s->own, 10.0f, 23.0f, 42.0f, 0.60f);
@@ -200,7 +235,7 @@ static struct ni_slot *ni_for(u32 item) {
 
 /* How a thing at rest stands at moment t: a slow sway, each at its own time. */
 static u32 ni_rest_yaw(const struct ni_slot *s, u32 t) {
-    return (u32)(-46 + (nj_sin(t / 5U + (s->seed >> 3)) * 52 >> 14));
+    return (u32)(-46 + (nj_sin(t / 7U + (s->seed >> 3)) * 18 >> 14));
 }
 
 static void ni_screen(struct ni_slot *s, u32 t) {

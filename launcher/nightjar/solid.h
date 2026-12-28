@@ -50,6 +50,7 @@ struct ns_piece {
     u32 turn;                        /* about its own upright */
 };
 struct ns_thing {
+    const u8 *mesh;                  /* a modelled thing instead of the pieces */
     struct ns_piece piece[2];
     const u32 *tex[3];               /* NS_TEX square each */
     u32 phase;                       /* each thing breathes at its own time */
@@ -57,7 +58,7 @@ struct ns_thing {
 
 /* ---- the room it is drawn in ---- */
 
-#define NS_MOST 392                  /* samples each way */
+#define NS_MOST 448                  /* samples each way */
 static u32 ns_colour[NS_MOST * NS_MOST];
 static float ns_depth[NS_MOST * NS_MOST];
 static int ns_side;
@@ -97,6 +98,9 @@ static void ns_make_paint(void) {
 }
 
 /* One triangle, a span a row. */
+static const u8 *ns_index;           /* a modelled thing's texture, by number */
+static const u32 *ns_palette;
+
 static void ns_triangle(const struct ns_vertex *a, const struct ns_vertex *b,
                         const struct ns_vertex *c, const u32 *tex, u32 flat, const u8 *paint) {
     float area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
@@ -143,7 +147,12 @@ static void ns_triangle(const struct ns_vertex *a, const struct ns_vertex *b,
         for (; x < stop; x++, z += z_x, u += du, v += dv, r += dr, g += dg, bl += db, shine += ds) {
             if (z <= near[x]) continue;
             u32 base = flat;
-            if (!tex && paint) {
+            if (ns_index) {
+                int tu = u >> 16, tv = v >> 16;
+                tu = tu < 0 ? 0 : tu > 127 ? 127 : tu;
+                tv = tv < 0 ? 0 : tv > 191 ? 191 : tv;
+                base = ns_palette[ns_index[tv * 128 + tu]];
+            } else if (!tex && paint) {
                 u32 shade = paint[(v >> 16 & (NS_TEX - 1)) * NS_TEX + (u >> 16 & (NS_TEX - 1))];
                 u32 rb = (flat & 0xff00ffU) * shade >> 7, gg = (flat & 0x00ff00U) * shade >> 7;
                 u32 hi_r = rb >> 16, hi_b = rb & 0x1ffU, hi_g = gg >> 8;
@@ -189,6 +198,32 @@ static struct {
     u32 turn;
     float tall, broad;               /* squash and stretch */
 } ns_view;
+
+/* Where a turned point lands on the sprite, and how the one lighting of the
+ * browser falls on it. */
+static void ns_light(float x, float y, float z, float nx, float ny, float nz, u32 tone,
+                     struct ns_vertex *out) {
+    float far = 360.0f / (360.0f - z);
+    out->x = ns_view.cx + x * far * ns_view.scale;
+    out->y = ns_view.cy + y * far * ns_view.scale;
+    out->z = z;
+    /* A warm lamp high on the left, a cool one on the right, a blue edge from
+     * behind, and a little light from everywhere. */
+    float key = nx * -0.48f + ny * -0.62f + nz * 0.62f;
+    float fill = nx * 0.86f + ny * 0.12f + nz * 0.50f;
+    float rim = nx * 0.55f + ny * -0.50f + nz * -0.67f;
+    key = key > 0 ? key : 0, fill = fill > 0 ? fill : 0, rim = rim > 0 ? rim : 0;
+    float r = 0.25f + 0.86f * key + 0.12f * fill + 0.20f * rim;
+    float g = 0.25f + 0.83f * key + 0.14f * fill + 0.24f * rim;
+    float b = 0.29f + 0.74f * key + 0.26f * fill + 0.48f * rim;
+    /* Shine: half way between the lamp and the eye. */
+    float h = nx * -0.27f + ny * -0.34f + nz * 0.90f;
+    h = h > 0 ? h : 0;
+    h *= h, h *= h, h *= h, h *= h;
+    out->r = r * 255.0f, out->g = g * 255.0f, out->b = b * 255.0f;
+    out->shine = h * (float)((tone >> 24) ? (tone >> 24) : 70U);
+}
+
 
 /* The moved, turned and lit vertex. */
 static void ns_place(const struct ns_part *part, const struct ns_move *move, u32 t,
@@ -238,26 +273,8 @@ static void ns_place(const struct ns_part *part, const struct ns_move *move, u32
     ns_rotate(&nx, &ny, &nz, 0U, ns_view.yaw, 0U);
     ns_rotate(&x, &y, &z, ns_view.pitch, 0U, 0U);
     ns_rotate(&nx, &ny, &nz, ns_view.pitch, 0U, 0U);
-    float far = 360.0f / (360.0f - z);
-    out->x = ns_view.cx + x * far * ns_view.scale;
-    out->y = ns_view.cy + y * far * ns_view.scale;
-    out->z = z;
+    ns_light(x, y, z, nx, ny, nz, tone, out);
     out->u = in->u, out->v = in->v;
-    /* A warm lamp high on the left, a cool one on the right, a blue edge from
-     * behind, and a little light from everywhere. */
-    float key = nx * -0.48f + ny * -0.62f + nz * 0.62f;
-    float fill = nx * 0.86f + ny * 0.12f + nz * 0.50f;
-    float rim = nx * 0.55f + ny * -0.50f + nz * -0.67f;
-    key = key > 0 ? key : 0, fill = fill > 0 ? fill : 0, rim = rim > 0 ? rim : 0;
-    float r = 0.25f + 0.86f * key + 0.12f * fill + 0.20f * rim;
-    float g = 0.25f + 0.83f * key + 0.14f * fill + 0.24f * rim;
-    float b = 0.29f + 0.74f * key + 0.26f * fill + 0.48f * rim;
-    /* Shine: half way between the lamp and the eye. */
-    float h = nx * -0.27f + ny * -0.34f + nz * 0.90f;
-    h = h > 0 ? h : 0;
-    h *= h, h *= h, h *= h, h *= h;
-    out->r = r * 255.0f, out->g = g * 255.0f, out->b = b * 255.0f;
-    out->shine = h * (float)((tone >> 24) ? (tone >> 24) : 70U);
 }
 
 /* A grid of points, ni by nj, filled with triangles. */
@@ -377,6 +394,55 @@ static void ns_ball(const struct ns_part *part, const struct ns_move *move, u32 
     ns_fill(21U, 13U, tex, flat, 0);
 }
 
+/* ---- modelled things (tools/nightjar/generate-models.py) ---- */
+
+#define NS_MESH_MOST 2048
+#define NS_MESH_HEAD (8 + 256 * 4 + 128 * 192)
+static struct ns_vertex ns_mesh_vertex[NS_MESH_MOST];
+
+static u32 ns_word(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8; }
+static float ns_fixed(const u8 *p) { return (float)(short)ns_word(p) * (1.0f / 64.0f); }
+
+static void ns_mesh(const u8 *m, u32 t) {
+    u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4], loop = ns_word(m + 6);
+    if (verts > NS_MESH_MOST || !poses || !loop) return;
+    const u8 *shift = m + NS_MESH_HEAD, *uv = shift + poses * 2U, *tri = uv + verts * 4U;
+    const u8 *pose = tri + tris * 6U;
+    u32 place = (t % loop) * poses, from = place / loop, to = (from + 1U) % poses;
+    float share = (float)(place % loop) / (float)loop;
+    for (u32 i = 0U; i < verts; i++) {
+        const u8 *a = pose + (from * verts + i) * 10U, *b = pose + (to * verts + i) * 10U;
+        float at[3], n[3];
+        for (int k = 0; k < 3; k++) {
+            float one = ns_fixed(a + k * 2), two = ns_fixed(b + k * 2);
+            at[k] = one + (two - one) * share;
+            one = (float)(signed char)a[6 + k], two = (float)(signed char)b[6 + k];
+            n[k] = (one + (two - one) * share) * (1.0f / 127.0f);
+        }
+        ns_rotate(&at[0], &at[1], &at[2], 0U, ns_view.yaw, 0U);
+        ns_rotate(&n[0], &n[1], &n[2], 0U, ns_view.yaw, 0U);
+        ns_rotate(&at[0], &at[1], &at[2], ns_view.pitch, 0U, 0U);
+        ns_rotate(&n[0], &n[1], &n[2], ns_view.pitch, 0U, 0U);
+        struct ns_vertex *out = &ns_mesh_vertex[i];
+        ns_light(at[0], at[1], at[2], n[0], n[1], n[2], 0x20000000U, out);
+        const u8 *st = uv + i * 4U;
+        out->u = (float)st[0] + 0.5f, out->v = (float)st[1] + 0.5f;
+        if (st[2]) { /* a screen: its picture changes, and lights itself */
+            out->u += (float)(signed char)shift[from * 2U];
+            out->v += (float)(signed char)shift[from * 2U + 1U];
+            out->r = out->g = out->b = 262.0f;
+        }
+    }
+    ns_palette = (const u32 *)(m + 8);
+    ns_index = m + 8 + 256 * 4;
+    for (u32 i = 0U; i < tris; i++) {
+        u32 a = ns_word(tri + i * 6U), b = ns_word(tri + i * 6U + 2U), c = ns_word(tri + i * 6U + 4U);
+        if (a < verts && b < verts && c < verts)
+            ns_triangle(&ns_mesh_vertex[a], &ns_mesh_vertex[b], &ns_mesh_vertex[c], 0, 0U, 0);
+    }
+    ns_index = 0;
+}
+
 /* ---- the sprite ---- */
 
 /* side pixels square, each the mean of samples x samples. A pixel is its colour
@@ -391,6 +457,11 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
     ns_view.cx = (float)ns_side * 0.5f, ns_view.cy = (float)ns_side * 0.5f;
     ns_view.scale = size * (float)samples / 128.0f;
     ns_view.yaw = yaw & 1023U, ns_view.pitch = pitch & 1023U;
+    if (thing->mesh) {
+        ns_view.scale *= 1.2f;
+        ns_mesh(thing->mesh, t);
+        goto average;
+    }
     float breath = ns_sin(t / 2U + thing->phase);
     /* Every three seconds or so, each at its own, a hop, a twirl or a bow. */
     u32 cycle = 2600U + (thing->phase & 7U) * 170U, at = (t + thing->phase * 97U) % cycle;
@@ -406,9 +477,7 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
             ns_view.yaw = (ns_view.yaw + (u32)(int)(ns_sin(a * 2U) * 60.0f * ns_sin(a / 2U))) & 1023U;
             jump = ns_sin(a / 2U) * 7.0f;
         } else {
-            float lean = ns_sin(a / 2U);
-            ns_view.pitch = (ns_view.pitch + (u32)(int)(lean * lean * 45.0f)) & 1023U;
-            jump = lean * 5.0f;
+            jump = ns_sin(a / 2U) * 9.0f;
         }
     }
     ns_view.cy -= jump * ns_view.scale;
@@ -428,6 +497,7 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
             else ns_drum(part, move, t, tex, flat, tone, part->shape == NS_POLE);
         }
     }
+average:
     for (int y = 0; y < side; y++)
         for (int x = 0; x < side; x++) {
             u32 rb = 0U, g = 0U, cover = 0U;

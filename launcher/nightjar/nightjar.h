@@ -1061,7 +1061,7 @@ static void nj_options(u32 t) {
     ni_stamp++;
     struct ni_slot *one = ni_for(item);
     ni_screen(one, t);
-    ns_render(&one->thing, ni_front, NI_LARGE, 2, 164.0f, ni_rest_yaw(one, t) + t * 1024U / 6000U,
+    ns_render(&one->thing, ni_front, NI_LARGE, 2, one->thing.mesh ? 180.0f : 176.0f, ni_rest_yaw(one, t) + t * 1024U / 6000U,
               NI_PITCH, t + (one->seed & 4095U));
     u64 since = boot_ms() - nj_at.changed;
     int there = since >= NJ_FAN_MS ? 256 : (int)(since * 256U / NJ_FAN_MS);
@@ -1383,7 +1383,7 @@ static int nj_moving(void) {
 /* Work waiting: a picture to read, edges to smooth, the chosen game's words. */
 static int nj_waiting(void) {
     return nj_shown && !saver && !menu_dim_level && nj_grid_view() &&
-           (ni_wanting(0) || (look_may_animate() && (ni_wanting(1) || look_about_due())));
+           (ni_wanting(0) || (look_may_animate() && (!ni_models_tried || ni_wanting(1) || look_about_due())));
 }
 
 static u64 look_poll_timeout(u64 timeout_ms) {
@@ -1408,6 +1408,13 @@ static void look_service(void) {
     }
     int moving = nj_moving(), alive = nj_alive(now);
     if (nj_waiting() && (!(moving || alive) || now < nj_next_ms)) {
+        if (look_may_animate() && !ni_models_tried) {
+            if (ni_load_models()) { /* make the things again, modelled */
+                for (u32 i = 0U; i < NI_SLOTS; i++) ni_slot[i].used = 0U, ni_slot[i].stamp = 0U;
+                nj_compose();
+            }
+            return;
+        }
         struct ni_slot *s = look_may_animate() ? ni_wanting(1) : 0;
         if (s) { /* one read, then its cover */
             if (ni_read_art(s)) ni_draw(s, nj_clock_ms + 4000U, 0);
