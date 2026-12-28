@@ -1,0 +1,242 @@
+--- a/src/core/gpu/engine2d_regs.cpp
++++ b/src/core/gpu/engine2d_regs.cpp
+@@ -55,12 +55,25 @@
+ // the write-only ones are journaled as bytes.
+ void Engine2DRegs::write(u32 addr, u32 width, u32 value) {
+   const u32 r = addr & 0xFFF;
++  // A full journal or a VCOUNT jump can leave a queued write to
++  // replay after a newer immediate write. The guest mirror can then
++  // differ from the render word, also across a save. Store only the
++  // written bits and predecode which other bits survive on this engine.
++  const auto display = [&] {
++#ifndef DS_NO_DISPLAY_WORD
++    const u32 field = (~0u >> (32 - width)) << (r * 8);
++    const u32 keep = ~field & (num_ ? 0xC0B1FFF7u : ~0u);
++    queue(J_DISPCNT, keep, width, g_dispcnt_ & field);
++#else
++    queue(J_REG, r, width, width == 8 ? value & 255 : value);
++#endif
++  };
+   if (width == 8) {
+     if (r < 4) {                                   // DISPCNT bytes
+       const u32 shift = r * 8;
+       g_dispcnt_ = (g_dispcnt_ & ~(0xFFu << shift)) | ((value & 0xFF) << shift);
+       if (num_) g_dispcnt_ &= 0xC0B1FFF7;
+-      queue(J_REG, r, 8, value & 0xFF);
++      display();
+       return;
+     }
+     // The scroll, affine and reference registers are write-only: a byte is
+@@ -85,15 +98,15 @@
+   }
+   if (width == 32) {
+     switch (r) {
+-    case 0x00: g_dispcnt_ = num_ ? (value & 0xC0B1FFF7) : value; queue(J_REG, 0, 32, value); return;
++    case 0x00: g_dispcnt_ = num_ ? (value & 0xC0B1FFF7) : value; display(); return;
+     case 0x28: case 0x2C: case 0x38: case 0x3C: if (g_enabled_) queue(J_REG, r, 32, value); return;
+     default: write(addr, 16, value & 0xFFFF); write(addr + 2, 16, value >> 16); return;
+     }
+   }
+   value &= 0xFFFF;
+   switch (r) {
+-  case 0x00: g_dispcnt_ = (g_dispcnt_ & 0xFFFF0000) | value; if (num_) g_dispcnt_ &= 0xC0B1FFF7; queue(J_REG, r, 16, value); return;
+-  case 0x02: g_dispcnt_ = (g_dispcnt_ & 0x0000FFFF) | (value << 16); if (num_) g_dispcnt_ &= 0xC0B1FFF7; queue(J_REG, r, 16, value); return;
++  case 0x00: g_dispcnt_ = (g_dispcnt_ & 0xFFFF0000) | value; if (num_) g_dispcnt_ &= 0xC0B1FFF7; display(); return;
++  case 0x02: g_dispcnt_ = (g_dispcnt_ & 0x0000FFFF) | (value << 16); if (num_) g_dispcnt_ &= 0xC0B1FFF7; display(); return;
+   default: break;
+   }
+   // BG0HOFS on engine A scrolls the 3D layer even when powered down;
+@@ -133,7 +146,7 @@
+     if (jpos_) { std::memmove(journal_.data(), journal_.data() + jpos_, (n - jpos_) * sizeof(JEntry)); n -= static_cast<u32>(jpos_); jpos_ = 0; jn_.store(n, std::memory_order_relaxed); }
+     if (n == JOURNAL_CAP) { apply_pending(); jn_.store(0, std::memory_order_relaxed); jpos_ = 0; n = 0; }
+   }
+-  journal_[n] = JEntry{static_cast<u16>(stamp), kind, static_cast<u8>(width), static_cast<u16>(addr), value};
++  journal_[n] = JEntry{static_cast<u16>(stamp), kind, static_cast<u8>(width), addr, value};
+   jn_.store(n + 1, std::memory_order_release);
+ }
+
+@@ -153,6 +166,9 @@
+
+ void Engine2DRegs::apply(u8 kind, u32 addr, u32 width, u32 value) {
+   switch (kind) {
++  case J_DISPCNT:
++    __atomic_store_n(&dispcnt_, (dispcnt_ & addr) | value, __ATOMIC_RELAXED);
++    return;
+   case J_REG: apply_write(addr, width, value); return;
+   case J_PAL: std::memcpy(reinterpret_cast<u8*>(pal_.data()) + addr, &value, width / 8); ++pal_gen_; return;
+   case J_OAM: {
+@@ -190,11 +206,14 @@
+ // byte-addressed and the write-only registers (write() merged the rest).
+ void Engine2DRegs::apply_write(u32 addr, u32 width, u32 value) {
+   const u32 r = addr & 0xFFF;
++  // DISPCNT can be read during a VRAM remap, also on the fallback path.
++  const auto store = [&](u32 v) {
++    __atomic_store_n(&dispcnt_, num_ ? v & 0xC0B1FFF7 : v, __ATOMIC_RELAXED);
++  };
+   if (width == 8) {
+     if (r < 4) {                                   // DISPCNT bytes
+       const u32 shift = r * 8;
+-      dispcnt_ = (dispcnt_ & ~(0xFFu << shift)) | ((value & 0xFF) << shift);
+-      if (num_) dispcnt_ &= 0xC0B1FFF7;
++      store((dispcnt_ & ~(0xFFu << shift)) | ((value & 0xFF) << shift));
+       return;
+     }
+     if (!num_ && r == 0x10) nds_.gpu3d.set_render_xpos(static_cast<u16>(value & 0xFF), 0x00FF);
+@@ -236,7 +255,7 @@
+   }
+   if (width == 32) {
+     switch (r) {
+-    case 0x00: dispcnt_ = value; if (num_) dispcnt_ &= 0xC0B1FFF7; return;
++    case 0x00: store(value); return;
+     case 0x28: case 0x2C: case 0x38: case 0x3C:
+       if (!enabled_) return;
+       { const int i = r >= 0x38; s32 v = static_cast<s32>(value << 4) >> 4;
+@@ -247,8 +266,8 @@
+   }
+   // 16-bit.
+   switch (r) {
+-  case 0x00: dispcnt_ = (dispcnt_ & 0xFFFF0000) | value; if (num_) dispcnt_ &= 0xC0B1FFF7; return;
+-  case 0x02: dispcnt_ = (dispcnt_ & 0x0000FFFF) | (value << 16); if (num_) dispcnt_ &= 0xC0B1FFF7; return;
++  case 0x00: store((dispcnt_ & 0xFFFF0000) | value); return;
++  case 0x02: store((dispcnt_ & 0x0000FFFF) | (value << 16)); return;
+   default: break;
+   }
+   // The 3D layer's X scroll, engine powered or not (see write()).
+--- a/src/core/gpu/engine2d_regs.h
++++ b/src/core/gpu/engine2d_regs.h
+@@ -54,7 +54,9 @@
+   bool enabled() const { return enabled_; }
+   u16  master_bright() const { return master_bright_; }
+   int  screen() const { return screen_; }
+-  u32  dispcnt() const { return dispcnt_; }
++  // The main thread can inspect LCDC mode during a VRAM remap while
++  // the render thread replays a write. Only this word is shared there.
++  u32  dispcnt() const { return __atomic_load_n(&dispcnt_, __ATOMIC_RELAXED); }
+   bool forced_blank() const { return forced_blank_; }
+   u32  bldcnt() const { return bldcnt_; }
+   u32  eva() const { return eva_; }
+@@ -79,8 +81,11 @@
+   u16 g_bldcnt_ = 0, g_bldalpha_ = 0;
+   bool g_enabled_ = false;
+
+-  enum JKind : u8 { J_REG, J_PAL, J_OAM, J_POWCNT, J_MBRIGHT, J_LATCH };
+-  struct JEntry { u16 stamp; u8 kind; u8 width; u16 addr; u32 value; };
++  enum JKind : u8 { J_REG, J_PAL, J_OAM, J_POWCNT, J_MBRIGHT, J_LATCH, J_DISPCNT };
++  // J_DISPCNT uses the address and its former padding as the mask of
++  // bits to keep. All other entries still carry an ordinary address.
++  struct JEntry { u16 stamp; u8 kind; u8 width; u32 addr; u32 value; };
++  static_assert(sizeof(JEntry) == 12);
+   // Fixed array + atomic count: main appends while the worker replays.
+   // On overflow the lines so far are drawn (Gpu::journal_full) and the rest kept; see queue().
+   static constexpr size_t JOURNAL_CAP = 16384;
+diff --git a/tests/gpu_test.cpp b/tests/gpu_test.cpp
+index c4183e0..692bd24 100644
+--- a/tests/gpu_test.cpp
++++ b/tests/gpu_test.cpp
+@@ -4,10 +4,12 @@
+ // 2D renderer tests: VRAM bank views and a few end-to-end scanlines through
+ // the register file, compared against hand-computed expectations.
+ #include "core/nds.h"
++#include "core/state/state.h"
+ #include "core/gpu/vram_map.h"
+
+ #include <cstdio>
+ #include <cstring>
++#include <thread>
+ #include <vector>
+
+ using namespace ds;
+@@ -166,6 +168,85 @@ static void test_register_access() {
+ }
+
+
++// Queue several DISPCNT values before replay. The first latch sees BG0
++// off even though the CPU can already read it back as enabled.
++static void test_display_journal() {
++  NDS n;
++  n.gpu.set_powcnt(0x820F);
++  for (int e = 0; e < 2; ++e) {
++    auto& en = n.gpu.engine[e];
++    const u32 base = 0x04000000 + 0x1000 * e;
++    const u32 mask = e ? 0xC0B1FFF7 : 0xFFFFFFFF;
++    en.write(base, 32, 0);
++    en.latch(gpu::Engine2D::L_PREDRAW, 0, false);
++    en.write(base + 1, 8, 1);
++    en.latch(gpu::Engine2D::L_PREDRAW, 1, false);
++    en.write(base + 2, 16, 0xFFFF);
++    en.latch(gpu::Engine2D::L_PREDRAW, 2, false);
++    CHECK_EQ(en.read(base, 32), 0xFFFF0100u & mask);
++    en.apply_pending();
++    CHECK_EQ(en.dispcnt(), 0xFFFF0100u & mask);
++    CHECK_EQ(en.regs().capture().layer_enable, 0u);
++    en.pre_draw(3, false);
++    CHECK_EQ(en.regs().capture().layer_enable, 1u);
++    en.frame_done();
++
++    // Overflow a single line with partial writes to every byte.
++    u32 seed = 1, word = en.dispcnt();
++    for (u32 i = 0; i < 16501; ++i) {
++      seed = seed * 1664525u + 1013904223u;
++      const u32 offset = (seed >> 24) & 3, shift = offset * 8;
++      en.write(base + offset, 8, seed);
++      word = ((word & ~(255u << shift)) | ((seed & 255) << shift)) & mask;
++    }
++    en.apply_pending();
++    CHECK_EQ(en.dispcnt(), word);
++    CHECK_EQ(en.read(base, 32), word);
++    en.frame_done();
++
++    // Exercise the exact reader that a VRAM remap uses while a worker
++    // replays DISPCNT. Only complete old or new words may be observed.
++    const u32 a = 0xAAAAAAAA & mask, b = 0x55555555 & mask;
++    en.write(base, 32, a);
++    en.apply_pending();
++    for (u32 i = 0; i < 512; ++i) en.write(base, 32, i & 1 ? b : a);
++    std::thread worker([&en] { en.apply_pending(); });
++    for (u32 i = 0; i < 512; ++i) {
++      const u32 seen = en.dispcnt();
++      CHECK(seen == a || seen == b);
++    }
++    worker.join();
++    CHECK_EQ(en.dispcnt(), b);
++
++    // Deliberately restore different guest and render words. A partial
++    // write may replace only its own byte, even on this unusual input.
++    gpu::Engine2DRegs r(n, e, nullptr, nullptr);
++    r.write(base, 32, a);
++    r.apply_pending();
++    r.frame_done();
++    state::Writer wr;
++    wr.begin("REGS");
++    const size_t first = wr.data().size();
++    r.sync_fields(wr);
++    wr.end();
++    auto& data = wr.data();
++    std::memcpy(data.data() + first, &b, sizeof(b));   // first field is g_dispcnt_
++    state::Reader rd(data.data(), data.size());
++    CHECK(rd.begin("REGS"));
++    r.sync_fields(rd);
++    CHECK(rd.ok() && !rd.remaining());
++    rd.end();
++    r.after_load();
++    CHECK_EQ(r.read(base, 32), b);
++    CHECK_EQ(r.dispcnt(), a);
++    r.write(base + 1, 8, 0x15);
++    r.apply_pending();
++    CHECK_EQ(r.read(base, 32), ((b & 0xFFFF00FFu) | 0x1500u) & mask);
++    CHECK_EQ(r.dispcnt(), ((a & 0xFFFF00FFu) | 0x1500u) & mask);
++    r.frame_done();
++  }
++}
++
+ // Lazy rendering. A frame driven through the display callbacks, with writes
+ // landing mid-frame at every point the journal has to distinguish: during a
+ // line, during its HBlank, into the palette, into VRAM (the write trap), and
+@@ -574,6 +655,7 @@ int main() {
+   test_text_bg_and_backdrop();
+   test_sprites_and_window();
+   test_register_access();
++  test_display_journal();
+   test_sprite_palette_in_flight(false);
+   test_sprite_palette_in_flight(true);
+   test_lazy_journal();

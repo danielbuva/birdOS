@@ -24,7 +24,8 @@ GEOMETRY = "geometry_cost 4 short"
 TEXTURES = "texture_cases"
 SPANS = "span_cases"
 GPU = "test_gpu"
-LENGTH = {SCENES: 30, GEOMETRY: 4, TEXTURES: 1, SPANS: 1, GPU: 1}
+DISPLAY = "display_cost 64"
+LENGTH = {SCENES: 30, GEOMETRY: 4, TEXTURES: 1, SPANS: 1, GPU: 1, DISPLAY: 1}
 
 # Numbers stay stable as the series changes.
 # $ stands for "inject this fault". Nothing from this table is applied
@@ -93,6 +94,9 @@ FAULTS = [
     Fault(26, "span-residual", "render3d", SPANS,
           'vsraq_n_s32(vreinterpretq_s32_u32(q), rem, 31);',
           '$ ? vreinterpretq_s32_u32(q) : vsraq_n_s32(vreinterpretq_s32_u32(q), rem, 31);'),
+    Fault(24, "display-word", "engine2d_regs", DISPLAY,
+          '(dispcnt_ & addr) | value, __ATOMIC_RELAXED);',
+          '(dispcnt_ & addr) | (value ^ ($ ? 0x100 : 0)), __ATOMIC_RELAXED);'),
 ]
 
 HELPER = """#include <cstdlib>

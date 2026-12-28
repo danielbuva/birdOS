@@ -605,3 +605,39 @@ twelve additional inline comparisons. The ranges with profiles were
 Linked `drawing` text decreased by 64 bytes in both builds. No change
 in data, BSS or per-renderer memory. Omitting the downward correction
 failed the [compiled check](span_cases.cpp) at a batch boundary.
+
+## Replaying display control
+
+[display-word](../display-word.patch) uses the former address and
+padding in a journal entry to hold the bits of DISPCNT that survive
+a write. This includes the mask for engine B. The renderer does one
+read, mask, OR and store. Replaying a complete snapshot of the guest
+register would corrupt later writes to other bytes after a journal
+overflow, a VCOUNT jump or a save with unequal guest and render values.
+The [196 ordering cases](README.md#cross-the-end-of-deferred-2d-work)
+check the guest and render words independently.
+
+A VRAM remap can inspect the render word during replay. In both
+switch positions the accessor and replay use relaxed atomic word
+operations. No other field is published through that word. The
+journal retains the same release and acquire operations. The
+`test_gpu` stress case exercises this reader during writes.
+
+These are the 64 batches in [display_cost](display_cost.cpp), 24,576
+journaled writes and their replay. Both sides use the same combined
+trial with one switch changed. Each PGO build used its own 150-output
+training run. The last row measures drawing screens, where writes
+take little of the total.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mixed widths | 3,529,472 | 2,807,402 | 20.46% | 3,588,316 | 3,047,161 | 15.08% |
+| 8-bit | 3,341,335 | 2,768,774 | 17.14% | 3,561,113 | 2,980,351 | 16.31% |
+| 16-bit | 3,503,769 | 2,862,004 | 18.32% | 3,618,570 | 3,061,876 | 15.38% |
+| 32-bit | 3,320,365 | 2,779,353 | 16.29% | 3,429,561 | 2,995,997 | 12.64% |
+| 12 screen pairs | 56,911,663 | 56,539,909 | 0.65% | 57,322,878 | 57,338,202 | −0.03% |
+
+Journal entries remain 12 bytes. No new allocation, BSS or writable
+data. Linked `drawing` text changed −4,200 / +3,936 bytes. Flipping
+bit 8 at replay changed the mixed write hash from `ba69e74b60d7f1ad`
+to `eeb214573523a9ad`.
