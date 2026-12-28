@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// The Bluetooth link of Play > Together (bird-linkd's carry()). The guest's game may leave and
+/// The Bluetooth link of Play > Multiplayer (bird-linkd's carry()). The guest's game may leave and
 /// connect again at any time, the host's may hang up, and messages wait on the way.
 namespace game
 

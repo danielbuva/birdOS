@@ -846,7 +846,7 @@ static void pg_footer_hints(void) {
         return;
     }
     if (selected_can_be_favorite())
-        x = pg_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = pg_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (action) x = pg_hint(x, "A", action);
     x = 24;
     if (pg_open || pg_panel() || view != VIEW_MENU || menu_page)

@@ -1,14 +1,21 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Wi-Fi and Bluetooth say how they stand beside their name, as a phone does:
- * Off, On or the network the handheld is on (docs/MENU.md). Read when their
- * page opens. Part of bird-launcher.c. */
+ * Off, On or the network the handheld is on (docs/MENU.md). Brightness and
+ * Volume say their level the same way. Read when their page opens. Part of
+ * bird-launcher.c. */
 #define LINK_NAME_MAX 15 /* letters of a network's name in its row */
 #define LINK_ROW_SIZE 64
 #define WIFI_PROFILES LIVE_STORAGE_ROOT "/.config/NetworkManager/system-connections/bird-wifi-"
 
-static char link_text[2][LINK_ROW_SIZE];
-static const char *link_plain[2]; /* the row's own name */
-static u16 link_node[2];
+#define LINK_BLUETOOTH 0U
+#define LINK_WIFI 1U
+#define LINK_BRIGHTNESS 2U
+#define LINK_VOLUME 3U
+#define LINK_ROWS 4U
+static char link_text[LINK_ROWS][LINK_ROW_SIZE];
+static const char *link_plain[LINK_ROWS]; /* the row's own name */
+static u16 link_node[LINK_ROWS];
+static int level_of_row(u32 link, char *value); /* bird-quick.h */
 
 /* The value after "key" at the start of a line, or 0. */
 static const char *link_line(const char *text, const char *key) {
@@ -80,45 +87,52 @@ static __attribute__((noinline, minsize)) u32 wifi_network_name(char *name) {
     return out;
 }
 
+/* The row's own name, then how it stands. True if it reads differently. */
+static __attribute__((noinline, minsize)) int set_link_row(u32 link, u32 node, const char *value) {
+    char before[LINK_ROW_SIZE];
+    char *text = link_text[link];
+    u32 length;
+    for (length = 0U; length < LINK_ROW_SIZE; length++) before[length] = text[length];
+    if (menu_node[node].label != text) link_plain[link] = menu_node[node].label;
+    length = append_text(text, append_text(text, 0U, link_plain[link]), "  ");
+    (void)append_text(text, length, value);
+    link_node[link] = (u16)node;
+    menu_node[node].label = text;
+    return !string_equal(text, before);
+}
+
 /* Puts the rows' own names back, then adds how each stands to the ones on
  * this page. True if a row reads differently. */
 static __attribute__((noinline, minsize)) int read_link_rows(void) {
     int changed = 0;
-    for (u32 i = 0U; i < 2U; i++) {
+    for (u32 i = 0U; i < LINK_ROWS; i++) {
         if (link_plain[i] && menu_node[link_node[i]].label == link_text[i])
             menu_node[link_node[i]].label = link_plain[i];
         link_plain[i] = 0;
     }
     for (u32 row = 0U; row < menu_row_count; row++) {
         u32 node = menu_row[row];
-        u32 wifi, length;
+        u32 link;
         char value[LINK_NAME_MAX + 1];
-        char before[LINK_ROW_SIZE];
-        long fd;
         if (menu_node[node].kind != MENU_KIND_OPEN || menu_parent(node) != menu_page) continue;
-        if (menu_node[node].target == ACTION_WIFI) wifi = 1U;
-        else if (menu_node[node].target == ACTION_BLUETOOTH) wifi = 0U;
-        else continue;
         value[0] = 0;
-        if (wifi) {
+        if (menu_node[node].target == ACTION_WIFI) {
             int state = wifi_link_state();
+            link = LINK_WIFI;
             if (state == WIFI_IS_UP) (void)wifi_network_name(value);
             if (!value[0])
                 (void)append_text(value, 0U, menu_word[state == WIFI_IS_OFF ? WORD_OFF : WORD_ON]);
-        } else {
-            fd = fixed_open(BLUETOOTH_PATH, O_RDONLY | O_CLOEXEC);
+        } else if (menu_node[node].target == ACTION_BLUETOOTH) {
+            long fd = fixed_open(BLUETOOTH_PATH, O_RDONLY | O_CLOEXEC);
+            link = LINK_BLUETOOTH;
             if (fd >= 0) sys_close((int)fd);
             (void)append_text(value, 0U, menu_word[fd >= 0 ? WORD_ON : WORD_OFF]);
+        } else {
+            link = node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS ? LINK_BRIGHTNESS : LINK_VOLUME;
+            if ((link == LINK_VOLUME && node != MENU_NODE_MANAGE_SCREEN_VOLUME) ||
+                !level_of_row(link, value)) continue;
         }
-        for (length = 0U; length < LINK_ROW_SIZE; length++) before[length] = link_text[wifi][length];
-        length = append_text(link_text[wifi], 0U, menu_node[node].label);
-        length = append_text(link_text[wifi], length, "  ");
-        (void)append_text(link_text[wifi], length, value);
-        link_plain[wifi] = menu_node[node].label;
-        link_node[wifi] = (u16)node;
-        menu_node[node].label = link_text[wifi];
-        for (length = 0U; link_text[wifi][length] && link_text[wifi][length] == before[length]; length++) {}
-        changed |= link_text[wifi][length] != before[length];
+        changed |= set_link_row(link, node, value);
     }
     return changed;
 }

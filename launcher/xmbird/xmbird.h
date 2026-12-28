@@ -919,8 +919,8 @@ static void xmb_parents(u32 root, int shift) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog)) {
         count = list_count(MENU_LIST_SYSTEMS), lit = row_of_system(active_system), kind = 1U;
     } else if (view == VIEW_MEDIA_ENTRIES) {
-        count = media_row_count(), kind = 2U;
-        lit = media_app_count(media_section) + active_media_category - media_category_first();
+        count = shelf_rows(media_section), kind = 2U;
+        lit = shelf_row_of(media_section, ITEM_CATEGORY | active_media_category);
     } else if (view == VIEW_COLLECTION) {
         count = collection_rows(), kind = 3U;
         lit = find_collection(open_name);
@@ -1043,7 +1043,7 @@ static void xmb_footer(void) {
     } else {
         if (random_scope() != RANDOM_NONE) x = xmb_hint(x, "X", menu_word[WORD_RANDOM]);
         if (selected_can_be_favorite())
-            x = xmb_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = xmb_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (action) x = xmb_hint(x, "A", action);
         u32 root, level;
         xmb_where(&root, &level);

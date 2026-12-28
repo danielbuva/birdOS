@@ -5,6 +5,8 @@
  *
  *   bird-scope jobs run RELEASE [SECONDS]   do the jobs, after SECONDS
  *   bird-scope jobs stop                    end it, and wait until it has
+ *   bird-scope jobs rest, again             the same for a page of the menu that takes
+ *                                           the radio, and go on once it is left
  *
  * A game doesn't wait: the supervisor writes cgroup.kill and goes on. So
  * nothing here needs a goodbye. What is held is held through the kernel: the
@@ -16,6 +18,7 @@
 #define JOBS_AWAKE BIRD_RUN "/stay-awake-jobs" /* bird-standby.c */
 #define JOBS_WIFI BIRD_RUN "/wifi-jobs"        /* bird-phone's folder */
 #define JOBS_MAY BIRD_RUN "/jobs-may"          /* empty: stopped (supervisor.sh) */
+#define JOBS_REST BIRD_RUN "/jobs-rest"        /* what stood in JOBS_MAY, while a page of the menu has the radio */
 #define JOBS_WAITS BIRD_RUN "/update-waits"    /* wireless.py; Updates clears it */
 #define JOBS_KEEPER "/sys/fs/cgroup/system.slice/bird-wifi.scope"
 #ifndef JOBS_BATTERY
@@ -367,11 +370,52 @@ static bool job_of(const char *id)
     return !access(path, F_OK);
 }
 
+/* The Wi-Fi and Multiplayer pages of the menu take the radio while the menu stays
+ * (docs/MENU.md, Pages with a program behind them). The same as the supervisor's
+ * jobs_stop before a screen, and its jobs_start behind the menu after it. */
+#define JOBS_DELAY "5"
+static int jobs_rest(void)
+{
+    char release[256];
+    int fd;
+    unlink(JOBS_REST);
+    if (load(JOBS_MAY, release, sizeof(release)) <= 0)
+        return 0;
+    if ((fd = open(JOBS_REST, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)) >= 0) {
+        if (write(fd, release, strlen(release)) != (ssize_t)strlen(release))
+            unlink(JOBS_REST);
+        close(fd);
+    }
+    if ((fd = open(JOBS_MAY, O_WRONLY | O_TRUNC | O_CLOEXEC)) >= 0)
+        close(fd);
+    hook_stop("jobs");
+    return 0;
+}
+
+static bool jobs_again(char *release, size_t size)
+{
+    bool rested = load(JOBS_REST, release, size) > 0;
+    if (rested)
+        rename(JOBS_REST, JOBS_MAY);
+    release[strcspn(release, "\n")] = 0;
+    return rested && *release;
+}
+
 static int jobs_command(int argc, char **argv)
 {
+    char release[256];
+    char *again[] = { "bird-scope", "jobs", "run", release, JOBS_DELAY, NULL };
     if (argc == 3 && !strcmp(argv[2], "stop")) {
         hook_stop("jobs");
         return 0;
+    }
+    if (argc == 3 && !strcmp(argv[2], "rest"))
+        return jobs_rest();
+    if (argc == 3 && !strcmp(argv[2], "again")) {
+        if (!jobs_again(release, sizeof(release)))
+            return 0;
+        argc = 5;
+        argv = again;
     }
     if (argc < 4 || argc > 5 || strcmp(argv[2], "run"))
         return 2;

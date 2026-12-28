@@ -566,12 +566,14 @@ static __attribute__((noinline)) void scale_behind(u32 *out, u32 y) {
     at = ((behind_height << 16) - step * RG34XX_FB_HEIGHT) / 2U + step * y;
     from = (const u32 *)canvas + (at >> 16) * behind_width;
     below = (at >> 16) + 1U < behind_height ? behind_width : 0U;
+    UNROLLED(4)
     for (u32 x = 0U; x < behind_width; x++) {
         u32 c = blend(from[x], from[x + below], at >> 11 & 31U);
         line[x] = ((c & 0xff00ffU) * 3U >> 3 & 0xff00ffU) | ((c & 0xff00U) * 3U >> 3 & 0xff00U);
     }
     line[behind_width] = line[behind_width - 1U];
     at = ((behind_width << 16) - step * RG34XX_FB_WIDTH) / 2U;
+    UNROLLED(4)
     for (u32 x = 0U; x < RG34XX_FB_WIDTH; x++, at += step)
         out[x] = blend(line[at >> 16], line[(at >> 16) + 1U], at >> 11 & 31U);
 }
@@ -677,6 +679,7 @@ static void draw_row_picture(u32 item, u32 screen_row) {
     for (int row = 0; row < height; row++) {
         const u32 *from = picture->pixel + (u32)(first + row) * picture->width;
         volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)(y + row) * RG34XX_FB_STRIDE) + x;
+        UNROLLED(8)
         for (u32 i = 0U; i < picture->width; i++) to[i] = from[i];
     }
 }

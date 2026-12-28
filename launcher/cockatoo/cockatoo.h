@@ -822,7 +822,7 @@ static void ckt_keys(void) {
     } else {
         if (action) key[count] = "A", word[count] = action, colour[count++] = CKT_GREEN;
         if (selected_can_be_favorite())
-            key[count] = "Y", word[count] = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO],
+            key[count] = "Y", word[count] = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO],
             colour[count++] = CKT_BLUE;
         if (random_scope() != RANDOM_NONE)
             key[count] = "X", word[count] = menu_word[WORD_RANDOM], colour[count++] = 0xa26be0U;
@@ -1168,12 +1168,6 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         u32 what = v->what[row];
         if (what == QUICK_BRIGHTNESS) {
             ckt_sun(cx, cy, icon / 2 - 4);
-        } else if (what == QUICK_VOLUME) {
-            /* A speaker: its box, its cone and two waves. */
-            ckt_panel(cx - 18, cy - 9, 12, 18, 3, 3, CKT_GOLD, CKT_INK);
-            ckt_panel(cx - 8, cy - 18, 12, 36, 4, 3, CKT_GOLD, CKT_INK);
-            ckt_panel(cx + 9, cy - 9, 6, 18, 2, 2, CKT_INK, CKT_INK);
-            ckt_panel(cx + 19, cy - 15, 6, 30, 2, 2, CKT_INK, CKT_INK);
         } else if (what == QUICK_RANDOM) {
             ckt_friend("?", cx, cy, icon);
         } else {
@@ -1183,7 +1177,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
         }
         ckt_case(text, sizeof(text), v->label[row], 0);
-        int value = what == QUICK_BRIGHTNESS || what == QUICK_VOLUME;
+        int value = what == QUICK_BRIGHTNESS;
         ckt_words(text, value ? x0 + 222 : x0 + 260, cy, value ? 160 : 270, row_h - 16,
                   row_h > 80 ? CKT_L : CKT_M, CKT_XS, CKT_INK);
         if (value) ckt_words(v->value, x1 - 66, cy, 90, row_h - 16, CKT_M, CKT_XS, CKT_INK);

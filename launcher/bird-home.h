@@ -115,9 +115,11 @@ static __attribute__((noinline, minsize)) void add_home_rows(u32 item, u32 tile,
             add_head[add_heads++] = HOME_ROW_ON;
         return;
     }
-    /* A favorite that isn't a game, or a row of a collection, can be moved. */
+    /* A favorite that isn't a game, or a row of a collection, can be moved. "All"
+     * of Read or Watch is every file by name: no order to change, and more rows
+     * than a move keeps. */
     if ((view == VIEW_FAVORITES && selection < favorite_place_count && favorite_place_count > 1U) ||
-        (view == VIEW_COLLECTION && open_count > 1U))
+        (view == VIEW_COLLECTION && open_count > 1U && !open_by_name))
         add_head[add_heads++] = HOME_ROW_MOVE;
     if (item_can_be_home(item)) {
         u32 place = home_place_of(item);

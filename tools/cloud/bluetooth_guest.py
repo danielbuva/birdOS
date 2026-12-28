@@ -3,7 +3,7 @@
 
   bluetooth_guest.py check   exercise a classic HID controller
   bluetooth_guest.py le [0|4000|silent]  run all or one HID report map case
-  bluetooth_guest.py link    two adapters: Play > Together's Bluetooth link
+  bluetooth_guest.py link    two adapters: Play > Multiplayer's Bluetooth link
 
 The guest is Ubuntu 25.04 with BlueZ 5.79, the version SYSTEM builds, and the
 adapter and pad come from BlueZ's own emulator (check-bluetooth-pad.c). It says

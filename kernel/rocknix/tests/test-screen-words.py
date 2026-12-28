@@ -117,6 +117,10 @@ languages = menu.all_languages(order, settings, menu_words)
 key = menu.keys(menu.slots(order, settings, menu_words), menu.texts(order, settings, menu_words))
 assert set(languages) == {path.stem for path in menu.SCREENS.glob("*.tsv")}
 assert set(pending) <= set(languages)
+# A page that a program fills has the menu's letters, which the file carries for these.
+for path in sorted(menu.SCREENS.glob("*.tsv")):
+    owed = [p for p in menu.page_phrases() if p not in menu.screen_words(path.stem) and p not in same]
+    assert not owed, (path.stem, "pages.txt has no translation of", owed)
 print(f"{len(languages)} languages, {len(key)} live menu text slots each")
 table = menu.glyphs()
 compiler = os.environ.get("CC") or shutil.which("cc") or shutil.which("clang")

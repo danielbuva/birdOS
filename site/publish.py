@@ -66,11 +66,11 @@ def menu():
         elif len(cells) == 2:
             words[cells[0]] = cells[1]
         else:
-            name, label, kind, target, part, *_ = cells + [""] * 3
+            name, label, kind, target, part, _, page, *_ = cells + [""] * 5
             if name in OPENED:
                 kind, target = "open", OPENED[name]
             if kind != "later":
-                nodes.append([name, label, kind, target, part])
+                nodes.append([name, label, kind, target, part, page])
     source = (ROOT / "launcher/bird-launcher.c").read_text(encoding="utf-8")
     table = source[source.index("static const struct glyph font["):]
     table = table[:table.index("\n};")]

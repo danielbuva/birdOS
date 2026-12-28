@@ -1138,7 +1138,7 @@ static void fn_hints(void) {
         return;
     }
     if (selected_can_be_favorite())
-        x = fn_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = fn_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (action) x = fn_hint(x, "A", action);
     x = 16;
     if (view != VIEW_MENU || menu_page)

@@ -66,6 +66,7 @@ struct service {
     int nice;
     bool idle_io;               /* card reads wait for everyone else's */
     bool on_demand;             /* only from the control socket */
+    bool leaves;                /* what it started goes on without it: a stop is its own */
     bool private_mounts;        /* own mount namespace */
     bool ignore_failure;        /* a nonzero exit still counts as done */
     const char *const *binds;   /* "SRC DST" binds, or "ro PATH"; implies private mounts */
@@ -472,6 +473,11 @@ static void watch_counts(void)
 static void kill_group(int i, int sig)
 {
     char cg[PATH_MAX];
+    if (SVC(i).leaves && !shutting_down) {
+        if (run[i].pid > 0)
+            kill(run[i].pid, sig);
+        return;
+    }
     cgroup_of(i, cg, sizeof cg);
     if (sig == SIGKILL) {
         strncat(cg, "/cgroup.kill", sizeof cg - strlen(cg) - 1);

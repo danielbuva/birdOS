@@ -44,7 +44,7 @@ DSperate	-	part	bird-scope, DS	The dsperate part: the open emulator for DS games
 OpenBOR	-	part	bird-scope, OpenBOR	The openbor part, so that it can be left out	usr/bin/OpenBOR
 OpenBOR starter and settings	-	keep	bird-scope, OpenBOR	Under 10 KB	usr/bin/start_OpenBOR.sh usr/config/openbor/*
 KOReader	-	part	bird-scope, Read	Already the koreader part. Carries its own libraries	usr/lib/koreader/*
-PortMaster	-	part	Library > PortMaster, and once to prepare ports	Already the portmaster-runtime part	usr/config/PortMaster/* usr/bin/start_portmaster.sh usr/lib/bird-portmaster/*
+PortMaster	-	part	Tools > PortMaster, and once to prepare ports	Already the portmaster-runtime part	usr/config/PortMaster/* usr/bin/start_portmaster.sh usr/lib/bird-portmaster/*
 Box64, Box86	-	part	x86 ports, through binfmt or the port's script	Already the compat32 part	usr/bin/box64 usr/bin/box86 usr/bin/bash-x64 usr/bin/bash-x86 usr/share/box64/* usr/share/box86/* usr/config/box*.box*rc etc/box*.box*rc etc/binfmt.d/*
 Old port libraries	-	part	PortMaster's control.txt offers the folder to downloaded ports. No birdOS program opens it	In the base today. Belongs with portmaster-runtime	usr/lib/compat/*
 What ports expect everywhere	-	part	Downloaded ports: OpenAL for sound and PortMaster's own setup screen, zip to prepare games, SDL2_gfx. No birdOS program opens them	In the base, because ports with their own library path skip compat. Goes with portmaster-runtime once a part may bring shared files	usr/lib/libopenal.so.* usr/lib/libSDL2_gfx-1.0.so.* usr/bin/zip

@@ -185,7 +185,7 @@ chosen_core() {
 	printf '%s\n' "$default"
 }
 
-# Play > Together (docs/NETPLAY.md): bird-link left a session for one game.
+# Play > Multiplayer (docs/NETPLAY.md): bird-link left a session for one game.
 # Without its file this is one test a launch. $1 is the game.
 netplay_for() {
 	RAD_NET_DIR=${BIRD_NETPLAY_DIR:-${BIRD_RETROARCH_ROOT:-}/run/bird/netplay}

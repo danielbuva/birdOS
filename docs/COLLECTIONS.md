@@ -28,6 +28,19 @@ with status 26, with `new` and an address or `edit` and a name in `/run/bird/bir
 
 Home is the last row of the page ([Tiles](MENU.md#tiles)).
 
+## In Read and Watch
+
+Both open on what is in them, without a level ALL in between (2026-12-28). Host-tested, on no unit.
+
+- **Without a collection:** each book or film, with the folders a person made on the card above them.
+- **With one that holds a book** (or a film on Watch): those collections first, then folders, then whatever is in neither. A collection
+  that holds only games stays under Play.
+- **An "All" of one's own:** Y on a book or film offers ALL. It makes a collection "All" that holds the page itself, so it lists everything, also
+  what is copied to the card later. Taking it out there removes it. The line in the file is the page's address, `menu-read` or `menu-watch`.
+- **Listen** keeps its albums and ALL, since songs play on through a list.
+- **When it is read:** behind the menu, once the card is there and it waits for a press, or as the page opens before that. Without a collection
+  that is one open that finds nothing.
+
 ## Finished
 
 A game's "Add to" page offers **Finished** right under Favorites, before any such collection exists (Y, down, A).

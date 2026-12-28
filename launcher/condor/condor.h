@@ -696,7 +696,7 @@ static void condor_footer(void) {
             CONDOR_HINT("B", menu_word[view == VIEW_SEARCH && search_length &&
                                        selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            CONDOR_HINT("Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            CONDOR_HINT("Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) CONDOR_HINT("X", menu_word[WORD_RANDOM]);
     }
 #undef CONDOR_HINT

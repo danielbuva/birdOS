@@ -2,7 +2,7 @@
 
 The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
-**What a person does:** opens Settings > Games > Scraper. That is all. Nothing has to be chosen and no account is
+**What a person does:** opens Tools > Scraper. That is all. Nothing has to be chosen and no account is
 needed; who wants to choose presses START ([Settings](#settings)). Pictures appear on the screen as they arrive. B leaves at any moment and the run
 goes on behind the menu, and opening it again goes on there. A card that is already done says so at once,
 without Wi-Fi.

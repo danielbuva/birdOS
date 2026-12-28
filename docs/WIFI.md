@@ -15,6 +15,9 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## What a person does
 
+Since 2026-12-28 the page is [one of the menu's own](MENU.md#pages-with-a-program-behind-them), in the same order, and only typing a password
+or a name takes the whole screen ([On the menu's page](#on-the-menus-page)).
+
 1. Settings > Network. Beside "Wi-Fi" is Off, On, or the name of the network the handheld is on.
    The page is in a phone's order: the Wi-Fi switch, the network the handheld is on, the other known networks under
    "Known networks" (no section when there are none), then "Other networks", whose last row "Other..." joins one that
@@ -37,6 +40,17 @@ B while joining writes `/run/bird/wifi-join-stop` and disconnects the radio (`bi
 beside the join). The join sees the file at its next step and ends as a refused one does: no more tries, no restart of
 NetworkManager, and no new profile kept. Nothing is killed, so the network stack is never left half started. The line
 says "Stopping..." until the join has ended, which can take as long as a restart that was already under way.
+
+## On the menu's page
+
+Host-tested, on no unit. `bird-input-tester --wifi-page` is the same program without its drawing: it scans, joins and watches as above, and writes
+what it would draw as rows. A name, its state and its bars are a row. The line under the list is the row's note.
+
+- **A** connects; on the network the handheld is on it shows how strong the signal is. X forgets, after a question on the page.
+- **A password or a hidden name** ends the page with the wish to type: the menu leaves with action 21, the full screen opens at that
+  network's keyboard, and the join goes on there as before.
+- **B** goes back, and stops a join while one runs. **Select + Start** leaves at once, on the page and on the full screen. A join that runs is stopped the same way.
+- **Left with Wi-Fi off**, `bird-network.sh stop` goes on after the page is gone.
 
 ## On until switched off
 
@@ -269,7 +283,8 @@ changes that for one card.
   scripted presses and a fake helper, checks the arguments, that the password
   goes only to stdin, the keyboard covers every printable character, and the
   AArch64 builds with and without Wi-Fi.
-- `test-launcher-runtime-c.sh`: Settings > Network > Wi-Fi hands off action 21.
+- `test-menu-pages.py` and `test-wifi-screen-c.sh`: the page's rows, a join, a wrong password, a switch and leaving. `test-launcher-runtime-c.sh`:
+  Settings > Network > Wi-Fi opens the page, and hands off action 21 when it wants the screen.
 
 ## On simulated radios
 

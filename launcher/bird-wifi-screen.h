@@ -156,9 +156,17 @@ static int wifi_helper(const char *command, const char *hex, const char *kind,
                        const char *extra, const char *input, int input_length);
 static void wifi_stop_join(void);
 
+static int wifi_paged;     /* the menu shows it as a page of its own (bird-wifi-page.h) */
+static int wifi_page_left; /* and has left it */
+static u16 wifi_page_press(int fd);
+
 /* Whether what the pad has to say includes B. */
 static int wifi_heard_stop(void) {
     struct input_event event;
+    if (wifi_paged) {
+        u16 code = wifi_page_press(wifi_stop_pad);
+        return wifi_page_left || code == BIRD_BUTTON_B;
+    }
     if (sys_read(wifi_stop_pad, &event, sizeof(event)) != sizeof(event)) {
         wifi_stop_pad = -1;
         return 0;
@@ -482,8 +490,15 @@ static void wifi_hint(const char *help) {
               hint_mix(WIFI_COLOR_BAR, WIFI_COLOR_BACKGROUND, 5U), WIFI_COLOR_BAR, words_of(help));
 }
 
+static void wifi_page_message(const char *first, const struct wifi_network *network,
+                              const char *second, const char *help);
+
 static void wifi_message(const char *first, const struct wifi_network *network,
                          const char *second, const char *help, u32 color) {
+    if (wifi_paged) {
+        wifi_page_message(first, network, second, help);
+        return;
+    }
     screen_clear();
     label_text(50, 150, first, 3, color);
     if (network) wifi_draw_name(50, 200, network, 34, 3, COLOR_TEXT);
@@ -759,10 +774,16 @@ static const char *wifi_list_hint(const struct wifi_screen *screen, int selected
     }
 }
 
+#include "bird-wifi-page.h"
+
 /* The page, or what changed on it. whole: the panel shows something else. */
 static void wifi_draw_page(struct wifi_screen *screen, int whole) {
     int selected, index, slot, y = WIFI_LIST_Y;
     const char *hint, *note;
+    if (wifi_paged) {
+        wifi_page_list(screen);
+        return;
+    }
     if (whole) {
         screen_clear();
         for (slot = 0; slot < WIFI_SLOTS; slot++) wifi_drawn[slot] = 0;
@@ -846,6 +867,10 @@ static void wifi_draw_password(struct wifi_screen *screen) {
 }
 
 static void wifi_draw_keyboard(struct wifi_screen *screen, const struct wifi_network *network) {
+    if (wifi_paged) {
+        wifi_page_ask(screen, network);
+        return;
+    }
     screen->view = WIFI_VIEW_KEYBOARD;
     screen_clear();
     if (screen->naming) {
@@ -874,6 +899,10 @@ static void wifi_drain_input(int input) {
         poll.events = POLLIN;
         poll.revents = 0;
         if (sys_ppoll(&poll, 1, &now) <= 0 || !(poll.revents & POLLIN)) return;
+        if (wifi_paged) {
+            (void)wifi_page_press(input);
+            continue;
+        }
         if (sys_read(input, &event, sizeof(event)) != sizeof(event)) return;
     }
 }
@@ -884,27 +913,38 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
     for (;;) {
         static const struct timespec often = {0, 100000000L};
         static const struct timespec seldom = {0, 500000000L};
+        static const struct timespec idle = {WIFI_LOOK_MS / 1000U, 0};
+        int rests = !radio->scanning && !radio->link_until;
         struct pollfd poll[2];
         long result;
         int ended = 0;
-        if (!radio->scanning && !radio->link_until) return input_next_press(screen->input);
+        if (wifi_page_left || wifi_page_asks) return 0;
+        if (rests && !wifi_paged) return input_next_press(screen->input);
         poll[0].fd = screen->input;
         poll[1].fd = radio->events;
         poll[0].events = poll[1].events = POLLIN;
         poll[0].revents = poll[1].revents = 0;
-        result = sys_ppoll(poll, 2, radio->scanning ? &often : &seldom);
+        result = sys_ppoll(poll, rests ? 1 : 2, rests ? &idle : radio->scanning ? &often : &seldom);
         if (result == -EINTR) continue;
         if (result < 0) return 0;
+        if (rests && !result && !wifi_tell_menu(0)) return 0;
         if (poll[0].revents) {
             struct input_event event;
             if (!(poll[0].revents & POLLIN)) return 0;
+            if (wifi_paged) {
+                u16 code = wifi_page_press(screen->input);
+                if (code == 0xffffU) return 0;
+                if (code) return code;
+                continue;
+            }
             result = sys_read(screen->input, &event, sizeof(event));
             if (result == -EINTR || result == -EAGAIN) continue;
-            if (result != sizeof(event)) return 0;
+            if (result != sizeof(event) || input_leaves(&event)) return 0;
             if (event.type == EV_KEY && event.value == 1)
                 return (u16)layout_code(press_layout, event.code);
             continue;
         }
+        if (rests) continue;
         if (poll[1].revents) ended = radio_event(radio);
         if (radio->scanning) {
             wifi_grow_list(screen);
@@ -1069,7 +1109,8 @@ static int wifi_scan(struct wifi_screen *screen) {
     /* The radio is down: the helper brings it up, and the page says so. */
     screen->radio.scanning = 1;
     wifi_draw_page(screen, 1);
-    screen_line(WIFI_NOTE_Y, "TURNING WI-FI ON", 2, COLOR_MUTED);
+    if (wifi_paged) wifi_message("TURNING WI-FI ON", 0, 0, 0, COLOR_TEXT);
+    else screen_line(WIFI_NOTE_Y, "TURNING WI-FI ON", 2, COLOR_MUTED);
     wifi_drawn_note = 0;
     status = wifi_helper("wifi-scan", 0, 0, 0, 0, 0);
     screen->radio.scanning = 0;
@@ -1146,13 +1187,22 @@ static void wifi_forget(struct wifi_screen *screen) {
 
 static void wifi_session(struct wifi_screen *screen) {
     const struct wifi_network *network = 0;
+    int asked = !wifi_paged && wifi_take_ask(screen);
     wifi_read_saved(screen);
-    if (wifi_switched_on()) {
+    if (asked) { /* the menu's page came here for the keyboard */
+        network = &screen->chosen;
+        if (!screen->naming) wifi_services_start(screen, 1);
+        wifi_ask_text(screen, network);
+    } else if (wifi_switched_on()) {
         wifi_keep_saved(screen);
         (void)wifi_scan(screen);
     } else wifi_draw_off(screen);
     for (;;) {
-        u16 code = wifi_wait_press(screen);
+        u16 code;
+        /* Back to the menu's page: connected, or nothing was typed after all. */
+        if (asked && screen->trying == WIFI_TRY_NONE &&
+            (screen->view == WIFI_VIEW_LIST || screen->view == WIFI_VIEW_OFF)) return;
+        code = wifi_wait_press(screen);
         if (!code) return;
         if (screen->view == WIFI_VIEW_MESSAGE) {
             if (code == BIRD_BUTTON_B) {
@@ -1269,7 +1319,60 @@ static void wifi_session(struct wifi_screen *screen) {
     }
 }
 
-static void wifi_application(char *const *envp) {
+/* A download behind the menu makes way for the page, as it does for the screen, and
+ * goes on after it (docs/BACKGROUND_JOBS.md). Without one this is a file that isn't
+ * there. True: there was one. */
+#define WIFI_JOBS "/usr/bin/bird-scope"
+static int wifi_page_jobs(char *what) {
+    char may;
+    int status, fd = (int)sys_open("/run/bird/jobs-may", O_RDONLY | O_CLOEXEC);
+    long pid, result;
+    if (fd < 0) return 0;
+    result = sys_read(fd, &may, 1);
+    sys_close(fd);
+    /* Empty: it rests, and only "again" has something to do. */
+    if ((result == 1) == (what[0] == 'a')) return 0;
+    wifi_argv[0] = "bird-scope";
+    wifi_argv[1] = "jobs";
+    wifi_argv[2] = what;
+    wifi_argv[3] = 0;
+    pid = syscall6(220, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+    if (pid == 0) {
+        (void)syscall6(221, (long)WIFI_JOBS, (long)wifi_argv, (long)wifi_envp, 0, 0, 0);
+        sys_exit(127);
+    }
+    if (pid < 0) return 0;
+    if (what[0] == 'a') return 1; /* that one stays with the jobs */
+    do result = syscall6(260, pid, (long)&status, 0, 0, 0, 0);
+    while (result == -EINTR);
+    return 1;
+}
+
+/* Leaving takes down what the page brought up, as the supervisor does after the
+ * screen. A new page waits for that: bird-init asks this one to end, which it hears
+ * once it is done. */
+static void wifi_page_stop(void) {
+    static const u64 asked = 1UL << (15 - 1); /* SIGTERM */
+    long pid, result;
+    int status;
+    wifi_argv[0] = "bash";
+    wifi_argv[1] = WIFI_HELPER;
+    wifi_argv[2] = "stop";
+    wifi_argv[3] = "page";
+    wifi_argv[4] = 0;
+    (void)syscall6(135, 0 /* SIG_BLOCK */, (long)&asked, 0, 8, 0, 0);
+    pid = syscall6(220, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+    if (pid == 0) {
+        (void)syscall6(135, 1 /* SIG_UNBLOCK */, (long)&asked, 0, 8, 0, 0);
+        (void)syscall6(221, (long)WIFI_SHELL, (long)wifi_argv, (long)wifi_envp, 0, 0, 0);
+        sys_exit(127);
+    }
+    if (pid < 0) return;
+    do result = syscall6(260, pid, (long)&status, 0, 0, 0, 0);
+    while (result == -EINTR);
+}
+
+static void wifi_application(char *const *envp, int paged) {
     static struct wifi_screen screen;
     wifi_envp = envp;
     screen.radio.command = -1;
@@ -1279,8 +1382,20 @@ static void wifi_application(char *const *envp) {
     screen.stale = 0;
     screen.trying = WIFI_TRY_NONE;
     screen.unseen = 0;
-    screen.input = open_gamepad();
+    wifi_paged = paged;
+    wifi_page_screen = &screen;
+    screen.input = paged ? wifi_page_listen() : open_gamepad();
     if (screen.input < 0) return;
+    if (paged) {
+        int rested = wifi_page_jobs("rest");
+        (void)syscall6(35, -100, (long)WIFI_ASK_FILE, 0, 0, 0, 0);
+        wifi_session(&screen);
+        wifi_services_wait(&screen);
+        radio_close(&screen.radio);
+        if (rested && !wifi_page_asks) (void)wifi_page_jobs("again");
+        if (!wifi_page_asks) wifi_page_stop();
+        return;
+    }
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);
     if (framebuffer_fd < 0) {
         sys_close(screen.input);

@@ -1130,7 +1130,7 @@ static void tn_foot(void) {
         if (random_scope() != RANDOM_NONE)
             left += tn_hint(left, "X", menu_word[WORD_RANDOM], 1) + 18;
         if (selected_can_be_favorite()) {
-            const char *word = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO];
+            const char *word = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO];
             right -= tn_hint(0, "Y", word, 0);
             (void)tn_hint(right, "Y", word, 1);
             right -= 18;

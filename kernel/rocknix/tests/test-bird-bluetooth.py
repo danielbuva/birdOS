@@ -123,9 +123,9 @@ assert "#define ACTION_BLUETOOTH 18" in menu and "MENU_KIND_OPEN, ACTION_BLUETOO
 supervisor = (REPO / "kernel/rocknix/stock-root/supervisor.sh").read_text()
 assert "BLUETOOTH=/usr/bin/bird-bluetooth" in supervisor and '"$BLUETOOTH" screen' in supervisor
 source = (SYSTEM / "bird-bluetooth.c").read_text()
-assert re.search(r'!strcmp\(command, "screen"\) && !arg\)\s*return screen\(\);', source)
+assert re.search(r'!strcmp\(command, "screen"\) \|\| !strcmp\(command, "page"\)\) && !arg\)\s*return screen\(', source)
 # Idle, the screen sleeps until a press or a BlueZ signal.
-assert "poll(p, 2, -1)" in source
+assert "poll(p, 2, paged ? PAGE_LOOK_MS : -1)" in source
 # A pairing started from the screen leaves no agent behind.
 assert re.search(r"int failed = pair\(what, 60\);.*?unregister_agent\(\);", source, re.S)
 # Classic controllers stay on the kernel's HIDP. Low Energy ones need uhid.

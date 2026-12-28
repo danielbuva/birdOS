@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// The saves around Play > Together: what a linked game starts from, and what is left when it
+/// The saves around Play > Multiplayer: what a linked game starts from, and what is left when it
 /// ends, when the power goes, or when the supervisor dies. Numbers say how far a save has got.
 namespace game
 

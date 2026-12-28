@@ -1020,7 +1020,7 @@ static void pk_footer(void) {
         x = pk_hint(x, "B", menu_word[view == VIEW_SEARCH && search_length &&
                                               selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
     if (selected_can_be_favorite())
-        x = pk_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = pk_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (random_scope() != RANDOM_NONE && x < 560)
         (void)pk_hint(x, "X", menu_word[WORD_RANDOM]);
 }

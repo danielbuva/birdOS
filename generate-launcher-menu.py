@@ -40,6 +40,7 @@ OWN_ACTIONS = ("home-tiles", "brightness", "volume")
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
+SERVED = 48        # rows of a page that another program fills
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
 MAX_APPS = 64      # rows that installed apps and themes bring, on top of the fixed ones
@@ -74,6 +75,7 @@ class Node:
     target: str = ""
     part: str = ""
     recent: bool = False
+    page: str = ""  # the page it is on, when its id doesn't say so
     line: int = 0
     children: list["Node"] = dataclasses.field(default_factory=list)
     index: int = 0
@@ -89,6 +91,12 @@ class Node:
         if self.action == "open-app":
             return self.target
         return "app:" + self.target if self.recent else ""
+
+    @property
+    def place(self) -> str:
+        """The id of its page. An id stays when its row moves to another page:
+        cards name rows by it (choices.txt, Favorites, Home's tiles)."""
+        return self.page or self.id.rpartition(".")[0]
 
     @property
     def key(self) -> str:
@@ -144,10 +152,10 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
                 fail(number, "contradicts an earlier line")
             setting.choices.append((label, value, note))
             continue
-        if not 3 <= len(fields) <= 6:
-            fail(number, "a row has three to six columns")
-        fields += [""] * (6 - len(fields))
-        node = Node(*fields[:5], recent=fields[5] == "recent", line=number)
+        if not 3 <= len(fields) <= 7:
+            fail(number, "a row has three to seven columns")
+        fields += [""] * (7 - len(fields))
+        node = Node(*fields[:5], recent=fields[5] == "recent", page=fields[6], line=number)
         if fields[5] not in ("", "recent"):
             fail(number, f"unknown mark {fields[5]!r}")
         if not re.fullmatch(r"[a-z0-9]+(\.[a-z0-9]+)*", node.id) or node.id in nodes:
@@ -168,7 +176,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             fail(number, f"bad app {node.target!r}")
         if node.recent and node.kind != "open":
             fail(number, "only something that opens goes into Recent")
-        parent = nodes.get(node.id.rpartition(".")[0])
+        parent = nodes.get(node.place)
         if parent is None or parent.kind != "page":
             fail(number, "its page must come first")
         nodes[node.id] = node
@@ -306,13 +314,23 @@ def shaped(text: str) -> str:
     return out
 
 
-def menu_block(key: list[int], own: list[str]) -> bytes:
+def menu_letters(own: list[str], pages: list[str]) -> list[str]:
+    """What the launcher's font lacks, narrow letters first: of the menu's own texts,
+    then of what a page says that another program fills (launcher/bird-page-out.h)."""
+    table = glyphs()
+    said = [shaped(t).translate(MARKS) for t in own]
+    said += ["".join(c for c in shaped(t.upper()).translate(MARKS) if c in table) for t in pages]
+    used = dict.fromkeys(c for t in said for c in t if ord(c) > 0x7F)
+    return sorted(used, key=wide)
+
+
+def menu_block(key: list[int], own: list[str], pages: list[str] = []) -> bytes:
     """A count, that many keys in rising order, their texts, then the glyphs
     they need. A Cyrillic letter with its own
     shape is one byte from 1 up. A wide character is two: a byte above those,
     below a space, and one from 0x80 up. Names on a card hold neither."""
+    used = menu_letters(own, pages)
     own = [shaped(t).translate(MARKS) for t in own]
-    used = dict.fromkeys(c for t in own for c in t if ord(c) > 0x7F)
     narrow = [c for c in used if not wide(c)]
     broad = [c for c in used if wide(c)]
     first = len(narrow) + 1
@@ -349,11 +367,20 @@ def screen_words(name: str) -> dict[str, str]:
     return out
 
 
+def page_phrases() -> list[str]:
+    """What the programs behind the menu's pages say there, in English."""
+    return [l for l in (SCREENS / "pages.txt").read_text(encoding="utf-8").splitlines()
+            if l and not l.startswith("#")]
+
+
 def language_file(key: list[int], own: list[str], screens: dict[str, str]) -> bytes:
     """<code>.birdlang (docs/LANGUAGES.md): the menu's part first, so the menu
     reads no further, then the words of screens and apps, then their glyphs."""
-    menu = menu_block(key, own)
-    words = "".join(f"{english}\t{said}\n" for english, said in screens.items()).encode()
+    pages = [screens[p] for p in page_phrases() if p in screens]
+    menu = menu_block(key, own, pages)
+    letters = "".join(menu_letters(own, pages)) if screens else ""
+    words = "".join(f"{english}\t{said}\n" for english, said in
+                    [*screens.items(), *([("MENU LETTERS", letters)] if letters else [])]).encode()
     table = glyphs() if screens else {}
     used = sorted({c for said in screens.values() for c in said if c in table})
     rows = "".join(f"U+{ord(c):04X} " + " ".join(f"{r:x}" for r in table[c]) + "\n" for c in used).encode()
@@ -448,7 +475,8 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out = ["/* Generated by generate-launcher-menu.py from menu.tsv. Do not edit. */",
            "#ifndef BIRD_MENU_GENERATED_H", "#define BIRD_MENU_GENERATED_H", ""]
     kinds = [k for k in KINDS if k not in ("apps", "later")]
-    out += [f"#define {macro('MENU_KIND_', k)} {i}U" for i, k in enumerate(kinds)] + [""]
+    out += [f"#define {macro('MENU_KIND_', k)} {i}U" for i, k in enumerate(kinds)]
+    out += [f"#define MENU_KIND_SERVED {len(kinds)}U", ""]
     out += [f"#define {macro('MENU_LIST_', k)} {i}U" for i, k in enumerate(LISTS)] + [""]
     out += [f"#define {macro('ACTION_', k)} {v}" for k, v in ACTIONS.items()]
     out += [f"#define ACTION_LAST {max(ACTIONS.values())}", ""]
@@ -461,14 +489,16 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]
-    # A node's number is one byte: the fixed ones, the apps', Home's tiles and its shelf.
-    if len(order) + MAX_APPS + HOME_MAX + 1 > 256:
-        sys.exit("menu.tsv: node numbers above 255: fewer rows, MAX_APPS or HOME_MAX")
+    # A node's number is one byte: the fixed ones, the apps', Home's tiles, its shelf
+    # and the rows of a page that another program fills.
+    if len(order) + MAX_APPS + HOME_MAX + 1 + SERVED > 256:
+        sys.exit("menu.tsv: node numbers above 255: fewer rows, MAX_APPS, HOME_MAX or SERVED")
     out += [f"#define MENU_NODE_COUNT {len(order)}U",
             f"#define MENU_APPS {MAX_APPS}U",
             f"#define MENU_PAGE_MAX {MAX_ROWS}U",
             f"#define MENU_TILES {TILES}U",
             f"#define HOME_MAX {HOME_MAX}U",
+            f"#define MENU_SERVED {SERVED}U",
             f"#define MENU_ROOTS {len(order[0].children)}U /* nodes 1 to this */",
             f"#define MENU_TEXT_MAX {MAX_TEXT}U", ""]
     out += ["/* The texts a language file can replace: the nodes, each choice's label and",
@@ -503,7 +533,7 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
             "/* The launcher fills the last ones with the rows of installed apps. */",
             "/* Every node there can be: the rows here, one an app, one a Home tile that",
             " * is not a root. A table a frontend keeps by node has this many. */",
-            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX + 1U)", # the last: HOME_SHELF
+            "#define MENU_NODES_ALL (MENU_NODE_COUNT + MENU_APPS + HOME_MAX + 1U + MENU_SERVED)", # HOME_SHELF, then these
             "static struct menu_node menu_node[MENU_NODES_ALL] = {"]
     prefix = {"list": "MENU_LIST_", "open": "ACTION_", "power": "ACTION_",
               "setting": "SETTING_", "info": "MENU_INFO_"}

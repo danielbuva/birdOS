@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Play > Together (docs/NETPLAY.md): the link script, what the runner adds to
+"""Play > Multiplayer (docs/NETPLAY.md): the link script, what the runner adds to
 a linked game, and the screen, driven with the pad against a stand-in helper."""
 import atexit
 import fcntl
@@ -537,7 +537,7 @@ def screen(at):
     from try_app import App
     binary = at/"together"
     subprocess.run([os.environ.get("CC", "clang"), "-O1", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
-                    f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", binary, ROOT/"tools/system/bird-together.c",
+                    "-DKIT_PAGE", f"-I{ROOT/'apps/kit'}", f"-I{ROOT/'launcher'}", "-o", binary, ROOT/"tools/system/bird-together.c",
                     ROOT/"apps/kit/bird-kit.c", ROOT/"apps/kit/qrcodegen.c"], check=True)
     roms = at/"roms"
     for name in ("FC/Old.nes", "GB/Cable Game.gb", "PS/No.chd"):

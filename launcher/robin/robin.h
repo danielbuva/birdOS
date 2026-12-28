@@ -608,7 +608,7 @@ static void rb_footer(void) {
                                          selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (action) x = rb_key(x, "A", action);
         if (selected_can_be_favorite())
-            x = rb_key(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            x = rb_key(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) x = rb_key(x, "X", menu_word[WORD_RANDOM]);
         if (view == VIEW_MENU && !menu_page && rb_card_may_open())
             (void)rb_key(x, "START", "Seasons");

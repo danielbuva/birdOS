@@ -4,19 +4,20 @@
 900 d
 900 d
 700 d
+300 d
 80 p 02-flying
 900 d
 900 d
 700 u
 500 u
 500 u
+300 u
 500 u
 500 u
 500 u
 900 a
 100 p 03-blooming
 900 p 04-play
-600 d
 700 a
 1200 p 05-systems
 600 a

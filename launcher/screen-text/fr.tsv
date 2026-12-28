@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	HAUT BAS CHIFFRE   A REJOINDRE   B RETOUR
 Connected. Getting ready...	CONNECTÉ. PRÉPARATION...
 Looking for the other handheld...	RECHERCHE DE L'AUTRE CONSOLE...
 HOST	HÔTE
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	SUR L'AUTRE CONSOLE : JOUER > ENSEMBLE, LE MÊME JEU, REJOINDRE PAR WI-FI COMMUN, CE CODE. PUIS A ICI. CHOISISSEZ UN WI-FI SÛR.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	SUR L'AUTRE CONSOLE : JOUER > ENSEMBLE, LE MÊME JEU, REJOINDRE, CE CODE. PUIS A ICI.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	SUR L'AUTRE CONSOLE : JOUER > MULTIJOUEUR, LE MÊME JEU, REJOINDRE PAR WI-FI COMMUN, CE CODE. PUIS A ICI. CHOISISSEZ UN WI-FI SÛR.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	SUR L'AUTRE CONSOLE : JOUER > MULTIJOUEUR, LE MÊME JEU, REJOINDRE, CE CODE. PUIS A ICI.
 In the game, open the ad hoc multiplayer menu.	DANS LE JEU, OUVREZ SON MULTIJOUEUR AD HOC.
 A START THE GAME   B CANCEL	A LANCER LE JEU   B ANNULER
 The other handheld is connected.	L'AUTRE CONSOLE EST LIÉE.
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	PAS DE WI-FI. RÉGLEZ-L
 Turning Bluetooth on...	ACTIVATION DU BLUETOOTH...
 Bluetooth did not start.	LE BLUETOOTH N'A PAS DÉMARRÉ.
 Connecting...	OUVERTURE DE LA LIAISON...
-Couldn't connect. Try Host on shared Wi-Fi.	LIAISON IMPOSSIBLE. HÉBERGEZ PAR WI-FI COMMUN.
+Couldn't connect. Try Host on your Wi-Fi.	LIAISON IMPOSSIBLE. HÉBERGEZ PAR WI-FI COMMUN.
 Getting the game ready...	PRÉPARATION DU JEU...
 Couldn't get the game ready. Open it once from Play.	JEU NON PRÊT. OUVREZ-LE UNE FOIS DEPUIS JOUER.
 Too many wrong codes. The connection was closed.	TROP DE CODES FAUX. LA LIAISON EST FERMÉE.
@@ -1021,9 +1021,9 @@ LINK CABLE	CÂBLE LINK
 AD HOC	AD HOC
 Host on Bluetooth	HÉBERGER EN BLUETOOTH
 Join on Bluetooth	REJOINDRE EN BLUETOOTH
-Host on shared Wi-Fi	HÉBERGER PAR WI-FI COMMUN
-Join on shared Wi-Fi	REJOINDRE PAR WI-FI COMMUN
-PLAY TOGETHER	JOUER ENSEMBLE
+Host on your Wi-Fi	HÉBERGER PAR WI-FI COMMUN
+Join on your Wi-Fi	REJOINDRE PAR WI-FI COMMUN
+MULTIPLAYER	MULTIJOUEUR
 Getting ready...	PRÉPARATION...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	OUVREZ LE JEU UNE FOIS DEPUIS JOUER, PUIS REVENEZ. MARCHE AVEC GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, ARCADE ET PSP.
 SAVE LAST 30 SECONDS	GARDER LES 30 DERNIÈRES SEC.
@@ -1197,3 +1197,18 @@ Achievement unlocked	Succès déverrouillé
 Battery low. Plug in.	Batterie faible. Branchez-la.
 The card couldn't be read. The state wasn't saved.	Carte illisible. L'état n'a pas été sauvegardé.
 The battery save couldn't be read. This session won't be saved.	Sauvegarde du jeu illisible. Cette session ne sera pas sauvegardée.
+CONNECT	CONNECTE
+DISCONNECT	DÉCONNECTE
+DETAILS	QUE FAIRE
+SCAN AGAIN	CHERCHER
+TRY AGAIN	RÉESSAYER
+TYPE PASSWORD	MOT DE PASSE
+CHOOSE	CHOISIR
+PLAY	JOUER
+FIRST NUMBER	CHIFFRE 1
+This game can't be played together.	CE JEU NE SE JOUE PAS À DEUX.
+WAITING FOR THE OTHER HANDHELD	ATTENTE DE L'AUTRE CONSOLE
+ADD	AJOUTER
+SECOND NUMBER	CHIFFRE 2
+THIRD NUMBER	CHIFFRE 3
+FOURTH NUMBER	CHIFFRE 4

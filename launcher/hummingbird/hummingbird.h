@@ -627,7 +627,7 @@ static void hb_hints(int x, int y, int end, int level) {
     if (level) x = hb_hint(x, y, "B", 0xd02f78U, menu_word[WORD_BACK]);
     if (selected_can_be_favorite() && x + 100 <= end)
         x = hb_hint(x, y, "Y", 0xa86a00U,
-                    menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+                    menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (random_scope() != RANDOM_NONE && x + 100 <= end)
         (void)hb_hint(x, y, "X", 0x4a68c8U, menu_word[WORD_RANDOM]);
 }
