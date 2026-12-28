@@ -142,7 +142,21 @@ void cpu_clock(void);
 #define CPU_REPORT	48
 void cpu_report(void *to);
 
+#ifndef CARD18
 #define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
+#else
+/* faster.c */
+extern u64 arriving_ticks;
+#define ARRIVING	arriving_ticks
+int card_faster(u32 mhz, u32 *rca);
+void card_words(int mhz, u32 words[5]);
+void card_proven(void);
+#define CARD_STEPS	7	/* asked, reset, its own waiting, ready, at 1.8 V, chosen, at speed */
+extern u64 card_steps[CARD_STEPS];
+extern u32 card_again;		/* commands asked once more after the switch */
+#define CARD_SWITCH 6
+extern u32 card_switch[CARD_SWITCH];
+#endif
 #ifndef HALVES_ONLY
 /* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */

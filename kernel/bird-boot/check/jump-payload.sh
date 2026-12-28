@@ -29,7 +29,7 @@ if [ "$1" != - ]; then
     fi
 fi
 entry=0x$($nm -n "$2/bird-boot.elf" | awk '$3 == "begin" { print $1; exit }')
-$cc -O2 -ffreestanding -nostdlib -static -mgeneral-regs-only -mstrict-align -fno-stack-protector -DENTRY="$entry" \
+$cc -O2 -ffreestanding -nostdlib -static -mgeneral-regs-only -mstrict-align -fno-stack-protector -DENTRY="$entry" -DFROM_MEMORY \
     -Wl,-e,begin,-Ttext=0x4a080000,--build-id=none "$here/first-stage.c" -o "$2/stage.elf"
 $objcopy -O binary "$2/stage.elf" "$2/stage.bin"
 python3 -I - "$2" "0x$($nm "$2/stage.elf" | awk '$3 == "begin" { print $1 }')" <<'PY'

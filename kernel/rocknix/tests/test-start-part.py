@@ -44,18 +44,24 @@ with tempfile.TemporaryDirectory() as name:
             return
         raise AssertionError("taken")
 
+    # One that start.sh made with CARD18: the word that bird-boot's says() looks for ends with a zero byte.
+    fast = two[8:] + b"bird.card18=150\0"
+    fast = b"STRT" + zlib.crc32(fast).to_bytes(4, "little") + fast
+
     refused(good[:-1] + b"x", plain)
     refused(b"NOPE" + good[4:], plain)
     refused(good, plain.replace(" bird.unfinished=1 ", " "))
     refused(good, plain, halves)
     refused(two, plain, zstd)
-    for body, kernel in ((good, zstd), (two, halves)):
+    for body, kernel in ((good, zstd), (two, halves), (fast, halves)):
         (out / "KERNEL").write_bytes(kernel)
         (work / "start/START").write_bytes(body)
         selector.write_text(plain)
         card["start_part"](work, out, selector)
         assert (out / "START").read_bytes() == body
-        assert selector.read_text().replace(" bird.start=1", "") == plain
+        assert selector.read_text().replace(" bird.start=1", "").replace(" bird.card18=150", "") == plain
+        assert selector.read_text().count(" bird.card18=150 ") == (body == fast)
         assert selector.read_text().count(" bird.start=1 ") == 1
         card["dev"]["verify_selector_for_release"](selector.read_bytes(), release)
+assert 'says("bird.card18=150")' in (ROOT / "kernel/bird-boot/boot.c").read_text()
 print("PASS: a build with a START")

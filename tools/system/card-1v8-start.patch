@@ -1,0 +1,198 @@
+Linux 7.0.11 on the H700, after card-kept.patch, card-1v8.patch and card-1v8-tuning.patch. TF1's card is at 1.8 V before
+anybody reads from it (docs/CARD_1V8.md, "At a start"). Two ways: Linux switches it while it sets the card up, if the build
+says bird.linux18=100 or =150, or START has done it before the kernel (kernel/bird-boot/faster.c) and Linux goes on with
+that session. From then on all is as after a switch by hand: the first error leads back to 50 MHz. Anything unexpected before
+that gets an ordinary set-up at 3.3 V. SPDX-License-Identifier: GPL-2.0-only
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -1200,7 +1200,10 @@
+ 		return -EAGAIN;
+ 
+ 	/* Keep clock gated for at least 10 ms, though spec only says 5 ms */
+-	mmc_delay(10);
++	if (host->v18_caps)
++		usleep_range(3100, 3300);	/* birdOS: the pins took 2 already, this is TF1's 5 */
++	else
++		mmc_delay(10);
+ 	host->ios.clock = clock;
+ 	mmc_set_ios(host);
+ 
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include <linux/err.h>
++#include <linux/init.h>
++#include <linux/io.h>
+ #include <linux/of.h>
+ #include <linux/sizes.h>
+ #include <linux/slab.h>
+@@ -1436,6 +1438,7 @@
+ 
+ static struct mmc_host *kept_by;	/* the slot, as long as this lasts */
+ static u32 kept_rca, kept_ocr;
++static u32 kept_mhz;			/* it runs at 1.8 V with this clock, or 0 */
+ static unsigned int kept_delay, kept_f_init;
+ 
+ static bool mmc_sd_kept(struct mmc_host *host)
+@@ -1482,6 +1485,91 @@
+ }
+ 
+ /*
++ * birdOS: TF1's card goes to 1.8 V when Linux sets it up, before anybody reads from it, if the build asks for it with
++ * bird.linux18=100 or =150. Then storage and applications are read at that speed already. It is asked only when the
++ * loader's note about the card is there: a start by U-Boot, as after a failure, stays at 3.3 V.
++ * The clock chip keeps one word about this card, the same as kernel/bird-boot/faster.c: 0101, two bits of state and 26 of the
++ * card's number. "Trying" is written before the switch. A start that finds it knows that the last one ended there, and
++ * writes "never".
++ */
++#define V18_NOTE	0x07000120
++#define V18_NOTE_IS	0x50000000
++#define V18_TRYING	BIT(26)
++#define V18_NEVER	BIT(27)
++
++static unsigned int start_mhz;
++static u32 v18_asked;			/* the note of the card that is being switched, or 0 */
++
++static int __init mmc_sd_v18_word(char *word)
++{
++	if (!strcmp(word, "100"))
++		start_mhz = 100;
++	else if (!strcmp(word, "150"))
++		start_mhz = 150;
++	return 1;
++}
++__setup("bird.linux18=", mmc_sd_v18_word);
++
++/* The word as it is afterwards. */
++static u32 mmc_sd_v18_note(bool set, u32 word)
++{
++	void __iomem *note = ioremap(V18_NOTE, 4);
++
++	if (!note)
++		return 0;
++	if (set)
++		writel(word, note);
++	word = readl(note);
++	iounmap(note);
++	return word;
++}
++
++/* The card is awake at 3.3 V pins, and nothing about it has changed when this says no. */
++static bool mmc_sd_v18_wanted(struct mmc_host *host)
++{
++	u32 cid[4], number, note;
++
++	if (!start_mhz || kept_mhz || !host->v18_caps || mmc_sd_kept_cid(host, cid))
++		return false;
++	number = cid[0] ^ cid[1] ^ cid[2] ^ cid[3];
++	number = V18_NOTE_IS | ((number ^ number >> 26) & (V18_TRYING - 1));
++	note = mmc_sd_v18_note(false, 0);
++	if (note == (number | V18_TRYING))
++		mmc_sd_v18_note(true, number | V18_NEVER);
++	if (note == (number | V18_TRYING) || note == (number | V18_NEVER)) {
++		host->v18_why = "never";
++		return false;
++	}
++	if (mmc_sd_v18_note(true, number | V18_TRYING) != (number | V18_TRYING))
++		return false;
++	v18_asked = number;
++	host->caps |= start_mhz == 150 ? host->v18_caps : host->v18_caps & ~MMC_CAP_UHS_SDR104;
++	return true;
++}
++
++/* The card's first set-up has ended, for a card that Linux or START has switched. */
++static void mmc_sd_v18_first(struct mmc_host *host, int err)
++{
++	bool fast = !err && (host->ios.timing == MMC_TIMING_UHS_SDR50 ||
++			     host->ios.timing == MMC_TIMING_UHS_SDR104);
++
++	if (!v18_asked && !(mmc_sd_kept(host) && kept_mhz))
++		return;
++	if (fast) {			/* from here on the first error leads back to 50 MHz */
++		host->v18_on = true;
++		host->v18_card = true;
++		host->v18_why = "ready";
++	} else {			/* the next try, if there is one, is an ordinary one */
++		host->caps &= ~MMC_CAP_UHS;
++		host->v18_down = true;
++		host->v18_why = err ? "start" : host->v18_why ?: "no 1.8 V";
++	}
++	if (v18_asked)
++		mmc_sd_v18_note(true, fast ? 0 : v18_asked | V18_NEVER);
++	v18_asked = 0;
++}
++
++/*
+  * Handle the detection and initialisation of a card.
+  *
+  * In the case of a resume, "oldcard" will contain the card
+@@ -2283,6 +2371,7 @@
+ 	/* Before anybody says a word about it: what does that may still be on the card (sunxi_mmc_set_ios()). */
+ 	if (err && mmc_sd_kept(host))
+ 		mmc_power_off(host);
++	mmc_sd_v18_first(host, err);
+ 	/* Before anybody reads from it. */
+ 	mmc_sd_kept_end(host);
+ 	if (err)
+@@ -2325,15 +2414,43 @@
+ 	/* No voltage switch: the loader asked for none. */
+ 	kept_ocr = note[1] & ~SD_ROCR_S18A;
+ 	kept_rca = note[2] & 0xffff;
++	if (of_property_read_u32(of_chosen, "bird,card-mhz", &kept_mhz))
++		kept_mhz = 0;
++	if (kept_mhz && !host->v18_caps)
++		return -ENOENT;
+ 	kept_delay = host->ios.power_delay_ms;
+ 	kept_f_init = host->f_init;
+ 	WRITE_ONCE(kept_by, host);
+ 	/* Its supply was never off, and a card answers at this speed whichever timing it has. */
+ 	host->ios.power_delay_ms = 0;
+ 	host->f_init = 25000000;
++	/* START has switched it (bird-boot/faster.c). The pins stay as they are, and nothing says 3.3 V to anybody. */
++	if (kept_mhz)
++		host->v18_pins = true;
+ 	mmc_power_up(host, host->ocr_avail);
++	if (kept_mhz) {
++		host->v18_pins = false;
++		host->v18_card = true;
++		host->ios.signal_voltage = MMC_SIGNAL_VOLTAGE_180;
++		host->caps |= kept_mhz == 150 ? host->v18_caps : host->v18_caps & ~MMC_CAP_UHS_SDR104;
++		kept_ocr |= SD_ROCR_S18A;
++	}
+ 	mmc_set_clock(host, host->f_init);
+-	err = mmc_sd_kept_there(host) ?: mmc_attach_sd(host);
++	err = mmc_sd_kept_there(host);
++	if (!err && mmc_sd_v18_wanted(host)) {
++		/* A card changes its voltage only after a reset, so it gets the full way after all. */
++		mmc_sd_kept_end(host);
++		mmc_power_off(host);
++		return -EAGAIN;
++	}
++	if (!err)
++		err = mmc_attach_sd(host);
++	/* A card of START's that fails before mmc_attach_sd() has judged it: 3.3 V pins and a reset, as after a restart. */
++	if (err && kept_mhz) {
++		host->caps &= ~MMC_CAP_UHS;
++		host->v18_down = true;
++		host->v18_why = "loader";
++	}
+ 	mmc_sd_kept_end(host);
+ 	if (err) {
+ 		mmc_power_off(host);
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -765,6 +765,12 @@
+ 		return 0;
+ 	}
+ 
++	/* A loader did it, and the card is in use. */
++	if (READ_ONCE(sunxi_pf_1v8) &&
++	    readl(pctl->membase + pctl->pow_mod_sel_offset) & BIT(PIO_BANK_F) &&
++	    readl(pctl->membase + pctl->pow_mod_sel_offset + PIO_POW_VAL_OFS) & BIT(PIO_BANK_F))
++		return 0;
++
+ 	sunxi_pf_write(pctl, PIO_PF_POW_OFS, BIT(0), false);
+ 	/* The supply has to discharge first. How long that takes is a question for a handheld. */
+ 	usleep_range(2000, 2500);

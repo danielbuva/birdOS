@@ -9,6 +9,7 @@
 # bird-boot.elf, bird-boot.dtb (tree.py) and a copy of UBOOT_BIN to DIRECTORY. CROSS_COMPILE names the compiler.
 # BROTLI_TGZ, off: Brotli's v1.1.0 archive, for kernel files from pair.py (README.md).
 # HALVES_ONLY=1, off: START with it knows no other kernel and leaves zstd out. For a build whose own KERNEL is one.
+# CARD18=1, off: START can take the card to 1.8 V (faster.c), if the build's selector asks for it.
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 # TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
 # is START, a file of the build itself (agreement.h). START_ALONE=1 marks a START whose kernel U-Boot can't start.
@@ -61,6 +62,7 @@ if [ "$sector" = lab ]; then
     [ -z "${STRESS:-}" ] || flags="$flags -DSTRESS=$STRESS"
 fi
 [ -z "${TWO_PARTS:-}" ] || flags="$flags -DTWO_PARTS"
+[ -z "${CARD18:-}" ] || { flags="$flags -DCARD18"; rest="$rest $here/faster.c"; }
 zstd="huf_decompress zstd_ddict zstd_decompress zstd_decompress_block"
 zstd_common="entropy_common error_private fse_decompress zstd_common"
 if [ -n "${HALVES_ONLY:-}" ]; then
