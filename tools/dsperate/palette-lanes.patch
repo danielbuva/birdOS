@@ -1,0 +1,75 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index bf0b67d..cb20907 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1347,8 +1347,70 @@ void gather4_cached(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u
+ // Whole span's texels in one call (loop over the four-lane bodies above), so
+ // the resolve loop makes no indirect call per four pixels. `n` rounded up to 4 by caller.
+ using GatherNFn = void (*)(const Renderer3D::Shade&, const s16*, const s16*, u32, u32*, u32*);
++#if defined(__aarch64__) && !defined(DS_NO_PALETTE_LANES)
++// Reuse the colour and alpha planes for temporary byte addresses and
++// shifts. Like gatherN_cached, work eight at a time in the padded span
++// buffer. All coordinates wrap or clamp into the validated direct range.
++template <int fmt, int swrap, int twrap>
++void direct_offsets(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32 n, u32* at, u32* alp) {
++  const int16x8_t w = vdupq_n_s16(sh.width), h = vdupq_n_s16(sh.height);
++  const int16x8_t w1 = vdupq_n_s16(sh.width - 1), h1 = vdupq_n_s16(sh.height - 1);
++  for (u32 i = 0; i < n; i += 8) {
++    const uint16x8_t s = vreinterpretq_u16_s16(wrap_lanes16<swrap>(vshrq_n_s16(vld1q_s16(sa + i), 4), w, w1));
++    const uint16x8_t t = vreinterpretq_u16_s16(wrap_lanes16<twrap>(vshrq_n_s16(vld1q_s16(ta + i), 4), h, h1));
++    // The row width is a multiple of eight. Split off the field
++    // selector from the column and keep byte addresses in the first plane.
++    constexpr int shift = fmt == 2 ? 2 : 1;
++    const uint16x8_t width = vshrq_n_u16(vreinterpretq_u16_s16(w), shift);
++    const uint16x8_t b = vshrq_n_u16(s, shift);
++    const uint8x8_t in = vand_u8(vmovn_u16(s), vdup_n_u8((1 << shift) - 1));
++    const int8x8_t amount = vneg_s8(vreinterpret_s8_u8(vshl_n_u8(in, 3 - shift)));
++    vst1q_u32(at + i, vmlal_u16(vmovl_u16(vget_low_u16(b)), vget_low_u16(t), vget_low_u16(width)));
++    vst1q_u32(at + i + 4, vmlal_high_u16(vmovl_high_u16(b), t, width));
++    vst1_u8(reinterpret_cast<u8*>(alp + i), vreinterpret_u8_s8(amount));
++  }
++}
++
++// The entire 4- or 16-colour palette fits in two registers. A texel now
++// needs one memory read. Make the choice of bits within a byte, both
++// palette reads and the transparent-index test for eight dots together.
++template <int fmt>
++[[gnu::noinline]] void direct_palette(const Renderer3D::Shade& sh, u32 n, u32* at, u32* alp) {
++  const u8* const tp = sh.tex_ptr;
++  const u8* const pp = reinterpret_cast<const u8*>(sh.pal_ptr);
++  const uint8x16x2_t pal = fmt == 2 ? uint8x16x2_t{{vcombine_u8(vld1_u8(pp), vdup_n_u8(0)), vdupq_n_u8(0)}} : vld1q_u8_x2(pp);
++  const uint16x8_t alpha = vdupq_n_u16(31), alpha0 = vdupq_n_u16(sh.alpha0);
++  constexpr int mask = fmt == 2 ? 3 : 15;
++  for (u32 i = 0; i < n; i += 8) {
++    const u32* a = at + i;
++    auto bytes = [&](const u32* x) {
++      return static_cast<u32>(tp[x[0]]) | (static_cast<u32>(tp[x[1]]) << 8) |
++             (static_cast<u32>(tp[x[2]]) << 16) | (static_cast<u32>(tp[x[3]]) << 24);
++    };
++    const u64 word = bytes(a) | (static_cast<u64>(bytes(a + 4)) << 32);
++    const int8x8_t amount = vreinterpret_s8_u8(vld1_u8(reinterpret_cast<const u8*>(alp + i)));
++    const uint8x8_t index = vand_u8(vshl_u8(vcreate_u8(word), amount), vdup_n_u8(mask));
++    const uint16x8_t p = vmovl_u8(index);
++    const uint8x16_t pair = vreinterpretq_u8_u16(vmlaq_n_u16(vdupq_n_u16(0x0100), p, 0x0202));
++    const uint16x8_t c = vreinterpretq_u16_u8(vqtbl2q_u8(pal, pair));
++    const uint16x8_t al = vbslq_u16(vceqzq_u16(p), alpha0, alpha);
++    vst1q_u32(at + i, vmovl_u16(vget_low_u16(c)));
++    vst1q_u32(at + i + 4, vmovl_high_u16(c));
++    vst1q_u32(alp + i, vmovl_u16(vget_low_u16(al)));
++    vst1q_u32(alp + i + 4, vmovl_high_u16(al));
++  }
++}
++#endif
++
+ template <int fmt, int swrap, int twrap>
+ void gatherN_impl(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32 n, u32* col, u32* alp) {
++#if defined(__aarch64__) && !defined(DS_NO_PALETTE_LANES)
++  if constexpr (fmt == 2 || fmt == 3) {
++    direct_offsets<fmt, swrap, twrap>(sh, sa, ta, n, col, alp);
++    direct_palette<fmt>(sh, n, col, alp);
++    return;
++  }
++#endif
+   Tex5Block scratch{0xFFFFFFFFu, {}, {}};
+   for (u32 i = 0; i < n; i += 4) {
+     uint32x4_t c, a;

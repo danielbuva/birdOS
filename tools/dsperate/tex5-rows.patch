@@ -1,0 +1,26 @@
+diff --git a/src/core/gpu/texcache.cpp b/src/core/gpu/texcache.cpp
+--- a/src/core/gpu/texcache.cpp
++++ b/src/core/gpu/texcache.cpp
+@@ -252,8 +252,22 @@
+         const u32 c2 = mode == 1 ? mix(1, 1, 1) : (mode == 3 ? mix(5, 3, 3) : pal16(pbase + 4));
+         const u32 c3 = mode == 2 ? pack(pal16(pbase + 6), 31) : (mode == 3 ? pack(mix(3, 5, 3), 31) : 0);
+         const u32 palette[] = {pack(c0, 31), pack(c1, 31), pack(c2, 31), c3};
++#ifndef DS_NO_TEX5_ROWS
++        // A compressed 4x4 block occupies four aligned bytes inside
++        // one 16 KiB VRAM block, even on the last row of the map.
++        u8 rows[4] = {};
++        if (addr < 0x20000 || addr >= 0x40000) {
++          const u32 a = addr & tv.addr_mask();
++          if (const u8* p = tv.ptr[a / VramView::BLOCK]) std::memcpy(rows, p + (a & (VramView::BLOCK - 1)), 4);
++          else for (u32 y = 0; y < 4; ++y) rows[y] = vm.read8(tv, a + y);
++        }
++#endif
+         for (u32 y = 0; y < 4; ++y) {
++#ifndef DS_NO_TEX5_ROWS
++          const u32 b = rows[y];
++#else
+           const u32 b = (addr >= 0x20000 && addr < 0x40000) ? 0 : tex8(addr + y);
++#endif
+           u32* row = out + (t + y) * w + s;
+           row[0] = palette[b & 3]; row[1] = palette[(b >> 2) & 3];
+           row[2] = palette[(b >> 4) & 3]; row[3] = palette[b >> 6];

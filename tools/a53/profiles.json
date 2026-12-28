@@ -272,6 +272,36 @@
     "scope": "Historical C/C 480 MHz, RAM, selection only. Superseded on independent roots by bird-standby. Retain the older root fallback.",
     "evidence": "docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider"
   },
+  "dsperate-drawing-state-arrays": {
+    "sha256": "680ad44cd8658318379345247cc6909ded6d44139af9d65d15ce2b41d5083cfc",
+    "recipe": "At 724bc42bc, THROUGH=state-arrays tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software drawing control only. QEMU 10.1 cycle estimates, no device timing. The lab profile stays with this build.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#with-a-compiler-profile"
+  },
+  "dsperate-drawing-edge-cache": {
+    "sha256": "d07081ea010975adaa33c6713a66175ceb4393184b1ae265a84f97a6881d1470",
+    "recipe": "At 724bc42bc, THROUGH=edge-cache tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through edge-cache. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
+  "dsperate-drawing-fixed-sides": {
+    "sha256": "65613a5548d5b68a174940180b85f6fac9ac8bcca792d16c6af130c55e9d1cb7",
+    "recipe": "At 724bc42bc, THROUGH=fixed-sides tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through fixed-sides. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
+  "dsperate-drawing-span-runs": {
+    "sha256": "5d10ea2186de6e361b3fff205607d99bbbd23a4c5322c5c6445294cb9d4779bf",
+    "recipe": "At 724bc42bc, THROUGH=span-runs tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through span-runs. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
+  "dsperate-drawing-shade-vertices": {
+    "sha256": "bf5becf1d7d37f6d64853a012470a169507ac2674f8f12dcfa1a5f5d11f2539f",
+    "recipe": "At 724bc42bc, THROUGH=shade-vertices tools/dsperate/lab/profile.sh, Debian GCC 14.4.0-6 AArch64, Cortex-A53, LTO and profile-use, 94 generated training outputs. Unstripped tests/drawing.",
+    "scope": "Software raster through shade-vertices. QEMU 10.1 estimates on generated scenes only.",
+    "evidence": "tools/dsperate/lab/RESULTS.md#software-raster"
+  },
   "ppsspp-native": {
     "sha256": "09e4c65b251d8af0127495561616a78bcc1959295c2523bb212f02c3ee91eda2",
     "recipe": "tools/system/build.sh native-apps, GCC 14.4, PPSSPPSDL with the provider prefix map, target strip",

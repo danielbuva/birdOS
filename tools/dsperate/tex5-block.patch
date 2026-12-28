@@ -1,0 +1,41 @@
+diff --git a/src/core/gpu/texcache.cpp b/src/core/gpu/texcache.cpp
+--- a/src/core/gpu/texcache.cpp
++++ b/src/core/gpu/texcache.cpp
+@@ -180,6 +180,37 @@
+     break;
+   case 5: { // 4x4 compressed: blocks of 4 bytes, palette info in slot 1 at half the offset
+     u32 pal_lo = 0xFFFFFFFFu, pal_hi = 0;
++#ifndef DS_NO_TEX5_BLOCK
++    // All sixteen texels in a block share the same palette and mode.
++    // Base is in eight-byte units, so none of its four rows wraps to
++    // another slot, even at the end of texture VRAM.
++    if (!((base | w | h) & 3) && w <= 1024 && h <= 1024) {
++      for (u32 t = 0; t < h; t += 4) for (u32 s = 0; s < w; s += 4) {
++        const u32 addr = (base + (t >> 2) * w + s) & 0x7FFFF;
++        const u32 slot1 = 0x20000 + ((addr & 0x1FFFC) >> 1) + (addr >= 0x40000 ? 0x10000 : 0);
++        const u16 palinfo = tex16(slot1);
++        const u32 paloff = (palinfo & 0x3FFF) << 2, pbase = (texpal << 4) + paloff;
++        pal_lo = std::min(pal_lo, paloff); pal_hi = std::max(pal_hi, paloff + 8);
++        const u16 c0 = pal16(pbase), c1 = pal16(pbase + 2);
++        auto mix = [&](u32 ma, u32 mb, u32 sh) -> u16 {
++          const u32 r = ((c0 & 0x1F) * ma + (c1 & 0x1F) * mb) >> sh;
++          const u32 g = (((c0 & 0x3E0) * ma + (c1 & 0x3E0) * mb) >> sh) & 0x3E0;
++          const u32 b = (((c0 & 0x7C00) * ma + (c1 & 0x7C00) * mb) >> sh) & 0x7C00;
++          return static_cast<u16>(r | g | b);
++        };
++        const u32 mode = palinfo >> 14;
++        const u32 c2 = mode == 1 ? mix(1, 1, 1) : (mode == 3 ? mix(5, 3, 3) : pal16(pbase + 4));
++        const u32 c3 = mode == 2 ? pack(pal16(pbase + 6), 31) : (mode == 3 ? pack(mix(3, 5, 3), 31) : 0);
++        const u32 palette[] = {pack(c0, 31), pack(c1, 31), pack(c2, 31), c3};
++        for (u32 y = 0; y < 4; ++y) {
++          const u32 b = (addr >= 0x20000 && addr < 0x40000) ? 0 : tex8(addr + y);
++          u32* row = out + (t + y) * w + s;
++          row[0] = palette[b & 3]; row[1] = palette[(b >> 2) & 3];
++          row[2] = palette[(b >> 4) & 3]; row[3] = palette[b >> 6];
++        }
++      }
++    } else
++#endif
+     for (u32 t = 0, i = 0; t < h; ++t) for (u32 s = 0; s < w; ++s, ++i) {
+       u32 addr = base + ((t & 0x3FC) * (w >> 2)) + (s & 0x3FC) + (t & 3);
+       addr &= 0x7FFFF;

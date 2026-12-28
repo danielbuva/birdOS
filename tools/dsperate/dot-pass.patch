@@ -1,0 +1,79 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 9d6a3cb..da97504 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1720,10 +1720,8 @@ template <int mode, bool textured, bool aa, bool opq>
+     const u32 addr = row0 + static_cast<u32>(x), under = addr + RSIZE;
+     uint32x4_t m1[2] = {v0, v0}; int32x4_t z[2] = {vdupq_n_s32(0), vdupq_n_s32(0)};
+     for (u32 k = 0; k < NH; ++k) { m1[k] = vtstq_u32(pv[k], vdupq_n_u32(1)); z[k] = vld1q_s32(sb.z + i + k * 4); }
+-    // Pre-pass bit 1: top pixel failed depth but carries edge flags, so the
+-    // under pixel is a candidate; tested here since the pre-pass only checks
+-    // the top layer. Such lanes take the same writes as top lanes, at the
+-    // under address, without a push or second translucent plot.
++    // A hit on the under pixel (bit 1) takes the same writes as a top
++    // hit at the under address, without a push or second translucent plot.
+     // Two instantiations rather than one zero-masked body, to keep the
+     // no-under path free of extra lane operations.
+     auto group = [&](auto two_c, const uint32x4_t* m2) __attribute__((always_inline)) {
+@@ -1746,7 +1744,7 @@ template <int mode, bool textured, bool aa, bool opq>
+           const uint32x4_t a = vshrq_n_u32(colour[k], 24);
+           uint32x4_t m = m1[k];
+           if constexpr (two) m = vorrq_u32(m1[k], m2[k]);
+-          if constexpr (textured) m = vandq_u32(m, vcgtq_u32(a, v_alpha_ref));
++          if constexpr (mode >= 0 && textured) m = vandq_u32(m, vcgtq_u32(a, v_alpha_ref));
+           mo[k] = vandq_u32(m, vceqq_u32(a, v31));
+           const uint32x4_t mt = vbicq_u32(m, mo[k]);
+           mo1[k] = mo[k]; mt1[k] = mt; mo2[k] = v0; mt2[k] = v0;
+@@ -1822,6 +1820,8 @@ template <int mode, bool textured, bool aa, bool opq>
+     if (aa && (p8 & 0x0202020202020202ull)) {
+       uint32x4_t m2[2] = {v0, v0};
+       for (u32 k = 0; k < NH; ++k) {
++        m2[k] = vtstq_u32(pv[k], vdupq_n_u32(2));
++        if constexpr (mode < 0) continue;
+         const int32x4_t dz = vld1q_s32(reinterpret_cast<const s32*>(&depth_[under + k * 4]));
+         uint32x4_t ok;
+         if constexpr (mode == 0) ok = vcltq_s32(z[k], dz);
+@@ -1830,7 +1830,6 @@ template <int mode, bool textured, bool aa, bool opq>
+           ok = vbslq_u32(back, vcleq_s32(z[k], dz), vcltq_s32(z[k], dz));
+         } else if constexpr (mode == 2) ok = vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(dz, z[k]), vdupq_n_s32(0x200))), vdupq_n_u32(0x400));
+         else ok = vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(dz, z[k]), vdupq_n_s32(0xFF))), vdupq_n_u32(0x1FE));
+-        m2[k] = vtstq_u32(pv[k], vdupq_n_u32(2));
+         if (!sh.shadow) m2[k] = vandq_u32(m2[k], ok);   // shadows: the pre-pass tested it, partly with the top's attributes
+       }
+       group(std::true_type{}, m2);
+@@ -2239,6 +2238,18 @@ Renderer3D::ResolveFn Renderer3D::select_resolve(const Shade& sh) {
+ #undef DS_R
+   };
+ #if DSPERATE_NEON
++#if defined(__aarch64__) && !defined(DS_NO_DOT_PASS)
++  // The pre-pass already tested both layers, including the stencil-selected
++  // one for shadows. A batch holds only this polygon, one job per output
++  // line. Nothing can change either layer before that job writes it. The
++  // shader also removed the texels that failed the alpha test. Share one
++  // resolve per (AA, opaque), mode -1, for all depth and texture modes.
++  static constexpr ResolveFn kResolveVec[2][2] = {
++    {&Renderer3D::resolve_batch_vec<-1, true, false, false>, &Renderer3D::resolve_batch_vec<-1, true, false, true>},
++    {&Renderer3D::resolve_batch_vec<-1, true, true, false>,  &Renderer3D::resolve_batch_vec<-1, true, true, true>}
++  };
++  if (sh.vec) return kResolveVec[(sh.dispcnt >> 4) & 1][sh.opaque];
++#else
+   static constexpr ResolveFn kResolveVec[4][2][2][2] = {
+ #define DS_V(m) {{{&Renderer3D::resolve_batch_vec<m, false, false, false>, &Renderer3D::resolve_batch_vec<m, false, false, true>},  \
+                   {&Renderer3D::resolve_batch_vec<m, false, true, false>,  &Renderer3D::resolve_batch_vec<m, false, true, true>}},  \
+@@ -2248,6 +2259,7 @@ Renderer3D::ResolveFn Renderer3D::select_resolve(const Shade& sh) {
+ #undef DS_V
+   };
+   if (sh.vec) return kResolveVec[sh.mode][sh.textured][(sh.dispcnt >> 4) & 1][sh.opaque];
++#endif
+ #endif
+   return kResolve[sh.mode][sh.textured][(sh.dispcnt >> 4) & 1][sh.shadow];
+ }
+@@ -2345,6 +2357,8 @@ template <int mode, bool textured, bool aa, bool opq>
+ void Renderer3D::resolve_batch_vec(const Shade& sh, const SpanJob* jobs, u32 n) {
+   const SpanBuf& sb = spanbuf_;
+   rk_or_ = 0; rk_mixed_ = false; rk_groups_ = 0;
++  // Untextured spans have a single alpha and the shader leaves pass alone.
++  if constexpr (mode < 0) if (!sh.textured && sh.polyalpha <= sh.alpha_ref) n = 0;
+   const bool narrow = opq && (textured || sh.polyalpha > sh.alpha_ref) && !prof::heavy && narrow_;   // the census counts groups, which the short way has not
+   for (u32 k = 0; k < n; ++k) {
+     if (narrow && resolve_narrow<aa>(sh, sb, jobs[k])) continue;
