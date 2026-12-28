@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A Flycast state stays inside the size asked for, and a state without its end is refused.
+"""A Flycast state stays inside the size asked for, a state without its end is refused, and the machine
+stands still while the menu is open.
 
 Runs a disc made here, as check-flycast-state-load.py does, and needs what that one needs. The
 program opens a display list and fills it on request, so the size can be asked for at the worst moment.
@@ -89,7 +90,9 @@ def main():
         exe = directory / 'host-check'
         subprocess.run([args.cc, '-O2', '-DSTATE_SIZE', '-I', str(sources), str(HERE / 'flycast-state-load-host.c'),
                         '-ldl', *shlex.split(args.link_flags), '-o', str(exe)], check=True)
-        raise SystemExit(subprocess.run([str(exe), str(args.core.resolve()), str(gdi)], cwd=directory, timeout=300).returncode)
+        run = [str(exe), str(args.core.resolve()), str(gdi)]
+        ways = [], ['save'], ['first'], ['save'], ['first']
+        raise SystemExit(max(abs(subprocess.run(run + way, cwd=directory, timeout=300).returncode) for way in ways))
 
 
 if __name__ == '__main__':

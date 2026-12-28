@@ -248,6 +248,7 @@ cores_prepare_source() {
         # The console's language follows the menu's, under a new name for the same reason.
         # The sound channels and the display lists give the same results in fewer cycles.
         # A state never gets longer than its place, and one that did loads or is refused.
+        # The machine stands still behind the menu while it loads too, and always closes.
         flycast2021)
             recipe_patch "$recipe/flycast-lock.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-range.patch" -p1 --fuzz=0
@@ -257,7 +258,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/flycast-language.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-voices.patch" -p1 --fuzz=0
             recipe_patch "$recipe/flycast-lists.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/flycast-state-size.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/flycast-state-size.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/flycast-pause.patch" -p1 --fuzz=0 ;;
         # ParaLLEl N64. It keeps the name of the core before it, which every card's
         # catalogue and saves use. Without Angrylion, which has no license file, and
         # without paraLLEl, which needs Vulkan. GLideN64 wants two files of its folder.

@@ -428,6 +428,18 @@ A, build 27 with this core: the damaged file plays on and is whole after the nex
 went on, and leaving takes 119 to 124 ms as before. [check-flycast-state-size.py](../tools/cloud/check-flycast-state-size.py) makes the worst moment
 with a disc of its own: 8 bytes too many before, none now.
 
+### A Dreamcast game behind the menu
+
+Flycast's machine runs in a thread of its own. When the in-game menu opens, RetroArch no longer calls the core, and the machine
+stopped only with its next picture. In play that is at once: 289 of 290 moments. While a game loads there is no picture, and it ran on,
+often over 2 s of its own time in 0.4 s. [flycast-pause.patch](../tools/system/flycast-pause.patch) makes it wait at a vertical blank
+once seven have passed without a call, about 0.1 s. It counts the machine's own time, so a slow picture or a slow game never stops it. 400 pauses
+on a computer, with a save, a load, a reset or nothing in between, all went on.
+On A, build 27, Soul Calibur loading and the menu open for 10 s, twice each: before, the machine worked all the time and the game was far
+ahead afterward; now it worked for none and went on from the same picture. The sound after the menu has no repeat and no more gaps than before.
+
+The same patch ends a lost stop: closing right after a save hung 23 of 25 times on a computer, never seen on a handheld. Now 80 of 80 close, and 20 of 20 on A.
+
 ## WipEout on PSP
 
 **PPSSPP 2.0.2 replaced 1.20.2** in build 20. A at 1416 MHz, the same race with

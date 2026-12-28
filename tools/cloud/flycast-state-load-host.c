@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 static struct retro_hw_render_callback hw;
 static uint64_t batches, samples, audio_hash, nonzero;
 static retro_time_t audio_started, first_audio, last_audio, longest_gap;
@@ -29,6 +30,7 @@ static retro_time_t now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
 }
+static void nap(void) { nanosleep(&(struct timespec){.tv_nsec = 500000000}, NULL); }
 static retro_perf_tick_t tick(void) { return now(); }
 static uint64_t features(void) { return 0; }
 static uintptr_t framebuffer(void) { return 0; }
@@ -36,10 +38,18 @@ static retro_proc_address_t proc(const char *name) {
     void *p = (void *)eglGetProcAddress(name);
     return (retro_proc_address_t)(p ? p : dlsym(RTLD_DEFAULT, name));
 }
-static const char *rumble; /* the option, once it is set */
+static const char *threads = "disabled", *rumble; /* the options, once they are set */
 static bool changed;
+static bool waits(unsigned clear, void *unused) {
+    (void)clear;
+    (void)unused;
+    return true;
+}
 static bool env(unsigned cmd, void *p) {
     switch (cmd) {
+    case 3 | 0x800000: /* RETRO_ENVIRONMENT_GET_CLEAR_ALL_THREAD_WAITS_CB, called while the machine's thread ends */
+        *(bool (**)(unsigned, void *))p = waits;
+        return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         ((struct retro_log_callback *)p)->log = logger;
         return true;
@@ -69,7 +79,7 @@ static bool env(unsigned cmd, void *p) {
         struct retro_variable *v = p;
         v->value = NULL;
         if (!strcmp(v->key, "flycast2021_threaded_rendering"))
-            v->value = "disabled";
+            v->value = threads;
         else if (!strcmp(v->key, "flycast2021_hle_bios"))
             v->value = "enabled";
         else if (!strcmp(v->key, "flycast2021_enable_dsp"))
@@ -168,7 +178,11 @@ static size_t least_size(__typeof__(&retro_serialize) serialize, unsigned char *
 }
 #endif
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    assert(argc == 3 || argc == 4);
+    if (argc == 4) {
+        threads = "enabled";
+        alarm(60); /* a stop that is lost would wait for ever */
+    }
     EGLDisplay display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EGLint m, n, k;
     if (display == EGL_NO_DISPLAY || !eglInitialize(display, &m, &n)) {
@@ -249,6 +263,29 @@ int main(int argc, char **argv) {
 #define CHECK(ok, ...) (printf((ok) ? "ok - " : "WRONG - "), printf(__VA_ARGS__), puts(""), bad += !(ok))
 #define ASK(what) do { ram[0x20004 / 4] = (what); for (int i = 0; i < 8; i++) run(); assert(!ram[0x20004 / 4]); } while (0)
 #define PAST(b, n) ({ size_t past = 0; for (size_t i = 0; i < KNOWN; i++) if ((b)[(n) + i] != 0xa5) past = i + 1; past; })
+    if (argc == 4) {
+        /* The machine in a thread of its own, and a program that draws nothing. The menu is open while run isn't called. */
+        volatile uint32_t *clock = &ram[0x20000 / 4];
+#define STANDS() ({ nap(); uint32_t was = *clock; nap(); *clock == was; })
+        run();
+        if (*argv[3] == 's') {
+            while (!*clock)
+                run();
+            CHECK(STANDS(), "nobody calls run: the machine stands");
+            size_t size = serialize_size();
+            void *kept = malloc(size);
+            CHECK(serialize(kept, size) && STANDS(), "a save from there");
+            CHECK(unserialize(kept, size) && STANDS(), "a load from there");
+            uint32_t was = *clock;
+            run();
+            CHECK(*clock != was, "and it goes on");
+            assert(serialize(kept, size));
+            free(kept);
+        }
+        unload_game();
+        CHECK(true, "closed right after %s", *argv[3] == 's' ? "a save" : "the first run");
+        return bad != 0;
+    }
     for (int i = 0; i < 30; i++)
         run();
     assert(ram[0x20000 / 4]);
