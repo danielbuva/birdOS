@@ -384,6 +384,8 @@ card_1v8=0
 [ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-start.patch" -p1 --fuzz=0
 # The split kernel reads its late code from that card itself.
 [ "$card_1v8$card_kept$kernel_split" != 111 ] || recipe_patch "$recipe/card-1v8-split.patch" -p1 --fuzz=0
+# Before a restart that it orders, Linux notes that the card is at 1.8 V. One that the ROM can't read then is asked once and no more.
+[ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-restart.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
