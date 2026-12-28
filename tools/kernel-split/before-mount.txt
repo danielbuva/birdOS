@@ -239,8 +239,10 @@ cpufreq_stats_record_transition
 topology_set_freq_scale
 # Of what brings the late code in.
 bird_late_call
+bird_late_last
 bird_archive_finish
 bird_archive_keep_clock
+archive_checked
 sched_set_fifo_low
 sched_set_normal
 sched_setattr_nocheck
@@ -7001,6 +7003,9 @@ mmc_blk_mq_complete_rq
 blk_update_request
 cpufreq_frequency_table_cpuinfo
 cpufreq_boost_enabled
+dt_cpufreq_first_volts
+cpufreq_cpu_get
+cpufreq_cpu_put
 blk_account_io_completion.part.0
 packet_init
 packet_net_init
@@ -8407,6 +8412,16 @@ woken_wake_function
 __stop_tx
 tty_update_time
 tty_write_unlock
+tty_release
+__tty_fasync
+fasync_helper
+fasync_remove_entry
+uart_close
+tty_port_close
+tty_port_close_start
+tty_lock_slave
+tty_free_file
+tty_unlock_slave
 kernfs_iop_getattr
 cp_new_stat
 kernfs_dop_revalidate
@@ -8442,6 +8457,28 @@ iio_read_channel_raw
 iio_channel_read.isra.0
 sun20i_gpadc_read_raw
 sun20i_gpadc_irq_handler
+# The small /init makes the files of the second archive, seen on 2026-12-28.
+archive_open
+vmalloc_noprof
+__arm64_sys_umask
+proc_reg_read
+archive_give
+simple_read_from_buffer
+__arm64_sys_symlinkat
+close_pdeo
+archive_close
+remove_proc_entry
+proc_entry_rundown
+pde_subdir_first
+pde_put
+# It ends its child.
+prepare_kill_siginfo
+find_vpid
+group_send_sig_info
+check_kill_permission
+do_send_sig_info
+send_signal_locked
+# Of an ordinary start again.
 report_sticks
 blkdev_open
 file_to_blk_mode

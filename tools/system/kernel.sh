@@ -271,6 +271,12 @@ if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
 fi
+# BusyBox, its C library and the card's repair program arrive with that code, behind the blocks that a start needs before
+# its menu (docs/KERNEL_SPLIT.md#the-archive-in-two): about 16 ms less to read before Linux unpacks the early archive (estimate).
+# early.sh runs before this script then, updates.py leaves them out of the card's archive, and the small /init
+# (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. 15 starts on C from memory, 2026-12-28.
+archive_in_two=0
+[ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -278,6 +284,8 @@ zstd_registers=1
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
+    # A third loop, for the late code of a split kernel: it lies far from what it was packed against.
+    [ "$kernel_split" = 0 ] || recipe_patch "$recipe/zstd-ahead.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
 # Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
@@ -825,7 +833,13 @@ if [ "$kernel_split" = 1 ]; then
     export PYTHONPATH="$checks/pyelftools"
     python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
-    python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    second=()
+    if [ "$archive_in_two" = 1 ]; then
+        second=(--second /work/boot/early/base.cpio.gz)
+        # What updates.py goes by: which early archive the late code brings.
+        sha256sum </work/boot/early/base.cpio.gz | cut -d' ' -f1 >"$out/names/second-archive"
+    fi
+    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
     "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"

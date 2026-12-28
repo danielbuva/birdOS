@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""needed.py on a small start, split.py's sum against known answers and its whole blocks, and what a recording kernel is told and says."""
+"""needed.py on a small start, split.py's sum against known answers and its whole blocks, what a recording kernel is told and says,
+and which two early archives fit together."""
+import gzip
 import hashlib
 import re
 import runpy
@@ -79,6 +81,16 @@ class Split(unittest.TestCase):
         # A probe that order.py would follow would come to the front and test nothing.
         self.assertTrue(re.search(r'REPORTS = .*bird_probe_', (HERE / 'order.py').read_text()))
 
+    def test_the_table_of_the_second_archive(self):
+        """struct table in bird-late.c: two words and a sum, 64 rows of the same, then ARCHIVE bytes for the second archive."""
+        patch = (HERE.parent / 'system/kernel-split.patch').read_text()
+        tool = (HERE / 'split.py').read_text()
+        self.assertTrue(re.search(r"struct\.pack\('<4IQ', place, len\(packed\), len\(second\), first, xxh64\(packed\)\)", tool))
+        fields = re.search(r'\+\tstruct \{\n((?:\+\t\t.*\n)+)\+\t\} archive;', patch)[1]
+        found = [(kind, name.strip()) for kind, names in re.findall(r'\t(u32|u64)\s+([\w, ]+);', fields) for name in names.split(',')]
+        self.assertEqual(found, [('u32', 'at'), ('u32', 'bytes'), ('u32', 'size'), ('u32', 'behind'), ('u64', 'sum')])
+        self.assertIn('\nARCHIVE = 24 ', tool)
+
     def test_the_list_of_functions(self):
         """As record_setup() in bird-late.c reads it."""
         split = self.split()
@@ -124,6 +136,61 @@ class Split(unittest.TestCase):
             self.assertIn(name, front)
         self.assertEqual(patch.count('+	PROVIDE(bird_soon_end = _etext)'), 1)
         self.assertIn("'bird_soon_end'", (HERE / 'split.py').read_text())
+
+
+def newc(*files):
+    """An archive of (name, mode, content) or (name, mode, content, links)."""
+    out = b''
+    for name, mode, data, *links in (*files, ('TRAILER!!!', 0, b'')):
+        fields = 0, mode, 0, 0, *(links or [1]), 0, len(data), 0, 0, 0, 0, len(name) + 1, 0
+        out += ('070701' + ''.join(f'{n:08x}' for n in fields)).encode() + name.encode() + b'\0'
+        out += bytes(-len(out) % 4) + data
+        out += bytes(-len(out) % 4)
+    return out + bytes(-len(out) % 512)
+
+
+class Second(unittest.TestCase):
+    FOLDER, FILE, LINK = 0o40755, 0o100755, 0o120777
+    tool = runpy.run_path(str(HERE / 'second.py'))
+    first = newc(('.', FOLDER, b''), ('dev', FOLDER, b''), ('usr', FOLDER, b''), ('usr/bin', FOLDER, b''), ('init', FILE, b'small'))
+
+    def fit(self, *files):
+        self.tool['fit'](self.first, newc(*files))
+
+    def test_what_fits(self):
+        files = (('./dev', self.FOLDER, b''), ('usr/bin', self.FOLDER, b''), ('usr/bin/busybox', self.FILE, b'x' * 700),
+                 ('usr/bin/sh', self.LINK, b'busybox'), ('usr/lib', self.FOLDER, b''), ('usr/lib/libc.so', self.FILE, b''))
+        self.fit(*files)
+        self.assertEqual(self.tool['names'](newc(*files))['usr/bin/busybox'], [(self.FILE, 1, b'x' * 700)])
+
+    def test_what_does_not(self):
+        for files, why in (
+                ([('init', self.FILE, b'')], 'init is in both'),
+                ([('init', self.FOLDER, b'')], 'init is in both'),
+                ([('usr', self.LINK, b'elsewhere')], 'usr is in both'),
+                ([('usr', 0o40700, b'')], 'two modes'),
+                ([('dev/null', self.FILE, b'')], 'below a mount'),
+                ([('run', self.LINK, b'var')], 'below a mount'),
+                ([('opt/tool', self.FILE, b'')], 'has no folder'),
+                ([('etc', self.FILE, b''), ('etc/hosts', self.FILE, b'')], 'has no folder'),
+                ([('tool', self.FILE, b'')] * 2, 'is twice'),
+                ([('tool', self.FILE, b'', 2)], 'neither a folder'),
+                ([('tty', 0o20600, b'')], 'neither a folder'),
+                ([('usr/../init', self.FILE, b'')], 'no such name'),
+                ([('n' * 254, self.FILE, b'')], 'no such name'),
+                ([('link', self.LINK, b'')], 'no such name'),
+                ([], 'is empty')):
+            with self.subTest(why=why, files=files), self.assertRaisesRegex(ValueError, why):
+                self.fit(*files)
+
+    def test_archives_behind_each_other(self):
+        one, two = newc(('usr', self.FOLDER, b'')), newc(('usr/bin', self.FOLDER, b''))
+        both = gzip.compress(one) + bytes(100) + gzip.compress(two)
+        self.assertEqual(self.tool['plain'](both), one + two)
+        self.assertEqual(list(self.tool['names'](one + two)), ['usr', 'usr/bin'])
+        for bad in (one[:200], one + b'more'):
+            with self.assertRaises(ValueError):
+                self.tool['names'](bad)
 
 
 if __name__ == '__main__':
