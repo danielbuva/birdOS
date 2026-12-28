@@ -907,6 +907,13 @@ class Themes(console.Handheld):
         self.assertEqual((self.data/t.HOME_QUIET).read_bytes(), b"recent\n")
         self.assertFalse((self.data/t.HOME_RETRY).exists())
         self.assertFalse(t.take_quiet(self.data, seen))  # The card knows it: nothing is asked again.
+        # Cut off once the card has the line: the next start still writes the note.
+        seen.write_bytes(b"read recent\n")
+        self.assertTrue(t.take_quiet(self.data, seen))
+        self.assertTrue((self.data/t.HOME_RETRY).is_file())
+        again()
+        self.assertEqual(t.built_home(self.flash), own+b"-read recent\n")
+        self.assertFalse((self.data/t.HOME_RETRY).exists())
         # All of them lead somewhere, and Home as it came: the note is that line alone.
         (self.data/t.HOME_TILES).unlink()
         seen.write_bytes(b"\n")
