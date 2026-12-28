@@ -90,7 +90,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "A7800": ("atari7800", "atari 7800", "7800"),
     "AMIGA": ("commodore amiga", "amiga500", "amiga1200"),
     "ARDUBOY": (),
-    "ATARI800": ("atari 800", "atari 8-bit", "eighthundred", "xegs"),
+    "ATARI800": ("atari 800", "a800", "atari 8-bit", "eighthundred", "xegs"),
     "ATARIST": ("atari st", "atari-st"),
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
@@ -121,7 +121,7 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "DOOM": ("prboom",),
     "DOS": ("msdos", "ms-dos", "dosbox"),
     "DREAMCAST": ("dc", "sega dreamcast"),
-    "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo"),
+    "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo", "varcade"),  # Anbernic: upright arcade games
     "FC": ("nes", "famicom", "fds", "nintendo entertainment system"),
     "GB": ("gameboy", "game boy"),
     "GBA": ("gameboy advance", "game boy advance"),

@@ -265,6 +265,10 @@ def stock(work, card, extra=None):
         f.truncate(SIZE)
     run("sfdisk", "-q", card, input="label: gpt\nstart=73728,size=4096000,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n"
         "start=4169728,size=32768\nstart=4202496,size=1048576\n")
+    # Its first stage lies over the end of the table's list, from entry 57 on.
+    with open(card, "r+b") as f:
+        f.seek(16*512)
+        f.write(b"\x10\x00\x00\xeaeGON.BT0" + random.Random(9).randbytes(60000))
     raw = work/"env"
     raw.write_bytes(random.Random(8).randbytes(16*MIB))
     place(card, raw, 2036)
@@ -272,7 +276,7 @@ def stock(work, card, extra=None):
     tree = write(work/"s1", {
         "Roms/GBA/Zelda.gba": GAME["zelda"], "Roms/GBA/Imgs/Zelda.png": PNG, "Roms/SFC/Mario.sfc": GAME["mario"],
         "Roms/SFC/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "Roms/ARCADE/thing.zip": b"zip", "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
+        "Roms/ARCADE/thing.zip": b"zip", "Roms/VARCADE/tall.zip": b"zip2", "saves_RA/Roms/GBA/Zelda.srm": SAVE["zelda"], "states_RA/Roms/GBA/Zelda.state": b"s",
         "bios/gba_bios.bin": b"g"*16384, "anbernic/bezels/x.png": PNG,
         "lists/content_favorites.lpl": json.dumps({"items": [{"path": "/mnt/mmc/Roms/SFC/Mario.sfc"}, {"path": "/mnt/mmc/Roms/GBA/Zelda.gba"}]}),
         **(extra or {}),
@@ -281,7 +285,7 @@ def stock(work, card, extra=None):
     return ({
         "ROMS/GBA/Zelda.gba": GAME["zelda"], "ROMS/GBA/Imgs/Zelda.png": PNG, "ROMS/SNES/Mario.sfc": GAME["mario"],
         "ROMS/SNES/a rather long name that needs several pieces to store (Japan) (Rev 1).sfc": GAME["metroid"],
-        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/bios/gba_bios.bin": b"g"*16384,
+        "ROMS/FBNEO/thing.zip": b"zip", "ROMS/FBNEO/tall.zip": b"zip2", "ROMS/bios/gba_bios.bin": b"g"*16384,
         "Saves/mgba_p2/GBA/Zelda.gba/Zelda.srm": SAVE["zelda"],
         "Bird/state/favorites.txt": b"/storage/roms/SNES/Mario.sfc\n/storage/roms/GBA/Zelda.gba\n",
     }, {"3: all 3 files", "1:states_RA/Roms/GBA/Zelda.state", "1:anbernic/bezels/x.png"}, set(),

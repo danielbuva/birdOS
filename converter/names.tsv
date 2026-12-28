@@ -8,13 +8,13 @@ system	C64	.d64 .t64 .crt .prg .tap	commodore 64|commodore64
 system	COLECO	.zip .col	colecovision
 system	CPC	.dsk .cdt .sna .zip	amstradcpc|amstrad cpc|amstrad
 system	ARDUBOY	.hex .zip	
-system	ATARI800	.atr .xex .xfd .dcm .atx .car .rom .com .bin .m3u .zip	atari 800|atari 8-bit|eighthundred|xegs
+system	ATARI800	.atr .xex .xfd .dcm .atx .car .rom .com .bin .m3u .zip	atari 800|a800|atari 8-bit|eighthundred|xegs
 system	CPS1	.zip	cps-1|capcom cps1|capcom cps i
 system	CPS2	.zip	cps-2|capcom cps2|capcom cps ii
 system	CPS3	.zip	cps-3|capcom cps3|capcom cps iii
 system	DOS	.zip .dosz .cue .iso	msdos|ms-dos|dosbox
 system	DREAMCAST	.chd .cdi .gdi .cue	dc|sega dreamcast
-system	FBNEO	.zip	fba|finalburn|finalburn neo|fbalpha|fb neo
+system	FBNEO	.zip	fba|finalburn|finalburn neo|fbalpha|fb neo|varcade
 system	FC	.zip .nes .fds	nes|famicom|fds|nintendo entertainment system
 system	GB	.zip .gb	gameboy|game boy
 system	GBA	.zip .gba	gameboy advance|game boy advance
