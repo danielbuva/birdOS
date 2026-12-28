@@ -414,8 +414,8 @@ starts cold at the measurement marker.
 
 The [texture cases](texture_cases.cpp) use a 32 × 32 map crossing a
 16 KiB page and an 8 × 8 map. They check all four compression modes
-against known colours, a second lookup without an edit, and edits to
-the palette, mode and texel selectors in turn. Both colour-zero settings
+against known colors, a second lookup without an edit, and edits to
+the palette, mode and texel selectors in turn. Both color-zero settings
 must still have separate keys. The test checks every texel, the
 transparency grid, cache identities, versions and decode counts.
 On AArch64 it also compares the renderer's actual gather function with
@@ -445,7 +445,7 @@ null direct pointer as an empty range. Both failed the byte check.
 [collision](collision.cpp) draws three quads with the same texture
 and palette numbers A, B, A. Both keys hash to slot 126. Palette A
 is directly readable. For B, banks F and G go through five mappings
-in each of two shading modes. When both banks supply a colour, read
+in each of two shading modes. When both banks supply a color, read
 their bitwise OR. When neither supplies it, the result at index 1 is
 opaque black. The probe compares 129,720 interior pixels across ten
 pictures, then checks which quads used decoded entries on each picture.
@@ -466,7 +466,7 @@ workers. Four independent input faults must fail at a pixel. Add
 `--fault=last` to draw the last quad with B or `--fault=stale` to
 retain both banks for the second picture. The first three failed on
 picture 0 and the last failed on picture 1. A crash or a setup error
-does not count as detecting a wrong colour.
+does not count as detecting a wrong color.
 
 ### A descriptor change the control misses
 
@@ -764,7 +764,7 @@ numerator exceeds the signed 32-bit range.
 The second part writes the last 1–7 interior dots of an opaque run,
 with and without an eight-dot prefix. It enumerates the possible pass
 bytes including the shadow stencil bit. It checks depth, attributes
-and colour on **both** layers, including the surrounding dots.
+and color on **both** layers, including the surrounding dots.
 
 ```sh
 ninja -C "$bin/.." span_boundaries
@@ -807,7 +807,7 @@ at offset 1. The drained value was `00010103` instead of `0001c303`.
 
 Run [resolve_cases](resolve_cases.cpp) on an AArch64 build with NEON.
 The driver submits the same row twice, once through the scalar resolve
-and once through the vector path. It compares the full colour, depth
+and once through the vector path. It compares the full color, depth
 and attribute arrays, both layers, the stencil and the mask flags
 after every case. This includes dots outside the current job. It
 varies the fringes, coverage steps, shadows, alpha thresholds and
@@ -836,7 +836,7 @@ The 7,776 batches include 95, 96, 97 and 511 dots, all nine clamp,
 repeat and mirror combinations, and both kinds of depth. Each map and
 palette for formats 2 and 3 has exactly the necessary allocation so
 AddressSanitizer can catch a read off the end. Some rows have hidden
-ends, a completely hidden neighbour, then a row with equal W.
+ends, a completely hidden neighbor, then a row with equal W.
 
 ```sh
 ninja -C "$bin/.." batches
@@ -874,7 +874,7 @@ on the calling thread. Give it one publication of the full generated
 command list. The test requires an idle geometry thread and checks
 that the worker consumed all commands and parameters. Both windows
 include VBlank and list sorting. The inline version consumes its
-commands during VBlank. Rendering and hashing happen afterwards.
+commands during VBlank. Rendering and hashing happen afterward.
 These counts exclude wakeups, scheduler waits and lock contention.
 Use the next test for concurrent handoff.
 
@@ -1085,7 +1085,7 @@ QEMU runs only check the pictures and the reporting code.
 [response.py](response.py) builds an original [test scene](response.c)
 with Clang and LLD, using the same startup code and packer as the six
 test programs. It replays 90 pictures with 38 changes to the A button.
-Each sample sets engine B's palette and submits two coloured quads to
+Each sample sets engine B's palette and submits two colored quads to
 engine A. The control shows the palette on the sampled picture and the
 quads after one geometry swap. A repeated or missing picture at a
 transition fails the test. This checks emulated picture boundaries.

@@ -1019,7 +1019,7 @@ before profile training.
 | Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
 | Four projection factors on each side together | 9,551,962 | 5,133,486 | 17,279,698 |
 | Project both sides of two rows together | 9,591,745 | 5,172,830 | 17,442,945 |
-| Shift texture coordinates and colours before the multiply | 9,496,179 | 5,140,439 | 17,299,546 |
+| Shift texture coordinates and colors before the multiply | 9,496,179 | 5,140,439 | 17,299,546 |
 | Use the two halves of a vector for the two pairs of coordinates | 9,495,934 | 5,140,555 | 17,299,498 |
 | Compute the signs and coverage offsets once per visit | 9,486,624 | 5,138,662 | 17,264,487 |
 | Unroll the side loop twice | 9,633,042 | 5,160,137 | 17,252,487 |
@@ -1147,7 +1147,7 @@ We repeated the fusion test with the 14-row ring, shorter depth loop,
 strict depth test, signed perspective correction and short opaque
 tail. The two loops normally pass a record of each row between them.
 With one loop, a fixed pair can calculate X and Z, test depth on
-the actual dots, and only then calculate W, colour and texture
+the actual dots, and only then calculate W, color and texture
 coordinates. Other edges keep the original two loops. Rows outside
 the span kernel's range return to the general path.
 
@@ -1172,10 +1172,10 @@ picture. None advanced to the profile tests.
 
 ### Packing four rows
 
-We compared several ways of choosing a colour from a four-entry
+We compared several ways of choosing a color from a four-entry
 palette. Four two-bit selectors fit in one byte. Repeating that byte
 and shifting each copy differently gives four groups of four byte
-indices. A single NEON table lookup can then copy all four colours.
+indices. A single NEON table lookup can then copy all four colors.
 The row with 4 KiB of constants instead stores all 256 index vectors.
 
 The first five rows keep the conversion to the optional 16-bit view
@@ -1210,7 +1210,7 @@ trial uses one register expansion per row. This needs no 4 KiB table.
 
 ### Unpacking RGB555 in bytes
 
-We tried unzipping the low halfwords of sixteen colours, selecting
+We tried unzipping the low halfwords of sixteen colors, selecting
 bytes for red and blue, and keeping the shift for green. The small
 palette modulation path already bypasses most of that work. This
 trial includes that path, the fourteen-row ring, opaque tails and

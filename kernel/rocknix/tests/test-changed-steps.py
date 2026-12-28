@@ -31,7 +31,7 @@ CASES = {
     S+"apps.sh": {"apps"}, S+"bird-pipewire.patch": {"apps"}, S+"armhf.sources": {"apps"},
     S+"check-handover.py": {"apps"}, "kernel/rocknix/stock-root/bird-kiosk.c": {"apps"},
     S+"reader.patch": {"providers"}, S+"reader.sources": {"providers"}, S+"ppsspp.patch": {"providers"},
-    S+"dsperate.sources": {"dsperate"}, "tools/dsperate/spans.patch": {"dsperate"},
+    S+"dsperate.sources": {"dsperate"}, "tools/dsperate/spans.patch": {"dsperate"}, "tools/dsperate/lab/build.sh": set(),
     # A core has a patch of that name too. Then the headers a loop with {A,B} writes down.
     "tools/dsperate/first-state.patch": {"cores", "dsperate"}, S+"bird-menu-plane.h": {"apps", "dsperate"}, S+"bird-plane-find.h": {"apps", "dsperate"},
     # A name put together in a loop: $core-battery.patch, saturn-nuub-$patch.patch.

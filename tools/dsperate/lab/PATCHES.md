@@ -298,7 +298,7 @@ builds passed the six output checks above.
 ## Rows per visit
 
 [tall-chunks](../tall-chunks.patch) keeps 16 rows in the ring.
-Edge marking still reads its two neighbours, leaving 14 rows for
+Edge marking still reads its two neighbors, leaving 14 rows for
 one visit. A polygon flushes its batch at the end of the chunk,
 and each row contributes at most one job. Keep 14 job records instead
 of 256. The [bin boundaries](RESULTS.md#changing-the-cuts-between-workers)
@@ -333,7 +333,7 @@ additional helper allocated for stealing work also has a renderer.
 [depth-run](../depth-run.patch) uses one depth loop for widths
 1 through 256 in the perspective span path. Advance the phase while
 testing up to eight candidates. Keep the first and last nonempty
-group. A fully hidden row needs no texture coordinates, colours,
+group. A fully hidden row needs no texture coordinates, colors,
 texture read or job. Preserve the second depth test at antialiased
 edges. [The calculation](RESULTS.md#one-depth-calculation-for-all-line-widths)
 keeps the original truncated reciprocal. `DS_NO_DEPTH_RUN` restores
@@ -389,7 +389,7 @@ Independent 94-output profiles, pictures 2–4 in the inline raster test.
 Linked `drawing` bytes, plain / PGO, including constants in text
 (text +10,080 / −4,420, data unchanged, BSS unchanged).
 No renderer or row storage was added. The injected error inverted
-the low colour bit in a single-dot store.
+the low color bit in a single-dot store.
 The planted fault in the combined trial changed
 `5e0edf50c8466137` to `e0ffdefb3f892eba`.
 
@@ -398,9 +398,9 @@ The planted fault in the combined trial changed
 [palette-lanes](../palette-lanes.patch) keeps the current wrap, flip and clamp
 rules. A width is divisible by eight, so the column alone chooses
 the field in the byte. Keep its shift and the byte offset in the
-alpha and colour planes until the lookup. Load the four- or
-sixteen-colour table once per batch, shift the eight fetched bytes
-and select the colours together. Index zero still uses the original
+alpha and color planes until the lookup. Load the four- or
+sixteen-color table once per batch, shift the eight fetched bytes
+and select the colors together. Index zero still uses the original
 alpha rule. This path requires a validated direct mapping.
 This pair starts with `opaque-rows` in the dot trial.
 
@@ -451,7 +451,7 @@ alpha in the copy loop failed the byte comparison with that reference.
 ## One palette per compressed block
 
 [tex5-block](../tex5-block.patch) reads the mode and descriptor
-once for all 16 dots. Four consecutive bytes select the colours,
+once for all 16 dots. Four consecutive bytes select the colors,
 except in the slot where the index is forced to zero. Calculate the
 slot **per block**, including wraparound. Keep the existing palette
 bounds, cache keys, alpha convention and source comparisons. The
@@ -479,7 +479,7 @@ No persistent storage was added. The decoder uses four local palette
 words. In this link its frame grew from 128 to 160 bytes plain and
 192 to 272 with profiles, from the AArch64 unwind records. Linked
 `texture_cost` text changed −488 / −2,588 bytes, data and BSS were
-unchanged. Substituting colour 0 for colour 1 broke the decoded-word
+unchanged. Substituting color 0 for color 1 broke the decoded-word
 check in [texture_cases](texture_cases.cpp).
 
 ## One selector read per block
@@ -542,9 +542,9 @@ changed the job count at batch 8 in [span_cases](span_cases.cpp).
 
 ## Modulation with a small palette
 
-[modulate-palette](../modulate-palette.patch) combines the sample and colour calculation
+[modulate-palette](../modulate-palette.patch) combines the sample and color calculation
 when both texture and palette have direct mappings. Expand the four
-or sixteen colours once per batch. For vertex channel `v` and texel
+or sixteen colors once per batch. For vertex channel `v` and texel
 channel `t`, the DS calculation is `((v+1)*(t+1)-1)>>6`. The eight
 lanes compute `(v*t+v+t)>>6` with the same rounding. With this blend
 mode, the texture can only preserve the polygon alpha or kill the
@@ -569,7 +569,7 @@ Independent 94-output profiles, pictures 2–4 in the inline raster test.
 Linked `drawing` bytes, plain / PGO, including constants in text
 (text +7,800 / −700, data +144 / +144, BSS unchanged).
 The 18 address functions use a 144-byte pointer table. The expanded
-colours live in vectors. The batch, cache and renderer do not grow.
+colors live in vectors. The batch, cache and renderer do not grow.
 Masking the palette index to one bit changed the first picture
 of seed 1.
 The planted fault in the combined trial changed

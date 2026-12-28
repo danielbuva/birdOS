@@ -97,7 +97,9 @@ class Tree:
         if len(mounts) < 20:
             sys.exit("changed-steps.py no longer understands build.sh's mounts")
         folders = tuple(m.rstrip("/")+"/" for m in mounts)+(SYSTEM,)
-        self.seen = {n for n in names if (n in mounts or n.startswith(folders)) and "/tests/" not in n}
+        # No step reads the drawing lab. Its scripts and headers have names that recipes use too.
+        self.seen = {n for n in names if (n in mounts or n.startswith(folders)) and "/tests/" not in n
+                     and not n.startswith("tools/dsperate/lab/")}
         self.byname, self.inside = {}, {}
         for name in self.seen:
             *folders, base = name.split("/")
