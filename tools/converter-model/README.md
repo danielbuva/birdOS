@@ -60,7 +60,7 @@ written down on the computer before the card is marked. A going back that was cu
 conversion. Both allow less than the model does, so it holds as it is.
 
 Read again on 2026-12-28, with the way to a second card (`move.go`): it only reads the old card, and removes the copy on the computer when the new card is whole. The steps on one card are as before.
-That way itself isn't in the model. `TestMoveCuts` stops it at several writes.
+That way itself is not in the model. `TestMoveCuts` stops it at several writes, and `TestMoveOldCard` puts the old card back in after something else changed it.
 
 Assumed: a card keeps one sector whole or not at all, a backup isn't damaged while a card is half written, and the person keeps the file.
 Left out: starting fresh without a backup (`runUnsaved`), where the person said that nothing on the card is needed; which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.

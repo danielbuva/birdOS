@@ -72,6 +72,7 @@ MODELS = {
         "converter/flash.go": ("g", "snapshot clearHeaders writeImage"),
         "converter/carry.go": ("g", "carryOn checkTransfer restoreData"),
         "converter/recovery.go": ("g", "recordBackup recorded suggestions otherRecords"),
+        "converter/move.go": ("g", "moveOff moveChecked moveOn from moveTo sameCard sameNumbers"),
     },
     "tools/update-model": {
         PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
