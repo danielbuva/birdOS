@@ -42,3 +42,18 @@ index 0d233fd..7666c21 100644
 +#endif
    }
  }
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -1233,7 +1233,10 @@
+ }
+
+ void Engine2D::resolve_full() {
+-  const bool is3d = !num_ && (cur_.dispcnt & 8);
++  // When the display merges 3D later, the compositor has no BG0
++  // pixels and need not have fetched this line. Never read the
++  // previous row for the vector alpha or colour lookup.
++  const bool is3d = !num_ && (cur_.dispcnt & 8) && bg_[0].any;
+   kern::active::resolve16_full(top16_.data(), top_tid_.data(), second16_.data(), second_tid_.data(), tables_, obj_attr_.data(), obj_alpha_.data(),
+                                is3d ? line3d_ : nullptr, top_.data(), second_.data(), top_id_.data(), top_kind_.data(), top_alpha_.data(), second_id_.data());
+ }

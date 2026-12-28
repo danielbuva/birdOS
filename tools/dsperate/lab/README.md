@@ -595,6 +595,25 @@ In a discarded version that only accounted for overflow, the second
 case failed on engine A with a byte at offset 0 followed by a byte
 at offset 1. The drained value was `00010103` instead of `0001c303`.
 
+## Protect an unfetched 3D line
+
+Build [split_case](split_case.cpp) on Linux. This case alternates
+between resolving 3D in software and merging it later. It compares
+all 256 output pixels and merge words in the split passes. A red
+half-tile over a blue backdrop forces both layer lookups. A green
+line is present only for the intervening software pass.
+
+```sh
+cmake --build "$out/new/build" --target split_case
+for arg in "" --guard; do
+    DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$out/new/build/tests/split_case" $arg
+done
+```
+
+With `--guard` the green line is unreadable during the last pass.
+The first split lookup passed with the readable row and took signal
+11 with the protected one. Both switch positions now pass on AArch64.
+
 ## Geometry at the end of a picture
 
 Build the optional [handover test](handover.cpp) in a native lab

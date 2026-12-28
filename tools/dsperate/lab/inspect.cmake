@@ -6,3 +6,9 @@ foreach(prog footprint order_cases fixed_cases segment_cases span_cases texture_
     target_compile_options(${prog} PRIVATE -fno-access-control)
 endforeach()
 include("${CMAKE_CURRENT_LIST_DIR}/handover.cmake")
+
+# Keep the protected-page test out of portable and production targets.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(split_case EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/split_case.cpp")
+    target_link_libraries(split_case PRIVATE dsperate_core)
+endif()

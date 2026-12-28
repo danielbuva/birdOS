@@ -143,6 +143,11 @@ These are totals for the indicated number of pairs.
   was 112 + 192 bytes, up from 288. Clearing the restore mask caused
   65,998 differences in the split comparison, 100 failed kernel
   checks and a mismatch at the third screen hash.
+  The final version also tests whether the 3D plane has any pixels
+  before passing its row to the lookup. With a deferred merge, the
+  old pointer can belong to a previous picture. The [protected-row
+  test](README.md#protect-an-unfetched-3d-line) catches that read.
+  The check uses the existing presence flag in both switch positions.
 
 ## Sharing bins
 
