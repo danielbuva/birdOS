@@ -40,11 +40,35 @@ def summary(rows, interval):
     return {k: sum(r[k] for r in rows if r["picture"] in interval) for k in PATHS[1:] + WORDS}
 
 
+def compare_timeout(before, after):
+    """Check two complete traces that differ only by the indirect timeout layout."""
+    require(len(before) == len(after) and before, "different or empty frame windows")
+    expired = []
+    for a, b in zip(before, after):
+        require(all(a[k] == b[k] for k in a if k not in ("t25_jump", "t25_next")),
+                "different blocks, register traffic or lookup counts")
+        for row in (a, b):
+            for key in ("t25", "c16"):
+                require(row[key + "_jump"] + row[key + "_next"] == row[key],
+                        "incomplete branch outcomes")
+        # In the unmodified emitter each W25 test guards a linked entry
+        # or an indirect exit. Only unexpired exits reach the W16 lookup.
+        slow = a["t25"] - a["checked"] - a["c16"]
+        require(0 <= slow <= a["t25_next"] and a["c16"] <= a["t25_jump"],
+                "inconsistent indirect exits")
+        require(a["t25_jump"] - b["t25_jump"] == a["c16"] - slow,
+                "unexpected change in taken W25 tests")
+        expired.append(slow)
+    return expired
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("binary", "loads", "plugin", "control", "out"):
         parser.add_argument("--" + arg, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--qemu", default="qemu-aarch64")
+    parser.add_argument("--timeout-reference", type=Path, metavar="FOLDER",
+                        help="check --timeout alone against matching unmodified flow traces")
     parser.add_argument("--only", nargs="+", choices=CHOICES, default=LOADS)
     args = parser.parse_args()
     require(len(set(args.only)) == len(args.only), "duplicate load")
@@ -52,6 +76,7 @@ def main():
     args.out.mkdir(parents=True)
     binary = sha(args.binary)
     lines = []
+    exits = []
     for name, builds in controls.items():
         data, reference = builds[args.control.name]
         elf = args.loads / (name + ".elf")
@@ -61,6 +86,9 @@ def main():
         path = args.out / (name + ".csv")
         read_times(invoke(args, name, "flow", [elf], plugin=path, BIRD_MEASURE="1"))
         rows = read(path)
+        if args.timeout_reference:
+            expired = compare_timeout(read(args.timeout_reference / path.name), rows)
+            exits.append(f"{name} expired indirect exits on 1 / 2–16: {expired[0]} / {sum(expired[1:])}")
         base = totals(reference, "insns", part="block")
         for interval in INTERVALS:
             t = summary(rows, interval)
@@ -77,6 +105,9 @@ def main():
           "W16 jump / next | CBZ fixed / stub | BR X16 | Top three GPR words read/written |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|---|")
     print("\n".join(lines))
+    if exits:
+        print()
+        print("\n".join(exits))
 
 
 if __name__ == "__main__":

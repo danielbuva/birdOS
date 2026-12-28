@@ -17,7 +17,7 @@ from audit import pixels, verify, verify_record
 from compare import compare_bytes
 from copy_report import read_sites, summarize
 from footprint import counts as block_counts
-from flow import PATHS, WORDS, read as read_flow, summary as flow_summary
+from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as flow_summary
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
@@ -112,6 +112,22 @@ class Readers(unittest.TestCase):
                 path.write_text(change)
                 with self.assertRaises(ValueError):
                     read_flow(path)
+
+    def test_timeout(self):
+        # Three linked checks, two lookups, one expired indirect exit.
+        before = dict(t25=6, checked=3, t25_jump=4, t25_next=2,
+                      c16=2, c16_jump=1, c16_next=1, store1=2)
+        after = dict(before, t25_jump=3, t25_next=3)
+        self.assertEqual(compare_timeout([before], [after]), [1])
+        for bad in (dict(after, t25_jump=4, t25_next=2), dict(after, t25_jump=2),
+                    dict(after, store1=1), dict(after, c16_next=0), dict(after, checked=4)):
+            with self.assertRaises(ValueError):
+                compare_timeout([before], [bad])
+        for change in (dict(checked=5), dict(t25_jump=6, t25_next=0), dict(c16_next=0)):
+            with self.assertRaises(ValueError):
+                compare_timeout([dict(before, **change)], [dict(after, **change)])
+        with self.assertRaises(ValueError):
+            compare_timeout([before], [])
 
     def test_scopes(self):
         header = "picture,part,parent,calls,bytes,instructions,memory,cpu_ns"

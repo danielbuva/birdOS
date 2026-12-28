@@ -699,3 +699,90 @@ times.
 | late | 2–16 | 13,020 | 241,710 | 5,144,957 | 5,300,987 | +156,030 | +155,895 | +9,773,161 | 128.55 / 708.36 (#2) | 195.32 / 867.94 (#2) |
 
 </details>
+
+## Indirect exits with time left
+
+[`--timeout`](patches/timeout.patch) lets the common case continue
+to the shadow lookup. The old code stores the PC, tests bit 31 of
+W25 and jumps past a branch to the dispatcher. The trial stores the
+same PC and uses TBNZ to reach that branch only when the downcount
+is negative. Its local target follows the terminal BR and any
+`--miss` stub. Both the exit and the expired path keep the same
+instruction count. The lookup still tests for a missing block.
+
+On 1,024 targets, taken W25 branches fell by 62,049 on pictures
+2–16, including three trips to the dispatcher for a negative
+downcount. **Block and fixed work stayed flat.** The compiler did
+11,407 more instructions on picture 1 and 11 more over the rest.
+The slowest later host picture rose from 13.05 to 24.56 ms in
+these traces. The branch count gives no evidence of fewer
+mispredictions. Keep this experiment off until branch misses,
+instruction cache misses and the slowest pictures can be measured.
+
+### Checking the direction change
+
+Use the same control as [the argument experiment](#keeping-another-pair-of-arguments-in-registers).
+Compare `--timeout` alone to the unchanged emitter, with the same
+load and settings. Run [flow.py](flow.py) with the control of each
+respective binary. Add `--timeout-reference wide-paths` to the
+candidate invocation to use the first invocation's trace directory.
+The check is specific to this emitter layout.
+
+On each picture, subtract the linked checks and W16 lookups from
+all W25 tests. The remainder counts expired indirect exits if
+the only sign tests are the two forms above. For every lookup the
+taken count should drop by one. For every expired exit it should
+rise by one. Require complete branch outcomes and identical counts
+for every other column, including block instructions, register
+traffic, branches through X16 and link reach. Across these 224 pictures
+there were 390,795 lookups and 46 expirations. Changing one W25
+outcome while preserving its total on each picture in turn was
+detected in all 224 trials.
+
+All ten fields matched on each picture in the normal comparison.
+The four larger call layouts matched 4,464,104,960 captured bytes.
+The build without probes also matched 640 buffers and detected 40
+faults on those layouts. Reducing the context around
+the `--indirect` hunk to compose these switches produced a byte-identical
+source file when applying `--indirect` by itself.
+
+<details>
+<summary>Indirect timeout counts and host peaks for all 14 inputs</summary>
+
+Instructions are sums across the interval, except for the maximum
+on a single picture. The block plus fixed sum and its maximum are
+the same before and after. The two right columns give mean / slowest
+emulation CPU ms from three runs per build on a shared computer.
+
+| Input | Pictures | W25 taken off → on | Lookups / expired exits | Block + fixed | Peak | Compiler off → on | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| integer | 1 | 33,620 → 33,579 | 41 / 0 | 1,169,263 | 1,169,263 (#1) | 1,360,096 → 1,360,217 | 44.20 / 71.27 (#1) | 38.27 / 63.90 (#1) |
+| integer | 2–16 | 537,454 → 536,839 | 615 / 0 | 18,628,754 | 2,281,781 (#12) | 103,818 → 103,829 | 1.94 / 7.14 (#2) | 2.18 / 5.65 (#2) |
+| vector | 1 | 3,924 → 3,883 | 41 / 0 | 480,008 | 480,008 (#1) | 1,823,367 → 1,823,488 | 49.29 / 65.82 (#1) | 56.34 / 65.74 (#1) |
+| vector | 2–16 | 61,340 → 60,725 | 615 / 0 | 7,575,880 | 880,543 (#12) | 203,193 → 203,204 | 7.84 / 15.50 (#12) | 9.12 / 19.31 (#12) |
+| skin | 1 | 6,738 → 6,332 | 406 / 0 | 255,225 | 255,225 (#1) | 3,500,352 → 3,500,759 | 250.97 / 388.64 (#1) | 254.49 / 300.89 (#1) |
+| skin | 2–16 | 97,738 → 91,963 | 5,775 / 0 | 3,630,739 | 242,123 (#2) | 45,890 → 45,901 | 137.32 / 203.12 (#2) | 150.56 / 215.58 (#13) |
+| draws | 1 | 8,920 → 6,863 | 2,057 / 0 | 414,719 | 414,719 (#1) | 1,229,683 → 1,229,804 | 44.99 / 56.60 (#1) | 59.30 / 60.41 (#1) |
+| draws | 2–16 | 142,307 → 109,430 | 32,890 / 13 | 6,565,961 | 779,391 (#12) | 62,103 → 62,114 | 8.98 / 19.20 (#12) | 17.19 / 42.40 (#3) |
+| textures | 1 | 4,578 → 3,794 | 784 / 0 | 251,854 | 251,854 (#1) | 1,619,105 → 1,619,281 | 77.05 / 89.08 (#1) | 101.75 / 142.87 (#1) |
+| textures | 2–16 | 69,089 → 57,329 | 11,760 / 0 | 3,750,962 | 250,182 (#2) | 64,492 → 64,503 | 29.15 / 51.36 (#2) | 34.30 / 123.08 (#13) |
+| sas | 1 | 157 → 116 | 41 / 0 | 10,227 | 10,227 (#1) | 1,278,940 → 1,279,061 | 36.23 / 56.92 (#1) | 38.78 / 44.51 (#1) |
+| sas | 2–16 | 2,714 → 2,099 | 615 / 0 | 129,489 | 8,704 (#2) | 66,066 → 66,077 | 3.03 / 8.53 (#15) | 4.12 / 15.91 (#5) |
+| calls | 1 | 9,047 → 4,910 | 4,137 / 0 | 329,805 | 329,805 (#1) | 12,405,625 → 12,408,584 | 189.08 / 197.17 (#1) | 175.05 / 189.74 (#1) |
+| calls | 2–16 | 136,095 → 74,054 | 62,048 / 7 | 4,691,151 | 312,809 (#2) | 76,387 → 76,398 | 4.27 / 12.08 (#13) | 4.32 / 11.66 (#2) |
+| geometry | 1 | 2,215 → 2,033 | 182 / 0 | 93,170 | 93,170 (#1) | 2,442,258 → 2,442,500 | 67.52 / 88.52 (#1) | 120.74 / 143.46 (#1) |
+| geometry | 2–16 | 33,974 → 31,244 | 2,730 / 0 | 1,357,592 | 90,583 (#2) | 66,264 → 66,275 | 19.51 / 31.37 (#7) | 44.98 / 79.70 (#4) |
+| vag | 1 | 157 → 116 | 41 / 0 | 10,264 | 10,264 (#1) | 1,277,360 → 1,277,481 | 45.13 / 58.06 (#1) | 52.43 / 53.83 (#1) |
+| vag | 2–16 | 2,714 → 2,099 | 615 / 0 | 129,202 | 8,704 (#2) | 66,484 → 66,495 | 4.22 / 11.81 (#4) | 5.72 / 14.09 (#7) |
+| atrac | 1 | 1,353 → 1,312 | 41 / 0 | 90,299 | 90,299 (#1) | 1,505,045 → 1,505,166 | 45.38 / 48.38 (#1) | 65.21 / 116.91 (#1) |
+| atrac | 2–16 | 20,699 → 20,084 | 615 / 0 | 1,329,099 | 88,678 (#2) | 54,002 → 54,013 | 4.59 / 11.79 (#2) | 4.93 / 17.21 (#2) |
+| wide | 1 | 9,047 → 4,910 | 4,137 / 0 | 379,519 | 379,519 (#1) | 47,983,782 → 47,995,189 | 630.72 / 731.37 (#1) | 653.12 / 682.16 (#1) |
+| wide | 2–16 | 136,105 → 74,056 | 62,052 / 3 | 4,745,557 | 316,443 (#2) | 76,465 → 76,476 | 5.77 / 13.05 (#2) | 6.30 / 24.56 (#3) |
+| recompile | 1 | 9,047 → 4,910 | 4,137 / 0 | 381,566 | 381,566 (#1) | 47,979,714 → 47,991,068 | 676.25 / 719.70 (#1) | 498.64 / 616.84 (#1) |
+| recompile | 2–16 | 136,089 → 74,042 | 62,051 / 4 | 4,780,122 | 321,727 (#9) | 2,419,126 → 2,419,709 | 11.47 / 101.68 (#9) | 11.34 / 78.11 (#9) |
+| spread | 1 | 9,046 → 4,911 | 4,136 / 1 | 443,070 | 443,070 (#1) | 97,544,576 → 97,567,739 | 880.54 / 953.55 (#1) | 967.83 / 1035.99 (#1) |
+| spread | 2–16 | 136,098 → 74,061 | 62,046 / 9 | 5,146,900 | 441,608 (#3) | 287,240,269 → 287,293,974 | 260.08 / 982.02 (#2) | 256.71 / 1030.01 (#2) |
+| late | 1 | 9,046 → 4,911 | 4,136 / 1 | 445,088 | 445,088 (#1) | 97,568,810 → 97,591,481 | 541.59 / 791.92 (#1) | 669.03 / 900.45 (#1) |
+| late | 2–16 | 136,096 → 74,053 | 62,051 / 8 | 5,144,957 | 443,627 (#3) | 287,359,592 → 287,427,231 | 128.55 / 708.36 (#2) | 146.22 / 576.57 (#4) |
+
+</details>

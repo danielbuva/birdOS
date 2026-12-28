@@ -16,6 +16,7 @@ vertices=0
 layout=0
 extras=()
 changes=()
+exits=()
 for option in "$@"; do
     case "$option" in
         --probe) patches+=("$lab/profile/probe.patch"); probe=1 ;;
@@ -26,8 +27,12 @@ for option in "$@"; do
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
         --layout) patches+=("$lab/profile/layout.patch"); layout=1 ;;
+        # Three independent edits share a few context lines. Apply
+        # --miss, --timeout, --indirect in that order when selected.
+        --timeout) exits=("$lab/patches/timeout.patch" "${exits[@]}") ;;
+        --indirect) exits+=("$lab/patches/indirect.patch") ;;
         --normals|--positions|--colors|--bounds|--flush|--batch|--extent|\
-        --link|--indirect|--dot|--bones|--depth|--clut|--neonhash|--shaderkeys|\
+        --link|--dot|--bones|--depth|--clut|--neonhash|--shaderkeys|\
         --context|--sysregs|--entry|--miss|--mapped|--decode|--transfer)
             changes+=("$lab/patches/${option#--}.patch") ;;
         *) echo "Unknown patch $option" >&2; exit 2 ;;
@@ -41,7 +46,7 @@ if (( routes && !streams )); then
     echo "Decoder destinations require --streams" >&2
     exit 2
 fi
-patches+=("${extras[@]}" "${changes[@]}")
+patches+=("${extras[@]}" "${changes[@]}" "${exits[@]}")
 if (( ${#patches[@]} )); then
     # Check the combined diff, since two probes can touch the same file.
     cat "${patches[@]}" | git apply --check --whitespace=error-all -

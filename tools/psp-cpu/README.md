@@ -10,9 +10,9 @@ artificial, so they cannot determine priorities for the handheld.
 
 ## Current results
 
-All 22 performance patches are **off**. No provider, pacing, mixer,
+All 23 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-The [combined check](#all-22-together) covers 320 pictures and
+The [first 22 together](#all-22-together) cover 320 pictures and
 22,320,522,752 bytes across two renderers. These are test results
 under QEMU. There is no measured Cortex-A53 speedup.
 
@@ -29,6 +29,10 @@ under QEMU. There is no measured Cortex-A53 speedup.
   exits, syscall register transfers and the cost of recompilation.
   On 1,024 call targets `--entry` alone reduced taken downcount
   branches from 136,105 to 62,053 on pictures 2–16.
+  The [23rd experiment](BLOCKS.md#indirect-exits-with-time-left),
+  `--timeout` alone, reduced the same count to 74,056. It changed
+  branch direction without saving instructions, and added work
+  during translation. The two results have the same baseline.
 
 ## How the work was chosen
 
