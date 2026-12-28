@@ -494,7 +494,9 @@ def late_code(linked, late, work, parts=None):
         at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
         last -= struct.unpack_from('<2I', front, at['bird_late_table'] - at['_text'] + 16 + 16 * 64 + 24)[1]
         in_two = (
-            *((f'the middle part damaged, {what}', files(data=spoiled(place)), {**again, 'why': 'the middle part is damaged'}, theirs, 1)
+            # Nobody but START starts zstd halves, and it finds the same damage again. The loader's spare build is for that, as for a damaged block.
+            *((f'the middle part damaged, {what}', files(data=spoiled(place)), {**(none if ALONE else again), 'why': 'the middle part is damaged'},
+               *((None, 2) if ALONE else (theirs, 1)))
               for what, place in (('its head', 100), ('its first piece', 1000), ('in between', len(before) // 2), ('its last piece', len(before) - 5000))),
             ('U-Boot\'s copy of the middle part damaged', files(data=spoiled(len(both) - 1000)), {**ran, 'split': True}, ours, 0),
         )
