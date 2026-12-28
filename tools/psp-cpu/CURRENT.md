@@ -182,3 +182,65 @@ python3 -B "$lab/proof.py" --plugin state.so --expect 20 36 \
 ```
 
 </details>
+
+## Writing vertices into GL memory
+
+The [caller profile](PROFILE.md#the-place-in-libc-in-scene-1)
+shows large vertex copies on the emulation thread. The driver
+caller on the other thread is still unidentified. We can test
+how many bytes reach a mapping and how PPSSPP writes those bytes
+on this computer. We cannot see what Panfrost did at the sampled
+address from that result.
+
+On the four weighted inputs, **mapping alone** moved 75,072,096 of
+80,673,336 used vertex bytes into GL mappings. The producer still
+made 260,020,008 bytes of accesses. **Direct decoding** cut this
+to 106,858,216 bytes, a 58.9% reduction, with or without mapping.
+With both switches, 71,339,112 bytes went straight from the decoder
+into a mapping. The remaining 3,732,984 mapped bytes still needed
+a copy, including vertices skinned before a bone update.
+
+The cost depends on the destination. Adding direct decoding to
+mapping increased the sum of store widths into driver memory
+from 75,103,840 to 90,927,992 bytes. Those extra 15,824,152 bytes
+include overlapping stores of 16 bytes for 12-byte attributes.
+Always measure mapping and direct decoding separately as well as
+together. Neither quantity measures traffic at the DRAM interface.
+
+| Input | Pictures | Used | Mapped | Direct to GL | All producer accesses, off → both | Writes to mappings, map → both |
+|---|---|---:|---:|---:|---:|---:|
+| Direct | 1 | 1,537,380 | 1,537,380 | 1,537,380 | 4,955,052 → 1,879,084 | 1,537,984 → 1,879,020 |
+| Direct | 2–16 | 23,983,128 | 22,006,296 | 22,006,296 | 77,298,696 → 29,313,672 | 22,014,880 → 26,896,584 |
+| Queued | 1 | 1,537,380 | 1,537,380 | 1,434,996 | 4,954,924 → 2,084,012 | 1,537,920 → 1,856,348 |
+| Queued | 2–16 | 23,983,128 | 22,006,296 | 20,601,576 | 77,296,776 → 32,424,488 | 22,013,984 → 26,585,528 |
+| Packed | 1 | 1,472,544 | 1,472,544 | 1,318,860 | 4,746,656 → 2,107,424 | 1,473,408 → 1,765,732 |
+| Packed | 2–16 | 22,851,360 | 21,203,784 | 19,131,588 | 73,659,936 → 32,560,448 | 21,216,224 → 25,456,716 |
+| SDK skin | 1 | 331,776 | 331,776 | 331,776 | 1,069,248 → 405,568 | 331,840 → 405,504 |
+| SDK skin | 2–16 | 4,976,640 | 4,976,640 | 4,976,640 | 16,038,720 → 6,083,520 | 4,977,600 → 6,082,560 |
+
+In the table, all sizes are bytes summed over the indicated
+pictures. Used and mapped refer to unique submitted vertex
+bytes. Producer accesses count scratch reads, scratch writes
+and writes to the final vertex buffer. Index uploads stayed
+local. There were no reads of the destination in these weighted
+tests. The maximum write past the used range was four bytes
+within the reserved padding.
+
+Use [the access procedure](STREAMS.md#count-producer-reads-and-writes)
+with the merged capture setup and `--traffic --streams --routes
+--access` on both sides. Test `--mapped` alone, `--decode` alone
+and both together against off. Use `--mapped` with the reader
+when mapping is enabled, and `--decode` for direct decoding.
+Across the three comparisons the 40 trials checked 670 vertex
+and 650 index chunks. Their lengths and contents agreed, including
+runs with failed and alternating maps. All 80 payload faults,
+40 altered decoder lengths, 40 missing writes and 16 planted
+reads from write-only mappings were caught.
+
+**Recovery limit.** A failed or misaligned map before the first
+write can use local storage. If GL reports lost contents when
+unmapping (`GL_FALSE`), that submission cannot be reconstructed.
+The experiment logs the error and stops mapping that stream. The
+[driver source check](STREAMS.md#what-the-panfrost-source-does)
+does not replace testing the real driver, GPU waits and fallback
+behavior.

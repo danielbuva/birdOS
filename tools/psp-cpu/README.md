@@ -34,6 +34,14 @@ rose from 149.35 to 381.27 ms on picture 12. Even the
 [same-executable controls](PAIRED.md#repeating-the-control)
 showed large timing variation. There is no measured A53 speedup.
 
+On four weighted inputs [direct decoding and mapping](CURRENT.md#writing-vertices-into-gl-memory)
+wrote 71,339,112 vertex bytes straight into GL memory. Producer
+accesses fell 58.9%, but the sum of store widths into the mapping
+rose by 15,824,152 bytes compared with mapping alone. A failed
+map can fall back locally. If GL reports lost contents at unmap,
+that submission cannot be recovered. Keep both switches off
+pending driver measurements.
+
 ## Which build was measured
 
 The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
