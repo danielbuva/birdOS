@@ -1136,3 +1136,41 @@ The last rule keeps the two passes for an entire visit if the right
 side starts a row late. This came closest to breaking even, with
 160 extra cycles on long lines, but still cost 51,460 more per short
 picture. None advanced to the profile tests.
+
+### Packing four rows
+
+We compared several ways of choosing a colour from a four-entry
+palette. Four two-bit selectors fit in one byte. Repeating that byte
+and shifting each copy differently gives four groups of four byte
+indices. A single NEON table lookup can then copy all four colours.
+The row with 4 KiB of constants instead stores all 256 index vectors.
+
+The first five rows keep the conversion to the optional 16-bit view
+after the final decoded block. The rest test the placement of that
+conversion. A block contains 4 × 4 texels. A stripe contains every
+block in four successive rows. Both versions have the same cap on
+optional storage. These are preliminary comparisons on GCC 14.4
+without LTO or profiles, format 5 only. Columns show picture 1, mean
+of pictures 2–4, and mean of all four. All eleven runs passed the
+texture checks and matched the four pictures in each shape.
+
+| Method | Short first | Next three | Four | Long first | Next three | Four |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pack after the decode | 24,599,508 | 15,323,097 | 17,642,200 | 17,622,244 | 8,189,051 | 10,547,349 |
+| Expand one row in registers, then pack after the decode | 24,133,021 | 15,315,444 | 17,519,838 | 17,178,465 | 8,207,228 | 10,450,037 |
+| Fetch indices from 4 KiB of constants | 24,091,896 | 15,319,903 | 17,512,901 | 17,144,910 | 8,213,483 | 10,446,340 |
+| Expand four rows, permute columns | 24,698,041 | 15,317,370 | 17,662,538 | 17,742,432 | 8,208,880 | 10,592,268 |
+| Extract all selectors, permute bytes | 24,446,784 | 15,318,220 | 17,600,361 | 17,484,278 | 8,198,328 | 10,519,815 |
+| Separate packing control | 24,595,209 | 15,319,429 | 17,638,374 | 17,619,767 | 8,187,706 | 10,545,721 |
+| Pack after four rows | 24,526,106 | 15,336,909 | 17,634,208 | 17,568,962 | 8,206,091 | 10,546,809 |
+| Four rows with a separate helper | 24,524,424 | 15,337,433 | 17,634,181 | 17,566,998 | 8,206,091 | 10,546,318 |
+| Pack each block | 24,618,838 | 15,336,872 | 17,657,363 | 17,683,159 | 8,228,571 | 10,592,218 |
+| Expand one row in registers, pack after four rows | 23,885,847 | 15,335,117 | 17,472,800 | 16,974,739 | 8,250,158 | 10,431,303 |
+| Expand one row in registers, pack each block | 24,180,787 | 15,337,357 | 17,548,214 | 17,254,313 | 8,238,952 | 10,492,792 |
+
+Moving the pack into the decoder raised the warm long cost each
+time. The four-row variant with row expansion saved a little on the
+four-picture mean. Even though the pack itself does not run on a hit,
+code placement can move the warm counts. Keep the decoder separate
+from the optional view. The independent profile
+trial uses one register expansion per row. This needs no 4 KiB table.
