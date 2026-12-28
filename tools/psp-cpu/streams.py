@@ -234,6 +234,36 @@ def access_intervals(pictures, decoder):
     require(offset == len(direct), "unmatched chunks")
 
 
+def check_expansion(log, rows, direct):
+    """The rectangle inputs have no lines or points using the expansion buffer."""
+    require("BIRD_EXPANDED" in log.splitlines(), "missing expansion probe")
+    require(rows, "missing expansion trace")
+
+    def verify(row):
+        if direct:
+            require(not row["scratch_reads"] and not row["scratch_stores"], "still using expansion scratch")
+        else:
+            require(row["scratch_read_bytes"] >= row["used"] and row["scratch_store_bytes"] >= row["used"],
+                    "incomplete expansion scratch control")
+
+    for row in rows:
+        verify(row)
+    # Keep every other chunk intact. A single extra access or a missing
+    # byte on the original path must be detected.
+    for kind in ("read", "store"):
+        bad = rows[-1].copy()
+        if direct:
+            bad[f"scratch_{kind}s"] = 1
+            bad[f"scratch_{kind}_bytes"] = 4
+        else:
+            bad[f"scratch_{kind}_bytes"] = bad["used"] - 1
+        try:
+            verify(bad)
+        except ValueError:
+            continue
+        raise ValueError(f"missed expansion {kind} fault")
+
+
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--qemu", default="qemu-aarch64")
@@ -245,15 +275,21 @@ def main():
     p.add_argument("--routes", action="store_true", help="check decoder write ranges with --streams --routes")
     p.add_argument("--access", type=lambda s: Path(s).resolve(), metavar="PLUGIN",
                    help="measure producer memory accesses with access.so and the --access probe")
+    p.add_argument("--expanded", action="store_true",
+                   help="compare expansion scratch off and on with the rectangle patch")
     p.add_argument("--decode", action="store_true", help="require direct decoding on upload or skin")
     args = p.parse_args()
     if args.decode and (not args.routes or set(args.only) - {"upload", "skin"}):
         p.error("--decode needs --routes with the weighted upload or skin tests")
+    if args.expanded and (not args.access or set(args.only) - {"sprites", "draws", "textures"}):
+        p.error("--expanded needs --access with sprites, draws or textures")
     require(len(set(args.only)) == len(args.only), "duplicate load")
     checks = collect([args.control], args.only)
     record = dict(binaries=[sha(b) for b in args.binaries], loads={})
     if args.access:
         record["access"] = sha(args.access)
+        if args.expanded:
+            record["scratch"] = "transformedExpanded"
     args.out.mkdir(parents=True)
     args.graphics = "gles"
     for name, builds in checks.items():
@@ -275,7 +311,7 @@ def main():
                 if args.access:
                     trial.plugin = args.access
                     access_path = args.out / f"{name}-{label}-access.csv"
-                    env["BIRD_ACCESS"] = "1"
+                    env["BIRD_ACCESS"] = "2" if args.expanded else "1"
                 log = invoke(trial, name, label, [elf], plugin=access_path,
                              BIRD_MEASURE="1", BIRD_STREAMS=str(path), **env)
                 read_times(log)
@@ -305,11 +341,14 @@ def main():
                           "mapped, caught one-bit fault")
                 if access_path:
                     events = accesses(access_path, vertices)
+                    if args.expanded:
+                        check_expansion(log, events, label != "off")
                     stats["access"] = events
                     print(name, label, "producer reads / bytes stored / unique used bytes / max overhang",
                           sum(a["reads"] for a in events), sum(a["store_bytes"] for a in events),
                           sum(a["written"] for a in events), max(a["tail"] for a in events))
-                    print(name, label, "scratch bytes read / stored",
+                    print(name, label, "expansion scratch bytes read / stored" if args.expanded else
+                          "scratch bytes read / stored",
                           sum(a["scratch_read_bytes"] for a in events), sum(a["scratch_store_bytes"] for a in events))
                 if args.routes:
                     r = check_routes(log, vertices, name == "upload")
@@ -320,7 +359,7 @@ def main():
                     if args.decode:
                         check_decode(r, label, output.get("on", {}).get("routes"), args.mapped)
                     stats["routes"] = r
-                    print(name, label, "scratch / of which cleared / push / of which mapped",
+                    print(name, label, "decoder scratch / of which cleared / push / of which mapped",
                           r["scratch_bytes"], r["clear_bytes"], r["push_bytes"], r["mapped_bytes"])
         record["loads"][name] = output
     (args.out / "streams.json").write_text(json.dumps(record, indent=2) + "\n")

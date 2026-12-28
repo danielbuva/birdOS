@@ -22,7 +22,7 @@ from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer,
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
 from streams import HEADER as STREAM_HEADER, access_intervals, access_pictures, accesses
-from streams import check_decode, check_routes, check_scratch
+from streams import check_decode, check_expansion, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
 import strides
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
@@ -503,6 +503,20 @@ class Readers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_activity(rows, "upload", "gles")
             row["calls"] += 1
+
+    def test_expansion(self):
+        log = "BIRD_EXPANDED\n"
+        old = dict(used=160, scratch_reads=12, scratch_stores=20,
+                   scratch_read_bytes=160, scratch_store_bytes=220)
+        new = dict(used=160, scratch_reads=0, scratch_stores=0,
+                   scratch_read_bytes=0, scratch_store_bytes=0)
+        check_expansion(log, [old], False)
+        check_expansion(log, [new], True)
+        for rows, direct in (([old, new], False), ([new, old], True), ([], True)):
+            with self.assertRaises(ValueError):
+                check_expansion(log, rows, direct)
+        with self.assertRaisesRegex(ValueError, "missing expansion probe"):
+            check_expansion("", [new], True)
 
     def test_sprite_batches(self):
         rows = []

@@ -119,3 +119,44 @@ went from 4,231,688 to 4,406,856 instructions and from 1,754,048
 to 1,935,296 memory operations. The compiled loop stored the
 temporary fields on the stack and loaded them back. That extra
 work would absorb some of the gain from removing a push-buffer copy.
+
+## Measure the expansion buffer
+
+Use the [access probe](STREAMS.md#count-producer-reads-and-writes)
+with `--expanded` on the [reader](streams.py). Keep `--access`,
+`--streams` and `--routes` on both builds. This mode selects
+`transformedExpanded_` as the second range tracked by the plugin,
+leaving the push-buffer measurements intact. Without `--expanded`
+the second range remains `decoded_`. The JSON field `scratch`
+names the alternate range when used.
+
+Run this comparison on `draws`, `textures` and `sprites` with a
+control that copies and a candidate that emits the four final
+vertices into the push buffer. Add `--mapped` to the reader when
+the candidate also maps those buffers. The decoder still produces
+two input corners in ordinary RAM. The `direct_mapped` figure
+describes only decoder writes, so it stays zero for these rectangles.
+
+The reader checks the marker from the GL producer, a complete
+vertex payload, and no reads of mapped memory. For each chunk,
+the control must store and read at least the submitted byte count
+in expansion scratch. The candidate must do neither. Shortening
+the control's scratch read or store count by one byte failed.
+Injecting one extra load or store into an otherwise empty candidate
+trace failed too.
+
+On the first prototype, `draws` gave these producer access sizes.
+The sum covers expansion scratch and push stores, excluding any
+temporaries on the stack.
+
+| Pictures | Push bytes used | Scratch read off → on | Scratch stored off → on | Push stored off → on | Sum off → on |
+|---|---:|---:|---:|---:|---:|
+| 1 | 81,920 | 110,592 → 0 | 114,688 → 0 | 106,496 → 81,920 | 331,776 → 81,920 |
+| 2–16 | 1,310,720 | 1,769,472 → 0 | 1,835,008 → 0 | 1,703,936 → 1,310,720 | 5,308,416 → 1,310,720 |
+
+Normal, forced failure and alternating map failures wrote 1,392,640,
+zero and 655,360 bytes through mappings. All four trials including
+the control matched the same 16 vertex and 16 index chunks and
+the ten fields per picture. The [stack cost](#check-the-expanded-corners)
+explains why removing scratch accesses alone cannot establish a
+reduction in total processor work.

@@ -27,21 +27,28 @@
  	if (!buffers_[buf_].deviceMemory) {
 --- a/GPU/GLES/DrawEngineGLES.cpp
 +++ b/GPU/GLES/DrawEngineGLES.cpp
-@@ -33,4 +33,6 @@
+@@ -33,4 +33,7 @@
  #include "GPU/GLES/GPU_GLES.h"
  #include "GPU/GLES/FramebufferManagerGLES.h"
 +#include "bird-probe.h"
 +#include <cstdlib>
++#include <cstdio>
  
  static const GLuint glprim[8] = {
-@@ -146,4 +148,6 @@
+@@ -146,4 +149,12 @@
  	FrameData &frameData = frameData_[render_->GetCurFrame()];
  	frameData.pushIndex->Begin();
-+	if (std::getenv("BIRD_ACCESS"))
-+		birdMark(9, (long)decoded_, DECODED_VERTEX_BUFFER_SIZE);
++	if (const char *mode = std::getenv("BIRD_ACCESS")) {
++		if (mode[0] == '2') {
++			std::fprintf(stderr, "BIRD_EXPANDED\n");
++			birdMark(9, (long)transformedExpanded_, 3 * TRANSFORMED_VERTEX_BUFFER_SIZE);
++		} else {
++			birdMark(9, (long)decoded_, DECODED_VERTEX_BUFFER_SIZE);
++		}
++	}
  	frameData.pushVertex->Begin();
  
-@@ -155,5 +159,7 @@
+@@ -155,5 +166,7 @@
  	frameData.pushIndex->End();
  	frameData.pushVertex->End();
 +	if (std::getenv("BIRD_ACCESS"))

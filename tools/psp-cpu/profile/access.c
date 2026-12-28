@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // QEMU 10 Linux user mode. Track producer accesses to the vertex push
-// buffer and decoder scratch. Never read them or export process addresses.
+// buffer and the selected scratch buffer. Never read them or log addresses.
 #include <qemu-plugin.h>
 #include <inttypes.h>
 #include <stdatomic.h>
@@ -33,7 +33,7 @@ static void mark(qemu_plugin_id_t id, unsigned cpu, int64_t nr, uint64_t magic,
         emulation = cpu + 1;
     } else if (op == 9) {
         // A frame may open more than one vertex buffer, but never two
-        // at a time. Decoder scratch stays the same through a rollover.
+        // at a time. The scratch buffer stays the same through a rollover.
         if (owner)
             abort();
         if (base) {
