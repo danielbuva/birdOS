@@ -107,7 +107,7 @@ static int place(struct way *way, u64 number) {
     unsigned group = (unsigned)((number - 1) / per_group);
     const u8 *g = groups + group * group_size;
     u64 table, from, used, here;
-    if (!number || number > inodes || (group + 1) * group_size > PAGE) return 0;
+    if (!number || number > inodes || group >= PAGE / group_size) return 0; /* no product: a damaged number may wrap */
     table = le(g + 8, 4) | (group_size >= 64 ? le(g + 40, 4) << 32 : 0);
     used = per_group - (le(g + 28, 2) | (group_size >= 64 ? le(g + 50, 2) << 16 : 0));
     way->inode = table * PAGE + (number - 1) % per_group * inode_size;
