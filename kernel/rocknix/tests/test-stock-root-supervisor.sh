@@ -893,10 +893,10 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	eval "$(sed -n '/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p' "$SUPERVISOR")"
 	HOME_WRITER= CARD_SILENT=$TMP/no-silent THEMES=$TMP/slow.py
 	printf '%s\n' 'import sys, time; time.sleep(1); open(__file__ + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
-	home_write_start again
+	home_write_start
 	[ -n "$HOME_WRITER" ] && [ ! -e "$THEMES.ran" ] || false
 	home_write_wait
-	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = 'home again' ] || false
+	[ -z "$HOME_WRITER" ] && [ "$(cat "$THEMES.ran")" = home ] || false
 	home_write_wait
 	# Stuck in a card that died meanwhile: it can't be ended, and isn't waited for.
 	eval "$(sed -n '/^home_write_start() {$/,/^}$/p' "$SUPERVISOR" | sed 's# 120s # 1s #')"
@@ -926,35 +926,57 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	[ "$(cat "$TMP/gate")" = wait ]
 )
 # A later try and a new build's one try both write the start files: the build is
-# settled first, and the try comes once a start.
+# settled first. Then one look a start, behind the first menu that stays up, at
+# whether its first picture had other roots than the card.
 (
 	eval "later() { $(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | sed -n '/^	settle_selectors$/,/^	transition_settle$/p' | sed '$d'); }"
-	HOME_RETRY=$TMP/due-retry HOME_LATER=1
-	: >"$HOME_RETRY"
+	eval "$(sed -n '/^home_is_new() {$/,/^}$/p;/^home_watch() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout --signal=KILL 120s ##')"
+	HOME_RETRY=$TMP/due-retry HOME_SEEN=$TMP/seen-quiet HOME_QUIET=$TMP/card-quiet HOME_TURNS=$TMP/turn
+	HOME_WRITER= HOME_TURN= CARD_SILENT=$TMP/no-silent START_WORDS=$TMP/words THEMES=$TMP/watch.py
+	echo 'quiet bird_release=v2' >"$START_WORDS"
+	printf '%s\n' 'import sys; open(sys.argv[0] + ".ran", "a").write(" ".join(sys.argv[1:]) + "\n")' >"$THEMES"
 	: >"$TMP/due"
 	settle_selectors() { echo settle >>"$TMP/due"; }
-	home_write_start() { echo "home $*" >>"$TMP/due"; }
-	later
-	later
-	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;home again;settle;' ]
-	# The first picture had other roots than the card: written once, until the card knows.
-	eval "$(sed -n '/^home_is_new() {$/,/^}$/p' "$SUPERVISOR")"
+	# The menu stays: the look has its turn.
+	stays() { wait "$HOME_WRITER"; home_write_wait; }
+	ran() { [ "$(cat "$THEMES.ran" 2>/dev/null)" = "$1" ] || return 1; rm -f "$THEMES.ran"; }
+	again() { HOME_LATER=1 HOME_DELAY=0; later; stays; [ -z "$HOME_WRITER$HOME_LATER$HOME_TURN" ]; }
+	: >"$HOME_RETRY"
+	again; ran 'home again'
+	later # Once a start.
+	[ -z "$HOME_WRITER" ]
+	[ "$(tr '\n' ';' <"$TMP/due")" = 'settle;settle;' ]
 	rm "$HOME_RETRY"
-	HOME_SEEN=$TMP/seen-quiet HOME_QUIET=$TMP/card-quiet
-	again() { HOME_LATER=1; : >"$TMP/due"; later; tr '\n' ';' <"$TMP/due"; }
-	[ "$(again)" = 'settle;' ]
+	again; ran ''
 	echo recent >"$HOME_SEEN"
-	[ "$(again)" = 'settle;home again;' ]
+	# The word comes after the first frame, and is not missed.
+	rm "$HOME_SEEN"
+	HOME_LATER=1 HOME_DELAY=1; later
+	echo recent >"$HOME_SEEN"
+	stays; ran 'home again'
+	# A trial from memory leaves the card's start as it is.
+	echo 'quiet bird.trial=1 more' >"$START_WORDS"
+	again; ran ''
+	echo quiet >"$START_WORDS"
+	# Left before that: nothing waits, nothing is written, and the next menu looks.
+	HOME_LATER=1 HOME_DELAY=2; later
+	OLD=$HOME_WRITER BEGAN=$SECONDS
+	home_write_wait
+	[ "$((SECONDS - BEGAN))" -lt 2 ] && [ -z "$HOME_WRITER" ] && [ "$HOME_LATER" = 1 ] || false
+	wait "$OLD"
+	ran ''
+	again; ran 'home again'
 	echo recent >"$HOME_QUIET"
-	[ "$(again)" = 'settle;' ]
+	again; ran ''
 	echo >"$HOME_SEEN"
-	[ "$(again)" = 'settle;home again;' ]
+	again; ran 'home again'
 	echo >"$HOME_QUIET"
-	[ "$(again)" = 'settle;' ]
+	again; ran ''
+	case $- in *C*) false ;; esac
 )
-[ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
+[ "$(grep -c '^		home_watch$' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
-[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 7 ]
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 8 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -977,6 +999,8 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	early_launcher_adoptable() { :; }
 	jobs_start() { :; }
 	settle_logs() { :; }
+	home_watch() { echo watch >>"$CALLS"; }
+	home_write_wait() { echo settled >>"$CALLS"; }
 	archive_early_launcher() { :; }
 	uptime_now() { echo 1.00; }
 	# Waiting for the menu to end is where a person can stay for hours.
@@ -986,7 +1010,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 	: >"$CALLS"
 	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=1
 	adopt_early_launcher 7 >/dev/null
-	said 'settle trial;waiting;'
+	said 'settle trial;watch;waiting;settled;'
 	: >"$FIRST_FRAME"
 	service_handoff_action >/dev/null
 	said '' # Once.

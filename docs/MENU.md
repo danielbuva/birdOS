@@ -557,9 +557,9 @@ tones, until everything Home shows has been read. Then it changes once, or not a
   on Create or Tools before their apps are read.
 - When all is read and the roots were not as the note said, the menu leaves the right line in `/run/bird/home-quiet`.
   The supervisor compares it with `Bird/state/home-quiet`, and if the card doesn't have it either, `themes.py home
-  again` keeps it there and writes the note. That is done once a start, beside the menu that comes back after the first
-  game or tool, or after B on Home. A start in which the first menu is never left writes nothing, and nor does the menu
-  itself. A locked menu says nothing.
+  again` keeps it there and writes the note. The supervisor looks once a start, 10 seconds after a menu is up, the first
+  one included. If that menu is left earlier, nothing waits, and the next menu gets the look. The menu itself writes
+  nothing, a locked one says nothing, and a trial from memory never writes.
 - `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
   for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
   switch-off. A theme's archive carries the note too, and an update renews it.

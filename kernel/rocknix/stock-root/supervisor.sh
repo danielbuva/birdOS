@@ -917,11 +917,23 @@ HOME_SEEN=${BIRD_HOME_SEEN:-/run/bird/home-quiet}
 # nothing up for longer than the limit (KILL first, as in card_work).
 HOME_WRITER=
 HOME_LATER=1
+HOME_TURN=
+HOME_TURNS=${BIRD_HOME_TURNS:-/run/bird/home-turn}
+HOME_DELAY=${BIRD_HOME_DELAY:-10}
+START_WORDS=${BIRD_START_WORDS:-/proc/cmdline}
 # THEME_WRITING names the theme being written. 3: a game ran beside it and the
 # card could not be judged, so it is written again (themes.py write).
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
 	local result=0
+	if [ -n "${HOME_TURN:-}" ]; then
+		# home_watch has not begun: its turn is taken from it, and nothing waits.
+		set -C
+		if { : >"$HOME_TURN"; } 2>/dev/null; then HOME_WRITER=; else HOME_LATER=; fi
+		set +C
+		HOME_TURN=
+		[ -n "$HOME_WRITER" ] || return 0
+	fi
 	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || result=$?
 	if [ -n "${THEME_WRITING:-}" ]; then
 		case "$result" in
@@ -948,10 +960,29 @@ home_is_new() {
 	{ read -r had <"$HOME_QUIET"; } 2>/dev/null || :
 	[ "$seen" != "$had" ]
 }
-# home_write_start [again]
 home_write_start() {
 	home_write_wait
-	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home "$@" </dev/null &
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home </dev/null &
+	HOME_WRITER=$!
+}
+# Once a start, behind the first menu that stays up this long: by then it has read
+# the card and said whether its first picture was right. Most first menus stay
+# until the power goes, so waiting for the next one would never write anything.
+# Whoever makes the turn's file first has it: this, or the menu's next action,
+# which then waits for nothing. A trial from memory writes no start files.
+home_watch() {
+	[ -n "$HOME_LATER" ] && [ -z "$HOME_WRITER" ] || return 0
+	HOME_TURN=$HOME_TURNS.$$.$SECONDS.$RANDOM
+	(
+		trap - TERM HUP INT
+		sleep "$HOME_DELAY"
+		set -C
+		{ : >"$HOME_TURN"; } 2>/dev/null || { rm -f "$HOME_TURN"; exit 0; }
+		{ read -r words <"$START_WORDS"; } 2>/dev/null || words=
+		case " $words " in *' bird.trial=1 '*) exit 0 ;; esac
+		[ -e "$HOME_RETRY" ] || home_is_new || exit 0
+		exec nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" home again
+	) </dev/null &
 	HOME_WRITER=$!
 }
 use_start_look() {
@@ -2151,6 +2182,7 @@ adopt_early_launcher() {
 	settle_logs
 	jobs_start
 	settle_selectors
+	home_watch
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -2160,6 +2192,7 @@ adopt_early_launcher() {
 	fi
 	printf 'bird persistent initramfs launcher exited pid=%s uptime=' "$pid"
 	uptime_now
+	home_write_wait
 	archive_early_launcher
 	return 0
 }
@@ -2506,16 +2539,15 @@ while :; do
 	settle_selectors
 	# A menu chosen on the handheld has drawn: now the start may show it too.
 	# Then the start could not be given a changed Home last time (docs/MENU.md).
-	# Tried once a start. Both wait for a new build's one try, settled above:
+	# Looked at once a start. Both wait for a new build's one try, settled above:
 	# all of them write the start files. A write that ended during a game is
 	# looked at here, so that one it put off starts again behind this menu.
 	[ ! -e "${THEME_PLAYED:-}" ] || [ -z "$HOME_WRITER" ] ||
 		kill -0 "$HOME_WRITER" 2>/dev/null || home_write_wait
 	if [ -n "${THEME_WRITE:-}" ]; then
 		theme_write_start
-	elif [ -n "$HOME_LATER" ]; then
-		HOME_LATER=
-		if [ -e "$HOME_RETRY" ] || home_is_new; then home_write_start again; fi
+	else
+		home_watch
 	fi
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
