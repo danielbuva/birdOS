@@ -661,7 +661,7 @@ def main():
                     # Only the ordinary start goes the short way, and that one always.
                     if "onward" in form:
                         said = re.findall(r"bird-init onward=not ordinary, (\d+)", text)
-                        good &= said == ([] if name in ("whole", "own-firmware") else [f"{int(name[8:]):02}"] if "refused" in name else said[:1] or ["none"])
+                        good &= said == ([] if name in ("whole", "own-firmware", "no-rest") else [f"{int(name[8:]):02}"] if "refused" in name else said[:1] or ["none"])
                 elif reason is CARD_MODE:
                     good = "PID1" not in text and all(x in text for x in reason) and "reboot: Restarting" in text
                     seen[form] = None
