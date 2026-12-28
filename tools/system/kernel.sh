@@ -275,7 +275,7 @@ fi
 # its menu (docs/KERNEL_SPLIT.md#the-archive-in-two): about 16 ms less to read before Linux unpacks the early archive (estimate).
 # early.sh runs before this script then, updates.py leaves them out of the card's archive, and the small /init
 # (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. 15 starts on C from memory, 2026-12-28.
-archive_in_two=0
+archive_in_two=1
 [ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
