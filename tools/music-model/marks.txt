@@ -1,7 +1,7 @@
 812da6b23fbd26e5  tools/system/bird-chime.c:own_music
 e3b576134c493e46  tools/system/bird-chime.c:stop_player
 056d47cbe71da6b9  tools/system/bird-chime.c:close_stream
-8fa44bef5c418016  tools/system/bird-chime.c:on_song_room
+31f2c4a1d959a3b9  tools/system/bird-chime.c:on_song_room
 00bfb7457579ebf9  tools/system/bird-chime.c:open_stream
 ddbc0cadbf0617f8  tools/system/bird-chime.c:play_click
 fd2a8e856a2de628  tools/system/bird-chime.c:on_presses

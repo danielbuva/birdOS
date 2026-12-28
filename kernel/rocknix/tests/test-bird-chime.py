@@ -156,6 +156,23 @@ with tempfile.TemporaryDirectory() as temporary:
         chime.kill()
         process_wait(chime, "killed chime fixture exit")
 
+        # A look's own tune plays where ours would, while its menu is up. Ours is quiet (about 4,700 at
+        # most); this one is one bass note, so loud and quiet parts can't be mistaken for it.
+        tune = struct.pack("<4sBB3B3x", b"TUN1", 60, 8, 0, 0, 0) + bytes(3 * 128) + bytes([2] * 8) + bytes(120)
+        (state / "menu-sounds").write_bytes(struct.pack("<8s24s9I", b"BSOUNDS1", b"plain", *[0] * 9) + tune)
+        chime = start("music", menu=False)
+        for marker, theirs in (("plain\n", True), ("", False)):
+            (run / "bird-first-frame-ready").write_text(marker)
+            tell("h")
+            settled(1, "music in the menu")
+            peak = loudest(2.0, lambda: None)
+            assert (500 < peak <= 1800) == theirs, f"marker {marker!r}: tune peak {peak}"
+            tell("g")
+            settled(0, "a game starts")
+        chime.kill()
+        process_wait(chime, "killed chime fixture exit")
+        (state / "menu-sounds").unlink()
+
         chime = start("music", menu=False)
         time.sleep(0.3)
         assert streams() == 0, "music over a game"

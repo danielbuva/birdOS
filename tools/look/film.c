@@ -320,6 +320,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         return got < 0 ? failed() : got;
     }
     case 198: return a0 == 1 ? LEVEL_FD : -38;
+    case 206: /* what the menu asks bird-chime to sound, for tools/showcase/sound.py */
+        if (a0 != LEVEL_FD || a2 != 1 || !a4 || memcmp((const char *)a4 + 3, "bird-chime", 10)) return -38;
+        fprintf(stderr, "chime %llu %c\n", (unsigned long long)film_frames, *(const char *)a1);
+        return 1;
     case 200: return a0 == LEVEL_FD ? 0 : -38;
     case 57: return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
     case 61: got = syscall(SYS_getdents64, (int)a0, (void *)a1, a2); return got < 0 ? failed() : got;

@@ -19,7 +19,7 @@
  * for as long as someone presses.
  *
  * Music is a file of the person's from Bird/music, played by mpv, or else the
- * tune in bird-tune.h. Sound kept from Listen or the radio (docs/MUSIC.md) takes
+ * tune of the look on the screen (bird-look-tune.h), or else ours (bird-tune.h). Sound kept from Listen or the radio (docs/MUSIC.md) takes
  * its place, also while paused.
  *
  * With clicks on, it keeps the mixer as last heard in Bird/state/click-level.
@@ -99,6 +99,8 @@ static bool listening, asked;
 
 static struct look_sounds look;
 static bool looking;            /* the menu on the screen is the file's look */
+static const struct look_tune *theirs; /* and this is its tune, if it has one */
+static struct look_song look_song;
 static void apply(void);
 
 /* The menu names itself in its marker once it is drawn. */
@@ -110,6 +112,7 @@ static void note_look(void)
     if (fd >= 0)
         close(fd);
     looking = false;
+    theirs = NULL;
     click.at = click.length = 0;
     if (n < 2)
         return;
@@ -118,6 +121,7 @@ static void note_look(void)
     if (fd >= 0)
         close(fd);
     looking = look_sounds_good(&look, bytes, marker, n);
+    theirs = looking ? look_sounds_tune(&look, bytes) : NULL;
 }
 
 /* ---- the level for the next start ---- */
@@ -269,7 +273,10 @@ static void on_song_room(pa_stream *s, size_t bytes, void *unused)
         if (pa_stream_begin_write(s, &block, &some) || some < 4 || some > bytes)
             return;
         some &= ~(size_t)3;
-        tune_play(&tune, block, (uint32_t)(some / 4));
+        if (theirs)
+            look_tune_play(&look_song, theirs, block, (uint32_t)(some / 4));
+        else
+            tune_play(&tune, block, (uint32_t)(some / 4));
         if (pa_stream_write(s, block, some, NULL, 0, PA_SEEK_RELATIVE))
             return;
         bytes -= some;
