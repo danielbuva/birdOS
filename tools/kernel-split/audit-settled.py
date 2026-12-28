@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Read-only audit of version A's final linked ARM64 patch destinations.
+"""Read-only audit of version A's linked ARM64 patch destinations and data readers.
 
 Checks the linked records, not merely the order.py input object classification.
 Late edits must go through the publication path. An empty, missing or malformed table fails.
@@ -139,6 +139,98 @@ def check_writers(kinds, calls):
         raise ValueError("block publication lacks pending edits")
 
 
+def check_tables(late, objects, references, cold=()):
+    """Follow each moved table back through writable objects to its readers.
+    Ranges are half open. A writable object is never itself late.
+    """
+    intervals = sorted(late + objects + list(cold))
+    code = {a for a, b in cold}
+    starts = [a for a, b in intervals]
+    writable = {a for a, b in objects}
+
+    def containing(address):
+        i = bisect.bisect_right(starts, address) - 1
+        if i >= 0 and address < intervals[i][1]:
+            return starts[i]
+        return None
+
+    readers = {}
+    for source, target in references:
+        at = containing(target)
+        if at in code and source is not None:
+            raise ValueError(f"front at {source:#x} names cold code at {at:#x}")
+        if at is not None:
+            readers.setdefault(at, set()).add(source)
+
+    todo = [a for a, b in late]
+    seen = set()
+    owners = {}
+    while todo:
+        at = todo.pop()
+        if at in seen:
+            continue
+        seen.add(at)
+        if at in writable and at not in readers:
+            raise ValueError(f"no reader of writable object at {at:#x}")
+        for source in readers.get(at, ()):
+            if source is None:  # a reference from late code or data
+                continue
+            obj = containing(source)
+            if obj not in writable:
+                raise ValueError(f"front at {source:#x} names late data through {at:#x}")
+            todo.append(obj)
+            if at in writable:
+                owners.setdefault(obj, set()).add(at)
+    # A circle of writable pointers alone says nothing about first use.
+    todo = [at for at in seen & writable if None in readers[at]]
+    unknown = seen & writable
+    while todo:
+        obj = todo.pop()
+        if obj in unknown:
+            unknown.remove(obj)
+            todo.extend(owners.get(obj, ()))
+    if unknown:
+        raise ValueError(f"no late user of writable object at {min(unknown):#x}")
+
+
+def audit_data(path, elf, low, high, parameters):
+    """Use the final addresses. Neither the link map nor RELA is in the Image."""
+    text = path.with_name("vmlinux.map").read_text()
+    late, objects, cold = [], [], []
+    for name, address, size in re.findall(
+            r"^ (\.bird_late\.[012]\.\d+\.(?:ro|cold)|\.data\.[A-Za-z_][\w.]*)\s+(0x[\da-f]+)\s+(0x[\da-f]+) ", text, re.M):
+        at, length = int(address, 16), int(size, 16)
+        if not length or not at:  # discarded input
+            continue
+        if name.startswith(".bird_late."):
+            if not low <= at < at + length <= high:
+                raise ValueError(f"misplaced late data: {name}")
+            if name.endswith(".cold"):
+                cold.append((at, at + length))
+            else:
+                late.append((at, at + length))
+        else:
+            objects.append((at, at + length))
+    if not late or not objects or elf.get_section_by_name(".rela.text") is None:
+        raise ValueError("missing linked data ranges or relocations")
+
+    def references():
+        # The parameter tables also have literal pointers. Check the values
+        # Linux reads, even if the relocation record still looks innocent.
+        yield from parameters
+        sections = list(elf.iter_sections())
+        symbols = [s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()]
+        for table in sections:
+            if table["sh_type"] != "SHT_RELA" or not sections[table["sh_info"]]["sh_flags"] & 2:
+                continue
+            for source, info, delta in struct.iter_unpack("<QQq", table.data()):
+                yield None if low <= source < high else source, symbols[info >> 32] + delta
+
+    check_tables(late, objects, references(), cold)
+    print(f"cold code: {len(cold)} sections, no front callers or pointers")
+    print(f"late data: {len(late)} sections, no front readers")
+
+
 def audit(path):
     with path.open("rb") as f:
         elf = ELFFile(f)
@@ -164,6 +256,13 @@ def audit(path):
                     return data[a - start:b - start]
             raise ValueError(f"no linked table bytes at {a:#x}..{b:#x}")
 
+        def parameters():
+            for a, b in (("__setup_start", "__setup_end"), ("__start___param", "__stop___param")):
+                start, end = syms[a], syms[b]
+                for i, (value,) in enumerate(struct.iter_unpack("<Q", read(start, end))):
+                    yield start + i * 8, value
+
+        audit_data(path, elf, low, high, parameters())
         # A miss there would overwrite ESR, FAR and ELR before they are read.
         for start, end in (("__entry_text_start", "__entry_text_end"), ("__noinstr_text_start", "__noinstr_text_end")):
             if syms[start] >= syms[end] or overlap(syms[start], syms[end] - syms[start], low, high):
@@ -255,5 +354,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         audit(args.vmlinux)
-    except (KeyError, ValueError) as e:
+    except (KeyError, ValueError, OSError) as e:
         parser.exit(1, f"audit failed: {e}\n")

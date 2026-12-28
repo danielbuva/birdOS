@@ -26,8 +26,8 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 902a70d9d, off) where it differs from the design,
-up to the moment when the card's driver begins. [What comes after](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 9823d5be1, off) where it differs from the design,
+up to the moment when the card's driver begins, in a start whose read brings all of the code. [Code that stays on the card](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
 
@@ -40,6 +40,7 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
   in a restart for nothing, which is found.
 - **A restart can't be canceled.** Linux's own driver for the watchdog may begin in the last half second and set 16 s. The core that gave up looks again
   and sets the half second anew. Without that the unit goes on with a core lost, which is found. The model lets the driver do this once, as it begins.
+- **A failed start stays counted.** In that half second `/init` may tell the loader that all went well. The core that gave up counts the start as failed again, otherwise the next one is not U-Boot's, which is found.
 - **The drivers start when the blocks before them are checked, before they are in place.** The archive's own wait has to be over (it can sleep between two looks), and the
   thread takes the card with the flag, so that nobody is in the middle of a look at the controller. Each is found when left out. Then `coming` is 0 and nobody
   reads the loader's list or stops the card any more. That it also asks whether a restart has begun is one look more than needed: whoever restarts keeps the flag, or is the thread itself.
@@ -61,28 +62,53 @@ unpack (`split.py` tries that), and a core that waits gets the flag within its 3
 
 ## The card while code is still on it
 
-[card.blood](card.blood): the driver begins while the last two blocks are still on the card. Cores that need one, the thread, the driver's own requests, a write over that place and a
-reset of the card, in every order, with up to two faults (234,000 states) or a card that brings nothing right any more (71,000).
+[card.blood](card.blood): START leaves the last two blocks on the card, and Linux reads them itself. Cores that need one at any moment, the driver's questions before it takes
+the controller, its own requests, a write over that place and a reset of the card, in every order. Without a fault (16,000 states), with up to two (166,000), and with a card that brings nothing right (1,700).
 
-**One fault found, 2026-12-27.** If the loader's read has just ended by itself, the thread still takes the card at once, before it has checked the last blocks. If one of them is damaged,
-the start then ends **with storage mounted**, and Linux couldn't read that block again either. It takes a damaged block and a driver that comes late, so it is rare. The cure: take the card early only while the
-read still goes on, otherwise check the rest first. With that rule every restart after the mount needs a card that can't be read, or the gap below.
+**It holds, and it says more than before:** as long as the card doesn't fail, no order of events ends a start, not even before storage is mounted. With faults, a restart after the mount needs a
+card that can't be read. Both faults that the earlier order had are gone. It could take the card before the last blocks were checked, and an interrupt could need code beside a half-sent stop command.
 
 | Rule | Without it |
 | --- | --- |
-| Nobody reads the card himself while the driver sets it up, or while its thread sends the stop command | Two use the controller |
-| The driver's own request ends first | The same |
+| The driver leaves the controller alone until it takes it in one go | A core that the setup needs waits for a card that nobody can read, and the start ends though nothing failed |
+| What it asks the card before that, it asks with the flag | Two use the controller |
+| The card is selected again before the flag is given back | Who reads then gets nothing, and the start ends though nothing failed |
+| The stop command after a failed read is sent in one go | An interrupt beside it that needs code ends the start, with storage mounted |
+| A read between CMD55 and its other half mends both | The read takes the place of the driver's command |
+| The driver's own request ends first | Two use the controller |
 | Then the controller is asked for one more interrupt | The driver never hears that its request is over |
 | A reader sends the stop for the driver's thread | That thread's core waits for the code, and the restart hits mounted storage |
 | Who writes to the place of that code waits until it is read | The code is gone |
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
-| Who may, sleeps while the card is set up | The setup and the core wait for each other |
 
-That a core waiting for a block gets it before the card is taken is no matter of safety: without it more starts end, but before the mount.
-The gap that [the page](../../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) names is found too: an interrupt that needs missing code beside the driver's stop command.
+Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
 
-Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), and the rule that all of the driver and what it calls is in front.
-A write to the place of a block that the loader brought does not wait. It would matter only if that block turned out damaged later.
+## The early archive in two
+
+[second.blood](second.blood), 2026-12-28: the second early archive lies among the late blocks, `/init` waits for it, makes its files, and storage comes after that.
+A card that stops, a damaged piece, an `/init` that hangs and one without memory to unpack (1,061 states).
+**It holds.** `/init` gets only bytes that were checked, no restart comes without a fault or with storage mounted, and each start ends: with storage and the packed bytes given back, or with a restart.
+
+| Rule | Without it |
+| --- | --- |
+| The drivers wait for the archive too, not only for the blocks | The card's driver begins while the loader's read still runs |
+| `/init` waits until it is checked | Files are made of whatever is there |
+| Its packed bytes go only after `/init` has given it back | The same |
+| It can be opened once | Somebody else gives it back, and `/init` finds nothing |
+| A look at bytes that aren't there yet is no fault while the read goes on | A restart for nothing |
+| `/init` has a limit of 10 s | A start that hangs there stays dark: by then Linux has stopped the loader's watchdog |
+| `/init` ends that limit before storage | A restart with storage mounted |
+
+Read, not modeled: that blocks behind the archive are checked after it is a matter of time, not of safety, since a core that needs one brings it in itself.
+The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-zstd.sh`). The one call that waits for all late code comes once, whichever of the two is ready last.
+
+## Instructions changed before they are there
+
+[edits.blood](edits.blood), 2026-12-28: Linux changes some instructions of late code before that code has arrived. The change is remembered, and goes in when the block does. One word, three changes and the block, in every order (60 states).
+**It holds:** the word that runs is always the last one written. Left out, each of these is found: both take the same flag, a change looks again with the flag whether the block has come,
+remembered changes go in before the block is sealed, and later ones go Linux's ordinary way.
+
+Read, not modeled: that the list has room for all of them, which `audit-settled.py` counts. The first two blocks are packed against nothing, so no block waits for more than in [version A](#version-a-as-built).
 
 ## How progress is judged
 

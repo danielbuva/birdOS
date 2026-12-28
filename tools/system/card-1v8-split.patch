@@ -1,0 +1,387 @@
+Linux 7.0.11 on the H700, after kernel-split.patch, card-kept.patch and the three card-1v8 patches. START has put the card at
+1.8 V and left late code on it (docs/CARD_1V8.md, "The split kernel"). The function that reads that code knows START's timing.
+A read that fails gives up the fast clock, not the voltage: 25 or 37.5 MHz until the driver has the card. The driver takes
+the controller over as it is. Before anything that leaves the card deaf, such as the way back or a controller that has to be
+set up anew, all late code is read. SPDX-License-Identifier: GPL-2.0-only
+--- a/arch/arm64/mm/bird-late.c
++++ b/arch/arm64/mm/bird-late.c
+@@ -112,6 +112,7 @@ extern const char bird_driver_end[];
+ /* As in kernel/bird-boot/card.c, which wrote the controller's list. */
+ #define MMC0		0x04020000
+ #define GCTRL		0x00
++#define CLOCK		0x04
+ #define BLKSZ		0x10
+ #define BYTECNT		0x14
+ #define CMD		0x18
+@@ -119,14 +120,22 @@ extern const char bird_driver_end[];
+ #define RESPONSE	0x20
+ #define RINT		0x38
+ #define STATUS		0x3c
++#define TIMING		0x5c
++#define THRESHOLD	0x100
+ #define DMAC		0x80
+ #define DLBA		0x84
+ #define IDST		0x88
+ #define IDIE		0x8c
++#define DRIVE		0x140
++#define SAMPLE		0x144
+ #define GCTRL_FIFO_RESET BIT(1)
+ #define GCTRL_DMA_RESET	BIT(2)
+ #define GCTRL_RESETS	(GCTRL_DMA_RESET | GCTRL_FIFO_RESET)	/* its copying, its buffer */
++#define GCTRL_ALL	(GCTRL_RESETS | BIT(0))
+ #define GCTRL_DMA	BIT(5)
++#define CLOCK_ON	BIT(16)
++#define CLOCK_ANY	BIT(31)			/* pass over the card's busy line */
++#define CLOCK_CHANGE	(BIT(31) | BIT(21) | BIT(13))
+ #define STATUS_BUSY	BIT(9)
+ #define STOP		(BIT(31) | BIT(14) | BIT(8) | BIT(6) | 12)	/* CMD12 */
+ /* The same start, answer and sum, without the stop. BIT(7) is a long answer. */
+@@ -296,6 +305,52 @@ static void __noreturn until_it_bites(void __iomem *watchdog)
+ 	}
+ }
+ 
++/* START's words about a card over 50 MHz: bird_late_card(). */
++static u32 fast_card[5];
++
++const u32 *bird_late_card(void)
++{
++	return fast_card[0] ? fast_card : NULL;
++}
++
++void bird_late_card_anew(void)
++{
++	WRITE_ONCE(fast_card[0], 0);
++}
++
++/*
++ * A read over 50 MHz went wrong. The card stays as it is and gets a quarter of the clock at most, with answers read where they are at
++ * ordinary speed. The reset ends whatever the controller still waits for, and what it may forget is written again. The
++ * clock chip isn't touched, so Linux finds the clock that it was told.
++ */
++static __always_inline void slower_card(void __iomem *card)
++{
++	static const u16 kept[] = { 0x08, 0x0c, 0x30, 0x40, 0x44, 0x50 };	/* TMOUT WIDTH IMASK FTRGL FUNS DBGC */
++	u32 control = readl(card + GCTRL) & ~GCTRL_ALL, clock = readl(card + CLOCK) & ~(CLOCK_ON | 0xff), was[ARRAY_SIZE(kept)];
++	unsigned int i;
++
++	for (i = 0; i < ARRAY_SIZE(kept); i++)
++		was[i] = readl(card + kept[i]);
++	writel(0, card + DMAC);
++	writel(control | GCTRL_ALL, card + GCTRL);
++	until(card + GCTRL, GCTRL_ALL, 0, 20000);
++	writel(control, card + GCTRL);
++	for (i = 0; i < ARRAY_SIZE(kept); i++)
++		writel(was[i], card + kept[i]);
++	/* No clock while the point moves. The card may still be sending, so nobody waits for its line. */
++	writel(clock | CLOCK_ANY, card + CLOCK);
++	writel(CLOCK_CHANGE, card + CMD);
++	until(card + CMD, BIT(31), 0, 20000);
++	writel(fast_card[1] & ~BIT(31), card + TIMING);
++	writel(fast_card[1] | BIT(31), card + TIMING);
++	writel(fast_card[2], card + DRIVE);
++	writel(fast_card[3], card + SAMPLE);
++	writel(clock | CLOCK_ANY | CLOCK_ON | 3, card + CLOCK);
++	writel(CLOCK_CHANGE, card + CMD);
++	until(card + CMD, BIT(31), 0, 20000);
++	writel(clock | CLOCK_ON | 3, card + CLOCK);
++}
++
+ /* The card may be in the middle of its answer. */
+ static __always_inline void stop_card(void __iomem *card)
+ {
+@@ -429,6 +484,9 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
+ 	writel(__pa(one) >> 2, card + DLBA);
+ 	writel(BIT(1) | BIT(7), card + DMAC);
+ 	writel(512, card + BLKSZ);
++	/* The driver may have written last. */
++	if (READ_ONCE(fast_card[0]))
++		writel(512 << 16 | BIT(0), card + THRESHOLD);
+ 	writel(bytes, card + BYTECNT);
+ 	writel(from, card + ARG);
+ 	writel(READ_MANY, card + CMD);
+@@ -440,6 +498,8 @@ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answe
+ 	} while (!err && (~ri & RINT_DONE || READ_ONCE(one->config) & cpu_to_le32(D_OWN)));
+ 	*answer = ri & RINT_ANSWERED && !(ri & (BIT(1) | BIT(6) | BIT(8))) ? readl(card + RESPONSE) : 0;
+ 	bird_trail("own read", from, ri, state, err ? 1 : 0);
++	if (err && READ_ONCE(fast_card[0]))
++		slower_card(card);
+ 	if (err)
+ 		stop_card(card);
+ 
+@@ -1045,6 +1105,8 @@ void __init bird_late_setup(void)
+ 	if (of_property_read_u64(of_chosen, "bird,late-archive", &coming))
+ 		coming = 0;
+ 	sent_late = coming;
++	if (of_property_read_u32_array(of_chosen, "bird,card-mhz", fast_card, ARRAY_SIZE(fast_card)))
++		fast_card[0] = 0;
+ 	file = initrd_start;
+ 	list = (struct piece *)(file + ALIGN(initrd_end - file, 512));
+ 	packed = initrd_end - table.packed;
+@@ -1303,7 +1365,7 @@ static noinline int bird_late_part(unsigned int i)
+ 	return err;
+ }
+ 
+-void bird_late_now(void)
++bool bird_late_now(void)
+ {
+ 	unsigned int i = smp_load_acquire(&checked_blocks), bad = 0;
+ 	u64 limit = now() + ticks(2 * USEC_PER_SEC);
+@@ -1320,6 +1382,7 @@ void bird_late_now(void)
+ 		else
+ 			bad += own_errors != before;
+ 	}
++	return !bird_late_itself() || i >= table.blocks;
+ }
+ 
+ bool bird_late_there(u32 first, u32 count)
+--- a/drivers/mmc/core/sd.c
++++ b/drivers/mmc/core/sd.c
+@@ -7,6 +7,7 @@
+  *  Copyright (C) 2005-2007 Pierre Ossman, All Rights Reserved.
+  */
+ 
++#include <linux/bird-late.h>
+ #include <linux/err.h>
+ #include <linux/init.h>
+ #include <linux/io.h>
+@@ -1529,7 +1530,8 @@ static bool mmc_sd_v18_wanted(struct mmc_host *host)
+ {
+ 	u32 cid[4], number, note;
+ 
+-	if (!start_mhz || kept_mhz || !host->v18_caps || mmc_sd_kept_cid(host, cid))
++	/* The way there takes longer than anybody can wait for code from the card. */
++	if (bird_late_itself() || !start_mhz || kept_mhz || !host->v18_caps || mmc_sd_kept_cid(host, cid))
+ 		return false;
+ 	number = cid[0] ^ cid[1] ^ cid[2] ^ cid[3];
+ 	number = V18_NOTE_IS | ((number ^ number >> 26) & (V18_TRYING - 1));
+@@ -1796,6 +1798,12 @@ free_card:
+  */
+ #define V18_CHECK_SECTORS	64
+ 
++/* Is some of the kernel's code still on the card, and can't be read now either? */
++static bool mmc_sd_v18_code_waits(void)
++{
++	return !bird_late_now();
++}
++
+ static bool mmc_sd_v18_card_gone(struct mmc_host *host)
+ {
+ 	return mmc_card_removed(host->card) ||
+@@ -1866,6 +1874,9 @@ int mmc_sd_v18_leave(struct mmc_card *card, const char *why)
+ 
+ 	if (!host->v18_on)
+ 		return 0;
++	/* On the way back nobody can read the card, and all of this may be late code. Without that code it stays as it is. */
++	if (mmc_sd_v18_code_waits())
++		return -EAGAIN;
+ 
+ 	noio = memalloc_noio_save();
+ 	mmc_sd_v18_settle(host);
+@@ -1943,6 +1954,8 @@ int mmc_sd_v18_follow(struct mmc_card *card)
+ 		return -EOPNOTSUPP;
+ 	if (host->v18_on || host->v18_pins || !(host->v18_card || mmc_sd_card_using_v18(card)))
+ 		return 0;
++	if (mmc_sd_v18_code_waits())
++		return -EAGAIN;
+ 
+ 	noio = memalloc_noio_save();
+ 	err = mmc_sd_v18_quiet(card);
+@@ -1984,6 +1997,8 @@ int mmc_sd_v18_enter(struct mmc_card *card, u32 caps)
+ 		return -EHOSTDOWN;
+ 	if (host->v18_on)
+ 		return -EALREADY;
++	if (mmc_sd_v18_code_waits())
++		return -EAGAIN;
+ 
+ 	noio = memalloc_noio_save();
+ 	before = kmalloc(2 * V18_CHECK_SECTORS * 512, GFP_KERNEL);
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -368,6 +368,7 @@ struct sunxi_mmc_host {
+ 	bool		loaders;		/* the controller is still as the loader left it: bird_late_loaders() */
+ 	bool		kept;			/* the card's speed, width and timing are the loader's */
+ 	u32		modes[4];		/* the card's CSD, asked for with its CID */
++	unsigned int	waited;			/* so many times bird_card_read() gave up waiting for mrq */
+ 	u32		told;			/* errors that the card told that function, and tells only once */
+ };
+ 
+@@ -744,17 +745,20 @@ static irqreturn_t sunxi_mmc_irq(int irq, void *dev_id)
+ static void sunxi_mmc_limit(struct timer_list *t)
+ {
+ 	struct sunxi_mmc_host *host = timer_container_of(host, t, limit);
++	struct mmc_request *mrq;
+ 	unsigned long flags;
+ 	int opcode = -1;
+ 
+ 	spin_lock_irqsave(&host->lock, flags);
+ 	/* A request that ended leaves its timer to the next one. */
+-	if (host->mrq && time_after_eq(jiffies, host->limit_at)) {
+-		opcode = host->mrq->cmd->opcode;
++	mrq = host->mrq;
++	if (mrq && time_after_eq(jiffies, host->limit_at)) {
++		opcode = mrq->cmd->opcode;
+ 		host->int_sum |= SDXC_RESP_TIMEOUT | SDXC_COMMAND_DONE;
+ 		host->stuck = true;
+ 		sunxi_mmc_finalize_request(host);
+-	} else if (host->mrq) {
++		sunxi_mmc_unmap_dma(host, mrq->data);
++	} else if (mrq) {
+ 		opcode = -2;
+ 	}
+ 	spin_unlock_irqrestore(&host->lock, flags);
+@@ -770,6 +774,7 @@ static void sunxi_mmc_limit(struct timer_list *t)
+ static int sunxi_mmc_init_host(struct sunxi_mmc_host *host);
+ static void sunxi_mmc_set_bus_width(struct sunxi_mmc_host *host, unsigned char width);
+ static void sunxi_mmc_set_clk(struct sunxi_mmc_host *host, struct mmc_ios *ios);
++static void sunxi_mmc_away(struct sunxi_mmc_host *host);
+ 
+ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+ {
+@@ -794,11 +799,20 @@ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+ 	}
+ 
+ 	if (host->stuck) {
++		/* What follows may be late code, and nobody can read that while the controller is set up. */
++		if (host->bird) {
++			bird_late_now();
++			sunxi_mmc_away(host);
++			host->kept = false;
++		}
+ 		dev_err(mmc_dev(host->mmc), "restarting the controller\n");
+ 		sunxi_mmc_init_host(host);
+ 		sunxi_mmc_set_bus_width(host, host->mmc->ios.bus_width);
+ 		sunxi_mmc_set_clk(host, &host->mmc->ios);
+ 		host->stuck = false;
++		if (host->bird)
++			smp_store_release(&bird_card, READ_ONCE(bird_host));
++		ours = false;
+ 		if (!mrq->data || mrq->cmd->opcode == MMC_SEND_TUNING_BLOCK)
+ 			goto done;
+ 	}
+@@ -929,7 +943,7 @@ static int sunxi_mmc_clk_set_phase(struct sunxi_mmc_host *host,
+ 
+ static bool sunxi_mmc_fast(struct sunxi_mmc_host *host, struct mmc_ios *ios)
+ {
+-	return host->v18 && (ios->timing == MMC_TIMING_UHS_SDR50 ||
++	return host->v18 && (host->kept || ios->timing == MMC_TIMING_UHS_SDR50 ||
+ 			     ios->timing == MMC_TIMING_UHS_SDR104);
+ }
+ 
+@@ -1183,6 +1197,7 @@ static void sunxi_mmc_away(struct sunxi_mmc_host *host)
+  */
+ static noinline void sunxi_mmc_take(struct sunxi_mmc_host *host)
+ {
++	const u32 *fast = bird_late_card();
+ 	unsigned long flags;
+ 
+ 	if (!host->loaders)
+@@ -1190,8 +1205,20 @@ static noinline void sunxi_mmc_take(struct sunxi_mmc_host *host)
+ 	flags = bird_late_take();
+ 	bird_trail("the driver takes the controller, clock, timing, delay, width", mmc_readl(host, REG_CLKCR), mmc_readl(host, REG_SD_NTSR),
+ 		   readl(host->reg_base + SDXC_REG_SAMP_DL_REG), mmc_readl(host, REG_WIDTH));
+-	mmc_writel(host, REG_SD_NTSR, mmc_readl(host, REG_SD_NTSR) | SDXC_2X_TIMING_MODE);
+-	writel(SDXC_CAL_DL_SW_EN, host->reg_base + SDXC_REG_SAMP_DL_REG);
++	if (fast) {
++		/* START has tried this point a moment ago (kernel/bird-boot/faster.c). The first rest of the controller puts it back. */
++		host->save_ntsr = fast[1];
++		host->save_drv = fast[2];
++		host->save_thld = fast[4] & ~SDXC_THLD_READ;	/* the loader has it on at any speed */
++		host->saved = true;
++		host->phase = fast[0] == 150 ? 1 : 0;
++		host->delay = SUNXI_TUNE_MIDDLE * SUNXI_TUNE_STEP;
++		host->v18 = true;
++		host->limited = true;
++	} else {
++		mmc_writel(host, REG_SD_NTSR, mmc_readl(host, REG_SD_NTSR) | SDXC_2X_TIMING_MODE);
++		writel(SDXC_CAL_DL_SW_EN, host->reg_base + SDXC_REG_SAMP_DL_REG);
++	}
+ 	sunxi_mmc_set_up(host);
+ 	host->loaders = false;
+ 	smp_store_release(&bird_card, READ_ONCE(bird_host));
+@@ -1248,6 +1275,7 @@ static void sunxi_mmc_set_ios(struct mmc_host *mmc, struct mmc_ios *ios)
+ 		sunxi_mmc_take(host);
+ 		/* A card begins anew at 400 kHz. */
+ 		host->kept = false;
++		bird_late_card_anew();
+ 	}
+ 	if (host->kept) {
+ 		/*
+@@ -1270,6 +1298,9 @@ static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+ 	int ret;
+ 
++	/* START has switched it, the controller is still as START left it, and sunxi_mmc_take() does the rest. */
++	if (host->kept && bird_late_card())
++		return 0;
+ 	if (ios->signal_voltage == MMC_SIGNAL_VOLTAGE_330 && !mmc->v18_pins) {
+ 		host->v18 = false;
+ 		ret = sunxi_pinctrl_pf_1v8(false);
+@@ -1351,6 +1382,9 @@ static int sunxi_mmc_execute_tuning(struct mmc_host *mmc, u32 opcode)
+ 	if (!sunxi_mmc_fast(host, &mmc->ios) || opcode != MMC_SEND_TUNING_BLOCK)
+ 		return 0;
+ 
++	if (host->kept)
++		return 0;
++
+ 	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
+ 	if (sunxi_mmc_tune_fixed(host)) {
+ 		mmc_writel(host, REG_TMOUT, 0xffffffff);
+@@ -1585,6 +1619,7 @@ static void sunxi_mmc_request(struct mmc_host *mmc, struct mmc_request *mrq)
+ 	}
+ 	host->app = cmd->opcode == MMC_APP_CMD ? cmd->arg : 0;
+ 	host->mrq = mrq;
++	host->waited = 0;
+ 	host->wait_dma = wait_dma;
+ 	if (host->limited)
+ 		host->limit_at = jiffies + sunxi_mmc_limit_of(host, cmd);
+@@ -1690,9 +1725,21 @@ int bird_card_read(u32 sector, void *to, u32 bytes)
+ 	if (host->mrq) {
+ 		struct mmc_request *mrq = host->mrq;
+ 
+-		while (!sunxi_mmc_look(host, &ret, &sdio))
+-			if (bird_ticks() > limit)
++		while (!sunxi_mmc_look(host, &ret, &sdio)) {
++			if (bird_ticks() <= limit)
++				continue;
++			if (!host->limited || !host->waited++)
+ 				goto out;
++			/*
++			 * A second at 1.8 V. Whoever would run sunxi_mmc_limit() may be this very core, so it is done here, and the
++			 * request fails. If the controller really stands still, the read below fails too, and that resets it.
++			 */
++			host->int_sum |= SDXC_RESP_TIMEOUT | SDXC_COMMAND_DONE;
++			sunxi_mmc_finalize_request(host);
++			host->manual_stop_mrq = mrq;
++			limit = bird_ticks() + 500 * BIRD_MS;
++			break;
++		}
+ 		if (host->manual_stop_mrq) {
+ 			/* As sunxi_mmc_handle_manual_stop(). That thread may never get a core. */
+ 			bird_stopped(host, mrq);
+--- a/include/linux/bird-late.h
++++ b/include/linux/bird-late.h
+@@ -48,8 +48,8 @@ bool bird_late_loaders(void);
+ int bird_late_ask(u32 rca, u32 *status, u32 *number, u32 *modes);
+ unsigned long bird_late_take(void);
+ void bird_late_taken(unsigned long flags, bool for_good);
+-/* All of it at once, if the card lets it. For whoever has claimed the card. */
+-void bird_late_now(void);
++/* All of it at once, if the card lets it. For whoever has claimed the card. True: nothing of it is only on the card any more. */
++bool bird_late_now(void);
+ /* Does any of it lie in these sectors? */
+ bool bird_late_there(u32 first, u32 count);
+ 
+@@ -59,6 +59,13 @@ bool bird_late_there(u32 first, u32 count);
+  */
+ #define BIRD_LANDING	SZ_32K
+ int bird_late_read(void __iomem *card, u32 from, void *to, u32 bytes, u32 *answer);
++/*
++ * START may have the card at 1.8 V and over 50 MHz (docs/CARD_1V8.md). Then this gives its clock in MHz and what the controller's
++ * NTSR, DRV_DL, SAMP_DL and THLD hold at ordinary speed, and a read that failed is followed by a slower clock. Else 0.
++ */
++const u32 *bird_late_card(void);
++/* Linux has set it up anew. */
++void bird_late_card_anew(void);
+ int bird_late_command(void __iomem *card, u32 command, u32 to, u32 *answer);
+ int bird_card_read(u32 sector, void *to, u32 bytes);
+ /* Can that be tried? Not while Linux sets the card up anew after errors. mmc_add_card() says when it is there. */

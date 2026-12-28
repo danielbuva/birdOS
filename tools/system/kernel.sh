@@ -265,7 +265,7 @@ if [ "$late_archive" = 1 ]; then
 fi
 # Code that no start runs before the first mount arrives after the jump, behind the early archive in the same
 # file (docs/KERNEL_SPLIT.md#version-a-as-built): the menu 40 to 60 ms sooner (estimate). The patch alone changes
-# nothing. The two files are made at the end of this script. On in the film build for one handheld.
+# nothing. The two files are made at the end of this script. Off until C has measured it.
 kernel_split=1
 if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
@@ -363,6 +363,16 @@ card_find=1
 # applications with the split kernel (estimate, docs/BOOT_STAGES.md). Needs card_find.
 card_kept=1
 [ "$card_kept" = 0 ] || recipe_patch "$recipe/card-kept.patch" -p1 --fuzz=0
+# The memory card at 1.8 V: docs/CARD_1V8.md. Off, an experiment. This is the only switch: with 1, and card_kept, START
+# takes the card to 1.8 V and 150 MHz before it reads the kernel (start.sh, card.py). Without card_kept a start is as
+# before, and the card is switched only when somebody writes to /sys/block/mmcblk0/signal_1v8. Nothing in birdOS does.
+card_1v8=1
+[ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8.patch" -p1 --fuzz=0
+[ "$card_1v8" = 0 ] || recipe_patch "$recipe/card-1v8-tuning.patch" -p1 --fuzz=0
+# With both, and a START that has switched the card already (CARD18=1), Linux goes on with it at 1.8 V.
+[ "$card_1v8$card_kept" != 11 ] || recipe_patch "$recipe/card-1v8-start.patch" -p1 --fuzz=0
+# The split kernel reads its late code from that card itself.
+[ "$card_1v8$card_kept$kernel_split" != 111 ] || recipe_patch "$recipe/card-1v8-split.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
@@ -390,6 +400,10 @@ retry_early=1
 # (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
 power_chip_blocks=1
 [ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
+# 45 of the 84 messages to it repeated an acknowledgment. It leaves writes out and adds none
+# (docs/LINUX_BEFORE_MENU.md#acknowledged-once). Off until a handheld has started with it.
+power_chip_acks=1
+[ "$power_chip_acks" = 0 ] || recipe_patch "$recipe/power-chip-acks.patch" -p1 --fuzz=0
 # Six pieces, on for build 23 after complete starts in the emulator, files_later for build 25
 # (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
 # not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
@@ -409,6 +423,23 @@ if [ "$files_later" = 1 ]; then
     [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
     recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
 fi
+# The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
+# 3.3 V, up to 0.9 at 1.8 V (E). Off until a handheld has started with it.
+log_tables=1
+[ "$log_tables" = 0 ] || recipe_patch "$recipe/log-tables.patch" -p1 --fuzz=0
+# Before Linux's clock runs. The device tree is unpacked in one walk instead of asking for every tag anew (tree_once),
+# a table is sorted at build time, memory records are copied and a buffer isn't cleared (less_early). 7.2 million instructions
+# become 4.2, 2.1 ms (E). Needs start_names. Off until a handheld has started with them.
+tree_once=1
+less_early=1
+[ "$tree_once" = 0 ] || recipe_patch "$recipe/tree-once.patch" -p1 --fuzz=0
+[ "$less_early" = 0 ] || recipe_patch "$recipe/less-early.patch" -p1 --fuzz=0
+# Half of what drivers ask the device tree for is not there. A node knows that at once: about 1 ms (E). Needs tree_once.
+absent_names=1
+if [ "$absent_names" = 1 ]; then
+    [ "$tree_once" = 1 ]
+    recipe_patch "$recipe/absent-names.patch" -p1 --fuzz=0
+fi
 [ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
 [ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
 # The card's KERNEL is two halves for two cores (kernel/bird-boot/pair.py), 14% less to read,
@@ -417,6 +448,14 @@ fi
 # such a build after a fault, so offline.py's LOADERS names no other.
 held_core=1
 [ "$held_core" = 0 ] || recipe_patch "$recipe/held-core.patch" -p1 --fuzz=0
+# Both halves with zstd (kernel/bird-boot/README.md#halves-that-unpack-sooner): 9% more to read, but unpacked in two thirds
+# of the time. Only for a card that START has switched to 1.8 V. start.sh has the same switch. Off until a handheld has tried it.
+zstd_halves=1
+packer=$inputs/boot/brotli.tgz
+if [ "$zstd_halves" = 1 ]; then
+    [ "$held_core$zstd_registers" = 11 ]
+    packer=zstd
+fi
 # order.py moves single functions, which drop_unreached compiles, and START reads only two halves.
 [ "$kernel_split" = 0 ] || [ "$drop_unreached$held_core" = 11 ]
 # These drivers probe on the other cores (docs/BOOT_TECHNIQUES.md#drivers-side-by-side). None of them hands out a number a program knows:
@@ -841,7 +880,7 @@ if [ "$kernel_split" = 1 ]; then
         # What updates.py goes by: which early archive the late code brings.
         sha256sum </work/boot/early/base.cpio.gz | cut -d' ' -f1 >"$out/names/second-archive"
     fi
-    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$packer" "$checks/ordered/timed" "$checks/split"
     "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
@@ -851,7 +890,7 @@ cd "$out"
 if [ "$held_core" = 0 ]; then
     cp Image.zst names/KERNEL
 elif [ "$kernel_split" = 0 ]; then
-    python3 -B /kernel/bird-boot/pair.py "$inputs/boot/brotli.tgz" Image names/KERNEL
+    PATH="$(dirname "$zstd"):$PATH" python3 -B /kernel/bird-boot/pair.py "$packer" Image names/KERNEL
 fi
 [ "$held_core" = 0 ] || test "$(stat -c %s names/KERNEL)" -lt "$(stat -c %s Image.zst)"
 (cd names && sha256sum KERNEL >KERNEL.sha256)

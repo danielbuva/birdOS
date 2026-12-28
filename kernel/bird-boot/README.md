@@ -251,6 +251,30 @@ window or of the input, goes back to the original code at the place where it sta
 `BROTLI_TGZ=ARCHIVE kernel/rocknix/tests/test-brotli-patch.py [ROUNDS [SEED]]` compares both decoders on whole and damaged files, with a guard
 around every buffer. Five faults put in on purpose were all found within 61 files. [Times from B](../../docs/BOOT_TECHNIQUES.md#brotli).
 
+### Halves that unpack sooner
+
+Off (`zstd_halves` in [kernel.sh](../../tools/system/kernel.sh) and [start.sh](../../tools/system/start.sh)), emulator only. With the card at 3.3 V the reading is the limit, so the smaller Brotli halves are right.
+At 1.8 V the card is quicker than Brotli. `pair.py zstd IMAGE OUT` packs the same file with zstd halves, and
+`HALVES_ONLY=1 ZSTD_HALVES=LINUX build.sh ...` builds the `START` that reads them, with the decoder of that Linux tree and its loops for this processor
+([zstd-registers.patch](../../tools/system/zstd-registers.patch)).
+
+| First part of the split kernel | Brotli | zstd |
+| --- | ---: | ---: |
+| `KERNEL`, bytes (M) | 694,350 | 755,921 |
+| `START`, bytes (M) | 70,472 | 67,272 |
+| Both halves done after the kernel's first byte, 43 KB a ms (E) | 25.5 | 19.2 |
+| The same, 62 KB a ms (E) | 24.8 | 15.3 |
+
+- The estimates count the decoder's instructions with our model of the Cortex-A53, times what it was off on a handheld, and replay them at the card's speed.
+  Two cores and the card share the memory in a real start, so both columns may take longer there.
+- zstd wants a whole block in one piece, so one that lies across two turns is copied together first. It looks back at what it wrote, and that is still the packed form of the calls,
+  so each block goes to memory of its own and from there, still in the cache, to its place in the Image.
+- Both cores should have the same work here, so the first half packs to 128 KB more than the second.
+- The loop that [reads ahead](../../tools/system/zstd-ahead.patch) is left out: its blocks are packed against code far away, these mostly against their neighbors (7% more work, E).
+- **What it takes away:** the U-Boot in the loader reads Brotli halves and can start such a build after a failed start, but not one with zstd halves.
+  So `START` is marked as the only one that can (`START_ALONE`) and tries again itself. After three failed starts the loader takes the spare build. Without one it takes a computer.
+- Neither kind of `START` starts the other kind of `KERNEL`, and card.py refuses to put them on one card.
+
 ### Between the two cores
 
 Only reviewed on paper, against Arm's ARMv8-A and Cortex-A53 manuals. Both cores map RAM write-back and inner shareable at the
@@ -367,6 +391,8 @@ One case (an archive in pieces) ended in U-Boot once on a computer that was comp
 a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's words don't survive, harmless.
 
 ## In two parts
+
+`CARD18=1`, off and in no build, lets `START` take the card to 1.8 V before it reads the kernel ([CARD_1V8](../../docs/CARD_1V8.md#before-linux)).
 
 `TWO_PARTS=1 build.sh ...`, in the loaders from `87feeab5` on. Builds since 22 bring a `START`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
 

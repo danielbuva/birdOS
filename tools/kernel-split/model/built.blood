@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// Version A as built (tools/system/kernel-split.patch, bird-late.c). model.blood has Linux's locks, calls and panics.
 /// Here: when a piece counts, a try that came too early, who restarts, and what has to wait until the first two parts are there.
-/// card.blood goes on from there: the blocks that the driver leaves on the card.
+/// This is a start whose read brings all of it. card.blood has the one that leaves the last blocks on the card.
 namespace ks
 
 /// One CPU. `want`: missing block (+1). `pc`: 0 no step, 1 has the flag, 2 has unpacked, 3 puts the thread's block in place. `last`: it had
@@ -23,7 +23,7 @@ pub struct Unit {
     pub a: Core,
     pub b: Core,
     pub c: Core,
-    /// What the first thread is at: 0 checks the packed bytes, 2 has taken the card and set `coming` to 0, 3 the drivers run.
+    /// What the first thread is at: 0 checks the packed bytes, 2 has taken the controller (bird_late_take(), which sets `coming` to 0), 3 the drivers run.
     pub ph: u8,
     /// So many blocks are checked. `ck`: it reads the next one, `clast`: all had been sent before it began.
     pub chk: u8,
@@ -60,6 +60,8 @@ pub struct Unit {
     pub driver: bool,
     pub freed: bool,
     pub over: bool,
+    /// /init told the loader that all went well while a restart was on its way. 2: that restart then came without being counted.
+    pub told: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
@@ -67,7 +69,7 @@ pub enum Ev {
     Miss { c: u8, b: u8 }, Take { c: u8 }, Go { c: u8 }, Own { c: u8 }, Back { c: u8 }, Late { c: u8 }, Print { needs: bool },
     Sends { good: bool }, Lands, Ends, Stops, Driver, Frees, Fires, Rest,
     Look { c: u8 }, Archive, Quiets,
-    Loses, Bites, Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops,
+    Loses, Bites, Reads, Checked { c: u8 }, Begins, Ready { c: u8 }, Puts { c: u8 }, Drops, Tells, Counts,
 }
 
 @derive(Copy)
@@ -79,6 +81,8 @@ pub struct Built {
     pub asks_soon: bool = true,
     /// Whoever gave up looks at the watchdog again and again.
     pub watches: bool = true,
+    /// And at the loader's count of starts that didn't finish.
+    pub counts_again: bool = true,
     /// A piece counts when the one after it is finished.
     pub next_too: bool = true,
     /// Whether all was sent is asked before the block is read.
@@ -89,7 +93,7 @@ pub struct Built {
     /// Card driver, watchdog driver and unused clocks wait until all packed bytes are checked.
     pub drivers_wait: bool = true,
     /// Before the drivers the thread waits for the archive's own wait. Then it takes the flag, and if nobody has begun a restart
-    /// it sets `coming` to 0 (bird_late_take_card()).
+    /// it sets `coming` to 0 (bird_late_take()).
     pub archive_first: bool = true,
     pub quiets: bool = true,
     pub takes_flag: bool = true,
@@ -194,6 +198,8 @@ impl verify.Named<Ev> for Built {
             Ev.Begins => "the second thread begins a block",
             Ev.Ready { c } => "the second thread on cpu${c} has unpacked it",
             Ev.Puts { c } => "the second thread on cpu${c} takes the flag to put it in place",
+            Ev.Tells => "/init tells the loader that all went well",
+            Ev.Counts => "the core that restarts counts it as failed again",
             Ev.Drops => "somebody was quicker than the second thread",
         }
     }
@@ -202,7 +208,7 @@ impl verify.Named<Ev> for Built {
 impl verify.Model<Unit, Ev> for Built {
     fn init(_m: Self, mut out: Vec<Unit>) {
         out.push(Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
-            flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: false })
+            flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: false, told: 0u8 })
     }
 
     fn actions(m: Self, u: Unit, mut out: Vec<Ev>) {
@@ -248,7 +254,11 @@ impl verify.Model<Unit, Ev> for Built {
             out.push(Ev.Print { needs: false })
             if !everything(m, u) { out.push(Ev.Print { needs: true }) }
         }
-        if u.timer { out.push(Ev.Fires) }
+        // It looks every millisecond, and the half second is far longer.
+        if u.timer && (u.told != 1u8 || !m.counts_again) { out.push(Ev.Fires) }
+        // Earlier it doesn't matter: whoever restarts counts the start again first.
+        if u.driver && u.begun != 0u8 && u.told == 0u8 { out.push(Ev.Tells) }
+        if m.counts_again && u.told == 1u8 { out.push(Ev.Counts) }
         if u.timer && u.driver && !u.lost { out.push(Ev.Loses) }
         if m.watches && u.begun != 0u8 && !u.timer && (u.lost || u.a.still || u.b.still || u.c.still) { out.push(Ev.Bites) }
         if !u.stalled {
@@ -323,6 +333,8 @@ impl verify.Model<Unit, Ev> for Built {
                 x.blk = u.tblk
                 t = with(t, c, x)
                 t.flag = c + 1u8 },
+            Ev.Tells => { t.told = 1u8 },
+            Ev.Counts => { t.told = 3u8 },
             Ev.Drops => { t.th = 0u8 },
             Ev.Go { c } => { let x = core(u, c)
                 if x.pc == 4u8 {
@@ -380,7 +392,7 @@ impl verify.Model<Unit, Ev> for Built {
             Ev.Frees => { t.freed = true },
             Ev.Fires => {
                 t = Unit { a: no_core(), b: no_core(), c: no_core(), ph: 0u8, chk: 0u8, ck: false, clast: false, quiet: false, arc: 0u8, th: 0u8, teye: false, tblk: 0u8, tlast: false, tjunk: false, twice: false, sent: 0u8, land: 0u8, fin: false, stalled: false, bad: 0u8, mapped: 0u8,
-                    flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: true } },
+                    flag: 0u8, begun: 0u8, timer: false, lost: false, own: false, driver: false, freed: false, over: true, told: if u.told == 1u8 { 2u8 } else { 0u8 } } },
             Ev.Rest => {},
         }
         Option.Some { value: t }
@@ -392,9 +404,10 @@ impl verify.Model<Unit, Ev> for Built {
                 broken.push(verify.FailureId.invariant("built-junk", verify.FailureKind.Custom("code runs that isn't what was packed")))
             }
         }
+        if u.told == 2u8 { broken.push(verify.FailureId.invariant("built-count", verify.FailureKind.Custom("the next start doesn't know that this one failed"))) }
         if u.twice { broken.push(verify.FailureId.invariant("built-twice", verify.FailureKind.Custom("a block is written again under running code"))) }
         if u.driver && !u.over && !u.fin { broken.push(verify.FailureId.invariant("built-card", verify.FailureKind.Custom("a driver takes the card or its clock from the read"))) }
-        // A restart stops the card itself, unless `coming` is 0.
+        // A restart stops the card itself, unless the driver has it.
         if u.driver && (u.a.eye || u.b.eye || u.c.eye || u.teye || u.arc == 1u8 || (u.begun != 0u8 && !u.quiet)) { broken.push(verify.FailureId.invariant("built-reads", verify.FailureKind.Custom("somebody uses the controller that the driver has"))) }
         if u.driver && u.begun != 0u8 && (m.strict || !u.own) { broken.push(verify.FailureId.invariant("built-mounted", verify.FailureKind.Custom("a restart while the card may be mounted"))) }
         if u.begun != 0u8 && u.bad == 0u8 && !u.stalled && !u.own { broken.push(verify.FailureId.invariant("built-needless", verify.FailureKind.Custom("a restart although nothing is wrong"))) }
@@ -429,6 +442,7 @@ impl verify.Temporal<Unit, Ev, Goal, Push> for Built {
             Ev.Fires => Option.Some(Push.Fires),
             Ev.Print { .. } => Option.Some(Push.Says),
             Ev.Bites => Option.Some(Push.Says),
+            Ev.Counts => Option.Some(Push.Says),
             Ev.Driver => Option.Some(Push.After),
             Ev.Frees => Option.Some(Push.After),
             _ => Option<Push>.None,

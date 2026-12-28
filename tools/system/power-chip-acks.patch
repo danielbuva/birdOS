@@ -1,0 +1,104 @@
+From: birdOS
+SPDX-License-Identifier: GPL-2.0-only
+
+regmap-irq: say each acknowledgment once
+
+A driver that asks for one of a chip's interrupts had the masked states of all its registers cleared again. The power
+chip has five of them and nine such requests in a start: 45 of its 84 messages, on a bus of 400 kHz, repeated what had
+been written before. A register is written now when an interrupt in it was masked since the last time, and all of them
+once at the beginning, as before. The five states are read at once there, as the interrupt's own thread reads them.
+
+A masked interrupt can't pull the chip's line, so nothing waits for its state to be cleared. If it is asked for later,
+its driver hears of an event that came in between, where it was lost before.
+
+--- a/drivers/base/regmap/regmap-irq.c
++++ b/drivers/base/regmap/regmap-irq.c
+@@ -39,6 +39,8 @@
+ 	unsigned int *prev_status_buf;
+ 	unsigned int *mask_buf;
+ 	unsigned int *mask_buf_def;
++	/* birdOS: what was masked when it was last acknowledged */
++	unsigned int *acked_buf;
+ 	unsigned int *wake_buf;
+ 	unsigned int *type_buf;
+ 	unsigned int *type_buf_def;
+@@ -159,7 +161,15 @@
+ 		 * Ack all the masked interrupts unconditionally,
+ 		 * OR if there is masked interrupt which hasn't been Acked,
+ 		 * it'll be ignored in irq handler, then may introduce irq storm
++		 *
++		 * birdOS: only when one was masked since the last time. Each request of an interrupt came here for every register,
++		 * and the start waited for 45 writes that changed nothing.
+ 		 */
++		if (!(d->mask_buf[i] & ~d->acked_buf[i])) {
++			d->acked_buf[i] = d->mask_buf[i];
++			continue;
++		}
++		d->acked_buf[i] = d->mask_buf[i];
+ 		if (d->mask_buf[i] && (d->chip->ack_base || d->chip->use_ack)) {
+ 			reg = d->get_irq_reg(d, d->chip->ack_base, i);
+ 
+@@ -736,6 +746,11 @@
+ 	if (!d->mask_buf)
+ 		goto err_alloc;
+ 
++	d->acked_buf = kcalloc(chip->num_regs, sizeof(*d->acked_buf),
++				  GFP_KERNEL);
++	if (!d->acked_buf)
++		goto err_alloc;
++
+ 	d->mask_buf_def = kcalloc(chip->num_regs, sizeof(*d->mask_buf_def),
+ 				  GFP_KERNEL);
+ 	if (!d->mask_buf_def)
+@@ -849,14 +864,22 @@
+ 			}
+ 		}
+ 
+-		if (!chip->init_ack_masked)
+-			continue;
++		d->acked_buf[i] = d->mask_buf[i];
++	}
++
++	/* birdOS: one read for all of them, as regmap_irq_thread() does it, not one for each. */
++	if (chip->init_ack_masked && !chip->num_main_regs) {
++		ret = read_irq_data(d);
++		if (ret)
++			goto err_mutex;
++	}
+ 
++	for (i = 0; chip->init_ack_masked && i < chip->num_regs; i++) {
+ 		/* Ack masked but set interrupts */
+-		if (d->chip->no_status) {
++		if (chip->num_main_regs && d->chip->no_status) {
+ 			/* no status register so default to all active */
+ 			d->status_buf[i] = UINT_MAX;
+-		} else {
++		} else if (chip->num_main_regs) {
+ 			reg = d->get_irq_reg(d, d->chip->status_base, i);
+ 			ret = regmap_read(map, reg, &d->status_buf[i]);
+ 			if (ret != 0) {
+@@ -866,7 +889,7 @@
+ 			}
+ 		}
+ 
+-		if (chip->status_invert)
++		if (chip->num_main_regs && chip->status_invert)
+ 			d->status_buf[i] = ~d->status_buf[i];
+ 
+ 		if (d->status_buf[i] && (chip->ack_base || chip->use_ack)) {
+@@ -949,6 +972,7 @@
+ 	kfree(d->type_buf);
+ 	kfree(d->type_buf_def);
+ 	kfree(d->wake_buf);
++	kfree(d->acked_buf);
+ 	kfree(d->mask_buf_def);
+ 	kfree(d->mask_buf);
+ 	kfree(d->main_status_buf);
+@@ -1026,6 +1050,7 @@
+ 	kfree(d->type_buf);
+ 	kfree(d->type_buf_def);
+ 	kfree(d->wake_buf);
++	kfree(d->acked_buf);
+ 	kfree(d->mask_buf_def);
+ 	kfree(d->mask_buf);
+ 	kfree(d->main_status_buf);
