@@ -1,0 +1,220 @@
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -222,6 +222,12 @@
+     bool same_incr;         // left.increment == right.increment
+     bool l_incr0, r_incr0;  // increment == 0
+     bool next_sx_differ;    // vnl->sx != vnr->sx (symmetric, so swap-safe)
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++    // Fits in the tail padding. Set by init_edges. In this mode vcl/vnl
++    // and vcr/vnr are immutable side endpoints. There are no live cursor
++    // indices, and only fixed_lines reads the two partial Slope records.
++    bool fixed_sides;
++#endif
+   };
+   std::array<Edge, 2048> edges_{};
+   // Built lazily (bins each draw a fraction of lines; setup_polygon for
+@@ -329,7 +335,7 @@
+   };
+   std::array<LineSpan, CHUNK> lines_{};
+   // Fills lines_[0..y1-y0) for scanlines [y0,y1); leaves edge cursors stepped
+-  // past y1-1 as the per-scanline path would.
++  // past y1-1 as the per-scanline path would. Fixed sides have no cursor.
+   void precompute_lines(Edge& e, s32 y0, s32 y1);
+ #if DSPERATE_NEON && defined(__arm__)
+   static bool edge_values_vec(const Interp<1>& in, s32 w0, s32 w1, const Vertex& vc, const Vertex& vn, s32* w, s32* a);
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -783,6 +783,9 @@
+ // them). Needed because a polygon whose ytop falls in the overlap between
+ // two bins claimed by the same worker gets entered twice.
+ void Renderer3D::rewind_edge(Edge& e) {
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++  if (e.fixed_sides) return;
++#endif
+   const Polygon& p = *e.poly;
+   const u32 n = p.nverts;
+   u32 vtop = p.vtop, vbot = p.vbot;
+@@ -823,6 +826,76 @@
+   const u32 n = p.nverts;
+   u32 vtop = p.vtop, vbot = p.vbot;
+   e.poly = &p;
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++  e.fixed_sides = false;
++  // Follow the same winding as setup_left_edge and setup_right_edge.
++  // Level bases and horizontal or one-row connectors leave two long
++  // sides with no interior vertices. A triangle shares an endpoint.
++  // Exclude clipping, linear W and 45 degrees, where the interpolation
++  // position may have an extra offset.
++  const bool shape = n == 3 || n == 4;
++  if (shape && !p.shadow_mask && !p.wbuffer &&
++      p.ytop >= 0 && p.ybot <= 192 && p.ytop < p.ybot) {
++    const u32 next = vtop + 1 == n ? 0 : vtop + 1;
++    const u32 prev = vtop ? vtop - 1 : n - 1;
++    const u32 l = p.facing ? next : prev, r = p.facing ? prev : next;
++    u32 a = vtop, b = l, c = r, d = n == 3 ? l : vtop ^ 2;
++    if (gx_->vertex(p.vtx[l]).sy == p.ytop) {
++      // The first step on the left is horizontal. The walker skips it.
++      a = l; b = n == 3 ? r : d; c = vtop; d = r;
++    } else if (n == 3 && gx_->vertex(p.vtx[r]).sy == p.ybot) {
++      c = vtop; d = r;   // triangle with a common top
++    }
++    const auto& l0 = gx_->vertex(p.vtx[a]); const auto& l1 = gx_->vertex(p.vtx[b]);
++    const auto& r0 = gx_->vertex(p.vtx[c]); const auto& r1 = gx_->vertex(p.vtx[d]);
++    // Check the deltas before deciding which sides are on screen.
++    // Keep this calculation wide even for an inconsistent list.
++    const s64 hw = s64(r0.sx) - l0.sx, hh = s64(r0.sy) - l0.sy;
++    const s64 ld = s64(l1.sx) - l0.sx, rd = s64(r1.sx) - r0.sx;
++    const s64 lh = s64(l1.sy) - l0.sy, rh = s64(r1.sy) - r0.sy;
++    const auto linear = [](s32 x, s32 y) { return x == y && !(x & 0x7e); };
++    // Loaded lists check vertex indices but can have inconsistent bounds.
++    // A premature vbot can stop the reference walk before leaving its top.
++    if ((vbot == d || (vbot == b && l1.sx == r1.sx)) &&
++        (a == vtop || r0.sy == p.ytop) &&
++        l0.sy == p.ytop && l1.sy == p.ybot && r1.sy == p.ybot &&
++        std::min(l0.sx, l1.sx) >= 0 && std::max(r0.sx, r1.sx) <= 255 &&
++        // Equal-height slopes use the same truncated reciprocal. With
++        // ordered endpoints each real left X is strictly less than the
++        // right X until the bottom, except for a shared top. Rounding
++        // down on the left and rounding down (strictly down for negative
++        // or right-vertical slopes) on the right can tie but never swap.
++        // At a shared top, a right bias also implies a negative left slope.
++        // Unequal heights retain the stronger separate-range check.
++        hw >= 0 && r1.sx >= l1.sx && (hw || r1.sx != l1.sx) &&
++        (hh == 0 || (hh == 1 && hw > 1 && std::max(l0.sx, l1.sx) <= std::min(r0.sx, r1.sx))) &&
++        std::abs(ld) < lh && std::abs(rd) < rh &&
++        static_cast<u32>(p.z[a] | p.z[b] | p.z[c] | p.z[d]) < (1u << 24) &&
++        static_cast<u32>(p.w[a] | p.w[b] | p.w[c] | p.w[d]) < (1u << 21) &&
++        !linear(p.w[a], p.w[b]) && !linear(p.w[c], p.w[d])) {
++      e.fixed_sides = true;
++      e.vcl = &l0; e.vnl = &l1; e.vcr = &r0; e.vnr = &r1;
++      e.wcl = p.w[a]; e.wnl = p.w[b]; e.wcr = p.w[c]; e.wnr = p.w[d];
++      e.zcl = p.z[a]; e.znl = p.z[b]; e.zcr = p.z[c]; e.znr = p.z[d];
++      // h is positive and <=192. Taking the high bits of floor(2^22/h)
++      // reproduces the slope's floor(2^18/h), including truncation.
++      const auto side = [](auto& out, s32 x, s32 dist, s32 h, s32 w0, s32 w1, bool right) {
++        auto& i = out.interp;
++        i.xdiff = h; i.xrecip_z = (1 << 22) / h; i.linear = false;
++        i.w0n = w0 >> 1;
++        i.w0d = (w0 + ((w0 & ~w1) & 1)) >> 1;
++        i.w1d = w1 >> 1;
++        out.negative = dist < 0;
++        out.increment = std::abs(dist) * (i.xrecip_z >> 4);
++        // Bias negative edges and apply the right-vertical adjustment once.
++        out.x0 = x - (dist < 0 || (right && !dist));
++      };
++      side(e.left, l0.sx, ld, lh, e.wcl, e.wnl, false);
++      side(e.right, r0.sx, rd, rh, e.wcr, e.wnr, true);
++      return;
++    }
++  }
++#endif
+   e.cur_vl = vtop; e.cur_vr = vtop;
+   if (p.facing) {
+     e.next_vl = e.cur_vl + 1; if (e.next_vl >= n) e.next_vl = 0;
+@@ -2058,12 +2129,96 @@
+     vst1q_s32(attrs, v); vst1_s32(attrs + 3, st); vst1q_lane_s32(w, v, 3);
+   }
+ };
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++// Evaluate the original immutable endpoints at any y in a bin. Strictly
++// Y-major sides have no interpolation offset. Their integer positions
++// stay in the order established in init_edges.
++template <class E, class Line>
++[[gnu::noinline]] void fixed_lines(const E& e, Line* line, s32 y0, s32 y1) {
++  const auto position = [](const auto& side, s32 dx) {
++    return side.x0 + (side.negative ? -(dx >> 18) : dx >> 18);
++  };
++  // set_x with x in [0,h). The 21-bit W guard keeps the denominator
++  // below 2^28. The 32-bit numerator can wrap, only lowering the factor.
++  const auto factor = [](const auto& side, u32 k) {
++    const auto& i = side.interp;
++    const u32 num = (k * static_cast<u32>(i.w0n)) << 9;
++    const u32 den = k * static_cast<u32>(i.w0d) + (static_cast<u32>(i.xdiff) - k) * static_cast<u32>(i.w1d);
++    return den ? num / den : 0u;
++  };
++  const bool aa = (e.sh.dispcnt & 16) != 0;
++  const auto coverage = [aa](const auto& side, s32 dx, bool right) {
++    // Carry out of the fractional part saturates. Verticals start at
++    // zero and invert on both sides. The negative-edge bias is integral.
++    const s32 v = std::min(31, (((dx >> 9) & 511) + (side.increment >> 10)) >> 4);
++    return !aa ? 0 : (side.negative == right || !side.increment) ? 31 - v : v;
++  };
++  EdgeEnds el, er;
++  el.load(e.left.interp, e.wcl, e.wnl, *e.vcl, *e.vnl); el.load_z(e.left.interp, e.zcl, e.znl);
++  er.load(e.right.interp, e.wcr, e.wnr, *e.vcr, *e.vnr); er.load_z(e.right.interp, e.zcr, e.znr);
++  const s32 top = e.vcl->sy, bot = e.vnl->sy - 1;
++  if (y0 < e.vcr->sy) {
++    // The short upper connector is positive X-major. Its right
++    // interpolation offset is one, so X has reached its last pixel.
++    auto& ls = *line++;
++    const s32 n = e.vcr->sx - e.vcl->sx;
++    ls.xa = ls.xstart = e.left.x0;
++    ls.xend = e.vcr->sx - 1; ls.xb = e.vcr->sx;
++    ls.l_len = 1; ls.l_cov = coverage(e.left, 0, false);
++    ls.r_len = n;
++    ls.r_cov = aa ? static_cast<s32>(0x80000000u | static_cast<u32>(((511 / n) << 12) | (1024 / n))) : 0;
++    ls.l_fill = ls.r_fill = true; ls.yedge = 4; ls.wf_skip = false;
++    ls.zl = el.z_at(0);
++    // Increasing Z keeps the original ten-bit displacement truncation.
++    // Decreasing Z uses a remaining distance of zero.
++    const s32 diff = e.zcr - e.zcl;
++    const s32 bits = diff > 1023 ? 22 - __builtin_clz(static_cast<u32>(diff)) : 0;
++    ls.zr = diff > 0 ? e.zcl + ((diff >> bits) << bits) : e.zcr;
++    el.put(0, ls.al, &ls.wl);
++    const s32 w0 = e.wcl, w1 = e.wcr;
++    const s32 num = w0 >> 1, den = (w0 + ((w0 & ~w1) & 1)) >> 1;
++    // A linear connector samples its endpoint exactly. For perspective
++    // the low W bits can still make the factor smaller than 512.
++    const bool linear = w0 == w1 && !(w0 & 0x7e);
++    const u32 f = linear ? 512u : den ? static_cast<u32>((num << 9) / den) : 0u;
++    EdgeEnds cap;
++    // load uses xdiff only to select the nonzero two-endpoint case.
++    // This connector has length one and an explicit projected factor.
++    const struct { s32 xdiff; bool linear; } connector{1, false};
++    cap.load(connector, w0, w1, *e.vcl, *e.vcr);
++    cap.put(f, ls.ar, &ls.wr);
++    ++y0;
++  }
++  // The left Y-major side always fills. The right one only fills
++  // when vertical or the material requires it. A positive X-major
++  // connector above always fills, even with anti-aliasing disabled.
++  const bool right_fill = e.sh.always_fill || !e.right.increment;
++  for (s32 y = y0; y < y1; ++y) {
++    auto& ls = *line++;
++    const s32 l = y - top, r = y - e.vcr->sy;
++    const u32 fl = factor(e.left, static_cast<u32>(l)), fr = factor(e.right, static_cast<u32>(r));
++    const s32 dl = l * e.left.increment, dr = r * e.right.increment;
++    ls.xa = ls.xstart = position(e.left, dl);
++    ls.xend = position(e.right, dr); ls.xb = ls.xend + 1;
++    ls.zl = el.z_at(l); ls.zr = er.z_at(r);
++    ls.l_len = ls.r_len = 1;
++    ls.l_cov = coverage(e.left, dl, false); ls.r_cov = coverage(e.right, dr, true);
++    ls.l_fill = true; ls.r_fill = right_fill;
++    ls.yedge = y == top ? 4 : y == bot ? 8 : 0;
++    ls.wf_skip = e.sh.wireframe && !ls.yedge;
++    el.put(fl, ls.al, &ls.wl); er.put(fr, ls.ar, &ls.wr);
++  }
++}
++#endif
+ static_assert(offsetof(Vertex, fx) == offsetof(Vertex, fcol) + 12 && offsetof(Vertex, tex) + 8 <= sizeof(Vertex));
+ }
+ #endif
+
+ // The AArch64 and portable body.
+ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++  if (e.fixed_sides) { fixed_lines(e, lines_.data(), y0, y1); return; }
++#endif
+   const Polygon& p = *e.poly;
+   const Shade& sh = e.sh;
+   const bool always_fill = sh.always_fill;
+@@ -4024,6 +4179,9 @@
+     const Polygon& p = *edge_poly_[i];
+     active_[active_count_++] = static_cast<u16>(i);
+     Edge& e = built_edge(i);
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_FIXED_SIDES)
++    if (e.fixed_sides) continue;
++#endif
+     if (p.ytop != p.ybot) {
+       // Cursors only walk down. This instance may have stepped the edge past y
+       // already (the previous bin's overlap lines, across a vertex): restart it

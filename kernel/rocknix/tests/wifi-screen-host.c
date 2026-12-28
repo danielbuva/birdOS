@@ -28,6 +28,13 @@
 #define FD_EVENTS 61
 #define FD_CONTROL 62
 #define FD_RFKILL 63
+#define FD_MENU 70 /* the menu's socket and what a page writes for it */
+#define FD_WRITTEN 71
+#define FD_ASK 72
+#define FD_TURN 73
+static int turn_held; /* tries until the page before has stopped its radio */
+static int turn_asked;
+static int turn_left;  /* the page is left in that time */
 
 /* A small stand-in for the kernel's Wi-Fi side. Each scan stage hears its
  * networks over three waits, then reports its end. */
@@ -88,6 +95,55 @@ static int answer_left;
 static int exit_status;
 static const char *shots;
 static int shot_number;
+
+/* On the menu's page (launcher/bird-wifi-page.h) a press is a message: "A Home" is A
+ * on that row. With BIRD_WIFI_PAGES=DIR each page as it stood before a press is kept. */
+static const char *const *page_script;
+static struct { char text[PAGE_OUT_BYTES + 1]; int length; } written, page_there;
+static char page_seen[24][PAGE_OUT_BYTES + 1]; /* its fields with | between, before each press */
+static char ask_text[96];
+static int page_stops;
+static int page_quit, page_late; /* written after "Q": the next page's file */
+
+/* Field number of the row with this label, or 0; its id is out. */
+static int page_row(const char *label, const char **id) {
+    const char *at = page_there.text, *end = at + page_there.length;
+    const char *field[6];
+    for (int index = 0; index < 3; index++) at += strlen(at) + 1;
+    while (at < end && *at) {
+        for (int index = 0; index < 6; index++) field[index] = at, at += strlen(at) + 1;
+        if (field[0][2] && !strcmp(field[2], label)) {
+            *id = field[0] + 2;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static long page_message(char *to) {
+    const char *said = page_script[press_next], *id = "";
+    const char *directory = getenv("BIRD_WIFI_PAGES");
+    int length = page_there.length;
+    memcpy(page_seen[press_next], page_there.text, (size_t)length);
+    page_seen[press_next][length] = 0;
+    for (int index = 0; index < length; index++)
+        if (!page_seen[press_next][index]) page_seen[press_next][index] = '|';
+    if (directory) {
+        char path[256];
+        static int number;
+        FILE *file;
+        snprintf(path, sizeof(path), "%s/wifi-%02d", directory, number++);
+        file = fopen(path, "w");
+        if (file) fwrite(page_there.text, 1, (size_t)length, file), fclose(file);
+    }
+    press_next++;
+    page_quit |= said[0] == 'Q';
+    if (said[1] && !page_row(said + 2, &id)) {
+        fprintf(stderr, "no row %s on %s\n", said + 2, page_seen[press_next - 1]);
+        exit(1);
+    }
+    return sprintf(to, "%c%s", said[0], id);
+}
 
 static void shot(void) {
     char path[512];
@@ -221,10 +277,39 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, "/dev/rfkill") && radio_present) return FD_RFKILL;
         if (strings_equal(path, WIFI_OFF_MARK) && marked_off) return FD_NULL;
         if (strings_equal(path, WIFI_ON_MARK) && marked_on) return FD_NULL;
+        if (strings_equal(path, PAGE_OUT_TEMP)) return written.length = 0, FD_WRITTEN;
+        if (strings_equal(path, PAGE_OUT_RADIO)) return FD_TURN;
+        if (strings_equal(path, WIFI_ASK_FILE ".new")) return FD_ASK;
+        if (strings_equal(path, WIFI_ASK_FILE) && ask_text[0]) return FD_ASK;
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
-    if (number == 35) return 0;
+    if (number == 32 && a0 == FD_TURN) return turn_asked++ < turn_held ? -EAGAIN : 0;
+    if (number == 35) {
+        if (strings_equal((const char *)a1, WIFI_ASK_FILE)) ask_text[0] = 0;
+        return 0;
+    }
+    if (number == 38) {
+        if (strings_equal((const char *)a3, PAGE_OUT_FILE)) page_there = written, page_late += page_quit;
+        return 0;
+    }
+    if (number == 64 && a0 == FD_WRITTEN) {
+        memcpy(written.text, (const void *)a1, (size_t)a2);
+        written.length = (int)a2;
+        return a2;
+    }
+    if (number == 64 && a0 == FD_ASK) {
+        memcpy(ask_text, (const void *)a1, (size_t)a2);
+        ask_text[a2] = 0;
+        return a2;
+    }
+    if (number == 63 && a0 == FD_ASK) {
+        memcpy((void *)a1, ask_text, strlen(ask_text));
+        return (long)strlen(ask_text);
+    }
+    if (number == 198 && a0 == 1) return a1 & 04000 ? FD_MENU : FD_INPUT;
+    if ((number == 206 || number == 203) && a0 == FD_MENU) return 0;
+    if (number == 135) return 0;
     if (number == 215 || number == 57 || number == 134 || number == 24) return 0;
     if (number == 198) {
         if (!radio_present) return -97;
@@ -288,11 +373,13 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 73) {
         struct bird_pollfd *poll = (struct bird_pollfd *)a0;
         /* A zero timeout is the drain after a slow step: nothing queued. */
-        if (a2) return 0;
+        if (a2 && !((struct bird_timespec *)a2)->sec && !(turn_left && turn_asked)) return 0;
         if (press_next >= press_count) return -22;
         poll->revents = POLLIN;
         return 1;
     }
+    if (number == 63 && a0 == FD_INPUT && page_script)
+        return press_next < press_count ? page_message((char *)a1) : -22;
     if (number == 63 && a0 == FD_INPUT) {
         struct input_event *event = (struct input_event *)a1;
         if (press_next >= press_count || (u64)a2 != sizeof(*event)) return -22;
@@ -318,6 +405,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         argv_seen[index][0] = '\0';
         if (!strcmp(wifi_argv[2], "wifi-stop-join")) {
             stop_count++;
+            return PID;
+        }
+        if (!strcmp(wifi_argv[2], "stop") && !strcmp(argv_seen[3], "page")) {
+            page_stops++;
             return PID;
         }
         if (!strcmp(wifi_argv[2], "wifi-start")) {
@@ -347,6 +438,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
             join_count++;
             memcpy(joined, argv_seen, sizeof(joined));
             snprintf(last_action, sizeof(last_action), "%s", wifi_argv[2]);
+            if (page_script && !strcmp(last_action, "off")) marked_off = 1; /* as the helper does */
             answer = join_status == 0 ? "connected\n" : "";
             exit_status = join_status;
         }
@@ -389,7 +481,7 @@ static int check(int condition, const char *message) {
 }
 
 static void script(const u16 *codes, int count) {
-    memcpy(presses, codes, (size_t)count * sizeof(codes[0]));
+    if (codes) memcpy(presses, codes, (size_t)count * sizeof(codes[0]));
     press_count = count;
     press_next = 0;
     scan_count = 0;
@@ -398,6 +490,8 @@ static void script(const u16 *codes, int count) {
     stdin_length = 0;
     stdin_seen[0] = '\0';
     memset(press_after, 0, sizeof(press_after));
+    wifi_page_left = wifi_page_asks = 0; /* a new process has them so */
+    wifi_page_sent.length = 0;
     waits = stage_left = triggers = interfaces_made = start_count = start_waited = 0;
     sockets = busy_answers = 0;
 }
@@ -500,7 +594,7 @@ int main(void) {
         scan_status = 0;
         join_status = 0;
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(scan_count == 1 && join_count == 1, "one scan and one join");
         ok &= check(!strcmp(joined[0], "bash") && !strcmp(joined[1], WIFI_HELPER) &&
                         !strcmp(joined[2], "wifi-join") && !strcmp(joined[3], "486F6D65") &&
@@ -525,7 +619,7 @@ int main(void) {
         };
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 1;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 2 && !strcmp(stdin_seen, "111111111\n"),
                     "second try keeps the first eight characters");
         ok &= check(press_next == press_count, "B leaves from the list");
@@ -541,7 +635,7 @@ int main(void) {
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         stop_during_join = 1;
         join_status = 1;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && stop_count == 1, "B stops the join, once");
         ok &= check(press_next == press_count, "still on the page after stopping");
     }
@@ -555,7 +649,7 @@ int main(void) {
         };
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 0;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && !strcmp(joined[4], "open") && stdin_length == 0,
                     "open join sends no password");
     }
@@ -566,7 +660,7 @@ int main(void) {
         scan_answer = "";
         scan_status = 69;
         script(codes, 3);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(scan_count == 2 && join_count == 0, "Y scans again after a failure");
         ok &= check(at(52, 165) == COLOR_DANGER, "the failure is drawn in the warning colour");
     }
@@ -601,7 +695,7 @@ int main(void) {
         script(codes, 11);
         press_after[0] = 3; /* first Weak, then Near was heard above it */
         join_status = 0;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(scan_count == 0 && join_count == 1, "no helper scan when the kernel answers");
         ok &= check(!strcmp(joined[3], "5765616B"), "the highlight stayed on the first network");
         ok &= check(!strcmp(stdin_seen, "11111111\n"), "password typed for it");
@@ -616,7 +710,7 @@ int main(void) {
             script(leave, 1);
             busy_answers = 2;
             press_after[0] = 16;
-            wifi_application(envp);
+            wifi_application(envp, 0);
             ok &= check(triggers == 3 && first_channel[0] == 2412 && first_channel[1] == 2417 &&
                             first_channel[2] == 2467,
                         "three stages, common channels first");
@@ -638,7 +732,7 @@ int main(void) {
             air_count = 2;
             script(leave, 1);
             press_after[0] = 90;
-            wifi_application(envp);
+            wifi_application(envp, 0);
             ok &= check(wifi_networks[0].in_use, "a link that comes up late is still seen");
             air = sky;
             air_count = 10;
@@ -647,7 +741,7 @@ int main(void) {
             static const u16 leave[] = {BIRD_BUTTON_B};
             script(leave, 1);
             press_after[0] = 0;
-            wifi_application(envp);
+            wifi_application(envp, 0);
             ok &= check(start_count == 0 && join_count == 0, "leaving at once starts no service");
         }
         waits = 99;
@@ -692,7 +786,7 @@ int main(void) {
         scan_status = 0;
         saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(forget_count == 1 && !strcmp(forgot, "486F6D65"), "the asked one is forgotten, once");
         ok &= check(!wifi_networks[0].in_use, "and no longer shown as connected");
         ok &= check(press_next == press_count && join_count == 0, "back through the list");
@@ -708,7 +802,7 @@ int main(void) {
         saved_answer = "0\t0\tpsk\t43616665\n0\t0\tpsk\t486F6D65\n";
         join_status = 0;
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && !strcmp(joined[2], "wifi-connect") &&
                         !strcmp(joined[3], "43616665") && stdin_length == 0,
                     "a saved network connects without its password");
@@ -724,13 +818,13 @@ int main(void) {
         static const u8 alone[] = {WIFI_ITEM_SWITCH, WIFI_ITEM_CURRENT, WIFI_ITEM_HEAD_OTHER,
                                    WIFI_ITEM_OTHER, WIFI_ITEM_HIDDEN};
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         count = wifi_item_count == (int)sizeof(both);
         for (int i = 0; count && i < wifi_item_count; i++) count = wifi_items[i].kind == both[i];
         ok &= check(count, "current, known, others");
         saved_answer = "0\t0\tpsk\t486F6D65\n";
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         count = wifi_item_count == (int)sizeof(alone);
         for (int i = 0; count && i < wifi_item_count; i++) count = wifi_items[i].kind == alone[i];
         ok &= check(count, "no other known network, no section for them");
@@ -743,12 +837,12 @@ int main(void) {
         static const u16 codes[] = {BTN_DPAD_UP, BIRD_BUTTON_A, BIRD_BUTTON_B};
         saved_answer = "";
         script(codes, 3);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && !strcmp(last_action, "off"), "the row turns Wi-Fi off");
         ok &= check(press_next == press_count, "B leaves the off page");
         static const u16 sideways[] = {BTN_DPAD_UP, BTN_DPAD_RIGHT, BIRD_BUTTON_B};
         script(sideways, 3);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(!strcmp(last_action, "off"), "right on the switch changes it too");
     }
 
@@ -758,21 +852,21 @@ int main(void) {
         saved_answer = "0\t0\tpsk\t43616665\n";
         want_count = 0;
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(want_count == 1, "a saved network keeps Wi-Fi on");
         marked_on = 1;
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         marked_on = 0;
         ok &= check(want_count == 1, "left on already: nothing to say");
         saved_answer = "";
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(want_count == 1, "no saved network, nothing to keep on");
         marked_off = 1;
         saved_answer = "0\t0\tpsk\t43616665\n";
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         marked_off = 0;
         ok &= check(want_count == 1, "turned off stays off");
     }
@@ -782,11 +876,11 @@ int main(void) {
         static const u16 codes[] = {BIRD_BUTTON_B};
         marked_off = 1;
         script(codes, 1);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(scan_count == 0 && join_count == 0, "off stays off");
         static const u16 on[] = {BIRD_BUTTON_A, BIRD_BUTTON_B};
         script(on, 2);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(!strcmp(last_action, "on") && scan_count == 1, "A turns it on and lists");
         /* Off, the known networks stay: X forgets one, and Wi-Fi stays off. A
          * on one turns it on and joins that one. */
@@ -794,7 +888,7 @@ int main(void) {
         static const u16 forget[] = {BTN_DPAD_DOWN, BIRD_BUTTON_X, BIRD_BUTTON_A, BIRD_BUTTON_B};
         forget_count = 0;
         script(forget, 4);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(forget_count == 1 && !strcmp(forgot, "43616665") && scan_count == 0 &&
                         join_count == 0 && press_next == press_count,
                     "a known network is forgotten while off");
@@ -802,7 +896,7 @@ int main(void) {
         static const u16 join[] = {BTN_DPAD_DOWN, BIRD_BUTTON_A, BIRD_BUTTON_B};
         script(join, 3);
         join_status = 0;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 2 && !strcmp(last_action, "wifi-connect") &&
                         !strcmp(joined[3], "43616665") && press_next == press_count,
                     "picked while off: on, then joined");
@@ -824,7 +918,7 @@ int main(void) {
         };
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 0;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && !strcmp(joined[3], "3132") && !strcmp(joined[4], "psk") &&
                         !strcmp(joined[5], "hidden") && !joined[6][0], "joined by its name, marked hidden");
         ok &= check(!strcmp(stdin_seen, "11111111\n"), "its password on stdin");
@@ -841,7 +935,7 @@ int main(void) {
         saved_answer = "";
         script(codes, (int)(sizeof(codes) / sizeof(codes[0])));
         join_status = 1;
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(join_count == 1 && !strcmp(joined[4], "open") && !strcmp(joined[5], "hidden") &&
                         stdin_length == 0, "no password means open");
         ok &= check(press_next == press_count, "failed on its line, then out");
@@ -859,8 +953,101 @@ int main(void) {
         scan_answer = many;
         scan_status = 0;
         script(codes, 2);
-        wifi_application(envp);
+        wifi_application(envp, 0);
         ok &= check(scan_count == 1, "twelve networks listed");
+    }
+
+    /* On the menu's page: the same list and steps, with the menu's messages. */
+    {
+#define PAGE_RUN(...) do { \
+        static const char *const said[] = {__VA_ARGS__}; \
+        script(0, (int)(sizeof(said) / sizeof(said[0]))); \
+        page_script = said; \
+        page_stops = page_quit = 0; \
+        press_after[0] = 16; \
+        wifi_application(envp, 1); \
+        page_script = 0; } while (0)
+        static const struct air home[] = {
+            {"Home", -48 * 100, WIFI_SAE, 1, 0}, {"Kitchen", -71 * 100, WIFI_PSK, 0, 0},
+            {"Cafe Milano", -64 * 100, WIFI_OPEN, 0, 1}, {"Office", -80 * 100, 10, 0, 2},
+        };
+        air = home;
+        air_count = 4;
+        radio_present = 1;
+        interface_there = 1;
+        saved_answer = "0\t0\tsae\t486F6D65\n0\t0\tpsk\t436162696E\n";
+        join_status = 0;
+        PAGE_RUN("A HOME", "B", "Q");
+        ok &= check(press_next == 3 && page_stops == 1, "left: the network's stop runs once");
+        ok &= check(!page_late, "a page that was left was written again");
+        ok &= check(!strncmp(page_seen[0], "wifi|", 5) && strstr(page_seen[0], "WI-FI  ON|WI-FI|TURN OFF|SCAN AGAIN|") &&
+                        strstr(page_seen[0], "KNOWN NETWORKS") && strstr(page_seen[0], "OTHER NETWORKS") &&
+                        strstr(page_seen[0], "|HOME  CONNECTED|HOME|DETAILS|FORGET|"), page_seen[0]);
+        ok &= check(strstr(page_seen[0], "|OFFICE") != 0 && strstr(page_seen[0], "|OTHER...") != 0, page_seen[0]);
+        ok &= check(turn_asked == 1, "one look when nobody else has the radio");
+        /* The page before still stops its radio: this one says so and touches nothing.
+         * One that hangs is not waited for for ever. */
+        turn_asked = 0;
+        turn_held = 5;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == 6 && page_stops == 1 && strstr(page_seen[0], "WI-FI"), "it waits for its turn");
+        turn_asked = 0;
+        turn_held = 1 << 30;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == PAGE_OUT_RADIO_MS / 50 && page_stops == 1, "but not for ever");
+        turn_asked = 0;
+        turn_left = 1;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == 1 && !page_stops && !scan_count && strstr(page_seen[0], "GETTING") != 0, "left while it waits: the radio is not its own");
+        turn_held = turn_left = 0;
+        /* A new network with a password: the menu makes way for the keyboard. */
+        saved_answer = "";
+        PAGE_RUN("A KITCHEN");
+        ok &= check(!strcmp(ask_text, "p1 4B69746368656E\n") && !strncmp(page_there.text + 5, "e", 1) && !page_stops,
+                    "a password is asked for on the whole screen, with the radio left on");
+        {
+            static const u16 codes[] = {
+                BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A,
+                BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BIRD_BUTTON_A, BTN_START};
+            script(codes, 9);
+            wifi_application(envp, 0);
+            ok &= check(press_next == 9 && join_count == 1 && !strcmp(joined[3], "4B69746368656E") &&
+                            !strcmp(stdin_seen, "11111111\n") && !ask_text[0],
+                        "the keyboard opens at once for it, and connected it goes back to the menu");
+        }
+        PAGE_RUN("A OTHER...");
+        ok &= check(!strcmp(ask_text, "n1 \n"), "a hidden name too");
+        {
+            static const u16 codes[] = {BIRD_BUTTON_B};
+            script(codes, 1);
+            wifi_application(envp, 0);
+            ok &= check(press_next == 1 && !join_count, "nothing typed: back to the menu's page");
+        }
+        /* An open network needs no keyboard; forgetting asks on the page. */
+        PAGE_RUN("A CAFE MILANO", "Q");
+        ok &= check(join_count == 1 && !strcmp(joined[3], "43616665204D696C616E6F"), "an open one joins from the page");
+        saved_answer = "0\t0\tpsk\t4B69746368656E\n";
+        forget_count = 0;
+        PAGE_RUN("X KITCHEN", "A FORGET", "Q");
+        ok &= check(forget_count == 1 && !strcmp(forgot, "4B69746368656E"), page_seen[1]);
+        /* Off, the known networks stay in the list, and nothing else. */
+        marked_off = 0;
+        saved_answer = "0\t0\tpsk\t43616665\n";
+        PAGE_RUN("> WI-FI", "Q");
+        ok &= check(!strcmp(last_action, "off") && marked_off, "the page's switch turns Wi-Fi off");
+        ok &= check(strstr(page_seen[1], "|WI-FI  OFF|WI-FI|TURN ON|") != 0 &&
+                        strstr(page_seen[1], "KNOWN NETWORKS") != 0 &&
+                        strstr(page_seen[1], "|CAFE|CAFE|CONNECT|FORGET|") != 0 &&
+                        !strstr(page_seen[1], "OTHER NETWORKS"), page_seen[1]);
+        /* The same when the page is opened with Wi-Fi off, and one can be forgotten there. */
+        forget_count = 0;
+        PAGE_RUN("X CAFE", "A FORGET", "Q");
+        ok &= check(strstr(page_seen[0], "|WI-FI  OFF|WI-FI|TURN ON|") != 0 && !scan_count &&
+                        strstr(page_seen[0], "|CAFE|CAFE|CONNECT|FORGET|") != 0 &&
+                        !strstr(page_seen[0], "OTHER NETWORKS"), page_seen[0]);
+        ok &= check(forget_count == 1 && marked_off, "forgotten while off");
+        marked_off = 0;
+        radio_present = 0;
     }
 
     if (!ok) return 1;

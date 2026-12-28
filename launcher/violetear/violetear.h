@@ -429,7 +429,7 @@ static void vt_bottom_bar(void) {
                                       selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
     if (action) x = vt_hint(x, "A", action);
     if (selected_can_be_favorite())
-        x = vt_hint(x, "Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+        x = vt_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
     if (view != VIEW_CHOICES && random_scope() != RANDOM_NONE)
         (void)vt_hint(x, "X", menu_word[WORD_RANDOM]);
 }

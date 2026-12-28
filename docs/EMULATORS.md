@@ -169,6 +169,22 @@ one on it no longer looks at them.
 On a handheld with build 24 (2026-12-27): black until 0.80 to 0.85 s after the press instead of 0.50 to 0.54, and the game's first picture at the same
 moment as before, 1.26 to 1.32 s. In between that game is white for 0.46 s by itself, on both screens, before its logo fades in.
 
+## Positions across core updates
+
+Between December 25 and 28, 2026, four cores moved to a newer upstream version. For each, save states made by the old
+and by the new version were found to open in both:
+
+| Core | Versions | Where it was checked |
+| --- | --- | --- |
+| Genesis Plus GX | e48a3717 to 5d0164bc | Computer and handheld (bf5d21ced) |
+| PicoDrive | c4332d60 to dbdec263 | Handheld (ed011bc78) |
+| Beetle VB | 8f837eb to 3d8052c | Handheld (1bac3a386) |
+| PCSX-ReARMed | 228c14e to e18c574 | [Its own section](#pcsx-rearmed-version) |
+
+The results are for those builds, not for every later patch. Several cores that kept their upstream version gained
+patches of ours in the same days. Unless a patch's own section says so, states from before and after were not
+compared. A format number in `state-formats.tsv` that didn't change is no proof either.
+
 ## Arcade games: names, files and graphics
 
 In every build since 20. From loading FBNeo to its first picture, before and now,
@@ -501,6 +517,13 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
+- **Less work for each picture:** [psp-speed.patch](../tools/system/psp-speed.patch) joins 27 changes that the `codex/psp-cpu` branch made and
+  compared byte for byte on a computer. Translated game code jumps less, and vertices are written straight into the graphics driver's buffer instead of
+  being copied two or three times. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
+  time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's
+  own settings one race went from 35 to 41 pictures a second, and gaps over 50 ms from about 240 to 80. Positions open both ways.
+  On a computer in emulation, with today's build and the patched one side by side: of PPSSPP's 584 PSP test programs the same 421 pass on both, the rest print the same,
+  and the pictures of 164 tests and about 100 demos are identical, apart from three demos that show the time or random lines and differ between two runs of one build too.
 - **Settings:** automatic skip, at most three, and the newer sound mixer (`AudioSyncMode = 0`), which doesn't change the sound's speed.
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.

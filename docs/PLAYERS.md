@@ -1,6 +1,7 @@
 # Players: several people, one handheld
 
-**Settings > Profiles** (menu action 27, `/usr/bin/bird-players`). Everyone has their own saves and
+**Settings > Profiles** ([a page of the menu](MENU.md#pages-with-a-program-behind-them) that `/usr/bin/bird-players page` fills; the same program is a screen
+of its own for action 27 and for typing a name). Everyone has their own saves and
 lists. A **guest** is for lending the handheld: a friend can play anything but ports, and none of
 your saves can change. The owner asked for it on 2026-12-24.
 

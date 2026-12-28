@@ -610,7 +610,7 @@ static void ttx_footer(void) {
         if (action) column = ttx_link(column, TTX_GREEN, "A", action);
         if (selected_can_be_favorite())
             column = ttx_link(column, TTX_YELLOW, "Y",
-                              menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+                              menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE)
             (void)ttx_link(column, TTX_CYAN, "X", menu_word[WORD_RANDOM]);
     }

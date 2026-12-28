@@ -405,7 +405,7 @@ static void lo_footer(u32 colour) {
             LO_HINT("B", menu_word[view == VIEW_SEARCH && search_length &&
                                    selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite())
-            LO_HINT("Y", menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+            LO_HINT("Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) LO_HINT("X", menu_word[WORD_RANDOM]);
         if (!detail && lo_game_view() && selection < current_count() &&
             item_on_row(selection) < ITEM_MEDIA)

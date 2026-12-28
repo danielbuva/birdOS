@@ -20,7 +20,8 @@ for film in out whole; do
 done
 cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind"; exit 1; }
 # Left and Right walk the tiles as one list, round its ends, and the left stick
-# chooses the tile it points at. This card has seven tiles; Quit is the last.
+# chooses the tile it points at. This card has seven tiles, as one without
+# PortMaster and without an app under Tools or Create; Quit is the last.
 {
 	echo "2000 ."
 	for press in "r r" "r l" "p play" "r l" "p quit" "r r" "p play-again" "r r" "r r" "r r" "r r" \
@@ -32,7 +33,11 @@ cmp "$TMP/out.md5" "$TMP/whole.md5" || { echo "a rectangle left something behind
 	done
 	echo "400 ."
 } >"$TMP/walk.txt"
-BIRD_FILM_CRF=0 python3 -B "$ROOT/tools/look/demo.py" dipper "$TMP/walk" "$TMP/walk.txt" >"$TMP/log-walk"
+cat >"$TMP/card.py" <<'END'
+import pathlib, sys
+(pathlib.Path(sys.argv[1]) / "bird-data/Bird/choices.txt").write_text("bird-choices 1\n-portmaster-runtime\n")
+END
+BIRD_CARD="$TMP/card.py" BIRD_FILM_CRF=0 python3 -B "$ROOT/tools/look/demo.py" dipper "$TMP/walk" "$TMP/walk.txt" >"$TMP/log-walk"
 same() { cmp -s "$TMP/walk/$1.png" "$TMP/walk/$2.png" || { echo "$3"; exit 1; }; }
 same quit quit-again "Right six times from Play did not reach the tile Left goes to"
 same play play-again "Right from Quit did not come round to Play"

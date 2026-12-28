@@ -347,10 +347,10 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-ask /kit/apps/kit/bird-ask.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
-# Play > Together (docs/NETPLAY.md). Idle until its row is opened.
+# Play > Multiplayer (docs/NETPLAY.md). Idle until its row is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
+    -DKIT_PAGE -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
 install -m755 /recipe/emulators.py usr/bin/bird-emulators
@@ -370,7 +370,7 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    -DKIT_PAGE -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 # A game starts with another emulator than last time (docs/SAVE_CARRY.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* Several people on one handheld (docs/PLAYERS.md).
  *
- *   bird-players          Settings > Profiles
+ *   bird-players          Settings > Profiles, on the whole screen
+ *   bird-players page     the same as a page of the menu
  *   bird-players enter    puts the chosen player's folders in place
  *
  * The first person's files are where they always were, and nothing here moves
@@ -34,6 +35,7 @@
 #define MENU_PICTURE "/run/bird/bird-launcher-frame-resume"
 #define DC "/storage/roms/bios/dc"
 #define CLIENT "/usr/bin/bird-scope"
+#define ASK "/run/bird/players-ask"         /* what the page left for the whole screen */
 #define GUEST "guest"
 #define FIRST "1"
 #define MOST 7                              /* with guest and "add" a full page */
@@ -517,9 +519,27 @@ static int stop_films(void)
     return lock;
 }
 
+/* The page is part of the menu, and two things need the menu gone: the keyboard, and
+ * another person's folders. It leaves what to do, and the run that has the screen does
+ * it at once. */
+static bool handed;
+static bool hand_over(const char *what, const char *id)
+{
+    if (!kit_is_page())
+        return false;
+    FILE *f = fopen(ASK, "we");
+    if (f && fprintf(f, "%s %s\n", what, id) > 0 && !fclose(f)) {
+        handed = true;
+        kit_page_leave();
+    }
+    return true;
+}
+
 static bool change_to(const struct person *to)
 {
     char line[PLAYER_ID + 2];
+    if (hand_over("play", to->id))
+        return true;
     bool locked = !access(LOCK_FILE, F_OK);
     if (!saves_finished())
         return false;
@@ -645,7 +665,7 @@ static int add(void)
     if (at)
         (p = was[at])->kind = PLAYER;
     else {
-        if (!ask_name("WHO IS PLAYING?", name))
+        if (hand_over("add", FIRST) || !ask_name("WHO IS PLAYING?", name))
             return -1;
         new_id(id);
         if (!(p = person(id, name, PLAYER))) {
@@ -673,7 +693,7 @@ static void more(struct person *p)
         return;
     int at = kit_choose(p->name, choices, first ? 1 : 3);
     if (at == 0) {
-        if (!ask_name("NAME", p->name))
+        if (hand_over("rename", p->id) || !ask_name("NAME", p->name))
             return;
     } else if (at == 1) {
         if (p->kind != KID && !kit_confirm("THIS IS A CHILD", "Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
@@ -719,16 +739,59 @@ static bool choose(struct person *p)
     return change_to(p);
 }
 
-static int screen(void)
+/* What the page handed over. False: nothing. */
+static bool asked(void)
+{
+    char what[8] = "", id[PLAYER_ID + 1] = "", name[NAME * 4 + 1];
+    FILE *f = fopen(ASK, "re");
+    if (!f)
+        return false;
+    bool whole = fscanf(f, "%7s %16s", what, id) == 2;
+    fclose(f);
+    unlink(ASK);
+    fill_rows();
+    struct person *p = whole ? find(id) : NULL;
+    if (whole && !strcmp(what, "add"))
+        add();
+    else if (p && !strcmp(what, "play"))
+        change_to(p);
+    else if (p && !strcmp(what, "rename")) {
+        snprintf(name, sizeof(name), "%s", p->name);
+        if (ask_name("NAME", name)) {
+            snprintf(p->name, sizeof(p->name), "%s", name);
+            if (!save_names())
+                not_saved();
+        }
+    }
+    return true;
+}
+
+static const char *word(int row, bool x)
+{
+    const struct person *p = row < row_count ? rows[row] : NULL;
+    bool may = p && p->kind != IS_GUEST;
+    bool plays = p && !strcmp(p->id, now);
+    if (x)
+        return may && !plays ? "CHANGE" : NULL;
+    return !p ? "ADD" : !plays ? "PLAY" : may ? "CHANGE" : NULL;
+}
+
+static int screen(bool page)
 {
     struct kit_list list = { .label = label, .value = value };
-    if (!kit_open(0)) {
+    if (page)
+        unlink(ASK);
+    if (page ? !kit_open_page("players") : !kit_open(0)) {
         fputs("no panel or no buttons\n", stderr);
         return 1;
     }
     load_names();
     if (!chosen(now) || !in_place(now))
         *now = 0;       /* nobody: a game would not start either */
+    if (!page && asked()) {
+        kit_close();
+        return 0;
+    }
     fill_rows();
     for (int i = 0; i < row_count; i++)
         if (!strcmp(rows[i]->id, now))
@@ -742,6 +805,8 @@ static int screen(void)
         kit_list_draw(&list);
         kit_status(*now ? "EACH PLAYER HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
         kit_help("A PLAY   X CHANGE   B BACK");
+        if (page)
+            kit_page_words(word);
         struct kit_event e = kit_wait_press(-1);
         while (kit_list_event(&list, e))
             e = kit_wait_press(-1);
@@ -757,6 +822,8 @@ static int screen(void)
                 list.selected = row;
         } else if (e.code == KIT_A && choose(rows[list.selected]))
             break;
+        if (handed)
+            break;
     }
     kit_close();
     return 0;
@@ -764,10 +831,10 @@ static int screen(void)
 
 int main(int argc, char **argv)
 {
-    if (argc == 1)
-        return screen();
+    if (argc == 1 || (argc == 2 && !strcmp(argv[1], "page")))
+        return screen(argc == 2);
     if (argc == 2 && !strcmp(argv[1], "enter"))
         return enter();
-    fputs("usage: bird-players [enter]\n", stderr);
+    fputs("usage: bird-players [page|enter]\n", stderr);
     return 2;
 }

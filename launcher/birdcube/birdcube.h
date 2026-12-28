@@ -629,7 +629,7 @@ static void cube_footer(int level) {
         if (action) x = cube_hint(x, "A", 0x58d8a0U, action);
         if (selected_can_be_favorite())
             x = cube_hint(x, "Y", 0xe0d060U,
-                          menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO]);
+                          menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
         if (random_scope() != RANDOM_NONE) (void)cube_hint(x, "X", 0x7090f0U, menu_word[WORD_RANDOM]);
     }
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {

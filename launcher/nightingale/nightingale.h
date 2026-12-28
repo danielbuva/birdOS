@@ -879,7 +879,7 @@ static void ng_hints(int middle, int y) {
         if (action) button[count] = "A", word[count++] = action;
         if (selected_can_be_favorite())
             button[count] = "Y",
-            word[count++] = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO];
+            word[count++] = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO];
         if (random_scope() != RANDOM_NONE) button[count] = "X", word[count++] = menu_word[WORD_RANDOM];
     }
     for (u32 i = 0U; i < count; i++) total += ng_hint(0, 0, button[i], word[i], 0U) + 18;

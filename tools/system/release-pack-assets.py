@@ -125,6 +125,7 @@ def main():
     p.add_argument("--system-root", type=Path, help="build first from this unpacked, approved SYSTEM")
     for key in ("base-image", "koreader-archive", "portmaster-archive", "hdmi-dtb", "mksquashfs"):
         p.add_argument("--"+key)
+    p.add_argument("--portmaster-tools", nargs="+")
     p.add_argument("--upload", action="store_true", help="upload to the named existing draft")
     args = p.parse_args()
     if not TAG.fullmatch(args.tag):
@@ -141,6 +142,8 @@ def main():
             for key in flags:
                 if value := getattr(args, key):
                     command.extend(("--"+key.replace("_", "-"), value))
+            if args.portmaster_tools:
+                command.extend(("--portmaster-tools", *args.portmaster_tools))
             subprocess.run(command, check=True)
         elif any(getattr(args, key) for key in flags):
             p.error("builder options require --system-root")

@@ -26,6 +26,8 @@ static int list_known(u32 list);
 /* For a look built as a strip of categories (LOOK_GROUPED_HOME): the page that
  * holds a made Home's games or systems, first of the categories. */
 #define HOME_SHELF (HOME_TILE_FIRST + HOME_MAX)
+/* The rows of a page that another program fills (bird-page.h). */
+#define SERVED_FIRST (HOME_SHELF + 1U)
 
 /* The most rows a page can have: fixed ones, every app and the roots without a tile. */
 #define MENU_ROWS_MAX (MENU_PAGE_MAX + MENU_APPS + MENU_ROOTS - MENU_TILES)
@@ -92,16 +94,13 @@ static __attribute__((noinline, minsize)) u32 find_menu_node(const char *line, u
     return 0U;
 }
 
-/* Locked, nothing under Manage or Tools opens, nor PortMaster, however it is
- * reached. Kids also lose every root but Favorites and Quit: what a grown-up
+/* Locked, nothing under Manage or Tools opens, however it is reached. Kids also lose every root but Favorites and Quit: what a grown-up
  * made a favorite stays. */
 static __attribute__((noinline, minsize)) int node_is_locked(u32 node) {
     u32 root = node;
     if (!menu_lock || !node) return 0;
     while (menu_node[root].parent) root = menu_node[root].parent;
-    if (root == MENU_NODE_MANAGE || root == MENU_NODE_TOOLS ||
-        node == MENU_NODE_PLAY_PORTS_PORTMASTER)
-        return 1;
+    if (root == MENU_NODE_MANAGE || root == MENU_NODE_TOOLS) return 1;
     /* Search would list every game, also from a favorite of its row. */
     if (menu_lock == MENU_LOCK_KIDS && node == MENU_NODE_PLAY_SEARCH)
         return 1;

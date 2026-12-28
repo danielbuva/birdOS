@@ -47,7 +47,7 @@ class LayoutCursor(unittest.TestCase):
         (card / "run/bird/application-contract-ready").touch()
         (apps / "installed.tsv").write_text(rows(*before))
         # Home > Settings > Appearance > Layout, down to amber's row, A.
-        keys = ["1500 .", *["300 d"] * 5, "600 a", "300 d", "300 d", "600 a", "600 a",
+        keys = ["1500 .", *["300 d"] * 6, "600 a", "300 d", "300 d", "600 a", "600 a",
                 *["300 d"] * before.index("amber"), "900 a"]
         self.assertIn("menu left with", self.run_menu("wheelbird", card, keys))
         (apps / "installed.tsv").write_text(rows(*after))

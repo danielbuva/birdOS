@@ -36,7 +36,7 @@
       "overlays.tgz:COPYING, sha256:e439379c13ec41a45266fffbe5232861b38becbd1d53fa9c8b8c4f7985e950fa",
       "overlays.tgz:effects/scanlines/nesguy_scanlines/README, sha256:49edf689a34cb3ca4e02684fb11ca7fda695ccd81153efe35a0afb0dc1ff0a8e"
     ],
-    "license": "CC-BY-4.0 top-level; verify selected author and asset attribution",
+    "license": "CC-BY-4.0 for the archive as a whole; borders/ holds drawings from commercial games, with no known license from their owners",
     "patches": [],
     "restriction": "unknown",
     "sha256": "4025f26129d3278aa650acffab6a7823c79299d0de0dd9e2599440fb47e649dd"
@@ -91,6 +91,7 @@
       "tools/system/bird-early.patch",
       "tools/system/bird-options.patch",
       "tools/system/bird-kept.patch",
+      "tools/system/bird-unpack.patch",
       "tools/system/sound-soft-edge.patch",
       "tools/system/apps.sh: add bird-session/resume/save/close/pair/kept/handover/pace/input/arrive/udev/recap/song headers, start-order.awk and retroarch-start.txt",
       "tools/system/apps.sh: generate tasks/bird_h700.h with h700-pad.py"

@@ -1,5 +1,5 @@
 /* launcher/bird-link-rows.h on the host: the rows that say how Wi-Fi and
- * Bluetooth stand, over made-up files. */
+ * Bluetooth stand, over made-up files, and the levels. */
 #include <stdio.h>
 #include <string.h>
 
@@ -17,18 +17,22 @@ typedef unsigned long u64;
 #define MENU_KIND_OPEN 3
 #define ACTION_WIFI 21
 #define ACTION_BLUETOOTH 18
+#define MENU_NODE_MANAGE_SCREEN_BRIGHTNESS 5
+#define MENU_NODE_MANAGE_SCREEN_VOLUME 6
 #define WORD_ON 0
 #define WORD_OFF 1
 #define O_RDONLY 0
 #define O_CLOEXEC 0
 
 struct menu_node { const char *label; u8 kind; u8 target; u32 parent; };
-static struct menu_node menu_node[4] = {
+static struct menu_node menu_node[8] = {
     {"HOME", 0, 0, 0}, {"NETWORK", 0, 0, 0},
     {"WI-FI", MENU_KIND_OPEN, ACTION_WIFI, 1}, {"BLUETOOTH", MENU_KIND_OPEN, ACTION_BLUETOOTH, 1},
+    {"SCREEN", 0, 0, 0}, {"BRIGHTNESS", MENU_KIND_OPEN, 30, 4}, {"VOLUME", MENU_KIND_OPEN, 31, 4},
+    {"TESTER", MENU_KIND_OPEN, 13, 4},
 };
 static const char *menu_word[2] = {"ON", "OFF"};
-static u32 menu_row[2] = {2, 3};
+static u32 menu_row[3] = {2, 3};
 static u32 menu_row_count = 2;
 static u32 menu_page = 1;
 static int link_state;
@@ -60,7 +64,16 @@ static long read_small_file(const char *path, char *text, u64 size) {
     return (long)strlen(text);
 }
 
+static int string_equal(const char *a, const char *b) { return !strcmp(a, b); }
+
 #include "bird-link-rows.h"
+
+static const char *volume; /* 0: the program that has it said nothing yet */
+static int level_of_row(u32 link, char *value) {
+    if (link == LINK_VOLUME && !volume) return 0;
+    (void)append_text(value, 0U, link == LINK_VOLUME ? volume : "65%");
+    return 1;
+}
 
 static int failed;
 static void reads(const char *wifi, const char *bluetooth, const char *message) {
@@ -96,6 +109,18 @@ int main(void) {
     /* Off its own page a row, on Home say, has its own name. */
     menu_page = 0;
     reads("WI-FI", "BLUETOOTH", "another page");
-    if (!failed) puts("link rows: ok");
+    /* The levels, and nothing on a row that has none. */
+    menu_page = 4;
+    menu_row_count = 3;
+    for (u32 i = 0; i < 3; i++) menu_row[i] = 5 + i;
+    (void)read_link_rows();
+    failed |= strcmp(menu_node[5].label, "BRIGHTNESS  65%") || strcmp(menu_node[6].label, "VOLUME");
+    volume = "40%";
+    failed |= !read_link_rows() || strcmp(menu_node[6].label, "VOLUME  40%");
+    failed |= read_link_rows() || strcmp(menu_node[7].label, "TESTER");
+    menu_page = 0;
+    (void)read_link_rows();
+    failed |= strcmp(menu_node[5].label, "BRIGHTNESS") || strcmp(menu_node[6].label, "VOLUME");
+    puts(failed ? "link rows: failed" : "link rows: ok");
     return failed;
 }

@@ -36,7 +36,7 @@ SOURCE_URL = (
     f"{REVISION}/PortMaster.zip"
 )
 PRODUCTION_MANIFEST_SHA256 = (
-    "05045aff80271ae1c25caba15e8903c1924ab7fecfa93375b7cbf633ed57ba77"
+    "f4cf394fcfe5ba8889e9c0e911aaae81b8aeeda006af2b3afed81a38807e10af"
 )
 PRODUCTION_CHECKPOINT = (
     f"bird-portmaster-v3:{REVISION}:{PRODUCTION_MANIFEST_SHA256}"
@@ -256,6 +256,38 @@ class PortMasterGeneratorIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pinned"):
                 PACKS.portmaster_bootstrap(archive, root / "bad.zip", manifest)
             self.assertFalse((root / "bad.zip").exists())
+
+    def test_our_builds_replace_the_archives_and_unsourced_programs_are_left_out(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            archive, manifest = root / "PortMaster.zip", root / "manifest.tsv"
+            upstream = io.BytesIO(synthetic_provider_archive())
+            with zipfile.ZipFile(upstream, "a") as added:
+                for name in (*GENERATOR.BUILT, "oga_controls", "retrodeck/unsquashfs"):
+                    added.writestr(unix_zip_info("PortMaster/" + name, stat.S_IFREG | 0o755), b"upstream")
+            archive.write_bytes(upstream.getvalue())
+            folders = [root / "aarch64", root / "armhf"]
+            for folder in folders:
+                folder.mkdir()
+            for name in GENERATOR.BUILT:
+                (folders[name.endswith((".armhf", ".armhf.so"))] / name).write_bytes(f"ours {name}".encode())
+            built = [item for folder in folders for item in ("--built", str(folder))]
+            with mock.patch.object(sys, "argv", self.generator_args(archive, manifest) + built), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                GENERATOR.main()
+            self.assertNotIn("retrodeck", manifest.read_text())
+            PACKS.portmaster_bootstrap(archive, root / "boot.zip", manifest, built=folders)
+            with zipfile.ZipFile(root / "boot.zip") as payload:
+                for name in GENERATOR.BUILT:
+                    self.assertEqual(payload.read("PortMaster/" + name), f"ours {name}".encode())
+                for name in ("oga_controls", "retrodeck/unsquashfs"):
+                    self.assertNotIn("PortMaster/" + name, payload.namelist())
+            # The archive's own programs never pass for ours.
+            with self.assertRaisesRegex(ValueError, "expanded PortMaster"):
+                PACKS.portmaster_bootstrap(archive, root / "upstream.zip", manifest)
+            (folders[1] / "gptokeyb.armhf").unlink()
+            with self.assertRaisesRegex(ValueError, "exactly one built gptokeyb.armhf"):
+                PACKS.portmaster_bootstrap(archive, root / "half.zip", manifest, built=folders)
 
     def test_malformed_revision_and_nonexact_source_url_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

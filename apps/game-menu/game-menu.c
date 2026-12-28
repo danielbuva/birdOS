@@ -605,6 +605,7 @@ int main(void)
     alarm(10);
     power_host = getppid();
     locked = !access(MENU_LOCK, F_OK);
+    kit_keep_pair();        /* they are Quit, which the host does */
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
     close(MENU_PANEL_FD);

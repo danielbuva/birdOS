@@ -782,7 +782,7 @@ static void gn_hints(void) {
         if (action) button[count] = "A", word[count++] = action;
         if (selected_can_be_favorite())
             button[count] = "Y",
-            word[count++] = menu_word[view == VIEW_COLLECTIONS ? WORD_EDIT : WORD_ADD_TO];
+            word[count++] = menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO];
         if (random_scope() != RANDOM_NONE) button[count] = "X", word[count++] = menu_word[WORD_RANDOM];
     }
     int x = 24;

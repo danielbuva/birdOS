@@ -1,0 +1,58 @@
+diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
+--- a/src/core/gpu/gpu3d.cpp
++++ b/src/core/gpu/gpu3d.cpp
+@@ -1053,13 +1053,53 @@
+   g.flush_attr = flush_attr_; g.gpu_only = geom_skip_;
+ }
+
++#ifndef DS_NO_GX_RADIX
++// A polygon's key is two lines and the translucent bit. Visit RAM once,
++// backwards, linking polygons by their low byte in submission order. Then
++// place those runs in the output by the high nine bits. Both passes are
++// stable. Manual translucent order just gives that whole group one key.
++template <size_t N>
++static bool order_by_line(const Polygon* pr, u32 n, bool manual, std::array<const Polygon*, N>& dst) {
++  static_assert(N <= 0xffff);
++  u16 first[256]{}, place[512]{};
++  struct Link { u16 high, next; };
++  Link link[N];   // indices plus one, zero ends a run
++  for (u32 i = n; i--;) {
++    const Polygon& p = pr[i];
++    // Keep comparison sorting available for a restored, nonstandard key.
++    if ((p.sort_key >> 16) != static_cast<u32>(p.translucent)) return false;
++    const u32 key = manual && p.translucent ? 0x10000 : p.sort_key;
++    const u32 lo = key & 255, hi = key >> 8;
++    link[i] = {static_cast<u16>(hi), first[lo]};
++    first[lo] = static_cast<u16>(i + 1);
++    ++place[hi];
++  }
++  u16 end = 0;
++  for (u16& pos : place) { const u16 count = pos; pos = end; end += count; }
++  for (u16 i : first) {
++    while (i) {
++      const Link item = link[i - 1];
++      dst[place[item.high]++] = pr + (i - 1);
++      i = item.next;
++    }
++  }
++  return true;
++}
++#endif
++
+ void Gpu3D::sort_list(u32 b, u32 npoly, u32 nopaque, bool manual) {
+   if (npoly) {
+     // Opaque polygons first, then translucent; each group stable-sorted by
+     // sort_key unless the flush asked for manual translucent ordering.
+-    u32 io = 0, it = nopaque;
+     const Polygon* pr = &pram_[b * PRAM_BANK];
+     auto& rp = render_polys_[b];
++#ifndef DS_NO_GX_RADIX
++    if ((manual ? nopaque : npoly) >= 64 && order_by_line(pr, npoly, manual, rp)) {
++      render_count_[b] = npoly;
++      return;
++    }
++#endif
++    u32 io = 0, it = nopaque;
+     for (u32 i = 0; i < npoly; ++i) { const Polygon* p = &pr[i]; if (p->translucent) rp[it++] = p; else rp[io++] = p; }
+     std::stable_sort(rp.begin(), rp.begin() + (manual ? nopaque : npoly),
+                      [](const Polygon* a, const Polygon* b) { return a->sort_key < b->sort_key; });

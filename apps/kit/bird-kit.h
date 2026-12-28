@@ -52,11 +52,35 @@ void kit_grab(void);
 /* Every press up to now was for somebody else: for a program that opened the buttons
  * before the person asked for it. */
 void kit_forget(void);
+/* Select and Start together leave a game, and every screen of the kit: kit_wait answers
+ * KIT_QUIT from then on. An app that has its own use for the two says so first. */
+void kit_keep_pair(void);
+bool kit_left_by_pair(void);
 /* Gives the buttons back, for the moment this program is about to end. Puts into codes
  * the kernel's names of those that went down after the last event it was told of, and
  * of Select and Start whenever they are down: no other program has heard of them. */
 int kit_ungrab(int *codes, int most);
 void kit_close(void);
+/* Instead of kit_open, in a program built with -DKIT_PAGE that bird-init started for
+ * the menu: its screens are a page of the menu itself, with the menu's rows and
+ * letters (bird-kit-page.h). Text, kit_list, kit_status, kit_help and the questions
+ * show; what is drawn by the pixel, and kit_ask, do not. */
+bool kit_open_page(const char *name);
+bool kit_is_page(void);
+/* B is this screen's own from here on, or again the menu's, which leaves the page. */
+void kit_page_back(bool own);
+/* One more row under what is there. KIT_ROW_CHANGES stands between chevrons, and left and
+ * right come back; KIT_ROW_FIRST is where the highlight begins, KIT_ROW_SHOWS has nothing for A. kit_page_pressed() is what
+ * the last press was on, texts and rows counted together from 0, or -1. */
+enum { KIT_ROW_CHANGES = 4, KIT_ROW_FIRST = 16, KIT_ROW_SHOWS = 32 };
+void kit_page_row(int flags, const char *label, const char *value);
+int kit_page_pressed(void);
+/* What A and X do on each row of the list, instead of what kit_help says; NULL: nothing. */
+void kit_page_words(const char *(*word)(int row, bool x));
+/* The menu makes way for this program's own screen, or for a game it asked for. */
+void kit_page_leave(void);
+/* Nothing more to show: the menu goes back to where the page was opened. */
+void kit_page_done(void);
 /* For a program that already has a window and its own buttons, such as one under
  * bird-kiosk: the kit opens nothing and only draws into kit_canvas(). Every wait,
  * also inside the finished screens, calls yours. It shows kit_damage(), waits, and

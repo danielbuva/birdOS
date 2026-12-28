@@ -18,7 +18,7 @@
     "evidence": [
       "tools/system/install-providers.sh: copies exact input to PSP/Cheats/",
       "Matching Saramagrean/CWCheat-Database-Plus- revision 7c9fe1ae71155626cea767aed53f968de9f4051f README.md, sha256:6bb238e0609cc3f5e8b3f2e3ccfcca0164ba7797bea07fc6553327a8988eb88b",
-      "At matching revision root LICENSE and LICENSE.md returned 404; README describes project and original/third-party sources but no clear redistribution grant; owner should resolve before inclusion",
+      "At matching revision root LICENSE and LICENSE.md returned 404; README describes project and original/third-party sources but no clear redistribution grant",
       "Pinned database digest verified; contents not republished"
     ],
     "license": "Unknown database terms; matching README credits multiple third-party cheat-code collections, no clear license grant identified",

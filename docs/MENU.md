@@ -18,21 +18,28 @@ The tile reads SETTINGS; its row id stays `manage`, which cards and looks have w
 Network, Screen & sound, Appearance, Controls, Power & sleep, Games, Applications, Profiles, System. A group is named for
 what a person wants to change. Rows that are agreed but not built yet are `later` rows there.
 
-Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
-there only once they hold an app the person added (2026-12-24), so a new card shows
-seven rows and these two come in between Watch and Recent.
+Our menu lists them from top to bottom in that order, on one screen. Create is there only once it holds an
+app the person added (2026-12-24). Tools holds PortMaster and the Scraper since 2026-12-28, so a card with
+PortMaster always shows it: eight rows, and Create comes in between Watch and Tools.
 
 - **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
   are left off Home too. Any other root keeps its place so the rows don't move as the card
   changes: it is drawn quietly and A does nothing. On a cold start the app rows are read behind
-  the first picture. Which roots lead nowhere is in the [start's own note](#home-in-the-first-picture), so Create and
-  Tools are there from the first picture on. Without that note they appear a moment after it; the selection stays on its root.
+  the first picture. Which roots lead nowhere is in the [start's own note](#home-in-the-first-picture), so Create
+  is there from the first picture on. Without that note it appears a moment after it; the selection stays on its root.
+- **Values stand in one column at the right** (2026-12-28): `< ON >`, what a row only tells, such as TIME LEFT, and the values
+  in the [quick panel](#the-quick-panel). A value too long for the room beside its name is cut there, and runs through
+  while its row is lit. Left and right show their chevrons on every row they change, dim until the row is lit.
+- **Settings change where they stand.** Brightness and Volume in Settings > Screen & sound too: Brightness goes in the steps of
+  Menu + volume. Volume asks `bird-fixed-controls`, which owns the level, over the abstract socket `bird-controls-volume`
+  ("+", "-" or "?") when its page opens and at each press; the answer comes back on the level bar's socket.
 - **A list still being read says LOADING.** If it turns out empty, the menu steps back.
 
 ## The file
 
-Tabs between columns: `id label kind target part recent`. Order in the file is order on
-screen. A dot in the id puts a row on the page before it.
+Tabs between columns: `id label kind target part recent page`. Order in the file is order on
+screen. A dot in the id puts a row on the page before it. `page` puts it on another one: a row that moves keeps its id,
+which is what Recent, Favorites and installed apps have written down.
 
 | Kind | A does |
 | --- | --- |
@@ -100,9 +107,8 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
-| Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
-| Volume | Only from Settings > Screen & sound > Volume, where it takes Brightness' place. Left and right (or A) change it in the steps of the volume keys |
-| Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Wi-Fi | The [Wi-Fi page](#pages-with-a-program-behind-them). Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
 | Pause or play music | Only while something [plays on](MUSIC.md). Left and right go to the file before or after, and the name is the title |
@@ -110,10 +116,8 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Settings. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
   its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
-- **Volume** has its own keys, so the panel that Menu opens has no row for it: six rows are what every look has room for.
-  The row from Settings asks `bird-fixed-controls`, which owns the level, over the abstract socket
-  `bird-controls-volume` ("+", "-" or "?"); the answer comes back on the level bar's socket. Menu held with a volume key changes the brightness, and opens and closes
-  nothing.
+- **Volume** has its own keys, so the panel has no row for it: six rows are what every look has room for.
+  Menu held with a volume key changes the brightness, and opens and closes nothing.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
@@ -362,9 +366,45 @@ RetroArch and the small player read it themselves (`bird_title_wanted()` in [bir
 opens by itself after a power off starts at its title screen as well. The last position isn't gone: it is
 **Last position** in the [in-game menu](GAME_MENU.md#going-back), also after this session has saved a new one.
 
-## Together
+## Multiplayer
 
-In build 20 and later, not yet checked on a handheld. **Play > Together** (action 25) runs `bird-together` in place of the menu: [playing together](NETPLAY.md). It is not there in Kids.
+Host-tested, on no unit. **Play > Multiplayer** (id `play.together`, action 25) lists the person's own games that two handhelds can
+play together, by system. A on one opens Host or Join, a [page with a program behind it](#pages-with-a-program-behind-them), and the game starts from there:
+[playing together](NETPLAY.md). It is not there in Kids.
+
+- **The list** is the menu's own Systems page with only those systems on it, then their games. It comes from the list of games the
+  menu has already, so nothing more is read. Which folders count is `TOGETHER_FOLDERS` in [bird-page.h](../launcher/bird-page.h), the same as in
+  `bird-together.c` (`test-menu-pages.py` compares them): no GBA, DS, N64 or PlayStation.
+- **Without such a game** it says NO GAMES FOR THIS and which consoles would do.
+
+## Pages with a program behind them
+
+Host-tested, on no unit. Settings > Network > Wi-Fi and Bluetooth, Settings > Profiles and Multiplayer's Host or Join are pages of the menu, though a program of
+their own knows what is on them ([bird-page.h](../launcher/bird-page.h)). The menu neither leaves nor starts
+again, so each look draws them in its own way, and Up and Down never wait for the program.
+
+1. **Opening the row** shows LOADING and asks `bird-init` to start the program's service (`bird-page-wifi`, `-bluetooth`,
+   `-players`, `-together`). Nothing of this runs, and nothing is read, before that press. Without an answer the menu asks again every 8 s and goes back after the third time.
+2. **The program writes the page** to `/run/bird/page` ([bird-page-out.h](../launcher/bird-page-out.h)) and says "Page" on
+   the level bar's socket. A row has an id, a name, a value, a note, what A and X do on it, and flags: a heading, a quiet row, one that
+   left and right change, small letters, the row to light. The highlight stays with its id when the page changes, once the person moved it.
+3. **A press on a row** goes to the program's abstract socket, `bird-page-` and the page's name, as one letter and the id:
+   A, X, `<` or `>`, B where the page asked for it (a join it can stop), and Q when the page is left. Each program has a
+   name of its own, so one still ending never holds up the next page. A program that hears Q writes nothing more. Q is one
+   datagram and is lost on a program that has not bound yet, so whatever still says "Page" for a page that isn't open is
+   told Q again.
+4. **A step that needs the whole screen**, such as typing a password, a name or a code, is told as a flag: the menu leaves with the
+   row's action and the supervisor runs the program full screen, as before. Any other frontend still gets every one of them that way.
+
+- **Select + Start** goes back from such a page like B, and leaves the full-screen programs: Wi-Fi, Bluetooth, the button test (hold both for a second there, as it shows
+  presses), every app made with the [app kit](../apps/kit/README.md#what-to-know) and the Python screens.
+- **Words** are translated by the program ([LANGUAGES](LANGUAGES.md#adding-a-text)). A name in letters the menu lacks is drawn small, or with `?`.
+- **Leaving** ends the program. Only the program itself is told to stop, so a join or a stop of Wi-Fi it began goes on.
+- **One radio.** Wi-Fi's and Multiplayer's program hold the lock of `/run/bird/page-radio` ([bird-page-radio.h](../launcher/bird-page-radio.h))
+  until they have stopped the radio, which is after the menu has moved on. The next of them says "Getting ready..." until then, and the supervisor
+  waits before a screen that uses Wi-Fi, before Multiplayer's game and before PortMaster. No other game waits. The kernel lets go of the lock when a program is
+  killed, and one that hangs is waited for 20 seconds at most. With nothing stopping it is one look at a file.
+- **Not in a locked menu**, as before. Files and Playtime stay full-screen programs.
 
 ## Time left
 
@@ -809,9 +849,11 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 
 | Before | Now |
 | --- | --- |
-| Play > Systems > Ports | Play > Ports > Installed |
+| Play > Systems > Ports | Play > Ports, which opens the list |
 | Play > Favorites | The same, or a tile |
-| Tools > PortMaster | Play > Ports > PortMaster |
+| Play > Ports > PortMaster | Tools > PortMaster again (2026-12-28) |
+| Settings > Games > Scraper | Tools > Scraper (2026-12-28) |
+| Play > Together | Play > Multiplayer (2026-12-28) |
 | Tools > Input tester | Settings > Hardware |
 | Tools > Battery, Power | Settings > Power & sleep |
 | Tools > Menu dimming | Settings > Screen & sound |
@@ -825,6 +867,28 @@ The slot menu ([slot-launcher.c](../launcher/slot-launcher.c)) does not use the 
 | | Quit > Sleep: the same standby as the power button |
 
 Builds up to 15 have the old places.
+
+## The menu's own size
+
+Every byte of the early menu is read and unpacked before the first picture, 100 KB in about 4.2 ms, so it is built for size
+([build-bird-local-binary.sh](../kernel/rocknix/build-bird-local-binary.sh)): `-Os`, no frame pointer, no outlined
+pieces (they cost instructions on the way to the picture) and no automatic vectors. **What draws is written for speed in the source instead:** the
+loops over pixels carry `UNROLLED`, a fill writes 32 pixels a turn and a copy four. A new loop over pixels needs the same,
+or it gets slower than it was at `-O2`. `-Oz` is smaller still, but its first picture took 8% more instructions.
+
+The pages above, the right-hand column, Read and Watch by collection, and Multiplayer, against main eae94e6ff (host counts, clang 18, 2026-12-28; not timed on a unit):
+
+| | Before | After |
+| --- | --- | --- |
+| Early menu, packed | 103,902 | 101,552 |
+| Later menu, packed | 103,914 | 101,957 |
+| Instructions to the first picture | 336,097 | 323,475 |
+| Until it waits for a press | 370,279 | 353,677 |
+| Down | 28,644 | 26,962 |
+| A on Play | 203,751 | 187,598 |
+| Files opened and read before the first picture | 15 and 0 | 15 and 0 |
+
+One more row, Tools, is on that first picture. `bird-page.h` holds 48 rows and two copies of a page of 12 KB in memory, and an "All" as long as the longest library reserves 3 MB. Nothing touches either before it opens.
 
 ## What it costs
 

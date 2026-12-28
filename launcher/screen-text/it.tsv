@@ -995,8 +995,8 @@ UP DOWN DIGIT   A JOIN   B BACK	SU GIÙ CIFRA   A UNISCITI   B INDIETRO
 Connected. Getting ready...	CONNESSI. MI PREPARO...
 Looking for the other handheld...	CERCO L'ALTRA CONSOLE...
 HOST	OSPITA
-On the other handheld, open Play > Together, choose the same game and Join on shared Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	SULL'ALTRA CONSOLE: GIOCA > INSIEME, STESSO GIOCO, UNISCITI CON WI-FI COMUNE, QUESTO CODICE. POI A QUI. USA UN WI-FI SICURO.
-On the other handheld, open Play > Together, choose the same game and Join, and enter this code. Then press A here.	SULL'ALTRA CONSOLE: GIOCA > INSIEME, STESSO GIOCO, UNISCITI, QUESTO CODICE. POI A QUI.
+On the other handheld, open Play > Multiplayer, choose the same game and Join on your Wi-Fi, and enter this code. Then press A here. Use a Wi-Fi network you trust.	SULL'ALTRA CONSOLE: GIOCA > MULTIGIOCATORE, STESSO GIOCO, UNISCITI CON WI-FI COMUNE, QUESTO CODICE. POI A QUI. USA UN WI-FI SICURO.
+On the other handheld, open Play > Multiplayer, choose the same game and Join, and enter this code. Then press A here.	SULL'ALTRA CONSOLE: GIOCA > MULTIGIOCATORE, STESSO GIOCO, UNISCITI, QUESTO CODICE. POI A QUI.
 In the game, open the ad hoc multiplayer menu.	NEL GIOCO APRI IL MULTIGIOCATORE AD HOC.
 A START THE GAME   B CANCEL	A AVVIA IL GIOCO   B ANNULLA
 The other handheld is connected.	L'ALTRA CONSOLE È COLLEGATA.
@@ -1005,7 +1005,7 @@ No Wi-Fi. Set it up in Settings > Network > Wi-Fi first.	NIENTE WI-FI. IMPOSTALO
 Turning Bluetooth on...	ACCENDO IL BLUETOOTH...
 Bluetooth did not start.	IL BLUETOOTH NON È PARTITO.
 Connecting...	APRO IL COLLEGAMENTO...
-Couldn't connect. Try Host on shared Wi-Fi.	COLLEGAMENTO FALLITO. OSPITA CON WI-FI COMUNE.
+Couldn't connect. Try Host on your Wi-Fi.	COLLEGAMENTO FALLITO. OSPITA CON WI-FI COMUNE.
 Getting the game ready...	PREPARO IL GIOCO...
 Couldn't get the game ready. Open it once from Play.	GIOCO NON PRONTO. APRILO UNA VOLTA DA GIOCA.
 Too many wrong codes. The connection was closed.	TROPPI CODICI ERRATI. COLLEGAMENTO CHIUSO.
@@ -1021,9 +1021,9 @@ LINK CABLE	CAVO LINK
 AD HOC	AD HOC
 Host on Bluetooth	OSPITA VIA BLUETOOTH
 Join on Bluetooth	UNISCITI VIA BLUETOOTH
-Host on shared Wi-Fi	OSPITA CON WI-FI COMUNE
-Join on shared Wi-Fi	UNISCITI CON WI-FI COMUNE
-PLAY TOGETHER	GIOCARE INSIEME
+Host on your Wi-Fi	OSPITA CON WI-FI COMUNE
+Join on your Wi-Fi	UNISCITI CON WI-FI COMUNE
+MULTIPLAYER	MULTIGIOCATORE
 Getting ready...	MI PREPARO...
 Open the game once from Play, then come back. It works with Game Boy, Game Boy Color, NES, SNES, Mega Drive, Master System, PC Engine, Atari 2600, arcade and PSP games.	APRI IL GIOCO UNA VOLTA DA GIOCA E TORNA. VA CON GAME BOY, GAME BOY COLOR, NES, SNES, MEGA DRIVE, MASTER SYSTEM, PC ENGINE, ATARI 2600, ARCADE E PSP.
 SAVE LAST 30 SECONDS	SALVA GLI ULTIMI 30 SECONDI
@@ -1197,3 +1197,18 @@ Achievement unlocked	Obiettivo sbloccato
 Battery low. Plug in.	Batteria scarica. Collegala.
 The card couldn't be read. The state wasn't saved.	Scheda illeggibile. Lo stato non è stato salvato.
 The battery save couldn't be read. This session won't be saved.	Salvataggio del gioco illeggibile. Questa sessione non verrà salvata.
+CONNECT	COLLEGA
+DISCONNECT	SCOLLEGA
+DETAILS	COSA FARE
+SCAN AGAIN	CERCA
+TRY AGAIN	RIPROVA
+TYPE PASSWORD	PASSWORD
+CHOOSE	SCEGLI
+PLAY	GIOCA
+FIRST NUMBER	CIFRA 1
+This game can't be played together.	QUESTO GIOCO NON SI GIOCA INSIEME.
+WAITING FOR THE OTHER HANDHELD	ATTENDO L'ALTRA CONSOLE
+ADD	AGGIUNGI
+SECOND NUMBER	CIFRA 2
+THIRD NUMBER	CIFRA 3
+FOURTH NUMBER	CIFRA 4

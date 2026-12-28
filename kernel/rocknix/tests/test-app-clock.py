@@ -373,11 +373,13 @@ class Clock(unittest.TestCase):
             self.soon(3600)
             app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
             try:
+                self.until(lambda: any(app.pixels()))
                 time.sleep(0.3)
                 before = app.pixels()
                 app.press("a", settle=0.2)
+                self.until(lambda: app.pixels() != before)  # a busy computer takes longer
+                time.sleep(0.2)
                 error = app.pixels()
-                self.assertNotEqual(before, error)
                 app.press("a")  # dismiss NOT SAVED
             finally:
                 app.press("b")

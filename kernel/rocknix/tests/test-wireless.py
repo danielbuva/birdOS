@@ -724,14 +724,14 @@ class Downloads(unittest.TestCase):
         put(self.root, "data/Bird/update/2-9.part", b"x")
         put(self.root, "status", b"update\trunning\t42\n")
 
-    def use(self, *steps, yes=True):
+    def use(self, *steps, yes=True, left=False):
         """Open the screen and press; each step is one look at the buttons."""
         steps, shown, ran = [[code] for code in steps]+[[w.B]], [], []
         pipe = os.pipe()
         self.addCleanup(lambda: [os.close(end) for end in pipe])
         os.write(pipe[1], b"x")
         console = SimpleNamespace(pad=pipe[0], drain=lambda: None, show=lambda *lines: shown.append(lines),
-                                  presses=lambda: steps.pop(0), ask=lambda *lines: yes)
+                                  presses=lambda: steps.pop(0), ask=lambda *lines: yes, left=left)
         card = SimpleNamespace(console=console, data=self.root/"data")
         with patch.object(w.subprocess, "Popen", lambda args, **kwargs: ran.append(args[2])), \
                 patch.object(w.subprocess, "run", lambda args, **kwargs: ran.append(args[2])):
@@ -755,6 +755,9 @@ class Downloads(unittest.TestCase):
         self.assertEqual(self.job("app-clock"), "all\n0 0 0\n")
         self.use(w.DOWN, w.X, yes=False)
         self.assertEqual(self.job("update"), "v2\n")
+        # Select + Start at the question: out of the list, not back to it.
+        shown, _ = self.use(w.DOWN, w.X, w.DOWN, yes=False, left=True)
+        self.assertEqual((len(shown), self.job("update")), (2, "v2\n"))
         shown, _ = self.use(w.DOWN, w.X)
         self.assertEqual((self.job("update"), (self.root/"data/Bird/update").exists()), (None, False))
         self.use(w.X)  # The last one: the page goes with it.

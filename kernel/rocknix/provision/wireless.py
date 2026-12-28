@@ -473,6 +473,8 @@ def downloads(card, client, release, seconds=300):
             elif code in (A, X) and jobs:
                 path, title, state, _, argument = jobs[at]
                 if code == X and not console.ask(f"CANCEL {title}?", "", "A  YES", "B  NO"):
+                    if getattr(console, "left", False):
+                        return 0  # Select + Start: out, not back to the list.
                     shown = None
                     break
                 subprocess.run([client, "jobs", "stop"], check=False)

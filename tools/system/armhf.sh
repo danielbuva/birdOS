@@ -22,6 +22,7 @@ dest=/work/compat/root
 usr=$dest/usr
 lib=$usr/lib32
 sdk=/work/root/target/usr/lib
+bash /recipe/portmaster-tools.sh armhf /work/portmaster
 mkdir -p "$usr"/{bin,config,lib,share/box86/lib} "$lib"/{pulseaudio,dri} "$dest/etc/binfmt.d"
 arm-linux-strip -o "$usr/bin/box86" box86/build/box86
 cp box86/tests/bash "$usr/bin/bash-x86"

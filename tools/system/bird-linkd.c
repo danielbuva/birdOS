@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Play > Together's two helpers that must stay while a game runs (docs/NETPLAY.md),
+ * Play > Multiplayer's two helpers that must stay while a game runs (docs/NETPLAY.md),
  * started and ended by bird-link. Nothing of them runs otherwise.
  *
  * "guard" watches who knocks at our access point: the image has no iw, so it
