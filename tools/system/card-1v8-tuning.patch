@@ -1,6 +1,6 @@
-Linux 7.0.11 on the H700, after card-1v8.patch. The point in the clock where the card's answers are read is searched with
-CMD19 at every switch, for SDR50 as well, and SDR104 at 150 MHz is allowed (docs/CARD_1V8.md). No point with working
-neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
+Linux 7.0.11 on the H700, after card-1v8.patch. The point in the clock where the card's answers are read is tested with
+CMD19 at every switch, for SDR50 as well, and SDR104 at 150 MHz is allowed (docs/CARD_1V8.md). First one fixed point with
+room to both sides, and only if a card doesn't fit it, a search. No point with working neighbours means 50 MHz. SPDX-License-Identifier: GPL-2.0-only
 --- a/drivers/mmc/core/block.c
 +++ b/drivers/mmc/core/block.c
 @@ -370,9 +370,10 @@
@@ -28,15 +28,19 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  
 --- a/drivers/mmc/host/sunxi-mmc.c
 +++ b/drivers/mmc/host/sunxi-mmc.c
-@@ -250,6 +250,20 @@
+@@ -250,6 +250,24 @@
  
  #define SUNXI_V18_MAX_HZ	150000000
  
 +/*
-+ * Where to read the card's answers is searched at every switch and never remembered:
-+ * it moves with the card, the voltage and the temperature. Three phases times 16
-+ * delays, 4 steps apart. A point needs neighbours on both sides that work as well.
++ * Where to read the card's answers is never remembered: it moves with the card, the
++ * voltage and the temperature. Every switch first tries one fixed point, the same as
++ * kernel/bird-boot/faster.c, and it is taken when the card is heard there and well to
++ * both sides. Only a card that doesn't fit is searched, at every switch: three phases
++ * times 16 delays, 4 steps apart. A point needs neighbours on both sides that work as well.
 + */
++#define SUNXI_TUNE_MIDDLE	8	/* of the 16 delays */
++#define SUNXI_TUNE_ROOM		6	/* so far to both sides */
 +#define SUNXI_TUNE_PHASES	3
 +#define SUNXI_TUNE_DELAYS	16
 +#define SUNXI_TUNE_STEP		4
@@ -49,7 +53,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  /* How long an answer may take once 1.8 V was asked for, in ms. */
  #define SUNXI_LIMIT_CMD11	1000
  #define SUNXI_LIMIT_TUNING	20
-@@ -1112,6 +1126,95 @@
+@@ -1112,6 +1130,111 @@
  	return ret;
  }
  
@@ -75,6 +79,16 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
 +	usleep_range(2000, 3000);
 +	return false;
++}
++
++/* Without the search. The point itself comes last, so the controller is left there. */
++static bool sunxi_mmc_tune_fixed(struct sunxi_mmc_host *host)
++{
++	int phase = host->mmc->ios.timing == MMC_TIMING_UHS_SDR104 ? 1 : 0;
++
++	return sunxi_mmc_tune_point(host, phase, SUNXI_TUNE_MIDDLE - SUNXI_TUNE_ROOM, SUNXI_TUNE_SURE) &&
++	       sunxi_mmc_tune_point(host, phase, SUNXI_TUNE_MIDDLE + SUNXI_TUNE_ROOM, SUNXI_TUNE_SURE) &&
++	       sunxi_mmc_tune_point(host, phase, SUNXI_TUNE_MIDDLE, SUNXI_TUNE_SURE);
 +}
 +
 +/* How many quarters of a clock a phase is away from the next one that has a bad point. */
@@ -104,6 +118,12 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
 +		return 0;
 +
 +	mmc_writel(host, REG_TMOUT, SUNXI_TUNE_TMOUT);
++	if (sunxi_mmc_tune_fixed(host)) {
++		mmc_writel(host, REG_TMOUT, 0xffffffff);
++		dev_info(mmc_dev(mmc), "%d MHz: the fixed point, phase %d delay %d\n",
++			 mmc->actual_clock / 1000000, host->phase, host->delay);
++		return 0;
++	}
 +	for (phase = 0; phase < SUNXI_TUNE_PHASES; phase++) {
 +		for (step = run = 0; step < SUNXI_TUNE_DELAYS; step++) {
 +			if (!sunxi_mmc_tune_point(host, phase, step, 1)) {
@@ -145,7 +165,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  {
  	int ret;
-@@ -1311,6 +1414,7 @@
+@@ -1311,6 +1434,7 @@
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
  	.card_busy	 = sunxi_mmc_card_busy,
@@ -153,7 +173,7 @@ neighbours means 3.3 V. SPDX-License-Identifier: GPL-2.0-only
  };
  
  static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
-@@ -1671,7 +1775,7 @@
+@@ -1671,7 +1795,7 @@
  	 */
  	if (host->use_new_timings &&
  	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {

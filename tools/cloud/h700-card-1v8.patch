@@ -321,6 +321,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 + *   pins=stuck     the supply's switch does nothing
 + *        blind     it works, and the value register doesn't say so
 + *   eye=C:W        a fast answer can be read W percent of a clock wide around C percent
++ *   step=PS        how long one of the 64 delay steps is. 70 without it, a guess
 + *   eye2=C:W@N     the same from the Nth transfer at 1.8 V on (heat)
 + *   fail=KIND@N    from the Nth fitting transfer at 1.8 V on, as long as it is fast:
 + *        rcrc wcrc a read, a write with a bad checksum
@@ -334,7 +335,6 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +#include "qemu/timer.h"
 +#include "hw/sd/h700-1v8.h"
 +
-+#define STEP_PS 70          /* one of the 64 delay steps. Nobody has measured it. */
 +
 +static struct {
 +    bool held, turned, on, card18, moving, low, offered, once_fast;
@@ -574,7 +574,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 +    int c = v.eye2_at && v.moved >= v.eye2_at ? v.eye2_c : v.eye_c;
 +    int w = v.eye2_at && v.moved >= v.eye2_at ? v.eye2_w : v.eye_w;
 +    int64_t period = 1000000000000 / hertz(s);
-+    int64_t at = (phase == 3 ? 0 : phase + 1) * period / 4 + (s->sample_delay & 0x3f) * STEP_PS;
++    int64_t at = (phase == 3 ? 0 : phase + 1) * period / 4 + (s->sample_delay & 0x3f) * number("step", 70);
 +
 +    return w && llabs(at * 100 - c * period) * 2 <= w * period;
 +}

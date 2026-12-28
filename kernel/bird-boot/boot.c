@@ -127,9 +127,9 @@ static u32 card_address;		/* the new one, or 0 */
 static bool card_kept(void)
 {
 #ifdef CARD18
-	/* Linux can't go on with a card at 1.8 V yet, so nothing may be left for it to read by itself. */
+	/* At 1.8 V Linux goes on only with a card at a fast speed (card-1v8-start.patch). */
 	if (card_mhz)
-		return false;
+		return card_mhz > 50;
 #endif
 	return readl(CARD_NOTE) == CARD_MAGIC && readl(CARD_NOTE + 4) == CARD_TAKEN &&
 	       (readl(CARD_NOTE + 8) & CARD_BLOCKS) == CARD_BLOCKS && readl(CARD_NOTE + 12) & 0xffff;
@@ -155,7 +155,7 @@ static int card_ahead(const struct start_told *from)
 	card_steps[CARD_STEPS - 1] = counter();
 	card_address = rca;
 	if (card_mhz)
-		arriving_ticks = card_mhz == 100 ? 521 : 347;
+		arriving_ticks = card_mhz == 100 ? 521 : card_mhz == 150 ? 347 : 1041;
 	return OK;
 }
 #endif
@@ -216,7 +216,8 @@ static int load(const struct start_told *from)
 		return ODD;
 	ticks[T_KERNEL] = counter();
 #ifdef CARD18
-	card_proven();
+	if (card_mhz || card_address)
+		card_proven();
 #endif
 	if (leave_archive)
 		err = card_leave(archive.at[0].sector, archive_at(), archive_sent / SECTOR,
@@ -287,7 +288,8 @@ static int card_report(void *tree, int node)
 			return ODD;
 	}
 	if (card_mhz) {
-		cells[0] = 0;		/* Linux begins with a reset of the card */
+		if (card_mhz == 50)
+			cells[0] = 0;	/* Linux begins with a reset of the card */
 		if (fdt_setprop_u32(tree, node, "bird,card-mhz", card_mhz))
 			return ODD;
 	}

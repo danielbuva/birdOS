@@ -2,7 +2,7 @@
 /*
  * The card at 1.8 V and 100 or 150 MHz before the kernel is read. Off: only build.sh with
  * CARD18=1 has it, and then only a build whose selector says bird.card18=100 or =150.
- * docs/CARD_1V8.md, "Before Linux". No handheld has run this.
+ * docs/CARD_1V8.md, "Before Linux". An experiment.
  *
  * A card changes its voltage only right after a reset of its own, so the session that the
  * boot ROM opened ends here and another begins. A card that a restart left at 1.8 V needs only
@@ -11,7 +11,8 @@
  * The rule of tools/system/card-1v8.patch: the pins move only while the card holds its lines
  * low, or when the card itself has said that it is at 1.8 V already.
  *
- * Every failure after the first step that can't be taken back is a restart. The clock chip then
+ * A card that isn't heard well at the fast speed gets today's clock at 1.8 V, without a restart. Every
+ * other failure after the first step that can't be taken back is a restart. The clock chip then
  * holds a note with this card's number, and nobody asks this card again until the note is
  * cleared. After an unfinished start nothing is asked either. ROM and loader read a card at
  * 1.8 V with pins at 3.3 V, or the handheld needs a real power off.
@@ -54,6 +55,7 @@
 
 #define FED		0x0300b340UL	/* bit 5: port F's pins expect 1.8 V */
 #define SELECT		0x0300b350UL	/* bit 0: port F gets 3.3 V, else 1.8 */
+#define MEASURED	0x0300b348UL	/* bit 5: what the chip itself finds there, 1 for 1.8 V */
 #define PORT_F		(1u << 5)
 
 /*
@@ -64,11 +66,30 @@
 #define NOTE_IS		0x50000000u
 #define TRYING		(1u << 26)
 #define NEVER		(2u << 26)	/* it can't, or it failed once */
+/*
+ * How far the switch got, for whoever reads it after a restart: 0101, the step, bits 9 and 8 of the
+ * controller's state, and its last 16 bits of news. Gone when the kernel has come whole.
+ */
+#define REACHED		0x07000124UL
 
 static u32 seen;			/* RINT of the last command or read */
 
 /* The counter after each step, for Linux to report. A step that was not taken stays zero. */
 u64 card_steps[CARD_STEPS];
+
+static u32 step;
+
+static void at(u32 n)
+{
+	step = n;
+	writel(NOTE_IS | n << 20, REACHED);
+}
+
+static int broken(void)
+{
+	writel(NOTE_IS | step << 20 | (readl(STATUS) & (BUSY | D3_HIGH)) << 8 | (readl(RINT) & 0xffff), REACHED);
+	return BROKEN;
+}
 
 static void pause(u32 us)
 {
@@ -114,8 +135,8 @@ static int rate(u32 source)
 	return clock(true);
 }
 
-/* 64 bytes of the card's modes. The processor reads them. */
-static int modes(u32 arg, u32 *words)
+/* 64 bytes: the card's modes, or the pattern that shows how well it is heard. The processor reads them. */
+static int block(u32 n, u32 arg, u32 *words, u32 ms)
 {
 	u64 since = counter();
 	u32 got = 0;
@@ -126,15 +147,20 @@ static int modes(u32 arg, u32 *words)
 			return 0;
 	writel(64, R(0x10));
 	writel(64, R(0x14));
-	if (!command(6, arg, READING))
+	if (!command(n, arg, READING))
 		return 0;
 	while (got < 16 || !(readl(RINT) & 1u << 3)) {
-		if (readl(RINT) & (ERRORS | STARVED) || counter() - since > 200 * TICKS_MS)
+		if (readl(RINT) & (ERRORS | STARVED) || counter() - since > ms * TICKS_MS)
 			return 0;
 		if (got < 16 && !(readl(STATUS) & 1u << 2))
 			words[got++] = readl(FIFO);
 	}
 	return 1;
+}
+
+static int modes(u32 arg, u32 *words)
+{
+	return block(6, arg, words, 200);
 }
 
 /* Bits 2 to 4 of byte 13: a card has these modes only at 1.8 V. */
@@ -145,35 +171,48 @@ static u32 fast_modes(const u32 *words)
 
 static int pins(void)
 {
+	u64 since;
+
 	/* The supply first, and time to fall: the pins must never expect less than they get. */
 	clrbits_le32(SELECT, 1);
 	pause(2000);
 	if (readl(SELECT) & 1)
 		return 0;
 	setbits_le32(FED, PORT_F);
-	asm volatile("dsb sy");
-	return !!(readl(FED) & PORT_F);
+	since = counter();
+	while (!(readl(FED) & PORT_F) || !(readl(MEASURED) & PORT_F))
+		if (counter() - since > TICKS_MS)
+			return 0;
+	return 1;
+}
+
+/* After command 11 the card holds all lines low. The two bits needn't say it both. */
+static int lines_low(void)
+{
+	return (readl(STATUS) & (BUSY | D3_HIGH)) != D3_HIGH;
 }
 
 static int ready(void)
 {
 	u64 since = counter();
 
-	while ((readl(STATUS) & (BUSY | D3_HIGH)) != D3_HIGH)
+	while (lines_low())
 		if (counter() - since > 100 * TICKS_MS)
 			return 0;
 	return 1;
 }
 
-/* As tools/system/card-1v8.patch does it. The clock is off meanwhile. */
+static u32 slow_timing, slow_drive, slow_sample, slow_room;
+
+/* The point where answers are read. As tools/system/card-1v8.patch does it. The clock is off meanwhile. */
 static int point(u32 source, u32 phase, u32 delay)
 {
-	u32 timing = readl(TIMING) & ~(1u << 31 | 3u << 8 | 3u << 4);
+	u32 timing = slow_timing & ~(1u << 31 | 3u << 8 | 3u << 4);
 
 	if (!clock(false))
 		return 0;
 	writel(source, SOURCE);
-	clrsetbits_le32(DRIVE, 1u << 17, 1u << 16);
+	writel((slow_drive & ~(1u << 17)) | 1u << 16, DRIVE);
 	writel(timing | phase << 8 | phase << 4, TIMING);
 	writel(timing | phase << 8 | phase << 4 | 1u << 31, TIMING);
 	writel(1u << 7 | delay, SAMPLE);
@@ -181,15 +220,74 @@ static int point(u32 source, u32 phase, u32 delay)
 	return clock(true);
 }
 
-/* From a card at 1.8 V, selected, four lines, to its fast mode. */
+/* Is the card heard there, every time? Each block has a checksum on each of the four lines. */
+static int fits(u32 source, u32 phase, u32 delay)
+{
+	u32 words[16], i;
+
+	if (!point(source, phase, delay))
+		return 0;
+	writel(64u << 16 | 1, ROOM);
+	for (i = 0; i < 8; i++)
+		if (!block(19, 0, words, 5))
+			return 0;
+	writel(512u << 16 | 1, ROOM);
+	return 1;
+}
+
+/* Not at this speed. The card stays at 1.8 V, which it can't leave, and gets today's clock. */
+static int slower(void)
+{
+	u32 words[16];
+	u64 since = counter();
+
+	/* The controller may still wait for a block that it could not read. The card finishes what it sends. */
+	setbits_le32(GCTRL, 7);
+	while (readl(GCTRL) & 7)
+		if (counter() - since > 20 * TICKS_MS)
+			return 0;
+	pause(3000);
+	if (!clock(false))
+		return 0;
+	writel(slow_drive, DRIVE);
+	writel(slow_timing & ~(1u << 31), TIMING);
+	writel(slow_timing | 1u << 31, TIMING);
+	writel(slow_sample, SAMPLE);
+	writel(slow_room, ROOM);
+	writel(MHZ_25, SOURCE);
+	return clock(true) && ready() && modes(0x80fffff1, words) && (words[4] & 15) == 1 && rate(MHZ_50);
+}
+
+/*
+ * From a card at 1.8 V, selected, four lines, to its fast mode. There is one point for every card, and
+ * nothing is searched or remembered: at every start the card has to be heard there and well to both
+ * sides of it (nobody has measured how long one of the 64 steps is). Another card, a warmer one or an older
+ * one is asked the same. Returns the clock, 50 if it doesn't fit, or BROKEN.
+ */
 static int fast(u32 mhz)
 {
-	u32 words[16], mode = mhz == 150 ? 3 : 2;
+	u32 words[16], mode = mhz == 150 ? 3 : 2, phase = mhz == 150, source = mhz == 150 ? MHZ_150 : MHZ_100;
 
-	if (!modes(0x80fffff0 | mode, words) || (words[4] & 15) != mode)
-		return 0;
-	/* One point for every card: the middle of what the standard promises. A read says if it is right. */
-	return mode == 3 ? point(MHZ_150, 1, 32) : point(MHZ_100, 0, 32);
+	at(13);
+	slow_timing = readl(TIMING);
+	slow_drive = readl(DRIVE);
+	slow_sample = readl(SAMPLE);
+	slow_room = readl(ROOM);
+	if (modes(0x80fffff0 | mode, words) && (words[4] & 15) == mode && fits(source, phase, 32 - 24) &&
+	    fits(source, phase, 32 + 24) && fits(source, phase, 32)) {
+		at(15);			/* what fails from here on is a read */
+		return mhz;
+	}
+	at(14);
+	return slower() ? 50 : broken();
+}
+
+/* At 1.8 V from here on, whatever its speed. A card that doesn't fit isn't asked again. */
+static int noted(int mhz, u32 note)
+{
+	if (mhz == 50)
+		writel(note | NEVER, NOTE);
+	return mhz;
 }
 
 /* RCA: the card's address, and the new one afterwards. Returns the clock in MHz, 0 if all is as it was, or BROKEN. */
@@ -199,80 +297,95 @@ int card_faster(u32 mhz, u32 *rca)
 	u64 since;
 
 	card_steps[0] = counter();
+	at(1);
 	/* Who is it? Its number is asked only while it isn't selected. */
 	if (!command(7, 0, 0) || !command(10, *rca << 16, NUMBER))
-		return BROKEN;
+		return broken();
 	note = readl(RESPONSE) ^ readl(RESPONSE + 4) ^ readl(RESPONSE + 8) ^ readl(RESPONSE + 12);
 	note = NOTE_IS | ((note ^ note >> 26) & 0x03ffffff);
 	if (!command(7, *rca << 16, ANSWER) || !ready())
-		return BROKEN;
+		return broken();
 	if (readl(NOTE) == (note | NEVER))
 		return 0;
 	if (readl(NOTE) == (note | TRYING)) {
 		writel(note | NEVER, NOTE);
 		return 0;
 	}
+	at(2);
 	if (!modes(0x00ffffff, words))
-		return BROKEN;
+		return broken();
 	writel(note | TRYING, NOTE);
 	if (readl(NOTE) != (note | TRYING))
 		return 0;
 	if (fast_modes(words)) {		/* a restart left it at 1.8 V */
+		at(3);
 		if (!clock(false) || !pins())
-			return BROKEN;
+			return broken();
 		pause(100);
-		return clock(true) && ready() && fast(mhz) ? (int)mhz : BROKEN;
+		return clock(true) && ready() ? noted(fast(mhz), note) : broken();
 	}
 
-	/* From here on the card begins anew. */
+	/* From here on the card begins anew. The pauses are Linux's. */
 	card_steps[1] = counter();
+	at(4);
 	if (!rate(KHZ_400))
-		return BROKEN;
+		return broken();
+	pause(100);
 	command(0, 0, CLOCKS_FIRST);
-	pause(50);
+	pause(1000);
+	at(5);
 	if (!command(8, 0x1aa, ANSWER) || (readl(RESPONSE) & 0xfff) != 0x1aa)
-		return BROKEN;
+		return broken();
 	since = card_steps[2] = counter();
+	at(6);
 	while (!(answer & 1u << 31)) {
 		if (counter() - since > 1000 * TICKS_MS)
-			return BROKEN;
-		if (!command(55, 0, ANSWER) || !command(41, 0x41300000, NO_SUM))
-			return BROKEN;
-		answer = readl(RESPONSE);
+			return broken();
+		/* It may miss one while it wakes up. */
+		if (command(55, 0, ANSWER) && command(41, 0x41300000, NO_SUM))
+			answer = readl(RESPONSE);
+		if (!(answer & 1u << 31))
+			pause(200);
 	}
 	card_steps[3] = counter();
 	if (!(answer & 1u << 30))
-		return BROKEN;
+		return broken();
 	if (answer & 1u << 24) {
+		at(7);
 		if (!command(11, 0, ANSWER) || readl(RESPONSE) & (1u << 22 | 1u << 19))
-			return BROKEN;
+			return broken();
+		at(8);
 		since = counter();
-		while (!(readl(STATUS) & BUSY))
+		while (!lines_low())
 			if (counter() - since > 5 * TICKS_MS)
-				return BROKEN;		/* it said yes and does nothing: the pins stay */
+				return broken();	/* it said yes and does nothing: the pins stay */
+		at(9);
 		if (!clock(false) || !pins())
-			return BROKEN;
+			return broken();
 		pause(3100);			/* 5 ms at least, with the two in pins() */
+		at(10);
 		if (!clock(true) || !ready())
-			return BROKEN;
+			return broken();
 	} else {				/* it can't. Never asked again, and today's speed */
 		mhz = 0;
 		writel(note | NEVER, NOTE);
 	}
 	card_steps[4] = counter();
+	at(11);
 	if (!command(2, 0, NUMBER) || !command(3, 0, ANSWER))
-		return BROKEN;
+		return broken();
 	*rca = readl(RESPONSE) >> 16;
+	at(12);
 	if (!rate(MHZ_25) || !command(7, *rca << 16, ANSWER) || !ready() ||
 	    !command(55, *rca << 16, ANSWER) || !command(6, 2, ANSWER))
-		return BROKEN;
+		return broken();
 	writel(1, WIDTH);
 	card_steps[5] = counter();
 	if (mhz)
-		return fast(mhz) ? (int)mhz : BROKEN;
+		return noted(fast(mhz), note);
 	for (i = 0; i < 16; i++)
 		words[i] = 0;
-	return modes(0x80fffff1, words) && (words[4] & 15) == 1 && rate(MHZ_50) ? 0 : BROKEN;
+	return modes(0x80fffff1, words) && (words[4] & 15) == 1 && rate(MHZ_50) ? 0 : broken();
 }
 
 /* The kernel has come whole at the new speed. */
@@ -280,4 +393,5 @@ void card_proven(void)
 {
 	if ((readl(NOTE) & (0xf0000000 | TRYING | NEVER)) == (NOTE_IS | TRYING))
 		writel(0, NOTE);
+	writel(0, REACHED);
 }

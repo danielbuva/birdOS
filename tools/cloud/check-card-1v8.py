@@ -67,6 +67,11 @@ CASES = {
                                      DOWN + "-" + STAYS, starts=2),
     "the same in a sleep": case("turns=1", "mount,switch:sdr104,load,more:5,sleep:freeze,more:10,stop,check,state", DOWN + "asked" + STAYS),
     "the same after a switch that seemed refused": case("cmd11=noirq,turns=60", WORK.format("sdr104"), DOWN + "refused" + STAYS),
+    # A card that is heard at the fixed point with room to both sides isn't searched. Only the search uses the last delay.
+    "sdr50 at the fixed point": case("eye=50:60,step=30", WORK.format("sdr50"), UP["sdr50"], switch="done", board="-SAMP 000000bc"),
+    "sdr104 at the fixed point": case("eye=50:60,step=30", WORK.format("sdr104"), UP["sdr104"], switch="done", board="-SAMP 000000bc"),
+    "sdr104 beside the fixed point": case("eye=30:50,step=30", WORK.format("sdr104"), UP["sdr104"], switch="done", board="SAMP 000000bc"),
+    "the window leaves the fixed point": case("eye=50:60,step=30,eye2=15:20@60", WORK.format("sdr104"), DOWN + "error" + STAYS, board="-SAMP 000000bc"),
     "sdr104 on a slower card": case("modes=7", WORK.format("sdr104"), UP["sdr50"], switch="done"),
     # Three points wide at 150 MHz: it would work today and not when the handheld is warm.
     "sdr104 with a narrow window": case("eye=62:12", WORK.format("sdr104"), DOWN + "tuning" + STAYS, board="supply 1.8"),

@@ -301,16 +301,49 @@ def card_session(files, ran):
     ))
 
 
+GOES_ON = 5        # the transfer at 1.8 V that is Linux's first of its own, in these starts
+
+
 def card_faster(files, ran):
     """START takes the card to 1.8 V. v18 is the emulated card's behavior, note what the clock chip holds afterwards."""
     def at(asked_mhz, words='on', who='bird-boot', restarts=0, note=0, **options):
         asked = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % asked_mhz)}
         lines = tuple(options.pop('lines', ()))
+        words += '' if 'eye=' in words else ',eye=50:60'
+        words += ',step=30'         # a guess, like the 70 of check-card-1v8.py
+        options['lines'] = options.pop('says', ())
         return asked, {**(ran if who == 'bird-boot' else {}), 'session': 0x4567, 'v18': words, 'note': note, **options,
                        'steps': lines}, who, restarts
+    def linux(mhz, up, note, who='bird-boot', **options):
+        speed = {100: 'SDR50', 150: 'SDR104'}[mhz]
+        asked, options, who, restarts = at(0, options.pop('v18'), who, 0, note, says=(f'new UHS-I speed {speed} ' if up else 'new high speed', r'mmcblk0: p1\n'), **options)
+        return {**asked, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.linux18=%d ' % mhz)}, options, who, restarts
     never, fast, slow = 2, r'clock 100000000, mode 2, card 1.8, pins 1.8', r'clock 150000000, mode 3, card 1.8, pins 1.8'
     theirs = 'U-Boot'
-    return tuple((f'the card at 1.8 V{name}', *case) for name, case in (
+    # Linux goes on with that card (card-1v8-start.patch). Whatever goes wrong there, it finds the card once more.
+    goes_on = (
+        (', and Linux goes on', at(100, mhz=100, lines=[fast], says=['new UHS-I speed SDR50 .* at address 4567', r'mmcblk0: p1\n'], reset=False)),
+        (', and Linux goes on at 150 MHz', at(150, mhz=150, lines=[slow], says=['new UHS-I speed SDR104 .* at address 4567', r'mmcblk0: p1\n'], reset=False)),
+        (', and Linux doesn\'t go on at 50 MHz', at(100, 'eye=0:30', mhz=50, note=never, says=['new high speed', r'mmcblk0: p1\n'], without=('restarts',))),
+        (', and Linux reads badly', at(100, f'fail=rcrc@{GOES_ON}', mhz=100, says=['new UHS-I speed SDR50', r'back from 1.8 V \(error\): 50 MHz', r'mmcblk0: p1\n'])),
+        # The window shrinks to a point as Linux begins. What START's read still brings comes well, the test to both sides fails.
+        (', and Linux finds no room', at(100, 'eye2=35:3@4', mhz=100, says=["can't be taken over", 'new high speed', r'mmcblk0: p1\n'])),
+        (', and Linux hears nothing', at(100, 'fail=resp@5', mhz=100, says=['new UHS-I speed SDR50', r'back from 1.8 V \(error\): 50 MHz', r'mmcblk0: p1\n'])),
+    ) + tuple((f' by Linux{name}', linux(*case[:3], **{'v18': 'on', **case[3]})) for name, case in (    # bird.linux18, START leaves the card alone
+        ('', (100, True, 0, {})), (' at 150 MHz', (150, True, 0, {})),
+        (', left there by a restart', (150, True, 0, {'v18': 'card=18', 'without': ('command 11',)})),
+        (', and it can\'t', (100, False, never, {'v18': 'offer=0', 'without': ('supply 1.8',)})),
+        (', no answer to command 11', (100, False, never, {'v18': 'cmd11=refuse'})),
+        (', an answer, and nothing happens', (100, False, never, {'v18': 'cmd11=nolow'})),
+        (', the pins stay at 3.3 V', (100, False, never, {'v18': 'pins=stuck'})),
+        (', no reading point', (150, False, never, {'v18': 'eye=50:0'})),
+        (', it failed before', (150, False, never, {'before': 2, 'without': ('supply 1.8',)})),
+        (', a start broke off in the middle', (150, False, never, {'before': 1, 'without': ('supply 1.8',)})),
+        (', another card failed before', (150, True, 0, {'before': 3})),
+        (', a start by U-Boot', (150, False, 0, {'who': theirs, 'without': ('supply 1.8',), 'unfinished': 1})),
+        # The controller is alive and the card is not: the start ends, and the next one leaves it at 3.3 V.
+    )) if os.environ['CARD18'] == 'kept' else ()
+    return tuple((f'the card at 1.8 V{name}', *case) for name, case in goes_on + (
         (', 100 MHz', at(100, mhz=100, lines=[fast])),
         (', 150 MHz', at(150, mhz=150, lines=[slow])),
         (', left there by a restart', at(100, 'card=18', mhz=100, lines=[fast], without=('command 11',))),
@@ -321,12 +354,17 @@ def card_faster(files, ran):
         (': an answer, and nothing happens', at(100, 'cmd11=nolow', theirs, 1, 1, without=('supply 1.8',))),
         (': command 11 is told in another way', at(100, 'cmd11=done10', theirs, 1, 1, without=('supply 1.8',))),
         (': command done comes twice', at(100, 'cmd11=echo', mhz=100, lines=[fast])),
-        (': no 100 MHz', at(100, 'modes=3', theirs, 1, 1)),
+        (': no 100 MHz', at(100, 'modes=3', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
         (': it misses resets afterwards', at(100, 'mute=3', mhz=100, lines=[fast])),
         # Dark until a real power off. The note then keeps this card at 3.3 V.
         (': it holds its lines low', at(100, 'low=99', None, 1)),
         (': the pins stay at 3.3 V', at(100, 'pins=stuck', theirs, 1, 1)),
-        (': another reading point', at(100, 'eye=0:30', theirs, 1, 1)),
+        # It runs at 1.8 V and today's clock, and isn't asked again.
+        (': another reading point', at(100, 'eye=0:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': another reading point at 150 MHz', at(150, 'eye=0:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': room on one side only', at(100, 'eye=62:30', mhz=50, note=never, lines=['mode 1'], without=('restarts',))),
+        (': another reading point, left there by a restart', at(100, 'card=18,eye=0:30', mhz=50, note=never, without=('command 11', 'restarts'))),
+        (': the chip measures 3.3 V', at(100, 'pins=blind', theirs, 1, 1)),
         (': damaged reads', at(100, 'fail=rcrc@3', theirs, 1, 1)),
         (': a read never ends', at(100, 'fail=hang@3', theirs, 1, 1)),
         (': no answers', at(100, 'fail=resp@3', theirs, 1, 1)),
@@ -859,7 +897,7 @@ def main():
                 bad += [f'no step {step!r}' for step in options['steps'] if not re.search(step, steps)]
                 bad += [f'a step {step!r}' for step in options.get('without', ()) if re.search(step, steps)]
                 # The loader itself has the read threshold on at any speed.
-                bad += [step for step in steps.splitlines() if ' BAD ' in step and not (restarts and 'at an ordinary speed' in step)]
+                bad += [step for step in steps.splitlines() if ' BAD ' in step and not ((restarts or options.get('mhz') == 50) and 'at an ordinary speed' in step)]
                 if who and (int.from_bytes(found['note'], 'big') >> 26 & 3 != options['note'] or
                             int.from_bytes(found['mhz'], 'big') != options.get('mhz', 0)):
                     bad.append('what is noted of the card')
