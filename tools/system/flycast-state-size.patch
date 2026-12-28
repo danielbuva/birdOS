@@ -1,0 +1,307 @@
+--- a/core/hw/pvr/ta_ctx.cpp
++++ b/core/hw/pvr/ta_ctx.cpp
+@@ -284,6 +284,19 @@
+ 
+ const u32 NULL_CONTEXT = ~0u;
+ 
++// birdOS: what is live of the open list is in ta_tad. ta_ctx->tad is as old as the
++// last change of lists.
++static const u32 PASSES_MOST = sizeof(ta_tad.render_passes) / sizeof(ta_tad.render_passes[0]);
++const u32 TA_STATE_LEAST = 3 * sizeof(u32);
++u32 ta_state_room = ~0u;	// what the list may take of the state
++
++// Also asked while the machine runs. Then it is an estimate, never beyond the buffer.
++u32 TAStateSize()
++{
++	const size_t size = ta_tad.thd_data - ta_tad.thd_root;
++	return TA_STATE_LEAST + PASSES_MOST * sizeof(u32) + (size <= TA_DATA_SIZE ? (u32)size : 0);
++}
++
+ void SerializeTAContext(void **data, unsigned int *total_size)
+ {
+ 	if (ta_ctx == nullptr)
+@@ -292,14 +305,19 @@
+ 		return;
+ 	}
+ 	LIBRETRO_S(ta_ctx->Address);
+-	const u32 taSize = ta_ctx->tad.thd_data - ta_ctx->tad.thd_root;
++	u32 taSize = ta_tad.thd_data - ta_tad.thd_root;
++	u32 passes = ta_tad.render_pass_count;
++	// Without room the list stays open and is empty: one picture lacks its first part.
++	// With no list at all the game would wait for the interrupt at its end.
++	if (TA_STATE_LEAST + taSize + passes * sizeof(u32) > ta_state_room)
++		taSize = passes = 0;
+ 	LIBRETRO_S(taSize);
+-	LIBRETRO_SA(ta_ctx->tad.thd_root, taSize);
++	LIBRETRO_SA(ta_tad.thd_root, taSize);
+ 
+-   LIBRETRO_S(ta_ctx->tad.render_pass_count);
+-	for (u32 i = 0; i < ta_ctx->tad.render_pass_count; i++)
++   LIBRETRO_S(passes);
++	for (u32 i = 0; i < passes; i++)
+ 	{
+-		u32 offset = (u32)(ta_ctx->tad.render_passes[i] - ta_ctx->tad.thd_root);
++		u32 offset = (u32)(ta_tad.render_passes[i] - ta_tad.thd_root);
+ 		LIBRETRO_S(offset);
+ 	}
+ }
+@@ -308,16 +326,28 @@
+ {
+ 	u32 address;
+ 	LIBRETRO_US(address);
++	if (ta_ctx)
++		SetCurrentTARC(TACTX_NONE);	// the replaced machine's
+ 	if (address == NULL_CONTEXT)
+ 		return;
+ 	SetCurrentTARC(address);
+ 	u32 size;
+ 	LIBRETRO_US(size);
++	if (size > TA_DATA_SIZE)
++	{
++		*total_size = ~0u / 2;	// refused at the end
++		size = 0;
++	}
+ 	LIBRETRO_USA(ta_ctx->tad.thd_root, size);
+-	ta_ctx->tad.thd_data = ta_ctx->tad.thd_root + size;
++	ta_ctx->tad.thd_data = ta_ctx->tad.thd_old_data = ta_ctx->tad.thd_root + size;
+    if (version >= V12)
+ 	{
+ 		LIBRETRO_US(ta_ctx->tad.render_pass_count);
++		if (ta_ctx->tad.render_pass_count >= PASSES_MOST)
++		{
++			*total_size = ~0u / 2;
++			ta_ctx->tad.render_pass_count = 0;
++		}
+ 		for (u32 i = 0; i < ta_ctx->tad.render_pass_count; i++)
+ 		{
+ 			u32 offset;
+@@ -329,4 +359,5 @@
+ 	{
+ 		ta_ctx->tad.render_pass_count = 0;
+ 	}
++	ta_tad = ta_ctx->tad;
+ }
+--- a/core/hw/pvr/ta_ctx.h
++++ b/core/hw/pvr/ta_ctx.h
+@@ -275,5 +275,8 @@
+ 
+ //must be moved to proper header
+ void FillBGP(TA_context* ctx);
++extern const u32 TA_STATE_LEAST;
++extern u32 ta_state_room;
++u32 TAStateSize();
+ void SerializeTAContext(void **data, unsigned int *total_size);
+ void UnserializeTAContext(void **data, unsigned int *total_size, serialize_version_enum version);
+--- a/core/libretro/libretro.cpp
++++ b/core/libretro/libretro.cpp
+@@ -2155,12 +2155,7 @@
+ 
+ size_t retro_serialize_size (void)
+ {
+-   unsigned int total_size = 0 ;
+-   void *data = NULL ;
+-
+-   dc_serialize(&data, &total_size) ;
+-
+-   return total_size;
++   return dc_serialize_size();
+ }
+ 
+ bool acquire_mainloop_lock()
+@@ -2183,8 +2178,6 @@
+ 
+ bool retro_serialize(void *data, size_t size)
+ {
+-   unsigned int total_size = 0 ;
+-   void *data_ptr = data ;
+    bool result = false ;
+ 
+ #if !defined(TARGET_NO_THREADS)
+@@ -2201,7 +2194,7 @@
+     }
+ #endif
+ 
+-   result = dc_serialize(&data_ptr, &total_size) ;
++   result = dc_serialize_room(data, size) ;
+    performed_serialization = true ;
+ 
+ #if !defined(TARGET_NO_THREADS)
+--- a/core/serialize.cpp
++++ b/core/serialize.cpp
+@@ -269,11 +269,19 @@
+ 	return true ;
+ }
+ 
++// birdOS: the end of the state being loaded. What it lacks is read as zeros.
++static const u8 *state_end;
++
+ bool ra_unserialize(void *src, unsigned int src_size, void **dest, unsigned int *total_size)
+ {
+ 	if ( *dest != NULL )
+ 	{
+-		memcpy(src, *dest, src_size) ;
++		const u8 *from = (const u8*)*dest;
++		const size_t left = !state_end ? src_size : from < state_end ? state_end - from : 0;
++		const size_t held = left < src_size ? left : src_size;
++		memcpy(src, from, held) ;
++		if (held < src_size)
++			memset((u8*)src + held, 0, src_size - held);
+ 		*dest = ((unsigned char*)*dest) + src_size ;
+ 	}
+ 
+@@ -315,6 +323,91 @@
+ // birdOS: finish an open disc read first, so a state looks as it always did.
+ void AheadFinish();
+ 
++static unsigned int devices_at, list_at;	// where the devices and the list stand in a state
++
++// birdOS: only the open list changes the size of a state, and it grows while the machine
++// runs on between the two calls, by 54 KB seen. So the size holds the list of now and more, and
++// dc_serialize_room leaves the list out where that wasn't enough. 0: no machine yet.
++static u32 size_without_list()
++{
++	void *none = NULL;
++	unsigned int size;
++	const u32 room = ta_state_room;
++	ta_state_room = 0;
++	const bool ok = dc_serialize(&none, &size);
++	ta_state_room = room;
++	if (!ok)
++		return 0;
++	return size - (ta_ctx ? TA_STATE_LEAST : (u32)sizeof(u32));
++}
++
++u32 dc_serialize_size()
++{
++	const u32 size = size_without_list();
++	return size ? (size + TAStateSize() + 512 * 1024 + 7) & ~7 : 0;
++}
++
++// The machine stands still. Never writes past size.
++bool dc_serialize_room(void *data, size_t size)
++{
++	const u32 least = size_without_list();
++	unsigned int total;
++	void *to = data;
++	if (!least || size < least + TA_STATE_LEAST)
++		return false;
++	ta_state_room = (u32)std::min<size_t>(size - least, ~0u);
++	const bool ok = dc_serialize(&to, &total);
++	ta_state_room = ~0u;
++	memset((u8*)data + total, 0, size - total);
++	return ok;
++}
++
++// States of before could be longer than the size that was asked for, and their end is
++// lost: whatever was written behind them. Up to 8 bytes that is only the time at which
++// a disc read ends. Of more, tell before the machine is touched.
++const unsigned int END_TIME = sizeof(gd_hle_state.xfer_end_time);
++
++// What is plugged in changes the size too, and a state may be of other devices than now.
++static bool same_devices(const u8 *data)
++{
++	unsigned int at = devices_at;
++	void *none = NULL;
++	for (int i = 0; i < MAPLE_PORTS * 6; i++)
++	{
++		maple_device *device = MapleDevices[i / 6][i % 6];
++		const u8 type = device ? device->get_device_type() : MDT_None;
++		// An arcade board's own parts are only there after its first use
++		if (data[at++] != type || type == MDT_NaomiJamma)
++			return false;
++		if (device)
++			device->maple_serialize(&none, &at);
++	}
++	return true;
++}
++
++static bool state_too_short(const u8 *data, size_t size)
++{
++	u32 list[3], version, passes;
++	const u32 least = size_without_list();
++	if (!least || size < sizeof(version))
++		return false;
++	memcpy(&version, data, sizeof(version));
++	if (version != VCUR_LIBRETRO)
++		return false;
++	if (size < least - (list_at - devices_at))	// too short with any devices
++		return true;
++	if (size < (size_t)list_at + sizeof(list) || !same_devices(data))
++		return false;	// can't tell: found after loading
++	memcpy(list, data + list_at, sizeof(list));
++	if (list[0] == ~0u || list[1] > TA_DATA_SIZE || (list[1] & 31))
++		return false;
++	const size_t passes_at = list_at + 2 * sizeof(u32) + list[1];
++	if (passes_at + sizeof(passes) > size)
++		return true;
++	memcpy(&passes, data + passes_at, sizeof(passes));
++	return passes < 10 && least + TA_STATE_LEAST + list[1] + passes * sizeof(u32) > size + END_TIME;
++}
++
+ bool dc_serialize(void **data, unsigned int *total_size)
+ {
+ 	if (*data != NULL)	// only the size is asked for while the machine runs
+@@ -412,6 +505,7 @@
+ 
+ 	LIBRETRO_S(maple_ddt_pending_reset);
+ 
++	devices_at = *total_size;
+ 	mcfg_SerializeDevices(data, total_size);
+ 
+ 	LIBRETRO_SA(YUV_tempdata,512/4);
+@@ -431,6 +525,7 @@
+ 	LIBRETRO_S(ta_fsm[2048]);
+ 	LIBRETRO_S(ta_fsm_cl);
+ 
++	list_at = *total_size;
+ 	SerializeTAContext(data, total_size);
+ 
+ 	LIBRETRO_SA(vram.data, vram.size);
+@@ -605,7 +700,36 @@
+ 	return true ;
+ }
+ 
++static bool unserialize_all(void **data, unsigned int *total_size, size_t actual_data_size);
++
+ bool dc_unserialize(void **data, unsigned int *total_size, size_t actual_data_size)
++{
++	const u8 *from = (const u8*)*data;
++	if (state_too_short(from, actual_data_size))
++	{
++		WARN_LOG(SAVESTATE, "The state lacks its end");
++		return false;
++	}
++	state_end = from + actual_data_size;
++	const bool ok = unserialize_all(data, total_size, actual_data_size);
++	state_end = NULL;
++	if (!ok || *total_size > actual_data_size + END_TIME)
++		return false;
++	// The read itself was over before the state was saved. No read takes 5 ms a sector.
++	// A machine that went on with a lost time kept it, and its states are whole.
++	const u64 now = sh4_sched_now64();
++	if (*total_size > actual_data_size || (gd_hle_state.xfer_end_time > now
++			&& gd_hle_state.xfer_end_time - now > ((u64)gd_hle_state.params[1] + 1) * 1000000))
++	{
++		if (gd_hle_state.xfer_end_time)
++			WARN_LOG(SAVESTATE, "The end of a disc read was lost: it ends now");
++		if (gd_hle_state.xfer_end_time || (gd_hle_state.status == BIOS_ACTIVE && gd_hle_state.command == GDCC_DMAREAD))
++			gd_hle_state.xfer_end_time = now;
++	}
++	return true;
++}
++
++static bool unserialize_all(void **data, unsigned int *total_size, size_t actual_data_size)
+ {
+ 	AheadFinish();
+ 	int i = 0;
+--- a/core/types.h
++++ b/core/types.h
+@@ -783,6 +783,8 @@
+ bool ra_serialize(const void *src, unsigned int src_size, void **dest, unsigned int *total_size) ;
+ bool ra_unserialize(void *src, unsigned int src_size, void **dest, unsigned int *total_size);
+ bool dc_serialize(void **data, unsigned int *total_size);
++u32 dc_serialize_size();
++bool dc_serialize_room(void *data, size_t size);
+ bool dc_unserialize(void **data, unsigned int *total_size, size_t actual_data_size);
+ 
+ #define LIBRETRO_S(v) ra_serialize(&(v), sizeof(v), data, total_size)
