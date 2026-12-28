@@ -574,3 +574,34 @@ Masking the palette index to one bit changed the first picture
 of seed 1.
 The planted fault in the combined trial changed
 `5e0edf50c8466137` to `0a61ef431bc7b3c2`.
+
+## Perspective correction
+
+[span-residual](../span-residual.patch) uses the sign and magnitude of
+the integer remainder to correct an estimate that can miss by one in
+either direction. Every result in a live lane is the same integer
+quotient. The [bounds and independent sweep](RESULTS.md#perspective-with-a-signed-remainder)
+cover high and low proposals, including products above the signed
+32-bit limit. Like the existing NEON path, this assumes the usual
+masked floating-point exceptions. An extrapolated denominator can
+be zero in a discarded lane.
+
+Here the control is the combined trial through
+[depth-run](#depth-across-the-row). The PGO columns use independent
+150-output profiles. Inline and bin runs count pictures 2–4, mixed
+runs count 2–9. Each shape and compiler mode also improved in all
+twelve additional inline comparisons. The ranges with profiles were
+0.58–0.66% short and 1.04–1.13% long.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 9,517,592 | 9,462,096 | 0.58% | 9,071,525 | 9,015,491 | 0.62% |
+| Long | 5,074,297 | 5,004,534 | 1.37% | 4,927,056 | 4,872,412 | 1.11% |
+| Short bins | 9,711,596 | 9,655,192 | 0.58% | 9,273,789 | 9,218,700 | 0.59% |
+| Long bins | 5,117,698 | 5,048,454 | 1.35% | 4,972,873 | 4,918,146 | 1.10% |
+| Mixed short | 25,356,224 | 25,238,718 | 0.46% | 23,500,747 | 23,443,272 | 0.24% |
+| Mixed long | 9,316,330 | 9,255,634 | 0.65% | 9,075,529 | 9,030,163 | 0.50% |
+
+Linked `drawing` text decreased by 64 bytes in both builds. No change
+in data, BSS or per-renderer memory. Omitting the downward correction
+failed the [compiled check](span_cases.cpp) at a batch boundary.
