@@ -29,11 +29,12 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The compiler gets counts of what real games use most
   ([profile.tar.xz](../tools/dsperate/profile.tar.xz)), so it puts that code
   together and lays the rest aside. They hold how often each line of DSperate
-  ran and nothing of a game: six games on a handheld, 45 seconds each by itself
-  and 75 with a fixed list of presses, and a seventh by itself. Measured on B
-  against the same source without them, pictures and sound the same: a picture
-  takes 7.1% less time in Mario Kart, 4.3% in Black 2 and 4.7% in Dogz, which
-  was not counted. The program is 280 KB larger.
+  ran and nothing of a game: four games on a handheld, 45 seconds each by itself
+  and 75 with a fixed list of presses, counted with all patches down to
+  display-word. An earlier set, for the patches down to state-arrays, was measured on B
+  against the same source without counts, pictures and sound the same: a picture
+  took 7.1% less time in Mario Kart, 4.3% in Black 2 and 4.7% in Dogz, which
+  was not counted. The program was 280 KB larger.
 - Counts fit one compiler version, one set of flags and one folder. The recipe
   stops when more than 20 functions refuse theirs. A function that changes loses
   only its own, so count again after larger changes: `DSPERATE_COUNT=1` makes
@@ -55,8 +56,28 @@ model. The [measurements and switches](../tools/dsperate/lab/RESULTS.md)
 cover each change after state-arrays. Test both plain and profile-guided
 builds. Each version collects its own compiler counts from the same lab
 scenes, with different seeds for the measurements. These profiles are for
-the experiment only. A handheld still has to measure time and button
-response.
+the experiment only.
+
+On B (2026-12-28, 1416 MHz, no screen, 5,400 pictures from power-on, three runs,
+each version with its own counts), the 22 patches from fixed-sides to display-word
+against the ones before them:
+
+| | Processor time, all threads | | The slowest picture of 100 |
+| --- | ---: | ---: | ---: |
+| Mario Kart DS | 68.7 to 63.3 s | 7.9% less | 9.4 to 8.8 ms |
+| Pokemon Black 2 | 90.7 to 75.8 s | 16.4% less | 18.2 to 14.9 ms |
+| Dogz, not counted | 84.5 to 71.2 s | 15.7% less | 10.1 to 8.5 ms |
+
+Pictures and sound were the same, also in Okamiden and Hotel Dusk. A minute of
+ordinary play gained less: 7.4% in Dogz and nothing in Black 2's scene, and Mario
+Kart's runs differed too much to say (two runs each). Time from a press to its picture
+hasn't been measured with them.
+
+[check-same.sh](../tools/dsperate/check-same.sh) compares two builds without a game:
+random 2D and 3D pictures, six test programs with their sound and timing, and a
+position saved by one build and opened by the other. A planted fault in the depth
+test was caught. The 22 patches pass it, and the 3D and 2D tests are
+clean under ThreadSanitizer with every worker on (emulated and on a computer).
 
 ## Our speed patches
 
