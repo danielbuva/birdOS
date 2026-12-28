@@ -249,7 +249,10 @@ again: the game is loaded after 0.30 s, but its point is only in after 0.39.
 
 So [psp-frames.patch](../tools/system/psp-frames.patch) unpacks the point with three threads. The writer makes frames of 8 MB with a list of their
 sizes in front ([bird-psp-frames.h](../tools/system/bird-psp-frames.h)). zstd skips such a list, so every PPSSPP reads the file as before, and a point from
-before is read by one thread. Host only, not timed on a handheld yet.
+before is read by one thread. On C, both programs opening the same new points (not the ones above), middle and worst of ten: racing game 926 / 968
+to 844 / 885 ms, action game 796 / 830 to 750 / 772, racing game with nothing in memory 1,460 to 1,300 (three each). The price is paid before
+that: the racing game's first sound comes 45 ms later, 307 instead of 262, because three threads take the cores while it is loaded. Old and new
+points opened both ways, and writing one takes no longer.
 
 **Leaving a game before its point is in keeps the point.** Until then the mark that stands beside a point while it is loaded stayed behind, and the
 next start took the point for one that had taken PPSSPP down: the game began anew and the point went to a slot. On C it happened 0.2 to 0.3 s
