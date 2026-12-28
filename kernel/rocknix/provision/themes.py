@@ -100,6 +100,9 @@ HOME_TRIES = 3  # Then only a change of Home asks again.
 # The tiles our menu has without a file, so a card that holds just these has no
 # note: nothing is written for it (test-themes.py keeps this in step).
 HOME_USUAL = b"play listen read watch create tools recent manage quit".split()
+# A new card's mark (image.py), until its first menu takes it. While it is there
+# the note's last line also says "welcome", and the start shows no menu first.
+WELCOME = f"{STATE}/welcome"
 HOME_WORK = "bird-home"  # Beside the updater's work folder, /run/bird-update.
 SWITCH = 11  # The exit that asks the supervisor for another menu now.
 LATER = 3  # `write` beside a game: nothing written, to be asked again.
@@ -551,6 +554,12 @@ def home_note(data, release=None):
     quiet = read(HOME_QUIET)
     if QUIET_LINE.fullmatch(quiet) and len(note or b"")+len(quiet) < HOME_LIMIT:
         note = (note or b"")+b"-"+quiet
+    if (data/WELCOME).is_file() and len(note or b"") < HOME_LIMIT - 16:
+        last = (note or b"").split(b"\n")[-2:-1]
+        if last and last[0].startswith(b"-"):
+            note = note[:-1]+b" welcome\n"
+        else:
+            note = (note or b"")+b"-welcome\n"
     if not note or release and read(HOME_REFUSED) == f"{release}\n".encode()+note:
         return None
     return note

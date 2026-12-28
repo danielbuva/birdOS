@@ -934,6 +934,34 @@ class Themes(console.Handheld):
                                volume=None, disk=None, charged=charged,
                                change=lambda act, *args: act(self.flash, self.data, *args))
 
+    def test_a_new_card_says_welcome_until_its_menu_took_the_mark(self):
+        signed = t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE)
+        follow = lambda: t.follow_home(self.flash, self.data, "v1", self.root/"run")
+        mark = self.data/t.WELCOME
+        put(self.data, t.WELCOME, b"1\n")
+        self.assertEqual(t.home_note(self.data), b"-welcome\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"-welcome\n"))
+        # Beside a chosen Home and the roots that lead nowhere, and in an added theme's start.
+        put(self.data, t.HOME_SETTING, b"games")
+        put(self.data, t.HOME_QUIET, b"create recent\n")
+        self.assertEqual(t.home_note(self.data), b"games\n-create recent welcome\n")
+        self.theme()
+        self.use()
+        self.assertEqual(t.built_home(self.flash), b"games\n-create recent welcome\n")
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        # A power cut after the menu took the mark leaves the word in the start;
+        # the next rewrite takes it out, and a new card goes back to the signed file.
+        mark.unlink()
+        self.assertEqual(t.built_home(self.flash), b"games\n-create recent welcome\n")
+        self.assertTrue(follow())
+        self.assertEqual(t.built_home(self.flash), b"games\n-create recent\n")
+        (self.data/t.HOME_SETTING).unlink()
+        (self.data/t.HOME_QUIET).unlink()
+        self.assertTrue(follow())
+        self.assertIsNone(self.started())
+        self.assertEqual(t.start_archive(self.flash/"bird-releases/v1"/t.ARCHIVE), signed)
+
     def test_a_menu_that_stops_loses_the_note(self):
         put(self.data, t.HOME_SETTING, b"games")
         card = self.home_card()

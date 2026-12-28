@@ -630,7 +630,8 @@ Home and no moved tiles, and writes `everything` when a person chooses Everythin
 The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
 tiles file as it was. The start's menu reads it before its first picture, without the card.
 
-Its last line names the roots that lead nowhere, `-create recent`, or is `-` alone. Home is drawn from it, tiles and
+A new card's note has the word `welcome` on its last line (`-welcome`): its start shows no menu before the
+[welcome](../apps/welcome/README.md#what-opens-it). Its last line names the roots that lead nowhere, `-create recent`, or is `-` alone. Home is drawn from it, tiles and
 tones, until everything Home shows has been read. Then it changes once, or not at all.
 
 - With Games or Systems it draws the dock and empty frames, then fills them when the card is read. Own tiles show

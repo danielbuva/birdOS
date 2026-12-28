@@ -9783,6 +9783,42 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A new card's start says so in its Home note (bird-home-style.h). Its menu is
+ * then drawn into memory and the screen is one plain colour, the welcome's, until
+ * the welcome takes over. The menu comes instead when the card has no welcome to
+ * open, or is not ready after a few seconds. No button brings it sooner. */
+#define WELCOME_BACK 0xff0a0e14U /* BIRD_LOOK_OURS.back (apps/kit/bird-look.h) */
+#define WELCOME_HOLD_MS 3000U
+static volatile u8 *welcome_screen; /* the panel, while fb is welcome_image */
+static u64 welcome_deadline_ms;
+static u8 welcome_image[RG34XX_FB_STRIDE * RG34XX_FB_HEIGHT] __attribute__((aligned(16)));
+
+static __attribute__((noinline, minsize)) void welcome_hold(void) {
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
+    rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, WELCOME_BACK);
+    welcome_screen = fb;
+    fb = welcome_image;
+    welcome_deadline_ms = boot_ms() + WELCOME_HOLD_MS;
+}
+
+/* Top of every turn of the event loop, while plain. */
+static __attribute__((noinline, minsize)) void welcome_check(void) {
+    const volatile u32 *from = (const volatile u32 *)welcome_image;
+    volatile u32 *to = (volatile u32 *)welcome_screen;
+    if ((!storage_ready || welcome_due) && boot_ms() < welcome_deadline_ms) return;
+    for (u32 i = 0U; i < sizeof(welcome_image) / 4U; i++) to[i] = from[i];
+    fb = welcome_screen;
+    welcome_screen = 0;
+    log_text("welcome_hold_ended boot_ms=");
+    log_number(boot_ms());
+    log_text("\n");
+}
+
+static __attribute__((noinline, minsize)) u64 welcome_timeout(u64 timeout_ms) {
+    u64 now = boot_ms(), left = now < welcome_deadline_ms ? welcome_deadline_ms - now : 0U;
+    return left < timeout_ms ? left : timeout_ms;
+}
+
 /* A new card carries this mark, and its first menu takes it and opens the
  * welcome (apps/welcome/README.md). Any other card pays one failed open a start.
  * Someone already at the buttons keeps the mark for the next start. */
@@ -9790,7 +9826,8 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
 static __attribute__((noinline, minsize)) void take_welcome(void) {
     char mark[2];
     if (read_small_file(WELCOME_MARK, mark, sizeof(mark)) < 0) return;
-    if (someone_at_the_buttons() || menu_lock) return;
+    /* Behind a plain screen nobody is in the middle of anything. */
+    if ((!welcome_screen && someone_at_the_buttons()) || menu_lock) return;
     /* Gone before it opens: a welcome that fails never comes round again. */
     if (fixed_unlink(WELCOME_MARK) < 0) return;
     welcome_due = 1;
@@ -10811,6 +10848,8 @@ __attribute__((minsize)) static int application(void) {
         read_installed_apps();
     }
     prepare_startup_resume(&startup_work, &frame_resume, STORAGE_READY_SIGNAL[0]);
+    /* The Home note has been read by now. */
+    if (welcome_asked && !STRAIGHT_BEGAN) welcome_hold();
     if (!STORAGE_READY_SIGNAL[0]) closing_begin(); /* the first menu follows no game */
     frame_resume_snapshot_ready =
         startup_work.frame_recovery == FRAME_RECOVERY_CANDIDATE;
@@ -10895,6 +10934,7 @@ service_events:
         int catalog_index = -1;
         int level_index = -1;
         STRAIGHT(straight_check();)
+        if (welcome_screen) welcome_check();
         int startup_ready = !startup_work_pending(&startup_work);
 
         reset_navigation_batch(&navigation_batch);
@@ -10963,6 +11003,7 @@ service_events:
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
         STRAIGHT(timeout_ms = straight_timeout(timeout_ms);)
+        if (welcome_screen) timeout_ms = welcome_timeout(timeout_ms);
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
             poll_timeout.nsec = (s64)((timeout_ms % 1000UL) * 1000000UL);
@@ -11020,6 +11061,7 @@ service_events:
                     event.code = (u16)layout_code(button_layout, event.code);
                 note_menu_input(&event);
                 STRAIGHT(if (straight_press(&event)) continue;)
+                if (welcome_screen && event.type == EV_KEY) continue;
                 LOOK(if (event.type == EV_KEY) look_input();)
                 if (event.type == EV_KEY && event.value == 1) level_hide();
                 exit_action = handle_batched_input_event(

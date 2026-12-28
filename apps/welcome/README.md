@@ -16,15 +16,23 @@ says birdOS. It takes the colors of the look in use.
 
 - A new card's image carries `Bird/state/welcome` (`image.py`, a signed build). A card that had a system
   before never gets one, so an update shows nothing.
-- The menu of a start, once the card is ready and after its own first picture, takes that file and asks for the
-  welcome as it asks for any app. With someone at the buttons, or the menu locked, the file stays for a later start.
+- **No menu first.** The new card's [Home note](../../docs/MENU.md#home-in-the-first-picture) in the start carries
+  the word `welcome`. That start's first picture is one plain screen in the welcome's color, with the menu drawn
+  into memory behind it, and buttons do nothing. The menu reaches the screen instead when there is no welcome to
+  open (no mark, a locked menu, the request fails) or the card is not ready after 3 seconds.
+- The menu of a start, once the card is ready, takes that file and asks for the welcome as it asks for any app.
+  Behind a menu that is on the screen, with someone at the buttons, the file stays for a later start.
 - `run_welcome` in the supervisor runs it and brings the menu back. Exit 1 puts the file back. Around it, on a card
   with Wi-Fi, it does what `run_wifi` does: background jobs are stopped and the last network stop waited for, and
   the network is stopped behind the menu only if the Wi-Fi screen was opened (it stays on if it was joined).
 - **Again:** Settings > System > Welcome plays the talk once more, without the language list (Language has its own
   row) and without a mark left behind.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
-  (`launcher-runtime-host.c` counts it). No later menu looks.
+  (`launcher-runtime-host.c` counts it). No later menu looks. The plain screen reads no file of its own: the word
+  comes with the note the start reads anyway.
+- **The word goes** with the mark: `themes.py home` writes it only while `Bird/state/welcome` is there, so the rewrite
+  after the first menu takes it out of the start. After a power cut before that, the next start is plain until the
+  card is ready, then shows the menu, and the rewrite is tried again.
 
 ```sh
 welcome [--language] [--language-file FILE] [--child] [--has PART,PART] [--wifi-screen COMMAND]
@@ -72,4 +80,5 @@ every start. Nothing is half set, and Wi-Fi is its own screen.
 Still to do on a handheld: a start timed, the voice heard on the
 speaker so soon after a start, the Wi-Fi hand-off, and one frame of the moving quail under 16 ms (none measured).
 
-Check: `python3 kernel/rocknix/tests/test-app-welcome.py`
+Check: `python3 kernel/rocknix/tests/test-app-welcome.py`, and the first start on a computer:
+`python3 kernel/rocknix/tests/test-welcome-start.py`
