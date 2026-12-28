@@ -59,6 +59,10 @@ def check(path, trained, driver="drawing"):
             or ("-fprofile-use=" in flags) != trained or "-flto" not in flags):
         raise SystemExit(f"{build} needs LTO and DSPERATE_PGO={mode}")
     if trained:
+        log = (path / "use.log").read_text()
+        if not log or any(warning in log for warning in
+                          ("coverage-mismatch", "control flow of function", "not found in profile data")):
+            raise SystemExit(f"missing or incompatible function counts in {path}/use.log")
         profile = path / "profile"
         if f"DSPERATE_PGO_DIR:PATH={profile.resolve()}" not in config:
             raise SystemExit(f"{build} uses another build's profile")

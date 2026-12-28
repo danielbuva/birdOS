@@ -83,7 +83,10 @@ uses `-fprofile-use`, `-fprofile-correction` and
 [the recipe](../../system/dsperate.sh). Both configurations use the
 same source and object paths. The build checks the compiler fingerprint,
 records hashes of the counts, and rejects mismatches and missing counts
-for linked files. GCC will also request counts when compiling archive
+for linked files. It also rejects missing function profiles inside a file.
+Changing the absolute source path can invalidate local function IDs
+even when GCC finds the right file and accepts its control flow.
+GCC will also request counts when compiling archive
 members the linker never uses, such as the PC sampler. The lab checks
 those warnings against `build/drawing.map`.
 Keep `use.log`, the profile directory and `training.out` with each

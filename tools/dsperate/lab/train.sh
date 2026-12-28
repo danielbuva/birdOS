@@ -68,7 +68,9 @@ if [[ ${TRAIN_POOL:-0} == 1 ]]; then
     maps+=(build/dispatch.map)
 fi
 LC_ALL=C ninja -C build -j"${JOBS:-3}" "${targets[@]}" 2>&1 | tee use.log
-if grep -E 'coverage-mismatch|control flow of function' use.log; then
+# A valid .gcda filename alone does not imply GCC recognized the
+# functions in it. File-local function IDs can change with the path.
+if grep -E 'coverage-mismatch|control flow of function|profile for function .*not found in profile data' use.log; then
     echo "Rejected profile data" >&2
     exit 1
 fi
