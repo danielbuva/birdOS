@@ -566,6 +566,7 @@ tones, until everything Home shows has been read. Then it changes once, or not a
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
 - If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
   the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+- An update, over USB too, gives the new build's start that Home, also when the old build's start never had it.
   The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does

@@ -673,6 +673,12 @@ def chosen(flash):
     return tuple(theme.rsplit("-", 1)) if theme else None
 
 
+def to_renew(flash, data):
+    """What renew() has to bring into the next build's start. A Home of the person's
+    own counts even when this build's start never got its note."""
+    return chosen(flash) or ((HOME, None) if home_note(data) else None)
+
+
 def chosen_theme(flash):
     """chosen(), but None with our own menu in any Home style."""
     now = chosen(flash)

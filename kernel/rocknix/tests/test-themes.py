@@ -880,6 +880,17 @@ class Themes(console.Handheld):
         self.assertIsNone(self.started("v2"))
         self.assertFalse((self.flash/u.THEMES).exists())
 
+    def test_an_update_brings_a_home_that_this_start_never_had(self):
+        """A note can be missing though the person has a Home of their own: seen on C, 2026-12-28."""
+        tiles = b"play manage quit\n"
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertIsNone(self.started())
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, tiles))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+
     def test_the_first_picture_knows_which_roots_lead_nowhere(self):
         """The start's menu leaves a line when its note was wrong: once the card has it, the note says so."""
         card, seen = self.home_card(), self.root/"seen"
