@@ -173,6 +173,42 @@ those stages. Keep the same training recipe across both sides of a
 comparison. Changing which drivers train the core can change the
 compiler's inlining decisions even for an unchanged function.
 
+### Refresh the drawing part of a release profile
+
+The comparisons above always use profiles trained from scratch on each
+version. The packaged program also needs counts for the CPU, audio and
+front end. Start with the original 201-file birdOS profile. Keep the
+193 other counter files byte for byte, including the unmodified GPU
+files. [refresh.py](refresh.py) replaces only the two 2D units,
+`gpu`, `gpu3d`, `render3d`, both kernel units and `texcache`. The
+manifest identifies the original archive, training output and eight
+replacements.
+
+Use the release cross compiler and sysroot in a private build environment
+where `/work/dsperate` does not yet exist. GCC identifies local functions
+by source path as well as name. A profile generated elsewhere can link
+while missing many of those functions.
+
+```sh
+git show f40c4cd6731b98d561c98d42729b0a4dffe0e425:tools/dsperate/profile.tar.xz > "$out/original.tar.xz"
+(
+    unset THROUGH
+    export TRAIN_TEXELS=1 TRAIN_POOL=1
+    THROUGH=state-arrays "$lab/profile.sh" "$out/$name" "$out/control" -DCMAKE_SYSROOT="$sysroot"
+    "$lab/profile.sh" "$out/$name" /work/dsperate -DCMAKE_SYSROOT="$sysroot"
+    python3 -B "$lab/refresh.py" "$out/original.tar.xz" "$out/control/training.out" \
+        /work/dsperate "$out/candidate.tar.xz"
+)
+```
+
+The two sets of 150 training outputs must agree. The tool checks the
+release path, tuning, compiler feedback, manifest and every replacement
+before writing a new archive. Test the candidate in a clean SDL build
+at the same release path, using [the recipe](../../system/dsperate.sh)
+and its existing refusal limit. Compare warnings about missing function
+counts with a build made from the original source and profile. The
+recipe's control flow check alone cannot catch a wrong path.
+
 ### Check additional seeds
 
 Use [sample.py](sample.py) to challenge a small gain. It checks the
