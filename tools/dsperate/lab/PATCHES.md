@@ -481,3 +481,31 @@ words. In this link its frame grew from 128 to 160 bytes plain and
 `texture_cost` text changed −488 / −2,588 bytes, data and BSS were
 unchanged. Substituting colour 0 for colour 1 broke the decoded-word
 check in [texture_cases](texture_cases.cpp).
+
+## One selector read per block
+
+[tex5-rows](../tex5-rows.patch) uses the original aligned block address.
+The four selector bytes cannot cross a 16 KiB mapping boundary.
+Copy them together on a direct mapping. Preserve the OR reads for
+multiple banks and the zero selector in the reserved slot.
+`DS_NO_TEX5_ROWS` restores the four individual reads.
+
+Same window and training as the block trial above, with the optional
+16-bit sampling view enabled in both builds. This measures changing
+only the byte fetch. The decoder runs on first use and on a change
+to the map. The small differences on reuse include code placement.
+
+| Texture use | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short first | 38,427,367 | 35,524,199 | 7.55% | 32,554,676 | 30,945,577 | 4.94% |
+| Short next three | 22,000,073 | 21,788,929 | 0.96% | 21,386,874 | 21,281,975 | 0.49% |
+| Short all four | 26,106,896 | 25,222,746 | 3.39% | 24,178,824 | 23,697,876 | 1.99% |
+| Long first | 26,806,643 | 23,999,379 | 10.47% | 21,260,039 | 19,749,461 | 7.11% |
+| Long next three | 10,250,452 | 10,134,723 | 1.13% | 9,964,356 | 9,953,914 | 0.10% |
+| Long all four | 14,389,500 | 13,600,887 | 5.48% | 12,788,277 | 12,402,801 | 3.01% |
+
+No extra persistent memory. Four temporary bytes hold the rows.
+The linked decoder frame changed from 144 to 272 bytes plain,
+288 to 304 profiled. `texture_cost` text changed −3,148 / +4,084
+bytes. Data and BSS were unchanged. Reading each even row twice
+failed the decoded-word check in [texture_cases](texture_cases.cpp).
