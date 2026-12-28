@@ -657,11 +657,13 @@ class Chooser(unittest.TestCase):
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))
         return ids
 
-    def encrypted_card(self):
+    def encrypted_card(self, apps=True):
         """The made-up card of card() as configurator/testers.py leaves it, and the testers' key."""
         ids = self.card()
         plan = self.plan()
         plan["name"] = "v0.1.0-dev.1-i0000000"
+        if not apps:
+            plan.pop("apps", None)
         self.republish(plan)
         self.offer["download"] = None
         with tempfile.TemporaryDirectory() as tmp:
@@ -703,7 +705,12 @@ class Chooser(unittest.TestCase):
         self.assertNotIn(key, self.page.evaluate("JSON.stringify(history.state)"))
         self.open("#make-ready")
         expect(self.page.locator("#ticket")).to_be_empty()
+        # The card file is the main way, with what to do with it below.
+        expect(self.key("make")).to_have_text("Create the card file")
+        expect(self.key("make")).to_have_class("btn")
+        expect(self.page.locator("#test-how")).to_contain_text("choose Ignore or Eject")
         self.key("make").click()
+        expect(self.key("get")).to_have_class("btn")
         with self.page.expect_download() as event:
             self.key("get").click()
         self.assertEqual(event.value.suggested_filename, "birdOS-0.1.0-dev.1.img.gz")
@@ -724,6 +731,23 @@ class Chooser(unittest.TestCase):
         self.page.get_by_role("button", name="Leave test mode").click()
         self.ready()
         expect(self.page.locator("#soon")).not_to_contain_text("Development")
+
+    def test_testers_are_told_only_what_is_true_of_their_build(self):
+        _, _, key = self.encrypted_card(apps=False)
+        self.open("#testers=" + key)
+        expect(self.page.locator("#soon")).to_contain_text("Development build")
+        for gone in ("#move", "#steps .map"):
+            expect(self.page.locator(gone)).to_be_hidden()
+        expect(self.page.locator("#steps")).not_to_contain_text("Run the installer", use_inner_text=True)
+        # A card without apps has no Apps step, from either side or by its address.
+        self.step("games")
+        expect(self.page.locator("#progressbar .steps")).not_to_contain_text("Apps")
+        self.page.locator("#next").click()
+        expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
+        self.page.locator("#prev").click()
+        expect(self.page.locator('section[data-step="games"]')).to_be_visible()
+        self.open("#make-apps")
+        expect(self.page.locator('section[data-step="prefs"]')).to_be_visible()
 
     def test_a_wrong_testers_link_says_so(self):
         self.encrypted_card()

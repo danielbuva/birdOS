@@ -79,7 +79,7 @@
     </div>
   </section>
 
-  <section class="scene" id="move">
+  <section class="scene" id="move" data-public>
     <h2>Switch without losing your games</h2>
     <p>The installer transfers your games, saves, favorites, box art and music to birdOS.</p>
     <div class="cards" id="cards" aria-hidden="true">
@@ -91,7 +91,7 @@
 
   <section class="scene" id="steps">
     <h2>How to install birdOS</h2>
-    <div class="map" aria-hidden="true">
+    <div class="map" aria-hidden="true" data-public>
       <div class="phase p1"><h3>1 &middot; Choose your setup</h3>
         <div class="two"><b class="box">Choose a preset</b><b class="box">Custom setup</b></div><i class="join"></i>
         <b class="box lit">Your setup<small>Theme, systems and apps</small></b><i class="arrow"></i>
@@ -104,11 +104,17 @@
       <div class="phase p4"><h3>4 &middot; Play</h3>
         <div class="row"><figure><svg class="art small"><use href="#i-card"/></svg><figcaption>Eject the card</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Put the card back in</figcaption></figure><i class="go"></i><figure><svg class="art"><use href="#i-hand"/></svg><figcaption>Turn on your handheld</figcaption></figure></div></div>
     </div>
-    <ol class="words">
+    <ol class="words" data-public>
       <li class="p1"><small>1 &middot; Configure</small><h3>Choose your setup.</h3><p>Start with a preset, or choose the theme, systems, apps and home screen. You’ll get a short code for the installer.</p></li>
       <li class="p2"><small>2 &middot; Prepare</small><h3>Connect your SD card.</h3><p>Turn off your handheld, remove the SD card and connect it to your computer with a card reader.</p></li>
       <li class="p3"><small>3 &middot; Install</small><h3>Run the installer.</h3><p>Open birdOS Installer and enter your code. Check the list of games and saves it will transfer, then click Install.</p></li>
       <li class="p4"><small>4 &middot; Play</small><h3>Start playing.</h3><p>Put the card back in your handheld and turn it on.</p></li>
+    </ol>
+    <ol class="words" data-testers hidden>
+      <li class="p1"><small>1 &middot; Configure</small><h3>Choose your setup.</h3><p>Start with a preset, or choose the theme, systems and home screen.</p></li>
+      <li class="p2"><small>2 &middot; Prepare</small><h3>Make your card file.</h3><p>Make the card file on a computer and download it.</p></li>
+      <li class="p3"><small>3 &middot; Install</small><h3>Write it to a new card.</h3><p>Use Raspberry Pi Imager. Everything on the card will be erased.</p></li>
+      <li class="p4"><small>4 &middot; Play</small><h3>Start playing.</h3><p>Put the new card in your handheld and turn it on.</p></li>
     </ol>
     <p class="acts"><a class="btn big" href="#setup">Get birdOS &rarr;</a></p>
   </section>
@@ -138,11 +144,11 @@
     <h2>What you need</h2>
     <ul class="needs">
       <li><svg class="art"><use href="#i-hand"/></svg><span><b>Anbernic RG34XX&#8209;SP</b><small>Other models aren’t supported yet. <a href="#q-memory">Check your handheld</a></small></span></li>
-      <li><svg class="art"><use href="#i-card"/></svg><span><b>A microSD card</b><small>8 GB or larger. You can use a card with an OS already on it.</small></span></li>
+      <li><svg class="art"><use href="#i-card"/></svg><span><b>A microSD card</b><small data-public>8 GB or larger. You can use a card with an OS already on it.</small><small data-testers hidden>8 GB or larger. Everything on it will be erased, so don’t use a card with games or saves you want to keep.</small></span></li>
       <li><svg class="art"><use href="#i-pc"/></svg><span><b>A computer with a card reader</b><small>Windows, Mac or Linux. You can choose your setup on your phone and install it later on a computer.</small></span></li>
     </ul>
     <p class="acts"><a class="btn big" href="#make-start" id="begin">Get started</a></p>
-    <p class="acts"><a class="linkish" href="#install">I already have a setup code</a></p>
+    <p class="acts" data-public><a class="linkish" href="#install">I already have a setup code</a></p>
   </div>
 </main>
 
@@ -188,7 +194,7 @@
 
       <section data-step="apps">
         <h1 tabindex="-1">Choose your apps</h1>
-        <p class="fine">You can add or remove apps later on your handheld.</p>
+        <p class="fine" data-public>You can add or remove apps later on your handheld.</p>
         <p class="warn" id="app-warn" role="status"></p>
         <div id="app-groups"></div>
       </section>
@@ -235,6 +241,7 @@
         <p class="acts" id="build-acts"></p>
         <progress id="progress" max="1" value="0" aria-label="Making your card" hidden></progress>
         <p class="fine" id="build-fine"></p>
+        <div id="test-how"></div>
       </section>
 
       <p class="turn" id="turn"><a class="btn quiet" id="prev">Back</a><a class="btn" id="next">Continue</a></p>

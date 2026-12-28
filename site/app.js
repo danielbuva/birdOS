@@ -649,13 +649,13 @@
       const no = cannot(), stale = job.state === "done" && job.of !== B.text();
       if (job.state === "making") acts.push(btn("stop", "Cancel", () => { job.cancelled = true; }, true));
       else if (!B.image) { fine.push(no); acts.push(btn("again", "Try again", () => getImage().then(() => { B.refresh(); draw(); }), true)); }
-      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn quiet", "data-k": "get", href: job.url, download: "birdOS-" + version() + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
+      else if (job.state === "done" && !stale) acts.push(h("a", { class: "btn" + (B.testing ? "" : " quiet"), "data-k": "get", href: job.url, download: "birdOS-" + version() + ".img.gz", onclick: () => window.removeEventListener("beforeunload", keepOpen) }, "Download card file"));
       else {
         if (job.state === "failed") fine.push(job.why + " Your choices are saved. ");
         if (no) fine.push(no);
         else {
           const out = [...B.S.apps].filter(id => B.pkgs[id] && notYet(id)).map(id => B.pkgs[id].name);
-          acts.push(btn("make", stale ? "Create the card file again" : "Create the card file only", makeCard, true));
+          acts.push(btn("make", stale ? "Create the card file again" : B.testing ? "Create the card file" : "Create the card file only", makeCard, !B.testing));
           fine.push("The card file is " + size(B.total().file) + "." + (out.length ? " Not included in this release yet: " + words(out) + "." : ""));
         }
       }
@@ -663,8 +663,22 @@
     redraw($("build-acts"), acts);
     if (B.testing) fine.push(" ", sourceButton());
     $("build-fine").replaceChildren(...fine);
+    redraw($("test-how"), B.testing && !PHONE ? testHow() : []);
     drawJob();
   }
+  // Writing the card without the installer, under the button that makes the file (docs/INSTALL.md).
+  const testHow = () => [
+    h("h2", null, "Write it to your SD card"),
+    h("ol", null,
+      h("li", null, "Don\u2019t unzip the card file."),
+      h("li", null, "Open ", h("a", Object.assign({ href: "https://www.raspberrypi.com/software/" }, ext), "Raspberry Pi Imager"), ". For the device, choose No filtering."),
+      h("li", null, "For the operating system, choose Use custom and pick your card file."),
+      h("li", null, "Choose your SD card. Everything on it will be erased."),
+      h("li", null, "If Imager asks to change settings, choose No."),
+      h("li", null, "If your computer offers to repair the card, choose Ignore or Eject.")),
+    h("h2", null, "Known problems"),
+    h("ul", null, h("li", null, "After you hold Power for 10 seconds, the battery percentage can be wrong for a while."))
+  ];
   function drawBuild() { if (step === "ready") drawReady(); else drawReview(); }
   // The phone's own way to send a link, to oneself.
   function send(from) {
@@ -849,7 +863,7 @@
   ways.test = [
     [2, "download", "Get your card file", ["On your computer, make the card file and download it. Don\u2019t unzip it."], "card"],
     [2, "reader", "Put a new card in your computer", ["Use a card of at least 8 GB in a card reader. Everything on it will be erased."]],
-    [3, "image", "Write the card", ["Open Raspberry Pi Imager. For the device choose No filtering. For the operating system choose Use custom and pick your card file. Then choose your card, Next and Write.", "If it offers to change settings, say no. On a Mac, don\u2019t open or change the drive called BIRD."], "imager"],
+    [3, "image", "Write the card", ["Open Raspberry Pi Imager. For the device choose No filtering. For the operating system choose Use custom and pick your card file. Then choose your card, Next and Write.", "If it offers to change settings, say no. If your computer offers to repair the card, choose Ignore or Eject. On a Mac, don\u2019t open or change the drive called BIRD."], "imager"],
     [4, "back", "Put the card in your handheld", ["Turn the handheld off. Take out its card and keep it safe. Put the new card in slot TF1 and leave the other slot empty."]],
     [4, "on", "Turn it on", ["The first start takes a little longer. When you see the menu, it\u2019s ready."], "look"],
     ways.fresh[ways.fresh.length - 1]
@@ -886,6 +900,13 @@
 
   // ---------- Which place ----------
   const STEPS = [["start", "Preset"], ["look", "Theme"], ["games", "Systems"], ["apps", "Apps"], ["prefs", "Settings"], ["review", "Summary"]];
+  // A step with nothing to choose is left out: a card can come without apps or themes.
+  const live = () => STEPS.filter(([id]) => !B.image || (id !== "apps" || B.apps().length) && (id !== "look" || B.looks().length));
+  function passBy() {
+    if (!step || step === "ready" || live().some(s => s[0] === step)) return false;
+    location.replace("#make-" + live().find(s => STEPS.findIndex(t => t[0] === s[0]) > STEPS.findIndex(t => t[0] === step))[0]);
+    return true;
+  }
   // Every name an earlier page had, and where it is now. A question that is gone opens Help.
   const OLD = { home: "", top: "", start: "make-start", plays: "make-games", add: "make-games", parts: "make-games", looks: "make-look", look: "make-look", apps: "make-apps", "home-screen": "make-prefs", language: "make-prefs",
     languages: "make-prefs", "fine-tune": "make-prefs", tiles: "make-prefs", "menu-layout": "make-prefs", build: "make-review", get: "make-review", make: "make-review", summary: "make-review", card: "make-review", share: "make-review", send: "make-ready", source: "make-review",
@@ -894,14 +915,14 @@
   let step = "", place_ = "home", reading = "", port = 0;
 
   function drawBar() {
-    const i = STEPS.findIndex(s => s[0] === step), ready = step === "ready";
+    const steps = live(), i = steps.findIndex(s => s[0] === step), ready = step === "ready";
     $("progressbar").replaceChildren(...[phaseBar(ready ? 2 : 1, ready ? ["#make-review"] : ["", "#make-ready"]),
-      !ready && h("ol", { class: "steps", "aria-label": "Step " + (i + 1) + " of " + STEPS.length }, STEPS.map(([id, name], n) => h("li", { class: n === i ? "now" : n < i ? "done" : "" }, h("a", { href: "#make-" + id, "aria-current": n === i ? "step" : false }, name))))].filter(Boolean));
-    const prev = ready ? "#make-review" : i ? "#make-" + STEPS[i - 1][0] : "#setup";
+      !ready && h("ol", { class: "steps", "aria-label": "Step " + (i + 1) + " of " + steps.length }, steps.map(([id, name], n) => h("li", { class: n === i ? "now" : n < i ? "done" : "" }, h("a", { href: "#make-" + id, "aria-current": n === i ? "step" : false }, name))))].filter(Boolean));
+    const prev = ready ? "#make-review" : i ? "#make-" + steps[i - 1][0] : "#setup";
     $("prev").href = prev;
     const next = $("next");
     next.textContent = ready ? "Show me how to install" : step === "review" ? "Get birdOS" : "Continue";
-    next.href = ready ? port ? "http://127.0.0.1:" + port + "/" + B.text() : "#install" : step === "review" ? "#make-ready" : "#make-" + STEPS[i + 1][0];
+    next.href = ready ? port ? "http://127.0.0.1:" + port + "/" + B.text() : "#install" : step === "review" ? "#make-ready" : "#make-" + steps[i + 1][0];
     if (ready && port) next.textContent = "Back to the installer";
   }
   function show(view) {
@@ -963,6 +984,7 @@
       if (step !== "ready") stored("birdos-step", step);
       $("make").dataset.step = step;
       all("[data-step]", $("make")).forEach(s => { if (s !== $("make")) s.hidden = s.dataset.step !== step; });
+      if (passBy()) return;
       show("make"); drawBar(); drawStep(); drawHello();
     } else if (inst) {
       step = "";
@@ -1015,6 +1037,8 @@
   function marks() {
     const real = B.real();
     all("[data-out]").forEach(e => { e.hidden = !real || !!B.testing; });
+    all("[data-public]").forEach(e => { e.hidden = !!B.testing; });
+    all("[data-testers]").forEach(e => { e.hidden = !B.testing; });
     all("[data-converter]").forEach(a => { a.hidden = !CONVERTER_URL; if (CONVERTER_URL) a.href = CONVERTER_URL; });
     if (real) $("soon").hidden = true;
     if (B.testing || testFailed) {
@@ -1059,7 +1083,7 @@
     show("home");
     screen = birdScreen.make($("screen"), menu, id => B.look(id), m => { mode = m; drawSays(); },
       name => { said = name ? name + " opens on the handheld, not here." : "That works on the handheld, not here."; drawSays(); $("says-sr").textContent = said; });
-    B.on(() => { draw(); if (step) drawBar(); });
+    B.on(() => { draw(); if (step && !passBy()) drawBar(); });
     marks();
     wire();
     menu.set(B.menuState()); worn = B.S.look; screen.show(worn); repaint();
