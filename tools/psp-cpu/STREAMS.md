@@ -408,3 +408,79 @@ All 18 trials, including repeated controls, passed the ten-field
 check, GL readback and the planted decoder count, index and vertex
 faults. This proves the write destinations under softpipe. Only
 the driver can decide what to do with a mapping internally.
+
+## What the Panfrost source does
+
+There is a concrete path from the GL call to a copy. The path can
+be checked on a computer **without identifying the sampled driver
+return**. The target recipe uses Mesa 24.0.9. The GL runs above used
+softpipe 25.0.7. Keep those results separate.
+
+* [Mesa buffer objects](https://gitlab.freedesktop.org/mesa/mesa/-/blob/839270df1c5a428b05f768dfcec211fa6ac2b9eb/src/mesa/main/bufferobj.c#L78)
+  pass an ordinary subdata write to `pipe->buffer_subdata`. For a
+  Panfrost context that is [`u_default_buffer_subdata`](https://gitlab.freedesktop.org/mesa/mesa/-/blob/839270df1c5a428b05f768dfcec211fa6ac2b9eb/src/gallium/auxiliary/util/u_transfer.c#L7).
+  It maps a range, calls `memcpy(map, data, size)` and unmaps.
+  The birdOS accelerated texture upload has separate dispatch.
+* The candidate maps the full mutable buffer with write, invalidate
+  buffer and explicit flush. Mesa converts those flags to
+  `WRITE | DISCARD_WHOLE_RESOURCE | FLUSH_EXPLICIT`. For an ordinary
+  [linear buffer](https://gitlab.freedesktop.org/mesa/mesa/-/blob/839270df1c5a428b05f768dfcec211fa6ac2b9eb/src/gallium/drivers/panfrost/pan_resource.c#L1166),
+  `panfrost_ptr_map` gives back the buffer object's CPU pointer plus
+  the offset. Flushing a used prefix records a valid range. No vertex
+  data is copied on that path. For a valid mapping the Mesa unmap
+  helper clears the pointer and returns `GL_TRUE`.
+* If an unsubmitted batch reads the buffer, a **partial** write to
+  previously used storage can make the driver preserve the entire old
+  allocation in a replacement. A full invalidation skips that copy.
+  A busy submitted buffer can also require replacement. When no
+  replacement is available the driver can flush and wait. A direct
+  pointer by itself says nothing about write bandwidth or time spent
+  waiting.
+
+### Reproduce the driver check
+
+Use [check-pan.py](profile/check-pan.py) with the release archive or
+an extracted `mesa-24.0.9` tree. It verifies the six relevant files
+by SHA-256. Here the files came from the release tag at
+`839270df1c5a428b05f768dfcec211fa6ac2b9eb`. None of the ten Mesa
+package patches in Buildroot 2025.02.21 touches those files. The
+test applies the birdOS upload and repair hunks to `pan_resource.c`
+in a private temporary directory.
+
+```sh
+python3 -B "$lab/profile/check-pan.py" mesa-24.0.9.tar.xz routed/streams.json
+```
+
+For each GL run above with `--mapped`, replay the vertex lengths and
+map decisions from `streams.json`. The [host harness](profile/pan.c)
+uses synthetic bytes in separate 2 MiB stores for each range. It
+compiles the actual GL buffer operations, Gallium copy helper,
+Panfrost map, flush and linear unmap path. It verifies the dispatch
+and calls the transfer callbacks directly. Texture staging is excluded
+and asserted absent. Storage, kernel waits and GPU activity are
+simulated. The test covers unused and idle ranges, a pending reader,
+and a submitted busy buffer with and without a replacement.
+
+The table counts the explicit upload copy. Each strip row applies
+independently to the direct and queued inputs. The last column is
+the extra copy **only in the artificial case where every range has
+a pending reader**, an existing valid range and a spare 2 MiB store.
+Do not add it to any measured driver totals.
+
+| Input and maps | Ranges | Subdata bytes | Bytes through maps | Extra bytes with pending reader |
+|---|---:|---:|---:|---:|
+| Strips off or failed | 17 | 25,520,508 | 0 | 35,651,584 |
+| Strips on | 17 | 1,976,832 | 23,543,676 | 4,194,304 |
+| Strips alternating | 17 | 13,221,468 | 12,299,040 | 18,874,368 |
+| SDK off or failed | 16 | 5,308,416 | 0 | 33,554,432 |
+| SDK on | 16 | 0 | 5,308,416 | 0 |
+| SDK alternating | 16 | 2,654,208 | 2,654,208 | 16,777,216 |
+
+On the strips, explicit copies were 1,537,380 → 0 bytes on picture 1
+and 23,983,128 → 1,976,832 on 2–16. The largest later picture went
+from 2,459,808 bytes on #12 to 1,537,380 on #14. In 12 trials, all
+1,000 range and state combinations matched. Corrupting one bit in
+a copied byte, a mapped byte or the preserved tail failed all three
+checks for each input. ASan, UBSan and LeakSanitizer passed. The
+sampled API, actual buffer sizes, GPU dependencies, frequency of
+replacement and costs on the board remain open.
