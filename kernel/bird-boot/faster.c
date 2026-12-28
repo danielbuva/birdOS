@@ -77,6 +77,7 @@ static u32 seen;			/* RINT of the last command or read */
 /* The counter after each step, for Linux to report. A step that was not taken stays zero. */
 u64 card_steps[CARD_STEPS];
 u32 card_again;
+u32 card_switch[CARD_SWITCH];	/* us after command 11 was sent: its answer, low lines, no clock, 1.8 V, the clock, high lines */
 
 static u32 step;
 
@@ -90,6 +91,11 @@ static int broken(void)
 {
 	writel(NOTE_IS | step << 20 | (readl(STATUS) & (BUSY | D3_HIGH)) << 8 | (readl(RINT) & 0xffff), REACHED);
 	return BROKEN;
+}
+
+static u32 us_since(u64 from)
+{
+	return (counter() - from) / TICKS_US;
 }
 
 static void pause(u32 us)
@@ -222,6 +228,16 @@ static int ready(void)
 
 static u32 slow_timing, slow_drive, slow_sample, slow_room;
 
+/* What Linux is told: the clock in MHz and the controller's words for ordinary speed, in the order of its registers. */
+void card_words(int mhz, u32 words[5])
+{
+	words[0] = mhz;
+	words[1] = slow_timing;
+	words[2] = slow_drive;
+	words[3] = slow_sample;
+	words[4] = slow_room;
+}
+
 /* The point where answers are read. As tools/system/card-1v8.patch does it. The clock is off meanwhile. */
 static int point(u32 source, u32 phase, u32 delay)
 {
@@ -343,15 +359,14 @@ int card_faster(u32 mhz, u32 *rca)
 		return clock(true) && ready() ? noted(fast(mhz), note) : broken();
 	}
 
-	/* From here on the card begins anew. The pauses are Linux's. */
+	/* From here on the card begins anew. Linux gives it 1 ms after command 0. Here command 8 is asked again until then. */
 	card_steps[1] = counter();
 	at(4);
 	if (!rate(KHZ_400))
 		return broken();
 	command(0, 0, CLOCKS_FIRST);
-	pause(1000);
 	at(5);
-	if (!command(8, 0x1aa, ANSWER) || (readl(RESPONSE) & 0xfff) != 0x1aa)
+	if (!asked(8, 0x1aa, ANSWER) || (readl(RESPONSE) & 0xfff) != 0x1aa)
 		return broken();
 	since = card_steps[2] = counter();
 	at(6);
@@ -361,32 +376,42 @@ int card_faster(u32 mhz, u32 *rca)
 		/* It may miss one while it wakes up. */
 		if (command(55, 0, ANSWER) && command(41, 0x41300000, NO_SUM))
 			answer = readl(RESPONSE);
-		if (!(answer & 1u << 31))
-			pause(200);
+		bird_panel_poll();
 	}
 	card_steps[3] = counter();
 	if (!(answer & 1u << 30))
 		return broken();
 	if (answer & 1u << 24) {
+		u64 from = counter(), off;
+
 		at(7);
 		if (!command(11, 0, ANSWER) || readl(RESPONSE) & (1u << 22 | 1u << 19))
 			return broken();
-		pause(1000);
+		card_switch[0] = us_since(from);
 		at(8);
 		since = counter();
 		while (!lines_low())
 			if (counter() - since > 5 * TICKS_MS)
 				return broken();	/* it said yes and does nothing: the pins stay */
+		card_switch[1] = us_since(from);
 		at(9);
-		if (!clock(false) || !pins())
+		if (!clock(false))
 			return broken();
-		pause(3100);			/* 5 ms at least, with the two in pins() */
+		off = counter();
+		card_switch[2] = us_since(from);
+		if (!pins())
+			return broken();
+		card_switch[3] = us_since(from);
+		while (counter() - off < 5100 * TICKS_US)	/* 5 ms at least, whatever the pins took of it */
+			bird_panel_poll();
 		at(10);
 		if (!clock(true))
 			return broken();
+		card_switch[4] = us_since(from);
 		pause(1000);			/* it lets go of the lines within 1 ms, and may not listen before */
 		if (!ready())
 			return broken();
+		card_switch[5] = us_since(from);
 	} else {				/* it can't. Never asked again, and today's speed */
 		mhz = 0;
 		writel(note | NEVER, NOTE);

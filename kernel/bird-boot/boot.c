@@ -280,6 +280,7 @@ static int card_report(void *tree, int node)
 #ifdef CARD18
 	if (card_address) {
 		fdt64_t steps[CARD_STEPS];
+		fdt32_t parts[CARD_SWITCH];
 
 		cells[2] = cpu_to_fdt32(card_address);
 		for (i = 0; i < CARD_STEPS; i++)
@@ -287,11 +288,21 @@ static int card_report(void *tree, int node)
 		if (fdt_setprop(tree, node, "bird,card-ticks", steps, sizeof(steps)) ||
 		    fdt_setprop_u32(tree, node, "bird,card-again", card_again))
 			return ODD;
+		for (i = 0; i < CARD_SWITCH; i++)
+			parts[i] = cpu_to_fdt32(card_switch[i]);
+		if (fdt_setprop(tree, node, "bird,card-switch", parts, sizeof(parts)))
+			return ODD;
 	}
 	if (card_mhz) {
+		u32 words[5];
+		fdt32_t told[5];
+
 		if (card_mhz == 50)
 			cells[0] = 0;	/* Linux begins with a reset of the card */
-		if (fdt_setprop_u32(tree, node, "bird,card-mhz", card_mhz))
+		card_words(card_mhz, words);
+		for (i = 0; i < 5; i++)
+			told[i] = cpu_to_fdt32(words[i]);
+		if (fdt_setprop(tree, node, "bird,card-mhz", told, card_mhz == 50 ? 4 : sizeof(told)))
 			return ODD;
 	}
 #endif

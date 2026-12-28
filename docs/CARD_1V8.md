@@ -87,7 +87,7 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
 - **A card that a restart left at 1.8 V** says so in its list of speeds. It needs only the pins, one command and the clock.
 - **Any other card has to begin anew,** because it takes command 11 only right after a reset. That is the price: a reset at 400 kHz, the card's own waiting and 5 ms without a clock.
 - **The chip has to say itself that it measures 1.8 V** (`0x0300b348`) before the clock comes back.
-- **1 ms after command 11 and 1 ms after the clock is back,** as the standard and Linux have it. The emulated card hears nothing in that second millisecond. Commands 2 and 3, the first at 1.8 V, get up to four tries, as in Linux.
+- **No pause that nobody asks for.** The clock is off for 5.1 ms, counted from its end to its beginning, with the pins' own 2 ms inside. After command 11 `START` looks at once whether the lines are low, and after command 0 it asks on without waiting. The 1 ms after the clock is back stays, as the standard and Linux have it. The emulated card hears nothing in that second millisecond. Commands 2 and 3, the first at 1.8 V, get up to four tries, as in Linux.
 - **One fixed [reading point](#the-reading-point),** tested to both sides. A card that doesn't fit gets 50 MHz at 1.8 V, without a restart. A read that fails later is a restart.
 - **A note in the clock chip** (`0x07000120`) with 26 bits of the card's number: "trying" before the switch, nothing again when the kernel has come whole. A start that finds "trying" makes it "never", and this card is not asked again. Another card is.
   Nothing clears "never" yet.
@@ -98,7 +98,8 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
 - **Without `card_kept`, and with a card that got 50 MHz,** Linux begins with that full way at once, and `START` leaves none of the late code for Linux to read.
 - **The end of the early archive still arrives at 1.8 V** while Linux starts, so the pin driver looks what the pins have before the first regulator changes them.
 
-Linux finds the card's clock in `bird,card-mhz` and the counter after each step of the switch in `bird,card-ticks` and the tries that were needed on top in `bird,card-again`, all under `/chosen`.
+Linux finds all of it under `/chosen`: in `bird,card-mhz` the card's clock and, over 50 MHz, what the controller stands at (`NTSR`, `DRV_DL`, `SAMP_DL`, `THLD`), in `bird,card-ticks` the counter after each step of the switch,
+in `bird,card-switch` the microseconds inside command 11 (its answer, lines low, clock off, 1.8 V, clock on, lines free), and in `bird,card-again` the tries that were needed on top.
 
 A second word, `0x07000124`, says how far the switch got when a start ended in it: the step (`at()` in faster.c), the card's lines and the controller's last news. It is 0 again when the kernel has come whole.
 
@@ -111,14 +112,17 @@ It asks the card's number in the session that the boot ROM opened, goes by the s
 
 ### The split kernel
 
-Off in the emulator too: nothing below is written. With the [split](KERNEL_SPLIT.md) `START` reads only the front of Linux, and Linux reads its late code itself, through one small function, from any core and at any moment, also while the card's driver sets the card up.
+Written and tested in the emulator, off: [card-1v8-split.patch](../tools/system/card-1v8-split.patch), with `card_1v8`, `card_kept` and `kernel_split`. With the [split](KERNEL_SPLIT.md) `START` reads only the front of Linux, and Linux reads its late code itself,
+through one small function, from any core and at any moment, also while the card's driver sets the card up.
 
-- **Linux can't make the switch there.** For more than 20 ms the card hears nothing, and it needs a reset. Whoever needs late code in that time waits, and that can be the switch itself. After all late code has come it is safe, but by then the applications are nearly ready.
-- **So `START` has to make it.** It costs the same as with a whole kernel and less of it comes back before the menu, because less is read there. But late code, storage and applications then all come at the higher speed.
-- **The late reads need the new timing.** They use the controller as `START` left it, so the first ones work unchanged. After a failed read the function sets the controller up again, and there it has to know 1.8 V, the clock's phase and the reading point.
-- **The driver takes the card over without a reset.** Today it does so at 50 MHz. It needs what `mmc_sd_kept` in the patch does, and its test of the reading point (command 19) must not fall between a late read's command and its data: the same lock as every request.
-- **The way back resets the card.** So before it, all late code has to be there, or its readers wait and the program that goes back may itself use none of it.
-- **To test:** every case of `CARD18=kept` with `SPLIT=1`, and the way back at each of the late blocks.
+- **Only `START` can make the switch.** For Linux the card would hear nothing for a while, and whoever needs late code in that time waits. That can be the switch itself. So `bird.linux18` does nothing in a split kernel.
+- **The late reads use the controller as `START` left it.** After a read that failed, the function resets the controller, writes `START`'s timing again and goes on at a quarter of the clock (25 or 37.5 MHz) until the driver has the card. The voltage stays.
+- **The driver takes the card over without a reset** and without a test of the reading point: `START` tried it a moment ago. Its first test comes with the next change of speed.
+- **Before anything that leaves the card deaf, all late code is read:** the way back, `follow`, a switch asked for in use, and a controller that has to be set up anew. If that can't be done, the card stays as it is.
+- **A controller that hangs in a request while somebody needs code** gets no second wait: after 1 s that request ends as failed, the late read goes on, and the driver does its request again.
+- **A card that restarts by itself** while late code is on it can't be read any more. The handheld restarts and U-Boot starts the build.
+
+The switch costs the same as with a whole kernel, and less of it comes back before the menu, because less is read there. Late code, storage and applications come at the higher speed. What the menu gains or loses only a handheld can tell.
 
 ### An experiment for later
 
@@ -128,7 +132,9 @@ The switch could run beside the training of the memory, which only waits. The me
 
 With `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py): both speeds, another reading point, a restart, a start from memory, a card that can't, a kernel in pieces, every failure of the switch, a chip that measures 3.3 V, damaged, silent and endless reads, and the three
 states of the note. `CARD18=kept`, with a kernel that has all four patches, adds Linux going on at both speeds, bad reads, silence and a lost reading point right then, and the switch by Linux with its failures and notes. 52 cases together. Without `CARD18` both parts of bird-boot are byte for byte as before.
-**Not tested:** the split kernel together with it, and any time.
+With `SPLIT` as well, every case of the split's own late reads runs again at both speeds: code needed before, while and after the driver sets the card up, on one core and on all, damaged, silent and late reads, sleep, power off, a card that can't be read. On top come bad checksums, silence
+and a controller that hangs from the 4th, 5th, 8th, 12th and 20th transfer on, a card that restarts by itself, and starts from memory.
+**Not tested:** any time.
 
 ## A restart with the card still at 1.8 V
 

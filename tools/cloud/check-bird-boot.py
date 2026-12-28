@@ -542,7 +542,7 @@ def code_place(linked, length, name):
     at = {line.split()[2]: int(line.split()[0], 16) for line in subprocess.check_output(['aarch64-linux-gnu-nm', Path(linked) / 'vmlinux'], text=True).splitlines()}
     front = divided(linked)[0]
     table = at['bird_late_table'] - at['_text']
-    packed, block = struct.unpack_from('<I', front, table)[0], (at[name] >> 17) - (at['bird_late'] >> 17)
+    packed, block = struct.unpack_from('<I', front, table)[0], (at.get(name, at['bird_late']) >> 17) - (at['bird_late'] >> 17)
     start, size = struct.unpack_from('<2I', front, table + 16 + 16 * block)
     return length - packed + start + size // 2
 
@@ -602,7 +602,42 @@ def rest_of_code(files, place, ran):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None):
+def code_at_18(cases):
+    """The same starts with the card at 1.8 V since START, every other one at 150 MHz: Linux reads late code at that speed, and one
+    that fails is read again at a quarter of it. Then some that only a fast card can bring."""
+    def at(mhz, name, files, options, who, restarts):
+        files = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % mhz)}
+        steps = {100: (r'clock 100000000, mode 2',), 150: (r'clock 150000000, mode 3',)}[mhz]
+        if options.pop('slower', 'spoiled' in options and who == 'bird-boot'):
+            steps += ({100: r'clock 25000000, mode 2', 150: r'clock 37500000, mode 3'}[mhz],)
+        return (f'{mhz} MHz, {name}', files, {'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0 if restarts else mhz, 'steps': steps, **options}, who, restarts)
+    # START itself finds a card with another address.
+    cases = [(*case[:2], {**case[2], 'reset': None if 'switches off' in case[0] else case[2].get('reset')}, *case[3:])     # it goes back first
+             for case in cases if case[2].get('session') == 0x4567]
+    here = next(case for case in cases if case[0] == 'code still on the card, needed at any moment')
+    early = next(case for case in cases if case[0].endswith('at every step while the driver sets the card up'))
+    more = []
+    for start in here, early:
+        lines = tuple(line.replace(' 0 errors', '') for line in start[2]['lines'])
+        for first in 4, 5, 8, 12, 20:       # the transfer at 1.8 V from which on all fail, as long as they are fast
+            for kind in 'rcrc', 'resp', 'hang':
+                name, files, options, who, restarts = start
+                more.append((f'{name}, {kind} from transfer {first} on', files, {**options, 'lines': lines, 'never': (), 'reset': None, 'slower': kind == 'rcrc',
+                             'v18': f'on,eye=50:60,step=30,fail={kind}@{first}'}, who, restarts))
+    # Only a new start finds a card again that began anew at 3.3 V with nobody asking it to.
+    more.append((f'{here[0]}, and the card resets itself', here[1], {**{key: value for key, value in here[2].items() if key not in ('count', 'held')},
+                 'again': True, 'late': False, 'reset': None, 'lines': (), 'slower': False,
+                 'v18': 'on,eye=50:60,step=30,fail=reset@8'}, 'U-Boot', 1))
+    # A trial's files, whose kernel has no test words.
+    plain = {**here[1], 'selector': re.sub(rb'bird\.late_\w+=\d+ ', b'', here[1]['selector'])}
+    more += [('late code from memory' + again, plain, {**here[2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new UHS-I speed'), 'session': 0x1111, 'lab': 'files'}, *here[3:])
+             for again in ('', ', the other speed')]
+    asked = tuple(at((100, 150)[i % 2], case[0], case[1], dict(case[2]), *case[3:]) for i, case in enumerate(cases + more))
+    return (*asked, ('late code from memory, and nobody asks for 1.8 V', plain, {**more[-1][2], 'lines': ('bird-late: Linux read on from sector.* 0 errors', 'mmc0: new high speed'),
+                                                                                 'v18': 'on,eye=50:60,step=30', 'note': 0, 'mhz': 0, 'steps': (), 'without': ('supply 1.8',)}, *here[3:]))
+
+
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None, starts=1):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -620,11 +655,15 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
             **({'H700_1V8': f'log={work}/v18,{v18}', **({'H700_NOTE': hex(note)} if note else {})} if v18 else {}),
             **({'H700_CARD_BAD': bad} if bad else {})})
     try:
-        end, text = time.monotonic() + patience, ''
-        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text or not all(re.search(line, text) for line in lines)):
+        # A Linux that restarts may come to its own END in the half second before. The last start counts.
+        end, text, mark = time.monotonic() + patience, '', 0 if starts == 1 else None
+        while time.monotonic() < end and guest.poll() is None and (on or mark is None or '\nEND' not in text[mark:] or not all(re.search(line, text) for line in lines)):
             time.sleep(0.1)
             # The menu's screen clears the console, with codes that have no line of their own.
+            bitten = mark is None and trace.read_text().count('watchdog') == starts - 1
             text = re.sub(r'\r|\x1b\[[?\d;]*[A-Za-z]', '', out.read_text(errors='replace')) if out.exists() else ''
+            if bitten:
+                mark = len(text)
         off = [] if guest.poll() is None else ['switched off']
         return text, off + ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
                       (work / 'card-state').read_text().splitlines())
@@ -809,7 +848,9 @@ def main():
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
-        if os.environ.get('CARD18'):
+        if os.environ.get('CARD18') and os.environ.get('SPLIT'):
+            cases = code_at_18(rest_of_code(late_files, late_place, session[1]))
+        elif os.environ.get('CARD18'):
             cases = card_faster({**late, 'selector': late['selector'].replace(b'APPEND ', b'APPEND bird.start=1 ')}, {'held': True})
         if os.environ.get('SESSION'):
             cases += card_session(*session)
@@ -872,13 +913,14 @@ def main():
             note = state and (0x50000000 | min(state, 2) << 26 | card_number ^ (state == 3))
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                                  options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
-                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note)
+                                  options.get('deaf'), 90 if who and restarts < 3 and not options.get('again') else 200, options.get('lab'), options.get('on'), stage,
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note, 2 if options.get('again') and restarts else 1)
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
-            found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
+            last = text.split('\nEND')[-2] if '\nEND' in text else ''
+            found = {key: bytes.fromhex((re.findall(f'^{key}=(.*)$', last, re.M) or [''])[-1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz', 'steps')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
@@ -945,7 +987,7 @@ def main():
                 print('   ' + line)
             bad += [f'no line {line!r}' for line in options.get('lines', ()) if not re.search(line, text)]
             bad += [f'a line {line!r}' for line in options.get('never', ()) if re.search(line, text)]
-            if 'reset' in options:      # Linux's first command to a card that it takes over is 13
+            if options.get('reset') is not None:      # Linux's first command to a card that it takes over is 13
                 asked = next((i for i, line in enumerate(said) if 'CMD13' in line), len(said))
                 if any('CMD00' in line for line in said[asked:]) != options['reset']:
                     bad.append('a reset of the card, or none')
@@ -956,7 +998,7 @@ def main():
                 # The loader itself has the read threshold on at any speed.
                 bad += [step for step in steps.splitlines() if ' BAD ' in step and not ((restarts or options.get('mhz') == 50) and 'at an ordinary speed' in step)]
                 if who and (int.from_bytes(found['note'], 'big') >> 26 & 3 != options['note'] or
-                            int.from_bytes(found['mhz'], 'big') != options.get('mhz', 0)):
+                            int.from_bytes(found['mhz'][:4], 'big') != options.get('mhz', 0)):
                     bad.append('what is noted of the card')
                 taken = [tick for tick in struct.unpack('>7Q', found['steps']) if tick] if found['steps'] else []
                 if who == ours and options.get('mhz') and (taken != sorted(taken) or len(taken) != (2 if 'left there' in name else 7)):

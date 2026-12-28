@@ -53,7 +53,7 @@ room to both sides, and only if a card doesn't fit it, a search. No point with w
  /* How long an answer may take once 1.8 V was asked for, in ms. */
  #define SUNXI_LIMIT_CMD11	1000
  #define SUNXI_LIMIT_TUNING	20
-@@ -1112,6 +1130,111 @@
+@@ -1121,6 +1139,111 @@
  	return ret;
  }
  
@@ -165,7 +165,7 @@ room to both sides, and only if a card doesn't fit it, a search. No point with w
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
  {
  	int ret;
-@@ -1311,6 +1434,7 @@
+@@ -1323,6 +1446,7 @@
  	.start_signal_voltage_switch = sunxi_mmc_volt_switch,
  	.card_hw_reset	 = sunxi_mmc_hw_reset,
  	.card_busy	 = sunxi_mmc_card_busy,
@@ -173,7 +173,7 @@ room to both sides, and only if a card doesn't fit it, a search. No point with w
  };
  
  static const struct sunxi_mmc_clk_delay sunxi_mmc_clk_delays[] = {
-@@ -1671,7 +1795,7 @@
+@@ -1683,7 +1807,7 @@
  	 */
  	if (host->use_new_timings &&
  	    platform_get_resource(pdev, IORESOURCE_MEM, 0)->start == 0x04020000) {

@@ -587,25 +587,15 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  #endif
 --- a/drivers/mmc/host/sunxi-mmc.c
 +++ b/drivers/mmc/host/sunxi-mmc.c
-@@ -29,6 +29,7 @@
- #include <linux/mod_devicetable.h>
- #include <linux/of_address.h>
+@@ -31,2 +31,3 @@
  #include <linux/of_platform.h>
 +#include <linux/pinctrl/sunxi-pf.h>
  #include <linux/platform_device.h>
- #include <linux/pm_runtime.h>
- #include <linux/regulator/consumer.h>
-@@ -72,6 +73,7 @@
- /* New registers introduced in A64 */
- #define SDXC_REG_A12A		0x058 /* SMC Auto Command 12 Register */
+@@ -74,2 +75,3 @@
  #define SDXC_REG_SD_NTSR	0x05C /* SMC New Timing Set Register */
 +#define SDXC_REG_THLD		0x100 /* Card Threshold Control Register */
  #define SDXC_REG_DRV_DL		0x140 /* Drive Delay Control Register */
- #define SDXC_REG_SAMP_DL_REG	0x144 /* SMC sample delay control */
- #define SDXC_REG_DS_DL_REG	0x148 /* SMC data strobe delay control */
-@@ -233,6 +235,27 @@
- 
- #define SDXC_CAL_TIMEOUT	3	/* in seconds, 3s is enough*/
+@@ -235,2 +237,23 @@
  
 +/*
 + * birdOS: above 50 MHz as Allwinner's own driver does it (sunxi-mmc-v4p1x.c):
@@ -629,13 +619,8 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +#define SUNXI_LIMIT_V33		30000
 +
  struct sunxi_mmc_clk_delay {
- 	u32 output;
- 	u32 sample;
-@@ -303,6 +326,19 @@
+@@ -300,2 +323,15 @@
  
- 	/* timings */
- 	bool		use_new_timings;
-+
 +	/* birdOS: 1.8 V on the memory card's pins (docs/CARD_1V8.md) */
 +	bool		v18;		/* the pins are at 1.8 V */
 +	bool		switching;	/* between CMD11 and the next command */
@@ -648,12 +633,9 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	u8		phase, delay;	/* where to read the card's answers */
 +	struct timer_list limit;
 +	unsigned long	limit_at;
- };
- 
- static int sunxi_mmc_reset_host(struct sunxi_mmc_host *host)
-@@ -525,8 +561,12 @@
- 
- 		if (data) {
++
+ 	/* vqmmc */
+@@ -527,4 +563,8 @@
  			data->error = -ETIMEDOUT;
 -			host->manual_stop_mrq = mrq;
 +			/* A tuning block ends by itself, and most of them fail. */
@@ -663,20 +645,13 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +		if (host->stuck)
 +			host->manual_stop_mrq = mrq;
  
- 		if (mrq->stop)
- 			mrq->stop->error = -ETIMEDOUT;
-@@ -560,6 +600,8 @@
+@@ -617,2 +657,5 @@
  
- 	mmc_writel(host, REG_RINTR, 0xffff);
- 
-+	if (host->limited)
++	/* Without the lock, as mod_timer() below: a timer is not worth a wait there. */
++	if (finalize && host->limited)
 +		timer_delete(&host->limit);
- 	host->mrq = NULL;
- 	host->int_sum = 0;
- 	host->wait_dma = false;
-@@ -624,6 +666,33 @@
- 	return ret;
- }
+ 	if (finalize && ret == IRQ_HANDLED)
+@@ -626,2 +669,37 @@
  
 +/*
 + * No interrupt came. At 3.3 V that has never been seen and Linux would wait for ever.
@@ -687,18 +662,26 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +{
 +	struct sunxi_mmc_host *host = timer_container_of(host, t, limit);
 +	unsigned long flags;
++	int opcode = -1;
 +
 +	spin_lock_irqsave(&host->lock, flags);
 +	/* A request that ended leaves its timer to the next one. */
 +	if (host->mrq && time_after_eq(jiffies, host->limit_at)) {
-+		dev_err(mmc_dev(host->mmc), "no answer to command %u\n",
-+			host->mrq->cmd->opcode);
++		opcode = host->mrq->cmd->opcode;
 +		host->int_sum |= SDXC_RESP_TIMEOUT | SDXC_COMMAND_DONE;
 +		host->stuck = true;
 +		sunxi_mmc_finalize_request(host);
-+		irq_wake_thread(host->irq, host);
++	} else if (host->mrq) {
++		opcode = -2;
 +	}
 +	spin_unlock_irqrestore(&host->lock, flags);
++
++	if (opcode >= 0) {
++		dev_err(mmc_dev(host->mmc), "no answer to command %d\n", opcode);
++		irq_wake_thread(host->irq, host);
++	} else if (opcode == -2) {
++		mod_timer(&host->limit, READ_ONCE(host->limit_at));
++	}
 +}
 +
 +static int sunxi_mmc_init_host(struct sunxi_mmc_host *host);
@@ -706,12 +689,9 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +static void sunxi_mmc_set_clk(struct sunxi_mmc_host *host, struct mmc_ios *ios);
 +
  static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
- {
- 	struct sunxi_mmc_host *host = dev_id;
-@@ -639,6 +708,16 @@
- 		return IRQ_HANDLED;
+@@ -640,2 +718,12 @@
  	}
- 
++
 +	if (host->stuck) {
 +		dev_err(mmc_dev(host->mmc), "restarting the controller\n");
 +		sunxi_mmc_init_host(host);
@@ -721,21 +701,12 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +		if (!mrq->data || mrq->cmd->opcode == MMC_SEND_TUNING_BLOCK)
 +			goto done;
 +	}
-+
- 	dev_err(mmc_dev(host->mmc), "data error, sending stop command\n");
  
- 	/*
-@@ -651,6 +730,7 @@
- 	 */
- 	sunxi_mmc_send_manual_stop(host, mrq);
+@@ -653,2 +741,3 @@
  
 +done:
  	spin_lock_irqsave(&host->lock, iflags);
- 	host->manual_stop_mrq = NULL;
- 	spin_unlock_irqrestore(&host->lock, iflags);
-@@ -759,6 +839,40 @@
- 	return 0;
- }
+@@ -761,2 +850,36 @@
  
 +static bool sunxi_mmc_fast(struct sunxi_mmc_host *host, struct mmc_ios *ios)
 +{
@@ -772,11 +743,7 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +}
 +
  static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
- 				  struct mmc_ios *ios)
- {
-@@ -770,6 +884,13 @@
- 	ret = sunxi_mmc_oclk_onoff(host, 0);
- 	if (ret)
+@@ -772,2 +895,9 @@
  		return ret;
 +	/*
 +	 * A card that said yes to CMD11 holds its lines low until its clock has been off
@@ -786,40 +753,24 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +	if (host->switching && clock && !host->v18)
 +		usleep_range(6000, 7000);
  
- 	/* Our clock is gated now */
- 	mmc->actual_clock = 0;
-@@ -810,6 +931,8 @@
- 	}
- 	dev_dbg(mmc_dev(mmc), "setting clk to %d, rounded %ld\n",
+@@ -812,2 +942,4 @@
  		clock, rate);
 +	if (host->v18 && rate > SUNXI_V18_MAX_HZ)
 +		return -EINVAL;
  
- 	/* setting clock rate */
- 	ret = clk_set_rate(host->clk_mmc, rate);
-@@ -850,6 +973,8 @@
- 	if (ret)
- 		return ret;
+@@ -852,2 +984,4 @@
  
 +	sunxi_mmc_v18_timing(host, ios);
 +
  	/*
- 	 * FIXME:
- 	 *
-@@ -932,6 +1057,10 @@
- 	case MMC_POWER_OFF:
- 		dev_dbg(mmc_dev(mmc), "Powering card off\n");
+@@ -934,2 +1068,6 @@
  
 +		/* The way back from 1.8 V starts with a controller that knows nothing. */
 +		if (host->limited)
 +			sunxi_mmc_init_host(host);
 +
  		if (!IS_ERR(mmc->supply.vmmc))
- 			mmc_regulator_set_ocr(mmc, mmc->supply.vmmc, 0);
- 
-@@ -956,10 +1085,40 @@
- 	sunxi_mmc_set_clk(host, ios);
- }
+@@ -958,2 +1096,29 @@
  
 +/* The core has stopped the clock, and waits after this. */
 +static int sunxi_mmc_v18_switch(struct mmc_host *mmc, struct mmc_ios *ios)
@@ -849,18 +800,24 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +}
 +
  static int sunxi_mmc_volt_switch(struct mmc_host *mmc, struct mmc_ios *ios)
- {
- 	int ret;
+@@ -962,2 +1127,5 @@
  
 +	if (mmc->v18_caps)
 +		return sunxi_mmc_v18_switch(mmc, ios);
 +
  	/* vqmmc regulator is available */
- 	if (!IS_ERR(mmc->supply.vqmmc)) {
- 		ret = mmc_regulator_set_vqmmc(mmc, ios);
-@@ -1070,6 +1229,22 @@
- 		imask |= SDXC_COMMAND_DONE;
- 	}
+@@ -1010,2 +1178,10 @@
+ 
++/* In ticks of Linux's clock, for a request that begins now. */
++static unsigned long sunxi_mmc_limit_of(struct sunxi_mmc_host *host, struct mmc_command *cmd)
++{
++	return msecs_to_jiffies(host->switching ? SUNXI_LIMIT_CMD11 :
++				!host->v18 ? SUNXI_LIMIT_V33 :
++				cmd->opcode == MMC_SEND_TUNING_BLOCK ? SUNXI_LIMIT_TUNING : SUNXI_LIMIT_V18);
++}
++
+ static void sunxi_mmc_request(struct mmc_host *mmc, struct mmc_request *mrq)
+@@ -1072,2 +1248,18 @@
  
 +	/*
 +	 * Any "command done" from before the switch's last step would end the first command
@@ -879,54 +836,34 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +		host->limited = true;
 +
  	dev_dbg(mmc_dev(mmc), "cmd %d(%08x) arg %x ie 0x%08x len %d\n",
- 		cmd_val & 0x3f, cmd_val, cmd->arg, imask,
- 		mrq->data ? mrq->data->blksz * mrq->data->blocks : 0);
-@@ -1092,11 +1267,23 @@
- 	if (data) {
- 		mmc_writel(host, REG_BLKSZ, data->blksz);
+@@ -1094,2 +1286,5 @@
  		mmc_writel(host, REG_BCNTR, data->blksz * data->blocks);
 +		if (sunxi_mmc_fast(host, &mmc->ios))
 +			mmc_writel(host, REG_THLD, data->flags & MMC_DATA_READ ?
 +				   data->blksz << SDXC_THLD_SIZE_SHIFT | SDXC_THLD_READ : 0);
  		sunxi_mmc_start_dma(host, data);
- 	}
- 
- 	host->mrq = mrq;
+@@ -1099,2 +1294,4 @@
  	host->wait_dma = wait_dma;
-+	if (host->limited) {
-+		unsigned int ms = host->switching ? SUNXI_LIMIT_CMD11 :
-+				  !host->v18 ? SUNXI_LIMIT_V33 :
-+				  cmd->opcode == MMC_SEND_TUNING_BLOCK ?
-+				  SUNXI_LIMIT_TUNING : SUNXI_LIMIT_V18;
-+
-+		host->limit_at = jiffies + msecs_to_jiffies(ms);
-+		mod_timer(&host->limit, host->limit_at);
-+	}
++	if (host->limited)
++		host->limit_at = jiffies + sunxi_mmc_limit_of(host, cmd);
  	mmc_writel(host, REG_IMASK, host->sdio_imask | imask);
- 	mmc_writel(host, REG_CARG, cmd->arg);
- 	mmc_writel(host, REG_CMDR, cmd_val);
-@@ -1108,6 +1295,10 @@
- {
- 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+@@ -1104,2 +1301,4 @@
+ 	spin_unlock_irqrestore(&host->lock, iflags);
++	if (host->limited)
++		mod_timer(&host->limit, READ_ONCE(host->limit_at));
+ }
+@@ -1110,2 +1309,6 @@
  
 +	/* During the switch the card holds all four data lines low; bit 8 is the fourth. */
 +	if (host->switching && !(mmc_readl(host, REG_STAS) & SDXC_CARD_PRESENT))
 +		return 1;
 +
  	return !!(mmc_readl(host, REG_STAS) & SDXC_CARD_DATA_BUSY);
- }
- 
-@@ -1385,6 +1576,7 @@
- 	host->dev = &pdev->dev;
- 	host->mmc = mmc;
+@@ -1387,2 +1590,3 @@
  	spin_lock_init(&host->lock);
 +	timer_setup(&host->limit, sunxi_mmc_limit, 0);
  
- 	ret = sunxi_mmc_resource_request(host, pdev);
- 	if (ret)
-@@ -1474,6 +1666,16 @@
- 		mmc->ios.power_delay_ms = 1;
- 
+@@ -1476,2 +1680,12 @@
  	/*
 +	 * TF1 can run at 1.8 V. The core keeps to 3.3 V until somebody asks,
 +	 * because none of these is in caps (docs/CARD_1V8.md).
@@ -939,16 +876,10 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
 +
 +	/*
  	 * If we don't support delay chains in the SoC, we can't use any
- 	 * of the higher speed modes. Mask them out in case the device
- 	 * tree specifies the properties for them, which gets added to
-@@ -1518,6 +1720,7 @@
- 	struct sunxi_mmc_host *host = mmc_priv(mmc);
- 
+@@ -1520,2 +1734,3 @@
  	mmc_remove_host(mmc);
 +	timer_shutdown_sync(&host->limit);
  	pm_runtime_disable(&pdev->dev);
- 	if (!pm_runtime_status_suspended(&pdev->dev)) {
- 		disable_irq(host->irq);
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 @@ -16,6 +16,7 @@
