@@ -24,11 +24,12 @@ const moveEnding = ".birdmove"
 
 // Moving is what the second half has to know about the first.
 type Moving struct {
-	Need    int64   `json:"need"` // the smallest card
-	Files   int     `json:"files"`
-	Image   string  `json:"image"`
-	Sum     string  `json:"sum"`
-	Answers Answers `json:"answers"`
+	Need    int64    `json:"need"` // the smallest card
+	Files   int      `json:"files"`
+	Image   string   `json:"image"`
+	Sum     string   `json:"sum"`
+	Answers Answers  `json:"answers"`
+	Names   []string `json:"names,omitempty"` // of files that moved, to know the old card by
 }
 
 // recorder remembers what was read from a card.
@@ -94,7 +95,7 @@ func (j Job) moveOff(card Card, say func(string) Progress) (*Plan, *Moving, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	m := &Moving{need, len(plan.Moves), image, base.sum, j.Answers}
+	m := &Moving{need, len(plan.Moves), image, base.sum, j.Answers, plan.names()}
 	if err = makeBackup(card, spans, Header{System: plan.System, Size: card.Size(), Moving: m}, j.Backup, say("copy")); err != nil {
 		return nil, nil, err
 	}
@@ -205,7 +206,7 @@ func (j Job) moveOn(card Card, say func(string) Progress) (*Plan, error) {
 	if err = apart(j.Card, j.Move, j.Image); err != nil {
 		return nil, err
 	}
-	if err = moveTo(card, b); err != nil {
+	if err = moveTo(card, nil, b); err != nil {
 		return nil, err
 	}
 	base, err := j.openBase(card.Size())
@@ -251,7 +252,7 @@ func moveReady(path string, card Card) error {
 		return err
 	}
 	defer b.Close()
-	return moveTo(card, b)
+	return moveTo(card, nil, b)
 }
 
 // from takes the choices that were made with the old card in.
@@ -266,17 +267,26 @@ func (j *Job) from(b *Backup) error {
 	return nil
 }
 
-// moveTo refuses a card that must not be written over.
-func moveTo(card Card, b *Backup) error {
-	if id, err := recoveryMark(card); err != nil {
+// moveTo refuses a card that must not be written over. s is what was seen on
+// it, nil to look now.
+func moveTo(card Card, s *studied, b *Backup) error {
+	id, err := recoveryMark(card)
+	if err != nil {
 		return err
 	} else if id != "" && id != unsaved {
 		return errors.New("this card is half converted. Finish it or put its backup back first")
 	}
-	if same, err := sameCard(card, b); err != nil {
-		return err
-	} else if same {
-		return errors.New("this is still the old card. Take it out and put the new one in")
+	if id == "" { // else it was given up before, and that write was cut off
+		if s == nil {
+			if s, err = study(card); err != nil {
+				return err
+			}
+		}
+		if same, err := sameCard(card, s.c, b); err != nil {
+			return err
+		} else if same {
+			return errOldCard
+		}
 	}
 	if card.Size() < b.Moving.Need {
 		return fmt.Errorf("birdOS and your files need %s, and this card holds %s. Nothing was changed", human(b.Moving.Need), human(card.Size()))
@@ -284,40 +294,108 @@ func moveTo(card Card, b *Backup) error {
 	return nil
 }
 
-// sameCard compares what names a card and its file systems. A computer that
-// had it open may have changed other bytes since.
-func sameCard(card Card, b *Backup) (bool, error) {
-	if card.Size() != b.Size {
-		return false, nil
+var errOldCard = errors.New("this is still the old card, or one just like it. Nothing was changed. Put the new card in. If this is another card, format it on this computer first")
+
+// sameCard says whether this is, or may be, the card the copy was made from.
+// A computer or handheld that had it open since may have changed almost
+// anything: the mark for an unclean pull, the label, the disk signature, the
+// partition sizes, and another reader may give another size. So it goes by
+// the numbers a file system got when it was made, and by the files that moved.
+// c is what was found on the card. When in doubt the answer is yes: a wrong
+// yes asks for another card, a wrong no erases the only place with the rest.
+func sameCard(card Card, c *Contents, b *Backup) (bool, error) {
+	named, err := sameNumbers(card, b)
+	if err != nil {
+		return false, err
 	}
+	want := map[string]bool{}
+	for _, n := range b.Moving.Names {
+		want[n] = true
+	}
+	found, unread := 0, c.Table != ""
+	for _, v := range c.Volumes {
+		unread = unread || v.Bad != ""
+		for i := range v.Files {
+			if f := &v.Files[i]; !f.Dir && want[nameOf(source{v, f}.String(), f.Size)] {
+				found++
+			}
+		}
+	}
+	if !named {
+		return len(want) > 0 && found*2 >= len(want), nil
+	}
+	// The same numbers without any of the files: another card with the same
+	// image on it. Only what could be read in full proves that.
+	return unread || len(want) == 0 || found > 0, nil
+}
+
+func nameOf(from string, size int64) string { return fmt.Sprintf("%s\t%d", from, size) }
+
+// names lists files that moved, enough of them to know the card by.
+func (p *Plan) names() (out []string) {
+	step := len(p.Moves)/2000 + 1
+	for i, m := range p.Moves {
+		if len(m.spans) > 0 && (i%step == 0 || len(out) == 0) {
+			out = append(out, nameOf(m.From, m.size))
+		}
+	}
+	return
+}
+
+// sameNumbers looks where the old card had its table and file systems.
+func sameNumbers(card Card, b *Backup) (bool, error) {
 	parts, err := partitions(b, b.Size)
 	if err != nil {
 		return false, err
 	}
-	places := []Span{{440, 72}}
-	if head, err := readAt(b, 0, sector); err == nil && head[446+4] == 0xee {
+	equal := func(s Span) (bool, error) {
+		if !b.holds(s) || s.end() > card.Size() {
+			return false, nil
+		}
+		x, err := readAt(b, s.Off, s.Len)
+		if err != nil || zero(x) || zero(inverse(x)) {
+			return false, err
+		}
+		y, err := readAt(card, s.Off, s.Len)
+		return bytes.Equal(x, y), err
+	}
+	places := []Span{{440, 4}} // the MBR's signature
+	if head, err := readAt(b, sector, 8); b.holds(Span{sector, sector}) && err == nil && string(head) == "EFI PART" {
 		places = append(places, Span{sector + 56, 16}) // the GPT's own number
 	}
 	for _, p := range parts {
-		places = append(places, Span{p.span.Off, 104}, Span{p.span.Off + 1024 + 104, 16}) // FAT and exFAT, ext4
-	}
-	for _, s := range places {
-		if !b.holds(s) {
+		if !b.holds(Span{p.span.Off, 2048}) {
 			continue
 		}
-		x, err := readAt(card, s.Off, s.Len)
+		head, err := readAt(b, p.span.Off, 2048)
 		if err != nil {
 			return false, err
 		}
-		y, err := readAt(b, s.Off, s.Len)
-		if err != nil {
-			return false, err
-		}
-		if !bytes.Equal(x, y) {
-			return false, nil
+		switch {
+		case string(head[3:11]) == "EXFAT   ":
+			places = append(places, Span{p.span.Off + 100, 4})
+		case le.Uint16(head[1024+56:]) == 0xef53:
+			places = append(places, Span{p.span.Off + 1024 + 104, 16}) // ext4
+		case head[510] == 0x55 && head[511] == 0xaa && le.Uint16(head[22:]) == 0:
+			places = append(places, Span{p.span.Off + 67, 4}) // FAT32
+		case head[510] == 0x55 && head[511] == 0xaa:
+			places = append(places, Span{p.span.Off + 39, 4}) // FAT12 and FAT16
 		}
 	}
-	return true, nil
+	for _, s := range places {
+		if same, err := equal(s); same || err != nil {
+			return same, err
+		}
+	}
+	return false, nil
+}
+
+func inverse(b []byte) []byte {
+	out := make([]byte, len(b))
+	for i, x := range b {
+		out[i] = ^x
+	}
+	return out
 }
 
 // previewMove says what comes from the copy, and what the new card loses.
@@ -330,7 +408,7 @@ func (j Job) previewMove(card Card, s *studied) (*Preview, error) {
 	if err = j.from(b); err != nil {
 		return nil, err
 	}
-	if err = moveTo(card, b); err != nil {
+	if err = moveTo(card, s, b); err != nil {
 		return nil, err
 	}
 	base, err := j.openBase(card.Size())

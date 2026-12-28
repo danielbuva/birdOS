@@ -227,6 +227,7 @@ func waiting() []Waiting {
 			continue
 		}
 		w := Waiting{oldBackup{path, m.ID, m.System, m.Made}.about(false), *m.Moving, 0}
+		w.Names = nil // the page has no use for them
 		if info, err := m.f.Stat(); err == nil {
 			w.Size = info.Size()
 		}

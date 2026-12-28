@@ -144,8 +144,10 @@ the size of the card is made. It works with one card reader.
    the computer and the smallest new card that holds it all.
 2. The files that move, and the lists needed to find them, are copied into one
    `.birdmove` file. It is read back and the same plan is made from it alone.
-3. The old card comes out, the new one goes in. The installer refuses the old card
-   and a card that is too small, and lists what is on the new one. Nothing is
+3. The old card comes out, the new one goes in. The installer refuses the old card,
+   also when a computer or handheld changed it since: it goes by the numbers its
+   file systems were made with and by the files that moved. When in doubt it asks
+   for another card. It refuses a card that is too small, and lists what is on the new one. Nothing is
    written until **Erase everything on this card** is ticked.
 4. birdOS and the files are written and checked. Only then is the copy deleted.
 
