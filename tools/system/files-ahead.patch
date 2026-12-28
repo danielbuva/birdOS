@@ -20,7 +20,7 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  static void *workspace;			/* for a core in missing code, with the flag */
  static void *spare[FILLERS];		/* a thread's, and a block behind it */
  static size_t workspace_size;
-@@ -1601,13 +1604,25 @@
+@@ -1601,13 +1604,27 @@
  static int archive_open(struct inode *inode, struct file *opened)
  {
  	static atomic_t asked = ATOMIC_INIT(0);
@@ -30,7 +30,9 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  	if (atomic_xchg(&asked, 1))
  		return -EBUSY;
 -	bird_trail("/init asks for its files", 0, 0, 0, 0);
++#if defined(BIRD_LATE_RECORD) || defined(BIRD_LATE_WHY)
 +	bird_trail("/init asks for its files", completion_done(&archive_unpacked), 0, 0, 0);
++#endif
  	test_archive_read();
 +	/* From here on somebody waits for it. */
 +	sched_set_normal(archive_task, 0);
@@ -49,7 +51,7 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  	wait_for_completion(&archive_there);
  	room = vmalloc(workspace_size);
  	plain = vmalloc(table.archive.size);
-@@ -1616,7 +1631,8 @@
+@@ -1616,7 +1633,8 @@
  						  table.archive.bytes, NULL, 0) != table.archive.size)
  		bird_late_restart("the second archive can't be unpacked");
  	vfree(room);
@@ -59,7 +61,7 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  	return 0;
  }
  
-@@ -1730,8 +1746,8 @@
+@@ -1730,8 +1748,8 @@
  {
  	static const struct sched_param none __initconst;
  	static struct cpumask others __initdata;
@@ -70,7 +72,7 @@ Two waits that a recording of all four cores on handheld A showed (docs/LINUX_BE
  
  	if (!bird_late_split())
  		return;
-@@ -1741,20 +1757,26 @@
+@@ -1741,20 +1759,26 @@
  	task[0] = kthread_create(bird_late_background, NULL, "bird-late");
  	for (i = 0; i < FILLERS; i++)
  		task[1 + i] = kthread_create(bird_late_fill, spare[i], "bird-late-fill");
