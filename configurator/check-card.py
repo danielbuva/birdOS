@@ -29,17 +29,22 @@ def check(folder: Path, offer: dict) -> dict:
     looks = {name for name, app in plan.get("apps", {}).items() if app.get("menu")}
     if looks - set(offer["cleared"]):
         raise SystemExit("the card has themes that are not cleared: " + " ".join(sorted(looks - set(offer["cleared"]))))
-    wanted = {p["file"] for p in plan["parts"]} | {"card.json"}
+    # The files of the chosen look's first start stand apart; their room in the card is no file.
+    first = plan.get("first", {"looks": {}, "files": {}})
+    if set(first["looks"]) - looks - {""} or first["looks"] and looks - set(first["looks"]):
+        raise SystemExit("the first starts are for other themes than the card's")
+    files = [p for p in plan["parts"] if not p.get("first")] + list(first["files"].values())
+    wanted = {p["file"] for p in files} | {"card.json"}
     have = {p.name for p in folder.iterdir()}
     if wanted != have:
         raise SystemExit("missing or extra files: " + " ".join(sorted(wanted ^ have)))
-    for part in plan["parts"]:
+    for part in files:
         data = (folder / part["file"]).read_bytes()
         if len(data) != part["bytes"] or hashlib.sha256(data).hexdigest() != part["sha256"]:
             raise SystemExit(part["file"] + " is damaged")
         if len(data) >= FILE_LIMIT:
             raise SystemExit(part["file"] + " is too large for the site")
-    if sum(p["bytes"] for p in plan["parts"]) > SITE_LIMIT:
+    if sum(p["bytes"] for p in files) > SITE_LIMIT:
         raise SystemExit("the parts are too large for the site")
     return plan
 
