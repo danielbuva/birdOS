@@ -713,6 +713,30 @@ The second run discards those candidates on the vector path. Expect the
 first difference at case 3, seed `67df3191`, and exit 1.
 A build without NEON exits 77.
 
+### Batches across the end of the ring
+
+[batches](batches.cpp) compares a single vector batch with the same
+rows flushed one at a time using scalar shading. It checks both layers
+of the whole ring plus the stencil and shadow state. One case suppresses
+a translucent write to the top because it already has that polygon ID.
+The edge still needs a write underneath.
+
+The 7,776 batches include 95, 96, 97 and 511 dots, all nine clamp,
+repeat and mirror combinations, and both kinds of depth. Each map and
+palette for formats 2 and 3 has exactly the necessary allocation so
+AddressSanitizer can catch a read off the end. Some rows have hidden
+ends, a completely hidden neighbour, then a row with equal W.
+
+```sh
+ninja -C "$bin/.." batches
+DS_HOST_CORES=1 DS_GX_THREAD=0 qemu-aarch64 "$bin/batches"
+```
+
+Repeat with one of `--fault=uv`, `--fault=lower`, `--fault=alpha` or
+`--fault=shadow`. Expect a different result at case 0, 2, 4 or 57
+respectively and exit 1. Exit 2 indicates invalid input or a test
+precondition failure. Exit 77 means the build lacks AArch64 NEON.
+
 ## Protect an unfetched 3D line
 
 Build [split_case](split_case.cpp) on Linux. This case alternates

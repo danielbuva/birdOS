@@ -5,9 +5,13 @@ foreach(prog geometry_worker footprint order_cases fixed_cases segment_cases spa
     target_link_libraries(${prog} PRIVATE dsperate_core)
     target_compile_options(${prog} PRIVATE -fno-access-control)
 endforeach()
-add_executable(span_boundaries EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/span_boundaries.cpp")
-target_link_libraries(span_boundaries PRIVATE dsperate_core)
-target_compile_options(span_boundaries PRIVATE -fno-access-control)
+
+# These two drivers exercise the limits of AArch64 batches.
+foreach(prog span_boundaries batches)
+    add_executable(${prog} EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/${prog}.cpp")
+    target_link_libraries(${prog} PRIVATE dsperate_core)
+    target_compile_options(${prog} PRIVATE -fno-access-control)
+endforeach()
 include("${CMAKE_CURRENT_LIST_DIR}/handover.cmake")
 
 # Keep the protected-page test out of portable and production targets.
