@@ -1,0 +1,14 @@
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -2855,6 +2855,11 @@
+       const uint32x4_t mode1 = vdupq_n_u32(mode ? 0x10u : ~0u);
+       auto test = [&](int32x4_t z, uint32x4_t a, u32 x) {
+         const int32x4_t d = vreinterpretq_s32_u32(vld1q_u32(depth + x));
++#ifndef DS_NO_STRICT_DEPTH
++        // Only front-facing mode 1 can admit an equal depth over
++        // a previous back face. Mode 0 never needs the old attribute.
++        if (!mode) return vcltq_s32(z, d);
++#endif
+         const uint32x4_t back = vceqq_u32(vandq_u32(a, vdupq_n_u32(0x00400010)), mode1);
+         return vbslq_u32(back, vcleq_s32(z, d), vcltq_s32(z, d));
+       };

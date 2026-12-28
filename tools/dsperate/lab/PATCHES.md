@@ -509,3 +509,33 @@ The linked decoder frame changed from 144 to 272 bytes plain,
 288 to 304 profiled. `texture_cost` text changed −3,148 / +4,084
 bytes. Data and BSS were unchanged. Reading each even row twice
 failed the decoded-word check in [texture_cases](texture_cases.cpp).
+
+## Equal depth on a back face
+
+[strict-depth](../strict-depth.patch) separates the mode 0 comparison
+in the span loop. The old expression could grant a tie only if
+`(attributes & 0x00400010) == ~0u`, which is impossible. Use signed
+less-than on each layer in this mode. A mode 1 tie still needs a
+previous opaque back face. Keep the separate tests for that layer
+and any eligible layer underneath. Modes 2 and 3 use another path.
+
+These counts compare `DS_NO_STRICT_DEPTH` against the combined trial.
+Both profiles have the same 150 training outputs. Inline and binned
+figures cover pictures 2–4. Mixed covers pictures 2–9 and includes
+modes outside this loop. The plain mixed short count rose 0.09%.
+On twelve more seeds, all twelve inline pairs improved for each
+shape and compiler setting. Profiled savings ranged from 2.37% to
+2.52% short and 1.51% to 1.80% long.
+
+| Window | Plain off | Plain on | Saved | PGO off | PGO on | Saved |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short | 9,135,006 | 8,940,584 | 2.13% | 8,947,957 | 8,727,997 | 2.46% |
+| Long | 4,949,245 | 4,841,998 | 2.17% | 4,870,372 | 4,794,277 | 1.56% |
+| Short bins | 9,349,551 | 9,147,368 | 2.16% | 9,151,419 | 8,933,846 | 2.38% |
+| Long bins | 4,994,629 | 4,886,380 | 2.17% | 4,914,929 | 4,838,398 | 1.56% |
+| Mixed short | 25,239,057 | 25,260,883 | −0.09% | 23,471,463 | 23,461,543 | 0.04% |
+| Mixed long | 9,248,697 | 9,248,033 | 0.01% | 9,048,157 | 9,033,878 | 0.16% |
+
+The linked `drawing` text changed +460 / −3,864 bytes. Data, BSS
+and renderer storage were unchanged. Admitting ties in mode 0
+changed the job count at batch 8 in [span_cases](span_cases.cpp).
