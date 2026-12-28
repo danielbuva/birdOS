@@ -876,6 +876,35 @@ trials. Each matched all 20 reference outputs.
 | Skip the first-dot test | 9,544,141 | 5,237,915 | 17,391,112 |
 | Test both layers regardless of the edge flags | 9,746,354 | 5,222,110 | 17,576,791 |
 
+### Probing inside a fixed side
+
+A second design evaluates X and Z for **each** ordinary row of a
+fixed pair before the two perspective projections. For a row to
+disappear, the nearer endpoint must fail against every candidate
+layer. A zero-width marker in the line array lets the next stage
+skip interpolation while clearing the previous shadow mask flag.
+The connector and every inconclusive row still take their usual path.
+
+The first version tests the leftmost depth, then masks groups of
+eight. The versions using overlapping groups test 4–16 dots, except
+the last which caps the width at eight. Ignoring edge flags here
+means conservatively checking both layers whenever AA is active.
+All eight raised both calibrated costs even though they avoid both
+divisions and all attribute stores on rejected rows. Each matched the
+same 20 outputs as the preceding early depth screens.
+
+| Variant | Short | Long | Flat |
+| --- | ---: | ---: | ---: |
+| Common renderer | 9,501,671 | 5,132,836 | 17,276,871 |
+| Left probe, masked groups | 9,756,557 | 5,216,737 | 17,481,570 |
+| Left probe, overlapping groups | 9,836,123 | 5,253,474 | 17,610,560 |
+| Overlapping groups alone | 9,841,664 | 5,212,140 | 17,464,074 |
+| Middle probe, masked groups | 9,790,241 | 5,218,778 | 17,499,849 |
+| Middle probe, overlapping groups | 9,820,114 | 5,228,384 | 17,410,512 |
+| Left probe, ignore edge flags | 9,944,349 | 5,229,541 | 17,592,399 |
+| Probe both ends, overlapping groups | 9,779,445 | 5,220,336 | 17,378,018 |
+| Left probe, only 4–8 dots | 9,703,268 | 5,196,510 | 17,611,382 |
+
 ### Writing both ends and the middle together
 
 Calling out a second path for short opaque rows costs a branch even
