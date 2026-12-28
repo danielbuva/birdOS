@@ -59,8 +59,20 @@ def check(dirty):
                                           cwd=early, input=names)
         (roots["BIRD"]/"bird-initramfs.cpio.gz").write_bytes(
             gzip.compress(archive + bytes(-len(archive) % 512) + archive, mtime=0))
+        # An emulator part and a look, each a filesystem of its own.
+        for number, (kind, planted) in enumerate((("runtime/v6.23-fixture/packs/part.birdpack", "etc/wpa_supplicant.conf"),
+                                                  ("apps/look.birdapp", "saves/example.sav"))):
+            inside = work/f"packed-{number}"
+            (inside/planted).parent.mkdir(parents=True)
+            (inside/"notice.txt").write_text("synthetic\n")
+            if dirty:
+                (inside/planted).write_text('network={\n ssid="fixture-network"\n}\n')
+                expected["DATA packed", ("Wi-Fi profile", "save or state")[number]] += 1
+            packed = roots["DATA"]/"Bird"/kind
+            packed.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["mksquashfs", inside, packed, "-processors", "1", "-no-progress", "-quiet"], check=True)
         target = roots["DATA"]/"Bird/runtime/v6.23-fixture/ROCKNIX-SYSTEM"
-        target.parent.mkdir()
+        target.parent.mkdir(exist_ok=True)
         subprocess.run(["mksquashfs", roots["SYSTEM"], target, "-processors", "1",
                         "-no-progress", "-quiet"], check=True)
         subprocess.run(["mke2fs", "-t", "ext4", "-q", "-d", roots["STORAGE"],
