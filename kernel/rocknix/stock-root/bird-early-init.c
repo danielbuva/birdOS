@@ -1,12 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Experimental native entry for the fixed source early archive.
+ * /init of an early archive in two parts (docs/KERNEL_SPLIT.md#the-archive-in-two).
  *
- * Own the menu/watchdog dispatch and the later read-only anchor wait.
- * The original generated shell still owns the FAT gate, rescue, release
- * check, mount/storage repair, and root handover, and is always on the
- * trusted archive. This is deliberately not a new boot or trust policy.
+ * The first part has this, the menu and its picture. This mounts what the menu
+ * needs, starts it, makes the files of the second part, which holds BusyBox,
+ * its library and the disk checker, and runs /bird-init-shell. That is the
+ * ordinary /init from there on: BIRD's check, the rescue, the release's check,
+ * storage and the hand-over are its own, as in a start with one part.
+ *
+ * Nothing runs without the second part, so whatever goes wrong here ends in a
+ * restart. The loader has counted this start and leads the next one to U-Boot.
  */
 #define SYS_faccessat 48
+#define SYS_symlinkat 36
+#define SYS_umask 166
+#define SYS_reboot 142
 #define SYS_openat 56
 #define SYS_close 57
 #define SYS_pipe2 59
@@ -25,6 +32,7 @@
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_CREAT 0100
+#define O_EXCL 0200
 #define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_CLOEXEC 02000000
@@ -53,7 +61,13 @@ static long call(long nr, long a, long b, long c, long d, long e) {
 
 static const char SHELL[] = "/bird-init-shell";
 static const char READY_ARG[] = "--bird-native-ready";
-static const char MOUNTED_ARG[] = "--bird-native-mounted";
+static const char SECOND_PART[] = "/proc/bird-archive";
+static const char BUSYBOX[] = "/usr/bin/busybox";
+/* The shell's own deadline takes over once it runs. */
+#define GUARD_SECONDS 10
+#define ENOENT 2
+#define EEXIST 17
+#define EINTR 4
 static const char LOG[] = "/run/bird/initramfs-launcher.log";
 static const char WATCHDOG_FILE[] = "/run/bird/boot-watchdog.pid";
 static const char LAUNCHER_FILE[] = "/run/bird/initramfs-launcher.pid";
@@ -143,8 +157,6 @@ static void kill_child(long pid) {
     int status;
     if (pid <= 0) return;
     call(SYS_kill, pid, SIGKILL, 0, 0, 0);
-    /* We have not mounted the card. Retire our own child before allowing
-     * the old shell to dispatch a replacement. */
     while (call(SYS_wait4, pid, (long)&status, 0, 0, 0) == -4) {}
 }
 /* Publish a live child PID before allowing any menu or watchdog work.
@@ -207,33 +219,126 @@ static long spawn(const char *path, const char *arg, long fd, long record, char 
     return pid;
 }
 
-/* Refuse the native startup for a different platform-init hook. The fixed
- * source archive supplies an empty /device.init and no /platform_init.
- * The entire previous script remains available for every other layout.
- */
-static int fixed_start(void) {
-    char c;
-    long fd = open_path("/device.init", O_RDONLY, 0);
+#ifndef BIRD_EARLY_INIT_HOST
+/* Without /proc only the second way is left. */
+static __attribute__((noreturn)) void restart(const char *why) {
+    static const long pause[2] = {1, 0};
+    const char *const say[] = {"<2>bird-early-init: ", why, ", starting over\n"};
+    char line[96];
+    unsigned n = 0;
+    for (unsigned i = 0; i < 3; ++i)
+        for (const char *c = say[i]; *c && n < sizeof(line) - 1; ++c) line[n++] = *c;
+    line[n] = 0;
+    put("/dev/kmsg", line);
+    put("/proc/sysrq-trigger", "b");
+    for (;;) {
+        call(SYS_reboot, 0xfee1dead, 672274793, 0x01234567, 0, 0);
+        call(SYS_nanosleep, (long)pause, 0, 0, 0, 0);
+    }
+}
+static __attribute__((noreturn)) void guard_start(void) {
+    static const long wait[2] = {GUARD_SECONDS, 0};
+    call(SYS_nanosleep, (long)wait, 0, 0, 0, 0);
+    restart("nothing went on for 10 s");
+}
+#endif
+
+/* The second part: newc, read once from front to end. */
+static char part[65536];
+static unsigned part_at, part_end;
+
+static int more(long fd) {
+    long n;
+    do n = call(SYS_read, fd, (long)part, sizeof(part), 0, 0);
+    while (n == -EINTR);
+    part_at = 0;
+    part_end = n > 0 && (unsigned long)n <= sizeof(part) ? (unsigned)n : 0;
+    return part_end != 0;
+}
+/* n bytes to memory, or to a file, or to nowhere. */
+static int take(long fd, char *to, long file, unsigned n) {
+    while (n) {
+        if (part_at == part_end && !more(fd)) return 0;
+        unsigned now = part_end - part_at < n ? part_end - part_at : n;
+        if (to) {
+            for (unsigned i = 0; i < now; ++i) *to++ = part[part_at + i];
+        } else if (file >= 0 && !write_all(file, part + part_at, now)) return 0;
+        part_at += now;
+        n -= now;
+    }
+    return 1;
+}
+static int number(const char *text, unsigned *value) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < 8; ++i) {
+        char c = text[i];
+        if (c >= '0' && c <= '9') n = n << 4 | (unsigned)(c - '0');
+        else if (c >= 'a' && c <= 'f') n = n << 4 | (unsigned)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') n = n << 4 | (unsigned)(c - 'A' + 10);
+        else return 0;
+    }
+    *value = n;
+    return 1;
+}
+static int same(const char *a, const char *b) {
+    while (*a && *a == *b) ++a, ++b;
+    return *a == *b;
+}
+/* tools/kernel-split/second.py has refused everything else, and every name
+ * the first part has. So a file that is there already is a fault. */
+static int make(long fd) {
+    static char head[110], name[256], target[256];
+    for (;;) {
+        unsigned mode, links, size, named;
+        if (!take(fd, head, -1, sizeof(head))) return 0;
+        for (unsigned i = 0; i < 6; ++i)
+            if (head[i] != "070701"[i]) return 0;
+        if (!number(head + 14, &mode) || !number(head + 38, &links) ||
+            !number(head + 54, &size) || !number(head + 94, &named) ||
+            !named || named > sizeof(name) || !take(fd, name, -1, named) ||
+            name[named - 1] || !take(fd, 0, -1, -(sizeof(head) + named) & 3))
+            return 0;
+        if (same(name, "TRAILER!!!")) return 1;
+        if ((mode & 0170000) == 0040000) {
+            long made = call(SYS_mkdirat, AT_FDCWD, (long)name, mode & 07777, 0, 0);
+            if (size || (made && made != -EEXIST)) return 0;
+        } else if ((mode & 0170000) == 0100000 && links == 1) {
+            long file = open_path(name, O_WRONLY | O_CREAT | O_EXCL, mode & 07777);
+            if (file < 0) return 0;
+            int good = take(fd, 0, file, size);
+            if (call(SYS_close, file, 0, 0, 0, 0) || !good) return 0;
+        } else if ((mode & 0170000) == 0120000 && size && size < sizeof(target)) {
+            if (!take(fd, target, -1, size)) return 0;
+            target[size] = 0;
+            if (call(SYS_symlinkat, (long)target, AT_FDCWD, (long)name, 0, 0)) return 0;
+        } else return 0;
+        if (!take(fd, 0, -1, -size & 3)) return 0;
+    }
+}
+/* Linux lets the read begin when all of it is there and right. With a kernel
+ * in one piece the whole archive is, and there is nothing to make. */
+static int second_part(void) {
+    long fd = open_path(SECOND_PART, O_RDONLY, 0);
+    if (fd == -ENOENT) return !call(SYS_faccessat, AT_FDCWD, (long)BUSYBOX, 0, 0, 0);
     if (fd < 0) return 0;
-    long n = call(SYS_read, fd, (long)&c, 1, 0, 0);
+    long mask = call(SYS_umask, 0, 0, 0, 0, 0);
+    int good = make(fd);
+    call(SYS_umask, mask, 0, 0, 0, 0);
     close_fd(fd);
-    return n == 0 && call(SYS_faccessat, AT_FDCWD,
-                         (long)"/platform_init", 0, 0, 0) == -2; /* ENOENT */
+    return good;
 }
 
-/* Native mount table + early display/log setup. On a dispatch failure,
- * retire children and pass only the mounted state to the original shell.
- * It recreates the startup logs/FIFO in its current normal way.
- */
-static const char *prepare(char **envp) {
+/* 0, or why this start can't go on. */
+static const char *prepare(char **envp, long *guard) {
     long console, log = -1, null = -1, watch_file = -1, menu_file = -1;
-    long watchdog = -1, launcher = -1;
-    int mount_result;
-    if (!fixed_start()) return 0;
-    mount_result = early_mount_and_fifo();
-    if (mount_result == 1) return 0;
-    /* No second mount pass after an incomplete unwind. */
-    if (mount_result == 2) return (const char *)-1;
+    if (early_mount_and_fifo()) return "no early mounts";
+    /* Before anything that may hang, and nothing else ends such a start:
+     * Linux's driver has stopped the loader's watchdog by now. */
+    *guard = call(SYS_clone, SIGCHLD, 0, 0, 0, 0);
+#ifndef BIRD_EARLY_INIT_HOST
+    if (!*guard) guard_start();
+#endif
+    if (*guard < 0) return "no guard";
     put("/sys/kernel/rcu_expedited", "1\n");
     console = open_path("/dev/console", O_WRONLY, 0);
     if (console >= 0) {
@@ -247,49 +352,31 @@ static const char *prepare(char **envp) {
     null = open_path("/dev/null", O_WRONLY, 0);
     watch_file = open_path(WATCHDOG_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     menu_file = open_path(LAUNCHER_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (log < 3 || null < 3 || watch_file < 3 || menu_file < 3) goto fail;
-    /* Same initial brightness and unblank order as bird-early.sh. These
-     * sysfs handles can be absent; they do not authorize any card access. */
+    if (log < 3 || null < 3 || watch_file < 3 || menu_file < 3) return "no early files";
+    /* Same initial brightness and unblank order as bird-early.sh. */
     if (!put(BIRD_EARLY_PANEL "/brightness", "250\n"))
         (void)write_all(log, "early brightness unavailable\n", sizeof("early brightness unavailable\n")-1);
     if (!put(BIRD_EARLY_PANEL "/bl_power", "0\n"))
         (void)write_all(log, "early backlight unavailable\n", sizeof("early backlight unavailable\n")-1);
-
-    watchdog = spawn("/bird-early.sh", "watchdog", null, watch_file, envp);
-    if (watchdog <= 0) goto fail;
-    /* Shell used append for the launcher; the descriptor must not truncate
-     * diagnostics a child may have appended. */
+    /* The launcher appends, so that nothing it or a child wrote is lost. */
     close_fd(log);
     log = open_path(LOG, O_WRONLY | O_APPEND, 0);
-    if (log < 3) goto fail;
-    launcher = spawn("/opt/bird/bird-launcher", 0, log, menu_file, envp);
-    if (launcher <= 0) goto fail;
+    if (log < 3 || spawn("/opt/bird/bird-launcher", 0, log, menu_file, envp) <= 0) return "no menu";
+    if (!second_part()) return "no second part";
+    /* The shell's deadline runs before the guard's ends. */
+    if (spawn("/bird-early.sh", "watchdog", null, watch_file, envp) <= 0) return "no deadline";
+    kill_child(*guard);
     close_fd(log); close_fd(null); close_fd(watch_file); close_fd(menu_file);
-    put("/dev/kmsg", "bird-early-init native-dispatch\n");
-    return READY_ARG;
-
-fail:
-    kill_child(launcher);
-    kill_child(watchdog);
-    close_fd(log); close_fd(null); close_fd(watch_file); close_fd(menu_file);
-    return MOUNTED_ARG;
+    put("/dev/kmsg", "bird-early-init: the menu runs, both parts are there\n");
+    return 0;
 }
 
 #ifndef BIRD_EARLY_INIT_HOST
-static __attribute__((noreturn)) void stop(void) {
-    long pause[2] = {1, 0};
-    long failed = open_path("/run/bird/boot-failed", O_WRONLY | O_CREAT, 0644);
-    close_fd(failed);
-    put("/dev/kmsg", "bird-early-init: could not enter immutable shell; stopped\n");
-    put("/dev/console", "The system could not start; stop and repair card.\n");
-    /* Do not transfer to partially initialized storage or run card code.
-     * Only called if immutable initramfs startup itself cannot continue. */
-    for (;;) call(SYS_nanosleep, (long)pause, 0, 0, 0, 0);
-}
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
 static void start_c(const long *stack) {
     char **envp = (char **)(stack + 2 + stack[0]);
-    const char *stage;
+    const char *wrong;
+    long guard = 0;
     if (call(SYS_getpid, 0, 0, 0, 0, 0) != 1) {
         int status = 1;
         if (stack[0] == 2) {
@@ -300,11 +387,13 @@ static void start_c(const long *stack) {
         }
         for (;;) call(SYS_exit, status, 0, 0, 0, 0);
     }
-    stage = prepare(envp);
-    if (stage == (const char *)-1) stop();
-    const char *argv[] = {SHELL, stage, 0};
-    call(SYS_execve, (long)SHELL, (long)argv, (long)envp, 0, 0);
-    stop();
+    wrong = prepare(envp, &guard);
+    if (!wrong) {
+        const char *argv[] = {SHELL, READY_ARG, 0};
+        call(SYS_execve, (long)SHELL, (long)argv, (long)envp, 0, 0);
+        wrong = "no shell";
+    }
+    restart(wrong);
 }
 __asm__(".globl _start\n_start: mov x0, sp\nb start_c\n");
 #endif

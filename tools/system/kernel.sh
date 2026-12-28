@@ -271,6 +271,12 @@ if [ "$kernel_split" = 1 ]; then
     [ "$late_archive" = 1 ]
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
 fi
+# BusyBox, its C library and the card's repair program arrive with that code, behind the blocks that a start needs before
+# its menu (docs/KERNEL_SPLIT.md#the-archive-in-two): about 16 ms less to read before Linux unpacks the early archive (estimate).
+# early.sh runs before this script then, updates.py leaves them out of the card's archive, and the small /init
+# (kernel/rocknix/stock-root/bird-early-init.c) starts the menu and unpacks them. Off until it has run on a handheld.
+archive_in_two=0
+[ "$archive_in_two" = 0 ] || [ "$kernel_split" = 1 ]
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
 # this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
 # sooner on A, starts as before. An AArch64 builder also runs the comparison.
@@ -824,7 +830,13 @@ if [ "$kernel_split" = 1 ]; then
     export PATH="$(dirname "$zstd"):$PATH"
     python3 -B /tools/kernel-split/order.py . "$checks/ordered" timed
     python3 -B /tools/kernel-split/audit-settled.py "$checks/ordered/timed/vmlinux"
-    python3 -B /tools/kernel-split/split.py --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
+    second=()
+    if [ "$archive_in_two" = 1 ]; then
+        second=(--second /work/boot/early/base.cpio.gz)
+        # What updates.py goes by: which early archive the late code brings.
+        sha256sum </work/boot/early/base.cpio.gz | cut -d' ' -f1 >"$out/names/second-archive"
+    fi
+    python3 -B /tools/kernel-split/split.py ${second[@]+"${second[@]}"} --halves "$inputs/boot/brotli.tgz" "$checks/ordered/timed" "$checks/split"
     "${CROSS_COMPILE}nm" -n "$checks/ordered/timed/vmlinux" | sed -f scripts/mksysmap >"$out/names/System.map"
     # updates.py puts late-code behind a finished early archive.
     cp "$checks/split/KERNEL" "$checks/split/late-code" "$out/names/"
