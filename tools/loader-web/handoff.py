@@ -38,8 +38,8 @@ def inspect(s):
     entry = struct.unpack_from(">Q", s.chosen["bird,boot-ticks"], 8)[0]
     assert all(a < z for a, z in zip((0, *s.marks[:6]), (*s.marks[:6], entry)))
     assert s.chosen["bird,boot-safe"] == struct.pack(">II", 0, 1)
-    assert s.chosen["bird,boot-cpu"][:16] == struct.pack(">IIII", 0, 40, 60, 0xB0003A00)
-    assert s.pmic[0x83] == 60 and s.io[0x03001000] == 0xB8003A00
+    assert s.chosen["bird,boot-cpu"][:16] == struct.pack(">IIII", 0, 40, 65, 0xB0003A00)
+    assert s.pmic[0x83] == 65 and s.io[0x03001000] == 0xB8003A00
     assert s.io[0x030090B4] == 1
     assert b["entry_x"] == [0] * 31
     b["exit_x"] = [s.x(i) for i in range(31)]
