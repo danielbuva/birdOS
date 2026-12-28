@@ -26,7 +26,7 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 8475d0b74, off) where it differs from the design,
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 9823d5be1, off) where it differs from the design,
 up to the moment when the card's driver begins, in a start whose read brings all of the code. [Code that stays on the card](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
@@ -101,6 +101,14 @@ A card that stops, a damaged piece, an `/init` that hangs and one without memory
 
 Read, not modeled: that blocks behind the archive are checked after it is a matter of time, not of safety, since a core that needs one brings it in itself.
 The loop that unpacks and reads ahead gives the same bytes (`tools/system/check-zstd.sh`). The one call that waits for all late code comes once, whichever of the two is ready last.
+
+## Instructions changed before they are there
+
+[edits.blood](edits.blood), 2026-12-28: Linux changes some instructions of late code before that code has arrived. The change is remembered, and goes in when the block does. One word, three changes and the block, in every order (60 states).
+**It holds:** the word that runs is always the last one written. Left out, each of these is found: both take the same flag, a change looks again with the flag whether the block has come,
+remembered changes go in before the block is sealed, and later ones go Linux's ordinary way.
+
+Read, not modeled: that the list has room for all of them, which `audit-settled.py` counts. The first two blocks are packed against nothing, so no block waits for more than in [version A](#version-a-as-built).
 
 ## How progress is judged
 

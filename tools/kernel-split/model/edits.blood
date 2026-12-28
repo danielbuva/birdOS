@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Linux changes instructions of late code before that code is there (bird_late_patch(), apply_edits() and bring() in
+/// tools/system/kernel-split.patch). One word of one block. Core 0 changes it three times, one after the other as under Linux's own lock,
+/// core 1 brings the block, core 2 runs the word whenever it can. 0 is the word as it was packed.
+namespace ks
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Word {
+    /// Changes that have begun, and the last one that is finished.
+    pub next: u8,
+    pub last: u8,
+    /// Core 0: 0 nothing, 1 saw that the block isn't there, 2 has the flag, 3 changes the word in place.
+    pub pc: u8,
+    /// Core 1: 0 nothing, 1 has the flag, 2 has unpacked, 3 has put the changes in, 4 the block is sealed but not yet called done, 5 through.
+    pub br: u8,
+    pub flag: u8,
+    /// The remembered change, and the word in memory.
+    pub kept: u8,
+    pub word: u8,
+    pub sealed: bool,
+    pub done: bool,
+    /// 1 written through the sealed map, 2 an old word was run.
+    pub wrong: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Edit { Begins, Flags, Keeps, Writes, Brings, Unpacks, Applies, Seals, Says, Runs, Rest }
+
+@derive(Copy)
+pub struct Edits {
+    /// Both take the same flag.
+    pub flagged: bool = true,
+    /// With the flag the change looks again whether the block has come.
+    pub looks_again: bool = true,
+    /// The remembered changes go in before the block is sealed and can run.
+    pub before_seal: bool = true,
+    /// Once the block is there Linux's ordinary way writes it, not through the sealed map.
+    pub fixmap: bool = true,
+}
+
+impl verify.Named<Edit> for Edits {
+    fn action_name(_m: Self, a: Edit) -> str {
+        match (a) {
+            Edit.Begins => "a change begins",
+            Edit.Flags => "it takes the flag",
+            Edit.Keeps => "it is remembered",
+            Edit.Writes => "it is written in place",
+            Edit.Brings => "another core takes the flag for the block",
+            Edit.Unpacks => "the block is unpacked",
+            Edit.Applies => "the remembered changes go in",
+            Edit.Seals => "it is sealed and can run",
+            Edit.Says => "it is called done",
+            Edit.Runs => "somebody runs the word",
+            Edit.Rest => "nothing happens",
+        }
+    }
+}
+
+impl verify.Model<Word, Edit> for Edits {
+    fn init(_m: Self, mut out: Vec<Word>) {
+        out.push(Word { next: 0u8, last: 0u8, pc: 0u8, br: 0u8, flag: 0u8, kept: 0u8, word: 0u8, sealed: false, done: false, wrong: 0u8 })
+    }
+
+    fn actions(m: Self, s: Word, mut out: Vec<Edit>) {
+        if s.wrong != 0u8 || (s.next == 3u8 && s.pc == 0u8 && s.br == 5u8) { out.push(Edit.Rest) }
+        if s.wrong != 0u8 { return }
+        if s.pc == 0u8 && s.next < 3u8 { out.push(Edit.Begins) }
+        if s.pc == 1u8 && (s.flag == 0u8 || !m.flagged) { out.push(Edit.Flags) }
+        if s.pc == 2u8 { out.push(Edit.Keeps) }
+        if s.pc == 3u8 { out.push(Edit.Writes) }
+        if s.br == 0u8 && (s.flag == 0u8 || !m.flagged) { out.push(Edit.Brings) }
+        if s.br == 1u8 { out.push(Edit.Unpacks) }
+        if s.br == 2u8 { out.push(if m.before_seal { Edit.Applies } else { Edit.Seals }) }
+        if s.br == 3u8 { out.push(if m.before_seal { Edit.Seals } else { Edit.Applies }) }
+        if s.br == 4u8 { out.push(Edit.Says) }
+        // Between two changes. During one, either word is right, as in Linux.
+        if s.sealed && s.pc == 0u8 { out.push(Edit.Runs) }
+    }
+
+    fn step(m: Self, s: Word, a: Edit) -> Option<Word> {
+        let t = s
+        match (a) {
+            Edit.Begins => {
+                t.next = s.next + 1u8
+                t.pc = if s.done { 3u8 } else { 1u8 } },
+            Edit.Flags => {
+                t.flag = 1u8
+                t.pc = 2u8 },
+            Edit.Keeps => {
+                if s.done && m.looks_again { t.pc = 3u8 } else {
+                    t.kept = s.next
+                    t.last = s.next
+                    t.pc = 0u8
+                }
+                t.flag = 0u8 },
+            Edit.Writes => {
+                if !m.fixmap { t.wrong = 1u8 }
+                t.word = s.next
+                t.last = s.next
+                t.pc = 0u8 },
+            Edit.Brings => {
+                t.flag = 2u8
+                t.br = 1u8 },
+            Edit.Unpacks => {
+                t.word = 0u8
+                t.br = 2u8 },
+            Edit.Applies => {
+                if s.sealed { t.wrong = 1u8 }
+                if s.kept != 0u8 { t.word = s.kept }
+                t.br = s.br + 1u8 },
+            Edit.Seals => {
+                t.sealed = true
+                t.br = s.br + 1u8 },
+            Edit.Says => {
+                t.done = true
+                t.flag = 0u8
+                t.br = 5u8 },
+            Edit.Runs => { if s.word != s.last { t.wrong = 2u8 } },
+            Edit.Rest => {},
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: Word, mut broken: Vec<verify.FailureId>) {
+        if s.wrong == 1u8 { broken.push(verify.FailureId.invariant("edit-sealed", verify.FailureKind.Custom("somebody writes through the sealed map"))) }
+        if s.wrong == 2u8 { broken.push(verify.FailureId.invariant("edit-old", verify.FailureKind.Custom("an instruction runs without its last change"))) }
+        if s.br == 5u8 && s.pc == 0u8 && s.word != s.last { broken.push(verify.FailureId.invariant("edit-lost", verify.FailureKind.Custom("a change is lost"))) }
+    }
+}
+
+pub fn edits(name: str, m: Edits, broken: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Edits, Word, Edit>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: true, max_states: .Some(1000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert !broken
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
