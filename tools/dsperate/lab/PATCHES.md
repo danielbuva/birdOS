@@ -79,6 +79,29 @@ vertices and equal keys, wide adds large W and viewport wrapping.
   scheduler reads the emulated line and frame for synchronous events.
   A trace run checked all 18 pairs of events in three seeds.
 
+  The table above records the original replay experiment. A
+  [forced pause](README.md#geometry-at-the-end-of-a-picture) then
+  exposed an ordering fault in the control as well as a race during
+  repeated power writes. The worker can see the request at line 215
+  after it has already checked for VBlank. Recheck after acquiring
+  the raster request. If another VBlank arrives while the first is
+  pending, drain it before publishing another list. Settle an
+  outstanding raster before resetting the disabled display. Leave
+  the worker's power settings untouched on a same-value write.
+
+  With these guards in both decoder modes and fresh training on the
+  same 94 results, the change from gx-order to the guarded gx-direct
+  costs +2,936 / +1,672 bytes of text. The counters for static
+  data and BSS are unchanged. No new queue, frame or persistent
+  state. Counts for the new pair follow.
+
+  | Replay | Plain before | Plain after | PGO before | PGO after |
+  | --- | ---: | ---: | ---: | ---: |
+  | Short | 3,041,202 | 2,632,844 | 2,811,010 | 2,515,258 |
+  | Long | 1,059,092 | 921,732 | 975,908 | 879,092 |
+  | Strip | 1,893,353 | 1,763,442 | 1,878,951 | 1,766,724 |
+  | Wide | 1,967,631 | 1,853,903 | 1,929,472 | 1,817,592 |
+
 * [gx-depth](../gx-depth.patch) (`DS_NO_GX_DEPTH`) writes Z and W while
   finding the polygon bounds. The highest set bit of the bitwise OR of
   the W values gives the same scaling as the largest individual width.

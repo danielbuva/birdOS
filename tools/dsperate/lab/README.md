@@ -595,6 +595,37 @@ In a discarded version that only accounted for overflow, the second
 case failed on engine A with a byte at offset 0 followed by a byte
 at offset 1. The drained value was `00010103` instead of `0001c303`.
 
+## Geometry at the end of a picture
+
+Build the optional [handover test](handover.cpp) in a native lab
+directory. Its [private copy of the decoder](handover.cmake) has
+a pause between checking for VBlank and checking for a raster
+request. The normal library and all timing runs omit that pause.
+
+```sh
+cmake --build "$out/thread/build" --target handover
+(
+    export DS_HOST_CORES=1 DS_GX_THREAD=0 DS_GX_LATE=2
+    "$out/thread/build/tests/handover"
+    for trial in repeat power disabled; do
+        "$out/thread/build/tests/handover" "$trial"
+    done
+)
+```
+
+The test first renders inline. It then enables the geometry worker
+and holds it while the scheduler publishes VBlank and line 215.
+With the previous decoder this gave **zero** polygons in place of
+435. The `repeat` run revisits line 192 before 215 and used to leave
+a pending request. The last two runs alternate the screen swap bit
+with rendering enabled and disabled. ThreadSanitizer caught conflicting
+accesses in both cases before the guard.
+
+Both switch positions return the same 435 polygons and
+`081a56bb54853aac` with no request pending. The disabled result is
+zero polygons and `b1c3695b6c660383`. The native runs included
+24 repeats of each of the three extra schedules per switch position.
+
 ## Workers across a state load
 
 Run [dispatch](dispatch.cpp) with the geometry thread disabled so the

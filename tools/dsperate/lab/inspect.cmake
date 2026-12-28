@@ -5,3 +5,4 @@ foreach(prog footprint order_cases fixed_cases segment_cases span_cases texture_
     target_link_libraries(${prog} PRIVATE dsperate_core)
     target_compile_options(${prog} PRIVATE -fno-access-control)
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/handover.cmake")
