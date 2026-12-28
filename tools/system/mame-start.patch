@@ -12,6 +12,9 @@ Before the first picture this MAME of 2003 did all of this, on one processor:
 - It put the words of Konami's boards in order in twenty passes, and the bits of TMNT's
   and MIA's one by one.
 
+And a box about copyright covered every game until a button was pressed, also one that goes on
+where it was left: it ran on unseen behind it. The emulator's own switch for that is now on.
+
 Sizes come from the picture element, not the layout: gradius3 names a smaller one.
 
 --- a/src/common.c
@@ -658,6 +661,17 @@ Sizes come from the picture element, not the layout: gradius3 names a smaller on
  						free(Machine->memory_region[region].base);
  						Machine->memory_region[region].base = 0;
  					}
+--- a/src/mame2003/core_options.c
++++ b/src/mame2003/core_options.c
+@@ -126,7 +126,7 @@
+       { "enabled",  NULL },
+       { NULL, NULL },
+    },
+-   "disabled"
++   "enabled"
+ };
+ 
+ static struct retro_core_option_v2_definition option_def_skip_warnings = {
 --- a/src/mame2003/mame2003.c
 +++ b/src/mame2003/mame2003.c
 @@ -314,6 +314,8 @@
