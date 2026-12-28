@@ -1,0 +1,711 @@
+"""The pictures on Pigeonholes' compartments, the foot's buttons and the pointer,
+rendered at build time (generate-assets.py).
+
+Everything here is our own drawing (GPL-2.0-or-later). Shapes are drawn at four
+times their size, given a rounded edge, lit from the upper left like moulded
+plastic, and scaled down. Coordinates are those of a 148 by 92 compartment."""
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+S = 4
+W, H = 148, 92
+LIGHT = np.array([-0.45, -0.65, 0.62])
+LIGHT /= np.linalg.norm(LIGHT)
+HALF = LIGHT + np.array([0.0, 0.0, 1.0])
+HALF /= np.linalg.norm(HALF)
+
+
+def rgb(value):
+    return np.array([value >> 16 & 255, value >> 8 & 255, value & 255], np.float32) / 255.0
+
+
+class Canvas:
+    def __init__(self, w=W, h=H):
+        self.w, self.h = w, h
+        self.colour = np.zeros((h * S, w * S, 3), np.float32)  # premultiplied
+        self.alpha = np.zeros((h * S, w * S), np.float32)
+
+    def over(self, colour, alpha):
+        a = np.clip(alpha, 0, 1)[..., None]
+        self.colour = colour * a + self.colour * (1 - a)
+        self.alpha = a[..., 0] + self.alpha * (1 - a[..., 0])
+
+    def image(self, k=1):
+        a = np.clip(self.alpha, 0, 1)
+        c = np.where(a[..., None] > 1e-4, self.colour / np.maximum(a[..., None], 1e-4), 0)
+        data = np.dstack([np.clip(c, 0, 1), a]) * 255 + 0.5
+        return Image.fromarray(data.astype(np.uint8), "RGBA").resize((self.w * k, self.h * k), Image.BOX)
+
+    # ---- shapes, as masks ----
+
+    def mask(self, *shapes):
+        image = Image.new("L", (self.w * S, self.h * S), 0)
+        draw = ImageDraw.Draw(image)
+        for shape in shapes:
+            shape(draw)
+        return image
+
+
+def box(x0, y0, x1, y1, r=0, fill=255):
+    return lambda d: d.rounded_rectangle((x0 * S, y0 * S, x1 * S, y1 * S), r * S, fill=fill)
+
+
+def disc(x, y, r, fill=255):
+    return lambda d: d.ellipse(((x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S), fill=fill)
+
+
+def oval(x, y, rx, ry, fill=255):
+    return lambda d: d.ellipse(((x - rx) * S, (y - ry) * S, (x + rx) * S, (y + ry) * S), fill=fill)
+
+
+def poly(*points, fill=255):
+    return lambda d: d.polygon([(x * S, y * S) for x, y in points], fill=fill)
+
+
+def line(x0, y0, x1, y1, width, fill=255):
+    def draw(d):
+        d.line((x0 * S, y0 * S, x1 * S, y1 * S), fill=fill, width=int(width * S))
+        for x, y in ((x0, y0), (x1, y1)):
+            disc(x, y, width / 2, fill)(d)
+    return draw
+
+
+def arc(x, y, r, start, end, width):
+    def draw(d):
+        steps = max(8, int(abs(end - start) / 6))
+        for i in range(steps):
+            a = math.radians(start + (end - start) * i / steps)
+            b = math.radians(start + (end - start) * (i + 1) / steps)
+            line(x + r * math.cos(a), y + r * math.sin(a), x + r * math.cos(b), y + r * math.sin(b), width)(d)
+    return draw
+
+
+def blur(mask, radius):
+    return np.asarray(mask.filter(ImageFilter.GaussianBlur(radius * S)), np.float32) / 255.0
+
+
+def array(mask):
+    return np.asarray(mask, np.float32) / 255.0
+
+
+def solid(c, shapes, colour, bevel=3.0, shine=0.55, shadow=0.30, lift=2.2, holes=()):
+    """One moulded part: its shadow, then its lit face."""
+    mask = c.mask(*shapes, *[_cut(h) for h in holes])
+    a = array(mask)
+    if shadow:
+        cast = blur(mask, 1.8)
+        dy = int(lift * S)
+        cast = np.roll(cast, (dy, dy // 2), (0, 1))
+        cast[:dy] = 0
+        c.over(np.zeros_like(c.colour) + rgb(0x10203a), cast * shadow)
+    soft = blur(mask, bevel * 0.55)
+    height = np.clip((soft - 0.5) * 2, 0, 1)
+    height = np.sqrt(np.clip(1 - (1 - height) ** 2, 0, 1))  # a round edge
+    gy, gx = np.gradient(height * bevel * S * 0.9)
+    normal = np.dstack([-gx, -gy, np.ones_like(gx)])
+    normal /= np.linalg.norm(normal, axis=2)[..., None]
+    diffuse = np.clip(normal @ LIGHT, 0, 1)
+    spec = np.clip(normal @ HALF, 0, 1) ** 28
+    ys = np.nonzero(a > 0.5)[0]
+    if not len(ys):
+        return mask
+    top, bottom = ys.min(), ys.max() + 1
+    fall = np.clip((np.arange(c.h * S) - top) / max(1, bottom - top), 0, 1)[:, None]
+    base = rgb(colour) if isinstance(colour, int) else colour
+    face = base * (0.60 + 0.64 * diffuse[..., None])
+    face = face * (1.10 - 0.22 * fall[..., None])            # brighter above
+    gloss = np.clip(1 - fall / 0.48, 0, 1) * 0.30 * shine    # sky in the plastic
+    face = face + (1 - face) * gloss[..., None]
+    face = face + (1 - face) * (spec * shine)[..., None]
+    c.over(np.clip(face, 0, 1).astype(np.float32), a)
+    return mask
+
+
+def _cut(shape):
+    def draw(d):
+        class Zero:
+            def __getattr__(self, name):
+                return lambda *a, **k: getattr(d, name)(*a, **{**k, "fill": 0})
+        shape(Zero())
+    return draw
+
+
+def flat(c, shapes, colour, alpha=1.0, soft=0.0):
+    mask = c.mask(*shapes)
+    a = blur(mask, soft) if soft else array(mask)
+    c.over(np.zeros_like(c.colour) + rgb(colour), a * alpha)
+
+
+def gradient(c, shapes, top, bottom, alpha=1.0, y0=0, y1=None):
+    a = array(c.mask(*shapes))
+    y1 = c.h if y1 is None else y1
+    t = np.clip((np.arange(c.h * S) / S - y0) / max(1, y1 - y0), 0, 1)[:, None, None]
+    colour = rgb(top) * (1 - t) + rgb(bottom) * t
+    c.over(np.broadcast_to(colour, c.colour.shape).astype(np.float32), a * alpha)
+
+
+def letters(c, x, y, text, size, colour, font, weight=b"Black"):
+    face = ImageFont.truetype(str(font), int(size * S))
+    face.set_variation_by_name(weight)
+    mask = Image.new("L", (c.w * S, c.h * S), 0)
+    ImageDraw.Draw(mask).text((x * S, y * S), text, font=face, fill=255, anchor="mm")
+    c.over(np.zeros_like(c.colour) + rgb(colour), array(mask))
+
+
+# ---- the objects ----
+# Each draws about the middle (cx, cy), some 56 wide and 46 high.
+
+def gamepad(c, x, y, shell=0xf4f6f9, accent=0x2fa8e6):
+    solid(c, [box(x - 30, y - 17, x + 30, y + 17, 15)], shell, 6)
+    solid(c, [box(x - 23, y - 4, x - 9, y + 1, 1.5), box(x - 18.5, y - 9, x - 13.5, y + 6, 1.5)], 0x4a525e, 1.5, 0.3, 0.15, 1)
+    solid(c, [disc(x + 14, y - 6, 4.6)], accent, 3, 0.9, 0.2, 1)
+    solid(c, [disc(x + 21, y + 2, 4.6)], 0xffa024, 3, 0.9, 0.2, 1)
+    solid(c, [box(x - 6, y + 6, x - 1, y + 9, 1.5), box(x + 2, y + 6, x + 7, y + 9, 1.5)], 0x8a929e, 1, 0.3, 0)
+
+
+def note(c, x, y, colour, k=1.0):
+    solid(c, [line(x + 4.6 * k, y + 6 * k, x + 4.6 * k, y - 14 * k, 3 * k),
+              line(x + 4.6 * k, y - 14 * k, x + 12 * k, y - 9 * k, 3.6 * k),
+              oval(x, y + 7 * k, 6.2 * k, 4.8 * k)], colour, 2.4 * k, 0.9, 0.2, 1.4)
+
+
+def record(c, x, y):
+    solid(c, [disc(x, y, 23)], 0x2a2f38, 4, 0.7)
+    for r in (19.5, 16.5, 13.5):
+        flat(c, [arc(x, y, r, 0, 360, 0.5)], 0x6b7482, 0.7)
+    flat(c, [poly((x, y), (x - 18, y - 13), (x - 8, y - 21))], 0xffffff, 0.16, 1.5)
+    flat(c, [poly((x, y), (x + 18, y + 13), (x + 8, y + 21))], 0xffffff, 0.12, 1.5)
+    solid(c, [disc(x, y, 8.5)], 0xff8a1e, 3, 0.8, 0.15, 1)
+    solid(c, [disc(x, y, 2.2)], 0xf6f7f9, 1.5, 0.5, 0)
+
+
+def book(c, x, y, cover=0xc8502a):
+    solid(c, [poly((x - 30, y - 14), (x, y - 8), (x + 30, y - 14), (x + 30, y + 17), (x, y + 23), (x - 30, y + 17))], cover, 2.5, 0.4)
+    for side in (-1, 1):
+        solid(c, [poly((x, y - 10), (x + side * 8, y - 15), (x + side * 26, y - 17), (x + side * 27, y + 13),
+                       (x + side * 9, y + 14), (x, y + 19))], 0xfdfbf4, 2.5, 0.25, 0.12, 1)
+        for i in range(5):
+            flat(c, [line(x + side * 5, y - 7 + i * 4.6, x + side * 22, y - 10.5 + i * 4.6, 1.1)], 0x9aa2ae, 0.8)
+    solid(c, [poly((x + 9, y - 15), (x + 15, y - 16), (x + 15, y + 2), (x + 12, y - 2), (x + 9, y + 3))], 0x2f9be0, 1.5, 0.5, 0.15, 1)
+
+
+def screen(c, x, y, face=0x2f7fd8, glyph="play"):
+    solid(c, [box(x - 29, y - 21, x + 29, y + 15, 6)], 0xe8ebf0, 3, 0.7)
+    solid(c, [box(x - 25, y - 17, x + 25, y + 11, 3)], face, 2, 0.9, 0)
+    solid(c, [line(x - 11, y + 21, x + 11, y + 21, 4), box(x - 4, y + 14, x + 4, y + 21, 1)], 0xb9c0ca, 2, 0.6, 0.15)
+    if glyph == "play":
+        solid(c, [poly((x - 6, y - 12), (x + 11, y - 3), (x - 6, y + 6))], 0xffffff, 2, 0.4, 0.25, 1)
+    elif glyph == "bars":
+        for i, colour in enumerate((0xf2f2f2, 0xf0e03c, 0x3cd8e0, 0x4cc84c, 0xd85cc8, 0xe84a40)):
+            flat(c, [box(x - 23 + i * 7.7, y - 15, x - 23 + (i + 1) * 7.7, y + 9)], colour)
+        flat(c, [poly((x - 25, y - 17), (x + 8, y - 17), (x - 25, y + 6))], 0xffffff, 0.22, 0.5)
+
+
+def gear(c, x, y, r, colour, teeth=8, turn=0.0):
+    shapes = [disc(x, y, r * 0.78)]
+    for i in range(teeth):
+        a = turn + i * 2 * math.pi / teeth
+        shapes.append(line(x, y, x + r * 0.9 * math.cos(a), y + r * 0.9 * math.sin(a), r * 0.34))
+    solid(c, shapes, colour, 2.8, 0.8, holes=[disc(x, y, r * 0.3)])
+
+
+def clockface(c, x, y, r):
+    solid(c, [disc(x, y, r)], 0x2fa8e6, 4, 0.9)
+    solid(c, [disc(x, y, r - 4)], 0xfbfcfe, 2, 0.2, 0)
+    for i in range(12):
+        a = i * math.pi / 6
+        flat(c, [disc(x + (r - 7.5) * math.cos(a), y + (r - 7.5) * math.sin(a), 0.9 if i % 3 else 1.6)], 0x7a8494)
+    solid(c, [line(x, y, x + (r - 9) * 0.82, y - (r - 9) * 0.5, 2.6)], 0x2c3644, 1, 0.3, 0.2, 1)
+    solid(c, [line(x, y, x - 3, y - (r - 12), 3.2)], 0x2c3644, 1, 0.3, 0.2, 1)
+    solid(c, [disc(x, y, 2.6)], 0xff8a1e, 1.5, 0.8, 0)
+
+
+def magnifier(c, x, y):
+    solid(c, [line(x + 9, y + 9, x + 21, y + 21, 8)], 0xff9420, 4, 0.8)
+    solid(c, [disc(x - 4, y - 4, 19)], 0xc9d0da, 4, 0.9, holes=[disc(x - 4, y - 4, 13.5)])
+    gradient(c, [disc(x - 4, y - 4, 14)], 0xd8f2ff, 0x6cc4f0, 0.92, y - 18, y + 10)
+    flat(c, [arc(x - 4, y - 4, 9.5, 185, 255, 2.6)], 0xffffff, 0.95)
+
+
+def vector(c, x, y):
+    solid(c, [box(x - 29, y - 22, x + 29, y + 17, 7)], 0x3a4252, 3.5, 0.8)
+    solid(c, [box(x - 24, y - 17, x + 24, y + 12, 3)], 0x081028, 2, 0.7, 0)
+    pts = [(x, y - 14), (x + 14, y + 7), (x, y + 2), (x - 14, y + 7)]
+    for i in range(4):
+        flat(c, [line(*pts[i], *pts[(i + 1) % 4], 1.6)], 0x8af0ff)
+    for px, py in ((x - 17, y - 9), (x + 16, y - 10), (x + 19, y + 3), (x - 19, y - 1)):
+        flat(c, [disc(px, py, 1)], 0xffffff)
+    solid(c, [line(x - 12, y + 23, x + 12, y + 23, 4), box(x - 4, y + 16, x + 4, y + 23, 1)], 0xb9c0ca, 2, 0.6, 0.15)
+
+
+def cartridge(c, x, y, shell, label):
+    solid(c, [box(x - 15, y - 19, x + 15, y + 19, 4)], shell, 4)
+    solid(c, [box(x - 10.5, y - 13, x + 10.5, y + 4, 2)], label, 1.6, 0.7, 0.15, 0.8)
+    flat(c, [poly((x - 10.5, y - 13), (x + 3, y - 13), (x - 10.5, y + 1))], 0xffffff, 0.3, 0.4)
+    for i in range(3):
+        flat(c, [line(x - 7, y + 9 + i * 3, x + 7, y + 9 + i * 3, 1)], 0x000000, 0.28)
+
+
+def folder(c, x, y, colour=0xf5b231, paper=True):
+    solid(c, [box(x - 27, y - 18, x - 2, y - 4, 3), box(x - 27, y - 12, x + 27, y + 19, 4)], 0xd8941c, 2, 0.4)
+    if paper:
+        solid(c, [poly((x - 19, y - 17), (x + 19, y - 13), (x + 16, y + 8), (x - 22, y + 4))], 0xffffff, 1.5, 0.2, 0.2, 1)
+        for i in range(3):
+            flat(c, [line(x - 13, y - 10 + i * 4.5, x + 11, y - 7.5 + i * 4.5, 1.2)], 0x9aa2ae)
+    solid(c, [poly((x - 29, y - 3), (x + 29, y - 3), (x + 25, y + 20), (x - 25, y + 20))], colour, 3.5, 0.7)
+
+
+def star(c, x, y, r, colour=0xffc81e):
+    points = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        k = r if i % 2 == 0 else r * 0.48
+        points.append((x + k * math.cos(a), y + k * math.sin(a)))
+    solid(c, [poly(*points)], colour, r * 0.28, 0.9)
+
+
+def cards(c, x, y):
+    solid(c, [poly((x - 27, y - 9), (x - 4, y - 17), (x + 7, y + 14), (x - 16, y + 21))], 0xe85a48, 2.5)
+    solid(c, [poly((x + 27, y - 9), (x + 4, y - 17), (x - 7, y + 14), (x + 16, y + 21))], 0x35a5e0, 2.5)
+    solid(c, [box(x - 14, y - 21, x + 14, y + 17, 4)], 0xffffff, 3)
+    star(c, x, y - 2, 10)
+
+
+def memory(c, x, y, colour=0x3a94e0):
+    solid(c, [poly((x - 17, y - 21), (x + 9, y - 21), (x + 18, y - 12), (x + 18, y + 22), (x - 17, y + 22))], colour, 3.5)
+    for i in range(4):
+        solid(c, [box(x - 12 + i * 6.6, y - 17, x - 8.5 + i * 6.6, y - 8, 1)], 0xf5c84a, 1, 0.7, 0)
+    solid(c, [box(x - 11, y - 1, x + 12, y + 15, 3)], 0xfbfcfe, 1.5, 0.2, 0.12, 0.8)
+
+
+def tiles(c, x, y):
+    for i, colour in enumerate((0xff9420, 0x2fa8e6, 0x52c463, 0xe8568c, 0xf2f4f7, 0x8a6ad8)):
+        px, py = x - 26 + (i % 3) * 18, y - 18 + (i // 3) * 19
+        solid(c, [box(px, py, px + 15, py + 15, 4.5)], colour, 3.5, 0.9, 0.28, 1.6)
+
+
+def arrow_down(c, x, y):
+    solid(c, [box(x - 7, y - 22, x + 7, y, 2), poly((x - 18, y - 3), (x + 18, y - 3), (x, y + 14))], 0x35b25a, 4.5, 0.9)
+    solid(c, [line(x - 24, y + 12, x - 24, y + 21, 5), line(x - 24, y + 21, x + 24, y + 21, 5),
+              line(x + 24, y + 21, x + 24, y + 12, 5)], 0xaab2be, 2.5, 0.8, 0.2)
+
+
+def palette_(c, x, y):
+    solid(c, [oval(x, y, 29, 22)], 0xe9c48c, 5, 0.6, holes=[disc(x + 14, y + 8, 6)])
+    for i, colour in enumerate((0xe8433a, 0xff9a22, 0xf6d02c, 0x3fae52, 0x2f86e0)):
+        a = math.radians(150 + i * 38)
+        solid(c, [disc(x + 18 * math.cos(a), y + 13 * math.sin(a), 5.2)], colour, 3.5, 1.0, 0.18, 1)
+
+
+def battery(c, x, y):
+    solid(c, [box(x - 27, y - 14, x + 22, y + 14, 7)], 0xdfe4ea, 4, 0.8)
+    solid(c, [box(x + 22, y - 6, x + 28, y + 6, 2)], 0xb9c0ca, 2)
+    for i in range(3):
+        solid(c, [box(x - 22 + i * 14, y - 9, x - 10 + i * 14, y + 9, 3)], 0x45c25c, 3.5, 1.0, 0.1, 0.6)
+
+
+def moon(c, x, y):
+    solid(c, [disc(x - 2, y, 21)], 0xffd95e, 6, 0.6, holes=[disc(x + 9, y - 8, 17)])
+    for i, (dx, dy, k) in enumerate(((10, -4, 5), (20, -13, 7))):
+        solid(c, [line(x + dx - k, y + dy - k * 0.8, x + dx + k * 0.6, y + dy - k * 0.8, 2),
+                  line(x + dx + k * 0.6, y + dy - k * 0.8, x + dx - k, y + dy + k * 0.6, 2),
+                  line(x + dx - k, y + dy + k * 0.6, x + dx + k * 0.6, y + dy + k * 0.6, 2)], 0xffffff, 1, 0.4, 0.2, 1)
+
+
+def chip(c, x, y):
+    for i in range(4):
+        for a, b in (((x - 13 + i * 8.6, y - 24), (x - 13 + i * 8.6, y + 24)), ((x - 24, y - 13 + i * 8.6), (x + 24, y - 13 + i * 8.6))):
+            solid(c, [line(*a, *b, 3)], 0xd9b25a, 1.5, 0.8, 0.12, 1)
+    solid(c, [box(x - 18, y - 18, x + 18, y + 18, 5)], 0x2f3846, 4, 0.6)
+    solid(c, [box(x - 9, y - 9, x + 9, y + 9, 2.5)], 0x2fa8e6, 2, 1.0, 0, 0)
+
+
+def wifi(c, x, y):
+    for i, r in enumerate((30, 20.5, 11)):
+        solid(c, [arc(x, y + 18, r, 225, 315, 6)], 0x2fa8e6, 3, 0.9, 0.22, 1.4)
+    solid(c, [disc(x, y + 17, 5)], 0xff9420, 3, 0.9, 0.2, 1)
+
+
+def bluetooth(c, x, y):
+    solid(c, [box(x - 17, y - 23, x + 17, y + 23, 17)], 0x2a6fd6, 7, 0.9)
+    pts = [(x - 9, y - 9), (x + 8, y + 8), (x, y + 16), (x, y - 16), (x + 8, y - 8), (x - 9, y + 9)]
+    solid(c, [line(*pts[i], *pts[i + 1], 3.2) for i in range(len(pts) - 1)], 0xffffff, 1.4, 0.3, 0.2, 0.8)
+
+
+def globe(c, x, y):
+    solid(c, [disc(x, y, 23)], 0x2f9be0, 9, 0.9)
+    for shapes in ([poly((x - 16, y - 10), (x - 6, y - 17), (x + 2, y - 12), (x - 3, y - 4), (x - 11, y - 1), (x - 19, y - 2))],
+                   [poly((x + 3, y + 1), (x + 15, y - 3), (x + 19, y + 7), (x + 10, y + 16), (x + 6, y + 9))],
+                   [poly((x - 8, y + 9), (x - 1, y + 12), (x - 5, y + 19), (x - 11, y + 15))]):
+        solid(c, shapes, 0x57c46a, 1.5, 0.3, 0, 0)
+    flat(c, [oval(x - 6, y - 11, 12, 6)], 0xffffff, 0.35, 2)
+
+
+def person(c, x, y, colour, k=1.0):
+    solid(c, [box(x - 9 * k, y + 1 * k, x + 9 * k, y + 20 * k, 8 * k)], colour, 4.5 * k)
+    solid(c, [disc(x, y - 8 * k, 8.5 * k)], 0xf6cfa8, 5 * k, 0.6)
+    solid(c, [oval(x, y - 13 * k, 8.8 * k, 4.6 * k)], 0x6a4630, 2.5 * k, 0.6, 0.1, 0.6)
+    for side in (-1, 1):
+        flat(c, [disc(x + side * 3 * k, y - 7 * k, 1.2 * k)], 0x2c2f36)
+
+
+def bubble(c, x0, y0, x1, y1, colour, tail):
+    solid(c, [box(x0, y0, x1, y1, 11), poly((tail, y1 - 4), (tail + 10, y1 - 4), (tail, y1 + 8))], colour, 4, 0.8)
+    for i in range(3):
+        flat(c, [disc((x0 + x1) / 2 + (i - 1) * 9, (y0 + y1) / 2, 2.6)], 0xffffff if colour != 0xf7f9fb else 0x4a5a78)
+
+
+def padlock(c, x, y):
+    solid(c, [arc(x, y - 7, 11, 180, 360, 6), line(x - 11, y - 7, x - 11, y + 2, 6), line(x + 11, y - 7, x + 11, y + 2, 6)], 0xbfc6d0, 3, 0.9)
+    solid(c, [box(x - 19, y - 2, x + 19, y + 24, 6)], 0xf5b231, 5, 0.8)
+    solid(c, [disc(x, y + 8, 4), poly((x - 2.4, y + 8), (x + 2.4, y + 8), (x + 3.6, y + 18), (x - 3.6, y + 18))], 0x6a4a10, 1.2, 0.2, 0)
+
+
+def info(c, x, y):
+    solid(c, [disc(x, y, 23)], 0x2fa8e6, 8, 1.0)
+    solid(c, [disc(x, y - 11, 4.4), box(x - 4, y - 3, x + 4, y + 16, 3)], 0xffffff, 2, 0.3, 0.2, 1)
+
+
+def cycle(c, x, y):
+    solid(c, [arc(x, y, 18, -20, 270, 7.5), poly((x - 2, y - 29), (x + 14, y - 18), (x - 2, y - 7))], 0x35b25a, 3.6, 0.9)
+
+
+def power(c, x, y):
+    solid(c, [disc(x, y, 23)], 0xe8503c, 8, 1.0)
+    solid(c, [arc(x, y + 1, 11, -55, 235, 4.4), line(x, y - 13, x, y - 1, 4.4)], 0xffffff, 2, 0.3, 0.25, 1)
+
+
+def parcel(c, x, y):
+    solid(c, [poly((x, y - 21), (x + 27, y - 9), (x, y + 2), (x - 27, y - 9))], 0xe7bd82, 1.6, 0.4)
+    solid(c, [poly((x - 27, y - 9), (x, y + 2), (x, y + 25), (x - 27, y + 12))], 0xc89456, 1.6, 0.3, 0)
+    solid(c, [poly((x + 27, y - 9), (x, y + 2), (x, y + 25), (x + 27, y + 12))], 0xa87840, 1.6, 0.3, 0)
+    solid(c, [poly((x - 14, y - 15), (x - 7, y - 18), (x + 20, y - 6), (x + 13, y - 3))], 0xf7eedb, 0.8, 0.2, 0)
+
+
+# handhelds and consoles of our own design
+
+def handheld(c, x, y, shell, glass, wide=False, buttons=(0xe8568c, 0x8a3fb0)):
+    if wide:
+        solid(c, [box(x - 33, y - 17, x + 33, y + 18, 11)], shell, 5)
+        solid(c, [box(x - 17, y - 12, x + 17, y + 12, 2.5)], 0x39424f, 1.5, 0.3, 0)
+        solid(c, [box(x - 13.5, y - 9, x + 13.5, y + 9, 1)], glass, 1, 1.0, 0, 0)
+        solid(c, [box(x - 28.5, y - 2, x - 20, y + 2, 1), box(x - 26.2, y - 4.5, x - 22.2, y + 4.5, 1)], 0x2c3440, 1, 0.2, 0)
+        solid(c, [disc(x + 22, y + 2, 3)], buttons[0], 2, 0.9, 0)
+        solid(c, [disc(x + 28, y - 3, 3)], buttons[1], 2, 0.9, 0)
+    else:
+        solid(c, [box(x - 19, y - 26, x + 19, y + 27, 6)], shell, 4.5)
+        solid(c, [box(x - 15, y - 21, x + 15, y + 3, 3)], 0x4a5260, 1.5, 0.3, 0)
+        solid(c, [box(x - 11, y - 18, x + 11, y, 1)], glass, 1, 1.0, 0, 0)
+        solid(c, [box(x - 14, y + 11, x - 4, y + 14.5, 1), box(x - 10.7, y + 7.7, x - 7.3, y + 17.7, 1)], 0x2c3440, 1, 0.2, 0)
+        solid(c, [disc(x + 6, y + 14.5, 3.1)], buttons[0], 2, 0.9, 0.2, 0.8)
+        solid(c, [disc(x + 13, y + 9.5, 3.1)], buttons[1], 2, 0.9, 0.2, 0.8)
+    flat(c, [poly((x - 11, y - 18), (x + 2, y - 18), (x - 11, y - 3))], 0xffffff, 0.28, 0.4)
+
+
+def console(c, x, y, shell, accent):
+    solid(c, [box(x - 30, y - 2, x + 30, y + 18, 6)], shell, 5)
+    solid(c, [box(x - 17, y - 9, x + 17, y + 3, 3)], shell, 3.5, 0.6, 0.2)
+    solid(c, [box(x - 11, y - 20, x + 11, y - 5, 2.5)], accent, 2.5, 0.8)
+    solid(c, [box(x - 23, y + 7, x - 13, y + 11, 1.5), box(x - 8, y + 7, x + 2, y + 11, 1.5)], accent, 1.5, 0.6, 0)
+    solid(c, [disc(x + 21, y + 9, 3)], 0xe8503c, 2, 0.9, 0)
+
+
+def discs(c, x, y):
+    solid(c, [disc(x - 5, y - 1, 23)], 0xd8dde6, 3, 1.0, holes=[disc(x - 5, y - 1, 5)])
+    for a, colour in ((0, 0x8ad8ff), (1, 0xffb8e0), (2, 0xfff0a0)):
+        flat(c, [poly((x - 5, y - 1), (x - 5 + 21 * math.cos(3.6 + a * 0.3), y - 1 + 21 * math.sin(3.6 + a * 0.3)),
+                      (x - 5 + 21 * math.cos(3.9 + a * 0.3), y - 1 + 21 * math.sin(3.9 + a * 0.3)))], colour, 0.55, 0.6)
+    flat(c, [arc(x - 5, y - 1, 7, 0, 360, 1)], 0x9aa2b0)
+    solid(c, [box(x + 7, y + 6, x + 31, y + 21, 7)], 0x596273, 3.5)
+    solid(c, [disc(x + 24, y + 13.5, 2.6)], 0x2fa8e6, 1.5, 0.9, 0)
+    solid(c, [box(x + 11, y + 12, x + 18, y + 15, 1)], 0xe8ebf0, 1, 0.2, 0)
+
+
+def cabinet(c, x, y):
+    solid(c, [poly((x - 18, y - 25), (x + 18, y - 25), (x + 18, y - 6), (x + 23, y + 3), (x + 18, y + 7), (x + 18, y + 27),
+                   (x - 18, y + 27), (x - 18, y + 7), (x - 23, y + 3), (x - 18, y - 6))], 0x7a3fc0, 3.5)
+    solid(c, [box(x - 14, y - 22, x + 14, y - 16, 2)], 0xffd23a, 2, 0.8, 0)
+    solid(c, [box(x - 13, y - 13, x + 13, y - 1, 2)], 0x1d2440, 1.5, 0.9, 0)
+    flat(c, [box(x - 6, y - 10, x - 1, y - 6), box(x + 2, y - 8, x + 7, y - 4)], 0x5ae0c0)
+    solid(c, [line(x - 9, y + 3, x - 9, y - 1, 2)], 0xd0d6de, 1, 0.8, 0)
+    solid(c, [disc(x - 9, y - 1, 3)], 0xe8433a, 2, 1.0, 0.2, 0.8)
+    solid(c, [disc(x + 3, y + 3, 2.4)], 0x35b25a, 1.6, 1.0, 0)
+    solid(c, [disc(x + 11, y + 3, 2.4)], 0x2fa8e6, 1.6, 1.0, 0)
+
+
+def computer(c, x, y):
+    solid(c, [box(x - 24, y - 24, x + 24, y + 7, 5)], 0xe4dccb, 4)
+    solid(c, [box(x - 19, y - 19, x + 19, y + 2, 3)], 0x12301c, 2, 0.8, 0)
+    for i, w in enumerate((22, 14, 27)):
+        flat(c, [line(x - 14, y - 13 + i * 5, x - 14 + w, y - 13 + i * 5, 1.8)], 0x6cf08a)
+    solid(c, [poly((x - 27, y + 12), (x + 27, y + 12), (x + 32, y + 24), (x - 32, y + 24))], 0xd8cfbc, 2.5)
+    for r in range(2):
+        for i in range(9):
+            solid(c, [box(x - 25 + i * 5.7, y + 14 + r * 4.4, x - 21.4 + i * 5.7, y + 17 + r * 4.4, 0.8)], 0xf8f4ea, 0.8, 0.2, 0.15, 0.5)
+
+
+# ---- the whole-picture compartments ----
+
+def sky(c):
+    """Play: a bright day in the hills, the ground under a controller."""
+    gradient(c, [box(0, 0, W, H)], 0x2f9cf0, 0xc8ecff, y1=70)
+    for cx, cy, k in ((24, 46, 1.0), (124, 30, 0.8)):
+        flat(c, [disc(cx, cy, 9 * k), disc(cx + 11 * k, cy - 4 * k, 11 * k), disc(cx + 23 * k, cy, 8 * k),
+                 box(cx - 8 * k, cy - 1, cx + 30 * k, cy + 9 * k, 5 * k)], 0xffffff, 0.95, 0.5)
+    solid(c, [oval(30, 106, 76, 40)], 0x7ccc4a, 12, 0.3, 0)
+    solid(c, [oval(130, 112, 80, 44)], 0x58b440, 12, 0.3, 0.25)
+
+
+def cork(c):
+    """Recent: a pin board."""
+    gradient(c, [box(0, 0, W, H)], 0xd9a86a, 0xc08848)
+    noise = np.random.default_rng(7).random((H, W)).astype(np.float32)
+    grain = np.asarray(Image.fromarray((noise * 255).astype(np.uint8)).resize((W * S, H * S), Image.BILINEAR), np.float32) / 255
+    c.colour *= (0.86 + 0.28 * grain)[..., None]
+
+
+def photos(c, x, y):
+    """The last few things, pinned up."""
+    for px, py, turn, shades in ((36, 56, -11, (0x2f7fd8, 0xbfe4ff)), (112, 58, 10, (0xe8702c, 0xffe29a)),
+                                 (74, 54, -2, (0x2f9a50, 0xc8f0a0))):
+        a = math.radians(turn)
+
+        def at(dx, dy):
+            return (px + dx * math.cos(a) - dy * math.sin(a), py + dx * math.sin(a) + dy * math.cos(a))
+        solid(c, [poly(at(-25, -21), at(25, -21), at(25, 24), at(-25, 24))], 0xfbfbf8, 0.8, 0.1, 0.4, 2.6)
+        gradient(c, [poly(at(-21, -17), at(21, -17), at(21, 15), at(-21, 15))], shades[0], shades[1], y0=py - 18, y1=py + 16)
+        flat(c, [poly(at(-21, 15), at(-9, 0), at(2, 10), at(9, 3), at(21, 15))], 0x24583a, 0.85)
+        flat(c, [disc(*at(9, -8), 4.5)], 0xfff6c0, 0.95, 0.4)
+        solid(c, [disc(*at(0, -20), 3.4)], 0xe8433a, 2.5, 1.0, 0.35, 1.4)
+
+
+# name, ground, its colours (or the drawing of it), the title's place (0 under, 1 on top), its colour,
+# and the drawing of the thing in front
+WHITE, DEEP, PICTURE = 0, 1, 2
+BLUE, INK = 0x2a9fe0, 0x5a6472
+
+
+def white(name, draw, *args, tone=BLUE):
+    return (name, WHITE, 0xffffff, 0xeef4f8, 0, tone, lambda c, x, y: draw(c, x, y, *args))
+
+
+def deep(name, draw, top, bottom, *args):
+    return (name, DEEP, top, bottom, 1, 0xffffff, lambda c, x, y: draw(c, x, y, *args))
+
+
+SCENES = (
+    ("PLAY", PICTURE, sky, None, 1, 0xffffff, lambda c, x, y: gamepad(c, x, y)),
+    deep("LISTEN", lambda c, x, y: (record(c, x - 8, y + 4), note(c, x + 24, y - 2, 0xffffff), note(c, x + 37, y + 12, 0xffd23a, 0.7)), 0x0fb8c8, 0x0a5a8a),
+    deep("READ", book, 0x3aa83a, 0x14641e),
+    white("WATCH", screen),
+    white("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
+    white("TOOLS", lambda c, x, y: (gear(c, x - 9, y + 2, 22, 0xaab4c2), gear(c, x + 19, y - 7, 13.5, 0xff9420, turn=0.4))),
+    ("RECENT", PICTURE, cork, None, 1, 0xffffff, photos),
+    white("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xc2cad6, 9), solid(c, [disc(x, y, 6)], 0x2fa8e6, 4, 1.0, 0.1))),
+    deep("QUIT", moon, 0x3a4aa8, 0x0e1440),
+    white("SEARCH", magnifier),
+    white("SYSTEMS", lambda c, x, y: (cartridge(c, x - 24, y + 2, 0x8a929e, 0xe8568c), cartridge(c, x + 24, y + 2, 0x3a4252, 0x35b25a), cartridge(c, x, y - 1, 0xe8503c, 0xffd23a))),
+    white("PORTS", parcel),
+    deep("TOGETHER", lambda c, x, y: (person(c, x - 17, y, 0x2f86e0), person(c, x + 17, y, 0xe8503c)), 0xffa03a, 0xe05a18),
+    deep("STAR", lambda c, x, y: (star(c, x, y + 2, 25), star(c, x - 34, y - 6, 8), star(c, x + 35, y + 10, 10)), 0x7a48c8, 0x32106a),
+    white("STACK", cards),
+    white("FOLDER", folder),
+    white("SAVES", memory),
+    white("STORAGE", memory, 0x4a5466),
+    white("SOFTWARE", tiles),
+    white("UPDATES", arrow_down),
+    white("LOOKS", palette_),
+    white("DISPLAY", screen, 0x202838, "bars"),
+    white("TESTER", gamepad, 0xdfe4ea),
+    white("BATTERY", battery),
+    deep("SLEEP", moon, 0x3a4aa8, 0x0e1440),
+    white("HARDWARE", gamepad, 0x596273, 0x2fa8e6),
+    white("WIFI", wifi),
+    white("BLUETOOTH", bluetooth),
+    deep("NETWORK", globe, 0x2a6fd0, 0x0c2c68),
+    white("PLAYERS", lambda c, x, y: (person(c, x - 22, y + 2, 0x35b25a, 0.85), person(c, x + 22, y + 2, 0xe8568c, 0.85), person(c, x, y, 0x2f86e0))),
+    white("LANGUAGE", lambda c, x, y: (bubble(c, x - 31, y - 20, x + 8, y + 5, 0xf7f9fb, x - 22), bubble(c, x - 6, y - 6, x + 31, y + 18, 0x2fa8e6, x + 14))),
+    white("LOCK", padlock),
+    white("INFO", info),
+    deep("SYSTEM", chip, 0x5a6a86, 0x1e2638),
+    white("RESTART", cycle),
+    white("POWER", power),
+    white("APP", lambda c, x, y: (solid(c, [box(x - 23, y - 23, x + 23, y + 23, 12)], 0x2fa8e6, 7, 0.9), star(c, x, y, 14, 0xffffff))),
+    # one for each kind of game system
+    white("POCKET", handheld, 0xcfd3da, 0x9bbc0f, tone=INK),
+    white("HANDHELD", handheld, 0x6a5acd, 0x58c8f0, True, tone=INK),
+    white("COLOUR", handheld, 0x14b8a6, 0xffd23a, tone=INK),
+    white("EIGHT", cartridge, 0x8a929e, 0xe8503c, tone=INK),
+    white("SIXTEEN", console, 0xc4c8d0, 0x7a5fc0, tone=INK),
+    white("SPEED", console, 0x2c3440, 0x2f86e0, tone=INK),
+    white("POLYGON", discs, tone=INK),
+    white("ARCADE", cabinet, tone=INK),
+    white("COMPUTER", computer, tone=INK),
+    white("VECTOR", vector, tone=INK),
+    white("FANTASY", gamepad, 0xffd23a, 0xe8568c, tone=INK),
+)
+
+
+def scene(entry, k=1):
+    """The thing in front, on nothing, k times a compartment's size."""
+    _, _, _, _, title, _, draw = entry
+    c = Canvas()
+    draw(c, 74, 37 if title == 0 else 55)  # under the title, or over it
+    return c.image(k)
+
+
+def ground(entry, k=1):
+    """The picture behind, for a compartment that has one of its own."""
+    c = Canvas()
+    entry[2](c)
+    return c.image(k)
+
+
+# ---- the pointer ----
+
+def hand(font):
+    """A white glove, the first finger up, at twice its size on a canvas whose
+    fingertip is HAND_TIP (in final pixels)."""
+    c = Canvas(60, 74)
+    x, y = 14, 6   # the fingertip
+    outline = 0x56647e
+    parts = [
+        [line(x + 3, y + 3, x + 7, y + 28, 10.5)],                  # first finger
+        [line(x + 13, y + 22, x + 14, y + 33, 9.5)],
+        [line(x + 21, y + 25, x + 21, y + 35, 9)],
+        [line(x + 28, y + 29, x + 27.5, y + 37, 8)],
+        [box(x - 1, y + 25, x + 31, y + 46, 11)],                   # palm
+        [line(x - 4, y + 29, x + 5, y + 38, 10)],                   # thumb
+    ]
+    every = [s for p in parts for s in p]
+    shadow = c.mask(*every, box(x + 2, y + 40, x + 31, y + 56, 5))
+    cast = np.roll(blur(shadow, 2.2), (5 * S, 4 * S), (0, 1))
+    cast[:5 * S] = 0  # what rolled round from the far sides
+    cast[:, :4 * S] = 0
+    c.over(np.zeros_like(c.colour) + rgb(0x101828), cast * 0.34)
+    rim = array(shadow.filter(ImageFilter.MaxFilter(int(2 * 1.5 * S) + 1)))
+    c.over(np.zeros_like(c.colour) + rgb(outline), rim)
+    solid(c, every, 0xf6f8fc, 5.0, 0.5, 0)
+    for px, py in ((x + 9.6, y + 23.5), (x + 17.6, y + 25.5), (x + 24.6, y + 29)):
+        flat(c, [line(px, py, px + 0.4, py + 4.5, 1.2)], outline, 0.8, 0.2)
+    solid(c, [box(x + 1, y + 44, x + 30, y + 56, 4)], 0xdfe6f0, 3.5, 0.5, 0.2, 0.8)
+    flat(c, [line(x + 2, y + 45, x + 29, y + 45, 1.2)], outline, 0.9)
+    letters(c, x + 16, y + 36, "1", 17, 0x1a86e0, font)
+    alpha = np.clip(c.alpha, 0, 1)
+    data = np.dstack([np.minimum(np.clip(c.colour, 0, 1), alpha[..., None]), alpha]) * 255 + 0.5
+    # premultiplied, at twice the size
+    full = Image.frombytes("RGBa", (c.w * S, c.h * S), data.astype(np.uint8).tobytes())
+    return full.resize((c.w * 2, c.h * 2), Image.BOX)
+
+
+HAND_TIP = (16, 7)
+
+
+# ---- the foot's buttons ----
+
+def button(kind):
+    """A round button in its well, 88 by 88: glass in a blue ring."""
+    c = Canvas(88, 88)
+    x = y = 44
+    solid(c, [disc(x, y, 41)], 0xc6c9d0, 5, 0.4, 0.18, 2)
+    solid(c, [disc(x, y, 34.5)], 0x35ade4, 3, 0.9, 0.3, 2)
+    solid(c, [disc(x, y, 31)], 0xeef0f4, 14, 0.5, 0, 0)
+    gradient(c, [oval(x, y - 13, 23, 14)], 0xffffff, 0xffffff, 0.55, y - 27, y)
+    grey = 0x8d939d
+    if kind == "gear":
+        gear(c, x, y + 1, 17, grey, 8)
+    elif kind == "clock":
+        solid(c, [disc(x, y + 1, 16)], grey, 3, 0.6, 0.15, 1, holes=[disc(x, y + 1, 11.5)])
+        solid(c, [line(x, y + 1, x, y - 7, 3.4), line(x, y + 1, x + 7, y + 4, 3.4)], grey, 1.5, 0.5, 0.15, 1)
+    else:
+        solid(c, [line(x - 13, y - 3, x + 12, y - 3, 6), poly((x - 17, y - 3), (x - 5, y - 14), (x - 5, y + 8))], grey, 2.5, 0.6, 0.15, 1)
+        solid(c, [arc(x + 6, y + 6, 9, -90, 90, 5.5), line(x - 6, y + 15, x + 6, y + 15, 5.5)], grey, 2.5, 0.6, 0.15, 1)
+    return c.image()
+
+
+def card_button():
+    c = Canvas(40, 48)
+    solid(c, [poly((7, 4), (27, 4), (34, 11), (34, 43), (7, 43))], 0x35ade4, 4, 0.9, 0.35, 2)
+    solid(c, [box(10, 15, 31, 37, 2)], 0xf8fbfe, 1.5, 0.3, 0, 0)
+    for i in range(4):
+        flat(c, [box(11 + i * 5.2, 7, 14 + i * 5.2, 13, 0.6)], 0xffffff, 0.9)
+    flat(c, [box(10, 27, 31, 33)], 0x35ade4, 0.85)
+    return c.image()
+
+
+def arrow(side):
+    c = Canvas(34, 56)
+    pts = [(8, 6), (28, 28), (8, 50)] if side > 0 else [(26, 6), (6, 28), (26, 50)]
+    solid(c, [poly(*pts)], 0xf4f8fc, 3, 0.4, 0.3, 2)
+    mid = (17 if side > 0 else 17, 28)
+    inner = [(mid[0] + (px - mid[0]) * 0.66, mid[1] + (py - mid[1]) * 0.72) for px, py in pts]
+    solid(c, [poly(*inner)], 0x2fa8e6, 3.5, 1.0, 0, 0)
+    return c.image()
+
+
+def qoi(image):
+    """The "Quite OK Image" chunk stream (qoiformat.org), without its header."""
+    data = image.tobytes()
+    out = bytearray()
+    index = [(0, 0, 0, 0)] * 64
+    last = (0, 0, 0, 255)
+    run = 0
+    for i in range(0, len(data), 4):
+        p = (data[i], data[i + 1], data[i + 2], data[i + 3])
+        if p == last:
+            run += 1
+            if run == 62:
+                out.append(0xc0 | 61)
+                run = 0
+            continue
+        if run:
+            out.append(0xc0 | (run - 1))
+            run = 0
+        r, g, b, a = p
+        at = (r * 3 + g * 5 + b * 7 + a * 11) % 64
+        if index[at] == p:
+            out.append(at)
+        else:
+            index[at] = p
+            if a != last[3]:
+                out += bytes((0xff, r, g, b, a))
+            else:
+                dr, dg, db = ((r - last[0] + 128) % 256 - 128, (g - last[1] + 128) % 256 - 128,
+                              (b - last[2] + 128) % 256 - 128)
+                if -2 <= dr <= 1 and -2 <= dg <= 1 and -2 <= db <= 1:
+                    out.append(0x40 | (dr + 2) << 4 | (dg + 2) << 2 | (db + 2))
+                elif -32 <= dg <= 31 and -8 <= dr - dg <= 7 and -8 <= db - dg <= 7:
+                    out += bytes((0x80 | (dg + 32), (dr - dg + 8) << 4 | (db - dg + 8)))
+                else:
+                    out += bytes((0xfe, r, g, b))
+        last = p
+    if run:
+        out.append(0xc0 | (run - 1))
+    return bytes(out)
+
+
+if __name__ == "__main__":
+    # A contact sheet to look at: python3 art.py OUT.png
+    import pathlib
+    import sys
+    here = pathlib.Path(__file__).resolve().parent
+    face = ImageFont.truetype(str(here / "Nunito.ttf"), 45)
+    face.set_variation_by_name(b"ExtraBold")
+    sheet = Image.new("RGB", (6 * 158 * 3, ((len(SCENES) + 5) // 6) * 102 * 3), (225, 227, 232))
+    for i, entry in enumerate(SCENES):
+        name, kind, top, bottom, title, tone, _ = entry
+        if kind == PICTURE:
+            tile = ground(entry).convert("RGB")
+        else:
+            t = np.linspace(0, 1, H)[:, None, None]
+            tile = Image.fromarray(np.broadcast_to(rgb(top) * 255 * (1 - t) + rgb(bottom) * 255 * t,
+                                                   (H, W, 3)).astype(np.uint8), "RGB")
+        layer = scene(entry)
+        tile.paste(layer, (0, 0), layer)
+        tile = tile.resize((W * 3, H * 3), Image.LANCZOS)
+        ImageDraw.Draw(tile).text((W * 3 / 2, (76 if title == 0 else 14) * 3), name.title(), font=face,
+                                  anchor="mm", fill=(tone >> 16, tone >> 8 & 255, tone & 255))
+        sheet.paste(tile, ((i % 6) * 158 * 3, (i // 6) * 102 * 3))
+    sheet.save(sys.argv[1])

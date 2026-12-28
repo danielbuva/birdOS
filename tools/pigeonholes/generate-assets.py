@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pigeonholes' icons, pointer, bar and letters, made at build time.
+"""Pigeonholes' pictures, pointer, bar and letters, made at build time.
 
-The icons are our own, drawn from plain shapes by tools/xmbird/generate-assets.py
-(GPL-2.0-or-later); the pointer hand and the bar's curve are drawn here. The letters are Nunito (SIL
+The pictures, buttons and pointer are our own, drawn by art.py, and the icons by
+tools/xmbird/generate-assets.py (GPL-2.0-or-later). The letters are Nunito (SIL
 Open Font License, Nunito-OFL.txt).
 Writes launcher/pigeonholes/assets.generated.h; --check fails if it is stale."""
 import argparse
@@ -18,7 +18,7 @@ ROOT = HERE.parents[1]
 OUT = ROOT / "launcher/pigeonholes/assets.generated.h"
 ICON = 64
 # name, size, weight
-SIZES = (("CLOCK", 46, b"ExtraBold"), ("BIG", 30, b"ExtraBold"), ("MID", 21, b"Bold"),
+SIZES = (("CLOCK", 46, b"ExtraBold"), ("HUGE", 44, b"ExtraBold"), ("TILE", 16, b"ExtraBold"), ("BIG", 30, b"ExtraBold"), ("MID", 21, b"Bold"),
          ("SMALL", 15, b"Bold"))
 CODES = list(range(32, 127)) + list(range(160, 256))
 
@@ -29,68 +29,20 @@ spec.loader.exec_module(icons)
 
 ICONS = icons.ICONS
 
-# The pointer: a gloved hand of our own, its first finger up and to the left.
-CUR_W, CUR_H = 58, 64
-CUR_TIP = (13, 4)                     # the pixel that points
-CUR_TILTS = (-9, -5, -2, 0, 2, 5, 9)  # degrees either way of its rest
-CUR_REST_DEGREES = 18
-NAVY, WHITE, SHADE, BLUE = (46, 58, 78), (255, 255, 255), (214, 222, 232), (32, 130, 214)
+spec = importlib.util.spec_from_file_location("art", HERE / "art.py")
+art = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(art)
+
+NAMES = [entry[0] for entry in art.SCENES]
 
 
 def hand():
-    """The hand upright at four times its size, the fingertip at CUR_TIP."""
-    k = 4
-    size = (96 * k, 104 * k)
-    ox, oy = 36 * k, 24 * k           # where the tile's (0, 0) lies on this larger sheet
-    image = Image.new("RGBA", size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    # x0, y0, x1, y1, radius, in the sprite's pixels
-    parts = ((8, 2, 19, 32, 5.5),     # first finger
-             (17, 18, 27, 34, 5),     # the folded three
-             (25, 20, 34, 36, 4.5),
-             (32, 23, 40, 38, 4),
-             (8, 24, 40, 46, 9),      # palm
-             (1, 26, 13, 38, 5.5),    # thumb
-             (13, 42, 37, 52, 3))     # cuff
-
-    def box(p, grow, colour):
-        x0, y0, x1, y1, r = p
-        draw.rounded_rectangle((ox + (x0 - grow) * k, oy + (y0 - grow) * k,
-                                ox + (x1 + grow) * k, oy + (y1 + grow) * k), (r + grow) * k, fill=colour)
-
-    for p in parts:
-        box(p, 2.2, NAVY)
-    for p in parts:
-        box(p, 0, WHITE)
-    for x in (18, 26, 33):            # between the fingers
-        draw.line((ox + x * k, oy + 23 * k, ox + x * k, oy + 31 * k), fill=NAVY, width=int(1.6 * k))
-    box((14, 43, 36, 51, 2.5), 0, SHADE)
-    draw.line((ox + 12 * k, oy + 42 * k, ox + 38 * k, oy + 42 * k), fill=NAVY, width=int(1.6 * k))
-    font = ImageFont.truetype(str(HERE / "Nunito.ttf"), 19 * k)
-    font.set_variation_by_name(b"ExtraBold")
-    draw.text((ox + 24 * k, oy + 33 * k), "1", font=font, fill=BLUE, anchor="mm",
-              stroke_width=k // 2, stroke_fill=BLUE)
-    return image, (ox + 13 * k, oy + 4 * k), k
-
-
-def cursor_frames():
-    """Each tilt as CUR_W by CUR_H pixels of 0xAARRGGBB, a soft shadow baked in."""
-    image, tip, k = hand()
-    out = []
-    for tilt in CUR_TILTS:
-        turned = image.rotate(CUR_REST_DEGREES + tilt, Image.BICUBIC, center=tip)
-        left, top = tip[0] - CUR_TIP[0] * k, tip[1] - CUR_TIP[1] * k
-        face = turned.crop((left, top, left + CUR_W * k, top + CUR_H * k))
-        shadow = Image.new("RGBA", face.size, (0, 0, 0, 0))
-        dark = Image.new("RGBA", face.size, (20, 28, 40, 255))
-        dark.putalpha(face.getchannel("A").point(lambda a: a * 62 // 255))
-        shadow.alpha_composite(dark, (3 * k, 4 * k))
-        shadow.alpha_composite(face)
-        small = shadow.resize((CUR_W, CUR_H), Image.LANCZOS)
-        pixels = small.tobytes()
-        for r, g, b, a in zip(pixels[0::4], pixels[1::4], pixels[2::4], pixels[3::4]):
-            out.append(a << 24 | r << 16 | g << 8 | b if a > 3 else 0)
-    return out
+    """The pointer upright at twice its size, premultiplied 0xAARRGGBB."""
+    image = art.hand(HERE / "Nunito.ttf")
+    data = image.tobytes()
+    out = [data[i + 3] << 24 | data[i] << 16 | data[i + 1] << 8 | data[i + 2]
+           for i in range(0, len(data), 4)]
+    return image.size, out
 
 
 def bar_curve():
@@ -152,13 +104,47 @@ def render():
         out.append(f"#define PG_{name}_COUNT {len(codes)}U")
         array("unsigned char", f"pg_{name.lower()}_bits", bits)
         array("struct pg_glyph", f"pg_{name.lower()}_glyphs", glyphs, 8)
-    out.append(f"#define PG_CURSOR_W {CUR_W}")
-    out.append(f"#define PG_CURSOR_H {CUR_H}")
-    out.append(f"#define PG_CURSOR_TIP_X {CUR_TIP[0]}")
-    out.append(f"#define PG_CURSOR_TIP_Y {CUR_TIP[1]}")
-    out.append(f"#define PG_CURSOR_TILTS {len(CUR_TILTS)}")
-    out.append(f"#define PG_CURSOR_REST {CUR_TILTS.index(0)}")
-    array("unsigned int", "pg_cursor", cursor_frames(), 12)
+    # The compartments' pictures, packed; art.py draws them.
+    packed = bytearray()
+
+    def keep(image):
+        # Steps of 4 in 256 pack far better and look the same.
+        image = image.point(lambda v: min(255, (v + 2) // 4 * 4))
+        at = len(packed)
+        packed.extend(art.qoi(image))
+        return "{%d,%d}" % (at, len(packed) - at)
+
+    for i, name in enumerate(NAMES):
+        out.append(f"#define SC_{name} {i}U")
+    out.append(f"#define SC_COUNT {len(NAMES)}U")
+    out.append("struct pg_stored { unsigned int at, size; };")
+    out.append("struct pg_scene_art { struct pg_stored front, ground; "
+               "unsigned int top, bottom, tone; unsigned char above; };")
+    rows = []
+    for entry in art.SCENES:
+        _, kind, top, bottom, above, tone, _ = entry
+        front, behind = keep(art.scene(entry, 2)), "{0,0}"
+        if kind == art.PICTURE:
+            behind, top, bottom = keep(art.ground(entry)), 0, 0
+        rows.append("{%s,%s,0x%06xU,0x%06xU,0x%06xU,%d}" % (front, behind, top, bottom, tone, above))
+    array("struct pg_scene_art", "pg_art", rows, 1)
+    pieces = [("GEAR", art.button("gear")), ("CLOCK", art.button("clock")), ("BACK", art.button("back")),
+              ("CARD", art.card_button()), ("LEFT", art.arrow(-1)), ("RIGHT", art.arrow(1))]
+    for i, (name, _) in enumerate(pieces):
+        out.append(f"#define PB_{name} {i}U")
+    array("struct pg_stored", "pg_pieces", [keep(image) for _, image in pieces], 6)
+    for name, image in (("BUTTON", pieces[0][1]), ("CARD", pieces[3][1]), ("ARROW", pieces[4][1])):
+        out.append(f"#define PB_{name}_W {image.width}")
+        out.append(f"#define PB_{name}_H {image.height}")
+    array("unsigned char", "pg_packed", packed)
+    (width, height), pixels = hand()
+    out.append(f"#define PG_HAND_W {width}")
+    out.append(f"#define PG_HAND_H {height}")
+    out.append(f"#define PG_HAND_TIP_X {art.HAND_TIP[0] * 2}")
+    out.append(f"#define PG_HAND_TIP_Y {art.HAND_TIP[1] * 2}")
+    array("unsigned int", "pg_hand_art", pixels, 12)
+    # sines of -90 to 90 degrees in quarter degrees, in 16384ths
+    array("short", "pg_turn", [round(16384 * math.sin(math.radians(i / 4 - 90))) for i in range(721)], 16)
     array("short", "pg_curve", bar_curve(), 20)
     array("short", "pg_sine", [round(256 * math.sin(2 * math.pi * i / 256)) for i in range(256)], 16)
     out += ["", "#endif", ""]

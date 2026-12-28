@@ -3,7 +3,7 @@
 #define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "pigeonholes"
 #define LOOK_CODE "pigeonholes/pigeonholes.h"
-#define LOOK_PICTURES 1
+#define LOOK_PICTURES 2 /* it reads them itself, for every compartment */
 #define LOOK_MOVES 1
 #define LOOK_FILM_COST(wave) do { if (wave) pg_play(); else pg_scene(); } while (0)
 /* The quick panel in the look's own drawing. */

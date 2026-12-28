@@ -1,90 +1,57 @@
-1500 .
+2000 .
 100 p 01-home
-700 d
-700 d
-500 p 01b-button
 700 r
 700 r
-500 p 01c-button
-700 u
-500 u
 700 r
-500 r
-700 r
-300 d
-600 l
-600 l
-600 l
-300 u
-600 a
-1500 a
-900 p 04-systems
-600 r
-600 a
-1100 p 05-games
-300 r
-200 r
-200 r
-300 d
-300 d
-700 p 05b-bottom
-300 r
-300 r
-900 p 05c-page2
-600 R
-900 p 05d-page3
-600 L
-900 a
-1100 p 06-open
-700 b
-900 b
-600 b
-300 m
-1200 a
-1000 p 07-search
-300 a
-300 r
-300 a
-900 p 07b-typed
-700 b
-600 b
-600 b
-600 b
-900 b
-700 r
-700 r
-150 r
-150 r
-300 r
-150 a
-1000 p 08-recent
-700 b
-600 b
-600 r
-300 d
-600 r
-600 a
-900 p 09-manage
 600 d
-600 a
-900 p 10-hw
-600 a
-900 p 10b-display
-600 a
-900 p 11-value
-600 r
-700 p 11b-changed
-600 b
-600 b
-600 b
-600 b
-600 b
-900 r
-300 d
+600 l
+600 l
+600 l
+700 u
+900 d
+700 d
+500 d
 600 r
 600 r
+900 u
+600 u
+500 l
+500 l
+600 p 02-play
+900 a
+900 p 03-play-inside
 600 a
+1200 p 04-systems
+600 r
+700 a
+1500 p 05-games
+700 r
+700 r
+700 r
+900 l
+900 l
+500 p 06-chosen
+700 a
+2200 p 07-open
+1100 R
+1300 R
+1300 p 08-next
+1100 L
+1200 b
+1200 p 09-back
+700 b
+600 b
+900 b
+700 d
+600 l
+900 a
+1400 p 10-settings
+700 r
+600 r
+600 d
 800 a
-900 p 12-quit
+1300 p 11-rows
+700 r
+800 b
 600 b
-1500 .
+2000 .
