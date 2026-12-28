@@ -517,6 +517,13 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
   the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
   46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
+- **Less work for each picture:** [psp-speed.patch](../tools/system/psp-speed.patch) joins 27 changes that the `codex/psp-cpu` branch made and
+  compared byte for byte on a computer. Translated game code jumps less, and vertices are written straight into the graphics driver's buffer instead of
+  being copied two or three times. Limiter, sound, buttons and saves are untouched. Timed on C as a trial program (2026-12-28, not installed), processor
+  time for each picture drawn, emulation and drawing thread: a race 8.8 and 13.5% less, a fight 6.1 and 16.4%, a car race 2.9 and 8.0%. With birdOS's
+  own settings one race went from 35 to 41 pictures a second, and gaps over 50 ms from about 240 to 80. Positions open both ways.
+  On a computer in emulation, with today's build and the patched one side by side: of PPSSPP's 584 PSP test programs the same 421 pass on both, the rest print the same,
+  and the pictures of 164 tests and about 100 demos are identical, apart from three demos that show the time or random lines and differ between two runs of one build too.
 - **Settings:** automatic skip, at most three, and the newer sound mixer (`AudioSyncMode = 0`), which doesn't change the sound's speed.
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
