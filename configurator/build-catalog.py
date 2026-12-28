@@ -475,14 +475,14 @@ def menu(offered: dict) -> dict:
     def name(label: str) -> str:
         return {"WI-FI": "Wi-Fi", "RAM RESERVE": "RAM reserve"}.get(label, label.capitalize())
 
-    # A row about something the page doesn't offer yet stays out as well.
+    # A row about something the page doesn't offer yet stays out as well, and one that waits for a try.
     untold = set(offered["hidden"]) | {c["part"] for c in offered["choices"] if c["id"] in offered["hidden"]}
 
     def rows(root: str, page: str, depth: int = 0) -> list:
         found = []
         for n in nodes:
             if n.id.rpartition(".")[0] != page or n.part and (
-                    n.part in untold or n.part.startswith("app:")):
+                    n.part in untold or n.part.startswith(("app:", "own:Bird/dev/"))):
                 continue
             stays = any(k == n.id or k.startswith(n.id + ".") for k in MENU_KEEP)
             own = [] if stays else [{"id": n.key, "name": name(n.label), "root": root, "depth": depth}]

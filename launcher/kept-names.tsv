@@ -156,6 +156,7 @@ row	manage-games-power
 row	manage-games-recent
 row	manage-games-saves
 row	manage-games-saves-import
+row	manage-games-start
 row	manage-hardware	moved to manage-controls; nothing is released, so at most a hidden row shows again
 row	manage-hardware-battery	moved to manage-battery; nothing is released, so at most a hidden row shows again
 row	manage-hardware-battery-left	moved to manage-battery-left; nothing is released, so at most a hidden row shows again
@@ -250,6 +251,7 @@ setting	button-style purple
 setting	ds-3d sharper
 setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off
+setting	game-start title
 setting	haptics 1
 setting	haptics 10
 setting	haptics 2

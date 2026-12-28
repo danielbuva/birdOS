@@ -1,0 +1,203 @@
+diff --git a/command.c b/command.c
+index 72c4e70..de21eb7 100644
+--- a/command.c
++++ b/command.c
+@@ -1566,7 +1566,7 @@ size_t command_event_save_auto_state(bool exiting)
+    char savestate_name_auto[PATH_MAX_LENGTH];
+    const char *a = NULL;
+ 
+-   if (bird_resume != BIRD_RESUME_IDLE)
++   if (bird_resume != BIRD_RESUME_IDLE || bird_title_glance())
+    {
+       RARCH_LOG("[State] Preserving previous automatic state.\n");
+       return 0;
+@@ -1693,6 +1693,12 @@ bool command_event_load_auto_state(void)
+       return false;
+    if (bird_state_none(savestate_name_auto))
+       return false;
++   if (bird_title_wanted(path_get(RARCH_PATH_CONTENT)))
++   {
++      bird_title_start();
++      RARCH_LOG("[State] Starting at the title screen.\n");
++      return false;
++   }
+ 
+    ret = bird_resume_state(savestate_name_auto);
+ 
+diff --git a/content.h b/content.h
+index c323675..6ce983a 100644
+--- a/content.h
++++ b/content.h
+@@ -138,6 +138,9 @@ enum bird_pair_result
+ };
+ struct bird_record;
+ struct bird_pair;
++#include "bird-kept.h"
++/* One of bird_game_saves(). */
++bool content_load_game_save(int place);
+ struct bird_record *bird_record_capture(void);
+ bool bird_record_publish(struct bird_record *record, bool closing);
+ bool bird_record_commit(const char *path, const void *state, size_t size,
+diff --git a/tasks/task_save.c b/tasks/task_save.c
+index 7033c8d..9024c59 100644
+--- a/tasks/task_save.c
++++ b/tasks/task_save.c
+@@ -361,9 +361,9 @@ static void *bird_serialize(size_t *serial_size, bool closing)
+        * Take its allocation, never its snapshot. Sizes can change between
+        * frames, e.g. when a replay starts or stops. */
+       data = undo_load_buf.data;
+-      if (undo_load_buf.size != _len)
++      if (undo_load_buf.size != _len || bird_unload_busy(data))
+       {
+-         free(data);
++         bird_unload_free(data);
+          data = NULL;
+       }
+       undo_load_buf.data = NULL;
+@@ -455,6 +455,7 @@ void bird_exit_closed(void)
+ void bird_exit_wait(void)
+ {
+    struct bird_exit_job *job = exit_save;
++   bird_unload_wait();
+    if (!job)
+       return;
+    bird_exit_closed();
+@@ -687,7 +688,7 @@ static void task_load_handler(retro_task_t *task)
+       /* Always use RZIP interface when reading state
+        * files - this will automatically handle uncompressed
+        * data */
+-      if (!(state->file = (state->flags & SAVE_TASK_FLAG_AUTOLOAD) ?
++      if (!(state->file = (state->flags & SAVE_TASK_FLAG_AUTOLOAD) || state->slot.index < 0 ?
+                   bird_state_open(state->path) :
+                   intfstream_open_rzip_file(state->path, RETRO_VFS_FILE_ACCESS_READ)))
+          goto not_found;
+@@ -929,10 +930,21 @@ void bird_restore_failed(void)
+    bird_resume = BIRD_RESUME_FAILED;
+ }
+ 
++/* The machine and the save to go back to, in memory and on the card. */
++static void bird_undo_keep(void *data, size_t length, const struct bird_record *before)
++{
++   char automatic[PATH_MAX_LENGTH];
++   if (runloop_get_savestate_path(automatic, sizeof(automatic), -1))
++      bird_unload_keep(automatic, data, length, before);
++   bird_unload_free(undo_load_buf.data);
++   undo_load_buf.data = data;
++   undo_load_buf.size = length;
++}
++
+ /* A rejected load can already have changed both the core and its
+  * cartridge. Only install a new Undo pair after the load succeeds.
+  * This also lets Undo use its old buffer directly, without copying it. */
+-static bool bird_load_manual(const void *data, size_t size, bool undo)
++static bool bird_load_manual(const void *data, size_t size, bool undo, bool back)
+ {
+    size_t length = 0;
+    void *candidate = NULL;
+@@ -941,6 +953,7 @@ static bool bird_load_manual(const void *data, size_t size, bool undo)
+    bool ok = false;
+    if (!data || !size || !core_info_current_supports_savestate())
+       return false;
++   back = back && !protect && !bird_slot_was_held(undo ? NULL : data, size);
+    if (!save_state_disable_undo && !(candidate = content_get_serialized_data(&length)))
+       return false;
+    if (!(before = bird_slot_begin()))
+@@ -971,9 +984,7 @@ static bool bird_load_manual(const void *data, size_t size, bool undo)
+    }
+    else
+    {
+-      free(undo_load_buf.data);
+-      undo_load_buf.data = candidate;
+-      undo_load_buf.size = length;
++      bird_undo_keep(candidate, length, before);
+       candidate = NULL;
+       /* An explicit load cannot free an automatic file that recovery
+        * had no room to set aside. */
+@@ -982,6 +993,8 @@ static bool bird_load_manual(const void *data, size_t size, bool undo)
+    }
+ finish:
+    bird_slot_end(before, ok);
++   if (ok && back)
++      bird_slot_restored();
+    if (ok)
+       command_post_state_loaded();
+ done:
+@@ -991,7 +1004,37 @@ done:
+ 
+ bool content_undo_load_state(void)
+ {
+-   return bird_load_manual(undo_load_buf.data, undo_load_buf.size, true);
++   return bird_load_manual(undo_load_buf.data, undo_load_buf.size, true, true);
++}
++
++/* An earlier in-game save. The game starts again from it, and Undo load goes back to the
++ * moment before. */
++bool content_load_game_save(int place)
++{
++   size_t length = 0;
++   void *candidate = NULL;
++   struct bird_record *before;
++   bool ok;
++   bird_settle_states();
++   if (!save_state_disable_undo && core_info_current_supports_savestate() &&
++         !(candidate = content_get_serialized_data(&length)))
++      return false;
++   if (!(before = bird_slot_begin()))
++   {
++      free(candidate);
++      return false;
++   }
++   if ((ok = bird_game_save_apply(place)))
++      bird_undo_keep(candidate, length, before);
++   else
++      free(candidate);
++   bird_slot_end(before, ok);
++   if (ok)
++   {
++      bird_slot_restored();
++      command_post_state_loaded();
++   }
++   return ok;
+ }
+ 
+ static void content_load_state_cb(retro_task_t *task, void *task_data,
+@@ -1030,7 +1073,7 @@ static void content_load_state_cb(retro_task_t *task, void *task_data,
+       }
+    }
+    else
+-      ok = bird_load_manual(state->data, state->size, false);
++      ok = bird_load_manual(state->data, state->size, false, bird_is_unload(state->path));
+ 
+ finished:
+    if (!ok)
+@@ -1043,6 +1086,8 @@ finished:
+       char msg[128];
+       if (!ok) /* birdOS: our words, in every language */
+          strlcpy(msg, BIRD_SAID_LOAD_FAILED, sizeof(msg));
++      else if (bird_is_unload(state->path))
++         strlcpy(msg, msg_hash_to_str(MSG_UNDID_LOAD_STATE), sizeof(msg));
+       else if (automatic || state->slot.index <= 0)
+          strlcpy(msg, BIRD_SAID_LOADED, sizeof(msg));
+       else
+@@ -1450,10 +1495,11 @@ bool content_rename_state(const char *origin, const char *dest)
+ */
+ void content_reset_savestate_backups(void)
+ {
++   bird_unload_wait();
+    bird_resume_reset();
+    forget_previous();
+ 
+-   free(undo_load_buf.data);
++   bird_unload_free(undo_load_buf.data);
+    undo_load_buf.data = NULL;
+    undo_load_buf.size = 0;
+ 
+@@ -1486,7 +1532,7 @@ bool content_undo_save_disabled(void)
+  **/
+ bool content_load_state_from_ram(void)
+ {
+-   return bird_load_manual(ram_buf.state_buf.data, ram_buf.state_buf.size, false);
++   return bird_load_manual(ram_buf.state_buf.data, ram_buf.state_buf.size, false, false);
+ }
+ 
+ /**

@@ -346,10 +346,21 @@ isn't on the card is not shown, and a system with one core says **Only one**.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
 - **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
-  and where it was chosen a tab and `extras` or `fastest`.
+  and where it was chosen a tab and `extras` or `fastest`. Where a game's start was chosen a tab and `title` or `resume` follow, with `-` before
+  them if nothing was said about the extras.
   The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
 - **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
 - A locked menu (Kiosk, Kids) has no such page.
+
+### Where a game starts
+
+Written 2026-12-28, in no build yet, and hidden: the row and the setting show only while `Bird/dev/title-start` exists. **Starts at** on the same page
+says **Last position**, as ever, or **Title screen**. A game does what its system does until it is told otherwise, and a system what
+**Settings > Games > Start** says for all games (`Bird/state/game-start`, `title` or no file). It is there for every system that RetroArch plays.
+
+RetroArch and the small player read it themselves (`bird_title_wanted()` in [bird-kept.h](../tools/system/bird-kept.h)), and with it a game that
+opens by itself after a power off starts at its title screen as well. The last position isn't gone: it is
+**Last position** in the [in-game menu](GAME_MENU.md#going-back), also after this session has saved a new one.
 
 ## Together
 

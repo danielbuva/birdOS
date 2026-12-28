@@ -23,6 +23,12 @@
 #include "bird-stats-choice.h"
 #endif
 
+#if __has_include("bird-kept.h")
+#include "bird-kept.h"
+/* Which of the in-game saves the row shows, the newest first, and its place on the card. */
+static int bird_menu_save, bird_menu_save_place;
+#endif
+
 /* drm_ctx.c */
 int bird_menu_panel_open(void);
 bool bird_menu_panel_show(int x, int y, int w, int h);
@@ -202,6 +208,43 @@ static void bird_pip_focus(runloop_state_t *runloop_st)
 }
 #endif
 
+/* Undo load: from memory, or `path` from before this session. False: nothing to undo. */
+static bool bird_menu_unload(char *path, size_t room, char *note, size_t length)
+{
+   *path = 0;
+   strlcpy(note, "BACK TO WHERE YOU WERE BEFORE LOADING", length);
+   if (!content_undo_load_buf_is_empty())
+      return true;
+#ifdef BIRD_KEPT_H
+   {
+      char automatic[PATH_MAX_LENGTH];
+      struct stat st;
+      if (runloop_get_savestate_path(automatic, sizeof(automatic), -1)
+            && bird_beside_auto(path, room, automatic, "unload") && !stat(path, &st))
+      {
+         menu_age(note, length, "BACK TO WHERE YOU WERE", st.st_mtime);
+         return true;
+      }
+   }
+#else
+   (void)room;
+#endif
+   return false;
+}
+
+/* The resume point that this session, begun at the title screen, didn't go on from. */
+static bool bird_menu_left(char *path, size_t room)
+{
+#ifdef BIRD_KEPT_H
+   char automatic[PATH_MAX_LENGTH];
+   return runloop_get_savestate_path(automatic, sizeof(automatic), -1)
+         && bird_title_left(path, room, automatic);
+#else
+   (void)path; (void)room;
+   return false;
+#endif
+}
+
 static void bird_menu_rows(const struct menu_host *m, const settings_t *settings)
 {
    if (core_info_current_supports_savestate())
@@ -220,14 +263,36 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
          menu_age(note, sizeof(note), "SAVED", st.st_mtime);
          menu_replaces(old, sizeof(old), st.st_mtime);
       }
+      if (bird_menu_left(path, sizeof(path)))
+      {
+         char left[64] = "WHERE YOU LEFT THIS GAME";
+         if (!stat(path, &st))
+            menu_age(left, sizeof(left), "WHERE YOU WERE", st.st_mtime);
+         menu_row(m, "left", "LAST POSITION", "", "k", left);
+      }
       menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
             fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
       menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
-      if (!content_undo_load_buf_is_empty())
-         menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
+      if (bird_menu_unload(path, sizeof(path), note, sizeof(note)))
+         menu_row(m, "unload", "UNDO LOAD", "", *path ? "k!" : "k", note);
       if (!content_undo_save_buf_is_empty())
          menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
    }
+#ifdef BIRD_KEPT_H
+   {
+      struct bird_game_save saves[BIRD_GAME_SAVES];
+      char place[32], note[64];
+      int count = access(BIRD_KEPT_ROW, F_OK) ? 0 : bird_game_saves(saves);
+      if (count)
+      {
+         bird_menu_save       = (bird_menu_save % count + count) % count;
+         bird_menu_save_place = saves[bird_menu_save].place;
+         snprintf(place, sizeof(place), kit_word("%d OF %d"), bird_menu_save + 1, count);
+         menu_age(note, sizeof(note), "SAVED", saves[bird_menu_save].written);
+         menu_row(m, "games", "IN-GAME SAVES", place, count > 1 ? "<!" : "!", note);
+      }
+   }
+#endif
    if (!runloop_state_get_ptr()->fastmotion_override.current.inhibit_toggle)
       menu_row(m, "fast", "FAST FORWARD", runloop_state_get_ptr()->flags & RUNLOOP_FLAG_FASTMOTION ? "ON" : "OFF", "k",
             access(BIRD_SHORTCUTS, F_OK) ? "GAME SHORTCUT: MENU + R2" : "");
@@ -287,6 +352,10 @@ static void bird_menu_turn(settings_t *settings, const char *id, int by)
       return;
    }
 #endif
+#ifdef BIRD_KEPT_H
+   if (!strcmp(id, "games"))
+      bird_menu_save -= by;   /* left is older, as with the slots */
+#endif
    if (!strcmp(id, "save") || !strcmp(id, "load"))
       bird_menu_slot(settings, by);
 }
@@ -297,8 +366,30 @@ static void bird_menu_pick(const char *id)
       command_event(CMD_EVENT_SAVE_STATE, NULL);
    else if (!strcmp(id, "load"))
       command_event(CMD_EVENT_LOAD_STATE, NULL);
-   else if (!strcmp(id, "unload"))
+   else if (!strcmp(id, "unload") && !content_undo_load_buf_is_empty())
       command_event(CMD_EVENT_UNDO_LOAD_STATE, NULL);
+#ifdef BIRD_KEPT_H
+   else if (!strcmp(id, "unload"))
+   {
+      char path[PATH_MAX_LENGTH], note[64];
+      if (bird_menu_unload(path, sizeof(path), note, sizeof(note)))
+         content_load_state(path, false, -1);
+   }
+   else if (!strcmp(id, "left"))
+   {
+      char path[PATH_MAX_LENGTH];
+      if (bird_menu_left(path, sizeof(path)))
+         content_load_state(path, false, -1);
+   }
+   else if (!strcmp(id, "games"))
+   {
+      static const char no[] = "This in-game save couldn't be loaded.";
+      if (!content_load_game_save(bird_menu_save_place))
+         runloop_msg_queue_push(no, sizeof(no) - 1, 1, 180, true, NULL,
+               MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_WARNING);
+      bird_menu_save = 0;
+   }
+#endif
    else if (!strcmp(id, "unsave"))
       command_event(CMD_EVENT_UNDO_SAVE_STATE, NULL);
    else if (!strcmp(id, "fast"))
