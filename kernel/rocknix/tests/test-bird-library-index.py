@@ -348,6 +348,94 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_second_card_can_match_any_first_card_copy_by_name(self) -> None:
+        other = self.card.parent / "other"
+        games = [self.card / f"ROMS/OPENBOR/Set{i:02}/Signal.pak" for i in range(12)]
+        copy = other / "OPENBOR/Extra/Signal.pak"
+        for i, game in enumerate(games):
+            touch(game)
+            game.write_bytes(bytes([i]))
+        touch(copy)
+        copy.write_bytes(games[6].read_bytes())
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        catalog = self.catalog.read_bytes()
+        self.assertEqual(catalog.count(b"/Signal.pak"), len(games))
+        self.assertNotIn(b".sd2/", catalog)
+        stat = os.stat
+        checked = []
+
+        def unreadable(path, *args, **kwargs):
+            if path in (games[0], games[-1]):
+                raise OSError(errno.EIO, "read")
+            if str(path).endswith(".pak"):
+                checked.append(path)
+            return stat(path, *args, **kwargs)
+
+        # A positive match is enough even if another copy cannot be read.
+        with patch.object(os, "stat", unreadable):
+            run_index("--force", *args)
+        self.assertEqual(self.said(), "same")
+        checked.clear()
+        with patch.object(os, "stat", unreadable), \
+             patch.object(INDEX, "fingerprint", side_effect=AssertionError("sampled again")):
+            run_index(*args)
+        self.assertCountEqual(checked, [games[6], copy])
+        games[6].write_bytes(b"x")
+        os.utime(games[6], (OLD, OLD))
+        with patch.object(os, "stat", unreadable):
+            run_index(*args)
+        self.assertIn("can't be read", (self.card / "Bird/library/report.txt").read_text())
+        run_index(*args)
+        self.assertEqual(self.said(), "some 0")
+        self.assertIn("another game on the first card", (self.card / "Bird/library/report.txt").read_text())
+        self.assertEqual(self.catalog.read_bytes(), catalog)
+        # A newly added folder can supply the matching copy too.
+        new = games[0].parent.parent / "More/Signal.pak"
+        touch(new)
+        new.write_bytes(copy.read_bytes())
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        # Several copies on each card should not compare every possible pair.
+        for i in range(12):
+            extra = other / f"OPENBOR/More{i}/Signal.pak"
+            touch(extra)
+            extra.write_bytes(b"y")
+        with patch.object(INDEX, "fingerprint", wraps=INDEX.fingerprint) as read:
+            run_index("--force", *args)
+        self.assertGreater(read.call_count, 0)
+        self.assertLessEqual(read.call_count, len(games) + 2)
+        self.assertIn("this card has it twice", (self.card / "Bird/library/report.txt").read_text())
+
+    def test_card_overlap_rechecks_a_cached_single_copy(self) -> None:
+        other = self.card.parent / "other"
+        for path, data in ((self.card / "ROMS/OPENBOR/A/Signal.pak", b"a"),
+                           (self.card / "ROMS/OPENBOR/B/Signal.pak", b"b"),
+                           (other / "OpenBOR/Signal.pak", b"b")):
+            touch(path)
+            path.write_bytes(data)
+            os.utime(path, (OLD, OLD))
+        age_tree(self.card)
+        args = self.second_card(other), str(self.card)
+        run_index(*args)
+        cache = self.card / "Bird/library/index-state.json"
+        state = json.loads(cache.read_text())
+        before = state["second"]
+        key, = before["compared"]
+        # An older scan checked A alone and missed the match in B.
+        pair = before["compared"][key]
+        pair[0][0][0] = "OPENBOR/A/Signal.pak"
+        pair[2] = False
+        state["second"] = dict(id=before["id"], dirs=before["dirs"], said="some 0",
+                               unlisted=["Signal.pak"], compared={key: pair}, track_marks=True)
+        cache.write_text(json.dumps(state))
+        run_index(*args)
+        self.assertEqual(self.said(), "same")
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt twice")):
+            run_index(*args)
+
     def test_card_overlap_tracks_changed_files_without_folder_changes(self) -> None:
         other = self.card.parent / "other"
         first = self.card / "ROMS"
@@ -1552,6 +1640,24 @@ index["main"](["--no-normalize", str(card)])
         self.assertIn(b"After.gba", (self.card / "Bird/state/library.catalog").read_bytes())
         run_index(str(self.card))
         self.assertEqual((self.card / "Bird/state/favorites.txt").read_bytes(), b"/storage/roms/GBA/After.gba\n")
+
+    def test_a_match_by_name_gives_the_list_takeover_one_address(self) -> None:
+        """other_lists.py takes one file of the first card for each game, also
+        where several games there share a name."""
+        first = self.card / "first/NDS"
+        first.mkdir(parents=True)
+        (first / "Game.nds").write_bytes(b"one")
+        (first / "Game.zip").write_bytes(b"two")
+        other = self.card / "other/NDS"
+        other.mkdir(parents=True)
+        (other / "Game.nds").write_bytes(b"two")
+        facts = self.card.parent / "second-card.json"
+        facts.write_text(json.dumps({"id": "name", "roots": [
+            ["ROMS", "NDS", "x", str(other), [".nds", ".zip"]]]}))
+        second = INDEX.SecondCard(facts, {}, INDEX.ContentGate(None), time.time_ns())
+        mine = {"game": [first / "Game.nds", first / "Game.zip"]}
+        self.assertEqual(list(second.files("ROMS", "NDS", self.card / "first", mine, True)), [])
+        self.assertEqual([entry[2] for entry in second.addressed], [first / "Game.zip"])
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

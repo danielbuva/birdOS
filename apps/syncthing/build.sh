@@ -4,7 +4,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 out=$1
-"$root/tools/apps/sync/build.sh" syncthing things "$out"
+"$root/tools/apps/sync/build.sh" syncthing "things layouts" "$out"
 cd syncthing
 version=$(awk -F'\t' '$1 == "git" && $2 == "syncthing" { print $4 }' "$root/apps/syncthing/upstream.tsv")
 build=github.com/syncthing/syncthing/lib/build

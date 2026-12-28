@@ -70,6 +70,8 @@ MOMENT = re.compile(r'kernel/(?:(?:sched|time|irq|rcu|locking|printk)/.*|softirq
 REPORTS = re.compile(r'_*printk|v?panic|__warn\w*|warn_\w*|_dev_\w+|__stack_chk_fail|dump_\w+|die|bird_probe_\w+')
 ARRIVES = '# From here on the late code is there in time.'     # in before-mount.txt, and the next one too
 OWN = '# From here on handheld-ran.txt has the order.'
+MAPS = '# From here on Linux can wait for code.'         # in before-mount.txt: Linux has the maps of its late part
+OTHERS = 'smp_init'                                     # takes the core that unpacks the middle part
 MOUNT = '# From here on the list only says what ran before the first mount.'
 STORAGE = '# From here on the card is in use.'       # in handheld-ran.txt, and the next one too
 ITSELF = '# From here on Linux may have to read them itself.'
@@ -250,6 +252,15 @@ def with_tables(place, readers, writable, protected):
     return {**place, **{i: (*turns[i], i) for i in data - writable}}
 
 
+def middle_part(candidates, matches, soon):
+    """What every start runs first between Linux's maps and its other cores, in that order. START's second core can still unpack it
+    then. Another list's name may be from any moment, so only this one counts."""
+    begin, end = soon.index(MAPS), soon.index(OTHERS)
+    turn = {name: n for n, name in reversed(list(enumerate(soon)))}
+    first = {i: min((turn[n] for n in matches[i] if n in turn), default=0) for i in candidates}
+    return sorted((i for i in candidates if begin < first[i] < end), key=lambda i: (first[i], i))
+
+
 def cold_parts(cold, users, late, protected):
     """Only late users may reach a cold section. A reference from an
     early table or a failure path keeps the entire chain in front.
@@ -293,13 +304,14 @@ def first_part(early, waiter, patched, moment, following, later=()):
     return front
 
 
-def fronts(tree, obj):
-    """The sections of ordinary functions, and for every front the ones that come late."""
-    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
+def fronts(tree, obj, middle=False):
+    """The sections of ordinary functions, and for every front the ones that come late. With MIDDLE the last of these
+    fronts leaves its middle part out too."""
+    whole, missed, soon, unit = ([base(x) for x in (HERE / entry).read_text().splitlines() if x in (MAPS, ARRIVES, OWN, MOUNT, STORAGE, ITSELF) or x and x[0] != '#']
                                  for entry in ('ran.txt', 'verbose-ran.txt', 'before-mount.txt', 'handheld-ran.txt'))
     unit = with_cases(unit, (HERE / 'handheld-cases.txt').read_text())
     turn = {name: n for n, name in reversed(list(enumerate(soon)))}
-    first = early_names(missed, soon)
+    first, soon_listed = early_names(missed, soon), soon
     storage, itself = unit.index(STORAGE), unit.index(ITSELF)
     whole, missed, soon = set(whole + unit[:itself]), set(missed), set(soon)
     there = {name: n for n, name in reversed(list(enumerate(unit)))}
@@ -480,8 +492,21 @@ def fronts(tree, obj):
         driven = end((2,))
         return spread([key[i] for i in order], driven), end((0, storage)), driven
 
-    return {name: ([key[i] for i in sorted((plain - some) & patched)], [key[i] for i in sorted(plain - some - patched)],
-                   *arrive(some), files) for name, some in late.items()}
+    # Not what brings it in, an entry from user space, or what an exception goes through
+    starts_early = {i for i in code if START.fullmatch(section[i])}
+    # and not what bird_late_setup() calls: until its end nobody can wait.
+    setup = {(i, at) for i in code for at in inside[i] if 'bird_late_setup' in inside[i][at]}
+    todo = list(setup)
+    while todo:
+        for one in calls[todo.pop()] - setup:
+            if not any(map(REPORTS.fullmatch, inside[one[0]][one[1]])):
+                setup.add(one)
+                todo.append(one)
+    ahead = middle_part((plain | starts_early) - late['timed'] - waiter - critical - {i for i, _ in setup}, matches, soon_listed) if middle else []
+    apart_too = {name: ahead if name == 'timed' else [] for name in late}
+    return {name: ([key[i] for i in sorted((plain - some - set(apart_too[name])) & patched)],
+                   [key[i] for i in sorted(plain - some - set(apart_too[name]) - patched)],
+                   *arrive(some), files, [key[i] for i in apart_too[name]]) for name, some in late.items()}
 
 
 def spread(names, before):
@@ -521,15 +546,16 @@ def names(tree, out, linked):
     raise SystemExit('the list of names never fits')
 
 
-def apart(path, out, late, soon, before, files):
+def apart(path, out, late, soon, before, files, ahead=()):
     """A copy whose late sections are called by their place, or an earlier line of the linker script would take them.
 
     The linker would also keep one of several equal texts, or end a short one in a longer one, wherever that arrives."""
     place = {name: n for n, name in reversed(list(enumerate(late)))}
+    sooner = {name: n for n, name in enumerate(ahead)}
     with path.open('rb') as f:
         elf = ELFFile(f)
         found = {i: (label(i, s.name), s['sh_flags']) for i, s in enumerate(elf.iter_sections())
-                 if ORDINARY.fullmatch(s.name) or COLD.fullmatch(s.name) or label(i, s.name) in place}
+                 if ORDINARY.fullmatch(s.name) or COLD.fullmatch(s.name) or label(i, s.name) in place or label(i, s.name) in sooner}
         table, each, own = elf['e_shoff'], elf['e_shentsize'], elf.get_shstrndx()
         texts = bytearray(elf.get_section(own).data())
     data = bytearray(path.read_bytes())
@@ -541,6 +567,8 @@ def apart(path, out, late, soon, before, files):
             tag = '.ro' if flags & 7 == 2 else '.cold' if COLD.fullmatch(name) else ''
             part = (n > place.get(soon, -1)) + (n > place.get(before, -1))
             name = f'.bird_late.{part}.{n:06}{tag}'
+        elif name in sooner:
+            name = f'.bird_late.m.{sooner[name]:06}'
         if i in files:
             origins[name] = files[i]
         texts += name.encode() + b'\0'
@@ -552,7 +580,7 @@ def apart(path, out, late, soon, before, files):
     return origins
 
 
-def link(tree, obj, out, name, patched, fixed, late, soon, before, files):
+def link(tree, obj, out, name, patched, fixed, late, soon, before, files, ahead):
     out = out / name
     out.mkdir(parents=True)
     script = (tree / 'arch/arm64/kernel/vmlinux.lds').read_text()
@@ -566,6 +594,9 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before, files):
     assert script.count(end) == 1
     script = script.replace(end, f""" .bird_late : {{
   bird_late = .;
+  *(SORT_BY_NAME(.bird_late.m.*))
+  . = ALIGN(4096);
+  bird_middle_end = .;
   *(SORT_BY_NAME(.bird_late.0.*))
   bird_soon_end = .;
   *(SORT_BY_NAME(.bird_late.1.*))
@@ -581,7 +612,7 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before, files):
 """ + end)
     (out / 'vmlinux.lds').write_text(script)
     drop = ['--gc-sections'] if '\nCONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y\n' in (tree / '.config').read_text() else []
-    origins = apart(obj, out / 'vmlinux.o', late, soon, before, files)
+    origins = apart(obj, out / 'vmlinux.o', late, soon, before, files, ahead)
     objects = [x for x in ('.vmlinux.export.o', 'init/version-timestamp.o') if (tree / x).exists()]
 
     def linked(to, *more):
@@ -617,17 +648,20 @@ def link(tree, obj, out, name, patched, fixed, late, soon, before, files):
         return 16 + len(done.stdout)
 
     front = packed(whole[:len(image)])
-    tail = packed(whole[start:]) if behind else 0
-    return f'{name:9} late {len(behind):8} bytes, front {len(image):8}, packed front {front:8} = {front / SPEED:5.1f} ms, late {tail:8} = {tail / SPEED:5.1f} ms'
+    blocks = at['bird_middle_end'] - at['_text']
+    middle = f', middle {blocks - start:7}, packed {packed(whole[start:blocks]):7}' if blocks > start else ''
+    tail = packed(whole[blocks:]) if behind else 0
+    return f'{name:9} late {len(behind):8} bytes, front {len(image):8}, packed front {front:8} = {front / SPEED:5.1f} ms, late {tail:8} = {tail / SPEED:5.1f} ms{middle}'
 
 
 def main():
-    tree, out, *wanted = sys.argv[1:]
+    middle = '--middle' in sys.argv
+    tree, out, *wanted = (x for x in sys.argv[1:] if x != '--middle')
     tree, out = Path(tree).resolve(), Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         obj = separate(tree, Path(tmp))
-        lists = fronts(tree, obj)
+        lists = fronts(tree, obj, middle)
         with ThreadPoolExecutor(4) as pool:
             for line in pool.map(lambda name: link(tree, obj, out, name, *lists[name]), wanted):
                 print(line, flush=True)

@@ -69,8 +69,9 @@ at once, so nothing is written into it. For the build after 26. What concerns ga
 - **256 MB free again:** the room is held again.
 - **A power cut:** the file's blocks are marked used on the card before its name leads to them, and freed after the name is gone, as for every synced file
   ([check](../tools/cloud/README.md#room-for-saves-check)). If a fault is found all the same, `card_map.py` moves the file aside and nothing deletes it.
-- **The card refuses a battery save in the middle of a RetroArch game:** the game says so at once, tries again every few seconds without repeating
-  itself, and says it once more when the save got there (`bird_ram_told` in bird-pair.patch). Before, only the log knew, until the game was left.
+- **The card refuses a battery save in the middle of a game:** the game says so at once, tries again every few seconds without repeating
+  itself, and says it once more when the save got there (`bird_ram_told` in bird-pair.patch, `battery_tell` in the small player's play-saves.h).
+  Before, only the log knew, until the game was left.
 - **Not covered:** a card that a person fills again after that. Then a refused save waits in memory, as before. A battery save or a DS save that
   waits there is not tried again by itself, and a DS game that is started again reads the card's older one: a power off copies it to `Bird/unsaved`.
   After a game the screen "A save is not on the card" names it once. For a battery save alone the card is asked first: nothing is said if the same

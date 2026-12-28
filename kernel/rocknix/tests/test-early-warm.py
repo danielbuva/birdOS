@@ -46,6 +46,14 @@ folders = re.search(r"^mkdir -p /run/bird-data ((?:/storage/\S+ ?)+)$", hook, re
 joined = [DATA + x for x in re.findall(r"^mount --bind /storage/bird-data/(\w+) /storage/", hook, re.M)]
 assert folders == ["/storage/bird-data", "/storage/roms", "/storage/media"] and len(joined) == 2
 urgent = [["look", x.split("/", 2)[2]] for x in folders] + [["list", ".update"]] + [["look", x[len(DATA):]] for x in joined]
+# Then the two folders that the hand-over looks through, the machine's own number, and PID 1's folders. Of a path
+# whose parent folder is on the list by itself, only the longest is asked for.
+over = re.findall(r'!empty\(root, "storage/([^"]+)"', (ROOT / "kernel/rocknix/stock-root/bird-hand-over.c").read_text())
+machine = re.search(r'path\("/storage/(\S+machine-id)"\)', (ROOT / "tools/system/bird-init.c").read_text())[1]
+made = re.findall(r'^    \{ "/storage/([^"]+)", ', (ROOT / "tools/system/bird-init.h").read_text().split(" directories[] = {")[1].split("\n};")[0], re.M)
+made = [x for x in made if not any(y.startswith(x + "/") for y in made)]
+assert len(over) == 2 and len(made) >= 18
+urgent += [["list", x] for x in over] + [["read", machine]] + [["look", x] for x in made]
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
@@ -59,8 +67,11 @@ with tempfile.TemporaryDirectory() as directory:
         assert not done.stderr
         lines = [line.split() for line in done.stdout.splitlines()]
         if lines:
-            assert [x[:2] for x in lines[:len(urgent)]] == urgent, lines
-        return done.returncode, lines[len(urgent):]
+            # A file that isn't there is not asked for.
+            now = [x for x in urgent if x[0] != "read" or (storage / x[1]).exists()]
+            assert [x[:2] for x in lines[:len(now)]] == now, lines
+            lines = lines[len(now):]
+        return done.returncode, lines
 
     def place(path):
         for start, root in ((DATA, data), ("/storage/roms/", data / "ROMS"), ("/storage/", storage), ("/", system)):
@@ -72,6 +83,8 @@ with tempfile.TemporaryDirectory() as directory:
         root.mkdir()
     status, lines = ask(*roots)
     assert status == 0 and not [x for x in lines if x[0] == "read"]     # nothing there: only looks
+    (storage / machine).parent.mkdir(parents=True)
+    (storage / machine).write_text("0" * 32 + "\n")
     for _, path in want:
         place(path).parent.mkdir(parents=True, exist_ok=True)
         place(path).write_text("x\n")

@@ -9,6 +9,7 @@
 #include <libfdt.h>
 #include "bird-panel.h"
 #include "pair.h"
+#include "middle.h"
 
 /* bird-bench.py reads U-Boot's slots. Ours mean the same or happen at once. */
 enum { T_ENTRY, T_ENTRY_DONE, T_SETUP, T_MAIN, T_CHOICE, T_KERNEL, T_ARCHIVE, T_TREE, T_FILE4,
@@ -219,6 +220,10 @@ static int load(const struct start_told *from)
 	if (card_mhz || card_address)
 		card_proven();
 #endif
+#ifdef MIDDLE
+	if (leave_archive && pair_middle())
+		pair_middle_marks(archive_at());
+#endif
 	if (leave_archive)
 		err = card_leave(archive.at[0].sector, archive_at(), archive_sent / SECTOR,
 				 archive_at() + archive_whole());
@@ -226,6 +231,9 @@ static int load(const struct start_told *from)
 		err = file_read(&archive, archive_at(), behind);
 	if (err)
 		return err;
+#ifdef MIDDLE
+	pair_middle_begin(archive_at());
+#endif
 	ticks[T_ARCHIVE] = ticks[T_TREE] = ticks[T_BOOTI] = counter();
 	return OK;
 }
@@ -387,6 +395,23 @@ static int tell_linux(void)
 		if (fdt_add_mem_rsv(tree, PEN, PEN_ROOM) || fdt_setprop(tree, node, "bird,held-core", cells, 16))
 			return ODD;
 	}
+#ifdef MIDDLE
+	if (pair_middle()) {
+		extern char stack_end[];
+		u64 ours = ((u64)stack_end + 4095) & ~4095UL;
+
+		/* Where the second core says how far it is, and what it still uses. Linux gives that back later. */
+		cells[0] = cpu_to_fdt64(PEN + MIDDLE_TOLD);
+		cells[1] = cpu_to_fdt64(BASE);
+		cells[2] = cpu_to_fdt64(ours - BASE);
+		cells[3] = cpu_to_fdt64(PAIR_MEMORY + PAIR_MEMORY_EACH);
+		cells[4] = cpu_to_fdt64(MIDDLE_ROOM);
+		if (fdt_add_mem_rsv(tree, BASE, ours - BASE) ||
+		    fdt_add_mem_rsv(tree, PAIR_MEMORY + PAIR_MEMORY_EACH, MIDDLE_ROOM) ||
+		    fdt_setprop(tree, node, "bird,middle", cells, 5 * 8))
+			return ODD;
+	}
+#endif
 #ifdef STRESS
 	if (fdt_setprop(tree, node, "bird,two-cores", cells, 64))
 		return ODD;

@@ -157,6 +157,12 @@ Start ends that wait. Leaving while Wi-Fi connects ends the whole attempt, so th
 menu never waits for it
 ([the hook](tools/system/portmaster-sitecustomize.py)).
 
+A port gets a mouse from gptokeyb or a plugged-in one (bird-kiosk, from build 28).
+Nothing for it exists until such a device does. No cursor of our own is drawn:
+only the game's picture, while the mouse moves, gone after 3 s of rest and with
+the game. Known gap: a game that locks the mouse before the device has been
+found, in about its first second, doesn't get the lock.
+
 The active boot path has no animation or startup sound while earliest
 interaction is being optimized. The fixed controls worker owns manual
 brightness. Its stable low-end ticks are 5, 3 and 1 percent. The accepted

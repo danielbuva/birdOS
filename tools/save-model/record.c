@@ -187,9 +187,14 @@ static void leave_game(bool sync)
 static void interval(void) {}
 static void game_saved(void)
 {
-   battery.next = 0;
-   battery_step();
-   battery_join();
+   /* The ten seconds are over, and a second later the game has not written again. */
+   for (int i = 0; i < 2; i++)
+   {
+      battery.next = 0;
+      battery.pictures = 1;
+      battery_step();
+      battery_join();
+   }
 }
 static void slot_keep(void) { slot_save(0); slot_finish(true); }
 static bool slot_open(bool undo)

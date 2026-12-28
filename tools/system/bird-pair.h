@@ -368,7 +368,7 @@ static bool bird_keep_save(const char *path, const void *data, size_t size, bool
       bird_places[before].first = place;
    else
       bird_places[before].again = place;
-   RARCH_LOG("[SRAM] Kept the earlier save as \"%s\".\n", name);
+   RARCH_LOG("[Save] Kept the earlier one as \"%s\".\n", name);
    return true;
 }
 

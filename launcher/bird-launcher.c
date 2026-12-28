@@ -6724,9 +6724,11 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     return 1;
 }
 
+#include "bird-link-rows.h"
+
 /* Read when their page opens, so a change made over SSH shows too. */
 static __attribute__((noinline, minsize)) int read_page_settings(void) {
-    int changed = 0;
+    int changed = read_link_rows();
     setting_failed = 0;
     for (u32 row = 0U; row < menu_row_count; row++) {
         const struct menu_node *node = &menu_node[menu_row[row]];

@@ -178,8 +178,13 @@ class Ready(unittest.TestCase):
     def handed_over(self, half):
         for name in ("profile-contract-ready", "application-contract-ready"):
             (self.root/"run/bird"/name).unlink(missing_ok=True)
+        kernel = self.root/"dev/kmsg"
+        kernel.parent.mkdir(exist_ok=True)
+        kernel.write_text("")
         done = self.run_tool(half)
         self.assertEqual(done.returncode, 42, done.stderr)
+        # Linux's log says why: it is all that a report of the start keeps.
+        self.assertRegex(kernel.read_text(), r"^bird-ready: .+, running the scripts\n$")
         # Nothing published, and the scripts start from the beginning.
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
         self.assertFalse((self.root/"run/bird/profile-contract-ready").exists())

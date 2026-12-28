@@ -47,7 +47,7 @@ a6d35d46f58fb3ae  tools/system/bird-menu.h:bird_menu_early_can
 35e9a1e26ecef750  tools/system/bird-menu.h:bird_menu_early_take
 6efe72715b8c2ab5  tools/pip/bird-pip.c:device_read
 17f2136162063be2  tools/pip/bird-pip.c:main
-21e5a579237447fe  kernel/rocknix/stock-root/bird-kiosk.c:game_menu_open
+02e25eb15acd8597  kernel/rocknix/stock-root/bird-kiosk.c:game_menu_open
 8f170eb73622f3a2  kernel/rocknix/stock-root/supervisor.sh:run_games
 744f7302e545ad66  kernel/rocknix/stock-root/supervisor.sh:take_switch
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players

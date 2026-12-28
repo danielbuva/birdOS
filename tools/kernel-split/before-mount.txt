@@ -546,6 +546,7 @@ of_property_read_u64
 zstd_dctx_workspace_bound
 ZSTD_estimateDCtxSize
 memblock_alloc_try_nid_raw
+# From here on Linux can wait for code.
 bootmem_init
 early_memtest
 of_dma_get_max_cpu_address

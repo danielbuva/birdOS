@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	НАСТРОЙКИ БАТАРЕИ ГОТОВЫ
 OPEN	ОТКРЫТАЯ
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	НУЖЕН ВХОД, КОТОРОГО ПОКА НЕТ
 OPEN NETWORK, NO PASSWORD	ОТКРЫТАЯ СЕТЬ, БЕЗ ПАРОЛЯ
-STILL SEARCHING...	ВСЕ ЕЩЕ ИЩЕМ...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A ВОЙТИ  X ЕЩЕ  Y ИСКАТЬ  B НАЗАД
-JOIN A HIDDEN NETWORK	СКРЫТАЯ СЕТЬ
-A FORGET   B BACK	A ЗАБЫТЬ   B НАЗАД
-A JOIN   B BACK	A ВОЙТИ   B НАЗАД
-LOOKING FOR NETWORKS	ИЩЕМ СЕТИ
-X MORE   B BACK	X ЕЩЕ   B НАЗАД
-NO NETWORKS FOUND	СЕТИ НЕ НАЙДЕНЫ
-MOVE CLOSER TO THE ROUTER	ПОДОЙДИТЕ БЛИЖЕ К РОУТЕРУ
-X MORE   Y SCAN AGAIN   B BACK	X ЕЩЕ   Y ИСКАТЬ   B НАЗАД
 THE NAME OF THE HIDDEN NETWORK	ИМЯ СКРЫТОЙ СЕТИ
 PASSWORD FOR	ПАРОЛЬ ДЛЯ
 NEXT	ДАЛЕЕ
@@ -790,14 +780,10 @@ WI-FI DIDN'T START	WI-FI НЕ ЗАПУСТИЛСЯ
 COULDN'T LOOK FOR NETWORKS	НЕ УДАЛОСЬ ИСКАТЬ СЕТИ
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	ПОДРОБНОСТИ В BIRD/LOG/NETWORK-LATEST.LOG
 Y TRY AGAIN   B BACK	Y ЕЩЕ РАЗ   B НАЗАД
-CONNECTING TO	ПОДКЛЮЧАЕМСЯ К
-THIS CAN TAKE UP TO 30 SECONDS	ЭТО ЗАЙМЕТ ДО 30 СЕКУНД
 CONNECTED TO	ПОДКЛЮЧЕНО К
 A DONE	A ГОТОВО
 CLOSE THIS SCREEN AND OPEN IT AGAIN	ЗАКРОЙТЕ ЭТОТ ЭКРАН И ОТКРОЙТЕ СНОВА
-CAN'T FIND	НЕ ВИДНО:
 MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	ПОДОЙДИТЕ К РОУТЕРУ И ПОВТОРИТЕ
-COULDN'T CONNECT TO	НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ К
 CHECK THE NAME AND THE PASSWORD	ПРОВЕРЬТЕ ИМЯ И ПАРОЛЬ
 THE NETWORK REJECTED THE CONNECTION	СЕТЬ НЕ ПУСТИЛА КОНСОЛЬ
 CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	ПРОВЕРЬТЕ ПАРОЛЬ ИЛИ ПОДОЙДИТЕ БЛИЖЕ
@@ -815,18 +801,15 @@ SEARCH FAILED	ПОИСК НЕ УДАЛСЯ
 NO CONTROLLER FOUND IN PAIRING MODE	НЕТ ГЕЙМПАДА В РЕЖИМЕ СОПРЯЖЕНИЯ
 A TURN BLUETOOTH OFF	A ВЫКЛЮЧАЕТ BLUETOOTH
 A TURN BLUETOOTH ON	A ВКЛЮЧАЕТ BLUETOOTH
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	ГЕЙМПАД В РЕЖИМ СОПРЯЖЕНИЯ, ПОТОМ A
 PRESS X AGAIN TO FORGET IT	ЕЩЕ РАЗ X, ЧТОБЫ ЗАБЫТЬ
 A DISCONNECT   X FORGET	A ОТКЛЮЧИТ   X ЗАБУДЕТ
 A CONNECT   X FORGET	A ПОДКЛЮЧИТ   X ЗАБУДЕТ
 BLUETOOTH	BLUETOOTH
-PAIR A CONTROLLER	СОПРЯЧЬ ГЕЙМПАД
 PAIRED	СОПРЯЖЕН
 TURNING ON	ВКЛЮЧЕНИЕ
 BLUETOOTH DIDN'T RESPOND	АДАПТЕР BLUETOOTH НЕ ОТВЕТИЛ
 TURNING OFF	ВЫКЛЮЧЕНИЕ
 COULDN'T TURN IT OFF	НЕ УДАЛОСЬ ВЫКЛЮЧИТЬ
-SEARCHING. B CANCELS	ПОИСК. B ОТМЕНЯЕТ
 PAIRING CANCELED	СОПРЯЖЕНИЕ ОТМЕНЕНО
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	СОПРЯЖЕН. ПОДКЛЮЧАЕТСЯ САМ
 DEVICE FORGOTTEN	ЗАБЫТ
@@ -1108,15 +1091,11 @@ NEXT SONG	СЛЕДУЮЩАЯ
 MUSIC VOLUME	ГРОМКОСТЬ
 IN GAMES	В ИГРАХ
 MUSIC WHILE A GAME PLAYS	МУЗЫКА ВО ВРЕМЯ ИГРЫ
-TURN WI-FI OFF	ВЫКЛЮЧИТЬ WI-FI
-TURN WI-FI ON	ВКЛЮЧИТЬ WI-FI
 CONNECTING...	ПОДКЛЮЧЕНИЕ...
-NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
 SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
 SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
 SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
 IF THE PASSWORD CHANGED, ENTER THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
-A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
 TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
 START SETTINGS   B BACK	START НАСТРОЙКИ   B НАЗАД
@@ -1153,7 +1132,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ВОЙТИ   X ДВИГАТЬ   Y ВК�
 A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
 SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
 A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
-WI-FI: ON	WI-FI: ВКЛ.
 SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
 A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
 Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
@@ -1188,3 +1166,34 @@ LONGER BATTERY LIFE	ДОЛЬШЕ ОТ БАТАРЕИ
 BALANCED	БАЛАНС
 PERFORMANCE	МОЩНОСТЬ
 SAVER	ЭКОНОМ
+KNOWN NETWORKS	ИЗВЕСТНЫЕ СЕТИ
+OTHER NETWORKS	ДРУГИЕ СЕТИ
+OTHER...	ДРУГАЯ...
+SEARCHING...	ПОИСК...
+NONE FOUND	НЕ НАЙДЕНО
+NOT IN RANGE	ВНЕ ЗОНЫ
+A NETWORK THAT HIDES ITS NAME	СЕТЬ СО СКРЫТЫМ ИМЕНЕМ
+A DETAILS   X FORGET   B BACK	A СВЕДЕНИЯ   X ЗАБЫТЬ   B НАЗАД
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A ВОЙТИ  X ЗАБЫТЬ  Y ПОИСК  B НАЗАД
+A JOIN   Y SCAN AGAIN   B BACK	A ВОЙТИ  Y ПОИСК  B НАЗАД
+A TURN OFF   Y SCAN AGAIN   B BACK	A ВЫКЛ.  Y ПОИСК  B НАЗАД
+WI-FI	WI-FI
+KNOWN DEVICES	ИЗВЕСТНЫЕ УСТРОЙСТВА
+OTHER DEVICES	ДРУГИЕ УСТРОЙСТВА
+PUT A CONTROLLER IN PAIRING MODE	ВКЛЮЧИТЕ СОПРЯЖЕНИЕ НА ГЕЙМПАДЕ
+A PAIR	A СОПРЯЧЬ
+PAIRING. B CANCELS	СОПРЯЖЕНИЕ. B ОТМЕНА
+A CONNECT   X FORGET   B BACK	A ВОЙТИ   X ЗАБЫТЬ   B НАЗАД
+STOPPING...	ОСТАНОВКА...
+A TRY AGAIN   X FORGET   B BACK	A ЕЩЁ РАЗ   X ЗАБЫТЬ   B НАЗАД
+A TYPE PASSWORD   X FORGET   B BACK	A ПАРОЛЬ   X ЗАБЫТЬ   B НАЗАД
+State saved	СОСТОЯНИЕ СОХРАНЕНО
+State saved to slot	СОСТОЯНИЕ СОХРАНЕНО В ЯЧЕЙКУ
+State loaded	СОСТОЯНИЕ ЗАГРУЖЕНО
+State loaded from slot	СОСТОЯНИЕ ЗАГРУЖЕНО ИЗ ЯЧЕЙКИ
+Couldn't save the state	НЕ УДАЛОСЬ СОХРАНИТЬ СОСТОЯНИЕ
+Couldn't load the state	НЕ УДАЛОСЬ ЗАГРУЗИТЬ СОСТОЯНИЕ
+Achievement unlocked	ДОСТИЖЕНИЕ ПОЛУЧЕНО
+Battery low. Plug in.	БАТАРЕЯ РАЗРЯЖЕНА. ЗАРЯДИТЕ.
+The card couldn't be read. The state wasn't saved.	КАРТА НЕ ЧИТАЕТСЯ. СОСТОЯНИЕ НЕ СОХРАНЕНО.
+The battery save couldn't be read. This session won't be saved.	СОХРАНЕНИЕ ИГРЫ НЕ ЧИТАЕТСЯ. ЭТОТ СЕАНС НЕ БУДЕТ СОХРАНЁН.

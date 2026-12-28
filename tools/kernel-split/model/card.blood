@@ -12,6 +12,8 @@ pub const Q_OWED: u8 = 2u8
 pub const Q_FAILED: u8 = 3u8
 pub const Q_STOPS: u8 = 4u8
 pub const Q_STOPPED: u8 = 5u8
+/// With `fast`: it never ends by itself.
+pub const Q_HANGS: u8 = 6u8
 
 /// `want`: missing block (+1). `hard`: it can't let others run. `pc`: 1 reads the card, 2 has the bytes. `errs`: how often in vain.
 @derive(Eq, Ord, Hash, Copy)
@@ -57,6 +59,11 @@ pub struct Slot {
     pub requests: u8,
     pub faults: u8,
     pub over: bool,
+    /// The driver's limit ended a request that hung, so its thread sets the controller up anew: 1 reads the missing code first, 2 is at it,
+    /// 3 sends the stop. `gave`: it gave up reading.
+    pub still: bool,
+    pub fix: u8,
+    pub gave: bool,
     /// 1 two use the controller, 2 a restart for nothing with storage mounted, 3 wrong code is put in place, 4 a restart though nothing failed,
     /// 5 the read takes the place of the command behind CMD55.
     pub wrong: u8,
@@ -65,7 +72,7 @@ pub struct Slot {
 @derive(Eq, Ord, Hash, Copy)
 pub enum Do {
     Sends { good: bool }, Checks, Driver, Speaks, Answers { good: bool }, Takes, Up, Second, Lacks { c: u8, b: u8, hard: bool }, Reads { c: u8 }, Read { c: u8, good: bool }, Puts { c: u8 },
-    Limit { c: u8 }, Asks { plan: u8 }, Does, Ends { good: bool }, Says, Stop, Begins, TReads, TRead { good: bool }, TChecks, Finished, Rest,
+    Limit { c: u8 }, Asks { plan: u8 }, Does, Ends { good: bool }, Says, Stop, Hangs, TimesOut, Fixes, Fixed, Begins, TReads, TRead { good: bool }, TChecks, Finished, Rest,
 }
 
 @derive(Copy)
@@ -88,6 +95,14 @@ pub struct Card {
     /// Whoever writes to that place or resets the card waits until all is read.
     pub write_waits: bool = true,
     pub reset_waits: bool = true,
+    /// The card at 1.8 V (tools/system/card-1v8-split.patch): the driver has a limit for a request that hangs, and sets the controller up anew.
+    pub fast: bool = false,
+    /// A reader doesn't wait for that limit for ever: the core that would run it may be its own.
+    pub gives_in: bool = true,
+    /// The missing code is read before the controller is set up.
+    pub reads_first: bool = true,
+    /// Nobody may read until the stop command after that is through.
+    pub stop_first: bool = true,
     /// A card that brings nothing right any more.
     pub broken: bool = false,
     pub most: u8 = 1u8,
@@ -162,6 +177,10 @@ impl verify.Named<Do> for Card {
             Do.Ends { good } => if good { "the driver's request ends" } else { "the driver's request fails" },
             Do.Says => "the driver hears of the end",
             Do.Stop => "the driver's thread takes a step",
+            Do.Hangs => "the driver's request hangs",
+            Do.TimesOut => "the driver's limit ends it",
+            Do.Fixes => "the driver's thread begins to set the controller up anew",
+            Do.Fixed => "the controller is set up",
             Do.Begins => "the thread claims the card",
             Do.TReads => "the thread reads the next block",
             Do.TRead { good } => if good { "the thread has read it" } else { "the thread has read something wrong" },
@@ -175,7 +194,7 @@ impl verify.Named<Do> for Card {
 impl verify.Model<Slot, Do> for Card {
     fn init(m: Self, mut out: Vec<Slot>) {
         out.push(Slot { a: none_lacks(), b: none_lacks(), t: 0u8, front: 0u8, bad: 0u8, got: 0u8, done: 0u8, gone: 0u8, chk: 0u8, drv: 0u8, asks: 2u8,
-            itself: true, ready: false, flag: 0u8, ours: false, q: Q_NONE, ask: false, mine: false, plan: 0u8, app: false, requests: 2u8, faults: m.most, over: false, wrong: 0u8 })
+            itself: true, ready: false, flag: 0u8, ours: false, q: Q_NONE, ask: false, mine: false, plan: 0u8, app: false, requests: 2u8, faults: m.most, over: false, still: false, fix: 0u8, gave: false, wrong: 0u8 })
     }
 
     fn actions(m: Self, s: Slot, mut out: Vec<Do>) {
@@ -199,7 +218,7 @@ impl verify.Model<Slot, Do> for Card {
                 if s.asks != 0u8 { out.push(Do.Speaks) } else { out.push(Do.Takes) }
             }
             if s.drv == 1u8 && !m.leaves_alone { out.push(Do.Up) }
-            if s.drv == 3u8 || (s.drv == 2u8 && !s.ready && s.itself) { out.push(Do.Up) }
+            if s.drv == 3u8 || (s.drv == 2u8 && !s.ready && s.itself && s.fix == 0u8) { out.push(Do.Up) }
         }
         if s.flag == 4u8 {
             if !m.broken { out.push(Do.Answers { good: true }) }
@@ -222,7 +241,7 @@ impl verify.Model<Slot, Do> for Card {
             let b = x.want - 1u8
             if x.pc == 0u8 && s.flag == 0u8 {
                 if has(s.done, b) || has(s.got, b) || !on_card(s) { out.push(Do.Reads { c }) }
-                else if in_reach(m, s) && s.q != Q_STOPS && (s.q != Q_FAILED || m.stops_too) { out.push(Do.Reads { c }) }
+                else if in_reach(m, s) && s.q != Q_STOPS && (s.q != Q_FAILED || m.stops_too) && (s.q != Q_HANGS || m.gives_in) { out.push(Do.Reads { c }) }
             }
             if x.pc == 1u8 {
                 if !m.broken && !has(s.gone, b) { out.push(Do.Read { c, good: true }) }
@@ -231,10 +250,11 @@ impl verify.Model<Slot, Do> for Card {
             if x.pc == 2u8 { out.push(Do.Puts { c }) }
             // Only where nothing else can help: the setup needs this core, or the thread that has the controller does.
             if x.pc == 0u8 && s.flag == 0u8 && !has(s.done, b) && on_card(s) && !has(s.got, b) {
-                let held = s.drv != 0u8 && !in_reach(m, s) && stuck(s.a)
+                let held = s.drv != 0u8 && !in_reach(m, s) && (if s.fix != 0u8 { stuck(s.b) } else { stuck(s.a) })
+                let hung = s.q == Q_HANGS && !m.gives_in && stuck(s.a)
                 let gap = s.q == Q_STOPS && stuck(s.b)
                 let left = s.q == Q_FAILED && !m.stops_too && stuck(s.b)
-                if held || gap || left { out.push(Do.Limit { c }) }
+                if held || gap || left || hung { out.push(Do.Limit { c }) }
             }
         }
         // It may be mounted, or the driver gives up before that.
@@ -249,12 +269,16 @@ impl verify.Model<Slot, Do> for Card {
             if s.q == Q_RUNS && !s.ours && !stuck(s.a) {
                 out.push(Do.Ends { good: true })
                 if fails { out.push(Do.Ends { good: false }) }
+                if m.fast && fails { out.push(Do.Hangs) }
             }
+            if s.q == Q_HANGS && !s.ours && !stuck(s.a) { out.push(Do.TimesOut) }
+            if s.fix == 1u8 && !stuck(s.b) && !s.ours && s.flag == 0u8 && s.t == 0u8 && (s.chk == 2u8 || s.gave || !m.reads_first) { out.push(Do.Fixes) }
+            if s.fix == 2u8 && !stuck(s.b) { out.push(Do.Fixed) }
             if s.q == Q_OWED && s.ask && !s.ours && !stuck(s.a) { out.push(Do.Says) }
-            if (s.q == Q_FAILED || s.q == Q_STOPS || s.q == Q_STOPPED) && !stuck(s.b) && !s.ours { out.push(Do.Stop) }
+            if (s.q == Q_FAILED || s.q == Q_STOPS || s.q == Q_STOPPED) && !stuck(s.b) && !s.ours && (s.fix == 0u8 || s.fix == 3u8) { out.push(Do.Stop) }
             if s.itself && !stuck(s.b) {
                 if s.drv == 2u8 && s.t == 0u8 && !s.mine && s.ready { out.push(Do.Begins) }
-                let mayread = s.t == 1u8 || (s.t == 0u8 && s.mine && (s.plan == 1u8 || s.plan == 2u8) && in_reach(m, s))
+                let mayread = s.t == 1u8 || (s.fix == 1u8 && s.t == 0u8 && !s.gave && m.reads_first && in_reach(m, s)) || (s.t == 0u8 && s.mine && (s.plan == 1u8 || s.plan == 2u8) && in_reach(m, s))
                 if mayread && s.flag == 0u8 && s.chk < 2u8 { out.push(Do.TReads) }
                 if s.t == 2u8 {
                     if !m.broken && !has(s.gone, s.chk) { out.push(Do.TRead { good: true }) }
@@ -309,7 +333,8 @@ impl verify.Model<Slot, Do> for Card {
                     t.ours = true
                     if s.app && !m.mends { t.wrong = 5u8 }
                     if s.q == Q_STOPS || (s.q == Q_RUNS && !m.ends_first) { t.wrong = 1u8 }
-                    if s.q == Q_RUNS {
+                    if s.fix == 3u8 { t.wrong = 1u8 }
+                    if s.q == Q_RUNS || s.q == Q_HANGS {
                         t.q = Q_OWED
                         t.ask = false
                     }
@@ -337,7 +362,7 @@ impl verify.Model<Slot, Do> for Card {
                 x.errs += 1u8
                 t = put_lack(t, c, x)
                 if x.errs > m.tries { t = again(m, t, m.broken) } },
-            Do.Limit { .. } => { t = again(m, s, m.broken) },
+            Do.Limit { .. } => { t = again(m, s, m.broken || s.gave) },
             Do.Asks { plan } => {
                 t.mine = true
                 t.plan = if plan == 3u8 { 0u8 } else { plan }
@@ -363,14 +388,31 @@ impl verify.Model<Slot, Do> for Card {
                     t.q = Q_FAILED
                     if s.faults != 0u8 { t.faults -= 1u8 }
                 } },
+            Do.Hangs => {
+                t.app = false
+                t.q = Q_HANGS
+                if s.faults != 0u8 { t.faults -= 1u8 } },
+            Do.TimesOut => {
+                t.q = Q_FAILED
+                t.still = true },
+            Do.Fixes => {
+                t.fix = 2u8
+                t.ready = false },
+            Do.Fixed => {
+                t.fix = 3u8
+                t.ready = s.itself && !m.stop_first },
             Do.Says => {
                 t.q = Q_NONE
                 t.ask = false
                 t.mine = s.app },
             Do.Stop => {
-                if s.q == Q_FAILED { t.q = if m.stop_whole { Q_STOPPED } else { Q_STOPS } } else {
+                if s.q == Q_FAILED { t.q = if m.stop_whole { Q_STOPPED } else { Q_STOPS } } else if s.still && s.fix == 0u8 { t.fix = 1u8 } else {
                     t.q = Q_NONE
                     t.mine = false
+                    if s.fix == 3u8 { t.ready = s.itself }
+                    t.still = false
+                    t.fix = 0u8
+                    t.gave = false
                 } },
             Do.Begins => { t.t = 1u8 },
             Do.TReads => {
@@ -388,6 +430,10 @@ impl verify.Model<Slot, Do> for Card {
                 t.t = if s.mine { 0u8 } else { 1u8 }
                 if !has(s.bad, s.chk) { t.chk += 1u8 } else {
                     t = once_more(t, s.chk)
+                    if s.fix == 1u8 {
+                        t.gave = true
+                        return .Some(t)
+                    }
                     // A writer doesn't wait for ever.
                     if m.broken && s.mine { return .Some(again(m, t, true)) }
                 } },

@@ -31,14 +31,22 @@ Settings > Network > Bluetooth in the menu runs `bird-bluetooth screen` (launche
 `run_bluetooth` in the supervisor). Installed since build 12. **No pad
 has been paired from it on a unit.**
 
-| Row | A | X |
-| --- | --- | --- |
-| Bluetooth on or off | `on` or `off` | |
-| Pair a controller | `pair`: the first controller or keyboard in pairing mode, for up to 60 s. Switches Bluetooth on first if it was off | |
-| Each paired device, in address order, three at a time: connected or paired | Connect, or disconnect | Forget, on a second press |
+Beside "Bluetooth" on Settings > Network the menu says On (an adapter is there) or Off. The page is in the Wi-Fi
+page's order:
 
-B leaves, or cancels the step that is running (search, connecting, switching
-on). Headphones are listed and connect, but pairing them stays `pair audio`.
+| Rows | A | X |
+| --- | --- | --- |
+| The switch, "< On >" or "< Off >" (left and right change it too) | `on` or `off` | |
+| Connected devices | Disconnect | Forget, on a second press |
+| "Known devices": the other paired ones (no section when there are none) | Connect | Forget, on a second press |
+| "Other devices": controllers, keyboards and headphones heard now | Pair that one | |
+
+Off shows the switch and the known devices, read from the bonds on the card (`/storage/.cache/bluetooth`): X forgets
+one by removing its folder, without starting anything, and A turns Bluetooth on and connects it, "Connecting..."
+beside its name. While the page is open and Bluetooth is on, the program searches, so a device in pairing
+mode appears by itself; it stops the search before it connects or forgets, and BlueZ ends it when the program leaves.
+A device with no name yet, or of a kind birdOS can't use, is not listed. B leaves, or cancels the step that is
+running. Headphones can be paired here too now; neither that nor the search has been tried on a unit.
 
 Why it is the same program as the command, not a menu screen or a tool
 beside it:

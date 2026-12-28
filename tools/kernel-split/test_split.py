@@ -177,10 +177,21 @@ class Order(unittest.TestCase):
         self.assertLess(max(map(both.index, cases)), both.index(order['ITSELF']))
         self.assertIn('regmap_irq_thread', order['handlers']('ret = request_threaded_irq(irq, NULL, regmap_irq_thread, flags, name, d);'))
 
+    def test_the_middle_part(self):
+        order = self.order()
+        soon = ['early', 'both', order['MAPS'], 'both', 'tree', 'first@a.o', 'smp_init', 'later', 'first']
+        names = {1: ['early'], 2: ['both'], 3: ['first', 'first@a.o'], 4: ['tree'], 5: ['later'], 6: ['never'], 7: ['first', 'first@b.o']}
+        # A second copy that ran later, and what no list has, stay where they are.
+        self.assertEqual(order['middle_part'](set(names), names, soon), [4, 3])
+        self.assertEqual(order['middle_part']({3, 5}, names, soon), [3])
+
     def test_the_lines_that_divide_the_list(self):
         order = self.order()
         lines = (HERE / 'before-mount.txt').read_text().splitlines()
-        self.assertEqual([lines.count(order[name]) for name in ('ARRIVES', 'OWN')], [1, 1])
+        self.assertEqual([lines.count(order[name]) for name in ('MAPS', 'ARRIVES', 'OWN')], [1, 1, 1])
+        self.assertLess(lines.index('bird_late_setup'), lines.index(order['MAPS']))
+        self.assertLess(lines.index(order['MAPS']), lines.index(order['OTHERS']))
+        self.assertLess(lines.index(order['OTHERS']), lines.index(order['ARRIVES']))
         self.assertLess(lines.index(order['ARRIVES']), lines.index(order['OWN']))
         self.assertLess(lines.index('rht_unlock@fs/pidfs.o'), lines.index(order['ARRIVES']))
         self.assertLess(lines.index('sched_init_smp'), lines.index(order['ARRIVES']))    # Its threads begin right after that
@@ -259,6 +270,47 @@ class Split(unittest.TestCase):
         self.assertIn('for wanted in (soon, driver))', tool)
         self.assertIn('if second and i == last - 1:', tool)
         self.assertIn("driver = -(-at['bird_driver_end'] // BLOCK)", tool)
+
+    def test_the_middle_part(self):
+        self.split()
+        middle = runpy.run_path(str(HERE / 'middle.py'))
+        text = (HERE.parents[1] / 'kernel/bird-boot/middle.h').read_text()
+        known = {name: int(number, 16 if number[:2] == '0x' else 10) for name, number in re.findall(r'#define MIDDLE_(\w+)\s+(\w+?)(?:UL)?\s', text)}
+        self.assertEqual([known[x] for x in ('FILE', 'DATA', 'EACH', 'PIECE', 'PIECES', 'STEP')],
+                         [middle[x] for x in ('FILE', 'DATA', 'EACH', 'PIECE', 'PIECES', 'STEP')])
+        self.assertEqual(middle['HEAD'].size, 512)
+        plain, second = bytes(range(256)) * 176, runpy.run_path(str(HERE / 'second.py'))
+        archive = gzip.compress(b'behind', mtime=0)
+        for size in (1, 3500, 64928, 64929, 200001):
+            packed = hashlib.shake_128(b'packed').digest(size)
+            head = middle['head'](4096 * 700, plain, packed)
+            file = middle['wrap'](head + packed)
+            fields, found, end = middle['unwrap'](file + archive)
+            self.assertEqual((found, end, len(file) % 4096), (packed, len(file), 0))
+            self.assertEqual(fields[:5], (b'BMIDDLE1', 4096 * 700, len(plain), size, 2))
+            self.assertEqual(fields[6], middle['xxh64'](plain[:32768]))
+            # For whoever takes the archives out it isn't there.
+            self.assertTrue(second['plain'](file + archive).endswith(b'behind'))
+            self.assertEqual(second['names'](second['plain'](file)), {})
+            # A theme's program takes them apart and lays them behind each other again.
+            sys.path.insert(0, str(HERE.parents[1] / 'kernel/rocknix/provision'))
+            import themes
+            parts = [stored for stored, _ in themes.pieces(file + archive)]
+            self.assertEqual(b''.join(part + bytes(-len(part) % 512) for part in parts[:-1]) + parts[-1], file + archive)
+        self.assertIsNone(middle['unwrap'](archive))
+        # What split.py writes into the kernel's table, and what Linux reads there.
+        patch = (HERE.parent / 'system/middle-part.patch').read_text()
+        self.assertTrue(re.search(r'\+#define MIDDLE\s+SZ_32K', patch))
+        fields = re.search(r'\+\tstruct \{\n((?:\+\t\t.*\n)+)\+\t\} middle;', patch)[1]
+        found = [(kind, name.strip()) for kind, names in re.findall(r'\t(u32|u64)\s+([\w, ]+);', fields) for name in names.split(',')]
+        self.assertEqual(found, [('u32', 'at'), ('u32', 'bytes'), ('u64', 'sum'), ('u64', 'head'), ('u32', 'before')])
+        self.assertIn("struct.pack('<2I2Q2I', place, len(packed), xxh64(packed), xxh64(head), len(before), 0)", (HERE / 'split.py').read_text())
+        with self.assertRaises(ValueError):
+            middle['unwrap'](file[:65536] + bytes(len(file) - 65536))
+        with self.assertRaises(ValueError):         # START would wait for this step for ever
+            middle['wrap'](b'\x2d\xb1\xad\xde' * 5000)
+        with self.assertRaises(ValueError):
+            middle['head'](4096, bytes(61 << 15), b'')
 
     def test_the_list_of_functions(self):
         """As record_setup() in bird-late.c reads it."""

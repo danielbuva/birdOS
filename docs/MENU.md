@@ -198,6 +198,31 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
   450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
   screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
 
+## Messages over a game
+
+What RetroArch has to say over a game (a saved state, a slot, fast forward, a controller, an achievement, a core's
+own words) and what we say through it (battery low, a time limit, an alarm, a kept clip) is drawn as ours, not as
+RetroArch's small widget. Written, run on a computer in the real RetroArch with both of its GL drivers,
+**on no unit** ([bird-osd.h](../tools/system/bird-osd.h), `bird-message.patch`).
+
+- **Look:** the [level bar](#the-level-bar)'s box and colors with the in-game menu's letters, three screen pixels to
+  one. It slides up from the bottom edge in 0.15 s, stands 20 pixels above it and slides away. Up to three lines of 34
+  letters; a longer one ends in three dots.
+- **One at a time.** RetroArch's own message queue decides which, and for how long: the most important first, the
+  others wait. A message meant for a second or more stays at least two.
+- **Our words for the common ones**, in the menu's language: a state saved or loaded (with its slot above 0), a state
+  that couldn't be saved or loaded, an achievement (its own name on the second line), a low battery, and a save that
+  couldn't be read ([bird-osd-words.h](../tools/system/bird-osd-words.h), translated in `launcher/screen-text`). No
+  "Saving state" on the way. Every other message keeps RetroArch's words, or the core's.
+- **Letters:** the menu's own, with accents, and its drawings of Russian, Chinese, Japanese and Korean where the
+  chosen language brings them. A message with a letter we can't draw keeps RetroArch's own font.
+- **As before:** the fast-forward and pause signs, achievement trackers and RetroArch's menu. The achievement popup
+  became a message.
+- **Cost:** without a message one comparison a picture. A new text is painted in memory once; then each picture copies
+  it into the screen's buffer once, with no shader and no blending, and draws the round corners at its two ends with
+  scissored clears, so the graphics driver adds one drawing pass rather than four. The language's file is read once,
+  at a game's first message. Not timed on a unit.
+
 ## The top bar
 
 Settings > Appearance > Top bar chooses what the top bar shows: the battery as icon and percent, one of the two, or hidden, and a
@@ -486,6 +511,11 @@ and R1, and only then shortens the random game's word to "?".
 An app is for what needs its own screen: typing a Wi-Fi password, pairing, testing buttons,
 an update. The battery app is no longer used by this menu. Its two settings moved into the tree
 and still write the same `battery-policy` record.
+
+Two app rows also say how things stand, as on a phone: on their own page, "Wi-Fi" is followed by Off, On or the name of
+the network the handheld is on, and "Bluetooth" by Off or On (`launcher/bird-link-rows.h`). Both are read when the page
+opens, from files alone: no program is asked, and nothing is read on the way to the menu. The name is in capitals, the
+menu's face, and cut at 15 letters.
 
 ## Addresses
 

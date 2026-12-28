@@ -15,32 +15,40 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## What a person does
 
-1. Settings > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
-   or "Not connected". After the scan it watches for the join for up to 90 seconds. The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
-   are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
-   network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
-   WEP and OWE networks are grayed out with "This one needs a sign-in birdOS can't do yet".
-2. A on the connected one says how strong the signal is. A on a saved one connects with no password; if that fails, A
+1. Settings > Network. Beside "Wi-Fi" is Off, On, or the name of the network the handheld is on.
+   The page is in a phone's order: the Wi-Fi switch, the network the handheld is on, the other known networks under
+   "Known networks" (no section when there are none), then "Other networks", whose last row "Other..." joins one that
+   hides its name. Networks appear as the scan finds them, "Searching..." beside the heading until it ends; after it
+   the page watches for the join for up to 90 seconds. A known network out of range is gray. The highlight starts
+   on the first network and stays with its network while the list grows. Open networks are marked "Open". X on a
+   known network forgets it, after asking. Enterprise (802.1X), WEP and OWE networks are gray.
+2. A on the current one says how strong the signal is. A on a known one connects with no password; if that fails, A
    asks for the new password. An open one connects at once. Otherwise an on-screen keyboard asks for the password: three
    pages (lower case, upper case, symbols) that together hold every printable ASCII character, plus SPACE, DELETE and
    JOIN. A types, B deletes, Y changes page, X hides the password, START joins. B on an empty password goes back to the
    list.
-3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the password, or move closer to the router",
-   where A brings the keyboard back with the password still typed. A network that was never seen in the 15 s before the
-   join says "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
-4. X opens MORE: "Turn Wi-Fi off", "Join a hidden network", which asks for its exact name and then its password
-   (empty for an open one), and the saved networks, where A asks once and then forgets one.
+3. The handheld stays on the list while it joins. That network's line says "Connecting..." ("Other..." for a hidden
+   one), the line under the list says it can take over a minute, and B stops. When it works, the network moves to the
+   top as "Connected". When it doesn't, its line says "Failed" or, for a network that was never seen in the 15 s before
+   the join, "Not found", with what to do under the list: A tries again, and after a wrong password brings the keyboard
+   back with the password still typed (empty for a known network). A radio that isn't there says "Wi-Fi didn't start".
+
+B while joining writes `/run/bird/wifi-join-stop` and disconnects the radio (`bird-network.sh wifi-stop-join`, run
+beside the join). The join sees the file at its next step and ends as a refused one does: no more tries, no restart of
+NetworkManager, and no new profile kept. Nothing is killed, so the network stack is never left half started. The line
+says "Stopping..." until the join has ended, which can take as long as a restart that was already under way.
 
 ## On until switched off
 
-The first row of the Wi-Fi page is the switch, "Wi-Fi: on" or "Wi-Fi: off". Off stays off across restarts and sleep,
+The first row of the Wi-Fi page is the switch, "< On >" or "< Off >": A, left or right changes it. Off, the known networks stay listed: X forgets one, and A turns Wi-Fi on
+and joins it, with "Connecting..." on its line. Off stays off across restarts and sleep,
 keeps the saved networks, and nothing turns it back on: the page looks for nothing, and an app, PortMaster or a job
 gets no radio (`bird-network.sh start` answers 69; apps say "Wi-Fi is off"). Turning it on joins saved networks again.
 Playing together is its own press and still works. The Menu panel's Wi-Fi row shows the state and opens this page.
 An app that needs Wi-Fi asks first: "Wi-Fi is off", A turns it on and the app goes on, B goes back
 (`tools/phone/bird-wifi-ask.h`, one screen for every app). The web browser doesn't ask yet.
 
-Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
+Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or the switch, or
 by leaving the page while connected. Opening the page with a saved
 network switches it on too, unless it was turned off: without that a card whose networks an older build saved reads
 "ON" but keeps nothing. An app, PortMaster or a background job brings Wi-Fi up for its own use and never
@@ -250,7 +258,7 @@ changes that for one card.
 
 - `kernel/rocknix/tests/test-bird-network-wifi.sh`: scan answer, no radio,
   no NetworkManager, join, failed join keeps the old profile, replacing a
-  profile, open and SAE networks, refused passwords, nothing in the log.
+  profile, open and SAE networks, refused passwords, a stopped join, nothing in the log.
   Where `nmcli` exists it also reads the written profile with
   `nmcli --offline` and checks it holds the same name and password
   (passes with NetworkManager 1.46; the device has 1.51.4).

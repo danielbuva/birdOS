@@ -243,6 +243,9 @@ def audit(path):
         low, high = syms["bird_late"], syms["bird_late_end"]
         if low >= high or (low | high) & 4095:
             raise ValueError("late range must be nonempty and page-aligned")
+        blocks = syms.get("bird_middle_end", low)       # in front of them is what the loader's second core unpacks
+        if not low <= blocks < high or blocks & 4095:
+            raise ValueError("the middle part must end on a page of the late range")
         fixed, fixed_end = syms["bird_fixed"], syms["bird_fixed_end"]
         if fixed >= fixed_end or (fixed | fixed_end) & 3 or overlap(fixed, fixed_end - fixed, low, high):
             raise ValueError("the fixed range must be nonempty and in front")
@@ -269,10 +272,10 @@ def audit(path):
                 raise ValueError(f"entry code is late or empty: {start}")
         print("entry code: in front")
         for name, start, end in (("early", "__initcall_start", "__initcall0_start"), ("console", "__con_initcall_start", "__con_initcall_end")):
-            own = [at for at in called(read(syms[start], syms[end]), syms[start]) if overlap(at, 4, low, high)]
+            own = [at for at in called(read(syms[start], syms[end]), syms[start]) if overlap(at, 4, blocks, high)]
             if own:
                 raise ValueError(f"{name} start calls are late: {', '.join(map(hex, own))}")
-        late = [overlap(at, 4, low, high) for at in called(read(syms["__initcall1_start"], syms["__initcall_end"]), syms["__initcall1_start"])]
+        late = [overlap(at, 4, blocks, high) for at in called(read(syms["__initcall1_start"], syms["__initcall_end"]), syms["__initcall1_start"])]
         print(f"start calls: none late before the late code's threads begin, {sum(late)} of {len(late)} after that")
         # What brings the late code in can't wait for itself.
         named, writers = {}, {}

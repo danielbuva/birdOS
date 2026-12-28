@@ -39,10 +39,10 @@ index c323675..6ce983a 100644
  bool bird_record_publish(struct bird_record *record, bool closing);
  bool bird_record_commit(const char *path, const void *state, size_t size,
 diff --git a/tasks/task_save.c b/tasks/task_save.c
-index 9b40e7e..2886011 100644
+index 7033c8d..9024c59 100644
 --- a/tasks/task_save.c
 +++ b/tasks/task_save.c
-@@ -360,9 +360,9 @@ static void *bird_serialize(size_t *serial_size, bool closing)
+@@ -361,9 +361,9 @@ static void *bird_serialize(size_t *serial_size, bool closing)
         * Take its allocation, never its snapshot. Sizes can change between
         * frames, e.g. when a replay starts or stops. */
        data = undo_load_buf.data;
@@ -54,7 +54,7 @@ index 9b40e7e..2886011 100644
           data = NULL;
        }
        undo_load_buf.data = NULL;
-@@ -454,6 +454,7 @@ void bird_exit_closed(void)
+@@ -455,6 +455,7 @@ void bird_exit_closed(void)
  void bird_exit_wait(void)
  {
     struct bird_exit_job *job = exit_save;
@@ -170,16 +170,16 @@ index 9b40e7e..2886011 100644
  
  finished:
     if (!ok)
-@@ -1046,6 +1089,8 @@ finished:
-       else if (automatic)
-          snprintf(msg, sizeof(msg), msg_hash_to_str(MSG_AUTOLOADING_SAVESTATE_SUCCEEDED),
-                path_basename(state->path));
+@@ -1043,6 +1086,8 @@ finished:
+       char msg[128];
+       if (!ok) /* birdOS: our words, in every language */
+          strlcpy(msg, BIRD_SAID_LOAD_FAILED, sizeof(msg));
 +      else if (bird_is_unload(state->path))
 +         strlcpy(msg, msg_hash_to_str(MSG_UNDID_LOAD_STATE), sizeof(msg));
-       else if (state->slot.index < 0)
-          strlcpy(msg, msg_hash_to_str(MSG_LOADED_STATE_FROM_SLOT_AUTO), sizeof(msg));
+       else if (automatic || state->slot.index <= 0)
+          strlcpy(msg, BIRD_SAID_LOADED, sizeof(msg));
        else
-@@ -1453,10 +1498,11 @@ bool content_rename_state(const char *origin, const char *dest)
+@@ -1450,10 +1495,11 @@ bool content_rename_state(const char *origin, const char *dest)
  */
  void content_reset_savestate_backups(void)
  {
@@ -192,7 +192,7 @@ index 9b40e7e..2886011 100644
     undo_load_buf.data = NULL;
     undo_load_buf.size = 0;
  
-@@ -1489,7 +1535,7 @@ bool content_undo_save_disabled(void)
+@@ -1486,7 +1532,7 @@ bool content_undo_save_disabled(void)
   **/
  bool content_load_state_from_ram(void)
  {

@@ -547,16 +547,17 @@ def check(game):
         assert game.count()[0] > saved and battery(plain(game.auto)) == plain(game.srm)
     print("PASS", len(steps), "stops in a first session", flush=True)
 
-    # Periodic battery writes during play, with a power cut after each one.
+    # Periodic battery writes during play, with a power cut after each one. This game
+    # never stops writing, so its first one is due after 1.8 seconds and the next after 2.8.
     game.put(first)
-    game.run(interval=1, frames=88)
+    game.run(interval=1, frames=138)
     game.coherent()
     steps = game.steps.read_text().splitlines()
     # One publication during play and a later one at exit.
     assert sum(line.endswith("/Pair.srm") and " rename " in line for line in steps) == 2, steps
     for n in range(1, len(steps) + 1, 2):
         game.put(first)
-        game.run(interval=1, frames=88, stop=n)
+        game.run(interval=1, frames=138, stop=n)
         saved = counters(plain(game.srm))[0]
         assert saved >= one[0]
         game.run()

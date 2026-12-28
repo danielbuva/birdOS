@@ -26,15 +26,22 @@
 #define WIFI_SSID_MAX 32
 #define WIFI_PASSWORD_MAX 64
 #define WIFI_OUTPUT_MAX 4096
-#define WIFI_LIST_ROWS 6
 
 #define WIFI_OPEN 0
 #define WIFI_PSK 1
 #define WIFI_SAE 2
 #define WIFI_OTHER 3
 
-#define WIFI_ROW_Y 124
+/* The page's list, under its title and above the hint. */
+#define WIFI_LIST_Y 28
+#define WIFI_LIST_END 396
+#define WIFI_NOTE_Y 404
 #define WIFI_ROW_H 44
+#define WIFI_HEAD_H 34
+/* Rows that can be on the panel at once: the shortest is a heading. */
+#define WIFI_SLOTS ((WIFI_LIST_END - WIFI_LIST_Y) / WIFI_HEAD_H + 1)
+/* The switch, two headings, the hidden network and every network. */
+#define WIFI_MAX_ITEMS (2 * WIFI_MAX_NETWORKS + 4)
 
 struct wifi_network {
     u8 ssid[WIFI_SSID_MAX];
@@ -139,6 +146,27 @@ static int wifi_password_ok(const char *password, int length, int security) {
     return length >= 8 && length <= 63;
 }
 
+/* While a network is being joined: the pad, on which B stops it, else -1. */
+static int wifi_stop_pad = -1;
+static int wifi_stop_asked;
+static void wifi_show_stopping(void);
+/* While it is there, the join that runs gives up (bird-network.sh). */
+#define WIFI_STOP_FLAG "/run/bird/wifi-join-stop"
+static int wifi_helper(const char *command, const char *hex, const char *kind,
+                       const char *extra, const char *input, int input_length);
+static void wifi_stop_join(void);
+
+/* Whether what the pad has to say includes B. */
+static int wifi_heard_stop(void) {
+    struct input_event event;
+    if (sys_read(wifi_stop_pad, &event, sizeof(event)) != sizeof(event)) {
+        wifi_stop_pad = -1;
+        return 0;
+    }
+    return event.type == EV_KEY && event.value == 1 &&
+           (u16)layout_code(press_layout, event.code) == BIRD_BUTTON_B;
+}
+
 /* Run bird-network.sh with one command. Returns its exit status, or -1 if it
  * could not run or was killed. Its answer is in wifi_output. */
 static int wifi_helper(const char *command, const char *hex, const char *kind,
@@ -197,6 +225,23 @@ static int wifi_helper(const char *command, const char *hex, const char *kind,
         char *target = length < WIFI_OUTPUT_MAX - 1 ? wifi_output + length : drain;
         u64 room = length < WIFI_OUTPUT_MAX - 1 ? (u64)(WIFI_OUTPUT_MAX - 1 - length)
                                                  : sizeof(drain);
+        if (wifi_stop_pad >= 0 && !wifi_stop_asked) {
+            struct pollfd poll[2];
+            poll[0].fd = wifi_stop_pad;
+            poll[1].fd = out_pipe[0];
+            poll[0].events = poll[1].events = POLLIN;
+            poll[0].revents = poll[1].revents = 0;
+            result = sys_ppoll(poll, 2, 0);
+            if (result == -EINTR) continue;
+            if (result > 0 && poll[0].revents) {
+                if (wifi_heard_stop()) {
+                    wifi_stop_asked = 1;
+                    wifi_show_stopping();
+                    wifi_stop_join();
+                }
+                continue;
+            }
+        }
         result = sys_read(out_pipe[0], target, room);
         if (result == -EINTR) continue;
         if (result <= 0) break;
@@ -211,43 +256,86 @@ static int wifi_helper(const char *command, const char *hex, const char *kind,
     return (status >> 8) & 0xff;
 }
 
+/* Runs beside the join, and leaves its answer alone. */
+static void wifi_stop_join(void) {
+    int status = 0;
+    long result;
+    long pid;
+    wifi_argv[0] = "bash";
+    wifi_argv[1] = WIFI_HELPER;
+    wifi_argv[2] = "wifi-stop-join";
+    wifi_argv[3] = 0;
+    pid = syscall6(220, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+    if (pid == 0) {
+        long null = sys_open("/dev/null", O_RDWR);
+        (void)syscall6(24, null, 0, 0, 0, 0, 0);
+        (void)syscall6(24, null, 1, 0, 0, 0, 0);
+        (void)syscall6(24, null, 2, 0, 0, 0, 0);
+        (void)syscall6(221, (long)WIFI_SHELL, (long)wifi_argv, (long)wifi_envp, 0, 0, 0);
+        sys_exit(127);
+    }
+    if (pid < 0) return;
+    do {
+        result = syscall6(260, pid, (long)&status, 0, 0, 0, 0);
+    } while (result == -EINTR);
+}
+
 struct wifi_screen {
     int input;
     int view;
     int count;
-    int selected;
-    int top;
+    int top;             /* the first row on the panel */
     int hidden;          /* the password shows as stars */
     int unseen;          /* the chosen network hides its name */
     int naming;          /* the keyboard asks for that name */
-    int more_count;      /* rows on the MORE page: one, and the saved networks */
-    int more_selected;
-    int more_top;
-    int message_looking; /* "LOOKING FOR NETWORKS" is on screen */
     int saved_count;     /* networks in wifi_saved */
     int info;            /* the message only tells, and B goes back */
+    int stale;           /* Wi-Fi came on for one network: the list is not searched yet */
+    int trying;          /* what the line of the chosen network says, WIFI_TRY_* */
+    int failed;          /* what the helper answered when that is WIFI_TRY_FAILED */
     long services;       /* the running wifi-start, or 0 */
     int services_up;
     struct wifi_radio radio;
     struct wifi_network chosen; /* the list may move while a password is typed */
+    struct wifi_network held;   /* the network under the highlight */
+    u8 held_kind;               /* the row under the highlight */
     struct keyboard keys;
 };
 
 #define WIFI_VIEW_LIST 0
 #define WIFI_VIEW_KEYBOARD 1
 #define WIFI_VIEW_MESSAGE 2
-#define WIFI_VIEW_MORE 3
 #define WIFI_VIEW_ASK 4
 #define WIFI_VIEW_OFF 5
 
-/* The on/off row above the networks: the selection one above the first. */
-#define WIFI_SWITCH_ROW (-1)
-#define WIFI_SWITCH_Y (WIFI_ROW_Y - WIFI_ROW_H)
+#define WIFI_TRY_NONE 0
+#define WIFI_TRY_CONNECTING 1
+#define WIFI_TRY_STOPPING 2
+#define WIFI_TRY_FAILED 3
 
-/* MORE: the switch, a hidden network, then the saved ones. */
-#define WIFI_MORE_SWITCH 0
-#define WIFI_MORE_HIDDEN 1
-#define WIFI_MORE_SAVED 2
+/* The rows, top to bottom, as on a phone: the switch, the network the
+ * handheld is on, the other known ones under their heading, then the rest. */
+#define WIFI_ITEM_NONE 0
+#define WIFI_ITEM_SWITCH 1
+#define WIFI_ITEM_CURRENT 2 /* index into wifi_networks */
+#define WIFI_ITEM_MINE 3    /* index into wifi_saved */
+#define WIFI_ITEM_OTHER 4   /* index into wifi_networks */
+#define WIFI_ITEM_HIDDEN 5  /* a network that hides its name */
+#define WIFI_ITEM_HEAD_MINE 6
+#define WIFI_ITEM_HEAD_OTHER 7
+
+struct wifi_item {
+    u8 kind;
+    u8 index;
+};
+
+static struct wifi_item wifi_items[WIFI_MAX_ITEMS];
+static int wifi_item_count;
+/* What each place on the panel shows, so only what changed is drawn. */
+static u32 wifi_drawn[WIFI_SLOTS];
+static int wifi_drawn_end;
+static const char *wifi_drawn_hint;
+static const char *wifi_drawn_note;
 
 /* On unless someone turned it off: the page looks for networks either way. */
 static int wifi_switched_on(void) {
@@ -270,8 +358,21 @@ static void wifi_keep_saved(const struct wifi_screen *screen) {
 
 static void wifi_read_saved(struct wifi_screen *screen) {
     int status = wifi_helper("wifi-saved", 0, 0, 0, 0, 0);
+    int index, place;
     screen->saved_count = status == 0 ? wifi_parse_scan(wifi_output, string_length(wifi_output),
                                                         wifi_saved, WIFI_MAX_NETWORKS) : 0;
+    /* By name, so that a known network keeps its place. */
+    for (index = 1; index < screen->saved_count; index++) {
+        struct wifi_network moving;
+        radio_copy(&moving, &wifi_saved[index], sizeof(moving));
+        for (place = index; place > 0; place--) {
+            const char *a = moving.hex, *b = wifi_saved[place - 1].hex;
+            while (*a && *a == *b) a++, b++;
+            if (*a >= *b) break;
+            radio_copy(&wifi_saved[place], &wifi_saved[place - 1], sizeof(moving));
+        }
+        radio_copy(&wifi_saved[place], &moving, sizeof(moving));
+    }
 }
 
 static int wifi_is_saved(const struct wifi_screen *screen, const struct wifi_network *network) {
@@ -390,214 +491,353 @@ static void wifi_message(const char *first, const struct wifi_network *network,
     if (help) wifi_hint(help);
 }
 
-static void wifi_draw_row(const struct wifi_screen *screen, int index) {
-    const struct wifi_network *network = &wifi_networks[index];
-    int y = WIFI_ROW_Y + (index - screen->top) * WIFI_ROW_H;
-    int selected = index == screen->selected;
+/* The entry the radio heard for a network, or 0. */
+static const struct wifi_network *wifi_heard(const struct wifi_screen *screen,
+                                             const struct wifi_network *network) {
+    int index;
+    for (index = 0; index < screen->count; index++)
+        if (radio_same(network, &wifi_networks[index])) return &wifi_networks[index];
+    return 0;
+}
+
+static const struct wifi_network *wifi_item_network(const struct wifi_item *item) {
+    if (item->kind == WIFI_ITEM_MINE) return &wifi_saved[item->index];
+    if (item->kind == WIFI_ITEM_CURRENT || item->kind == WIFI_ITEM_OTHER)
+        return &wifi_networks[item->index];
+    return 0;
+}
+
+static void wifi_add_item(int kind, int index) {
+    if (wifi_item_count == WIFI_MAX_ITEMS) return;
+    wifi_items[wifi_item_count].kind = (u8)kind;
+    wifi_items[wifi_item_count++].index = (u8)index;
+}
+
+static void wifi_build(const struct wifi_screen *screen) {
+    const struct wifi_network *current = 0;
+    int index, mine = 0;
+    wifi_item_count = 0;
+    wifi_add_item(WIFI_ITEM_SWITCH, 0);
+    /* Off, the known networks stay, to be joined or forgotten. */
+    if (screen->view == WIFI_VIEW_OFF) {
+        for (index = 0; index < screen->saved_count; index++) {
+            if (!index) wifi_add_item(WIFI_ITEM_HEAD_MINE, 0);
+            wifi_add_item(WIFI_ITEM_MINE, index);
+        }
+        return;
+    }
+    for (index = 0; index < screen->count && !current; index++)
+        if (wifi_networks[index].in_use) {
+            current = &wifi_networks[index];
+            wifi_add_item(WIFI_ITEM_CURRENT, index);
+        }
+    for (index = 0; index < screen->saved_count; index++) {
+        if (current && radio_same(current, &wifi_saved[index])) continue;
+        if (!mine++) wifi_add_item(WIFI_ITEM_HEAD_MINE, 0);
+        wifi_add_item(WIFI_ITEM_MINE, index);
+    }
+    wifi_add_item(WIFI_ITEM_HEAD_OTHER, 0);
+    for (index = 0; index < screen->count; index++)
+        if (&wifi_networks[index] != current && !wifi_is_saved(screen, &wifi_networks[index]))
+            wifi_add_item(WIFI_ITEM_OTHER, index);
+    wifi_add_item(WIFI_ITEM_HIDDEN, 0);
+}
+
+static int wifi_item_selectable(const struct wifi_item *item) {
+    return item->kind != WIFI_ITEM_HEAD_MINE && item->kind != WIFI_ITEM_HEAD_OTHER;
+}
+
+/* Where the highlight is now. It stays with its network as the list moves,
+ * so a press always means the name the person was looking at. Before anyone
+ * moved it, it takes the first network there is, never the switch. */
+static int wifi_selection(struct wifi_screen *screen) {
+    const struct wifi_network *network;
+    int index;
+    for (index = 0; index < wifi_item_count; index++) {
+        network = wifi_item_network(&wifi_items[index]);
+        if (network ? screen->held_kind == WIFI_ITEM_CURRENT && radio_same(network, &screen->held)
+                    : wifi_items[index].kind == screen->held_kind)
+            return index;
+    }
+    /* Off, the highlight starts on the switch. */
+    if (screen->view == WIFI_VIEW_OFF) return 0;
+    for (index = 0; index < wifi_item_count; index++)
+        if (wifi_item_network(&wifi_items[index])) return index;
+    return -1;
+}
+
+static void wifi_hold(struct wifi_screen *screen, int index) {
+    const struct wifi_network *network = wifi_item_network(&wifi_items[index]);
+    screen->held_kind = network ? WIFI_ITEM_CURRENT : wifi_items[index].kind;
+    if (network) radio_copy(&screen->held, network, sizeof(screen->held));
+}
+
+static int wifi_item_height(const struct wifi_item *item) {
+    return wifi_item_selectable(item) ? WIFI_ROW_H : WIFI_HEAD_H;
+}
+
+/* Scroll just far enough to show the highlight, with its heading. */
+static void wifi_scroll(struct wifi_screen *screen, int selected) {
+    int index, high;
+    if (screen->top >= wifi_item_count) screen->top = 0;
+    if (selected < 0) return;
+    if (selected <= screen->top) {
+        screen->top = selected;
+        if (selected && !wifi_item_selectable(&wifi_items[selected - 1])) screen->top--;
+    }
+    /* From the switch down, whenever that shows the highlight. */
+    for (high = 0, index = 0; index <= selected; index++)
+        high += wifi_item_height(&wifi_items[index]);
+    if (high <= WIFI_LIST_END - WIFI_LIST_Y) {
+        screen->top = 0;
+        return;
+    }
+    for (;;) {
+        for (high = 0, index = screen->top; index <= selected; index++)
+            high += wifi_item_height(&wifi_items[index]);
+        if (high <= WIFI_LIST_END - WIFI_LIST_Y || screen->top >= selected) return;
+        screen->top++;
+    }
+}
+
+/* The switch's state at the right of its row, "< ON >", with the arrows the
+ * menu puts around a setting's value. */
+static void wifi_value(int y, const char *value, u32 tone) {
+    int x = 640 - words_length(value) * 18, row;
+    label_text(x, y, value, 3, tone);
+    for (row = 0; row < 5; row++) {
+        int in = 3 * (row < 3 ? row : 4 - row);
+        rectangle(x - 15 - in, y + 3 + row * 3, 3, 3, tone);
+        rectangle(649 + in, y + 3 + row * 3, 3, 3, tone);
+    }
+}
+
+/* Whether a join was tried, or runs, on this row. A network that hides its
+ * name has no row of its own until it is joined: "Other..." stands for it. */
+static int wifi_item_tried(const struct wifi_screen *screen, const struct wifi_item *item) {
+    const struct wifi_network *network = wifi_item_network(item);
+    if (screen->trying == WIFI_TRY_NONE) return 0;
+    if (screen->unseen) return item->kind == WIFI_ITEM_HIDDEN;
+    return network && radio_same(network, &screen->chosen);
+}
+
+/* The word at the right of a network's row. */
+static const char *wifi_item_tag(const struct wifi_screen *screen, const struct wifi_item *item,
+                                 const struct wifi_network *network,
+                                 const struct wifi_network *heard) {
+    int index;
+    if (wifi_item_tried(screen, item))
+        return screen->trying == WIFI_TRY_CONNECTING ? "CONNECTING..."
+               : screen->trying == WIFI_TRY_STOPPING ? "STOPPING..."
+               : screen->failed == 70 ? "NOT FOUND" : "FAILED";
+    if (!network) return "";
+    if (item->kind == WIFI_ITEM_CURRENT) return "CONNECTED";
+    if (item->kind == WIFI_ITEM_OTHER) return network->security == WIFI_OPEN ? "OPEN" : "";
+    /* A saved network in range joins by itself, once the services are up:
+     * the first of them says so. */
+    if (!heard || !(screen->radio.scanning || screen->radio.link_until)) return "";
+    for (index = 0; index < screen->count; index++)
+        if (wifi_networks[index].in_use) return "";
+    for (index = 0; index < item->index; index++)
+        if (wifi_heard(screen, &wifi_saved[index])) return "";
+    return "CONNECTING...";
+}
+
+static void wifi_draw_item(const struct wifi_item *item, int y, int selected, int off, int on,
+                           u32 mark, const char *tag,
+                           const struct wifi_network *network,
+                           const struct wifi_network *heard) {
     u32 back = selected ? COLOR_ACTIVE : WIFI_COLOR_BACKGROUND;
-    u32 text = selected ? WIFI_COLOR_BAR_TEXT
-                        : (network->security == WIFI_OTHER ? COLOR_MUTED : COLOR_TEXT);
-    const char *tag = network->in_use ? "CONNECTED" : wifi_is_saved(screen, network) ? "SAVED"
-                      : (network->security == WIFI_OPEN ? "OPEN" : "");
+    u32 text = selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT;
+    int height = wifi_item_height(item);
     int tag_width = words_length(tag) * 12;
-    int bars = network->signal >= 75 ? 4 : network->signal >= 50 ? 3 : network->signal >= 25 ? 2 : 1;
-    int bar;
-    rectangle(50, y, 620, WIFI_ROW_H - 4, back);
-    wifi_draw_name(62, y + 7, network, (560 - 62 - tag_width - (tag_width ? 12 : 0)) / 18,
-                   3, text);
+    int bar, bars;
+    rectangle(50, y, 620, height, WIFI_COLOR_BACKGROUND);
+    if (!wifi_item_selectable(item)) {
+        label_text(62, y + 12, item->kind == WIFI_ITEM_HEAD_MINE ? "KNOWN NETWORKS"
+                                                                 : "OTHER NETWORKS",
+                   2, COLOR_MUTED);
+        if (tag_width) label_text(658 - tag_width, y + 12, tag, 2, COLOR_MUTED);
+        return;
+    }
+    rectangle(50, y, 620, height - 4, back);
+    if (item->kind == WIFI_ITEM_SWITCH) {
+        label_text(62, y + 7, "WI-FI", 3, text);
+        wifi_value(y + 7, on ? "ON" : "OFF", text);
+        return;
+    }
+    if (item->kind == WIFI_ITEM_HIDDEN) {
+        label_text(62, y + 7, "OTHER...", 3, text);
+        if (tag_width) label_text(560 - tag_width, y + 12, tag, 2, selected ? text : mark);
+        return;
+    }
+    /* Gray: nothing here can join it, or the search did not hear it. */
+    if (!selected && (network->security == WIFI_OTHER || (!heard && !off))) text = COLOR_MUTED;
+    wifi_draw_name(62, y + 7, network, (560 - 62 - tag_width - (tag_width ? 12 : 0)) / 18, 3, text);
     if (tag_width)
-        label_text(560 - tag_width, y + 12, tag, 2,
-                       selected ? WIFI_COLOR_BAR_TEXT
-                                : (network->in_use ? COLOR_TESTED : COLOR_MUTED));
+        label_text(560 - tag_width, y + 12, tag, 2, selected ? WIFI_COLOR_BAR_TEXT : mark);
+    if (!heard) return;
+    bars = heard->signal >= 75 ? 4 : heard->signal >= 50 ? 3 : heard->signal >= 25 ? 2 : 1;
     for (bar = 0; bar < 4; bar++) {
-        int height = 8 + bar * 6;
-        rectangle(580 + bar * 11, y + 32 - height, 8, height,
+        int high = 8 + bar * 6;
+        rectangle(580 + bar * 11, y + 32 - high, 8, high,
                   bar < bars ? text : (selected ? 0x00b89a3aU : COLOR_UNTESTED));
     }
 }
 
-static void wifi_draw_switch(int selected) {
-    rectangle(50, WIFI_SWITCH_Y, 620, WIFI_ROW_H - 4, selected ? COLOR_ACTIVE : WIFI_COLOR_BACKGROUND);
-    label_text(62, WIFI_SWITCH_Y + 7, wifi_switched_on() ? "WI-FI: ON" : "WI-FI: OFF", 3,
-               selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT);
+/* Whether the search ended with no network at all. */
+static const char *wifi_head_tag(const struct wifi_screen *screen, const struct wifi_item *item) {
+    if (item->kind != WIFI_ITEM_HEAD_OTHER) return "";
+    if (screen->radio.scanning) return "SEARCHING...";
+    return screen->count ? "" : "NONE FOUND";
 }
 
-/* What the handheld is on right now, above the list. */
-static void wifi_draw_state(const struct wifi_screen *screen) {
-    int index, joining = 0;
-    rectangle(50, 30, 620, 34, WIFI_COLOR_BACKGROUND);
-    for (index = 0; index < screen->count; index++) {
-        const struct wifi_network *network = &wifi_networks[index];
-        if (network->in_use) {
-            label_text(50, 40, "CONNECTED TO", 2, COLOR_TESTED);
-            wifi_draw_name(50 + (words_length("CONNECTED TO") + 1) * 12, 40, network, 30, 2,
-                           COLOR_TEXT);
-            return;
-        }
-        joining |= wifi_is_saved(screen, network);
-    }
-    /* A saved network in range connects by itself, once the services are up. */
-    label_text(50, 40, joining && (screen->radio.scanning || screen->radio.link_until)
-                           ? "CONNECTING..." : "NOT CONNECTED", 2, COLOR_MUTED);
-}
-
-static void wifi_list_status(const struct wifi_screen *screen) {
-    const struct wifi_network *network;
-    wifi_draw_state(screen);
-    wifi_draw_switch(screen->selected == WIFI_SWITCH_ROW);
-    if (screen->selected == WIFI_SWITCH_ROW) {
-        screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
-        return;
-    }
-    network = &wifi_networks[screen->selected];
-    screen_line(400, network->security == WIFI_OTHER
-                       ? "THIS KIND OF SIGN-IN ISN'T SUPPORTED YET"
-                       : (network->security == WIFI_OPEN
-                              ? "OPEN NETWORK, NO PASSWORD"
-                              : (screen->radio.scanning ? "STILL SEARCHING..." : "")),
-              2, COLOR_MUTED);
-}
-
-/* What each row shows, so a growing list redraws only the rows that changed. */
-static struct wifi_network wifi_shown[WIFI_LIST_ROWS];
-static int wifi_shown_selected[WIFI_LIST_ROWS];
-
-static void wifi_show_row(const struct wifi_screen *screen, int index) {
-    int row = index - screen->top;
-    radio_copy(&wifi_shown[row], &wifi_networks[index], sizeof(wifi_shown[row]));
-    wifi_shown_selected[row] = index == screen->selected;
-    wifi_draw_row(screen, index);
-}
-
-static void wifi_draw_list(struct wifi_screen *screen) {
+/* Everything a row shows, so that it is drawn again only when that changed. */
+static u32 wifi_item_look(const struct wifi_item *item, int y, int selected, int on, const char *tag,
+                          const struct wifi_network *network, const struct wifi_network *heard) {
+    u32 look = 2166136261U;
+    const char *at;
+    u32 parts[5];
     int index;
-    screen->view = WIFI_VIEW_LIST;
-    screen_clear();
-    for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++)
-        wifi_show_row(screen, index);
-    wifi_list_status(screen);
-    wifi_hint("A JOIN  X MORE  Y SCAN AGAIN  B BACK");
+    parts[0] = item->kind;
+    parts[1] = (u32)y;
+    parts[2] = (u32)selected;
+    parts[3] = heard ? (u32)(heard->signal / 25U) * 8U + heard->security + 1U : 0U;
+    parts[4] = item->kind == WIFI_ITEM_SWITCH ? (u32)on : 0U;
+    for (index = 0; index < 5; index++) look = (look ^ parts[index]) * 16777619U;
+    for (at = network ? network->hex : ""; *at; at++) look = (look ^ (u8)*at) * 16777619U;
+    for (at = tag; *at; at++) look = (look ^ (u8)*at) * 16777619U;
+    return look | 1U;
+}
+
+/* The line above the hint, about the row under the highlight. */
+static const char *wifi_list_note(const struct wifi_screen *screen, int selected) {
+    const struct wifi_network *network;
+    if (screen->trying == WIFI_TRY_CONNECTING) return "THIS CAN TAKE OVER A MINUTE";
+    if (screen->trying == WIFI_TRY_STOPPING) return "";
+    if (selected >= 0 && wifi_item_tried(screen, &wifi_items[selected])) {
+        if (screen->failed == 69) return "WI-FI DIDN'T START";
+        if (screen->failed == 70) return "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN";
+        if (screen->unseen) return "CHECK THE NAME AND THE PASSWORD";
+        if (screen->chosen.security == WIFI_OPEN) return "THE NETWORK REJECTED THE CONNECTION";
+        return wifi_is_saved(screen, &screen->chosen)
+                   ? "IF THE PASSWORD CHANGED, ENTER THE NEW ONE"
+                   : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER";
+    }
+    if (selected >= 0 && wifi_items[selected].kind == WIFI_ITEM_SWITCH)
+        return "SAVED NETWORKS ARE KEPT";
+    if (selected < 0 || screen->view == WIFI_VIEW_OFF) return "";
+    network = wifi_item_network(&wifi_items[selected]);
+    if (!network) return "A NETWORK THAT HIDES ITS NAME";
+    if (wifi_items[selected].kind == WIFI_ITEM_MINE && !wifi_heard(screen, network))
+        return screen->radio.scanning ? "" : "NOT IN RANGE";
+    if (network->security == WIFI_OTHER) return "THIS KIND OF SIGN-IN ISN'T SUPPORTED YET";
+    return wifi_items[selected].kind == WIFI_ITEM_OTHER && network->security == WIFI_OPEN
+               ? "OPEN NETWORK, NO PASSWORD" : "";
+}
+
+static const char *wifi_list_hint(const struct wifi_screen *screen, int selected) {
+    if (screen->trying == WIFI_TRY_CONNECTING) return "B STOP";
+    if (screen->trying == WIFI_TRY_STOPPING) return "";
+    if (selected >= 0 && wifi_item_tried(screen, &wifi_items[selected])) {
+        const struct wifi_network *network = wifi_item_network(&wifi_items[selected]);
+        int saved = network && wifi_is_saved(screen, network);
+        if (screen->failed != 70 && screen->chosen.security != WIFI_OPEN)
+            return saved ? "A TYPE PASSWORD   X FORGET   B BACK" : "A TRY AGAIN   B BACK";
+        return saved ? "A TRY AGAIN   X FORGET   B BACK" : "A TRY AGAIN   B BACK";
+    }
+    if (screen->view == WIFI_VIEW_OFF)
+        return selected > 0 ? "A CONNECT   X FORGET   B BACK" : "A TURN ON   B BACK";
+    if (selected < 0) return "B BACK";
+    switch (wifi_items[selected].kind) {
+    case WIFI_ITEM_SWITCH: return "A TURN OFF   Y SCAN AGAIN   B BACK";
+    case WIFI_ITEM_CURRENT:
+        return wifi_is_saved(screen, wifi_item_network(&wifi_items[selected]))
+                   ? "A DETAILS   X FORGET   B BACK" : "A DETAILS   B BACK";
+    case WIFI_ITEM_MINE: return "A CONNECT   X FORGET   Y SCAN AGAIN   B BACK";
+    default: return "A JOIN   Y SCAN AGAIN   B BACK";
+    }
+}
+
+/* The page, or what changed on it. whole: the panel shows something else. */
+static void wifi_draw_page(struct wifi_screen *screen, int whole) {
+    int selected, index, slot, y = WIFI_LIST_Y;
+    const char *hint, *note;
+    if (whole) {
+        screen_clear();
+        for (slot = 0; slot < WIFI_SLOTS; slot++) wifi_drawn[slot] = 0;
+        wifi_drawn_end = WIFI_LIST_Y;
+        wifi_drawn_hint = 0;
+        wifi_drawn_note = 0;
+    }
+    wifi_build(screen);
+    selected = wifi_selection(screen);
+    wifi_scroll(screen, selected);
+    for (index = screen->top, slot = 0; index < wifi_item_count && slot < WIFI_SLOTS;
+         index++, slot++) {
+        const struct wifi_item *item = &wifi_items[index];
+        const struct wifi_network *network = wifi_item_network(item);
+        const struct wifi_network *heard = network ? wifi_heard(screen, network) : 0;
+        const char *tag = wifi_item_selectable(item)
+                              ? wifi_item_tag(screen, item, network, heard)
+                              : wifi_head_tag(screen, item);
+        int on = screen->trying != WIFI_TRY_NONE || wifi_switched_on();
+        u32 mark = wifi_item_tried(screen, item) && screen->trying == WIFI_TRY_FAILED
+                       ? COLOR_DANGER
+                       : item->kind == WIFI_ITEM_CURRENT ? COLOR_TESTED : COLOR_MUTED;
+        u32 look = wifi_item_look(item, y, index == selected, on, tag, network, heard);
+        if (y + wifi_item_height(item) > WIFI_LIST_END) break;
+        /* A network shown under the highlight keeps it while the list grows,
+         * so that a press means the name the person was looking at. */
+        if (index == selected && heard) wifi_hold(screen, index);
+        if (wifi_drawn[slot] != look) {
+            wifi_draw_item(item, y, index == selected, screen->view == WIFI_VIEW_OFF, on, mark,
+                           tag, network, heard);
+            wifi_drawn[slot] = look;
+        }
+        y += wifi_item_height(item);
+    }
+    for (; slot < WIFI_SLOTS; slot++) wifi_drawn[slot] = 0;
+    if (y < wifi_drawn_end) rectangle(50, y, 620, wifi_drawn_end - y, WIFI_COLOR_BACKGROUND);
+    wifi_drawn_end = y;
+    note = wifi_list_note(screen, selected);
+    if (note != wifi_drawn_note) {
+        screen_line(WIFI_NOTE_Y, note, 2, COLOR_MUTED);
+        wifi_drawn_note = note;
+    }
+    hint = wifi_list_hint(screen, selected);
+    if (hint != wifi_drawn_hint) {
+        rectangle(40, 430, 660, 40, WIFI_COLOR_BACKGROUND);
+        wifi_hint(hint);
+        wifi_drawn_hint = hint;
+    }
+}
+
+static int wifi_scan(struct wifi_screen *screen);
+
+static void wifi_back_to_list(struct wifi_screen *screen) {
+    screen->view = wifi_switched_on() ? WIFI_VIEW_LIST : WIFI_VIEW_OFF;
+    if (screen->view == WIFI_VIEW_LIST && screen->stale) (void)wifi_scan(screen);
+    else wifi_draw_page(screen, 1);
 }
 
 static void wifi_list_move(struct wifi_screen *screen, int step) {
-    int previous = screen->selected;
-    int top = screen->top;
-    /* count networks and the switch above them. */
-    screen->selected = (screen->selected + step + screen->count + 2) % (screen->count + 1) - 1;
-    if (screen->selected == WIFI_SWITCH_ROW) screen->top = 0;
-    else if (screen->selected < screen->top) screen->top = screen->selected;
-    if (screen->selected >= screen->top + WIFI_LIST_ROWS)
-        screen->top = screen->selected - WIFI_LIST_ROWS + 1;
-    if (screen->top != top) {
-        wifi_draw_list(screen);
-        return;
-    }
-    if (previous != WIFI_SWITCH_ROW) wifi_show_row(screen, previous);
-    if (screen->selected != WIFI_SWITCH_ROW) wifi_show_row(screen, screen->selected);
-    wifi_list_status(screen);
+    int index, at;
+    wifi_build(screen);
+    at = wifi_selection(screen);
+    /* With no network yet, down goes past the switch and up goes to it. */
+    index = at >= 0 ? at : step > 0 ? 0 : 1;
+    do index = (index + step + wifi_item_count) % wifi_item_count;
+    while (!wifi_item_selectable(&wifi_items[index]));
+    wifi_hold(screen, index);
+    wifi_draw_page(screen, 0);
 }
 
-static void wifi_update_rows(struct wifi_screen *screen, int shown) {
-    int index;
-    for (index = screen->top; index < screen->count && index < screen->top + WIFI_LIST_ROWS; index++) {
-        int row = index - screen->top;
-        if (row < shown && radio_same(&wifi_shown[row], &wifi_networks[index]) &&
-            wifi_shown[row].signal == wifi_networks[index].signal &&
-            wifi_shown[row].in_use == wifi_networks[index].in_use &&
-            wifi_shown[row].security == wifi_networks[index].security &&
-            wifi_shown_selected[row] == (index == screen->selected))
-            continue;
-        wifi_show_row(screen, index);
-    }
-    wifi_list_status(screen);
-}
-
-/* Take in what the radio heard. The highlight stays on its network, so a
- * press always means the name the person was looking at. */
+/* Take in what the radio heard. The highlight stays on its network. */
 static void wifi_grow_list(struct wifi_screen *screen) {
-    struct wifi_network held;
-    int before = screen->count;
-    int top = screen->top;
-    int index;
-    if (screen->selected == WIFI_SWITCH_ROW) before = 0;
-    if (before) radio_copy(&held, &wifi_networks[screen->selected], sizeof(held));
     if (!radio_collect(&screen->radio, wifi_networks, &screen->count)) return;
     radio_sort(wifi_networks, screen->count);
-    if (before)
-        for (index = 0; index < screen->count; index++)
-            if (radio_same(&held, &wifi_networks[index])) screen->selected = index;
-    if (screen->selected != WIFI_SWITCH_ROW && screen->selected < screen->top) screen->top = screen->selected;
-    if (screen->selected >= screen->top + WIFI_LIST_ROWS)
-        screen->top = screen->selected - WIFI_LIST_ROWS + 1;
-    if (screen->message_looking) {
-        screen->message_looking = 0;
-        wifi_draw_list(screen);
-    } else if (screen->view == WIFI_VIEW_LIST) {
-        if (screen->top != top) wifi_draw_list(screen);
-        else wifi_update_rows(screen, before - top < WIFI_LIST_ROWS ? before - top : WIFI_LIST_ROWS);
-    }
-}
-
-/* The MORE page: the switch, a network that hides its name, the saved ones. */
-static void wifi_draw_more_row(const struct wifi_screen *screen, int index) {
-    int y = WIFI_ROW_Y + (index - screen->more_top) * WIFI_ROW_H;
-    int selected = index == screen->more_selected;
-    u32 text = selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT;
-    rectangle(50, y, 620, WIFI_ROW_H - 4, selected ? COLOR_ACTIVE : WIFI_COLOR_BACKGROUND);
-    if (index == WIFI_MORE_SWITCH) {
-        label_text(62, y + 7, wifi_switched_on() ? "TURN WI-FI OFF" : "TURN WI-FI ON", 3, text);
-        return;
-    }
-    if (index == WIFI_MORE_HIDDEN) {
-        label_text(62, y + 7, "JOIN A HIDDEN NETWORK", 3, text);
-        return;
-    }
-    wifi_draw_name(62, y + 7, &wifi_saved[index - WIFI_MORE_SAVED], 27, 3, text);
-    label_text(658 - 5 * 12, y + 12, "SAVED", 2, selected ? WIFI_COLOR_BAR_TEXT : COLOR_MUTED);
-}
-
-static void wifi_draw_more(struct wifi_screen *screen) {
-    int index;
-    screen->view = WIFI_VIEW_MORE;
-    screen_clear();
-    for (index = screen->more_top;
-         index < screen->more_count && index < screen->more_top + WIFI_LIST_ROWS; index++)
-        wifi_draw_more_row(screen, index);
-    wifi_hint(screen->more_selected == WIFI_MORE_HIDDEN ? "A JOIN   B BACK"
-              : screen->more_selected >= WIFI_MORE_SAVED ? "A FORGET   B BACK" : "A CHOOSE   B BACK");
-}
-
-static void wifi_more_move(struct wifi_screen *screen, int step) {
-    int count = screen->more_count;
-    screen->more_selected = (screen->more_selected + step + count) % count;
-    if (screen->more_selected < screen->more_top) screen->more_top = screen->more_selected;
-    if (screen->more_selected >= screen->more_top + WIFI_LIST_ROWS)
-        screen->more_top = screen->more_selected - WIFI_LIST_ROWS + 1;
-    wifi_draw_more(screen);
-}
-
-static void wifi_open_more(struct wifi_screen *screen) {
-    screen->message_looking = 0;
-    wifi_read_saved(screen);
-    screen->more_count = WIFI_MORE_SAVED + screen->saved_count;
-    if (screen->more_selected >= screen->more_count) screen->more_selected = screen->more_count - 1;
-    screen->more_top = screen->more_selected < WIFI_LIST_ROWS
-        ? 0 : screen->more_selected - WIFI_LIST_ROWS + 1;
-    wifi_draw_more(screen);
-}
-
-/* Back from a page of its own: the list, or what stands in for it. */
-static void wifi_back_to_list(struct wifi_screen *screen) {
-    if (screen->count) {
-        wifi_draw_list(screen);
-        return;
-    }
-    screen->view = WIFI_VIEW_MESSAGE;
-    screen->message_looking = screen->radio.scanning;
-    if (screen->radio.scanning)
-        wifi_message("LOOKING FOR NETWORKS", 0, 0, "X MORE   B BACK", COLOR_TEXT);
-    else
-        wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
+    if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
 }
 
 static void wifi_draw_password(struct wifi_screen *screen) {
@@ -673,27 +913,24 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
             /* Everything was heard. A saved network now connects by itself. */
             wifi_services_start(screen, 0);
             radio->link_until = radio_now() + RADIO_LINK_LIMIT_NS;
-            if (screen->message_looking) {
-                screen->message_looking = 0;
-                wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
-            } else if (screen->view == WIFI_VIEW_LIST) {
-                wifi_list_status(screen);
-            }
+            if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
         } else {
             wifi_grow_list(screen);
             if (screen->count && wifi_networks[0].in_use) radio->link_until = 0;
             if (radio->link_until && radio_now() > radio->link_until) {
                 /* Given up: the line stops saying that it is connecting. */
                 radio->link_until = 0;
-                if (screen->view == WIFI_VIEW_LIST) wifi_list_status(screen);
+                if (screen->view == WIFI_VIEW_LIST) wifi_draw_page(screen, 0);
             }
         }
     }
 }
 
 /* A network was picked: its password comes first, the services meanwhile. */
-static const struct wifi_network *wifi_choose(struct wifi_screen *screen) {
-    radio_copy(&screen->chosen, &wifi_networks[screen->selected], sizeof(screen->chosen));
+static const struct wifi_network *wifi_choose(struct wifi_screen *screen,
+                                              const struct wifi_network *network) {
+    const struct wifi_network *heard = wifi_heard(screen, network);
+    radio_copy(&screen->chosen, heard ? heard : network, sizeof(screen->chosen));
     if (screen->chosen.security == WIFI_OTHER) return 0;
     screen->radio.scanning = 0;
     screen->radio.link_until = 0;
@@ -712,48 +949,91 @@ static void wifi_show_connected(struct wifi_screen *screen, const struct wifi_ne
                  "B BACK", COLOR_TESTED);
 }
 
-/* A saved network needs no password. Returns 1 when connected. */
-static int wifi_connect(struct wifi_screen *screen, const struct wifi_network *network) {
-    int status;
-    /* A login that fails is tried once more. */
-    wifi_message("CONNECTING TO", network, "THIS CAN TAKE OVER A MINUTE", 0, COLOR_TEXT);
-    wifi_services_wait(screen);
-    status = wifi_helper("wifi-connect", network->hex, 0, 0, 0, 0);
-    wifi_drain_input(screen->input);
-    screen->view = WIFI_VIEW_MESSAGE;
-    if (status == 0) {
-        wifi_message("CONNECTED TO", network, "WI-FI STAYS ON UNTIL YOU TURN IT OFF",
-                     "A DONE", COLOR_TESTED);
-        return 1;
-    }
-    if (status == 69) {
-        wifi_message("WI-FI DIDN'T START", 0, "CLOSE THIS SCREEN AND OPEN IT AGAIN",
-                     "B BACK", COLOR_DANGER);
-        return 0;
-    }
-    if (status == 70) {
-        wifi_message("CAN'T FIND", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
-                     "B BACK", COLOR_DANGER);
-        return 0;
-    }
-    wifi_message("COULDN'T CONNECT TO", network,
-                 network->security == WIFI_OPEN ? "THE NETWORK REJECTED THE CONNECTION"
-                                                : "IF THE PASSWORD CHANGED, ENTER THE NEW ONE",
-                 network->security == WIFI_OPEN ? "B BACK" : "A TYPE PASSWORD   B BACK",
-                 COLOR_DANGER);
-    return 0;
+/* The screen and its pad, for the line that changes while the helper runs. */
+static struct wifi_screen *wifi_shown_screen;
+
+static void wifi_show_stopping(void) {
+    wifi_shown_screen->trying = WIFI_TRY_STOPPING;
+    wifi_draw_page(wifi_shown_screen, 0);
 }
 
-static int wifi_scan(struct wifi_screen *screen);
+/* The network is the one the handheld is on: it moves to the top. */
+static void wifi_now_on(struct wifi_screen *screen) {
+    int index, found = -1;
+    for (index = 0; index < screen->count; index++) {
+        wifi_networks[index].in_use = 0;
+        if (radio_same(&screen->chosen, &wifi_networks[index])) found = index;
+    }
+    if (found < 0 && screen->count < WIFI_MAX_NETWORKS) {
+        found = screen->count++;
+        radio_copy(&wifi_networks[found], &screen->chosen, sizeof(screen->chosen));
+    }
+    if (found >= 0) wifi_networks[found].in_use = 1;
+    radio_sort(wifi_networks, screen->count);
+}
+
+/* Runs one join with its state on the network's line: B stops it. What the
+ * pad said before this was aimed at another screen and is gone already. */
+static void wifi_attempt(struct wifi_screen *screen, const char *command, const char *kind,
+                         const char *extra, const char *password, int length, int turn_on) {
+    int status;
+    int index;
+    /* Joining leaves the network it was on; the radio says which it is after. */
+    for (index = 0; index < screen->count; index++) wifi_networks[index].in_use = 0;
+    screen->view = WIFI_VIEW_LIST;
+    screen->trying = WIFI_TRY_CONNECTING;
+    screen->held_kind = screen->unseen ? WIFI_ITEM_HIDDEN : WIFI_ITEM_CURRENT;
+    radio_copy(&screen->held, &screen->chosen, sizeof(screen->held));
+    wifi_draw_page(screen, 1);
+    wifi_shown_screen = screen;
+    (void)syscall6(35 /* unlinkat */, -100, (long)WIFI_STOP_FLAG, 0, 0, 0, 0);
+    wifi_stop_asked = 0;
+    wifi_stop_pad = screen->input;
+    if (turn_on) {
+        screen->stale = 1;
+        (void)wifi_helper("on", 0, 0, 0, 0, 0);
+    }
+    if (!wifi_stop_asked) {
+        wifi_services_wait(screen);
+        status = wifi_helper(command, screen->chosen.hex, kind, extra, password, length);
+    }
+    wifi_stop_pad = -1;
+    if (wifi_stop_asked && status != 0) {
+        screen->trying = WIFI_TRY_NONE;
+    } else if (status == 0) {
+        screen->trying = WIFI_TRY_NONE;
+        screen->unseen = 0;
+        wifi_read_saved(screen);
+        wifi_now_on(screen);
+        screen->held_kind = WIFI_ITEM_CURRENT;
+    } else {
+        screen->trying = WIFI_TRY_FAILED;
+        screen->failed = status;
+    }
+    wifi_drain_input(screen->input);
+    /* Look again: for the others after Wi-Fi came on for this one, and for
+     * what the radio is on now after a join that did not happen. */
+    if ((screen->stale || screen->trying == WIFI_TRY_FAILED || wifi_stop_asked) &&
+        radio_open(&screen->radio)) {
+        screen->stale = 0;
+        radio_ask(&screen->radio);
+    }
+    wifi_draw_page(screen, 0);
+}
+
+/* A saved network needs no password. */
+static void wifi_connect(struct wifi_screen *screen, int turn_on) {
+    wifi_attempt(screen, "wifi-connect", 0, 0, 0, 0, turn_on);
+}
 
 /* Off: nothing is scanned or started until it is turned on. */
 static void wifi_draw_off(struct wifi_screen *screen) {
     screen->view = WIFI_VIEW_OFF;
-    screen->message_looking = 0;
-    screen_clear();
-    wifi_draw_switch(1);
-    screen_line(400, "SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
-    wifi_hint("A TURN ON   B BACK");
+    screen->trying = WIFI_TRY_NONE;
+    screen->top = 0;
+    screen->count = 0;
+    screen->held_kind = WIFI_ITEM_NONE;
+    wifi_draw_page(screen, 1);
 }
 
 /* The switch: off takes the radio and its services down, and they stay down. */
@@ -774,73 +1054,46 @@ static void wifi_switch(struct wifi_screen *screen) {
 static int wifi_scan(struct wifi_screen *screen) {
     int status;
     wifi_services_wait(screen);
+    screen->trying = WIFI_TRY_NONE;
+    screen->unseen = 0;
+    screen->stale = 0;
     screen->count = 0;
-    screen->selected = 0;
     screen->top = 0;
-    screen->view = WIFI_VIEW_MESSAGE;
-    wifi_message("LOOKING FOR NETWORKS", 0, 0, "X MORE   B BACK", COLOR_TEXT);
+    screen->held_kind = WIFI_ITEM_NONE;
+    screen->view = WIFI_VIEW_LIST;
     if (radio_open(&screen->radio)) {
-        screen->message_looking = 1;
         radio_ask(&screen->radio);
+        wifi_draw_page(screen, 1);
         return 0;
     }
-    wifi_message("LOOKING FOR NETWORKS", 0, "TURNING WI-FI ON", 0, COLOR_TEXT);
+    /* The radio is down: the helper brings it up, and the page says so. */
+    screen->radio.scanning = 1;
+    wifi_draw_page(screen, 1);
+    screen_line(WIFI_NOTE_Y, "TURNING WI-FI ON", 2, COLOR_MUTED);
+    wifi_drawn_note = 0;
     status = wifi_helper("wifi-scan", 0, 0, 0, 0, 0);
+    screen->radio.scanning = 0;
     wifi_drain_input(screen->input);
     screen->count = status == 0
         ? wifi_parse_scan(wifi_output, string_length(wifi_output), wifi_networks, WIFI_MAX_NETWORKS)
         : 0;
-    screen->selected = 0;
-    screen->top = 0;
     screen->services_up = status == 0;
-    screen->view = WIFI_VIEW_MESSAGE;
     if (status != 0) {
+        screen->view = WIFI_VIEW_MESSAGE;
         wifi_message(status == 69 ? "WI-FI DIDN'T START" : "COULDN'T LOOK FOR NETWORKS", 0,
                      "SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS",
                      "Y TRY AGAIN   B BACK", COLOR_DANGER);
         return 0;
     }
-    if (screen->count == 0) {
-        wifi_message("NO NETWORKS FOUND", 0, "MOVE CLOSER TO THE ROUTER", "X MORE   Y SCAN AGAIN   B BACK", COLOR_TEXT);
-        return 0;
-    }
-    wifi_draw_list(screen);
+    wifi_draw_page(screen, 0);
     return 1;
 }
 
-/* Returns 1 when connected. */
-static int wifi_join(struct wifi_screen *screen, const struct wifi_network *network) {
+static void wifi_join(struct wifi_screen *screen) {
     static const char *const kinds[3] = {"open", "psk", "sae"};
-    int status;
-    int security = screen->unseen && !screen->keys.length ? WIFI_OPEN : network->security;
-    wifi_message("CONNECTING TO", network, "THIS CAN TAKE UP TO 30 SECONDS", 0, COLOR_TEXT);
-    wifi_services_wait(screen);
-    status = wifi_helper("wifi-join", network->hex, kinds[security], screen->unseen ? "hidden" : 0,
-                         security == WIFI_OPEN ? 0 : screen->keys.text, screen->keys.length);
-    wifi_drain_input(screen->input);
-    screen->view = WIFI_VIEW_MESSAGE;
-    if (status == 0) {
-        wifi_message("CONNECTED TO", network, "WI-FI STAYS ON UNTIL YOU TURN IT OFF",
-                     "A DONE", COLOR_TESTED);
-        return 1;
-    }
-    if (status == 69) {
-        wifi_message("WI-FI DIDN'T START", 0, "CLOSE THIS SCREEN AND OPEN IT AGAIN",
-                     "A TRY AGAIN   B BACK", COLOR_DANGER);
-        return 0;
-    }
-    if (status == 70) {
-        wifi_message("CAN'T FIND", network, "MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN",
-                     "A TRY AGAIN   B BACK", COLOR_DANGER);
-        return 0;
-    }
-    wifi_message("COULDN'T CONNECT TO", network,
-                 screen->unseen ? "CHECK THE NAME AND THE PASSWORD"
-                 : network->security == WIFI_OPEN ? "THE NETWORK REJECTED THE CONNECTION"
-                                                : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
-                 network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
-                 COLOR_DANGER);
-    return 0;
+    int security = screen->unseen && !screen->keys.length ? WIFI_OPEN : screen->chosen.security;
+    wifi_attempt(screen, "wifi-join", kinds[security], screen->unseen ? "hidden" : 0,
+                 security == WIFI_OPEN ? 0 : screen->keys.text, screen->keys.length, 0);
 }
 
 static void wifi_ask_text(struct wifi_screen *screen, const struct wifi_network *network) {
@@ -871,7 +1124,7 @@ static void wifi_take_name(struct wifi_screen *screen) {
 }
 
 static void wifi_forget(struct wifi_screen *screen) {
-    const struct wifi_network *network = &wifi_saved[screen->more_selected - WIFI_MORE_SAVED];
+    const struct wifi_network *network = &screen->chosen;
     int index;
     int status;
     wifi_message("FORGETTING", network, 0, 0, COLOR_TEXT);
@@ -885,12 +1138,14 @@ static void wifi_forget(struct wifi_screen *screen) {
     }
     for (index = 0; index < screen->count; index++)
         if (radio_same(network, &wifi_networks[index])) wifi_networks[index].in_use = 0;
-    wifi_open_more(screen);
+    wifi_read_saved(screen);
+    screen->held_kind = WIFI_ITEM_NONE;
+    screen->trying = WIFI_TRY_NONE;
+    wifi_back_to_list(screen);
 }
 
 static void wifi_session(struct wifi_screen *screen) {
     const struct wifi_network *network = 0;
-    int connected = 0;
     wifi_read_saved(screen);
     if (wifi_switched_on()) {
         wifi_keep_saved(screen);
@@ -899,74 +1154,88 @@ static void wifi_session(struct wifi_screen *screen) {
     for (;;) {
         u16 code = wifi_wait_press(screen);
         if (!code) return;
-        if (screen->view == WIFI_VIEW_OFF) {
-            if (code == BIRD_BUTTON_B) return;
-            if (code == BIRD_BUTTON_A) wifi_switch(screen);
-            continue;
-        }
         if (screen->view == WIFI_VIEW_MESSAGE) {
-            if (connected) {
-                if (code == BIRD_BUTTON_A || code == BIRD_BUTTON_B) return;
-            } else if (code == BIRD_BUTTON_B) {
+            if (code == BIRD_BUTTON_B) {
                 if (!network && !screen->info) return;
                 wifi_back_to_list(screen);
                 screen->info = 0;
                 network = 0;
             } else if (screen->info) {
                 continue;
-            } else if (code == BIRD_BUTTON_X && !network) {
-                screen->more_selected = 0;
-                wifi_open_more(screen);
             } else if (code == BIRD_BUTTON_Y && !network) {
                 (void)wifi_scan(screen);
-            } else if (code == BIRD_BUTTON_A && network && network->security != WIFI_OPEN) {
-                wifi_draw_keyboard(screen, network);
             }
-        } else if (screen->view == WIFI_VIEW_LIST) {
+        } else if (screen->view == WIFI_VIEW_LIST || screen->view == WIFI_VIEW_OFF) {
+            int selected;
+            const struct wifi_network *picked;
             if (code == BIRD_BUTTON_B) return;
-            if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN)
+            if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
                 wifi_list_move(screen, code == BTN_DPAD_UP ? -1 : 1);
-            else if (code == BIRD_BUTTON_Y)
+                continue;
+            }
+            if (code == BIRD_BUTTON_Y && screen->view == WIFI_VIEW_LIST) {
                 (void)wifi_scan(screen);
-            else if (code == BIRD_BUTTON_X) {
-                screen->more_selected = 0;
-                wifi_open_more(screen);
+                continue;
             }
-            else if (code == BIRD_BUTTON_A && screen->selected == WIFI_SWITCH_ROW) {
+            wifi_build(screen);
+            selected = wifi_selection(screen);
+            if (selected < 0) continue;
+            /* Left and right change the switch, as they change a setting. */
+            if ((code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT) &&
+                wifi_items[selected].kind == WIFI_ITEM_SWITCH) {
                 network = 0;
                 wifi_switch(screen);
+                continue;
             }
-            else if (code == BIRD_BUTTON_A) {
-                network = wifi_choose(screen);
-                if (!network) continue;
-                screen->unseen = 0;
-                if (network->in_use) {
-                    wifi_show_connected(screen, network);
-                    network = 0;
-                } else if (wifi_is_saved(screen, network)) connected = wifi_connect(screen, network);
-                else if (network->security == WIFI_OPEN) connected = wifi_join(screen, network);
-                else wifi_ask_text(screen, network);
-            }
-        } else if (screen->view == WIFI_VIEW_MORE) {
-            if (code == BIRD_BUTTON_B) {
-                wifi_back_to_list(screen);
-            } else if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
-                wifi_more_move(screen, code == BTN_DPAD_UP ? -1 : 1);
-            } else if (code == BIRD_BUTTON_A && screen->more_selected >= WIFI_MORE_SAVED) {
+            if (code != BIRD_BUTTON_A && code != BIRD_BUTTON_X) continue;
+            wifi_hold(screen, selected);
+            picked = wifi_item_network(&wifi_items[selected]);
+            if (code == BIRD_BUTTON_X) {
+                if (!picked || !wifi_is_saved(screen, picked)) continue;
+                radio_copy(&screen->chosen, picked, sizeof(screen->chosen));
                 screen->view = WIFI_VIEW_ASK;
-                wifi_message("FORGET", &wifi_saved[screen->more_selected - WIFI_MORE_SAVED],
-                             "THE PASSWORD MUST BE ENTERED AGAIN", "A FORGET   B KEEP", COLOR_TEXT);
-            } else if (code == BIRD_BUTTON_A && screen->more_selected == WIFI_MORE_SWITCH) {
-                wifi_switch(screen);
+                wifi_message("FORGET", &screen->chosen, "THE PASSWORD MUST BE ENTERED AGAIN",
+                             "A FORGET   B KEEP", COLOR_TEXT);
+            } else if (wifi_items[selected].kind == WIFI_ITEM_SWITCH) {
                 network = 0;
-            } else if (code == BIRD_BUTTON_A) {
+                wifi_switch(screen);
+            } else if (!screen->unseen && wifi_item_tried(screen, &wifi_items[selected])) {
+                /* Again: with the password, or a new one, or as it was. */
+                network = &screen->chosen;
+                if (screen->failed != 70 && screen->failed != 69 &&
+                    screen->chosen.security != WIFI_OPEN) {
+                    if (picked && wifi_is_saved(screen, picked)) wifi_ask_text(screen, network);
+                    else wifi_draw_keyboard(screen, network);
+                } else if (picked && wifi_is_saved(screen, picked)) {
+                    wifi_connect(screen, 0);
+                } else {
+                    wifi_join(screen);
+                }
+            } else if (wifi_items[selected].kind == WIFI_ITEM_HIDDEN) {
+                screen->trying = WIFI_TRY_NONE;
                 screen->unseen = 1;
                 screen->naming = 1;
                 network = &screen->chosen;
                 wifi_ask_text(screen, network);
+            } else if (screen->view == WIFI_VIEW_OFF) {
+                radio_copy(&screen->chosen, picked, sizeof(screen->chosen));
+                network = &screen->chosen;
+                screen->unseen = 0;
+                wifi_connect(screen, 1);
+            } else {
+                screen->trying = WIFI_TRY_NONE;
+                screen->unseen = 0;
+                network = wifi_choose(screen, picked);
+                if (!network) continue;
+                if (network->in_use) {
+                    wifi_show_connected(screen, network);
+                    network = 0;
+                } else if (wifi_is_saved(screen, network)) wifi_connect(screen, 0);
+                else if (network->security == WIFI_OPEN) wifi_join(screen);
+                else wifi_ask_text(screen, network);
             }
         } else if (screen->view == WIFI_VIEW_ASK) {
-            if (code == BIRD_BUTTON_B) wifi_draw_more(screen);
+            if (code == BIRD_BUTTON_B) wifi_back_to_list(screen);
             else if (code == BIRD_BUTTON_A) wifi_forget(screen);
         } else {
             int limit = screen->naming ? WIFI_SSID_MAX : WIFI_PASSWORD_MAX;
@@ -994,7 +1263,7 @@ static void wifi_session(struct wifi_screen *screen) {
                                              network->security))
                     keyboard_status(&screen->keys, "USE 8 TO 63 CHARACTERS");
                 else
-                    connected = wifi_join(screen, network);
+                    wifi_join(screen);
             }
         }
     }
@@ -1007,6 +1276,9 @@ static void wifi_application(char *const *envp) {
     screen.radio.events = -1;
     screen.services = 0;
     screen.services_up = 0;
+    screen.stale = 0;
+    screen.trying = WIFI_TRY_NONE;
+    screen.unseen = 0;
     screen.input = open_gamepad();
     if (screen.input < 0) return;
     framebuffer_fd = (int)sys_open(BIRD_DEVICE_FRAMEBUFFER_NODE, O_RDWR | O_CLOEXEC);

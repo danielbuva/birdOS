@@ -767,16 +767,6 @@ BATTERY SETTINGS READY	バッテリー設定の準備完了
 OPEN	開放
 THIS KIND OF SIGN-IN ISN'T SUPPORTED YET	ログイン画面が必要な回線は未対応です
 OPEN NETWORK, NO PASSWORD	開放ネットワーク、パスワードなし
-STILL SEARCHING...	検索中...
-A JOIN  X MORE  Y SCAN AGAIN  B BACK	A 参加  X その他  Y 再検索  B 戻る
-JOIN A HIDDEN NETWORK	非公開ネットワークに参加
-A FORGET   B BACK	A 削除   B 戻る
-A JOIN   B BACK	A 参加   B 戻る
-LOOKING FOR NETWORKS	ネットワークを検索中
-X MORE   B BACK	X その他   B 戻る
-NO NETWORKS FOUND	ネットワークがありません
-MOVE CLOSER TO THE ROUTER	ルーターに近づいてください
-X MORE   Y SCAN AGAIN   B BACK	X その他   Y 再検索   B 戻る
 THE NAME OF THE HIDDEN NETWORK	非公開ネットワークの名前
 PASSWORD FOR	パスワード：
 NEXT	次へ
@@ -790,14 +780,10 @@ WI-FI DIDN'T START	WI-FIを起動できません
 COULDN'T LOOK FOR NETWORKS	ネットワークを検索できません
 SEE BIRD/LOG/NETWORK-LATEST.LOG FOR DETAILS	詳細はBIRD/LOG/NETWORK-LATEST.LOG
 Y TRY AGAIN   B BACK	Y 再試行   B 戻る
-CONNECTING TO	接続中：
-THIS CAN TAKE UP TO 30 SECONDS	最大30秒かかります
 CONNECTED TO	接続しました：
 A DONE	A 完了
 CLOSE THIS SCREEN AND OPEN IT AGAIN	この画面を閉じて開き直してください
-CAN'T FIND	見つかりません：
 MOVE CLOSER TO THE ROUTER, THEN TRY AGAIN	ルーターに近づいて再試行
-COULDN'T CONNECT TO	接続できません：
 CHECK THE NAME AND THE PASSWORD	名前とパスワードを確認
 THE NETWORK REJECTED THE CONNECTION	ネットワークに拒否されました
 CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER	パスワードを確認するか近づいてください
@@ -815,18 +801,15 @@ SEARCH FAILED	検索に失敗
 NO CONTROLLER FOUND IN PAIRING MODE	ペアリングモードのコントローラーがありません
 A TURN BLUETOOTH OFF	AでBLUETOOTHをオフ
 A TURN BLUETOOTH ON	AでBLUETOOTHをオン
-PUT CONTROLLER IN PAIRING MODE, THEN PRESS A	コントローラーをペアリングモードにしてA
 PRESS X AGAIN TO FORGET IT	もう一度Xで削除
 A DISCONNECT   X FORGET	A 切断   X 削除
 A CONNECT   X FORGET	A 接続   X 削除
 BLUETOOTH	BLUETOOTH
-PAIR A CONTROLLER	コントローラーを登録
 PAIRED	登録済
 TURNING ON	起動中
 BLUETOOTH DIDN'T RESPOND	BLUETOOTHアダプターの応答なし
 TURNING OFF	停止中
 COULDN'T TURN IT OFF	停止できません
-SEARCHING. B CANCELS	検索中。Bで中止
 PAIRING CANCELED	ペアリングを中止
 PAIRED. IT WILL RECONNECT AUTOMATICALLY	登録しました。次から自動接続
 DEVICE FORGOTTEN	削除しました
@@ -1108,15 +1091,11 @@ NEXT SONG	次の曲
 MUSIC VOLUME	音楽の音量
 IN GAMES	ゲーム中
 MUSIC WHILE A GAME PLAYS	ゲーム中の音楽
-TURN WI-FI OFF	WI-FIをオフにする
-TURN WI-FI ON	WI-FIをオンにする
 CONNECTING...	接続中...
-NOT CONNECTED	未接続
 SIGNAL: STRONG	信号: 強い
 SIGNAL: FAIR	信号: 中
 SIGNAL: WEAK	信号: 弱い
 IF THE PASSWORD CHANGED, ENTER THE NEW ONE	パスワードが変わった場合は入力してください
-A TYPE PASSWORD   B BACK	A パスワード入力   B 戻る
 TURNING WI-FI OFF	WI-FIをオフにしています
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	オフにするまでWI-FIはオンのままです
 START SETTINGS   B BACK	START 設定   B 戻る
@@ -1153,7 +1132,6 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ログイン   X 移動   Y オン/オ�
 A MOVE   Y ON/OFF   B BACK	A 移動   Y オン/オフ   B 戻る
 SCRAPER SETTINGS	スクレイパー設定
 A CHANGE   B BACK	A 変更   B 戻る
-WI-FI: ON	WI-FI: オン
 SAVED NETWORKS ARE KEPT	保存したネットワークは残ります
 A TURN ON   B BACK	A オンにする   B もどる
 Wi-Fi is off	Wi-Fiはオフです
@@ -1188,3 +1166,34 @@ LONGER BATTERY LIFE	電池が長持ち
 BALANCED	バランス
 PERFORMANCE	性能優先
 SAVER	省電力
+KNOWN NETWORKS	登録済みネットワーク
+OTHER NETWORKS	ほかのネットワーク
+OTHER...	その他...
+SEARCHING...	検索中...
+NONE FOUND	見つかりません
+NOT IN RANGE	圏外
+A NETWORK THAT HIDES ITS NAME	名前を隠しているネットワーク
+A DETAILS   X FORGET   B BACK	A 詳細   X 削除   B 戻る
+A CONNECT   X FORGET   Y SCAN AGAIN   B BACK	A 接続  X 削除  Y 再検索  B 戻る
+A JOIN   Y SCAN AGAIN   B BACK	A 接続  Y 再検索  B 戻る
+A TURN OFF   Y SCAN AGAIN   B BACK	A オフ  Y 再検索  B 戻る
+WI-FI	WI-FI
+KNOWN DEVICES	登録済みデバイス
+OTHER DEVICES	ほかのデバイス
+PUT A CONTROLLER IN PAIRING MODE	コントローラーをペアリングモードに
+A PAIR	A ペアリング
+PAIRING. B CANCELS	ペアリング中。Bで中止
+A CONNECT   X FORGET   B BACK	A 接続   X 削除   B 戻る
+STOPPING...	停止中...
+A TRY AGAIN   X FORGET   B BACK	A もう一度   X 削除   B 戻る
+A TYPE PASSWORD   X FORGET   B BACK	A パスワード   X 削除   B 戻る
+State saved	ステートを保存しました
+State saved to slot	ステートを保存：スロット
+State loaded	ステートを読み込みました
+State loaded from slot	ステートを読込：スロット
+Couldn't save the state	ステートを保存できません
+Couldn't load the state	ステートを読み込めません
+Achievement unlocked	実績を解除しました
+Battery low. Plug in.	電池残量が少ないです。充電してください。
+The card couldn't be read. The state wasn't saved.	カードを読めません。ステートは保存されていません。
+The battery save couldn't be read. This session won't be saved.	セーブデータを読めません。今回のプレイは保存されません。

@@ -203,6 +203,7 @@ MODELS = {
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),
+        "tools/system/card-1v8-split.patch": ("a", ""),
     },
 }
 

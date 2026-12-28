@@ -11,6 +11,7 @@
 # HALVES_ONLY=1, off: START with it knows no other kernel and leaves zstd out. For a build whose own KERNEL is one.
 # ZSTD_HALVES=LINUX, off: the same START for zstd halves, which unpack sooner, with the decoder of that Linux tree. It has to
 # have tools/system/zstd-registers.patch. Means START_ALONE.
+# MIDDLE=1, off: START's second core goes on with a middle part while Linux starts (middle.h). For HALVES_ONLY.
 # CARD18=1, off: START can take the card to 1.8 V (faster.c), if the build's selector asks for it.
 # With "lab" as the sector it is for trials from memory only (check/lab.h).
 # TWO_PARTS=1, off: bird-boot.bin is only lock.c, which the loader would keep for good, and the rest
@@ -109,6 +110,11 @@ elif [ -n "${BROTLI_TGZ:-}" ]; then
     # pair.py never uses the word list, so its 123 KB stay out. A file that does is refused.
     flags="$flags $pair -DBROTLI_EXTERNAL_DICTIONARY_DATA -I$s/brotli/include"
     rest="$rest $here/pair.c"
+fi
+if [ -n "${MIDDLE:-}" ]; then
+    [ -n "$pair" ] && [ -n "${HALVES_ONLY:-}" ] || { echo "MIDDLE needs HALVES_ONLY" >&2; exit 2; }
+    pair="$pair -DMIDDLE"
+    flags="$flags -DMIDDLE"
 fi
 own() { # FILES
     for file in $1; do build "-Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare" "$file"; done

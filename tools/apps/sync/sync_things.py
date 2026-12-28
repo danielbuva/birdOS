@@ -20,6 +20,7 @@ from sync_engine import LARGEST, There, digest, md5, split_suffix, write_new, sy
 from sync_web import Http, Offline, ServerError
 
 FOLDER = "birdos-saves"
+NAME = "birdOS"                 # what a handheld calls itself to the others
 RIVAL = re.compile(r"\.sync-conflict-\d{8}-\d{6}-[A-Z0-9]{7}")
 IGNORE = ["(?d).bird*"]
 QUIET = 1.5                     # seconds without news before a comparison
@@ -58,19 +59,20 @@ class Api(Http):
     def me(self):
         return self.json("GET", "/rest/system/status")["myID"]
 
-    def settle(self, files):
-        """Our settings, each start: nothing phones home but finding devices."""
+    def settle(self, files, others=()):
+        """Our settings, each start: nothing phones home but finding devices.
+        `others`: the ids of the folders of devices with a layout of their own."""
         self.json("PATCH", "/rest/config/options", value={
             "urAccepted": -1, "crashReportingEnabled": False, "autoUpgradeIntervalH": 0, "startBrowser": False,
             "setLowPriority": False, "reconnectionIntervalS": 5, "progressUpdateIntervalS": -1})
         folders = {f["id"]: f for f in self.json("GET", "/rest/config/folders")}
-        for other in set(folders) - {FOLDER}:       # its first start makes one of its own
+        for other in set(folders) - {FOLDER, *others}:       # its first start makes one of its own
             self.json("DELETE", f"/rest/config/folders/{quote(other, safe='')}")
         if FOLDER not in folders:
             self.json("PUT", f"/rest/config/folders/{FOLDER}", value={
                 "id": FOLDER, "label": "birdOS saves", "path": str(files), "type": "sendreceive", "fsWatcherEnabled": False,
                 "rescanIntervalS": 0, "ignorePerms": True, "maxConflicts": -1, "minDiskFree": {"value": 0, "unit": ""}})
-            self.json("PATCH", f"/rest/config/devices/{self.me()}", value={"name": "birdOS"})
+            self.json("PATCH", f"/rest/config/devices/{self.me()}", value={"name": NAME})
             self.json("POST", "/rest/db/ignores", {"folder": FOLDER}, {"ignore": IGNORE})
 
     def devices(self):
@@ -87,8 +89,11 @@ class Api(Http):
         known = {*self.devices(), *self.asking(), self.me()}
         return sorted(set(self.json("GET", "/rest/system/discovery") or {}) - known)
 
-    def add(self, device, name=""):
+    def add(self, device, name="", share=True):
+        """`share`: it takes our folder, as another handheld like this does."""
         self.json("PUT", f"/rest/config/devices/{device}", value={"deviceID": device, "name": name, "addresses": ["dynamic"]})
+        if not share:
+            return
         folder = self.json("GET", f"/rest/config/folders/{FOLDER}")
         if device not in [d["deviceID"] for d in folder["devices"]]:
             folder["devices"].append({"deviceID": device})
@@ -97,34 +102,85 @@ class Api(Http):
     def remove(self, device):
         self.json("DELETE", f"/rest/config/devices/{device}")
 
+    # -- the folder where another system keeps its saves
+    def offered(self):
+        """[(folder's id, its name, device)] that accepted devices share and nobody took."""
+        known = self.devices()
+        return [(folder, by["label"] or folder, device)
+                for folder, what in sorted((self.json("GET", "/rest/cluster/pending/folders") or {}).items())
+                for device, by in sorted(what["offeredBy"].items())
+                if folder != FOLDER and device in known and not by.get("receiveEncrypted") and not by.get("remoteEncrypted")]
+
+    def take(self, folder, name, device, files, ignore):
+        """`ignore` is there before Syncthing first looks, so nothing else ever arrives."""
+        files.mkdir(parents=True, exist_ok=True)
+        write_new(files/".stignore", "".join(line + "\n" for line in ignore).encode())
+        self.json("PUT", f"/rest/config/folders/{quote(folder, safe='')}", value={
+            "id": folder, "label": name, "path": str(files), "type": "sendreceive", "fsWatcherEnabled": False, "rescanIntervalS": 0,
+            "ignorePerms": True, "maxConflicts": -1, "minDiskFree": {"value": 64, "unit": "MB"}, "paused": True,
+            "devices": [{"deviceID": self.me()}, {"deviceID": device}]})
+
+    def join(self, folder, device):
+        about = self.json("GET", f"/rest/config/folders/{quote(folder, safe='')}")
+        about["devices"].append({"deviceID": device})
+        self.json("PUT", f"/rest/config/folders/{quote(folder, safe='')}", value=about)
+
+    def drop(self, folder):
+        self.json("DELETE", f"/rest/config/folders/{quote(folder, safe='')}")
+
+    def mates(self):
+        """{folder: [device]} without this handheld."""
+        me = self.me()
+        return {f["id"]: [d["deviceID"] for d in f["devices"] if d["deviceID"] != me] for f in self.json("GET", "/rest/config/folders")}
+
+    def tree(self, folder):
+        """([folder], [file]) of everything the other device has there, also what isn't copied here."""
+        folders, files = [], []
+
+        def down(nodes, top):
+            for node in nodes or ():
+                if node["type"] == "FILE_INFO_TYPE_DIRECTORY":
+                    folders.append(top + node["name"])
+                    down(node.get("children"), top + node["name"] + "/")
+                else:
+                    files.append(top + node["name"])
+        down(self.json("GET", "/rest/db/browse", {"folder": folder}), "")
+        return folders, files
+
     # -- a run
     def connected(self):
         return [k for k, v in self.json("GET", "/rest/system/connections")["connections"].items() if v["connected"]]
 
-    def pause(self, paused):
+    def pause(self, paused, folders=(FOLDER,)):
         """While it is paused nothing changes under a comparison."""
-        self.json("PATCH", f"/rest/config/folders/{FOLDER}", value={"paused": paused})
+        for folder in folders:
+            self.json("PATCH", f"/rest/config/folders/{quote(folder, safe='')}", value={"paused": paused})
 
-    def folder(self):
+    def folder(self, folder=FOLDER):
         try:
-            return self.json("GET", "/rest/db/status", {"folder": FOLDER})
+            return self.json("GET", "/rest/db/status", {"folder": folder})
         except ServerError:
             return {}                       # starting, or just paused
 
-    def shared(self, device):
+    def shared(self, device, folder=FOLDER):
         """Has this device taken the folder, and how much of it is missing there."""
         try:
-            got = self.json("GET", "/rest/db/completion", {"device": device, "folder": FOLDER})
+            got = self.json("GET", "/rest/db/completion", {"device": device, "folder": folder})
         except ServerError:
             return "unknown", 1
         return got.get("remoteState", "unknown"), got["needItems"] + got["needDeletes"]
 
-    def bring(self, note, patience=25):
-        """Until what the other devices have is here. The devices that are there."""
-        self.pause(False)
+    def pairs(self, folders):
+        """[(folder, device)] of the devices that are there."""
+        there, mates = self.connected(), self.mates()
+        return [(f, d) for f in folders for d in mates.get(f, ()) if d in there]
+
+    def bring(self, note, folders=(FOLDER,), patience=25):
+        """Until what the other devices have is here. pairs() of those that are there."""
+        self.pause(False, folders)
         note("Looking for your devices")
         start = time.monotonic()
-        while not (there := self.connected()):
+        while not (there := self.pairs(folders)):
             if time.monotonic() - start > patience:
                 return []
             time.sleep(0.2)
@@ -134,32 +190,33 @@ class Api(Http):
         start = since = time.monotonic()
         before = None
         while time.monotonic() - start < 120:
-            now = self.folder()
-            states = [self.shared(d)[0] for d in there]
-            news = (now.get("sequence"), now.get("remoteSequence"), now.get("needTotalItems"), states)
-            if news != before or now.get("state") != "idle" or now.get("needTotalItems") or \
-                    ("valid" not in states and "notSharing" not in states and time.monotonic() - start < 10):
+            each = [self.folder(f) for f in folders if f in {f for f, _ in there}]
+            states = [self.shared(d, f)[0] for f, d in there]
+            news = ([(n.get("sequence"), n.get("remoteSequence"), n.get("needTotalItems")) for n in each], states)
+            if news != before or any(n.get("state") != "idle" or n.get("needTotalItems") for n in each) or \
+                    (not {"valid", "notSharing"} & set(states) and time.monotonic() - start < 10):
                 before, since = news, time.monotonic()
             if time.monotonic() - since > QUIET:
                 break
-            note("Getting what is new", (now.get("inSyncBytes") or 0) >> 10, (now.get("globalBytes") or 0) >> 10)
+            note("Getting what is new", *(sum(n.get(what) or 0 for n in each) >> 10 for what in ("inSyncBytes", "globalBytes")))
             time.sleep(0.15)
-            there = self.connected() or there
+            there = self.pairs(folders) or there
         return there
 
-    def pass_on(self, note, patience=60):
+    def pass_on(self, note, folders=(FOLDER,), patience=60):
         """Until every device that is there has what we have. False: not yet."""
-        self.pause(False)
+        self.pause(False, folders)
         start = time.monotonic()
+        for folder in folders:
+            while time.monotonic() - start < patience:
+                try:
+                    self.json("POST", "/rest/db/scan", {"folder": folder})
+                    break
+                except ServerError:         # not awake yet after the pause
+                    time.sleep(0.1)
         while time.monotonic() - start < patience:
-            try:
-                self.json("POST", "/rest/db/scan", {"folder": FOLDER})
-                break
-            except ServerError:             # not awake yet after the pause
-                time.sleep(0.1)
-        while time.monotonic() - start < patience:
-            left = [n for state, n in map(self.shared, self.connected()) if state == "valid"]
-            if self.folder().get("state") == "idle" and not any(left):
+            left = [n for state, n in (self.shared(d, f) for f, d in self.pairs(folders)) if state == "valid"]
+            if all(self.folder(f).get("state") == "idle" for f in folders) and not any(left):
                 return True
             note("Sending to your devices")
             time.sleep(0.15)
@@ -204,6 +261,7 @@ class Mirror:
                     items[found] = card.look(card.item(*found))
         for item in items.values():
             if not card.alone(item):
+                item.note = "Two games here have this name."
                 continue
             item.remote = str(self.files/item.system/(item.name + item.suffix))
             self.refresh(item)

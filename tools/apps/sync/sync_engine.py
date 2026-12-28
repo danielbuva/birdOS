@@ -152,6 +152,7 @@ class Item:
     label: str = ""             # what a person calls it, where the name is a code
     unsure: bool = False        # several files here, and any could be the last played
     person: object = None       # whose it is, when several share the handheld
+    space: str = ""             # which of several stores it was compared with
 
     @property
     def name(self):

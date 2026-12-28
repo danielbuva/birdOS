@@ -129,7 +129,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "bird-level.patch").write_text(diff("notes.txt", previous, following))
     (recipe / "bird-level.h").write_text("level fixture\n")
     previous = following
-    following = previous.replace("stage=bird-level", "stage=bird-kept")
+    following = previous.replace("stage=bird-level", "stage=bird-message")
+    (recipe / "bird-message.patch").write_text(diff("notes.txt", previous, following))
+    (recipe / "bird-osd.h").write_text("osd fixture\n")
+    (recipe / "bird-osd-words.h").write_text("osd words fixture\n")
+    previous = following
+    following = previous.replace("stage=bird-message", "stage=bird-kept")
     (recipe / "bird-kept.patch").write_text(diff("notes.txt", previous, following))
     previous = following
     (checkout / "bird-level-draw.h").write_text("level drawing fixture\n")
@@ -139,6 +144,8 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["GAME_MENU"] = str(checkout / "game-menu")
     (checkout / "bird-label.h").write_text("label fixture\n")
     os.environ["BIRD_LABEL"] = str(checkout / "bird-label.h")
+    (checkout / "bird-words.h").write_text("words fixture\n")
+    os.environ["BIRD_WORDS"] = str(checkout / "bird-words.h")
     os.environ["CHEEVOS"] = str(cheevos)
     (contract / "bird-device-contract.h").write_text("contract fixture\n")
     # Trusted generator fixture verifies the input paths and the final

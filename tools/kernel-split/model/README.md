@@ -81,6 +81,17 @@ card that can't be read. Both faults that the earlier order had are gone. It cou
 | Who writes to the place of that code waits until it is read | The code is gone |
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
 
+**With the card at 1.8 V** ([card-1v8-split.patch](../../system/card-1v8-split.patch), off), 2026-12-28: a request can hang there. The driver has a limit for it, and its thread sets the controller up anew.
+Without a fault 16,000 states, with one 77,000, with two 206,000, and with a card that brings nothing right 1,700. **It holds with the three rules below. The third isn't in the patch yet.**
+
+| Rule | Without it |
+| --- | --- |
+| A reader ends a request that hangs, and doesn't leave that to the limit | The core that would run the limit is the one that waits for the code, and the restart hits mounted storage |
+| All missing code is read before the controller is set up | The driver's thread needs some meanwhile, with the same end |
+| Nobody reads until the stop command after that is through | Two use the controller. It takes a request that hangs and then five reads in a row that fail, or 2 s of them, so that code is still missing. What the read brings is checked, so no wrong code runs |
+
+In the model the thread gives up after one failed read, and a restart after that counts as one with a reason. Read, not modeled: the slower clock after a failed read, the way back to 50 MHz and the switch in use, which don't begin while code is missing.
+
 Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
 
 ## The early archive in two

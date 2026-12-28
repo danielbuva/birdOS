@@ -218,13 +218,20 @@ static void content_load_state_cb(retro_task_t *task, void *record, void *user, 
 
 /* ---- The battery file, every ten seconds ---- */
 
-enum { BATTERY_SECONDS = 10 };
+/* A game may take seconds for one save: a PlayStation sends its memory card 128 bytes at a time. So what
+ * changed is looked at again after a second's worth of pictures, and written once the game leaves it
+ * alone. Pictures, because the in-game menu stops the game in the middle of a save too. A game that never
+ * stops writing gets the last look written, every ten seconds as well. */
+enum { BATTERY_SECONDS = 10, BATTERY_PICTURES = 60, BATTERY_LOOKS = 8 };
 static struct {
     pthread_t thread;
-    bool running;
+    bool running, told;
     atomic_bool done;
     int64_t next;       /* CLOCK_MONOTONIC, seconds */
-    struct { void *data; size_t size; const char *path; bool changed, bad; } part[2];
+    unsigned looks;     /* since a change was found */
+    unsigned pictures;  /* until the next of them */
+    /* changed: not given to the writer yet. write: the writer's */
+    struct { void *data; size_t size; const char *path; bool changed, write, bad; } part[2];
 } battery;
 
 static int64_t seconds(void)
@@ -238,29 +245,43 @@ static void *battery_write(void *unused)
 {
     (void)unused;
     for (int i = 0; i < 2; i++)
-        if (battery.part[i].changed) {
+        if (battery.part[i].write)
             battery.part[i].bad = !bird_ram_write(battery.part[i].path, battery.part[i].data, battery.part[i].size, false, NULL);
-            battery.part[i].changed = false;
-        }
     atomic_store(&battery.done, true);
     return NULL;
 }
 
-static void battery_join(void)
+/* RetroArch's bird_ram_told(): once when the card refuses, once when it has the save. */
+static void battery_tell(void)
 {
-    if (battery.running)
-        pthread_join(battery.thread, NULL);
-    battery.running = false;
+    const bool bad = battery.part[0].bad || battery.part[1].bad;
+    if (bad == battery.told)
+        return;
+    battery.told = bad;
+    const char *text = bad ? "The card didn't store this game's save. Trying again." : "This game's save is on the card now.";
+    RARCH_WARN("[SRAM] %s\n", text);
+    play_say(text, bad ? 6000 : 3000);
 }
 
-/* What the game holds now, whole, so the writer needs no lock on the core. True when
- * something has to be written. */
-static bool battery_copy(void)
+static void battery_join(void)
+{
+    if (!battery.running)
+        return;
+    pthread_join(battery.thread, NULL);
+    battery.running = false;
+    battery_tell();
+}
+
+/* What the game holds now, whole, so the writer needs no lock on the core. A part is the
+ * writer's when it is as the last look left it, or when this is the last one. True when there is one. */
+static bool battery_copy(bool last)
 {
     bool any = false;
     for (unsigned i = 0; i < task_save_files->size; i++) {
         struct ram_type ram;
         retro_ctx_memory_info_t mem;
+        bool moved = false;
+        battery.part[i].write = false;
         if (!content_get_memory(&mem, &ram, i))
             continue;
         if (battery.part[i].size != mem.size) {
@@ -269,14 +290,16 @@ static bool battery_copy(void)
                 continue;
             battery.part[i].data = room;
             battery.part[i].size = mem.size;
-            battery.part[i].changed = true;
+            moved = true;
         }
-        battery.part[i].changed |= battery.part[i].bad || memcmp(battery.part[i].data, mem.data, mem.size);
-        if (battery.part[i].changed) {
+        if (moved || memcmp(battery.part[i].data, mem.data, mem.size)) {
             memcpy(battery.part[i].data, mem.data, mem.size);
             battery.part[i].path = ram.path;
-            any = true;
+            battery.part[i].changed = moved = true;
         }
+        battery.part[i].write = (battery.part[i].changed || battery.part[i].bad) && (!moved || last);
+        battery.part[i].changed &= !battery.part[i].write;
+        any |= battery.part[i].write;
     }
     return any;
 }
@@ -284,16 +307,25 @@ static bool battery_copy(void)
 /* Between two pictures. */
 static void battery_step(void)
 {
-    if (!autosave_state.list || seconds() < battery.next)
+    if (!autosave_state.list)
         return;
-    if (battery.running && !atomic_load(&battery.done))
+    if (battery.running) {
+        if (!atomic_load(&battery.done))
+            return;
+        battery_join();
+    }
+    if (battery.looks ? --battery.pictures : seconds() < battery.next)
         return;
-    battery_join();
-    battery.next = seconds() + BATTERY_SECONDS;
-    const bool any = battery_copy();
+    if (!battery.looks)
+        battery.next = seconds() + BATTERY_SECONDS;
+    const bool any = battery_copy(battery.looks >= BATTERY_LOOKS);
+    battery.looks = battery.part[0].changed || battery.part[1].changed ? battery.looks + 1 : 0;
+    battery.pictures = BATTERY_PICTURES;
     atomic_store(&battery.done, false);
-    if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL)))
+    if (any && !(battery.running = !pthread_create(&battery.thread, NULL, battery_write, NULL))) {
         battery_write(NULL);
+        battery_tell();
+    }
 }
 
 static void autosave_stop(bool last)
@@ -308,8 +340,9 @@ static void command_event(int what, void *data)
     (void)what; (void)data;
     /* From here on only what the game changes is written. After an older state was loaded
      * the card has the newer battery file, and keeps it until the game saves. */
-    battery_copy();
+    battery_copy(false);
     battery.part[0].changed = battery.part[1].changed = battery.part[0].bad = battery.part[1].bad = false;
+    battery.looks = 0;
     autosave_state.list = true;
     battery.next = seconds() + BATTERY_SECONDS;
 }
