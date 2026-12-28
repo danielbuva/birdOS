@@ -18,6 +18,61 @@ u32 selector(u32 block, u32 x, u32 y) {
   return i == 3 && y != ((block >> 2) & 3) ? 2 : i;
 }
 
+// A null direct pointer can stand for either empty or overlapping
+// banks. Cross both kinds of boundary and wrap the address space.
+void views() {
+  VramMap vm;
+  std::vector<u8> storage[9];
+  u8* banks[9];
+  for (u32 k = 0; k < 9; ++k) {
+    storage[k].resize(VramMap::BANK_MASK[k] + 1);
+    banks[k] = storage[k].data();
+    for (u32 i = 0; i < storage[k].size(); ++i) banks[k][i] = static_cast<u8>((i * 13) ^ (0x33u << (k & 3)));
+  }
+  u8 cnt[9] = {0x83, 0x83, 0x93, 0, 0x83, 0x83};
+  vm.rebuild(cnt, banks);
+  CHECK(!vm.texture.ptr[0] && vm.texture.mask[0] == 3);
+  CHECK(vm.texture.ptr[16] && !vm.texture.mask[8]);
+  CHECK(!vm.texpal.ptr[0] && vm.texpal.mask[0] == 0x30);
+  TextureCache cache;
+  TextureCache::Entry e{};
+  e.nsrc = 3;
+  e.src[0] = {0x7fffd, 0x40009, false};
+  e.src[1] = {0x3fff, 0x1c008, true};
+  e.src[2] = {0x1ffff, 0x4002, false};
+  e.copy.assign(e.src[0].len + e.src[1].len + e.src[2].len, 0xad);
+  auto check = [&] {
+    cache.snapshot(vm, e);
+    size_t k = 0;
+    for (const auto& source : e.src) {
+      const auto& view = source.palette ? vm.texpal : vm.texture;
+      for (u32 i = 0; i < source.len; ++i, ++k)
+        CHECK(k < e.copy.size() && e.copy[k] == vm.read8(view, source.addr + i));
+    }
+    CHECK(k == e.copy.size() && cache.unchanged(vm, e));
+  };
+  check();
+  cache.begin_frame(1);
+  const auto old = cache.lookup_ref(vm, 7, 0, 8, 8, 0, 31);
+  CHECK(old.texels[0] != 0);
+  // Removing both banks changes a live entry. Its existing snapshot
+  // must be cleared even when the storage length does not change.
+  cnt[0] = cnt[1] = 0;
+  vm.rebuild(cnt, banks);
+  CHECK(!cache.unchanged(vm, e));
+  check();
+  cache.begin_frame(2);
+  const auto zero = cache.lookup_ref(vm, 7, 0, 8, 8, 0, 31);
+  CHECK(zero.id == old.id && zero.version == old.version + 1 && !zero.texels[0]);
+  cache.begin_frame(3);
+  const auto hit = cache.lookup_ref(vm, 7, 0, 8, 8, 0, 31);
+  CHECK(hit.version == zero.version && cache.decodes_this_frame() == 0);
+  cnt[0] = 0x83;
+  vm.rebuild(cnt, banks);
+  CHECK(!cache.unchanged(vm, e));
+  check();
+}
+
 #if DSPERATE_NEON && defined(__aarch64__)
 void gather(const u32* words, const u8* packed, s32 side) {
   using R = Renderer3D;
@@ -57,6 +112,7 @@ void gather(const u32* words, const u8* packed, s32 side) {
 }
 
 int main() {
+  views();
   // Red, blue, green, white. Preserve bit 15 of direct palette entries.
   // The two interpolation modes produce 15:15, 19:11 and 11:19 in R:B.
   constexpr u32 colours[4][4] = {{0x801f, 0xfc00, 0x83e0, 0},

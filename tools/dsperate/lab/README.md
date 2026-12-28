@@ -397,6 +397,14 @@ or leaving the packed copy stale after a palette change failed the
 gather comparison. Excluding mode 1 from transparent blocks failed the
 grid comparison. Each fault by itself caused exit 1.
 
+The same test also compares texture and palette snapshots against
+individual VRAM reads. It crosses 16 KiB boundaries and wraps the
+address space with overlapping banks, single banks and unmapped
+ranges. Disconnecting both banks must zero the old bytes, invalidate
+a live texture once and hit the new entry on the next picture.
+Two separate faults filled an empty range with ones or treated every
+null direct pointer as an empty range. Both failed the byte check.
+
 ### A descriptor change the control misses
 
 [cache_wrap](cache_wrap.cpp) is a separate diagnostic for an existing
