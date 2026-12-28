@@ -432,13 +432,17 @@ Host: 27 MB, 8 MB packed, 25.2 ms before and 9.1 after (middle of 21). [check-un
 reads 129 whole, damaged and unusual files in four step sizes with and without the threads: the same bytes and
 the same refusals, also under the thread and address sanitizers.
 
+On C, positions of real games in memory, unpacked by a test program with the same code (ms, middle of 33): Dreamcast, 28 MB, 290 with one
+thread, 150 with two, 105 with three, 83 with four. Saturn, 9 MB: 79, 42, 30 and 24. With nothing in memory the Dreamcast one takes 331 and 185,
+because then the card sets the pace. A library that unpacks faster (libdeflate) brings three threads to 63 and 19. It isn't in birdOS.
+
 **Writing** goes the same way for a position of more than 1 MB. On B a Dreamcast position was on the card 2.8 s after leaving, 2.5 of
 them behind the menu, almost all of it zlib on one core. Until then a power off waits and the next start reads the copy in RAM.
 Two helper threads now pack blocks too, at a low priority (nice 10), so they give way to a game or the menu. The thread that
 writes today still writes every byte, in order, and never waits for a helper: if the block that is due is missing, it packs that one
 itself. The file is the same, byte for byte. Host: 27 MB packed in 152 ms before, 57 after, and 160 while four other programs
 keep all four cores busy. `check-unpack.py` also fills the card at 11 places, and both ways say that the save failed.
-`check-handover.py` with a 26 MB position stops the writer and kills the game at every file change. No handheld has run either part.
+`check-handover.py` with a 26 MB position stops the writer and kills the game at every file change. No handheld has run the whole of it, only the unpacking.
 
 ### Which waits count
 
