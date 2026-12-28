@@ -9,7 +9,23 @@ is archived in Git history.
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
-## Current results
+## Which build was measured
+
+The measurements through `3df4cc33a` used the PPSSPP 2.0.2 tree
+prepared before the merge. The four provider patches matched. One
+of the nine copied headers, `bird-save.h`, still had its contents
+from before `e09b44cd6`. Three objects include that header. Even
+when a load makes no saves, the executable layout can affect
+[generated code](BLOCKS.md#when-a-different-link-changes-translated-calls).
+Keep the earlier pairs together as historical results.
+
+Run [check-build.py](check-build.py) after configuration and before
+building. It checks all nine headers in the source tree named by
+CMake. A fresh extraction is needed after a provider update.
+The host test flips one bit in each copy and removes one header.
+The check rejected all ten faults and the actual older tree.
+
+## Earlier results
 
 All 27 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.

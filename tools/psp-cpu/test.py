@@ -601,6 +601,35 @@ class Readers(unittest.TestCase):
                 self.assertNotEqual(check.returncode, 0)
                 self.assertIn(failure, check.stderr)
 
+    def test_build_headers(self):
+        verify = runpy.run_path(str(CONFIG.with_name("check-build.py")))["check_headers"]
+        root = CONFIG.resolve().parents[2]
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory).resolve()
+            tree = build / "prepared source"
+            tree.mkdir()
+            cache = build / "CMakeCache.txt"
+            cache.write_text("CMAKE_HOME_DIRECTORY:INTERNAL=" + str(tree) + "\n")
+            for name in ("save", "close", "psp", "psp-job", "psp-write", "psp-resume", "pick"):
+                path = tree / f"bird-{name}.h"
+                path.write_bytes((root / "tools/system" / path.name).read_bytes())
+            ach = root / "apps/achievements"
+            (tree / "bird-cheevos.h").write_bytes((ach / "emulator/bird-cheevos.h").read_bytes())
+            (tree / "bird-cheevos-store.h").write_bytes((ach / "store.h").read_bytes())
+            verify(build)
+            for path in tree.iterdir():
+                original = path.read_bytes()
+                path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                with self.assertRaisesRegex(SystemExit, path.name):
+                    verify(build)
+                path.write_bytes(original)
+            (tree / "bird-save.h").unlink()
+            with self.assertRaisesRegex(SystemExit, "missing provider header bird-save.h"):
+                verify(build)
+            cache.write_text("")
+            with self.assertRaisesRegex(SystemExit, "source directory"):
+                verify(build)
+
     def test_screenshots(self):
         def chunk(name, data):
             return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))

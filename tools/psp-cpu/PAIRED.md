@@ -1,5 +1,8 @@
 # Paired measurements without source probes
 
+These pairs used the [earlier provider headers](README.md#which-build-was-measured).
+Use each candidate with its own control.
+
 The [27-switch build](INTEGRATION.md#with-projection-after-clipping)
 had lower mean ARM64 instruction counts on all 16 GLES inputs
 than the control. On pictures 2–16, ten of the sixteen mean
