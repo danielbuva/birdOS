@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 include=${1:?usage: profile/build.sh QEMU_INCLUDE_DIR}
 qemu=${QEMU:-qemu-aarch64}
 # Compile the counting plugin for the host, its smoke test for the target.
-for name in count scan copies window footprint scopes traffic flow; do
+for name in count scan copies window footprint scopes traffic flow access; do
     cc -std=c11 -O2 -Wall -Werror -shared -fPIC -I"$include" $(pkg-config --cflags glib-2.0) \
         "$here/$name.c" -o "$name.so"
 done
@@ -53,6 +53,13 @@ print("32 in-frame copies matched")
 PY
 BIRD_TRAFFIC=1 "$qemu" -cpu cortex-a53 -plugin "$PWD/traffic.so,out=$dir/traffic.csv" ./smoke a b c d e
 "$qemu" -cpu cortex-a53 -plugin "$PWD/flow.so,out=$dir/flow.csv" ./smoke a b c d e f
+"$qemu" -cpu cortex-a53 -plugin "$PWD/access.so,out=$dir/access.csv" ./smoke a b c d e f g
+diff -u - "$dir/access.csv" <<'EOF'
+chunk,mapped,capacity,used,reads,stores,store_bytes,written,tail,scratch_reads,scratch_read_bytes,scratch_stores,scratch_store_bytes
+1,0,64,32,0,3,36,32,0,1,4,1,16
+2,1,64,17,1,2,20,16,5,0,0,0,0
+EOF
+echo "Overlapping stores, a read, a hole and five bytes of overhang detected"
 entry=$(aarch64-linux-gnu-nm smoke | awk '$3 == "_start" {print $1}')
 swap=$(aarch64-linux-gnu-nm smoke | awk '$3 == "testSwap" {print $1}')
 for mode in count time; do

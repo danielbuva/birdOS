@@ -21,7 +21,8 @@ from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as fl
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
-from streams import HEADER as STREAM_HEADER, check_decode, check_routes, compare as compare_streams, read as read_streams
+from streams import HEADER as STREAM_HEADER, access_pictures, accesses, check_decode, check_routes, check_scratch
+from streams import compare as compare_streams, read as read_streams
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
 from upstream import signature
@@ -36,6 +37,77 @@ def sample():
 
 
 class Readers(unittest.TestCase):
+    def test_access_requires_streams(self):
+        enable = Path(__file__).resolve().with_name("enable.sh")
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            for name in ("bird-cheevos.h", "bird-psp.h"):
+                (tree / name).touch()
+            for options, required in ((["--access", "--probe"], "--streams"),
+                                      (["--streams", "--access"], "--probe")):
+                result = subprocess.run([enable, tree, *options], text=True, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(required, result.stderr)
+            self.assertEqual({f.name for f in tree.iterdir()}, {"bird-cheevos.h", "bird-psp.h"})
+
+    def test_vertex_access(self):
+        vertices = [dict(bytes=32, mapped=0, sync=0), dict(bytes=24, mapped=1, sync=0)]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "writes.csv"
+            first = ("chunk,mapped,capacity,used,reads,stores,store_bytes,written,tail,"
+                     "scratch_reads,scratch_read_bytes,scratch_stores,scratch_store_bytes\n1,0,64,32,1,3,36,32,0,1,8,2,32\n")
+            last = "2,1,64,24,0,3,32,24,4,1,4,2,32\n"
+            path.write_text(first + last)
+            events = accesses(path, vertices)
+            self.assertEqual(events[1]["tail"], 4)
+            routes = dict(scratch_bytes=64, clear_bytes=52)
+            check_scratch(events, routes)
+            for key in ("read", "store"):
+                field = f"scratch_{key}_bytes"
+                bad = [events[0], {**events[1], field: events[1][field] - 1}]
+                with self.assertRaisesRegex(ValueError, f"missing scratch {key}s"):
+                    check_scratch(bad, routes)
+            with self.assertRaises(ValueError):
+                accesses(path, [vertices[0], dict(vertices[1], sync=1)])
+            for bad in ("", last + last, last.replace("24,0,", "24,1,"), last.replace("24,4", "23,4"),
+                        last.replace("24,4", "24,17"), last.replace("64", "27"), last.replace("3,32", "1,32"),
+                        last.replace("2,1,64", "2,0,64"), last.replace("24,4", "24"), last.replace("2,1,", "3,1,"),
+                        last.replace("1,4,2,32", "1,4,1,32"), last.replace("1,4,2,32", "0,4,2,32")):
+                path.write_text(first + bad)
+                with self.assertRaises(ValueError):
+                    accesses(path, vertices)
+
+    def test_access_pictures(self):
+        vertices, rows, writes = [], [], []
+        log = ""
+        for i in FRAMES:
+            for _ in range(2 if i == 12 else 1):
+                vertices.append(dict(slot=i % 2))
+                rows.append(dict(used=36, scratch_store_bytes=16, scratch_read_bytes=12))
+                writes.append(24)
+                log += "BIRD_DECODE 24 0\nBIRD_DECODE 16 1\nBIRD_CLEAR 4\n"
+            log += f"BIRD_TIME {i} 1 1\n"
+        decoder = dict(push_per_chunk=writes)
+        result = access_pictures(log, vertices, rows, decoder)
+        self.assertEqual([len(group) for group in result], [1] * 11 + [2] + [1] * 4)
+        # Keep global totals unchanged. The first two pictures must fail individually.
+        for key, message in (("used", "wrong vertex bytes"), ("scratch_read_bytes", "missing scratch reads"),
+                             ("scratch_store_bytes", "missing scratch stores")):
+            wrong = copy.deepcopy(rows)
+            wrong[0][key] -= 1
+            wrong[1][key] += 1
+            with self.assertRaisesRegex(ValueError, message):
+                access_pictures(log, vertices, wrong, decoder)
+        wrong = dict(push_per_chunk=[23, 25] + writes[2:])
+        with self.assertRaisesRegex(ValueError, "wrong direct writes"):
+            access_pictures(log, vertices, rows, wrong)
+        with self.assertRaisesRegex(ValueError, "missing vertex slot changes"):
+            access_pictures(log, vertices[1:], rows[1:], decoder)
+        for bad in (log.replace("BIRD_TIME 1 ", "BIRD_TIME 2 "), log + "BIRD_DECODE 4 1\n",
+                    log.split("BIRD_TIME 16 ")[0]):
+            with self.assertRaises(ValueError):
+                access_pictures(bad, vertices, rows, decoder)
+
     def test_decoder_ranges(self):
         packets = [dict(bytes=12, mapped=1), dict(bytes=8, mapped=0)]
         log = ("BIRD_DECODE 4 1\nBIRD_DECODE 8 0\nBIRD_DECODE 8 0\n"

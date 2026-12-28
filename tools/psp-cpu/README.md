@@ -21,7 +21,9 @@ Cortex-A53 speedup.
   `--decode` removed 396 large emulation-thread copies totaling
   25,520,508 bytes. With `--mapped` as well, GL accepted 23,543,676
   vertex bytes through mappings. These are two stages of the same
-  stream. Index uploads stayed local.
+  stream. Index uploads stayed local. [Tracing producer accesses](STREAMS.md#count-producer-reads-and-writes)
+  showed 82,253,748 → 31,192,756 bytes across the temporary and
+  vertex buffers. Mapping alone left this count unchanged.
 * [Straight GE copies](COPIES.md#straight-ge-transfers) still moved
   every byte. Their inclusive emulation-thread count on pictures
   2–16 went from 1,254,029 to 986,429 instructions. Check the

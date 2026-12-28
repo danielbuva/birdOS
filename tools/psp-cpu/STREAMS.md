@@ -662,3 +662,86 @@ Counting only the four normal mapping runs, 71,339,112 of
 80,673,336 vertex bytes went from the decoder straight to a GL
 mapping. This total describes these inputs. Application frequencies
 and driver waits still need measurement.
+
+## Count producer reads and writes
+
+The [`--routes` check](#measure-writes-from-the-decoder-to-gl)
+establishes where the final vertices landed. A different question
+is how much memory work the decoder removed, and whether the
+emulation thread ever read back from a write-only mapping. For
+this use the separate [`--access` probe](profile/access.patch)
+and [QEMU plugin](profile/access.c). Keep both out of timing runs.
+
+Prepare the same clean pair as [above](#check-the-gl-contents-before-drawing).
+Build `access.so` with [the other plugins](README.md#measurement).
+Run from the directory containing the plugins.
+
+```sh
+"$lab/enable.sh" access-off --egl --layout --vertices --probe --work --bytes --streams --routes --access
+"$lab/enable.sh" access-on  --egl --layout --vertices --probe --work --bytes --streams --routes --access --mapped --decode
+# Build each tree in turn.
+python3 -B "$lab/streams.py" --loads strips --only upload \
+    --control upref-gl --out writes --binaries access-off-build/PPSSPPHeadless \
+    access-on-build/PPSSPPHeadless --mapped --routes --decode --access "$PWD/access.so"
+```
+
+For mapping alone, omit `--decode` from the candidate and the reader.
+Use the corresponding ELF and control for queued strips, packed
+strips and SDK skin. Each pair runs off, on, every map failing, and
+alternating failures. Every trial also runs the normal ten-field
+comparison without stream reads.
+
+* The plugin counts memory accesses from the thread that swaps,
+  while the vertex buffer is open to the producer. The two ranges
+  are `DrawEngineCommon::decoded_` and the current vertex push
+  buffer. The latter can be local or mapped. The plugin records
+  lengths and counts. It never samples the data or logs pointers.
+* It marks each written byte, checks the submitted prefix for holes
+  and reports the farthest write beyond that prefix. A vector store
+  can touch the next vertex and be overwritten. Total store bytes
+  include these writes. A hole, a read from a write-only mapping or
+  a write more than 16 bytes past the used end fails the check.
+  The probe requires aligned buffers and excludes mid-picture GL sync.
+* [The reader](streams.py) checks sizes and map flags against the GL
+  thread. On the weighted inputs it groups consecutive chunks with
+  the same slot and verifies the bytes against decoder calls and
+  measured clears between swaps. This keeps both chunks of the
+  rollover on picture 12 together. Scratch reads must cover the
+  copied prefix and stores must cover all scratch output.
+* The plugin smoke test writes overlapping vectors into ordinary
+  test memory. It exercises a hole, a read and a five-byte overhang.
+  On each real trace the reader plants a hole and, if a mapping was
+  used, a read. The negative tests also shift one byte across swaps
+  while preserving the global totals.
+
+These are **access sizes reported by QEMU**. The sum covers the
+producer's push stores and scratch loads and stores. It excludes
+source vertices, indices, GL consumption and other threads. A write
+to cached memory may cost very differently from one to a driver
+mapping. Only hardware measurements can establish cache behavior,
+DRAM traffic or time.
+
+### Access sizes on the direct strips
+
+Mapping alone left producer access sizes unchanged on every chunk.
+Arrows go from off to `--mapped --decode`. Both versions made zero
+reads from the push buffer.
+
+| Input | Pictures | Used vertex bytes | Push stores | Scratch stores | Scratch reads | Total bytes accessed |
+|---|---|---:|---:|---:|---:|---:|
+| Direct | 1 | 1,537,380 | 1,537,984 → 1,879,020 | 1,879,052 → 32 | 1,538,016 → 32 | 4,955,052 → 1,879,084 |
+| Direct | 2–16 | 23,983,128 | 23,992,512 → 29,312,712 | 29,313,192 → 480 | 23,992,992 → 480 | 77,298,696 → 29,313,672 |
+
+Direct decoding removed 51,060,992 bytes of accesses across 16
+pictures. This is twice the 25,530,496 bytes stored by the original
+copy, including its overlapping stores. The 396 large copies carried
+25,520,508 useful bytes. The replacement wrote **31,191,732** bytes
+to the push buffer, of which 28,775,604 went to mappings. The
+difference between stores and useful bytes is why counting only
+`memcpy` lengths can give an incomplete picture.
+
+All eight trials across the two pairs matched their GL bytes.
+Every used byte was written. The largest write past the end of the
+submitted range was four bytes within the reserved padding. The
+checks detected 16 payload faults, eight decoder length faults,
+eight holes and four unexpected reads in the trace.

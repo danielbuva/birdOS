@@ -3,7 +3,7 @@
 # Explicit patch selection in an extracted tree. No switches means no changes.
 set -euo pipefail
 lab=$(cd -- "$(dirname -- "$0")" && pwd)
-cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes] [--traffic] [--streams [--routes]]] [--egl] [--vertices] [--layout] [experiments...]}"
+cd "${1:?usage: enable.sh SOURCE [--probe [--callouts] [--work] [--bytes] [--traffic] [--streams [--routes] [--access]]] [--egl] [--vertices] [--layout] [experiments...]}"
 shift
 export GIT_CEILING_DIRECTORIES="$(dirname "$PWD")"
 test -f bird-cheevos.h && test -f bird-psp.h || exit 1
@@ -12,6 +12,7 @@ probe=0
 traffic=0
 streams=0
 routes=0
+access=0
 vertices=0
 layout=0
 extras=()
@@ -23,6 +24,7 @@ for option in "$@"; do
         --callouts|--work|--bytes) extras+=("$lab/profile/${option#--}.patch") ;;
         --streams) extras+=("$lab/profile/streams.patch"); streams=1 ;;
         --routes) extras+=("$lab/profile/routes.patch"); routes=1 ;;
+        --access) extras+=("$lab/profile/access.patch"); access=1 ;;
         --traffic) extras+=("$lab/profile/traffic.patch"); traffic=1 ;;
         --egl) patches+=("$lab/profile/egl.patch") ;;
         --vertices) patches+=("$lab/profile/vertices.patch"); vertices=1 ;;
@@ -44,6 +46,10 @@ if (( ${#extras[@]} && !probe )); then
 fi
 if (( routes && !streams )); then
     echo "Decoder destinations require --streams" >&2
+    exit 2
+fi
+if (( access && !streams )); then
+    echo "Vertex access measurements require --streams" >&2
     exit 2
 fi
 patches+=("${extras[@]}" "${changes[@]}" "${exits[@]}")

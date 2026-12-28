@@ -3,14 +3,16 @@
 """Compare exact driver buffer contents after GL uploads, before drawing."""
 from argparse import ArgumentParser
 from copy import copy
+import csv
 from hashlib import sha256
+from itertools import groupby
 import json
 from pathlib import Path
 from struct import Struct
 from tempfile import TemporaryDirectory
 
 from report import collect
-from run import CHOICES, CONFIG, differences, invoke, read_checks, read_times, require, sha
+from run import CHOICES, CONFIG, FRAMES, differences, invoke, read_checks, read_times, require, sha
 
 
 TARGETS = {0x8892: "vertex", 0x8893: "index"}
@@ -128,6 +130,92 @@ def check_decode(routes, label, normal, mapped):
             require(routes[key] == normal[key], f"map failure changed {key}")
 
 
+def accesses(path, vertices):
+    """Cross-check producer accesses against chunks observed on the GL thread."""
+    keys = "chunk mapped capacity used reads stores store_bytes written tail".split()
+    keys += "scratch_reads scratch_read_bytes scratch_stores scratch_store_bytes".split()
+    with path.open() as f:
+        trace = csv.DictReader(f)
+        require(trace.fieldnames == keys, "wrong access columns")
+        records = []
+        for row in trace:
+            require(None not in row and None not in row.values(), "wrong access column count")
+            records.append({k: int(v) for k, v in row.items()})
+    check_accesses(records, vertices)
+    # Change the observation, never read a write-only buffer as a test.
+    i = next((j for j, r in enumerate(records) if r["mapped"]), 0)
+    r = records[i]
+    faults = [("written", r["written"] - 1, "unwritten vertex bytes")]
+    if r["mapped"]:
+        faults.append(("reads", 1, "read from write-only mapping"))
+    for field, value, error in faults:
+        bad = records.copy()
+        bad[i] = {**r, field: value}
+        try:
+            check_accesses(bad, vertices)
+        except ValueError as e:
+            require(str(e) == f"{error} at {i+1}", str(e))
+        else:
+            raise ValueError(f"missed {field} fault")
+    return records
+
+
+def check_accesses(records, vertices):
+    require(records and len(records) == len(vertices), "missing vertex accesses")
+    for i, (r, vertex) in enumerate(zip(records, vertices), 1):
+        require(min(r.values()) >= 0 and r["chunk"] == i, "invalid vertex access counts")
+        require(not vertex["sync"], "mid-picture GL sync is outside this measurement")
+        require((r["mapped"], r["used"]) == (vertex["mapped"], vertex["bytes"]),
+                f"wrong producer range at {i}")
+        require(not r["mapped"] or not r["reads"], f"read from write-only mapping at {i}")
+        require(r["written"] == r["used"], f"unwritten vertex bytes at {i}")
+        require(r["tail"] <= 16 and r["used"] + r["tail"] <= r["capacity"], f"excess vertex write at {i}")
+        # Stores may overlap, including a vector store into the next vertex.
+        require(r["written"] <= r["store_bytes"] and
+                0 < r["stores"] <= r["store_bytes"] <= 16 * r["stores"], "impossible vertex stores")
+        for key in ("read", "store"):
+            n, size = r[f"scratch_{key}s"], r[f"scratch_{key}_bytes"]
+            require(n <= size <= 16 * n, "impossible scratch accesses")
+
+
+def check_scratch(events, routes):
+    """Weighted strips and SDK skin copy all scratch output except clears."""
+    for key, minimum in (("store", routes["scratch_bytes"]),
+                         ("read", routes["scratch_bytes"] - routes["clear_bytes"])):
+        size = sum(a[f"scratch_{key}_bytes"] for a in events)
+        require(size >= minimum, f"missing scratch {key}s")
+
+
+def access_pictures(log, vertices, events, decoder):
+    """Match slot changes to the producer's swap intervals on weighted loads."""
+    # A rollover can produce two chunks with the same slot on one picture.
+    groups = [list(group) for _, group in groupby(range(len(vertices)), lambda i: vertices[i]["slot"])]
+    require(len(groups) == len(FRAMES), "missing vertex slot changes")
+    require(len(events) == len(vertices) == len(decoder["push_per_chunk"]), "missing decoder chunks")
+    pictures = []
+    sizes, clear = [0, 0], 0
+    for line in log.splitlines():
+        if line.startswith("BIRD_DECODE "):
+            _, length, scratch = line.split()
+            sizes[int(scratch)] += int(length)
+        elif line.startswith("BIRD_CLEAR "):
+            clear += int(line.split()[1])
+        elif line.startswith("BIRD_TIME "):
+            frame = int(line.split()[1])
+            require(frame in FRAMES and frame == len(pictures) + 1, "unexpected swap")
+            indices = groups[frame - 1]
+            rows = [events[i] for i in indices]
+            require(sum(decoder["push_per_chunk"][i] for i in indices) == sizes[0],
+                    f"wrong direct writes on picture {frame}")
+            require(clear <= sizes[1] and sum(a["used"] for a in rows) == sum(sizes) - clear,
+                    f"wrong vertex bytes on picture {frame}")
+            check_scratch(rows, dict(scratch_bytes=sizes[1], clear_bytes=clear))
+            pictures.append(rows)
+            sizes, clear = [0, 0], 0
+    require(len(pictures) == len(FRAMES) and not (sum(sizes) or clear), "incomplete vertex intervals")
+    return pictures
+
+
 def main():
     p = ArgumentParser(description=__doc__)
     p.add_argument("--qemu", default="qemu-aarch64")
@@ -137,6 +225,8 @@ def main():
     p.add_argument("--only", choices=CHOICES, nargs="+", required=True)
     p.add_argument("--mapped", action="store_true", help="require vertex maps and test failed maps too")
     p.add_argument("--routes", action="store_true", help="check decoder write ranges with --streams --routes")
+    p.add_argument("--access", type=lambda s: Path(s).resolve(), metavar="PLUGIN",
+                   help="measure producer memory accesses with access.so and the --access probe")
     p.add_argument("--decode", action="store_true", help="require direct decoding on upload or skin")
     args = p.parse_args()
     if args.decode and (not args.routes or set(args.only) - {"upload", "skin"}):
@@ -144,6 +234,8 @@ def main():
     require(len(set(args.only)) == len(args.only), "duplicate load")
     checks = collect([args.control], args.only)
     record = dict(binaries=[sha(b) for b in args.binaries], loads={})
+    if args.access:
+        record["access"] = sha(args.access)
     args.out.mkdir(parents=True)
     args.graphics = "gles"
     for name, builds in checks.items():
@@ -161,7 +253,13 @@ def main():
                 captured = read_checks(invoke(trial, name, label + "-check", [elf], BIRD_CHECK="1", **env))
                 require(not differences(data["check"], captured), f"changed captures in {name} {label}")
                 path = Path(tmp) / label
-                log = invoke(trial, name, label, [elf], BIRD_MEASURE="1", BIRD_STREAMS=str(path), **env)
+                access_path = None
+                if args.access:
+                    trial.plugin = args.access
+                    access_path = args.out / f"{name}-{label}-access.csv"
+                    env["BIRD_ACCESS"] = "1"
+                log = invoke(trial, name, label, [elf], plugin=access_path,
+                             BIRD_MEASURE="1", BIRD_STREAMS=str(path), **env)
                 read_times(log)
                 packets = read(path)
                 if label == "off":
@@ -187,8 +285,22 @@ def main():
                     direct = sum(r["bytes"] for r in entries if r["mapped"])
                     print(name, label, key, len(entries), "buffers,", used, "bytes,", direct,
                           "mapped, caught one-bit fault")
+                if access_path:
+                    events = accesses(access_path, vertices)
+                    stats["access"] = events
+                    print(name, label, "producer reads / bytes stored / unique used bytes / max overhang",
+                          sum(a["reads"] for a in events), sum(a["store_bytes"] for a in events),
+                          sum(a["written"] for a in events), max(a["tail"] for a in events))
+                    print(name, label, "scratch bytes read / stored",
+                          sum(a["scratch_read_bytes"] for a in events), sum(a["scratch_store_bytes"] for a in events))
                 if args.routes:
                     r = check_routes(log, vertices, name == "upload")
+                    if access_path and name in ("upload", "skin"):
+                        pictures = access_pictures(log, vertices, events, r)
+                        for interval, frames in (("1", pictures[:1]), ("2-16", pictures[1:])):
+                            keys = "used store_bytes scratch_store_bytes scratch_read_bytes".split()
+                            amounts = [sum(a[k] for frame in frames for a in frame) for k in keys]
+                            print(name, label, interval, *keys, *amounts)
                     if args.decode:
                         check_decode(r, label, output.get("on", {}).get("routes"), args.mapped)
                     stats["routes"] = r

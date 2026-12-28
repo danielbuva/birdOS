@@ -61,6 +61,23 @@ asm(".text\n.p2align 4\n.global flowRange\n.global flowEnd\n"
     "4: stp w16, w16, [x27, #40]\nldp x25, x27, [sp], #16\nret\nflowEnd:\n");
 
 int main(int argc, char **) {
+    if (argc == 8) {
+        // Ordinary test memory. Never fault a real write-only mapping.
+        alignas(16) unsigned char bytes[64]{}, scratch[64]{};
+        birdMark(2, 1);
+        birdMark(9, (long)scratch, sizeof(scratch));
+        birdMark(7, (long)bytes, sizeof(bytes), 0);
+        asm volatile("str q0, [%0]\nldr wzr, [%0]" :: "r"(scratch) : "memory");
+        asm volatile("str q0, [%0]\nstr q0, [%0, #16]\nstr wzr, [%0, #8]" :: "r"(bytes) : "memory");
+        birdMark(8, (long)bytes, 32, 0);
+        asm volatile("ldrb wzr, [%0]" :: "r"(bytes) : "memory");
+        birdMark(7, (long)bytes, sizeof(bytes), 1);
+        asm volatile("str q0, [%0]\nldrb wzr, [%0]\nstur wzr, [%0, #18]" :: "r"(bytes) : "memory");
+        birdMark(8, (long)bytes, 17, 1);
+        birdMark(9, 0);
+        birdMark(2, 0);
+        return 0;
+    }
     if (argc == 7) {
         unsigned regs[32]{};
         birdMark(1, (long)flowRange - 4, (long)flowRange, (long)flowEnd);
