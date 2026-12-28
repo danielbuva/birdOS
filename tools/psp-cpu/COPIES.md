@@ -235,7 +235,9 @@ Detailed runs with the original probes and three separate host CPU
 timing passes, excluding the softpipe thread. The last column gives
 the mean and slowest emulation-thread sample in ms. The first
 software-rendered picture got **more expensive** by instruction
-count. The later GLES host timing also regressed in these runs.
+count. Most of the later software difference comes from [which
+thread ran the tiles](COUNTS.md#why-the-software-renderer-varies-between-runs).
+The later GLES host timing also regressed in these runs.
 
 | Renderer, switch | Pictures | Mean instructions | Peak instructions | Mean memory ops | CPU ms mean / slowest |
 |---|---|---:|---:|---:|---:|

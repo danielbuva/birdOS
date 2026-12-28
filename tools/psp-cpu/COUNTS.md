@@ -288,3 +288,39 @@ ten planted faults. A separate byte comparison with `--bytes` matched
 |---|---:|---:|---:|---:|---:|
 | MixVoice | 1,853,109 / 29,080,152 | 696,245 / 10,950,587 | 1,953,667 (#16) | 3.70 (4.36) / 4.84 (5.01) | 1.87 (4.37 #11) / 2.52 (4.47 #12) |
 | ReadSamples | 278,938 / 4,702,632 | 66,719 / 1,132,187 | 328,499 (#16) | 1.74 (1.86) / 1.50 (1.63) | 0.39 (0.50 #10) / 0.67 (1.72 #5) |
+
+## Why the software renderer varies between runs
+
+PPSSPP's own software renderer can run `BinManager::ProcessTiles` on
+both the emulation thread and workers. That is the `render` row for
+`--graphics software`. On GLES, `render` identifies the separate
+softpipe thread, which the reader removes entirely. The two cases
+have different accounting.
+
+The table uses `report.py --threads` on **the same executable
+twice** for textures, then on the two [transfer builds](COPIES.md#straight-ge-transfers)
+for the separate transfer input. Each pair used the same renderer,
+ELF and INI and produced identical captures. Entries sum AArch64
+instructions in the stated interval. The emulation total includes
+its own tile work. Worker columns are separate.
+
+| Input and run | Pictures | Emulation total | Tiles on emulation | Tiles on workers | Emulation outside tiles |
+|---|---|---:|---:|---:|---:|
+| Textures first | 1 | 9,286,492 | 5,555,135 | 41,221,582 | 3,731,357 |
+| Textures repeat | 1 | 7,427,600 | 3,696,479 | 43,080,703 | 3,731,121 |
+| Textures first | 2–16 | 114,133,626 | 82,882,559 | 618,826,413 | 31,251,067 |
+| Textures repeat | 2–16 | 159,719,680 | 128,465,934 | 573,350,751 | 31,253,746 |
+| Transfer off | 1 | 9,525,894 | 510,436 | 793,890 | 9,015,458 |
+| Transfer on | 1 | 10,152,007 | 30,544 | 1,275,409 | 10,121,463 |
+| Transfer off | 2–16 | 18,904,077 | 13,429,328 | 6,106,020 | 5,474,749 |
+| Transfer on | 2–16 | 14,582,300 | 9,373,799 | 10,189,477 | 5,208,501 |
+
+For textures the same binary differed by **45,586,054** emulation
+instructions after picture 1. Outside the tile scope the difference
+was **2,679**. For transfers, 4,055,529 of the 4,321,777 fewer
+emulation instructions came from a smaller share of tile work. The
+remaining 266,248 are close to the 267,600 fewer instructions inside
+the corresponding GLES transfer scope. The software picture 1
+regression survives this check. The `draw` count alone rose from
+6,943,952 to 8,050,410. Keep the full per-thread totals and use the
+relevant scopes when judging a change.
