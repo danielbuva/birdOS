@@ -57,7 +57,7 @@ stock-root-compat-log-prune stock-root-storage-policy sunxi-mmc-deferred-wifi-tr
 sync-dav sync-engine sync-screens syncthing-app system-trial systemd-users tailscale-app themes
 thermal-cooling-dtb tv-out two-lines uboot-boot0-dram uboot-check uboot-dram-probe uboot-fel
 uboot-fixed-xor-kernel-transform uboot-flash uboot-frame uboot-mmc uboot-sdlat uboot-spl
-update-path update-selected-step va39-config video-decoder warbler-deck wireless
+unit-logins update-path update-selected-step va39-config video-decoder warbler-deck wireless
 """.split())
 PARALLEL.update(f"test-{name}.sh" for name in """
 albatross amber application-contract artbook avocet bellbird bird-click bird-local-binary
