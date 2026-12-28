@@ -13,7 +13,7 @@ artificial, so they cannot determine priorities for the handheld.
 
 All 25 performance patches are **off**. No provider, pacing, mixer,
 input or save code needs changing to run the computer tests.
-[The first 24 together](INTEGRATION.md#full-comparison) matched
+[All 25 together](INTEGRATION.md#with-the-generated-vertex-loop) matched
 **35,712,834,560 bytes across 512 pictures** on 18 distinct input
 ELFs. The separate reader verified the timing executables and
 detected all 640 injected errors. These are results under QEMU.
@@ -246,8 +246,9 @@ add `--timeout` to the candidate. For the
 also add `--dispatch`. Both reproduced the full byte totals, digests
 and fault checks on the ten default inputs.
 
-The 25th opt-in switch is [`--vertexstep`](STRIDES.md). It can run
-independently or with the 24 above.
+The 25th opt-in switch is [`--vertexstep`](STRIDES.md). Its
+[single-switch comparison](STRIDES.md#coverage-of-the-single-switch)
+matched 448 pictures. It can also run with the 24 above.
 
 ## Reference results
 
