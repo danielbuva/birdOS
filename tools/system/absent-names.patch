@@ -1,0 +1,115 @@
+From: birdOS
+SPDX-License-Identifier: GPL-2.0-only
+
+of: know at once which properties a node lacks
+
+Drivers ask the device tree 14,300 questions before /init, half of them for a property that is not there. To find that
+out, Linux walked over all properties of the node, a line of memory for each, with a lock held and interrupts off. Each
+node from the loader's tree has 64 bits now, one of them set for each name by its first two letters. Nine of ten
+questions for something that is missing end there. Zero means not known, and a node that gets or loses a property later
+goes back to it.
+
+--- a/drivers/of/base.c
++++ b/drivers/of/base.c
+@@ -207,12 +207,23 @@
+ 		proc_symlink("device-tree", NULL, "/sys/firmware/devicetree/base");
+ }
+ 
++/*
++ * birdOS: half of what drivers ask for is not there, and to find that out reads a line of memory for each of a node's
++ * properties. A node from the loader's tree answers nine of ten such questions at once.
++ */
++static inline bool of_lacks_property(const struct device_node *np, const char *name)
++{
++	u64 mask = READ_ONCE(np->name_mask);
++
++	return mask && !(mask & of_name_bit(name));
++}
++
+ static struct property *__of_find_property(const struct device_node *np,
+ 					   const char *name, int *lenp)
+ {
+ 	struct property *pp;
+ 
+-	if (!np)
++	if (!np || of_lacks_property(np, name))
+ 		return NULL;
+ 
+ 	for (pp = np->properties; pp; pp = pp->next) {
+@@ -233,6 +244,8 @@
+ 	struct property *pp;
+ 	unsigned long flags;
+ 
++	if (np && of_lacks_property(np, name))
++		return NULL;
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
+ 	pp = __of_find_property(np, name, lenp);
+ 	raw_spin_unlock_irqrestore(&devtree_lock, flags);
+@@ -1758,6 +1771,7 @@
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
+ 	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
++	WRITE_ONCE(np->name_mask, 0);	/* birdOS: of_lacks_property() no longer knows */
+ 
+ 	__of_remove_property_from_list(&np->deadprops, prop);
+ 
+@@ -1809,6 +1823,7 @@
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
+ 	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
++	WRITE_ONCE(np->name_mask, 0);	/* birdOS: of_lacks_property() no longer knows */
+ 
+ 	if (__of_remove_property_from_list(&np->properties, prop)) {
+ 		/* Found the property, add it to deadprops list */
+@@ -1861,6 +1876,7 @@
+ 
+ 	raw_spin_lock_irqsave(&devtree_lock, flags);
+ 	WRITE_ONCE(np->compat_mask, 0);	/* birdOS: device.c makes it again */
++	WRITE_ONCE(np->name_mask, 0);	/* birdOS: of_lacks_property() no longer knows */
+ 
+ 	__of_remove_property_from_list(&np->deadprops, newprop);
+ 
+--- a/drivers/of/fdt.c
++++ b/drivers/of/fdt.c
+@@ -220,6 +220,7 @@
+ 		if (str_same(pname, "ibm,phandle"))
+ 			np->phandle = be32_to_cpup(val);
+ 
++		np->name_mask |= of_name_bit(pname);
+ 		pp->name   = (char *)pname;
+ 		pp->length = sz;
+ 		pp->value  = (__be32 *)val;
+@@ -248,6 +249,7 @@
+ 		pp = unflatten_dt_alloc(mem, sizeof(struct property) + len,
+ 					__alignof__(struct property));
+ 		if (!dryrun) {
++			np->name_mask |= of_name_bit("name");
+ 			pp->name   = "name";
+ 			pp->length = len;
+ 			pp->value  = pp + 1;
+--- a/drivers/of/of_private.h
++++ b/drivers/of/of_private.h
+@@ -40,6 +40,12 @@
+ 
+ extern struct mutex of_mutex;
+ extern raw_spinlock_t devtree_lock;
++
++/* birdOS: one of 64 bits for a property's name, from its first two letters. */
++static inline u64 of_name_bit(const char *name)
++{
++	return 1ULL << ((name[0] ? name[0] + 43 * name[1] : 0) & 63);
++}
+ extern struct list_head aliases_lookup;
+ extern struct kset *of_kset;
+ 
+--- a/include/linux/of.h
++++ b/include/linux/of.h
+@@ -52,6 +52,8 @@
+ 	struct fwnode_handle fwnode;
+ 
+ 	struct	property *properties;
++	/* birdOS: a bit for each property's name, 0: not made. See of_lacks_property() */
++	u64	name_mask;
+ 	struct	property *deadprops;	/* removed properties */
+ 	struct	device_node *parent;
+ 	struct	device_node *child;

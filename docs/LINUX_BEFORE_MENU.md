@@ -273,7 +273,7 @@ their devices and putting them back while the folders waited left the same `/sys
 ## Before Linux's clock
 
 Written on 2026-12-28, off, on no unit. From its first instruction to its clock Linux ran 7.23 million instructions, now 4.24, counted in the
-emulator with the split kernel. About 3 ms (E). Three switches in kernel.sh:
+emulator with the split kernel. 2.1 ms by the model of the core (E). Three switches in kernel.sh:
 
 | Switch | Before | Now |
 | --- | --- | --- |
@@ -286,6 +286,10 @@ emulator with the split kernel. About 3 ms (E). Three switches in kernel.sh:
 **Same results.** [check-tree-walk.py](../tools/cloud/check-tree-walk.py) unpacks our trees with the old and the new code, as they are, with parts
 taken out, and damaged: the same nodes to the last pointer, and what was refused is refused. [check-start-code.py](../tools/cloud/check-start-code.py)
 finds the same memory in five layouts, the same 9,081 names in `/sys` and 502 events, and every copied record as the old code makes it.
+
+**What a node lacks.** `absent_names`, off too, needs `tree_once`. Drivers ask the tree 14,300 questions before `/init`, half of them for a property
+that isn't there. A node keeps 64 bits, one set for each name by its first two letters, so nine of ten such questions end at once. About 1 ms (E).
+A node that gets or loses a property later is searched as before.
 
 With a [split kernel](KERNEL_SPLIT.md), `dt_walk_next` has to stand in `before-mount.txt`: Linux needs it long before the late code arrives.
 

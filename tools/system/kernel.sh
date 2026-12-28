@@ -415,11 +415,17 @@ log_tables=0
 [ "$log_tables" = 0 ] || recipe_patch "$recipe/log-tables.patch" -p1 --fuzz=0
 # Before Linux's clock runs. The device tree is unpacked in one walk instead of asking for every tag anew (tree_once),
 # a table is sorted at build time, memory records are copied and a buffer isn't cleared (less_early). 7.2 million instructions
-# become 4.2, about 3 ms (E). Needs start_names. Off until a handheld has started with them.
+# become 4.2, 2.1 ms (E). Needs start_names. Off until a handheld has started with them.
 tree_once=0
 less_early=0
 [ "$tree_once" = 0 ] || recipe_patch "$recipe/tree-once.patch" -p1 --fuzz=0
 [ "$less_early" = 0 ] || recipe_patch "$recipe/less-early.patch" -p1 --fuzz=0
+# Half of what drivers ask the device tree for is not there. A node knows that at once: about 1 ms (E). Needs tree_once.
+absent_names=0
+if [ "$absent_names" = 1 ]; then
+    [ "$tree_once" = 1 ]
+    recipe_patch "$recipe/absent-names.patch" -p1 --fuzz=0
+fi
 [ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
 [ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
 # The card's KERNEL is two halves for two cores (kernel/bird-boot/pair.py), 14% less to read,
