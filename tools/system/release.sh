@@ -255,7 +255,7 @@ cores() {
             while read -r name key; do
                 dir=/work/cores/core-${name//_/-}
                 if [[ -n $name && $building != *" $name "* && -d $dir ]]; then echo "$key" >"$dir/core-key"; fi
-            done' "${names[@]}"
+            done' ${names[@]+"${names[@]}"}
     fi
     echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
     # BIRD_CORES_MAX builds no more than that many of them, and leaves the rest as it is.
