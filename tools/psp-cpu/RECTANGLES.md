@@ -72,3 +72,50 @@ bytes per renderer. Check each against its own capture digest.
 |---|---|
 | GLES | `2c21017d8ade21fff7d789229f945078ff40b69a451864cb012c920acb7cb9f6` |
 | Software | `80301cd78bd6e058aa2cfd1e42ef025f0c061137c31bc8e4f49e8b5408045d34` |
+
+## Check the expanded corners
+
+Add `--vertices` to both test builds and leave out `--probe` and
+`--work`. Run beside `count.so`.
+
+```sh
+"$lab/profile/compare-rectangles.sh" control-build candidate-build
+```
+
+The [native test](profile/rectangles.h) calls PPSSPP's actual
+`RunSoftwareTransform`. It varies screen-space and projected input,
+the axes of the diagonal, reversed pair order, UV and color presence,
+filtering, border adjustments, snapping to a half pixel and palette
+sampling. It also varies the initial contents of the two buffers
+by filling them with different byte patterns. This makes copying
+an unused attribute observable. Compare the output before drawing,
+including vertices that the texture or scissor would hide.
+
+There are 4,096 combinations, each with 2, 14 and 15 input corners.
+An odd last corner must be ignored. Three more calls use 32,768
+inputs. One produces all 65,536 vertices. Removing one vertex of
+capacity or one index of capacity must reject the draw. Counters
+cover the transform calls. The GLES push and the driver are outside
+these counters.
+
+* Groups 1–3 are screen-space draws in order of input size.
+  Groups 4–6 use projection. There are 2,048 calls in each group.
+  Group 7 contains all three capacity tests.
+* The control produced 12,289 draws and two rejections, 294,912
+  expanded vertices and 442,368 indices. The test counted 128
+  snapped single rectangles in the selected orientation, 128 draws
+  classified as pixel mapped and 352 with a locked palette byte.
+* The 13,074,528 bytes of metadata, vertices and indices matched
+  with and without the upload probes. SHA-256 was
+  `0b202096d9806a379c06ec5ac55d63bbe4a1e3e1f73cbc669827ccfeb79cc433`.
+  The [comparison](profile/compare-rectangles.sh) detected changes
+  to the palette byte selection, one U coordinate and the first index.
+
+The first attempt at writing the final corners used a local
+`TransformedVertex` for each and assigned the whole structure.
+All bytes matched, including on the [triangle test](README.md#exactness).
+But on seven screen-space rectangles per draw the transform alone
+went from 4,231,688 to 4,406,856 instructions and from 1,754,048
+to 1,935,296 memory operations. The compiled loop stored the
+temporary fields on the stack and loaded them back. That extra
+work would absorb some of the gain from removing a push-buffer copy.

@@ -84,4 +84,5 @@ if (( vertices )); then
     cp "$lab/profile/vertices.h" bird-vertices.h
     cp "$lab/profile/decode.h" bird-decode.h
     cp "$lab/profile/strides.h" bird-strides.h
+    cp "$lab/profile/rectangles.h" bird-rectangles.h
 fi

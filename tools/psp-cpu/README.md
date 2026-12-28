@@ -608,11 +608,12 @@ The comparator also flipped the first accumulator's low bit in a private
 copy and detected the change at byte one.
 
 For the direct transform and vertex decoder tests add `--vertices` to
-both `enable.sh` invocations. This adds three `PPSSPPUnitTest` commands.
+both `enable.sh` invocations. This adds four `PPSSPPUnitTest` commands.
 Build that target and run the following beside `count.so`.
 
 ```sh
 "$lab/profile/compare-vertices.sh" control-build candidate-build
+"$lab/profile/compare-rectangles.sh" control-build candidate-build
 "$lab/profile/compare-decode.sh" control-build candidate-build
 python3 -B "$lab/strides.py" --plugin "$PWD/count.so" --out guarded \
     --binaries control-build/PPSSPPUnitTest candidate-build/PPSSPPUnitTest
@@ -628,6 +629,10 @@ Rows 7–12 follow the same order with all three normal formats. There
 are 256 draws per row without normals and 768 with normals. Counts
 include the calls and boundary overhead but exclude generating inputs
 and comparing results.
+
+The [rectangle comparison](RECTANGLES.md#check-the-expanded-corners)
+checks ordered indices and all four corners after rotation, including
+half-pixel adjustments and the palette byte selection.
 
 The two identical outputs on the pinned setup had SHA-256
 `266c914f402ca3eca1f17f7530b5a50846eeff1b59a74bd8c564ff9bf7c44263`
