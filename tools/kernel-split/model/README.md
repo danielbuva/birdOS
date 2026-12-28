@@ -82,7 +82,7 @@ card that can't be read. Both faults that the earlier order had are gone. It cou
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
 
 **With the card at 1.8 V** ([card-1v8-split.patch](../../system/card-1v8-split.patch), off), 2026-12-28: a request can hang there. The driver has a limit for it, and its thread sets the controller up anew.
-Without a fault 16,000 states, with one 77,000, with two 206,000, and with a card that brings nothing right 1,700. **It holds with the three rules below. The third isn't in the patch yet.**
+Without a fault 16,000 states, with one 77,000, with two 206,000, and with a card that brings nothing right 1,700. **It holds with the three rules below.** The third came into the patch afterwards.
 
 | Rule | Without it |
 | --- | --- |
