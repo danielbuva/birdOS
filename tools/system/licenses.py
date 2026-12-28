@@ -81,6 +81,7 @@ NOTES = {
     "overlays.tgz": "The borders hold drawings from commercial games. No license from their owners is known.",
     "providers/cheat.db": "Put together by collectors of cheat codes. No license is known.",
     "providers/7zip-24.09.tar.gz": "The source of PortMaster's 7zzs.",
+    "providers/sdl2imgshow.tgz": "The notice of sdl2imgshow.aarch64 and .armhf in PortMaster's zip, which has none.",
 }
 
 

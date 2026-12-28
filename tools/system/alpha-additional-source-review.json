@@ -478,5 +478,15 @@
     ],
     "restriction": "none-recorded",
     "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"
+  },
+  "providers/sdl2imgshow.tgz": {
+    "evidence": [
+      "providers/sdl2imgshow.tgz:LICENSE, sha256:ccbe27f3b150632c25fe08650b8a81b9f285e684b0abfdf89b666844cebf756f",
+      "PortMaster.zip holds sdl2imgshow.aarch64 and .armhf without a notice; which revision built them is not stated"
+    ],
+    "license": "MIT",
+    "patches": [],
+    "restriction": "none-recorded",
+    "sha256": "d368fc49756126c5cbc0a64f57a218ff2e49dea52d1b4a0b8c7d838bde76e5d2"
   }
 }
