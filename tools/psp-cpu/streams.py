@@ -186,8 +186,8 @@ def check_scratch(events, routes):
         require(size >= minimum, f"missing scratch {key}s")
 
 
-def access_pictures(log, vertices, events, decoder):
-    """Match slot changes to the producer's swap intervals on weighted loads."""
+def access_pictures(log, vertices, events, decoder, *, weighted=True):
+    """Match slot changes to swaps, including the rollover inside a picture."""
     # A rollover can produce two chunks with the same slot on one picture.
     groups = [list(group) for _, group in groupby(range(len(vertices)), lambda i: vertices[i]["slot"])]
     require(len(groups) == len(FRAMES), "missing vertex slot changes")
@@ -207,13 +207,31 @@ def access_pictures(log, vertices, events, decoder):
             rows = [events[i] for i in indices]
             require(sum(decoder["push_per_chunk"][i] for i in indices) == sizes[0],
                     f"wrong direct writes on picture {frame}")
-            require(clear <= sizes[1] and sum(a["used"] for a in rows) == sum(sizes) - clear,
-                    f"wrong vertex bytes on picture {frame}")
-            check_scratch(rows, dict(scratch_bytes=sizes[1], clear_bytes=clear))
+            require(clear <= sizes[1], f"excess clear on picture {frame}")
+            if weighted:
+                # Other loads can transform, clip or expand the decoded
+                # vertices. Only these strips copy all non-clear scratch.
+                require(sum(a["used"] for a in rows) == sum(sizes) - clear,
+                        f"wrong vertex bytes on picture {frame}")
+                check_scratch(rows, dict(scratch_bytes=sizes[1], clear_bytes=clear))
             pictures.append(rows)
             sizes, clear = [0, 0], 0
     require(len(pictures) == len(FRAMES) and not (sum(sizes) or clear), "incomplete vertex intervals")
     return pictures
+
+
+def access_intervals(pictures, decoder):
+    direct = decoder["push_per_chunk"]
+    keys = ("used", "store_bytes", "scratch_store_bytes", "scratch_read_bytes")
+    offset = 0
+    for interval, frames in (("1", pictures[:1]), ("2-16", pictures[1:])):
+        rows = [a for frame in frames for a in frame]
+        amounts = {k: sum(a[k] for a in rows) for k in keys}
+        amounts["mapped"] = sum(a["used"] for a in rows if a["mapped"])
+        amounts["direct_mapped"] = sum(direct[offset + i] for i, a in enumerate(rows) if a["mapped"])
+        yield interval, amounts
+        offset += len(rows)
+    require(offset == len(direct), "unmatched chunks")
 
 
 def main():
@@ -295,12 +313,10 @@ def main():
                           sum(a["scratch_read_bytes"] for a in events), sum(a["scratch_store_bytes"] for a in events))
                 if args.routes:
                     r = check_routes(log, vertices, name == "upload")
-                    if access_path and name in ("upload", "skin"):
-                        pictures = access_pictures(log, vertices, events, r)
-                        for interval, frames in (("1", pictures[:1]), ("2-16", pictures[1:])):
-                            keys = "used store_bytes scratch_store_bytes scratch_read_bytes".split()
-                            amounts = [sum(a[k] for frame in frames for a in frame) for k in keys]
-                            print(name, label, interval, *keys, *amounts)
+                    if access_path:
+                        pictures = access_pictures(log, vertices, events, r, weighted=name in ("upload", "skin"))
+                        for interval, amounts in access_intervals(pictures, r):
+                            print(name, label, interval, *amounts, *amounts.values())
                     if args.decode:
                         check_decode(r, label, output.get("on", {}).get("routes"), args.mapped)
                     stats["routes"] = r

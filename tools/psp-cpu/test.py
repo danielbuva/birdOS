@@ -21,7 +21,8 @@ from flow import PATHS, WORDS, compare_timeout, read as read_flow, summary as fl
 from report import GROUPS, INTERVALS, capture_digest, changes, exclude_renderer, threads, timing, totals
 from screens import alpha_fault, check_faults, check_png, compare
 from scopes import read as read_scopes
-from streams import HEADER as STREAM_HEADER, access_pictures, accesses, check_decode, check_routes, check_scratch
+from streams import HEADER as STREAM_HEADER, access_intervals, access_pictures, accesses
+from streams import check_decode, check_routes, check_scratch
 from streams import compare as compare_streams, read as read_streams
 from traffic import COLUMNS, read as read_traffic, summarize as traffic_summary
 from run import CONFIG, FIELDS, FRAMES, PARTS, SIZES, check_activity, read_checks, read_counts, read_times, differences
@@ -107,6 +108,31 @@ class Readers(unittest.TestCase):
                     log.split("BIRD_TIME 16 ")[0]):
             with self.assertRaises(ValueError):
                 access_pictures(bad, vertices, rows, decoder)
+
+    def test_transformed_intervals(self):
+        log = ""
+        rows, vertices, writes = [], [], []
+        for i in FRAMES:
+            for _ in range(2 if i == 12 else 1):
+                vertices.append(dict(slot=i % 3))
+                writes.append(8 if i == 1 else 4)
+                rows.append(dict(used=36, mapped=i != 2, store_bytes=40, scratch_store_bytes=16,
+                                 scratch_read_bytes=8))
+                log += f"BIRD_DECODE {writes[-1]} 0\nBIRD_DECODE 16 1\nBIRD_CLEAR 4\n"
+            log += f"BIRD_TIME {i} 1 1\n"
+        decoder = dict(push_per_chunk=writes)
+        with self.assertRaisesRegex(ValueError, "wrong vertex bytes"):
+            access_pictures(log, vertices, rows, decoder)
+        pics = access_pictures(log, vertices, rows, decoder, weighted=False)
+        stats = dict(access_intervals(pics, decoder))
+        self.assertEqual(stats["1"], dict(used=36, store_bytes=40, scratch_store_bytes=16,
+                                         scratch_read_bytes=8, mapped=36, direct_mapped=8))
+        self.assertEqual(stats["2-16"], dict(used=576, store_bytes=640, scratch_store_bytes=256,
+                                            scratch_read_bytes=128, mapped=540, direct_mapped=60))
+        with self.assertRaisesRegex(ValueError, "wrong direct writes"):
+            access_pictures(log, vertices, rows, dict(push_per_chunk=[7, 5] + writes[2:]), weighted=False)
+        with self.assertRaisesRegex(ValueError, "excess clear"):
+            access_pictures(log.replace("CLEAR 4", "CLEAR 17", 1), vertices, rows, decoder, weighted=False)
 
     def test_decoder_ranges(self):
         packets = [dict(bytes=12, mapped=1), dict(bytes=8, mapped=0)]

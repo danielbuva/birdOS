@@ -778,3 +778,66 @@ replaced copy loops. This difference matters if the driver supplies
 memory with a different cache policy. Keep mapping alone, direct
 decoding alone and the pair separate when measuring hardware.
 These are input totals, with no weighting by scene frequency.
+
+### How much reached the mapping across all inputs
+
+With the [24 switches](INTEGRATION.md#with-the-dispatcher-change),
+**79,768,768 of 85,370,008 vertex bytes were mapped** in the normal
+GLES run. Of those, the decoder wrote **71,937,864** straight into the
+mapping. All 8,544,192 bytes of indices used the original upload path.
+On geometry only 598,752 of the 2,505,312 mapped bytes came directly
+from the decoder. The small draws and texture uploads used mappings
+without any direct decoder writes. A mapped byte alone tells us
+nothing about how much work was saved producing it.
+
+For this comparison repeat the [access test](#count-producer-reads-and-writes)
+with the full candidate. Omit the reader's `--decode` assertion for
+inputs other than `upload` and `skin`. Use the [default ten](README.md#inputs),
+direct, queued and packed strips, and the [transfer input](COPIES.md).
+Each uses its own control ELF. Group consecutive vertex chunks by
+frame slot, then check direct writes against the decoder between swaps.
+Even when clipping or expansion changes the final vertex count we can
+check the direct part this way. Keep the stricter comparison against
+all decoded bytes and clears for the four weighted inputs.
+
+All columns are sums in bytes. **Direct** means decoder output in mapped
+memory. **Producer** counts scratch stores, scratch reads and push stores,
+with the same probes on both sides. The seven identical rows are shown
+once per interval for integer, vector, calls, mixed SAS, VAG, ATRAC and
+block transfers. These are the bytes for **each** load.
+
+| Input | Pictures | Vertex bytes | Mapped | Direct | Producer off → on |
+|---|---|---:|---:|---:|---:|
+| Direct | 1 | 1,537,380 | 1,537,380 | 1,537,380 | 4,955,052 → 1,879,084 |
+| Direct | 2–16 | 23,983,128 | 22,006,296 | 22,006,296 | 77,298,696 → 29,313,672 |
+| Packed | 1 | 1,472,544 | 1,472,544 | 1,318,860 | 4,746,656 → 2,107,424 |
+| Packed | 2–16 | 22,851,360 | 21,203,784 | 19,131,588 | 73,659,936 → 32,560,448 |
+| Queued | 1 | 1,537,380 | 1,537,380 | 1,434,996 | 4,954,924 → 2,084,012 |
+| Queued | 2–16 | 23,983,128 | 22,006,296 | 20,601,576 | 77,296,776 → 32,424,488 |
+| SDK | 1 | 331,776 | 331,776 | 331,776 | 1,069,248 → 405,568 |
+| SDK | 2–16 | 4,976,640 | 4,976,640 | 4,976,640 | 16,038,720 → 6,083,520 |
+| Geometry | 1 | 158,580 | 158,580 | 37,620 | 306,880 → 287,872 |
+| Geometry | 2–16 | 2,346,732 | 2,346,732 | 561,132 | 4,550,656 → 4,265,536 |
+| Small draws | 1 | 81,920 | 81,920 | 0 | 139,328 → 139,328 |
+| Small draws | 2–16 | 1,310,720 | 1,310,720 | 0 | 2,229,184 → 2,229,184 |
+| Textures | 1 | 40,960 | 40,960 | 0 | 73,792 → 73,792 |
+| Textures | 2–16 | 614,400 | 614,400 | 0 | 1,106,880 → 1,106,880 |
+| Each of seven others | 1 | 1,280 | 1,280 | 0 | 2,240 → 2,240 |
+| Each of seven others | 2–16 | 19,200 | 19,200 | 0 | 33,600 → 33,600 |
+
+The 56 trials include off, on, every map failing and alternating
+failures on all 14 inputs. All 908 vertex chunks and 900 index chunks
+matched in length, order and content. Every used byte was written,
+no producer reads touched the push buffers, and the largest extra
+write extended four bytes past the used range. All ten picture
+checks matched. Repeating without the memory plugin and its probe
+gave the same uploads and decoder destinations.
+
+The reader detected 112 payload faults, 56 wrong decoder lengths,
+56 holes and 28 reads from write-only mappings. Moving a byte
+across a picture boundary with the totals unchanged also failed
+the [reader test](test.py). Replaying the 268 weighted ranges
+through the [driver check](#reproduce-the-driver-check) agreed with
+the runs using only `--mapped --decode`. This exercises the source
+with simulated busy buffers. Actual driver calls, memory type and
+waits on the A53 still need measurement.
