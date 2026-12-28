@@ -151,9 +151,9 @@ fi
 # The part of SYSTEM's folder lists that a start reads, in three reads instead of about 17. The call stands
 # after the data mount in post-flash.sh, behind the usable menu. On for build 25: on A applications are ready
 # 15 ms sooner (16 starts by turns). check-start-lists.py says whether a built SYSTEM still fits.
-# 2 reads the lists and small files of /storage the same way, beside the check of the release.
-# Not measured on a handheld, so not on.
-early_tables=1
+# 2 reads the lists and small files of /storage the same way, beside the check of the release. On for build 38: on A storage and
+# services were 10 to 15 ms sooner together with the middle part of the split kernel (10 starts by turns).
+early_tables=2
 if [ "$early_tables" != 0 ]; then
     "${CROSS_COMPILE}gcc" -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
         -fno-pic -no-pie -static -nostdlib -Wall -Wextra -Werror -Wl,--build-id=none,-z,noexecstack,-e,_start,-s \
