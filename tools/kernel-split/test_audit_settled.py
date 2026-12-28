@@ -38,6 +38,12 @@ class LinkedRecords(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(sites(raw, 0x1000, "shift"))
 
+    def test_start_calls(self):
+        self.assertEqual(audit["called"](struct.pack("<2i", 0x100, -8), 0x1000), [0x1100, 0xffc])
+        for raw in b"", b"x" * 5:
+            with self.assertRaises(ValueError):
+                audit["called"](raw, 0x1000)
+
     def test_calls_are_followed(self):
         def word(kind, far):
             return {"bl": 0x94000000 | far & 0x3ffffff, "b": 0x14000000 | far & 0x3ffffff, "b.ne": 0x54000001 | (far & 0x7ffff) << 5,

@@ -2763,6 +2763,7 @@ free_uid
 refcount_dec_and_lock_irqsave
 put_ucounts
 posixtimer_init
+# From here on the late code is there in time.
 futex_init
 alloc_pages_exact_nid_noprof
 ntp_tick_length
@@ -3585,7 +3586,7 @@ init_user_reserve
 init_admin_reserve
 kcompactd
 init_reserve_notifier
-# From here on the late code is there in time.
+# From here on handheld-ran.txt has the order.
 swap_init
 swapfile_init
 swap_put_entries_direct
