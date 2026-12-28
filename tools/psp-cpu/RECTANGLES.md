@@ -402,3 +402,32 @@ alignment before writing have a local fallback. As with
 [the original mapping experiment](STREAMS.md#write-to-a-mapped-vertex-buffer),
 loss of the store at unmap cannot recover that submission. Keep
 both switches off pending a device comparison.
+
+## Adding mapping to direct expansion
+
+With `--rects --mapped`, all five GLES inputs above matched
+the control. The [coverage check](README.md#recheck-the-coverage-totals)
+confirmed 5,580,127,104 bytes over 80 pictures and 100 independent
+fault rejections. The `ProjectClipAndExpand` instruction and
+memory counts were identical to `--rects` alone.
+
+| Input | Pictures | Mean instructions, rects | Mean instructions, both | Peak instructions, both | CPU both |
+|---|---|---:|---:|---:|---:|
+| Draws | 1 | 5,658,064 | 5,661,010 | 5,661,010 (#1) | 138.16 / 168.74 (#1) |
+| Draws | 2–16 | 3,379,486 | 3,382,622 | 6,129,504 (#12) | 21.77 / 109.84 (#16) |
+| Textures | 1 | 14,216,468 | 14,217,878 | 14,217,878 (#1) | 135.15 / 168.68 (#1) |
+| Textures | 2–16 | 12,541,564 | 12,542,099 | 13,350,142 (#16) | 44.94 / 217.53 (#12) |
+| Geometry | 1 | 4,994,844 | 4,994,949 | 4,994,949 (#1) | 153.59 / 191.89 (#1) |
+| Geometry | 2–16 | 1,285,824 | 1,286,048 | 2,356,191 (#2) | 24.17 / 61.67 (#7) |
+| Sprites | 1 | 5,340,398 | 5,340,336 | 5,340,336 (#1) | 110.79 / 116.62 (#1) |
+| Sprites | 2–16 | 2,798,592 | 2,798,598 | 5,026,600 (#12) | 14.24 / 42.41 (#2) |
+| Limits | 1 | 3,226,235 | 3,226,221 | 3,226,221 (#1) | 133.94 / 185.38 (#1) |
+| Limits | 2–16 | 1,319,841 | 1,319,793 | 4,388,149 (#4) | 11.72 / 52.35 (#4) |
+
+As above, CPU is the mean / slowest host sample in ms across
+three passes. On sprites, adding mapping changed the mean on
+2–16 by six instructions per picture. On small draws it added
+3,136. The [22,364,160 bytes sent via mappings](#where-the-bytes-went)
+on the three rectangle inputs address the later upload on the
+**drawing** thread. The emulation-thread total cannot establish
+how much time this saves in the driver.
