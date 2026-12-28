@@ -26,6 +26,7 @@ HEAD_PROGRAM=${BIRD_HEAD_PROGRAM:-/usr/bin/head}
 USLEEP_PROGRAM=${BIRD_USLEEP_PROGRAM:-/usr/bin/usleep}
 UPTIME_PATH=${BIRD_UPTIME_PATH:-/proc/uptime}
 IPV6_PATH=${BIRD_IPV6_PATH:-/proc/net/if_inet6}
+IPV6_STATE=${BIRD_IPV6_STATE:-/sys/module/ipv6/initstate}
 MODPROBE_PROGRAM=${BIRD_MODPROBE_PROGRAM:-/usr/sbin/modprobe}
 NM_POLICY_DIR=${BIRD_NM_POLICY_DIR:-/run/NetworkManager/conf.d}
 # ROCKNIX's NetworkManager.conf [keyfile] path. Profiles live on STORAGE.
@@ -787,6 +788,21 @@ rest_radio() {
 	) 9>"${FLAG%/*}/wifi-rest.lock"
 }
 
+# The network services look for IPv6 once, as they start, and one that misses it
+# goes without until it starts again. It is a module with on_demand=1
+# (tools/system/kernel.sh). The Wi-Fi driver brings it (console.sh), but that
+# driver may be missing or late. The first module of a start is read from the card
+# with its loader and may take longer than the half second that the Wi-Fi page
+# gives other commands. Nobody waits for this one: the page asks while the person
+# types. Its file is there before all of it is, so a module has to say "live".
+load_ipv6() {
+	local state=live status=0
+	[ ! -e "$IPV6_STATE" ] || read -r state <"$IPV6_STATE" || :
+	[ ! -e "$IPV6_PATH" ] || [ "$state" != live ] || return 0
+	bounded_command 4s "$MODPROBE_PROGRAM" -q ipv6 || status=$?
+	printf 'Bird network step=ipv6 status=%s\n' "$status"
+}
+
 # Where the time goes between a press and the services (C, 2026-12-26: 5.9 s).
 mark() {
 	local up=
@@ -1146,10 +1162,7 @@ case "${1:-}" in
 			fi
 		fi
 
-		# The network services look for IPv6 once, as they start. It is a module
-		# with on_demand=1 (tools/system/kernel.sh). The Wi-Fi driver brings it
-		# (console.sh), but that driver may be missing or late.
-		[ -e "$IPV6_PATH" ] || bounded_command "$COMMAND_BOUND" "$MODPROBE_PROGRAM" -q ipv6 || :
+		load_ipv6
 		mark ipv6
 		RFKILL_SERVICE_STATUS=0
 		bounded_command "$COMMAND_BOUND" "$SYSTEMCTL_PROGRAM" start \

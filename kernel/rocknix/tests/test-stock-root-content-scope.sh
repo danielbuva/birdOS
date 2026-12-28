@@ -2428,6 +2428,7 @@ run_network_fixture() {
 		BIRD_IWCTL_PROGRAM="$NETWORK_FIXTURE/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$NETWORK_FIXTURE/bin/rfkill" \
 		BIRD_IPV6_PATH="$NETWORK_CASE/if_inet6" \
+		BIRD_IPV6_STATE="$NETWORK_CASE/initstate" \
 		BIRD_MODPROBE_PROGRAM="$NETWORK_FIXTURE/bin/modprobe" \
 		BIRD_IP_PROGRAM="$NETWORK_FIXTURE/bin/ip" \
 		BIRD_JOURNALCTL_PROGRAM="$NETWORK_FIXTURE/bin/journalctl" \
@@ -2446,6 +2447,7 @@ run_network_fixture() {
 cat >"$NETWORK_FIXTURE/bin/modprobe" <<'EOF'
 #!/bin/sh
 [ ! -e "$BIRD_NETWORK_TEST_STATE/start-requested" ] || set -- "$@" too late
+[ ! -e "$BIRD_NETWORK_TEST_STATE/slow-card" ] || sleep 1
 echo "$*" >>"$BIRD_NETWORK_TEST_STATE/modules"
 EOF
 chmod 0755 "$NETWORK_FIXTURE/bin/modprobe"
@@ -2455,9 +2457,30 @@ run_network_fixture ready start 0
 [ -e "$NETWORK_FIXTURE/ready-start/state/start-requested" ]
 [ "$(cat "$NETWORK_FIXTURE/ready-start/state/modules")" = "-q ipv6" ]
 rm "$NETWORK_FIXTURE/ready-start/state/modules"
+# Each time as a first start: one that finds itself connected already asks for nothing.
+again() {
+	rm -f "$NETWORK_FIXTURE/ready-start/network-request" "$NETWORK_FIXTURE/ready-start/state/start-requested"
+	run_network_fixture ready start 0
+	[ -e "$NETWORK_FIXTURE/ready-start/state/start-requested" ]
+}
 : >"$NETWORK_FIXTURE/ready-start/if_inet6"
-run_network_fixture ready start 0
+again
 [ ! -e "$NETWORK_FIXTURE/ready-start/state/modules" ]
+printf 'live\n' >"$NETWORK_FIXTURE/ready-start/initstate"
+again
+[ ! -e "$NETWORK_FIXTURE/ready-start/state/modules" ]
+# Its file is there while the rest of it still comes up. Then wait for it.
+printf 'coming\n' >"$NETWORK_FIXTURE/ready-start/initstate"
+again
+[ "$(cat "$NETWORK_FIXTURE/ready-start/state/modules")" = "-q ipv6" ]
+# The first module of a start is slow to read. The Wi-Fi page's half second for
+# other commands would end it and start the services without IPv6.
+mkdir -p "$NETWORK_FIXTURE/ready-start-interactive/state"
+: >"$NETWORK_FIXTURE/ready-start-interactive/state/slow-card"
+run_network_fixture ready start-interactive 0
+[ "$(cat "$NETWORK_FIXTURE/ready-start-interactive/state/modules")" = "-q ipv6" ]
+grep -Fxq 'Bird network step=ipv6 status=0' "$NETWORK_FIXTURE/ready-start-interactive/network.log"
+rm -rf "$NETWORK_FIXTURE/ready-start-interactive"
 # The fixed radio can be present but unbound after a firmware timeout.
 # A successful write to drivers_probe alone does not prove registration.
 sdio_fixture() {
