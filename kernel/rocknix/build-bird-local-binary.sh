@@ -380,7 +380,8 @@ compile_worker() {
 		# +2 KB: plain wording, in every language.
 		# +4 KB: the Wi-Fi page in a phone's order, a join that shows on its line.
 		# +8 KB: Wi-Fi as a page of the menu itself.
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 69632 ] || \
+		# +1 KB: that page waits for its turn at the radio.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 70656 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }

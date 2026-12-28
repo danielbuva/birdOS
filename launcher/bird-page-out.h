@@ -10,6 +10,7 @@
 #define PAGE_OUT_TEMP PAGE_OUT_FILE ".new"
 #define PAGE_OUT_SOCKET "bird-page-"         /* and the page's name: its presses come here */
 #define PAGE_OUT_MENU "bird-menu-level"      /* "Page" goes there */
+#include "bird-page-radio.h"
 #define PAGE_OUT_BYTES 12287U
 #define PAGE_OUT_ROWS 48
 #define PAGE_OUT_WIDE 18U                    /* letters a row holds */

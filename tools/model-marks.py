@@ -164,7 +164,7 @@ MODELS = {
         SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),
     },
     "tools/jobs-model": {
-        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_rest jobs_again jobs_command"),
+        SYSTEM + "bird-jobs.h": ("f", "job_read job_write job_drop jobs_scan job_run jobs_work jobs_rest jobs_menu jobs_again jobs_command"),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "jobs_stop jobs_allow jobs_start"),
         "launcher/bird-wifi-screen.h": ("f", "wifi_page_jobs"),
         SYSTEM + "bird-together.c": ("f", "jobs"),
@@ -173,11 +173,13 @@ MODELS = {
     "tools/wifi-model": {
         "kernel/rocknix/stock-root/bird-network.sh": ("s", """wifi_start mark_held job_runs wifi_kept link_alone rest_radio network_turn network_turn_over wifi_want
             wifi_unwant wifi_release_kept wifi_start_over wifi_connect wifi_join"""),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "radio_free wifi_page_stop run_wifi"),
         SYSTEM + "bird-link.sh": ("s", "radio_up lan stop"),
         SYSTEM + "bird-wifi-rest.h": ("f", "wifi_radio_wanted"),
         "tools/phone/bird-phone.c": ("f", "network network_stop keep start_keeper online"),
         "launcher/bird-wifi-screen.h": ("f", "wifi_page_stop wifi_application"),
-        SYSTEM + "bird-together.c": ("f", "page"),
+        "launcher/bird-wifi-page.h": ("f", "wifi_page_turn"),
+        SYSTEM + "bird-together.c": ("f", "page radio_turn"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),

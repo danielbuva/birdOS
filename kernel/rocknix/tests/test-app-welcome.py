@@ -197,6 +197,9 @@ print("ok - the welcome's talk, skip and language")
 supervisor = (ROOT / "kernel/rocknix/stock-root/supervisor.sh").read_text()
 function = supervisor[supervisor.index("\nrun_welcome() {") + 1:]
 function = function[:function.index("\n}\n") + 3]
+for name in ("radio_free", "wifi_page_stop"):
+    at = supervisor.index(f"\n{name}() {{") + 1
+    function = supervisor[at:supervisor.index("\n}\n", at) + 3] + function
 with tempfile.TemporaryDirectory() as folder:
     folder = pathlib.Path(folder)
     welcome, state, asked, stops = folder / "welcome", folder / "state", folder / "asked", folder / "stops"
@@ -211,12 +214,12 @@ with tempfile.TemporaryDirectory() as folder:
 
     def opened(exit=0, address="welcome", wifi=""):
         stops.unlink(missing_ok=True)
-        script = f"jobs_stop() {{ :; }}; uptime_now() {{ :; }}; WIFI_STOP_PID=; {function}run_welcome {address}; wait"
+        script = f"jobs_stop() {{ :; }}; uptime_now() {{ :; }}; {function}run_welcome {address}; wait"
         subprocess.run(["bash", "-euc", script], check=True, stdout=subprocess.DEVNULL, env={
             "PATH": os.environ["PATH"], "WELCOME": str(welcome), "WELCOME_STATE": str(state),
             "WELCOME_WIFI": str(folder / "wifi"), "AFTER_HOMES": str(folder / "homes"), "INPUT_TESTER": "tester",
             "BLUETOOTH": str(folder / "none"), "APPS_LIST": str(folder / "apps"), "ASKED": str(asked),
-            "STOPS": str(stops), "EXIT": str(exit), "WIFI": wifi})
+            "PAGE_RADIO": str(folder / "page-radio"), "STOPS": str(stops), "EXIT": str(exit), "WIFI": wifi})
         return (asked.read_text().split("\n"), (state / "welcome").exists(),
                 stops.read_text() if stops.exists() else "")
 

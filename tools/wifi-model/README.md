@@ -27,7 +27,9 @@ twelfth, a new download that lost the radio, came with the watcher and was found
 three are the one more try after the page is left, which `model.blood` does not describe.
 
 The last rule came with the [pages of the menu](../../docs/MENU.md#pages-with-a-program-behind-them), whose programs stop
-their radio after the menu has moved on. It isn't in the code yet (2026-12-28), so `replay.py` has no order for it.
+their radio after the menu has moved on. Each holds the lock of `/run/bird/page-radio` until it ends
+([bird-page-radio.h](../../launcher/bird-page-radio.h)). [pages.py](pages.py) runs the two real programs over the real
+scripts, one page left and the other opened at once. Without the lock 12 of 12 runs lost the radio, with it none.
 
 Not described: the driver and its recovery, wrong passwords, Bluetooth.
 

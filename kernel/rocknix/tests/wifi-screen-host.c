@@ -31,6 +31,10 @@
 #define FD_MENU 70 /* the menu's socket and what a page writes for it */
 #define FD_WRITTEN 71
 #define FD_ASK 72
+#define FD_TURN 73
+static int turn_held; /* tries until the page before has stopped its radio */
+static int turn_asked;
+static int turn_left;  /* the page is left in that time */
 
 /* A small stand-in for the kernel's Wi-Fi side. Each scan stage hears its
  * networks over three waits, then reports its end. */
@@ -274,11 +278,13 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         if (strings_equal(path, WIFI_OFF_MARK) && marked_off) return FD_NULL;
         if (strings_equal(path, WIFI_ON_MARK) && marked_on) return FD_NULL;
         if (strings_equal(path, PAGE_OUT_TEMP)) return written.length = 0, FD_WRITTEN;
+        if (strings_equal(path, PAGE_OUT_RADIO)) return FD_TURN;
         if (strings_equal(path, WIFI_ASK_FILE ".new")) return FD_ASK;
         if (strings_equal(path, WIFI_ASK_FILE) && ask_text[0]) return FD_ASK;
         return -ENOENT;
     }
     if (number == 222) return (long)host_frame;
+    if (number == 32 && a0 == FD_TURN) return turn_asked++ < turn_held ? -EAGAIN : 0;
     if (number == 35) {
         if (strings_equal((const char *)a1, WIFI_ASK_FILE)) ask_text[0] = 0;
         return 0;
@@ -367,7 +373,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 73) {
         struct bird_pollfd *poll = (struct bird_pollfd *)a0;
         /* A zero timeout is the drain after a slow step: nothing queued. */
-        if (a2 && !((struct bird_timespec *)a2)->sec) return 0;
+        if (a2 && !((struct bird_timespec *)a2)->sec && !(turn_left && turn_asked)) return 0;
         if (press_next >= press_count) return -22;
         poll->revents = POLLIN;
         return 1;
@@ -978,6 +984,22 @@ int main(void) {
                         strstr(page_seen[0], "KNOWN NETWORKS") && strstr(page_seen[0], "OTHER NETWORKS") &&
                         strstr(page_seen[0], "|HOME  CONNECTED|HOME|DETAILS|FORGET|"), page_seen[0]);
         ok &= check(strstr(page_seen[0], "|OFFICE") != 0 && strstr(page_seen[0], "|OTHER...") != 0, page_seen[0]);
+        ok &= check(turn_asked == 1, "one look when nobody else has the radio");
+        /* The page before still stops its radio: this one says so and touches nothing.
+         * One that hangs is not waited for for ever. */
+        turn_asked = 0;
+        turn_held = 5;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == 6 && page_stops == 1 && strstr(page_seen[0], "WI-FI"), "it waits for its turn");
+        turn_asked = 0;
+        turn_held = 1 << 30;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == PAGE_OUT_RADIO_MS / 50 && page_stops == 1, "but not for ever");
+        turn_asked = 0;
+        turn_left = 1;
+        PAGE_RUN("Q");
+        ok &= check(turn_asked == 1 && !page_stops && !scan_count && strstr(page_seen[0], "GETTING") != 0, "left while it waits: the radio is not its own");
+        turn_held = turn_left = 0;
         /* A new network with a password: the menu makes way for the keyboard. */
         saved_answer = "";
         PAGE_RUN("A KITCHEN");

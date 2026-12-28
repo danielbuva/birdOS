@@ -12,6 +12,9 @@ e8c54960ca4d96da  kernel/rocknix/stock-root/bird-network.sh:wifi_unwant
 bae90412cb20cee1  kernel/rocknix/stock-root/bird-network.sh:wifi_start_over
 0bbee1bf2898c5c7  kernel/rocknix/stock-root/bird-network.sh:wifi_connect
 dfbdfbb393ce9ab4  kernel/rocknix/stock-root/bird-network.sh:wifi_join
+beb3cd0588759841  kernel/rocknix/stock-root/supervisor.sh:radio_free
+c5a1e90912f72d78  kernel/rocknix/stock-root/supervisor.sh:wifi_page_stop
+d0f1443afce8fb3e  kernel/rocknix/stock-root/supervisor.sh:run_wifi
 6f46f5162d72e3de  tools/system/bird-link.sh:radio_up
 e6c8fbdb7cff6e16  tools/system/bird-link.sh:lan
 3509a20cc78c1b1e  tools/system/bird-link.sh:stop
@@ -22,5 +25,7 @@ c407eea4737bd4f0  tools/phone/bird-phone.c:keep
 350df005adf6e270  tools/phone/bird-phone.c:start_keeper
 60d224ce3682c3b5  tools/phone/bird-phone.c:online
 997d893c4dd186de  launcher/bird-wifi-screen.h:wifi_page_stop
-004874ca73afef28  launcher/bird-wifi-screen.h:wifi_application
-c9b942c609d4420d  tools/system/bird-together.c:page
+80b00cdfb6bcc03f  launcher/bird-wifi-screen.h:wifi_application
+8a4b15864bdb66a4  launcher/bird-wifi-page.h:wifi_page_turn
+069467f68abb53f3  tools/system/bird-together.c:page
+e98295836b9ce97f  tools/system/bird-together.c:radio_turn

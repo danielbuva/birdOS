@@ -29,7 +29,7 @@ two writes when the next menu comes.
 | `again` does nothing without a menu | The same, when the game's stop comes while `rest` is between its two files |
 | `jobs-may` is written before the menu starts | A page that comes back with the menu finds nothing to rest, and shares the radio with the download |
 
-The third rule isn't in the code yet (2026-12-28). The moment is some microseconds long.
+The third was missing until 2026-12-28. The moment is some microseconds long, so only the model has seen it.
 
 Behind a shut lid: [lid.blood](../music-model/README.md#behind-the-shut-lid).
 

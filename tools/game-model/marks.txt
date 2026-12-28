@@ -51,7 +51,7 @@ a6d35d46f58fb3ae  tools/system/bird-menu.h:bird_menu_early_can
 8f170eb73622f3a2  kernel/rocknix/stock-root/supervisor.sh:run_games
 744f7302e545ad66  kernel/rocknix/stock-root/supervisor.sh:take_switch
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players
-0e15f0a5c704ed86  kernel/rocknix/stock-root/supervisor.sh:run_together
+b1313fce7b820acb  kernel/rocknix/stock-root/supervisor.sh:run_together
 c990b78fc7d0dabb  kernel/rocknix/stock-root/supervisor.sh:tidy_link
 143cf0972e09422c  kernel/rocknix/stock-root/supervisor.sh:closing_wait
 48f0475d0c6b9358  kernel/rocknix/stock-root/supervisor.sh:closing_watch

@@ -392,9 +392,26 @@ static int jobs_rest(void)
     return 0;
 }
 
+/* The menu listens for as long as it is up (launcher/bird-level.h). */
+static bool jobs_menu(void)
+{
+    static const char name[] = "\0bird-menu-level";
+    struct sockaddr_un to = { .sun_family = AF_UNIX };
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    memcpy(to.sun_path, name, sizeof(name) - 1);
+    bool there = fd >= 0 && !connect(fd, (struct sockaddr *)&to,
+                                     (socklen_t)(offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1));
+    if (fd >= 0)
+        close(fd);
+    return there;
+}
+
+/* Nothing without a menu. A game's jobs_stop can come between the two files of
+ * jobs_rest, and then the release still stands in JOBS_REST. */
 static bool jobs_again(char *release, size_t size)
 {
-    bool rested = load(JOBS_REST, release, size) > 0;
+    release[0] = 0;
+    bool rested = jobs_menu() && load(JOBS_REST, release, size) > 0;
     if (rested)
         rename(JOBS_REST, JOBS_MAY);
     release[strcspn(release, "\n")] = 0;

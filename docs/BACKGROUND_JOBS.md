@@ -23,7 +23,7 @@ and the Wi-Fi, Updates and Multiplayer screens end it and nothing waits: `/run/b
 yet, and looks at that file once it is in it. The [Wi-Fi and Multiplayer pages of the menu](MENU.md#pages-with-a-program-behind-them) do the same with
 `bird-scope jobs rest`, and `bird-scope jobs again` as they are left: the menu stays, so no supervisor starts the runner after them.
 `rest` keeps the release in `/run/bird/jobs-rest` for `again`. A stop before a game empties that file too, so a page's program
-that is still ending then puts nothing back. The supervisor writes `jobs-may` before it starts a menu, so a page that comes back
+that is still ending then puts nothing back, and `again` does nothing without a menu. The supervisor writes `jobs-may` before it starts a menu, so a page that comes back
 with that menu finds something to rest.
 
 It holds Wi-Fi through `bird-phone online`, whose keeper leaves the group first, and a closed lid's screen lock in

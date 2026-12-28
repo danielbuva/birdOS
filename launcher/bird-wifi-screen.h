@@ -1387,7 +1387,9 @@ static void wifi_application(char *const *envp, int paged) {
     screen.input = paged ? wifi_page_listen() : open_gamepad();
     if (screen.input < 0) return;
     if (paged) {
-        int rested = wifi_page_jobs("rest");
+        int rested;
+        if (!wifi_page_turn(screen.input)) return;
+        rested = wifi_page_jobs("rest");
         (void)syscall6(35, -100, (long)WIFI_ASK_FILE, 0, 0, 0, 0);
         wifi_session(&screen);
         wifi_services_wait(&screen);

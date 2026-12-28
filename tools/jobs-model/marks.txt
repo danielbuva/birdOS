@@ -5,7 +5,8 @@ e54fdf9d3c5af900  tools/system/bird-jobs.h:jobs_scan
 943981212273a038  tools/system/bird-jobs.h:job_run
 00d9ab962fe22721  tools/system/bird-jobs.h:jobs_work
 bc2ed067523d0ecf  tools/system/bird-jobs.h:jobs_rest
-0da8cb40ee72219c  tools/system/bird-jobs.h:jobs_again
+b869c1499ca1bde6  tools/system/bird-jobs.h:jobs_menu
+07b7d19029e9ccb7  tools/system/bird-jobs.h:jobs_again
 a854d1e807bc7fff  tools/system/bird-jobs.h:jobs_command
 2ebc782e9dd1a047  kernel/rocknix/stock-root/supervisor.sh:jobs_stop
 c46f916cdc5e82ff  kernel/rocknix/stock-root/supervisor.sh:jobs_allow
