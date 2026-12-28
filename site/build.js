@@ -253,7 +253,8 @@ var birdBuild = (function () {
       B.refresh();
       const state = history.state || {}, seen = stored("birdos-guest") || state.guest, mine = seen || stored("birdos-choices") || state.c;
       const r = mine && /^#p/.test(mine) && read(mine);
-      B.S = r ? r.s : fresh(first);
+      // Testers who choose nothing get more to try.
+      B.S = r ? r.s : fresh(B.testing && preset("standard") ? "standard" : first);
       B.guest = !!r && !!seen;
       const tried = stored("birdos-look") || state.look;
       if (!r && B.isLook(tried)) { B.S.apps.add(tried); B.S.look = tried; }

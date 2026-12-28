@@ -693,6 +693,10 @@ class Chooser(unittest.TestCase):
         self.assertFalse([r for r in self.requests if r.startswith("testers/")])
         self.open("#testers=" + key)
         expect(self.page.locator("#soon")).to_contain_text("Development build 0.1.0-dev.1 for testers.")
+        # A tester who chooses nothing starts on Standard, and is told what DS games need.
+        self.step("review")
+        expect(self.page.locator("#what-list")).to_contain_text("Standard")
+        expect(self.page.locator("#what-list")).to_contain_text("Not included. Add your own copy to the card, or choose DSperate")
         self.assertNotIn(key, self.page.url)
         # A link to a setup doesn't pass the key on, and it is remembered here.
         self.step("review")
