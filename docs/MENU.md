@@ -869,16 +869,16 @@ pieces (they cost instructions on the way to the picture) and no automatic vecto
 loops over pixels carry `UNROLLED`, a fill writes 32 pixels a turn and a copy four. A new loop over pixels needs the same,
 or it gets slower than it was at `-O2`. `-Oz` is smaller still, but its first picture took 8% more instructions.
 
-The pages above, the right-hand column, Read and Watch by collection, and Multiplayer, against 22054c670 (host counts, clang 18, 2026-12-28; not timed on a unit):
+The pages above, the right-hand column, Read and Watch by collection, and Multiplayer, against main eae94e6ff (host counts, clang 18, 2026-12-28; not timed on a unit):
 
 | | Before | After |
 | --- | --- | --- |
-| Early menu, packed | 103,341 | 100,847 |
-| Later menu, packed | 103,344 | 101,311 |
-| Instructions to the first picture | 336,063 | 323,475 |
-| Until it waits for a press | 370,245 | 353,677 |
+| Early menu, packed | 103,902 | 101,552 |
+| Later menu, packed | 103,914 | 101,957 |
+| Instructions to the first picture | 336,097 | 323,475 |
+| Until it waits for a press | 370,279 | 353,677 |
 | Down | 28,644 | 26,962 |
-| A on Play | 203,673 | 187,592 |
+| A on Play | 203,751 | 187,598 |
 | Files opened and read before the first picture | 15 and 0 | 15 and 0 |
 
 One more row, Tools, is on that first picture. `bird-page.h` holds 48 rows and two copies of a page of 12 KB in memory, and an "All" as long as the longest library reserves 3 MB. Nothing touches either before it opens.

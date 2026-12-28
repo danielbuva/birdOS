@@ -34,6 +34,10 @@ with tempfile.TemporaryDirectory() as name:
     root = tmp/"handheld"
     demo["make_card"](root/"storage")
     demo["make_handheld"](root)
+    # The rows that wait for a try on a handheld as well.
+    for row in re.findall(r"own:(Bird/dev/\S+)", (ROOT/"launcher/menu.tsv").read_text()):
+        (root/"storage/bird-data"/row).parent.mkdir(parents=True, exist_ok=True)
+        (root/"storage/bird-data"/row).touch()
     subprocess.run([sys.executable, "-B", ROOT/"generate-launcher-menu.py", "--languages",
                     root/"storage/bird-data/Bird/languages"], check=True)
     subprocess.run(["clang", "-std=gnu11", "-O1", "-w", "-o", tmp/"host",
