@@ -786,7 +786,7 @@ if [ "$drop_unreached" = 1 ]; then
     sed -n "s/.*removing unused section '\([^']*\)' in file .*/\1/p" "$checks/unreached" | sort | uniq -c |
         awk '{n += $1}
             $2 ~ /^\.(init\.)?(text|rodata|data|bss)(\.[^.].*)?$/ || $2 ~ /^\.(exit|noinstr|ref|cpuidle)\.text$/ {next}
-            # kernel-split.patch puts each file's exit code in a section of its own.
+            # kernel-split.patch puts the exit code of each file in its own section.
             $2 ~ /^\.exit\.text\.[^.]/ {next}
             $2 ~ /^\.(comment|export_symbol|exitcall\.exit|discard\..*|data\.\.(once|read_mostly|ro_after_init))$/ {next}
             {print "the linker dropped " $2 ", which nothing names"; bad = 1}
