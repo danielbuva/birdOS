@@ -14,18 +14,6 @@
     "restriction": "unknown",
     "sha256": "ac6625f614345118fc272781640da3f2c9a7d9ed54b6ba44ec45a25ff2c55932"
   },
-  "providers/cheat.db": {
-    "evidence": [
-      "tools/system/install-providers.sh: copies exact input to PSP/Cheats/",
-      "Matching Saramagrean/CWCheat-Database-Plus- revision 7c9fe1ae71155626cea767aed53f968de9f4051f README.md, sha256:6bb238e0609cc3f5e8b3f2e3ccfcca0164ba7797bea07fc6553327a8988eb88b",
-      "At matching revision root LICENSE and LICENSE.md returned 404; README describes project and original/third-party sources but no clear redistribution grant; owner should resolve before inclusion",
-      "Pinned database digest verified; contents not republished"
-    ],
-    "license": "Unknown database terms; matching README credits multiple third-party cheat-code collections, no clear license grant identified",
-    "patches": [],
-    "restriction": "unknown",
-    "sha256": "dccabd721d9716b8a3f506c1f453ae57faaa1914c87faac2ff8fb5a9bbfa2bec"
-  },
   "providers/compat.tar.gz": {
     "evidence": [
       "Exact archive contains 50 regular files, no license/notice files; selected legacy install excludes two SDL2 files, leaving 48 (40564976 bytes); sorted member SHA-256 manifest digest 9f2bdba2229fd7684904706761fa73cb41bc4aaf3e2743b3d7f31ab31e808d3b",

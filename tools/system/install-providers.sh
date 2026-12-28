@@ -21,7 +21,8 @@ mkdir -p "$psp"
 cp -r ppsspp/build/assets "$psp/"
 cp -r "$board/ppsspp-sa/config/PSP" "$psp/"
 cp "$board"/ppsspp-sa/sources/H700/* "$psp/PSP/SYSTEM/"
-cp "$inputs/cheat.db" "$psp/PSP/Cheats/"
+# No cheat codes: their collectors gave no license for them. PPSSPP can download a list by itself.
+rm -r "$psp/PSP/Cheats"
 # SDL reads birdOS's list of controllers. The debugger is a web page for a
 # computer's browser.
 rm -r "$psp"/assets/{gamecontrollerdb.txt,debugger}

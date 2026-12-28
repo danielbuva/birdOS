@@ -32,7 +32,7 @@
   },
   "overlays.tgz": {
     "evidence": [
-      "tools/system/assets.sh: stage borders and effects, excluding ctr",
+      "tools/system/assets.sh: stage effects only, excluding ctr",
       "overlays.tgz:COPYING, sha256:e439379c13ec41a45266fffbe5232861b38becbd1d53fa9c8b8c4f7985e950fa",
       "overlays.tgz:effects/scanlines/nesguy_scanlines/README, sha256:49edf689a34cb3ca4e02684fb11ca7fda695ccd81153efe35a0afb0dc1ff0a8e"
     ],

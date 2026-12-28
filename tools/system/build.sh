@@ -144,7 +144,7 @@ case $cmd in
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
-                    ppsspp-*|openbor.tgz|oga.tgz|cheat.db) ;;
+                    ppsspp-*|openbor.tgz|oga.tgz) ;;
                     *) continue ;;
                 esac
             fi

@@ -65,7 +65,7 @@ SKIP = {
 }
 # Locked inputs that carry no notice. Their license label is shown instead.
 NO_NOTICE = {
-    "providers/compat.tar.gz", "providers/PortMaster.zip", "providers/cheat.db",
+    "providers/compat.tar.gz", "providers/PortMaster.zip",
     "providers/reader-sqlite.tar", "boot/rtl8761b_config.bin", "boot/rtl8821cs_fw.bin",
     "boot/rtw8821c_fw.bin", "boot/LICENCE.rtlwifi_firmware.txt", "hiscore.dat",
 }

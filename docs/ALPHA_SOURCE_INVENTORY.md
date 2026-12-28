@@ -130,7 +130,7 @@ license is not a license for the core binaries it describes.
 Keep the SDL mapping Zlib notice and upstream joypad MIT notice in the
 release materials; the merged ROCKNIX mappings need separate provenance.
 The selected overlay files come from a CC-BY-4.0 archive, but the staging
-rule copies only `borders/` and `effects/`, not the top-level `COPYING`.
+rule copies only `effects/`, not the top-level `COPYING`.
 Capture the selected works' author credits and license in accompanying
 materials, and keep the separate font/icon/sound assets open until identified.
 Source and patch application passed; no target binary or candidate bundle was built.
@@ -191,7 +191,7 @@ notice gives two license choices and file-specific exceptions; record
 the actual choice. Keep the distinct bundled dependencies in libchdr,
 rather than assuming they match the other locked zstd archive.
 
-The separately copied cheat database, font files, ROCKNIX H700 asset
+The font files, ROCKNIX H700 asset
 files and generated debugger source require their own exact candidate
 inventory and terms. This is source preparation evidence only, not a
 PPSSPP build, legal decision, or release.
@@ -462,7 +462,7 @@ coverage to 149/171 locked inputs, not permission or release clearance.
 
 Add `--review tools/system/provider-next-source-review.json`. Six exact
 locked inputs were reviewed: OpenBOR, OGA controls, the compatibility
-binary archive, KOReader fonts, hiscore.dat and cheat.db. The shared
+binary archive, KOReader fonts, hiscore.dat and cheat.db, which left the build since. The shared
 ROCKNIX archive also matched the lock. OpenBOR's vendor patch applied
 using normal mode with fuzz 1 and the checked Makefile intermediate
 and local patch passed; OGA's libevdev patch applied. No build was run.
@@ -474,9 +474,9 @@ The 35 font files' embedded notices span Apache-2.0, GPL with font
 exception, OFL, AGPL with font exception and additional glyph terms
 whose source correspondence is still open. Keep font-level source
 and notice evidence, not a blanket aggregate label. The hiscore
-plugin's sibling notice does not establish the data file's terms,
-and cheat.db credits third-party collections without a verified
-redistribution grant. No candidate clearance follows. The assets
+plugin's sibling notice does not establish the data file's terms.
+cheat.db credited third-party collections without a verified
+redistribution grant, so no build has it any more. No candidate clearance follows. The assets
 archive exceeded this audit's 35 MB download cap and remains open.
 Coverage is 155 of 171 locked inputs.
 

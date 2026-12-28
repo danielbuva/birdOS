@@ -35,7 +35,7 @@ external = {
     "compat32": {"box86.tgz", "providers/box64.tgz", "patches.tgz"},
     "portmaster-runtime": {"providers/PortMaster.zip", "providers/PortMaster-GUI.tgz", "patches.tgz"},
     "ppsspp": {"providers/ppsspp-2.0.2.tar.xz", "providers/ppsspp-sdl3-3.4.18.tar.gz",
-               "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz", "providers/cheat.db", "patches.tgz"},
+               "providers/ppsspp-sdl3-ttf-3.2.2.tar.gz", "patches.tgz"},
     "retroarch": common_cores | {"assets.tgz", "overlays.tgz", "joypads.tgz", "controllers.tgz"},
     "mpv": {"mpv.tgz", "placebo.tgz", "glad.tgz", "luajit.tgz", "vulkan-headers.tgz"},
     "openbor": {"providers/openbor.tgz", "patches.tgz"},
