@@ -115,6 +115,23 @@ int main() {
     std::fprintf(stderr, "wrong equal-W coordinate, expected 254 and got %d\n", r.spanbuf_.sc[3]);
     return 1;
   }
+  // At offset 1, S = floor(256 * wl / (wl + wr)). Choose one
+  // example on each side of the reciprocal estimate, plus a near-
+  // integer case and a numerator above the signed 32-bit limit.
+  auto check = [&](int width, int wl, int wr, int x, int want) {
+    r.batch_px_ = r.njobs_ = 0;
+    test.wl = wl; test.wr = wr; test.xend = width - 1; test.xb = width;
+    test.ar[3] = 256;
+    r.spanbuf_.sc[x] = -1;
+    if (!stage(r, e, 0, 1, 0)) r.stage_line(e, 0, test);
+    if (r.njobs_ == 1 && r.spanbuf_.sc[x] == want) return true;
+    std::fprintf(stderr, "width %d W %d/%d x %d expected S=%d got %d\n",
+                 width, wl, wr, x, want, r.spanbuf_.sc[x]);
+    return false;
+  };
+  if (!check(2, 120, 1, 1, 253) || !check(2, 1, 3, 1, 64) ||
+      !check(2, 65535, 1, 1, 255) || !check(256, 65535, 65534, 255, 255))
+    return 1;
 #endif
   unsigned lines = 0, fast = 0, hits = 0, under = 0, empty = 0;
   const bool fault = std::getenv("DS_LAB_SPAN_FAULT") != nullptr;

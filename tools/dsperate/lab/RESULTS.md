@@ -363,6 +363,57 @@ proposals needed correction. All corrected values equalled floor(N/D).
 For the compiled AArch64 path use [span_cases](README.md#check-depth-and-interpolation).
 Equal W still needs the original truncated step.
 
+## Depth and quotient checks
+
+### One depth calculation for all line widths
+
+The width `n` lies between 1 and 256. Let `d` be the absolute
+difference between the two 24-bit depths, shifted right nine. Let
+`r = floor(2²² / n)`. A rising line samples `k = x` and a falling line
+samples `k = n − x`. The contribution at offset `x` is
+
+```
+floor((k × r) × d / 2¹³)
+```
+
+Test a vector form by setting the initial phase to `k × r × 16`.
+Advance groups of four dots by signed multiples of `4 × r × 16`.
+On live dots the largest phase is 2²⁶. Multiply by `d × 2¹⁴`, which
+is less than 2²⁹. The high 32 bits of twice the signed product
+(`SQDMULH`) are the expression above. Saturation cannot occur. The
+identity only needs to hold in live lanes. Extra lanes must be masked
+before finding the first and last depth hit. [span_math.js](span_math.js) checked all **1,086,324,736**
+combinations of width, offset including the right endpoint, and
+shifted depth difference. Advancing one extra position changed the
+first result from 0 to 512 at width 1, k = 0 and d = 1.
+
+### Perspective with a signed remainder
+
+The original [factor](RESULTS.md#integer-perspective-factors) is
+`floor(N/D)`. Every live numerator is a 24-bit product shifted left
+eight and every denominator is a positive integer below 2²⁴. Both
+convert to single precision exactly. For the ARM reciprocal estimate,
+the relative error at the endpoints of the 256 buckets lies between
+−0.002854 and +0.002808. Including a full unit in the last place for
+the multiply, the absolute error below 256 is less than 0.731. The
+integer proposal `q` can miss by at most one in either direction.
+
+Compute `R = N − q × D` in 32 bits. The true remainder against the
+proposal lies between −D and 2D, so reading the low word as signed
+gives the exact result. Decrement for a negative remainder, increment
+for a remainder at least D. This removes a floating-point refinement
+without changing the quotient. Equal W still takes the original path.
+
+[span_math.js](span_math.js) also tried **117,438,465** quotients over
+all positive denominators through 16,776,960. It needed 22,672,383
+downward and 13,219,549 upward corrections. Both steps matter.
+
+In two additional directed tests the widths are both 2 and x = 1.
+Omitting the decrement gave 254 instead of 253 at N = 30,720, D = 121.
+Omitting the increment gave 63 instead of 64 at N = 256, D = 4.
+Both cases have unequal W. The [compiled test](span_cases.cpp) checks
+the resulting texture coordinate with either calculation.
+
 ## How representative are the shapes?
 
 A [coverage run](README.md#count-how-often-a-path-applies) of 24 pictures
