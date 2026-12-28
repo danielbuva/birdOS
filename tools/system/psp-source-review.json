@@ -51,6 +51,7 @@
       "tools/system/psp-levels.patch",
       "tools/system/psp-ahead.patch",
       "tools/system/psp-early.patch",
+      "tools/system/psp-frames.patch",
       "tools/system/providers.sh: copy bird-save.h, bird-close.h, bird-psp*.h, bird-cheevos.h and bird-cheevos-store.h; normalize the native-apps source prefix; link by use with start-order.awk and psp-start.txt"
     ],
     "restriction": "unknown",

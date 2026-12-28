@@ -242,6 +242,19 @@ the menu, middle and worst:
 The game itself is loaded 51 to 73 ms later and its first sound comes 41 to 59 ms later, because both now share the four cores. Leaving takes as
 long as before, and the memory in use is the same.
 
+**The game's own loading starts before its window** ([psp-early.patch](../tools/system/psp-early.patch)). On C, the same day and in the same way,
+against the program of the table above, middle and worst of ten: racing game 793 / 814 to 764 / 863 ms, action game 633 / 645 to 597 / 624, racing
+game with nothing in memory 1,324 to 1,108 (three each), a game without a position 600 to 493 (five each). With a position most of the gain is lost
+again: the game is loaded after 0.30 s, but its point is only in after 0.39.
+
+So [psp-frames.patch](../tools/system/psp-frames.patch) unpacks the point with three threads. The writer makes frames of 8 MB with a list of their
+sizes in front ([bird-psp-frames.h](../tools/system/bird-psp-frames.h)). zstd skips such a list, so every PPSSPP reads the file as before, and a point from
+before is read by one thread. Host only, not timed on a handheld yet.
+
+**Leaving a game before its point is in keeps the point.** Until then the mark that stands beside a point while it is loaded stayed behind, and the
+next start took the point for one that had taken PPSSPP down: the game began anew and the point went to a slot. On C it happened 0.2 to 0.3 s
+after the press.
+
 The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp-write.h](../tools/system/bird-psp-write.h).
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
 60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.
