@@ -3437,7 +3437,7 @@ static int run_opens_tests(void) {
             ok &= check(view == VIEW_CHOICES && !choices.small, "the row is there without the player");
             for (u32 i = 0U; i < 3U; i++) {
                 choices_step(BTN_DPAD_DOWN, "");
-                ok &= check(selection < 2U, "a row that is not there was reached");
+                ok &= check(selection != 2U, "a row that is not there was reached");
             }
             choices_step(BTN_SOUTH, "");
             continue;
@@ -3495,6 +3495,83 @@ static int run_opens_tests(void) {
     if (saver == SAVER_DETAILS) stop_saver();
     (void)random_scope();
     ok &= check(menu_word[WORD_RANDOM] == x, "the word for X was not put back");
+    return ok;
+}
+
+/* Where a game starts: a row of its own on the same page, behind its switch. */
+static int run_starts_tests(void) {
+    int ok = 1;
+    u32 row, rows;
+    char line[256], file[512], system[64];
+    setup_main_view();
+    setup_test_framebuffer(1U, fake_framebuffer);
+    reset_fake_file(FAKE_FD, "", 0);
+    storage_ready = 1;
+    menu_lock = 0U;
+    view = VIEW_SYSTEMS;
+    rows = current_count();
+    for (row = 0U; row < rows; row++) {
+        (void)choices_name(item_on_row(row));
+        ok &= check(choices.starts == (catalog_system_launch_kind(item_on_row(row) & ITEM_INDEX) ==
+                                       CATALOG_LAUNCH_RETROARCH), "a system without states starts elsewhere");
+    }
+    for (row = 0U; row < rows; row++) {
+        (void)choices_name(item_on_row(row));
+        if (choices.starts && !choices.small) break;
+    }
+    ok &= check(row < rows, "no system here starts from a state");
+    if (row >= rows) return 0;
+    selection = row;
+    snprintf(system, sizeof(system), "%s", choices.address);
+    choices_step(BTN_START, "");
+    ok &= check(choices.starts && !choices.title && current_count() == CHOICES_ROWS, "the row is not there");
+    while (selection != 3U) choices_step(BTN_DPAD_DOWN, "");
+    draw_screen();
+    search_shot("choices-starts");
+    choices_step(BTN_DPAD_RIGHT, "");
+    snprintf(file, sizeof(file), "%s\t-\t-\t-\ttitle\n", system);
+    ok &= check(choices.title && !strcmp(fake_write_capture, file), "the title screen was not saved");
+    setup_test_framebuffer(1U, fake_framebuffer);
+    draw_screen();
+    search_shot("choices-starts-title");
+    choices_step(BTN_DPAD_RIGHT, file);
+    ok &= check(!choices.title && !fake_write_capture_bytes, "the usual start left a line");
+    ok &= dirty_framebuffer_matches_full(1U, "changing where it starts differs");
+    choices_step(BTN_SOUTH, "");
+
+    /* A game follows its system, and its own word stays beside its other choices. */
+    active_system = system_on_row(&catalog, row);
+    view = VIEW_GAMES;
+    selection = 0U;
+    choices_step(BTN_START, file);
+    ok &= check(choices.title && choices.system_title, "a game does not start as its system does");
+    while (selection != 3U) choices_step(BTN_DPAD_DOWN, file);
+    choices_step(BTN_DPAD_LEFT, file);
+    snprintf(line, sizeof(line), "%s%s\t-\t-\t-\tresume\n", file, choices.address);
+    ok &= check(!choices.title && !strcmp(fake_write_capture, line), "a game's own start was not saved");
+    snprintf(line, sizeof(line), "%s\t-\tsaver\textras\ttitle\n", choices.address);
+    choices_step(BTN_SOUTH, "");
+    choices_step(BTN_START, line);
+    ok &= check(choices.title && choices.extras && choices.power == 3U, "the four words were not read");
+    while (selection != 1U) choices_step(BTN_DPAD_UP, line);
+    choices_step(BTN_DPAD_LEFT, line);
+    snprintf(line, sizeof(line), "%s\t-\tperformance\textras\ttitle\n", choices.address);
+    ok &= check(!strcmp(fake_write_capture, line), "a new power mode lost where it starts");
+    choices_step(BTN_SOUTH, "");
+    /* Without the switch: no row, and what the card says stays. */
+    fake_open_script[0] = FAKE_FD;
+    fake_open_script[1] = -ENOENT;
+    fake_open_script_count = 2U;
+    fake_open_calls = 0U;
+    selection = 0U;
+    (void)choices_name(item_on_row(selection));
+    if (!choices.emulators) {
+        choices_step(BTN_START, line);
+        ok &= check(!strcmp(fake_open_path[1], TITLE_START_ON) && !choices.starts && current_count() == 2U,
+                    "the row is there without its switch");
+        choices_step(BTN_SOUTH, "");
+    }
+    fake_open_script_count = 0U;
     return ok;
 }
 
@@ -3624,6 +3701,7 @@ static int run_choices_tests(void) {
     ok &= check(view == VIEW_GAMES, "a locked menu opened choices");
     menu_lock = 0U;
     ok &= run_opens_tests();
+    ok &= run_starts_tests();
     menu_lock = 0U;
     storage_ready = 0;
     open_test_page(MENU_NODE_HOME, 0U);
@@ -5396,6 +5474,7 @@ static int run_setting_row_tests(void) {
 /* A row that needs an optional part (docs/CHOICES.md) is not there on a card
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
+static long own_title = FAKE_FD;   /* the switch for a start at the title screen */
 static long own_drastic = FAKE_FD; /* the folder a person adds */
 static long own_folders = FAKE_FD; /* the index's list of unknown folders */
 
@@ -5406,9 +5485,10 @@ static menu_mask hidden_by(const char *choices) {
     fake_open_script[0] = -ENOENT; /* Home's style, then the tiles */
     fake_open_script[1] = -ENOENT;
     fake_open_script[2] = choices ? FAKE_FD : -ENOENT;
-    fake_open_script[3] = own_drastic;
-    fake_open_script[4] = own_folders;
-    fake_open_script_count = 5U;
+    fake_open_script[3] = own_title;
+    fake_open_script[4] = own_drastic;
+    fake_open_script[5] = own_folders;
+    fake_open_script_count = 6U;
     read_card_menu();
     /* The plain menu has no clock and no second theme, so those rows are
      * always left out. */
@@ -5480,18 +5560,23 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
-    ok &= check(menu_row_count == 6U &&
+    ok &= check(menu_row_count == 7U &&
                     selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
                 "Saves without Import saves is still listed");
+    own_title = -ENOENT;
+    ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_START) &&
+                    strstr(fake_open_path[3], "bird-data/Bird/dev/title-start"),
+                "the row for the title screen is there without its switch");
+    own_title = FAKE_FD;
     own_drastic = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_DS3D) &&
-                    strstr(fake_open_path[3], "bird-data/DraStic") &&
+                    strstr(fake_open_path[4], "bird-data/DraStic") &&
                     hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_GAMES_DS3D),
                 "the DS 3D row is there without a DraStic");
     own_drastic = FAKE_FD;
     own_folders = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_FOLDERS) &&
-                    strstr(fake_open_path[4], "bird-data/Bird/library/unknown-folders"),
+                    strstr(fake_open_path[5], "bird-data/Bird/library/unknown-folders"),
                 "Unknown folders is listed with none to show");
     own_folders = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");

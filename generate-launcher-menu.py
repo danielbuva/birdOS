@@ -442,7 +442,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
 def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], stop) -> None:
     """A setting's row shows its name and any of its values without scrolling,
     and so does the second card's, up to 9999 files."""
-    for name in ("fastest-note", "fastest-more", "all-extras-note", "all-extras-more"):
+    for name in ("fastest-note", "fastest-more", "all-extras-note", "all-extras-more",
+                 "last-note", "last-more", "title-note", "title-more"):
         if columns(words.get(name, "")) > MAX_INSIDE:
             stop(f"longer than {MAX_INSIDE}: {words[name]!r}")
     for node in order:

@@ -57,6 +57,14 @@ class Relocation(unittest.TestCase):
         self.assertEqual((self.state/"recent.txt").read_bytes(), self.after+b"\n")
         self.assertEqual(relocate(*self.args, apply=True), [])
 
+    def test_what_a_game_keeps_to_go_back_to(self):
+        for folder, leaf in (("Saves/gambatte_p2", ".srm.before-1"), ("Saves/gambatte_p2", ".srm.was-4"),
+                             ("States/gambatte", ".state.unload"), ("States/gambatte", ".state.left")):
+            put(self.root/folder/self.old/("Before" + leaf), leaf.encode())
+        relocate(self.root, self.old, self.new, apply=True)
+        self.assertEqual((self.root/"Saves/gambatte_p2"/self.new/"鳥 & #2's.srm.before-1").read_bytes(), b".srm.before-1")
+        self.assertEqual((self.root/"States/gambatte"/self.new/"鳥 & #2's.state.left").read_bytes(), b".state.left")
+
     def test_other_players(self):
         theirs = self.root/"Bird/players/2"
         put(theirs/"Saves"/self.old/"Before.srm", b"theirs")

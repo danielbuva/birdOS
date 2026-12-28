@@ -1051,6 +1051,12 @@ THIS SLOT IS EMPTY	빈 자리
 NOTHING SAVED HERE	저장된 것 없음
 UNDO LOAD	불러오기 취소
 BACK TO WHERE YOU WERE BEFORE LOADING	불러오기 전으로
+LAST POSITION	마지막 위치
+WHERE YOU LEFT THIS GAME	게임의 마지막 위치
+WHERE YOU WERE	마지막 위치
+BACK TO WHERE YOU WERE	불러오기 전으로
+This in-game save couldn't be loaded.	이 게임 내 저장을 불러올 수 없습니다.
+IN-GAME SAVES	게임 내 저장
 UNDO SAVE	저장 취소
 RESTORES THE PREVIOUS SAVE STATE	바뀐 상태 저장을 되살림
 KEEP THIS SONG	이 곡 보관

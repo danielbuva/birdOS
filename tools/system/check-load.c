@@ -1,4 +1,5 @@
 #ifdef CHECK_COMMANDS
+#define _GNU_SOURCE
 /* Reuse existing hotkeys in a test-only link. These options ordinarily
  * require menu navigation, which the null video driver cannot do. */
 #include <stdio.h>
@@ -29,6 +30,23 @@ void __wrap_runloop_task_msg_queue_push(retro_task_t *task, const char *msg,
    fprintf(stderr, "box %u %d %s\n", (unsigned)task->ident,
          !!(task->flags & RETRO_TASK_FLG_FINISHED), msg);
    __real_runloop_task_msg_queue_push(task, msg, prio, duration, flush);
+}
+
+/* The null video driver has no display plane. With CHECK_MENU the in-game menu gets some
+ * memory instead, and the test's own program stands in for the menu (check-kept.py). */
+#include <stdlib.h>
+#include <sys/mman.h>
+extern int __real_bird_menu_panel_open(void);
+extern bool __real_bird_menu_panel_show(int x, int y, int w, int h);
+
+int __wrap_bird_menu_panel_open(void)
+{
+   return getenv("CHECK_MENU") ? memfd_create("panel", MFD_CLOEXEC) : __real_bird_menu_panel_open();
+}
+
+bool __wrap_bird_menu_panel_show(int x, int y, int w, int h)
+{
+   return getenv("CHECK_MENU") || __real_bird_menu_panel_show(x, y, w, h);
 }
 #else
 /* A cartridge that deliberately leaves its battery out of snapshots.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /// Loading an older save slot. The game goes back, but the battery file on the card is the
-/// last save made in the game, and stays until the game saves again. Everything here fits on the
+/// last save made in the game, and stays until the game saves again. A file that a load stands
+/// over is copied before anything else is written in its place. Undo load goes back to the state
+/// and the in-game save from before the load, also after a restart. Everything here fits on the
 /// card or nothing does. model.blood has the ways a state is lost.
 namespace saves
 
@@ -30,6 +32,12 @@ pub struct L {
     /// What the card held when the last game began, and that a person has put it back: an older save from a backup.
     pub older: u8,
     pub back: bool,
+    /// The file that the first load of this game stood over: the save from before any going back. 0: none.
+    pub stood: u8,
+    /// A copy of it was made. Until then, going back to that very save lets another load take its place.
+    pub taken: bool,
+    /// Undo load was asked and the card refused the save it brought back: the next write takes it.
+    pub owed: bool,
     /// How the last game was left, for the next start: 0 not, 1 with a state of `left`.
     pub left: u8,
     pub bad: u8,
@@ -53,21 +61,50 @@ pub struct Slots {
     pub writes_first: bool = false,
     /// Until 2026-12-24: a state named the file that it had replaced, also when its own was safely on the card.
     pub names_all: bool = false,
+    /// Undo load writes the in-game save from before the load, unless that one was held too.
+    pub undo_writes: bool = true,
+    /// The file that a load stands over is copied before it is replaced.
+    pub keeps: bool = true,
+    /// Undo load is still there after a restart. Its own tests only: it multiplies the states.
+    pub across: bool = false,
 }
 
 pub fn no_point() -> Point { Point { is: false, ver: 0u8, bat: 0u8, held: false, old: 0u8 } }
 
 pub fn slot_start() -> L {
-    L { auto: no_point(), slot: no_point(), undo: no_point(), card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
+    L { auto: no_point(), slot: no_point(), undo: no_point(), stood: 0u8, taken: false, owed: false, card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
         first: false, full: false, made: 0u8, older: 0u8, back: false, left: 0u8, bad: 0u8 }
 }
 
 /// The battery file. Never an older one: those only come from slots.
-fn put(l: L, bat: u8) -> L {
-    let t = l
-    if bat < l.card { t.bad = 1u8 }
+fn put(m: Slots, l: L, bat: u8) -> L {
+    let t = drop_check(m, l, bat)
+    // Older than the file is what the person asked for, after an Undo load that the card refused.
+    if bat < l.card && !l.owed { t.bad = 1u8 }
+    t.owed = false
     t.card = bat
     t.srm = true
+    t
+}
+
+/// Writing over the file that the first load stood over: it is in a copy first, and that copy stays
+/// for as long as the game runs. Later copies share one other place, so of those only the last stays.
+fn drop_check(m: Slots, l: L, bat: u8) -> L {
+    let t = l
+    if l.stood != 0u8 && l.card == l.stood && bat != l.card {
+        if !m.keeps { t.bad = 5u8 }
+        t.taken = true
+    }
+    t
+}
+
+/// A load that changes the save in the game stands over the file.
+fn stand(l: L) -> L {
+    let t = l
+    if t.stood == 0u8 && t.srm {
+        t.stood = t.card
+        t.taken = !t.full
+    }
     t
 }
 
@@ -81,18 +118,39 @@ fn look(m: Slots, l: L) -> L {
 
 /// bird_slot_begin(): can and must the game's own save go to the card first?
 fn publish_first(m: Slots, l: L) -> L {
-    if l.held || !m.publish { l } else { put(l, l.bat) }
+    if l.held || !m.publish { l } else { put(m, l, l.bat) }
 }
 fn can_load(m: Slots, l: L) -> bool { l.held || !m.publish || !l.full || (l.srm && l.bat == l.card) }
 
 fn go(m: Slots, l: L, p: Point) -> L {
     let t = publish_first(m, l)
     if !l.held && t.card != l.bat { t.bad = 3u8 }
-    t.undo = Point { is: true, ver: l.live, bat: l.bat, held: false, old: 0u8 }
+    t.undo = Point { is: true, ver: l.live, bat: l.bat, held: l.held, old: 0u8 }
     t.live = p.ver
     if m.inside || p.held { t.bat = p.bat }
     t.held = true
+    // What a load brings is held, so nothing is owed any more.
+    t.owed = false
+    if t.bat != l.bat { t = stand(t) }
     look(m, t)
+}
+
+/// bird_slot_restored(): the person went back on purpose, so the older save is written too. A card
+/// that refuses it keeps the file as it is, and the save goes to the card when the game is left.
+fn restored(m: Slots, l: L) -> L {
+    let t = l
+    t.held = false
+    if !l.full || (l.srm && l.bat == l.card) {
+        t = drop_check(m, t, l.bat)
+        // Never copied, the file unchanged and the person back at it: nothing stands over it.
+        if !t.taken && t.card == l.bat { t.stood = 0u8 }
+        t.card = l.bat
+        t.srm = true
+        t.owed = false
+    } else {
+        t.owed = true
+    }
+    t
 }
 
 /// The card did not take the game's own save, so the slot was not loaded. The writer starts anew all the same.
@@ -153,7 +211,10 @@ impl verify.Model<L, B> for Slots {
                 t.bat = if ok { p.bat } else { l.card }
                 t.held = ok && p.held && p.bat != l.card
                 if p.is && !ok { t.auto = no_point() }  // it moved to a slot of its own
-                t.undo = no_point()
+                if !m.across { t.undo = no_point() }
+                t.stood = 0u8
+                t.taken = false
+                if t.held { t = stand(t) }
                 t = look(m, t)
                 if l.left != 0u8 && (!ok || p.ver != l.left - 1u8) { t.bad = 2u8 }
                 if t.bat < l.card && !t.held { t.bad = 1u8 }
@@ -172,9 +233,10 @@ impl verify.Model<L, B> for Slots {
                 t.live = t.made
                 t.bat = t.made
                 t.held = false
+                t.owed = false
             },
             B.Period => {
-                if (l.first || l.bat != l.seen) && !l.full { t = put(l, l.bat) }
+                if (l.first || l.bat != l.seen) && !l.full { t = put(m, l, l.bat) }
                 // What did not fit is tried again.
                 if !l.full {
                     t.seen = l.bat
@@ -186,13 +248,15 @@ impl verify.Model<L, B> for Slots {
             B.Undo => {
                 // Undo brings its own battery save, also where states leave it out.
                 let p = l.undo
+                let was_held = p.held
                 p.held = true
                 t = go(m, l, p)
+                if m.undo_writes && !was_held { t = restored(m, t) }
             },
             B.NoLoad => { t = refused_load(m, l) },
             B.Leave => {
                 let held = l.held && m.hold
-                if !held { t = put(l, l.bat) }
+                if !held { t = put(m, l, l.bat) }
                 t.auto = Point { is: true, ver: l.live, bat: l.bat, held, old: if (held && m.names) || m.names_all { l.card } else { 0u8 } }
                 t.running = false
                 t.left = l.live + 1u8
@@ -211,7 +275,10 @@ impl verify.Model<L, B> for Slots {
             t.held = false
             t.seen = 0u8
             t.first = false
-            t.undo = no_point()
+            if !m.across { t.undo = no_point() }
+            t.stood = 0u8
+            t.taken = false
+            t.owed = false
         }
         Option.Some { value: t }
     }
@@ -225,6 +292,9 @@ impl verify.Model<L, B> for Slots {
         }
         if l.bad == 4u8 {
             broken.push(verify.FailureId.invariant("put-back", verify.FailureKind.Custom("a person put an older save back, and the resume point undid it")))
+        }
+        if l.bad == 5u8 {
+            broken.push(verify.FailureId.invariant("replaced-by-a-load", verify.FailureKind.Custom("an in-game save that a load stood over was replaced and is on no file")))
         }
         if l.bad == 2u8 {
             broken.push(verify.FailureId.invariant("not-where-left", verify.FailureKind.Custom("a start did not go on where the game was left")))

@@ -9,7 +9,7 @@ Add a line here with a new one. How a cut is survived is tried in [tools/save-mo
 
 | Program | What it does | How | What it waits for |
 | --- | --- | --- | --- |
-| RetroArch, [bird-save.h](../tools/system/bird-save.h) and [bird-pair.h](../tools/system/bird-pair.h) | the game's save and its states | beside | an earlier writer of the same game |
+| RetroArch, [bird-save.h](../tools/system/bird-save.h) and [bird-pair.h](../tools/system/bird-pair.h) | the game's save, its states and [what it keeps to go back to](DATA_V1.md#what-a-game-keeps-to-go-back-to) | beside. A routine copy isn't synced | an earlier writer of the same game |
 | The writer behind the menu, [bird-save-queue.h](../tools/system/bird-save-queue.h) | what a closing game left in memory | beside, one after the other | the one before. A refused save stays in memory and is tried again |
 | Small player, [play-saves.h](../apps/player/play-saves.h) (off) | the same files | beside | the same |
 | DraStic, [drastic-save.c](../tools/system/drastic-save.c) | states. The game's own save is a `.dsv` beside the game | beside | |
@@ -36,7 +36,7 @@ The lock is `/run/bird/save-adopt.lock`. "A save on its way" is `/run/bird/unsav
 | `favorites.txt`, `collections/*.txt` | the menu | beside. A new name for a collection is taken only when it is free |
 | the same, after a game was renamed on a computer | [bird-library-index.py](../bird-library-index.py) | beside, and only while the list is still the one it read |
 | the same, from [another system's card](SECOND_CARD.md#favorites-collections-and-box-art-from-another-system) | [other_lists.py](../kernel/rocknix/provision/other_lists.py) adds lines | as above |
-| `play-choices` (emulator and power mode per game) | the menu, and a game's own menu for its [power mode](GAME_MENU.md#power-mode) | beside. A file that can't be read is left alone |
+| `play-choices` (emulator, power mode, how it opens and where it starts per game) | the menu, and a game's own menu for its [power mode](GAME_MENU.md#power-mode) | beside. A file that can't be read is left alone |
 | `recent.txt` | the menu adds a line, and tidies the list beside | [log](RECENT_GAMES.md#the-log) |
 | `play-log` | the supervisor (`bird-scope first` for a start's first game) adds a line, `bird-playtime` takes out what it has counted | [PLAYTIME](PLAYTIME.md) |
 | `playtime-totals` | `bird-playtime` | beside. A file that can't be opened stops it |
