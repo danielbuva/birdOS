@@ -1,0 +1,93 @@
+diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
+--- a/src/core/gpu/gpu3d.h
++++ b/src/core/gpu/gpu3d.h
+@@ -7,6 +7,7 @@
+ #include "core/gpu/line_worker.h"
+ #include "core/gpu/render3d.h"
+ #include "core/gpu/geom_stream.h"
++#include "core/gpu/polygon.h"
+
+ #include <array>
+ #include <vector>
+@@ -54,20 +55,19 @@
+                        // a T-junction vertex stays on its neighbour's edge; not hashed, not saved
+ };
+
+-struct Polygon {
+-  u16 vtx[10];         // indices into the engine's vertex RAM
+-  u32 nverts;
+-  s32 z[10], w[10];    // per-vertex depth and normalised W
+-  bool wbuffer;
+-  u32 attr, texparam, texpal;
+-  bool degenerate;
+-  bool facing;         // front-facing per the culling test
+-  bool translucent;
+-  bool shadow_mask, shadow;
+-  u32 vtop, vbot;      // vtx[] indices of the top and bottom points
+-  s32 ytop, ybot, xtop, xbot;
+-  u32 sort_key;
+-};
++// lists_equal compares three byte ranges on every polygon. Check
++// the ends of those ranges here for both layouts. The W-buffer bit
++// is compared by value, and the lengths of the three arrays depend
++// on the actual vertex count.
++static_assert(offsetof(Polygon, texpal) - offsetof(Polygon, attr) == 8);
++static_assert(offsetof(Polygon, shadow) - offsetof(Polygon, degenerate) == 4);
++static_assert(offsetof(Polygon, sort_key) - offsetof(Polygon, vtop) == 24);
++
++// A triangle or quad also needs at most four of each array.
++#if defined(__aarch64__) && !defined(DS_NO_POLYGON_FIELDS)
++static_assert(offsetof(Polygon, z) + 4 * sizeof(s32) <= 128);
++static_assert(offsetof(Polygon, vtx) + 4 * sizeof(u16) <= 128);
++#endif
+
+ template <typename T, u32 N>
+ class Fifo {
+diff --git a/src/core/gpu/polygon.h b/src/core/gpu/polygon.h
+new file mode 100644
+--- /dev/null
++++ b/src/core/gpu/polygon.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++#pragma once
++#include <cstddef>
++#include "core/types.h"
++
++namespace ds::gpu {
++
++#if defined(__aarch64__) && !defined(DS_NO_POLYGON_FIELDS)
++// Everything a raster worker needs for a triangle or a quad is in the
++// first two cache lines. Larger polygons can use the third.
++struct alignas(64) Polygon {
++  u32 attr, texparam, texpal;
++  bool degenerate;
++  bool facing;
++  bool translucent;
++  bool shadow_mask, shadow, wbuffer;
++  u32 vtop, vbot;
++  s32 ytop, ybot, xtop, xbot;
++  u32 sort_key;
++  u32 nverts;
++  u16 vtx[10];
++  s32 z[10], w[10];
++};
++static_assert(offsetof(Polygon, w) + 16 == 128);
++#else
++struct Polygon {
++  u16 vtx[10];         // indices into the engine's vertex RAM
++  u32 nverts;
++  s32 z[10], w[10];    // per-vertex depth and normalised W
++  bool wbuffer;
++  u32 attr, texparam, texpal;
++  bool degenerate;
++  bool facing;         // front-facing per the culling test
++  bool translucent;
++  bool shadow_mask, shadow;
++  u32 vtop, vbot;      // vtx[] indices of the top and bottom points
++  s32 ytop, ybot, xtop, xbot;
++  u32 sort_key;
++};
++#endif
++
++} // namespace ds::gpu
