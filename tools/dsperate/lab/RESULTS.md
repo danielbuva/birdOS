@@ -678,3 +678,35 @@ covers a single replay, including the sort.
   layout. Combining the quotient test with a packed radix sort cost
   3,019,787 / 1,042,491 versus 2,961,131 / 1,029,030 for the two-pass
   sort alone.
+
+### Screened out with and without compiler training
+
+These are GCC 14.4 comparisons with LTO. Each PGO side trained
+separately on the same generated inputs as its partner. The paired
+results below are cycles, short / long. Running faster in one compiler
+mode was insufficient.
+
+| Trial | Plain before | Plain after | PGO before | PGO after |
+| --- | ---: | ---: | ---: | ---: |
+| Share the frame after a bin claim | 14,090,306 / 7,453,429 | 14,132,945 / 7,480,743 | 14,378,604 / 7,568,755 | 14,450,881 / 7,578,594 |
+| Eight cached texels per group | 22,787,405 / 10,760,358 | 22,918,254 / 10,663,125 | 22,112,805 / 10,435,106 | 21,949,692 / 10,293,005 |
+| Test a clean matrix earlier | 2,480,165 / 874,437 | 2,498,981 / 878,632 | 2,440,502 / 855,285 | 2,401,054 / 840,695 |
+| Use different coefficient schemes for fixed and moving sides | 12,096,037 / 6,221,644 | 12,310,086 / 6,253,632 | 12,090,993 / 6,369,966 | 11,487,757 / 6,192,627 |
+
+* With [shared bin lists](PATCHES.md#sharing-bins), replacing two
+  snapshots with pointers to the owner's immutable inputs helped
+  submission alone (PGO 713,486 / 273,377 to 710,352 / 270,173).
+  Charging the workers too ruled it out.
+* Sending even tiny batches through a pair of four-texel loads helped
+  the long warm format-5 case. It also cost between 1.05% and 2.66%
+  in the plain format-2, 3 and 4 pictures. These builds used 134
+  training results, including the compressed textures.
+* Avoiding a vertex spill across a clean clip-matrix update helped
+  the profiled replay. It lost on both plain geometry inputs after
+  radix ordering, vertex dispatch and combined bounds and depth.
+* Starting both fixed sides at the first row of a bin and stepping
+  their numerators and denominators together saved 2.88% / 1.25%
+  plain and 0.67% / 0.35% profiled over span-runs. Combining that
+  implementation with separate coefficients for the other slopes
+  lost in the plain calibration shown above. The mixed inputs favored
+  the combination (3.95% / 2.84% plain and 3.67% / 2.59% profiled).
