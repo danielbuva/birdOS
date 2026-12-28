@@ -244,13 +244,15 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 	}
 	f := os.NewFile(uintptr(open[0]), name)
 	return &deviceCard{disk: d, dev: f, cache: map[int64][]byte{}, flush: f.Sync,
-		close: func(wrote bool) error {
-			if wrote {
-				ask(open[0], eject, nil, nil) // so Windows adds no files of its own to the new card
+		close: func(wrote bool) (bool, error) {
+			gone := false
+			if wrote { // so Windows adds no files of its own to the new card
+				_, err := ask(open[0], eject, nil, nil)
+				gone = err == nil
 			}
 			err := f.Close()
 			closeAll(open[1:])
-			return err
+			return gone, err
 		}}, nil
 }
 

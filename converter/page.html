@@ -166,6 +166,7 @@
   <div class="panel" id="backuppanel"><div class="line"><div id="where"></div><button id="pickwhere">Change</button></div></div>
   <label class="check" id="skip" hidden><input type="checkbox" id="unsaved"><span>Nothing on this card is needed<br><small class="muted">It isn’t saved first. That is faster, and there is no way back.</small></span></label>
   <div class="row"><button class="main" id="convert">Back up and install</button><button class="link again">Choose another card</button></div>
+  <p id="needed" role="status" style="margin-top:.7rem" hidden></p>
   <p class="ask" id="copynote" hidden>This is a file, not a card. The file itself becomes the birdOS card.</p>
   <p class="muted small" id="plan" style="margin-top:.8rem">First your card is saved into one file and that file is checked. Only then is the card changed.</p>
   <button class="link small" id="restore">Put a saved card back on this one instead</button>
@@ -190,6 +191,7 @@
 <section id="done" hidden>
   <img class="bird" src="art/excited-front.svg" alt="">
   <h1 tabindex="-1" id="donetitle"></h1>
+  <div id="ejected" role="status" hidden></div>
   <ol id="next"></ol>
   <div class="panel small" id="donetext"></div>
   <div class="row"><button class="main" id="close">Close</button><button class="link again">Another card</button></div>
@@ -203,6 +205,8 @@
   <h2 id="choosing"></h2><div id="places"></div>
   <p class="small muted" id="at" style="overflow-wrap:anywhere;margin-bottom:.4rem"></p>
   <div id="entries"></div>
+  <form class="code" id="pathform" style="margin-top:.7rem"><input type="text" id="path" aria-label="Path of the file or folder" placeholder="Or paste its path" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Open</button></form>
+  <p class="small" id="pathbad" role="alert"></p>
   <div class="row"><button class="main" id="here" hidden>Save it here</button><button id="cancel">Cancel</button></div>
 </dialog>
 </main>
@@ -220,11 +224,11 @@ const untried = ['plorpos'];
 const kinds = {lists: 'Game lists', checksums: 'Save checksums', states: 'Save states', games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
   listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
 const stages = {
-  carry: [['source', 'Check the original backup'], ['backup', 'Save the initialized card'], ['verify', 'Check that file'], ['recover', 'Undo the interrupted transfer'], ['write', 'Add the files'], ['check', 'Check the files']],
-  convert: [['get', 'Download the image'], ['image', 'Check the image'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write the card'], ['check', 'Check the card']],
-  back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write the saved card'], ['check', 'Check the card']]};
+  carry: [['source', 'Checking the original backup'], ['backup', 'Saving the initialized card'], ['verify', 'Checking that file'], ['recover', 'Undoing the interrupted transfer'], ['write', 'Adding the files'], ['check', 'Checking the files']],
+  convert: [['get', 'Downloading the image'], ['image', 'Checking the image'], ['backup', 'Saving your old card into a file'], ['verify', 'Checking that file'], ['write', 'Writing the card'], ['check', 'Checking the card']],
+  back: [['verify', 'Checking the backup'], ['backup', 'Saving the card as it is now'], ['write', 'Writing the saved card'], ['check', 'Checking the card']]};
 let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, image = '', backup = '', offer = null, old = '', turn = 0, section = 'choose', mine = null, adds = {};
-let checking = 0; // the turn of a chosen file, while it is looked through
+let held = null, checking = 0; // the turn of a chosen file, while it is looked through
 
 let target = 'birdos', restoreOnly = false, localBird = false, bringing = false, sourcePath = '';
 const release = () => target === 'nextui' ? begin.nextui : begin.releases.find(r => r.target === target);
@@ -308,7 +312,7 @@ async function open(card) {
     await ask('open', {card});
     seen = await finished();
     if (section !== 'opening') return void await ask('leave');
-    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = '';
+    answers = {folders: {}, cores: {}, builds: {}, fresh: !canCarry() || seen.blank || seen.cut}; adds = {}; $('unsaved').checked = false; $('keep').checked = true; $('how').querySelector('input').checked = true; image = ''; plan = null; backup = seen.suggest; picked = null; old = ''; held = null;
     $('nochecksum').checked = false;
     offer = null;
     sourcePath = '';
@@ -471,11 +475,16 @@ async function findBird() {
 }
 async function preview(use) {
   const mine = ++turn, p = await ask('preview', {target, source: bringing ? sourcePath : '', image: use, backup, answers, noChecksum: $('nochecksum').checked});
-  if (mine === turn) plan = p;
+  if (mine !== turn) return;
+  plan = p;
+  // What is on the card, known also after "Start fresh", which moves nothing.
+  if (!answers.fresh && !bringing) held = {games: Object.keys(kinds).some(k => p.counts[k]), files: !!(p.kept || []).length};
 }
-const any0 = p => Object.keys(kinds).some(k => p.counts[k]) || answers.fresh && !seen.blank;
+const empty = () => held && !held.games && !held.files;
 const console_ = q => begin.systems[q] || q;
 const again = async () => { $('convert').disabled = true; await preview(image); draw(); };
+// tell says beside the gray button what is still missing.
+function tell(text) { $('needed').hidden = !text; $('needed').textContent = text; }
 function draw() {
   if (checking && checking === turn) return; // a tick or a found offer must not take the place of the file being checked
   $('how').disabled = $('asks').inert = false;
@@ -490,7 +499,7 @@ function draw() {
   $('backuphead').textContent = bringing || frontend ? 'Backup of the initialized card' : 'Backup of your old card';
   $('installname').textContent = name;
   $('stockwarning').hidden = bringing || !r || !!r.sha256;
-  $('title').textContent = half ? 'Finish installing ' + name : seen.cut ? 'This card is only half done' : seen.system === 'birdos' && !r ? 'Install birdOS on this card again' : p.system === 'unknown' ? r ? 'Your current card' : seen.blank ? 'A card nothing can be read from' : any0(p) ? 'A card with games' : 'An empty card' : 'This card has ' + systemOf(p.system);
+  $('title').textContent = half ? 'Finish installing ' + name : seen.cut ? 'This card is only half done' : seen.system === 'birdos' && !r ? 'Install birdOS on this card again' : p.system === 'unknown' ? empty() ? 'An empty card' : r ? 'Your current card' : seen.blank ? 'A card nothing can be read from' : held && held.games ? 'A card with games' : 'Your current card' : 'This card has ' + systemOf(p.system);
   if (frontend) {
     $('title').textContent = half ? 'Finish adding NextUI' : 'Add NextUI to BaseOS';
     $('direction').firstElementChild.replaceChildren(el('strong', 'Install the NextUI base package'), el('div', 'The installer adds the files to BASEOS and leaves MinUI.zip zipped.', 'small'));
@@ -500,7 +509,7 @@ function draw() {
     $('direction').firstElementChild.replaceChildren(el('strong', file(sourcePath)), el('div', 'From ' + systemOf(p.system) + '. Existing games and saves stay in place.', 'small'));
   }
   if (!bringing && untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
-  $('sizes').textContent = size(seen.size) + ' card, ' + size(p.used) + ' in use.';
+  $('sizes').textContent = size(seen.size) + ' card' + (empty() ? '.' : ', ' + size(p.used) + ' in use.');
   const rows = Object.keys(kinds).filter(k => p.counts[k]);
   $('counts').replaceChildren(...rows.flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
   $('nothing').hidden = rows.length > 0;
@@ -519,7 +528,7 @@ function draw() {
   $('kept').firstElementChild.textContent = skip ? 'What will be erased' : 'Everything that stays only in the backup';
   $('kept').querySelector('p').textContent = skip ? 'You chose to erase these files without a backup.' : 'These files stay in your backup. The installer writes a list beside it.';
   if (skip) $('left').hidden = true;
-  $('pickbird').className = image ? 'link' : ''; $('pickbird').textContent = image ? 'Use another file' : 'Choose a file';
+  $('pickbird').className = image ? 'link' : r && r.sha256 || offer ? '' : 'main'; $('pickbird').textContent = image ? 'Use another file' : 'Choose a file';
   if (bringing) {
     $('kept').querySelector('p').textContent = 'These files stay in the original backup. A full list is saved beside the new backup.';
   } else if (r) {
@@ -547,7 +556,7 @@ function draw() {
   }
   $('bird').replaceChildren(...(image ? [el('strong', file(image)), el('div', 'in ' + folder(image), 'small muted')] :
     offer && mine ? [el('strong', mine.name), el('div', (mine.more ? mine.more + '. ' : '') + 'birdOS ' + offer.version + ', downloaded when you start.', 'small muted')] :
-    offer ? [el('strong', 'birdOS ' + offer.version), el('div', 'Downloaded when you start, with the emulators your games need.', 'small muted')] : ['No birdOS file yet']));
+    offer ? [el('strong', 'birdOS ' + offer.version), el('div', 'Downloaded when you start, with the emulators your games need.', 'small muted')] : [el('strong', 'Choose your birdOS file'), el('div', 'The card image from the birdOS page. Its name ends in .img, .img.gz, .img.xz or .img.zip.', 'small muted')]));
   if (image && offer) {
     if (file(image).includes(offer.version)) note.push(el('p', 'This is the newest birdOS.', 'small muted'));
     else { const b = el('button', 'Use birdOS ' + offer.version + ' from the page'); b.onclick = () => { image = ''; again().catch(fail); }; note.push(b); }
@@ -576,6 +585,7 @@ function draw() {
     $('copynote').textContent = 'This adds files to the card image itself.';
   }
   $('convert').disabled = room || !fits || (bringing ? !p.moves?.length : r ? !r.sha256 && (!image || !$('nochecksum').checked) : !image && !offer);
+  tell(room || !fits || !$('convert').disabled ? '' : bringing ? 'There is nothing to bring with these choices.' : r && !$('nochecksum').checked ? 'Tick the box about Anbernic first, then choose the file.' : 'Choose the ' + name + ' file first.');
   if (room) fail(new Error('There is not enough room for the backup. Choose another drive for it with “Change”.'));
   else if (!fits) fail(new Error(name + ' needs ' + size(Math.max(p.needCard, r ? r.minimum : 0)) + ', and this card holds ' + size(p.cardSize) + '.'));
   else $('error').textContent = '';
@@ -676,6 +686,7 @@ $('pickbird').onclick = guard(async () => {
   checking = n + 1;
   $('convert').disabled = $('how').disabled = $('asks').inert = true;
   $('bird').textContent = 'Checking ' + file(f) + '…';
+  tell('The file is being checked. That can take two minutes.');
   $('birdnote').replaceChildren();
   try {
     await preview(f);
@@ -702,17 +713,18 @@ async function follow(mode, got) {
     const s = await ask('state');
     if (s.target) { target = s.target; $('worktitle').textContent = workTitle(); }
     got ||= s.stage === 'get';
-    const list = stages[mode].map(([id, text]) => [id, target === 'nextui' ? ({get: 'Download the NextUI package', image: 'Check the package', write: 'Add NextUI to BASEOS'})[id] || text : text]).filter(x => (x[0] !== 'recover' || !s.saves) && (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
+    const list = stages[mode].map(([id, text]) => [id, target === 'nextui' ? ({get: 'Downloading the NextUI package', image: 'Checking the package', write: 'Adding NextUI to BASEOS'})[id] || text : text]).filter(x => (x[0] !== 'recover' || !s.saves) && (x[0] !== 'image' || !!release()) && (x[0] !== 'get' || got) && (x[0] !== 'backup' || s.saves) && (x[0] !== 'verify' || !s.unsaved));
     if (!s.busy) {
       if (s.failed) {
         if (s.open && seen && mode === 'convert') { show('found'); draw(); } // only the download failed
         else { leave(); show('start'); }
+        const retry = s.ejected ? 'Take it out, put it in again and choose it' : 'Choose it again';
         const left = !s.touched && s.result && s.result.backup;
         throw new Error((s.failed === 'stopped' ? 'Stopped.' : s.failed.replace(/([^.?!])$/, '$1.')) +
-          (s.touched && s.unsaved ? ' The card is half done. Choose it again to start again.' : s.touched ? ' The card is half done, and your backups are safe. Choose the card again to finish or to go back.' : /not changed|Nothing was/.test(s.failed) ? '' : ' Your card was not changed.') +
+          (s.touched && s.unsaved ? ' The card is half done. ' + retry + ' to start again.' : s.touched ? ' The card is half done, and your backups are safe. ' + retry + ' to finish or to go back.' : /not changed|Nothing was/.test(s.failed) ? '' : ' Your card was not changed.') +
           (left ? ' Keep this file for the next try. ' + left : ''));
       }
-      return done(mode, s.result);
+      return done(mode, s.result, s.ejected);
     }
     const n = list.findIndex(x => x[0] === s.stage);
     if (n > at) at = n;
@@ -725,12 +737,17 @@ async function follow(mode, got) {
     await sleep(400);
   }
 }
-function done(mode, r) {
+const ejecting = {darwin: 'Click the eject button beside it in Finder', windows: 'Right-click it in File Explorer and choose Eject'};
+function done(mode, r, ejected) {
   show('done');
   const forth = mode === 'convert', moved = mode === 'carry';
   if (r.target) target = r.target;
   const steps = [];
   $('donetitle').textContent = moved ? r.added ? 'Files added and checked' : 'No files added' : forth && target === 'nextui' ? 'NextUI files added and checked' : forth ? destination() + ' image written and checked' : 'Your saved card is back';
+  $('ejected').hidden = !!r.copy;
+  $('ejected').className = ejected ? 'mine' : 'ask';
+  $('ejected').replaceChildren(el('strong', ejected ? 'Your card is ejected. You can take it out now.' : 'Your card isn’t ejected yet.'),
+    ...(ejected ? [] : [el('div', 'Everything on it is written and checked. ' + (ejecting[begin.os] || 'Eject it in your file manager') + ', then take it out. If it isn’t shown there, you can take it out.', 'small')]));
   if (r.copy) steps.push('The installer changed the file ' + r.copy + '.', 'Write that file to a memory card before using it.');
   if ((forth || moved) && r.next) steps.push(r.next);
   else steps.push('Put the card in slot TF1 of your RG34XX SP and turn it on.' + (forth ? ' The first start takes a little longer.' : ''));
@@ -763,8 +780,10 @@ function choose(kind, title, start = '') {
     const d = $('chooser');
     let here = '';
     const end = v => { d.onclose = null; d.close(); ok(v); };
-    const go = async to => {
-      const b = await ask('browse', {folder: to, kind});
+    const go = async (to, typed) => {
+      const b = await ask('browse', {folder: to, kind, typed});
+      if (b.chosen) return end(b.chosen);
+      $('pathbad').textContent = '';
       here = b.folder; $('at').textContent = b.folder + (kind === 'folder' && b.free >= 0 ? ' (' + size(b.free) + ' free)' : '');
       $('places').replaceChildren(...b.places.map(p => { const x = el('button', p.name); x.onclick = () => go(p.path).catch(fail); return x; }));
       const row = (name, right, cls, f) => { const x = el('button', null, cls); x.append(el('span', name), el('span', right, 'muted')); x.onclick = f; return x; };
@@ -774,6 +793,10 @@ function choose(kind, title, start = '') {
       $('entries').replaceChildren(...list); $('entries').scrollTop = 0;
       const f = $('entries').querySelector('button'); if (f && d.open) f.focus();
     };
+    $('path').value = $('pathbad').textContent = '';
+    $('pathform').onsubmit = e => { e.preventDefault(); if ($('path').value.trim()) go($('path').value, true).catch(x => { $('pathbad').textContent = x.message[0].toUpperCase() + x.message.slice(1) + '.'; }); };
+    // As in Finder's own windows.
+    d.onkeydown = e => { if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); $('path').focus(); } };
     $('choosing').textContent = title; $('here').hidden = kind !== 'folder';
     $('here').onclick = () => end(here); $('cancel').onclick = () => end(''); d.onclose = () => ok('');
     go(start).catch(() => go('')).then(() => d.showModal()).catch(no);

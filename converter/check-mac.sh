@@ -19,10 +19,13 @@ attach() { # FILE [OPTION]
 	case $DISK in disk[0-9]*) ;; *) DISK=; fail "can't attach $1" ;; esac
 }
 code() { "$APP" look "$DISK" | tee "$WORK/look" >&2; sed -n 's/^To change this card, call it //p' "$WORK/look"; }
+# told runs the program. It says whether the card is ejected, and that has to be true.
+told() { "$APP" "$@" 2>"$WORK/said" || { cat "$WORK/said" >&2; return 1; }; cat "$WORK/said" >&2; }
 gone() { # the card has to leave by itself, before macOS mounts it
+	grep -q "The card is ejected" "$WORK/said" || fail "the program could not eject $DISK"
 	sleep 4
 	mount | grep -q "^/dev/${DISK}s" && fail "macOS mounted $DISK after it was written"
-	diskutil info "$DISK" >/dev/null 2>&1 && say "note: $DISK is still attached, not mounted"
+	diskutil info "$DISK" >/dev/null 2>&1 && fail "$DISK is said to be ejected and is still there"
 	release
 }
 
@@ -34,13 +37,13 @@ for packed in "$FROM"/*.card.gz; do
 	BIRD_TEST_IMAGES=0 "$APP" look "$DISK" 2>/dev/null && fail "an attached image is taken for a card"
 	"$APP" convert "$DISK" "$FROM/birdos.img.gz" "$WORK/b" 2>/dev/null && fail "written without a look"
 	CODE=$(code)
-	"$APP" convert "$CODE" "$FROM/birdos.img.gz" "$WORK/b" >/dev/null
+	told convert "$CODE" "$FROM/birdos.img.gz" "$WORK/b" >/dev/null
 	gone
 	attach "$WORK/card.img" -nomount
 	"$APP" back -drop "$CODE" "$WORK/b" 2>/dev/null && fail "an old name still works"
 	CODE=$(code)
 	grep -q '^birdos' "$WORK/look" || fail "this is no birdOS card"
-	"$APP" back -drop -report "$WORK/report" "$CODE" "$WORK/b"
+	told back -drop -report "$WORK/report" "$CODE" "$WORK/b"
 	sed -n 2,3p "$WORK/report"
 	gone
 	attach "$WORK/card.img" -nomount
@@ -56,8 +59,8 @@ if [ -n "$PAPERPLANE" ]; then
 		attach "$WORK/card.img" -nomount
 		CODE=$(code)
 		case $step in
-		birdos) "$APP" convert -erase "$CODE" "$FROM/birdos.img.gz" >/dev/null ;;
-		*) "$APP" convert -erase -to $step "$CODE" "$PAPERPLANE" >/dev/null ;;
+		birdos) told convert -erase "$CODE" "$FROM/birdos.img.gz" >/dev/null ;;
+		*) told convert -erase -to $step "$CODE" "$PAPERPLANE" >/dev/null ;;
 		esac
 		gone
 		attach "$WORK/card.img" -nomount

@@ -165,3 +165,44 @@ func TestTables(t *testing.T) {
 		}
 	}
 }
+
+// What people paste into the field for a path: as Finder, Terminal and a browser give it.
+func TestTyped(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	at := filepath.Join(dir, "bird OS 26.img")
+	must(t, os.WriteFile(at, []byte("x"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o644))
+	ways := []string{at, " " + at + "\n", `"` + at + `"`, "'" + at + "'", "~/bird OS 26.img", "bird OS 26.img"}
+	if filepath.Separator == '/' {
+		ways = append(ways, strings.ReplaceAll(at, " ", `\ `), "file://"+strings.ReplaceAll(at, " ", "%20"))
+	}
+	p := person{t, &server{secret: "s", host: "127.0.0.1:1"}}
+	for _, way := range ways {
+		var out struct{ Folder, Chosen string }
+		if bad := p.ask("browse", map[string]any{"folder": way, "kind": "image", "typed": true}, &out); bad != "" || out.Chosen != at || out.Folder != dir {
+			t.Errorf("%q: %+v %s", way, out, bad)
+		}
+	}
+	for _, way := range []string{filepath.Join(dir, "none.img"), filepath.Join(dir, "notes.txt")} {
+		if p.ask("browse", map[string]any{"folder": way, "kind": "image", "typed": true}, nil) == "" {
+			t.Errorf("%q is taken", way)
+		}
+	}
+}
+
+// The page may say that a card is ejected only when the system did it.
+func TestEjected(t *testing.T) {
+	for _, wrote := range []bool{false, true} {
+		for _, works := range []bool{false, true} {
+			card := &deviceCard{wrote: wrote, close: func(w bool) (bool, error) { return w && works, nil }}
+			p := person{t, &server{secret: "s", host: "127.0.0.1:1", card: card}}
+			p.s.release()
+			var out struct{ Ejected bool }
+			if p.ask("state", nil, &out); out.Ejected != (wrote && works) {
+				t.Errorf("wrote %v, ejecting works %v: the page hears %v", wrote, works, out.Ejected)
+			}
+		}
+	}
+}

@@ -108,10 +108,10 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 			}
 			return nil
 		},
-		close: func(wrote bool) error {
+		close: func(wrote bool) (bool, error) {
 			defer f.Close()
 			if !wrote {
-				return nil
+				return false, nil
 			}
 			// Closing a drive after writing makes macOS mount it, and its FAT
 			// driver damages BIRD's short names. So the card leaves first.
@@ -123,15 +123,26 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 				time.Sleep(250 * time.Millisecond)
 				err = control(f, dkEject)
 			}
-			if err != nil {
-				// The last way: let go, and have it ejected before anyone uses it.
-				f.Close()
-				if out, err2 := exec.Command("/usr/sbin/diskutil", "eject", name).CombinedOutput(); err2 != nil {
-					fmt.Fprintf(os.Stderr, "macOS did not let go of the card (%v, %s). Take it out now.\n", err, strings.TrimSpace(string(out)))
-				}
+			f.Close()
+			if err == nil && left(name) {
+				return true, nil
 			}
-			return nil
+			// The last way: let go, and have it ejected before anyone uses it.
+			err = exec.Command("/usr/sbin/diskutil", "eject", name).Run()
+			return err == nil && left(name), nil
 		}}, nil
+}
+
+// left waits for macOS to take an ejected drive away. Only then is it safe to
+// tell a person that the card can come out.
+func left(name string) bool {
+	for range 12 {
+		if _, err := os.Stat("/dev/" + name); errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return false
 }
 
 // askOpen lets macOS ask the person for permission. The program itself never

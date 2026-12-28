@@ -274,7 +274,7 @@ backup ID. The window checks it again before writing.
 
 | Host | How the installer opens the selected drive |
 | --- | --- |
-| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD |
+| Mac | Unmount without force, use `authopen`, eject before closing so macOS cannot mount and damage BIRD. The window says that the card is ejected only once macOS has taken the drive away |
 | Linux | Unmount and use `pkexec` to pass back an exclusively open drive |
 | Windows | Ask for administrator permission, lock and dismount volumes, eject at the end |
 
