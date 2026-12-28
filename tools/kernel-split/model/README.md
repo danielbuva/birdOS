@@ -26,8 +26,8 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 
 ## Version A as built
 
-[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 902a70d9d, off) where it differs from the design,
-up to the moment when the card's driver begins. [What comes after](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 0e47f23ad, off) where it differs from the design,
+up to the moment when the card's driver begins, in a start whose read brings all of the code. [Code that stays on the card](#the-card-while-code-is-still-on-it) has its own file. Up to 3 cores
 with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to a million states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread that checks has the 3 s limit too.
 
@@ -61,28 +61,26 @@ unpack (`split.py` tries that), and a core that waits gets the flag within its 3
 
 ## The card while code is still on it
 
-[card.blood](card.blood): the driver begins while the last two blocks are still on the card. Cores that need one, the thread, the driver's own requests, a write over that place and a
-reset of the card, in every order, with up to two faults (234,000 states) or a card that brings nothing right any more (71,000).
+[card.blood](card.blood): START leaves the last two blocks on the card, and Linux reads them itself. Cores that need one at any moment, the driver's questions before it takes
+the controller, its own requests, a write over that place and a reset of the card, in every order. Without a fault (16,000 states), with up to two (166,000), and with a card that brings nothing right (1,700).
 
-**One fault found, 2026-12-27.** If the loader's read has just ended by itself, the thread still takes the card at once, before it has checked the last blocks. If one of them is damaged,
-the start then ends **with storage mounted**, and Linux couldn't read that block again either. It takes a damaged block and a driver that comes late, so it is rare. The cure: take the card early only while the
-read still goes on, otherwise check the rest first. With that rule every restart after the mount needs a card that can't be read, or the gap below.
+**It holds, and it says more than before:** as long as the card doesn't fail, no order of events ends a start, not even before storage is mounted. With faults, a restart after the mount needs a
+card that can't be read. Both faults that the earlier order had are gone. It could take the card before the last blocks were checked, and an interrupt could need code beside a half-sent stop command.
 
 | Rule | Without it |
 | --- | --- |
-| Nobody reads the card himself while the driver sets it up, or while its thread sends the stop command | Two use the controller |
-| The driver's own request ends first | The same |
+| The driver leaves the controller alone until it takes it in one go | A core that the setup needs waits for a card that nobody can read, and the start ends though nothing failed |
+| What it asks the card before that, it asks with the flag | Two use the controller |
+| The card is selected again before the flag is given back | Who reads then gets nothing, and the start ends though nothing failed |
+| The stop command after a failed read is sent in one go | An interrupt beside it that needs code ends the start, with storage mounted |
+| A read between CMD55 and its other half mends both | The read takes the place of the driver's command |
+| The driver's own request ends first | Two use the controller |
 | Then the controller is asked for one more interrupt | The driver never hears that its request is over |
 | A reader sends the stop for the driver's thread | That thread's core waits for the code, and the restart hits mounted storage |
 | Who writes to the place of that code waits until it is read | The code is gone |
 | Before a reset of the card all of it is read | A core that needs it meanwhile waits for 3 s, with storage mounted |
-| Who may, sleeps while the card is set up | The setup and the core wait for each other |
 
-That a core waiting for a block gets it before the card is taken is no matter of safety: without it more starts end, but before the mount.
-The gap that [the page](../../../docs/KERNEL_SPLIT.md#the-cards-driver-before-the-last-byte) names is found too: an interrupt that needs missing code beside the driver's stop command.
-
-Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), and the rule that all of the driver and what it calls is in front.
-A write to the place of a block that the loader brought does not wait. It would matter only if that block turned out damaged later.
+Read, not modeled: the driver's registers, the clocks, sleep and switching off (they wait for all of the code first), the longer patience with a slow card, and the rule that all of the driver and what it calls is in front.
 
 ## How progress is judged
 

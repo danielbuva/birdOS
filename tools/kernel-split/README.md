@@ -46,6 +46,8 @@ python3 -B $S/order.py LINUX LINKED none timed         # links, and weighs both
 python3 -B $S/audit-settled.py --help                  # nothing Linux patches may be late
 python3 -B $S/split.py LINKED/timed ARCHIVE OUT        # Image, KERNEL and the archive with the late code behind it
 python3 -B $S/split.py --join OTHER_ARCHIVE OUT/late-code FILE    # the same late code behind another archive
+python3 -B $S/split.py --second BASE LINKED/timed FIRST OUT      # BASE among the late code (docs/KERNEL_SPLIT.md#the-archive-in-two)
+python3 -B $S/second.py FIRST BASE                     # may BASE be laid over FIRST?
 ```
 
 The selector needs `bird.unfinished=1 bird.archive=late` like any late archive. The kernel's log says how many blocks came, who had to wait and for which address.
@@ -77,6 +79,7 @@ python3 -B $S/used.py --names=80,255 LINKED/timed LOG...
 The header is written by hand. A function that a handheld needs before the first mount belongs into `before-mount.txt` too, beside the ones it ran with.
 
 **Its tests** need the same tree compiled with `-DBIRD_LATE_TEST` too: `SPLIT=LINKED/timed python3 -B tools/cloud/check-bird-boot.py ...`.
+With `IN_TWO=1` as well the early archive is in two.
 `test_split.py` and `test_audit_settled.py` check the tools.
 
 ## Repeat on the host

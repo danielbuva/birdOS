@@ -206,7 +206,7 @@ kept() {
     echo "$1 kept, built from ${was:0:9}" | tee -a "$out/times.txt"
 }
 if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
-boot() { if kept boot; then return; fi; clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
+boot() { if kept boot; then return; fi; clear boot boot; run firmware; run early; run kernel; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; }
 if step boot; then aside boot; fi
 # Each emulator has a folder of its own in cores, and in it core-key, the key it was built with:
 # a hash of all that goes into it (changed-steps.py --core-keys). It is kept while that stays.
@@ -255,7 +255,7 @@ cores() {
             while read -r name key; do
                 dir=/work/cores/core-${name//_/-}
                 if [[ -n $name && $building != *" $name "* && -d $dir ]]; then echo "$key" >"$dir/core-key"; fi
-            done' "${names[@]}"
+            done' ${names[@]+"${names[@]}"}
     fi
     echo "emulators: $kept kept, ${#names[@]} to build" | tee -a "$out/times.txt"
     # BIRD_CORES_MAX builds no more than that many of them, and leaves the rest as it is.

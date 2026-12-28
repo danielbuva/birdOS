@@ -179,7 +179,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,590 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -204,6 +204,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *   bird.late_gap=7     the same at no particular moment, on all cores, by their timers
 + *   bird.late_wait=1    all of that code stays on the card until Linux is about to sleep, or to end. Sleep ends at once
 + *   bird.late_wait=3    some of it is needed when /init has told the loader that this start went well
++ *   bird.late_archive=MS  the second early archive has not arrived until that long after Linux's start
++ *   bird.late_archive_read=1  whoever asks for it never comes back
 + */
 +
 +noinline u32 bird_probe_task(u32 x);
@@ -227,7 +229,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static u32 (*const rest_probe[])(u32) = { bird_probe_rest_5, bird_probe_rest_6, bird_probe_rest_7, bird_probe_rest_8,
 +					  bird_probe_rest_9, bird_probe_rest_10, bird_probe_rest_11 };
 +
-+static u64 test_until;
++static u64 test_until, test_archive_until;
++static u32 test_archive_hangs;
 +static u32 test_own;
 +static u32 test_rests, test_rounds, test_waits, test_over, test_gaps;
 +static bool test_driver;
@@ -238,6 +241,17 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static bool test_held(u64 bytes)
 +{
 +	return bytes > packed - file && read_sysreg(cntvct_el0) < READ_ONCE(test_until);
++}
++
++static bool test_archive_held(void)
++{
++	return read_sysreg(cntvct_el0) < test_archive_until;
++}
++
++static void test_archive_read(void)
++{
++	while (test_archive_hangs)
++		msleep(1000);
 +}
 +
 +static void test_step(void)
@@ -282,6 +296,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	__set_fixmap(FIX_EARLYCON_MEM_BASE, 0x05000000, FIXMAP_PAGE_IO);
 +	test_until = U64_MAX;
++	test_archive_until = read_sysreg(cntvct_el0) + (u64)test_number("bird.late_archive=") * read_sysreg(cntfrq_el0) / 1000;
++	test_archive_hangs = test_number("bird.late_archive_read=");
 +	test_own = test_number("bird.late_own=");
 +	test_rests = test_number("bird.late_disk=");
 +	test_rounds = test_number("bird.late_rounds=");
@@ -1100,7 +1116,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,1340 @@
+@@ -0,0 +1,1461 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -1152,12 +1168,15 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#include <linux/of.h>
 +#include <linux/panic_notifier.h>
 +#include <linux/pgtable.h>
++#include <linux/proc_fs.h>
 +#include <linux/reboot.h>
 +#include <linux/sched.h>
 +#include <linux/sched/signal.h>
 +#include <linux/sched/task_stack.h>
 +#include <linux/smp.h>
 +#include <linux/suspend.h>
++#include <linux/uaccess.h>
++#include <linux/vmalloc.h>
 +#include <linux/xxhash.h>
 +#include <linux/zstd.h>
 +#include <asm/fixmap.h>
@@ -1188,6 +1207,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		u32 at, bytes;		/* a zstd frame, from the beginning of those */
 +		u64 sum;		/* xxh64 of the frame */
 +	} block[BLOCKS];
++	struct {
++		u32 at, bytes;		/* a frame like those, but no code, or 0 */
++		u32 size, behind;	/* unpacked, and so many blocks stand before it */
++		u64 sum;
++	} archive;			/* the second early archive */
 +};
 +extern const struct bird_late_table bird_late_table;
 +const struct bird_late_table bird_late_table = {};
@@ -1260,6 +1284,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static bool itself;			/* some of the others are still on the card */
 +static atomic_t begun = ATOMIC_INIT(0);	/* a restart */
 +static unsigned long packed;
++static bool archive_right;
++static DECLARE_COMPLETION(archive_there);
++static DECLARE_COMPLETION(archive_read);
 +static void *workspace;			/* for a core in missing code, with the flag */
 +static void *spare[FILLERS];		/* a thread's, and a block behind it */
 +static size_t workspace_size;
@@ -1307,6 +1334,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +}
 +#else
 +static __always_inline bool test_held(u64 bytes) { return false; }
++static __always_inline bool test_archive_held(void) { return false; }
++static __always_inline void test_archive_read(void) { }
 +#endif
 +static __always_inline void test_step(void) { }
 +static __always_inline void test_serve(void) { }
@@ -1573,6 +1602,16 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++/* Is one of these two words a call or a page address? Four of five pairs have neither, so asking both at once is quicker. */
++static __always_inline bool branch_in(u64 two)
++{
++	const u64 each = 0x100000001;
++	u64 call = (two & 0xfc000000 * each) ^ 0x94000000 * each, page = (two & 0x9f000000 * each) ^ 0x90000000 * each;
++
++	/* A half that isn't 0 sets its own top bit here, and nothing runs over into the other half. */
++	return ~(((call >> 1) + 0x7e000000 * each) & ((page >> 1) + 0x7f800000 * each)) & (0x80000000 * each);
++}
++
 +/* The other way round, as branch.py did for the packer. */
 +static __always_inline u32 branch_do(u32 word, u32 at)
 +{
@@ -1768,6 +1807,29 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return false;
 +}
 +
++/* The second archive stands where the loader's own read brings it. */
++static bool archive_checked(void)
++{
++	unsigned long from = packed + table.archive.at, bytes = table.archive.bytes;
++	bool last;
++
++	if (!bytes || archive_right)
++		return true;
++	if (test_archive_held() || !bird_late_has(from + bytes - file))
++		return false;
++	last = all_sent();
++	if (sent_late)
++		dcache_inval_poc(from, from + bytes);
++	if (xxh64((void *)from, bytes, 0) == table.archive.sum) {
++		archive_right = true;
++		complete_all(&archive_there);
++		return true;
++	}
++	if (last)
++		bird_late_restart("the second archive is damaged");
++	return false;
++}
++
 +/*
 + * The next part of block i from the card, or all of it for a core that can't go on. With the flag. Its first and last
 + * sector belong to its neighbors too, so nothing is read right into its place.
@@ -1837,11 +1899,14 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	if (!context || ZSTD_decompress_usingDict(context, code, size, (void *)(packed + table.block[i].at), table.block[i].bytes,
 +						  against, (void *)known_fixed + (bird_fixed_end - bird_fixed) - (void *)against) != size)
 +		bird_late_restart("a block can't be unpacked");
-+	for (n = 0; n < size / 4; n++) {
-+		/* Two may do this at once. They write the same. */
++	/* Blocks begin and end with a page. Two may do this at once. They write the same. */
++	for (n = 0; n < size / 8; n++, at += 8) {
++		u64 two = ((u64 *)code)[n];
++
 +		if (keep)
-+			WRITE_ONCE(keep[n], code[n]);
-+		code[n] = branch_undo(code[n], at + n * 4);
++			WRITE_ONCE(((u64 *)keep)[n], two);
++		if (unlikely(branch_in(two)))
++			((u64 *)code)[n] = branch_undo(two, at) | (u64)branch_undo(two >> 32, at + 4) << 32;
 +	}
 +	return true;
 +}
@@ -2032,7 +2097,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		itself = true;
 +		sector = first_sector();
 +	}
-+	if (coming % 512 || (itself && (!sector || own_block(driver - 1))))
++	if (coming % 512 || (itself && (!sector || own_block(driver - 1) || packed + table.archive.at + table.archive.bytes > file + brought)))
 +		bird_late_restart("the loader's count is wrong");
 +	/* What unpacks and later frees the archive must not see the rest. */
 +	initrd_end = packed - HEAD;
@@ -2069,6 +2134,21 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		calls[waiting] = call;
 +		WRITE_ONCE(waiting, waiting + 1);
 +	}
++	mutex_unlock(&calls_lock);
++	return wait ? 0 : call();
++}
++
++static int (*last_call)(void);
++static bool over;
++
++int bird_late_last(int (*call)(void))
++{
++	bool wait;
++
++	mutex_lock(&calls_lock);
++	wait = bird_late_split() && !over && !WARN_ON(last_call);
++	if (wait)
++		last_call = call;
 +	mutex_unlock(&calls_lock);
 +	return wait ? 0 : call();
 +}
@@ -2344,16 +2424,61 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static __always_inline void trail_over(void) { }
 +#endif
 +
++/*
++ * The second early archive, for a small /init that has started the menu and makes the files of it: one program may read
++ * /proc/bird-archive once, unpacked. It waits until all of it is there and right. Without a second archive there is no such file.
++ */
++static int archive_open(struct inode *inode, struct file *opened)
++{
++	static atomic_t asked = ATOMIC_INIT(0);
++	void *room, *plain;
++	zstd_dctx *context;
++
++	if (atomic_xchg(&asked, 1))
++		return -EBUSY;
++	test_archive_read();
++	wait_for_completion(&archive_there);
++	room = vmalloc(workspace_size);
++	plain = vmalloc(table.archive.size);
++	context = room && plain ? zstd_init_dctx(room, workspace_size) : NULL;
++	/* Nothing can go on without those files. */
++	if (!context || ZSTD_decompress_usingDict(context, plain, table.archive.size, (void *)packed + table.archive.at,
++						  table.archive.bytes, NULL, 0) != table.archive.size)
++		bird_late_restart("the second archive can't be unpacked");
++	vfree(room);
++	opened->private_data = plain;
++	return 0;
++}
++
++static ssize_t archive_give(struct file *opened, char __user *to, size_t bytes, loff_t *at)
++{
++	return simple_read_from_buffer(to, bytes, at, opened->private_data, table.archive.size);
++}
++
++static int archive_close(struct inode *inode, struct file *opened)
++{
++	vfree(opened->private_data);
++	complete(&archive_read);
++	return 0;
++}
++
++static const struct proc_ops archive_ops = {
++	.proc_open	= archive_open,
++	.proc_read	= archive_give,
++	.proc_release	= archive_close,
++	.proc_lseek	= noop_llseek,
++};
++
 +static int bird_late_background(void *unused)
 +{
 +	u64 begin = 0, there, all;
 +	unsigned int i, first = itself ? driver : table.blocks;
 +
 +	test_gap(4);
-+	for (i = 0; i < first; ) {
++	for (i = 0; i < first || !archive_checked(); ) {
 +		if (bird_late_stuck(&begin))
 +			bird_late_restart("it did not arrive in time");
-+		if (checked(i)) {
++		if (i < first && (i < table.archive.behind || archive_checked()) && checked(i)) {
 +			record_time(&came[i]);
 +			smp_store_release(&checked_blocks, ++i);
 +		} else
@@ -2385,6 +2510,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	mutex_unlock(&calls_lock);
 +	test_drivers();
 +	bird_late_rest(first);
++	mutex_lock(&calls_lock);
++	over = true;
++	mutex_unlock(&calls_lock);
++	if (last_call)
++		last_call();
 +	all = ms();
 +	trail_over();
 +
@@ -2396,6 +2526,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +			sector + brought / 512, own_reads, own_errors, own_waits, atomic_read(&slept));
 +	for (i = 0; i < min_t(unsigned int, atomic_read(&misses), ARRAY_SIZE(missed)); i++)
 +		pr_info("missed %#lx\n", missed[i] - (unsigned long)_text);
++	/* Its packed bytes are among those that go now. */
++	if (table.archive.bytes) {
++		wait_for_completion(&archive_read);
++		remove_proc_entry("bird-archive", NULL);
++	}
 +	/* A core that answers this has left its extra stack, and can't come to it again. */
 +	kick_all_cpus_sync();
 +	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
@@ -2418,6 +2553,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +
 +	if (!bird_late_split())
 +		return 0;
++	if (table.archive.bytes && !proc_create("bird-archive", 0400, NULL, &archive_ops))
++		panic("bird-late: no file for the second archive");
 +	trail_start();
 +	task[0] = kthread_create(bird_late_background, NULL, "bird-late");
 +	for (i = 0; i < FILLERS; i++)
@@ -2536,10 +2673,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  	return 0;
  }
 -late_initcall_sync(clk_disable_unused);
-+/* The card's clock looks unused while the loader's read goes on. */
++/* The card's clock looks unused until its driver has it, and up to then any core may read late code. */
 +static int __init clk_disable_unused_init(void)
 +{
-+	return bird_late_call(clk_disable_unused);
++	return bird_late_last(clk_disable_unused);
 +}
 +late_initcall_sync(clk_disable_unused_init);
  
@@ -3324,7 +3461,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  /**
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,91 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -3359,6 +3496,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +extern bool bird_archive_there;
 +/* Run it when nobody needs the loader's read of the card any more, now if so. In the order of the calls. */
 +int bird_late_call(int (*call)(void));
++/* The same when all of the code is in place, and no core reads it from the card any more. There is one such call. */
++int bird_late_last(int (*call)(void));
 +/* Is some late code still on the card? Then Linux reads it itself. */
 +bool bird_late_itself(void);
 +/*
@@ -3414,16 +3553,3 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#endif
 +
 +#endif
---- a/lib/zstd/decompress/zstd_decompress_block.c
-+++ b/lib/zstd/decompress/zstd_decompress_block.c
-@@ -2352,7 +2352,9 @@
-          */
- #if !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_SHORT) && \
-     !defined(ZSTD_FORCE_DECOMPRESS_SEQUENCES_LONG)
--        int usePrefetchDecoder = dctx->ddictIsCold;
-+        /* birdOS: late code is packed against 1 to 2.5 MB of other code (bird-late.c), and the A53's cache holds 512 KB.
-+         * Fetching that ahead takes 22 % less time. No other user of this has so much behind it. */
-+        int usePrefetchDecoder = dctx->ddictIsCold || totalHistorySize > (1u << 19);
- #else
-         /* Set to 1 to avoid computing offset info if we don't need to.
-          * Otherwise this value is ignored.

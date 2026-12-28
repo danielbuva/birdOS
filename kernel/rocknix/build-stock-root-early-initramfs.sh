@@ -76,6 +76,8 @@ else
 	esac
 fi
 
+# A build whose kernel brings the base later (docs/KERNEL_SPLIT.md#the-archive-in-two) needs the small /init.
+if [ "$SOURCE_OVERLAY" = 1 ] && [ -f "$OUTPUT/../linux/names/second-archive" ]; then BIRD_NATIVE_EARLY_INIT=1; fi
 case "${BIRD_NATIVE_EARLY_INIT:-0}" in
     0|'') NATIVE_EARLY_INIT=0 ;;
     1) [ "$SOURCE_OVERLAY" = 1 ] || fail 'native early init requires --source-overlay'; NATIVE_EARLY_INIT=1 ;;

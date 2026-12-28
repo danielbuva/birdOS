@@ -64,12 +64,32 @@ mount -t vfat -o ro /dev/mmcblk1 /from && mount -t exfat /dev/mmcblk0p2 /to && c
 sync; poweroff -f
 """
 
-# In place of /init: the presses wait beside it for the pad and their time.
-BEGIN = """#!/usr/bin/busybox sh
-# This shell starts nothing in the background without /dev/null, and /dev is still empty.
-/usr/bin/busybox mknod /dev/null c 1 3
-[ ! -s /check/presses ] || /check/early-press /dev/input/event4 $(/usr/bin/busybox cat /check/presses) &
-exec /init "$@"
+# In place of /init: the presses wait beside it for the pad and their time. A program, because the
+# early archive may bring BusyBox only with its second part, which /init unpacks.
+BEGIN = r"""
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+
+int main(int count, char **words)
+{
+    static char text[4096], *press[256] = { "/check/early-press", "/dev/input/event4" };
+    int file = open("/check/presses", O_RDONLY), n = 2;
+    long got = read(file, text, sizeof(text) - 1);
+    char *at = text, *word;
+
+    close(file);
+    while (got > 0 && n < 255 && (word = strsep(&at, " \n")))
+        if (*word)
+            press[n++] = word;
+    if (n > 2 && !fork()) {
+        execv(press[0], press);
+        _exit(1);
+    }
+    words[0] = "/init";
+    execv(words[0], words);
+    return count > 0;
+}
 """
 
 # In place of the last step before SYSTEM's PID 1, whose first call moves /run there.
@@ -247,11 +267,12 @@ class Bench:
         hand_over = files["opt/bird/bird-hand-over"]
         root = work/"added"
         put(root/"check/hand-over", hand_over, 0o755)
-        put(root/"check/begin", BEGIN, 0o755)
         put(root/"check/report", REPORT)
         put(root/"opt/bird/bird-hand-over", LAST, 0o755)
         run("aarch64-linux-gnu-gcc", *SMALL.split(), ROOT/"tools/bench/early-press.c", "-o", root/"check/early-press")
         run("aarch64-linux-gnu-gcc", "-O2", "-static", ROOT/"tools/cloud/game-switch-guest.c", "-o", root/"check/game")
+        put(work/"begin.c", BEGIN)
+        run("aarch64-linux-gnu-gcc", "-O2", "-static", "-Wall", "-Werror", work/"begin.c", "-o", root/"check/begin")
         # The filled card is never started itself, so a second run with the same --keep takes it.
         if not (work/"card-new").exists():
             self.card()
