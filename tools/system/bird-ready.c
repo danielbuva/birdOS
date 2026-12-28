@@ -299,16 +299,15 @@ static void turbo(void)
     store_boost(0);
 }
 
-/* What `chksysconfig verify` and bird-fixed-setup.sh accept: text, sorted,
- * every line a setting. */
+/* What `chksysconfig verify` and bird-fixed-setup.sh accept: text, every line a
+ * setting. The setup also sorts the file, but nobody reads it by its order, and
+ * whoever stores a setting appends it: a press of a volume key is enough. */
 static void read_settings(void)
 {
     ssize_t size = load(SETTINGS, settings, sizeof settings);
     if (size <= 0 || settings[size - 1] != '\n')
         scripts("system.cfg is empty, too long or cut off");
     settings[size] = 0;
-    const char *before = NULL;
-    size_t before_size = 0;
     for (char *line = settings; *line;) {
         size_t n = strcspn(line, "\n");
         for (size_t i = 0; i < n; i++)
@@ -316,13 +315,6 @@ static void read_settings(void)
                 scripts("system.cfg is not plain text");
         if (line[n] != '\n' || !((*line >= 'a' && *line <= 'z') || (*line >= '0' && *line <= '9')))
             scripts("system.cfg has a line that is no setting");
-        if (before) {
-            int order = memcmp(before, line, before_size < n ? before_size : n);
-            if (order > 0 || (!order && before_size > n))
-                scripts("system.cfg is not sorted");
-        }
-        before = line;
-        before_size = n;
         line += n + 1;
     }
     if (!strstr(settings, "system.hostname"))

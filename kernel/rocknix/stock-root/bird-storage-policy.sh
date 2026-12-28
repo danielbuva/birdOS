@@ -40,7 +40,7 @@ only system.suspendmode "$BIRD_SUSPEND_PROVIDER_MODE" &&
 	only system.suspend.enable_timed_shutdown "$BIRD_SUSPEND_TIMED_SHUTDOWN_ENABLED" &&
 	only system.suspend.park_cores "$BIRD_SUSPEND_CORE_PARKING_REQUIRED" && exit 0
 
-# Sorted, as chksysconfig and bird-ready expect the file.
+# Sorted, or bird-fixed-setup.sh would write the file once more.
 {
 	"$BUSYBOX" grep -v -E '^system\.(suspendmode|suspend\.(enable|enable_timed_shutdown|park_cores))=' "$CONFIG"
 	printf '%s\n' "system.suspendmode=$BIRD_SUSPEND_PROVIDER_MODE" \
