@@ -400,6 +400,10 @@ fi
 # Same page, up to 3 ms (estimate). Off until a handheld has tried it.
 notices_first=0
 [ "$notices_first" = 0 ] || recipe_patch "$recipe/notices-first.patch" -p1 --fuzz=0
+# For Linux's first 0.3 s a core with nothing to do stays awake and takes a task that waits behind another one, instead of finding it at the
+# next tick, up to 3.3 ms later. 1 to 3 ms at the menu, 10 in some starts (estimate). Off until a handheld has tried it.
+idle_looks=0
+[ "$idle_looks" = 0 ] || recipe_patch "$recipe/idle-looks.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.

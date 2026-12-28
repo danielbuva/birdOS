@@ -40,7 +40,7 @@ assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == ["mm/mm_init.c"] and "SCHE
 BESIDE = {
     "files-ahead": "card-1v8-split", "notices-first": "", "loop-beside": "loop-read-only", "screen-memory-beside": "records-beside",
     "pool-at-start": "", "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
-    "free-range": "", "probe-later": "files-later",
+    "free-range": "", "probe-later": "files-later", "idle-looks": "boot-waits",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -58,10 +58,15 @@ patch = (ROOT / "tools/system/probe-later.patch").read_text()
 assert "+\tprobe_later_wait();\n" in patch and "+\tprobe_later_start();\n" in patch
 assert sorted(re.findall(r'^ \t\t\.name\s*= "(.*)",\n\+\t\t\.probe_type\s*= PROBE_WITH_INIT,$', patch, re.M)) == ["musb-sunxi", "sun8i-ce", "sun8i-thermal"]
 
+# After Linux's first 0.3 s an idle core sleeps as it always did, and the searches' statistics begin with nothing of that time in them.
+patch = (ROOT / "tools/system/idle-looks.patch").read_text()
+assert "+#define BIRD_LOOKS_FOR\t(300 * NSEC_PER_MSEC)\n" in patch and "+\t\tWRITE_ONCE(bird_idle_looks, false);\n" in patch
+assert patch.count("+bool bird_idle_looks __read_mostly = true;\n") == 1 and patch.count("WRITE_ONCE(bird_idle_looks") == 1
+
 # The clock's number, rtc0's major, stays only if its driver keeps its place.
 assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, three on, one switch each, and eleven that leave its way, off")
+print("ok - four cuts in Linux's start, three on, one switch each, and twelve that leave its way, off")

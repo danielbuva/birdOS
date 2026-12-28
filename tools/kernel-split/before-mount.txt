@@ -2250,6 +2250,9 @@ cpu_startup_entry
 sched_idle_set_state
 cpuhp_online_idle
 do_idle
+cpu_idle_poll
+tick_nohz_idle_restart_tick
+tick_nohz_restart_sched_tick
 nohz_run_idle_balance
 tick_nohz_idle_enter
 ct_irq_enter

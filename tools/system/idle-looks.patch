@@ -1,0 +1,180 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: while Linux starts, an idle core looks for work instead of sleeping.
+
+A task that is ready but stands behind another one on its core is only taken
+by an idle core when that one falls idle, if the last searches were worth it,
+or at the next tick. Ticks are 3.3 ms apart. In recordings of whole starts
+that cost 1 to 3 ms on the way to the menu, now and then more than 10: the
+start's own thread, or the one that sets the screen up, stood in line while
+another core slept. For the first 0.3 s an idle core stays awake, looks every
+20 us whether any core has two, and takes one at once, whatever an earlier
+search has cost and even if its data are still in the other core's cache.
+After that nothing is left of it but a test of one variable. The statistics
+that later searches go by begin only then.
+
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -5565,6 +5565,8 @@
+ 	psi_account_irqtime(rq, donor, NULL);
+ 
+ 	update_rq_clock(rq);
++	if (unlikely(READ_ONCE(bird_idle_looks)) && rq_clock(rq) > BIRD_LOOKS_FOR)
++		WRITE_ONCE(bird_idle_looks, false);
+ 	hw_pressure = arch_scale_hw_pressure(cpu_of(rq));
+ 	update_hw_load_avg(rq_clock_task(rq), rq, hw_pressure);
+ 
+@@ -6815,7 +6817,7 @@
+ 	prev_state = READ_ONCE(prev->__state);
+ 	if (sched_mode == SM_IDLE) {
+ 		/* SCX must consult the BPF scheduler to tell if rq is empty */
+-		if (!rq->nr_running && !scx_enabled()) {
++		if (!rq->nr_running && !scx_enabled() && !(READ_ONCE(bird_idle_looks) && get_rd_overloaded(rq->rd))) {
+ 			next = prev;
+ 			rq->next_class = &idle_sched_class;
+ 			goto picked;
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -7701,7 +7701,7 @@
+ 
+ 	cpumask_and(cpus, sched_domain_span(sd), p->cpus_ptr);
+ 
+-	if (sched_feat(SIS_UTIL)) {
++	if (sched_feat(SIS_UTIL) && !READ_ONCE(bird_idle_looks)) {
+ 		sd_share = rcu_dereference_all(per_cpu(sd_llc_shared, target));
+ 		if (sd_share) {
+ 			/* because !--nr is the condition to stop scan */
+@@ -9366,6 +9366,10 @@
+ 	if (unlikely(task_has_idle_policy(p)))
+ 		return 0;
+ 
++	/* birdOS: a cold cache costs less than a wait, as long as the start lasts. */
++	if (READ_ONCE(bird_idle_looks) && env->idle)
++		return 0;
++
+ 	/* SMT siblings share cache */
+ 	if (env->sd->flags & SD_SHARE_CPUCAPACITY)
+ 		return 0;
+@@ -12930,6 +12934,7 @@
+ 	u64 t0, t1, curr_cost = 0;
+ 	struct sched_domain *sd;
+ 	int pulled_task = 0;
++	bool looks = READ_ONCE(bird_idle_looks);	/* whatever the search cost before, and without a mark for later */
+ 
+ 	update_misfit_status(NULL, this_rq);
+ 
+@@ -12966,7 +12971,7 @@
+ 		goto out;
+ 
+ 	if (!get_rd_overloaded(this_rq->rd) ||
+-	    this_rq->avg_idle < sd->max_newidle_lb_cost) {
++	    (!looks && this_rq->avg_idle < sd->max_newidle_lb_cost)) {
+ 
+ 		update_next_balance(sd, &next_balance);
+ 		goto out;
+@@ -12988,13 +12993,13 @@
+ 
+ 		update_next_balance(sd, &next_balance);
+ 
+-		if (this_rq->avg_idle < curr_cost + sd->max_newidle_lb_cost)
++		if (!looks && this_rq->avg_idle < curr_cost + sd->max_newidle_lb_cost)
+ 			break;
+ 
+ 		if (sd->flags & SD_BALANCE_NEWIDLE) {
+ 			unsigned int weight = 1;
+ 
+-			if (sched_feat(NI_RANDOM)) {
++			if (sched_feat(NI_RANDOM) && !looks) {
+ 				/*
+ 				 * Throw a 1k sided dice; and only run
+ 				 * newidle_balance according to the success
+@@ -13022,7 +13027,8 @@
+ 			 * Track max cost of a domain to make sure to not delay the
+ 			 * next wakeup on the CPU.
+ 			 */
+-			update_newidle_cost(sd, domain_cost, weight * !!pulled_task);
++			if (!looks)
++				update_newidle_cost(sd, domain_cost, weight * !!pulled_task);
+ 		}
+ 
+ 		/*
+@@ -13035,7 +13041,7 @@
+ 
+ 	raw_spin_rq_lock(this_rq);
+ 
+-	if (curr_cost > this_rq->max_idle_balance_cost)
++	if (!looks && curr_cost > this_rq->max_idle_balance_cost)
+ 		this_rq->max_idle_balance_cost = curr_cost;
+ 
+ 	/*
+--- a/kernel/sched/idle.c
++++ b/kernel/sched/idle.c
+@@ -54,8 +54,34 @@
+ __setup("hlt", cpu_idle_nopoll_setup);
+ #endif /* CONFIG_GENERIC_IDLE_POLL_SETUP */
+ 
++bool bird_idle_looks __read_mostly = true;
++
++/*
++ * Without this an idle core learns of a task that has to wait for its core only
++ * at the next tick, and those are 3.3 ms apart. The start itself was such a task.
++ */
++static __always_inline bool bird_goes_on_looking(int cpu, u64 next)
++{
++	int other;
++
++	if (!READ_ONCE(bird_idle_looks))
++		return false;
++	if (sched_clock_noinstr() < next)
++		return true;
++	for (other = 0; other < nr_cpu_ids; other++) {
++		if (other != cpu && READ_ONCE(cpu_rq(other)->nr_running) > 1) {
++			set_tsk_need_resched(current);
++			return false;
++		}
++	}
++	return true;
++}
++
+ static noinline int __cpuidle cpu_idle_poll(void)
+ {
++	int cpu = smp_processor_id();
++	u64 next = sched_clock_noinstr() + BIRD_LOOK_EACH;
++
+ 	instrumentation_begin();
+ 	trace_cpu_idle(0, smp_processor_id());
+ 	stop_critical_timings();
+@@ -63,7 +89,7 @@
+ 
+ 	raw_local_irq_enable();
+ 	while (!tif_need_resched() &&
+-	       (cpu_idle_force_poll || tick_check_broadcast_expired()))
++	       (cpu_idle_force_poll || tick_check_broadcast_expired() || bird_goes_on_looking(cpu, next)))
+ 		cpu_relax();
+ 	raw_local_irq_disable();
+ 
+@@ -345,7 +371,7 @@
+ 		 * broadcast device expired for us, we don't want to go deep
+ 		 * idle as we know that the IPI is going to arrive right away.
+ 		 */
+-		if (cpu_idle_force_poll || tick_check_broadcast_expired()) {
++		if (cpu_idle_force_poll || tick_check_broadcast_expired() || READ_ONCE(bird_idle_looks)) {
+ 			tick_nohz_idle_restart_tick();
+ 			cpu_idle_poll();
+ 		} else {
+--- a/kernel/sched/sched.h
++++ b/kernel/sched/sched.h
+@@ -1055,6 +1055,14 @@
+ extern void sched_get_rd(struct root_domain *rd);
+ extern void sched_put_rd(struct root_domain *rd);
+ 
++/*
++ * birdOS: true for Linux's first 0.3 s. An idle core doesn't sleep then. It
++ * looks for a task that waits behind another one, and takes it at once.
++ */
++extern bool bird_idle_looks;
++#define BIRD_LOOKS_FOR	(300 * NSEC_PER_MSEC)
++#define BIRD_LOOK_EACH	(20 * NSEC_PER_USEC)
++
+ static inline int get_rd_overloaded(struct root_domain *rd)
+ {
+ 	return READ_ONCE(rd->overloaded);

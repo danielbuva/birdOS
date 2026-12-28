@@ -33,7 +33,7 @@ A: use them to compare two variants, not as a forecast.
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **On for build 25** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **On for build 25** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 | 17 | Four longer reads of the power chip in place of 24 short ones. **On for build 25** (`power_chip_blocks=1`) | about 2 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
-| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`, `network_beside`, `loop_beside`, `pool_at_start`, `free_range`, `probe_later`) | 8 to 16 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
+| 18 | No thread stands in the start's way: the card's reader, the notices to each core and a serial port. **Written, off** (`files_ahead`, `notices_first`, `serial_beside`, `inputs_beside`, `screen_memory_beside`, `network_beside`, `loop_beside`, `pool_at_start`, `free_range`, `probe_later`, `idle_looks`) | 8 to 16 ms (E) | Low to medium | Supervisor's reading, then A | [Below](#threads-that-stood-in-the-way) |
 | 19 | The tree's folders after the menu too. **Written, off** (`tree_later=1`) | 1 ms (E), 4 to 7 more at applications | Low | As above | [Below](#files-after-the-menu) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
@@ -251,9 +251,13 @@ for 42 to 45 of the 57 to 59 ms between Linux's clock and the menu program. What
 | 128 KB of spare memory for drivers, 0.75 ms | Cut out of the screen's 32 MB, for which each core gives back the pages it keeps | `pool_at_start`: from ordinary pages. If it has to grow later, that goes as before |
 | Any piece of the screen's 32 MB, the same 128 KB among them | Every core is asked for the pages it keeps, and the start waits for each, though the piece is free | `free_range`: a free piece is taken at once. One in use is moved as before. With it `pool_at_start` has nothing left to save |
 | USB, the crypto unit and the temperature sensor | They were the last three, and `/init` begins when all are done. The menu needs none of them | `probe_later`: they are probed as `/init` begins, on another core, and `bird-init` waits for them where it waits for the [files that come later](#files-after-the-menu) |
+| Whoever is ready while another core has nothing to do, 1 to 3.5 ms, in two of eight starts 10 | An idle core sleeps. It learns of a task that waits behind another one only at the next tick, up to 3.3 ms later, or doesn't search at all because earlier searches brought little | `idle_looks`: for Linux's first 0.3 s an idle core stays awake, looks every 20 µs and takes such a task at once |
 
 `probe_later` takes away: random numbers from the crypto unit come some ms after `/init` has begun (Linux's own were there before). The numbers of the `hwmon` folders change,
 and nothing of ours goes by them. Any other device is probed as before.
+
+`idle_looks` takes nothing away. The cores that would sleep in those 0.3 s run instead. After that one variable is tested at each search and each idle turn, and nothing else is left.
+In the emulator, where Linux's clock runs so slowly that a test kernel got 6 s instead of 0.3, the time lost this way on the path to the menu fell from 37 and 103 ms to 4, 0.3 and 2.
 
 `files_ahead` also has an idle core unpack the files of the [second archive](KERNEL_SPLIT.md#the-archive-in-two) long before `/init` asks for them. `/init` did that itself, right after it
 had started the menu, and worked for 10 ms there in all (M). About 5 of them go (E), at applications and not at the menu. If `/init` asks before that core is done, the
