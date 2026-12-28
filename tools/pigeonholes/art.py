@@ -776,25 +776,199 @@ def white(name, draw, *args, tone=BLUE):
 OUTLINE = 0x37bae6  # the blue of the line round what the hand is on
 
 
-def one_blue(image):
-    """A picture in shades of that blue, keeping its lights and darks."""
-    data = np.asarray(image, np.float32)
-    light = data[..., :3] @ np.float32([0.299, 0.587, 0.114]) / 255
-    ramp = ((0.0, (0x10, 0x5c, 0x7e)), (0.35, (0x1f, 0x8f, 0xbe)), (0.62, (0x37, 0xba, 0xe6)),
-            (0.86, (0x8c, 0xd6, 0xf2)), (1.0, (0xd4, 0xf1, 0xfc)))
-    out = data.copy()
-    for i in range(3):
-        out[..., i] = np.interp(light, [at for at, _ in ramp], [colour[i] for _, colour in ramp])
-    return Image.fromarray((out + 0.5).astype(np.uint8), "RGBA")
+# Home's own: one blue and white, each compartment with a ground of its own,
+# its thing rimmed in white and rising from the bottom edge.
+DEEPER, BASE, SOFT, PALE, TITLE = 0x1187cc, 0x34b4e6, 0x7dd3f2, 0xcdeefa, 0x1c9fdb
 
 
-def native(name, draw):
-    """One of Home's own: a white compartment with its thing in one blue."""
-    def behind(c):
-        vertical(c, 0xffffff, 0xffffff)
-        glow(c, 74, 108, 130, 66, 0xbfe6f8, 0.9)
+def obj(c, *shapes, top=0x6fd3f5, bottom=0x25a9e0, lit=True, y0=36):
+    """A thing: its soft shadow, its blue, and the light along its top."""
+    mask = c.mask(*shapes)
+    cast = np.roll(blur(mask, 1.8), int(2 * S), axis=0)
+    cast[:int(2 * S)] = 0
+    c.over(np.zeros_like(c.colour) + rgb(0x0a6fa8), cast * 0.22)
+    gradient(c, list(shapes), top, bottom, y0=y0, y1=96)
+    if lit:
+        a = array(mask)
+        edge = np.clip(a - np.roll(a, int(1.6 * S), axis=0), 0, 1)
+        c.over(np.zeros_like(c.colour) + rgb(0xd4f2fd), edge * 0.85)
 
-    return (name, WHITE, behind, None, 1, OUTLINE, lambda c, x, y: draw(c, x, y))
+
+def white_thing(c, *shapes):
+    obj(c, *shapes, top=0xffffff, bottom=0xdcf3fc, lit=False)
+
+
+def tint(c, colour, *shapes, alpha=1.0):
+    flat(c, list(shapes), colour, alpha)
+
+
+def cut(c, *shapes):
+    flat(c, list(shapes), 0xffffff)
+
+
+def band(x, y, r, start, end, width):
+    """Part of a ring, smooth, with round ends; degrees, clockwise from the right."""
+    out, inner = r + width / 2, r - width / 2
+    angles = [math.radians(start + (end - start) * i / 120) for i in range(121)]
+    edge = [(x + out * math.cos(a), y + out * math.sin(a)) for a in angles]
+    edge += [(x + inner * math.cos(a), y + inner * math.sin(a)) for a in reversed(angles)]
+    ends = [disc(x + r * math.cos(a), y + r * math.sin(a), width / 2) for a in (angles[0], angles[-1])]
+
+    def draw(d):
+        for shape in (poly(*edge), *ends):
+            shape(d)
+    return draw
+
+
+def radial(c, x, y, r, inner, outer):
+    away = np.hypot(np.arange(c.w * S)[None, :] / S - x, np.arange(c.h * S)[:, None] / S - y) / r
+    t = np.clip(away, 0, 1)[..., None]
+    c.over((rgb(inner) * (1 - t) + rgb(outer) * t).astype(np.float32), np.ones(t.shape[:2], np.float32))
+
+
+def g_pale(c):
+    vertical(c, 0xffffff, 0xffffff)
+    glow(c, 74, 70, 88, 72, 0xbfe8fa, 1.0)
+
+
+def g_watch(c):
+    g_pale(c)
+    for r in (40, 56, 72):
+        flat(c, [band(74, 80, r, 0, 360, 4)], 0xbde8f8, 0.85)
+
+
+def g_stripes(c):
+    vertical(c, 0xffffff, 0xd6f1fb)
+    for y in range(2, 92, 8):
+        flat(c, [box(0, y, 148, y + 4)], 0xbde8f8, 0.45)
+
+
+def g_read(c):
+    vertical(c, 0xffffff, 0xd6f1fb)
+    for y in range(30, 92, 10):
+        flat(c, [box(0, y, 148, y + 2)], 0xbde8f8)
+
+
+def g_play(c):
+    vertical(c, 0xffffff, 0xf4fbff)
+    for j in range(-1, 11):
+        for i in range(-1, 9):
+            x, y = i * 24 + (j % 2) * 12, j * 12
+            flat(c, [poly((x, y - 10), (x + 10, y), (x, y + 10), (x - 10, y))], 0xd3eefa if i % 2 else 0xe9f7fd)
+
+
+def g_listen(c):
+    for n in range(0, 148 + 92, 2):
+        t = n / 240
+        colour = rgb(0x34beed) * (1 - t) + rgb(0x1478be) * t
+        hexa = sum(int(round(float(v) * 255)) << s for v, s in zip(colour, (16, 8, 0)))
+        flat(c, [poly((n, 0), (n + 3, 0), (n + 3 - 92, 92), (n - 92, 92))], hexa)
+
+
+def g_create(c):
+    vertical(c, 0xffffff, 0xf0faff)
+    for x, y, r, k in ((16, 40, 9, 1), (30, 70, 5, 0), (132, 66, 12, 1), (122, 36, 5, 0), (6, 78, 7, 0), (142, 26, 8, 0)):
+        flat(c, [disc(x, y, r)], 0xc4eaf9 if k else 0xe2f5fd)
+
+
+def h_play(c):
+    obj(c, box(26, 40, 122, 108, 25), box(38, 36, 58, 50, 6), box(90, 36, 110, 50, 6))
+    white_thing(c, box(46, 51, 55, 74, 2), box(39, 58, 62, 67, 2))
+    white_thing(c, disc(95, 68, 7), disc(108, 55, 7))
+    white_thing(c, box(61, 76, 72, 82, 3), box(77, 76, 88, 82, 3))
+
+
+def h_listen(c):
+    white_thing(c, band(74, 80, 37, 180, 360, 8))
+    white_thing(c, box(27, 68, 50, 106, 9), box(98, 68, 121, 106, 9))
+    tint(c, 0xbfe8f8, box(44, 72, 50, 102, 3), box(98, 72, 104, 102, 3))
+    white_thing(c, oval(127, 55, 6, 4.8), line(131.7, 54, 131.7, 37, 2.8), line(131.7, 37.5, 139, 44, 3.6))
+    white_thing(c, oval(14, 58, 6, 4.8), line(18.7, 57, 18.7, 40, 2.8), line(18.7, 40.5, 26, 47, 3.6))
+
+
+def h_read(c):
+    obj(c, box(24, 40, 124, 108, 8))
+    cut(c, poly((29, 46), (42, 43), (58, 44), (68, 47), (73.4, 52), (73.4, 96), (29, 96)),
+        poly((119, 46), (106, 43), (90, 44), (80, 47), (74.6, 52), (74.6, 96), (119, 96)))
+    tint(c, PALE, box(70, 50, 73.4, 92), box(74.6, 50, 78, 92))
+    for y, a, b in ((58, 66, 111), (68, 61, 103), (78, 66, 108)):
+        tint(c, SOFT, line(36, y - 1, a, y, 3), line(83, y, b, y - 1, 3))
+    obj(c, poly((96, 36), (107, 36), (107, 68), (101.5, 62), (96, 68)), top=0x34beed, bottom=0x1c9fdb, lit=False)
+
+
+def h_watch(c):
+    obj(c, line(74, 43, 61, 34, 3.2), line(74, 43, 87, 34, 3.2), disc(61, 34, 3), disc(87, 34, 3),
+        box(26, 41, 122, 108, 13))
+    gradient(c, [box(33, 48, 115, 100, 7)], 0xbfeafa, 0x52c2ec, y0=48, y1=96)
+    tint(c, 0xffffff, poly((40, 48), (64, 48), (40, 90), (33, 92), (33, 60)), alpha=0.28)
+    white_thing(c, poly((64, 56), (64, 86), (91, 71)))
+
+
+def h_create(c):
+    obj(c, oval(70, 80, 48, 40))
+    white_thing(c, disc(40, 72, 7), disc(58, 57, 7), disc(81, 55, 7))
+    cut(c, disc(68, 86, 9))
+    obj(c, line(104, 72, 130, 40, 8), top=0x7dd3f2, bottom=0x34b4e6)
+    obj(c, poly((92, 87), (100, 70), (110, 78)), top=0x1b9ad8, bottom=0x1187cc)
+
+
+def h_tools(c):
+    tilt = math.radians(-25)
+    u = (math.sin(tilt), -math.cos(tilt))
+    v = (-u[1], u[0])
+
+    def at(a, b):
+        return 40 + u[0] * a + v[0] * b, 46 + u[1] * a + v[1] * b
+
+    obj(c, disc(40, 46, 11.5), line(40, 46, *at(-26, 0), 9),
+        _cut(poly(at(1, -4.5), at(16, -4.5), at(16, 4.5), at(1, 4.5))), _cut(disc(*at(1, 0), 4.5)),
+        top=0x8fdaf5, bottom=0x52c2ec)
+    obj(c, band(77, 51, 15, 180, 360, 8), line(62, 51, 62, 60, 8), line(92, 51, 92, 60, 8),
+        top=0x2aa6de, bottom=0x1883c6, lit=False)
+    obj(c, box(18, 56, 130, 110, 9), top=0x5ccbf2, bottom=0x1f9bd6)
+    cut(c, box(18, 70, 130, 72.5))
+    white_thing(c, box(68, 63, 81, 80, 3))
+    tint(c, BASE, box(72, 69, 77, 74, 1.5))
+
+
+def h_recent(c):
+    obj(c, disc(74, 87, 45))
+    obj(c, disc(74, 87, 37), top=0xffffff, bottom=0xe4f6fd, lit=False)
+    for a in (180, 225, 315, 360):
+        x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
+        tint(c, BASE, line(74 + x * 28, 87 + y * 28, 74 + x * 32, 87 + y * 32, 4.4))
+    tint(c, TITLE, line(74, 87, 58, 73, 6.4), line(74, 87, 74, 57, 4.6), disc(74, 87, 6))
+    obj(c, band(74, 87, 53, 196, 262, 6), poly((14, 68), (31, 70), (20, 85)), lit=False)
+
+
+def _gear(x, y, outer, root, count, half):
+    teeth = []
+    for i in range(count):
+        a = math.radians(-90 + i * 360 / count)
+        teeth.append(poly(*[(x + r * math.cos(a + d), y + r * math.sin(a + d))
+                            for r, d in ((root - 2, -half * 1.5), (outer, -half), (outer, half), (root - 2, half * 1.5))]))
+    return [disc(x, y, root), *teeth]
+
+
+def h_settings(c):
+    obj(c, *_gear(115, 57, 19, 14, 8, 0.17), top=0xb4e6f9, bottom=0x7dd3f2)
+    cut(c, disc(115, 57, 6))
+    obj(c, *_gear(61, 82, 40, 31, 8, 0.17))
+    cut(c, disc(61, 82, 16))
+    tint(c, 0x9adcf5, disc(61, 82, 11))
+    cut(c, disc(61, 82, 6))
+
+
+def h_quit(c):
+    obj(c, band(74, 74, 28, -54, 234, 11), line(74, 39, 74, 67, 11))
+
+
+def native(name, draw, ground=g_pale, ink=TITLE):
+    """One of Home's own."""
+    def front(c, x, y):
+        draw(c)
+
+    return (name, DEEP if ink == 0xffffff else WHITE, ground, None, 1, ink, front)
 
 
 def deep(name, draw, top, bottom, *args, motif=None):
@@ -804,17 +978,15 @@ def deep(name, draw, top, bottom, *args, motif=None):
 
 
 SCENES = (
-    native("PLAY", gamepad),
-    native("LISTEN", lambda c, x, y: (record(c, x - 8, y + 4), note(c, x + 24, y - 2, 0x2a2f38), note(c, x + 37, y + 12, 0x6b7482, 0.7))),
-    native("READ", book),
-    native("WATCH", screen),
-    native("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
-    native("TOOLS", lambda c, x, y: (solid(c, [line(x - 18, y + 16, x + 6, y - 8, 9), disc(x + 11, y - 13, 12.5)], 0xb4bcc8, 3, 0.8, holes=[line(x + 11, y - 13, x + 26, y - 28, 9)]),
-                                     solid(c, [line(x + 17, y + 17, x + 2, y + 2, 6)], 0x3a4252, 2.5),
-                                     solid(c, [line(x + 2, y + 2, x - 16, y - 16, 4)], 0x8a929e, 2))),
-    native("RECENT", photos),
-    native("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xaab2c0, 9), solid(c, [disc(x, y, 6)], 0xffffff, 4, 1.0, 0.1))),
-    native("QUIT", lambda c, x, y: moon(c, x, y, 0x6b7482)),
+    native("PLAY", h_play, g_play),
+    native("LISTEN", h_listen, g_listen, 0xffffff),
+    native("READ", h_read, g_read),
+    native("WATCH", h_watch, g_watch),
+    native("CREATE", h_create, g_create),
+    native("TOOLS", h_tools, g_stripes),
+    native("RECENT", h_recent),
+    native("MANAGE", h_settings, g_stripes),
+    native("QUIT", h_quit),
     white("SEARCH", magnifier),
     white("SYSTEMS", lambda c, x, y: (cartridge(c, x - 24, y + 2, 0x8a929e, 0xe8568c), cartridge(c, x + 24, y + 2, 0x3a4252, 0x35b25a), cartridge(c, x, y - 1, 0xe8503c, 0xffd23a))),
     white("PORTS", parcel),
@@ -888,7 +1060,7 @@ def scene(entry, k=1):
     if entry[0] in MACHINES:
         return peeking(c, k)
     if entry[2].__qualname__.startswith("native."):
-        return one_blue(peeking(c, k))
+        return c.image(k)  # already where it belongs
     return c.image(k, ZOOM if title == 0 else 1.08, (74, y))
 
 
