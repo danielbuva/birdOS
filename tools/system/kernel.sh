@@ -419,6 +419,10 @@ screen_memory_beside=0
 # And the drivers' spare memory isn't cut out of it any more, 0.6 ms at the menu (estimate). Off until a handheld has tried it.
 pool_at_start=0
 [ "$pool_at_start" = 0 ] || recipe_patch "$recipe/pool-at-start.patch" -p1 --fuzz=0
+# A piece of the screen's 32 MB that is free is taken without a question to every core. That is where pool_at_start's time goes too, and it
+# helps every later piece. Up to 1 ms at the menu (estimate). Off until a handheld has tried it.
+free_range=0
+[ "$free_range" = 0 ] || recipe_patch "$recipe/free-range.patch" -p1 --fuzz=0
 # Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
 early_spans=0
 [ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
@@ -464,6 +468,13 @@ tree_later=0
 if [ "$tree_later" = 1 ]; then
     [ "$files_later" = 1 ]
     recipe_patch "$recipe/tree-later.patch" -p1 --fuzz=0
+fi
+# USB, the crypto unit and the temperature sensor are probed as /init begins, and bird-init waits for them as for those files.
+# 3 ms at the menu (estimate). Off until a handheld has tried it.
+probe_later=0
+if [ "$probe_later" = 1 ]; then
+    [ "$files_later" = 1 ]
+    recipe_patch "$recipe/probe-later.patch" -p1 --fuzz=0
 fi
 # The log's first tables are 459 KB of zeros in Linux's file. Without them bird-boot unpacks a seventh less: 0.3 ms with the card at
 # 3.3 V, up to 0.9 at 1.8 V (E). B starts with these four since 2026-12-28.

@@ -40,6 +40,7 @@ assert re.findall(r"^\+\+\+ b/(.*)$", patch, re.M) == ["mm/mm_init.c"] and "SCHE
 BESIDE = {
     "files-ahead": "card-1v8-split", "notices-first": "", "loop-beside": "loop-read-only", "screen-memory-beside": "records-beside",
     "pool-at-start": "", "tree-later": "files-later", "serial-beside": "", "network-beside": "", "input-numbers": "retry-early",
+    "free-range": "", "probe-later": "files-later",
 }
 for name, before in BESIDE.items():
     switch = "inputs_beside" if name == "input-numbers" else name.replace("-", "_")
@@ -52,10 +53,15 @@ for name, before in BESIDE.items():
 patch = (ROOT / "tools/system/tree-later.patch").read_text()
 assert patch.count("+\tif (!of_link_never(dev)") == 2 and "+\t} else {\n+\t\t/* birdOS: no class, but it can wait for its link to the tree. */\n+\t\tof_link_never(dev);\n" in patch
 
+# Who waits for the files that come later waits for the devices, too, and these three drivers alone are left for then.
+patch = (ROOT / "tools/system/probe-later.patch").read_text()
+assert "+\tprobe_later_wait();\n" in patch and "+\tprobe_later_start();\n" in patch
+assert sorted(re.findall(r'^ \t\t\.name\s*= "(.*)",\n\+\t\t\.probe_type\s*= PROBE_WITH_INIT,$', patch, re.M)) == ["musb-sunxi", "sun8i-ce", "sun8i-thermal"]
+
 # The clock's number, rtc0's major, stays only if its driver keeps its place.
 assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, three on, one switch each, and nine that leave its way, off")
+print("ok - four cuts in Linux's start, three on, one switch each, and eleven that leave its way, off")
