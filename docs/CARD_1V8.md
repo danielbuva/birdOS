@@ -1,6 +1,6 @@
 # The memory card at 1.8 V
 
-**State: an experiment, off, in no build. This page says what the emulator has shown.** The switch is `card_1v8` in
+**State: an experiment, off, in no build. It has run on one handheld. This page says what the emulator has shown.** The switch is `card_1v8` in
 [kernel.sh](../tools/system/kernel.sh). With it on, a start is as before, and Linux changes the card's voltage only when a
 program writes to `/sys/block/mmcblk0/signal_1v8`. No program in birdOS does yet.
 
@@ -90,7 +90,7 @@ A build then asks for it with `bird.card18=100` or `=150` in its selector. The s
 - **No pause that nobody asks for.** The clock is off for 5.1 ms, counted from its end to its beginning, with the pins' own 2 ms inside. After command 11 `START` looks at once whether the lines are low, and after command 0 it asks on without waiting. The 1 ms after the clock is back stays, as the standard and Linux have it. The emulated card hears nothing in that second millisecond. Commands 2 and 3, the first at 1.8 V, get up to four tries, as in Linux.
 - **One fixed [reading point](#the-reading-point),** tested to both sides. A card that doesn't fit gets 50 MHz at 1.8 V, without a restart. A read that fails later is a restart.
 - **A note in the clock chip** (`0x07000120`) with 26 bits of the card's number: "trying" before the switch, nothing again when the kernel has come whole. A start that finds "trying" makes it "never", and this card is not asked again. Another card is.
-  Nothing clears "never" yet.
+  Nothing clears "never" yet: [the known limit](#known-limit-a-power-cut-during-the-switch).
 - **After a failure** the watchdog restarts the handheld and U-Boot starts the same build with 3.3 V pins. A card that holds its lines low until its power goes stays dark until Power is held for 10 seconds.
 - **Linux goes on with the card at 1.8 V** if its recipe has `card_kept` and `card_1v8` both ([card-1v8-start.patch](../tools/system/card-1v8-start.patch)), so the switch is paid once and storage and applications get the speed too.
   `START` tells the card's new address and clock. Linux asks the card who it is, keeps the pins, sets the same mode again and tests the reading point. From then on the first error leads back to 50 MHz, as after its own switch.
@@ -102,6 +102,25 @@ Linux finds all of it under `/chosen`: in `bird,card-mhz` the card's clock and, 
 in `bird,card-switch` the microseconds inside command 11 (its answer, lines low, clock off, 1.8 V, clock on, lines free), and in `bird,card-again` the tries that were needed on top.
 
 A second word, `0x07000124`, says how far the switch got when a start ended in it: the step (`at()` in faster.c), the card's lines and the controller's last news. It is 0 again when the kernel has come whole.
+
+**Both words stay taken** as long as a build switches the card at its start, and each start reads and writes them. The trials of [deep sleep](DEEP_SLEEP.md) were made with the same two,
+so before a handheld gets both, deep sleep needs other words.
+
+**Turning it on is one line,** `card_1v8=1` in [kernel.sh](../tools/system/kernel.sh), in a build that has `card_kept=1`. [start.sh](../tools/system/start.sh) then makes `START` with `CARD18=1`,
+and [card.py](../tools/system/card.py) adds `bird.card18=150` to the selector of a build whose `START` knows that word. So a `START` that switches never comes with a Linux that can't go on.
+
+### Known limit: a power cut during the switch
+
+"Trying" stands in the clock chip from just before the switch until the kernel has come whole, some 40 ms (E). If the power goes in that time, held Power for example, the next start can't tell that from a card
+that fell silent. It writes "never", and **this card stays at 50 MHz in this handheld,** which is what it does today. Nothing is lost but speed. Another card is asked, and this card is asked in another handheld.
+
+A way out, not built: **one more try after an update.**
+
+- When a new build has come up well and is accepted, the running system looks at the word. "Never" becomes "once more". No other moment clears it, so nobody waits for a failing start more than once.
+- A `START` that finds "once more" tries the switch, and writes "trying, the second time" before it. If that ends well the word is 0 again.
+- If the second try fails too, it is "never" for good, and no update touches it.
+- A power off alone is no reason to ask again. The word can't say whether the card was at fault, and a card that holds its lines low would leave the handheld dark after every power off, until Power is held for 10 seconds.
+- It needs one more bit of state, taken from the 26 of the card's number, in faster.c and in card-1v8-start.patch both.
 
 ### At a start, by Linux itself
 
