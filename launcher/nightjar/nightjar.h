@@ -841,11 +841,9 @@ static void nj_slab(int x0, int y0, int x1, int y1, int r, u32 tone);
 #define NJ_COLUMNS 5U
 #define NJ_GRID_TOP 92               /* the rows of the screen the things move in */
 #define NJ_GRID_END 424
-#define NJ_PER_FRAME 8U              /* things at rest drawn again in one frame */
 
 static u32 ni_turn_t, ni_turn_item = ~0U; /* when the chosen one began to turn */
-static u32 ni_next_rest;             /* whose turn it is among the others */
-static u32 ni_left_item = ~0U, ni_left_t, ni_left_at; /* the one just left */
+static u32 ni_left_item = ~0U, ni_left_at; /* the one just left */
 #define NJ_FAN_MS 280U               /* a new grid spreads out from its middle */
 #define NJ_BACK_MS 240U
 
@@ -958,39 +956,39 @@ static void ni_grid(u32 t, u64 now) {
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
                 cy = 253 + ((cy - 253) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
+                int fresh = 0;
+                if (chosen && ni_turn_item != item) {
+                    ni_left_item = ni_turn_item, ni_left_at = t;
+                    ni_turn_item = item, ni_turn_t = t;
+                    fresh = 1; /* the press shows at once, with the kept picture */
+                }
                 if (chosen) {
-                    if (ni_turn_item != item) {
-                        ni_left_item = ni_turn_item, ni_left_t = ni_turn_t, ni_left_at = t;
-                        ni_turn_item = item, ni_turn_t = t;
+                    u32 yaw = NI_REST_YAW + (t - ni_turn_t) * 1024U / 4600U;
+                    int bob = nj_sin((t - ni_turn_t) * 2U / 3U) * 4 >> 14;
+                    if (!fresh) {
+                        u32 pose = t - ni_turn_t;
+                        if (!s->thing.mesh) pose = pose * 2U + (s->seed & 4095U);
+                        ni_screen(s, t * 2U);
+                        if (s->game) { /* the actor turns right round, what it stands by sways */
+                            u32 spin = (t - ni_turn_t) * 1024U / 3600U;
+                            s->thing.piece[1].turn = spin;
+                            s->thing.piece[0].turn = (u32)(nj_sin((t - ni_turn_t) / 4U) * 110 >> 14);
+                            yaw = NI_REST_YAW;
+                        }
+                        ns_render(&s->thing, ni_front, NI_CHOSEN, 2,
+                                  98.0f + (float)(grown * 24U >> 8) + (float)(nj_sin(grown * 2U) * 12 >> 14),
+                                  yaw, NI_PITCH, pose);
+                        s->thing.piece[0].turn = s->thing.piece[1].turn = 0U;
                     }
-                    u32 yaw = ni_rest_yaw(s, t) + (t - ni_turn_t) * 1024U / 4600U;
-                    int bob = nj_sin(t * 2U / 3U) * 4 >> 14;
-                    /* Its own movement runs twice as fast. */
-                    ni_screen(s, t * 2U);
-                    if (s->game) { /* the actor turns right round, what it stands by sways */
-                        u32 spin = (t - ni_turn_t) * 1024U / 3600U;
-                        s->thing.piece[1].turn = spin;
-                        s->thing.piece[0].turn = (u32)(nj_sin((t - ni_turn_t) / 4U) * 110 >> 14);
-                        yaw = ni_rest_yaw(s, t);
-                    }
-                    ns_render(&s->thing, ni_front, NI_CHOSEN, 2, 98.0f + (float)(grown * 24U >> 8) + (float)(nj_sin(grown * 2U) * 12 >> 14), yaw,
-                              NI_PITCH, t * 2U + (s->seed & 4095U));
-                    s->thing.piece[0].turn = s->thing.piece[1].turn = 0U;
                     nj_light(cx, cy + 4, 82, 0xfffaf0U, 256U * grown >> 8);
                     nj_light(cx, cy + 4, 52, 0xffffffU, 220U * grown >> 8);
-                    ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, cy - NI_CHOSEN / 2 + bob, share);
+                    if (fresh) ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
+                    else ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, cy - NI_CHOSEN / 2 + bob, share);
                     nj_light(cx, cy + 22, 46, 0xffffffU, (u32)(140 + (nj_sin(t / 2U) * 50 >> 14)) * grown >> 8);
-                } else if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) {
-                    /* The one just left turns back to rest and shrinks. */
-                    u32 left = (NJ_BACK_MS - (t - ni_left_at)) * 256U / NJ_BACK_MS;
-                    u32 turned = ((ni_left_at - ni_left_t) * 1024U / 4600U) & 1023U;
-                    int back = turned > 512U ? (int)turned - 1024 : (int)turned;
-                    u32 yaw = ni_rest_yaw(s, t) + (u32)(back * (int)left >> 8);
-                    ns_render(&s->thing, ni_front, NI_CHOSEN, 2, 98.0f + (float)(left * 24U >> 8), yaw,
-                              NI_PITCH, t + (s->seed & 4095U));
-                    nj_light(cx, cy + 4, 70, 0xfff8e8U, 190U * left >> 8);
-                    ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, cy - NI_CHOSEN / 2, share);
                 } else {
+                    if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
+                        nj_light(cx, cy + 4, 70, 0xfff8e8U,
+                                 190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS);
                     ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
@@ -1060,15 +1058,20 @@ static void nj_options(u32 t) {
     u32 item = view == VIEW_ADD ? add_item : choices.item;
     ni_stamp++;
     struct ni_slot *one = ni_for(item);
-    ni_screen(one, t);
-    ns_render(&one->thing, ni_front, NI_LARGE, 2, one->thing.mesh ? 180.0f : 176.0f, ni_rest_yaw(one, t) + t * 1024U / 6000U,
-              NI_PITCH, t + (one->seed & 4095U));
     u64 since = boot_ms() - nj_at.changed;
+    int first_frame = since <= NJ_FRAME_MS && one->fine;
+    if (!first_frame) {
+        ni_screen(one, t);
+        ns_render(&one->thing, ni_front, NI_LARGE, 2, one->thing.mesh ? 180.0f : 176.0f,
+                  NI_REST_YAW + t * 1024U / 6000U, NI_PITCH,
+                  one->thing.mesh ? t : t + (one->seed & 4095U));
+    }
     int there = since >= NJ_FAN_MS ? 256 : (int)(since * 256U / NJ_FAN_MS);
     there = 256 - ((256 - there) * (256 - there) >> 8);
     int x = 360 + ((150 - 360) * there >> 8), y = 253 + ((200 - 253) * there >> 8);
     nj_light(x, y + 4, 100, 0xffffffU, 60U);
-    ni_put(ni_front, NI_LARGE, x - NI_LARGE / 2, y - NI_LARGE / 2, 256U);
+    if (first_frame) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
+    else ni_put(ni_front, NI_LARGE, x - NI_LARGE / 2, y - NI_LARGE / 2, 256U);
     const char *name = nj_title(item, title, sizeof(title));
     int width = nj_width(&nj_mid, name);
     if (width > 260) width = 260;
@@ -1271,25 +1274,7 @@ static void nj_compose_grid(void) {
     nj_present(NJ_GRID_TOP, NJ_GRID_END);
 }
 
-/* Draws again, with smoothed edges, some of the things at rest; 0: none left to
- * smooth and nothing moving. */
-static void ni_rest_draw(u32 t, int alive) {
-    u32 count = current_count(), from = nj_at.first * NJ_COLUMNS, done = 0U;
-    u32 shown = count > from ? count - from : 0U;
-    if (shown > NJ_ROWS * NJ_COLUMNS) shown = NJ_ROWS * NJ_COLUMNS;
-    if (!shown) return;
-    for (u32 k = 0U; k < shown && done < NJ_PER_FRAME; k++) {
-        u32 i = from + (ni_next_rest + k) % shown;
-        if (i == selection) continue;
-        struct ni_slot *s = ni_for(item_on_row(i));
-        if (s->fine && !alive) continue;
-        ni_draw(s, t, 1);
-        done++;
-    }
-    ni_next_rest = (ni_next_rest + NJ_PER_FRAME) % shown;
-}
-
-/* A thing in view that still has rough edges, or whose picture is to be read. */
+/* A thing in view whose picture is still to be drawn, or its cover to be read. */
 static struct ni_slot *ni_wanting(int art) {
     u32 count = current_count(), from = nj_at.first * NJ_COLUMNS;
     if (!nj_grid_view()) return 0;
@@ -1298,7 +1283,7 @@ static struct ni_slot *ni_wanting(int art) {
         for (u32 k = 0U; k < NI_SLOTS; k++) {
             struct ni_slot *s = &ni_slot[k];
             if (!s->used || s->item != item) continue;
-            if (art ? s->art_due : !s->fine && i != selection) return s;
+            if (art ? s->art_due : !s->fine) return s;
         }
     }
     return 0;
@@ -1380,7 +1365,7 @@ static int nj_moving(void) {
            (nj_opening_at || (nj_at.moved && now < nj_at.moved + NJ_FAN_MS + NJ_FRAME_MS));
 }
 
-/* Work waiting: a picture to read, edges to smooth, the chosen game's words. */
+/* Work waiting: a picture to read or draw, the chosen game's words. */
 static int nj_waiting(void) {
     return nj_shown && !saver && !menu_dim_level && nj_grid_view() &&
            (ni_wanting(0) || (look_may_animate() && (!ni_models_tried || ni_wanting(1) || look_about_due())));
@@ -1410,20 +1395,21 @@ static void look_service(void) {
     if (nj_waiting() && (!(moving || alive) || now < nj_next_ms)) {
         if (look_may_animate() && !ni_models_tried) {
             if (ni_load_models()) { /* make the things again, modelled */
-                for (u32 i = 0U; i < NI_SLOTS; i++) ni_slot[i].used = 0U, ni_slot[i].stamp = 0U;
-                nj_compose();
+                /* The old pictures stay up until the new ones are drawn. */
+                for (u32 i = 0U; i < NI_SLOTS; i++)
+                    if (ni_slot[i].used) ni_make(&ni_slot[i], ni_slot[i].item);
             }
             return;
         }
         struct ni_slot *s = look_may_animate() ? ni_wanting(1) : 0;
         if (s) { /* one read, then its cover */
-            if (ni_read_art(s)) ni_draw(s, nj_clock_ms + 4000U, 0);
+            (void)ni_read_art(s);
         } else if (look_may_animate() && look_about_due()) {
             look_read_about();
             nj_compose();
             return;
         } else if ((s = ni_wanting(0))) {
-            ni_draw(s, nj_clock_ms + 4000U, 1);
+            ni_draw(s);
         }
         /* Show it once nothing more waits, or the frame after will. */
         if (!moving && !alive && !ni_wanting(0) && !(look_may_animate() && ni_wanting(1))) nj_compose_grid();
@@ -1435,7 +1421,6 @@ static void look_service(void) {
     nj_last_ms = alive ? now : 0U;
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
     if (nj_grid_view() && !nj_opening_at && now >= nj_at.changed + NJ_FAN_MS) {
-        ni_rest_draw(nj_clock_ms + 4000U, alive);
         if (now >= nj_at.moved + NJ_MOVE_MS) nj_compose_grid();
         else nj_compose();
     } else {

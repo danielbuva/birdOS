@@ -13,7 +13,7 @@ struct ni_slot {
     u32 item, stamp, art_w, art_h;
     struct ns_thing thing;
     u32 seed, own;
-    u8 used, kind, medium, fine;     /* fine: drawn with smoothed edges */
+    u8 used, kind, medium, fine;     /* fine: its kept picture is up to date */
     u8 art_due, game;
     u32 tex[3][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
@@ -215,8 +215,6 @@ static void ni_make(struct ni_slot *s, u32 item) {
     }
 }
 
-static void ni_draw(struct ni_slot *s, u32 t, int fine);
-
 /* Its slot, made if need be. */
 static struct ni_slot *ni_for(u32 item) {
     u32 old = 0U;
@@ -228,15 +226,14 @@ static struct ni_slot *ni_for(u32 item) {
         if (ni_slot[i].stamp < ni_slot[old].stamp) old = i;
     }
     ni_make(&ni_slot[old], item);
-    ni_draw(&ni_slot[old], nj_clock_ms + 4000U, 0); /* rough, at once */
+    /* Nothing is drawn here: a press never waits. The picture follows. */
+    for (u32 i = 0U; i < NI_CELL * NI_CELL; i++) ni_slot[old].sprite[i] = 0U;
     ni_slot[old].stamp = ni_stamp;
     return &ni_slot[old];
 }
 
-/* How a thing at rest stands at moment t: a slow sway, each at its own time. */
-static u32 ni_rest_yaw(const struct ni_slot *s, u32 t) {
-    return (u32)(-46 + (nj_sin(t / 7U + (s->seed >> 3)) * 18 >> 14));
-}
+/* How every thing stands at rest. */
+#define NI_REST_YAW ((u32)-46)
 
 static void ni_screen(struct ni_slot *s, u32 t) {
     if (!s->game && s->item >= ITEM_SYSTEM && s->item < ITEM_CATEGORY && s->kind != NS_K_CDBOX &&
@@ -244,12 +241,13 @@ static void ni_screen(struct ni_slot *s, u32 t) {
         ns_scene(s->tex[0], s->seed, t * 2U);
 }
 
-/* One picture into a slot's own room. */
-static void ni_draw(struct ni_slot *s, u32 t, int fine) {
-    ni_screen(s, t);
-    ns_render(&s->thing, s->sprite, NI_CELL, fine ? 2 : 1, 97.0f, ni_rest_yaw(s, t),
-              NI_PITCH, t + (s->seed & 4095U));
-    s->fine = (u8)fine;
+/* The picture a slot keeps: drawn once, standing still. */
+static void ni_draw(struct ni_slot *s) {
+    ni_screen(s, 0U);
+    ns_still = 1;
+    ns_render(&s->thing, s->sprite, NI_CELL, 2, 97.0f, NI_REST_YAW, NI_PITCH, 0U);
+    ns_still = 0;
+    s->fine = 1U;
 }
 
 /* The strongest colour of a picture, for the actor beside it. */

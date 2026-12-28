@@ -448,6 +448,8 @@ static void ns_mesh(const u8 *m, u32 t) {
 /* side pixels square, each the mean of samples x samples. A pixel is its colour
  * times how much of it is covered, with that cover in the top byte. t turns the
  * moving parts, size is how many pixels 128 units span. */
+static int ns_still;   /* a picture that will be kept: no breathing, no hop */
+
 static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int samples, float size,
                       u32 yaw, u32 pitch, u32 t) {
     if (!ns_painted) ns_make_paint();
@@ -462,11 +464,11 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
         ns_mesh(thing->mesh, t);
         goto average;
     }
-    float breath = ns_sin(t / 2U + thing->phase);
+    float breath = ns_still ? 0.0f : ns_sin(t / 2U + thing->phase);
     /* Every three seconds or so, each at its own, a hop, a twirl or a bow. */
     u32 cycle = 2600U + (thing->phase & 7U) * 170U, at = (t + thing->phase * 97U) % cycle;
     float jump = 0.0f, crouch = 0.0f;
-    if (at < 760U) {
+    if (at < 760U && !ns_still) {
         u32 a = at * 1024U / 760U, act = (thing->phase >> 3) % 3U;
         if (act == 0U) {
             float up = ns_sin(a / 2U);
