@@ -91,43 +91,48 @@ static void power_forget(void)
     if (power_pipe >= 0 && write(power_pipe, &none, 1) != 1) {}
 }
 
-/* The file's line for this game: its mode field, or NULL. */
-static char *power_line(char *text, const char *path)
+/* The file's line for this game: its mode field, or NULL. By length: a zero byte in
+ * a damaged line doesn't end the file. */
+static char *power_line(char *text, size_t length, const char *path)
 {
     size_t n = strlen(path);
-    for (char *line = text; *line; line += *line == '\n') {
-        char *end = line + strcspn(line, "\n");
-        if (!strncmp(line, path, n) && line[n] == '\t') {
-            char *mode = memchr(line + n + 1, '\t', (size_t)(end - line - n - 1));
+    for (char *line = text, *last = text + length; line < last;) {
+        char *end = memchr(line, '\n', (size_t)(last - line));
+        if (!end)
+            end = last;
+        if ((size_t)(end - line) > n && !memcmp(line, path, n) && line[n] == '\t') {
+            char *mode = memchr(line + n + 1, '\t', (size_t)(end - line) - n - 1);
             if (mode)
                 return mode + 1;
         }
-        line = end;
+        line = end + 1;
     }
     return NULL;
 }
 
-/* The file whole, "" without one. False: it is there and can't be taken in whole. */
-static bool power_file(char *text, size_t size)
+/* The file whole: its length, 0 without one. -1: it is there and can't be taken in
+ * whole. A card that fails in the middle gives the first part without a word. */
+static ssize_t power_file(char *text, size_t size)
 {
     int fd = open(POWER_CHOICES, O_RDONLY | O_CLOEXEC);
     text[0] = 0;
     if (fd < 0)
-        return errno == ENOENT;
+        return errno == ENOENT ? 0 : -1;
     size_t n = 0;
     ssize_t got;
-    while (n < size - 1 && (got = read(fd, text + n, size - 1 - n)) > 0)
-        n += (size_t)got;
+    while (n < size - 1 && ((got = read(fd, text + n, size - 1 - n)) > 0 || (got < 0 && errno == EINTR)))
+        n += got > 0 ? (size_t)got : 0;
     close(fd);
     text[n] = 0;
-    return n < size - 1;
+    return n < size - 1 && !got ? (ssize_t)n : -1;
 }
 
 /* The mode this game plays in: its own line, else what its start was told, else the setting. */
 static enum perf_mode power_now(const char *path, const char *core)
 {
     static char text[POWER_MOST + 1], word[16];
-    char *mode = power_file(text, sizeof(text)) ? power_line(text, path) : NULL;
+    ssize_t length = power_file(text, sizeof(text));
+    char *mode = length > 0 ? power_line(text, (size_t)length, path) : NULL;
     word[0] = 0;
     if (mode && *mode != '-')
         snprintf(word, sizeof(word), "%.*s", (int)strcspn(mode, "\t\n"), mode);
@@ -142,18 +147,25 @@ static enum perf_mode power_now(const char *path, const char *core)
 static bool power_keep(const char *path, const char *word)
 {
     static char text[POWER_MOST + 1], out[POWER_MOST + 1];
-    if (strpbrk(path, "\t\n") || !power_file(text, sizeof(text)))
+    ssize_t length = strpbrk(path, "\t\n") ? -1 : power_file(text, sizeof(text));
+    if (length < 0)
         return false;
-    char *mode = power_line(text, path);
-    int n = mode ? snprintf(out, sizeof(out), "%.*s%s%s", (int)(mode - text), text, word, mode + strcspn(mode, "\t\n"))
-                 : snprintf(out, sizeof(out), "%s%s%s\t-\t%s\n", text,
-                            *text && text[strlen(text) - 1] != '\n' ? "\n" : "", path, word);
-    if (n < 0 || n >= POWER_MOST)
+    char *mode = power_line(text, (size_t)length, path), *rest = mode, *last = text + length;
+    while (mode && rest < last && *rest != '\t' && *rest != '\n')
+        rest++;
+    size_t n = mode ? (size_t)(mode - text) : (size_t)length;
+    memcpy(out, text, n);
+    int more = mode ? snprintf(out + n, sizeof(out) - n, "%s", word)
+                    : snprintf(out + n, sizeof(out) - n, "%s%s\t-\t%s\n", n && text[n - 1] != '\n' ? "\n" : "", path, word);
+    size_t left = mode ? (size_t)(last - rest) : 0;
+    if (more < 0 || n + (size_t)more + left >= POWER_MOST)
         return false;
+    memcpy(out + n + more, mode ? rest : text, left);
+    n += (size_t)more + left;
     int fd = open(POWER_CHOICES ".menu", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0)
         return false;
-    bool ok = write(fd, out, (size_t)n) == n && !fsync(fd);
+    bool ok = write(fd, out, n) == (ssize_t)n && !fsync(fd);
     if (close(fd) || !ok || rename(POWER_CHOICES ".menu", POWER_CHOICES)) {
         unlink(POWER_CHOICES ".menu");
         return false;
