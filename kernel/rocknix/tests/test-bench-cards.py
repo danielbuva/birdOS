@@ -13,7 +13,8 @@ CARDS = Path("tools/bench/cards.py").resolve()
 USB = """#!/bin/sh
 case $2 in
 *rom-facts.py) echo "first stage rom_tick 00054e14 = 0: card identified $WAKE ms after reset"
-	echo "first stage rom ticks rise in order" ;;
+	echo "first stage rom ticks rise in order"
+	echo "first stage entry 88.50 ms after reset" ;;
 '/tmp/card-request '*) printf '1 reader    4 KB scattered : each 472, 8.7 MB/s; x\\n'
 	printf '1 reader  128 KB in a row  : each 6005, 21.8 MB/s; x\\n' ;;
 base64*) cat > /dev/null ;;
@@ -44,7 +45,9 @@ class Cards(unittest.TestCase):
             for name, menu, wake in (("slow", "600", "130.5"), ("quick", "500", "29.0")):
                 cards("run", name, "--request", tmp / "card-request", "--cycles", "1", MENU=menu, WAKE=wake)
             saved = json.loads((tmp / "out/quick.json").read_text())
-            self.assertEqual(saved["starts"], [{"menu_ms": 500.0, "apps_ms": 650.0, "wake_ms": 29.0}])
+            for start in saved["starts"]:
+                self.assertIn("T", start.pop("at"))
+            self.assertEqual(saved["starts"], [{"menu_ms": 500.0, "apps_ms": 650.0, "wake_ms": 29.0, "entry_ms": 88.5}])
             self.assertEqual(saved["reads"]["128 KB in a row"], [6005, 21.8])
             shown = cards("table").splitlines()
             self.assertTrue(shown[1].startswith("quick"))

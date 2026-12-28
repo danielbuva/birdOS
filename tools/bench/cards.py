@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Which SD card starts fastest: the same cold starts and reads for each, on one handheld over USB.
 
-    cards.py run NAME --request card-request [--cycles 3] [--fresh] [--out DIR]
+    cards.py run NAME --request card-request [--cycles 3] [--fresh] [--rest MINUTES] [--out DIR]
     cards.py table [--out DIR]
 
 The card holds birdOS and is in the handheld, just switched on with the power button. `run` reads
 that start, then switches the handheld off with its clock's alarm set to switch it on again, so
 further starts need no hands. --fresh, for a card just written: its first start sets the card up
-and is not counted. Last it measures single reads with tools/bench/card-request.c
+and is not counted. --rest leaves the card idle at the menu that long before the counted starts:
+give every card the same. Each start keeps the chip's counter at the first instruction of our first
+stage (entry_ms: how long the boot ROM waited for the card to wake is in it). Last it measures single reads with tools/bench/card-request.c
 (--request is its AArch64 binary). Reads only; the card is not written by these measurements.
 BIRD_USB_SLOT picks the handheld, as for bird-usb.sh.
 """
@@ -20,6 +22,8 @@ import re
 import statistics
 import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +57,9 @@ def one_start(out):
         if {"application_ready", "usable"} <= set(metrics):
             values["apps_ms"] = metrics["counter_to_usable"] + metrics["application_ready"] - metrics["usable"]
     facts = ssh("python3 -B /tmp/rom-facts.py")
+    entry = re.search(r"^first stage entry ([\d.]+) ms", facts, re.M)
+    if entry:
+        values["entry_ms"] = float(entry[1])
     found = re.search(r"^first stage rom_tick \S+ = \S+: card identified ([\d.]+) ms", facts, re.M)
     if found and "first stage rom ticks rise in order" in facts:
         values["wake_ms"] = float(found[1])
@@ -83,18 +90,22 @@ def run(args):
     card = ssh("cd /sys/bus/mmc/devices/mmc0:* && grep . name manfid oemid date; cat /sys/block/mmcblk0/size")
     if args.fresh:
         ssh("sleep 45")  # the card is still being set up
-        args.wait_cycle(args.timeout)
+    if args.rest:
+        print(f"The card rests for {args.rest:g} minutes.", flush=True)
+        time.sleep(args.rest * 60)
     starts = []
     for n in range(args.cycles):
-        if n:
+        if n or args.fresh:
             args.wait_cycle(args.timeout)
         ssh("sleep 15")  # past the start's own late work
         send(ROOT / "kernel/uboot-fast/check/rom-facts.py", "rom-facts.py")  # /tmp is empty after a start
-        starts.append(one_start(args.out / args.name))
+        start = one_start(args.out / args.name)
+        start["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        starts.append(start)
         print(f"start {n + 1}: {starts[-1]}", flush=True)
     send(args.request, "card-request")
     reads = ssh("/tmp/card-request /dev/mmcblk0 8 200", timeout=300)
-    result = {"name": args.name, "card": card, "starts": starts,
+    result = {"name": args.name, "rest_min": args.rest, "card": card, "starts": starts,
               "reads": {f"{kb} KB {how}": [int(us), float(rate)]
                         for kb, how, us, rate in ONE_READER.findall(reads)}, "reads_text": reads}
     path.write_text(json.dumps(result, indent=1) + "\n")
@@ -114,14 +125,17 @@ def table(args):
         return "-" if value is None else f"{value:.{places}f}"
 
     cards.sort(key=lambda c: (median(c, "apps_ms") is None, median(c, "apps_ms"), c["name"]))
-    print(f"{'card':<20}{'apps ready':>12}{'menu':>8}{'wakes':>8}{'4 KB us':>9}{'128 KB MB/s':>13}{'starts':>8}")
+    print(f"{'card':<20}{'apps ready':>12}{'menu':>8}{'first code':>12}{'wakes':>8}{'4 KB us':>9}{'128 KB MB/s':>13}{'starts':>8}")
     for c in cards:
         small = c["reads"].get("4 KB scattered")
         large = c["reads"].get("128 KB in a row")
         print(f"{c['name']:<20}{show(median(c, 'apps_ms')):>12}{show(median(c, 'menu_ms')):>8}"
-              f"{show(median(c, 'wake_ms')):>8}{show(small and small[0]):>9}"
+              f"{show(median(c, 'entry_ms')):>12}{show(median(c, 'wake_ms')):>8}{show(small and small[0]):>9}"
               f"{show(large and large[1], 1):>13}{len(c['starts']):>8}")
     print("ms from the chip's reset, medians. Fastest to apps ready first.")
+    for c in cards:
+        each = " ".join(show(s.get("entry_ms"), 1) for s in c["starts"])
+        print(f"{c['name']}: first code, start by start: {each} (rested {c.get('rest_min', 0):g} min)")
 
 
 def main(argv=None):
@@ -133,6 +147,7 @@ def main(argv=None):
     one.add_argument("--cycles", type=int, default=3)
     one.add_argument("--timeout", type=float, default=300)
     one.add_argument("--fresh", action="store_true")
+    one.add_argument("--rest", type=float, default=0)
     for command in (one, commands.add_parser("table")):
         command.add_argument("--out", type=Path, default=ROOT / "kernel/work/cards")
     args = parser.parse_args(argv)
