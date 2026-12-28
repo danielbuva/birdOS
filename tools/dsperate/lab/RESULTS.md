@@ -888,6 +888,29 @@ trials. Each matched all 20 reference outputs.
 | Skip the first-dot test | 9,544,141 | 5,237,915 | 17,391,112 |
 | Test both layers regardless of the edge flags | 9,746,354 | 5,222,110 | 17,576,791 |
 
+We also took the best short result above to GCC 14.4 with LTO on a
+combined trial, including the 14-row ring. This version requires a
+span of 4–16 dots. It first tests the leftmost dot, compares groups of
+four stored depths against the smaller endpoint Z, checks eligible
+lower dots and stops at the first uncertain row. Mode 0 may reject
+a tie. Each PGO build made its own profile on the same 150 outputs.
+
+| Frame window | Plain before | After | PGO before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 9,629,254 | 9,667,743 | 9,442,793 | 9,307,430 |
+| Long | 5,146,048 | 5,226,390 | 5,060,943 | 5,088,651 |
+| Bins short | 9,855,542 | 9,921,533 | 9,645,423 | 9,531,828 |
+| Bins long | 5,191,712 | 5,275,532 | 5,103,952 | 5,134,888 |
+| Mixed short | 25,479,108 | 25,552,294 | 23,721,381 | 23,838,552 |
+| Mixed long | 9,446,710 | 9,473,681 | 9,244,948 | 9,259,061 |
+
+On twelve additional seeds the short PGO trial won twelve times
+(1.32% on the means). The plain short and both long trials won
+zero times. All four mixed means rose. Linked `drawing` text
+changed −6,840 / +22,116 bytes without changing renderer storage.
+Keep the regular depth test. The extra test before line setup
+helped only the profiled short list.
+
 ### Probing inside a fixed side
 
 A second design evaluates X and Z for **each** ordinary row of a
