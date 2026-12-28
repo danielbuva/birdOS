@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """The early reader of SYSTEM's folder lists asks for the part a start reads, once, and leaves
 every file alone that isn't a SquashFS of the kind we build. check-start-lists.py finds what a
-start reads in a real one."""
+start reads in a real one. With -DBIRD_STORAGE_TOO=1 it asks for the same on /storage: every block that
+the way to each path of early-warm.c takes, as debugfs names them, nothing beside them but
+the inodes next to them, and it leaves a damaged file system alone."""
 from pathlib import Path
+import random
 import re
 import shutil
 import struct
@@ -82,6 +85,76 @@ with tempfile.TemporaryDirectory() as directory:
     else:
         print("skip - no mksquashfs or zstd for a real image")
 
+    if shutil.which("mke2fs") and shutil.which("debugfs"):
+        BLOCK, volume, tree = 4096, tmp / "STORAGE", tmp / "storage"
+        text = (ROOT / "tools/system/early-warm.c").read_text()
+
+        def names(table):
+            body = re.search(rf"\b{table}\[\] = \{{(.*?)\}};", text, re.S)[1]
+            body = body.replace("PROFILE ", '".config/profile.d/" ').replace("CONFIG ", '".config/" ')
+            return ["".join(re.findall(r'"([^"]*)"', x)) for x in body.split(",") if '"' in x]
+
+        opened = names("next_storage") + [".update"] + names("next_folders")
+        files, looked = names("next_files") + names("read_files"), names("next_looks") + names("looked_at")
+        assert len(files) >= 15 and len(looked) >= 24
+        for path in opened + looked:
+            (tree / path).mkdir(parents=True, exist_ok=True)
+        for n, path in enumerate(files + [f".config/more/{i % 7}/file {i}" for i in range(900)]):
+            (tree / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / path).write_text("x" * (n * 7001 % 90000 if n < 40 else 9))
+        gone = [files.pop(3), looked.pop(2)]
+        (tree / gone[0]).unlink()
+        shutil.rmtree(tree / gone[1])
+        subprocess.run([CC, "-DBIRD_HOST", "-DBIRD_STORAGE_TOO=1", f'-DSTORAGE="{volume}"', "-O1", "-fsanitize=address,undefined",
+                        "-fno-sanitize-recover=all", "-Wall", "-Wextra", "-Werror", SOURCE, "-o", tmp / "both"], check=True)
+
+        def both():
+            done = subprocess.run([tmp / "both", image()], capture_output=True, text=True, timeout=20)
+            assert done.returncode == 0 and not done.stderr, done
+            lines = [tuple(map(int, line.split())) for line in done.stdout.splitlines()]
+            assert lines[:3] == [around, first, end]
+            assert all(at % BLOCK == size % BLOCK == 0 < size for at, size in lines[3:])
+            return {b for at, size in lines[3:] for b in range(at // BLOCK, (at + size) // BLOCK)}
+
+        assert both() == set()      # no /storage
+        for options in ("metadata_csum_seed", "^metadata_csum,^64bit"):
+            volume.unlink(missing_ok=True)
+            subprocess.run(["mke2fs", "-q", "-t", "ext4", "-b", "4096", "-I", "256", "-O", options, "-N", "16384", "-d", tree, volume, "64M"], stdout=subprocess.DEVNULL,
+                           check=True)
+
+            def tell(command):
+                return subprocess.run(["debugfs", "-R", command, volume], check=True, capture_output=True, text=True).stdout
+
+            want, near = set(), set()
+            for path in ["<8>"] + opened + looked + files + gone:
+                for part in [path] if path == "<8>" else ["/"] + ["/".join(path.split("/")[:i + 1]) for i in range(path.count("/") + 1)]:
+                    if part in gone:
+                        continue
+                    place_of = int(re.search(r"located at block (\d+)", tell(f'imap "{part}"'))[1])
+                    want.add(place_of)
+                    near |= set(range(place_of - 32, place_of + 33))
+                    blocks = list(map(int, tell(f'blocks "{part}"').split()))
+                    want |= set(blocks[:1] if part == "<8>" else blocks[:16] if part in files else [] if part in looked else blocks[:8])
+            asked = both()
+            assert want <= asked and asked - want <= near, (options, want - asked, asked - want - near)
+        # Whatever is damaged, it ends.
+        whole = volume.read_bytes()
+        chance = random.Random(5)
+        for n in range(150):
+            data = bytearray(whole)
+            blocks = [0, 0, 1, *want]
+            for _ in range(chance.choice((1, 4, 60))):
+                at = chance.choice(blocks) * BLOCK
+                at += 1024 + chance.randrange(300) if at == 0 else chance.randrange(BLOCK)
+                data[at] = chance.choice((0, 1, 255, chance.randrange(256)))
+            volume.write_bytes(data[:chance.choice((len(data),) * 5 + (5000, 9000))])
+            both()
+    else:
+        print("skip - no mke2fs or debugfs for /storage")
+
 recipe = (ROOT / "tools/system/early.sh").read_text()
-assert "\nearly_tables=1\n" in recipe and recipe.count("early-tables.c") == 1
+assert re.search("^early_tables=[12]$", recipe, re.M) and recipe.count("early-tables.c") == 1
+assert '-DBIRD_STORAGE_TOO="$((early_tables - 1))"' in recipe
+hook = (ROOT / "kernel/rocknix/stock-root/mount-storage.sh").read_text()
+assert "STORAGE_IMAGE=" + re.search(r'^#define STORAGE "(.+?)"', SOURCE.read_text(), re.M)[1] + "\n" in hook
 print("ok - the part of SYSTEM's folder lists that a start reads")
