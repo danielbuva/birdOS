@@ -740,6 +740,30 @@ static void clear(bool all)
    assert(!system(all ? "rm -rf run/*" : "find run -mindepth 1 -maxdepth 1 -name 'unsaved-*' -empty -delete"));
 }
 
+/* What the battery file held after the last step, when no file has it any more. */
+static int gone_save(void)
+{
+   static int held;
+   int now = battery_now(), gone = held && now != held ? held : 0;
+   DIR *dir = gone ? opendir("card") : NULL;
+   struct dirent *e;
+   while (dir && (e = readdir(dir)))
+      if (!strncmp(e->d_name, "game.srm.", 9))
+      {
+         char name[300];
+         void *data = NULL;
+         int64_t n = 0;
+         snprintf(name, sizeof(name), "card/%s", e->d_name);
+         if (rzipstream_read_file(name, &data, &n) && n == RAM_SIZE && *(uint8_t*)data == gone)
+            gone = 0;
+         free(data);
+      }
+   if (dir)
+      closedir(dir);
+   held = now;
+   return gone;
+}
+
 static void say_slots(int what)
 {
    char text[400];
@@ -747,9 +771,9 @@ static void say_slots(int what)
    int64_t n;
    int ver, bat;
    bool file = look(game, &ver, &bat), slot = rzipstream_read_file(slot_file, &data, &n);
-   sprintf(text, "%d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
+   sprintf(text, "%d %d %d %d %d %d %d %d %d %d %d %d %d\n", what - S_START, file, ver, bat, battery_now(), slot,
           slot ? ((struct state*)data)->body[0] : 0, slot && ram_in_state ? ((struct state*)data)->body[1024] : 0,
-          running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1));
+          running > 0, running > 0 ? live : 0, running > 0 ? livebat : 0, running > 0 && (liveheld & 1), gone_save());
    line(S_FREE - S_START, text);
    free(data);
 }

@@ -24,7 +24,8 @@ CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
-            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take"""),
+            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take
+            bird_keep_save bird_keep_replaced bird_replaces bird_keeper_copy bird_slot_restored bird_slot_was_held"""),
         SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
         SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
             bird_job_run bird_write_save"""),
