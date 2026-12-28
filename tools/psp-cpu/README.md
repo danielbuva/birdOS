@@ -4,7 +4,8 @@ Offline only. Nothing here runs in the provider recipe. The control starts from
 the SHA-256 in [providers.sources](../system/providers.sources) and applies the
 four patches and copied headers in [provider order](../system/providers.sh).
 Use the release archive of 2.0.2, which includes pspautotests and the
-submodules. See the [A53 review](../../docs/PPSSPP_2_0_2_A53_REVIEW.md).
+submodules. The [original A53 review](https://github.com/danielbuva/birdOS/blob/510c327e234c813034cad600ded38c7af32bc674/docs/PPSSPP_2_0_2_A53_REVIEW.md)
+is archived in Git history.
 These loads test correctness and work counts. Their frequencies are
 artificial, so they cannot determine priorities for the handheld.
 
