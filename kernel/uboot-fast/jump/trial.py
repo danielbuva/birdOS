@@ -471,7 +471,7 @@ def run_trial(args, payload, module, release, selected, kind):
         print(f"{release} answered after {time.time() - begin:.0f} s")
         took = ssh("tr -d '\\0' </proc/device-tree/chosen/bird,boot-form") if kind else None
         if took != kind:
-            raise SystemExit(f"START took the {took or 'other'} kernel, not the {kind} one")
+            print(f"START took the {took or 'other'} kernel, not the {kind} one")
     if stops:
         pass
     elif args.hang:
@@ -497,6 +497,7 @@ def run_trial(args, payload, module, release, selected, kind):
                 (args.out / "sample.json").write_text(json.dumps(bench["collect_sample"]("boot")) + "\n")
             ready = ssh("ls /run/bird/application-contract-ready; pgrep bird-launcher; ! ls /run/bird/boot-failed", check=False)
             good = "application-contract-ready" in ready and len(ready.split()) >= 2
+            good = good and took == kind
             if good and args.check:
                 good = subprocess.run([ROOT / "bird-usb.sh", "ssh", args.check]).returncode == 0
                 # A check that ends in a restart: the working build is up, and must not be restarted once more.

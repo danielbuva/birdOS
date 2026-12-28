@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 
 TRIAL = runpy.run_path(str(Path(__file__).resolve().parents[2] / "uboot-fast/jump/trial.py"), run_name="trial")
 
@@ -201,3 +202,34 @@ except SystemExit as error:
     assert "other bytes" in str(error)
 else:
     raise AssertionError("a damaged file was taken")
+
+# One whole trial with a unit that answers as it should: the trial, the ordinary restart, and the card's own build again.
+run_trial = TRIAL["run_trial"]
+unit = {}
+
+
+def answers(command, data=None, **_):
+    unit["said"].append(command)
+    build, line = ("v1", "bird.trial=1") if unit["runs"] == "trial" else ("v0", "")
+    if "bird,boot-form" in command and "tr -d" in command:
+        return unit["took"]
+    if "reboot.target" in command:
+        unit["runs"] = "own"
+    return (build if "bird_release" in command else line if command == "cat /proc/cmdline" else
+            "/run/bird/application-contract-ready\n71" if "pgrep" in command else "")
+
+
+def waits(previous, limit):
+    unit["runs"] = "trial" if previous == "own" else unit["runs"]
+    return unit["runs"]
+
+
+run_trial.__globals__.update(ssh=answers, wait=waits, boot_id=lambda: unit["runs"], jump=lambda *_: ("own", 1))
+with tempfile.TemporaryDirectory() as folder:
+    args = SimpleNamespace(append="", out=Path(folder), hang=False, linux_dog=True, minutes=0, sample=False, check=None, keep=False, initrd=None)
+    for kind, took, good in ((None, "", True), ("fast", "fast", True), ("whole", "whole", True), ("whole", "fast", False)):
+        unit.update(runs="own", took=took, said=[])
+        assert run_trial(args, b"", b"", "v1", "v0", kind) == (not good), (kind, took)
+        assert unit["runs"] == "own" and "trial.img" in unit["said"][-1], "a trial that fails has to end in order too"
+        assert (Path(folder) / "trial.txt").is_file()
+print("ok - a trial of one kernel or of either of two ends in the card's own build")
