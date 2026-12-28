@@ -51,6 +51,7 @@ vertices and equal keys, wide adds large W and viewport wrapping.
 | state-arrays | 3,368,394 | 1,125,514 | 3,109,877 | 1,041,011 | 1,944,055 | 1,994,849 | — |
 | gx-order | 3,041,202 | 1,059,092 | 2,811,010 | 975,908 | 1,878,951 | 1,929,472 | +4,944 / +712 |
 | gx-direct | 2,553,185 | 894,780 | 2,525,779 | 881,156 | 1,776,454 | 1,832,743 | −5,464 / +1,352 |
+| gx-depth | 2,480,165 | 874,437 | 2,440,502 | 855,285 | 1,679,031 | 1,800,395 | −1,044 / +32 |
 
 * [gx-order](../gx-order.patch) (`DS_NO_GX_RADIX`) links polygon
   indices in submission order by the low eight bits, then places them
@@ -77,6 +78,16 @@ vertices and equal keys, wide adds large W and viewport wrapping.
   timeline events report line 65535 and the swap serial. Only the
   scheduler reads the emulated line and frame for synchronous events.
   A trace run checked all 18 pairs of events in three seeds.
+
+* [gx-depth](../gx-depth.patch) (`DS_NO_GX_DEPTH`) writes Z and W while
+  finding the polygon bounds. The highest set bit of the bitwise OR of
+  the W values gives the same scaling as the largest individual width.
+  A right shift discards bits, so W-buffered depth needs the shifted
+  value put back at its original scale before clamping. Four significant
+  hex digits need no second pass. There is no persistent storage. The
+  polygon finishing function used 48 more stack bytes. Flipping bit 20
+  of the first depth result changed 21 of 30 random pictures, starting
+  at seed 1 picture 0.
 
 ## Two-screen composition
 
