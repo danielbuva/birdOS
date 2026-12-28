@@ -976,10 +976,10 @@ if [ "$kernel_split" = 1 ]; then
 fi
 if [ "$both_kernels" = 1 ]; then
     # Linked once more, whole, with the archive's second part inside, because no late code brings that here. A list of our own takes the
-    # place of Linux's, which makes /dev/console, so that one comes first. The tree is left as it was.
+    # place of Linux's, which makes /dev/console, so that one comes first. What the split link reads is put back afterwards.
     mv "$out/names/KERNEL" "$out/names/FAST"
     mkdir "$checks/plain"
-    cp -p vmlinux System.map arch/arm64/boot/Image "$checks/plain/"
+    cp -p vmlinux System.map arch/arm64/boot/Image usr/initramfs_data.o usr/initramfs_inc_data "$checks/plain/"
     mv Module.symvers "$checks/plain/"
     usr/gen_init_cpio -t "$SOURCE_DATE_EPOCH" usr/default_cpio_list >"$checks/inside.cpio"
     gzip -dc /work/boot/early/base.cpio.gz >>"$checks/inside.cpio"
@@ -993,6 +993,7 @@ if [ "$both_kernels" = 1 ]; then
     cp System.map "$out/names/System.map.whole"
     cp -p "$checks/plain/vmlinux" "$checks/plain/System.map" .
     cp -p "$checks/plain/Image" arch/arm64/boot/
+    cp -p "$checks/plain/initramfs_data.o" "$checks/plain/initramfs_inc_data" usr/
 fi
 cd "$out"
 # The card's file lies with its own names: build.sh hands that folder on as a whole.
