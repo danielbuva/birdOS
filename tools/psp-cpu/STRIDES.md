@@ -201,3 +201,39 @@ The push store column includes local buffers and overlapping stores.
 The [extra writes to driver memory](STREAMS.md#stores-to-driver-memory)
 remain. The mixed host timings, including the slowest direct picture
 at 101.08 → 248.24 ms, leave the A53 timing question open.
+
+## Coverage of the single switch
+
+The full comparison of `--vertexstep` alone covered the default
+ten inputs, the three additional weighted strips and the straight
+transfer input on both renderers. All **31,248,729,600 bytes over
+448 pictures** matched. These include 233,963,520 RGBA bytes,
+2,747,392 mixed stereo bytes and the complete memory and register
+captures at each swap. The [external check](WINDOWS.md#checking-the-timing-builds)
+caught 560 changes across the two timing executables. The twenty
+in-process bit changes on `integer` also failed as expected.
+
+On GLES, only direct, queued and packed had a different vertex
+instruction total in either interval. Generated CPU block and
+fixed-code totals each stayed the same on all 28 input/renderer
+combinations, in both intervals. This separates the vertex JIT
+from the CPU JIT.
+
+Here are the corresponding **software renderer** emulation-thread
+counts and host CPU times for the weighted inputs. CPU columns
+show mean / worst milliseconds (picture). Raster work can move
+between this thread and workers, even on identical builds.
+For example, the second packed interval had fewer instructions on
+the emulation thread and a worse slowest host picture. Use these
+runs to check correctness.
+
+| Input | Pictures | Mean instructions | Peak instructions | CPU off | CPU on |
+|---|---|---:|---:|---:|---:|
+| SDK | 1 | 39,159,724 → 41,544,749 | 39,159,724 (#1) → 41,544,749 (#1) | 250.97 / 388.64 (#1) | 276.61 / 291.08 (#1) |
+| SDK | 2–16 | 36,075,344 → 40,102,606 | 36,956,956 (#16) → 46,093,070 (#5) | 137.32 / 203.12 (#2) | 185.35 / 231.88 (#16) |
+| Direct | 1 | 109,436,849 → 112,547,621 | 109,436,849 (#1) → 112,547,621 (#1) | 970.82 / 1139.05 (#1) | 639.69 / 702.57 (#1) |
+| Direct | 2–16 | 110,822,642 → 111,972,456 | 170,788,394 (#12) → 170,480,420 (#12) | 697.35 / 1652.33 (#12) | 571.06 / 893.17 (#12) |
+| Queued | 1 | 109,490,564 → 117,290,113 | 109,490,564 (#1) → 117,290,113 (#1) | 499.36 / 527.82 (#1) | 645.24 / 668.80 (#1) |
+| Queued | 2–16 | 110,156,862 → 114,271,606 | 170,800,347 (#12) → 171,258,879 (#12) | 466.01 / 867.86 (#12) | 588.65 / 901.41 (#12) |
+| Packed | 1 | 149,157,097 → 147,161,097 | 149,157,097 (#1) → 147,161,097 (#1) | 701.21 / 853.39 (#1) | 862.05 / 919.14 (#1) |
+| Packed | 2–16 | 184,630,736 → 151,121,434 | 252,356,136 (#12) → 218,635,612 (#12) | 700.60 / 1064.81 (#12) | 860.38 / 1454.00 (#12) |
