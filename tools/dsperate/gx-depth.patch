@@ -1,0 +1,52 @@
+diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
+--- a/src/core/gpu/gpu3d.cpp
++++ b/src/core/gpu/gpu3d.cpp
+@@ -1324,8 +1324,20 @@
+     if (vt.sy > ybot || (vt.sy == ybot && vt.sx > xbot)) { xbot = vt.sx; ybot = vt.sy; vbot = i; }
+     const u32 w = static_cast<u32>(vt.pos[3]);
+     if (w == 0) poly->degenerate = true;
++#ifndef DS_NO_GX_DEPTH
++    // Calculate depth with the vertex in hand. The highest set bit of
++    // the OR is the highest one in any W, so only one count is needed.
++    wsize |= w;
++    poly->w[i] = vt.pos[3];
++    s32 z;
++    if (s.flush_attr_ & 2) z = vt.pos[3];
++    else if (w) z = static_cast<s32>((div_s64(static_cast<s64>(vt.pos[2]) * 0x4000, vt.pos[3]) + 0x3FFF) * 0x200);
++    else z = 0x7FFE00;
++    poly->z[i] = std::clamp(z, 0, 0xFFFFFF);
++#else
+     // Smallest multiple of 4 that shifts w to zero, capped at 32.
+     if (w) { const u32 need = (35 - static_cast<u32>(__builtin_clz(w))) & ~3u; if (need > wsize) wsize = need; }
++#endif
+   }
+   poly->vtop = vtop; poly->vbot = vbot; poly->ytop = ytop; poly->ybot = ybot; poly->xtop = xtop; poly->xbot = xbot;
+   if (ybot > 192) poly->degenerate = true;
+@@ -1333,6 +1345,20 @@
+   if (poly->translucent) poly->sort_key |= 0x10000;
+   poly->wbuffer = s.flush_attr_ & 2;
+
++#ifndef DS_NO_GX_DEPTH
++  // Four significant nibbles already have the right scale. Adding
++  // low zero bits is lossless, discarding low bits changes W depth too.
++  if (wsize >= 0x10000) {
++    const u32 shift = ((35 - static_cast<u32>(__builtin_clz(wsize))) & ~3u) - 16;
++    for (int i = 0; i < nverts; ++i) {
++      poly->w[i] >>= shift;
++      if (poly->wbuffer) poly->z[i] = std::clamp(static_cast<s32>(static_cast<u32>(poly->w[i]) << shift), 0, 0xFFFFFF);
++    }
++  } else if (wsize && wsize < 0x1000) {
++    const u32 shift = 16 - ((35 - static_cast<u32>(__builtin_clz(wsize))) & ~3u);
++    for (int i = 0; i < nverts; ++i) poly->w[i] <<= shift;
++  }
++#else
+   for (int i = 0; i < nverts; ++i) {
+     const Vertex& vt = s.vram_[poly->vtx[i]];
+     s32 w, wshifted;
+@@ -1345,5 +1371,6 @@
+     if (z < 0) z = 0; else if (z > 0xFFFFFF) z = 0xFFFFFF;
+     poly->z[i] = z; poly->w[i] = w;
+   }
++#endif
+   s.last_strip_poly_ = s.poly_mode_ >= 2 ? poly : nullptr;
+ }

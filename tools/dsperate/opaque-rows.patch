@@ -1,0 +1,99 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index da97504..bf0b67d 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -2353,6 +2353,68 @@ template <bool aa>
+   return true;
+ }
+
++// Every surviving dot is opaque. Pass bit 0 selects the top, bit 1 the
++// layer underneath. No dot reads a neighbour. Only the two fringes
++// need a coverage counter, advanced on hits alone. Interior runs of
++// eight top hits can copy colour, depth and one attribute word in bulk.
++template <bool aa>
++void Renderer3D::resolve_opaque_rows(const Shade& sh, const SpanJob* jobs, u32 n) {
++  const SpanBuf& sb = spanbuf_;
++  for (u32 k = 0; k < n; ++k) {
++    const SpanJob& j = jobs[k];
++    const u32 row = row_of(j.y) + 1, base = sh.polyattr | static_cast<u32>(j.yedge);
++    const u32 first = j.off - static_cast<u32>(j.ca);
++    auto write = [&](u32 x, u32 pass, u32 attr, bool push) {
++      const u32 a = row + x, i = first + x;
++      const u32 dst = aa && (pass & 2) ? a + RSIZE : a;
++      if (aa && push && (pass & 1)) {
++        color_[a + RSIZE] = color_[a]; depth_[a + RSIZE] = depth_[a]; attr_[a + RSIZE] = attr_[a];
++      }
++      color_[dst] = sb.col[i]; depth_[dst] = static_cast<u32>(sb.z[i]); attr_[dst] = attr;
++    };
++    auto fringe = [&](s32 x, s32 end, s32 cov, bool left) {
++      const u32 attr = base | (left ? 1u : 2u);
++      u32 acc = (static_cast<u32>(cov) >> 12) & 0x3FF;
++      if (acc == 0x3FF) acc = 0;
++      for (; x < end; ++x) {
++        const u32 pass = sb.pass[first + x];
++        if (!pass) continue;
++        u32 c = static_cast<u32>(cov) & 31;
++        if (aa && cov < 0) {
++          c = std::min(acc >> 5, 31u);
++          if (!left) c = 31 - c;
++          acc += static_cast<u32>(cov) & 0x3FF;
++        }
++        write(static_cast<u32>(x), pass, aa ? attr | (c << 8) : attr, true);
++      }
++    };
++    if (j.l_fill) fringe(j.ca, std::min(j.cb, j.lim0), j.l_cov, true);
++    s32 x = std::max(j.ca, j.lim0), end = std::min(j.cb, j.lim1);
++    const bool push = aa && (base & 15);
++    const u32 attr = push ? base | (31u << 8) : base;
++    for (; x + 8 <= end; x += 8) {
++      const u32 i = first + x, a = row + x;
++      u64 hits; std::memcpy(&hits, sb.pass + i, 8);
++      if (!hits) continue;
++      if (hits == 0x0101010101010101ull) {
++        if (push) {
++          std::memcpy(&color_[a + RSIZE], &color_[a], 32);
++          std::memcpy(&depth_[a + RSIZE], &depth_[a], 32);
++          std::memcpy(&attr_[a + RSIZE], &attr_[a], 32);
++        }
++        std::memcpy(&color_[a], sb.col + i, 32);
++        std::memcpy(&depth_[a], sb.z + i, 32);
++        const uint32x4_t v = vdupq_n_u32(attr);
++        vst1q_u32(&attr_[a], v); vst1q_u32(&attr_[a + 4], v);
++      } else {
++        for (u32 l = 0; l < 8; ++l) if (sb.pass[i + l]) write(x + l, sb.pass[i + l], attr, push);
++      }
++    }
++    for (; x < end; ++x) if (sb.pass[first + x]) write(static_cast<u32>(x), sb.pass[first + x], attr, push);
++    if (j.r_fill) fringe(std::max(x, j.lim1), j.cb, j.r_cov, false);
++  }
++}
++
+ template <int mode, bool textured, bool aa, bool opq>
+ void Renderer3D::resolve_batch_vec(const Shade& sh, const SpanJob* jobs, u32 n) {
+   const SpanBuf& sb = spanbuf_;
+@@ -2360,8 +2422,13 @@ void Renderer3D::resolve_batch_vec(const Shade& sh, const SpanJob* jobs, u32 n)
+   // Untextured spans have a single alpha and the shader leaves pass alone.
+   if constexpr (mode < 0) if (!sh.textured && sh.polyalpha <= sh.alpha_ref) n = 0;
+   const bool narrow = opq && (textured || sh.polyalpha > sh.alpha_ref) && !prof::heavy && narrow_;   // the census counts groups, which the short way has not
++#if defined(__aarch64__) && !defined(DS_NO_OPAQUE_ROWS)
++  if (narrow) { resolve_opaque_rows<aa>(sh, jobs, n); n = 0; }
++#endif
+   for (u32 k = 0; k < n; ++k) {
++#if !defined(__aarch64__) || defined(DS_NO_OPAQUE_ROWS)
+     if (narrow && resolve_narrow<aa>(sh, sb, jobs[k])) continue;
++#endif
+     walk_span(jobs[k], [&](s32 y, s32 lo, s32 hi, int part, int edge, s32 lc, s32 rc, s32& xc) {
+       resolve_span_vec<mode, textured, aa, opq>(sh, sb, y, lo, hi, part, edge, lc, rc, xc);
+     });
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 379790a..2602221 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -346,6 +346,7 @@ private:
+ #if DSPERATE_NEON
+   // Four pixels per step, same results as resolve_span; polygons without shadow/wireframe/toon only.
+   template <int mode, bool textured, bool aa, bool opq> [[gnu::always_inline]] inline void resolve_span_vec(const Shade& sh, const SpanBuf& sb, s32 y, s32 xa, s32 xb, int part, int edge, s32 l_cov, s32 r_cov, s32& xcov);
++  template <bool aa> void resolve_opaque_rows(const Shade& sh, const SpanJob* jobs, u32 n);
+   template <bool aa> [[gnu::always_inline]] inline bool resolve_narrow(const Shade& sh, const SpanBuf& sb, const SpanJob& j);
+   template <int mode, bool textured, bool aa, bool opq> void resolve_batch_vec(const Shade& sh, const SpanJob* jobs, u32 n);
+   // DS_PROFILE census: per 8-pixel group, is the resolve kind code uniform among drawing lanes?

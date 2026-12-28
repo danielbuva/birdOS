@@ -29,11 +29,12 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The compiler gets counts of what real games use most
   ([profile.tar.xz](../tools/dsperate/profile.tar.xz)), so it puts that code
   together and lays the rest aside. They hold how often each line of DSperate
-  ran and nothing of a game: six games on a handheld, 45 seconds each by itself
-  and 75 with a fixed list of presses, and a seventh by itself. Measured on B
-  against the same source without them, pictures and sound the same: a picture
-  takes 7.1% less time in Mario Kart, 4.3% in Black 2 and 4.7% in Dogz, which
-  was not counted. The program is 280 KB larger.
+  ran and nothing of a game: four games on a handheld, 45 seconds each by itself
+  and 75 with a fixed list of presses, counted with all patches down to
+  display-word. An earlier set, for the patches down to state-arrays, was measured on B
+  against the same source without counts, pictures and sound the same: a picture
+  took 7.1% less time in Mario Kart, 4.3% in Black 2 and 4.7% in Dogz, which
+  was not counted. The program was 280 KB larger.
 - Counts fit one compiler version, one set of flags and one folder. The recipe
   stops when more than 20 functions refuse theirs. A function that changes loses
   only its own, so count again after larger changes: `DSPERATE_COUNT=1` makes
@@ -44,6 +45,41 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The built-in analog stick codes for about 200 games come from a source
   with no license. Our build has none (`no-stick-codes`), and a person can still put
   a file of their own beside the games.
+
+## Measuring drawing without a game
+
+The [drawing lab](../tools/dsperate/lab/README.md) builds the patched core,
+generates scenes with many short polygon lines or fewer long ones, and
+compares every picture across builds and worker counts. It measures
+geometry, software 3D and both 2D engines separately in the Cortex-A53
+model. The [measurements and switches](../tools/dsperate/lab/RESULTS.md)
+cover each change after state-arrays. Test both plain and profile-guided
+builds. Each version collects its own compiler counts from the same lab
+scenes, with different seeds for the measurements. These profiles are for
+the experiment only.
+
+On B (2026-12-28, 1416 MHz, no screen, 5,400 pictures from power-on, three runs,
+each version with its own counts), the 22 patches from fixed-sides to display-word
+against the ones before them:
+
+| | Processor time, all threads | | The slowest picture of 100 |
+| --- | ---: | ---: | ---: |
+| Mario Kart DS | 68.7 to 63.3 s | 7.9% less | 9.4 to 8.8 ms |
+| Pokemon Black 2 | 90.7 to 75.8 s | 16.4% less | 18.2 to 14.9 ms |
+| Dogz, not counted | 84.5 to 71.2 s | 15.7% less | 10.1 to 8.5 ms |
+
+Pictures and sound were the same, also in Okamiden and Hotel Dusk. The first minute
+from power-on at the game's own speed (3,600 pictures, two runs each) took 7.4% less
+in Dogz. Black 2 gained nothing there, because that minute is its opening film: only 3
+of the pictures have new 3D. Mario Kart's runs differed too much to say. Play at the
+game's own speed in a 3D scene, and the time from a press to its picture, haven't been
+measured with them.
+
+[check-same.sh](../tools/dsperate/check-same.sh) compares two builds without a game:
+random 2D and 3D pictures, six test programs with their sound and timing, and a
+position saved by one build and opened by the other. A planted fault in the depth
+test was caught. The 22 patches pass it, and the 3D and 2D tests are
+clean under ThreadSanitizer with every worker on (emulated and on a computer).
 
 ## Our speed patches
 
@@ -97,6 +133,28 @@ have them, applied in this order.
 | [small-polygons](../tools/dsperate/small-polygons.patch) | How the many small polygons of a real game are drawn (`render3d.*`). A line of sixteen dots at most is drawn in one go instead of in three parts, depth and perspective go from line to line by adding, polygons that enter are put in order without asking the whole list for each six lines, and the memory of a polygon's edges is used again. `DS_3D_NARROW=0` draws all in three parts, for tests | Random 3D pictures the same as without it (`render3d_scenes`). B, build 23, 5,400 pictures of a game: every picture and all sound the same; the whole program's processor time 4.2% less in Pokemon Black 2 and 2.8% in Mario Kart DS, the mean picture 8.81 to 8.51 ms and 6.72 to 6.67 |
 | [start-once](../tools/dsperate/start-once.patch) | What happens before a game's first picture (`nds.*`, `bus.*`, `timing.*`, `page_table.*`, `cp15.cpp`). The machine was set up twice, tables were filled with what was already in them, fresh memory was filled with zeros, and a test picture for the DSi's cameras was drawn in every DS game. Now all of it happens once, or when first asked for | `test_first_reset`: a machine set up once is the one a second reset makes. Nine test programs: every step, picture, sound and the kept position the same. B, build 23, with state-arrays, medians of 6 starts: the first picture on the panel 457 to 349 ms after the request in Mario Kart DS, 448 to 331 in Chrono Trigger |
 | [state-arrays](../tools/dsperate/state-arrays.patch) | How a position is put together before it is written (`state.h`, `nds.cpp`, `cpu.h`): whole arrays into memory asked for once, not value by value. And one of upstream's faults: a number that only its debugging reads was never set at a start, so four bytes of a position were whatever memory held | The same bytes in nine test programs. `test_state_load`, which compares two machines byte by byte |
+| [fixed-sides](../tools/dsperate/fixed-sides.patch) | A triangle or quad with two straight, steep sides can start on any row in a bin. Compute X, depth, coverage and attributes from the same two endpoints. Define `DS_NO_FIXED_SIDES` for the ordinary step-by-step walk. | [Line fields and drawing costs](../tools/dsperate/lab/RESULTS.md#software-raster), [coverage on varied polygons](../tools/dsperate/lab/RESULTS.md#how-representative-are-the-shapes) |
+| [span-runs](../tools/dsperate/span-runs.patch) | Stage consecutive rows of a polygon. Test depth on both layers before interpolating colors and texture coordinates. Define `DS_NO_SPAN_RUNS` for the single-line path. | [Counts, memory and flat polygons](../tools/dsperate/lab/RESULTS.md#software-raster) |
+| [shade-vertices](../tools/dsperate/shade-vertices.patch) | Check three or four vertices for constant color and texture coordinates with independent loads. Define `DS_NO_SHADE_VERTICES` for the general loop. | [Counts and vertex checks](../tools/dsperate/lab/RESULTS.md#software-raster) |
+| [gx-order](../tools/dsperate/gx-order.patch) | Order polygon pointers in two stable passes on lists of 64 or more sorted polygons. Define `DS_NO_GX_RADIX` for the comparison sort. | [Replay and order tests](../tools/dsperate/lab/PATCHES.md#geometry-replay) |
+| [gx-direct](../tools/dsperate/gx-direct.patch) | Route vertex commands directly during geometry replay. Define `DS_NO_GX_DIRECT` to use the full decoder. Both choices make the worker finish the pending VBlank before drawing and synchronize repeated display power writes. | [Replay cost and worker traces](../tools/dsperate/lab/PATCHES.md#geometry-replay) |
+| [bg0-3d](../tools/dsperate/bg0-3d.patch) | Skip the text layer that engine A replaces with 3D. Define `DS_NO_BG0_3D` to draw it first. | [Two-screen counts](../tools/dsperate/lab/PATCHES.md#two-screen-composition) |
+| [split-lookup](../tools/dsperate/split-lookup.patch) | Look up the front and second 2D layers independently in NEON. Define `DS_NO_SPLIT_LOOKUP` for the combined lookup. | [Blend and layer checks](../tools/dsperate/lab/PATCHES.md#two-screen-composition) |
+| [bin-links](../tools/dsperate/bin-links.patch) | Link each polygon to its first line once and share the resulting list across bins. Define `DS_NO_SHARED_BINS` to schedule locally. | [Worker and caller costs](../tools/dsperate/lab/PATCHES.md#sharing-bins) |
+| [gx-depth](../tools/dsperate/gx-depth.patch) | Compute depth while finding each polygon’s bounds. Define `DS_NO_GX_DEPTH` for the separate vertex pass. | [Geometry counts and depth checks](../tools/dsperate/lab/PATCHES.md#geometry-replay) |
+| [segments](../tools/dsperate/segments.patch) | Represent each rising edge by coefficients valid until the next vertex. Define `DS_NO_SEGMENTS` for the mutable walk. | [Segment counts and exactness](../tools/dsperate/lab/PATCHES.md#edge-segments) |
+| [dot-pass](../tools/dsperate/dot-pass.patch) | Use the two depth tests and the alpha result already in the batch. | [Raster checks](../tools/dsperate/lab/PATCHES.md#resolving-dots) |
+| [tall-chunks](../tools/dsperate/tall-chunks.patch) | Draw up to fourteen rows per polygon visit, keeping both border rows. Define `DS_NO_TALL_CHUNKS` for six rows. | [Worker storage and counts](../tools/dsperate/lab/PATCHES.md#rows-per-visit) |
+| [depth-run](../tools/dsperate/depth-run.patch) | Advance eight depth candidates together across every supported width. Define `DS_NO_DEPTH_RUN` for the short and long kernels. | [Depth work and fault](../tools/dsperate/lab/PATCHES.md#depth-across-the-row) |
+| [opaque-rows](../tools/dsperate/opaque-rows.patch) | Write consecutive opaque dots together and advance coverage only on surviving edge dots. Define `DS_NO_OPAQUE_ROWS` to disable it. | [Counts and memory](../tools/dsperate/lab/PATCHES.md#opaque-row-writes) |
+| [palette-lanes](../tools/dsperate/palette-lanes.patch) | Form eight direct addresses together for four and sixteen colours. Define `DS_NO_PALETTE_LANES` to disable it. | [Counts and memory](../tools/dsperate/lab/PATCHES.md#direct-palette-reads) |
+| [backdrop-3d](../tools/dsperate/backdrop-3d.patch) | Compose a lone 3D layer directly over the backdrop. Define `DS_NO_3D_BACKDROP` for the layer selector. | [Counts and memory](../tools/dsperate/lab/PATCHES.md#a-single-layer-over-the-backdrop) |
+| [tex5-block](../tools/dsperate/tex5-block.patch) | Decode a compressed palette and selector group once for each four-by-four block. Define `DS_NO_TEX5_BLOCK` for the per-dot decoder. | [Cold and warm costs](../tools/dsperate/lab/PATCHES.md#one-palette-per-compressed-block) |
+| [tex5-rows](../tools/dsperate/tex5-rows.patch) | Read the four selector bytes of a compressed block together. Define `DS_NO_TEX5_ROWS` to restore the row reads. | [Cold and warm costs](../tools/dsperate/lab/PATCHES.md#one-selector-read-per-block) |
+| [strict-depth](../tools/dsperate/strict-depth.patch) | Use a signed strict depth comparison for mode 0 in the span loop. Define `DS_NO_STRICT_DEPTH` for the conditional tie rule on every group. | [Counts and ties](../tools/dsperate/lab/PATCHES.md#equal-depth-on-a-back-face) |
+| [modulate-palette](../tools/dsperate/modulate-palette.patch) | Combine direct palette reads with colour modulation for formats 2 and 3. Define `DS_NO_MODULATE_PALETTE` to disable it. | [Counts and memory](../tools/dsperate/lab/PATCHES.md#modulation-with-a-small-palette) |
+| [span-residual](../tools/dsperate/span-residual.patch) | Correct the reciprocal estimate with one signed remainder. Define `DS_NO_SPAN_RESIDUAL` to restore the refinement step. | [Counts and proof](../tools/dsperate/lab/PATCHES.md#perspective-correction) |
+| [display-word](../tools/dsperate/display-word.patch) | Prepare the DISPCNT mask on the writing thread. Define `DS_NO_DISPLAY_WORD` to decode at replay. Both paths publish an atomic word. | [Write costs and timing](../tools/dsperate/lab/PATCHES.md#replaying-display-control) |
 | [birdos](../tools/dsperate/birdos.patch) | Nothing of the emulation. `--defaults FILE` and `--default KEY=VALUE` are settings under the player's own file, so an update reaches everything the player left alone. Built with `DSPERATE_BIRDOS`: the volume bar, and birdOS's menu inside the game, whose QUIT GAME ends DSperate at once, with the save and the position written as always | [test-dsperate-host.py](../kernel/rocknix/tests/test-dsperate-host.py) (what is said, rows, picks, power off, no plane), and the bar in the real program's pictures (emulated) |
 
 **Save cartridges.** [chip-test.py](../tools/dsperate/chip-test.py) builds a small DS program for each kind of save

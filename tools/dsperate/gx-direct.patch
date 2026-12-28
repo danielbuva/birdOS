@@ -1,0 +1,300 @@
+diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
+--- a/src/core/gpu/gpu3d.cpp
++++ b/src/core/gpu/gpu3d.cpp
+@@ -355,10 +355,21 @@
+
+ void Gpu3D::set_powcnt(u16 value) {
+   // What is logged runs under the switches it was sent under, whichever thread gets to it.
+-  if (geometry_on_ != ((value & (1 << 3)) != 0) || rendering_on_ != ((value & (1 << 2)) != 0)) { catch_up(); settle(WHY_SWITCH); }
+-  geometry_on_ = value & (1 << 3);
+-  rendering_on_ = value & (1 << 2); render_on_.store(rendering_on_, std::memory_order_relaxed);
+-  if (!rendering_on_) reset_render_state();
++  const bool geometry = value & (1 << 3), rendering = value & (1 << 2);
++  if (geometry_on_ != geometry || rendering_on_ != rendering) {
++    catch_up(); settle(WHY_SWITCH);
++    // A change is settled above. A same-value write (e.g. screen
++    // swap) must not race with the worker reading a SWAP command.
++    geometry_on_ = geometry;
++    rendering_on_ = rendering;
++  }
++  render_on_.store(rendering, std::memory_order_relaxed);
++  if (!rendering) {
++    // A repeated disabled write can meet a late raster taking its
++    // snapshot of rstate_ and the bank counts. Finish that handoff.
++    if (raster_due_.load(std::memory_order_acquire)) catch_up();
++    reset_render_state();
++  }
+ }
+
+ // ---- FIFO ---------------------------------------------------------------------
+@@ -387,6 +398,54 @@
+   return hist;
+ }
+
++// Vertex attributes and coordinates are the body of a display list.
++inline void Gpu3D::exec_vertex(u8 cmd, const u32* p) {
++  const u32 param = p[0];
++  switch (cmd) {
++  case 0x20:   // colour
++    vertex_color_[0] = param & 0x1F; vertex_color_[1] = (param >> 5) & 0x1F; vertex_color_[2] = (param >> 10) & 0x1F;
++    break;
++  case 0x21:   // normal
++    normal_[0] = sext10(param & 0x3FF); normal_[1] = sext10((param >> 10) & 0x3FF); normal_[2] = sext10((param >> 20) & 0x3FF);
++    calculate_lighting();
++    break;
++  case 0x22:   // texcoord
++    raw_texcoords_[0] = static_cast<s16>(param & 0xFFFF); raw_texcoords_[1] = static_cast<s16>(param >> 16);
++    if ((texparam_ >> 30) == 1) {
++      texcoords_[0] = static_cast<s16>((raw_texcoords_[0] * tex_[0] + raw_texcoords_[1] * tex_[4] + tex_[8] + tex_[12]) >> 12);
++      texcoords_[1] = static_cast<s16>((raw_texcoords_[0] * tex_[1] + raw_texcoords_[1] * tex_[5] + tex_[9] + tex_[13]) >> 12);
++    } else { texcoords_[0] = raw_texcoords_[0]; texcoords_[1] = raw_texcoords_[1]; }
++    break;
++  case 0x23:   // full vertex
++    cur_vertex_[0] = static_cast<s16>(p[0] & 0xFFFF); cur_vertex_[1] = static_cast<s16>(p[0] >> 16);
++    cur_vertex_[2] = static_cast<s16>(p[1] & 0xFFFF);
++    submit_vertex();
++    break;
++  case 0x24:   // 10-bit vertex
++    cur_vertex_[0] = static_cast<s16>((param & 0x3FF) << 6); cur_vertex_[1] = static_cast<s16>((param & 0xFFC00) >> 4); cur_vertex_[2] = static_cast<s16>((param & 0x3FF00000) >> 14);
++    submit_vertex();
++    break;
++  case 0x25: cur_vertex_[0] = static_cast<s16>(param & 0xFFFF); cur_vertex_[1] = static_cast<s16>(param >> 16); submit_vertex(); break;
++  case 0x26: cur_vertex_[0] = static_cast<s16>(param & 0xFFFF); cur_vertex_[2] = static_cast<s16>(param >> 16); submit_vertex(); break;
++  case 0x27: cur_vertex_[1] = static_cast<s16>(param & 0xFFFF); cur_vertex_[2] = static_cast<s16>(param >> 16); submit_vertex(); break;
++  case 0x28:   // delta vertex
++    cur_vertex_[0] = static_cast<s16>(cur_vertex_[0] + sext10(param & 0x3FF));
++    cur_vertex_[1] = static_cast<s16>(cur_vertex_[1] + sext10((param >> 10) & 0x3FF));
++    cur_vertex_[2] = static_cast<s16>(cur_vertex_[2] + sext10((param >> 20) & 0x3FF));
++    submit_vertex();
++    break;
++  case 0x29: polygon_attr_ = param; break;
++  case 0x2A: texparam_ = param; break;
++  case 0x2B: texpal_ = param & 0x1FFF; break;
++  case 0x40:   // begin
++    poly_mode_ = param & 3;
++    vertex_num_ = 0; vertex_in_poly_ = 0; consecutive_polys_ = 0;
++    last_strip_poly_ = nullptr;
++    cur_polygon_attr_ = polygon_attr_;
++    break;
++  }
++}
++
+ // Runs commands from exec_i_ up to `end`, or until the emulation thread wants the state. exec_mu_ is held.
+ template <bool ahead> void Gpu3D::replay(u32 end) {
+   const u8* const c = cmd_log_.get();
+@@ -398,7 +457,17 @@
+     if (ahead && exec_want_.load(std::memory_order_relaxed)) break;
+     const u8 k = c[i];
+     if (hist) ++hist[k];
+-    exec_single(k, q + pi);
++#ifndef DS_NO_GX_DIRECT
++    // Avoid the full decoder on long runs of vertex data. Leave
++    // the stop check above in place before every single command.
++    if (k == 0x20) { exec_vertex(0x20, q + pi++); continue; }
++    if (k == 0x22) { exec_vertex(0x22, q + pi++); continue; }
++    if (k == 0x23) { exec_vertex(0x23, q + pi); pi += 2; continue; }
++    if (k >= 0x20 && k <= 0x2B) { exec_vertex(k, q + pi++); continue; }
++    if (k == 0x40) { exec_vertex(0x40, q + pi++); continue; }
++    if (k == 0x41) continue;
++#endif
++    exec_single(k, q + pi, ahead);
+     pi += CMD_PARAMS[k];
+   }
+   exec_i_ = i; exec_p_ = pi;
+@@ -466,12 +535,22 @@
+
+ // What a VBlank and line 215 left for later. False: the emulation thread wants the state first.
+ template <bool ahead> bool Gpu3D::settle_frame() {
+-  if (vb_wait_.load(std::memory_order_acquire)) {
+-    replay<ahead>(vb_n_);
+-    if (exec_i_ < vb_n_) return false;
+-    latch_vblank();
+-  }
++  auto finish_vblank = [this] {
++    if (vb_wait_.load(std::memory_order_acquire)) {
++      replay<ahead>(vb_n_);
++      if (exec_i_ < vb_n_) return false;
++      latch_vblank();
++    }
++    return true;
++  };
++  if (!finish_vblank()) return false;
+   if (raster_due_.load(std::memory_order_acquire)) {
++    // The worker can have missed VBlank above, then observed line
++    // 215 here. Its acquire sees the earlier VBlank publication too.
++    // Consume that list before drawing, still under the same lock.
++    if constexpr (ahead) {
++      if (!finish_vblank()) return false;
++    }
+     start_raster();
+     raster_due_.store(false, std::memory_order_release);
+   }
+@@ -709,10 +788,10 @@
+
+ // ---- command execution --------------------------------------------------------
+
+-// `p` points at this command's first parameter; a zero-parameter command may
+-// still read p[0], which is why par_log_ carries PAR_SLACK words of tail.
+-void Gpu3D::exec_single(u8 cmd, const u32* p) {
+-  const u32 param = p[0];
++// For a zero-parameter command the producer may be writing the very
++// slot that p points at, even after this command was published.
++void Gpu3D::exec_single(u8 cmd, const u32* p, bool ahead) {
++  const u32 param = CMD_PARAMS[cmd] ? p[0] : 0;
+   switch (cmd) {
+   case 0x10: matrix_mode_ = param & 3; break;
+   case 0x11:   // push
+@@ -767,36 +846,13 @@
+     else if (matrix_mode_ == 3) mtx_identity(tex_.data());
+     else { mtx_identity(pos_.data()); if (matrix_mode_ == 2) mtx_identity(vec_.data()); clip_dirty_ = true; }
+     break;
+-  case 0x20:   // colour
+-    vertex_color_[0] = param & 0x1F; vertex_color_[1] = (param >> 5) & 0x1F; vertex_color_[2] = (param >> 10) & 0x1F;
+-    break;
+-  case 0x21:   // normal
+-    normal_[0] = sext10(param & 0x3FF); normal_[1] = sext10((param >> 10) & 0x3FF); normal_[2] = sext10((param >> 20) & 0x3FF);
+-    calculate_lighting();
+-    break;
+-  case 0x22:   // texcoord
+-    raw_texcoords_[0] = static_cast<s16>(param & 0xFFFF); raw_texcoords_[1] = static_cast<s16>(param >> 16);
+-    if ((texparam_ >> 30) == 1) {
+-      texcoords_[0] = static_cast<s16>((raw_texcoords_[0] * tex_[0] + raw_texcoords_[1] * tex_[4] + tex_[8] + tex_[12]) >> 12);
+-      texcoords_[1] = static_cast<s16>((raw_texcoords_[0] * tex_[1] + raw_texcoords_[1] * tex_[5] + tex_[9] + tex_[13]) >> 12);
+-    } else { texcoords_[0] = raw_texcoords_[0]; texcoords_[1] = raw_texcoords_[1]; }
+-    break;
+-  case 0x24:   // 10-bit vertex
+-    cur_vertex_[0] = static_cast<s16>((param & 0x3FF) << 6); cur_vertex_[1] = static_cast<s16>((param & 0xFFC00) >> 4); cur_vertex_[2] = static_cast<s16>((param & 0x3FF00000) >> 14);
+-    submit_vertex();
+-    break;
+-  case 0x25: cur_vertex_[0] = static_cast<s16>(param & 0xFFFF); cur_vertex_[1] = static_cast<s16>(param >> 16); submit_vertex(); break;
+-  case 0x26: cur_vertex_[0] = static_cast<s16>(param & 0xFFFF); cur_vertex_[2] = static_cast<s16>(param >> 16); submit_vertex(); break;
+-  case 0x27: cur_vertex_[1] = static_cast<s16>(param & 0xFFFF); cur_vertex_[2] = static_cast<s16>(param >> 16); submit_vertex(); break;
+-  case 0x28:   // delta vertex
+-    cur_vertex_[0] = static_cast<s16>(cur_vertex_[0] + sext10(param & 0x3FF));
+-    cur_vertex_[1] = static_cast<s16>(cur_vertex_[1] + sext10((param >> 10) & 0x3FF));
+-    cur_vertex_[2] = static_cast<s16>(cur_vertex_[2] + sext10((param >> 20) & 0x3FF));
+-    submit_vertex();
+-    break;
+-  case 0x29: polygon_attr_ = param; break;
+-  case 0x2A: texparam_ = param; break;
+-  case 0x2B: texpal_ = param & 0x1FFF; break;
++#ifdef DS_NO_GX_DIRECT
++  case 0x20: case 0x21: case 0x22: case 0x23:
++  case 0x24: case 0x25: case 0x26: case 0x27:
++  case 0x28: case 0x29: case 0x2A: case 0x2B:
++    exec_vertex(cmd, p);
++    break;
++#endif
+   case 0x30:   // diffuse / ambient
+     mat_diffuse_[0] = param & 0x1F; mat_diffuse_[1] = (param >> 5) & 0x1F; mat_diffuse_[2] = (param >> 10) & 0x1F;
+     mat_ambient_[0] = (param >> 16) & 0x1F; mat_ambient_[1] = (param >> 21) & 0x1F; mat_ambient_[2] = (param >> 26) & 0x1F;
+@@ -824,27 +880,32 @@
+     light_color_[l][0] = param & 0x1F; light_color_[l][1] = (param >> 5) & 0x1F; light_color_[l][2] = (param >> 10) & 0x1F;
+     break;
+   }
+-  case 0x40:   // begin
+-    poly_mode_ = param & 3;
+-    vertex_num_ = 0; vertex_in_poly_ = 0; consecutive_polys_ = 0;
+-    last_strip_poly_ = nullptr;
+-    cur_polygon_attr_ = polygon_attr_;
+-    break;
++#ifdef DS_NO_GX_DIRECT
++  case 0x40: exec_vertex(cmd, p); break;
++#endif
+   case 0x41: break;   // end: no effect
+-  case 0x50:   // swap buffers
+-    tl::ev("J_cmd", nds_.gpu.line(), nds_.frame_count);
++  case 0x50: { // swap buffers
++    // The geometry worker cannot read the scheduler's display counters.
++    // Its J_cmd and J_swap carry line 0xffff and the swap serial instead.
++    auto trace = [&, serial = stream_serial_ + 1](const char* tag) {
++      if (!tl::on()) return;
++      if (ahead) tl::ev(tag, 0xffff, serial);
++      else tl::ev(tag, nds_.gpu.line(), nds_.frame_count);
++    };
++    trace("J_cmd");
+     flush_attr_ = param & 3;   // finalise_list's sort mode
+     streams_[bank_].swap_attr = flush_attr_;
+     streams_[bank_].serial = ++stream_serial_;
+     // Takes effect now: list finalised and bank flipped immediately; render
+     // happens at VBlank. swap_wait_ carries the busy bit until then.
+-    if (rendering_on_) finalise_list();
++    if (rendering_on_) { trace("J_swap"); finalise_list(); }
+     swapped_ = true;
+     swap_wait_ = true;
+     { std::lock_guard<std::mutex> lk(bank_mu_); render_bank_ = bank_; bank_ = next_write_bank(); }
+     num_vertices_ = num_polygons_ = num_opaque_ = 0;
+     if (geom_mode_ != GeomMode::Off) begin_stream();
+     break;
++  }
+   case 0x60:   // viewport (Y is upside down)
+     viewport_[0] = param & 0xFF;
+     viewport_[1] = (191 - ((param >> 8) & 0xFF)) & 0xFF;
+@@ -882,11 +943,6 @@
+     }
+     break;
+   }
+-  case 0x23:   // full vertex
+-    cur_vertex_[0] = static_cast<s16>(p[0] & 0xFFFF); cur_vertex_[1] = static_cast<s16>(p[0] >> 16);
+-    cur_vertex_[2] = static_cast<s16>(p[1] & 0xFFFF);
+-    submit_vertex();
+-    break;
+   case 0x34:   // shininess table
+     for (int i = 0; i < 128; i += 4) {
+       const u32 v = p[i >> 2];
+@@ -1576,7 +1632,6 @@
+ }
+
+ void Gpu3D::finalise_list() {
+-    tl::ev("J_swap", nds_.gpu.line(), nds_.frame_count);
+     sort_list(bank_, num_polygons_, num_opaque_, flush_attr_ & 1);
+     ++swaps_;
+     if (prof::enabled && list_unconsumed_) prof::add(prof::C_GX_LIST_DROPPED, 1);
+@@ -1632,7 +1687,11 @@
+                  dispcnt_, alpha_ref_, clear_attr1_, clear_attr2_, cmd_n_, gxstat_, nds_.io.cpu_io[0].ie, nds_.io.cpu_io[0].if_);
+   if (!geometry_on_) return;
+   // cmd_n_, par_n_: half of the log is kept free for the commands that follow before line 215.
+-  if (late_ && ahead_on_ && cmd_n_ && cmd_n_ < CMD_CAP && par_n_ < PAR_CAP && !renderer_.gpu_active() && !debug_gx && look_ahead()) {
++  // A VCOUNT write can revisit line 192 before 215 or line zero.
++  // Settle the previous snapshot on the ordinary synchronous path
++  // before reusing its registers or command limit.
++  if (late_ && ahead_on_ && cmd_n_ && cmd_n_ < CMD_CAP && par_n_ < PAR_CAP &&
++      !renderer_.gpu_active() && !debug_gx && !vb_wait_.load(std::memory_order_acquire) && look_ahead()) {
+     const bool news = cmd_n_ != seen_n_;
+     seen_n_ = cmd_n_; seen_p_ = par_n_;
+     if (news) { check_fifo_dma(); check_fifo_irq_fast(); }
+diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
+--- a/src/core/gpu/gpu3d.h
++++ b/src/core/gpu/gpu3d.h
+@@ -169,8 +169,8 @@
+   // cmd_log_: one byte/command. par_log_: its parameters as contiguous u32
+   // words in arrival order. Sized for a frame, not a FIFO; replayed at
+   // VBlank, on an observing read, or here if either log nears full.
+-  // par_log_ is over-allocated by PAR_SLACK so exec_single can read p[0] for
+-  // a zero-parameter command at the very end of the log.
++  // Retain PAR_SLACK for the existing layout. A zero-parameter
++  // command must never read the next slot while the log is growing.
+   // Twice the room, so that a status read may count the log as replayed
+   // (seen_n_) without emptying it.
+   static constexpr u32 CMD_CAP = 1u << 16, PAR_CAP = 1u << 18, PAR_SLACK = 64;
+@@ -381,7 +381,8 @@
+   void finalise_list();           // SWAP command: sort polygon list, detect repeat of previous
+   void normalise_temp_vtx();      // put temp_vtx_ back in position order, reset vptr_ to identity
+   void gxfifo_write(u32 value);
+-  void exec_single(u8 cmd, const u32* p);
++  void exec_vertex(u8 cmd, const u32* p);
++  void exec_single(u8 cmd, const u32* p, bool ahead);
+
+
+   // Geometry.
+--- a/src/core/gpu/gpu_timeline.h
++++ b/src/core/gpu/gpu_timeline.h
+@@ -7,5 +7,7 @@
+ // reader finds the offset; id tells the present's instances apart). Read with tools/gpu_timeline.py beside DS_FRAME_SERIES.
+-// A stream frame's way to the raster, on the same clock: J_swap (a: the display line of the SWAP_BUFFERS), J_post (the
++// J_cmd and J_swap carry the SWAP_BUFFERS line and frame during inline replay.
++// On the worker the fields are 0xffff and the upcoming stream serial.
++// A stream frame's way to the raster, on the same clock: J_swap, J_post (the
+ // render at line 215 posts the frame), J_start and J_list (a: polygons) on the submit thread, then the raster's R_submit.
+ #pragma once
+ #include <cstdio>

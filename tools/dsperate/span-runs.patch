@@ -1,0 +1,214 @@
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index de27c32..de2d41c 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -308,7 +308,8 @@ private:
+     alignas(16) u32 col[BATCH_CAP];      // shaded pixel records (18-bit colour, alpha 24-28)
+   };
+
+-  SpanBuf spanbuf_;   // one per renderer; staged across calls before pixel stages run over it once
++  // The vector gather may read an unused lane beside a live one.
++  SpanBuf spanbuf_{};
+   // One staged span; resolve's remaining per-span needs: scanline, candidate
+   // range, position in batch buffers, three-part edge/fill decisions.
+   struct SpanJob {
+@@ -339,6 +340,9 @@ private:
+   void precompute_lines(Edge& e, s32 y0, s32 y1);
+ #if DSPERATE_NEON && defined(__arm__)
+   static bool edge_values_vec(const Interp<1>& in, s32 w0, s32 w1, const Vertex& vc, const Vertex& vn, s32* w, s32* a);
++#endif
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SPAN_RUNS)
++  s32 stage_spans(const Edge& e, s32 y0, s32 y1);
+ #endif
+   void stage_line(Edge& e, s32 y, const LineSpan& ls);   // depth pre-pass, attribute staging, batch job
+   u32  texture_sample(const Shade& sh, s32 s, s32 t, u32* alpha) const;
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 971288d..f0d4f29 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -2348,6 +2348,171 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+ }
+ #endif
+
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SPAN_RUNS)
++// One polygon, distinct destination rows. Test both layers before
++// perspective interpolation. A hidden row contributes no batch space.
++// Stop at the first exceptional line and keep any jobs already staged.
++s32 Renderer3D::stage_spans(const Edge& e, s32 y0, s32 y1) {
++  static_assert(BATCH_CAP >= BATCH_PX + 256 + 7);
++  const Shade& sh = e.sh;
++  const int mode = sh.mode;
++  if (prof::heavy || mode >= 2 || e.poly->wbuffer || sh.shadow ||
++      !sh.vec || !sh.textured) return y0;
++  const bool aa = sh.dispcnt & 16;
++  SpanBuf& sb = spanbuf_;
++  u32 off = 0, jobs = 0;
++  s32 y = y0;
++  for (; y < y1; ++y) {
++    const LineSpan& ls = lines_[static_cast<u32>(y - y0)];
++    const s32 xa = ls.xa, xb = ls.xb;
++    const u32 n = static_cast<u32>(xb - xa);
++    // Positive 16-bit W and up to 256 columns bound the denominator
++    // below 2^24 and the shifted numerator below 2^32. Equal W needs
++    // the old linear or truncated 16.16 step, even for perspective.
++    if (n - 1 >= 256 || xa != ls.xstart || xb != ls.xend + 1 ||
++        ls.wl == ls.wr ||
++        ((static_cast<u32>(ls.wl) - 1) | (static_cast<u32>(ls.wr) - 1)) >= 65535u ||
++        static_cast<u32>(ls.zl | ls.zr) >= (1u << 24)) break;
++    if (off >= BATCH_PX) {
++      batch_px_ = off; njobs_ = jobs;
++      flush_batch(sh);
++      off = 0; jobs = 0;
++    }
++    line_touched_[y] = true;
++    prev_shadow_mask_[static_cast<u32>((y + 1) & (RING - 1))] = false;
++    s32 ca = xa, cb = xa;
++    const u32 row = row_of(y) + 1 + xa;
++    const u32* const depth = depth_.data() + row;
++    const u32* const attr = attr_.data() + row;
++    if (n > 16) {
++      if (ls.zl == ls.zr) kern::active::span_z_const(ls.zl, n, sb.z + off);
++      else kern::active::span_z_linear(ls.zl, ls.zr, 0, n, static_cast<s32>(n),
++                                       (1 << 22) / static_cast<s32>(n), sb.z + off);
++      const u32 hit = kern::active::depth_candidates(mode, sb.z + off, depth, attr, n, sb.pass + off, aa ? RSIZE : 0);
++      if (!hit) continue;
++      ca = xa + static_cast<s32>(hit >> 16);
++      cb = xa + static_cast<s32>(hit & 0xFFFF);
++    } else {
++      // For both directions keep the reciprocal products before the shift.
++      static constexpr auto ramps = [] {
++        std::array<std::array<u32,32>,17> a{};
++        for (u32 w = 1; w <= 16; ++w)
++          for (u32 i = 0; i < w; ++i) {
++            a[w][i] = i * ((1u << 22) / w);
++            a[w][i+w] = (w-i) * ((1u << 22) / w);
++          }
++        return a;
++      }();
++      const s32 zmin = std::min(ls.zl, ls.zr), zmax = std::max(ls.zl, ls.zr);
++      const u32 disp = static_cast<u32>(zmax - zmin) >> 9;
++      const u32* const ramp = ramps[n].data() + (ls.zl > ls.zr ? n : 0);
++      auto depths = [&](u32 x) {
++        const uint32x4_t a = vld1q_u32(ramp + x);
++        const uint64x2_t b = vmull_n_u32(vget_low_u32(a), disp), c = vmull_high_n_u32(a, disp);
++        return vaddq_s32(vdupq_n_s32(zmin), vreinterpretq_s32_u32(vshrn_high_n_u64(vshrn_n_u64(b, 13), c, 13)));
++      };
++      const uint32x4_t mode1 = vdupq_n_u32(mode ? 0x10u : ~0u);
++      auto test = [&](int32x4_t z, uint32x4_t a, u32 x) {
++        const int32x4_t d = vreinterpretq_s32_u32(vld1q_u32(depth + x));
++        const uint32x4_t back = vceqq_u32(vandq_u32(a, vdupq_n_u32(0x00400010)), mode1);
++        return vbslq_u32(back, vcleq_s32(z, d), vcltq_s32(z, d));
++      };
++      auto pass8 = [&](u32 i) __attribute__((always_inline)) {
++        const int32x4_t z0 = depths(i), z1 = depths(i+4);
++        const uint32x4_t a0 = vld1q_u32(attr+i), a1 = vld1q_u32(attr+i+4);
++        const uint16x8_t top = vmovn_high_u32(vmovn_u32(test(z0,a0,i)), test(z1,a1,i+4));
++        uint16x8_t mask = vshrq_n_u16(top, 15);
++        vst1q_s32(sb.z + off + i, z0); vst1q_s32(sb.z + off + i + 4, z1);
++        if (aa) {
++          const uint16x8_t bottom = vbicq_u16(vtstq_u16(vmovn_high_u32(vmovn_u32(a0), a1), vdupq_n_u16(15)), top);
++          if (vget_lane_u64(vreinterpret_u64_u8(vmovn_u16(bottom)), 0)) {
++            const u32 j = i + RSIZE;
++            const uint16x8_t ok = vmovn_high_u32(vmovn_u32(test(z0,vld1q_u32(attr+j),j)), test(z1,vld1q_u32(attr+j+4),j+4));
++            mask = vorrq_u16(mask, vandq_u16(vandq_u16(bottom, ok), vdupq_n_u16(2)));
++          }
++        }
++        return vget_lane_u64(vreinterpret_u64_u8(vmovn_u16(mask)), 0);
++      };
++      const u64 first = pass8(0);
++      const u64 tail = ~u64{0} >> (((0u - n) & 7) * 8);
++      if (n <= 8) {
++        const u64 live = first & tail;
++        if (!live) continue;
++        std::memcpy(sb.pass + off, &live, 8);
++        ca = xa + (__builtin_ctzll(live) >> 3);
++        cb = xa + 8 - (__builtin_clzll(live) >> 3);
++      } else {
++        const u64 last = pass8(8) & tail;
++        if (!(first | last)) continue;
++        std::memcpy(sb.pass + off, &first, 8);
++        std::memcpy(sb.pass + off + 8, &last, 8);
++        ca = xa + (first ? 0 : 8) + (__builtin_ctzll(first ? first : last) >> 3);
++        cb = xa + (last ? 16 : 8) - (__builtin_clzll(last ? last : first) >> 3);
++      }
++    }
++    const s32 width = static_cast<s32>(n), wl = ls.wl, wr = ls.wr;
++    const s32* const l = ls.al;
++    const s32* const r = ls.ar;
++    const int32x4_t lane{0, 1, 2, 3};
++    // A short left gap can be cheaper to interpolate than to skip.
++    const u32 shift = n <= 16 ? 0 : static_cast<u32>(ca - xa);
++    const u32 visible = static_cast<u32>(cb - xa) - shift;
++    const int32x4_t xv = vaddq_s32(lane, vdupq_n_s32(static_cast<s32>(shift)));
++    uint32x4_t a = vshlq_n_u32(vreinterpretq_u32_s32(vmulq_n_s32(xv, wl)), 8);
++    uint32x4_t b = vreinterpretq_u32_s32(vmlaq_n_s32(vdupq_n_s32(width * wr), xv, wl - wr));
++    const uint32x4_t da = vdupq_n_u32(static_cast<u32>(wl) << 10), db = vdupq_n_u32(static_cast<u32>(wl - wr) << 2);
++    // The weighted products are low 32-bit products even for signed
++    // coordinates. Keep those operations unsigned: discarded tail
++    // factors can be large when extrapolating beyond the right end.
++    const uint32x4_t lo = vreinterpretq_u32_s32(vld1q_s32(l));
++    const uint32x4_t delta = vsubq_u32(vreinterpretq_u32_s32(vld1q_s32(r)), lo);
++    const uint32x4_t base = vshlq_n_u32(lo, 8);
++    for (u32 i = 0; i < visible; i += 8) {
++      const uint32x4_t na = a, nb = vaddq_u32(a, da);
++      const uint32x4_t za = b, zb = vaddq_u32(b, db);
++      a = vaddq_u32(nb, da); b = vaddq_u32(zb, db);
++      // The same downward-biased Newton step as span_factor. For a
++      // live quotient in [0,256), the estimate is at most one below
++      // the integer quotient. Correct with an exact unsigned remainder.
++      const float32x4_t fa = vcvtq_f32_u32(za), fb = vcvtq_f32_u32(zb);
++      const float32x4_t ra = vrecpeq_f32(fa), rb = vrecpeq_f32(fb);
++      const float32x4_t low = vdupq_n_f32(0x1.fffcp0f);
++      const float32x4_t ea = vfmsq_f32(low, fa, ra), eb = vfmsq_f32(low, fb, rb);
++      const float32x4_t ta = vmulq_f32(vcvtq_f32_u32(na), ra), tb = vmulq_f32(vcvtq_f32_u32(nb), rb);
++      const uint32x4_t qa = vcvtq_u32_f32(vmulq_f32(ta, ea)), qb = vcvtq_u32_f32(vmulq_f32(tb, eb));
++      const uint32x4_t f0 = vsubq_u32(qa, vcgeq_u32(vmlsq_u32(na, qa, za), za));
++      const uint32x4_t f1 = vsubq_u32(qb, vcgeq_u32(vmlsq_u32(nb, qb, zb), zb));
++      const auto rgb = [&](auto k, u8* out) {
++        const uint32x4_t d = vdupq_laneq_u32(base, k);
++        const uint32x4_t p = vmlaq_laneq_u32(d, f0, delta, k), q = vmlaq_laneq_u32(d, f1, delta, k);
++        vst1_u8(out + i, vmovn_u16(vshrn_high_n_u32(vshrn_n_u32(p, 11), q, 11)));
++      };
++      rgb(std::integral_constant<int,0>{}, sb.vr + off + shift);
++      rgb(std::integral_constant<int,1>{}, sb.vg + off + shift);
++      rgb(std::integral_constant<int,2>{}, sb.vb + off + shift);
++      const uint32x4_t s = vdupq_laneq_u32(base, 3), t = vdupq_n_u32(static_cast<u32>(l[4]) << 8);
++      const uint32x4_t s0 = vmlaq_laneq_u32(s, f0, delta, 3), s1 = vmlaq_laneq_u32(s, f1, delta, 3);
++      const uint32x4_t t0 = vmlaq_n_u32(t, f0, static_cast<u32>(r[4]) - static_cast<u32>(l[4])), t1 = vmlaq_n_u32(t, f1, static_cast<u32>(r[4]) - static_cast<u32>(l[4]));
++      vst1q_s16(sb.sc + off + shift + i, vreinterpretq_s16_u16(vshrn_high_n_u32(vshrn_n_u32(s0, 8), s1, 8)));
++      vst1q_s16(sb.tc + off + shift + i, vreinterpretq_s16_u16(vshrn_high_n_u32(vshrn_n_u32(t0, 8), t1, 8)));
++    }
++
++    SpanJob& j = jobs_[jobs++];
++    j.y = y; j.ca = ca; j.cb = cb; j.off = off + static_cast<u32>(ca - xa);
++    j.xdraw = xa; j.yedge = ls.yedge; j.l_cov = ls.l_cov; j.r_cov = ls.r_cov;
++    j.lim0 = std::min(xa + ls.l_len, xb);
++    j.lim1 = std::min(xb - ls.r_len, xb);
++    j.lim2 = xb;
++    j.l_fill = ls.l_fill; j.r_fill = ls.r_fill; j.wf_skip = false;
++    // No later resolve reads a lane past cb. The next span reuses it.
++    off += static_cast<u32>(cb - xa);
++  }
++  njobs_ = jobs;
++  batch_px_ = off;
++  return y;
++}
++#endif
++
+ // Stage one precomputed scanline into the batch: depth pre-pass against live
+ // depth_/attr_, attribute staging into the span buffer, and the batch job.
+ // Pixel stages and the resolve wait for flush_batch.
+@@ -2690,7 +2855,12 @@ void Renderer3D::render_chunk(s32 ya, s32 yb) {
+       }
+     } else if (ry1 > ry0) {
+       precompute_lines(e, ry0, ry1);
+-      for (s32 y = ry0; y < ry1; ++y) {
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_SPAN_RUNS)
++      const s32 start = stage_spans(e, ry0, ry1);
++#else
++      const s32 start = ry0;
++#endif
++      for (s32 y = start; y < ry1; ++y) {
+         line_touched_[y] = true;
+         // A span can be 256 pixels wide, so flush before staging one that might
+         // not fit rather than after overrunning.
