@@ -22,7 +22,7 @@ static int check_dates(void) {
     pg_date_line(now);
     memcpy(actual, pg_back, sizeof(actual));
     pg_paper();
-    pg_middle(&pg_big, 360, PG_DATE_Y, "Thu 12/24", PG_GREY, 180);
+    pg_middle(&pg_big, 360, PG_DATE_Y, "Thu 12/24", 0x7a7a7cU, 180);
     if (memcmp(actual, pg_back, sizeof(actual))) { fprintf(stderr, "pigeonholes: literal English fallback differs\n"); return 1; }
     language = LANGUAGE_UNKNOWN;
     pg_paper();
@@ -39,7 +39,7 @@ static int check_dates(void) {
                 u32 n = bird_date_local(locale, words, now.year, now.month, now.day, now.weekday,
                                        BIRD_DATE_NUMERIC | BIRD_DATE_WEEKDAY);
                 struct bird_date_glyph_context saved = bird_date_enter(locale);
-                int fits = locale->glyphs ? n * 6U <= 180U : pg_width(&pg_big, words) <= 180;
+                int fits = locale->glyphs ? n * 6U <= 180U : pg_width(&pg_big, words) <= 180 || pg_width(&pg_mid, words) <= 180;
                 bird_date_leave(saved);
                 if (!n || !fits) { fprintf(stderr, "pigeonholes: date width locale %u month %u weekday %u\n", choice, month, weekday); return 1; }
                 pg_paper();

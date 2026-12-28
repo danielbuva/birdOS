@@ -18,8 +18,14 @@ ROOT = HERE.parents[1]
 OUT = ROOT / "launcher/pigeonholes/assets.generated.h"
 ICON = 64
 # name, size, weight
-SIZES = (("CLOCK", 46, b"ExtraBold"), ("HUGE", 44, b"ExtraBold"), ("TILE", 16, b"ExtraBold"), ("BIG", 30, b"ExtraBold"), ("MID", 21, b"Bold"),
-         ("SMALL", 15, b"Bold"))
+SIZES = (("LOGO", 70, "Bold"), ("HUGE", 40, "Bold"), ("BIG", 34, "Bold"), ("PILL", 30, "Bold"),
+         ("MID", 21, "Bold"), ("TILE", 17, "Bold"), ("SMALL", 15, "Bold"))
+# Set narrower than drawn, as the lettering we go by is.
+NARROW = {"LOGO": 0.92, "HUGE": 0.9, "BIG": 0.97, "PILL": 0.88, "MID": 0.9, "TILE": 0.86, "SMALL": 0.86}
+DIGIT_W, DIGIT_H = 22, 36
+# A compartment, and the chosen one, raised. The map reaches MARGIN round them.
+SHAPES = (("TILE", 144, 92), ("LIFT", 152, 98))
+MARGIN = 8
 CODES = list(range(32, 127)) + list(range(160, 256))
 
 spec = importlib.util.spec_from_file_location("icons", ROOT / "tools/xmbird/generate-assets.py")
@@ -38,7 +44,7 @@ NAMES = [entry[0] for entry in art.SCENES]
 
 def hand():
     """The pointer upright at twice its size, premultiplied 0xAARRGGBB."""
-    image = art.hand(HERE / "Nunito.ttf")
+    image = art.hand(HERE / "MPLUS1p-Bold.ttf")
     data = image.tobytes()
     out = [data[i + 3] << 24 | data[i] << 16 | data[i + 1] << 8 | data[i + 2]
            for i in range(0, len(data), 4)]
@@ -46,14 +52,64 @@ def hand():
 
 
 def bar_curve():
-    """The top of the bottom bar, in sixteenths of a pixel, for each column:
-    high at the sides, dipping under the clock."""
-    out = []
+    """The bar's blue line down each column: the middle of it and half its
+    height there (more on a slope, so it stays as thick), in 16ths of a pixel."""
+    def at(x):
+        t = min(1.0, max(0.0, (252 - abs(x - 360)) / 142))
+        return 348 + 50 * t * t * (3 - 2 * t)
+    middle, half = [], []
     for x in range(720):
-        away = abs(x + 0.5 - 360)
-        t = min(1.0, max(0.0, (232 - away) / 118))
-        out.append(round(16 * (346 + 50 * t * t * (3 - 2 * t))))
+        slope = at(x + 1.0) - at(x)
+        middle.append(round(16 * at(x + 0.5)))
+        half.append(round(16 * 1.35 * math.sqrt(1 + slope * slope)))
+    return middle, half
+
+
+def shape(w, h):
+    """How far each pixel is outside a compartment whose sides bow out: 128 on
+    the edge, 16 a pixel."""
+    out = []
+    hw, hh, radius = w / 2, h / 2, 11.5
+    for y in range(-MARGIN, h + MARGIN):
+        for x in range(-MARGIN, w + MARGIN):
+            px, py = x + 0.5 - hw, y + 0.5 - hh
+            wide = hw - 2.6 * min(1.0, (py / hh) ** 2)
+            high = hh - 3.2 * min(1.0, (px / hw) ** 2)
+            qx, qy = abs(px) - (wide - radius), abs(py) - (high - radius)
+            d = math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - radius
+            out.append(max(0, min(255, round(128 + 16 * d))))
     return out
+
+
+def digit(value):
+    """A clock figure of seven bars with pointed ends, as coverage."""
+    on = (0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f)[value]
+    k, t = 8, 5.6
+    image = Image.new("L", (DIGIT_W * k, DIGIT_H * k), 0)
+    draw = ImageDraw.Draw(image)
+    left, right, top, middle, bottom = t / 2, DIGIT_W - t / 2, t / 2, DIGIT_H / 2, DIGIT_H - t / 2
+    bars = ((left, top, right, top), (right, top, right, middle), (right, middle, right, bottom),
+            (left, bottom, right, bottom), (left, middle, left, bottom), (left, top, left, middle),
+            (left, middle, right, middle))
+    for i, (x0, y0, x1, y1) in enumerate(bars):
+        if not on >> i & 1:
+            continue
+        h = t / 2
+        if y0 == y1:
+            points = [(x0 + .6, y0), (x0 + h + .6, y0 - h), (x1 - h - .6, y0 - h), (x1 - .6, y0),
+                      (x1 - h - .6, y0 + h), (x0 + h + .6, y0 + h)]
+        else:
+            points = [(x0, y0 + .6), (x0 + h, y0 + h + .6), (x0 + h, y1 - h - .6), (x0, y1 - .6),
+                      (x0 - h, y1 - h - .6), (x0 - h, y0 + h + .6)]
+        draw.polygon([(x * k, y * k) for x, y in points], fill=255)
+    return image.resize((DIGIT_W, DIGIT_H), Image.BOX).tobytes()
+
+
+def surround(length, margin, bow):
+    """An edge of the dark frame round an opened channel, its corners not yet
+    rounded: how far in it comes along one side, in 16ths of a pixel."""
+    return [round(16 * (margin + bow * ((i + 0.5 - length / 2) / (length / 2)) ** 2))
+            for i in range(length)]
 
 
 def render():
@@ -80,11 +136,10 @@ def render():
     out.append("struct pg_glyph { unsigned int at; unsigned char width, height, advance; "
                "signed char left, top; };")
     for name, size, weight in SIZES:
-        font = ImageFont.truetype(str(HERE / "Nunito.ttf"), size)
-        font.set_variation_by_name(weight)
+        font = ImageFont.truetype(str(HERE / f"MPLUS1p-{weight}.ttf"), size)
         glyphs, bits = [], []
         ascent = font.getmetrics()[0]
-        codes = list(range(32, 59)) if name == "CLOCK" else CODES
+        codes = CODES
         for code in codes:
             char = chr(code)
             box = font.getbbox(char)
@@ -94,11 +149,15 @@ def render():
             if width and height:
                 image = Image.new("L", (width, height), 0)
                 ImageDraw.Draw(image).text((-box[0], -box[1]), char, font=font, fill=255)
+                narrow = max(1, round(width * NARROW[name]))
+                image = image.resize((narrow, height), Image.LANCZOS)
+                width = narrow
                 pixels = image.tobytes()
             else:
                 pixels = b""
             glyphs.append("{%d,%d,%d,%d,%d,%d}" % (len(bits), width, height,
-                                                   round(font.getlength(char)), box[0], box[1]))
+                                                   round(font.getlength(char) * NARROW[name]),
+                                                   round(box[0] * NARROW[name]), box[1]))
             bits += pixels
         out.append(f"#define PG_{name}_ASCENT {ascent}")
         out.append(f"#define PG_{name}_COUNT {len(codes)}U")
@@ -119,14 +178,12 @@ def render():
     out.append(f"#define SC_COUNT {len(NAMES)}U")
     out.append("struct pg_stored { unsigned int at, size; };")
     out.append("struct pg_scene_art { struct pg_stored front, ground; "
-               "unsigned int top, bottom, tone; unsigned char above; };")
+               "unsigned int tone; unsigned char above; };")
     rows = []
     for entry in art.SCENES:
-        _, kind, top, bottom, above, tone, _ = entry
-        front, behind = keep(art.scene(entry, 2)), "{0,0}"
-        if kind == art.PICTURE:
-            behind, top, bottom = keep(art.ground(entry)), 0, 0
-        rows.append("{%s,%s,0x%06xU,0x%06xU,0x%06xU,%d}" % (front, behind, top, bottom, tone, above))
+        _, _, _, _, above, tone, _ = entry
+        front, behind = keep(art.scene(entry, 2)), keep(art.ground(entry))
+        rows.append("{%s,%s,0x%06xU,%d}" % (front, behind, tone, above))
     array("struct pg_scene_art", "pg_art", rows, 1)
     pieces = [("GEAR", art.button("gear")), ("CLOCK", art.button("clock")), ("BACK", art.button("back")),
               ("CARD", art.card_button()), ("LEFT", art.arrow(-1)), ("RIGHT", art.arrow(1))]
@@ -145,7 +202,19 @@ def render():
     array("unsigned int", "pg_hand_art", pixels, 12)
     # sines of -90 to 90 degrees in quarter degrees, in 16384ths
     array("short", "pg_turn", [round(16384 * math.sin(math.radians(i / 4 - 90))) for i in range(721)], 16)
-    array("short", "pg_curve", bar_curve(), 20)
+    middle, half = bar_curve()
+    array("short", "pg_curve", middle, 20)
+    array("unsigned char", "pg_curve_half", half)
+    out.append(f"#define PG_SHAPE_MARGIN {MARGIN}")
+    for name, w, h in SHAPES:
+        out.append(f"#define PG_{name}_W {w}")
+        out.append(f"#define PG_{name}_H {h}")
+        array("unsigned char", f"pg_shape_{name.lower()}", shape(w, h))
+    out.append(f"#define PG_DIGIT_W {DIGIT_W}")
+    out.append(f"#define PG_DIGIT_H {DIGIT_H}")
+    array("unsigned char", "pg_digits", [b for i in range(10) for b in digit(i)])
+    array("unsigned short", "pg_frame_side", surround(480, 9, 6), 20)
+    array("unsigned short", "pg_frame_end", surround(720, 12, 5), 20)
     array("short", "pg_sine", [round(256 * math.sin(2 * math.pi * i / 256)) for i in range(256)], 16)
     out += ["", "#endif", ""]
     return "\n".join(out)

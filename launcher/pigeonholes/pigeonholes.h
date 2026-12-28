@@ -25,23 +25,23 @@
 #define PG_X 56
 #define PG_Y 38
 #define PG_TILE_W 144
-#define PG_TILE_H 90
+#define PG_TILE_H 92
 #define PG_GAP 10
-#define PG_GAP_Y 11
+#define PG_GAP_Y 10
 #define PG_STEP (PG_TILE_W + PG_GAP)
 #define PG_PAGE (PG_COLS * PG_STEP) /* how far a page slides */
 #define PG_RADIUS 13
 #define PG_GRID_TOP 30      /* a sliding page takes the rows between these */
 #define PG_GRID_END 340
-#define PG_PAPER 0xf1f2f4U
-#define PG_STRIPE 0xe8eaedU
+#define PG_PAPER 0xeeeeeeU
+#define PG_STRIPE 0xe7e7e7U
 #define PG_INK 0x3a4148U
 #define PG_FAINT 0x808890U
-#define PG_GREY 0x8a8d93U   /* the clock and the date */
-#define PG_RING 0x34b2e6U   /* our blue: what the hand is on, and the bar's line */
+#define PG_GREY 0x87888cU   /* the clock and the date */
+#define PG_RING 0x37bae6U   /* our blue: what the hand is on, and the bar's line */
 #define PG_BAR_TOP 0xdcdee2U
 #define PG_BAR_END 0xc7c9cfU
-#define PG_DATE_Y 426
+#define PG_DATE_Y 423
 #define PG_FRAME_MS 16U
 #ifndef PIGEON_SLIDE_MS
 #define PIGEON_SLIDE_MS 240U
@@ -91,7 +91,6 @@ static u32 pg_dock;    /* the hand is on a corner button, 1 to 3; 0: the wall */
 static int pg_start = 1; /* an open compartment: the hand is on Start, not Back */
 static int pg_dirty;   /* only the hand's place changed */
 static int pg_wall_on; /* the wall is up: its arrows are laid over */
-static u32 pg_folder;  /* the menu part the wall is inside; its name is on the bar */
 static int pg_follow;  /* L1 or R1 took the open channel to the one beside */
 static u32 pg_pages;
 
@@ -234,6 +233,32 @@ static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alp
     }
 }
 
+/* A rounded bar or plate with smooth edges, one colour shading into another. */
+static void pg_smooth(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alpha) {
+    if (radius * 2 > at.w) radius = at.w / 2;
+    if (radius * 2 > at.h) radius = at.h / 2;
+    for (int row = 0; row < at.h; row++) {
+        int y = at.y + row, dy = radius * 16 - (row * 16 + 8);
+        if (y < 0 || y >= pg_to_h) continue;
+        if ((at.h - row) * 16 - 8 < radius * 16) dy = radius * 16 - ((at.h - row) * 16 - 8);
+        u32 tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
+        for (int column = 0; column < at.w; column++) {
+            int x = at.x + column, dx = radius * 16 - (column * 16 + 8);
+            u32 a = 256U;
+            if (x < 0 || x >= PW) continue;
+            if ((at.w - column) * 16 - 8 < radius * 16) dx = radius * 16 - ((at.w - column) * 16 - 8);
+            if (dx > 0 && dy > 0) {
+                int out = (int)pg_root((u32)(dx * dx + dy * dy)) - radius * 16 + 8;
+                a = out <= 0 ? 256U : out >= 16 ? 0U : (u32)(16 - out) * 16U;
+            }
+            if (a) {
+                u32 *to = pg_to + (u32)y * PW + x;
+                *to = pg_mix(*to, tone, a * alpha >> 8);
+            }
+        }
+    }
+}
+
 /* A rounded compartment: its shadow, a line round it and its inside. */
 static void pg_card(struct pg_rect at, u32 top, u32 bottom, u32 line) {
     struct pg_rect shade = {at.x + 1, at.y + 3, at.w, at.h};
@@ -292,11 +317,12 @@ struct pg_font {
     int ascent, old_scale;
 };
 
-static const struct pg_font pg_time = {pg_clock_glyphs, pg_clock_bits, PG_CLOCK_COUNT,
-                                       PG_CLOCK_ASCENT, 5};
-static const struct pg_font pg_big = {pg_big_glyphs, pg_big_bits, PG_BIG_COUNT, PG_BIG_ASCENT, 3};
-static const struct pg_font pg_mid = {pg_mid_glyphs, pg_mid_bits, PG_MID_COUNT, PG_MID_ASCENT, 2};
+static const struct pg_font pg_logo = {pg_logo_glyphs, pg_logo_bits, PG_LOGO_COUNT, PG_LOGO_ASCENT, 4};
 static const struct pg_font pg_huge = {pg_huge_glyphs, pg_huge_bits, PG_HUGE_COUNT, PG_HUGE_ASCENT, 4};
+static const struct pg_font pg_big = {pg_big_glyphs, pg_big_bits, PG_BIG_COUNT, PG_BIG_ASCENT, 3};
+static const struct pg_font pg_pill_font = {pg_pill_glyphs, pg_pill_bits, PG_PILL_COUNT,
+                                            PG_PILL_ASCENT, 2};
+static const struct pg_font pg_mid = {pg_mid_glyphs, pg_mid_bits, PG_MID_COUNT, PG_MID_ASCENT, 2};
 static const struct pg_font pg_name_font = {pg_tile_glyphs, pg_tile_bits, PG_TILE_COUNT,
                                             PG_TILE_ASCENT, 2};
 static const struct pg_font pg_small = {pg_small_glyphs, pg_small_bits, PG_SMALL_COUNT,
@@ -473,6 +499,13 @@ static const char *pg_name(const char *name, char *out, u32 size) {
 
 /* "GAME BOY" is words and "SNES" is not. */
 static const char *pg_system(const char *name, char *out, u32 size) {
+    static const char *const written[2][2] = {{"PLAYSTATION", "PlayStation"},
+                                              {"NES FAMICOM", "NES Famicom"}};
+    for (u32 n = 0U; n < 2U; n++) {
+        u32 i = 0U;
+        while (name[i] && name[i] == written[n][0][i]) i++;
+        if (!name[i] && !written[n][0][i]) return written[n][1];
+    }
     for (const char *at = name; *at; at++)
         if (*at == ' ') return pg_name(name, out, size);
     return name;
@@ -673,8 +706,8 @@ static struct pg_rect pg_cell(u32 row) {
 /* Every game compartment on the screen wears its box art, whole, over the art's
  * own colours, so a cover of any shape fits. They are read one at a time when no
  * press waits (LOOK_PICTURES 2), never on a press, and kept. */
-#define PG_COVER_W (PG_TILE_W + 4) /* the raised compartment's inside */
-#define PG_COVER_H (PG_TILE_H + 2)
+#define PG_COVER_W PG_LIFT_W /* the raised compartment */
+#define PG_COVER_H PG_LIFT_H
 #define PG_COVERS 30U              /* a page, the columns beside and some back */
 
 static struct pg_cover {
@@ -717,30 +750,64 @@ static u32 pg_between(const u32 *from, u32 w, u32 h, u32 u, u32 v) {
                   pg_mix(from[y1 * w + x], from[y1 * w + x1], u & 255U), v & 255U);
 }
 
-static void pg_cover_make(struct pg_cover *to, const u32 *from, u32 w, u32 h) {
-    struct pg_tones tones;
-    u32 high = PG_COVER_H - 10U, wide = w * high / h;
-    if (wide > PG_COVER_W - 16U) wide = PG_COVER_W - 16U, high = h * wide / w;
-    u32 left = (PG_COVER_W - wide) / 2U, top = (PG_COVER_H - high) / 2U;
-    pg_tones_of(&tones, from, w, h);
+/* The strongest of a picture's colours, and how strong. */
+static u32 pg_strongest(const struct pg_tones *tones) {
+    u32 found = 0x2f9fe0U;
+    int best = 40;
+    for (u32 row = 0U; row < 3U; row++)
+        for (u32 column = 0U; column < 4U; column++) {
+            u32 tone = tones->cell[row][column];
+            int r = tone >> 16 & 255, g = tone >> 8 & 255, b = tone & 255;
+            int most = r > g ? r > b ? r : b : g > b ? g : b;
+            int least = r < g ? r < b ? r : b : g < b ? g : b;
+            if (most - least > best) best = most - least, found = tone;
+        }
+    return found;
+}
+
+/* A game's compartment: its cover's own picture from edge to edge, with the
+ * box's spine (left, in thousandths) and a little all round cut off, the upper
+ * part kept because the name is there. A light lies across the top of it. */
+static void pg_cover_make(struct pg_cover *to, const u32 *from, u32 w, u32 h, u32 spine) {
+    u32 x0 = w * (spine ? spine : 25U) / 1000U, wide = w - x0 - w * 15U / 1000U;
+    u32 y0 = 0U;
+    /* The compartment shows the middle of the buffer, so much of the cover. */
+    u32 high = wide * PG_TILE_H / PG_TILE_W, most = h;
+    if (high > most) x0 += (wide - most * PG_TILE_W / PG_TILE_H) / 2U, high = most,
+                     wide = most * PG_TILE_W / PG_TILE_H;
+    const int ox = (PG_COVER_W - PG_TILE_W) / 2, oy = (PG_COVER_H - PG_TILE_H) / 2;
     for (u32 y = 0U; y < PG_COVER_H; y++)
         for (u32 x = 0U; x < PG_COVER_W; x++) {
-            u32 *out = to->pixel + y * PG_COVER_W + x;
-            if (x - left < wide && y - top < high) {
-                /* Four samples: the art is shrunk to a third. */
-                u32 r = 0U, g = 0U, b = 0U;
-                for (u32 k = 0U; k < 4U; k++) {
-                    u32 u = ((x - left) * 2U + (k & 1U)) * w * 128U / wide;
-                    u32 v = ((y - top) * 2U + (k >> 1)) * h * 128U / high;
-                    u32 pixel = pg_between(from, w, h, u, v);
-                    r += pixel >> 16 & 255U, g += pixel >> 8 & 255U, b += pixel & 255U;
-                }
-                *out = (r / 4U) << 16 | (g / 4U) << 8 | b / 4U;
-                continue;
+            int tx = (int)x - ox, ty = (int)y - oy;
+            tx = tx < 0 ? 0 : tx >= PG_TILE_W ? PG_TILE_W - 1 : tx;
+            ty = ty < 5 ? 0 : ty >= PG_TILE_H ? PG_TILE_H - 6 : ty - 5; /* room above the name */
+            u32 r = 0U, g = 0U, b = 0U;
+            for (u32 k = 0U; k < 4U; k++) {
+                u32 u = x0 * 256U + ((u32)tx * 4U + (k & 1U ? 3U : 1U)) * wide * 64U / PG_TILE_W;
+                u32 v = y0 * 256U + ((u32)ty * 4U + (k & 2U ? 3U : 1U)) * high * 64U / PG_TILE_H;
+                u32 p = pg_between(from, w, h, u, v);
+                r += p >> 16 & 255U, g += p >> 8 & 255U, b += p & 255U;
             }
-            *out = pg_tone_at(&tones, x, y, PG_COVER_W, PG_COVER_H);
-            if (x - left - 2U < wide && y - top - 3U < high) *out = pg_mix(*out, 0U, 90U);
+            u32 tone = r / 4U << 16 | g / 4U << 8 | b / 4U;
+            u32 gloss = PG_COVER_H * 3U / 8U;
+            u32 edge = x * 24U / PG_COVER_W; /* the light's lower line leans */
+            if (y + edge < gloss) tone = pg_mix(tone, 0xffffffU, 16U + (gloss - y - edge));
+            to->pixel[y * PG_COVER_W + x] = tone;
         }
+}
+
+/* How much of a cover's left side is the box and not the picture. */
+static u32 pg_spine(u32 item) {
+    const char *name = catalog_system_name(catalog_entry_system(item));
+    static const struct { const char *system; u16 spine; } boxes[5] = {
+        {"GAME BOY ADVANCE", 120}, {"GAME BOY COLOR", 185}, {"GAME BOY", 185},
+        {"MEGA DRIVE", 175}, {"PLAYSTATION", 130}};
+    for (u32 n = 0U; n < 5U; n++) {
+        u32 i = 0U;
+        while (name[i] && name[i] == boxes[n].system[i]) i++;
+        if (!name[i] && !boxes[n].system[i]) return boxes[n].spine;
+    }
+    return 0U;
 }
 
 static struct pg_cover *pg_cover_of(u32 item) {
@@ -805,7 +872,8 @@ static void pg_cover_read(u32 item) {
     to->has = 0U;
     if (!look_read_picture(item, 0, picture_blocks, &w, &h) || w < 16U || h < 16U) return;
     art_draw(whole, w, picture_blocks, w, h);
-    pg_cover_make(to, whole, w, h);
+    u32 spine = pg_spine(item);
+    pg_cover_make(to, whole, w, h, spine);
     to->has = 1U;
 }
 
@@ -835,68 +903,183 @@ static void pg_blit(const u32 *from, int w, int h, int left, int top) {
     }
 }
 
-/* What is inside a compartment's rim: a game's cover, or the part's picture and
- * its name; a setting has its value on white below. t runs on the chosen one. */
+/* The shape of a compartment, its sides bowing out: for each row how far in
+ * the inside starts, taken once from the map of distances. */
+static u8 pg_inset_tile[PG_TILE_H], pg_inset_lift[PG_LIFT_H];
+
+static const u8 *pg_insets(int lifted) {
+    int w = lifted ? PG_LIFT_W : PG_TILE_W, h = lifted ? PG_LIFT_H : PG_TILE_H;
+    const u8 *map = lifted ? pg_shape_lift : pg_shape_tile;
+    u8 *inset = lifted ? pg_inset_lift : pg_inset_tile;
+    if (!inset[h / 2])
+        for (int y = 0; y < h; y++) {
+            const u8 *row = map + (y + PG_SHAPE_MARGIN) * (w + 2 * PG_SHAPE_MARGIN) +
+                            PG_SHAPE_MARGIN;
+            int x = 0;
+            while (x < w / 2 && row[x] >= 128 - 20) x++;
+            inset[y] = (u8)x;
+        }
+    return inset;
+}
+
+/* The outline round a compartment: one grey stroke; on the chosen one a white
+ * stroke, a blue one outside it and its light. */
+static void pg_outline(struct pg_rect at, int lifted, u32 grey) {
+    int w = at.w + 2 * PG_SHAPE_MARGIN, h = at.h + 2 * PG_SHAPE_MARGIN;
+    const u8 *map = lifted ? pg_shape_lift : pg_shape_tile;
+    for (int y = 0; y < h; y++) {
+        int sy = at.y - PG_SHAPE_MARGIN + y;
+        if (sy < 0 || sy >= PH) continue;
+        for (int x = 0; x < w; x++) {
+            int sx = at.x - PG_SHAPE_MARGIN + x, d = map[y * w + x] - 128; /* 16ths */
+            if (sx < 0 || sx >= PW || d < -68) continue;
+            if (!lifted && grey != 0xbababcU && d < -36 && d >= -60) sc_put(sx, sy, 0xffffffU, 120U);
+            int in = d + 44, out = 8 - d;
+            in = in < 0 ? 0 : in > 16 ? 16 : in;
+            out = out < 0 ? 0 : out > 16 ? 16 : out;
+            u32 band = (u32)(in * out);
+            /* The light stays inside the gap to the neighbours. */
+            if (lifted && d >= 0 && !pg_again) {
+                if (d < 48) sc_put(sx, sy, PG_RING, d < 32 ? 256U : (u32)(48 - d) * 16U);
+                if (d >= 40 && d < 80) sc_put(sx, sy, PG_RING, (u32)(80 - d) * 3U);
+            }
+            if (band) sc_put(sx, sy, lifted ? 0xffffffU : grey, band);
+        }
+    }
+}
+
+/* Faint lines across a picture, as on a screen. */
+static void pg_ruled(struct pg_rect at) {
+    for (int y = at.y; y < at.y + at.h; y += 3) {
+        int from, to;
+        sc_span(y, &from, &to);
+        for (int x = from; x < to; x++) sc_put(x, y, 0x203040U, 11U);
+    }
+}
+
+/* The colour each kind of system is lettered in. */
+static u32 pg_system_tone(u32 scene) {
+    static const u32 tones[11] = {0x6c8a1cU, 0x5a46c0U, 0xe07a10U, 0xc8342cU, 0x6a52b8U,
+                                  0x1a62c8U, 0x546684U, 0xb8247aU, 0x128070U, 0x26345cU,
+                                  0x1490c0U};
+    return tones[scene - SC_POCKET];
+}
+
+/* A system's compartment: its name large on white, with its reflection. */
+static void pg_wordmark(struct pg_rect at, const char *name, u32 kind) {
+    /* 0 white, 1 rings, 2 slanted bands, 3 dots */
+    u32 tone = pg_system_tone(kind);
+    int cx = at.x + at.w / 2, limit = at.w - 14, base = at.y + at.h * 46 / 100;
+    const struct pg_font *font = pg_width(&pg_huge, name) <= limit ? &pg_huge
+                                 : pg_width(&pg_big, name) <= limit ? &pg_big : &pg_mid;
+    for (int row = at.y; row < at.y + at.h; row++) {
+        int from, to;
+        u32 down = (u32)(row - at.y) * 256U / (u32)at.h;
+        sc_span(row, &from, &to);
+        for (int x = from; x < to; x++) {
+            u32 fill = down < 140U ? 0xffffffU : pg_mix(0xffffffU, 0xc4ecf6U, (down - 140U) * 2U);
+            sc_put(x, row, fill, 256U);
+        }
+    }
+    if (font == &pg_mid && pg_width(font, name) > limit) {
+        (void)pg_two_lines(font, cx, at.y + at.h / 2, 24, name, tone, limit);
+        return;
+    }
+    u32 ink = tone;
+    pg_middle(font, cx, base, name, ink, limit);
+    /* The glass: what is above the line, turned over and fading. */
+    int foot = base + font->ascent * 42 / 100;
+    for (int i = 0; i < 22 && foot + i < at.y + at.h; i++) {
+        int from, to;
+        sc_span(foot + 1 + i, &from, &to);
+        for (int x = from; x < to; x++) {
+            u32 above = pg_back[(foot - i) * PW + x], under = pg_back[(foot + 1 + i) * PW + x];
+            int dr = 255 - (int)(above >> 16 & 255U), db = 255 - (int)(above & 255U);
+            if (i < 14 && (dr > 20 || db > 20)) /* grey, not the letters' colour */
+                pg_back[(foot + 1 + i) * PW + x] = pg_mix(under, 0x9aa0a8U, (u32)(14 - i) * 7U);
+        }
+    }
+}
+
+/* What is inside a compartment: a game's cover, or the part's picture and its
+ * name; a setting has its value on white. t runs on the chosen one. */
 static void pg_face(struct pg_rect at, u32 item, u32 t, int muted, int chosen) {
-    struct pg_rect in = {at.x + 2, at.y + 2, at.w - 4, at.h - 4};
     u32 seed, scene = pg_scene_of(item, &seed);
     const char *name = item_name(item), *value = pg_value(item, &name);
     const char *shown;
     char title[96];
     int cx = at.x + at.w / 2;
-    sc.card = in, sc.radius = PG_RADIUS - 2;
-    int covered = pg_picture(item, in); /* box art says its own name */
+    sc.card = at, sc.radius = 0, sc.inset = pg_insets(chosen);
+    int covered = pg_picture(item, at);
+    int said = 0; /* a channel keeps its own lettering when the bubble names it */
     if (value) {
         /* A setting: its value is its picture, large on white glass. */
-        for (int row = in.y; row < in.y + in.h; row++) {
+        for (int row = at.y; row < at.y + at.h; row++) {
             int from, to;
-            u32 tone = pg_mix(0xffffffU, 0xe9f0f6U, (u32)(row - in.y) * 256U / (u32)in.h);
+            u32 down = (u32)(row - at.y) * 256U / (u32)at.h;
+            u32 tone = down < 150U ? 0xffffffU : pg_mix(0xe3edf5U, 0xfafcfeU, (down - 150U) * 256U / 106U);
             sc_span(row, &from, &to);
             for (int x = from; x < to; x++) sc_put(x, row, tone, 256U);
         }
-        pg_middle(&pg_small, cx, in.y + 17, pg_case(name, title, sizeof(title), 0), PG_FAINT,
-                  in.w - 10);
+        pg_middle(&pg_small, cx, at.y + 21, pg_case(name, title, sizeof(title), 0), PG_FAINT,
+                  at.w - 14);
         shown = pg_case(value, title, sizeof(title), 0);
-        pg_middle(pg_width(&pg_big, shown) > in.w - 16 ? &pg_mid : &pg_big, cx, in.y + 48, shown,
-                  0x1f8fd0U, in.w - 12);
+        pg_middle(pg_width(&pg_big, shown) > at.w - 20 ? &pg_mid : &pg_big, cx, at.y + 55, shown,
+                  0x1f9fe0U, at.w - 16);
+    } else if (!covered && (scene == SC_POCKET || scene == SC_POLYGON) && item >= ITEM_MEDIA) {
+        pg_wordmark(at, pg_item_title(item, title, sizeof(title)), scene);
     } else if (!covered) {
         const struct pg_scene_art *art = &pg_art[scene];
         const struct pg_font *font;
         sc_draw(scene, t, 0);
         shown = pg_item_title(item, title, sizeof(title));
-        /* A long name takes the smaller letters. */
-        font = pg_width(&pg_name_font, shown) > in.w - 14 ? &pg_small : &pg_name_font;
-        int y = art->above ? in.y + 13 : in.y + in.h - 13;
-        if (art->above) pg_middle(font, cx, y + 1, shown, 0x101828U, in.w - 10);
-        pg_middle(font, cx, y, shown, art->tone, in.w - 10);
+        /* A long name takes the smaller letters, and two lines. */
+        int lines = pg_width(&pg_name_font, shown) > at.w - 16;
+        font = lines ? &pg_small : &pg_name_font;
+        lines = lines && pg_width(font, shown) > at.w - 12;
+        int y = art->above ? at.y + (lines ? 21 : 17) : at.y + at.h - (lines ? 20 : 14);
+        if (said) {
+        } else if (lines) {
+            if (art->above) (void)pg_two_lines(font, cx + 1, y + 1, 15, shown, 0x182030U, at.w - 12);
+            (void)pg_two_lines(font, cx, y, 15, shown, art->tone, at.w - 12);
+        } else {
+            if (art->above) pg_middle(font, cx + 1, y + 1, shown, 0x182030U, at.w - 12);
+            pg_middle(font, cx, y, shown, art->tone, at.w - 12);
+        }
     }
+    pg_ruled(at);
     if (chosen && t) sc_gloss(t);
     if (muted) {
-        for (int row = in.y; row < in.y + in.h; row++) {
+        for (int row = at.y; row < at.y + at.h; row++) {
             int from, to;
             sc_span(row, &from, &to);
             for (int x = from; x < to; x++) sc_put(x, row, 0xd9dbdfU, 190U);
         }
     }
+    sc.inset = 0;
 }
 
-/* A place nothing is in: pale grey with a fine grain, set a little into the
- * wall. */
+/* A place nothing is in: flat grey, ruled across. */
 static void pg_empty(struct pg_rect at) {
-    pg_round(at, PG_RADIUS, 0xd2d4d9U, 0xfbfbfcU, 256U);
-    sc.card = (struct pg_rect){at.x + 2, at.y + 2, at.w - 4, at.h - 4};
-    sc.radius = PG_RADIUS - 2;
-    for (int y = sc.card.y; y < sc.card.y + sc.card.h; y++) {
-        int from, to, down = y - sc.card.y;
+    sc.card = at, sc.radius = 0, sc.inset = pg_insets(0);
+    for (int y = at.y; y < at.y + at.h; y++) {
+        int from, to;
+        int dy = (y - at.y) * 2 - at.h;
         sc_span(y, &from, &to);
-        u32 tone = pg_mix(0xdcdee2U, 0xe9eaedU, (u32)down * 256U / (u32)sc.card.h);
-        if (down < 5) tone = pg_mix(tone, 0xb8bbc2U, (u32)(5 - down) * 40U);
         for (int x = from; x < to; x++) {
+            /* Static, lighter in the middle. */
+            int dx = (x - at.x) * 2 - at.w;
+            u32 lit = 256U - (u32)(dx * dx * 128 / (at.w * at.w) + dy * dy * 128 / (at.h * at.h));
             u32 grain = (u32)(x - at.x) * 0x9e3779b1U ^ (u32)(y - at.y) * 0x85ebca6bU;
+            grain = (u32)((x - at.x) / 2) * 0x9e3779b1U ^ (u32)(y - at.y) * 0x85ebca6bU;
             grain = (grain ^ grain >> 15) * 0x2c1b3c6dU >> 29; /* 0 to 7 */
-            sc_put(x, y, tone - 3U * 0x010101U + grain * 0x010101U, 256U);
+            u32 tone = pg_mix(0xd1d1d3U, 0xe0e0e1U, lit) - grain * 0x020202U;
+            if ((y - at.y) % 3 == 0) tone -= 0x060606U;
+            sc_put(x, y, tone, 256U);
         }
     }
+    sc.inset = 0;
+    pg_outline(at, 0, 0xbababcU);
 }
 
 /* One compartment, at a place: its own, or one a page to the side. */
@@ -906,23 +1089,9 @@ static void pg_tile_at(struct pg_rect at, u32 row, u32 lift) {
         pg_empty(at);
         return;
     }
-    if (lift) {
-        at.x -= 4, at.y -= 3, at.w += 8, at.h += 6;
-        if (!pg_again) {
-            pg_round((struct pg_rect){at.x - 4, at.y - 4, at.w + 8, at.h + 8}, PG_RADIUS + 4,
-                     PG_RING, PG_RING, 90U);
-            pg_round((struct pg_rect){at.x - 2, at.y - 2, at.w + 4, at.h + 4}, PG_RADIUS + 2,
-                     PG_RING, PG_RING, 256U);
-        }
-    }
-    if (!pg_again) {
-        /* A soft shadow, then a double edge: grey outside, white inside. */
-        pg_round((struct pg_rect){at.x + 1, at.y + 3, at.w, at.h}, PG_RADIUS, 0U, 0U, lift ? 0U : 34U);
-        pg_round(at, PG_RADIUS, lift ? 0xffffffU : 0xb4b8c0U, lift ? 0xffffffU : 0xb4b8c0U, 256U);
-        pg_round((struct pg_rect){at.x + 1, at.y + 1, at.w - 2, at.h - 2}, PG_RADIUS - 1, 0xffffffU,
-                 0xffffffU, 256U);
-    }
+    if (lift) at.x -= 4, at.y -= 3, at.w = PG_LIFT_W, at.h = PG_LIFT_H;
     pg_face(at, item, lift ? pg_scene_t : 0U, view == VIEW_MENU && row_is_muted(row), lift != 0U);
+    pg_outline(at, lift != 0U, 0xbfbfc1U);
     if (view != VIEW_FAVORITES && is_item_favorite(item)) {
         pg_icon(at.x + at.w - 16, at.y + at.h - 14, PI_STAR, 22, 0U, 90U);
         pg_icon(at.x + at.w - 16, at.y + at.h - 15, PI_STAR, 20, 0xffe066U, 256U);
@@ -963,30 +1132,22 @@ static void pg_paper_rows(int x, int y, int w, int h) {
     }
 }
 
-/* The bar across the foot: brushed pale metal, high at the sides and dipping
- * under the clock, with a blue line and its shine along the top. */
+/* The bar across the foot: grey, high at the sides and dipping under the
+ * clock, shaded just under the blue line along its top. */
 static void pg_bar(void) {
-    for (int y = 336; y < PH; y++) {
+    for (int y = 340; y < PH; y++) {
         u32 *out = pg_back + (u32)y * PW;
-        u32 grain = (u32)y * 0x9e3779b1U >> 30; /* 0 to 3: fine brushing */
         for (int x = 0; x < PW; x++) {
-            int under = (y + 1) * 16 - pg_curve[x]; /* how far the pixel is under the edge */
-            if (under <= -96) continue;
-            if (under <= 0) { /* its shadow on the wall */
-                out[x] = pg_mix(out[x], 0x5a6478U, (u32)(96 + under) / 3U);
-                continue;
+            int half = pg_curve_half[x], d = y * 16 + 8 - pg_curve[x]; /* 16ths below */
+            if (d < -half - 8) continue;
+            if (d > 0) {
+                int deep = d >> 4;
+                u32 tone = deep < 22 ? pg_mix(0xb2b3b9U, 0xd2d4daU, (u32)deep * 256U / 22U)
+                           : pg_mix(0xd2d4daU, 0xd0d2d9U, y > 376 ? (u32)(y - 376) * 256U / (PH - 376) : 0U);
+                out[x] = d >= 8 ? tone : pg_mix(out[x], tone, (u32)(d + 8) * 16U);
             }
-            u32 cover = under >= 16 ? 256U : (u32)under * 16U, tone;
-            int deep = under >> 4;
-            if (deep < 3) {
-                tone = deep ? PG_RING : 0x8fd8f6U;
-            } else if (deep < 6) {
-                tone = 0xfdfdfeU;
-            } else {
-                u32 down = (u32)(deep - 6) * 3U;
-                tone = pg_mix(0xe9ebeeU, 0xc2c5ccU, down > 256U ? 256U : down) - grain * 0x010101U;
-            }
-            out[x] = cover >= 256U ? tone : pg_mix(out[x], tone, cover);
+            int line = half + 8 - (d < 0 ? -d : d);
+            if (line > 0) out[x] = pg_mix(out[x], PG_RING, line >= 16 ? 256U : (u32)line * 16U);
         }
     }
 }
@@ -994,9 +1155,9 @@ static void pg_bar(void) {
 /* ---- the corner buttons ---- */
 
 static const struct { short x, y, r; u16 node; } pg_docks[3] = {
-    {62, 414, 34, MENU_NODE_MANAGE},  /* settings */
-    {136, 426, 18, MENU_NODE_PLAY},   /* the card: what is on it to play */
-    {658, 414, 34, MENU_NODE_RECENT}, /* what was last used */
+    {78, 405, 36, MENU_NODE_MANAGE},  /* settings */
+    {174, 425, 18, MENU_NODE_PLAY},   /* the card: what is on it to play */
+    {642, 405, 36, MENU_NODE_RECENT}, /* what was last used */
 };
 
 /* The Home row a button stands for, or ITEM_NONE: it is not there to press. */
@@ -1029,22 +1190,23 @@ static void pg_keep_pieces(void) {
 /* A round glass button, with a blue glow when the hand is on it. */
 static void pg_button(int x, int y, u32 piece, int lit) {
     pg_keep_pieces();
-    if (lit) pg_disc(x, y, 43, PG_RING, PG_RING, 120U);
+    if (lit) pg_disc(x, y, 46, PG_RING, PG_RING, 120U);
     pg_blit(pg_button_art[piece], PB_BUTTON_W, PB_BUTTON_H, x - PB_BUTTON_W / 2,
             y - PB_BUTTON_H / 2);
-    if (lit) pg_disc(x, y, 31, PG_RING, PG_RING, 40U);
+    if (lit) pg_disc(x, y, 35, PG_RING, PG_RING, 40U);
 }
 
 static void pg_buttons(void) {
     int home = view == VIEW_MENU && !menu_page;
     pg_keep_pieces();
-    if (home) {
-        /* The shelves the two round buttons sit in. */
-        for (int side = 0; side < 2; side++) {
-            int x = side ? 604 : -44;
-            pg_round((struct pg_rect){x, 370, 160, 90}, 45, 0xbfc2c9U, 0xf4f5f7U, 256U);
-            pg_round((struct pg_rect){x + 2, 372, 156, 86}, 43, 0xd4d7ddU, 0xdfe1e5U, 256U);
+    if (!pg_open && !pg_panel())
+        for (int side = 0; side < (home ? 2 : 1); side++) {
+            int x = side ? PW - 134 : -42;
+            pg_smooth((struct pg_rect){x + 2, 360, 176, 94}, 47, 0xbcbdc2U, 0xe8e9ebU, 256U);
+            pg_smooth((struct pg_rect){x, 358, 176, 94}, 47, 0xc2c3c8U, 0xdcdde0U, 256U);
+            pg_smooth((struct pg_rect){x + 2, 360, 172, 90}, 45, 0xcacbd0U, 0xd4d5dbU, 256U);
         }
+    if (home) {
         if (pg_dock_row(1U) != ITEM_NONE)
             pg_button(pg_docks[0].x, pg_docks[0].y, PB_GEAR, pg_dock == 1U);
         if (pg_dock_row(2U) != ITEM_NONE) {
@@ -1059,39 +1221,29 @@ static void pg_buttons(void) {
     } else if (!pg_open && !pg_panel()) {
         /* Inside a folder the left button goes back. */
         pg_button(pg_docks[0].x, pg_docks[0].y, PB_BACK, 0);
-        pg_middle(&pg_small, pg_docks[0].x, pg_docks[0].y + 50, menu_word[WORD_BACK], PG_GREY, 90);
     }
 }
 
 /* ---- the clock ---- */
 
-/* The seven bars of a digit: top, upper right, lower right, bottom, lower left,
- * upper left, middle. */
-static const u8 pg_segments[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
-
-static void pg_digit(int x, int y, u32 digit, u32 tone) {
-    static const u8 at[7][4] = {{3, 0, 16, 5},  {17, 3, 5, 16}, {17, 21, 5, 16}, {3, 35, 16, 5},
-                                {0, 21, 5, 16}, {0, 3, 5, 16},  {3, 18, 16, 5}};
-    for (u32 i = 0U; i < 7U; i++)
-        if (pg_segments[digit] >> i & 1U)
-            pg_round((struct pg_rect){x + at[i][0], y + at[i][1], at[i][2], at[i][3]}, 2, tone,
-                     tone, 256U);
-}
-
 static void pg_time_line(struct pg_date now, int y) {
     u32 hour = now.hour;
     if (pg_clock.twelve) hour = hour % 12U ? hour % 12U : 12U;
-    int digits = hour > 9U ? 4 : 3;
-    int width = digits * 27 + 14 + (pg_clock.twelve ? 30 : 0), x = 360 - width / 2;
-    if (hour > 9U) pg_digit(x, y, hour / 10U, PG_GREY), x += 27;
-    pg_digit(x, y, hour % 10U, PG_GREY), x += 27;
-    pg_round((struct pg_rect){x + 2, y + 10, 5, 5}, 2, PG_GREY, PG_GREY, 256U);
-    pg_round((struct pg_rect){x + 2, y + 26, 5, 5}, 2, PG_GREY, PG_GREY, 256U);
-    x += 14;
-    pg_digit(x, y, now.minute / 10U, PG_GREY), x += 27;
-    pg_digit(x, y, now.minute % 10U, PG_GREY), x += 29;
+    int digits = hour > 9U ? 4 : 3, step = PG_DIGIT_W + 5;
+    int width = digits * step + 12 + (pg_clock.twelve ? 30 : 0), x = 360 - width / 2;
+    u32 figure[4] = {hour / 10U, hour % 10U, now.minute / 10U, now.minute % 10U};
+    for (u32 i = hour > 9U ? 0U : 1U; i < 4U; i++) {
+        if (i == 2U) {
+            pg_round((struct pg_rect){x + 2, y + 9, 5, 5}, 1, 0x98989cU, 0x98989cU, 256U);
+            pg_round((struct pg_rect){x + 2, y + 23, 5, 5}, 1, 0x98989cU, 0x98989cU, 256U);
+            x += 12;
+        }
+        pg_mask(x, y, pg_digits + figure[i] * (PG_DIGIT_W * PG_DIGIT_H), PG_DIGIT_W, PG_DIGIT_H,
+                PG_DIGIT_W, PG_DIGIT_H, 0x98989cU, 256U);
+        x += step;
+    }
     if (pg_clock.twelve)
-        (void)pg_text(&pg_small, x, y + 31, now.hour >= 12U ? "PM" : "AM", PG_GREY, 30);
+        (void)pg_text(&pg_small, x + 2, y + 27, now.hour >= 12U ? "PM" : "AM", 0x98989cU, 30);
 }
 
 /* The centered date uses only its own immutable glyph context. */
@@ -1110,8 +1262,9 @@ static void pg_date_line(struct pg_date now) {
             draw_text(360 - (int)(length * 3U) * scale, PG_DATE_Y - 7 * scale / 2, text, scale,
                       PG_GREY);
             fb = display;
-        } else {
-            pg_middle(&pg_big, 360, PG_DATE_Y, text, PG_GREY, 180);
+        } else { /* a long language's date: smaller, never cut */
+            pg_middle(pg_width(&pg_big, text) <= 180 ? &pg_big : &pg_mid, 360, PG_DATE_Y, text,
+                      0x7a7a7cU, 180);
         }
         bird_date_leave(saved);
         return;
@@ -1122,7 +1275,7 @@ static void pg_date_line(struct pg_date now) {
     text[length++] = '/';
     length = append_number(text, length, now.day);
     text[length] = 0;
-    pg_middle(&pg_big, 360, PG_DATE_Y, text, PG_GREY, 180);
+    pg_middle(&pg_big, 360, PG_DATE_Y, text, 0x7a7a7cU, 180);
 }
 
 BAR_PUT(pigeonholes_mark_put, pg_round((struct pg_rect){x, y, 1, 1}, 0, colour, colour, share))
@@ -1131,7 +1284,9 @@ static void pg_status(void) {
     char text[24];
     u32 length;
     int x = 696;
-    if (battery_percent >= 0 && battery_percent <= 100) {
+    /* Only when it matters: the wall itself has nothing up here. */
+    if (battery_percent >= 0 && battery_percent <= 100 &&
+        (charging_state == 1 || battery_percent <= 20)) {
         u32 tone = charging_state == 1 ? 0x3c9a4cU : PG_FAINT;
         if (bar_battery_percent()) {
             length = append_number(text, 0U, (u32)battery_percent);
@@ -1157,23 +1312,8 @@ static void pg_status(void) {
 static void pg_foot(void) {
     long utc = pg_seconds();
     struct pg_date now = pg_date_of(utc + pg_offset(utc));
-    struct look_lines told;
-    int known = view != VIEW_ADD && look_lines(&told, in_small);
     pg_bar();
-    /* A game's details take the clock's place while it is chosen. */
-    if (known) {
-        pg_middle(&pg_small, 360, 358, told.who, PG_INK, 260);
-        pg_middle(&pg_small, 360, 379, told.what, PG_FAINT, 250);
-    } else if (bar_clock())
-        pg_time_line(now, 348);
-    if (bar_clock()) pg_date_line(now);
-    if (pg_wall_on && pg_folder) {
-        char title[96];
-        const char *head = view == VIEW_GAMES && active_system != ports_system(&catalog)
-                               ? pg_system(catalog_system_name(active_system), title, sizeof(title))
-                               : pg_case(menu_node[pg_folder].label, title, sizeof(title), 0);
-        pg_middle(&pg_mid, 612, 406, head, PG_GREY, 190);
-    }
+    if (bar_clock()) pg_time_line(now, 352), pg_date_line(now);
     pg_minute = now.minute;
     pg_buttons();
 }
@@ -1196,10 +1336,6 @@ static void pg_footer_hints(void) {
                                         selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         return;
     }
-    if (view == VIEW_MENU) return;
-    if (selected_can_be_favorite())
-        x = pg_hint(x, "Y", menu_word[on_collection_row() ? WORD_EDIT : WORD_ADD_TO]);
-    if (random_scope() != RANDOM_NONE) (void)pg_hint(x, "X", menu_word[WORD_RANDOM]);
 }
 
 /* What is queued for when the card is ready. */
@@ -1223,12 +1359,9 @@ static void pg_queued(int y) {
 static void pg_wall(void) {
     u32 count = current_count(), first = selection / PG_CELLS * PG_CELLS;
     u32 pages = count ? (count - 1U) / PG_CELLS + 1U : 1U, page = selection / PG_CELLS;
-    u32 node = view == VIEW_MENU ? menu_page : view_node();
-    char title[96];
     pg_wall_on = 1;
     pg_pages = pages;
-    pg_folder = node;
-    pg_status();
+        pg_status();
     if (!count) {
         pg_middle(&pg_mid, 360, 184, view == VIEW_MENU ? "" : menu_word[WORD_LOADING], PG_FAINT,
                   600);
@@ -1240,35 +1373,58 @@ static void pg_wall(void) {
         u32 after = (page + 1U) % pages * PG_CELLS + row * PG_COLS;
         struct pg_rect left = pg_cell(row * PG_COLS), right = pg_cell(row * PG_COLS);
         left.x -= PG_STEP, right.x += PG_PAGE;
-        if (pages > 1U) pg_tile_at(left, before, 0U), pg_tile_at(right, after, 0U);
-        else pg_empty(left), pg_empty(right);
+        if (page) pg_tile_at(left, before, 0U);
+        if (page + 1U < pages) pg_tile_at(right, after, 0U);
+        else pg_empty(right);
     }
     for (u32 i = first; i < first + PG_CELLS; i++)
         if (i != selection) pg_tile(i);
     pg_tile(selection); /* last, so it lies over its neighbours */
-    if (pages > 1U) {
-        u32 length = append_number(title, 0U, page + 1U);
-        title[length++] = '/';
-        length = append_number(title, length, pages);
-        title[length] = 0;
-        pg_middle(&pg_small, 360, 17, title, PG_FAINT, 120);
-    }
 }
 
 /* One compartment filling the screen, with its two buttons below. */
-static const struct pg_rect pg_stage = {0, 0, PW, 372};
+static const struct pg_rect pg_stage = {0, 0, PW, 358};
 static int pg_beside(void);
 
 static struct pg_rect pg_pill(int start) {
-    struct pg_rect at = {start ? 376 : 60, 402, 284, 56};
+    struct pg_rect at = {start ? 374 : 66, 375, 280, 66};
     return at;
+}
+
+/* The dark round the opened channel: two bowed edges each way, joined by one
+ * soft corner, smooth, over rows y0 to y1. */
+#define PG_SURROUND 46
+static void pg_surround(int y0, int y1) {
+    for (int y = y0; y < y1; y++) {
+        u32 *out = pg_back + (u32)y * PW;
+        int side = pg_frame_side[y], from_end = y < PH / 2 ? y : PH - 1 - y;
+        for (int x = 0; x < PW; x++) {
+            int from_side = x < PW / 2 ? x : PW - 1 - x;
+            /* how far inside each edge, in 16ths */
+            int across = from_side * 16 + 8 - side, down = from_end * 16 + 8 - pg_frame_end[x];
+            int inside;
+            if (across >= PG_SURROUND * 16 && down >= 16) {
+                x = x < PW / 2 ? PW - 1 - x : PW;
+                continue;
+            }
+            if (across < PG_SURROUND * 16 && down < PG_SURROUND * 16) {
+                int a = PG_SURROUND * 16 - across, b = PG_SURROUND * 16 - down;
+                inside = PG_SURROUND * 16 - (int)pg_root((u32)(a * a + b * b));
+            } else {
+                inside = across < down ? across : down;
+            }
+            inside += 8;
+            if (inside < 16) out[x] = pg_mix(out[x], 0U, inside <= 0 ? 256U : (u32)(16 - inside) * 16U);
+        }
+    }
 }
 
 static void pg_pills(void) {
     const char *action = selected_action();
     int confirm = pending_replacement == PENDING_REPLACEMENT_CONFIRM;
-    pg_paper_rows(0, pg_stage.h, PW, PH - pg_stage.h);
-    pg_round((struct pg_rect){0, pg_stage.h, PW, 3}, 0, PG_RING, PG_RING, 256U);
+    pg_round((struct pg_rect){0, pg_stage.h, PW, PH - pg_stage.h}, 0, 0xd9d9d6U, 0xd0d0cdU, 256U);
+    pg_round((struct pg_rect){0, pg_stage.h, PW, 2}, 0, 0xa8a8a6U, 0xa8a8a6U, 256U);
+    pg_round((struct pg_rect){0, pg_stage.h + 2, PW, 2}, 0, 0xf4f4f2U, 0xf4f4f2U, 256U);
     for (int start = 0; start < 2; start++) {
         struct pg_rect at = pg_pill(start);
         int lit = start == (selected_kind() == MENU_KIND_SETTING ? 1 : pg_start);
@@ -1276,37 +1432,94 @@ static void pg_pills(void) {
         const char *label = start ? confirm ? menu_word[WORD_REPLACE] : action
                                   : menu_word[confirm ? WORD_KEEP : WORD_BACK];
         if (!label) continue;
-        if (lit)
-            pg_round((struct pg_rect){at.x - 5, at.y - 5, at.w + 10, at.h + 10}, at.h / 2 + 5,
-                     PG_RING, PG_RING, 100U);
-        pg_round(at, at.h / 2, PG_RING, PG_RING, 256U);
-        pg_round((struct pg_rect){at.x + 3, at.y + 3, at.w - 6, at.h - 6}, at.h / 2 - 3, 0xffffffU,
-                 lit ? 0xe2f4fcU : 0xe4e6eaU, 256U);
-        pg_middle(&pg_big, at.x + at.w / 2, at.y + at.h / 2, pg_case(label, word, sizeof(word), 0),
-                  PG_INK, at.w - 40);
+        for (int ring = lit ? 8 : 4; ring > 0; ring -= 2)
+            pg_smooth((struct pg_rect){at.x - ring, at.y - ring, at.w + 2 * ring, at.h + 2 * ring},
+                     at.h / 2 + ring, 0x7fd4f4U, 0x7fd4f4U, lit ? 60U : 30U);
+        pg_smooth(at, at.h / 2, lit ? PG_RING : 0x9ad8f0U, lit ? PG_RING : 0x9ad8f0U, 256U);
+        pg_smooth((struct pg_rect){at.x + 3, at.y + 3, at.w - 6, at.h - 6}, at.h / 2 - 3, 0xffffffU,
+                 0xe6e6e8U, 256U);
+        pg_middle(&pg_pill_font, at.x + at.w / 2, at.y + at.h / 2,
+                  pg_case(label, word, sizeof(word), 0), 0x444449U, at.w - 40);
     }
+    pg_surround(pg_stage.h, PH);
 }
 
-/* The chosen game's cover, large, over its own colours. */
-static void pg_poster(void) {
-    struct pg_tones tones;
-    u32 high = 258U, wide = pg_large.w * high / pg_large.h;
-    if (wide > 520U) wide = 520U, high = pg_large.h * wide / pg_large.w;
-    u32 left = (PW - wide) / 2U, top = 12U + (258U - high) / 2U;
-    pg_tones_of(&tones, pg_large.pixel, pg_large.w, pg_large.h);
-    for (u32 y = 0U; y < (u32)pg_stage.h; y++) {
-        u32 *out = pg_back + y * PW;
-        for (u32 x = 0U; x < PW; x++) {
-            if (x - left < wide && y - top < high) {
-                out[x] = pg_between(pg_large.pixel, pg_large.w, pg_large.h,
-                                    (x - left) * pg_large.w * 256U / wide,
-                                    (y - top) * pg_large.h * 256U / high);
-                continue;
+/* Letters that lean, row by row. Returns the pen after them. */
+static int pg_slanted(const struct pg_font *font, int x, int y, const char *text, int length,
+                      u32 tone) {
+    int top = y - font->ascent * 60 / 100;
+    const char *end = text + length;
+    while (text < end && *text) {
+        const struct pg_glyph *g = pg_next_glyph(font, &text);
+        for (int row = 0; row < g->height; row++) {
+            int sy = top + g->top + row, lean = (y + font->ascent / 3 - sy) / 5;
+            pg_mask(x + g->left + lean, sy, font->bits + g->at + row * g->width, g->width, 1,
+                    g->width, 1, tone, 256U);
+        }
+        x += g->advance;
+    }
+    return x;
+}
+
+/* A game's channel, one picture edge to edge: the box's own picture, its name
+ * and all, tall in the middle, the same picture very soft behind it and to
+ * both sides, and a line of small print along the foot. */
+#define PG_SOFT_W 26
+#define PG_SOFT_H 14
+static void pg_poster(u32 item) {
+    static u32 soft[PG_SOFT_H][PG_SOFT_W];
+    u32 spine = pg_spine(item);
+    u32 x0 = pg_large.w * (spine ? spine : 25U) / 1000U;
+    u32 crop = pg_large.w - x0 - pg_large.w * 15U / 1000U;
+    u32 high = (u32)pg_stage.h, wide = crop * high / pg_large.h;
+    if (wide > 560U) wide = 560U;
+    u32 left = (PW - wide) / 2U;
+    /* The soft picture: each of its points the mean of a patch. */
+    for (u32 j = 0U; j < PG_SOFT_H; j++)
+        for (u32 i = 0U; i < PG_SOFT_W; i++) {
+            u32 r = 0U, g = 0U, b = 0U;
+            for (u32 k = 0U; k < 36U; k++) {
+                u32 u = x0 * 256U + (i * 6U + k % 6U) * crop * 256U / (PG_SOFT_W * 6U);
+                u32 v = (j * 6U + k / 6U) * pg_large.h * 256U / (PG_SOFT_H * 6U);
+                u32 p = pg_between(pg_large.pixel, pg_large.w, pg_large.h, u, v);
+                r += p >> 16 & 255U, g += p >> 8 & 255U, b += p & 255U;
             }
-            out[x] = pg_tone_at(&tones, x, y, PW, (u32)pg_stage.h);
-            if (x - left - 6U < wide && y - top - 8U < high) out[x] = pg_mix(out[x], 0U, 100U);
+            soft[j][i] = r / 36U << 16 | g / 36U << 8 | b / 36U;
+        }
+    for (u32 y = 0U; y < high; y++) {
+        u32 *out = pg_back + y * PW;
+        u32 v = y * (PG_SOFT_H - 1U) * 256U / high, j = v >> 8, fv = v & 255U;
+        for (u32 x = 0U; x < PW; x++) {
+            u32 u = x * (PG_SOFT_W - 1U) * 256U / PW, i = u >> 8, fu = u & 255U;
+            u32 tone = pg_mix(pg_mix(soft[j][i], soft[j][i + 1U], fu),
+                              pg_mix(soft[j + 1U][i], soft[j + 1U][i + 1U], fu), fv);
+            tone = pg_mix(tone, 0xffffffU, 50U);
+            if (x - left < wide) {
+                u32 p = pg_between(pg_large.pixel, pg_large.w, pg_large.h,
+                                   x0 * 256U + (x - left) * crop * 256U / wide,
+                                   y * pg_large.h * 256U / high);
+                u32 from_edge = x - left < left + wide - 1U - x ? x - left : left + wide - 1U - x;
+                tone = from_edge < 48U ? pg_mix(tone, p, from_edge * 256U / 48U) : p;
+            }
+            if (y > high - 70U) tone = pg_mix(tone, 0x101828U, (y - (high - 70U)) * 170U / 70U);
+            out[x] = tone;
         }
     }
+    char title[96], line[256];
+    struct look_lines told = {0};
+    int known = look_lines(&told, in_small);
+    u32 length = 0U;
+    const char *part = pg_item_title(item, title, sizeof(title));
+    while (*part && length < 96U) line[length++] = *part++;
+    for (int n = 0; known && n < 3; n++) {
+        part = n == 0 ? told.who : n == 1 ? told.what : "";
+        if (!*part) continue;
+        for (const char *gap = "    "; *gap && length < sizeof(line) - 1U; gap++) line[length++] = *gap;
+        while (*part && length < sizeof(line) - 1U) line[length++] = *part++;
+    }
+    line[length] = 0;
+    pg_middle(&pg_small, 361, (int)high - 21, line, 0x101828U, 640);
+    pg_middle(&pg_small, 360, (int)high - 22, line, 0xffffffU, 640);
 }
 
 static void pg_opened(void) {
@@ -1321,55 +1534,37 @@ static void pg_opened(void) {
     int covered = item < ITEM_MEDIA && pg_covers_shown() && pg_large.item == item + 1U && pg_large.w;
     int game = item < ITEM_NODE;
     sc.card = in, sc.radius = 0;
-    if (covered) pg_poster();
-    else sc_stage(scene, pg_scene_t, 360, value ? 92 : game ? 144 : pg_art[scene].above ? 216 : 150);
-    sc.card = in, sc.radius = 0;
+    if (covered) {
+        pg_poster(item);
+    } else {
+        sc_stage(scene, pg_scene_t, 360, value ? 92 : pg_art[scene].above ? 216 : 150);
+        sc.card = in, sc.radius = 0;
+        pg_ruled(in);
+    }
     if (value) {
-        sc.card = (struct pg_rect){70, 190, 580, 166}, sc.radius = 22;
-        for (int row = 190; row < 356; row++) {
+        sc.card = (struct pg_rect){90, 186, 540, 166}, sc.radius = 22;
+        for (int row = 186; row < 352; row++) {
             int from, to;
             sc_span(row, &from, &to);
             for (int x = from; x < to; x++) sc_put(x, row, 0xffffffU, 244U);
         }
         sc.card = in, sc.radius = 0;
-        pg_middle(&pg_mid, 360, 220, pg_case(name, title, sizeof(title), 0), PG_FAINT, 540);
-        pg_middle(&pg_huge, 360, 270, pg_case(value, title, sizeof(title), 0), PG_INK, 470);
+        pg_middle(&pg_mid, 360, 216, pg_case(name, title, sizeof(title), 0), PG_FAINT, 500);
+        pg_middle(&pg_huge, 360, 266, pg_case(value, title, sizeof(title), 0), 0x2b2d33U, 440);
         if (selected_kind() == MENU_KIND_SETTING) {
-            (void)pg_text(&pg_huge, 92, 270, "<", PG_RING, 40);
-            (void)pg_text(&pg_huge, 602, 270, ">", PG_RING, 40);
+            (void)pg_text(&pg_huge, 112, 266, "<", PG_RING, 40);
+            (void)pg_text(&pg_huge, 584, 266, ">", PG_RING, 40);
         }
-        if (note) pg_middle(&pg_small, 360, 326, pg_case(note, title, sizeof(title), 1), PG_FAINT, 540);
-        return;
-    }
-    if (!game) {
+        if (note) pg_middle(&pg_small, 360, 322, pg_case(note, title, sizeof(title), 1), PG_FAINT, 500);
+    } else if (!covered) {
         const struct pg_scene_art *art = &pg_art[scene];
-        const char *shown = pg_item_title(item, title, sizeof(title));
-        int y = art->above ? 66 : 318;
-        if (art->above) pg_middle(&pg_huge, 360, y + 3, shown, 0x101828U, 620);
-        pg_middle(&pg_huge, 360, y, shown, art->tone, 620);
-        return;
+        const char *shown = game ? pg_item_title(item, title, sizeof(title))
+                                 : pg_case(name, title, sizeof(title), 0);
+        int y = art->above ? 70 : 318;
+        if (art->above) pg_middle(&pg_huge, 362, y + 3, shown, 0x182030U, 600);
+        pg_middle(&pg_huge, 360, y, shown, art->tone, 600);
     }
-    /* A game's channel: its name, then the system and what the card knows of
-     * it, on a dark band over the picture. */
-    for (int row = 282; row < in.h; row++)
-        for (int x = 0; x < PW; x++) sc_put(x, row, 0x101828U, 168U);
-    pg_middle(&pg_big, 360, 312, pg_item_title(item, title, sizeof(title)), 0xffffffU, 660);
-    struct look_lines told;
-    char line[160];
-    u32 length = 0U;
-    const char *part = item < ITEM_MEDIA
-        ? pg_system(catalog_system_name(catalog_entry_system(item)), title, sizeof(title)) : "";
-    while (*part && length < 60U) line[length++] = *part++;
-    if (look_lines(&told, in_small)) {
-        const char *more[2] = {told.who, told.what};
-        for (u32 i = 0U; i < 2U; i++) {
-            if (!more[i][0]) continue;
-            for (part = "  |  "; *part && length < sizeof(line) - 1U; part++) line[length++] = *part;
-            for (part = more[i]; *part && length < sizeof(line) - 1U; part++) line[length++] = *part;
-        }
-    }
-    line[length] = 0;
-    pg_middle(&pg_small, 360, 348, line, 0xffffffU, 690);
+    pg_surround(0, in.h);
 }
 
 /* Whether L1 and R1 go on to the channel beside the open one. */
@@ -1473,12 +1668,12 @@ static void pg_name_bubble(void) {
     if (x < 8) x = 8;
     if (x + width > PW - 8) x = PW - 8 - width;
     pg_bubble.x = x, pg_bubble.w = width;
-    pg_bubble.y = cell.y - PG_BUBBLE_H + 1; /* over it, clear of the hand */
+    pg_bubble.y = cell.y - PG_BUBBLE_H - 4; /* over it, clear of the hand */
     pg_to = pg_over, pg_to_h = PG_BUBBLE_H;
-    pg_round((struct pg_rect){x, 0, width, PG_BUBBLE_H}, PG_BUBBLE_H / 2, PG_RING, PG_RING, 256U);
-    pg_round((struct pg_rect){x + 2, 2, width - 4, PG_BUBBLE_H - 4}, PG_BUBBLE_H / 2 - 2, 0xffffffU,
+    pg_smooth((struct pg_rect){x, 0, width, PG_BUBBLE_H}, PG_BUBBLE_H / 2, 0x86cfe8U, 0x86cfe8U, 256U);
+    pg_smooth((struct pg_rect){x + 2, 2, width - 4, PG_BUBBLE_H - 4}, PG_BUBBLE_H / 2 - 2, 0xffffffU,
              0xffffffU, 256U);
-    pg_middle(&pg_mid, x + width / 2, PG_BUBBLE_H / 2, shown, PG_INK, width - 24);
+    pg_middle(&pg_mid, x + width / 2, PG_BUBBLE_H / 2, shown, 0x55585eU, width - 24);
     pg_to = pg_back, pg_to_h = PH;
 }
 
@@ -1506,7 +1701,7 @@ static void pg_target(int *x, int *y) {
         /* Low on the tile and a little right: the hand hangs off its edge and
          * leaves the picture and the name alone. */
         struct pg_rect at = pg_cell(selection);
-        *x = at.x + at.w * 40 / 50, *y = at.y + at.h * 43 / 50;
+        *x = at.x + at.w * 43 / 50, *y = at.y + at.h * 33 / 50;
     }
 }
 
@@ -1519,7 +1714,8 @@ static int pg_reach(int x, int y) {
     int z = steep ? up * 1024 / a : a * 1024 / up; /* atan(z), near enough */
     turn = (180 * z >> 10) + (63 * z * (1024 - z) >> 20);
     if (steep) turn = 360 - turn;
-    if (turn > 200) turn = 200;
+    turn = turn * 2 / 5; /* a wrist straightens much of what the arm leans */
+    if (turn > 84) turn = 84;
     return dx < 0 ? -turn : turn;
 }
 
@@ -1528,8 +1724,7 @@ static int pg_reach(int x, int y) {
 static void pg_turned(int a, int scale) {
     if (a == pg_sprite.a && scale == pg_sprite.scale) return;
     pg_sprite.a = a, pg_sprite.scale = scale;
-    /* The glove is drawn leaning 9 degrees left already. */
-    int at = a + 36 + 360;
+    int at = a + 360;
     at = at < 0 ? 0 : at > 720 ? 720 : at;
     int s = pg_turn[at], c = pg_turn[at < 360 ? at + 360 : 1080 - at];
     int left = 0, top = 0, right = 0, bottom = 0;
@@ -1550,9 +1745,9 @@ static void pg_turned(int a, int scale) {
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) {
             u32 sum[4] = {0U, 0U, 0U, 0U};
-            for (int k = 0; k < 4; k++) {
-                long long px = (x + left) * 256 + (k & 1 ? 64 : -64);
-                long long py = (y + top) * 256 + (k & 2 ? 64 : -64);
+            for (int k = 0; k < 9; k++) {
+                long long px = (x + left) * 256 + (k % 3 - 1) * 85;
+                long long py = (y + top) * 256 + (k / 3 - 1) * 85;
                 int u = PG_HAND_TIP_X + (int)((c * px + s * py) * 2 / scale >> 14);
                 int v = PG_HAND_TIP_Y + (int)((c * py - s * px) * 2 / scale >> 14);
                 if (u < 0 || v < 0 || u >= PG_HAND_W || v >= PG_HAND_H) continue;
@@ -1560,8 +1755,8 @@ static void pg_turned(int a, int scale) {
                 sum[0] += p >> 24, sum[1] += p >> 16 & 255U;
                 sum[2] += p >> 8 & 255U, sum[3] += p & 255U;
             }
-            pg_sprite.pixel[y * PG_SPRITE + x] = sum[0] / 4U << 24 | sum[1] / 4U << 16 |
-                                                 sum[2] / 4U << 8 | sum[3] / 4U;
+            pg_sprite.pixel[y * PG_SPRITE + x] = sum[0] / 9U << 24 | sum[1] / 9U << 16 |
+                                                 sum[2] / 9U << 8 | sum[3] / 9U;
         }
 }
 
@@ -1652,8 +1847,9 @@ static void pg_arrows(int y, u32 *line) {
     if (top < 0 || row < 0 || row >= PB_ARROW_H) return;
     pg_keep_pieces();
     for (int side = 0; side < 2; side++) {
+        if (!side && !pg_open && selection < PG_CELLS) continue; /* nothing before the first page */
         const u32 *from = pg_arrow_art[side] + row * PB_ARROW_W;
-        int left = side ? PW - 8 - PB_ARROW_W : 8;
+        int left = pg_open ? side ? PW - 24 - PB_ARROW_W : 24 : side ? PW - 8 - PB_ARROW_W : 8;
         for (int i = 0; i < PB_ARROW_W; i++) {
             u32 p = from[i], a = p >> 24;
             if (a) line[left + i] = pg_mix(line[left + i], p & 0xffffffU, a + (a >> 7));
@@ -1901,8 +2097,8 @@ static void pg_put_hand(struct pg_rect was) {
 static void pg_step(u32 from, u64 now) {
     struct pg_rect old = pg_cell(from), new = pg_cell(selection), hand = pg_hand_rect();
     struct pg_rect said = {pg_bubble.x, pg_bubble.y, pg_bubble.w, PG_BUBBLE_H};
-    old.x -= 8, old.y -= 7, old.w += 16, old.h += 14;
-    new.x -= 8, new.y -= 7, new.w += 16, new.h += 14;
+    old.x -= 9, old.y -= 8, old.w += 18, old.h += 16;
+    new.x -= 9, new.y -= 8, new.w += 18, new.h += 16;
     pg_paper_rows(old.x, old.y, old.w, old.h);
     pg_tile(from);
     pg_paper_rows(new.x, new.y, new.w, new.h);
@@ -2183,11 +2379,18 @@ static void pg_read_one(void) {
         for (u32 row = first; row < first + PG_CELLS && row < count; row++)
             if (item_on_row(row) == item) {
                 struct pg_rect at = pg_cell(row);
-                at.x -= 8, at.y -= 7, at.w += 16, at.h += 14;
+                at.x -= 9, at.y -= 8, at.w += 18, at.h += 16;
                 pg_paper_rows(at.x, at.y, at.w, at.h);
                 pg_tile(row);
+                struct pg_rect sel = pg_cell(selection);
+                sel.x -= 9, sel.y -= 8, sel.w += 18, sel.h += 16;
+                if (row != selection && selection / PG_CELLS == row / PG_CELLS && !pg_dock) {
+                    pg_paper_rows(sel.x, sel.y, sel.w, sel.h);
+                    pg_tile(selection);
+                }
                 if (pg_at.kind == PG_STILL) {
                     pg_vsync();
+                    pg_show(sel);
                     pg_show(at);
                     framebuffer_barrier();
                 }
@@ -2207,7 +2410,7 @@ static void pg_play(void) {
         pg_opened();
     } else {
         pg_tile(selection);
-        at.x -= 8, at.y -= 7, at.w += 16, at.h += 14;
+        at.x -= 9, at.y -= 8, at.w += 18, at.h += 16;
     }
     pg_again = 0;
     pg_vsync();

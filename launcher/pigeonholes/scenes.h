@@ -11,6 +11,7 @@
 static struct {
     struct pg_rect card;  /* nothing is drawn outside it, corners rounded */
     int radius;
+    const u8 *inset;      /* or how far in each row of the card starts */
 } sc;
 
 static int sc_sin(u32 angle) { return pg_sine[angle & 255U]; }
@@ -26,7 +27,9 @@ static void sc_span(int y, int *from, int *to) {
     int dy = y - c->y < sc.radius ? y - c->y : c->y + c->h - 1 - y < sc.radius
              ? c->y + c->h - 1 - y : -1;
     int inset = 0;
-    if (dy >= 0)
+    if (sc.inset && y >= c->y && y < c->y + c->h)
+        inset = sc.inset[y - c->y];
+    else if (dy >= 0)
         inset = sc.radius - (int)pg_root((u32)(sc.radius * sc.radius -
                                                (sc.radius - dy) * (sc.radius - dy)));
     if (y < c->y || y >= c->y + c->h || y < 0 || y >= PH) {
@@ -108,16 +111,8 @@ static void sc_keep(u32 kind) {
             sc_front[kind][y * SC_W + x] =
                 a ? a / 4U << 24 | r / a << 16 | g / a << 8 | b / a : 0U;
         }
-    if (pg_art[kind].ground.size) pg_unpack(pg_art[kind].ground, sc_back[kind], SC_ART);
+    pg_unpack(pg_art[kind].ground, sc_back[kind], SC_ART);
     sc_kept[kind] = 1U;
-}
-
-/* The ground's colour a share down it, of 256. A white one has a soft horizon,
- * as on glass: white above, then a tint that clears again toward the foot. */
-static u32 sc_tone(const struct pg_scene_art *art, u32 down) {
-    if (art->top != 0xffffffU) return pg_mix(art->top, art->bottom, down);
-    if (down < 150U) return 0xffffffU;
-    return pg_mix(0xe3edf5U, 0xfafcfeU, (down - 150U) * 256U / 106U);
 }
 
 /* A clear-edged picture over a row, from the card's left edge. */
@@ -135,7 +130,6 @@ static void sc_over(const u32 *from, int wide, int left, int y) {
 /* One compartment's picture into sc.card. The thing in front rises by lift and
  * floats while t runs. */
 static void sc_draw(u32 kind, u32 t, int lift) {
-    const struct pg_scene_art *art = &pg_art[kind];
     const struct pg_rect c = sc.card;
     int left = c.x + (c.w - SC_W) / 2, top = c.y + (c.h - SC_H) / 2 - (lift ? lift : 0);
     int still = c.y + (c.h - SC_H) / 2, bob = sc_bob(t, 1800U, 3);
@@ -143,17 +137,12 @@ static void sc_draw(u32 kind, u32 t, int lift) {
     for (int y = c.y; y < c.y + c.h; y++) {
         int from, to;
         sc_span(y, &from, &to);
-        if (art->ground.size) {
-            int row = y - still;
-            row = row < 0 ? 0 : row >= SC_H ? SC_H - 1 : row;
-            for (int x = from; x < to; x++) {
-                int column = x - left;
-                column = column < 0 ? 0 : column >= SC_W ? SC_W - 1 : column;
-                sc_put(x, y, sc_back[kind][row * SC_W + column] & 0xffffffU, 256U);
-            }
-        } else {
-            u32 tone = sc_tone(art, (u32)(y - c.y) * 256U / (u32)c.h);
-            for (int x = from; x < to; x++) sc_put(x, y, tone, 256U);
+        int down = y - still;
+        down = down < 0 ? 0 : down >= SC_H ? SC_H - 1 : down;
+        for (int x = from; x < to; x++) {
+            int column = x - left;
+            column = column < 0 ? 0 : column >= SC_W ? SC_W - 1 : column;
+            sc_put(x, y, sc_back[kind][down * SC_W + column] & 0xffffffU, 256U);
         }
         int row = y - top + bob;
         if (row >= 0 && row < SC_H) sc_over(sc_front[kind] + row * SC_W, SC_W, left, y);
@@ -165,26 +154,21 @@ static void sc_draw(u32 kind, u32 t, int lift) {
 static void sc_stage(u32 kind, u32 t, int cx, int cy) {
     const struct pg_scene_art *art = &pg_art[kind];
     const struct pg_rect c = sc.card;
-    int middle = art->above ? 55 : 37; /* where art.py put it */
+    int middle = art->above ? 57 : 36; /* where art.py put it */
     int left = cx - SC_W, top = cy - 2 * middle - 2 * sc_bob(t, 1800U, 3);
     sc_keep(kind);
     sc_enlarge(kind);
     for (int y = c.y; y < c.y + c.h; y++) {
         int from, to;
         sc_span(y, &from, &to);
-        if (art->ground.size) {
-            u32 v = (u32)(y - c.y) * (SC_H - 1) * 256U / (u32)c.h;
-            for (int x = from; x < to; x++) {
-                u32 u = (u32)(x - c.x) * (SC_W - 1) * 256U / (u32)c.w;
-                const u32 *at = sc_back[kind] + (v >> 8) * SC_W + (u >> 8);
-                u32 below = v >> 8 < SC_H - 1 ? SC_W : 0U, right = u >> 8 < SC_W - 1 ? 1U : 0U;
-                sc_put(x, y, pg_mix(pg_mix(at[0], at[right], u & 255U),
-                                    pg_mix(at[below], at[below + right], u & 255U), v & 255U) &
-                             0xffffffU, 256U);
-            }
-        } else {
-            u32 tone = sc_tone(art, (u32)(y - c.y) * 256U / (u32)c.h);
-            for (int x = from; x < to; x++) sc_put(x, y, tone, 256U);
+        u32 v = (u32)(y - c.y) * (SC_H - 1) * 256U / (u32)c.h;
+        for (int x = from; x < to; x++) {
+            u32 u = (u32)(x - c.x) * (SC_W - 1) * 256U / (u32)c.w;
+            const u32 *at = sc_back[kind] + (v >> 8) * SC_W + (u >> 8);
+            u32 below = v >> 8 < SC_H - 1 ? SC_W : 0U, right = u >> 8 < SC_W - 1 ? 1U : 0U;
+            sc_put(x, y, pg_mix(pg_mix(at[0], at[right], u & 255U),
+                                pg_mix(at[below], at[below + right], u & 255U), v & 255U) &
+                         0xffffffU, 256U);
         }
         if (y >= top && y < top + 2 * SC_H)
             sc_over(sc_large + (y - top) * 2 * SC_W, 2 * SC_W, left, y);

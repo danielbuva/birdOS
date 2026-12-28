@@ -32,11 +32,12 @@ class Canvas:
         self.colour = colour * a + self.colour * (1 - a)
         self.alpha = a[..., 0] + self.alpha * (1 - a[..., 0])
 
-    def image(self, k=1):
+    def image(self, k=1, zoom=1.0, about=None):
         a = np.clip(self.alpha, 0, 1)
         c = np.where(a[..., None] > 1e-4, self.colour / np.maximum(a[..., None], 1e-4), 0)
         data = np.dstack([np.clip(c, 0, 1), a]) * 255 + 0.5
-        return Image.fromarray(data.astype(np.uint8), "RGBA").resize((self.w * k, self.h * k), Image.BOX)
+        return Image.fromarray(data.astype(np.uint8), "RGBA").resize((round(self.w * k * zoom), round(self.h * k * zoom)), Image.BOX) if zoom == 1.0 else \
+            zoomed(Image.fromarray(data.astype(np.uint8), "RGBA"), (self.w * k, self.h * k), zoom, about, S / k)
 
     # ---- shapes, as masks ----
 
@@ -46,6 +47,17 @@ class Canvas:
         for shape in shapes:
             shape(draw)
         return image
+
+
+def zoomed(full, size, zoom, about, down):
+    """full (S times the compartment's size) shrunk to size, its middle
+    enlarged zoom times about a point of the compartment."""
+    w, h = round(full.width / down * zoom), round(full.height / down * zoom)
+    big = full.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", size, (0, 0, 0, 0))
+    ax, ay = about[0] * full.width / W, about[1] * full.height / H
+    out.paste(big, (round(ax / down - ax / down * zoom), round(ay / down - ay / down * zoom)))
+    return out
 
 
 def box(x0, y0, x1, y1, r=0, fill=255):
@@ -92,6 +104,7 @@ def array(mask):
 
 def solid(c, shapes, colour, bevel=3.0, shine=0.55, shadow=0.30, lift=2.2, holes=()):
     """One moulded part: its shadow, then its lit face."""
+    bevel, shine, shadow = bevel * 0.65, shine * 0.75, shadow * 0.55  # a little gloss
     mask = c.mask(*shapes, *[_cut(h) for h in holes])
     a = array(mask)
     if shadow:
@@ -114,7 +127,7 @@ def solid(c, shapes, colour, bevel=3.0, shine=0.55, shadow=0.30, lift=2.2, holes
     top, bottom = ys.min(), ys.max() + 1
     fall = np.clip((np.arange(c.h * S) - top) / max(1, bottom - top), 0, 1)[:, None]
     base = rgb(colour) if isinstance(colour, int) else colour
-    face = base * (0.60 + 0.64 * diffuse[..., None])
+    face = base * (0.74 + 0.42 * diffuse[..., None])
     face = face * (1.10 - 0.22 * fall[..., None])            # brighter above
     gloss = np.clip(1 - fall / 0.48, 0, 1) * 0.30 * shine    # sky in the plastic
     face = face + (1 - face) * gloss[..., None]
@@ -146,9 +159,8 @@ def gradient(c, shapes, top, bottom, alpha=1.0, y0=0, y1=None):
     c.over(np.broadcast_to(colour, c.colour.shape).astype(np.float32), a * alpha)
 
 
-def letters(c, x, y, text, size, colour, font, weight=b"Black"):
+def letters(c, x, y, text, size, colour, font):
     face = ImageFont.truetype(str(font), int(size * S))
-    face.set_variation_by_name(weight)
     mask = Image.new("L", (c.w * S, c.h * S), 0)
     ImageDraw.Draw(mask).text((x * S, y * S), text, font=face, fill=255, anchor="mm")
     c.over(np.zeros_like(c.colour) + rgb(colour), array(mask))
@@ -423,6 +435,23 @@ def discs(c, x, y):
     solid(c, [box(x + 11, y + 12, x + 18, y + 15, 1)], 0xe8ebf0, 1, 0.2, 0)
 
 
+def pad(c, x, y, shell, button):
+    """A small flat controller."""
+    solid(c, [box(x - 17, y - 8, x + 17, y + 8, 3.5)], shell, 3)
+    solid(c, [box(x - 13, y - 1.5, x - 5, y + 1.5), box(x - 10.5, y - 4, x - 7.5, y + 4)], 0x2c3440, 1, 0.2, 0)
+    solid(c, [disc(x + 6, y + 1.5, 2.8)], button, 2, 0.8, 0)
+    solid(c, [disc(x + 12.5, y - 1.5, 2.8)], button, 2, 0.8, 0)
+
+
+def deck(c, x, y):
+    """A black machine with a round lid."""
+    solid(c, [box(x - 29, y - 9, x + 29, y + 16, 9)], 0x2c323e, 6)
+    solid(c, [oval(x - 2, y - 5, 19, 10)], 0x454d5c, 4, 0.8)
+    flat(c, [arc(x - 2, y - 5, 7, 0, 360, 1.4)], 0x9aa4b6)
+    flat(c, [box(x - 23, y + 9, x + 2, y + 11.5, 1)], 0xe8433a)
+    solid(c, [disc(x + 20, y + 8, 3.2)], 0xc4c8d0, 2, 0.8, 0)
+
+
 def cabinet(c, x, y):
     solid(c, [poly((x - 18, y - 25), (x + 18, y - 25), (x + 18, y - 6), (x + 23, y + 3), (x + 18, y + 7), (x + 18, y + 27),
                    (x - 18, y + 27), (x - 18, y + 7), (x - 23, y + 3), (x - 18, y - 6))], 0x7a3fc0, 3.5)
@@ -481,27 +510,138 @@ def photos(c, x, y):
         solid(c, [disc(*at(0, -20), 3.4)], 0xe8433a, 2.5, 1.0, 0.35, 1.4)
 
 
+def vertical(c, top, bottom):
+    gradient(c, [box(0, 0, c.w, c.h)], top, bottom)
+
+
+def lattice(c, one, two, size=17, alpha=0.5):
+    """Squares on their corners, two colours, as on wrapping paper."""
+    for j in range(-1, int(c.h / size * 2) + 2):
+        for i in range(-1, int(c.w / size) + 2):
+            x, y = i * size + (j % 2) * size / 2, j * size / 2
+            h = size / 2 - 0.8
+            flat(c, [poly((x, y - h), (x + h, y), (x, y + h), (x - h, y))], one if (i + j // 2) % 3 else two, alpha)
+
+
+def rings(c, x, y, colour, alpha, step=13, width=4):
+    for r in range(step, 190, step):
+        flat(c, [arc(x, y, r, 0, 360, width)], colour, alpha)
+
+
+def rays(c, x, y, colour, alpha, count=16):
+    for i in range(count):
+        a, b = 2 * math.pi * i / count, 2 * math.pi * (i + 0.5) / count
+        flat(c, [poly((x, y), (x + 200 * math.cos(a), y + 200 * math.sin(a)),
+                      (x + 200 * math.cos(b), y + 200 * math.sin(b)))], colour, alpha)
+
+
+def bubbles(c, colour, alpha, seed):
+    random = np.random.default_rng(seed)
+    for _ in range(16):
+        x, y, r = random.random() * c.w, random.random() * c.h, 4 + random.random() * 17
+        flat(c, [disc(x, y, r)], colour, alpha * 0.6)
+        flat(c, [arc(x, y, r, 0, 360, 1)], colour, alpha)
+
+
+def waves(c, colour, alpha):
+    for row in range(5):
+        y = 14 + row * 18
+        top = [(i, y + 7 * math.sin(i / 19 + row)) for i in range(0, c.w + 8, 4)]
+        flat(c, [poly(*top, *[(px, py + 6) for px, py in reversed(top)])], colour, alpha)
+
+
+def mosaic(c, colours, size, alpha):
+    random = np.random.default_rng(5)
+    for j in range(c.h // size + 1):
+        for i in range(c.w // size + 1):
+            flat(c, [box(i * size + 1, j * size + 1, i * size + size - 1, j * size + size - 1, 1.5)],
+                 colours[random.integers(len(colours))], alpha * float(random.random()))
+
+
+def pale(motif):
+    """A white compartment with a faint motif, fading in toward the foot."""
+    def draw(c):
+        vertical(c, 0xffffff, 0xffffff)
+        under = Canvas(c.w, c.h)
+        motif(under)
+        fade = np.clip((np.arange(c.h * S) / S / c.h - 0.15) * 1.5, 0, 1)[:, None]
+        alpha = under.alpha * fade
+        colour = np.where(under.alpha[..., None] > 1e-4, under.colour / np.maximum(under.alpha[..., None], 1e-4), 0)
+        c.over(colour.astype(np.float32), alpha)
+    return draw
+
+
+def rich(top, bottom, motif):
+    def draw(c):
+        vertical(c, top, bottom)
+        motif(c)
+    return draw
+
+
 # name, ground, its colours (or the drawing of it), the title's place (0 under, 1 on top), its colour,
 # and the drawing of the thing in front
 WHITE, DEEP, PICTURE = 0, 1, 2
 BLUE, INK = 0x2a9fe0, 0x5a6472
+SKY = (0xbfe6fa, 0xd8f0d0, 0xfde6c0, 0xdcd6f6)
+
+# Each white compartment's own faint motif.
+MOTIF = {
+    "WATCH": lambda c: rays(c, 74, 40, 0x7cc4ee, 0.35),
+    "CREATE": lambda c: bubbles(c, 0xf08a5a, 0.4, 3),
+    "TOOLS": lambda c: lattice(c, 0xffc878, 0x9ed2f0, 18, 0.45),
+    "MANAGE": lambda c: (gear(c, 22, 20, 30, 0xdce8f4, 9), gear(c, 130, 70, 38, 0xdce8f4, 11, turn=0.2)),
+    "SEARCH": lambda c: rings(c, 70, 33, 0x86d4c8, 0.4, 14, 5),
+    "SYSTEMS": lambda c: mosaic(c, SKY, 13, 1.0),
+}
+
+
+def glow(c, x, y, rx, ry, colour, alpha):
+    xs = (np.arange(c.w * S) / S - x) / rx
+    ys = (np.arange(c.h * S) / S - y) / ry
+    away = np.sqrt(xs[None, :] ** 2 + ys[:, None] ** 2)
+    c.over(np.zeros_like(c.colour) + rgb(colour), np.clip(1 - away, 0, 1) ** 1.3 * alpha)
+
+
+TINTS = (0x8fe0f0, 0xa8d4fa, 0xa0e8d0, 0xc8d4fa)
 
 
 def white(name, draw, *args, tone=BLUE):
-    return (name, WHITE, 0xffffff, 0xeef4f8, 0, tone, lambda c, x, y: draw(c, x, y, *args))
+    tint = TINTS[sum(map(ord, name)) % 4]
+
+    def behind(c):
+        vertical(c, 0xffffff, 0xffffff)
+        glow(c, 74, 104, 130, 62, tint, 0.95)
+        if name in MOTIF:
+            MOTIF[name](c)
+        under = Canvas(c.w, c.h)  # the thing again in the glass below it
+        draw(under, 74, 36, *args)
+        layer = under.image(S, ZOOM, (74, 36))
+        data = np.asarray(layer, np.float32) / 255
+        solid_rows = np.nonzero(data[..., 3].max(axis=1) > 0.6)[0]
+        if len(solid_rows):
+            foot = solid_rows.max()
+            flipped = np.zeros_like(data)
+            rows = min(foot, data.shape[0] - foot - 1)
+            flipped[foot + 1:foot + 1 + rows] = data[foot - rows:foot][::-1]
+            fade = np.clip(1 - (np.arange(data.shape[0]) - foot) / (22 * S), 0, 1)[:, None]
+            c.over(flipped[..., :3], flipped[..., 3] * fade * 0.3)
+
+    return (name, WHITE, behind, None, 0, tone, lambda c, x, y: draw(c, x, y, *args))
 
 
-def deep(name, draw, top, bottom, *args):
-    return (name, DEEP, top, bottom, 1, 0xffffff, lambda c, x, y: draw(c, x, y, *args))
+def deep(name, draw, top, bottom, *args, motif=None):
+    motif = motif or (lambda c: (glow(c, 40, 0, 130, 80, 0xffffff, 0.34),
+                                 glow(c, 120, 92, 100, 60, 0xffffff, 0.16)))
+    return (name, DEEP, rich(top, bottom, motif), None, 1, 0xffffff, lambda c, x, y: draw(c, x, y, *args))
 
 
 SCENES = (
     ("PLAY", PICTURE, sky, None, 1, 0xffffff, lambda c, x, y: gamepad(c, x, y)),
     deep("LISTEN", lambda c, x, y: (record(c, x - 8, y + 4), note(c, x + 24, y - 2, 0xffffff), note(c, x + 37, y + 12, 0xffd23a, 0.7)), 0x0fb8c8, 0x0a5a8a),
     deep("READ", book, 0x3aa83a, 0x14641e),
-    white("WATCH", screen),
+    deep("WATCH", screen, 0x5c6c8c, 0x10182c, motif=lambda c: (rays(c, 74, 56, 0xbcd8ff, 0.16), glow(c, 74, 56, 90, 60, 0x9ec8ff, 0.5))),
     white("CREATE", lambda c, x, y: (palette_(c, x - 6, y + 2), solid(c, [line(x + 8, y + 12, x + 30, y - 18, 5)], 0xb0683a, 2.5), solid(c, [poly((x + 6, y + 9), (x + 12, y + 13), (x - 1, y + 22))], 0x2fa8e6, 2))),
-    white("TOOLS", lambda c, x, y: (gear(c, x - 9, y + 2, 22, 0xaab4c2), gear(c, x + 19, y - 7, 13.5, 0xff9420, turn=0.4))),
+    deep("TOOLS", lambda c, x, y: (gear(c, x - 9, y + 2, 22, 0xe8ecf4), gear(c, x + 19, y - 7, 13.5, 0x3a4252, turn=0.4)), 0xffb648, 0xc85a08, motif=lambda c: (lattice(c, 0xffffff, 0xffe0a0, 16, 0.22), glow(c, 30, 0, 130, 90, 0xffffff, 0.45))),
     ("RECENT", PICTURE, cork, None, 1, 0xffffff, photos),
     white("MANAGE", lambda c, x, y: (gear(c, x, y, 25, 0xc2cad6, 9), solid(c, [disc(x, y, 6)], 0x2fa8e6, 4, 1.0, 0.1))),
     deep("QUIT", moon, 0x3a4aa8, 0x0e1440),
@@ -534,26 +674,30 @@ SCENES = (
     white("POWER", power),
     white("APP", lambda c, x, y: (solid(c, [box(x - 23, y - 23, x + 23, y + 23, 12)], 0x2fa8e6, 7, 0.9), star(c, x, y, 14, 0xffffff))),
     # one for each kind of game system
-    white("POCKET", handheld, 0xcfd3da, 0x9bbc0f, tone=INK),
-    white("HANDHELD", handheld, 0x6a5acd, 0x58c8f0, True, tone=INK),
-    white("COLOUR", handheld, 0x14b8a6, 0xffd23a, tone=INK),
-    white("EIGHT", cartridge, 0x8a929e, 0xe8503c, tone=INK),
-    white("SIXTEEN", console, 0xc4c8d0, 0x7a5fc0, tone=INK),
-    white("SPEED", console, 0x2c3440, 0x2f86e0, tone=INK),
-    white("POLYGON", discs, tone=INK),
-    white("ARCADE", cabinet, tone=INK),
-    white("COMPUTER", computer, tone=INK),
-    white("VECTOR", vector, tone=INK),
-    white("FANTASY", gamepad, 0xffd23a, 0xe8568c, tone=INK),
+    deep("POCKET", handheld, 0xa6b84a, 0x55681c, 0xcfd3da, 0x9bbc0f),
+    deep("HANDHELD", handheld, 0x8a7ae0, 0x3c2e8c, 0x6a5acd, 0x58c8f0, True),
+    deep("COLOUR", handheld, 0xffb83a, 0xe06a10, 0x14b8a6, 0xffd23a),
+    deep("EIGHT", lambda c, x, y: (cartridge(c, x + 20, y - 4, 0x6a7280, 0xffd23a), pad(c, x - 12, y + 9, 0xd8dade, 0xe8433a)), 0xe86a5a, 0x8c1c1c),
+    deep("SIXTEEN", lambda c, x, y: (console(c, x - 8, y - 5, 0xc4c8d0, 0x7a5fc0), pad(c, x + 20, y + 13, 0xe4e6ea, 0x8a3fb0)), 0x9a90d8, 0x453a86),
+    deep("SPEED", lambda c, x, y: (deck(c, x - 7, y - 2), pad(c, x + 21, y + 13, 0x3a414e, 0x2f86e0)), 0x3a86e8, 0x0c2e7c),
+    deep("POLYGON", discs, 0x7a8ca8, 0x2a3650),
+    deep("ARCADE", cabinet, 0xe85aa8, 0x6e1260),
+    deep("COMPUTER", computer, 0x3ab0a0, 0x0c5456),
+    deep("VECTOR", vector, 0x24305c, 0x05081a),
+    deep("FANTASY", gamepad, 0x44c8e8, 0x1466a8, 0xffd23a, 0xe8568c),
 )
+
+
+ZOOM = 1.22  # how much larger than drawn a thing stands on its compartment
 
 
 def scene(entry, k=1):
     """The thing in front, on nothing, k times a compartment's size."""
     _, _, _, _, title, _, draw = entry
     c = Canvas()
-    draw(c, 74, 37 if title == 0 else 55)  # under the title, or over it
-    return c.image(k)
+    y = 36 if title == 0 else 57  # under the title, or over it
+    draw(c, 74, y)
+    return c.image(k, ZOOM if title == 0 else 1.18, (74, y))
 
 
 def ground(entry, k=1):
@@ -568,80 +712,108 @@ def ground(entry, k=1):
 def hand(font):
     """A white glove, the first finger up, at twice its size on a canvas whose
     fingertip is HAND_TIP (in final pixels)."""
-    c = Canvas(60, 74)
-    x, y = 14, 6   # the fingertip
-    outline = 0x56647e
-    parts = [
-        [line(x + 3, y + 3, x + 7, y + 28, 10.5)],                  # first finger
-        [line(x + 13, y + 22, x + 14, y + 33, 9.5)],
-        [line(x + 21, y + 25, x + 21, y + 35, 9)],
-        [line(x + 28, y + 29, x + 27.5, y + 37, 8)],
-        [box(x - 1, y + 25, x + 31, y + 46, 11)],                   # palm
-        [line(x - 4, y + 29, x + 5, y + 38, 10)],                   # thumb
+    c = Canvas(48, 68)
+    x, y = 13, 6   # the fingertip
+    every = [
+        line(x, y + 4, x, y + 28, 9.6),                          # first finger
+        line(x + 8.2, y + 21.5, x + 8.2, y + 32, 8),
+        line(x + 14.6, y + 24.5, x + 14.6, y + 34, 7.4),
+        line(x + 20.4, y + 28, x + 20.2, y + 36, 6.6),
+        box(x - 4.8, y + 27, x + 23.6, y + 44, 8),               # palm
+        line(x - 7, y + 29, x - 1.5, y + 37, 8),                 # thumb
+        poly((x - 4.5, y + 36), (x + 23.6, y + 36), (x + 19, y + 49), (x - 0.5, y + 49)),
+        box(x - 0.5, y + 42, x + 19, y + 51, 5),
     ]
-    every = [s for p in parts for s in p]
-    shadow = c.mask(*every, box(x + 2, y + 40, x + 31, y + 56, 5))
-    cast = np.roll(blur(shadow, 2.2), (5 * S, 4 * S), (0, 1))
+    shadow = c.mask(*every)
+    cast = np.roll(blur(shadow, 1.6), (5 * S, 5 * S), (0, 1))
     cast[:5 * S] = 0  # what rolled round from the far sides
-    cast[:, :4 * S] = 0
-    c.over(np.zeros_like(c.colour) + rgb(0x101828), cast * 0.34)
-    rim = array(shadow.filter(ImageFilter.MaxFilter(int(2 * 1.5 * S) + 1)))
-    c.over(np.zeros_like(c.colour) + rgb(outline), rim)
-    solid(c, every, 0xf6f8fc, 5.0, 0.5, 0)
-    for px, py in ((x + 9.6, y + 23.5), (x + 17.6, y + 25.5), (x + 24.6, y + 29)):
-        flat(c, [line(px, py, px + 0.4, py + 4.5, 1.2)], outline, 0.8, 0.2)
-    solid(c, [box(x + 1, y + 44, x + 30, y + 56, 4)], 0xdfe6f0, 3.5, 0.5, 0.2, 0.8)
-    flat(c, [line(x + 2, y + 45, x + 29, y + 45, 1.2)], outline, 0.9)
-    letters(c, x + 16, y + 36, "1", 17, 0x1a86e0, font)
+    cast[:, :5 * S] = 0
+    c.over(np.zeros_like(c.colour) + rgb(0x101828), cast * 0.52)
+    rim = array(shadow.filter(ImageFilter.MaxFilter(int(2 * 2.0 * S) + 1)))
+    rim = np.asarray(Image.fromarray((rim * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.6)), np.float32) / 255
+    c.over(np.zeros_like(c.colour) + rgb(0x0c0e14), np.clip((rim - 0.5) * 3 + 0.5, 0, 1))
+    face = np.zeros_like(c.colour)
+    t = np.clip((np.arange(c.h * S) / S - (y + 20)) / 22, 0, 1)[:, None, None]
+    face += rgb(0xffffff) + (rgb(0xc0e4ff) - rgb(0xffffff)) * t
+    inside = array(shadow)
+    c.over(face.astype(np.float32), inside)
+    # where one finger meets the next, the outline dips in
+    for px, py in ((x + 4.6, y + 23), (x + 11.5, y + 25), (x + 17.6, y + 28.5)):
+        flat(c, [arc(px, py - 4.2, 3.6, 55, 125, 1.3)], 0x3a4256, 0.9)
+    for dx in (0, 0.5, 1.0):
+        letters(c, x + 8.5 + dx, y + 39, "1", 20, 0x0a7fe0, font)
     alpha = np.clip(c.alpha, 0, 1)
     data = np.dstack([np.minimum(np.clip(c.colour, 0, 1), alpha[..., None]), alpha]) * 255 + 0.5
     # premultiplied, at twice the size
     full = Image.frombytes("RGBa", (c.w * S, c.h * S), data.astype(np.uint8).tobytes())
-    return full.resize((c.w * 2, c.h * 2), Image.BOX)
+    narrow = full.resize((round(c.w * 2 * 0.85), c.h * 2), Image.BOX)
+    whole = Image.new("RGBa", (c.w * 2, c.h * 2))
+    whole.paste(narrow, (round(x * 2 * 0.15), 0))  # the fingertip stays where it was
+    return whole
 
 
-HAND_TIP = (16, 7)
+HAND_TIP = (13, 4)
 
 
 # ---- the foot's buttons ----
 
 def button(kind):
-    """A round button in its well, 88 by 88: glass in a blue ring."""
-    c = Canvas(88, 88)
-    x = y = 44
-    solid(c, [disc(x, y, 41)], 0xc6c9d0, 5, 0.4, 0.18, 2)
-    solid(c, [disc(x, y, 34.5)], 0x35ade4, 3, 0.9, 0.3, 2)
-    solid(c, [disc(x, y, 31)], 0xeef0f4, 14, 0.5, 0, 0)
-    gradient(c, [oval(x, y - 13, 23, 14)], 0xffffff, 0xffffff, 0.55, y - 27, y)
-    grey = 0x8d939d
+    """A round button, 96 by 96: matte grey in a thin cyan rim, a flat glyph."""
+    c = Canvas(96, 96)
+    x = y = 48
+    flat(c, [disc(x + 1.5, y + 2.5, 40)], 0x6a6c74, 0.35, 2)
+    flat(c, [disc(x, y, 39)], 0x52b4da)
+    flat(c, [disc(x, y, 37)], 0xd6d6d8)
+    gradient(c, [disc(x, y, 36.5)], 0xd4d4d7, 0xc2c3c7, y0=12, y1=84)
+    under = c.mask(disc(x, y, 36.5), disc(x - 3, y - 5, 36, 0))
+    c.over(np.zeros_like(c.colour) + rgb(0x8a8c94), blur(under, 1.5) * 0.35 * array(c.mask(disc(x, y, 36.5))))
+    crescent = c.mask(disc(x - 1.5, y - 2.5, 32), disc(x + 3.5, y + 5, 32, 0))
+    c.over(np.zeros_like(c.colour) + rgb(0xffffff), blur(crescent, 1.5) * 0.62 * array(c.mask(disc(x, y, 35))))
+    grey = 0x929398
     if kind == "gear":
-        gear(c, x, y + 1, 17, grey, 8)
+        shapes = [disc(x, y + 1, 12)]
+        for i in range(8):
+            a = i * math.pi / 4
+            shapes.append(line(x, y + 1, x + 14.5 * math.cos(a), y + 1 + 14.5 * math.sin(a), 6))
+        flat(c, shapes, grey)
+        flat(c, [disc(x, y + 1, 5.5)], 0xcfd0d3)
     elif kind == "clock":
-        solid(c, [disc(x, y + 1, 16)], grey, 3, 0.6, 0.15, 1, holes=[disc(x, y + 1, 11.5)])
-        solid(c, [line(x, y + 1, x, y - 7, 3.4), line(x, y + 1, x + 7, y + 4, 3.4)], grey, 1.5, 0.5, 0.15, 1)
+        flat(c, [disc(x, y + 1, 16)], grey)
+        flat(c, [disc(x, y + 1, 12)], 0xcfd0d3)
+        flat(c, [line(x, y + 1, x, y - 6.5, 3.5), line(x, y + 1, x + 7, y + 4, 3.5)], grey)
     else:
-        solid(c, [line(x - 13, y - 3, x + 12, y - 3, 6), poly((x - 17, y - 3), (x - 5, y - 14), (x - 5, y + 8))], grey, 2.5, 0.6, 0.15, 1)
-        solid(c, [arc(x + 6, y + 6, 9, -90, 90, 5.5), line(x - 6, y + 15, x + 6, y + 15, 5.5)], grey, 2.5, 0.6, 0.15, 1)
+        flat(c, [line(x - 11, y - 3, x + 9, y - 3, 5.5), poly((x - 17, y - 3), (x - 5, y - 13), (x - 5, y + 7))], grey)
+        flat(c, [arc(x + 6, y + 5, 8.5, -90, 90, 5.5), line(x - 5, y + 13.5, x + 6, y + 13.5, 5.5)], grey)
     return c.image()
 
 
 def card_button():
     c = Canvas(40, 48)
-    solid(c, [poly((7, 4), (27, 4), (34, 11), (34, 43), (7, 43))], 0x35ade4, 4, 0.9, 0.35, 2)
-    solid(c, [box(10, 15, 31, 37, 2)], 0xf8fbfe, 1.5, 0.3, 0, 0)
+    outline = [(4, 2), (29, 2), (37, 10), (37, 45), (4, 45)]
+    flat(c, [poly(*[(px + 1.5, py + 2) for px, py in outline])], 0x6a6c74, 0.35, 1.2)
+    flat(c, [poly(*outline)], 0x7fd0ee)
+    flat(c, [poly((7, 5), (28, 5), (34, 11), (34, 42), (7, 42))], 0xf8fbfd)
     for i in range(4):
-        flat(c, [box(11 + i * 5.2, 7, 14 + i * 5.2, 13, 0.6)], 0xffffff, 0.9)
-    flat(c, [box(10, 27, 31, 33)], 0x35ade4, 0.85)
+        flat(c, [box(10 + i * 5.4, 8, 13 + i * 5.4, 15, 0.6)], 0x9ddaf2)
+    flat(c, [box(7, 30, 34, 37)], 0x8fd6f0)
     return c.image()
 
 
 def arrow(side):
+    """A scroll arrow, 34 by 56: a glossy pale cyan wedge, its back hollowed,
+    in a thin dark blue line."""
     c = Canvas(34, 56)
-    pts = [(8, 6), (28, 28), (8, 50)] if side > 0 else [(26, 6), (6, 28), (26, 50)]
-    solid(c, [poly(*pts)], 0xf4f8fc, 3, 0.4, 0.3, 2)
-    mid = (17 if side > 0 else 17, 28)
-    inner = [(mid[0] + (px - mid[0]) * 0.66, mid[1] + (py - mid[1]) * 0.72) for px, py in pts]
-    solid(c, [poly(*inner)], 0x2fa8e6, 3.5, 1.0, 0, 0)
+
+    def wedge(k, dx=0.0):
+        back = [(5 * (1 - t) ** 2 + 2 * t * (1 - t) * 17 + 5 * t ** 2, 3 + 50 * t) for t in (i / 16 for i in range(17))]
+        pts = [(31, 28)] + back[::-1]
+        cx, cy = 17, 28
+        out = [(cx + (px - cx) * k + dx, cy + (py - cy) * k) for px, py in pts]
+        return out if side > 0 else [(34 - px, py) for px, py in out]
+    flat(c, [poly(*wedge(1.04, 1.0))], 0x20304a, 0.3, 1.0)
+    flat(c, [poly(*wedge(1.0))], 0x14507c)
+    gradient(c, [poly(*wedge(0.83))], 0xe2f9ff, 0x52c4f0, y0=10, y1=46)
+    gradient(c, [poly(*wedge(0.6))], 0xffffff, 0x9fe2fa, alpha=0.6, y0=14, y1=34)
     return c.image()
 
 
@@ -696,12 +868,7 @@ if __name__ == "__main__":
     sheet = Image.new("RGB", (6 * 158 * 3, ((len(SCENES) + 5) // 6) * 102 * 3), (225, 227, 232))
     for i, entry in enumerate(SCENES):
         name, kind, top, bottom, title, tone, _ = entry
-        if kind == PICTURE:
-            tile = ground(entry).convert("RGB")
-        else:
-            t = np.linspace(0, 1, H)[:, None, None]
-            tile = Image.fromarray(np.broadcast_to(rgb(top) * 255 * (1 - t) + rgb(bottom) * 255 * t,
-                                                   (H, W, 3)).astype(np.uint8), "RGB")
+        tile = ground(entry).convert("RGB")
         layer = scene(entry)
         tile.paste(layer, (0, 0), layer)
         tile = tile.resize((W * 3, H * 3), Image.LANCZOS)
