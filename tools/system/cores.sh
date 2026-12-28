@@ -143,7 +143,10 @@ cores_prepare_source() {
             light mgba-thumb-hold
             light mgba-thumb-ram
             light mgba-arm-hold
-            light mgba-arm-ram ;;
+            light mgba-arm-ram
+            # A start on plain white or gray is shown as black, here and in the Game Boy emulator.
+            cp "$recipe/bird-white.h" src/platform/libretro/
+            recipe_patch "$recipe/mgba-white.patch" -p1 --fuzz=0 ;;
         # One memory card, no message over the game, and both helper threads. Then the picture after a
         # load, and BIOS files of other regions left alone.
         pcsx_rearmed)
@@ -181,7 +184,9 @@ cores_prepare_source() {
             # The game's clock when the handheld's went back.
             recipe_patch "$recipe/gambatte-clock.patch" -p1 --fuzz=0
             # The link cable over Wi-Fi: docs/NETPLAY.md.
-            recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/gambatte-link.patch" -p1 --fuzz=0
+            cp "$recipe/bird-white.h" libgambatte/libretro/
+            recipe_patch "$recipe/gambatte-white.patch" -p1 --fuzz=0 ;;
         puae2021)
             recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;

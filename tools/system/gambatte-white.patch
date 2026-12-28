@@ -1,0 +1,73 @@
+gambatte: a start on plain white or gray is shown as black (bird-white.h, docs/EMULATORS.md#a-start-without-a-white-flash).
+
+--- a/libgambatte/libretro/libretro.cpp
++++ b/libgambatte/libretro/libretro.cpp
+@@ -46,6 +46,9 @@
+ #endif
+ 
+ static retro_video_refresh_t video_cb;
++#ifdef VIDEO_RGB565
++#include "bird-white.h"
++#endif
+ static retro_input_poll_t input_poll_cb;
+ static retro_input_state_t input_state_cb;
+ static retro_audio_sample_batch_t audio_batch_cb;
+@@ -1718,6 +1721,9 @@
+ 
+ void retro_reset()
+ {
++#ifdef VIDEO_RGB565
++   bird_white_start();
++#endif
+    // gambatte seems to clear out SRAM on reset.
+    uint8_t *sram = 0;
+    uint8_t *rtc = 0;
+@@ -1840,7 +1846,7 @@
+    return true;
+ }
+ 
+-bool retro_unserialize(const void *data, size_t size)
++static bool load_position(const void *data, size_t size)
+ {
+    int words[rest_words];
+    size_t machine = gb.stateSize();
+@@ -1852,6 +1858,16 @@
+       return false;
+    rest_load(words);
+    return true;
++}
++
++bool retro_unserialize(const void *data, size_t size)
++{
++   bool loaded = load_position(data, size);
++#ifdef VIDEO_RGB565
++   if (loaded)
++      bird_white_loaded(environ_cb);
++#endif
++   return loaded;
+ }
+ 
+ void retro_cheat_reset()
+@@ -2522,6 +2538,9 @@
+ 
+ bool retro_load_game(const struct retro_game_info *info)
+ {
++#ifdef VIDEO_RGB565
++   bird_white_start();
++#endif
+    bool can_dupe = false;
+    environ_cb(RETRO_ENVIRONMENT_GET_CAN_DUPE, &can_dupe);
+    if (!can_dupe)
+@@ -2814,7 +2833,12 @@
+    if (blend_frames)
+       blend_frames();
+ 
++#ifdef VIDEO_RGB565
++   video_cb(bird_white(environ_cb, video_buf, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_PITCH * sizeof(gambatte::video_pixel_t), true),
++         VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_PITCH * sizeof(gambatte::video_pixel_t));
++#else
+    video_cb(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_PITCH * sizeof(gambatte::video_pixel_t));
++#endif
+ 
+    if (use_cc_resampler)
+       CC_renderaudio((audio_frame_t*)sound_buf.u32, samples);

@@ -130,7 +130,7 @@ instead of 752.
 
 ### A start without a white flash
 
-In no build yet. A Game Boy Advance is white while its display is off, and a game that has
+Two patches. The first, in build 33: a Game Boy Advance is white while its display is off, and a game that has
 just started hasn't switched it on yet. On the console its maker's logo is there before that. mGBA leaves the logo out,
 so the white came right after the menu. C with build 24, its screen read at every refresh: 33 ms in one game, 450 ms in another,
 and 33 ms for a game that goes on from its position. [mgba-first.patch](../tools/system/mgba-first.patch) draws black until the game
@@ -144,6 +144,20 @@ display that comes on in the middle of a picture.
 On a handheld with build 24 (2026-12-27), the panel watched in 19 starts of two games: white for 283 and 33 ms when a game began anew and for 33 to 47 ms from
 a position; none in ten starts of the new core. The game's own first picture comes when it did: 585 to 617 ms after the press instead of 586 to 605, from a
 position 173 to 190 instead of 200 to 202. In the second game it is 816 to 853 instead of 814.
+
+The second is in no build yet. Many games light the display and show plain white themselves, to go on from the white
+of the console's logo: Metroid: Zero Mission for 2 pictures and a fade of 3, Mario Kart Super Circuit for 28, Kirby's
+Dream Land for 27 and Rayman (Game Boy Color) for 20. After birdOS's black that is a flash. Now a start on plain white
+or gray is shown as black, in mGBA and in Gambatte, by one rule ([bird-white.h](../tools/system/bird-white.h)): it
+ends for good at the first picture that is neither black nor one plain white or gray, at a loaded position, or after
+150 pictures (2.5 s), so a game that stays white is not left black. Running ahead, which loads a position at every
+picture, does not end it. A Game Boy emulator's first picture is the logo the console's start left, on white, for one
+picture: it is black too. A colored palette's light color is not white and is shown.
+
+On a computer (2026-12-28), 12 games, the emulators of build 33 against the new ones, 600 pictures each, also with a
+restart and with running ahead: only plain white or gray pictures and Kirby's logo differ, each now black, sound is the
+same byte for byte, and a position loaded on a white picture shows white as before. The new emulators were built with
+other compiler settings than a release, and no handheld has run them.
 
 ### DS games start on black
 
