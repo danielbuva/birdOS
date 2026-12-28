@@ -3,7 +3,7 @@
 An experiment in making the start faster: load only the part of Linux that the menu needs, and bring the rest in
 afterward.
 
-**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). That one, [its newest form](#the-cards-driver-before-the-last-byte) included, has come up on C from memory. An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split the owner asked for,
+**State, 2026-12-27: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a), and since then its first part is [much smaller](#the-smaller-first-part). With [its newest form](#the-cards-driver-before-the-last-byte) and [the archive in two](#the-archive-in-two) it is installed on C, our test unit, since 2026-12-28. What came after that has only run in the emulator. Off in every other build.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
@@ -166,6 +166,7 @@ can end where the late code begins to arrive, not at the first mount.
   and all 21 emulated cases with late, missing and damaged code pass.
 - **The restart could be canceled.** It sets the watchdog to half a second. The other cores run on in that time, and Linux's own driver for the watchdog could begin just then and set 16 s: one of the emulated cases ended in
   a start with one core lost, and fed on. The core that gave up now looks every millisecond and sets the half second again, up to 100 times. The test kernel does what that driver does, so the case can't pass by luck.
+- **`kept` ends with every reset of the card.** When all late code was there already and the controller had not rested yet, a card that Linux reset kept the loader's clock instead of beginning at 400 kHz.
 - **The failed start could be forgotten.** In the same half second `/init` can tell the loader that applications are ready and so clear the count of unfinished starts. The next start was then `START` again and
   not U-Boot. The core that restarts now looks at the count every millisecond until the watchdog bites.
 
@@ -318,9 +319,9 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
 | Order on the card | What for |
 | --- | --- |
 | First archive | the small `/init`, the menu and its picture, the scripts |
-| Late blocks up to the first mount | what a start runs before the menu |
+| Late blocks up to the card's driver | what a start runs before the menu, the screen's start, the card's driver |
 | **Second archive**, `base.cpio.gz` of [early.sh](../tools/system/early.sh) packed with zstd | the shell and what it runs |
-| All other late blocks | the card's driver, then the rest |
+| All other late blocks | the rest, which Linux reads itself |
 
 - **The small `/init`** ([bird-early-init.c](../kernel/rocknix/stock-root/bird-early-init.c)) mounts, starts the menu, reads `/proc/bird-archive` and makes the files. Then it runs the ordinary `/init`, whose questions all come in the
   order they had: the menu, BIRD's check, card mode and L2 + R2, the release's check.
@@ -343,6 +344,55 @@ its C library and the card's repair program, 377 of 537 KB packed (M) or 16 ms o
   source test's. Two things had to change: a check's stand-in for the menu now waits for the start's deadline, which the small `/init` sets after the menu, and
   [check-first-press.py](../tools/cloud/check-first-press.py), which starts the signed build, no longer begins with a shell script. Tried in the emulator with one part and with two: a whole start up to SYSTEM, two games and back.
   With two parts also a start with a person's own Home and one with a theme (Dunnock). A whole release.sh with the switch on is owed.
+
+### Start code late too
+
+2026-12-28, emulator only. Until now everything stayed in front that runs before the late code's threads began, and all of the start code (`__init`), 223 KB, wherever its turn is. Neither has to.
+
+| Two halves, bytes (M) | Read before Linux | Unpacked | Read before the card's driver begins, without the first archive |
+| --- | ---: | ---: | ---: |
+| As above | 901,936 | 3,700,744 | 2,102,937 |
+| **With this** | **773,723** | **3,307,528** | 2,113,079 |
+
+- **About 5.4 ms less to read before Linux, and 0.4 ms more before the card's driver begins** (E, at 23,800 bytes a millisecond).
+- **The threads begin as soon as there is a second core,** right after `sched_init_smp()`, not with the first drivers. So what stands behind `futex_init` in
+  [before-mount.txt](../tools/kernel-split/before-mount.txt) can be late. A second line in that list says from where on `handheld-ran.txt` has the order.
+- **The first two blocks are packed against nothing.** What the others are packed against is Linux's own front, and to copy it out and check its sum took a thread on C about 7 ms (M) before it could put its first block in place.
+  Now the first two are there before that, and whoever comes to the third does the copying.
+- **A driver's start code comes in front of what the start runs next.** Every file's start code gets a section of its own (`BIRD_OWN` in `include/linux/init.h`, only for Linux itself, not for modules).
+  [order.py](../tools/kernel-split/order.py) moves a file's when nobody in front names it and no start runs it before that line. The only lists that may name it are those of the start calls that
+  run behind the threads' begin. Early parameters, the tables for interrupt chips and clocks and the console's list keep theirs in front. 64 KB of 761 files move.
+- **What it costs:** Linux gives start code back when the start is over, but not these 64 KB, since they lie among code that stays.
+- **The tables of the names that modules look up** (`__ksymtab` and four more, 24 KB packed) come right behind the card's driver. C loads its first module long after that.
+- **A handheld waited for the card before the screen came on.** In four of five starts of C with the archive in two (M) a core stood still at `drm_panel_enable`, `drm_atomic_bridge_chain_enable` or, with interrupts off,
+  `quiet_vmstat`. The longest wait of each start, at any function, was 6.0 to 9.4 ms. The second archive's 342 KB (14 ms) stood in front of the last seven blocks that the card's driver waits for, and the menu needs some of
+  those too. It stands behind them now. Nobody asks for it before the menu has been started, 86 ms after Linux begins, and it is there after about 60 (E). The driver begins when it did.
+- **The order comes from a start with the archive in two.** In each of the five starts the small `/init` also waited about 5 ms for `proc_reg_read` when it read the second archive, since
+  [handheld-ran.txt](../tools/kernel-split/handheld-ran.txt) still had it where the shell's start had been. With the new list every function that this start used comes at least 18 ms before its turn (E).
+- [audit-settled.py](../tools/kernel-split/audit-settled.py) looks at the finished kernel: nothing on the lists that run before the threads begin may be late.
+- **A handheld's lists don't know the start code yet.** A recording start on C has to show in which order it needs that, and whether the first two blocks are in place in time.
+
+### Instructions Linux changes before a block arrives
+
+The timed split used to keep a whole function in front if Linux could change even one of its instructions.
+Now only the code needed early stays there. A static key can change before the page tables are ready.
+Waiting for the block would also stop a start that deliberately holds the blocks back until after the first changes.
+
+- On arm64, `jump_label_init()` sorts the entries without rewriting the instructions. When a key changes, `bird_late_patch()`
+  saves the new instruction if the block is missing. The last change to each word wins. After publication Linux uses its usual
+  text patcher through the fixmap. The linear mapping has already become read-only.
+- CPU alternatives keep their replacement instructions in front. Linux calculates a branch for the address where it will run.
+  The runtime constants for file names and directories change only the immediate bits of an instruction. A pointer can span two blocks.
+- The writer and the core putting the block in place use the same flag with interrupts off. The core applies the saved changes after
+  keeping the original dictionary bytes and before recording first use, cleaning caches or making the block executable.
+  Neither path needs a new card read to change an instruction.
+- The table uses 12 KiB of zero-initialized memory. [The audit](../tools/kernel-split/audit-settled.py) checks the writers,
+  the sources and destinations of alternatives, and space for every late word even if every key changes.
+  It still rejects changes to the dictionary in front.
+- **With both changes Linux's first part is 208 KB smaller than before them,** 694,350 bytes instead of 901,936 (M), 3,176,456 unpacked. That is about 8.7 ms less to read before Linux (E).
+  Before the card's driver begins it is 2,037,874 instead of 2,102,937, 2.7 ms less (E). Emulator only.
+- **What no list knows yet.** A function that stood in front because Linux patches it is in no recorded start of a handheld. If an emulated start ran it, it stands in front of what the handheld ran next.
+  If none did, it comes with the rest at the end, and whoever needs it sooner waits for it. The recording start on C shows those too.
 
 ## Verdict
 

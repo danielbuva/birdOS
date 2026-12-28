@@ -25,6 +25,7 @@ import sys
 import tempfile
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
+ALONE = 2                                       # the same: these are in place before Linux could know what the others are packed against
 TABLES, TABLE = 5, 2 << 20                      # as in map_kernel.c: Linux's first page tables, one for each 2 MB
 ARCHIVE = 24                                    # the table's words about the second archive, behind those of all blocks
 HEAD, NAME = 64, b'BIRDLATE'                    # HEAD as in bird-late.c, both as in offline.py
@@ -36,7 +37,7 @@ archives = runpy.run_path(str(Path(__file__).with_name('second.py')))
 xxh64 = runpy.run_path(str(PAIR))['xxh64']    # as in the kernel's lib/xxhash.c, with seed 0
 
 
-NAMES = '_text', 'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end', 'bird_soon_end'
+NAMES = '_text', 'bird_late', 'bird_late_end', 'bird_late_table', 'bird_fixed', 'bird_fixed_end', 'bird_soon_end', 'bird_driver_end'
 
 
 def zstd(data, *more):
@@ -87,7 +88,7 @@ def split(linked, second=None):
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
               if s.name in NAMES}
-    start, end, table, fixed, fixed_end, soon = (at[name] - at['_text'] for name in NAMES[1:])
+    start, end, table, fixed, fixed_end, soon, driver = (at[name] - at['_text'] for name in NAMES[1:])
     assert start < end and not (start | end) % PAGE and not at['_text'] % BLOCK
     assert table < len(image) <= start and len(behind) == end - start
     cuts = [start, *range((start // BLOCK + 1) * BLOCK, end, BLOCK), end]
@@ -101,26 +102,29 @@ def split(linked, second=None):
     changed = branch['change'](whole, 1)
     # What the front already has isn't packed again. Linux makes the same bytes from its own code (learn() there).
     # The blocks behind what a start runs next may also refer to that: it is in place before them.
-    known, first = changed[fixed:fixed_end], next((i for i, cut in enumerate(cuts) if cut >= soon), len(cuts) - 1)
-    assert not known[:4] == MAGIC and not len(known) % 4 and not fixed % 4 and changed[start:start + 4] != MAGIC and first
+    known = changed[fixed:fixed_end]
+    first, last = (next((i for i, cut in enumerate(cuts) if cut >= wanted), len(cuts) - 1) for wanted in (soon, driver))
+    assert not known[:4] == MAGIC and not len(known) % 4 and not fixed % 4 and changed[start:start + 4] != MAGIC and first >= ALONE
     with tempfile.NamedTemporaryFile() as near, tempfile.NamedTemporaryFile() as far, ThreadPoolExecutor() as pool:
         near.write(known)
         far.write(changed[start:cuts[first]] + known)
         near.flush()
         far.flush()
-        against = [near.name if i < first else far.name for i in range(len(cuts) - 1)]
-        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', '-D', against[i]), range(len(against))))
+        against = [[] if i < ALONE else ['-D', near.name if i < first else far.name] for i in range(len(cuts) - 1)]
+        frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check', *against[i]), range(len(against))))
         # Linux checks the packed bytes only, so here is where the finished code is compared.
-        plain = b''.join(pool.map(lambda i: zstd(frames[i], '-d', '-D', against[i]), range(len(against))))
+        plain = b''.join(pool.map(lambda i: zstd(frames[i], '-d', *against[i]), range(len(against))))
     assert branch['change'](changed[:start] + plain, -1) == whole
     rows, place, other = [], 0, bytes(ARCHIVE)
     for i, frame in enumerate(frames):
         rows.append(struct.pack('<2IQ', place, len(frame), xxh64(frame)))
         place += len(frame)
-        if second and i == first - 1:
+        # A start asks for the second archive after its menu, so it comes last of all that the card's driver waits for.
+        # Among the blocks in front of it is what switches the screen on.
+        if second and i == last - 1:
             packed = pack(second, '--no-check')
             assert zstd(packed, '-d') == second
-            other = struct.pack('<4IQ', place, len(packed), len(second), first, xxh64(packed))
+            other = struct.pack('<4IQ', place, len(packed), len(second), last, xxh64(packed))
             place += len(packed)
             frames[i] += packed
     words = (struct.pack('<2IQ', place, len(frames), xxh64(known)) + b''.join(rows)).ljust(16 + 16 * BLOCKS, b'\0') + other
@@ -132,7 +136,7 @@ def rest(linked, front):
     from elftools.elf.elffile import ELFFile
     with open(linked / 'vmlinux', 'rb') as f:
         at = {s.name: s['st_value'] for s in ELFFile(f).get_section_by_name('.symtab').iter_symbols()
-              if s.name in (*NAMES, 'bird_driver_end')}
+              if s.name in NAMES}
     table = at['bird_late_table'] - at['_text']
     packed, blocks = struct.unpack_from('<2I', front, table)
     driver = -(-at['bird_driver_end'] // BLOCK) - at['bird_late'] // BLOCK
