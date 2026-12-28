@@ -22,10 +22,10 @@ c4387f06146cb148  converter/recovery.go:recordBackup
 c79578565278c6a8  converter/recovery.go:recorded
 2d6e1cdbec0b8e1c  converter/recovery.go:suggestions
 4f51a0dca819b316  converter/recovery.go:otherRecords
-6936e22cb351debc  converter/move.go:moveOff
+506aa9fcdfe2710b  converter/move.go:moveOff
 6365c380258a3706  converter/move.go:moveChecked
 d3401e379c5138e4  converter/move.go:moveOn
 a31368a3026bc780  converter/move.go:from
 4793aeb42a65da72  converter/move.go:moveTo
-4abf71f577a7a982  converter/move.go:sameCard
+ab0ea5eef3bff55f  converter/move.go:sameCard
 60ab3f530d29ca39  converter/move.go:sameNumbers

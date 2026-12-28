@@ -23,7 +23,7 @@ d0858b67f3f1f46d  kernel/rocknix/stock-root/run-content.sh:ensure_content_servic
 757780a4487c0242  tools/system/bird-run.h:audio_ready
 dc8a721121223601  kernel/rocknix/stock-root/supervisor.sh:load_early_launcher
 23ad58aa328aa540  kernel/rocknix/stock-root/supervisor.sh:accept_early_frame
-46aac164b556b88d  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
+34ee3b380aaf91dc  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 f9ca1dd011d7f2ec  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 22c950edaa081a38  kernel/rocknix/stock-root/supervisor.sh:leave_logs
 44d42239004848fc  kernel/rocknix/stock-root/supervisor.sh:stop_first_game
@@ -35,7 +35,7 @@ f9ca1dd011d7f2ec  kernel/rocknix/stock-root/supervisor.sh:supervisor_signal
 ac9fede571d7aee3  kernel/rocknix/stock-root/supervisor.sh:early_menu_stopped
 7f8e65ae25606276  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme
 28f146832b3a2918  kernel/rocknix/stock-root/supervisor.sh:menu_crashed
-b7b00358236e096d  kernel/rocknix/stock-root/supervisor.sh:home_write_wait
+f643ccf646789a63  kernel/rocknix/stock-root/supervisor.sh:home_write_wait
 f71fec0a613da02e  kernel/rocknix/stock-root/supervisor.sh:switch_menu
 70ec185b8342a4e4  kernel/rocknix/stock-root/supervisor.sh:theme_write_start
 09bf28c24cb372da  kernel/rocknix/stock-root/supervisor.sh:theme_refused
