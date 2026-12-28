@@ -62,6 +62,25 @@ round, 3.3 V first and every fourth try at 1.8 V.
 | The card's driver restarts the card after an error at 50 MHz | The same way back, with both voltages of the pins. Also if this Linux never asked for 1.8 V but the card's own list says that it is there |
 | A card with a cache of its own (A2) | The cache is off while at 1.8 V: the way back resets the card, and what the card had accepted and not yet stored could be lost |
 
+## Before Linux
+
+**An experiment in the emulator, off, in no build.** `CARD18=1` puts [faster.c](../kernel/bird-boot/faster.c) into `START`, the part of `bird-boot` that comes with each build. So this needs no new loader.
+A build then asks for it with `bird.card18=100` or `=150` in its selector. The switch comes after the device tree and before the kernel.
+
+- **Never after a start that didn't end,** and only when the first stage has told the card's address.
+- **A card that a restart left at 1.8 V** says so in its list of speeds. It needs only the pins, one command and the clock.
+- **Any other card has to begin anew,** because it takes command 11 only right after a reset. That is the price: a reset at 400 kHz, the card's own waiting and 5 ms without a clock.
+- **One fixed reading point.** There is no time for a search. A read that fails there is a restart.
+- **A note in the clock chip** (`0x07000120`) with 26 bits of the card's number: "trying" before the switch, nothing again when the kernel has come whole. A start that finds "trying" makes it "never", and this card is not asked again. Another card is.
+  Nothing clears "never" yet.
+- **After a failure** the watchdog restarts the handheld and U-Boot starts the same build with 3.3 V pins. A card that holds its lines low until its power goes stays dark until Power is held for 10 seconds.
+- **Linux begins with a reset of the card,** 3.3 V pins and 50 MHz, as after a restart, and has to write `follow` or a speed. The archive and late code that the loader's read still brings come at 1.8 V before that,
+  so the pin driver now looks what the pins have before the first regulator changes them. Going on with the card as it is, as [card-kept.patch](../tools/system/card-kept.patch) does at 3.3 V, is not written.
+  `START` then sends all of the kernel's late code and leaves none for Linux to read.
+
+Tested with `CARD18=1` in [check-bird-boot.py](../tools/cloud/check-bird-boot.py), 22 cases: both speeds, a restart, a card that can't, a kernel in pieces, every failure of the switch, damaged, silent and endless reads, and the three
+states of the note. Without `CARD18` both parts are byte for byte as before. **Not tested:** the split kernel together with it, and any time.
+
 ## A restart with the card still at 1.8 V
 
 Only a power cut brings the card back, and a restart is none. So the next start always begins with 3.3 V pins and a card that signals at 1.8 V:

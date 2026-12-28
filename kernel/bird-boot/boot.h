@@ -142,7 +142,15 @@ void cpu_clock(void);
 #define CPU_REPORT	48
 void cpu_report(void *to);
 
+#ifndef CARD18
 #define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
+#else
+/* faster.c */
+extern u64 arriving_ticks;
+#define ARRIVING	arriving_ticks
+int card_faster(u32 mhz, u32 *rca);
+void card_proven(void);
+#endif
 #ifndef HALVES_ONLY
 /* unpack.c */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */

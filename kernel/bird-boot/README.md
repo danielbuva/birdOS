@@ -366,6 +366,8 @@ a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's w
 
 ## In two parts
 
+`CARD18=1`, off and in no build, lets `START` take the card to 1.8 V before it reads the kernel ([CARD_1V8](../../docs/CARD_1V8.md#before-linux)).
+
 `TWO_PARTS=1 build.sh ...`, in the loaders from `87feeab5` on. Builds since 22 bring a `START`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
 
 - **`bird-boot.bin`, 20.7 KB,** is [lock.c](lock.c): it counts, reads the selector's `LINUX` line and `START` beside that kernel, checks it, and has U-Boot and the restart. [step.c](step.c) decides.

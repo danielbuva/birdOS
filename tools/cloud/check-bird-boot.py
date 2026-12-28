@@ -26,6 +26,8 @@ With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-s
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
 With SESSION=1, for a kernel with card-kept.patch, starts in which it goes on with the loader's card session are tested too.
+With CARD18=1 START can take the card to 1.8 V before it reads the kernel (faster.c), and only that is tested. QEMU needs
+h700-card-1v8.patch too, IMAGE card-1v8.patch and card-1v8-tuning.patch.
 Needs aarch64-linux-gnu-gcc, cpio, zstd, lz4, dosfstools, mtools and sfdisk.
 """
 import functools
@@ -299,6 +301,43 @@ def card_session(files, ran):
     ))
 
 
+def card_faster(files, ran):
+    """START takes the card to 1.8 V. v18 is the emulated card's behavior, note what the clock chip holds afterwards."""
+    def at(asked_mhz, words='on', who='bird-boot', restarts=0, note=0, **options):
+        asked = {**files, 'selector': files['selector'].replace(b'APPEND ', b'APPEND bird.card18=%d ' % asked_mhz)}
+        lines = tuple(options.pop('lines', ()))
+        return asked, {**(ran if who == 'bird-boot' else {}), 'session': 0x4567, 'v18': words, 'note': note, **options,
+                       'steps': lines}, who, restarts
+    never, fast, slow = 2, r'clock 100000000, mode 2, card 1.8, pins 1.8', r'clock 150000000, mode 3, card 1.8, pins 1.8'
+    theirs = 'U-Boot'
+    return tuple((f'the card at 1.8 V{name}', *case) for name, case in (
+        (', 100 MHz', at(100, mhz=100, lines=[fast])),
+        (', 150 MHz', at(150, mhz=150, lines=[slow])),
+        (', left there by a restart', at(100, 'card=18', mhz=100, lines=[fast], without=('command 11',))),
+        (', files in pieces', at(100, mhz=100, lines=[fast], scattered=True)),
+        (': it can\'t', at(100, 'offer=0', note=never, without=('supply 1.8',))),
+        (': not after an unfinished start', at(100, 'on', theirs, unfinished=1, without=('command 11',))),
+        (': no answer to command 11', at(100, 'cmd11=refuse', theirs, 1, 1, without=('supply 1.8',))),
+        (': an answer, and nothing happens', at(100, 'cmd11=nolow', theirs, 1, 1, without=('supply 1.8',))),
+        (': command 11 is told in another way', at(100, 'cmd11=done10', theirs, 1, 1, without=('supply 1.8',))),
+        (': command done comes twice', at(100, 'cmd11=echo', mhz=100, lines=[fast])),
+        (': no 100 MHz', at(100, 'modes=3', theirs, 1, 1)),
+        (': it misses resets afterwards', at(100, 'mute=3', mhz=100, lines=[fast])),
+        # Dark until a real power off. The note then keeps this card at 3.3 V.
+        (': it holds its lines low', at(100, 'low=99', None, 1)),
+        (': the pins stay at 3.3 V', at(100, 'pins=stuck', theirs, 1, 1)),
+        (': another reading point', at(100, 'eye=0:30', theirs, 1, 1)),
+        (': damaged reads', at(100, 'fail=rcrc@3', theirs, 1, 1)),
+        (': a read never ends', at(100, 'fail=hang@3', theirs, 1, 1)),
+        (': no answers', at(100, 'fail=resp@3', theirs, 1, 1)),
+        (': the card resets itself', at(100, 'fail=reset@3', theirs, 1, 1)),
+        # The clock chip's note with this card's number, which an earlier case has shown.
+        (': it failed before', at(100, before=2, note=2, without=('supply 1.8',))),
+        (': a start broke off in the middle', at(100, before=1, note=2, without=('supply 1.8',))),
+        (': another card failed before', at(100, before=3, mhz=100, lines=[fast])),
+    ))
+
+
 # What /init says besides (INIT in check-loader-start.py), and what some tests of late code want of it.
 MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     printf("supply=%02x\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));
@@ -310,6 +349,8 @@ MORE = r"""    property("loader", T "chosen/bird,boot-loader");
     volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);
     printf("count=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
     printf("trial=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);
+    printf("note=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x120 / 4]);
+    property("mhz", T "chosen/bird,card-mhz");
     property("args", T "chosen/bootargs");
     clear_unfinished("");
     printf("cleared=%08x\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);
@@ -465,7 +506,7 @@ def rest_of_code(files, place, ran):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage', lines=(), bad=None, second=None, slow=10, v18=None, note=None):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -480,6 +521,7 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': str(slow),
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
             'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {}),
+            **({'H700_1V8': f'log={work}/v18,{v18}', **({'H700_NOTE': hex(note)} if note else {})} if v18 else {}),
             **({'H700_CARD_BAD': bad} if bad else {})})
     try:
         end, text = time.monotonic() + patience, ''
@@ -664,6 +706,8 @@ def main():
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
                  {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'unchecked').read_bytes(), update, hanging(work, image, True))
+        if os.environ.get('CARD18'):
+            cases = card_faster({**late, 'selector': late['selector'].replace(b'APPEND ', b'APPEND bird.start=1 ')}, {'held': True})
         if os.environ.get('SESSION'):
             cases += card_session(*session)
             if os.environ.get('SPLIT'):
@@ -671,6 +715,7 @@ def main():
         if HALVES:      # U-Boot starts what START does not know
             cases = tuple((name, change, options, theirs if name.startswith('a kernel packed for arm64') else who, restarts)
                           for name, change, options, who, restarts in cases)
+        card_number = None
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -719,16 +764,19 @@ def main():
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
+            # 3: a failure of a card with another number.
+            state = options.get('before', 0)
+            note = state and (0x50000000 | min(state, 2) << 26 | card_number ^ (state == 3))
             for turn in range(3):
                 text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                                   options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage,
-                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10))
+                                  options.get('lines', ()), options.get('bad') or spoilt, second, options.get('slow', 10), options.get('v18'), note)
                 if restarts or 'watchdog' not in said or not out_of_time((work / 'panel').read_text()):
                     break
                 print('   the card took more than its 8 s: this computer is too busy. Once more', flush=True)
             # Of the last start: one that Linux ends itself may have got as far as this too.
             found = {key: bytes.fromhex(re.findall(f'^{key}=(.*)$', text, re.M)[-1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args', 'cleared', 'note', 'mhz')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -798,6 +846,18 @@ def main():
                 asked = next((i for i, line in enumerate(said) if 'CMD13' in line), len(said))
                 if any('CMD00' in line for line in said[asked:]) != options['reset']:
                     bad.append('a reset of the card, or none')
+            if options.get('v18'):
+                steps = (work / 'v18').read_text()
+                bad += [f'no step {step!r}' for step in options['steps'] if not re.search(step, steps)]
+                bad += [f'a step {step!r}' for step in options.get('without', ()) if re.search(step, steps)]
+                # The loader itself has the read threshold on at any speed.
+                bad += [step for step in steps.splitlines() if ' BAD ' in step and not (restarts and 'at an ordinary speed' in step)]
+                if who and (int.from_bytes(found['note'], 'big') >> 26 & 3 != options['note'] or
+                            int.from_bytes(found['mhz'], 'big') != options.get('mhz', 0)):
+                    bad.append('what is noted of the card')
+                if bad:
+                    text += steps
+                card_number = int.from_bytes(found['note'], 'big') & 0x03ffffff or card_number
             if 'unpacking failed' in text:
                 bad.append('early archive')
             # Nobody claims the card's clock before its driver, and that waits too.

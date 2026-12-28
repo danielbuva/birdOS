@@ -1048,15 +1048,21 @@ two registers with the values they have, and nothing else is different. SPDX-Lic
  		reg = readl(pctl->membase + pctl->pow_mod_sel_offset);
  		reg &= ~(1 << bank);
  		writel(reg | val << bank,
-@@ -1784,6 +1853,9 @@
+@@ -1782,6 +1851,15 @@
  
+ 	sunxi_pinctrl_setup_debounce(pctl, node);
+ 
++	/*
++	 * Pairs with sunxi_pinctrl_pf_1v8(). A loader may have left the card and its pins at
++	 * 1.8 V, in the middle of a read. Known before the first regulator is asked for a pin.
++	 */
++	if (of_device_is_compatible(node, "allwinner,sun50i-h616-pinctrl")) {
++		WRITE_ONCE(sunxi_pf_1v8, !(readl(pctl->membase + pctl->pow_mod_sel_offset +
++						 PIO_PF_POW_OFS) & BIT(0)));
++		smp_store_release(&sunxi_pf_pctl, pctl);
++	}
  	/* Pairs with sunxi_pinctrl_gpio_request(). */
  	smp_store_release(&pctl->ready, true);
-+	/* Pairs with sunxi_pinctrl_pf_1v8(). */
-+	if (of_device_is_compatible(node, "allwinner,sun50i-h616-pinctrl"))
-+		smp_store_release(&sunxi_pf_pctl, pctl);
- 
- 	dev_info(&pdev->dev, "initialized sunXi PIO driver\n");
  
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
