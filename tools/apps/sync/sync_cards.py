@@ -8,6 +8,7 @@ sync_engine.py and every way to connect treat them like any other save.
 import calendar
 import hashlib
 import io
+import lzma
 import re
 import struct
 import time
@@ -79,7 +80,8 @@ def unpack(data, when=0.0):
                 room -= len(content)
                 date = time.mktime((*entry.date_time, 0, 0, -1)) if entry.date_time[0] > 1980 else when
                 files[name] = (content, date)
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, OverflowError):
+    except (zipfile.BadZipFile, zlib.error, lzma.LZMAError, OSError, EOFError, RuntimeError, ArithmeticError, LookupError,
+            struct.error):                  # bz2 says OSError
         raise ValueError("the save arrived damaged") from None
     return files
 

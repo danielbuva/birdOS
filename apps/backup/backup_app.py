@@ -4,6 +4,12 @@ import sync_screen
 from sync_screen import App, Stopped, Trouble, in_background, start  # noqa: F401 (bin/backup* use two)
 
 
+def unread(names):
+    first = names[0].split("/")[-1]
+    return f"One save state can't be read and was left: {first}." if len(names) == 1 else \
+        f"{len(names)} save states can't be read and were left, such as {first}."
+
+
 class Backup(App):
     TITLE = "BACKUP"
     SERVER = "THE CARD"
@@ -79,7 +85,9 @@ class Backup(App):
 
     # -- a run
     def records(self, person=None):
-        place = self.home/"cards"/self.state.get("card", "none")
+        import sync_spare as spare
+        card = self.state.get("card")
+        place = self.home/"cards"/(card if isinstance(card, str) and spare.ID.fullmatch(card) else "none")
         return place/"players"/person.key if person and person.folder else place
 
     def before(self, note):
@@ -99,9 +107,13 @@ class Backup(App):
         import sync_spare as spare
         for backup in self.backups:
             backup.store.close()
-        left = sum(spare.back_up_states(sync_screen.DATA, self.top, note, self.titles, b.card.person)[1] for b in self.backups)
+        bad = []
+        left = sum(spare.back_up_states(sync_screen.DATA, self.top, note, self.titles, b.card.person, bad)[1]
+                   for b in self.backups)
         if left:
             return f"The card is full. {left} save states were not copied. All saves came first."
+        if bad:
+            return unread(bad)
         if self.titles is None and not self.state.get("last"):
             others = sync_people.strangers(self.top/"birdOS/players", self.people())
             if others:
@@ -130,9 +142,12 @@ class Backup(App):
                 self.screen.message("SAVE STATES", "Every save state on the card is here too.")
             elif self.screen.confirm("SAVE STATES", f"{count} on the card are not on this handheld, also those you deleted. "
                                      "None here is replaced.", "BRING BACK", "NO"):
-                done = self.work(lambda note: sum(spare.bring_states(sync_screen.DATA, self.top, names, note, p)
-                                                  for p, names in missing))
-                self.screen.message("SAVE STATES", f"{done} brought back.")
+                def job(note):
+                    bad = []
+                    return sum(spare.bring_states(sync_screen.DATA, self.top, names, note, p, bad)
+                               for p, names in missing), bad
+                done, bad = self.work(job)
+                self.screen.message("SAVE STATES", f"{done} brought back." + (" " + unread(bad) if bad else ""))
         finally:
             self.offline()
 
@@ -166,8 +181,9 @@ class Backup(App):
                                                            note("Bringing back saves", max(0, n - 1), all))
                 self.backups[0].store.close()
                 names = spare.missing_states(data, self.top, here)
-                return (len(result.fetched), spare.bring_states(data, self.top, names, note, here),
-                        len(result.failed) + len(result.asked))
+                bad = []
+                return (len(result.fetched), spare.bring_states(data, self.top, names, note, here, bad),
+                        len(result.failed) + len(result.asked) + len(bad))
             try:
                 saves, states, left = self.work(job)
             except Stopped:

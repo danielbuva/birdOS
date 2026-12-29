@@ -38,7 +38,7 @@ rings for two minutes.
 | --- | --- |
 | Nothing is set | Nothing: no process, no file that is read at start |
 | A stopwatch runs | Nothing: it is a start time in `/run/bird/clock-stopwatch` |
-| An alarm or timer waits | One static process asleep on a kernel timer. 80 KB of its own memory (x86-64 host build), no wakeups |
+| An alarm or timer waits | One static process sleeps on kernel timers. It wakes to ring or to take the standby lock a day before an alarm |
 | It rings | One process, the audio library loaded only then |
 
 ## How it works
@@ -49,10 +49,15 @@ The app opens the stopwatch file only on the stopwatch page. It keeps a kernel t
 for an alarm or countdown. Each second the clock redraws just the digits that changed. If an alarm rang
 during standby, the app refreshes the list when it checks that alarm.
 
-- `HOME/clock.tsv` holds everything. `HOME/waiting` holds only the next times and exists only while something is to ring.
-  Both are written beside the old file, synced and renamed.
+- `HOME/clock.tsv` holds the settings, alarms and timer. The app and its helper read the same times from it.
+  The helper reads 1 KiB at a time, with a limit of 1 MiB. A file the app writes fits in one read.
+- The presence of `HOME/waiting` starts the helper. The times there are for older versions of the app.
+  The app puts this file in place before saving the first alarm or timer and removes it after saving the last
+  cancellation. A power cut can leave an extra file. If there is nothing to wait for, the helper exits.
+  The app writes each new file beside the old one, syncs it, renames it and syncs the folder.
 - birdOS starts `clock-wait` through the hook `on waiting` whenever that file exists and the app itself can't run: after it
   ends, after a restart, and while standby has it frozen. At the time it becomes `clock ring`, and afterward itself again.
+  Both use the same open standby lock. If the next alarm is more than a day away, the helper releases the lock.
 - A timer counts on the clock that nobody can set. After a restart its end as a date is used.
 - **Asleep:** standby mutes the speaker, so ringing unmutes it and mutes it again if the lid is still closed.
 - **Staying asleep:** standby switches off after 15 minutes. While something is due within a day, `clock-wait` holds a shared lock on
