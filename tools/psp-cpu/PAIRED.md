@@ -341,28 +341,27 @@ other rows use GLES. Geometry is the triangle control.
 ## Straight GE copies
 
 Compare off with [`--transfer`](COPIES.md#straight-ge-transfers)
-on the transfer ELF. The [inclusive trace](COPIES.md#four-repeats-per-build)
-put the reduction outside memory tracking at 17,840 instructions
-on each picture. That trace is specific to GE commands. The
-measurement here covers the whole emulation thread, including
-work before and after the transfers.
+on the transfer ELF using [merged builds](CURRENT.md#coverage-of-the-paired-runs).
+The same bytes reach the destination.
 
-On GLES the later mean fell by 17,830 instructions and the CPU
-peak fell from 18.71 to 14.22 ms. On software rendering the
-later CPU peak rose from 9.83 to 10.65 ms. Picture 1 used
-347,706 more instructions with software rendering. Neither
-renderer improved its worst later wall time. All transferred
-bytes still need to be written.
+The later mean fell by about 17,900 instructions on GLES.
+Picture 1 cost **1,681,995 more**. It also had a higher CPU peak
+on both renderers. The later peak fell on both. These counts
+include everything on the emulation thread. A [separate
+trace](COPIES.md#why-picture-1-varies-on-the-transfer-input)
+on the earlier build showed that the amount of pending work
+in memory tracking can change on picture 1. Worker scheduling
+also affects the software renderer.
 
 | Input | Pictures | Instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|
-| GLES | 1 | 9,713,583 → 9,701,408 | 87.33 / 91.86 → 90.08 / 133.22 | 92.55 / 97.12 → 91.78 / 136.78 |
-| Software | 1 | 8,622,241 → 8,969,947 | 58.21 / 79.03 → 48.25 / 53.36 | 67.89 / 107.18 → 55.59 / 62.08 |
+| GLES | 1 | 9,713,019 → 11,395,014 | 69.43 / 78.43 → 76.13 / 90.51 | 73.67 / 79.84 → 80.43 / 92.50 |
+| Software | 1 | 9,146,907 → 8,744,485 | 45.94 / 58.34 → 61.10 / 74.70 | 49.70 / 62.75 → 68.04 / 81.24 |
 
 | Input | Pictures | Mean instructions | Peak instructions | CPU ms | Wall ms |
 |---|---|---:|---:|---:|---:|
-| GLES | 2–16 | 304,200 → 286,370 | 1,601,478 (#2) → 1,583,643 (#2) | 3.49 / 18.71 (#3) → 3.06 / 14.22 (#2) | 577.73 / 3,765.31 (#2) → 564.33 / 4,043.16 (#2) |
-| Software | 2–16 | 923,927 → 851,512 | 1,864,108 (#2) → 1,610,695 (#15) | 1.82 / 9.83 (#2) → 2.11 / 10.65 (#2) | 2.20 / 11.16 (#2) → 2.42 / 12.03 (#2) |
+| GLES | 2–16 | 304,233 → 286,354 | 1,601,483 (#2) → 1,583,696 (#2) | 3.35 / 21.99 (#2) → 3.57 / 21.21 (#2) | 557.68 / 3,857.03 (#2) → 524.49 / 3,538.04 (#3) |
+| Software | 2–16 | 697,220 → 565,176 | 986,928 (#13) → 770,160 (#2) | 2.22 / 14.80 (#2) → 1.87 / 8.74 (#2) | 2.44 / 18.48 (#2) → 2.89 / 16.49 (#2) |
 
 ## Weighted vertex uploads
 
