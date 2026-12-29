@@ -1,5 +1,9 @@
 # Checking the GLES vertex stream
 
+See the [merged provider measurements](CURRENT.md#writing-vertices-into-gl-memory)
+for repeated access traces, failed mappings and per-picture groups
+of [copy calls](CURRENT.md#what-disappeared-from-flush).
+
 ## Where GLES stages vertices
 
 The source links below refer to the pinned 2.0.2 release. The

@@ -244,3 +244,65 @@ The experiment logs the error and stops mapping that stream. The
 [driver source check](STREAMS.md#what-the-panfrost-source-does)
 does not replace testing the real driver, GPU waits and fallback
 behavior.
+
+## What disappeared from Flush
+
+The [libc entry trace](COPIES.md#counting-calls-at-the-loaded-libc-entry)
+counts actual calls returning to `DrawEngineGLES::Flush` on the
+emulation thread in the homebrew inputs. It does not estimate
+handheld call counts from samples. We ran 26 traces with the
+same builds as the access test. Use `traffic.py` with
+`traffic.so` for this pass.
+
+* On Direct, mapping alone left all **396 large copies** intact.
+  Direct decoding removed all 396, **25,520,508 bytes**. The
+  remaining 80 smaller copies moved 869,856 bytes.
+* On Queued, 65 large copies totaling 1,656,576 bytes remained.
+  On Packed, 16 totaling 1,417,536 bytes remained. Retaining the
+  already skinned prefix across a bone change is necessary.
+  The SDK input kept its index uploads.
+* The sprites input lost 136 copies totaling 22,282,240 bytes.
+  The geometry input lost 336 totaling 1,906,560 bytes. All
+  those geometry copies were below the 16 KiB threshold.
+
+These are **sums** within each interval, off → all 27. Large
+means at least 16 KiB. Instructions count work inside the
+copy functions. They exclude vertex generation and driver
+work. All five counts matched the respective two-switch tests
+on each input. Pair `--mapped` with `--decode` on the four
+weighted inputs, `--rects` on sprites or `--project` on geometry.
+On weighted inputs the same figures also held with decoding
+alone. Mapping alone reproduced the control.
+
+| Input | Pictures | Calls | Bytes | Large calls | Large bytes | Instructions |
+|---|---|---:|---:|---:|---:|---:|
+| Direct | 1 | 29 → 5 | 1,594,210 → 56,830 | 24 → 0 | 1,537,380 → 0 | 199,486 → 7,142 |
+| Direct | 2–16 | 447 → 75 | 24,796,154 → 813,026 | 372 → 0 | 23,983,128 → 0 | 3,102,754 → 102,202 |
+| Queued | 1 | 29 → 13 | 1,645,360 → 210,364 | 20 → 4 | 1,537,380 → 102,384 | 205,886 → 26,390 |
+| Queued | 2–16 | 447 → 196 | 25,563,404 → 3,134,468 | 312 → 61 | 23,983,128 → 1,554,192 | 3,198,754 → 393,232 |
+| Packed | 1 | 48 → 32 | 1,717,584 → 398,724 | 16 → 1 | 1,409,472 → 88,668 | 215,136 → 50,120 |
+| Packed | 2–16 | 766 → 511 | 26,693,392 → 6,155,428 | 248 → 15 | 21,842,208 → 1,328,868 | 3,343,604 → 773,866 |
+| SDK skin | 1 | 8 → 4 | 440,064 → 108,288 | 8 → 4 | 440,064 → 108,288 | 55,056 → 13,560 |
+| SDK skin | 2–16 | 120 → 60 | 6,600,960 → 1,624,320 | 120 → 60 | 6,600,960 → 1,624,320 | 825,840 → 203,400 |
+| sprites | 1 | 16 → 8 | 1,409,024 → 98,304 | 8 → 0 | 1,310,720 → 0 | 176,224 → 12,336 |
+| sprites | 2–16 | 256 → 128 | 22,544,384 → 1,572,864 | 128 → 0 | 20,971,520 → 0 | 2,819,584 → 197,376 |
+| geometry | 1 | 53 → 32 | 129,846 → 8,886 | 0 → 0 | 0 → 0 | 16,718 → 1,472 |
+| geometry | 2–16 | 809 → 494 | 1,958,986 → 173,386 | 0 → 0 | 0 → 0 | 251,910 → 26,740 |
+
+The 27-switch build also reproduced the weighted access
+table, including the extra stores. With normal mapping,
+expansion wrote 20,316,160 bytes straight to GL on sprites.
+On geometry all 2,505,312 vertex bytes reached the mapping,
+598,752 from hardware-transform decoding and 1,906,560 from
+projection. Copy removal did not eliminate other reads. For
+example, geometry still read 673,856 bytes of decoder scratch
+with all 27 switches, compared with 977,984 for projection
+and mapping alone.
+
+The [guarded vertex tests](STRIDES.md#check-both-ends-of-the-buffer)
+on the plain builds matched 12,566,016 bytes from 11,520
+decoders and detected all four injected errors. The
+[rectangle comparison](RECTANGLES.md) matched 12,289 draws,
+including two rejections. The [transform comparison](PROJECTION.md)
+matched 6,144 draws, 216,154 vertices and 6,701 clipped triangles.
+The two build outputs matched before the deliberate corruptions.

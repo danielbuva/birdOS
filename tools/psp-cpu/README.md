@@ -34,6 +34,11 @@ rose from 149.35 to 381.27 ms on picture 12. Even the
 [same-executable controls](PAIRED.md#repeating-the-control)
 showed large timing variation. There is no measured A53 speedup.
 
+The [merged copy trace](CURRENT.md#what-disappeared-from-flush)
+shows why the two upload switches are separate. Mapping alone
+left all 396 large copies in place on Direct. Direct decoding
+removed all 396, totaling 25,520,508 bytes.
+
 On four weighted inputs [direct decoding and mapping](CURRENT.md#writing-vertices-into-gl-memory)
 wrote 71,339,112 vertex bytes straight into GL memory. Producer
 accesses fell 58.9%, but the sum of store widths into the mapping
