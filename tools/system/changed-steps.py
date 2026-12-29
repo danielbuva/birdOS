@@ -53,7 +53,8 @@ STEPS = [step for step in RECIPES if step != "system"]
 # Versions of a file that give every step the same outputs as an older one: {blob: the older blob}.
 # Such a change sends no step round again and leaves every emulator's key as it was. Only for an edit
 # of how a step is run. The next edit of the file counts as any other.
-SAME = {"60787d7535efde83258e4f3ad076604ae3cd5963": "dea5be370c1a0f054c0bb94c1ba33548fd133135"}   # compose.sh: the volume's lock is shared
+SAME = {"60787d7535efde83258e4f3ad076604ae3cd5963": "dea5be370c1a0f054c0bb94c1ba33548fd133135",   # compose.sh: the volume's lock is shared
+        "89bd30d93695751880d878604f0a6a7c65f404d1": "4350af9f0ffc24cfc1204d90883687e5d3d254cf"}   # build.sh: says what was not downloaded
 # The commands of build.sh that each step runs. Any other command belongs to system or to a person.
 COMMANDS = {"base": "base armhf", "boot": "firmware kernel early start", "cores": "cores", "apps": "apps-armhf apps clients saves",
             "providers": "providers port-libs reader", "dsperate": "dsperate"}
@@ -70,7 +71,7 @@ GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
-    re.escape(SYSTEM)+r"(?:release|prebuild|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
+    re.escape(SYSTEM)+r"(?:release|own-build|prebuild|trial|trial-setup|trial-early|headset-trial)\.sh", re.escape(SYSTEM)+r"(?:check-start-lists\.py|sum-check\.c)",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|profile_updates|version|source-bundle|trial|check-update-path|release_inputs)\.py",
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|first-frame-prep\.sh|post-flash\.sh|extlinux\.conf|run-content\.sh|bird-network\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",

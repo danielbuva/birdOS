@@ -42,6 +42,13 @@ touch "$work/keys/release"
 mkdir "$work/keys/public"
 release f prepare base || fail 'the first release'
 rm -r "$work/keys/release" "$work/keys/public"
+# A person's own build trusts their key and the card's, and is never a release build.
+printf '%s\n' '-----BEGIN PUBLIC KEY-----' '-----BEGIN PUBLIC KEY-----' >"$work/keys/key.pub"
+! release h prepare base || fail 'two keys passed without BIRD_OWN'
+BIRD_OWN=1 release h prepare base || fail 'an own build with two keys'
+touch "$work/keys/release"; mkdir "$work/keys/public"
+! BIRD_OWN=1 release i prepare base || fail 'an own build as a release'
+rm -r "$work/keys/release" "$work/keys/public"; : >"$work/keys/key.pub"
 # A step's record goes before the step runs and comes back when all of it has passed.
 release g fetch fetch && release g cores cores || fail 'one step alone'
 [[ $(grep -v '^docker \(build\|image\)' "$CALLS" | tail -3 | cut -d' ' -f1,2 | tr '\n' ,) = 'docker run,stage cores,docker run,' ]] || fail 'the record of a step'
