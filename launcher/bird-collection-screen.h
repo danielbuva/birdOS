@@ -194,7 +194,7 @@ static const char *collection_name_fault(char *name) {
     }
     while (length && name[length - 1] == ' ') length--;
     name[length] = '\0';
-    if (!length) return "ENTER COLLECTION NAME";
+    if (!length) return "TYPE A NAME";
     if (name[0] == '.') return "A NAME CAN'T START WITH A DOT";
     for (int i = 0; i < length; i++)
         for (const char *no = "\"*/:<>?\\|"; *no; no++)
