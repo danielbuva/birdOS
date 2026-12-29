@@ -16,7 +16,7 @@ class Unit:
         self.how, self.last, self.ready, self.dies, self.words = list(how), last, ready, dies, words
         self.boot, self.now, self.jumps = 0, None, []
 
-    def ssh(self, command, data=None, check=True, timeout=600):
+    def ssh(self, command, data=None, check=True, timeout=600, closing=False):
         if data == TRIAL["STARTED"].encode():
             return json.dumps(dict(zip(("loader", "unfinished", "entered"), self.now)))
         if "bird_release=" in command:
@@ -28,6 +28,7 @@ class Unit:
                 self.boot += 1
             return self.ready.replace("contract", "/run/bird/application-contract-ready")
         if "reboot.target" in command:
+            assert closing and "devmem 0x030090b8 32" in command
             self.boot, self.now = self.boot + 1, self.last
         return ""
 
@@ -45,8 +46,8 @@ def result(unit, times=1, back=None, start=None, ends="start"):
     with tempfile.TemporaryDirectory() as folder:
         space.update(ssh=unit.ssh, jump=unit.jump, wait=unit.wait, boot_id=lambda: unit.boot, gate=lambda: "70 %",
                      time=types.SimpleNamespace(sleep=lambda s: None),
-                     runpy=types.SimpleNamespace(run_path=lambda *a, **k: {"collect_sample": lambda kind: {}}))
-        args = types.SimpleNamespace(way_back=back, times=times, start=start, ends=ends, out=Path(folder))
+                     save_sample=lambda path, boot, probe: path.write_text("{}\n") and boot == unit.boot)
+        args = types.SimpleNamespace(way_back=back, times=times, start=start, ends=ends, out=Path(folder), probe=None)
         try:
             return own_build(args, b"", b"", "v1"), len(list(Path(folder).glob("*.json")))
         except SystemExit as error:
@@ -58,7 +59,8 @@ assert result(Unit([ours] * 10), times=10) == (0, 10)
 unit = Unit([back])
 assert result(unit, back=Path("uboot.bin")) == (0, 1)
 assert unit.jumps == ["devmem 0x07000118 32 0x42534601\n"]
-assert result(Unit([ours, ours], ready="123"), times=2) == (1, 2), "never ready is a failure, with its record"
+unit = Unit([ours, ours], ready="123")
+assert result(unit, times=2) == (1, 1) and unit.boot == 1, "read the first failure before any restart"
 for what, unit, more in (
         ("the card's own loader", Unit([ours, ("", 2, 0.1)]), dict(times=2)),
         ("another loader", Unit([("", 1, 130.0)]), {}),

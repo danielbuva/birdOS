@@ -21,17 +21,20 @@ pub struct E {
     /// 0 lines running, 1 stopped with a message, 2 storage handed over.
     pub end: u8,
     pub choice: u8,
+    pub clicks: bool,
     pub lost: bool,
     pub waited_out: bool,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum B { Step, Fail, Check { ok: bool }, Retry, Stop, Game, Power, HandOver, TooSlow }
+pub enum B { Step, Fail, Check { ok: bool }, Retry, Stop, Clicks, Game, Power, HandOver, TooSlow }
 
 @derive(Copy)
 pub struct N2 {
     /// Planted mistake: a refused release is undone without waiting for the data line.
     pub no_join: bool = false,
+    /// Planted mistake: the data worker runs the click program as soon as it finishes its mounts.
+    pub early_clicks: bool = false,
     /// The card may answer the menu later than root-ready's 500 ms.
     pub slow_card: bool = false,
 }
@@ -44,6 +47,7 @@ impl verify.Named<B> for N2 {
             B.Check { ok } => if ok { "the release passes" } else { "the release is refused" },
             B.Retry => "undo, then the data partition again the old way",
             B.Stop => "undo and stop with the message",
+            B.Clicks => "start menu clicks from the release",
             B.Game => "press A on a game",
             B.Power => "choose Power off",
             B.HandOver => "the menu takes the storage, PID 1 follows",
@@ -55,7 +59,7 @@ impl verify.Named<B> for N2 {
 impl verify.Model<E, B> for N2 {
     fn init(_m: Self, mut out: Vec<E>) {
         out.push(E { mounted: 0u8, line_done: false, line_bad: false, retried: false, check: 0u8,
-            end: 0u8, choice: 0u8, lost: false, waited_out: false })
+            end: 0u8, choice: 0u8, clicks: false, lost: false, waited_out: false })
     }
     fn actions(m: Self, s: E, mut out: Vec<B>) {
         if s.end != 0u8 { return }
@@ -73,6 +77,10 @@ impl verify.Model<E, B> for N2 {
         }
         let joined = s.line_done || m.no_join
         if s.check == 2u8 && joined { out.push(B.Stop) }
+        // The ordinary retry binds SYSTEM before it starts clicks. The
+        // successful worker has already moved the partition to /run.
+        let data = if s.retried { s.mounted >= 2u8 } else { s.line_done && !s.line_bad }
+        if data && !s.clicks && (s.check == 1u8 || m.early_clicks) { out.push(B.Clicks) }
         if s.check == 1u8 && s.line_done {
             if s.line_bad {
                 out.push(B.Retry)
@@ -106,6 +114,7 @@ impl verify.Model<E, B> for N2 {
                 t.end = 1u8
             },
             B.Game => { t.choice = 1u8 },
+            B.Clicks => { t.clicks = true },
             B.Power => { t.choice = 2u8 },
             B.HandOver => { t.end = 2u8 },
             B.TooSlow => {
@@ -127,6 +136,9 @@ impl verify.Model<E, B> for N2 {
         }
         if s.end == 2u8 && (s.check != 1u8 || s.mounted != STEPS) {
             broken.push(verify.FailureId.invariant("early", verify.FailureKind.Custom("handed over before check and mounts")))
+        }
+        if s.clicks && s.check != 1u8 {
+            broken.push(verify.FailureId.invariant("clicks", verify.FailureKind.Custom("menu clicks before the release passed")))
         }
         if s.lost {
             broken.push(verify.FailureId.invariant("lost", verify.FailureKind.Custom("a chosen game is forgotten")))
@@ -159,5 +171,6 @@ pub fn early_holds(m: N2, name: str) -> bool needs { std.test.Asserts } {
 
 test "two lines: nothing early, nothing left mounted" { assert early_holds(.{}, "two lines") }
 test "planted: the data line is not joined before the undo" { assert !early_holds(.{ no_join: true }, "no join") }
+test "planted: the data line starts menu clicks" { assert !early_holds(.{ early_clicks: true }, "clicks before check") }
 // Found: not about two lines, today's start does the same.
 test "a slow card can forget a game chosen before storage" { assert !early_holds(.{ slow_card: true }, "slow card") }

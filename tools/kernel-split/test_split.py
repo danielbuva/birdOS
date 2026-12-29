@@ -6,12 +6,43 @@ import gzip
 import hashlib
 import re
 import runpy
+import struct
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 needed = runpy.run_path(str(HERE / 'needed.py'))['needed']
+
+
+class Trail(unittest.TestCase):
+    reader = runpy.run_path(str(HERE / 'read-trail.py'))
+    log = (b'1 0 setup 3000 20 4 6\n1f 2 needs 3aa000 a 1\n20 2 own read 9010 44 0 1\n'
+           b'2b 3 needs 403f00 11\n2c 2 own read 9010 100 0 1\n2d 3 own read 9020 4004\n')
+    filed = log + reader['END']
+    raw = reader['START'] + filed
+
+    def test_a_request_on_another_core_does_not_replace_the_first(self):
+        answer = self.reader['report'](self.filed)
+        self.assertEqual(answer.count('sector 0x9010'), 2)
+        self.assertIn('32 us  core 2', answer)
+        self.assertIn('response CRC', answer)
+        self.assertIn('response timeout', answer)
+        self.assertIn('offset 0x3aa000, block 10', answer)
+        self.assertNotIn('0x403f00', answer)
+        self.assertNotIn('0x9020', answer)
+
+    def test_cleared_memory_needs_the_filed_record(self):
+        report = self.reader['report']
+        live = b'DBGC' + struct.pack('<II', 0, len(self.raw)) + self.raw
+        old = b'DBGC' + bytes(8) + self.raw
+        self.assertEqual(report(live), report(self.filed + b'ECC report\n', old))
+        for bad in (old, live[:-1], b'DBGC', self.raw[:-1], self.filed.replace(b' 100 ', b' x '),
+                    self.filed.replace(b' 0 1\n', b'\n')):
+            with self.assertRaises(ValueError):
+                report(bad)
+        with self.assertRaisesRegex(ValueError, 'differ'):
+            report(self.filed, old.replace(b' 9010 ', b' 9011 '))
 
 
 class Needed(unittest.TestCase):
@@ -175,6 +206,9 @@ class Order(unittest.TestCase):
         cases = {x for line in read('handheld-cases.txt').splitlines() if line[:1] != '#' and line[:6] != 'after ' for x in line.split()}
         self.assertEqual({x for x in both if x[:1] != '#'}, {x for x in unit if x[:1] != '#'} | cases)
         self.assertLess(max(map(both.index, cases)), both.index(order['ITSELF']))
+        # This callee exists only with probe_later. Keep it ready for the
+        # first read of /sys/kernel/files_later, even on a quiet start.
+        self.assertLessEqual(both.index('probe_later_wait'), both.index('files_later_show') + 1)
         self.assertIn('regmap_irq_thread', order['handlers']('ret = request_threaded_irq(irq, NULL, regmap_irq_thread, flags, name, d);'))
 
     def test_the_middle_part(self):
@@ -184,6 +218,25 @@ class Order(unittest.TestCase):
         # A second copy that ran later, and what no list has, stay where they are.
         self.assertEqual(order['middle_part'](set(names), names, soon), [4, 3])
         self.assertEqual(order['middle_part']({3, 5}, names, soon), [3])
+
+    def test_middle_tables(self):
+        move = self.order()['middle_tables']
+        sizes = {1: 65532, 2: 12, 3: 4, 4: 4}
+        # 6 is code in a later block, 9 is a table already there.
+        # The first piece of code and an outside reader both pin data.
+        readers = {7: {2, 3}, 8: {3, 4, 6, 9}, 9: {6}, 10: {8, 11},
+                   11: {10}, 12: {4}, 13: {3, 5}, 14: {13}, 15: {6},
+                   16: {3, 15}, 17: {18}, 18: {17}}
+        def part(*keep):
+            return move(list(sizes), {6, 9}, readers, sizes, set(keep))
+
+        self.assertEqual(part(), [1, 2, 3, 8, 10, 11, 4, 12])
+        self.assertEqual(part(8), [1, 2, 3, 4, 12])
+        self.assertEqual(part(11), [1, 2, 3, 8, 4, 12])
+        readers[8].add(1)
+        self.assertEqual(part(), [1, 2, 3, 4, 12])
+        sizes[1] = 1
+        self.assertEqual(part(), [1, 2, 3, 4])
 
     def test_more_of_the_middle_part(self):
         order = self.order()
@@ -351,6 +404,22 @@ class Split(unittest.TestCase):
         self.assertEqual(uses(log), ([(0x7502, 420, 0, 0), (0, 404, 3, 5), (10, 436, 1, 8), (11, 436, 2, 0)], 30011))
         with self.assertRaisesRegex(SystemExit, 'no list'):
             uses('[ 1.0] bird-late: all 54 blocks in place')
+        # A missing line changes all later times, which are stored as differences.
+        for bad in (log+log, log.partition(' a.20.18')[0], log.replace('a.20.18', 'a.20.48'),
+                    log.replace('b.0.20', 'a.0.20'), log.replace('7502', f'{30011:x}'), log.replace('1a4', '1'),
+                    log.replace('b.0.20', 'b.0.2'), log.replace('4 of', '0 of')):
+            with self.subTest(log=bad), self.assertRaises(SystemExit):
+                uses(bad)
+
+    def test_recorded_blocks_start_after_the_middle(self):
+        block = runpy.run_path(str(HERE / 'used.py'))['block_of']
+        at = dict(bird_late=0x200000, bird_middle_end=0x262000, bird_driver_end=0x2a1000)
+        for address, name in ((0x200000, 'middle'), (0x261ffc, 'middle'), (0x262000, '0'),
+                              (0x27fffc, '0'), (0x280000, '1'), (0x2bfffc, '2'), (0x2c0000, '3+')):
+            self.assertEqual(block(at, address-at['bird_late']), name)
+        del at['bird_middle_end']
+        self.assertEqual(block(at, 0), '0')
+        self.assertEqual(block(at, 0x62000), '3')
 
     def test_two_lists_of_a_handheld(self):
         self.split()

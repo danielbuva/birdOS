@@ -164,6 +164,7 @@ def first_starts(f, release, packages, state, welcome=None):
     whole = b.body(f"{folder}/{themes.ARCHIVE}")
     archive, late = u.apart(whole)
     selector = b.body(u.SELECTOR)
+    u.check_panel(selector, release, lambda: b.body(f"{folder}/dtb.img"))
     ours = f"/{folder}/{themes.ARCHIVE}".encode()
     require(selector.count(ours) == 1, "damaged selector")
     where, cluster, old = b.find(u.SELECTOR)

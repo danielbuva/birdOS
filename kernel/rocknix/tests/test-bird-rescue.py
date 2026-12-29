@@ -594,6 +594,20 @@ class Rescue(fixtures.BuildFixture):
     def test_a_build_with_one_tree_has_nothing_to_choose(self):
         self.refused("", "screen", BIRD_RESCUE_SCREEN="1")
 
+    def test_dropping_a_theme_checks_the_tree_with_its_start_file(self):
+        selector = self.flash/u.SELECTOR
+        plain = selector.read_bytes()
+        themed = plain.replace(b"/bird-releases/v1/bird-initramfs.cpio.gz", b"/bird-menu/v1/blue-1.cpio.gz")
+        selector.write_bytes(themed)
+        board = self.boot/"dtb.img"
+        good = board.read_bytes()
+        board.write_bytes(bytes(len(good)))
+        self.assertEqual(self.run_tool("plain"), BROKEN, self.log)
+        self.assertEqual(selector.read_bytes(), themed)
+        board.write_bytes(good)
+        self.assertEqual(self.run_tool("plain"), DONE, self.log)
+        self.assertEqual(selector.read_bytes(), plain)
+
     def test_repair_and_going_back_keep_the_screen(self):
         self.keeps_the_screen(True, u.PANEL2)
 

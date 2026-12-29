@@ -55,8 +55,8 @@ pub struct Forms {
     pub second_good: bool = true,
     /// So many starts of a kernel that can't run here are allowed.
     pub hopeless: u8 = 0u8,
-    /// A try that ends in order before applications are ready is open again. In the code it is used up.
-    pub try_again: bool = false,
+    /// Leave out the repair to count an orderly stop as a failed try.
+    pub try_again: bool = true,
     /// Planted: "under way" isn't written before the one try, another build's word counts as empty, the second try leaves the old build's word lost.
     pub writes_first: bool = true,
     pub keeps_caution: bool = true,
@@ -109,9 +109,13 @@ fn word_begins(s: u8) -> u8 {
 /// follow_form(): the word after a start. `late`: starts before it that didn't end. `by_start`: START says so, and nobody else.
 pub fn tells(w: Word, build: u8, fast: bool, by_start: bool, late: bool, ready: bool) -> Word {
     let n = w
-    if by_start && late || !ready && !late { return w }
+    if by_start && late { return w }
     let other = w.whose != build
     let s = w.state
+    if !ready && !late {
+        if by_start && fast && !other && s == 0x21u8 { n.state = 0x1au8 }
+        return n
+    }
     if other && starts_with(s, 0x50u8) {
         if !ready { return w }
         n.state = if s == 0x50u8 { 0u8 } else { 0x30u8 }
@@ -233,7 +237,7 @@ fn one_start(m: Forms, s: Form, kept: bool, ready: bool, cut: bool) -> Form {
     }
     // U-Boot with nothing unfinished before it: START gave up at once.
     let fast = k == K_FAST || k == K_SLOW
-    if m.try_again && k == K_SLOW && !ready && t.word.state == 0x21u8 { t.word.state = 0x1au8 }
+    if !m.try_again && !ready && s.late == 0u8 { return t }
     t.word = tells(t.word, s.build, fast, k != K_UBOOT, s.late != 0u8, ready)
     t
 }

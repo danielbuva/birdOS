@@ -188,6 +188,9 @@ def bird_init_timings(log):
                     if re.match(r"^\S+\s+boot-mark\b", line)]
     marks = [re.fullmatch(stamp + r"boot-mark ([a-z-]+) uptime_us=([0-9]{1,15})", lines[i])
              for i in mark_indexes]
+    # prepare() adds this mark only when the kernel has /sys/kernel/files_later.
+    if len(marks) == len(labels) + 1:
+        labels = (*labels[:-2], "files-later-done", *labels[-2:])
     result = {}
     # All or none: unknown, malformed, missing, and duplicate marks don't
     # establish that the sequence belongs to one complete startup.
@@ -528,6 +531,7 @@ def collect(proc):
         try:
             with open(BOOT_LOG_PATH, encoding="utf-8", errors="replace") as source:
                 failures, timings, volumes = [], [], []
+                stamps = {"prepare": [], "finish": []}
                 for line in source:
                     if line.startswith("Bird autostart step failed: "):
                         failures.append(re.sub(r"custom:.*?( status=[0-9]+)?$", r"custom\1", line.rstrip()))
@@ -535,7 +539,16 @@ def collect(proc):
                         timings.append(line)
                     elif line.startswith("Bird boot volume applied"):
                         volumes.append(line)
+                    elif line.startswith("bird-ready "):
+                        stamp = re.fullmatch(r"bird-ready (prepare|finish) uptime=(.*)\n?", line)
+                        if stamp:
+                            stamps[stamp[1]].append(stamp[2] if line.endswith("\n") else "")
                 sample["failed_autostart_steps"] = failures
+                # Keep only a single, complete clock reading per contract.
+                precise = {k: v[0] for k, v in stamps.items()
+                           if len(v) == 1 and re.fullmatch(r"[0-9]{1,12}\.[0-9]{6}", v[0])}
+                if precise:
+                    sample["contract_stamps"] = precise
                 if len(volumes) == 1:
                     hit = re.fullmatch(r"Bird boot volume applied uptime=(\d{1,10})\.(\d{2})\n",
                                        volumes[0])
@@ -572,11 +585,15 @@ def collect(proc):
         text=True,
     )
     uboot = {}
-    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks"):
+    for name in ("bird,boot-ticks", "bird,boot-file-bytes", "bird,boot-detail", "bird,spl-ticks",
+                 "bird,boot-loader", "bird,card-ticks"):
         try:
             uboot[name] = (proc / "device-tree/chosen" / name).read_bytes().hex()
         except FileNotFoundError:
             uboot[name] = None
+    if uboot["bird,boot-loader"]:
+        words = (proc / "cmdline").read_text().split()
+        uboot["panel_named"] = "bird.panel=original" in words or "bird.panel=revised" in words
     if KIND == "boot" and uboot["bird,boot-file-bytes"]:
         sample["sysboot_sizes"] = payload_sizes(identity)
     sample.update(identity, launcher_log=log, systemd_state=state, uboot_ticks=uboot,
@@ -651,7 +668,7 @@ def collect_boot_clock(proc):
 '''
 
 
-def parse_boot(log, application_contract=None, profile_contract=None):
+def parse_boot(log, application_contract=None, profile_contract=None, stamps=None):
     # Remember the first line of each kind even when its fields are invalid.
     patterns = {
         "launcher_start": (r"^direct launcher start\b", r"^direct launcher start boot_ms=([0-9]+)$"),
@@ -680,7 +697,7 @@ def parse_boot(log, application_contract=None, profile_contract=None):
     metrics = {name: values[name] for name in BOOT_METRICS if name in values}
     if black is not None:
         metrics["black_usable"] = black
-    # 999-export reads /proc/uptime (centiseconds) just before publishing.
+    # 999-export and bird-ready publish whole centiseconds since boot.
     # Early samples can precede this independent, later readiness boundary.
     contract = re.fullmatch(
         r"contract_revision=bird-application-v1\npublished_uptime=([0-9]+)\.([0-9]{2})\n",
@@ -692,6 +709,13 @@ def parse_boot(log, application_contract=None, profile_contract=None):
         profile_contract or "")
     if profile:
         metrics["profile_ready"] = int(profile[1]) * 1000 + int(profile[2]) * 10
+    # bird-ready logs the same clock reading in microseconds. Keep the
+    # separate measurement only when it agrees with the published file.
+    for step, name, marker in (("prepare", "profile_publish", profile), ("finish", "application_publish", contract)):
+        value = stamps.get(step) if isinstance(stamps, dict) else None
+        if (marker and isinstance(value, str) and re.fullmatch(r"[0-9]{1,12}\.[0-9]{6}", value)
+                and value[:-4] == f"{marker[1]}.{marker[2]}"):
+            metrics[name] = int(value.replace(".", "")) / 1000
     return dict(metrics=metrics, valid=not missing, missing=missing)
 
 
@@ -722,6 +746,26 @@ def parse_spl_ticks(encoded, frequency, init_f):
     return metrics
 
 
+def parse_card_ticks(encoded, frequency, choice, kernel):
+    """Three disjoint parts of the interval from choosing the build to reading the kernel.
+
+    START can use the first pieces of the kernel for the speed check.
+    The other three marks of a recording START are file events in their
+    own order, outside the seven card slots.
+    """
+    if (frequency != 24_000_000 or not isinstance(encoded, str)
+            or len(encoded) not in (7 * 16, 10 * 16) or not re.fullmatch("[0-9a-fA-F]+", encoded)):
+        return {}
+    ticks = struct.unpack(">7Q", bytes.fromhex(encoded[:112]))
+    begin, end = ticks[0], ticks[6]
+    present = [n for n in ticks if n]
+    if not 0 < choice < begin < end < kernel or any(a >= b for a, b in zip(present, present[1:])):
+        return {}
+    return {"uboot_choice_to_card": (begin - choice) * 1000 / frequency,
+            "uboot_card_setup": (end - begin) * 1000 / frequency,
+            "uboot_card_to_kernel": (kernel - end) * 1000 / frequency}
+
+
 def parse_uboot_ticks(raw, sizes=None):
     """Return pre-kernel milestones in ms from counter zero, or {} without them."""
     encoded = raw.get("bird,boot-ticks") if raw else None
@@ -730,23 +774,36 @@ def parse_uboot_ticks(raw, sizes=None):
         return {}
     frequency, *ticks = struct.unpack(f">{1 + len(UBOOT_TICK_SLOTS)}Q", bytes.fromhex(encoded))
     observed = [tick for tick in ticks if tick]
+    # bird-boot keeps the file slots by name. With a named panel it can
+    # finish the tree (file3) between the kernel and the archive (file2).
+    # Its ordinary and recovery paths leave file3 equal to file2.
+    bird = raw.get("bird,boot-loader") == b"bird-boot 1\0".hex()
+    tree_before_archive = bird and raw.get("panel_named") is True and ticks[7] < ticks[6]
+    if tree_before_archive:
+        if not (frequency == 24_000_000 and all(ticks[:8]) and not ticks[8] and all(ticks[9:])
+                and ticks[1] == ticks[2] == ticks[3] and ticks[6] == ticks[9] and ticks[10] == ticks[11]):
+            return {}
+        observed[6], observed[7] = observed[7], observed[6]
     if not 0 < frequency <= 0xffffffff or observed != sorted(observed):
         return {}
     metrics = {name: tick * 1000 / frequency
                for name, tick in zip(UBOOT_TICK_SLOTS, ticks) if tick}
     metrics.update(parse_spl_ticks(raw.get("bird,spl-ticks"), frequency, ticks[0]))
+    if bird:
+        metrics.update(parse_card_ticks(raw.get("bird,card-ticks"), frequency, ticks[4], ticks[5]))
     # What falcon mode (SPL straight to Linux) would skip: U-Boot proper's own
     # start-up and the extlinux/FAT step before the first payload. The README's
     # rule: under about 150 ms, falcon is not worth its risk.
-    if {"uboot_init_f", "uboot_main_loop", "uboot_file0"} <= metrics.keys():
+    if not bird and {"uboot_init_f", "uboot_main_loop", "uboot_file0"} <= metrics.keys():
         metrics["uboot_proper_startup"] = metrics["uboot_main_loop"] - metrics["uboot_init_f"]
         metrics["uboot_extlinux"] = metrics["uboot_file0"] - metrics["uboot_main_loop"]
         metrics["falcon_skippable"] = metrics["uboot_file0"] - metrics["uboot_init_f"]
     # File ticks are completion markers. Include intervening parser and
     # filesystem work. Missing slots must never borrow a neighbouring tick.
+    files = (("file1", "file3"), ("file3", "file2")) if tree_before_archive else (
+        ("file1", "file2"), ("file2", "file3"), ("file3", "file4"))
     for start, end in (("init_f", "init_f_done"), ("init_f_done", "init_r"),
-                       ("init_r", "main_loop"), ("file0", "file1"), ("file1", "file2"),
-                       ("file2", "file3"), ("file3", "file4"), ("booti", "decompressed"),
+                       ("init_r", "main_loop"), ("file0", "file1"), *files, ("booti", "decompressed"),
                        ("decompressed", "kernel_placed"), ("kernel_placed", "fdt_fixup")):
         before, after = "uboot_" + start, "uboot_" + end
         if before in metrics and after in metrics:
@@ -754,7 +811,7 @@ def parse_uboot_ticks(raw, sizes=None):
     # The fixed sysboot recipe retrieves exactly four files. Generic tick
     # intervals remain useful when the order or recorded lengths differ.
     lengths = raw.get("bird,boot-file-bytes")
-    if (sizes and len(sizes) == 4 and min(sizes) > 0 and isinstance(lengths, str)
+    if (not bird and sizes and len(sizes) == 4 and min(sizes) > 0 and isinstance(lengths, str)
             and re.fullmatch("[a-fA-F0-9]{80}", lengths)
             and struct.unpack(">5Q", bytes.fromhex(lengths)) == (*sizes, 0)
             and all(f"uboot_file{i}" in metrics for i in range(4))
@@ -795,20 +852,23 @@ def wait_for_boot(previous, timeout):
     raise RuntimeError(f"timed out after {timeout:g} s waiting for a new boot_id")
 
 
-def collect_sample(kind, expected_boot=None, settle=0, label=None):
+def run_collector(script, **options):
+    return require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script, **options))
+
+
+def collect_sample(kind, expected_boot=None, settle=0, label=None, *, execute=run_collector):
     settings = dict(KIND=kind, EXPECTED_BOOT=expected_boot, SETTLE=settle,
                     MEMINFO_KEYS=MEMINFO_KEYS, LOG_PATH=LOG_PATH, APPLICATION_PATH=APPLICATION_PATH,
                     BOOT_LOG_PATH=BOOT_LOG_PATH, NATIVE_INIT_LOG_PATH=NATIVE_INIT_LOG_PATH,
                     RELEASES_PATH=RELEASES_PATH)
     script = "".join(f"{name} = {value!r}\n" for name, value in settings.items())
     script += DEVICE_COLLECTOR + '\nprint(json.dumps(collect(Path("/proc"))))\n'
-    output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script,
-                                 timeout=settle + 30))
+    output = execute(script, timeout=settle + 30)
     sample = json.loads(output)
     sample.update(schema_version=1, kind=kind, host_utc=datetime.now(timezone.utc).isoformat())
     if kind == "boot":
         sample.update(parse_boot(sample["launcher_log"], sample.get("application_contract"),
-                                 sample.get("profile_contract")))
+                                 sample.get("profile_contract"), sample.get("contract_stamps")))
         sample["metrics"].update(parse_uboot_ticks(sample.get("uboot_ticks"), sample.get("sysboot_sizes")))
         if "boot_volume_applied_ms" in sample:
             sample["metrics"]["boot_volume_applied"] = sample["boot_volume_applied_ms"]
@@ -840,11 +900,11 @@ def build_clock_probe():
         obj = work / "counter.o"
         binary = work / "counter"
         assembly.write_text(CLOCK_PROBE_ASSEMBLY, encoding="ascii")
+        clang = "/opt/homebrew/opt/llvm/bin/clang" if sys.platform == "darwin" else "clang"
+        lld = "/opt/homebrew/opt/lld/bin/ld.lld" if sys.platform == "darwin" else "ld.lld"
         commands = (
-            ["/opt/homebrew/opt/llvm/bin/clang", "--target=aarch64-linux-gnu",
-             "-c", assembly, "-o", obj],
-            ["/opt/homebrew/opt/lld/bin/ld.lld", "-static", "--build-id=none", "-s",
-             "-e", "_start", "-o", binary, obj],
+            [clang, "--target=aarch64-linux-gnu", "-c", assembly, "-o", obj],
+            [lld, "-static", "--build-id=none", "-s", "-e", "_start", "-o", binary, obj],
         )
         for command in commands:
             result = subprocess.run(command, capture_output=True, text=True, timeout=30)
@@ -876,12 +936,12 @@ def clock_measurement(record):
     )
 
 
-def collect_boot_clock():
-    encoded = base64.b64encode(build_clock_probe()).decode("ascii")
+def collect_boot_clock(*, execute=run_collector, probe=None):
+    encoded = base64.b64encode(build_clock_probe() if probe is None else probe).decode("ascii")
     script = f"PROBE = {encoded!r}\nRELEASES_PATH = {RELEASES_PATH!r}\n"
     script += DEVICE_CLOCK_COLLECTOR
     script += '\nprint(json.dumps(collect_boot_clock(Path("/proc"))))\n'
-    output = require_success(usb("ssh", "LC_ALL=C /usr/bin/python3 -B -", script=script))
+    output = execute(script)
     sample = json.loads(output)
     if not sample["boot_id"] or not sample["release_id"]:
         raise ValueError("boot-clock probe did not identify the running boot and release")
@@ -1273,7 +1333,7 @@ def print_report(datasets, *, navigate_ms=None):
                 # Pair each readiness event with its own offset before
                 # summarizing. This also works for earlier --clock captures.
                 offset = values["counter_minus_boottime"]
-                for gate in ("storage_ready", "profile_ready", "application_ready"):
+                for gate in ("storage_ready", "profile_ready", "application_ready", "profile_publish", "application_publish"):
                     if gate in values:
                         values["counter_to_" + gate] = offset + values[gate]
             for name, value in values.items():
@@ -1309,7 +1369,7 @@ def print_report(datasets, *, navigate_ms=None):
                 for name in SD_METRICS:
                     summary.pop(("boot", None, name), None)
         for key in metrics:
-            optional = key[2] in ("boot_volume_applied", "profile_ready") or key[2].startswith(
+            optional = key[2] in ("boot_volume_applied", "profile_ready", "profile_publish", "application_publish") or key[2].startswith(
                 ("init_", "release_", "autostart_", "systemd_", "native_init_", "readiness_",
                  "counter_", "uboot_", "spl_", "falcon_"))
             if optional and len(metrics[key]) != len(valid):

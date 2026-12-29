@@ -172,7 +172,7 @@ Up to three cards one after another, pulled at any moment, with one game chosen 
 | Change | Verdict | What it needs |
 | --- | --- | --- |
 | PipeWire starts when applications are ready | Safe | Keep it after `bird-mounts` too, for the script's game |
-| Two lines | Safe: nothing is handed over before check and mounts, a refusal leaves nothing mounted | Keep the join before the undo |
+| Two lines | A refusal leaves nothing mounted. Menu clicks wait for the release check. The menu gets storage after the check and mounts | Join before the undo. Keep the click program out of the data worker |
 
 ### When one thing goes wrong
 

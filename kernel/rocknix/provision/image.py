@@ -212,6 +212,7 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
     tree, runtime = offline.paths(boot, data, release)
     shutil.copytree(bundle/"boot", tree)
     shutil.copytree(bundle/"runtime", runtime)
+    offline.panel_on_card(boot, offline.regular(tree/offline.SELECTOR).read_bytes())
     shutil.copytree(tree/"extlinux", boot/"extlinux")
     (boot/"bird").mkdir()
     for name in ("mount-storage.sh", "SYSTEM"):

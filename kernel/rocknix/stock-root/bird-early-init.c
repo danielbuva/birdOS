@@ -390,6 +390,10 @@ static void start_c(const long *stack) {
     wrong = prepare(envp, &guard);
     if (!wrong) {
         const char *argv[] = {SHELL, READY_ARG, 0};
+#ifdef BIRD_ONWARD
+        /* Try this only in an archive built with the program. Keep the script as the way back. */
+        call(SYS_execve, (long)"/usr/sbin/bird-onward", (long)argv, (long)envp, 0, 0);
+#endif
         call(SYS_execve, (long)SHELL, (long)argv, (long)envp, 0, 0);
         wrong = "no shell";
     }

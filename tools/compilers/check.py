@@ -70,7 +70,7 @@ def split(words):
     for word in words:
         if word == "-o":
             next(words)
-        elif word in ("-isystem", "-I"):
+        elif word in ("-isystem", "-I", "-include"):
             flags += [word, next(words)]
         elif word.endswith(".c"):
             sources.append(word)
@@ -78,6 +78,13 @@ def split(words):
                 word.startswith("-W") and not word.startswith("-Wl,"):
             flags.append(word)
     return flags, sources
+
+
+def onward_inputs(work):
+    header = work / "onward-inputs.h"
+    with header.open("w") as f:
+        subprocess.run([sys.executable, "-B", SYSTEM / "card.py", "--input-header"], check=True, stdout=f)
+    return {"../onward-inputs.h": header, "/bird": ROOT / "kernel/rocknix/stock-root"}
 
 
 def stage(work, headers_root):
@@ -106,7 +113,7 @@ def stage(work, headers_root):
         shutil.copytree(found, sdk / name)
     (sdk / "dbus-arch/dbus").mkdir(parents=True)
     shutil.copy(next((headers_root / "usr/lib").glob("*/dbus-1.0/include/dbus/dbus-arch-deps.h")), sdk / "dbus-arch/dbus")
-    return {"/recipe": SYSTEM, "/kit": ROOT, "/phone": ROOT / "tools/phone", "/contract": contract,
+    return {**onward_inputs(work), "/recipe": SYSTEM, "/kit": ROOT, "/phone": ROOT / "tools/phone", "/contract": contract,
             "/tmp/scope": scope, "/tmp/phone": phone, "/sdk": sdk}
 
 

@@ -112,6 +112,8 @@ def make(card, art, themes):
     (card / "bird-data/Bird/apps").mkdir(parents=True)
     (card / "bird-data/Bird/apps/installed.tsv").write_text(theme_rows(themes))
     shutil.copytree(art, card / "bird-data/Bird/app-files/scraper")
+    if "nightjar" in themes:
+        subprocess.run([sys.executable, "-B", ROOT / "tools/nightjar/card.py", card], check=True)
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ usage:
 COMPONENT is one of:
   final-launcher early-launcher goodbye (in no build) bird-pidwait bird-powerstate
   bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
-  bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
+  bird-early-fifo bird-early-init bird-early-init-onward bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
 EOF
@@ -282,8 +282,8 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-click)
-			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
+		bird-early-fifo|bird-early-init|bird-early-init-onward|bird-wait-tf1|bird-hand-over|bird-click)
+			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/${COMPONENT%-onward}.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
 			;;
@@ -364,6 +364,7 @@ compile_worker() {
 		set -- "$@" -I "$LAUNCHER_DIR"
 	fi
 	[ "$COMPONENT" != bird-rescue ] || set -- "$@" -I "$BIRD_RESCUE_TRUST_DIR"
+	[ "$COMPONENT" != bird-early-init-onward ] || set -- "$@" -DBIRD_ONWARD
 	if [ "$COMPONENT" = bird-release-verify-source ]; then
 		python3 -B "$ROOT/tools/system/card.py" --input-header >"$OBJECT_PATH.inputs.h" || \
 			fail 'source release inventory generation failed'
@@ -410,7 +411,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|goodbye|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
+	final-launcher|early-launcher|goodbye|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-early-init-onward|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'

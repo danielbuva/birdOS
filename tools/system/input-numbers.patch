@@ -1,0 +1,145 @@
+Linux 7.0.11, after retry-early.patch: the inputs that every RG34XX-SP has keep their numbers.
+
+Programs know the power button, the headphone socket, the volume keys, the lid and the gamepad by number (event0 to event4,
+launcher/bird-device-contract.h, bird-dev's table). Linux gave the numbers in the order in which the drivers came, so sound had to
+be ready before the buttons began, and the buttons came one after another on the first core. Now a device of one of these five names
+gets its number whoever is first, and everything else begins at 5. A second device of such a name, a controller perhaps, is one of
+the others. A device that is taken away gives its number back.
+
+inputs_beside in kernel.sh then lets the three drivers start on other cores.
+docs/LINUX_BEFORE_MENU.md#threads-that-stood-in-the-way.
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -1552,10 +1552,49 @@
+ 	NULL
+ };
+ 
++/*
++ * birdOS: what every RG34XX-SP has keeps the number that programs know it by
++ * (launcher/bird-device-contract.h, bird-dev), whichever driver is first. All
++ * other devices begin behind these.
++ */
++static const char * const input_fixed_names[INPUT_FIXED] = {
++	"axp20x-pek",
++	"H616 Audio Codec Headphone Jack",
++	"gpio-keys-volume",
++	"gpio-keys-lid",
++	"H700 Gamepad",
++};
++static struct input_dev *input_fixed[INPUT_FIXED];
++
++int input_fixed_number(const struct input_dev *dev)
++{
++	int i;
++
++	for (i = 0; i < INPUT_FIXED; i++)
++		if (READ_ONCE(input_fixed[i]) == dev)
++			return i;
++	return -1;
++}
++EXPORT_SYMBOL(input_fixed_number);
++
++/* A second device of that name, a controller perhaps, is one of the others. */
++static void input_fix_number(struct input_dev *dev)
++{
++	int i;
++
++	for (i = 0; i < INPUT_FIXED; i++)
++		if (dev->name && !strcmp(dev->name, input_fixed_names[i]) &&
++		    !cmpxchg(&input_fixed[i], NULL, dev))
++			dev_set_name(&dev->dev, "input%d", i);
++}
++
+ static void input_dev_release(struct device *device)
+ {
+ 	struct input_dev *dev = to_input_dev(device);
++	int fixed = input_fixed_number(dev);
+ 
++	if (fixed >= 0)
++		WRITE_ONCE(input_fixed[fixed], NULL);
+ 	input_ff_destroy(dev);
+ 	input_mt_destroy_slots(dev);
+ 	kfree(dev->poller);
+@@ -1884,7 +1923,7 @@
+  */
+ struct input_dev *input_allocate_device(void)
+ {
+-	static atomic_t input_no = ATOMIC_INIT(-1);
++	static atomic_t input_no = ATOMIC_INIT(INPUT_FIXED - 1);
+ 	struct input_dev *dev;
+ 
+ 	dev = kzalloc_obj(*dev);
+@@ -2360,6 +2399,7 @@
+ 	if (dev->poller)
+ 		input_dev_poller_finalize(dev->poller);
+ 
++	input_fix_number(dev);
+ 	error = device_add(&dev->dev);
+ 	if (error)
+ 		goto err_devres_free;
+--- a/drivers/input/evdev.c
++++ b/drivers/input/evdev.c
+@@ -1335,11 +1335,17 @@
+ 			 const struct input_device_id *id)
+ {
+ 	struct evdev *evdev;
+-	int minor;
++	int minor = -1;
+ 	int dev_no;
+ 	int error;
++	int fixed = input_fixed_number(dev);
+ 
+-	minor = input_get_new_minor(EVDEV_MINOR_BASE, EVDEV_MINORS, true);
++	if (fixed >= 0)
++		minor = input_get_new_minor(EVDEV_MINOR_BASE + fixed, 1, false);
++	/* One that is still open from before it went is taken. */
++	if (minor < 0)
++		minor = input_get_new_minor(EVDEV_MINOR_BASE + INPUT_FIXED,
++					    EVDEV_MINORS - INPUT_FIXED, true);
+ 	if (minor < 0) {
+ 		error = minor;
+ 		pr_err("failed to reserve new minor: %d\n", error);
+--- a/include/linux/input.h
++++ b/include/linux/input.h
+@@ -410,6 +410,10 @@
+ int __must_check input_register_handler(struct input_handler *);
+ void input_unregister_handler(struct input_handler *);
+ 
++/* birdOS: the inputs that every RG34XX-SP has, see drivers/input/input.c */
++#define INPUT_FIXED	5
++int input_fixed_number(const struct input_dev *dev);
++
+ int __must_check input_get_new_minor(int legacy_base, unsigned int legacy_num,
+ 				     bool allow_dynamic);
+ void input_free_minor(unsigned int minor);
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -373,23 +373,19 @@
+  */
+ static int __init deferred_probe_initcall(void)
+ {
+-	struct device *codec;
+-
+ 	debugfs_create_file("devices_deferred", 0444, NULL, NULL,
+ 			    &deferred_devs_fops);
+ 
+ 	/*
+-	 * birdOS: the buttons come next and need nothing that is still being
+-	 * tried, only the pins. The headphone jack takes its number before them.
+-	 * If either is late, wait for everything here, as Linux does.
++	 * birdOS: nobody waits here. The buttons come next and need nothing that
++	 * is still being tried, only the pins, and the headphone jack has its
++	 * number whoever is first (drivers/input/input.c). deferred_probe_finish()
++	 * waits for them all.
+ 	 */
+-	codec = bus_find_device_by_name(&platform_bus_type, NULL, "5096000.codec");
+-	if (!driver_deferred_probe_enable || !codec || !device_is_bound(codec)) {
++	if (!driver_deferred_probe_enable) {
+ 		driver_deferred_probe_enable = true;
+ 		driver_deferred_probe_trigger();
+-		deferred_probe_settle();
+ 	}
+-	put_device(codec);
+ 	return 0;
+ }
+ late_initcall(deferred_probe_initcall);

@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: a large piece of memory that is free is taken without asking all cores.
+
+alloc_contig_frozen_range() first has every core give back the pages it holds,
+and waits until each has done so. That is for pages that are in use and have to
+move. At the start the reserve for large pieces is empty, and the first driver
+that takes one from it waited for cores that were busy. The range is isolated
+already, so nobody takes a page of it while it is looked at.
+
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -7092,7 +7092,14 @@
+ 	 * allocated.  So, if we fall through be sure to clear ret so that
+ 	 * -EBUSY is not accidentally used or returned to caller.
+ 	 */
+-	ret = __alloc_contig_migrate_range(&cc, start, end);
++	/*
++	 * birdOS: if every page of it is free, there is nothing to move. The
++	 * range is isolated, so nobody takes one meanwhile. Asking all cores to
++	 * give back the pages they hold, and waiting for each, is for the others.
++	 */
++	ret = 0;
++	if (test_pages_isolated(start, end, mode))
++		ret = __alloc_contig_migrate_range(&cc, start, end);
+ 	if (ret && ret != -EBUSY)
+ 		goto done;
+ 
