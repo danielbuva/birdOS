@@ -478,8 +478,15 @@ def fed():
         worker.join()
 
 
+def masked(text):
+    """Leave addresses out of the record. Keep starts distinct for the clock and the report."""
+    text = re.sub(r"(?i)(?<![0-9a-f])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f])", "xx:xx:xx:xx:xx:xx", text)
+    return re.sub(r"(?i)(?<![0-9a-f])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f])",
+                  lambda m: "uuid-" + hashlib.sha256(m[0].lower().encode()).hexdigest(), text)
+
+
 def keep(file, command):
-    file.write_text(ssh(command, check=False) + "\n")
+    file.write_text(masked(ssh(command, check=False)) + "\n")
 
 
 def boot_id():
@@ -597,7 +604,7 @@ def save_sample(path, boot, probe, image_hash=None, helpers=0):
             sample["device_and_card"] = hashlib.sha256(bytes.fromhex(expected_chip() + cid)).hexdigest()
             sample["trial_image"] = image_hash
             sample["helper_cpus"] = helpers
-        path.write_text(json.dumps(sample, allow_nan=False) + "\n")
+        path.write_text(masked(json.dumps(sample, allow_nan=False)) + "\n")
     except (OSError, KeyError, ValueError) as error:
         print(f"Could not measure this start: {error}", file=sys.stderr)
         return False
@@ -675,7 +682,8 @@ def own_build(args, payload, module, selected):
         time.sleep(5)    # what comes after ready is part of the start
         if boot_id() != now:
             raise SystemExit(f"{name}: it restarted by itself")
-        (args.out / f"{name}.txt").write_text(json.dumps(how) + "\n" + ssh("dmesg; cat /run/bird/log/init", check=False) + "\n")
+        log = ssh("dmesg; cat /run/bird/log/init", check=False)
+        (args.out / f"{name}.txt").write_text(masked(json.dumps(how) + "\n" + log) + "\n")
         fine = save_sample(args.out / f"{name}.json", now, args.probe) and fine
         # A deliberate handoff to U-Boot does not ask the card for a faster clock.
         ssh(CARD_CHECK if how["loader"] else UBOOT_CHECK)

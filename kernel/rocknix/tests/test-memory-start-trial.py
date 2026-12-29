@@ -105,11 +105,13 @@ print("ok - a different chip on the cable, unsuitable power and an armed timer a
 # program in /run. The counter has kept running since before this START.
 with tempfile.TemporaryDirectory() as folder:
     path = Path(folder) / "sample.json"
-    identity = dict(boot_id="here", release_id="v1", kernel_release="linux", manifest_sha256="c"*64)
+    here = "abcde012-4567-8123-badc-fedcba987654"
+    addr = "0A:12:5F:34:67:89"
+    identity = dict(boot_id=here, release_id="v1", kernel_release="linux", manifest_sha256="c"*64)
     readings = dict(**identity, systemd_state="running", failed_units=[], failed_autostart_steps=[],
                     launcher_log="direct launcher start boot_ms=13\n"
                                  "input /dev/input/event0 name=pad map=pad ready_boot_ms=14\n"
-                                 "first_frame_visible boot_ms=20 input_ready=1\nstorage_ready boot_ms=80\n")
+                                 f"first_frame_visible boot_ms=20 input_ready=1\nstorage_ready boot_ms=80\n{addr}\n")
     record = struct.pack("<QQqqQ", 24_000_000, 144_000_000, 1, 0, 144_000_048)
     clock = dict(**identity, reading=base64.b64encode(record).decode())
 
@@ -119,24 +121,31 @@ with tempfile.TemporaryDirectory() as folder:
         assert command == "LC_ALL=C /usr/bin/python3 -B -" and timeout == 30
         if data.startswith(b"PROBE = 'RUxG'\n"):
             return json.dumps(clock)
-        assert data.startswith(b"KIND = 'boot'\nEXPECTED_BOOT = 'here'\n")
+        assert data.startswith(f"KIND = 'boot'\nEXPECTED_BOOT = '{here}'\n".encode())
         return json.dumps(readings)
 
     save = TRIAL["save_sample"]
     with patch.dict(save.__globals__, ssh=read_sample):
-        assert save(path, "here", b"ELF", "a"*64)
+        assert save(path, here, b"ELF", "a"*64)
         sample = json.loads(path.read_text())
+        assert addr not in path.read_text() and here not in path.read_text()
+        assert sample["boot_id"] == sample["boot_clock"]["boot_id"] == TRIAL["masked"](here.upper())
+        assert TRIAL["masked"](here) != TRIAL["masked"](here[:-1]+"3")
+        TRIAL["benchmark"]()["pair_boot_clock"](sample, sample["boot_clock"])
         assert sample["metrics"]["counter_to_usable"] == 5020.001
         assert sample["boot_clock"]["counter_window_ticks"] == 48
         assert sample["trial_image"] == "a"*64
         assert sample["device_and_card"] == hashlib.sha256(
             bytes.fromhex(TRIAL["expected_chip"]()+"01"*16)).hexdigest()
         readings["failed_units"] = ["late"]
-        assert not save(path, "here", b"ELF")
+        assert not save(path, here, b"ELF")
         path.unlink()
         clock["boot_id"] = "another"
         readings["failed_units"] = []
-        assert not save(path, "here", b"ELF") and not path.exists(), "accepted a clock from another start"
+        assert not save(path, here, b"ELF") and not path.exists(), "accepted a clock from another start"
+    with patch.dict(TRIAL["keep"].__globals__, ssh=lambda *a, **kw: f"{addr} {here} tick=ff:00:11"):
+        TRIAL["keep"](path, "dmesg")
+        assert path.read_text() == f"xx:xx:xx:xx:xx:xx {sample['boot_id']} tick=ff:00:11\n"
 print("ok - a trial pairs the clock and the menu on the same boot")
 
 
