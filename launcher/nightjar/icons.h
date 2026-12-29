@@ -311,6 +311,27 @@ static int ni_miniature(const struct ni_slot *s) {
     return s->kind == NS_K_APP || (s->thing.mesh && s->model && s->model[0] == '#');
 }
 
+/* Each game keeps its own angle on the shelf. A cartridge continues
+ * from that point of its turn. A case squares up before it opens. */
+static u32 ni_game_view(const struct ni_slot *s, u32 age, u32 angle, u32 *pitch) {
+    if (s->kind == NS_K_CASE) {
+        u32 yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
+        *pitch = 994U;
+        if (age < 600U) {
+            int start = 25 + (int)(s->seed >> 13 & 31U);
+            if (s->seed & 1U) start = -start;
+            int left = 16384 + nj_cos(age * 512U / 600U);
+            yaw += (u32)((start + 46) * left >> 15);
+            *pitch += (u32)(((int)(s->seed >> 21 & 31U) - 15) * left >> 15);
+        }
+        return yaw;
+    }
+    angle += s->seed >> 11;
+    int edge = 46 + (nj_cos(angle) * 27 >> 14);
+    *pitch = (u32)(-44 + (nj_sin(angle) * 7 >> 14));
+    return (u32)((s->seed & 1U) ? -edge : edge);
+}
+
 /* The picture a slot keeps: drawn once, standing still. */
 static void ni_draw(struct ni_slot *s) {
     if (s->model_due && ni_models_tried) {
@@ -319,8 +340,8 @@ static void ni_draw(struct ni_slot *s) {
     }
     ni_paint(s);
     u32 pitch = ni_miniature(s) ? 1004U : NI_PITCH;
-    if (s->game && s->kind != NS_K_CAB_GAME) pitch = s->kind == NS_K_CASE ? 994U : 980U;
-    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, pitch, 0U);
+    u32 yaw = s->game && s->kind != NS_K_CAB_GAME ? ni_game_view(s, 0U, 0U, &pitch) : NI_REST_YAW;
+    ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, yaw, pitch, 0U);
     s->drawn = 1U;
     s->fine = 1U;
 }
@@ -332,27 +353,21 @@ static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
     u32 period = s->game ? 3400U + s->seed % 700U : 4000U + s->seed % 1100U;
     if (s->kind == NS_K_BRICK) period = 2900U + s->seed % 500U;
     u32 angle = age % period * 1024U / period;
-    yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
-    /* A flatter object tips to show the top. A handheld rocks
-     * through a smaller arc, keeping its screen in view. */
-    if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
-        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 44 >> 14);
-        pitch += (u32)(nj_sin(angle) * 8 >> 14);
-    } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
-        pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
-    } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
-    if (s->game && s->kind == NS_K_CASE) {
-        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
-        pitch = 994U;
-    } else if (s->game && s->kind != NS_K_CAB_GAME) {
-        /* A cartridge always shows its thickness and its label. */
-        yaw = (u32)(-74 + ((16384 - nj_cos(angle - 240U)) * 29 >> 14));
-        pitch = (u32)(-44 + (nj_sin(angle) * 7 >> 14));
-    }
-    /* Even at the near end of the sweep, show the edge of the miniature. */
-    if (ni_miniature(s)) {
+    if (s->game && s->kind != NS_K_CAB_GAME) yaw = ni_game_view(s, age, angle, &pitch);
+    else if (ni_miniature(s)) {
+        /* Show the edge of the miniature even at the near end of the sweep. */
         yaw = (u32)(-102 + ((16384 - nj_cos(angle + 48U)) * 44 >> 14));
         pitch = (u32)(-50 + (nj_sin(angle) * 14 >> 14));
+    } else {
+        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
+        /* A flatter object tips to show the top. A handheld rocks
+         * through a smaller arc, keeping its screen in view. */
+        if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
+            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 44 >> 14);
+            pitch += (u32)(nj_sin(angle) * 8 >> 14);
+        } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
+            pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
+        } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
     }
     ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, age);
 }

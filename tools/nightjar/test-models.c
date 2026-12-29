@@ -23,6 +23,11 @@ static void check_model(const char *name, u32 kind) {
         assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
     }
     ni_draw(s);
+    if (s->game) {
+        /* The kept sprite and the start of its animated turn coincide. */
+        ni_turn(s, NI_CELL, 94.0f, 0U);
+        assert(!memcmp(s->sprite, ni_front, sizeof(s->sprite)));
+    }
     for (int y = 0; y < NI_CELL; y++)
         for (int x = 0; x < NI_CELL; x++)
             if (s->sprite[y * NI_CELL + x]) {
@@ -266,7 +271,16 @@ int main(int argc, char **argv) {
         u32 kind = sys ? sys->machine : 0U;
         for (u32 k = 0; k < sizeof(ns_systems) / sizeof(ns_systems[0]); k++)
             if (string_equal(ni_medium(&ns_systems[k]), name)) kind = ns_systems[k].medium;
+        ni_slot[0].seed = 0;
         check_model(name, kind);
+        if (name[0] == '@') {
+            /* The opposite side of the shell and both extremes of
+             * the case's starting angle must also fit in the slot. */
+            ni_slot[0].seed = 0xffffffffU;
+            check_model(name, kind);
+            ni_slot[0].seed = 31U << 13;
+            check_model(name, kind);
+        }
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
     char label[96];

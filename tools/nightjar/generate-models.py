@@ -525,9 +525,10 @@ def sweep(name):
     if name.startswith("#"):
         return -102, -14, -50, 14
     if name == "jewel":
+        # The cover only opens once the case faces left.
         return -46, -20, -30, 0
     if name not in FOLDERS and name != "arcade":
-        return -74, -16, -44, 7
+        return -74, 74, -44, 7
     return -46, 58, -60, 11
 
 
