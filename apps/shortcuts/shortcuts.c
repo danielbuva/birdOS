@@ -39,6 +39,7 @@ static const struct { const char *word, *label; int code; } button[] = {
 
 static int chosen[ACTIONS]; /* a kit_button, 0: none */
 static char path[512];
+static bool odd;            /* the file is there, and not all of it was understood */
 static struct kit_list list;
 
 static int pad_of(int code)
@@ -68,6 +69,7 @@ static void load(void)
 {
     char line[32], what[16], pad[8], more;
     int set[ACTIONS] = {0};
+    bool fine = false;
     usual();
     FILE *file = bird_read(path);
     if (!file && errno != ENOENT)
@@ -76,6 +78,7 @@ static void load(void)
         return;
     while (fgets(line, sizeof(line), file)) {
         int a = 0, b = 0;
+        odd |= !strchr(line, '\n');
         if (sscanf(line, "%15s %7s %c", what, pad, &more) != 2)
             goto out;
         while (a < ACTIONS && strcmp(what, action[a].word))
@@ -91,10 +94,12 @@ static void load(void)
     }
     if (set[0])
         memcpy(chosen, set, sizeof(set));
+    fine = set[0];
 out:
     if (ferror(file))
         exit(1);
     fclose(file);
+    odd |= !fine;
 }
 
 /* Whole file, then rename, as the menu saves its settings. */
@@ -103,6 +108,9 @@ static bool save(void)
     char *slash = strrchr(path, '/');
     int folder;
     bool ok = true;
+    if (odd && !bird_keep_damaged(path))
+        return false;
+    odd = false;
     if (is_usual()) {
         ok = !unlink(path) || errno == ENOENT;
     } else {

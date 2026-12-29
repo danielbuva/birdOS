@@ -4,6 +4,7 @@ of our own, going on after cuts, and what frontends read. No real network.
 
 BIRD_SCRAPER="qemu-aarch64-static OUT/bin/scraper" tests a finished package's program."""
 import base64
+import host_beside
 import http.server
 import json
 import importlib.util
@@ -908,27 +909,45 @@ class Scraper(unittest.TestCase):
         self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
 
     def test_es_de_art_is_used(self):
-        # ES-DE's own tree, copied over: the index notes where its media are.
-        self.games({"MD": {".as/megadrive/Sonic.md": b"1", ".as/megadrive/Hacks/Streets.md": b"2",
-                           ".as/megadrive/Both.md": b"3"}})
-        media = self.roms.parent / "es-media-de/megadrive"
+        # Start with the folders a person copies. The indexer supplies the
+        # real catalog, the favorites and the locations of the pictures.
+        card = self.folder / "card"
+        self.roms, self.state = card / "ROMS", card / "Bird/state"
+        games = self.roms / "megadrive"
+        (games / "Hacks").mkdir(parents=True)
+        for name in ("Sonic.md", "Hacks/Streets.md", "Both.md", "Mix.md"):
+            (games / name).write_bytes(b"game")
+        source = card / "ES-DE/gamelists/megadrive/gamelist.xml"
+        source.parent.mkdir(parents=True)
+        source.write_text("<game><path>./Hacks/Streets.md</path><favorite>true</favorite></game>")
+        media = card / "ES-DE/downloaded_media/megadrive"
         (media / "covers/Hacks").mkdir(parents=True)
         (media / "miximages").mkdir()
         (media / "covers/Sonic.png").write_bytes(png(64, 64, (0, 0, 255)))
         (media / "covers/Hacks/Streets.png").write_bytes(png(64, 64, (0, 255, 0)))
         (media / "miximages/Sonic.png").write_bytes(png(64, 64, (255, 0, 0)))
+        (media / "miximages/Mix.png").write_bytes(png(64, 64, (255, 0, 0)))
         (media / "covers/Both.png").write_bytes(png(64, 64, (255, 0, 0)))
-        images = self.roms / "MD/.as/megadrive/images"
+        images = games / "images"
         images.mkdir()
         (images / "Both.png").write_bytes(png(64, 64, (0, 255, 0)))     # the person's own wins
-        library = self.state.parent / "library"
-        library.mkdir(exist_ok=True)
-        (library / "es-media").write_text(f"MD\t{media}\n")
-        self.assertEqual(self.run_once()["with"], "3")
+        scan = [sys.executable, "-B", ROOT / "bird-library-index.py", card]
+        subprocess.run(scan, check=True)
+        favorites = self.state / "favorites.txt"
+        self.assertEqual(favorites.read_text(), "/storage/roms/MD/.as/megadrive/Hacks/Streets.md\n")
+        # The handheld binds the folder here after scanning.
+        shown = self.roms / "MD/.as/megadrive"
+        shown.parent.mkdir(parents=True, exist_ok=True)
+        shown.symlink_to(games, target_is_directory=True)
+        self.assertEqual(self.run_once()["with"], "4")
         for name, colour in (("Sonic.md", (0, 0, 255)), ("Hacks/Streets.md", (0, 255, 0)),
-                             ("Both.md", (0, 255, 0))):
+                             ("Both.md", (0, 255, 0)), ("Mix.md", (255, 0, 0))):
             self.assertEqual(self.picture("MD", ".as/megadrive/" + name), (64, 64, colour, "O"), name)
         self.assertEqual((self.phone_runs(), self.server.asked), (0, []))
+        favorites.write_text("")
+        (games / "New.md").touch()
+        subprocess.run(scan, check=True)
+        self.assertEqual(favorites.read_text(), "")
 
     def test_art_of_a_second_card(self):
         # Each game takes the picture of its own card, also one muOS kept apart (docs/SECOND_CARD.md).
@@ -1138,4 +1157,4 @@ int use(const void *t, unsigned long long n, unsigned *to, const void *b) {
 
 
 if __name__ == "__main__":
-    unittest.main()
+    host_beside.main()  # Most of it waits for the app, each with a card and a server of its own.

@@ -21,6 +21,7 @@
 #include <signal.h>
 #include "hash.h"
 #include "store.h"
+#include "../kit/bird-write.h"
 
 #define VERSION "0.1"
 #define AGENT "birdOS-Offline/" VERSION
@@ -39,7 +40,8 @@
 #define BORN 1797984000LL       /* 2026-12-23 */
 #endif
 
-enum { DONE = 0, FAILED = 1, OFFLINE = 75, SIGN_IN = 77, NO_ACCOUNT = 78 };
+/* UNREAD: a file of one game can't be read. That game waits, the others go on. */
+enum { DONE = 0, FAILED = 1, UNREAD = 2, OFFLINE = 75, SIGN_IN = 77, NO_ACCOUNT = 78 };
 
 struct title { char *path, hash[33]; long long size, mtime, fetched; unsigned id, count; bool now; };
 
@@ -152,9 +154,11 @@ static struct title *add_title(const char *path)
     return t;
 }
 
-static void load_titles(void)
+/* False: it is there and can't be read. */
+static bool load_titles(void)
 {
-    char path[512], *text = bc_read(bc_path(path, sizeof(path), "games"), 16u << 20, NULL);
+    char path[512], *text = bc_read_lines(bc_path(path, sizeof(path), "games"), 16u << 20);
+    bool ok = text || errno == ENOENT;
     for (char *line = text, *next; line && *line; line = next) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
@@ -169,6 +173,7 @@ static void load_titles(void)
         t->fetched = atoll(bc_column(&line));
     }
     free(text);
+    return ok;
 }
 
 static bool store_titles(void)
@@ -321,21 +326,25 @@ static bool mark(const struct bc_unlock *u, char kind)
 }
 
 /* Remember an accepted unlock for the next game start, before the queue forgets it. */
-static bool add_done(const struct bc_unlock *u)
+static int add_done(const struct bc_unlock *u)
 {
     char name[32], path[512];
     struct bc_text out = {0};
     snprintf(name, sizeof(name), "done/%u", u->game);
-    char *text = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
-    bc_add(&out, "%s%u\t%lld\n", text ? text : "", u->id, u->wall);
+    char *text = bc_read_lines(bc_path(path, sizeof(path), name), 4u << 20);
+    if (!text && errno != ENOENT)
+        return UNREAD;
+    size_t n = text ? strlen(text) : 0;
+    bc_add(&out, "%s%s%u\t%lld\n", text ? text : "", n && text[n - 1] != '\n' ? "\n" : "", u->id, u->wall);
     free(text);
     bool ok = !out.failed && replace_file(name, out.data, out.used);
     free(out.data);
-    return ok;
+    return ok ? DONE : FAILED;
 }
 
 /* Write the queue again without what is finished. Nothing left: no file, so
- * nothing starts us the next time Wi-Fi is up. */
+ * nothing starts us the next time Wi-Fi is up. A line that is damaged may have
+ * been an unlock: the first such queue stays as queue.damaged. */
 static void tidy_queue(void)
 {
     char path[512];
@@ -343,10 +352,12 @@ static void tidy_queue(void)
     if (fd < 0)
         return;
     struct bc_queue q = bc_load_queue(fd);
+    if (!q.failed && q.bad && !bird_keep_damaged(bc_path(path, sizeof(path), "queue")))
+        q.failed = true;
     if (!q.failed && !q.count) {
         unlink(bc_path(path, sizeof(path), "queue"));
         bc_sync_home();
-    } else if (!q.failed && q.lines > q.count) {
+    } else if (!q.failed && (q.bad || q.lines > q.count)) {
         struct bc_text out = {0};
         for (size_t i = 0; i < q.count; i++) {
             const struct bc_unlock *u = &q.items[i];
@@ -396,7 +407,8 @@ static int fetch_unlocks(unsigned game)
         struct bc_text out = {0};
         snprintf(name, sizeof(name), "done/%u", game);
         /* The site lists numbers without dates. Keep the dates we know. */
-        char *old = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
+        char *old = bc_read_lines(bc_path(path, sizeof(path), name), 4u << 20);
+        bool unread = !old && errno != ENOENT;
         bc_add(&out, "%s", "");
         for (uint32_t i = 0; i < r.num_achievement_ids; i++) {
             char key[24];
@@ -407,7 +419,7 @@ static int fetch_unlocks(unsigned game)
             bc_add(&out, "%s%lld\n", key, at ? atoll(at + strlen(key)) : 0LL);
         }
         free(old);
-        result = !out.failed && replace_file(name, out.data, out.used) ? DONE : FAILED;
+        result = unread ? UNREAD : !out.failed && replace_file(name, out.data, out.used) ? DONE : FAILED;
         free(out.data);
     } else {
         complain(&r.response);
@@ -436,8 +448,9 @@ static int hand_in(void)
         say("unlock\t%zu\t%zu\n", i + 1, q.count);
         /* An unlock from an earlier start needs the site's clock, not ours. */
         bc_now(&now);
-        if (!site_time && strcmp(u->boot, now.boot) && (result = fetch_unlocks(u->game)) != DONE)
+        if (!site_time && strcmp(u->boot, now.boot) && (result = fetch_unlocks(u->game)) != DONE && result != UNREAD)
             break;
+        result = DONE;
         char agent[400];
         snprintf(agent, sizeof(agent), "%s%s" AGENT, u->agent, *u->agent ? " " : "");
         now.wall = site_time;
@@ -462,7 +475,10 @@ static int hand_in(void)
         int code = rc_api_process_award_achievement_server_response(&r, &a.server);
         /* "already has this achievement" also arrives here as a success. */
         if (code == RC_OK && r.response.succeeded && r.awarded_achievement_id == u->id) {
-            if (add_done(u) && mark(u, 'S')) {
+            int noted = add_done(u);
+            if (noted == UNREAD) {
+                others++;                   /* stays in the queue. The site takes it twice */
+            } else if (noted == DONE && mark(u, 'S')) {
                 sent++;
                 if (!r.response.error_message)
                     store_scores(r.new_player_score, r.new_player_score_softcore);
@@ -572,7 +588,7 @@ static void want_file(const char *path, bool any)
 
 static void want_list(const char *path, bool any)
 {
-    char *text = bc_read(path, 4u << 20, NULL);
+    char *text = bc_read_lines(path, 4u << 20);
     for (char *line = text, *next; line && *line; line = next) {
         if ((next = strchr(line, '\n')))
             *next++ = 0;
@@ -621,9 +637,11 @@ static int prepare(bool all)
     const char *state = getenv("BIRD_STATE");
     int result = DONE;
     size_t total = 0, done = 0, with = 0, changed = 0;
+    bool unread = false;
     if (!state || !*state)
         state = "/storage/bird-data/Bird/state";
-    load_titles();
+    if (!load_titles())
+        return FAILED;
     want_list(bc_path(path, sizeof(path), "wanted"), true);
     snprintf(path, sizeof(path), "%s/recent.txt", state);
     want_list(path, false);
@@ -652,12 +670,14 @@ static int prepare(bool all)
             say("game\t%zu\t%zu\n", done, total);
             if ((result = fetch(t)) == DONE && ++changed % 10 == 0)
                 store_titles();
+            if (result == UNREAD)
+                result = DONE, unread = true;
         }
         with += t->id && t->count;
     }
     if (changed && !store_titles())
         result = FAILED;
-    if (result == DONE && !stopping)
+    if (result == DONE && !stopping && !unread)
         drop_file("wanted");
     say("games\t%zu\t%zu\n", with, total);
     return stopping && result == DONE ? OFFLINE : result;

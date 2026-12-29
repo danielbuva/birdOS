@@ -31,6 +31,7 @@ static int shot_count;
 static u8 *screen_pixels;
 static const char *unreadable;
 static int add_rival;
+static int rival_after_move;
 
 static void put(const char *name, const char *text);
 
@@ -114,6 +115,10 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         return result(unlink(host_path((const char *)a1)));
     case 38:
     case 276:
+        if (rival_after_move && !--rival_after_move)
+            put("collections/PAIR.txt", "GB/rival.gb\n");
+        if (strlen(strrchr((const char *)a3, '/') + 1) > COLLECTION_NAME_LIMIT + 4)
+            return -ENAMETOOLONG;
         if (add_rival) {
             add_rival = 0;
             put("collections/other.txt", "GB/other.gb\n");
@@ -290,6 +295,26 @@ int main(void) {
     run("edit\njrpg\n");
     CHECK(get("collections/JRPG.txt"));
     CHECK(!get("collections/JRPG.tmp"));
+
+    /* A cut between the two moves must leave a name the menu can show. */
+    char longest[COLLECTION_NAME_LIMIT + 1];
+    memset(longest, 'A', COLLECTION_NAME_LIMIT);
+    longest[COLLECTION_NAME_LIMIT] = 0;
+    snprintf(path, sizeof(path), "collections/%s.txt", longest);
+    put(path, "GB/long.gb\n");
+    char changed[sizeof(longest)];
+    strcpy(changed, longest);
+    changed[0] = 'a';
+    CHECK(collection_rename(longest, changed) == 1);
+
+    /* Someone else took the new name while the old one was out of the way. */
+    put("collections/pair.txt", "GB/first.gb\n");
+    rival_after_move = 2;
+    CHECK(collection_rename("pair", "PAIR") == -1);
+    CHECK(!strcmp(get("collections/PAIR.txt"), "GB/rival.gb\n"));
+    const char *first = get("collections/PAIR~.txt");
+    if (!first) first = get("collections/pair.txt");
+    CHECK(first && !strcmp(first, "GB/first.gb\n"));
 
     /* Delete asks first. */
     struct collection_screen refused = {.view = COLLECTION_ASK, .value = "loose"};

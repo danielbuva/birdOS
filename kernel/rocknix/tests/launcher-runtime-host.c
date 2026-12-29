@@ -2693,6 +2693,8 @@ static int run_phase6_background_tests(void) {
 }
 
 static void setup_full_render_golden(void) {
+    /* The storage tests can leave a read error and hence kiosk mode. */
+    menu_lock = 0U;
     setup_test_framebuffer(1U, fake_framebuffer);
     memset(fake_framebuffer, 0x5a, RG34XX_FB_BYTES);
     clear_favorites();
@@ -2963,6 +2965,19 @@ static int run_selected_text_scroll_tests(void) {
     ok &= check(long_name && string_length(long_name) > MENU_LIST_TEXT_LIMIT,
                 "scroll fixture no longer overflows the selected row");
     draw_screen();
+    memcpy(fake_framebuffer_reference, fake_framebuffer, RG34XX_FB_BYTES);
+    {
+        struct launcher_palette palette;
+        int x = scroll_x + ((int)scroll_letters - 2) * 6 * MENU_ITEM_SCALE_X;
+        int y = MENU_CONTENT_Y + 5;
+        load_launcher_palette(&palette);
+        rectangle(x, y, 12 * MENU_ITEM_SCALE_X, MENU_TEXT_WINDOW_H, palette.selected);
+        draw_item_text(x, y, "..", palette.ink);
+        ok &= check(framebuffer_regions_equal(
+                        fake_framebuffer_reference, fake_framebuffer,
+                        x, y, 12 * MENU_ITEM_SCALE_X, MENU_TEXT_WINDOW_H),
+                    "a long name did not start with two dots at the right");
+    }
     ok &= check(selected_text_scroll.offset == 0U &&
                     selected_text_scroll.deadline_ms == 2800U &&
                     selected_text_scroll_poll_timeout((u64)-1) == 1800U,
@@ -2985,6 +3000,12 @@ static int run_selected_text_scroll_tests(void) {
                     selected_text_scroll.offset == 0U &&
                     selected_text_scroll.deadline_ms == 5800U,
                 "wrapped text did not pause for 1.8 seconds at its origin");
+    ok &= check(framebuffer_regions_equal(
+                    fake_framebuffer_reference, fake_framebuffer,
+                    scroll_x, MENU_CONTENT_Y + 5,
+                    (int)scroll_letters * 6 * MENU_ITEM_SCALE_X,
+                    MENU_TEXT_WINDOW_H),
+                "wrapped name lost the two dots during its next pause");
 
     selection = 1U;
     reset_selected_text_scroll();
@@ -6306,6 +6327,16 @@ static int run_menu_lock_tests(void) {
     struct ui_resume_state resume;
     menu_mask hidden = menu_hidden;
     int ok = 1;
+
+    reset_fake_file(-ENOENT, 0, 0);
+    ok &= check(read_menu_lock() == 0U && fake_open_calls == 1U, "no lock file");
+    reset_fake_file(-EIO_LINUX, 0, 0);
+    ok &= check(read_menu_lock() == MENU_LOCK_KIOSK, "a failed open lost the menu lock");
+    reset_fake_file(FAKE_FD, 0, -EIO_LINUX);
+    ok &= check(read_menu_lock() == MENU_LOCK_KIOSK, "a failed read lost the menu lock");
+    reset_fake_file(FAKE_FD, "", 0);
+    ok &= check(read_menu_lock() == MENU_LOCK_KIOSK, "an empty file lost the menu lock");
+    reset_fake_file(-ENOENT, 0, 0);
 
     setup_navigation_test(&batch, VIEW_MENU);
     storage_ready = 1;

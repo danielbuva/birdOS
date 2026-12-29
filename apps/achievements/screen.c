@@ -33,8 +33,12 @@ static bool read_index(const char *name, size_t max, char **text)
     *text = NULL;
     if (fd < 0)
         return *file && errno == ENOENT;
-    *text = bc_read_fd(fd, max, NULL);
+    size_t length = 0;
+    *text = bc_read_fd(fd, max, &length);
     close(fd);
+    for (size_t i = 0; *text && i < length; i++)
+        if (!(*text)[i])
+            (*text)[i] = '?';           /* as bc_read_lines */
     return *text != NULL;
 }
 
@@ -162,7 +166,7 @@ static unsigned *unlocked(unsigned game, int *count)
 {
     char name[32], path[512];
     snprintf(name, sizeof(name), "done/%u", game);
-    char *text = bc_read(bc_path(path, sizeof(path), name), 4u << 20, NULL);
+    char *text = bc_read_lines(bc_path(path, sizeof(path), name), 4u << 20);
     struct bc_queue q = load_queue();
     size_t room = q.count + 1;
     for (const char *p = text; p && *p; p++)

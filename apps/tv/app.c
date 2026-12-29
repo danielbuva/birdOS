@@ -4,6 +4,8 @@
 #include <errno.h>
 #include "bird-kit.h"
 #include "bird-online.h"
+#include "bird-read.h"
+#include "bird-write.h"
 #include "radio.h"
 #include "tv.h"
 
@@ -1400,23 +1402,32 @@ static void add_link(void)
         save_link(url);
 }
 
-static void remove_link(const char *url)
+/* The other links stay, or the file does. */
+static bool remove_link(const char *url)
 {
     char path[600], tmp[610], line[TV_URL];
     snprintf(path, sizeof(path), "%s/links", home);
     snprintf(tmp, sizeof(tmp), "%s.new", path);
-    FILE *in = fopen(path, "re"), *out = fopen(tmp, "we");
-    while (in && out && fgets(line, sizeof(line), in)) {
-        line[strcspn(line, "\r\n")] = 0;
+    FILE *in = bird_read(path), *out = in ? bird_create(tmp) : NULL;
+    struct bird_lines links = { in, 1 << 20, false };
+    while (out && bird_line(&links, line, sizeof(line))) {
+        line[strcspn(line, "\r")] = 0;
         if (strcmp(line, url))
             fprintf(out, "%s\n", line);
     }
+    bool ok = out && !ferror(in) && !fflush(out) && !ferror(out) && !fsync(fileno(out));
     if (in)
         fclose(in);
-    if (out && !fclose(out))
-        rename(tmp, path);
+    if (out)
+        ok = !fclose(out) && ok;
+    ok = ok && (!links.damaged || bird_keep_damaged(path)) && !rename(tmp, path);
+    if (!ok) {
+        unlink(tmp);
+        return false;
+    }
     cache_path(path, sizeof(path), "list", url);
     unlink(path);
+    return true;
 }
 
 static const char *source_label(void *data, int row)
@@ -1465,7 +1476,8 @@ static bool source_list(void)
                 snprintf(used, sizeof(used), "%s", sources[current].key);
             job_end(&listing, W_LIST, true);
             job_end(&guiding, W_GUIDE, true);
-            remove_link(gone);
+            if (!remove_link(gone))
+                kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
             read_sources();
             current = -1;
             list_close();

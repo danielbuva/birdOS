@@ -605,6 +605,7 @@ static const char *pl_bound(int bind, char *out, u32 size, u32 letters) {
         return out;
     case 5:
         text = known && picture_about.text[0] ? picture_about.text : selected_note();
+        if (size > sizeof(picture_about.text)) size = sizeof(picture_about.text); /* a damaged one has no end */
         if (text && text != picture_about.text) { /* a sentence of the menu's own */
             u32 i = 0U;
             if (pl_coded(text)) break;
@@ -1040,9 +1041,11 @@ static int pl_ahead_game(void) {
     return pl_ahead_serial < sizeof(near);
 }
 
+static int pl_open_start(void) { return (PL_PROGRAMS && pl_open(PL_SWITCHED, 1)) || pl_open(PL_START, 1); }
+
 static int look_frame(void) {
     if (!look_screen()) return 0;
-    if (!pl_pack.place_count && !(PL_PROGRAMS && pl_open(PL_SWITCHED, 1)) && !pl_open(PL_START, 1) && !(storage_ready && !pl_tried_card && (pl_tried_card = 1) && pl_open(PL_CARD, 0))) return 0;
+    if (!pl_pack.place_count && !pl_open_start() && !(storage_ready && !pl_tried_card && (pl_tried_card = 1) && pl_open(PL_CARD, 0))) return 0;
     if (!pl_shown) pl_name_ms = boot_ms();
     pl_compose(boot_ms());
     pl_shown = 1;
@@ -1081,7 +1084,7 @@ static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
     if (saver || menu_dim_level) pl_page.whole = 1; /* something else was on the screen */
-    if (!pl_awake()) return timeout_ms;
+    if (!pl_awake() || !pl_pack.place_count) return timeout_ms; /* as look_service */
     if (pl_reading() && look_may_animate()) return 0U;
     /* Play times a program asked for, until applications are ready. */
     if (ms.code && ms_played_wanted && !ms_played_read && !ms_idle(now) && timeout_ms > 200U) timeout_ms = 200U;
@@ -1102,7 +1105,8 @@ static void look_service(void) {
         pl_read_clock();
         if (!pl_tried_card || pl_pack.map) {
             pl_tried_card = 1;
-            if (pl_open(PL_CARD, 0)) pl_background = -1, pl_page.whole = 1;
+            if (pl_open(PL_CARD, 0) || (!pl_pack.place_count && pl_open_start())) /* a damaged one: the start's again */
+                pl_background = -1, pl_page.whole = 1;
             pl_ahead_at = 0U;
         }
         if (pl_awake() && pl_pack.place_count) {

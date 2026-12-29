@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,17 +59,33 @@ static unsigned word(const unsigned char *p, int bytes)
     return value;
 }
 
+#ifndef MADV_POPULATE_READ
+#define MADV_POPULATE_READ 22
+#endif
+
+/* Brings a part of the mapped file in. Where the card can't read it, that is an
+ * error here and would be a signal at the first use. */
+static bool bring(const unsigned char *zip, size_t from, size_t to)
+{
+    from &= ~(size_t)(sysconf(_SC_PAGESIZE) - 1);
+    return from >= to || !madvise((void *)(zip + from), to - from, MADV_POPULATE_READ) || errno == EINVAL;
+}
+
 /* The largest file in a ZIP, which for a cartridge is the game. */
 static unsigned char *unzip(const unsigned char *zip, size_t size, size_t *length)
 {
     if (size < 22)
         return NULL;
     size_t end = size - 22, stop = size > 65557 ? size - 65557 : 0;
+    if (!bring(zip, stop, size))
+        return NULL;
     while (word(zip + end, 4) != 0x06054b50)
         if (end-- <= stop)
             return NULL;
     size_t at = word(zip + end + 16, 4), best = 0;
     unsigned entries = word(zip + end + 10, 2), packed = 0, method = 0, offset = 0;
+    if (at < stop && !bring(zip, at, stop))
+        return NULL;
     while (entries--) {
         if (at > size || size - at < 46 || word(zip + at, 4) != 0x02014b50)
             return NULL;
@@ -81,10 +98,10 @@ static unsigned char *unzip(const unsigned char *zip, size_t size, size_t *lengt
         }
         at += 46 + word(e + 28, 2) + word(e + 30, 2) + word(e + 32, 2);
     }
-    if (!best || best > 512u << 20 || offset > size || size - offset < 30)
+    if (!best || best > 512u << 20 || offset > size || size - offset < 30 || !bring(zip, offset, offset + 30))
         return NULL;
     size_t start = (size_t)offset + 30 + word(zip + offset + 26, 2) + word(zip + offset + 28, 2);
-    if (start > size || size - start < packed || (method && method != 8))
+    if (start > size || size - start < packed || (method && method != 8) || !bring(zip, start, start + packed))
         return NULL;
     unsigned char *out = malloc(best);
     if (!out)

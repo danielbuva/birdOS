@@ -15,6 +15,7 @@ It can be run by hand: ``bird-patch.py PATCH GAME OUT``.
 from __future__ import annotations
 
 import contextlib
+import errno
 import filecmp
 import lzma
 import mmap
@@ -48,6 +49,9 @@ class Refused(Exception):
     """The sentence a person reads."""
 
 
+# What a damaged file makes the libraries that read it raise.
+BROKEN = (zipfile.BadZipFile, zlib.error, lzma.LZMAError, EOFError, RuntimeError, ArithmeticError, LookupError, ValueError,
+          struct.error, MemoryError)
 OTHER_VERSION = "This patch is for another version of the game."
 DAMAGED = "This patch file is damaged."
 
@@ -380,7 +384,7 @@ def vcdiff(patch, source, file, pause) -> bool:
         head.take(head.number())
     streams = [lzma.LZMADecompressor(lzma.FORMAT_XZ, memlimit=256 << 20) for _ in range(3)]
     table, done, checked = code_table(), 0, True
-    out = Out(file)
+    out, promised = Out(file), len(source)  # make() found room for as much
     while head.at < len(patch):
         pause()
         kind = head.byte()
@@ -420,14 +424,18 @@ def vcdiff(patch, source, file, pause) -> bool:
             sections.append(Section(data))
         adds, codes, addresses = sections
         window = bytearray(size)
-        near, same, slot, filled = [0] * 4, [0] * 768, 0, 0
+        near, same, slot, filled, steps = [0] * 4, [0] * 768, 0, 0, 0
         while codes.at < len(codes.data):
+            steps += 1
+            if not steps % 65536:
+                pause()
             for what, count, mode in table[codes.byte()]:
                 if not what:
                     continue
                 if not count:
                     count = codes.number()
-                if filled + count > size:
+                # One that makes nothing: millions of them fit in a small file.
+                if not count or filled + count > size:
                     raise Refused(DAMAGED)
                 if what == 1:
                     window[filled:filled + count] = adds.take(count)
@@ -462,6 +470,8 @@ def vcdiff(patch, source, file, pause) -> bool:
             raise Refused(DAMAGED)
         if sum32 is not None and zlib.adler32(window) != sum32:
             raise Refused(OTHER_VERSION)
+        if done + size > promised:          # the file doesn't say how large its game gets
+            room(pathlib.Path(file.name).parent, size)
         out.write(done, window)
         done += size
     return checked and done > 0
@@ -472,10 +482,24 @@ FORMATS = {".ips": ips, ".bps": bps, ".ups": ups, ".ppf": ppf, ".xdelta": vcdiff
 
 # ---- games ----
 
-def mapped(path: pathlib.Path):
-    with open(path, "rb") as file:
-        if not os.fstat(file.fileno()).st_size:
+READ_LIMIT = 32 << 20           # the largest cartridge
+
+
+def mapped(path: pathlib.Path, pause=nothing):
+    """A file's bytes. A mapped page that the card can't give ends the program
+    without a word, so a cartridge is read, and a disc read through before it is
+    mapped: then it is an error like any other."""
+    with open(path, "rb", buffering=0) as file:
+        size = os.fstat(file.fileno()).st_size
+        if not size:
             raise Refused("The file is empty.")
+        if size <= READ_LIMIT:
+            data = file.read(size)
+            if len(data) != size:
+                raise OSError(errno.EIO, os.strerror(errno.EIO), str(path))
+            return data
+        while file.read(STEP):
+            pause()
         return mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ)
 
 
@@ -495,7 +519,7 @@ class Game:
                     inside = [i for i in archive.infolist()
                               if pathlib.PurePosixPath(i.filename).suffix.lower() in extensions
                               and not i.filename.lower().endswith(".zip")]
-            except (OSError, zipfile.BadZipFile):
+            except (OSError, *BROKEN):
                 inside = []
             if len(inside) != 1:
                 raise Refused("The zip holds no single game.")
@@ -513,31 +537,40 @@ class Game:
             return None
         if self.member and not extra:
             return 0 if self.member.CRC == crc else None
-        data = self.read()
+        data = self.read(pause)
         return extra if crc_of(data, extra, pause) == crc else None
 
-    def read(self):
+    def read(self, pause=nothing):
         if not self.member:
-            return mapped(self.data_path)
+            return mapped(self.data_path, pause)
         if self.member.file_size > 128 << 20:
             raise Refused("The game in the zip is too large. Unpack it first.")
-        with zipfile.ZipFile(self.data_path) as archive:
-            return archive.read(self.member)
+        try:
+            with zipfile.ZipFile(self.data_path) as archive:
+                return archive.read(self.member)
+        except BROKEN:                      # or locked, or packed in a way Python can't read
+            raise Refused("The game can't be read.") from None
+
+
+SHEET_LIMIT = 1 << 20           # 99 tracks with the longest names are far smaller
 
 
 def tracks_named(cue: pathlib.Path) -> list[str]:
     try:
-        text = cue.read_text(encoding="utf-8", errors="surrogateescape")
+        with open(cue, "rb") as file:
+            data = file.read(SHEET_LIMIT + 1)
     except OSError:
         return []
-    names = re.findall(r'^\s*FILE\s+"([^"\r\n]+)"', text, re.M | re.I)
+    if len(data) > SHEET_LIMIT:
+        return []
+    names = re.findall(r'^[ \t]*FILE[ \t]+"([^"\r\n\0]+)"', data.decode("utf-8", "surrogateescape"), re.M | re.I)
     return [n for n in names if "/" not in n and "\\" not in n]
 
 
 def tracks(cue: pathlib.Path) -> list[str]:
     """The files of a disc, if all are there."""
     names = tracks_named(cue)
-    return names if all((cue.parent / n).is_file() for n in names) else []
+    return names if all(os.path.isfile(cue.parent / n) for n in names) else []
 
 
 def named_for(patch_stem: str, game_stem: str) -> bool:
@@ -646,9 +679,12 @@ def twin(games: list[pathlib.Path], new: pathlib.Path) -> pathlib.Path | None:
     for other in games:
         if other == new or other.suffix.lower() != new.suffix.lower():
             continue
-        theirs = files(other)
-        if len(theirs) == len(mine) and all(filecmp.cmp(a, b, shallow=False) for a, b in zip(mine, theirs)):
-            return other
+        # One that can't be read is passed over: with an error here the patch would
+        # stay, and every start would make one more copy.
+        with contextlib.suppress(OSError):
+            theirs = files(other)
+            if len(theirs) == len(mine) and all(filecmp.cmp(a, b, shallow=False) for a, b in zip(mine, theirs)):
+                return other
     return None
 
 
@@ -694,16 +730,18 @@ def clean(folder: pathlib.Path) -> None:
         if not cue.exists():
             for name in tracks_named(unfinished):
                 if name.startswith(cue.stem):
-                    (folder / name).unlink(missing_ok=True)
+                    with contextlib.suppress(OSError):
+                        (folder / name).unlink()
     for left in folder.glob(".*.making"):
-        left.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            left.unlink()
 
 
 def make(patch_path: pathlib.Path, game: Game, skip: int, out: pathlib.Path, pause=nothing) -> bool:
     """Writes out. True if the patch itself proved that the game was the right
     one. The copy appears whole or not at all."""
     suffix = patch_path.suffix.lower()
-    patch, source = mapped(patch_path), game.read()
+    patch, source = mapped(patch_path, pause), game.read(pause)
     if suffix in (".ips", ".ppf") and skip:
         source = memoryview(source)[skip:]
     elif skip:
@@ -719,7 +757,7 @@ def make(patch_path: pathlib.Path, game: Game, skip: int, out: pathlib.Path, pau
             file.flush()
             os.fsync(file.fileno())
         os.replace(temporary, out)
-    except (IndexError, ValueError, struct.error):
+    except BROKEN:
         raise Refused(DAMAGED) from None
     finally:
         temporary.unlink(missing_ok=True)
@@ -757,7 +795,7 @@ def one(patch_path: pathlib.Path, games: list[pathlib.Path], extensions, own_fol
     """(state, game, made, sentence) for one patch file."""
     folder = patch_path.parent
     try:
-        game, skip = pick(patch_path, mapped(patch_path), games, extensions, own_folder, pause)
+        game, skip = pick(patch_path, mapped(patch_path, pause), games, extensions, own_folder, pause)
     except Refused:
         # What a packed disc holds is only known once it is unpacked.
         packed = [g for g in games if g.suffix.lower() == ".chd" and named_for(patch_path.stem, g.stem)]
@@ -837,6 +875,8 @@ def in_folder(path, names, patches, extensions, own_folder, pause, system):
         except Refused as error:
             state, game, new, said = "refused", "", "", str(error)
             again |= said.startswith("Not enough room")
+        except BROKEN:
+            state, game, new, said = "refused", "", "", DAMAGED
         except OSError as error:
             state, game, new, said = "refused", "", "", f"It could not be written: {error.strerror}."
             again = True

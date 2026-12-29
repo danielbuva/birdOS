@@ -357,10 +357,33 @@ static void gos_load(void) {
         if (!read_exact((int)fd, head, sizeof(head), 0U) && head[0] == 0x314b5347U /* GSK1 */ &&
             head[1] == GOS_STAMP && !read_exact((int)fd, &last, 1U, GOS_FILE_BYTES - 1U)) {
             at = syscall6(222 /* mmap */, 0, GOS_FILE_BYTES, 1 /* read */, 2 /* private */, fd, 0);
-            if (at > 0 || at < -4095) gos_file = (const u8 *)at;
+            /* Read now: a page the card can't deliver would end the menu while it draws. */
+            if ((at > 0 || at < -4095) && populate_pages((const void *)at, GOS_FILE_BYTES) >= 0)
+                gos_file = (const u8 *)at;
         }
         sys_close((int)fd);
     }
+}
+
+/* A machine's runs of pixels, or 0 when the file ends before they do. They are
+ * counted once, when it first comes up, so that drawing need not look. */
+static __attribute__((noinline)) const u8 *gos_runs(u32 which) {
+    static u8 fits[GOS_MACHINES]; /* 1: yes, 2: no */
+    const u8 *art, *at, *end;
+    if (!gos_file) return 0;
+    art = at = gos_file + 8 + GOS_MACHINES * 30U * 4U + gos_machine[which].at;
+    end = gos_file + GOS_FILE_BYTES - 1U; /* the last byte */
+    if (!fits[which]) {
+        int left = (int)gos_machine[which].width * gos_machine[which].height;
+        while (left > 0 && at < end) {
+            int run = *at++ & 7;
+            if (run == 7) run += *at++;
+            left -= run + 1;
+        }
+        if (left > 0 && at == end && (*at & 7) != 7) left -= (*at & 7) + 1;
+        fits[which] = left > 0 ? 2U : 1U;
+    }
+    return fits[which] == 1U ? art : 0;
 }
 
 /* ---- the hangar ---- */
@@ -430,9 +453,9 @@ static void gos_pad(void) {
  * it a dark shape: the power-up goes up it once. */
 static __attribute__((noinline)) void gos_figure(u32 which, int dx, u32 power) {
     const struct gos_machine *machine = &gos_machine[which];
-    if (!gos_file) return;
+    const u8 *art = gos_runs(which);
+    if (!art) return;
     const u32 *palette = (const u32 *)(gos_file + 8) + which * 30U;
-    const u8 *art = gos_file + 8 + GOS_MACHINES * 30U * 4U + machine->at;
     u32 count = (u32)machine->width * machine->height, column = 0U;
     int left = GOS_PAD_X - (int)machine->width / 2 + dx, row = 434 - (int)machine->height;
     int lit = row + (int)(machine->height * (GOS_POWER - power) / GOS_POWER);

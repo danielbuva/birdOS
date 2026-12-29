@@ -61,7 +61,7 @@ bool pc_save(const char *folder, const struct pc *pc)
     fprintf(f, "pc\t%s\t%s\t%d\t%s\nlast\t%s\n", pc->address, pc->mac, pc->port, pc->name, pc->last);
     for (int i = 0; i < pc->apps; i++)
         fprintf(f, "app\t%d\t%s\n", pc->app[i].id, pc->app[i].name);
-    bool ok = !fflush(f) && !fsync(fileno(f));
+    bool ok = !fflush(f) && !ferror(f) && !fsync(fileno(f));
     ok = !fclose(f) && ok;
     if (ok && !rename(tmp, path))
         return true;

@@ -93,7 +93,8 @@ static void *open_track(const char *path, uint32_t wanted)
         } else {
             break;
         }
-        if (frames < 0 || gap < 0 || after < 0 || gap > frames + 100000)
+        /* A GD-ROM, the longest, has 549150. */
+        if (frames < 0 || frames > 1 << 20 || gap < 0 || after < 0 || after > 1 << 20 || gap > frames + 100000)
             goto bad;
         bool stored = *gap_type == 'V', audio = !strcmp(type, "AUDIO");
         if (!stored)
