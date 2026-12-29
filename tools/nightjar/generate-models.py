@@ -1367,9 +1367,10 @@ def megadrive():
         disc_(-19, -1, 9.5, mid)
         cross(box_, -19, -1, 7.5, 2.6, (12, 12, 16))
         for x, y in ((10, 3), (18.5, -2), (27, -4)):
-            disc_(x, y, 4.3, (146, 148, 162))
-            disc_(x, y, 1.5, red)
-        box_(-4, -3, 5, 0, (170, 172, 184), 1.5)
+            disc_(x, y, 4.5, (28, 29, 38))
+            disc_(x, y, 3.7, (180, 185, 198))
+            disc_(x, y, 2, (255, 84, 76))
+        box_(-4, -3, 5, 0, (202, 204, 218), 1.5)
 
     charts = {"deck": flat(black, base, deck, .65), "top": flat((54, 56, 66), ring, top, 1.1),
               "front": Chart(shade(black, 1.15), 56, 12, front), "side": Chart(shade(black, .9), 8, 8),

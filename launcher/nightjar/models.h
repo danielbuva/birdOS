@@ -688,17 +688,18 @@ static void ns_reel_face(u32 *tex) {
 }
 
 /* A game's own picture, the middle of it, cut to the shape of its label. */
-static void ns_picture(u32 *tex, const u32 *art, u32 w, u32 h, u32 want_w, u32 want_h) {
+static void ns_picture(u32 *tex, const u32 *art, u32 stride, u32 w, u32 h,
+                       u32 want_w, u32 want_h, int high) {
     u32 cw = w, ch = w * want_h / want_w;
     if (ch > h) ch = h, cw = h * want_w / want_h;
-    u32 left = (w - cw) / 2U, top = (h - ch) / 2U;
+    u32 left = (w - cw) / 2U, top = high ? 0U : (h - ch) / 2U;
     for (u32 y = 0U; y < NS_TEX; y++)
         for (u32 x = 0U; x < NS_TEX; x++) {
             /* The mean of four places, so a small label stays smooth. */
             u32 rb = 0U, g = 0U;
             for (u32 j = 0U; j < 2U; j++)
                 for (u32 i = 0U; i < 2U; i++) {
-                    u32 p = art[(top + (y * 2U + j) * ch / (NS_TEX * 2U)) * w + left +
+                    u32 p = art[(top + (y * 2U + j) * ch / (NS_TEX * 2U)) * stride + left +
                                 (x * 2U + i) * cw / (NS_TEX * 2U)];
                     rb += p & 0xff00ffU, g += p & 0x00ff00U;
                 }

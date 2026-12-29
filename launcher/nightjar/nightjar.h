@@ -1104,9 +1104,10 @@ static void nj_options(u32 t) {
         if (since <= NJ_FRAME_MS) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
         else {
             ni_screen(one, t);
-            ni_turn(one, NI_CHOSEN, nj_home_size(one), since);
-            int lift = nj_rim(ni_front, one->kind == NS_K_BLACK16);
-            ni_put(ni_front, NI_CHOSEN, x - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + lift, 256U);
+            int side = nj_home_side(one);
+            ni_turn(one, side, nj_home_size(one), since);
+            int lift = nj_rim(ni_front, side, one->kind == NS_K_BLACK16);
+            ni_put(ni_front, side, x - side / 2, y - side / 2 + lift, 256U);
         }
     }
     nj_title_center(x, 376, nj_title(item, title, sizeof(title)), 306, NJ_WHITE, 256U);

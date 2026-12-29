@@ -348,9 +348,25 @@ static int ni_read_art(struct ni_slot *s) {
                                   {1, 1}, {35, 24}, {20, 19}};
     u32 kind = s->kind - NS_K_CART_SMALL;
     want_w = shape[kind][0], want_h = shape[kind][1];
-    if (string_equal(s->model, "@advance")) want_w = 37U, want_h = 15U;
-    if (string_equal(s->model, "@arch")) want_w = 32U, want_h = 22U;
-    ns_picture(s->tex[0], ni_art, w, h, want_w, want_h);
+    int advance = string_equal(s->model, "@advance"), arch = string_equal(s->model, "@arch");
+    if (advance) want_w = 37U, want_h = 17U;
+    if (arch) want_w = 32U, want_h = 22U;
+    /* A cartridge label is the illustration inside the box's side band.
+     * Use the title end of a square box for the widest labels. The cover
+     * we just read is still in the open table. Never trim a personal photo. */
+    const struct art_entry *entry = art_find(current_art->table, art_hash(catalog_entry_path(s->item)));
+    u32 left = 0U, right = 0U;
+    int high = 0;
+    if (entry && entry->kind == 'B') {
+        if (w * 10U >= h * 9U && w * 10U <= h * 11U &&
+            (advance || s->kind == NS_K_CART_SMALL)) {
+            left = (w * 21U + 50U) / 100U;
+            high = 1;
+        }
+        if (arch && w > h) right = w / 5U;
+        if (string_equal(s->model, "@wide") && w * 10U >= h * 13U) right = w / 5U;
+    }
+    ns_picture(s->tex[0], ni_art + left, w, w - left - right, h, want_w, want_h, high);
     s->fine = 0U;
     return 1;
 }

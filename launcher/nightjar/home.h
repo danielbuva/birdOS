@@ -92,9 +92,8 @@ static int nj_unresolved(u32 item) {
 
 /* The orbit lights graze dark plastic and the edge of each jacket. Add
  * that light just inside the silhouette, keeping the partial coverage. */
-static int nj_rim(u32 *pose, int dark) {
+static int nj_rim(u32 *pose, int w, int dark) {
     int first = 0, last = 0;
-    const int w = NI_CHOSEN;
     for (int i = w + 1; i < w * (w - 1) - 1; i++) {
         u32 p = pose[i], a = p >> 24;
         if (!a) continue;
@@ -112,23 +111,31 @@ static int nj_rim(u32 *pose, int dark) {
     return first ? (w - first / w - last / w - 1) / 2 : 0;
 }
 
+/* Leave room for the spread of an open case, or an open lid with
+ * the controller below it. Other objects use the smaller grid buffer. */
+static int nj_home_side(const struct ni_slot *s) {
+    return (s->kind == NS_K_CASE || s->kind == NS_K_CDBOX) ? 176 : NI_CHOSEN;
+}
+
 static float nj_home_size(const struct ni_slot *s) {
-    return s->thing.mesh && s->thing.mesh[10] && s->thing.mesh[10] <= 152U ?
-           (float)s->thing.mesh[10] : 124.0f;
+    float size = s->thing.mesh && s->thing.mesh[10] && s->thing.mesh[10] <= 152U ?
+                 (float)s->thing.mesh[10] : 124.0f;
+    return nj_home_side(s) > NI_CHOSEN ? size * 1.16f : size;
 }
 
 static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int missing) {
-    static int last_y, ready;
+    static int last_y, last_side;
     struct ni_slot *s = nj_single = ni_for(item);
-    int x = cx - NI_CHOSEN / 2, y = cy - NI_CHOSEN / 2 + (nj_sin(t / 2U) * 3 >> 14);
+    int side = nj_home_side(s);
+    int x = cx - side / 2, y = cy - side / 2 + (nj_sin(t / 2U) * 3 >> 14);
     u32 share = custom ? 256U : 222U;
     if (age <= NJ_FRAME_MS) {
         /* The old pose leaves on the press. No model draw or read precedes
          * the highlight. Only one item is visible in any frame. */
-        if (ready && nj_at.direction) ni_put(ni_front, NI_CHOSEN, x, last_y, share / 2U);
+        if (last_side && nj_at.direction) ni_put(ni_front, last_side, cx - last_side / 2, last_y, share / 2U);
         else if (s->fine && (s->thing.mesh || custom))
             ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
-        ready = 0;
+        last_side = 0;
     } else if (s->fine && (s->thing.mesh || custom)) {
         float size = custom ? nj_home_size(s) : 97.0f;
         if (age < NJ_MOVE_MS) {
@@ -137,10 +144,10 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
             y += nj_at.direction * (int)(left * left * 12.0f);
         }
         ni_screen(s, t);
-        ni_turn(s, NI_CHOSEN, size, age);
-        last_y = y + nj_rim(ni_front, s->kind == NS_K_BLACK16);
-        ready = 1;
-        ni_put(ni_front, NI_CHOSEN, x, last_y, share);
+        ni_turn(s, side, size, age);
+        last_y = y + nj_rim(ni_front, side, s->kind == NS_K_BLACK16);
+        last_side = side;
+        ni_put(ni_front, side, x, last_y, share);
     } else if (missing) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
 }
 
@@ -211,7 +218,7 @@ static void nj_home(u32 t, u64 now) {
         n = append_text(index, n, " / ");
         n = append_number(index, n, count);
         index[n] = 0;
-        nj_center(&nj_small, cx, 396, index, NJ_GREY, 225U, 136);
+        nj_center(&nj_small, cx, (missing || item < ITEM_MEDIA) ? 396 : 375, index, NJ_GREY, 225U, 136);
     }
     if (missing) {
         nj_center(&nj_small, cx, 371, "Unavailable", NJ_YELLOW, 250U, 304);

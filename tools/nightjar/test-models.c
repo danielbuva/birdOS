@@ -22,12 +22,13 @@ static void check_model(const char *name, u32 kind) {
         assert(s->tex[1][32 * NS_TEX + 32] == 0x232536U);
     }
     for (u32 t = 0; t < 5200U; t += 97U) {
-        assert(s->thing.mesh[10] && nj_home_size(s) <= 152.0f);
-        ni_turn(s, NI_CHOSEN, nj_home_size(s), t);
-        for (int i = 0; i < NI_CHOSEN; i++) {
-            int far = NI_CHOSEN - 1;
-            assert(!ni_front[i] && !ni_front[far * NI_CHOSEN + i]);
-            assert(!ni_front[i * NI_CHOSEN] && !ni_front[i * NI_CHOSEN + far]);
+        int side = nj_home_side(s);
+        assert(s->thing.mesh[10] && side <= NI_LARGE);
+        ni_turn(s, side, nj_home_size(s), t);
+        for (int i = 0; i < side; i++) {
+            int far = side - 1;
+            assert(!ni_front[i] && !ni_front[far * side + i]);
+            assert(!ni_front[i * side] && !ni_front[i * side + far]);
         }
         ni_turn(s, NI_CHOSEN, 113.0f, t);
         u32 pixels = 0, ink = 0;
