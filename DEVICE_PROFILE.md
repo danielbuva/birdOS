@@ -146,7 +146,10 @@ never enters offline boot. The currently accepted provider is the official
 are never trusted as provider code: every Port and KOReader execution uses a
 fresh tmpfs `PYTHONPYCACHEPREFIX` and disables bytecode writes. PortMaster
 itself keeps its compiled files in `/storage/.cache/portmaster-pycache`, on the
-system's own partition, and starts them afresh after a power cut. Shutdown
+system's own partition, and starts them afresh after a power cut. A card with none
+takes the ones the system carries, where they match its source
+(`tools/system/portmaster-usercustomize.py`). PortMaster's splash is left out: it
+made PortMaster wait until it had gone. Shutdown
 from the birdOS menu follows the normal [shutdown path](ACTIVE_PATH.md#boot-and-runtime-sequence).
 
 PortMaster draws without waiting for Wi-Fi. When the card has its port lists, an
