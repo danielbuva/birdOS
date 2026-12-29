@@ -60,6 +60,30 @@ static void check_model(const char *name, u32 kind) {
     }
 }
 
+/* Changing the hour must renew the dial. A partial frame must erase all
+ * of the previous pose, even where a corner catches a bright reflection. */
+static void check_dial(void) {
+    struct nj_date clock = nj_date_of(1798143300);
+    u32 prior = 0;
+    for (u32 hour = 0; hour <= 12; hour++) {
+        clock.hour = hour;
+        nj_glass_wall(clock, 6720U, 0);
+        u32 signature = 0;
+        for (int k = 0; k < NW * NH; k++) signature = signature * 31U + nj_back[k];
+        assert(!hour || signature != prior);
+        prior = signature;
+    }
+    fb = (volatile u8 *)film_screen;
+    memcpy(film_screen, nj_still, sizeof(nj_still));
+    for (u32 t = 0; t < NJ_ALIVE_MS; t += 389U) {
+        selection = t % 9U;
+        nj_turn_glass(t);
+        memcpy(nj_back, nj_still, sizeof(nj_still));
+        nj_cubes(t, selection);
+        assert(!memcmp(film_screen, nj_back, sizeof(nj_still)));
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     film_root = argv[1];
@@ -111,5 +135,6 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    check_dial();
     return 0;
 }

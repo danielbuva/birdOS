@@ -34,7 +34,9 @@
 #define NJ_GREY 0xa2a8b6U
 
 static u32 nj_back[NW * NH] __attribute__((aligned(4096)));
-static int nj_still_ok;               /* the kept grid is up to date */
+enum { NJ_NONE, NJ_GRID, NJ_DIAL };
+static int nj_saved;                 /* what the shared picture contains */
+static u32 nj_drawn_time;            /* top bar, also the hour mark */
 static int nj_shown;                 /* a frame is on the screen */
 static u64 nj_input_ms, nj_next_ms, nj_last_ms;
 static u32 nj_clock_ms;              /* the animation's own clock, which rests with it */
@@ -1124,7 +1126,7 @@ static void nj_search(void) {
     }
 }
 
-/* Shared by the opening, then the settled browser. */
+/* Shared by the opening, the dial and the settled browser. */
 static u32 nj_still[NW * NH] __attribute__((aligned(4096)));
 
 #include "opening.h"
@@ -1153,9 +1155,32 @@ static void nj_present(int y0, int y1) {
     framebuffer_barrier();
 }
 
+/* Zero means the clock is hidden. */
+static u32 nj_minutes(struct nj_date clock) {
+    return clock.month ? 1U + clock.hour * 60U + clock.minute : 0U;
+}
+
+/* The first press shows the new destination before any work on the dial.
+ * While on these pages the cloud and the hour marks are a single picture. */
+static void nj_glass_wall(struct nj_date clock, u32 t, int entering) {
+    static u32 hour;
+    u32 mark = clock.month ? 1U + clock.hour % 12U : 0U;
+    if (nj_saved == NJ_DIAL && mark == hour) {
+        for (u32 i = 0; i < NW * NH; i++) nj_back[i] = nj_still[i];
+    } else if (entering) {
+        nj_qfill(0, 0, NW, NH, 0x211b37U);
+        nj_saved = NJ_NONE;
+    } else {
+        nj_ground(0x302443U, 0x281f40U, 0xae86d8U, t);
+        nj_dial(clock);
+        for (u32 i = 0; i < NW * NH; i++) nj_still[i] = nj_back[i];
+        nj_saved = NJ_DIAL;
+        hour = mark;
+    }
+}
+
 static void nj_compose(void) {
     u64 now = boot_ms();
-    nj_still_ok = 0;
     u32 t = nj_clock_ms + 4000U;
     volatile u8 *display = fb;
     u32 place = view == VIEW_MENU ? menu_page : view == VIEW_GAMES ? active_system
@@ -1183,8 +1208,12 @@ static void nj_compose(void) {
         if (opening >= NJ_OPENING_MS || !home) nj_opening_at = 0U, opening = 0U;
     }
     struct nj_date clock = nj_local_time();
+    nj_drawn_time = nj_minutes(clock);
     nj_single = 0;
-    if (nj_grid_view())
+    int page = view == VIEW_MENU && menu_page;
+    if (!page) nj_saved = NJ_NONE;
+    if (page) nj_glass_wall(clock, t, now - nj_at.changed <= NJ_FRAME_MS);
+    else if (nj_grid_view())
         ni_browser_wall(0, NH);
     else if (nj_opening_at && opening) nj_towers(opening);
     else if (home || view == VIEW_ADD || view == VIEW_CHOICES)
@@ -1196,11 +1225,9 @@ static void nj_compose(void) {
     else if (view == VIEW_ADD || view == VIEW_CHOICES) nj_options(t);
     else if (home) nj_home(t, now);
     else if (view == VIEW_MENU) {
-        nj_dial(clock);
-        nj_cubes(t, selection);
+        if (nj_saved == NJ_DIAL) nj_cubes(t, selection);
         nj_page(now);
-    }
-    else nj_browser(t, now);
+    } else nj_browser(t, now);
     nj_footer();
     nj_status(clock);
     fb = display;
@@ -1213,33 +1240,13 @@ static void nj_compose(void) {
 /* The grid without its chosen thing, kept while only that one moves. */
 #define NJ_REACH 83                  /* how far the chosen one and its light go */
 
-/* A frame of the chosen thing alone: its patch from the kept grid, then it. */
-static void nj_compose_chosen(void) {
-    u64 now = boot_ms();
-    u32 t = nj_clock_ms + 4000U;
-    volatile u8 *display = fb;
-    if (!nj_still_ok) { /* one whole grid, and its still part put aside */
-        ni_browser_wall(NJ_GRID_TOP, NJ_GRID_END);
-        fb = (volatile u8 *)nj_back;
-        ni_grid(t, now, NI_OTHERS);
-        for (u32 i = NW * NJ_GRID_TOP; i < NW * NJ_GRID_END; i++) nj_still[i] = nj_back[i];
-        ni_grid(t, now, NI_ONE);
-        fb = display;
-        nj_present(NJ_GRID_TOP, NJ_GRID_END);
-        nj_still_ok = 1;
-        return;
-    }
-    int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
-    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
-    int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
-    int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
-    if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;
-    if (y1 > NJ_GRID_END) y1 = NJ_GRID_END;
+/* The left and right limits must be even: each store writes two pixels. */
+static void nj_restore(int x0, int y0, int x1, int y1) {
     for (int y = y0; y < y1; y++)
         for (int x = x0; x < x1; x++) nj_back[y * NW + x] = nj_still[y * NW + x];
-    fb = (volatile u8 *)nj_back;
-    ni_grid(t, now, NI_ONE);
-    fb = display;
+}
+
+static void nj_present_part(int x0, int y0, int x1, int y1) {
     u32 show = 0U;
     (void)sys_ioctl(fb_fd, FBIO_WAIT_VSYNC, &show);
     BIRD_PROFILE_RECTANGLE(x0, y0, x1 - x0, y1 - y0);
@@ -1249,6 +1256,43 @@ static void nj_compose_chosen(void) {
         for (int n = (x1 - x0) / 2; n > 0; n--) *to++ = *from++;
     }
     framebuffer_barrier();
+}
+
+/* Only the cubes turn. At any angle their projected corners fit in
+ * 56 pixels around the centers. Leave the path, note and arrows alone. */
+static void nj_turn_glass(u32 t) {
+    nj_restore(8, 48, 280, 394);
+    nj_cubes(t, selection);
+    nj_present_part(8, 48, 280, 394);
+}
+
+/* A frame of the chosen thing alone: its patch from the kept grid, then it. */
+static void nj_compose_chosen(void) {
+    u64 now = boot_ms();
+    u32 t = nj_clock_ms + 4000U;
+    volatile u8 *display = fb;
+    if (nj_saved != NJ_GRID) { /* one whole grid, and its still part put aside */
+        ni_browser_wall(NJ_GRID_TOP, NJ_GRID_END);
+        fb = (volatile u8 *)nj_back;
+        ni_grid(t, now, NI_OTHERS);
+        for (u32 i = NW * NJ_GRID_TOP; i < NW * NJ_GRID_END; i++) nj_still[i] = nj_back[i];
+        ni_grid(t, now, NI_ONE);
+        fb = display;
+        nj_present(NJ_GRID_TOP, NJ_GRID_END);
+        nj_saved = NJ_GRID;
+        return;
+    }
+    int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
+    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
+    int x0 = (cx - NJ_REACH) & ~1, x1 = (cx + NJ_REACH + 2) & ~1;
+    int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
+    if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;
+    if (y1 > NJ_GRID_END) y1 = NJ_GRID_END;
+    nj_restore(x0, y0, x1, y1);
+    fb = (volatile u8 *)nj_back;
+    ni_grid(t, now, NI_ONE);
+    fb = display;
+    nj_present_part(x0, y0, x1, y1);
 }
 
 /* Only the things moved: the wall behind them and they again. */
@@ -1261,7 +1305,7 @@ static void nj_compose_grid(void) {
     ni_grid(t, now, NI_ALL);
     fb = display;
     nj_present(NJ_GRID_TOP, NJ_GRID_END);
-    nj_still_ok = 0;
+    nj_saved = NJ_NONE;
 }
 
 /* A thing in view whose picture is still to be drawn, or its cover to be read. */
@@ -1414,7 +1458,7 @@ static void look_service(void) {
         if (s) {
             if ((alive || moving) && !s->fine && !(nj_files_ready && s->art_due)) {
                 ni_draw(s);
-                nj_still_ok = 0;
+                nj_saved = NJ_NONE;
                 return;
             }
             if (!nj_files_ready || !s->art_due) s = 0;
@@ -1428,7 +1472,7 @@ static void look_service(void) {
             return;
         } else if ((s = ni_wanting(0))) {
             ni_draw(s);
-            nj_still_ok = 0;
+            nj_saved = NJ_NONE;
         }
         /* Show it once nothing more waits, or the frame after will. */
         if (!moving && !alive && !ni_wanting(0) && !(nj_files_ready && ni_wanting(1))) {
@@ -1446,7 +1490,10 @@ static void look_service(void) {
         nj_clock_ms += (u32)(now - nj_last_ms < 100U ? now - nj_last_ms : 100U);
     nj_last_ms = alive ? now : 0U;
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
-    if (nj_grid_view() && !nj_opening_at && now >= nj_at.changed + NJ_FAN_MS) {
+    if (view == VIEW_MENU && menu_page && nj_saved == NJ_DIAL && !moving &&
+        nj_drawn_time == nj_minutes(nj_local_time())) {
+        nj_turn_glass(nj_clock_ms + 4000U);
+    } else if (nj_grid_view() && !nj_opening_at && now >= nj_at.changed + NJ_FAN_MS) {
         if (now >= nj_at.moved + NJ_BACK_MS) nj_compose_chosen();
         else if (now >= nj_at.moved + NJ_MOVE_MS) nj_compose_grid();
         else nj_compose();
