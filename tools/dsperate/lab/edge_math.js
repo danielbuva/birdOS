@@ -141,11 +141,55 @@ function checkDepth(fault = '') {
   }
   return cases
 }
+// The perspective numerator loses its high bits before division.
+// For every height and row, choose both parities of W0 on either
+// side of each possible wrap. Use exact integer arithmetic for the
+// reference (the largest product is below 2^37).
+function checkPerspective(fault = '') {
+  const limit = 2 ** 20 - 1
+  const seconds = [0, 1, 2, 3, 2 * limit, 2 * limit + 1]
+  let checks = 0, zeros = 0, wraps = 0
+  for (let h = 1; h <= 255; ++h) {
+    for (let k = 0; k <= h; ++k) {
+      const firsts = [0, 1, limit]
+      for (let i = 2 ** 23; i <= k * limit; i += 2 ** 23) {
+        const at = Math.ceil(i / k)
+        firsts.push(at - 1, at)
+        ++wraps
+      }
+      for (const a of firsts) {
+        for (const w0 of [2 * a, 2 * a + 1]) {
+          for (const w1 of seconds) {
+            const round = w0 % 2 === 1 && w1 % 2 === 0
+            const n = (k * a * 512) % 2 ** 32
+            const d = k * (a + Number(round)) + (h - k) * Math.floor(w1 / 2)
+            const expected = d ? Math.floor(n / d) : 0
+            const mul = (w0 >> 1) << 9
+            const add = fault === 'parity' ? a - (w1 >> 1)
+                                           : ((w0 + (w0 & ~w1 & 1)) >> 1) - (w1 >> 1)
+            const den = ((w1 >> 1) * h + Math.imul(k, add)) >>> 0
+            const num = fault === 'wide' ? k * mul : Math.imul(k, mul) >>> 0
+            const value = den ? Math.trunc(num / den) : Number(fault === 'zero')
+            if (value !== expected || value > 512 || den >= 2 ** 28) {
+              throw new Error(`perspective h=${h} k=${k} W=${w0}/${w1} f=${expected}/${value}`)
+            }
+            ++checks
+            if (!den) ++zeros
+          }
+        }
+      }
+    }
+  }
+  return [checks, zeros, wraps]
+}
 
 for (const [run, name, witness] of [
   [checkLinear, 'truncate', 'linear h=3 q=1'],
   [checkLinear, 'unsigned', 'linear h=2 q=0'],
   [checkDepth, 'reverse', 'depth h=1 d=1 k=1'],
+  [checkPerspective, 'wide', 'perspective h=9 k=9 W=2097150/0 f=56/512'],
+  [checkPerspective, 'zero', 'perspective h=1 k=0 W=0/0 f=0/1'],
+  [checkPerspective, 'parity', 'perspective h=1 k=1 W=3/0 f=256/512'],
   [checkSides, 'bias', 'crossed h=2 a=-1 b=0 cap=0 y=0'],
   [checkSides, 'quotient', 'h=6 d=-3 right=false row=0 x=-1/-1 aa=7/8'],
   [checkSides, 'wrap', 'h=4 d=-3 right=false row=1 x=-1/-1 aa=31/4'],
@@ -162,6 +206,9 @@ for (const [run, name, witness] of [
 const linear = checkLinear(), depth = checkDepth()
 check(linear === 66584576 && depth === 67368960, 'incomplete segment sweep')
 console.log(`${linear} signed quotient boundaries, ${depth} depth steps, 3 faults caught`)
+const [factors, zeros, wraps] = checkPerspective()
+check(factors === 9136092 && zeros === 102510 && wraps === 331328, 'incomplete perspective sweep')
+console.log(`${factors} factors, ${zeros} zero divisors, ${wraps} wrap boundaries, 3 faults caught`)
 checkConnectors()
 const [sides, pairs, rows, ties] = checkSides()
 check(sides === 9473984 && pairs === 17747841 && rows === 2523400288 && ties === 24127346,

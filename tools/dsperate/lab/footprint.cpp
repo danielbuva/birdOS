@@ -24,4 +24,8 @@ int main() {
               "thread slot %zu, condition variable %zu\n",
               sizeof(ds::gpu::Engine2D), schedule<R>(0), sizeof(Cache), sizeof(Cache::Entry),
               sizeof(std::thread), sizeof(std::condition_variable));
+  using GX = ds::gpu::Gpu3D;
+  std::printf("polygon %zu, alignment %zu, %u banks of %u slots, polygon storage %zu\n",
+              sizeof(ds::gpu::Polygon), alignof(ds::gpu::Polygon), GX::BANKS, GX::PRAM_BANK,
+              sizeof(ds::gpu::Polygon) * GX::BANKS * GX::PRAM_BANK);
 }

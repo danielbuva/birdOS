@@ -143,6 +143,35 @@ int main() {
       !check(4, 1023, 1, 3, 255) || !check(2, 65535, 1, 1, 255) ||
       !check(256, 65535, 65533, 255, 255))
     return 1;
+  // Put a single hit behind a rejected prefix. In an 18-dot row
+  // x=9 produces S=254 at W=4097 and S=256 at W=4096. The former
+  // truncates its 16.16 step before it skips the nine hidden dots.
+  r.depth_.fill(0);
+  r.attr_.fill(0);
+  for (s32 n = 2; n <= 256; ++n) {
+    const s32 x = n / 2;
+    test.xb = n; test.xend = n - 1; test.ar[3] = 512;
+    const u32 lane = R::row_of(0) + 1 + x;
+    r.depth_[lane] = 1;
+    for (s32 w : {1, 4096, 4097, 65535}) {
+      r.njobs_ = r.batch_px_ = 0;
+      test.wl = test.wr = w;
+      std::fill_n(r.spanbuf_.sc, n, -1);
+      if (!stage(r, e, 0, 1, 0)) r.stage_line(e, 0, test);
+      const auto& j = r.jobs_[0];
+      if (r.njobs_ != 1 || j.ca != x || j.cb != x + 1 || j.off >= R::BATCH_CAP) {
+        std::fprintf(stderr, "wrong interval behind %d hidden dots, width %d W=%d\n", x, n, w);
+        return 1;
+      }
+      const s32 want = (w & 127) ? 2 * ((x * ((1 << 24) / n)) >> 16) : 512 * x / n;
+      const s32 got = r.spanbuf_.sc[j.off];
+      if (got != want) {
+        std::fprintf(stderr, "after %d hidden dots, width %d W=%d expected S=%d got %d\n", x, n, w, want, got);
+        return 1;
+      }
+    }
+    r.depth_[lane] = 0;
+  }
 #endif
   unsigned lines = 0, fast = 0, hits = 0, under = 0, empty = 0;
   const bool fault = std::getenv("DS_LAB_SPAN_FAULT") != nullptr;

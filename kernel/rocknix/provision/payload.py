@@ -104,7 +104,8 @@ def stage_source_loader(source, expected_sha, target, bird_start):
     if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
         raise ValueError("expected a full lowercase loader SHA-256")
     if source.is_symlink() or not source.is_file():
-        raise ValueError("source loader is not a regular file")
+        raise ValueError(f"no loader file at {source}. The repository has none, so it can't make a "
+                         "complete card by itself: see docs/BUILDING.md")
     if not 0 < source.stat().st_size <= (bird_start - 16)*512:
         raise ValueError("loader does not fit before BIRD")
     if digest(source) != expected_sha:

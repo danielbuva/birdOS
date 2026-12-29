@@ -2213,7 +2213,7 @@ reset_shutdown_case
 status=0 began=$SECONDS
 BIRD_TEST_SYSTEMCTL_STATUS=126 run_shutdown_case request_poweroff \
 	>"$TMP/out" || status=$?
-[ "$status" -eq 126 ] && [ $((SECONDS - began)) -ge 1 ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+[ "$status" -eq 126 ] && [ $((SECONDS - began)) -ge 1 ] && [ "$(cat "$TMP/bl_power")" = 0 ] || false
 [ "$(cat "$TMP/init")" = "-50 1
 -52 1" ]
 

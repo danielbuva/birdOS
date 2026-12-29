@@ -1,0 +1,303 @@
+diff --git a/src/core/gpu/texcache.cpp b/src/core/gpu/texcache.cpp
+--- a/src/core/gpu/texcache.cpp
++++ b/src/core/gpu/texcache.cpp
+@@ -3,6 +3,10 @@
+ #include "core/gpu/alpha_grid.h"
+ #include "core/profile.h"
+
++#if DSPERATE_PACKED5
++#include <arm_neon.h>
++#include <new>
++#endif
+ #include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -59,13 +63,59 @@
+   for (int pass = 0; pass < 2 && bytes_ > BUDGET_BYTES; ++pass) {
+     for (auto it = entries_.begin(); it != entries_.end();) {
+       const bool stale = pass == 0 ? (it->second.used + 1 < frame) : (it->second.used < frame);
+-      if (stale) { bytes_ -= it->second.texels.size() * 4 + it->second.copy.size(); it = entries_.erase(it); }
++      if (stale) {
++#if DSPERATE_PACKED5
++        if (it->second.packed5) packed_bytes_ -= it->second.width * it->second.height * 2;
++#endif
++        bytes_ -= it->second.texels.size() * 4 + it->second.copy.size();
++        it = entries_.erase(it);
++      }
+       else ++it;
+     }
+   }
+ }
+
+-void TextureCache::clear() { entries_.clear(); bytes_ = 0; }
++void TextureCache::clear() {
++  entries_.clear(); bytes_ = 0;
++#if DSPERATE_PACKED5
++  packed_bytes_ = 0;
++#endif
++}
++
++#if DSPERATE_PACKED5
++// A 64-byte line holds eight columns of four adjacent rows. Format 5
++// has only alpha 0 or 31, so bit zero of alpha preserves it exactly.
++// Palette bit 15 is unused by RGB555 and stays in the canonical buffer.
++static void pack5(const u32* in, u16* out, u32 w, u32 h) {
++  auto four = [](const u32* p) {
++    const uint32x4_t v = vld1q_u32(p);
++    return vsli_n_u16(vmovn_u32(v), vshrn_n_u32(v, 16), 15);
++  };
++  for (u32 y = 0; y < h; y += 4) for (u32 x = 0; x < w; x += 4) {
++    const u32* p = in + y * w + x;
++    const uint16x4x4_t rows = {four(p), four(p + w), four(p + 2 * w), four(p + 3 * w)};
++    vst4_u16(out + y * w + 4 * x, rows);
++  }
++}
++
++TextureCache::RasterPtr TextureCache::lookup_raster(const VramMap& vm, u32 fmt, u32 base, u32 width, u32 height, u32 texpal, u32 alpha0) {
++  if (fmt == 0) return nullptr;
++  Entry& e = find_or_decode(vm, fmt, base, width, height, texpal, alpha0);
++  // Never evict an entry to make space for the optional view. Its
++  // lifetime, validation and re-decode all follow the original entry.
++  if (fmt == 5 && !e.packed5 && !((width | height) & 3) && width <= 1024 && height <= 1024) {
++    const u32 n = width * height;
++    if (n >= 1024 && n * 2 <= PACKED_LIMIT - packed_bytes_) {
++      e.packed5.reset(new (std::nothrow) u16[n]);
++      if (e.packed5) {
++        packed_bytes_ += n * 2;
++        pack5(e.texels.data(), e.packed5.get(), width, height);
++      }
++    }
++  }
++  return &e;
++}
++#endif
+
+ const u32* TextureCache::lookup(const VramMap& vm, u32 fmt, u32 base, u32 width, u32 height, u32 texpal, u32 alpha0) {
+   if (fmt == 0) return nullptr;
+@@ -257,6 +307,9 @@
+     src(base, n * 2, false);
+     break;
+   }
++#if DSPERATE_PACKED5
++  if (e.packed5) pack5(out, e.packed5.get(), w, h);
++#endif
+   e.alpha_grid = alpha_grid_of(out, e.width, e.height);
+   e.transparent = e.alpha_grid != 0;
+   if (e.fmt == 1 || e.fmt == 6) { e.grid31 = alpha_grid_of(out, e.width, e.height, 31, 31); e.grid_part = alpha_grid_of(out, e.width, e.height, 1, 30); }
+diff --git a/src/core/gpu/texcache.h b/src/core/gpu/texcache.h
+--- a/src/core/gpu/texcache.h
++++ b/src/core/gpu/texcache.h
+@@ -4,8 +4,15 @@
+ #include "core/types.h"
+ #include "core/gpu/vram_map.h"
+
++#include <memory>
+ #include <unordered_map>
+ #include <vector>
++
++#if DSPERATE_NEON && defined(__aarch64__) && !defined(DS_NO_PACKED5)
++#define DSPERATE_PACKED5 1
++#else
++#define DSPERATE_PACKED5 0
++#endif
+
+ namespace ds::gpu {
+
+@@ -32,16 +39,34 @@
+   // grid31, grid_part: the blocks with a texel of alpha 31, and of alpha 1 to 30 (the formats with an alpha field alone; the others: all, none).
+   struct Ref { const u32* texels = nullptr; u32 words = 0; u32 id = 0; u32 version = 0; bool transparent = false; u64 alpha_grid = 0; u64 grid31 = 0, grid_part = 0; };
+   Ref lookup_ref(const VramMap& vm, u32 fmt, u32 base, u32 width, u32 height, u32 texpal, u32 alpha0);
++#if DSPERATE_PACKED5
++  // One canonical buffer for all consumers. The software raster can
++  // also read a bounded RGB555 + 1-bit alpha view of compressed maps.
++  struct Raster {
++    std::vector<u32> texels;
++    std::unique_ptr<u16[]> packed5;
++  };
++  using RasterPtr = const Raster*;
++  RasterPtr lookup_raster(const VramMap& vm, u32 fmt, u32 base, u32 width, u32 height, u32 texpal, u32 alpha0);
++#else
++  using RasterPtr = const u32*;
++#endif
+   void clear();
+   u32  decodes_this_frame() const { return decodes_; }
+
+ private:
+   struct Source { u32 addr = 0, len = 0; bool palette = false; };   // a validated range
++#if DSPERATE_PACKED5
++  struct Entry : Raster {
++#else
+   struct Entry {
++#endif
+     u32 fmt, base, width, height, texpal, alpha0;
+     Source src[3]; u32 nsrc = 0;
+     std::vector<u8> copy;        // the source ranges, concatenated
++#if !DSPERATE_PACKED5
+     std::vector<u32> texels;
++#endif
+     u64 validated = 0, used = 0; // frames
+     u32 id = 0, version = 0;     // identity and decode count, for Ref
+     bool transparent = false;
+@@ -60,6 +85,10 @@
+   Entry& find_or_decode(const VramMap& vm, u32 fmt, u32 base, u32 width, u32 height, u32 texpal, u32 alpha0);
+   std::unordered_map<u64, Entry> entries_;
+   u32 next_id_ = 1;
++#if DSPERATE_PACKED5
++  static constexpr u32 PACKED_LIMIT = 1u << 20;
++  u32 packed_bytes_ = 0;
++#endif
+   size_t bytes_ = 0;
+   u64 frame_ = 0;
+   u32 gate_hits_ = 0;   // DS_TEXCACHE_VERIFY report: gate-only hits
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -178,7 +178,7 @@
+     s32 width, height;
+     bool srep, sflip, trep, tflip;
+     // Direct host pointers when texture/palette lie in directly mapped, host-contiguous VRAM (else null, go through views).
+-    const u8* tex_ptr;
++    const u8* tex_ptr;  // with cached format 5, optional packed raster view
+     const u16* pal_ptr;
+     // Views for formats that address VRAM per texel (the compressed one).
+     const VramView* texv; const VramView* palv; const VramMap* vm;
+@@ -448,7 +448,7 @@
+ #endif
+   void seed_active(s32 y);
+   void render_band(s32 y0, s32 y1, u32* dst);
+-  void prepare_worker(const Renderer3D& owner, const Gpu3D& gx, const Polygon* const* polys, u32 npoly, const std::vector<const u32*>* texels, const RenderState* rs);
++  void prepare_worker(const Renderer3D& owner, const Gpu3D& gx, const Polygon* const* polys, u32 npoly, const std::vector<TextureCache::RasterPtr>* texels, const RenderState* rs);
+   RenderState rs_frame_;   // coordinator's copy; the engine's own may be rewritten at the next VBlank mid-raster
+   static u32 band_count(u32 polygons);
+   // More bins than workers, each worker takes the next unclaimed one, so a
+@@ -504,7 +504,7 @@
+   u32  edge_count_ = 0;
+ #endif
+   u32* out_dst_ = nullptr;                              // where final_pass writes
+-  const std::vector<const u32*>* texels_in_ = nullptr;  // decoded textures per polygon (render() records them)
++  const std::vector<TextureCache::RasterPtr>* texels_in_ = nullptr;  // decoded textures per polygon (render() records them)
+   // Latched once by the coordinator after sync_all and handed to every band;
+   // workers never read the engine's live list (SWAP can finalise the next
+   // list while this raster is still in flight).
+@@ -512,7 +512,7 @@
+   u32 list_count_ = 0;
+   s32  rendered_upto_ = 0;    // lines this instance has already rasterised this frame
+   u32  setup_poly_ = 0;                                 // polygon index during build_edges
+-  std::vector<const u32*> poly_texels_;
++  std::vector<TextureCache::RasterPtr> poly_texels_;
+   const char* gpu_dump_path_ = nullptr; u64 gpu_dump_frame_ = ~u64{0};
+   void gpu_dump(const Gpu3D& gx, const Polygon* const* polys, u32 npoly);
+   std::unique_ptr<Raster3D> lean_;
+@@ -594,7 +594,7 @@
+     const Gpu3D* gx = nullptr;
+     const Polygon* const* polys = nullptr;
+     u32 npoly = 0;
+-    std::vector<const u32*> texels;
++    std::vector<TextureCache::RasterPtr> texels;
+     RenderState rs;
+     std::array<s32, MAX_BINS + 1> bin_y{};
+     u32 nbins = 0;
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -1314,7 +1314,16 @@
+     sh.attrs_constant = sh.rgb_constant && sh.attrs_constant;
+   }
+   // Cache resolved on the emulation thread (render()); band workers only read the pointer.
++#if DSPERATE_PACKED5
++  if (cached && texels_in_ && setup_poly_ < texels_in_->size()) {
++    if (const auto* view = (*texels_in_)[setup_poly_]) {
++      sh.texels = view->texels.data();
++      if (sh.fmt == 5) sh.tex_ptr = reinterpret_cast<const u8*>(view->packed5.get());
++    }
++  }
++#else
+   if (cached && texels_in_) sh.texels = setup_poly_ < texels_in_->size() ? (*texels_in_)[setup_poly_] : nullptr;
++#endif
+ #if DSPERATE_NEON
+   sh.gather4 = select_gather4(sh);
+   sh.vec = !sh.wireframe;   // toon / highlight (blendmode 2) are vector stages in flush_batch; shadows via their pre-pass
+@@ -1553,6 +1562,51 @@
+     vst1q_u32(col + i, c); vst1q_u32(alp + i, a);
+   }
+ }
++#if DSPERATE_PACKED5
++void gatherN_packed5(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32 n, u32* col, u32* alp) {
++  // Wrapped (s,t) becomes ((t & ~3) * width) + 4*s + (t & 3).
++  if (!n) return;
++  alignas(16) u32 at[BATCH_MAX + 32];
++  const uint16x4_t w = vdup_n_u16(static_cast<u16>(sh.width));
++  // Clamp leaves signed coordinates untouched until the min/max. Repeat
++  // first limits them to a period, so the same min/max leave them alone.
++  // In a reflected period, ~v & (size-1) equals size-1-(v & (size-1)).
++  const int16x8_t ws = vdupq_n_s16(static_cast<s16>(sh.width - 1)), hs = vdupq_n_s16(static_cast<s16>(sh.height - 1));
++  const int16x8_t sm = sh.srep ? ws : vdupq_n_s16(-1), tm = sh.trep ? hs : vdupq_n_s16(-1);
++  const int16x8_t sf = vdupq_n_s16(sh.srep && sh.sflip ? static_cast<s16>(sh.width) : 0);
++  const int16x8_t tf = vdupq_n_s16(sh.trep && sh.tflip ? static_cast<s16>(sh.height) : 0);
++  auto wrap = [](const s16* p, int16x8_t mask, int16x8_t flip, int16x8_t last) {
++    const int16x8_t v = vshrq_n_s16(vld1q_s16(p), 4);
++    const int16x8_t reflected = veorq_s16(v, vreinterpretq_s16_u16(vtstq_s16(v, flip)));
++    const int16x8_t bounded = vminq_s16(vmaxq_s16(vandq_s16(reflected, mask), vdupq_n_s16(0)), last);
++    return vreinterpretq_u16_s16(bounded);
++  };
++  u32 i = 0;
++  for (; i < n; i += 8) {
++    const uint16x8_t sv = wrap(sa + i, sm, sf, ws), tv = wrap(ta + i, tm, tf, hs);
++    const uint16x8_t s = vsliq_n_u16(tv, sv, 2);
++    const uint16x8_t t = vbicq_u16(tv, vdupq_n_u16(3));
++    vst1q_u32(at + i, vmlal_u16(vmovl_u16(vget_low_u16(s)), vget_low_u16(t), w));
++    vst1q_u32(at + i + 4, vmlal_u16(vmovl_u16(vget_high_u16(s)), vget_high_u16(t), w));
++  }
++  for (u32 k = 0; k < 16; ++k) at[i + k] = at[n - 1];
++  const u16* const tp = reinterpret_cast<const u16*>(sh.tex_ptr);
++  for (i = 0; i < n; i += 8) {
++    __builtin_prefetch(tp + at[i + 12]);
++    auto get = [&](u32 k) -> u64 { return tp[at[k]]; };
++    const u64 lo = get(i) | (get(i+1) << 16) | (get(i+2) << 32) | (get(i+3) << 48);
++    const u64 hi = get(i+4) | (get(i+5) << 16) | (get(i+6) << 32) | (get(i+7) << 48);
++    const uint16x8_t bits = vcombine_u16(vcreate_u16(lo), vcreate_u16(hi));
++    // The sign mask shifted right by eleven gives 31 or 0. Shading
++    // uses only bits 0..14 of the colour halfword.
++    const uint16x8_t a = vshrq_n_u16(vreinterpretq_u16_s16(vshrq_n_s16(vreinterpretq_s16_u16(bits), 15)), 11);
++    vst1q_u32(col + i, vmovl_u16(vget_low_u16(bits)));
++    vst1q_u32(col + i+4, vmovl_high_u16(bits));
++    vst1q_u32(alp + i, vmovl_u16(vget_low_u16(a)));
++    vst1q_u32(alp + i+4, vmovl_high_u16(a));
++  }
++}
++#endif
+ template <int swrap, int twrap>
+ void gatherN_cached(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32 n, u32* col, u32* alp) {
+ #if defined(__aarch64__)
+@@ -1625,6 +1679,9 @@
+ } // namespace
+
+ const void* Renderer3D::select_gather4(const Shade& sh) {
++#if DSPERATE_PACKED5
++  if (sh.fmt == 5 && sh.texels && sh.tex_ptr) return reinterpret_cast<const void*>(gatherN_packed5);
++#endif
+   const int sw = sh.srep ? (sh.sflip ? FLIP : REPEAT) : CLAMP, tw = sh.trep ? (sh.tflip ? FLIP : REPEAT) : CLAMP;
+   if (sh.texels) return reinterpret_cast<const void*>(gatherN_cached_wraps(sw, tw));
+   if (sh.fmt == 5) return reinterpret_cast<const void*>(gatherN_wraps<5>(sw, tw));
+@@ -3996,8 +4053,12 @@
+     // texture_fields: does the sampler need the decoded cache here (no when
+     // direct VRAM pointers suffice)?
+     if (texture_fields(sh, p)) {
++#if DSPERATE_PACKED5
++      poly_texels_[i] = texcache_.lookup_raster(*vm_, sh.fmt, sh.base, static_cast<u32>(sh.width), static_cast<u32>(sh.height), sh.texpal, sh.alpha0);
++#else
+       const TextureCache::Ref r = texcache_.lookup_ref(*vm_, sh.fmt, sh.base, static_cast<u32>(sh.width), static_cast<u32>(sh.height), sh.texpal, sh.alpha0);
+       poly_texels_[i] = r.texels;
++#endif
+     }
+   }
+   texels_in_ = &poly_texels_;
+@@ -4702,7 +4763,7 @@
+ }
+
+ // Set up a worker to render a band of the frame the coordinator has latched.
+-void Renderer3D::prepare_worker(const Renderer3D& owner, const Gpu3D& gx, const Polygon* const* polys, u32 npoly, const std::vector<const u32*>* texels, const RenderState* rs) {
++void Renderer3D::prepare_worker(const Renderer3D& owner, const Gpu3D& gx, const Polygon* const* polys, u32 npoly, const std::vector<TextureCache::RasterPtr>* texels, const RenderState* rs) {
+   gx_ = &gx;
+   list_polys_ = polys; list_count_ = npoly;
+   rs_ = rs;

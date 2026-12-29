@@ -38,6 +38,52 @@ def check_bins(log):
     return seen
 
 
+def check_workers(mode, ticks):
+    """The one-band pool can also have two idle workers."""
+    expected = {
+        "geometry": {"3d-geometry"},
+        "pool1": {"r3d-band0"},
+        "pool3": {"3d-geometry", "r3d-band0", "r3d-band1", "r3d-band2"},
+    }[mode]
+    # Ignore a single tick spent starting a thread. QEMU must pass
+    # PR_SET_NAME through to the host kernel.
+    active = {name for name, count in ticks.items() if count >= 2}
+    if active != expected:
+        raise SystemExit(f"{mode} expected work on {sorted(expected)}, observed user ticks {ticks}")
+
+
+def watch_workers(process):
+    """Sample CPU use by named threads of just this Linux child."""
+    tasks = Path("/proc") / str(process.pid) / "task"
+    spans = {}
+    while True:
+        for stat in tasks.glob("*/stat"):
+            try:
+                line = stat.read_text()
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+            name = line[line.index("(") + 1:line.rindex(")")]
+            if name != "3d-geometry" and not name.startswith("r3d-band"):
+                continue
+            # Fields after the name start at 3. utime is 14, starttime
+            # is 22. The scene driver starts a new machine per seed.
+            fields = line.rsplit(") ", 1)[1].split()
+            now = int(fields[11])
+            key = (name, stat.parent.name, fields[19])
+            spans[key] = (spans.get(key, (now, now))[0], now)
+        try:
+            stdout, stderr = process.communicate(timeout=0.05)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+    # Take the largest observed change on one thread. Adding brief
+    # start-up costs over hundreds of seeds could count an idle slot.
+    ticks = {}
+    for (name, _, _), (start, end) in spans.items():
+        ticks[name] = max(ticks.get(name, 0), end - start)
+    return stdout, stderr, ticks
+
+
 def run(args, build, mode, command, lines, redraw=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DS_")}
     env.update({k: str(v) for k, v in MODES[mode].items()})
@@ -48,8 +94,16 @@ def run(args, build, mode, command, lines, redraw=False):
     trace = command[0] == "render3d_scenes" and mode in ("each", "fwd")
     if trace:
         env["DS_DEBUG_R3D_BINS_LOG"] = "1"
-    process = subprocess.run([*args.runner, build / "tests" / command[0], *map(str, command[1:])],
-                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if trace else None)
+    cmd = [*args.runner, build / "tests" / command[0], *map(str, command[1:])]
+    if args.check_threads and mode in ("pool1", "pool3", "geometry") and command[0] == "render3d_scenes":
+        with subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE) as child:
+            stdout, stderr, ticks = watch_workers(child)
+        process = subprocess.CompletedProcess(cmd, child.returncode, stdout, stderr)
+        process.check_returncode()
+        check_workers(mode, ticks)
+        print(mode, "peak user ticks", ticks, flush=True)
+    else:
+        process = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE if trace else None)
     if trace:
         for line in process.stderr.splitlines():
             if not line.startswith(b"[bins]"):
@@ -66,7 +120,7 @@ def run(args, build, mode, command, lines, redraw=False):
     if command[0] == "test_gpu" and rows != [b"gpu: ok"]:
         raise SystemExit(f"{label} did not report success")
     print(label, lines, hashlib.sha256(process.stdout).hexdigest()[:16], flush=True)
-    return rows
+    return process.stdout
 
 
 def main():
@@ -78,6 +132,8 @@ def main():
     p.add_argument("--seeds", type=int, default=200)
     p.add_argument("--again", type=int, default=14)
     p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    p.add_argument("--check-threads", action="store_true",
+                   help="require CPU activity on the expected raster and geometry threads (Linux)")
     suite = p.add_mutually_exclusive_group()
     suite.add_argument("--switch-checks", action="store_true",
                        help="run just test_gpu, render3d_scenes and again_scenes")
@@ -118,10 +174,10 @@ def main():
             for mode in modes:
                 actual = run(args, build, mode, cmd, lines)
                 if actual != expected:
-                    i = next(i for i, row in enumerate(actual) if row != expected[i])
-                    unit = "byte" if cmd[-1] == "--pixels" else "line"
-                    raise SystemExit(f"{build} {mode} {cmd[0]} {unit} {i+1} differs\n"
-                                     f"expected {expected[i]!r}\nreceived {actual[i]!r}")
+                    i = next((j for j, (a, b) in enumerate(zip(expected, actual)) if a != b),
+                             min(len(expected), len(actual)))
+                    raise SystemExit(f"{build} {mode} {cmd[0]} byte {i+1} differs\n"
+                                     f"expected {expected[i:i+1]!r}\nreceived {actual[i:i+1]!r}")
 
 
 if __name__ == "__main__":

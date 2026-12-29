@@ -341,6 +341,28 @@ def add_go_modules(bundle, app, archive, scratch):
         bundle.add(f"apps/{app}/go/{leaf}", scratch/app/leaf, origin=url, move=True)
 
 
+def add_submodules(bundle, app, name, url, revision, archive):
+    """GitHub's archive of a commit leaves its submodules out, and app.py builds with them: the whole tree beside it."""
+    with tarfile.open(archive) as stream:
+        if not any(member.name.count("/") == 1 and member.name.endswith("/.gitmodules") for member in stream):
+            return
+    leaf = f"{name}-{revision}-submodules.tar.gz"
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder)/name
+        try:
+            for words in (["init", "-q", str(tree)], ["-C", str(tree), "fetch", "-q", "--depth=1", url, revision],
+                          ["-C", str(tree), "checkout", "-q", "FETCH_HEAD"],
+                          ["-C", str(tree), "submodule", "update", "-q", "--init", "--recursive", "--depth=1"]):
+                subprocess.run(["git", *words], check=True)
+        except subprocess.CalledProcessError:
+            bundle.lack(f"{app}/{name}", f"could not fetch the submodules of {url} at {revision}")
+            return
+        whole = archive.with_name(leaf)
+        with tarfile.open(whole, "w:gz") as out:
+            out.add(tree, name, filter=lambda member: None if member.name.rsplit("/", 1)[-1] == ".git" else member)
+    bundle.add(f"apps/{app}/{leaf}", whole, origin=f"{url} at {revision}, with its submodules", move=True)
+
+
 # Where apps/browser/sysroot.sh takes its libraries from.
 SNAPSHOT = "https://snapshot.ubuntu.com/ubuntu/"
 
@@ -427,6 +449,7 @@ def app_sources(bundle, repo, commit, app, scratch, ubuntu=None):
             continue
         if fields[0] == "git":
             add_go_modules(bundle, app, scratch/app/leaf, scratch)
+            add_submodules(bundle, app, name, fields[2], fields[4], scratch/app/leaf)
         bundle.add(f"apps/{app}/{leaf}", scratch/app/leaf, origin=url, move=True)
 
 
@@ -483,7 +506,7 @@ def make(out, repo=ROOT, commit="HEAD", inputs=None, fetch=False, legal=(), cach
         for app in apps:
             app_sources(bundle, repo, commit, app, temp/"apps", (ubuntu or {}).get(app))
     state = ("**INCOMPLETE. Do not offer this.** MISSING.txt says what is absent."
-             if bundle.missing else "Complete for the locked inputs and the legal-info given.")
+             if bundle.missing else "Holds the locked inputs, the legal-info given and the apps named with --app.")
     (out/"README.md").write_text(README.format(version=version, commit=commit, state=state))
     (out/"MANIFEST.tsv").write_text("".join(
         "\t".join(row)+"\n" for row in [("file", "sha256", "bytes", "license", "origin"), *sorted(bundle.rows)]))
