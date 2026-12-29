@@ -936,8 +936,8 @@ class Chooser(unittest.TestCase):
         expect(self.key("sd-standard")).to_have_attribute("aria-pressed", "true")
         choice = self.key("sd-fast")
         # Both sides are on the choice itself, before anything is pressed.
-        expect(self.key("sd-standard")).to_contain_text("Stock speed every OS uses")
-        for said in ("Fast (1.8 V), experimental", "24 MB/s \u2192 74 MB/s", "30\u201340 ms", "~5 ms", "Anbernic turns this mode off",
+        expect(self.key("sd-standard")).to_contain_text("Safe stock speed every OS uses")
+        for said in ("Fast (1.8 V), experimental", "24 MB/s \u2192 74 MB/s", "30\u2013\u206040 ms", "~5 ms", "Anbernic turns this mode off",
                      "1 out of 290+ starts", "parts of the board may still use 3.3 V", "3 handhelds"):
             expect(choice).to_contain_text(said)
             expect(choice.get_by_text(said)).to_be_visible()
