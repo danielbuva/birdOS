@@ -1104,7 +1104,7 @@ static void nj_options(u32 t) {
         if (since <= NJ_FRAME_MS) ni_put(one->sprite, NI_CELL, x - NI_CELL / 2, y - NI_CELL / 2, 256U);
         else {
             ni_screen(one, t);
-            ni_turn(one, NI_CHOSEN, 124.0f, since);
+            ni_turn(one, NI_CHOSEN, nj_home_size(one), since);
             nj_rim(ni_front);
             ni_put(ni_front, NI_CHOSEN, x - NI_CHOSEN / 2, y - NI_CHOSEN / 2, 256U);
         }

@@ -9,7 +9,7 @@ Needs Pillow and numpy.
 models.nj, little endian: "NJM4", u32 rows, then per row a folder's name in 12
 bytes, u32 where its model starts and u32 its length (two folders may share
 one). A model:
-u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u16 reserved; 256 u32 colors;
+u16 vertices, u16 triangles, u8 poses, u8 texture rows, u16 loop in ms; u16 moving vertices, u8 Home size, u8 reserved; 256 u32 colors;
 128 bytes per texture row (at most 192 rows); per pose two bytes, where a screen's picture is moved
 to; per vertex u8 u, v, surface (0 paint, 1 screen, 2 cover), 0; per triangle three u16; one full pose and then
 only the moving vertices (first in each array) for each remaining pose.
@@ -426,7 +426,7 @@ class Model:
         number = {old: new for new, old in enumerate(order)}
         # Keep the last chart's guard row. Empty shelves cost no card read or RAM.
         rows = min(TALL, max(at[key][1] + chart.h + 1 for key, chart in self.charts.items()))
-        out = struct.pack("<HHBBHHH", len(order), len(tris), len(poses), rows, self.loop, moving, 0)
+        out = struct.pack("<HHBBHHH", len(order), len(tris), len(poses), rows, self.loop, moving, home_size(poses, self.name))
         out += b"".join(struct.pack("<BBBB", palette[i * 3 + 2], palette[i * 3 + 1], palette[i * 3], 0) for i in range(256))
         out += colors.tobytes()[:rows * TEX]
         out += b"".join(struct.pack("<bb", *self.frames(k)) for k in range(len(poses)))
@@ -528,6 +528,28 @@ def frame_grid(poses, game):
     # A controller can sit closer to the viewer than the rest of the object.
     shift = np.array([0., -center * .94, 0.])
     return [((v + shift) * scale, n) for v, n in poses]
+
+
+def home_size(poses, name):
+    """Fit the sweep in the 148 px sprite and inside the orbit of lights.
+
+    Stored beside the poses so no bounding box is needed while drawing.
+    Cover the extremes of pitch in ni_turn_into, including the opening lid.
+    """
+    game = name not in FOLDERS and name != "arcade"
+    low, high, lean = (-56, 28, -31) if name.startswith("#") else (-46, 58, -30 if game else -60)
+    if name == "jewel":
+        high = -20
+    points = np.concatenate([v for v, _ in poses])
+    size = 152.
+    for yaw in np.linspace(low, high, 10):
+        for pitch in (lean - 11, lean + 11):
+            view = points @ (rot("x", pitch / 1024) @ rot("y", yaw / 1024)).T
+            xy = view[:, :2] / (1 - view[:, 2:] / 360)
+            edge = np.max(np.abs(xy))
+            radius = np.sqrt(np.max(np.sum(xy * xy, axis=1)))
+            size = min(size, min(72. / edge, 85. / radius) * 128 / 1.2)
+    return int(size)
 
 
 def still():
@@ -1316,7 +1338,7 @@ def n64():
 
 
 def megadrive():
-    black, mid, red = (64, 66, 76), (150, 154, 168), (210, 52, 56)
+    black, mid, red = (76, 80, 94), (170, 174, 192), (210, 52, 56)
     base = rounded(-52, -40, 52, 40, (7, 7, 14, 14), 3)
     ring = [(5 + 36 * math.cos(2 * math.pi * k / 16), -2 + 36 * math.sin(2 * math.pi * k / 16)) for k in range(16)]
     pad = [(-28, -9), (-16, -14), (0, -15.5), (16, -14), (28, -9), (34, 1), (33, 12), (26, 18), (18, 15),
@@ -1351,7 +1373,7 @@ def megadrive():
 
     charts = {"deck": flat(black, base, deck, .65), "top": flat((54, 56, 66), ring, top, 1.1),
               "front": Chart(shade(black, 1.15), 56, 12, front), "side": Chart(shade(black, .9), 8, 8),
-              "pad": flat((60, 62, 72), pad, face, 1.1), "padside": Chart((30, 32, 40), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
+              "pad": flat((94, 98, 116), pad, face, 1.1), "padside": Chart((48, 52, 64), 8, 8), "cord": Chart((24, 24, 30), 6, 6)}
     parts = [Part("base", lying(base, -3, 15, "deck", "side")), Part("top", lying(ring, -10, -3, "top", "side")),
              Part("front", quad(32, 7, "front"), at=(0, 7, 40.4))]
     plug_pad(pad, "pad", (0, 31, 48), parts, (-14, 8, 40))
@@ -2410,7 +2432,7 @@ def home_headphones():
                               at=(x * sign, 22 - (x - 36) * .28, 0),
                               turn=(("z", -.042 * sign), ("y", .076 * sign)), smooth=True))
     def pads(d, at, rect, dot, line):
-        for r, color in [(19, NAVY), (15, STEEL), (13, INK), (9, NAVY), (7, STEEL), (6, INK)]:
+        for r, color in [(20, STEEL), (17, NAVY), (15, SILVER), (13, NAVY), (9, INK), (7, AQUA), (6, INK)]:
             dot(0, 0, r, color)
         dot(0, 0, 3, AQUA)
     return miniature("listen", materials(pad=board(21, 21, pads, STEEL)), parts)

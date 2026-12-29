@@ -8,7 +8,7 @@ static struct ni_slot *nj_single;
  * makes the nearer lights larger. The tail retraces the same orbit. */
 static void nj_orbit(int cx, int cy, u32 t, int around) {
     u32 bank = t / 21U, spin = t / 7U;
-    int pitch = 77 + (nj_sin(t / 14U) * 23 >> 14);
+    int pitch = 77 + (nj_sin(t / 14U) * (around ? 16 : 23) >> 14);
     int radius = around ? 116 : 92;
     int ca = nj_cos(bank), sa = nj_sin(bank), cp = nj_cos((u32)pitch), sp = nj_sin((u32)pitch);
     int step = 85 + (nj_sin(t / 13U + 187U) * 34 >> 14);
@@ -16,7 +16,7 @@ static void nj_orbit(int cx, int cy, u32 t, int around) {
         for (u32 i = 0; i < 8U; i++) {
             u32 angle = spin + (i & 4U) * 128U + (i & 3U) * (u32)step - (u32)tail * 4U;
             int flat = nj_sin(angle) * cp >> 14, z = nj_sin(angle) * sp >> 14;
-            int scale = radius * 1024 / (1024 - (z >> 6));
+            int scale = radius * 1024 / (1024 - (z >> (around ? 7 : 6)));
             int dx = (nj_cos(angle) * ca - flat * sa) >> 14;
             int dy = (nj_cos(angle) * sa + flat * ca) >> 14;
             int x = cx + (dx * scale >> 14), y = cy + (dy * scale >> 14);
@@ -110,6 +110,11 @@ static void nj_rim(u32 *pose) {
  * outgoing pose while the new model loads, including on the press itself. */
 _Static_assert(2 * NI_CHOSEN * NI_CHOSEN <= NI_LARGE * NI_LARGE, "two poses");
 
+static float nj_home_size(const struct ni_slot *s) {
+    return s->thing.mesh && s->thing.mesh[10] && s->thing.mesh[10] <= 152U ?
+           (float)s->thing.mesh[10] : 124.0f;
+}
+
 static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int missing) {
     static u32 *current, *previous;
     static u32 showing = ~0U;
@@ -122,23 +127,22 @@ static void nj_object(int cx, int cy, int custom, u32 item, u32 age, u32 t, int 
     int bob = nj_sin(t / 2U) * 3 >> 14;
     int x = cx - NI_CHOSEN / 2, y = cy - NI_CHOSEN / 2 + bob;
     u32 share = custom ? 256U : 222U;
-    u32 in = age < 145U ? age * 256U / 145U : 256U;
+    u32 in = age < 90U ? age * 256U / 90U : 256U;
     if (previous && in < 256U)
-        ni_put(previous, NI_CHOSEN, x, y - nj_at.direction * (int)in / 20, share * (256U - in) >> 8);
+        ni_put(previous, NI_CHOSEN, x, y - nj_at.direction * (int)in / 20, share * (256U - in) * (256U - in) >> 16);
     if (s->fine && (s->thing.mesh || item < ITEM_NODE || item >= ITEM_SYSTEM || missing ||
                     (item & ITEM_INDEX) > MENU_ROOTS)) {
         if (age <= NJ_FRAME_MS) {
             if (!previous) ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
         } else {
-            float size = custom ? 124.0f : 97.0f;
-            if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY && s->kind == NS_K_CDBOX) size = 138.0f;
+            float size = custom ? nj_home_size(s) : 97.0f;
             if (age < NJ_MOVE_MS) size *= .87f + .13f * (float)age / NJ_MOVE_MS;
             if (!current) current = previous == ni_front ? ni_front + NI_CHOSEN * NI_CHOSEN : ni_front;
             ni_screen(s, t);
             ni_turn_into(s, NI_CHOSEN, size, age, current);
             nj_rim(current);
             ni_put(current, NI_CHOSEN, x, y + nj_at.direction * (int)(256U - in) / 20,
-                   previous ? share * in >> 8 : share);
+                   previous ? share * (256U - ((256U - in) * (256U - in) >> 8)) >> 8 : share);
         }
     } else if (missing && !previous) nj_center(&nj_big, cx, cy, "?", NJ_YELLOW, 256U, 64);
 }
@@ -151,7 +155,7 @@ static void nj_home(u32 t, u64 now) {
     int missing = pinned && nj_unresolved(item) && nj_files_ready && !tile_waits(selection);
     int custom = pinned;
     for (u32 i = 0; !custom && i < count; i++) custom = menu_row[i] >= HOME_TILE_FIRST;
-    int cx = custom ? 176 : 271, label = custom ? 512 : 456;
+    int cx = custom ? 208 : 271, label = custom ? 508 : 456;
     u32 age = (u32)(now - nj_at.moved);
     int offset = 0;
     if (age < NJ_MOVE_MS) {
@@ -165,7 +169,7 @@ static void nj_home(u32 t, u64 now) {
         nj_object(cx, 231, custom, item, age, t, missing);
     }
     /* The center stays in reach even when Home holds all eighteen tiles. */
-    int reach = custom ? 3 : 2;
+    int reach = 2;
     int small = (int)count <= reach * 2 + 1;
     int start = small ? -(int)selection : -reach;
     int last = small ? start + (int)count - 1 : reach;
@@ -185,13 +189,13 @@ static void nj_home(u32 t, u64 now) {
                 nj_light(label + x, y, 35, 0x08548cU, 54U);
                 if (x) nj_light(label - x, y, 35, 0x08548cU, 54U);
             }
-            nj_title_center(label, y, name, custom ? 354 : 312, missing ? NJ_YELLOW : NJ_CYAN, 256U);
+            nj_title_center(label, y, name, custom ? 342 : 266, missing ? NJ_YELLOW : NJ_CYAN, 256U);
         } else {
             int distance = y < 231 ? 231 - y : y - 231;
-            u32 alpha = small ? 221U : (u32)(256 - distance * (custom ? 3 : 6) / 5);
-            int edge = custom ? 138 : 82;
+            u32 alpha = small ? 221U : (u32)(256 - distance * (custom ? 5 : 6) / 5);
+            int edge = custom ? 96 : 82;
             if (!small && distance > edge) alpha = distance >= edge + 39 ? 0 : alpha * (u32)(edge + 39 - distance) / 39U;
-            int room = custom ? 354 : 276;
+            int room = custom ? 342 : 276;
             const struct nj_font *font = &nj_mid;
             if (custom && nj_width(font, name) > room) {
                 font = &nj_small;
@@ -209,7 +213,7 @@ static void nj_home(u32 t, u64 now) {
         n = append_text(index, n, " / ");
         n = append_number(index, n, count);
         index[n] = 0;
-        nj_center(&nj_small, cx, 394, index, NJ_GREY, 225U, 136);
+        nj_center(&nj_small, cx, 396, index, NJ_GREY, 225U, 136);
     }
     if (pinned && item < ITEM_MEDIA) {
         char system[64];

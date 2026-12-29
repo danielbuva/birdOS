@@ -16,6 +16,13 @@ static void check_model(const char *name, u32 kind) {
     s->thing.tex[0] = s->tex[0];
     for (u32 i = 0; i < NS_TEX * NS_TEX; i++) s->tex[0][i] = 0xff00ffU;
     for (u32 t = 0; t < 5200U; t += 97U) {
+        assert(s->thing.mesh[10] && nj_home_size(s) <= 152.0f);
+        ni_turn(s, NI_CHOSEN, nj_home_size(s), t);
+        for (int i = 0; i < NI_CHOSEN; i++) {
+            int far = NI_CHOSEN - 1;
+            assert(!ni_front[i] && !ni_front[far * NI_CHOSEN + i]);
+            assert(!ni_front[i * NI_CHOSEN] && !ni_front[i * NI_CHOSEN + far]);
+        }
         ni_turn(s, NI_CHOSEN, 113.0f, t);
         u32 pixels = 0, ink = 0;
         for (int y = 0; y < NI_CHOSEN; y++) {
