@@ -450,6 +450,15 @@ int main(void)
         self.assertEqual(self.battery(), 245)
         self.assertNotIn("said:", self.play("run 5\nbattery\nrun 5\nbattery\n").stderr)
 
+    def test_a_refused_load_keeps_the_battery_retry(self):
+        """The slot cannot replace what is still only in the game. The game need not save again."""
+        saves = self.args[1]
+        run = self.play(f"run 5\nsave\nrun 8\nrename {saves} {saves}.gone\nbattery\nload\n"
+                        f"rename {saves}.gone {saves}\nbattery\ncut\n")
+        self.assertEqual(run.returncode, 9, run.stderr)
+        self.assertNotIn("? ", run.stdout)
+        self.assertEqual(self.battery(), 13)
+
     def test_an_older_slot_leaves_the_newer_battery_file(self):
         """Until the game itself saves, on the card is what it saved last (bird-pair.h, BIRD_HELD)."""
         self.assertEqual(self.play("run 50\nsave\nrun 20\nload\nbattery\n").returncode, 0)

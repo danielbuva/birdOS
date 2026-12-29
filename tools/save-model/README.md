@@ -87,6 +87,13 @@ again. It holds in every order of saving, loading, undoing, leaving, a kill and 
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random
 slots: 1,000 runs with 136,000 steps agree (2026-12-28). Left out: a slot loaded while another state waits in RAM, and starting at the title screen.
 
+If the card refuses a save before a slot load, the game stays where it is.
+The writer starts again with the current bytes in its buffer. It must try
+them again even if the game makes no further change. The same applies to
+the save that Undo load tried to put back. A part still held from an older
+slot must stay off the card. The model checks the first interval with room
+again and catches a writer that forgets the refusal (`retry_load`).
+
 Copies and Undo load (2026-12-28). The first save that a load stands over in a game has a copy before anything is written over it, and the copy
 stays until the game ends. Later ones share one other place, so only the latest of those stays. Undo load writes the save from before the load,
 also from the card after a restart, unless that one had never been written itself. Each real run now also notes what the battery file held before

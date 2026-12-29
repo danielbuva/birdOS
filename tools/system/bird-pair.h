@@ -113,6 +113,12 @@ static void bird_sha256(char *out, const uint8_t *data, size_t size)
 struct bird_held_part { void *data; size_t size; };
 static struct bird_held_part *bird_held;
 static size_t bird_held_count;
+
+static bool bird_ram_held(size_t slot, const void *data, size_t size)
+{
+   return slot < bird_held_count && bird_held[slot].size == size &&
+      !memcmp(bird_held[slot].data, data, size);
+}
 static struct bird_record *bird_undo_ram;
 static bool bird_flushed, bird_blocked, bird_keep_auto, bird_off;
 /* This session began at the title screen. The resume point still waits unread. Nothing
@@ -758,8 +764,7 @@ struct bird_record *bird_record_capture(void)
       part->type = ram.type;
       part->size = (uint32_t)mem.size;
       memcpy(part->data, mem.data, mem.size);
-      if (i < bird_held_count && bird_held[i].size == mem.size &&
-            !memcmp(bird_held[i].data, mem.data, mem.size))
+      if (bird_ram_held(i, mem.data, mem.size))
          part->flags = BIRD_HELD;
       if (!(record->paths[head->parts] = strdup(ram.path)))
          goto error;
@@ -1078,14 +1083,35 @@ void bird_autosave_pause(void)
 #endif
 }
 
-void bird_autosave_resume(void)
+/* Only the game thread reads this while starting the writers. A refused
+ * write must survive their restart, even if the game never changes the
+ * bytes again. A part still held from an older slot stays off the card. */
+static bool bird_recheck_ram;
+
+static bool bird_ram_retry(size_t slot, const void *data, size_t size)
+{
+   return bird_recheck_ram && !bird_ram_held(slot, data, size);
+}
+
+static void bird_autosave_restart(bool recheck)
 {
 #ifdef HAVE_THREADS
    /* An entry slot may already have started the writer. */
    if (!bird_blocked && !bird_flushed && !autosave_state.list &&
          (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_USE_SRAM))
+   {
+      bird_recheck_ram = recheck;
       command_event(CMD_EVENT_AUTOSAVE_INIT, NULL);
+      bird_recheck_ram = false;
+   }
+#else
+   (void)recheck;
 #endif
+}
+
+void bird_autosave_resume(void)
+{
+   bird_autosave_restart(false);
 }
 
 /* Final exit. The job has its own copy, so stop the periodic writer
@@ -1558,8 +1584,8 @@ struct bird_record *bird_slot_begin(void)
    bird_hurry = false;
    if (ok)
       return before;
+   bird_autosave_restart(before != NULL);
    bird_record_free(before);
-   bird_autosave_resume();
    return NULL;
 }
 
@@ -1832,7 +1858,7 @@ bool bird_slot_restored(void)
       bird_replaced = false;
       pthread_mutex_unlock(&bird_kept_lock);
    }
-   bird_autosave_resume();
+   bird_autosave_restart(!ok);
    return ok;
 }
 

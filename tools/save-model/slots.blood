@@ -38,6 +38,8 @@ pub struct L {
     pub taken: bool,
     /// Undo load was asked and the card refused the save it brought back: the next write takes it.
     pub owed: bool,
+    /// A slot or Undo load tried to store the battery and the card refused.
+    pub refused: bool,
     /// How the last game was left, for the next start: 0 not, 1 with a state of `left`.
     pub left: u8,
     pub bad: u8,
@@ -59,6 +61,8 @@ pub struct Slots {
     pub names: bool = true,
     /// The small player before dd7ad97f: the writer's first look wrote whatever was there.
     pub writes_first: bool = false,
+    /// A load that could not store the battery leaves a retry for the periodic writer.
+    pub retry_load: bool = true,
     /// Until 2026-12-24: a state named the file that it had replaced, also when its own was safely on the card.
     pub names_all: bool = false,
     /// Undo load writes the in-game save from before the load, unless that one was held too.
@@ -72,7 +76,7 @@ pub struct Slots {
 pub fn no_point() -> Point { Point { is: false, ver: 0u8, bat: 0u8, held: false, old: 0u8 } }
 
 pub fn slot_start() -> L {
-    L { auto: no_point(), slot: no_point(), undo: no_point(), stood: 0u8, taken: false, owed: false, card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
+    L { auto: no_point(), slot: no_point(), undo: no_point(), stood: 0u8, taken: false, owed: false, refused: false, card: 0u8, srm: false, running: false, live: 0u8, bat: 0u8, held: false, seen: 0u8,
         first: false, full: false, made: 0u8, older: 0u8, back: false, left: 0u8, bad: 0u8 }
 }
 
@@ -82,6 +86,7 @@ fn put(m: Slots, l: L, bat: u8) -> L {
     // Older than the file is what the person asked for, after an Undo load that the card refused.
     if bat < l.card && !l.owed { t.bad = 1u8 }
     t.owed = false
+    t.refused = false
     t.card = bat
     t.srm = true
     t
@@ -131,12 +136,13 @@ fn go(m: Slots, l: L, p: Point) -> L {
     t.held = true
     // What a load brings is held, so nothing is owed any more.
     t.owed = false
+    t.refused = false
     if t.bat != l.bat { t = stand(t) }
     look(m, t)
 }
 
 /// bird_slot_restored(): the person went back on purpose, so the older save is written too. A card
-/// that refuses it keeps the file as it is, and the save goes to the card when the game is left.
+/// that refuses it leaves the writer another try.
 fn restored(m: Slots, l: L) -> L {
     let t = l
     t.held = false
@@ -149,13 +155,20 @@ fn restored(m: Slots, l: L) -> L {
         t.owed = false
     } else {
         t.owed = true
+        t.refused = true
+        t.first = m.retry_load || m.writes_first
     }
     t
 }
 
-/// The card did not take the game's own save, so the slot was not loaded. The writer starts anew all the same.
-/// The save is still in the game and goes to the card when it is left.
-pub fn refused_load(m: Slots, l: L) -> L { look(m, l) }
+/// The game stays where it is. The restarted writer already has the current
+/// bytes in its buffer, so it must remember to try them even with no change.
+pub fn refused_load(m: Slots, l: L) -> L {
+    let t = look(m, l)
+    t.refused = !l.held
+    if !l.held && m.retry_load { t.first = true }
+    t
+}
 
 impl verify.Named<B> for Slots {
     fn action_name(_m: Self, a: B) -> str {
@@ -239,6 +252,7 @@ impl verify.Model<L, B> for Slots {
                 if (l.first || l.bat != l.seen) && !l.full { t = put(m, l, l.bat) }
                 // What did not fit is tried again.
                 if !l.full {
+                    if l.refused && (!t.srm || t.card != l.bat) { t.bad = 6u8 }
                     t.seen = l.bat
                     t.first = false
                 }
@@ -279,6 +293,7 @@ impl verify.Model<L, B> for Slots {
             t.stood = 0u8
             t.taken = false
             t.owed = false
+            t.refused = false
         }
         Option.Some { value: t }
     }
@@ -295,6 +310,9 @@ impl verify.Model<L, B> for Slots {
         }
         if l.bad == 5u8 {
             broken.push(verify.FailureId.invariant("replaced-by-a-load", verify.FailureKind.Custom("an in-game save that a load stood over was replaced and is on no file")))
+        }
+        if l.bad == 6u8 {
+            broken.push(verify.FailureId.invariant("forgotten-retry", verify.FailureKind.Custom("there is room again but the writer forgot the save")))
         }
         if l.bad == 2u8 {
             broken.push(verify.FailureId.invariant("not-where-left", verify.FailureKind.Custom("a start did not go on where the game was left")))

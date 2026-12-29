@@ -5,6 +5,7 @@ test "slots" { run_slots("slots", .{ moves: 5u8 }, true) }
 test "slots, battery not in the state" { run_slots("slots, battery not in the state", .{ moves: 5u8, inside: false }, true) }
 test "slots, Undo load after a restart" { run_slots("slots, Undo load after a restart", .{ moves: 4u8, across: true }, true) }
 // One safeguard less each.
+test "slots, the writer forgets a refused save" { run_slots("a refused save forgotten", .{ moves: 4u8, retry_load: false }, false) }
 test "slots, the first look always writes" { run_slots("the first look always writes", .{ moves: 4u8, writes_first: true }, false) }
 test "slots, a replaced file not copied" { run_slots("a replaced file not copied", .{ moves: 4u8, keeps: false }, false) }
 test "slots, not published first" { run_slots("not published first", .{ moves: 4u8, publish: false }, false) }
