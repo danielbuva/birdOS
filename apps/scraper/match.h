@@ -189,8 +189,8 @@ static inline void match_tag(struct tags *t, const char *s, int n)
     for (int i = k; i < n && digits < 4; i++)
         if (s[i] >= '0' && s[i] <= '9')
             value = value * 10 + s[i] - '0', digits++;
-        else if (s[i] >= 'A' && s[i] <= 'H' && i == n - 1 && !digits)
-            value = s[i] - 'A' + 1;
+        else if ((s[i] | 32) >= 'a' && (s[i] | 32) <= 'h' && i == n - 1 && !digits)
+            value = (s[i] | 32) - 'a' + 1;
         else if (digits || s[i] != ' ')
             break;
     if (!strcmp(word, "disc") || !strcmp(word, "disk") || !strcmp(word, "cd")) {
