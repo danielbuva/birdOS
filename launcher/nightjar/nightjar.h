@@ -77,14 +77,25 @@ static u32 nj_hash(const char *text) {
     return hash;
 }
 
-/* A soft round light: core in full up to a third of the radius. */
-static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
+/* The grid must never draw over the title, details or hints. Dim the
+ * outer light gradually before it reaches either boundary. */
+#define NJ_GRID_TOP 87
+#define NJ_GRID_END 409
+#define NJ_GRID_STEP 102
+
+static void nj_light_rows(int cx, int cy, int radius, u32 tone, u32 power, int grid) {
     int square = radius * radius;
     if (radius <= 0) return;
     u32 step = 65536U * 256U / (u32)square;
     int extent = 0;
     for (int y = cy - radius; y <= cy + radius; y++) {
         if ((u32)y >= NH) continue;
+        u32 strength = power;
+        if (grid) {
+            int distance = y < (NJ_GRID_TOP + NJ_GRID_END) / 2 ? y - NJ_GRID_TOP : NJ_GRID_END - 1 - y;
+            if (distance <= 0) continue;
+            if (distance < 20) strength = power * (u32)distance / 20U;
+        }
         int dy = y - cy, dy2 = dy * dy;
         if (dy2 >= square) continue;
         /* The strict circle is one exact row span; the edge moves
@@ -113,6 +124,10 @@ static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
             out[x] = nj_mix(out[x], tone, fall * strength >> 8);
         }
     }
+}
+
+static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
+    nj_light_rows(cx, cy, radius, tone, strength, 0);
 }
 
 /* A filled convex shape, its edges smoothed: four lines a row, x in 1/16. */
@@ -786,8 +801,6 @@ static void nj_page(u64 now) {
 
 #define NJ_ROWS 3U
 #define NJ_COLUMNS 5U
-#define NJ_GRID_TOP 87               /* the rows of the screen the things move in */
-#define NJ_GRID_END 411
 
 static u32 ni_turn_t, ni_turn_item = ~0U; /* when the chosen one began to turn */
 static u32 ni_left_item = ~0U, ni_left_at; /* the one just left */
@@ -873,6 +886,10 @@ static void ni_name(int x, int y, const char *name, u32 tone) {
 /* The things themselves: what moves. */
 /* what: NI_ALL, or the others alone, or the chosen one alone. */
 enum { NI_ALL, NI_OTHERS, NI_ONE };
+static void ni_grid_sprite(const u32 *pixels, int side, int cx, int cy, u32 share) {
+    ni_put_rows(pixels, side, cx - side / 2, cy - side / 2, share, NJ_GRID_TOP, NJ_GRID_END);
+}
+
 static void ni_grid(u32 t, u64 now, int what) {
     u32 count = current_count();
     u32 row_of = count ? selection / NJ_COLUMNS : 0U;
@@ -899,9 +916,9 @@ static void ni_grid(u32 t, u64 now, int what) {
                 if ((u32)chosen != pass) continue;
                 u32 item = item_on_row(i);
                 struct ni_slot *s = ni_for(item);
-                int cx = 128 + (int)column * 116, cy = 147 + (int)(row - nj_at.first) * 104;
+                int cx = 128 + (int)column * 116, cy = 147 + (int)(row - nj_at.first) * NJ_GRID_STEP;
                 cx = 360 + ((cx - 360) * (int)(128U + fan / 2U) >> 8);
-                cy = 251 + ((cy - 251) * (int)(128U + fan / 2U) >> 8);
+                cy = 249 + ((cy - 249) * (int)(128U + fan / 2U) >> 8);
                 u32 share = (row_is_muted(i) ? 110U : 256U) * (64U + fan * 3U / 4U) >> 8;
                 int fresh = 0;
                 if (chosen && ni_turn_item != item) {
@@ -919,17 +936,18 @@ static void ni_grid(u32 t, u64 now, int what) {
                                 (float)(nj_sin(grown * 2U) * 5 >> 14), age);
                     }
                     /* Keep the glow behind the shell, including on the brightest frames. */
-                    nj_light(cx, cy + 4, 82, 0xfffaf0U, (u32)(204 + (nj_sin(t / 2U) * 28 >> 14)) * grown >> 8);
-                    nj_light(cx, cy + 4, 52, 0xffffffU, 174U * grown >> 8);
+                    u32 strength = (u32)(204 + (nj_sin(t / 2U) * 28 >> 14));
+                    nj_light_rows(cx, cy + 4, 82, 0xfffaf0U, strength * grown >> 8, 1);
+                    nj_light_rows(cx, cy + 4, 52, 0xffffffU, 174U * grown >> 8, 1);
                     if (!fresh) ni_shade(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2 + 3,
                                          cy - NI_CHOSEN / 2 + bob + 5, 126U * share >> 8);
-                    if (fresh) ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
-                    else ni_put(ni_front, NI_CHOSEN, cx - NI_CHOSEN / 2, cy - NI_CHOSEN / 2 + bob, share);
+                    if (fresh) ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
+                    else ni_grid_sprite(ni_front, NI_CHOSEN, cx, cy + bob, share);
                 } else {
                     if (item == ni_left_item && t - ni_left_at < NJ_BACK_MS) /* its light goes out */
-                        nj_light(cx, cy + 4, 70, 0xfff8e8U,
-                                 190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS);
-                    ni_put(s->sprite, NI_CELL, cx - NI_CELL / 2, cy - NI_CELL / 2, share);
+                        nj_light_rows(cx, cy + 4, 70, 0xfff8e8U,
+                                      190U * (NJ_BACK_MS - (t - ni_left_at)) / NJ_BACK_MS, 1);
+                    ni_grid_sprite(s->sprite, NI_CELL, cx, cy, share);
                 }
                 if (view != VIEW_FAVORITES && is_item_favorite(item)) {
                     nj_light(cx + 38, cy - 34, 11, NJ_YELLOW, 200U);
@@ -937,8 +955,8 @@ static void ni_grid(u32 t, u64 now, int what) {
                 }
             }
     if (what == NI_ONE) return;
-    if (nj_at.first) ni_arrow(360, 108, 1);
-    if (nj_at.first + NJ_ROWS < rows) ni_arrow(360, 408, 0);
+    if (nj_at.first) ni_arrow(47, 114, 1);
+    if (nj_at.first + NJ_ROWS < rows) ni_arrow(47, 384, 0);
 }
 
 /* The words round them. */
@@ -1302,7 +1320,7 @@ static void nj_compose_chosen(void) {
         return;
     }
     int cx = 128 + (int)(selection % NJ_COLUMNS) * 116;
-    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * 104;
+    int cy = 147 + (int)(selection / NJ_COLUMNS - nj_at.first) * NJ_GRID_STEP;
     int x0 = (cx - NJ_REACH) & ~7, x1 = (cx + NJ_REACH + 8) & ~7;
     int y0 = cy + 4 - NJ_REACH, y1 = cy + 4 + NJ_REACH;
     if (y0 < NJ_GRID_TOP) y0 = NJ_GRID_TOP;

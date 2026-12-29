@@ -53,7 +53,6 @@ struct ns_thing {
     const u8 *mesh;                  /* a modelled thing instead of the pieces */
     struct ns_piece piece[2];
     const u32 *tex[3];               /* NS_TEX square each */
-    u32 phase;                       /* each thing breathes at its own time */
 };
 
 /* ---- the room it is drawn in ---- */
@@ -197,7 +196,6 @@ static struct {
     u32 yaw, pitch;
     float x, y, z, size;             /* the piece being drawn */
     u32 turn;
-    float tall, broad;               /* squash and stretch */
 } ns_view;
 
 /* Where a turned point lands on the sprite, and how the one lighting of the
@@ -268,8 +266,6 @@ static void ns_place(const struct ns_part *part, const struct ns_move *move, u32
     ns_rotate(&nx, &ny, &nz, 0U, ns_view.turn, 0U);
     x = x * ns_view.size + ns_view.x, y = y * ns_view.size + ns_view.y,
     z = z * ns_view.size + ns_view.z;
-    /* It breathes: taller and thinner, then shorter and wider, from its feet. */
-    y = (y - 50.0f) * ns_view.tall + 50.0f, x *= ns_view.broad, z *= ns_view.broad;
     /* The whole thing turns about its upright, then leans to show its top. */
     ns_rotate(&x, &y, &z, 0U, ns_view.yaw, 0U);
     ns_rotate(&nx, &ny, &nz, 0U, ns_view.yaw, 0U);
@@ -462,8 +458,6 @@ static void ns_mesh(const u8 *m, u32 t, const u32 *cover, const u32 *disc) {
 /* side pixels square, each the mean of samples x samples. A pixel is its colour
  * times how much of it is covered, with that cover in the top byte. t turns the
  * moving parts, size is how many pixels 128 units span. */
-static int ns_still;   /* a picture that will be kept: no breathing, no hop */
-
 static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int samples, float size,
                       u32 yaw, u32 pitch, u32 t) {
     if (!ns_painted) ns_make_paint();
@@ -478,26 +472,6 @@ static void ns_render(const struct ns_thing *thing, u32 *sprite, int side, int s
         ns_mesh(thing->mesh, t, thing->tex[0], thing->tex[1]);
         goto average;
     }
-    float breath = ns_still ? 0.0f : ns_sin(t / 2U + thing->phase);
-    /* Every three seconds or so, each at its own, a hop, a twirl or a bow. */
-    u32 cycle = 2600U + (thing->phase & 7U) * 170U, at = (t + thing->phase * 97U) % cycle;
-    float jump = 0.0f, crouch = 0.0f;
-    if (at < 760U && !ns_still) {
-        u32 a = at * 1024U / 760U, act = (thing->phase >> 3) % 3U;
-        if (act == 0U) {
-            float up = ns_sin(a / 2U);
-            jump = up * up * 17.0f;
-            crouch = (a < 180U ? -ns_sin(a * 512U / 180U) : a > 850U ? -ns_sin((a - 850U) * 512U / 174U)
-                                                                    : 0.6f * up) * 0.16f;
-        } else if (act == 1U) {
-            ns_view.yaw = (ns_view.yaw + (u32)(int)(ns_sin(a * 2U) * 60.0f * ns_sin(a / 2U))) & 1023U;
-            jump = ns_sin(a / 2U) * 7.0f;
-        } else {
-            jump = ns_sin(a / 2U) * 9.0f;
-        }
-    }
-    ns_view.cy -= jump * ns_view.scale;
-    ns_view.tall = 1.0f + 0.07f * breath + crouch, ns_view.broad = 1.0f - 0.040f * breath - crouch * 0.6f;
     for (u32 k = 0U; k < 2U; k++) {
         const struct ns_piece *piece = &thing->piece[k];
         if (!piece->part) continue;

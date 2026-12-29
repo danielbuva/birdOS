@@ -92,6 +92,23 @@ static void check_dial(void) {
     }
 }
 
+/* A frame at either edge must not leave a strip of the glow, object or
+ * shadow where subsequent partial frames won't erase it. */
+static void check_rows(void) {
+    ni_browser_wall(0, NH);
+    memcpy(nj_still, nj_back, sizeof(nj_still));
+    for (int i = 0; i < NI_CHOSEN * NI_CHOSEN; i++) ni_front[i] = 0xff36b4ceU;
+    for (int row = 0; row < 3; row++) {
+        int y = 147 + row * NJ_GRID_STEP;
+        nj_light_rows(128, y + 4, 82, 0xfffaf0U, 232U, 1);
+        ni_shade(ni_front, NI_CHOSEN, 131 - NI_CHOSEN / 2, y - NI_CHOSEN / 2 + 8, 126U);
+        ni_grid_sprite(ni_front, NI_CHOSEN, 128, y - 3, 256U);
+        assert(nj_back[y * NW + 128] == 0x36b4ceU);
+    }
+    nj_restore(0, NJ_GRID_TOP, NW, NJ_GRID_END);
+    assert(!memcmp(nj_still, nj_back, sizeof(nj_still)));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3);
     film_root = argv[1];
@@ -143,6 +160,7 @@ int main(int argc, char **argv) {
         check_model(name, kind);
     }
     assert(ni_used * 4U + 8U + ni_model_count * 20U == (u32)lseek(ni_fd, 0, SEEK_END));
+    check_rows();
     check_dial();
     return 0;
 }

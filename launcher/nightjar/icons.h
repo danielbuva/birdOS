@@ -251,7 +251,6 @@ static void ni_make(struct ni_slot *s, u32 item) {
         s->own = 0x90b0b8c8U;
     }
     ni_piece(&s->thing.piece[0], s->kind, s->own, 0, 0, 0, 1.0f);
-    s->thing.phase = s->seed >> 7;
     s->model_due = s->model != 0;
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
         const struct ns_system *sys = ni_system(index);
@@ -300,42 +299,36 @@ static void ni_draw(struct ni_slot *s) {
         if (s->thing.mesh) ns_print_disc(s->tex[1], s->tex[0]);
     }
     ni_screen(s, 0U);
-    ns_still = 1;
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 94.0f, NI_REST_YAW, s->kind == NS_K_APP ? 1004U : s->game && s->kind != NS_K_CAB_GAME ? 994U : NI_PITCH, 0U);
-    ns_still = 0;
     s->fine = 1U;
 }
 
 /* Sweep across the front, easing through the change of direction.
  * A lid opens in view and the label stays readable throughout the turn. */
 static void ni_turn(struct ni_slot *s, int side, float size, u32 age) {
-    u32 yaw = NI_REST_YAW + age * 1024U / 4600U, pitch = NI_PITCH;
-    u32 pose = age * 2U + (s->seed & 4095U);
-    if (s->thing.mesh || s->game) {
-        u32 period = s->game ? 3400U + s->seed % 700U : 4000U + s->seed % 1100U;
-        if (s->kind == NS_K_BRICK) period = 2900U + s->seed % 500U;
-        u32 angle = age % period * 1024U / period;
-        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
-        if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
-        /* A flatter object tips to show the top. A handheld rocks
-         * through a smaller arc, keeping its screen in view. */
-        if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
-            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 44 >> 14);
-            pitch += (u32)(nj_sin(angle) * 8 >> 14);
-        } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
-            pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
-        } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
-        if (s->game && s->kind == NS_K_CASE) {
-            yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
-            pitch = 994U;
-        }
-        if (s->kind == NS_K_APP) {
-            yaw = (u32)(-56 + ((16384 - nj_cos(angle + 48U)) * 42 >> 14));
-            pitch = (u32)(-31 + (nj_sin(angle) * 10 >> 14));
-        }
-        pose = age;
+    u32 yaw, pitch = NI_PITCH;
+    u32 period = s->game ? 3400U + s->seed % 700U : 4000U + s->seed % 1100U;
+    if (s->kind == NS_K_BRICK) period = 2900U + s->seed % 500U;
+    u32 angle = age % period * 1024U / period;
+    yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 52 >> 14);
+    if (s->game && s->kind != NS_K_CAB_GAME) pitch = 994U;
+    /* A flatter object tips to show the top. A handheld rocks
+     * through a smaller arc, keeping its screen in view. */
+    if (s->kind == NS_K_BRICK || s->kind == NS_K_WIDE || s->kind == NS_K_PHONE) {
+        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(angle)) * 44 >> 14);
+        pitch += (u32)(nj_sin(angle) * 8 >> 14);
+    } else if (s->kind == NS_K_BOX8 || s->kind == NS_K_WOOD || s->kind == NS_K_BLACK16) {
+        pitch -= (u32)((16384 - nj_cos(angle * 2U)) * 5 >> 14);
+    } else pitch += (u32)(nj_sin(angle * 2U) * 11 >> 14);
+    if (s->game && s->kind == NS_K_CASE) {
+        yaw = NI_REST_YAW + (u32)((16384 - nj_cos(age % 4200U * 1024U / 4200U)) * 13 >> 14);
+        pitch = 994U;
     }
-    ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, pose);
+    if (s->kind == NS_K_APP) {
+        yaw = (u32)(-56 + ((16384 - nj_cos(angle + 48U)) * 42 >> 14));
+        pitch = (u32)(-31 + (nj_sin(angle) * 10 >> 14));
+    }
+    ns_render(&s->thing, ni_front, side, 2, size, yaw, pitch, age);
 }
 
 /* Crop to the illustration inside a box's side band. */
@@ -403,9 +396,9 @@ static void ni_detail(struct ni_slot *s) {
 }
 
 /* A sprite over the screen being made, its cover already in its colours. */
-static void ni_put(const u32 *sprite, int side, int x0, int y0, u32 share) {
+static void ni_put_rows(const u32 *sprite, int side, int x0, int y0, u32 share, int top, int end) {
     for (int y = 0; y < side; y++) {
-        if ((u32)(y0 + y) >= NH) continue;
+        if (y0 + y < top || y0 + y >= end) continue;
         const u32 *from = sprite + y * side;
         u32 *out = nj_back + (y0 + y) * NW + x0;
         for (int x = 0; x < side; x++) {
@@ -421,16 +414,22 @@ static void ni_put(const u32 *sprite, int side, int x0, int y0, u32 share) {
     }
 }
 
+static void ni_put(const u32 *sprite, int side, int x0, int y0, u32 share) {
+    ni_put_rows(sprite, side, x0, y0, share, 0, NH);
+}
+
 /* Its shadow on the wall behind, a little down and to the right. */
 static void ni_shade(const u32 *sprite, int side, int x0, int y0, u32 share) {
     for (int y = 0; y < side; y += 1) {
-        if ((u32)(y0 + y) >= NH) continue;
+        int row = y0 + y;
+        if (row < NJ_GRID_TOP || row >= NJ_GRID_END) continue;
+        u32 alpha = row > NJ_GRID_END - 9 ? share * (u32)(NJ_GRID_END - 1 - row) / 8U : share;
         const u32 *from = sprite + y * side;
         u32 *out = nj_back + (y0 + y) * NW + x0;
         for (int x = 0; x < side; x++) {
             u32 a = from[x] >> 24;
             if (!a || (u32)(x0 + x) >= NW) continue;
-            out[x] = nj_mix(out[x], 0x101014U, a * share >> 8);
+            out[x] = nj_mix(out[x], 0x101014U, a * alpha >> 8);
         }
     }
 }
