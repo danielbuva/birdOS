@@ -7,6 +7,8 @@ out=$1
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 root=$here/../..
 mkdir -p "$out/bin" "$out/early" "$out/LICENSES" "$out/.build"
+# The card overlay stays outside early/ so the first picture never waits for it.
+python3 -B "$root/tools/nightjar/generate-models.py" "$out/card/Bird/app-files/nightjar"
 cp "$here/app.tsv" "$out/app.tsv"
 python3 -B "$root/tools/look/sounds.py" nightjar "$out/sounds"
 CC=${CC:-clang} sh "$root/tools/look/build.sh" nightjar "$out/.build"

@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* nightjar as a look (launcher/bird-look.h). */
+#ifndef LOOK_ANIMATE_AFTER_APPS
+#define LOOK_ANIMATE_AFTER_APPS 1
+#endif
 #define LOOK_HAS_CLOCK 1
 #define LOOK_NAME "nightjar"
 #define LOOK_CODE "nightjar/nightjar.h"

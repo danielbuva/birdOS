@@ -1442,11 +1442,9 @@ static void look_service(void) {
     int moving = nj_moving(), alive = nj_alive(now);
     if (nj_waiting() && (!(moving || alive) || now < nj_next_ms)) {
         if (look_may_animate() && !ni_models_tried) {
-            if (ni_load_models()) { /* make the things again, modelled */
-                /* The old pictures stay up until the new ones are drawn. */
+            if (ni_load_models()) /* Keep the old pictures until their replacements are drawn. */
                 for (u32 i = 0U; i < NI_SLOTS; i++)
-                    if (ni_slot[i].used) ni_make(&ni_slot[i], ni_slot[i].item);
-            }
+                    if (ni_slot[i].model_due) ni_slot[i].fine = 0U;
             return;
         }
         struct ni_slot *s = look_may_animate() ? ni_wanting(1) : 0;
@@ -1458,6 +1456,7 @@ static void look_service(void) {
             return;
         } else if ((s = ni_wanting(0))) {
             ni_draw(s);
+            nj_still_ok = 0;
         }
         /* Show it once nothing more waits, or the frame after will. */
         if (!moving && !alive && !ni_wanting(0) && !(look_may_animate() && ni_wanting(1))) nj_compose_grid();

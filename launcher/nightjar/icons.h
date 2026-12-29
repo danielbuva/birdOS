@@ -14,7 +14,7 @@ struct ni_slot {
     struct ns_thing thing;
     u32 seed, own;
     u8 used, kind, medium, fine;     /* fine: its kept picture is up to date */
-    u8 art_due, game;
+    u8 art_due, game, model_due;
     u32 tex[3][NS_TEX * NS_TEX];
     u32 sprite[NI_CELL * NI_CELL];
 };
@@ -23,7 +23,34 @@ static u32 ni_stamp;
 static u32 ni_front[NI_LARGE * NI_LARGE]; /* the chosen one, or the large one */
 static u32 ni_art[72 * 68];
 
-#define NI_MODELS PICTURE_FOLDER "../nightjar/models.nj"
+#define NI_FILE "Bird/app-files/nightjar/models.nj"
+static int ni_fd = -1;
+
+/* The regular menu can use its mounted package. At power on the early
+ * menu sees the card overlay before any package has been mounted. */
+static long ni_open(void) {
+    const char *line = app_rows_text + sizeof(APP_ROWS_HEADER) - 1U;
+    const char *end = app_rows_text + sizeof(app_rows_text);
+    while (app_rows_tag && end - line > (long)sizeof("app\tnightjar\t") && *line) {
+        if (string_starts_with(line, "app\tnightjar\t")) {
+            char path[96];
+            u32 at = append_text(path, 0U, "/run/bird/apps/nightjar-");
+            line += sizeof("app\tnightjar\t") - 1U;
+            u32 n = 0U;
+            while (line < end && *line >= '0' && *line <= '9' && n < 9U) path[at + n++] = *line++;
+            if (n && line < end && *line == '\t') {
+                append_text(path, at + n, "/card/" NI_FILE);
+                long fd = fixed_open(path, O_RDONLY | O_CLOEXEC);
+                if (fd >= 0) return fd;
+            }
+            break;
+        }
+        while (line < end && *line) line++;
+        if (line == end) break;
+        line++;
+    }
+    return fixed_open(LIVE_STORAGE_ROOT "/bird-data/" NI_FILE, O_RDONLY | O_CLOEXEC);
+}
 #define NI_ROWS 128U
 static u32 ni_heads[2U + 5U * NI_ROWS]; /* "NJM2", a folder's name and where its model is */
 static u32 ni_models[2048U * 1024U / 4U]; /* only what is read takes memory */
@@ -38,14 +65,17 @@ static int ni_load_models(void) {
     long fd, got = 0, n;
     if (ni_models_tried) return 0;
     ni_models_tried = 1U;
-    fd = fixed_open(NI_MODELS, O_RDONLY | O_CLOEXEC);
+    fd = ni_open();
     if (fd < 0) return 0;
     while (got < (long)sizeof(ni_heads) &&
            (n = sys_pread((int)fd, (u8 *)ni_heads + got, sizeof(ni_heads) - (u32)got, (u64)got)) > 0)
         got += n;
-    sys_close((int)fd);
-    if (got < 8 || ni_heads[0] != 0x324d4a4eU /* NJM2 */ || ni_heads[1] > NI_ROWS) return 0;
-    if (8U + 20U * ni_heads[1] > (u32)got) return 0;
+    if (got < 8 || ni_heads[0] != 0x324d4a4eU /* NJM2 */ || ni_heads[1] > NI_ROWS ||
+        8U + 20U * ni_heads[1] > (u32)got) {
+        sys_close((int)fd);
+        return 0;
+    }
+    ni_fd = (int)fd;
     ni_model_count = ni_heads[1];
     return 1;
 }
@@ -53,16 +83,17 @@ static int ni_load_models(void) {
 static const u8 *ni_read_model(u32 row) {
     const u32 *head = ni_heads + 2U + 5U * row;
     u32 at = head[3], bytes = head[4], got = 0U;
-    long fd, n;
+    long n;
     for (u32 i = 0U; i < ni_model_count; i++) /* two folders, one model */
         if (ni_at[i] && ni_heads[2U + 5U * i + 3U] == at) return (const u8 *)(ni_models + ni_at[i] - 1U);
     if (bytes < NS_MESH_HEAD || bytes > sizeof(ni_models) - ni_used * 4U) return 0;
-    fd = fixed_open(NI_MODELS, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    while (got < bytes && (n = sys_pread((int)fd, (u8 *)(ni_models + ni_used) + got, bytes - got, (u64)at + got)) > 0)
+    while (got < bytes && (n = sys_pread(ni_fd, (u8 *)(ni_models + ni_used) + got, bytes - got, (u64)at + got)) > 0)
         got += (u32)n;
-    sys_close((int)fd);
     if (got != bytes) return 0;
+    const u8 *m = (const u8 *)(ni_models + ni_used);
+    u32 verts = ns_word(m), tris = ns_word(m + 2), poses = m[4];
+    if (!verts || verts > NS_MESH_MOST || !poses || !ns_word(m + 6) ||
+        NS_MESH_HEAD + poses * 2U + verts * (4U + poses * 10U) + tris * 6U > bytes) return 0;
     ni_at[row] = ni_used + 1U;
     ni_used += (bytes + 3U) / 4U;
     return (const u8 *)(ni_models + ni_at[row] - 1U);
@@ -163,6 +194,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     s->thing.tex[0] = s->tex[0], s->thing.tex[1] = s->tex[1], s->thing.tex[2] = s->tex[2];
     s->thing.piece[1].part = 0;
     s->thing.mesh = 0;
+    s->model_due = 0U;
     if (item < ITEM_MEDIA) {
         const struct ns_system *sys = ni_system(catalog_entry_system(item));
         const char *name = catalog_entry_name(index);
@@ -229,8 +261,7 @@ static void ni_make(struct ni_slot *s, u32 item) {
     else if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
         const struct ns_system *sys = ni_system(index);
         u32 pad = sys ? ni_pad_of(sys->name) : 0U;
-        s->thing.mesh = sys ? ni_model(sys->name) : 0;
-        if (s->thing.mesh) pad = 0U;
+        s->model_due = sys != 0;
         if (pad) {
             ni_piece(&s->thing.piece[0], s->kind, s->own, -6.0f, -10.0f, -6.0f, 0.90f);
             ni_piece(&s->thing.piece[1], pad, s->own, 10.0f, 23.0f, 42.0f, 0.60f);
@@ -259,13 +290,18 @@ static struct ni_slot *ni_for(u32 item) {
 #define NI_REST_YAW ((u32)-46)
 
 static void ni_screen(struct ni_slot *s, u32 t) {
-    if (!s->game && s->item >= ITEM_SYSTEM && s->item < ITEM_CATEGORY && s->kind != NS_K_CDBOX &&
+    if (!s->thing.mesh && !s->game && s->item >= ITEM_SYSTEM && s->item < ITEM_CATEGORY && s->kind != NS_K_CDBOX &&
         s->kind != NS_K_WOOD && !(s->kind >= NS_K_BOX8 && s->kind <= NS_K_BLACK16))
         ns_scene(s->tex[0], s->seed, t * 2U);
 }
 
 /* The picture a slot keeps: drawn once, standing still. */
 static void ni_draw(struct ni_slot *s) {
+    if (s->model_due && ni_models_tried) {
+        const struct ns_system *sys = ni_system(s->item & ITEM_INDEX);
+        s->thing.mesh = sys ? ni_model(sys->name) : 0;
+        s->model_due = 0U;
+    }
     ni_screen(s, 0U);
     ns_still = 1;
     ns_render(&s->thing, s->sprite, NI_CELL, 2, 97.0f, NI_REST_YAW, NI_PITCH, 0U);
