@@ -10,6 +10,7 @@
   --fast FILE     both kernels of another build: FILE is its FAST, which --late and --middle belong to, and --kernel the whole one
   --append TEXT   add kernel arguments, after the ones in the selector. With bird.panel=original the archive lies last
   --archive-last  give the trial the same file order without naming a panel
+  --expect-image SHA256  require the exact FAT image already checked in a guest
   --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --whole         of a build with both kernels start the whole one. It needs --start, and PAYLOAD and START that know both
   --spare FILE    and a second build in a folder of its own, named by a spare.conf: the same kernel, archive and tree with this START
@@ -155,7 +156,9 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
     release, = re.findall(r"\bbird_release=(\S+)", selector)
     append, = re.findall(r"^\s*APPEND .*$", selector, re.M)
     # The mark tells the trial from the card's own start of the same build.
-    append = " ".join(filter(None, (append, extra, "bird.trial=1")))
+    if any(c in extra for c in "\r\n\0"):
+        raise SystemExit("trial arguments must be on one line")
+    append = " ".join(filter(None, (append, extra.strip(" \t"), "bird.trial=1")))
     def conf(folder, more=""):
         return f"LABEL BIRD\n  LINUX {folder}/KERNEL\n  INITRD {folder}/INITRD\n  FDT {folder}/BOARD.DTB\n{append}{more}\n".encode()
 
@@ -781,6 +784,7 @@ def main():
                              "START of --spare, or the card's own loader after the watchdog")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
     parser.add_argument("--archive-last", action="store_true", help="put the archive last, as with a named panel")
+    parser.add_argument("--expect-image", metavar="SHA256", help="check the trial FAT image before contacting the handheld")
     parser.add_argument("--linux-dog", action="store_true", help="leave the watchdog to Linux, as in an ordinary start")
     parser.add_argument("--keep", action="store_true", help="leave the trial's file on the card, the caller takes it away")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot and clock samples together")
@@ -802,6 +806,8 @@ def main():
     own = args.installed or args.way_back is not None
     if args.archive_last and own:
         raise SystemExit("--archive-last is for a trial image")
+    if args.expect_image is not None and own:
+        raise SystemExit("--expect-image is for a trial image")
     if own and (args.installed and args.way_back or args.hang or args.kernel or args.fast or args.initrd or args.late or args.middle or args.append and not args.start):
         raise SystemExit("--installed and --way-back start the card's own build as it is")
     if (args.ends != "start" or args.spare) and not (args.way_back and args.start) or (args.ends == "spare") != bool(args.spare):
@@ -824,6 +830,9 @@ def main():
                                     args.spare.read_bytes() if args.spare else None, own or args.linux_dog,
                                     args.late.read_bytes() if args.late else None, args.middle.read_bytes() if args.middle else b"",
                                     args.fast.read_bytes() if args.fast else None, archive_last=args.archive_last)
+    args.image_hash = hashlib.sha256(disk).hexdigest() if args.sample or args.expect_image is not None else None
+    if args.expect_image is not None and args.expect_image != args.image_hash:
+        raise SystemExit(f"trial image differs from --expect-image (made {args.image_hash})")
     args.helpers = 0
     if start and not args.whole and not own:
         if offline.FRAMED in start:
@@ -856,7 +865,6 @@ def main():
         return own_build(args, payload, module, selected)
 
     lba = on_card(disk, args.keep)
-    args.image_hash = hashlib.sha256(disk).hexdigest() if args.sample else None
     payload = payload.replace(LBA, b"bird_fat_lba=%08x" % lba)
     if args.way_back:
         payload = payload.replace(UBOOT, b"bird_uboot_at=%08x" % (lba + uboot_at))

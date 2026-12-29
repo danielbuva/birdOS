@@ -11,6 +11,7 @@ import runpy
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 from types import SimpleNamespace
@@ -230,7 +231,31 @@ with tempfile.TemporaryDirectory() as folder:
     trial = TRIAL["image"]
     same = trial(boot, extra=control, start=b"the start", fed=True, archive_last=True)[1]
     first = trial(boot, extra=named, start=b"the start", fed=True)[1]
+    assert trial(boot, extra=" "+named+" ", start=b"the start", fed=True)[1] == first
+    for wrong in ("\n", "\r", "\0"):
+        try:
+            trial(boot, extra=named+wrong, start=b"the start", fed=True)
+        except SystemExit as error:
+            assert "one line" in str(error)
+        else:
+            raise AssertionError("accepted another line in a trial selector")
     assert first != same and first.replace(named.encode(), control.encode()) == same
+    # The exact bytes as seen by a guest, including file order. Fail before opening USB.
+    (boot/"payload").write_bytes(TRIAL["LBA"] + b"bird-harness-watchdog-kept")
+    (boot/"START").write_bytes(b"the start")
+    def contact(*args, **kwargs):
+        raise SystemExit("would open USB")
+    for expected, why in ((same, "differs from --expect-image"), (first, "would open USB")):
+        argv = ["trial.py", str(boot), str(boot/"payload"), str(boot/"out"), "--linux-dog", "--start", str(boot/"START"),
+                "--append", named+" ", "--expect-image", hashlib.sha256(expected).hexdigest()]
+        with patch.object(sys, "argv", argv), patch.dict(TRIAL["main"].__globals__, ssh=contact), \
+                patch.dict(os.environ, BIRDJUMP_KO=str(boot/"payload"), BIRD_USB_SLOT="0"):
+            try:
+                TRIAL["main"]()
+            except SystemExit as error:
+                assert why in str(error), error
+            else:
+                raise AssertionError("trial ran without an assigned device")
     assert first.index(b"the start") < first.index(b"\x1f\x8barchive")
     assert trial(boot, extra=control, start=b"the start", fed=True)[1] != same
     selector.write_text(plain + " " + named + "\n")
