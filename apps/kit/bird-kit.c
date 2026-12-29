@@ -397,6 +397,15 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 static void read_layout(void)
 {
     const char *path[2] = { getenv("KIT_LAYOUT"), getenv("KIT_LAYOUT_STYLE") };
+    const char *record = getenv("KIT_CONTROLS");
+    if (record || (!path[0] && !path[1])) {
+        char chosen[LAYOUT_RECORD_BYTES];
+        int fd = open(record ? record : LAYOUT_CONTROLS_SETTING, O_RDONLY | O_CLOEXEC);
+        ssize_t n = fd < 0 ? 0 : read(fd, chosen, sizeof(chosen));
+        if (fd >= 0) close(fd);
+        hint_layout = layout_controls(chosen, n);
+        if (hint_layout) return;
+    }
     char text[2][16];
     ssize_t count[2];
     for (int i = 0; i < 2; i++) {

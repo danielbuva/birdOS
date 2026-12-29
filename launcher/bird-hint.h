@@ -85,7 +85,7 @@ static void hint_shape(int x, int y, int shape, unsigned ink) {
 
 /* The round mark of the button that does a job, from x. The width is HINT_BUTTON. */
 static void hint_face(int x, int y, int job, unsigned button, unsigned behind, unsigned ink) {
-    const struct bird_layout *layout = &bird_layouts[hint_layout];
+    const struct bird_layout *layout = layout_view(hint_layout);
     int at = layout_at(hint_layout, job);
     unsigned colour = layout->colour[at];
     char mark = layout->mark[at];
@@ -100,7 +100,7 @@ static void hint_face(int x, int y, int job, unsigned button, unsigned behind, u
                 for (int column = 0; column < size; column++) {
                     int dx = column * 2 + 1 - size, dy = row * 2 + 1 - size;
                     if (dx * dx + dy * dy <= size * size)
-                        HINT_PIXEL(left + column, top + row, i == at ? colour : ink);
+                        HINT_PIXEL(left + column, top + row, i == at && colour ? colour : ink);
                 }
         }
         return;
@@ -139,7 +139,7 @@ static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned bu
                 x += 24;
             } else {
                 /* M and MENU are written as the layout calls that button. */
-                const char *name = *text == 'M' ? bird_layouts[hint_layout].menu : text;
+                const char *name = *text == 'M' ? layout_menu(hint_layout) : text;
                 int length = *text != 'M' ? n : name[1] ? 2 : 1;
                 int w = length * 12 - 2 + (length == 1 ? 14 : 10);
                 hint_button(x + (length * 12 - 2 - w) / 2, y - 5, w, button, behind);

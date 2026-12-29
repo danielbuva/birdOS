@@ -63,8 +63,9 @@ manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.controls	CONTROLS	page
-manage.controls.pad	TYPE	setting	button-layout
-manage.controls.style	STYLE	setting	button-style
+manage.controls.pad	TYPE	setting	button-type
+manage.controls.style	STYLE	setting	button-hint-style
+manage.controls.color	COLOR	setting	button-hint-color
 manage.controls.tester	TEST BUTTONS	open	input-tester		recent
 manage.battery	POWER & SLEEP	page
 manage.battery.left	TIME LEFT	info	time-left
@@ -247,6 +248,23 @@ button-style	word	PLAIN		BUTTON HINTS WITHOUT COLOR
 button-style	word	COLOR	colour	BUTTON HINTS IN COLOR
 button-style	word	PURPLE	purple	PURPLE BUTTON HINTS
 button-style	word	NO LETTERS	no-letters	COLORED BUTTON HINTS WITHOUT LETTERS
+button-type	word	NORMAL	normal	A/B AND X/Y ARE AS PRINTED
+button-type	word	SWAP A/B	swap-ab	SWAPS A AND B
+button-type	word	SWAP X/Y	swap-xy	SWAPS X AND Y
+button-type	word	SWAP BOTH	swap-both	SWAPS A/B AND X/Y
+button-type	word	CUSTOM	legacy-cube	KEEPS YOUR OLD BUTTON ORDER
+button-hint-style	word	NINTENDO	nintendo	CHANGES THE BUTTON PICTURES
+button-hint-style	word	XBOX	xbox	CHANGES THE BUTTON PICTURES
+button-hint-style	word	PLAYSTATION	playstation	CHANGES THE BUTTON PICTURES
+button-hint-style	word	DREAMCAST	dreamcast	CHANGES THE BUTTON PICTURES
+button-hint-style	word	GAMECUBE	gamecube	CHANGES THE BUTTON PICTURES
+button-hint-style	word	NEO GEO	neogeo	CHANGES THE BUTTON PICTURES
+button-hint-style	word	NES	nes	CHANGES THE BUTTON PICTURES
+button-hint-style	word	FAMICOM	famicom	CHANGES THE BUTTON PICTURES
+button-hint-style	word	NO LETTERS	no-letters	CHANGES THE BUTTON PICTURES
+button-hint-color	word	PLAIN	plain	BUTTON HINTS WITHOUT COLOR
+button-hint-color	word	COLOR	colour	BUTTON HINTS IN COLOR
+button-hint-color	word	PURPLE	purple	PURPLE BUTTON HINTS
 #
 # word	text
 # What the menu says besides its rows. The other languages, row by row and word

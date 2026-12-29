@@ -348,3 +348,17 @@ GOES ON WHERE YOU	ПРОДОЛЖАЕТ ТАМ, ГДЕ
 STOPPED PLAYING	ВЫ ОСТАНОВИЛИСЬ
 YOUR LAST POSITION IS	ПОСЛЕДНЕЕ МЕСТО
 THEN IN THE GAME'S MENU	БУДЕТ В МЕНЮ ИГРЫ
+manage.controls.color:COLOR	ЦВЕТ
+NORMAL	ОБЫЧНЫЙ
+SWAP A/B	ОБМЕН A/B
+SWAP X/Y	ОБМЕН X/Y
+SWAP BOTH	ОБМЕН ОБОИХ
+CUSTOM	СВОЙ
+NES	NES
+FAMICOM	FAMICOM
+A/B AND X/Y ARE AS PRINTED	A/B И X/Y КАК НА КНОПКАХ
+SWAPS A AND B	МЕНЯЕТ A И B
+SWAPS X AND Y	МЕНЯЕТ X И Y
+SWAPS A/B AND X/Y	МЕНЯЕТ A/B И X/Y
+KEEPS YOUR OLD BUTTON ORDER	СОХРАНЯЕТ ПРЕЖНИЙ ПОРЯДОК
+CHANGES THE BUTTON PICTURES	МЕНЯЕТ ЗНАЧКИ КНОПОК

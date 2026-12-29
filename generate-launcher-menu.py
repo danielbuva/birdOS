@@ -39,6 +39,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
 OWN_ACTIONS = ("home-tiles", "brightness", "volume")
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
+# Old card words remain generated for the legacy button readers, not live rows.
+LEGACY_SETTINGS = {"button-layout", "button-style"}
 HOME_MAX = 18      # the most tiles Home can hold
 SERVED = 48        # rows of a page that another program fills
 TILES = 9          # the first nine roots; at most two more wait for a tile
@@ -217,7 +219,7 @@ def live(home: Node, settings: dict[str, Setting]) -> list[Node]:
     if sorted(lists) != sorted(LISTS):
         raise SystemExit(f"{SOURCE.name}: each list needs exactly one place: {', '.join(LISTS)}")
     used = [n.target for n in order if n.kind == "setting"]
-    if sorted(used) != sorted(settings):
+    if not LEGACY_SETTINGS <= settings.keys() or sorted(used) != sorted(settings.keys() - LEGACY_SETTINGS):
         raise SystemExit(f"{SOURCE.name}: each setting needs exactly one row and its choices")
     for node in order:
         if node.kind == "info" and node.target not in INFOS:
