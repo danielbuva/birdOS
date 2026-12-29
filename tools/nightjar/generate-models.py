@@ -2738,42 +2738,74 @@ def home_headphones():
 
 
 def home_book():
+    cream = (255, 244, 216)
+
     def paper(d, at, rect, dot, line):
-        rect(-17, -26, 17, -22, STEEL, .5)
-        rect(-17, -18, 17, 0, (76, 158, 212))
-        dot(6, -12, 4, (255, 209, 110))
-        d.polygon([at(-17, 0), at(-7, -13), at(3, -5), at(10, -9), at(17, 0)], fill=NAVY)
-        for i in range(5):
-            line(-17, 6 + i * 4, 16 if i < 4 else 6, 6 + i * 4, (83, 96, 122), 1.6)
+        # A chapter heading, one paragraph, a little gold rule.
+        rect(-16, -25, 5, -21, NAVY, 1)
+        line(-16, -17, 16, -17, (210, 144, 55), 2)
+        for y, end in ((-10, 16), (-4, 11), (2, 16), (8, 3), (17, 14), (23, 6)):
+            line(-15 if y != 17 else -9, y, end, y, (83, 96, 122), 2.1)
+        rect(17, -32, 22, 32, (216, 196, 165))
+        rect(20, -32, 22, 32, (160, 138, 111))
 
     def plate(d, at, rect, dot, line):
-        rect(-17, -24, 17, 6, (102, 179, 226))
-        for x, y in [(-12, -17), (3, -13)]:
-            line(x - 4, y, x + 5, y, PEARL, 2.4)
-        d.polygon([at(-17, -2), at(1, -21), at(17, -2)], fill=SILVER)
-        d.polygon([at(-17, -3), at(-7, -10), at(17, 3), at(17, 6), at(-17, 6)], fill=NAVY)
-        for i in range(3):
-            line(-17, 12 + i * 4, 16 if i < 2 else 7, 12 + i * 4, STEEL, 1.5)
+        rect(-17, -25, 17, 6, (94, 180, 232))
+        dot(-8, -16, 6, (255, 220, 117))
+        d.polygon([at(-17, 2), at(4, -20), at(17, -2), at(17, 6), at(-17, 6)], fill=NAVY)
+        d.polygon([at(-5, -11), at(4, -20), at(12, -9), at(2, -13)], fill=PEARL)
+        for y, end in ((13, 16), (18, 13), (23, 8)):
+            line(-17, y, end, y, STEEL, 2)
+        rect(17, -32, 22, 32, (216, 196, 165))
 
-    def page(d, at, rect, dot, line):
-        for i in range(12):
-            line(-15, -24 + i * 4, 15 if i % 4 < 3 else 4, -24 + i * 4, shade(STEEL, 1.08), 1.65)
+    def lighthouse(d, at, rect, dot, line):
+        rect(-22, -32, -17, 32, (190, 167, 132))
+        rect(-16, -25, 18, 9, (62, 144, 205))
+        dot(9, -15, 6, (255, 215, 109))
+        rect(-16, -2, 18, 9, (34, 80, 134))
+        d.polygon([at(-16, -3), at(-9, -5), at(7, 4), at(-16, 5)], fill=INK)
+        d.polygon([at(-9, -3), at(-7, -17), at(-3, -17), at(0, 1)], fill=PEARL)
+        rect(-8, -12, -2, -9, (242, 77, 57))
+        rect(-9, -19, -1, -16, (220, 59, 42))
+        line(3, 4, 17, 4, AQUA, 1.8)
+        line(-15, 16, 16, 16, NAVY, 2)
+        line(-15, 22, 4, 22, STEEL, 2)
 
-    charts = materials(paper=board(22, 32, paper, PEARL), plate=board(22, 32, plate, PEARL),
-                       page=board(22, 32, page, (255, 239, 201)))
-    parts = []
+    charts = materials(paper=board(22, 32, paper, cream), plate=board(22, 32, plate, cream),
+                       page=board(22, 32, lighthouse, cream))
+    # Let the paper dip into the binding, with a shallow arch at the edge.
+    profile = [(0, 2), (7, 7), (22, 12), (36, 13), (46, 12)]
+    parts, leaf = [], {1: [], -1: []}
     for sign in (-1, 1):
-        turn = (("y", -sign * .045),)
-        parts.append(Part("board", box(26, 37, 3, 1, every("steel")), at=(sign * 24, 0, -6), turn=turn))
-        parts.append(Part("block", box(24, 34, 5, 1, dict(every("silver"), front="paper" if sign == 1 else "page")),
-                          at=(sign * 23, 0, 2), turn=turn))
-    parts.append(Part("ribbon", box(3, 10, 1, .6, every("gold")), at=(-11, 32, 7)))
-    parts.append(Part("leaf", box(22, 32, .45, 0, dict(every("pearl"), front="page", back="plate")),
-                      at=(22, 0, 8), turn=(("y", -.04),)))
+        parts.append(Part("board", box(26, 37, 3, 1, every("steel")),
+                          at=(sign * 24, 0, -6), turn=(("y", -sign * .036),)))
+        pages = []
+        for (a, z), (b, h) in zip(profile, profile[1:]):
+            corners = [(a, -34, z), (b, -34, h), (b, 34, h), (a, 34, z)]
+            face = [(sign*x, y, v) for x, y, v in corners][::sign]
+            pages.append((face, "paper", [(1-abs(x)/46, .5+y/68) for x, y, v in face]))
+            for side in (-1, 1):
+                # Top and bottom edges of the page block.
+                edge = [(a, z), (b, h), (b, b*.23-7), (a, a*.23-7)]
+                pages.append(([(sign*x, side*34, v) for x, v in edge][::sign*side], "silver"))
+            sheet = [(x, y, v+1) for x, y, v in corners][::sign]
+            coords = [(x/46 if sign > 0 else 1-x/46, .5+y/68) for x, y, v in sheet]
+            leaf[sign].append((sheet, "page" if sign > 0 else "plate", coords))
+        pages.append(([(46*sign, y, v) for y, v in ((-34, 12), (-34, 3), (34, 3), (34, 12))][::sign], "pearl"))
+        parts.append(Part("block", pages, smooth=True))
+    parts.append(Part("ribbon", box(3, 10, 1, .6, every("gold")), at=(-11, 32, 9)))
+    parts.extend([Part("recto", leaf[1], smooth=True), Part("verso", leaf[-1], smooth=True),
+                  Part("edge", quad(.6, 34, "pearl"))])
 
     def pose(part, t):
-        if part == "leaf":
-            return about((0, 0, 2), rot("y", -.42 * pulse(t, .08, .82) ** 2))
+        if part in ("recto", "verso", "edge"):
+            # The loose sheet straightens halfway through the turn.
+            turn = pulse(t, .08, .84) ** 2
+            rotate, curl = rot("y", -.5 * turn), math.cos(math.pi * turn)
+            if part == "edge":
+                return rotate @ rot("y", .25), (0, 0, 3) + rotate @ (46, 0, 10*curl)
+            offset = rotate @ (0, 0, .6 if part == "recto" else -.6)
+            return about((0, 0, 3), rotate @ np.diag([1, 1, curl]), offset)
         return still()
     return miniature("read", charts, parts, pose, 4850)
 
@@ -2888,9 +2920,11 @@ def home_settings():
     def face(d, at, rect, dot, line):
         rect(-38, -30, 38, 30, NAVY, 3)
         for x in (-24, 0, 24):
-            rect(x-2, -23, x+2, 23, INK, 1.5)
-            for i in range(-4, 5):
-                line(x+4, i*5, x+(11 if i == 0 else 8), i*5, SILVER if i == 0 else (137, 165, 206), 1.8)
+            rect(x-4, -24, x+4, 25, STEEL, 2)
+            rect(x-4, -25, x+4, 23, INK, 2)
+            line(x, -21, x, 21, (73, 106, 154), 1.5)
+            for i in range(-2, 3):
+                line(x+6, i*10, x+(12 if i == 0 else 10), i*10, PEARL, 2.2)
         for x in (-40, 40):
             for y in (-33, 33):
                 dot(x, y, 2, PEARL)
@@ -2899,12 +2933,14 @@ def home_settings():
     parts = [Part("case", box(45, 38, 5, 1, every("navy")), at=(0, 0, -7)),
              Part("deck", box(46, 39, 5.5, 2, dict(every("silver"), front="face")), at=(0, 0, 3.5))]
     for i, x in enumerate((-24, 0, 24)):
-        parts.append(Part(str(i), box(8, 7, 4, 1.4, dict(every("steel"), front="silver")), at=(x, 0, 13)))
-        parts.append(Part(str(i), quad(7, 1.6, "aqua" if i != 1 else "gold"), at=(x, 0, 17.2)))
+        parts.append(Part(str(i), box(9.6, 8, 4.5, 1.5, dict(every("steel"), front="pearl", top="silver")), at=(x, 0, 13)))
+        parts.append(Part(str(i), quad(8, 2.2, "aqua" if i != 1 else "gold"), at=(x, 0, 17.7)))
 
     def pose(part, t):
         if part and part.isdigit():
-            return np.eye(3), (0, 16 * wave(t, 1, int(part) * .35 - .19), 0)
+            i = int(part)
+            y = (-14, 14, 0)[i] + (4, 4, 6)[i] * wave(t, 1, (.19, .34, .24)[i])
+            return np.eye(3), (0, y, 0)
         return still()
     return miniature("settings", charts, parts, pose, 5400)
 
@@ -2958,7 +2994,12 @@ def home_icon(name):
     def face(d, at, rect, dot, line):
         rect(-34, -28, 34, 26, INK, 2)
         if name == "missing":
-            rect(-31, -25, 31, 23, NAVY, 2)
+            rect(-33, -27, 33, 25, INK, 2)
+            rect(-31, -23, 30, 24, NAVY, 2)
+            line(-31, 25, 31, 25, SILVER, 1.7)
+            line(32, -16, 32, 23, STEEL, 2)
+            for x in (-21, 20):
+                line(x, -37, x, -31, NAVY, 3)
             d.arc((*at(-12, -21), *at(12, 0)), 180, 420, fill=GOLD, width=23)
             line(8, -3, 0, 3, GOLD, 5)
             rect(-3, 3, 3, 8, GOLD, 1)
@@ -2970,7 +3011,9 @@ def home_icon(name):
         for x in range(-24, 29, 7):
             rect(x, 32, x+4, 40, GOLD)
     outline = [(-39, -37), (-31, -45), (31, -45), (39, -37), (39, 41), (-39, 41)]
-    parts = [Part("case", extrude(outline, -8, 6, "face", "navy"))]
+    if name == "missing":
+        outline[2:4] = [(21, -45), (21, -37), (29, -37), (29, -32), (39, -32)]
+    parts = [Part("case", rimmed(outline, -8, 6, 2, "face", "silver", "navy"))]
     return miniature(name, materials(face=flat(STEEL, outline, face)), parts)
 
 
